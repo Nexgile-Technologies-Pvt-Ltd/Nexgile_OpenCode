@@ -6,7 +6,7 @@
  * - The host is resolved (`dns.promises.lookup(host, { all: true })`, or the IP literal itself), and the call is
  *   refused when **any** address is loopback, private (RFC 1918), carrier-grade NAT (100.64.0.0/10), link-local
  *   (169.254.0.0/16, the metadata address included), unspecified, multicast or reserved, an IPv6 unique-local,
- *   link-local, loopback or multicast address, or an IPv4-mapped or NAT64 form of these, unless it is inside one of
+ *   link-local, loopback or multicast address, or an IPv6 address that carries one of these (mapped, NAT64, 6to4), unless it is inside one of
  *   `allowAddresses` (CIDRs; `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` for single-tenant deployments).
  * - Redirects are refused (`redirect: 'manual'`) unless the caller allows up to `maxRedirects` of them (HND-06's client
  *   metadata documents allow 3; PLT-06 and PLT-18 allow none). Each hop's URL goes through the same checks, its host
@@ -114,6 +114,8 @@ const BLOCKED_V6: ReadonlyArray<readonly [string, number, string]> = [
   ['fec0::', 10, 'site-local'],
   ['ff00::', 8, 'multicast'],
   ['100::', 64, 'discard'],
+  ['64:ff9b:1::', 48, 'local-nat64'],
+  ['2001::', 32, 'teredo'],
 ]
 
 function blockListOf(cidrs: ReadonlyArray<readonly [string, number, string]>, family: 'ipv4' | 'ipv6'): Array<[BlockList, string]> {
@@ -137,22 +139,38 @@ export function parseCidr(text: string): { network: string; prefix: number; fami
   return null
 }
 
-/** The IPv4 address an IPv6 one carries (IPv4-mapped `::ffff:a.b.c.d`, IPv4-compatible `::a.b.c.d`, NAT64 `64:ff9b::`), or null. */
+/** The eight groups of an IPv6 address, however it is written (`::1`, `0:0:0:0:0:ffff:7f00:1`, `::ffff:127.0.0.1`, with a zone), or null. */
+function groupsOf(address: string): number[] | null {
+  const bare = address.split('%')[0]!.toLowerCase()
+  if (isIP(bare) !== 6) return null
+  const text = bare.replace(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/, (_all, ...n: string[]) => `${((Number(n[0]) << 8) | Number(n[1])).toString(16)}:${((Number(n[2]) << 8) | Number(n[3])).toString(16)}`)
+  const [head = '', tail] = text.split('::')
+  const numbers = (part: string): number[] => (part === '' ? [] : part.split(':').map((g) => Number.parseInt(g, 16)))
+  const before = numbers(head)
+  const after = numbers(tail ?? '')
+  return [...before, ...Array.from({ length: 8 - before.length - after.length }, () => 0), ...after]
+}
+
+/**
+ * The IPv4 address an IPv6 one carries, or null: IPv4-mapped `::ffff:a.b.c.d`, IPv4-compatible `::a.b.c.d`, translated `::ffff:0:a.b.c.d`,
+ * NAT64 `64:ff9b::a.b.c.d` and 6to4 `2002:<a.b.c.d>::`. `new URL` writes such an address in hexadecimal (`[::127.0.0.1]` is `::7f00:1`), so the
+ * form does not count, only the bits.
+ */
 export function embeddedIpv4(address: string): string | null {
-  const a = address.toLowerCase()
-  const dotted = /^(?:::ffff:|::|64:ff9b::)(\d{1,3}(?:\.\d{1,3}){3})$/.exec(a)
-  if (dotted) return dotted[1]!
-  const hex = /^(?:::ffff:|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(a)
-  if (hex) {
-    const hi = Number.parseInt(hex[1]!, 16)
-    const lo = Number.parseInt(hex[2]!, 16)
-    return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`
-  }
+  const g = groupsOf(address)
+  if (g === null) return null
+  const dotted = (high: number, low: number): string => `${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`
+  const starts = (...first: number[]): boolean => first.every((group, at) => g[at] === group)
+  if (starts(0x2002)) return dotted(g[1]!, g[2]!)
+  // :: and ::1 are addresses of their own
+  if (starts(0, 0, 0, 0, 0, 0)) return g[6] === 0 && g[7]! <= 1 ? null : dotted(g[6]!, g[7]!)
+  if (starts(0, 0, 0, 0, 0, 0xffff) || starts(0, 0, 0, 0, 0xffff, 0) || starts(0x64, 0xff9b, 0, 0, 0, 0)) return dotted(g[6]!, g[7]!)
   return null
 }
 
 /** The refused range an address is in, or null when it may be called. `allow` (CIDRs) wins over every range. */
-export function blockedRange(address: string, allow: readonly string[] = []): string | null {
+export function blockedRange(written: string, allow: readonly string[] = []): string | null {
+  const address = written.split('%')[0]!
   const family = isIP(address)
   if (family === 0) return 'not-an-address'
   const allowList = new BlockList()

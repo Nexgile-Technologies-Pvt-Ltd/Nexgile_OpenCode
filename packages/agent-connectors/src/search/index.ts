@@ -121,9 +121,10 @@ export class CatalogueSearch {
 
   /**
    * The best ones first. Without a text, nothing: the page shows its groups then. `connected`: the systems that are there already. Many systems have
-   * tickets and customers, and then those of the company come first, unless the text names another one.
+   * tickets and customers, and then those of the company come first, unless the text names another one. `inOne`: the page of one system asks. "sprint"
+   * is a word of Jira itself, and each of its actions would be one about sprints, so what the system says of itself counts only when no action says it.
    */
-  find(text: string, { kinds, group, most = 20, connected = NONE }: { kinds?: readonly Found['kind'][]; group?: Group; most?: number; language?: Language; connected?: Pick<ReadonlySet<string>, 'has'> } = {}): Found[] {
+  find(text: string, { kinds, group, most = 20, connected = NONE, inOne = false }: { kinds?: readonly Found['kind'][]; group?: Group; most?: number; language?: Language; connected?: Pick<ReadonlySet<string>, 'has'>; inOne?: boolean } = {}): Found[] {
     const asked = [...new Set([...wordsIn(text), ...wholeVerb(text)])]
     const wanted = meantBy(text.trim())
     if (asked.length === 0) return []
@@ -132,10 +133,10 @@ export class CatalogueSearch {
     const worth = near.map((like) => this.worthOf(like))
     const whole = worth.reduce((sum, one) => sum + one, 0)
     let system: { own: readonly Line[]; fit: Fit } | null = null
-    return this.entries
+    const found = this.entries
       .filter((entry) => (!kinds || kinds.includes(entry.kind)) && (!group || entry.group === group))
       .map(({ app, id, kind, changes, name, own, lines }): Found => {
-        if (system?.own !== own) system = { own, fit: fitOf(own, near) }
+        if (system?.own !== own) system = { own, fit: fitOf(inOne ? [] : own, near) }
         const [of, here] = [system.fit, fitOf(lines, near)]
         const score = worth.reduce((sum, one, i) => sum + one * Math.max(of.best[i]!, here.best[i]!), 0)
         // whoever writes the name of a system means that one
@@ -146,6 +147,7 @@ export class CatalogueSearch {
       .map((found) => (connected.has(found.app) ? { ...found, score: found.score + OF_THE_COMPANY } : found))
       .sort((a, b) => b.score - a.score || (a.app < b.app ? -1 : a.app > b.app ? 1 : 0) || ((a.id ?? '') < (b.id ?? '') ? -1 : 1))
       .slice(0, most)
+    return inOne && found.every(({ kind }) => kind === 'app') ? this.find(text, { kinds, group, most, connected }) : found
   }
 
   private worthOf(like: Float64Array): number {

@@ -2569,6 +2569,23 @@ The base tables:
   `studio_test_sets` gets `all_with_release`, that somebody has said so (never of a set of real runs), and `studio_test_cases` gets `last_tests`: of an open case, which
   report it ran for last, how many of its runs passed and which kinds of things went wrong, without a word of a run. A locked case has none. Expand only: a constant and
   an empty column in every row from before.
+- `0731_web_editor.sql` (SHW-6, [the editor in the browser](web-editor.md)) adds `kind` to `previews`: `app`, an app that somebody shared, or `web_editor`, the address of one person's
+  own editor. It adds one table on the tenant convention, `web_editor_profiles`: the settings files and the extensions that a person has in the editor of every workspace of the
+  organisation, encrypted with the organisation's key; the row goes with their membership. Expand only: a column with a default and a new table; the code of before makes and reads
+  rows of the kind `app` alone.
+- `0732_cowork_chat_apps.sql` (DOR-5, [Slack](slack.md)) adds what the first chat program needs: `cowork_chat_programs.missing_rights` and `checked_at`, the rights that its
+  app lacks there and when that was asked; `cowork_chat_rooms.is_shared`, whether another company reads the channel; `cowork_chat_conversations.app_seen`, the last message
+  of the thread that was looked at for words written in the app; and one table on the tenant convention, with `guest_limit`: `cowork_chat_installs`, an app that is on its
+  way in, for ten minutes, once, and only for whoever began it. Expand only: a new table, and columns that may be empty or have a usual value.
+- `0733_data_pages.sql` (WIS-5, [questions about data](data-questions.md)) adds `data_pages`, answers that people keep with their two questions, what was said about the
+  rows and the numbers of then; `data_schedules`, one person's order to ask such a page by the clock; and `data_schedule_runs`, each time that was due, once for each
+  `(schedule_id, due_at)`, so that nothing is asked and said twice. All on the tenant convention with `guest_limit`. A page goes with its connection, an order with its page
+  or its person. Expand only: new tables.
+- `0736_group_budgets.sql` (CTL-2, [budgets in money](budgets.md#groups)) adds five tables on the tenant convention: `spend_group_budgets`, what the people of a
+  group may spend, together or each of them, and who decides about it; `spend_group_notices`, which warning of them was told; `spend_group_choices`, which group of
+  somebody in several counts; `spend_groups`, the names of groups that use was recorded for; `spend_requests`, who asked for more of a budget and what was said. And
+  columns that may be empty: `group_id` on `spend_purses` and `spend_entries`, `spend_entries.repositories`, and on `spend_orgs` what everybody gets without
+  asking and how the groups stood. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

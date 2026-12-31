@@ -246,7 +246,7 @@ test('an issue of Linear: given to the app, asked, answered and finished in its 
   await add('His already', { assignee: 'eddie' })
   const trackerId = await copiedIssues(team, projectId, shop, 1)
   const params = { orgId, trackerId }
-  await client.call('specs.trackerSync.update', { params, body: { on: true } })
+  await client.call('specs.trackerSync.update', { params, body: { on: true, owners: { status: 'nexgile' } } })
   const { clientId, secret: password } = shop.entered as { clientId: string; secret: string }
   await client.call('specs.trackerSending.start', { params, body: { credential: { clientId, secret: password } } })
   const { sync } = await client.call('specs.trackerSync.makeWebhook', { params, body: { by: 'person' } })
@@ -258,9 +258,13 @@ test('an issue of Linear: given to the app, asked, answered and finished in its 
   // another test may have let the shared app only read a moment ago
   const give = (issue: string) => expect(async () => void (await inLinear('linearissue', { issue, agent: 'acme-agents', by: 'eddie' }))).toPass({ timeout: 60_000 })
   const session = async (issue: string): Promise<LinearSession> => (await sessionsOf(issue)).at(-1)!
+  const stateOf = async (issue: string) => (await inLinear<{ state: string }>('linearissue', { issue })).state
   const said = (of: LinearSession) => of.activities.filter((one) => !one.ephemeral).map((one) => `${one.type}: ${one.body}`)
 
   const key = await add('Remind people of a cart they left', { text: 'Send one mail when a cart was left.' })
+  // its work item, whose status goes to the issue
+  const { key: itemKey } = await client.call('specs.workItems.create', { params: { orgId, projectId }, body: { title: 'Remind people', status: 'ready' } }, { idempotencyKey: randomUUID() })
+  await client.call('specs.workItems.addLink', { params: { orgId, key: itemKey }, body: { kind: 'external', url: shop.page(key), title: key } })
   await give(key)
   await expect(async () => {
     const asks = await session(key)
@@ -272,6 +276,7 @@ test('an issue of Linear: given to the app, asked, answered and finished in its 
   await inLinear('linearissue', { issue: key, comment: 'One hour', parent: (await session(key)).comment, by: 'eddie' })
   await expect(async () => expect((await session(key)).plan).toEqual([{ content: steps[0], status: 'completed' }, { content: steps[1], status: 'inProgress' }, { content: steps[2], status: 'pending' }])).toPass({ timeout: LONG })
   await expect(async () => expect((await session(key)).activities.at(-1)!.body).toContain('Step 2 of 3')).toPass({ timeout: LONG })
+  await expect.poll(() => stateOf(key), { timeout: LONG }).toBe('In Progress')
   if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/linear-works.json`, JSON.stringify(await inLinear('linearissue', { issue: key }), null, 2))
   planned.open()
   await expect(async () => {
@@ -285,6 +290,7 @@ test('an issue of Linear: given to the app, asked, answered and finished in its 
     expect(over.links.map((one) => one.label)).toEqual(['Open in Cowork', `Pull request #${pull!.number}`])
   }).toPass({ timeout: LONG })
   expect(await sessionsOf(key)).toHaveLength(1)
+  await expect.poll(() => stateOf(key), { timeout: LONG }).toBe('In Review')
   if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/linear.json`, JSON.stringify(await inLinear('linearissue', { issue: key }), null, 2))
 
   const away = await add('Change the footer')

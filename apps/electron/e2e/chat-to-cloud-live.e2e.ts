@@ -1,7 +1,8 @@
 /**
- * CLI-5 (#2374) with the real app and the local cloud stack in provider mode: a chat of this computer goes on in a workspace
- * that sleeps, and the agent answers there. The made-up cloud is in `chat-to-cloud.e2e.ts`; what arrives in the workspace's
- * folder is checked in `apps/web/e2e/chat-moves.e2e.ts`.
+ * CLI-5 (#2374) and CLI-6 (#2375) with the real app and the local cloud stack in provider mode: a chat of this computer goes on in a
+ * workspace that sleeps, the agent answers there, and from a window of that workspace the chat goes on in its first one here. The made-up
+ * clouds are in `chat-to-cloud.e2e.ts` and `chat-from-cloud.e2e.ts`; what arrives in the workspace's folder is checked in
+ * `apps/web/e2e/chat-moves.e2e.ts`, and three times out and back in `apps/web/e2e/chat-to-computer.e2e.ts`.
  *
  * Skipped unless NEXGILE_DEV_STACK_TESTS=1 with the stack running in runner containers and the switch on:
  *
@@ -13,7 +14,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
@@ -33,7 +34,7 @@ const REPO_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../.
 
 const git = (folder: string, ...args: string[]): string => execFileSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', ...args], { cwd: folder, encoding: 'utf8' })
 
-test('a chat of this computer goes on in a workspace of the real stack, and the agent answers there', async ({ launch, profile }) => {
+test('a chat of this computer goes on in a workspace of the real stack, the agent answers there, and it comes back into the first one', async ({ launch, profile }) => {
   test.skip(!hasCloudStack, 'needs the local cloud stack in provider mode and NEXGILE_DEV_STACK_TESTS=1 (NEXGILE_DEV_RUNNERS=provider bun run cloud:dev)')
   test.setTimeout(600_000)
   const picture = async (page: { screenshot(options: { path: string }): Promise<unknown> }, name: string) => {
@@ -132,6 +133,43 @@ test('a chat of this computer goes on in a workspace of the real stack, and the 
     const asked = there.requests.map(request => JSON.stringify(request.body ?? ''))
     expect(asked.some(body => body.includes('The voucher is subtracted twice.') && body.includes('<chat_moved>'))).toBe(true)
     expect(asked.join('\n')).not.toContain(profile.home)
+
+    // In a window of the workspace: the chat there has the button that brings it to this computer
+    const chats = await runnerCall(page, owner.orgId, workspaceId, 'sessions:get') as Array<{ name: string }>
+    const switcher = window.getByRole('button', { name: 'Select Workspace' }).first()
+    await switcher.click()
+    await window.getByRole('menuitem', { name: 'Add Workspace…' }).click()
+    await window.getByTestId('add-workspace-open-cloud').click()
+    await window.getByTestId('open-cloud-workspaces').getByText(name).click({ timeout: 60_000 })
+    await window.getByTestId('open-cloud-open').click()
+    await expect(switcher.getByTestId('cloud-workspace-badge')).toBeVisible({ timeout: 60_000 })
+    await window.getByText(chats[0]!.name).filter({ visible: true }).first().click()
+    await expect(transcriptMessage(window, 'I go on from here, in the cloud.')).toBeVisible({ timeout: 60_000 })
+    await window.getByTestId('chat-to-computer-button').click()
+    const question = window.getByTestId('chat-to-computer')
+    await expect(question.getByTestId('chat-to-computer-joins')).toContainText('that is here already', { timeout: 60_000 })
+    await expect(question.getByTestId('chat-to-computer-place').first()).toContainText('Your open work in ~/code/hello-world stays as it is.')
+    await picture(window, 'question')
+    const back = Date.now()
+    await question.getByTestId('chat-to-computer-bring').click()
+    await expect(question.getByTestId('chat-to-computer-here')).toContainText('it goes on where it was', { timeout: 120_000 })
+    console.log(`[cli6-e2e] back at the computer: ${Date.now() - back} ms`)
+    // The first chat, in a window of the workspace of this computer: both cards, and what was said in the cloud
+    const opens = app.app.waitForEvent('window')
+    await question.getByRole('button', { name: 'Open the chat' }).click()
+    const home = await opens
+    await expect(home.getByTestId('chat-move')).toHaveCount(2, { timeout: 60_000 })
+    await expect(home.getByTestId('chat-move').nth(1)).toContainText('Came back to this computer')
+    await expect(transcriptMessage(home, 'I go on from here, in the cloud.')).toBeVisible()
+    await picture(home, 'back')
+    expect(readFileSync(join(folder, 'voucher.ts'), 'utf8')).toBe('export const voucher = 3\n')
+    const [copy] = readdirSync(join(profile.home, 'code')).filter(one => one !== 'hello-world')
+    expect(readFileSync(join(profile.home, 'code', copy!, 'notes.md'), 'utf8')).toBe('# Notes\n')
+    // The agent here goes on in that folder, and knows what was said there
+    await sendPrompt(home, 'Now at home again.')
+    await expect.poll(() => here.requests.map(request => JSON.stringify(request.body ?? '')).some(body => body.includes('Now at home again.') && body.includes('I go on from here, in the cloud.') && body.includes(copy!)), { timeout: 60_000 }).toBe(true)
+    expect(git(join(profile.home, 'code', copy!), 'commit', '-qam', 'Voucher, at home')).toBe('')
+    expect(git(join(profile.home, 'code', copy!), 'log', '-3', '--format=%s').trim().split('\n')).toEqual(['Voucher, at home', 'Voucher, step 2', 'Voucher, step 1'])
     expect(app.pageErrors).toEqual([])
   } finally {
     await fetch(`${FAKE_LLM}/_dev/upstreams/${model}`, { method: 'DELETE' }).catch(() => {})

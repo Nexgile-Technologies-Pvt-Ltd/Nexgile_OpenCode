@@ -102,7 +102,7 @@ const yaml = (body: string): Repo => ({ fullName: 'acme-dev/shop', files: { '.ne
 linux('the build of an environment', () => {
   test('a text that is tried counts in place of the file of the repository, under both of its names, and nothing of it is written there', async () => {
     const proposed = 'variables:\n  FROM: the text\nsteps:\n  - echo "step of $FROM"\ncheck: test ! -e .nexgile/environment.yaml\n'
-    for (const files of [{}, { '.nexgile/environment.yml': 'steps: [echo of the repository]\n' }]) {
+    for (const files of [{}, { '.nexgile/environment.yml': 'steps: [echo of the repository]\n' }] as Array<Record<string, string>>) {
       const m = machine([{ fullName: 'acme-dev/shop', files: { ...files, '.devcontainer/devcontainer.json': '{ "containerEnv": { "BESIDE": "yes" } }' } }])
       const s = await build(m, { proposed })
       expect([s.error, s.phase]).toEqual([null, 'good'])

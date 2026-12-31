@@ -48,7 +48,7 @@ export async function tellReady(tx: OrgTx, env: RecoveryNoticeEnv, run: RunRow, 
   if (areas === 0) return { run, next: null }
   if (run.readyToldAt && at.getTime() < run.readyToldAt.getTime() + READY_EVERY_MS) return { run, next: new Date(run.readyToldAt.getTime() + READY_EVERY_MS) }
   const to = await about(tx, run)
-  if (to) await env.notifier?.notify(tx, { type: 'specs.recovery_run.areas_ready', orgId: tx.orgId, recipients: to.recipients, payload: { ...to.payload, areas, documents, questions, name: areas === 1 ? name!.slice(0, 200) : null }, dedupeKey: `recovery:${run.id}:ready:${at.getTime()}` })
+  if (to) await env.notifier?.notify(tx, { type: 'specs.recovery_run.areas_ready', orgId: tx.orgId, recipients: to.recipients, payload: { ...to.payload, areas, documents, questions, name: areas === 1 ? name!.slice(0, 200) : null, ...(run.way === 'tree' ? { way: run.way } : {}) }, dedupeKey: `recovery:${run.id}:ready:${at.getTime()}` })
   const next: RunRow = { ...run, readyToldAt: at }
   await writeRun(tx, next, at)
   return { run: next, next: null }

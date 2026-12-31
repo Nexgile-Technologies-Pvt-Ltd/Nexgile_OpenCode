@@ -159,6 +159,7 @@ A run that is over with a result such as "refused by the rule" has not failed. T
 | | Python | TypeScript | Java | C# |
 | --- | --- | --- | --- | --- |
 | Start | `area.start(…)` | `area.start(…)` | `area.start(…)` | `area.StartAsync(…)` |
+| Start with [one of several accounts](connection-choices.md) | `area.start(…, connections={"supplier": "south"})` | `area.start(…, { connections: { supplier: 'south' } })` | `area.start(…, new Area.Start(…, Map.of("supplier", "south")))` | `area.StartAsync(…, connections: new() { ["supplier"] = "south" })` |
 | Wait | `run.result()` | `run.result()` | `run.result()` | `run.ResultAsync()` |
 | Its events | `run.events()` | `run.events()` | `run.events()` | `run.EventsAsync()` |
 | How it stands | `run.info()` | `run.info()` | `run.info()` | `run.InfoAsync()` |

@@ -47,6 +47,15 @@ describe('the search box', () => {
     for (const here of [undefined, 'OTHER']) expect(box({ value: 'lantern', open: true, state, here })).toContain(`data-project-key="${passage.hit.projectKey}"`)
   })
 
+  test('EAS-5: with nothing in the project of the page, the last line leads to the search of all projects', () => {
+    const state = { ...IDLE_SEARCH, query: 'lantern', status: 'done' as const }
+    const html = box({ value: 'lantern', open: true, state, widens: true })
+    expect(textOf(html)).toContain(en('specs.search.box.none'))
+    expect(textOf(html)).toContain(en('specs.search.all.widenProject'))
+    expect(textOf(html)).not.toContain(en('specs.search.box.seeAll', { query: 'lantern' }))
+    expect(textOf(box({ value: 'lantern', open: true, state }))).toContain(en('specs.search.box.seeAll', { query: 'lantern' }))
+  })
+
   test('closed without words: a labelled combobox with its shortcut, no results', () => {
     const html = box({})
     expect(html).toContain('role="combobox"')

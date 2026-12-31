@@ -774,6 +774,9 @@
   "person_source_tries": {
     "optional": true
   },
+  "web_editor_profiles": {
+    "optional": true
+  },
   "agent_commits": {
     "optional": true
   },
@@ -1706,6 +1709,18 @@
   "spend_entries": {
     "optional": true
   },
+  "spend_group_budgets": {
+    "optional": true
+  },
+  "spend_group_choices": {
+    "optional": true
+  },
+  "spend_group_notices": {
+    "optional": true
+  },
+  "spend_groups": {
+    "optional": true
+  },
   "spend_notices": {
     "optional": true
   },
@@ -1716,6 +1731,9 @@
     "optional": true
   },
   "spend_purses": {
+    "optional": true
+  },
+  "spend_requests": {
     "optional": true
   },
   "sso_break_glass_uses": {
@@ -2458,6 +2476,9 @@
   "cowork_chat_events": {
     "optional": true
   },
+  "cowork_chat_installs": {
+    "optional": true
+  },
   "cowork_chat_messages": {
     "optional": true
   },
@@ -2488,7 +2509,16 @@
   "data_notes": {
     "optional": true
   },
+  "data_pages": {
+    "optional": true
+  },
   "data_questions": {
+    "optional": true
+  },
+  "data_schedule_runs": {
+    "optional": true
+  },
+  "data_schedules": {
     "optional": true
   },
   "data_tables": {

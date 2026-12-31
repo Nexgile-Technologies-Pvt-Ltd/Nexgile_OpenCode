@@ -121,6 +121,15 @@ describe('the page', () => {
     expect(read.body.entries.length).toBe(1000)
     expect((await a.from('10.3.200.9', people().viewer, 'GET', orgPath())).status).toBe(200)
     expect((await a.from('10.3.200.16', people().viewer, 'GET', orgPath())).status).toBe(403)
+    // what every request pays: measured where it is asked, with half of the callers outside
+    const { addressLists } = a.app.deps
+    const { userId, sessionId } = people().viewer
+    const callers = ['10.3.200.9', '10.3.200.16'].map((ip) => comesFrom({ kind: 'user', userId, sessionId, identityProviderId: null } as const, { address: readAddress(ip), userAgent: null, written: new Set() }))
+    const from = performance.now()
+    let out = 0
+    for (let i = 0; i < 20_000; i++) if (addressLists.outside(callers[i % 2]!, a.ctx.orgA.id)) out++
+    expect(out).toBe(10_000)
+    expect((performance.now() - from) / 20_000).toBeLessThan(1)
   })
 })
 
@@ -176,6 +185,23 @@ describe('whom it refuses', () => {
     await a.save({ anywhere: ['service_tokens'], entries: [{ ...OFFICE_RANGE, for: ['people'] }, { range: `${HOME}/32`, name: 'Build server', for: ['tokens'] }] })
     expect(await all(HOME)).toEqual({ people: x, tokens: inside, apps: inside, tokens_of_tools: inside, service_tokens: inside })
     expect(await all(OFFICE)).toEqual({ people: inside, tokens: x, apps: x, tokens_of_tools: x, service_tokens: inside })
+  })
+
+  test('the audit log has a refusal once an hour for each caller and address: a page that is left open asks every few seconds', async () => {
+    await a.save()
+    const { editor, viewer } = people()
+    // addresses that no other test of this file has used
+    const [there, elsewhere] = ['203.0.113.171', '203.0.113.172']
+    const denied = async () => ((await a.w.t.admin`select actor_id, details from audit_events where org_id = ${a.ctx.orgA.id} and action = 'authz.denied' and host(ip) in (${there}, ${elsewhere})`) as Array<{ actor_id: string; details: { reason: string } }>).map((row) => [row.actor_id, row.details.reason]).sort()
+    for (let i = 0; i < 4; i++) expect((await a.from(there, editor, 'GET', orgPath())).status).toBe(403)
+    expect(await denied()).toEqual([[editor.userId, 'address_refused']])
+    expect((await a.from(elsewhere, editor, 'GET', orgPath())).status).toBe(403)
+    expect((await a.from(there, viewer, 'GET', orgPath())).status).toBe(403)
+    expect(await denied()).toEqual([[editor.userId, 'address_refused'], [editor.userId, 'address_refused'], [viewer.userId, 'address_refused']].sort())
+    a.w.clock.now += 3_600_001
+    expect((await a.from(there, viewer, 'GET', orgPath())).status).toBe(403)
+    a.w.clock.now -= 3_600_001
+    expect((await denied()).length).toBe(4)
   })
 
   test('"only watch" refuses nobody, and writes down who would have been: once for each caller, address and program, counted', async () => {

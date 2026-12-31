@@ -72,6 +72,9 @@ test('the dearest conversations of the week: opened in their place, with columns
 
   await main(page).getByRole('button', { name: /^Columns \d+ of 3\d$/ }).click()
   const dialog = page.getByRole('dialog', { name: 'Columns of the table' })
+  // it calls them what the table calls them
+  await expect(dialog.getByRole('checkbox', { name: 'Last message' })).toBeChecked()
+  await expect(dialog.getByRole('checkbox', { name: 'Newest run' })).toHaveCount(0)
   await dialog.getByRole('checkbox', { name: 'Score' }).uncheck()
   await dialog.getByRole('checkbox', { name: 'Marks of people' }).check()
   await dialog.getByRole('button', { name: 'Move Cost to the left' }).click()
@@ -79,6 +82,12 @@ test('the dearest conversations of the week: opened in their place, with columns
   await dialog.getByRole('button', { name: 'Use these' }).click()
   await expect(dialog).toBeHidden()
   await expect.poll(() => columns(page)).toEqual(['Name', 'Last message', 'Runs', 'Tokens', 'Cost', 'First word', 'Marks of people'])
+
+  // the row stands for 40 runs, and the panel for one of them
+  await rows(page).first().locator('[data-look]').click()
+  await expect(beside(page)).toContainText('This is the newest run of the row. The row adds up 40 runs.')
+  await beside(page).getByRole('button', { name: 'Close' }).click()
+  await expect(beside(page)).toBeHidden()
 
   const view = await saveAs(page, /^This view/)
   await view.getByLabel('Name').fill('My view: slow refunds')
@@ -181,6 +190,7 @@ test('one run stands beside the list, the arrow keys go through the others, and 
   await expect(beside(page).getByRole('heading', { level: 2 })).toHaveText('One run: QUOTE-1')
   await expect(beside(page)).toContainText('I was charged <b>twice</b> for May. 🧾')
   await expect(beside(page)).toContainText('48.9')
+  await expect(beside(page)).not.toContainText('The row adds up')
   await expect(look).toBeFocused()
   await expect(look).toHaveAttribute('aria-expanded', 'true')
   expect(asked(page).open).toBe(id)

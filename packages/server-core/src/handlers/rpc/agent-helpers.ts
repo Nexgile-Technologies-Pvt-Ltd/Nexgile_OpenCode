@@ -40,6 +40,7 @@ import {
 } from '@nexgile/shared/specs/agent-helpers'
 import type { ISessionManager } from '../session-manager-interface'
 import { AgentSteps, type AgentToolEvent } from './agent-steps'
+import { specsWork } from '../../sessions/session-manager/turn-persons'
 import { keepSpecAgentSessionApart, SPEC_AGENT_SESSION_NAMES } from './spec-agent-sessions'
 import { makeSpecsMcpSource, removeSpecsMcpSource } from './specs-mcp-source'
 import { waitForTurnReply } from './tasks'
@@ -328,7 +329,7 @@ export class AgentHelpers {
       // before its first message: which tools it has, and what a call may do, is judged by these
       setSessionIsHelper(id, { source: this.slug })
       setSessionUnwatched(id, true)
-      sessions.setWork?.(id, { kind: 'specs', goesOnBy: 'sender', ...(this.o.askedBy ? { askedBy: this.o.askedBy } : {}) })
+      sessions.setWork?.(id, specsWork(this.o.askedBy))
       setSessionForSpecsAgent(id, true)
       keepSpecAgentSessionApart(id, true)
       setSessionVerbatim(id, true)

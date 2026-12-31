@@ -463,7 +463,7 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
       workbench: { ...BENCH, image: 'node', network: { ...BENCH.network, packages: { npm: ['prettier', '@shop/*'], pypi: ['pandas'], maven: ['org.shop:*'] } } },
       budget: { money: money('0.50', 'EUR'), tokens: 100_000 }, timeout: '10m', onFailure: 'stop',
     })
-    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [bench], onFailure: 'stop' })
+    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [bench], onFailure: 'stop', connections: { finance: 'second' } })
     w.end('closed', { id: 'over', description: 'Last.', after: [more], when: 'true', state: 'done', message: `Closed ${w.input.orderId}.` })
     return { text: think.output.text }
   },

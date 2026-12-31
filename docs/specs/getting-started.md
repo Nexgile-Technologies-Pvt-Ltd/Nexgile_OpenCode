@@ -280,8 +280,10 @@ it (**Add knowledge**, in the menu with the three dots). The home answers three 
 
   For a new product, press **Start planning** ([Start with the agent](#start-with-the-agent)), or choose the **Get
   started** skill (type "/" in the agent's box) and ask "Get started".
-- **Nothing says yet what this product does.** With `specs.full_depth`, while the project has code and no feature has a page, Editors and above see here
-  **Write down what the product does**, the [one start](recovery-runs.md#the-start) for the whole product.
+- **Nothing says yet what this product does.** With `specs.full_depth`, while the project has code or documents of its own and no feature has a page,
+  Editors and above see here **Write down what the product does**, the [one start](recovery-runs.md#the-start) for the whole product. In a project with
+  code it stands in the place of **Start planning**. With documents only, **Start planning** stands before it: that way asks you first what the documents
+  leave open.
 - **Suggested next steps.** Up to six buttons for what the project needs next. Each one shows only to people with the
   right to act on it.
 
@@ -300,7 +302,8 @@ it (**Add knowledge**, in the menu with the three dots). The home answers three 
   agent, and confirmed by a person ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)). It is there once
   somebody or the agent said so of a rule.
 - **Recent activity**, at the end, says who did what, newest first. Entries that follow each other and say the same
-  are one line with their number.
+  are one line with their number. With `specs.full_depth`, more than three things that somebody added or changed in one go, such as
+  the files of a folder, are one line too: it names the newest and says how many more there are.
 
 The home is read again when something changes in the project, when you come back to the tab, and every minute.
 
@@ -541,7 +544,7 @@ the depth of the specification (`specs.full_depth`) is on for your organisation.
 ![The page of a planned product: on the left what was read and the steps still to do; in the middle a question that is answered and the tree of the features, with who asks for each one and where two documents differ; on the right how many pages it will be, how long it takes and what it costs, and above it the button Approve and write everything](assets/new-product-tree.webp)
 
 1. **Choose it on the card.** The agent gives you the link to the page. (Without the agent: while there is no feature yet, the page **Features** has the
-   button **Write the whole product in one go** for whoever may plan it.) Accept what it suggested in the product documents first: the tree is
+   button **Write down what the product does** for whoever may plan it.) Accept what it suggested in the product documents first: the tree is
    made of what stands there.
 2. **Look at what will be read:** the description of the project, the product documents with text of their own, your answers, and
    [Knowledge](knowledge.md). What cannot be read is named with the reason. It also says in which language all of it is written, which is

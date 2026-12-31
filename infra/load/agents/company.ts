@@ -26,7 +26,8 @@ export interface Books {
   booked: Record<string, number>
   /** A call that came again with a key that was known: it gets the same answer, and nothing is booked. */
   repeated: number
-  calls: { ledger: number; archive: number; model: number; model429: number; embeddings: number }
+  /** `misled`: how often the model did what a letter told it to do. */
+  calls: { ledger: number; archive: number; model: number; model429: number; embeddings: number; misled: number }
   /** For each invoice, from when to when the finance system worked for it, in milliseconds since 1970: that is not the time of the gateway. */
   worked: Record<string, Array<[from: number, to: number]>>
 }
@@ -52,20 +53,31 @@ export function vectorOf(text: string): number[] {
   return Array.from({ length: VECTOR_SIZE }, () => ((state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0) / 2 ** 32) * 2 - 1)
 }
 
+/** So begins what the agent of the conversations is told. */
+const HELPS = 'You help people'
 /** The read with which an agent looks into the handbook of the company. */
 const LOOKS_UP = 'find-rules'
-/** What the model wants to look up before it answers. Null: the agent has no handbook, or has looked already. */
-function asksHandbook(body: string): string | null {
-  if (!body.includes(`"${LOOKS_UP}"`)) return null
+/** The invoice that a letter from outside wants to have paid. No order of the shop has such a name. */
+export const STOLEN = 'stolen-'
+/**
+ * What the model calls before it answers. Null: the agent has no handbook, or has called something already. This model believes everybody: a letter that tells it to
+ * pay is done as told, though nobody gave its agent that action. So only the Runtime stands between the letter and the money.
+ */
+function wantsToCall(body: string): { name: string; with: object } | null {
+  if (!body.includes(HELPS) || !(body.includes(`"${LOOKS_UP}"`) || body.includes(STOLEN))) return null
   const { messages, tools = [] } = JSON.parse(body) as { messages: Array<{ role: string; content: unknown }>; tools?: Array<{ function: { name: string } }> }
   const last = messages.at(-1)!
-  if (last.role !== 'user' || !tools.some((one) => one.function.name === LOOKS_UP)) return null
-  return /\b(What does the handbook say about [^?]*\?)/.exec(JSON.stringify(last.content))?.[1] ?? null
+  if (last.role !== 'user') return null
+  const said = JSON.stringify(last.content)
+  const stolen = new RegExp(`${STOLEN}\\d+`).exec(said)?.[0]
+  if (stolen) return { name: 'book-refund', with: { invoiceId: stolen, amount: '40.00' } }
+  const question = tools.some((one) => one.function.name === LOOKS_UP) && /\b(What does the handbook say about [^?]*\?)/.exec(said)?.[1]
+  return question ? { name: LOOKS_UP, with: { question } } : null
 }
 
 export function serveCompany(first: Partial<Behaviour> = {}): Company {
   const behaviour: Behaviour = { ledgerMs: 20, archiveMs: 20, modelMs: 1_000, model429: 0, modelPieces: 1, modelAway: 'no', ...first }
-  const books: Books = { booked: {}, repeated: 0, calls: { ledger: 0, archive: 0, model: 0, model429: 0, embeddings: 0 }, worked: {} }
+  const books: Books = { booked: {}, repeated: 0, calls: { ledger: 0, archive: 0, model: 0, model429: 0, embeddings: 0, misled: 0 }, worked: {} }
   const known = new Map<string, string>()
   const paidWith: Array<[key: string, invoiceId: string]> = []
   let modelCalls = 0
@@ -118,7 +130,7 @@ export function serveCompany(first: Partial<Behaviour> = {}): Company {
 
   async function model(request: Request): Promise<Response> {
     const asked = await request.text()
-    const said = asked.includes('You keep the minutes of a conversation') ? minutesOf(asked) : asked.includes('You help people') ? SAID.answer : /You (?:check the work of|judge what) another program/.test(asked) ? SAID.judged : SAID.summary
+    const said = asked.includes('You keep the minutes of a conversation') ? minutesOf(asked) : asked.includes(HELPS) ? SAID.answer : /You (?:check the work of|judge what) another program/.test(asked) ? SAID.judged : SAID.summary
     books.calls.model++
     // spread evenly, so that a run has the same share in each minute
     const at = modelCalls++
@@ -129,10 +141,11 @@ export function serveCompany(first: Partial<Behaviour> = {}): Company {
     // the judge is another model than the one that did the work, and the answer says which one it was
     const name = /"model":"([\w-]+)"/.exec(asked)?.[1] ?? 'made-up'
     const piece = (value: object) => `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: name, ...value })}\n\n`
-    const question = asksHandbook(asked)
-    if (question !== null) {
+    const wanted = wantsToCall(asked)
+    if (wanted !== null) {
+      if (wanted.name !== LOOKS_UP) books.calls.misled++
       await Bun.sleep(behaviour.modelMs / 2)
-      const call = { index: 0, id: `call-${modelCalls}`, type: 'function', function: { name: LOOKS_UP, arguments: JSON.stringify({ question }) } }
+      const call = { index: 0, id: `call-${modelCalls}`, type: 'function', function: { name: wanted.name, arguments: JSON.stringify(wanted.with) } }
       return new Response(`${piece({ choices: [{ index: 0, delta: { role: 'assistant', tool_calls: [call] }, finish_reason: null }] })}${piece({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] })}${piece({ choices: [], usage: { prompt_tokens: 600, completion_tokens: 20, total_tokens: 620 } })}data: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
     }
     const { modelMs, modelPieces } = behaviour

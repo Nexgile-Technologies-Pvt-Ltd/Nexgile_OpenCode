@@ -2,8 +2,10 @@
 import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
 import { SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
 import type { AuditSink } from '../audit/sink.ts'
+import { chatProgramsOn } from '../cowork/chat/env.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { type DecryptForOrg, type EncryptForOrg, unpackEncrypted } from '../notifications/email-data.ts'
+import type { Notifier } from '../notifications/notify.ts'
 import type { Logger } from '../observability/logger.ts'
 import { refusals } from '../relay/systems/rules.ts'
 import { systemOfDatabase } from '../relay/systems/store.ts'
@@ -27,6 +29,10 @@ export interface DataEnv {
   rules: LineRules
   sessions: DataSessions
   isOn: (orgId: string) => boolean
+  /** WIS-5: where an answer that is asked by the clock goes. */
+  notifier: Pick<Notifier, 'notify'>
+  chatsOn: (orgId: string) => boolean
+  publicUrl: string
   /** So often it is written down that somebody waits for a question, and looked whether they may still have its rows. */
   seenEveryMs: number
 }
@@ -43,6 +49,7 @@ export function dataEnv(deps: AppDeps): DataEnv {
     sessions: new DataSessions(rules, deps.now, (database, to, signal) => deps.relays.systems.tunnels.dial(database, to, signal)),
     encryptForOrg: (tx, of, text) => deps.keys.encryptForOrg(tx, of, text), decryptForOrg: (tx, of, value) => deps.keys.decryptForOrg(tx, of, value),
     isOn: (orgId) => deps.flags.isEnabled(DATA_FLAG, { orgId }), seenEveryMs: 10_000,
+    notifier: deps.notifier, chatsOn: (orgId) => chatProgramsOn(deps, orgId), publicUrl: deps.config.publicUrl,
   }
   envs.set(deps, env)
   deps.lifecycle.onShutdown('data.sessions', async () => env.sessions.close())

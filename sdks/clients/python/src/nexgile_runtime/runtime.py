@@ -186,12 +186,13 @@ class Area:
 
     # ── runs ─────────────────────────────────────────────────────────────
 
-    def start(self, workflow: str, input: Mapping[str, Any] | None = None, *, key: str | None = None, package: str | None = None, trigger: str | None = None, webhook: Mapping[str, Any] | None = None, headers: Mapping[str, str] | None = None) -> Run:
+    def start(self, workflow: str, input: Mapping[str, Any] | None = None, *, key: str | None = None, package: str | None = None, trigger: str | None = None, webhook: Mapping[str, Any] | None = None, headers: Mapping[str, str] | None = None, connections: Mapping[str, str] | None = None) -> Run:
         """
         Starts a run. The same `key` is the same start for 30 days, such as the number of the letter. Without one the library makes one, so that a
-        line that breaks makes no second run. `headers` go on to the systems (docs/agents/starts.md).
+        line that breaks makes no second run. `headers` go on to the systems (docs/agents/starts.md). `connections` says which one to work with, where
+        an administrator has set up several under one name: `{"supplier": "south"}` (docs/agents/connection-choices.md).
         """
-        body = {"input": input or {}, "package": package, "trigger": trigger, "webhook": webhook}
+        body = {"input": input or {}, "package": package, "trigger": trigger, "webhook": webhook, "connections": None if connections is None else dict(connections)}
         name = {"Idempotency-Key": key or str(uuid.uuid4())}
         started = self.call("runs.start", {"workflow": workflow}, {k: v for k, v in body.items() if v is not None}, {**(headers or {}), **name})
         return Run(self, started["runId"], started)
@@ -319,11 +320,14 @@ class Area:
                     os.remove(f"{to}.part")
         raise NotReached(f"The file did not come whole from {self.line.address}.")
 
-    def agent(self, name: str) -> Agent:
-        """A workflow or an agent that an administrator has opened for other platforms (docs/agents/asked-by-others.md): for questions, approvals and conversations."""
+    def agent(self, name: str, *, connections: Mapping[str, str] | None = None) -> Agent:
+        """
+        A workflow or an agent that an administrator has opened for other platforms (docs/agents/asked-by-others.md): for questions, approvals and
+        conversations. `connections` holds for everything that is begun with it, as with `start`.
+        """
         from .agents import Agent
 
-        return Agent(self, name)
+        return Agent(self, name, connections)
 
     def guard(self, *policies: str, when_away: Callable[[NexgileError], None] | None = None, limit: float = 10) -> Guard:
         """

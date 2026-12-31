@@ -14,7 +14,8 @@
  *   POST /_dev/<command>   changes something there: `does`, `change`, `delete`, `say`
  *   any  /<host>/<path>    the same as through the proxy, for another made-up program that has a name of one of them too
  *
- * Usage: bun infra/dev/fake-memories.ts --keep <folder> [--port 4173]
+ * Usage: bun infra/dev/fake-memories.ts --keep <folder> [--port 4173] [--pages http://127.0.0.1:4176]
+ * With `--pages` it passes on a sign-in at Google that is for the made-up services that read pages (`fake-page-readers.ts`).
  * The folder gets the certificate of the authority (`authority.pem`), the key of the service account at Google, and what is kept in the services: all
  * of it is there again after a new start.
  */
@@ -25,6 +26,8 @@ import { join } from 'node:path'
 import { MADE_UP_FOUNDRY_CLIENT, madeUpAgentCore, madeUpFoundry, madeUpMem0, madeUpMemoryBank, madeUpOwnMemory, type MadeUpOwnOptions, madeUpSupermemory, madeUpToolsMemory, type MadeUpToolsOptions } from '../../packages/agent-runtime/src/testing/index.ts'
 import { authorityIn, certificateFor } from './authority.ts'
 import { MEMORY_HOSTS, MEMORY_SIGN_IN_HOSTS } from './fake-memories/hosts.ts'
+import { PAGE_READER_PROJECT } from './fake-page-readers/hosts.ts'
+import { isForProject } from './google-token.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 import { leadsTo } from './proxy.ts'
 
@@ -63,8 +66,8 @@ const textOf = (value: unknown, name: string): string => {
   return value
 }
 
-/** With `port` 0 it takes a free one. */
-export async function startMemories({ port = 0, folder }: { port?: number; folder: string }): Promise<Memories> {
+/** With `port` 0 it takes a free one. `pages`: where `fake-page-readers.ts` listens. */
+export async function startMemories({ port = 0, folder, pages = null }: { port?: number; folder: string; pages?: string | null }): Promise<Memories> {
   mkdirSync(folder, { recursive: true })
   const authority = authorityIn(folder, 'Made-up memory services of the local stack')
   const keyFile = join(folder, GOOGLE_KEY)
@@ -96,6 +99,7 @@ export async function startMemories({ port = 0, folder }: { port?: number; folde
     for (const name of ['host', 'connection', 'accept-encoding', 'content-length', 'transfer-encoding']) headers.delete(name)
     // the name that somebody has asked for, because a signature of AWS holds it
     headers.set('x-made-up-host', host)
+    if (pages !== null && isForProject(PAGE_READER_PROJECT, host, body)) return fetch(`${pages}/${host}${path}`, { method, headers, redirect: 'manual', body }).catch(() => new Response('Nobody answers at this address.', { status: 502 }))
     const { service } = services[OF_HOST[host as keyof typeof OF_HOST]]
     const answer = await fetch(`${service.url}${path}`, { method, headers, redirect: 'manual', ...(body.byteLength > 0 && { body }) })
     if (method !== 'GET') saving ??= setTimeout(save, 500)
@@ -226,24 +230,27 @@ export async function startMemories({ port = 0, folder }: { port?: number; folde
   }
 }
 
-export function parseArgs(argv: readonly string[], env: Readonly<Record<string, string | undefined>> = process.env): { port: number; keep: string } {
+export function parseArgs(argv: readonly string[], env: Readonly<Record<string, string | undefined>> = process.env): { port: number; keep: string; pages: string | null } {
   let port = Number(env[PORT_VARIABLE] || FAKE_MEMORIES_PORT)
   let keep = ''
+  let pages: string | null = null
   for (let i = 0; i < argv.length; i += 2) {
     const [option, value] = [argv[i]!, argv[i + 1]]
-    if (value === undefined || !['--port', '--keep'].includes(option)) throw new Error(`"${option.slice(0, 40)}" is not an option with a value: --port <number>, --keep <folder>`)
+    if (value === undefined || !['--port', '--keep', '--pages'].includes(option)) throw new Error(`"${option.slice(0, 40)}" is not an option with a value: --port <number>, --keep <folder>, --pages <address>`)
     if (option === '--port') port = Number(value)
+    else if (option === '--pages') pages = value.replace(/\/+$/, '')
     else keep = value
   }
   if (!Number.isInteger(port) || port < 0 || port > 65_535) throw new Error('--port takes a number from 0 to 65535')
   if (keep === '') throw new Error('--keep names the folder for the certificate of the authority and for what is kept in the services')
-  return { port, keep }
+  if (pages !== null && !/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(pages)) throw new Error('--pages is where the made-up page readers of this machine listen, such as http://127.0.0.1:4176')
+  return { port, keep, pages }
 }
 
 if (import.meta.main) {
   refuseOutsideDevelopment('fake-memories')
-  const { port, keep } = parseArgs(process.argv.slice(2))
-  const memories = await startMemories({ port, folder: keep })
+  const { port, keep, pages } = parseArgs(process.argv.slice(2))
+  const memories = await startMemories({ port, folder: keep, pages })
   console.log(`[fake-memories] listening on ${memories.url}: Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank, Mem0, Supermemory and the own service of a company, reached through it as a proxy. ${memories.url}/_dev says what to type.`)
   const stop = (): void => void memories.close().finally(() => process.exit(0))
   // (the cast: the type settings that check this file know no signal names)

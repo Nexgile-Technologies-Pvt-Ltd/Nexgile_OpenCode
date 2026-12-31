@@ -68,7 +68,7 @@ function timeIn(monthsAgo: number, now: Date): Date {
 }
 
 /** The repositories by these names; those that are not there are made at one installation that nobody has. */
-async function repositoriesOf(tx: OrgTx, names: readonly string[]): Promise<Map<string, string>> {
+export async function repositoriesOf(tx: OrgTx, names: readonly string[]): Promise<Map<string, string>> {
   const list = JSON.stringify(names.map((name) => ({ name, id: Bun.randomUUIDv7(), external: `made-up-${Bun.randomUUIDv7()}` })))
   await tx.named('seed.repositories')`
     with wanted as (select * from jsonb_to_recordset(${list}::text::jsonb) as w(name text, id uuid, external text)),

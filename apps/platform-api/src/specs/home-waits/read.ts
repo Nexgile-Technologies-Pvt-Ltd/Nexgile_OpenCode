@@ -879,7 +879,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
     const rows = await tx.named('specs.home.waits.long_runs')<Counted & { id: string; needs: LongRunNeed; waiting: number; since: Date }>`
       with r as (
         select r.id, r.org_id, case when r.state = 'planned' then 'tree' when r.state = 'paused' then 'go_on' else 'pages' end as needs,
-          case when r.state = 'planned' then coalesce(r.planned_at, r.created_at) when r.state = 'paused' then r.updated_at else r.ended_at end as since
+          case when r.state = 'planned' then coalesce(r.read_at, r.planned_at, r.created_at) when r.state = 'paused' then r.updated_at else r.ended_at end as since
         from recovery_runs r
         where r.org_id = ${tx.orgId} and r.project_id = ${project.id} and r.kind = 'write' and coalesce(r.started_by, r.created_by) = ${reader.userId}::uuid
           and ((r.state = 'planned' and r.way = 'tree') or (r.state = 'paused' and r.pause <> 'daily_limit') or r.ended_at >= ${from})

@@ -20,14 +20,18 @@ export function mixed(hash: number): number {
 export const hashOf = (text: string, seed = FIRST): number => mixed(through(seed, text))
 export const beginOf = (text: string): number => through(FIRST, text)
 
+/** What the second of the two hashes of a word begins with. */
+export const SECOND = 0x9747b28c
+
 const BITS_FOR_ONE = 10
 const TIMES = 7
 
 export class KnownWords {
   constructor(readonly bits: Uint8Array) {}
 
-  static of(words: Iterable<string>, count: number): KnownWords {
-    const known = new KnownWords(new Uint8Array(Math.max(8, Math.ceil((count * BITS_FOR_ONE) / 8))))
+  /** `bits` for each word: 10 take one of a hundred others for one of the list, 16 one of a thousand. */
+  static of(words: Iterable<string>, count: number, bits = BITS_FOR_ONE): KnownWords {
+    const known = new KnownWords(new Uint8Array(Math.max(8, Math.ceil((count * bits) / 8))))
     for (const word of words) known.each(word, (byte, bit) => ((known.bits[byte]! |= bit), true))
     return known
   }
@@ -36,10 +40,20 @@ export class KnownWords {
     return this.each(word, (byte, bit) => (this.bits[byte]! & bit) !== 0)
   }
 
+  /** The same for a word of which the two hashes are known: a phrase is asked for again with each word that comes to it. */
+  hasHashed(first: number, step: number): boolean {
+    const size = this.bits.length * 8
+    for (let i = 0; i < TIMES; i++) {
+      const at = ((first + Math.imul(step, i)) >>> 0) % size
+      if ((this.bits[at >> 3]! & (1 << (at & 7))) === 0) return false
+    }
+    return true
+  }
+
   private each(word: string, go: (byte: number, bit: number) => boolean): boolean {
     const size = this.bits.length * 8
     const first = hashOf(word)
-    const step = hashOf(word, 0x9747b28c) | 1
+    const step = hashOf(word, SECOND) | 1
     for (let i = 0; i < TIMES; i++) {
       const at = ((first + Math.imul(step, i)) >>> 0) % size
       if (!go(at >> 3, 1 << (at & 7))) return false

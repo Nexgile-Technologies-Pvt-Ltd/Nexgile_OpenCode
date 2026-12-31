@@ -47,7 +47,10 @@ import {
   DATA_WAYS,
   AGENT_LIMIT_NAMES,
   BUDGET_PERIODS,
+  BUDGET_ASK_SCOPES,
+  BUDGET_REPORT_BY,
   BUDGET_SCOPES,
+  BUDGET_SHARES,
   BUDGET_WORKS,
   SPEND_WORKS,
   AI_PERMISSION_MODES,
@@ -687,11 +690,16 @@ const AiGlobs = z.array(z.string().max(AI_POLICY_GLOB_MAX)).max(AI_POLICY_LIST_M
 /** CTL-3: the name of an own role, and rights by their names in packages/platform-client/src/schemas/rights.ts. */
 /** WIS-4: how people call a database that chats can ask, and what of it a person can change. */
 const DataName = z.string().min(1).max(DATA_LIMITS.nameChars)
+const DataPlace = z.enum(['me', 'chat', 'channel'])
 const DATA_FIELDS = ['name', 'about', 'place', 'secret', 'seen', 'hidden', 'views', 'limits', 'price', 'people', 'paused'] as const
 const RoleName = z.string().min(1).max(OWN_ROLE_LIMITS.name)
 const RuleSetName = z.string().min(1).max(RULE_SET_LIMITS.name)
 const RuleKinds = z.array(z.string().max(60)).max(50)
 const RoleRights = z.array(z.string().max(100)).max(500)
+const GROUP_BUDGET = { group_id: z.uuid(), share: z.enum(BUDGET_SHARES), work: z.enum(BUDGET_WORKS) }
+const GROUP_BUDGET_NUMBERS = { period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0), warn_percent: z.number().int(), owner_id: z.uuid().nullable() }
+const RAISE = { request_id: z.uuid(), scope: z.enum(BUDGET_ASK_SCOPES), group_id: z.uuid().optional(), work: z.enum(BUDGET_WORKS), period: z.enum(BUDGET_PERIODS), until: z.iso.datetime() }
+const RAISE_RULE = z.strictObject({ on: z.boolean(), amount_usd: z.number().min(0) })
 const BUDGET_NUMBERS = z.strictObject({ period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0).nullable(), warn_percent: z.number().int() })
 const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 'models', 'default_model', 'model_details', 'workspace_scope', 'workspaces'] as const
 const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug'] as const
@@ -1598,14 +1606,17 @@ export const AUDIT_ACTIONS = {
   // target is the workspace. Rows the reconciler writes have actor { type: 'system', id: 'runner.reconcile' }.
   'workspace.created': {
     targetType: 'workspace',
-    details: z.strictObject({ kind: z.enum([...WORKSPACE_KINDS, ...HIDDEN_WORKSPACE_KINDS]), resource_class: ResourceClass, repositories: Count, idle_stop_minutes: Count, machine_id: Uuid.optional(), pool_id: Uuid.optional() }),
-    description: 'A workspace was created (its kind, resource class, how many repositories and its idle time; on a machine of the organisation, which one; for a pool of them, which one, also while it waits for a machine there).',
+    details: z.strictObject({ kind: z.enum([...WORKSPACE_KINDS, ...HIDDEN_WORKSPACE_KINDS]), resource_class: ResourceClass, repositories: Count, idle_stop_minutes: Count, machine_id: Uuid.optional(), pool_id: Uuid.optional(), fresh_from: Uuid.optional() }),
+    description: 'A workspace was created (its kind, resource class, how many repositories and its idle time; on a machine of the organisation, which one; for a pool of them, which one, also while it waits for a machine there; with "Start fresh", the workspace whose settings it took).',
     sample: { kind: 'interactive', resource_class: 'small', repositories: 1, idle_stop_minutes: 30 },
   },
   'workspace.updated': {
     targetType: 'workspace',
-    details: z.strictObject({ fields: z.array(z.enum(['name', 'resource_class', 'idle_stop_minutes', 'time_zone'])).max(4), resource_class: ResourceClass.optional(), idle_stop_minutes: Count.optional() }),
-    description: 'A workspace was renamed or its resource class, idle time or time zone changed (field names; never the name).',
+    details: z.strictObject({
+      fields: z.array(z.enum(['name', 'resource_class', 'idle_stop_minutes', 'time_zone'])).max(4), resource_class: ResourceClass.optional(), idle_stop_minutes: Count.optional(),
+      was: ResourceClass.optional(), rule_set_ids: z.array(Uuid).min(1).max(20).optional(),
+    }),
+    description: 'A workspace was renamed or its resource class, idle time or time zone changed (field names; never the name). With `rule_set_ids` it got a smaller machine at its start, because these sets of rules allow no larger one.',
     sample: { fields: ['resource_class'], resource_class: 'medium' },
   },
   'workspace.started': {
@@ -1718,9 +1729,28 @@ export const AUDIT_ACTIONS = {
   },
   'preview.ended': {
     targetType: 'preview',
-    details: z.strictObject({ workspace_id: Uuid, reason: z.enum(PREVIEW_END_REASONS) }),
-    description: 'The address of a preview ended: by a person (person), or by itself: its time was over (expired), its chat (chat_deleted) or its workspace (workspace_deleted) was deleted, who made it may no longer change the workspace (creator_left), or the rules of the organisation do not allow it any more (rules).',
+    details: z.strictObject({ workspace_id: Uuid, reason: z.enum(PREVIEW_END_REASONS), kind: z.literal('web_editor').optional() }),
+    description: 'The address of a preview, or of a person\'s own editor (kind web_editor), ended: by a person (person), or by itself: its time was over (expired), its chat (chat_deleted) or its workspace (workspace_deleted) was deleted, who made it may no longer change the workspace (creator_left), or the rules of the organisation do not allow it any more (rules).',
     sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', reason: 'person' },
+  },
+  // SHW-6: a person's own editor in the browser (web-editor/handlers.ts)
+  'web_editor.opened': {
+    targetType: 'workspace',
+    details: z.strictObject({}),
+    description: 'A person opened their own editor in this workspace in a browser: they got a way in for one minute. What they do there is not written down; what they change shows in the files and in Git.',
+    sample: {},
+  },
+  'web_editor.closed': {
+    targetType: 'workspace',
+    details: z.strictObject({}),
+    description: 'A person closed their own editor in this workspace, for every window of theirs. An editor that nobody looks at ends by itself after a while, without a row here.',
+    sample: {},
+  },
+  'web_editor.settings_forgotten': {
+    targetType: 'user',
+    details: z.strictObject({}),
+    description: 'A person had what the platform kept of their editor deleted: their settings files and the names of their extensions.',
+    sample: {},
   },
   'workspace.volume_deleted': {
     targetType: 'workspace',
@@ -1820,8 +1850,8 @@ export const AUDIT_ACTIONS = {
   },
   'machine.pair_refused': {
     targetType: 'machine_key',
-    details: z.strictObject({ reason: z.enum(['used', 'withdrawn', 'expired']) }),
-    description: "MCH-9: somebody tried to pair a machine with a key of the organisation that does not work any more: it was `used`, `withdrawn`, or its hour was over (`expired`). A key that never was one belongs to no organisation and is only logged.",
+    details: z.strictObject({ reason: z.enum(['used', 'withdrawn', 'expired', 'maker_gone']) }),
+    description: "MCH-9: somebody tried to pair a machine with a key of the organisation that does not work any more: it was `used`, `withdrawn`, its hour was over (`expired`), or whoever made it left the organisation or may not look after its machines any more (`maker_gone`). A key that never was one belongs to no organisation and is only logged.",
     sample: { reason: 'used' },
   },
   'machine.paired': {
@@ -7742,6 +7772,73 @@ export const AUDIT_ACTIONS = {
     description: 'A workspace used money that it never reported (it was killed in the middle of a call, or its report was changed). The amount counts as spent for the person (`user_id`) and the organisation.',
     sample: { amount_usd: 0.42, work: 'chat', workspace_id: '01890a5d-ac96-774b-bcce-b302099a8057' },
   },
+  // CTL-2: budgets of groups, and asking for more. Amounts in US dollars; no names, and nothing of the reason that somebody wrote
+  'budgets.group_created': {
+    targetType: ORG,
+    details: z.strictObject({ ...GROUP_BUDGET, ...GROUP_BUDGET_NUMBERS }),
+    description: 'An admin set a budget in money for a group (`group_id`): one amount for its people together (`shared`), or one for each of them (`each`). `owner_id` decides when somebody asks for more.',
+    sample: { group_id: '01890a5d-ac96-774b-bcce-b302099a8057', share: 'shared', work: 'all', period: 'month', amount_usd: 600, warn_percent: 80, owner_id: null },
+  },
+  'budgets.group_updated': {
+    targetType: ORG,
+    details: z.strictObject({ ...GROUP_BUDGET, from: z.strictObject(GROUP_BUDGET_NUMBERS), to: z.strictObject(GROUP_BUDGET_NUMBERS) }),
+    description: 'An admin changed the budget of a group, with its period, amount, warning and who decides before and after.',
+    sample: {
+      group_id: '01890a5d-ac96-774b-bcce-b302099a8057',
+      share: 'shared',
+      work: 'all',
+      from: { period: 'month', amount_usd: 600, warn_percent: 80, owner_id: null },
+      to: { period: 'month', amount_usd: 800, warn_percent: 80, owner_id: null },
+    },
+  },
+  'budgets.group_deleted': {
+    targetType: ORG,
+    details: z.strictObject({ ...GROUP_BUDGET, period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0), with_group: z.boolean().optional() }),
+    description: 'An admin took the budget of a group away. `with_group`: it went with its group, which somebody deleted here.',
+    sample: { group_id: '01890a5d-ac96-774b-bcce-b302099a8057', share: 'each', work: 'all', period: 'month', amount_usd: 40 },
+  },
+  'budgets.group_chosen': {
+    targetType: ORG,
+    details: z.strictObject({ user_id: z.uuid(), from: z.uuid().nullable(), to: z.uuid().nullable() }),
+    description: 'An admin said in which of their groups the use of a person counts. Null: nobody chose, it follows from the budgets.',
+    sample: { user_id: '01890a5d-ac96-774b-bcce-b302099a8057', from: null, to: '01890a5d-ac96-774b-bcce-b302099a8058' },
+  },
+  'budgets.raise_asked': {
+    targetType: ORG,
+    details: z.strictObject({ ...RAISE, amount_usd: z.number().min(0) }),
+    description: 'A person asked for more of a budget: their own, what their group shares, or that of the organisation, until the end of a day.',
+    sample: { request_id: '01890a5d-ac96-774b-bcce-b302099a8057', scope: 'person', work: 'all', period: 'day', until: '2026-12-31T23:00:00.000Z', amount_usd: 20 },
+  },
+  'budgets.raise_granted': {
+    targetType: ORG,
+    details: z.strictObject({ ...RAISE, user_id: z.uuid(), asked_usd: z.number().min(0), amount_usd: z.number().min(0), by_rule: z.boolean() }),
+    description: 'Somebody gave a person (`user_id`) more of a budget, all that was asked for or less. `by_rule`: at once, because the organisation lets everybody have an amount once a week.',
+    sample: { request_id: '01890a5d-ac96-774b-bcce-b302099a8057', scope: 'person', work: 'all', period: 'day', until: '2026-12-31T23:00:00.000Z', user_id: '01890a5d-ac96-774b-bcce-b302099a8058', asked_usd: 20, amount_usd: 10, by_rule: false },
+  },
+  'budgets.raise_refused': {
+    targetType: ORG,
+    details: z.strictObject({ ...RAISE, user_id: z.uuid(), asked_usd: z.number().min(0) }),
+    description: 'Somebody said no to a person (`user_id`) who asked for more of a budget.',
+    sample: { request_id: '01890a5d-ac96-774b-bcce-b302099a8057', scope: 'person', work: 'all', period: 'day', until: '2026-12-31T23:00:00.000Z', user_id: '01890a5d-ac96-774b-bcce-b302099a8058', asked_usd: 20 },
+  },
+  'budgets.raise_taken_back': {
+    targetType: ORG,
+    details: z.strictObject({ request_id: z.uuid(), scope: z.enum(BUDGET_ASK_SCOPES), group_id: z.uuid().optional(), work: z.enum(BUDGET_WORKS), period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0) }),
+    description: 'A person took back that they asked for more of a budget, before anybody answered.',
+    sample: { request_id: '01890a5d-ac96-774b-bcce-b302099a8057', scope: 'person', work: 'all', period: 'day', amount_usd: 20 },
+  },
+  'budgets.rule_changed': {
+    targetType: ORG,
+    details: z.strictObject({ from: RAISE_RULE, to: RAISE_RULE }),
+    description: 'An admin changed whether everybody gets an amount of their own budget once a week without asking, or how much it is.',
+    sample: { from: { on: false, amount_usd: 20 }, to: { on: true, amount_usd: 20 } },
+  },
+  'budgets.report_exported': {
+    targetType: ORG,
+    details: z.strictObject({ by: z.enum(BUDGET_REPORT_BY), month: z.string().max(7), lines: Count }),
+    description: 'A member downloaded what the organisation spent in a month and in the one before it, by group, person, repository, model or kind of work.',
+    sample: { by: 'group', month: '2026-12', lines: 4 },
+  },
   // CTL-3: the organisation's own roles (docs/cloud/roles.md): the name that the role had then, and names of rights
   'role.created': {
     targetType: 'role',
@@ -7852,6 +7949,48 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ connection: DataName, note: Uuid, about: z.enum(['table', 'term']), was: z.enum(['kept', 'proposed']) }),
     description: 'A person deleted such a note, or said no to one that an agent had proposed.',
     sample: { connection: 'sales', note: '01a2273d-97a2-7000-9e62-918f72541c98', about: 'table', was: 'proposed' },
+  },
+  'data.page_kept': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, page: Uuid, opens_with: z.enum(['again', 'kept']) }),
+    description: 'A person kept an answer of such a database as a page: everybody who may ask the database can open it, and it asks again with their rights, or shows the numbers of then. Neither its title nor a number is here.',
+    sample: { connection: 'sales', page: '01a2273d-97a2-7000-9e62-918f72541c98', opens_with: 'again' },
+  },
+  'data.page_changed': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, page: Uuid, fields: z.array(z.enum(['title', 'opens_with', 'numbers'])).max(3) }),
+    description: 'A person changed such a page, or put the numbers of now in the place of the kept ones (`numbers`).',
+    sample: { connection: 'sales', page: '01a2273d-97a2-7000-9e62-918f72541c98', fields: ['title'] },
+  },
+  'data.page_deleted': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, page: Uuid, schedules: z.number().int().min(0) }),
+    description: 'A person deleted such a page, and with it so many orders to ask it by the clock, their own and those of others.',
+    sample: { connection: 'sales', page: '01a2273d-97a2-7000-9e62-918f72541c98', schedules: 1 },
+  },
+  'data.schedule_added': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, page: Uuid, schedule: Uuid, to: DataPlace, place: Uuid.nullable() }),
+    description: 'A person ordered that such a page is asked by the clock, with their rights, and where the answer goes: to them in the app and by email (`me`), to their own chat with the bot (`chat`) or to a channel. `place`: the number of the chat program or of the channel.',
+    sample: { connection: 'sales', page: '01a2273d-97a2-7000-9e62-918f72541c98', schedule: '01a2273d-97a2-7000-9e62-918f72541c99', to: 'channel', place: '01a2273d-97a2-7000-9e62-918f72541c9a' },
+  },
+  'data.schedule_changed': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, page: Uuid, schedule: Uuid, fields: z.array(z.enum(['time', 'to', 'when_away', 'paused'])).max(4), to: DataPlace, place: Uuid.nullable() }),
+    description: 'A person changed such an order, paused it or let it go on.',
+    sample: { connection: 'sales', page: '01a2273d-97a2-7000-9e62-918f72541c98', schedule: '01a2273d-97a2-7000-9e62-918f72541c99', fields: ['paused'], to: 'me', place: null },
+  },
+  'data.schedule_deleted': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, page: Uuid, schedule: Uuid }),
+    description: 'A person deleted such an order.',
+    sample: { connection: 'sales', page: '01a2273d-97a2-7000-9e62-918f72541c98', schedule: '01a2273d-97a2-7000-9e62-918f72541c99' },
+  },
+  'data.answer_sent': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, page: Uuid, schedule: Uuid, person: Uuid, to: DataPlace, place: Uuid.nullable() }),
+    description: 'An answer that was asked by the clock went to where the order says. `person`: with whose rights it was asked. Its questions are `data.asked`. No number is here.',
+    sample: { connection: 'sales', page: '01a2273d-97a2-7000-9e62-918f72541c98', schedule: '01a2273d-97a2-7000-9e62-918f72541c99', person: '01a2273d-97a2-7000-9e62-918f72541c9b', to: 'me', place: null },
   },
   // WIS-3: the wiki of a repository (docs/cloud/repository-wiki.md). Ids, addresses of pages, numbers and names of fields; never the text of a page.
   'wiki.write_requested': {

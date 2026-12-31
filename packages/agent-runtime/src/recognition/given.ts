@@ -1,10 +1,11 @@
 /** A file whose pages are read, and where each of them lies in it. */
 import { type Paper, paperOf } from '../documents/whole/papers.ts'
+import type { GivenBytes } from '../own-process/index.ts'
 import type { PageOrder } from './child.ts'
 import type { PageForm } from './draw.ts'
 
 /** A file with pages to read. */
-export type GivenPages = { id: string; bytes: Uint8Array } & ({ form: PageForm } | { /** Those in an archive or on an email. The numbers of the pages are those of all papers together. */ papers: readonly Paper[] })
+export type GivenPages = { id: string; bytes: GivenBytes } & ({ form: PageForm } | { /** Those in an archive or on an email. The numbers of the pages are those of all papers together. */ papers: readonly Paper[] })
 
 /** Where a page lies in the file, or in the paper in it. */
 export function whereIn(file: GivenPages, page: number): Pick<PageOrder, 'form' | 'page' | 'inside'> {

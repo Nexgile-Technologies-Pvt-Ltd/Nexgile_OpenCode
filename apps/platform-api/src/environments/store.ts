@@ -5,7 +5,7 @@
  * The row of an environment is locked before a build of it is made or ended, so its number, its next build and its newest builds have one writer.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import type { EnvironmentBuildCause, EnvironmentBuildFailure, EnvironmentBuildState, PlainResourceClassName, ResourceClassName } from '@nexgile/platform-client'
+import { ENVIRONMENTS_LIMITS, type EnvironmentBuildCause, type EnvironmentBuildFailure, type EnvironmentBuildState, type PlainResourceClassName, type ResourceClassName } from '@nexgile/platform-client'
 import type { StoredCommit, StoredLine, StoredPackage, StoredReading, StoredStep } from './answer.ts'
 
 export interface EnvironmentRow {
@@ -77,8 +77,12 @@ export interface BuildRow {
   isTrial: boolean
 }
 
+/** What people called the environment `e`; without that the `name` of its description, as the newest good build read it. */
+export const environmentNameOf = (tx: OrgTx) => tx.fragment`coalesce(e.name, (
+    select nullif(left(b.reading ->> 'name', ${ENVIRONMENTS_LIMITS.nameChars}::int), '') from environment_builds b where b.org_id = e.org_id and b.environment_id = e.id and b.state = 'good' order by b.number desc limit 1))`
+
 const environmentColumns = (tx: OrgTx) => tx.fragment`
-  e.id, e.name, e.folder, e.description, e.resource_class as "resourceClass", e.time_zone as "timeZone", to_jsonb(e.rebuild) as rebuild, to_jsonb(e.watch) as watch,
+  e.id, ${environmentNameOf(tx)} as name, e.folder, e.description, e.resource_class as "resourceClass", e.time_zone as "timeZone", to_jsonb(e.rebuild) as rebuild, to_jsonb(e.watch) as watch,
   e.next_night_at as "nextNightAt", e.wanted_at as "wantedAt", e.wanted_cause as "wantedCause", e.wanted_repository as "wantedRepository", e.wanted_path as "wantedPath",
   e.wanted_commit as "wantedCommit", e.retries, e.pinned_number as "pinnedNumber", e.pinned_by as "pinnedBy", e.pinned_at as "pinnedAt", e.version, e.created_by as "createdBy", e.created_at as "createdAt", e.is_trial as "isTrial"`
 

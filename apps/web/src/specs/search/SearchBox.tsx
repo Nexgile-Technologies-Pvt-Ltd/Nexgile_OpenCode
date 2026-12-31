@@ -6,7 +6,8 @@
  * that have the words as their name (`boxEntries`), then "See all results", which opens the search page with the words (so does Enter with no result chosen). Up and Down choose a
  * result, Enter opens it, Escape closes the list. Results are the ones the server answers for this person; snippets
  * are text with `<mark>` (`Snippet.tsx`). A search stopped at 3 s says `specs.search.errors.timeout`; PostgreSQL down
- * says `specs.project.errors.unavailable`. With `specs.full_depth` (EAS-5) it shows the first result of three kinds, of the same search as the page. When nothing holds all of the words, the list says so above what holds the most of them.
+ * says `specs.project.errors.unavailable`. With `specs.full_depth` (EAS-5) it shows the first result of three kinds, of the same search as the page,
+ * and stands in the window's header (`HeaderSearch.tsx`) in the place of every page's own. When nothing holds all of the words, the list says so above what holds the most of them.
  */
 import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -20,11 +21,12 @@ import { navigateShell } from '../../shell/router'
 import { KeyBadge } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { matchSpecsRoute, searchPath } from '../paths'
-import { firstOfKinds, itemKeyOf, keyOf, kindOf, projectOf, titleOf, urlOf } from './everywhere/model'
+import { firstOfKinds, itemKeyOf, keyOf, kindOf, projectOf, queryOf, titleOf, typesProject, urlOf, withoutProjects } from './everywhere/model'
 import { useEverywhere } from './everywhere/useEverywhere'
 import { openSearchResult } from './jump'
 import { boxEntries, BOX_RESULTS, fromFirstMark, hasOnlyFilters, KIND_KEYS, namedTells, resultPlace, resultTells, resultTitle, searchableQuery, searchShortcutLabel } from './model'
 import { NamedLine } from './NamedThings'
+import { useSearchInHeader } from './header-search'
 import { useSearchName } from './search-name'
 import { useSearchShortcut } from './search-shortcut'
 import { Snippet } from './Snippet'
@@ -36,6 +38,8 @@ export interface SearchBoxViewProps {
   /** The key of the project whose page this is: a result of another project says which. */
   here?: string | undefined
   shortcutBadge?: boolean
+  /** Nothing is in the project whose page this is: the last line leads to the search of all projects. */
+  widens?: boolean
   value: string
   open: boolean
   /** The chosen option: a line's index, the number of lines for "See all results", -1 for none. */
@@ -93,7 +97,7 @@ function BoxFound({ item, here }: { item: SearchEverywhereItem; here: string | u
 }
 
 /** The box without its data hooks (unit tests render it with `react-dom/server`). */
-export function SearchBoxView({ everything = false, here, value, open, active, state, mac, shortcutBadge, inputRef, onChange, onKeyDown, onFocus, onBlur, onOpen, onOpenNamed, onOpenFound, onSeeAll, onActive }: SearchBoxViewProps) {
+export function SearchBoxView({ everything = false, here, value, open, active, state, mac, shortcutBadge, widens = false, inputRef, onChange, onKeyDown, onFocus, onBlur, onOpen, onOpenNamed, onOpenFound, onSeeAll, onActive }: SearchBoxViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const listId = `${id}-list`
@@ -188,7 +192,7 @@ export function SearchBoxView({ everything = false, here, value, open, active, s
               onClick={onSeeAll}
               data-search-see-all=""
             >
-              {t('specs.search.box.seeAll', { query })}
+              {widens ? t('specs.search.all.widenProject') : t('specs.search.box.seeAll', { query })}
             </li>
           )}
         </ul>
@@ -203,14 +207,27 @@ export function SearchBoxView({ everything = false, here, value, open, active, s
  */
 let handedOver: { value: string; open: boolean } | null = null
 
+/** The words that were perhaps meant, without the project that the box put before them. */
+const insteadOf = (words: string | null, isOnly: boolean) => (words !== null && isOnly ? withoutProjects(words) : words)
+
 /** The key of the project whose page this is; the search stands on pages of the organisation too. */
 function projectHere(): string | undefined {
   const route = matchSpecsRoute(decodeURI(window.location.pathname).split('/').slice(4).join('/'))
   return 'key' in route ? route.key : undefined
 }
 
+interface SearchBoxProps {
+  client?: SpecsClient
+  shortcutBadge?: boolean
+  onSummon?: () => void
+  /** It stands in the window's header, where it stays while the pages change. */
+  inHeader?: boolean
+  /** The key of the project that it looks in, while the words name none. */
+  only?: string
+}
+
 /** The box, with its search. */
-export function SearchBox({ client = platform, shortcutBadge = false, onSummon }: { client?: SpecsClient; shortcutBadge?: boolean; onSummon?: () => void }) {
+export function SearchBox({ client = platform, shortcutBadge = false, onSummon, inHeader = false, only }: SearchBoxProps) {
   const org = useCurrentOrg()
   const [value, setValue] = useState('')
   const [open, setOpen] = useState(false)
@@ -220,13 +237,16 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon }
   // the words in the box are searched whether the list shows or not, so Escape then Down shows the same results
   const isFullDepth = useSetFlag('specs.full_depth', org.orgId)
   const here = projectHere()
+  const isOnly = only !== undefined && !typesProject(query)
+  const inProject = (words: string) => (isOnly && words !== '' ? queryOf({ words, project: only }) : words)
   const ofText = useSpecsSearch(org.orgId, isFullDepth ? '' : query, { limit: BOX_RESULTS, client })
-  const everywhere = useEverywhere(org.orgId, { q: isFullDepth ? query : '', tab: 'all', since: null, place: null }, client)
+  const everywhere = useEverywhere(org.orgId, { q: isFullDepth ? inProject(query) : '', tab: 'all', since: null, place: null }, client)
   const state: SpecsSearchState = isFullDepth
-    ? { ...IDLE_SEARCH, query: everywhere.q, status: everywhere.status, found: firstOfKinds(everywhere.items), instead: everywhere.items.length === 0 ? (everywhere.page?.instead ?? null) : null, partly: everywhere.page?.partly ?? false, problem: everywhere.problem }
+    ? { ...IDLE_SEARCH, query: everywhere.q, status: everywhere.status, found: firstOfKinds(everywhere.items), instead: everywhere.items.length === 0 ? insteadOf(everywhere.page?.instead ?? null, isOnly) : null, partly: everywhere.page?.partly ?? false, problem: everywhere.problem }
     : ofText
   const results = boxEntries(state)
   const options = results.length + 1
+  const widens = isOnly && state.status === 'done' && results.length === 0
 
   const latest = useRef({ value, open })
   latest.current = { value, open }
@@ -256,7 +276,7 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon }
     input.current?.focus()
     input.current?.select()
     setOpen(true)
-  })
+  }, inHeader)
 
   // new results: nothing chosen yet
   useEffect(() => setActive(-1), [state.query])
@@ -265,13 +285,18 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon }
     setOpen(false)
     setActive(-1)
   }
+  /** The person goes to what was found: in the header the words would go with them to every page. */
+  const leave = () => {
+    close()
+    if (inHeader) setValue('')
+  }
   const seeAll = () => {
     if (query === '') return
-    close()
-    navigateShell(searchPath(org.slug, query), { byLink: true })
+    leave()
+    navigateShell(searchPath(org.slug, widens ? query : inProject(query)), { byLink: true })
   }
   const openResult = (result: SpecsSearchResult, byKey = false) => {
-    close()
+    leave()
     input.current?.blur()
     openSearchResult(result, undefined, byKey)
   }
@@ -283,13 +308,13 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon }
     setActive(-1)
   }
   const openNamed = (thing: SpecsSearchNamed) => {
-    close()
+    leave()
     input.current?.blur()
     navigateShell(thing.url)
   }
   const openFound = (item: SearchEverywhereItem, byKey = false) => {
     if (item.kind === 'passage') return openResult(item.hit, byKey)
-    close()
+    leave()
     input.current?.blur()
     navigateShell(urlOf(item), { byLink: true })
   }
@@ -325,6 +350,7 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon }
       everything={isFullDepth}
       here={here}
       shortcutBadge={shortcutBadge}
+      widens={widens}
       value={value}
       open={open}
       active={active}
@@ -349,7 +375,10 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon }
  * page where the box can be folded away shows it then.
  */
 export function SpecsSearchBar({ client, embedded = false, shortcutBadge = false, onSummon }: { client?: SpecsClient; embedded?: boolean; shortcutBadge?: boolean; onSummon?: () => void }) {
-  const name = useSearchName(useCurrentOrg().orgId)
+  const { orgId } = useCurrentOrg()
+  const name = useSearchName(orgId)
+  // one place for it on every page
+  if (useSearchInHeader(orgId)) return null
   return (
     <div role="search" aria-label={name} className={embedded ? 'w-full' : 'border-b border-border/50 px-4 py-2'} data-specs-search-bar="">
       <div className={embedded ? 'flex min-w-0 lg:justify-end' : 'mx-auto flex w-full max-w-5xl justify-end'}>

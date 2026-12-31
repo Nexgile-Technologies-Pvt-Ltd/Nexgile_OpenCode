@@ -124,6 +124,13 @@ export function budgetsChanged(): void {
   service.coordinatorIfStarted?.budgetsChanged()
 }
 
+/** CTL-6: the sets of rules say something else: threads beyond how many may work at the same time stop, and those that waited look again. */
+export async function rulesChanged(): Promise<void> {
+  if (!threadsServiceStarted()) return
+  const service = getThreadsService()
+  await Promise.all(getWorkspaces().map(({ id }) => service.rulesChanged(id)))
+}
+
 /** CTL-7: a chat that waited for a sign-in goes on with these words. False: it is no thread, and goes on by itself. */
 export const takeNotice = (...notice: Parameters<ThreadsService['takeNotice']>): boolean => getThreadsService().takeNotice(...notice)
 

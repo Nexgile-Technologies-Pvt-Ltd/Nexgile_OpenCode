@@ -9,6 +9,8 @@
  * - others go on: only the person whose budget ended waits; the terminal and the files go on for everybody;
  * - a thread waits too and goes on by itself; what it cost is the thread's in the use by kind of work;
  * - the container is killed while the chat waits: after its start the chat waits still, and goes on by itself;
+ * - what a group shares (CTL-2): at its end everybody of the group waits and nobody else; somebody asks for more in the chat, gets less, and goes on without a
+ *   new start, until the end again; then the answer is no. Somebody else gets more by the rule, and goes on at once;
  * - the switch off: the same work, and nothing of it.
  *
  * Every test needs runner containers (`NEEDS_RUNNER_CONTAINERS`).
@@ -21,6 +23,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { budgetsOn } from './support/budgets.ts'
 import { expect, test, type FakeGithubHelpers, type StartScriptedModel, type TestOrg } from './support/fixtures.ts'
 import { loadUntilShown } from './support/load.ts'
+import { makeGroup } from './support/roles.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, hasTools, lastToolCallName, personSaid, startThreadsWithoutAsking } from './support/scripted.ts'
 import { CONNECTION_LOST, en } from './support/session-checks.ts'
@@ -78,6 +81,8 @@ const containerOf = (workspace: Workspace) => docker('ps', '-q', '--filter', `la
 const openWorkspace = (page: Page, org: TestOrg, workspace: Workspace, at = '') => loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents/w/${workspace.id}${at && `?route=${encodeURIComponent(at)}`}`), page.locator('[data-workspace-app]'), { timeout: 120_000 })
 
 async function newChat(page: Page): Promise<void> {
+  // the first page of the workspace is there: until then its own address may still come
+  await expect(composer(page).or(page.getByTestId('project-chat-input')).first()).toBeVisible({ timeout: 60_000 })
   const before = route(page)
   await page.keyboard.press('Alt+n')
   await expect.poll(() => route(page), { timeout: 30_000 }).not.toBe(before)
@@ -220,4 +225,124 @@ test('a thread waits and goes on by itself, also after its container was killed;
   await raise(org, budget, 50)
   await expect(cardState(page, 'Count to six')).toHaveAttribute('data-thread-state', 'finished', { timeout: 120_000 })
   expect(steps).toBe(6)
+})
+
+test('at the end of what a group shares somebody asks for more in the chat, gets less, and goes on without a new start until the end again', async ({ page, org, addMember, signInAs, browser, fakeGithub, scriptedModel }) => {
+  test.setTimeout(480_000)
+  await budgetsOn(org)
+  const [eddie, mia, olivia] = [await addMember(org, 'editor@acme.test', 'editor'), await addMember(org, 'member@acme.test', 'editor'), (await asOwner(org, client => client.call('me.get', {}))).user.id]
+  await asOwner(org, async (client) => {
+    await client.call('budgets.groups.create', { params: { orgId: org.id }, body: { groupId: await makeGroup(client, org, 'Mobile', [olivia, eddie]), share: 'shared', work: 'all', period: 'month', amountUsd: 2, warnPercent: 80, ownerId: eddie } })
+  })
+  const { workspace, asked, paid } = await place(page, org, fakeGithub, scriptedModel, body => ({ text: `Answer to: ${[...lastUserText(body).matchAll(/question \w+/g)].at(-1)?.[0] ?? 'something'}.` }))
+  await asOwner(org, async (client) => {
+    for (const userId of [eddie, mia]) await client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: workspace.id, userId }, body: { role: 'editor' } })
+  })
+  const answers = (on: Page, words: string) => on.getByRole('paragraph').filter({ hasText: `Answer to: ${words}.` })
+  const askedFor = (words: string) => asked.filter(a => said(a.body, words))
+  const container = containerOf(workspace)
+
+  await newChat(page)
+  for (const n of ['one', 'two']) {
+    await write(page, `This is question ${n}`)
+    await expect(answers(page, `question ${n}`)).toBeVisible({ timeout: 60_000 })
+  }
+  await expect.poll(async () => (await usedOf(org)).month.usedUsd, { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
+  await write(page, 'This is question three')
+  await expect(notice(page)).toHaveAttribute('data-waits', 'yes', { timeout: 60_000 })
+  await expect(notice(page)).toHaveAttribute('data-scope', 'group')
+  await expect(notice(page)).toContainText('Mobile')
+  expect(askedFor('question three')).toEqual([])
+
+  // asks where the work stopped
+  await notice(page).locator('[data-ask-for-more]').click()
+  const asking = page.locator('dialog[data-settings-dialog="ask-for-more"]')
+  await expect(asking.locator('[data-ask-decides]')).toContainText('Eddie Editor')
+  await asking.locator('[data-ask-amount]').fill('4')
+  await asking.locator('[data-ask-reason]').fill('Three questions are left.')
+  await expectNoSeriousViolations(page)
+  await shot(page, 'chat-ask')
+  await asking.locator('[data-ask-send]').click()
+  await expect(asking).toHaveCount(0)
+  await expect(notice(page).locator('[data-ask-in-chat]')).toHaveAttribute('data-ask-in-chat', 'waiting')
+  await expect(notice(page)).toContainText('Eddie Editor')
+  await expect(notice(page).locator('[data-ask-for-more]')).toHaveCount(0)
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectNoSeriousViolations(page)
+    await shot(page, `chat-asked-${colorScheme}`)
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await sideways(page)).toEqual([])
+  await shot(page, 'chat-asked-390')
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  // Eddie says less, on a page of their own; the chat goes on by itself, once, in the same container
+  const eddies = await (await browser.newContext()).newPage()
+  await signInAs(eddies, 'editor@acme.test')
+  await loadUntilShown(eddies, () => eddies.goto(`/account/usage?space=${org.slug}`), eddies.locator('[data-budget-request]'), { timeout: 60_000 })
+  await eddies.locator('[data-ask-answer="less"]').click()
+  await expect(eddies.locator('[data-budget-request]')).toHaveCount(0)
+  const from = Date.now()
+  await expect(answers(page, 'question three')).toBeVisible({ timeout: 90_000 })
+  const waited = Date.now() - from
+  console.log(`[group-budgets] from the answer to the work that goes on, with the page open: ${waited} ms`)
+  expect(waited).toBeLessThan(25_000) // not only with the next word of the platform to the workspace, which comes every half minute
+  expect(askedFor('question three').map(a => a.model)).toEqual([paid])
+  expect(containerOf(workspace)).toBe(container)
+  await write(page, 'This is question four')
+  await expect(answers(page, 'question four')).toBeVisible({ timeout: 60_000 })
+
+  // the end again: this time the answer is no, and the chat says so and waits
+  await write(page, 'This is question five')
+  const again = notice(page).last()
+  await expect(again).toHaveAttribute('data-waits', 'yes', { timeout: 60_000 })
+  await again.locator('[data-ask-for-more]').click()
+  await asking.locator('[data-ask-send]').click()
+  await expect(again.locator('[data-ask-in-chat]')).toHaveAttribute('data-ask-in-chat', 'waiting')
+  await expect(eddies.locator('[data-budget-request]')).toBeVisible({ timeout: 30_000 })
+  await eddies.locator('[data-ask-answer="no"]').click()
+  await expect(again).toContainText(en('web.budgets.asks.saidNo', { name: 'Eddie Editor' }), { timeout: 30_000 })
+  await expect(again.locator('[data-ask-for-more]')).toBeVisible()
+  await expectNoSeriousViolations(page)
+  await shot(page, 'chat-refused')
+  expect(askedFor('question five')).toEqual([])
+
+  // Eddie is in the group too and waits; Mia is in none and goes on
+  await openWorkspace(eddies, org, workspace)
+  await newChat(eddies)
+  await write(eddies, 'This is question six')
+  await expect(notice(eddies)).toHaveAttribute('data-waits', 'yes', { timeout: 60_000 })
+  expect(askedFor('question six')).toEqual([])
+  await eddies.context().close()
+  const mias = await (await browser.newContext()).newPage()
+  await signInAs(mias, 'member@acme.test')
+  await openWorkspace(mias, org, workspace)
+  await newChat(mias)
+  await write(mias, 'This is question seven')
+  await expect(answers(mias, 'question seven')).toBeVisible({ timeout: 60_000 })
+
+  // Mia's own budget is at its end, and the rule of the organisation gives more at once: the work goes on without anybody
+  await setBudget(org, 1)
+  await asOwner(org, client => client.call('budgets.rule.set', { params: { orgId: org.id }, body: { on: true, amountUsd: 5 } }))
+  await write(mias, 'This is question eight')
+  await expect(notice(mias)).toHaveAttribute('data-waits', 'yes', { timeout: 60_000 })
+  await expect(notice(mias)).toHaveAttribute('data-scope', 'person')
+  await notice(mias).locator('[data-ask-for-more]').click()
+  await expect(mias.locator('[data-ask-amount]')).toHaveValue('5')
+  const pressed = Date.now()
+  await mias.locator('[data-ask-send]').click()
+  await expect(answers(mias, 'question eight')).toBeVisible({ timeout: 60_000 })
+  const took = Date.now() - pressed
+  console.log(`[group-budgets] from the press to the answer, by the rule: ${took} ms`)
+  expect(took).toBeLessThan(15_000)
+  expect(askedFor('question eight').map(a => a.model)).toEqual([paid])
+  await mias.context().close()
+
+  // the report names what it went to: the group, and nobody's group
+  const report = await asOwner(org, client => client.call('budgets.report', { params: { orgId: org.id }, query: { by: 'group' } }))
+  expect(report.items.find(line => line.name === 'Mobile')?.usedUsd).toBeCloseTo(4, 1)
+  const repositories = await asOwner(org, client => client.call('budgets.report', { params: { orgId: org.id }, query: { by: 'repository' } }))
+  expect(repositories.items.find(line => line.name?.includes('hello-world'))?.usedUsd).toBeCloseTo(6, 1)
+  expect(repositories.totalUsd).toBeCloseTo(report.totalUsd, 6)
 })

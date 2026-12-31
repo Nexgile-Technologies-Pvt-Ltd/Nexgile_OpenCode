@@ -19,7 +19,7 @@ import { enqueueSend } from './queue.ts'
 import { repositoriesFor } from './repositories.ts'
 import { changeMessage, type MessageRow, namesOf, readConversation, readMessage } from './store.ts'
 import { askSlot, wantAsk } from './threads.ts'
-import { ANSWER_FIELD, type Contents, isAnswerable, WORDS } from './words.ts'
+import { ANSWER_FIELD, type Contents, isAnswerable, showsOf, WORDS } from './words.ts'
 
 /** The service of the runner that takes a yes or no, and nothing else. */
 export const COWORK_CHAT_SERVICE = 'cowork-chat'
@@ -157,7 +157,7 @@ async function approval(d: Desk, linked: Linked, id: string, what: keyof typeof 
     if (!found) return null
     const ask = found.content.asks?.find((one) => one.id === askId && !one.inApp)
     // the channel shows no code any more: nobody approves what they cannot see
-    if (!ask || (room !== null && !room.showsCode)) {
+    if (!ask || !showsOf(room).code) {
       await sayHourly(tx, d, 'in_app', WORDS.in_app)
       await endIn(tx, d, 'in_app')
       return null

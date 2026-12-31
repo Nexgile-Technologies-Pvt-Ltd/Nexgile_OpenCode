@@ -190,6 +190,8 @@ export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx:
   if (ctx.endedInstanceIds?.length) env.NEXGILE_RUNNER_ENDED_IDS = ctx.endedInstanceIds.join(',')
   if (ctx.diskStart) env.NEXGILE_RUNNER_VOLUME_FROM = `${ctx.diskStart.buildId}/${ctx.diskStart.builderId}`
   if (config.runners.otlpEndpoint && (provider.sendsTelemetry ?? true)) env.NEXGILE_RUNNER_OTLP_ENDPOINT = config.runners.otlpEndpoint
+  if (config.runners.layersUrl) env.NEXGILE_RUNNER_LAYERS_URL = config.runners.layersUrl
+  if (config.runners.extensionStoreUrl) env.NEXGILE_RUNNER_EXTENSION_STORE_URL = config.runners.extensionStoreUrl
   if (ctx.workspace.kind === 'specs_agent') Object.assign(env, specsWebEnv())
   if (config.env === 'staging' && provider.name !== 'own-machines' && config.runners.egressPrivateAllow.length > 0 && mayReachPrivateTestHosts(ctx.orgSlug)) {
     env.NEXGILE_EGRESS_PRIVATE_ALLOW = config.runners.egressPrivateAllow.join(',')

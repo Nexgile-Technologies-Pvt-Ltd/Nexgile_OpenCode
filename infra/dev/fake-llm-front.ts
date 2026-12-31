@@ -24,6 +24,8 @@
  *   `DELETE /_dev/sites/<site>` removes it; `GET /_dev/sites` lists them. Loopback origins only, as for upstreams. A
  *   runner's browser reaches this port (`host.docker.internal:4120`) in development only, through RUN-09's gateway.
  *
+ * - `GET /_dev/layers/<file>`: a large program that a workspace fetches (SHW-6, `layer-files.ts`).
+ *
  * `POST /v1/messages`, as one asks Anthropic, is answered by `made-up-messages.ts`: the Runtimes of trials ask this way.
  * `POST /v1/images/generations` makes pictures, as OpenAI does (FIL-6). A word in square brackets in the prompt asks for something else: `[refuse]`, `[jpeg]`,
  * `[webp]`, `[fewer]`, `[no_picture]`, or a status such as `[503]`.
@@ -34,6 +36,7 @@ import { createServer, request as httpRequest, type IncomingHttpHeaders, type In
 import { request as httpsRequest } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import { answerAsOpenAi, oddIn } from '../../packages/agent-runtime/src/testing/picture-vendors.ts'
+import { layerFiles, LAYERS_PATH } from './layer-files.ts'
 import { answerMessages } from './made-up-messages.ts'
 import { madeUpSpeechService } from './made-up-speech.ts'
 
@@ -273,10 +276,12 @@ export async function startFakeLlmFront(options: FakeLlmFrontOptions): Promise<F
     return entry
   }
 
+  const layer = layerFiles()
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const url = req.url ?? '/'
     const path = url.split('?')[0] ?? '/'
     const method = req.method ?? 'GET'
+    if (method === 'GET' && path.startsWith(LAYERS_PATH)) return layer(path, res)
     const bytes = await readBody(req)
     if (bytes === 'too_large') return openAiError(res, 413, `request bodies over ${MAX_BODY_BYTES} bytes are refused`)
 

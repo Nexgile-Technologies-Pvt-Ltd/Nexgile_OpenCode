@@ -9,6 +9,7 @@ export const SETTINGS_OF_PAGES = {
   channels: 'many',
   checks: 'one',
   confirmWithinDays: 'one',
+  connectionChoices: 'many',
   connections: 'many',
   content: 'one',
   doorRequestsPerMinute: 'one',
@@ -21,6 +22,7 @@ export const SETTINGS_OF_PAGES = {
   modelFacts: 'many',
   models: 'many',
   observationDays: 'one',
+  outsidePlaces: 'many',
   pageOwners: 'one',
   pageReading: 'one',
   pageServices: 'many',
@@ -40,7 +42,7 @@ export const SETTINGS_OF_PAGES = {
 export type SettingOfPages = keyof typeof SETTINGS_OF_PAGES
 
 /** What gives rights, reads secrets, names a place on the machine or decides what of this program is there at all. */
-export const SETTINGS_OF_THE_FILE = ['connectionHosts', 'connectionsLeftOut', 'conversations', 'documentsFolder', 'events', 'features', 'files', 'forTests', 'hashKeys', 'locked', 'mcpServers', 'memory', 'modelLabels', 'name', 'recordDays', 'releasesFolder', 'roles', 'secretPlaces', 'timeZone', 'twoPeople'] as const
+export const SETTINGS_OF_THE_FILE = ['connectionHosts', 'connectionsLeftOut', 'conversations', 'documentsFolder', 'events', 'features', 'files', 'forTests', 'hashKeys', 'locked', 'mcpServers', 'memory', 'modelLabels', 'name', 'outside', 'recordDays', 'releasesFolder', 'roles', 'secretPlaces', 'timeZone', 'twoPeople'] as const
 
 /** `content`, `models` for all of them, or `models.main`. */
 export function isSettingName(name: string): boolean {

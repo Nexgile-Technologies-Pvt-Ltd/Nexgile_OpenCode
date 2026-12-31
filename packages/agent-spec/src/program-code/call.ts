@@ -17,6 +17,8 @@ interface AnyCall {
   tool: string
   /** Where the Runtime calls back. */
   hook: string
+  /** With which connection it works, where the area has several under one name (docs/agents/connection-choices.md): the name, and the key of the choice. */
+  connections: ReadonlyArray<readonly [name: string, key: string]>
 }
 export interface WorkflowCall extends AnyCall {
   kind: 'workflow'
@@ -42,6 +44,9 @@ export type Call = WorkflowCall | AgentCall
 
 /** The name of the agent for a library: the end of its address. */
 export const offerName = ({ offer }: AnyCall): string => offer.slice(offer.lastIndexOf('/') + 1)
+/** The choices for a way that has no field for them. */
+export const CHOICES_HEADER = 'Nexgile-Connections'
+export const choicesText = ({ connections }: Pick<AnyCall, 'connections'>): string => connections.map((one) => one.join('=')).join(', ')
 /** The port at which the example listens, when `PORT` says no other. */
 export const PORT = 8080
 /** Fields of files at a call over A2A. */

@@ -17,7 +17,7 @@
  */
 import { z } from 'zod'
 import { redactSecretsInText } from '../utils/redaction.ts'
-import { openThreadQuestion, threadState, type ThreadState } from './state.ts'
+import { openThreadQuestion, stateToTell, type ThreadState } from './state.ts'
 import { THREADS_TITLE_MAX, type ThreadPr, type ThreadRecord } from './types.ts'
 import { NO_PULL_REQUEST_RULE, readOnlyRules, WORK_ITEM_WAIT_REASONS } from './work-items.ts'
 
@@ -367,7 +367,7 @@ const NEEDS_WORDS: Readonly<Record<Exclude<OutsideNeeds, 'question' | 'blocked' 
   other_thread: 'A thread that it waits for failed or was stopped.',
 }
 
-type Thread = Pick<ThreadRecord, 'id' | 'mode' | 'outside' | 'pr' | 'branch' | 'lastReport' | 'stopped' | 'budget' | 'resolvedAt' | 'needsYou' | 'running' | 'sessionId' | 'setup' | 'waitFailed' | 'folderRequest' | 'asks' | 'personSaid' | 'turnStart' | 'retry'>
+type Thread = Pick<ThreadRecord, 'id' | 'mode' | 'outside' | 'pr' | 'branch' | 'lastReport' | 'stopped' | 'budget' | 'resolvedAt' | 'needsYou' | 'running' | 'sessionId' | 'setup' | 'waitFailed' | 'folderRequest' | 'asks' | 'personSaid' | 'turnStart' | 'retry'> & Partial<Pick<ThreadRecord, 'heldBack'>>
 
 /** What a thread in the state Needs you or Blocked waits for, in the order in which `threadState` looks. */
 function questionOf(thread: Thread, state: ThreadState): OutsideThreadChange['question'] {
@@ -400,7 +400,7 @@ const usd = (n: number, digits: number): number => Math.round(n * 10 ** digits) 
 /** A thread from outside as the platform hears it; null for any other thread. */
 export function outsideThreadChange(project: { id: string; slug: string }, thread: Thread, at: Date): OutsideThreadChange | null {
   if (!thread.outside) return null
-  const state = threadState(thread)
+  const state = stateToTell(thread)
   const waits = state === 'working' ? thread.retry : undefined
   const report = (thread.lastReport?.report.summary ?? '').trim()
   const question = questionOf(thread, state)

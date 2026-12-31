@@ -59,7 +59,7 @@ What holds for all of them:
 
 ### A part that runs
 
-A service, an application or a job (scope service). It says what the part is responsible for and what it leaves to which other part; what it offers and to whom (routes, events, messages); the data that only it writes; for each thing it uses, what happens here while that is away; its settings; how it is started, tested and deployed; what looks wrong and is there on purpose; the decisions; and what is not known.
+A service, an application or a job (scope service). It says what the part is responsible for and what it leaves to which other part; what it offers and to whom (routes, events, messages); the data that only it writes, by its fields; for each thing it uses, what happens here while that is away: what was written before the call failed and stays, and whether the next try still finds it; its settings, and whether each is read at the start or at its first use; how it is started, tested and deployed; what looks wrong and is there on purpose; the decisions; and what is not known.
 
 A good page is short and exact. In part:
 
@@ -80,6 +80,7 @@ Library Loans lends books and takes them back. It does not know who may borrow: 
 
 - **Members:** may this person borrow. While it does not answer, a loan is refused with 503 after two seconds, and nothing is stored #[[file:acme/library//loans/src/lend.ts#L20-L27]].
 - **Queue:** `loan.overdue`. While it is away the event stays in the table `outbox` and is sent later #[[file:acme/library//loans/src/outbox.ts#L8-L35]].
+- **Print room:** the slip of a loan. While it is away no slip is printed, and none is later: the loan is `slipped` before the call, and the next round looks only for `new` #[[file:acme/library//loans/src/slips.ts#L11-L24]].
 
 ## Settings
 
@@ -87,6 +88,7 @@ Library Loans lends books and takes them back. It does not know who may borrow: 
 | --- | --- | --- |
 | `LOAN_DAYS` | How long a loan lasts | 21 days #[[file:acme/library//loans/src/settings.ts#L6]] |
 | `DATABASE_URL` | Where the loans are stored | The part does not start |
+| `PRINT_ROOM_KEY` | Opens the print room | The part starts, and the first slip fails: it is read there #[[file:acme/library//loans/src/slips.ts#L13]] |
 
 ## Do not clean this up
 

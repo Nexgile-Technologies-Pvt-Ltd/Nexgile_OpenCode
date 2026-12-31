@@ -36,6 +36,7 @@ import {
 } from '@nexgile/platform-client'
 import { verify } from 'node:crypto'
 import type { AuditSink } from '../../audit/sink.ts'
+import { peopleWho } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { hashOfCode, newPairingCode } from '../../signed-link/pairing.ts'
@@ -395,8 +396,10 @@ export class OwnMachines {
           select machine_id as "machineId", made_by as "madeBy", used_at is null and ended_at is null and expires_at > ${at} as works,
             case when used_at is not null then 'used' when ended_at is not null then 'withdrawn' else 'expired' end as why
           from own_machine_keys where org_id = ${tx.orgId} and id = ${key.id} for update`
-        if (!mine?.works) {
-          await auditSink.record({ action: 'machine.pair_refused', orgId: tx.orgId, actor: machineActor(null), target: { type: 'machine_key', id: key.id }, outcome: 'denied', details: { reason: mine?.why ?? 'used' }, ip }, tx)
+        // somebody who was let go, or may not do it any more, does not bring a machine of their own in with a key that they kept (LST-5)
+        const isMakerHere = mine?.madeBy != null && (await peopleWho(tx, 'machine.manage')).includes(mine.madeBy)
+        if (!mine?.works || !isMakerHere) {
+          await auditSink.record({ action: 'machine.pair_refused', orgId: tx.orgId, actor: machineActor(null), target: { type: 'machine_key', id: key.id }, outcome: 'denied', details: { reason: !mine ? 'used' : mine.works ? 'maker_gone' : mine.why }, ip }, tx)
           return null
         }
         const before = mine.machineId ? await machineOf(tx, mine.machineId) : null

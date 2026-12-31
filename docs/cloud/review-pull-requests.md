@@ -4,6 +4,9 @@ The [page of a pull request](read-pull-requests.md) is also where a review is wr
 changes, and merge. What goes to the Git host goes there under the person's own name, and stands there like everything else that they write at the host. It is the
 same for GitHub, GitLab, Azure DevOps and Bitbucket (Cloud and Data Center).
 
+Lines are marked at their numbers: a click for one, a drag or Shift and a click for more, or the keys. **Comment** and **Ask** then stand beside them, and the review is
+written in a column at the right, or below the page in a narrow window. On a phone a tap marks a line, and the column is a sheet over the page.
+
 It stands behind the same switch, `cloud.pull_request_page`, off by default ([kill-switches.md](../runbooks/kill-switches.md#cloudpull_request_page)).
 
 ## The own account
@@ -48,11 +51,28 @@ A comment stands beside one line or several, or answers a conversation that is t
 - **A refusal** is shown in the words of the Git host. What stands there already is said, the rest stays here, and sending again sends only the rest.
 - **When the host does not answer**, it is asked three times within a minute. Before each new try the service looks at the host what arrived, so that nothing stands there twice.
 - **Approve** and **Ask for changes** hold for the commit that the person saw. When there is a newer one, nothing is sent, and the page says so. Comments go out all the same.
-- **An own pull request**, also one that an agent opened for the person, cannot be approved, unless the organisation allows it under **Settings**, **Git**. The rules of the Git host
-  hold in any case: GitHub lets nobody approve what they opened under their own name.
+- **An own pull request**, also one that an agent opened for the person, cannot be approved, unless an Owner or Admin allows it under **Settings**, **Git**, **Approving one's own work**.
+  The rules of the Git host hold in any case: GitHub lets nobody approve what they opened under their own name.
 
 **Merge** shows the ways that the repository allows, does it under the own name and with the rules of the host, and shows the host's words when it refuses. A pull request
 with a newer commit than the one on the page is not merged. Agents never merge: no agent and no token has this route.
+
+## With the keys alone
+
+While the focus is on the page and in no field:
+
+| Key | What it does |
+| --- | --- |
+| `J`, `K` | the next file, the one before |
+| `N`, `P` | the next change, the one before |
+| `↑`, `↓`, with Shift | line by line, marking more |
+| `C` | a comment beside the marked lines |
+| `A` | a question about them, or about the whole change |
+| `R` | the file is read, or not |
+| `F` | to the end of the review: text and decision |
+| `Escape` | out of the column, back to the lines or the file; then takes the marks away |
+
+The page lists them under **Keys**. A review of five files with two comments, a question and a decision takes 20 presses beside what is written.
 
 ## Let an agent repair it
 

@@ -4,7 +4,7 @@ import type { OrganizationRules, ReadRules } from '@nexgile/agent-spec/content-r
 import { type AreaChecks, looserChecks } from '../../company-checks/index.ts'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, looserPlaces, parseContentPolicy, SHAPES_FOR_PEOPLE } from '../../content-checks/index.ts'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '../../contracts/index.ts'
-import { connectionNotAllowed, holdRules, notAllowed, whyNotThisMemory, whyNotThisModel, withChecks, withRules } from '../index.ts'
+import { connectionNotAllowed, holdRules, notAllowed, whyNotThisMemory, whyNotThisModel, whyNotThisPlace, withChecks, withRules } from '../index.ts'
 
 const SERVERS = [{ id: 'azure-one', kind: 'azure-content-safety' }, { id: 'azure-two', kind: 'azure-content-safety' }, { id: 'house', kind: 'http' }, { id: 'opa', kind: 'opa' }]
 const version = (rules: OrganizationRules, notKnown: string[] = []): ReadRules =>
@@ -216,6 +216,13 @@ test('memory: outside only where the organisation says, and what it does not say
   expect([whyNotThisMemory(null, 'mem0'), whyNotThisMemory({ services: ['mem0'] }, 'mem0')]).toEqual([null, null])
   expect(whyNotThisMemory({ services: ['mem0'] }, 'agentcore')).toBe('The rules of the organization name the memory services that may be used, and this one is not among them.')
   expect(whyNotThisMemory({ services: [] }, 'agentcore')).toBe('The rules of the organization say that what agents remember stays in this network.')
+})
+
+test('places outside: only where the organisation says, and what it does not say is left to the areas', () => {
+  expect([held({ outside: { places: ['e2b'] } }).outside, held({ content: {} }).outside]).toEqual([{ places: ['e2b'] }, null])
+  expect([whyNotThisPlace(null, 'e2b'), whyNotThisPlace({ places: ['e2b'] }, 'e2b')]).toEqual([null, null])
+  expect(whyNotThisPlace({ places: ['e2b'] }, 'browserbase')).toBe('The rules of the organization name the places outside in which code and browsers of agents may run, and this one is not among them.')
+  expect(whyNotThisPlace({ places: [] }, 'e2b')).toBe('The rules of the organization say that code and browsers of agents run in this network alone.')
 })
 
 test('models: a deployment has the name that somebody gave it, so the model that it is has to be allowed as well', () => {

@@ -5,29 +5,30 @@
  * The name of a private channel is shown to administrators only. What went wrong is a word of the chat program, never a text of a message.
  */
 import type { OrgTx } from '@nexgile/db'
-import { type Channel, ChannelProblem, problemOf, wordOf } from '@nexgile/agent-runtime/chat'
+import { type Channel, type ChannelProblem, problemOf, wordOf } from '@nexgile/agent-runtime/chat'
 import {
   CHAT_PROGRAM_LIMITS as L, type ChatAccount, type ChatPeopleList, type ChatPerson, type ChatProblem, type ChatProgram, type ChatProgramList, type ChatRoom, type ChatRoomDetails, type ChatRoomList,
-  type ConnectChatProgramBody, type PageQuery, type UpdateChatProgramBody, type UpdateChatRoomBody,
+  type PageQuery, type UpdateChatProgramBody, type UpdateChatRoomBody,
 } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
 import { likePattern } from '../../automations/test-runs.ts'
 import { isArchivedSql } from '../../specs/repo-sync/unread.ts'
-import { channelOf, type ChatEnv } from './env.ts'
+import { addressOfProgram, channelOf, type ChatEnv } from './env.ts'
+import { healthOf, noteHealth } from './health.ts'
 import {
-  listPrograms, noteNames, noteProblem, pauseProgram, type ProgramRow, readAccount, readProgram, readRoom, ROOM, ROOM_FROM, type RoomRow, saveProgram, saveRoom, seeRoom, unlinkAccount,
+  listPrograms, pauseProgram, type ProgramRow, readAccount, readProgram, readRoom, ROOM, ROOM_FROM, type RoomRow, roomSeen, saveRoom, seeRoom, unlinkAccount,
 } from './store.ts'
 
 /** A transaction with the caller's rights checked in it. */
 export type Run = <T>(work: (tx: OrgTx) => Promise<T>) => Promise<T>
-const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
+export const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
 const notFound = () => new ApiError('not_found')
 const changedMeanwhile = (current: number) => new ApiError('conflict', undefined, { details: { reason: 'version_conflict', version: current } })
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null
 
-async function record<A extends 'cowork_chat.program_connected' | 'cowork_chat.program_changed' | 'cowork_chat.program_removed' | 'cowork_chat.room_changed' | 'cowork_chat.account_unlinked'>(
+export async function record<A extends 'cowork_chat.program_connected' | 'cowork_chat.program_changed' | 'cowork_chat.program_removed' | 'cowork_chat.room_changed' | 'cowork_chat.account_unlinked'>(
   tx: OrgTx, env: ChatEnv, caller: ConnectionCaller, action: A, target: { type: 'cowork_chat_program' | 'cowork_chat_room' | 'cowork_chat_account'; id: string }, details: AuditDetailsOf<A>,
 ): Promise<void> {
   await env.audit.record({ action, orgId: caller.orgId, actor: { type: 'user', id: caller.userId }, target, outcome: 'success', details, ...caller.meta }, tx)
@@ -36,34 +37,38 @@ async function record<A extends 'cowork_chat.program_connected' | 'cowork_chat.p
 // ── programs ──────────────────────────────────────────────────────────
 
 /** Words with which the chat programs say that a right is missing which the company has to give. */
-const isMissing = (word: string | null): boolean => word !== null && /scope|consent|permission|forbidden|not_allowed/i.test(word)
+const isMissing = (word: string | null): boolean => word !== null && /scope|consent|permission|^forbidden$|^not_allowed$/i.test(word)
 
 function stateOf(p: ProgramRow): ChatProgram['state'] {
   if (p.pausedAt) return 'paused'
-  if (p.problem === null) return 'works'
+  if (p.problem === null) return p.missing.length > 0 ? 'missing' : 'works'
   return isMissing(p.problemWord) ? 'missing' : p.problem === 'login' ? 'login' : 'away'
 }
 
-async function programsJson(tx: OrgTx, env: ChatEnv, rows: readonly ProgramRow[], mayChange: boolean): Promise<ChatProgram[]> {
+export async function programsJson(tx: OrgTx, env: ChatEnv, rows: readonly ProgramRow[], mayChange: boolean): Promise<ChatProgram[]> {
   const counts = await tx.named('cowork_chat.counts')<{ id: string; rooms: number; linked: number; by: string | null }>`
     select p.id, (select count(*)::int from cowork_chat_rooms r where r.org_id = p.org_id and r.program_id = p.id and r.is_there) as rooms,
       (select count(*)::int from cowork_chat_accounts a where a.org_id = p.org_id and a.program_id = p.id and a.user_id is not null) as linked,
       (select u.display_name from users u where u.id = p.connected_by) as by
     from cowork_chat_programs p where p.org_id = ${tx.orgId}`
   return rows.map((p) => {
+    const kind = env.kinds.get(p.kind)
     const count = counts.find((c) => c.id === p.id)
     const state = stateOf(p)
     return {
-      id: p.id, kind: p.kind, title: env.kinds.get(p.kind)?.title ?? p.kind, name: p.name, botName: p.botName, state,
+      id: p.id, kind: p.kind, title: kind?.title ?? p.kind, name: p.name, botName: p.botName, state,
       word: state === 'works' || state === 'paused' ? null : p.problemWord, since: iso(state === 'paused' ? p.pausedAt : p.problemAt), heardAt: iso(p.heardAt),
       rooms: count?.rooms ?? 0, linked: count?.linked ?? 0,
-      address: mayChange ? `${env.publicUrl.replace(/\/+$/, '')}/api/v1/webhooks/chat/${p.id}` : null,
+      way: typeof p.settings.way === 'string' ? p.settings.way : (kind?.ways[0]?.way ?? ''),
+      address: mayChange && p.settings.way !== 'line' ? addressOfProgram(env, p.id) : null,
+      missing: mayChange ? p.missing.map((name) => ({ name, why: kind?.rights.find((right) => right.name === name)?.why ?? '' })) : [],
+      appPage: mayChange ? (kind?.appPage?.(p, env.kindDeps.at) ?? null) : null,
       connectedBy: p.connectedBy ? { userId: p.connectedBy, displayName: count?.by ?? null } : null, createdAt: p.createdAt.toISOString(), version: p.version,
     }
   })
 }
 
-async function programJson(tx: OrgTx, env: ChatEnv, id: string): Promise<ChatProgram> {
+export async function programJson(tx: OrgTx, env: ChatEnv, id: string): Promise<ChatProgram> {
   const row = await readProgram(tx, id)
   if (!row) throw notFound()
   return (await programsJson(tx, env, [row], true))[0]!
@@ -75,17 +80,20 @@ export async function chatPrograms(tx: OrgTx, env: ChatEnv, viewer: { userId: st
     select id as "accountId", program_id as "programId", name, linked_at as "linkedAt" from cowork_chat_accounts where org_id = ${tx.orgId} and user_id = ${viewer.userId} order by linked_at limit ${L.programs}`
   return {
     items: await programsJson(tx, env, rows.slice(0, L.programs), viewer.mayChange),
-    kinds: [...env.kinds.values()].map(({ kind, title, guide, fields }) => ({ kind, title, guide, fields: viewer.mayChange ? [...fields] : [] })),
+    kinds: [...env.kinds.values()].map(({ kind, title, guide, ways, rights }) => ({
+      kind, title, guide,
+      ways: viewer.mayChange ? ways.map(({ way, fields, prepares, install }) => ({ way, fields: [...fields], rights: [...rights], hasFile: prepares !== undefined, asksThere: install !== undefined })) : [],
+    })),
     mine: mine.map((m) => ({ ...m, linkedAt: m.linkedAt.toISOString() })),
     mayChange: viewer.mayChange,
   }
 }
 
-const refusedBy = (title: string, problem: ChannelProblem) =>
+export const refusedBy = (title: string, problem: ChannelProblem) =>
   new ApiError('conflict', `${title} did not take this (${wordOf(problem)}). Nothing was changed.`, { details: { reason: isMissing(problem.word) ? 'missing' : problem.code, word: wordOf(problem) } })
 
 /** The channels in which the bot is now, as far as the chat program tells. */
-async function roomsOf(channel: Channel): Promise<Awaited<ReturnType<NonNullable<Channel['rooms']>>>> {
+export async function roomsOf(channel: Channel): Promise<Awaited<ReturnType<NonNullable<Channel['rooms']>>>> {
   try {
     return (await channel.rooms?.()) ?? []
   } catch {
@@ -93,40 +101,8 @@ async function roomsOf(channel: Channel): Promise<Awaited<ReturnType<NonNullable
     return []
   }
 }
-const seeRooms = async (tx: OrgTx, programId: string, rooms: Awaited<ReturnType<typeof roomsOf>>, at: Date): Promise<void> => {
-  for (const { id, name, isClosed, isArchived } of rooms.slice(0, 2_000)) await seeRoom(tx, programId, { id, isThere: true, ...(name === undefined ? {} : { name }), ...(isClosed === undefined ? {} : { isPrivate: isClosed }), ...(isArchived === undefined ? {} : { isArchived }) }, at)
-}
-
-/** The chat program is asked between two transactions, and nothing is kept of a login that it does not take. */
-export async function connectProgram(env: ChatEnv, caller: ConnectionCaller, body: ConnectChatProgramBody, run: Run): Promise<ChatProgram> {
-  const kind = env.kinds.get(body.kind)
-  if (!kind) throw invalid('body.kind', 'is no chat program that can be connected here')
-  const fields: Record<string, string> = {}
-  for (const { name, label } of kind.fields) {
-    const value = body.fields[name]?.trim()
-    if (!value) throw invalid(`body.fields.${name}`, `is missing: ${label}`)
-    fields[name] = value
-  }
-  // whoever may not do this asks no chat program either
-  await run(async () => undefined)
-  let found
-  let rooms: Awaited<ReturnType<typeof roomsOf>> = []
-  try {
-    found = await kind.connect(fields, env.kindDeps)
-    rooms = await roomsOf(kind.open({ id: Bun.randomUUIDv7(), ...found }, env.kindDeps))
-  } catch (error) {
-    if (error instanceof ApiError) throw error
-    throw refusedBy(kind.title, problemOf(error))
-  }
-  return run(async (tx) => {
-    const at = new Date(env.now())
-    const others = (await listPrograms(tx)).filter((one) => one.kind !== body.kind || one.outsideId !== found.outsideId)
-    if (others.length >= L.programs) throw new ApiError('quota_exceeded', `An organisation can connect ${L.programs} chat programs.`, { details: { limitKey: 'cowork_chat.programs', limit: L.programs } })
-    const { id, isNew } = await saveProgram(tx, env.encryptForOrg, { kind: body.kind, ...found, by: caller.userId, at })
-    await seeRooms(tx, id, rooms, at)
-    await record(tx, env, caller, 'cowork_chat.program_connected', { type: 'cowork_chat_program', id }, { kind: body.kind, isNew })
-    return programJson(tx, env, id)
-  })
+export const seeRooms = async (tx: OrgTx, programId: string, rooms: Awaited<ReturnType<typeof roomsOf>>, at: Date): Promise<void> => {
+  for (const room of rooms.slice(0, 2_000)) await seeRoom(tx, programId, roomSeen(room, true), at)
 }
 
 export async function updateProgram(tx: OrgTx, env: ChatEnv, caller: ConnectionCaller, id: string, body: UpdateChatProgramBody): Promise<ChatProgram> {
@@ -147,20 +123,11 @@ export async function checkProgram(env: ChatEnv, id: string, run: Run): Promise<
     if (!row) throw notFound()
     return channelOf(env, tx, row)
   })
-  let names: Awaited<ReturnType<Channel['about']>> | null = null
-  let problem: ChannelProblem | null = null
-  let rooms: Awaited<ReturnType<typeof roomsOf>> = []
-  try {
-    if (!channel) throw new ChannelProblem('login', 'no_login')
-    names = await channel.about()
-    rooms = await roomsOf(channel)
-  } catch (error) {
-    problem = problemOf(error)
-  }
+  const health = await healthOf(channel)
+  const rooms = channel && !health.problem ? await roomsOf(channel) : []
   return run(async (tx) => {
     const at = new Date(env.now())
-    if (names) await noteNames(tx, id, names)
-    await noteProblem(tx, id, problem && { code: problem.code, word: wordOf(problem) }, at)
+    await noteHealth(tx, id, health, at)
     await seeRooms(tx, id, rooms, at)
     return programJson(tx, env, id)
   })
@@ -202,7 +169,7 @@ async function roomsJson(tx: OrgTx, rows: readonly RoomRow[]): Promise<ChatRoom[
     select u.id as "userId", u.display_name as "displayName" from users u join memberships m on m.user_id = u.id and m.org_id = ${tx.orgId} where u.id = any(${`{${ids.join(',')}}`}::uuid[])`
   const of = new Map(people.map((p) => [p.userId, p]))
   return rows.map((r) => ({
-    id: r.id, programId: r.programId, name: r.name, isPrivate: r.isPrivate, isThere: r.isThere, isArchived: r.isArchived,
+    id: r.id, programId: r.programId, name: r.name, isPrivate: r.isPrivate, isThere: r.isThere, isArchived: r.isArchived, isShared: r.isShared,
     repository: r.repositoryId && r.repository ? { id: r.repositoryId, fullName: r.repository } : null, who: r.who, people: r.people.flatMap((id) => of.get(id) ?? []),
     shows: { reports: r.showsReports, code: r.showsCode, cost: r.showsCost }, version: r.version,
   }))

@@ -84,6 +84,7 @@ import type { ISessionManager } from '../session-manager-interface'
 import { ProgramPages, type ProgramBrowser } from './program-pages'
 import { SPEC_AGENT_BUDGET_ENDED, SPEC_AGENT_MISTAKES } from '@nexgile/shared/specs/agent-chat-runner'
 import { personBehind } from '../message-author'
+import { specsWork } from '../../sessions/session-manager/turn-persons'
 import { keepSpecAgentSessionApart, SPEC_AGENT_SESSION_NAMES, sweepSpecAgentSessions } from './spec-agent-sessions'
 import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, saveSpecsMcpToken, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
 import { TurnEndedAtBudget, TurnEndedAtMistakes, waitForTurnReply } from './tasks'
@@ -417,7 +418,7 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
     }
     // #793: this turn's approval and values (a project admin may have approved, changed or removed them since the last)
     setProjectTestAccounts(kept.sessionId, req.testAccounts)
-    sessions.setWork?.(kept.sessionId, { kind: 'specs', goesOnBy: 'sender', ...(askedBy ? { askedBy } : {}) })
+    sessions.setWork?.(kept.sessionId, specsWork(askedBy))
     return runTurn(clientId, engineWorkspaceId, workspaceId, kept, req, continued, browserHost)
   }
 

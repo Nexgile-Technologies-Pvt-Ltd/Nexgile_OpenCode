@@ -1,8 +1,9 @@
 /** The rows of the threads from chat programs (DOR-4): `cowork_chat_*`, whose migration says what each column means. */
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
-import type { ChannelEvent } from '@nexgile/agent-runtime/chat'
+import type { ChannelEvent, Room } from '@nexgile/agent-runtime/chat'
 import type { ChatRoomWho } from '@nexgile/platform-client'
+import { type Standing, standingIn } from '../../authz/own-roles.ts'
 import { type DecryptForOrg, type EncryptForOrg, packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 
 const CREDENTIAL_LABEL = 'cowork-chat-program'
@@ -27,6 +28,8 @@ export interface ProgramRow {
   heardAt: Date | null
   sendsAfter: Date | null
   pausedAt: Date | null
+  /** Rights of the app that it was found to lack. */
+  missing: string[]
   version: number
   connectedBy: string | null
   createdAt: Date
@@ -34,7 +37,7 @@ export interface ProgramRow {
 
 const PROGRAM = (tx: OrgTx) => tx.fragment`
   p.id, p.org_id as "orgId", o.slug as "orgSlug", p.kind, p.outside_id as "outsideId", p.name, p.bot_name as "botName", p.settings, p.problem, p.problem_word as "problemWord", p.problem_at as "problemAt",
-  p.heard_at as "heardAt", p.sends_after as "sendsAfter", p.paused_at as "pausedAt", p.version, p.connected_by as "connectedBy", p.created_at as "createdAt"`
+  p.heard_at as "heardAt", p.sends_after as "sendsAfter", p.paused_at as "pausedAt", p.missing_rights as missing, p.version, p.connected_by as "connectedBy", p.created_at as "createdAt"`
 
 export async function readProgram(tx: OrgTx, id: string, o: { lock?: boolean } = {}): Promise<ProgramRow | null> {
   const [row] = await tx.named('cowork_chat.program')<ProgramRow>`
@@ -53,22 +56,29 @@ export async function credentialOf(tx: OrgTx, decrypt: DecryptForOrg, id: string
   return { credential: JSON.parse(new TextDecoder().decode(plain)) as Record<string, string>, mark: createHash('sha256').update(sealed).digest('hex') }
 }
 
-/** Connects a program, or gives the one that is there another login. Answers its id. */
+/** The workspace of the chat program is connected already, under another number, or this number has another workspace. */
+export class ProgramTaken extends Error {
+  override readonly name = 'ProgramTaken'
+}
+
+/** Connects a program, or gives the one that is there another login. Whoever comes with a number that belongs to something else is refused. */
 export async function saveProgram(
   tx: OrgTx,
   encrypt: EncryptForOrg,
-  p: { kind: string; outsideId: string; name: string; botName: string | null; settings: Record<string, unknown>; credential: Record<string, string>; by: string; at: Date },
-): Promise<{ id: string; isNew: boolean }> {
-  await tx.named('cowork_chat.connect_lock')`select pg_advisory_xact_lock(hashtextextended(${`cowork_chat.connect:${tx.orgId}:${p.kind}:${p.outsideId}`}, 0))`
-  const [before] = await tx.named('cowork_chat.program_of')<{ id: string }>`select id from cowork_chat_programs where org_id = ${tx.orgId} and kind = ${p.kind} and outside_id = ${p.outsideId}`
-  const id = before?.id ?? Bun.randomUUIDv7()
+  p: { id: string; kind: string; outsideId: string; name: string; botName: string | null; settings: Record<string, unknown>; credential: Record<string, string>; by: string; at: Date },
+): Promise<{ isNew: boolean }> {
+  const { id } = p
+  await tx.named('cowork_chat.connect_lock')`select pg_advisory_xact_lock(hashtextextended(${`cowork_chat.connect:${tx.orgId}:${p.kind}`}, 0))`
+  const before = await tx.named('cowork_chat.program_of')<{ id: string; kind: string; outsideId: string }>`
+    select id, kind, outside_id as "outsideId" from cowork_chat_programs where org_id = ${tx.orgId} and (id = ${id} or (kind = ${p.kind} and outside_id = ${p.outsideId}))`
+  if (before.some((one) => one.id !== id || one.kind !== p.kind || one.outsideId !== p.outsideId)) throw new ProgramTaken()
   const sealed = packEncrypted(await encrypt(tx, { label: CREDENTIAL_LABEL, id }, JSON.stringify(p.credential)))
   await tx.named('cowork_chat.save_program')`
     insert into cowork_chat_programs (id, org_id, kind, outside_id, name, bot_name, settings, credential_encrypted, connected_by, created_at, updated_by, updated_at)
     values (${id}, ${tx.orgId}, ${p.kind}, ${p.outsideId}, ${nameOf(p.name)}, ${p.botName === null ? null : nameOf(p.botName)}, ${json(p.settings)}::text::jsonb, ${sealed}, ${p.by}, ${p.at}, ${p.by}, ${p.at})
     on conflict (org_id, kind, outside_id) do update set name = excluded.name, bot_name = excluded.bot_name, settings = excluded.settings, credential_encrypted = excluded.credential_encrypted,
-      problem = null, problem_word = null, problem_at = null, sends_after = null, paused_at = null, version = cowork_chat_programs.version + 1, updated_by = excluded.updated_by, updated_at = excluded.updated_at`
-  return { id, isNew: !before }
+      problem = null, problem_word = null, problem_at = null, sends_after = null, paused_at = null, missing_rights = '{}', checked_at = null, version = cowork_chat_programs.version + 1, updated_by = excluded.updated_by, updated_at = excluded.updated_at`
+  return { isNew: before.length === 0 }
 }
 
 export async function pauseProgram(tx: OrgTx, id: string, paused: boolean, by: string, at: Date): Promise<void> {
@@ -88,6 +98,20 @@ export async function noteNames(tx: OrgTx, id: string, names: { bot: string; pla
     update cowork_chat_programs set bot_name = ${nameOf(names.bot)}, name = coalesce(${names.place === null ? null : nameOf(names.place)}, name) where org_id = ${tx.orgId} and id = ${id}`
 }
 
+const RIGHT = /^[\w:.-]{1,100}$/
+/** What the chat program said of the rights of the app: all that it lacks, or one more that a call needed. */
+export async function noteRights(tx: OrgTx, id: string, rights: { all: readonly string[] } | { one: string }): Promise<void> {
+  const [all, one] = 'all' in rights ? [`{${rights.all.filter((name) => RIGHT.test(name)).slice(0, 50).join(',')}}`, null] : [null, RIGHT.test(rights.one) ? rights.one : null]
+  if (all === null && one === null) return
+  await tx.named('cowork_chat.rights')`
+    update cowork_chat_programs set missing_rights = case when ${one}::text is null then ${all}::text[] else array_append(missing_rights, ${one}::text) end
+    where org_id = ${tx.orgId} and id = ${id} and (${one}::text is null or (not missing_rights @> array[${one}::text] and cardinality(missing_rights) < 50))`
+}
+
+export async function noteChecked(tx: OrgTx, id: string, at: Date): Promise<void> {
+  await tx.named('cowork_chat.checked')`update cowork_chat_programs set checked_at = ${at} where org_id = ${tx.orgId} and id = ${id}`
+}
+
 export async function waitBeforeSending(tx: OrgTx, id: string, until: Date): Promise<void> {
   await tx.named('cowork_chat.wait')`update cowork_chat_programs set sends_after = greatest(sends_after, ${until}::timestamptz) where org_id = ${tx.orgId} and id = ${id}`
 }
@@ -102,6 +126,8 @@ export interface RoomRow {
   isPrivate: boolean
   isThere: boolean
   isArchived: boolean
+  /** Another company reads it too. */
+  isShared: boolean
   repositoryId: string | null
   /** Null too when the repository is no longer connected. */
   repository: string | null
@@ -114,7 +140,7 @@ export interface RoomRow {
 }
 
 export const ROOM = (tx: OrgTx) => tx.fragment`
-  r.id, r.program_id as "programId", r.outside_id as "outsideId", r.name, r.is_private as "isPrivate", r.is_there as "isThere", r.is_archived as "isArchived",
+  r.id, r.program_id as "programId", r.outside_id as "outsideId", r.name, r.is_private as "isPrivate", r.is_there as "isThere", r.is_archived as "isArchived", r.is_shared as "isShared",
   case when g.removed_at is null then r.repository_id end as "repositoryId", case when g.removed_at is null then g.full_name end as repository, r.who, r.people::text[] as people,
   r.shows_reports as "showsReports", r.shows_code as "showsCode", r.shows_cost as "showsCost", r.version`
 export const ROOM_FROM = (tx: OrgTx) => tx.fragment`cowork_chat_rooms r left join repositories g on g.org_id = r.org_id and g.id = r.repository_id`
@@ -131,16 +157,22 @@ export interface RoomSeen {
   isPrivate?: boolean
   isThere?: boolean
   isArchived?: boolean
+  isShared?: boolean
 }
+
+/** What a chat program says of a channel. */
+export const roomSeen = ({ id, name, isClosed, isArchived, isShared }: Room, isThere?: boolean): RoomSeen => ({
+  id, ...(name ? { name } : {}), ...(isClosed === undefined ? {} : { isPrivate: isClosed }), ...(isArchived === undefined ? {} : { isArchived }), ...(isShared === undefined ? {} : { isShared }), ...(isThere === undefined ? {} : { isThere }),
+})
 
 /** Writes down what is known of a channel now. What people chose for it stays. */
 export async function seeRoom(tx: OrgTx, programId: string, seen: RoomSeen, at: Date): Promise<string> {
-  const { name, isPrivate, isThere, isArchived } = seen
+  const { name, isPrivate, isThere, isArchived, isShared } = seen
   const [row] = await tx.named('cowork_chat.see_room')<{ id: string }>`
-    insert into cowork_chat_rooms as r (id, org_id, program_id, outside_id, name, is_private, is_there, is_archived, created_at, updated_at)
-    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${programId}, ${seen.id}, ${name === undefined ? null : nameOf(name)}, ${isPrivate ?? false}, ${isThere ?? true}, ${isArchived ?? false}, ${at}, ${at})
+    insert into cowork_chat_rooms as r (id, org_id, program_id, outside_id, name, is_private, is_there, is_archived, is_shared, created_at, updated_at)
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${programId}, ${seen.id}, ${name === undefined ? null : nameOf(name)}, ${isPrivate ?? false}, ${isThere ?? true}, ${isArchived ?? false}, ${isShared ?? false}, ${at}, ${at})
     on conflict (org_id, program_id, outside_id) do update set name = coalesce(excluded.name, r.name), is_private = coalesce(${isPrivate ?? null}, r.is_private),
-      is_there = coalesce(${isThere ?? null}, r.is_there), is_archived = coalesce(${isArchived ?? null}, r.is_archived)
+      is_there = coalesce(${isThere ?? null}, r.is_there), is_archived = coalesce(${isArchived ?? null}, r.is_archived), is_shared = coalesce(${isShared ?? null}, r.is_shared)
     returning id`
   return row!.id
 }
@@ -180,8 +212,8 @@ const ACCOUNT = (tx: OrgTx) => tx.fragment`
   a.id, a.program_id as "programId", a.outside_id as "outsideId", a.name, a.stranger, a.user_id as "userId", a.private_place as "privatePlace", a.asked_at as "askedAt", a.told_at as "toldAt",
   a.offer_id as "offerId", a.offer_ends_at as "offerEndsAt", a.code_hash as "codeHash", a.claimed_by as "claimedBy", a.tries, a.guessed_until as "guessedUntil"`
 
-export async function readAccount(tx: OrgTx, by: { id: string } | { offerHash: string }, o: { lock?: boolean } = {}): Promise<AccountRow | null> {
-  const which = 'id' in by ? tx.fragment`a.id = ${by.id}` : tx.fragment`a.offer_hash = ${by.offerHash}`
+export async function readAccount(tx: OrgTx, by: { id: string } | { offerHash: string } | { programId: string; outsideId: string }, o: { lock?: boolean } = {}): Promise<AccountRow | null> {
+  const which = 'id' in by ? tx.fragment`a.id = ${by.id}` : 'outsideId' in by ? tx.fragment`a.program_id = ${by.programId} and a.outside_id = ${by.outsideId}` : tx.fragment`a.offer_hash = ${by.offerHash}`
   const [row] = await tx.named('cowork_chat.account')<AccountRow>`select ${ACCOUNT(tx)} from cowork_chat_accounts a where a.org_id = ${tx.orgId} and ${which} ${o.lock ? tx.fragment`for update` : tx.fragment``}`
   return row ?? null
 }
@@ -232,6 +264,17 @@ export async function unlinkAccount(tx: OrgTx, id: string, at: Date): Promise<st
   return row?.userId ?? null
 }
 
+/**
+ * What somebody may do in the organisation now, or null. No sign-in stands before a message of a chat program, so what a sign-in refuses is
+ * refused here: an account that is switched off or suspended, and a member whose last day is over.
+ */
+export async function memberNow(tx: OrgTx, userId: string): Promise<Standing | null> {
+  const [row] = await tx.named('cowork_chat.member_now')<{ may: boolean }>`
+    select (u.disabled_at is null and u.suspended_at is null and u.deleted_at is null and (m.ends_at is null or m.ends_at > now())) as may
+    from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and m.user_id = ${userId}`
+  return row?.may === true ? standingIn(tx, userId) : null
+}
+
 /** The names of members, as the app shows them. */
 export async function namesOf(tx: OrgTx, userIds: readonly string[]): Promise<Map<string, string>> {
   const rows = await tx.named('cowork_chat.people_names')<{ id: string; name: string }>`
@@ -254,11 +297,13 @@ export interface ConversationRow {
   lastAt: Date | null
   stoppedAt: Date | null
   told: string[]
+  /** The last message of the thread's chat that was looked at, for words that somebody writes in the app. */
+  appSeen: string | null
 }
 
 const CONVERSATION = (tx: OrgTx) => tx.fragment`
   c.id, c.program_id as "programId", c.place, c.room_id as "roomId", c.account_id as "accountId", c.thread_id as "threadId", c.round, c.repository_id as "repositoryId", c.repository_at as "repositoryAt",
-  c.last_at as "lastAt", c.stopped_at as "stoppedAt", c.told`
+  c.last_at as "lastAt", c.stopped_at as "stoppedAt", c.told, c.app_seen as "appSeen"`
 
 export async function readConversation(tx: OrgTx, by: { id: string } | { threadId: string } | { programId: string; place: string }, o: { lock?: boolean } = {}): Promise<ConversationRow | null> {
   const which = 'id' in by ? tx.fragment`c.id = ${by.id}` : 'threadId' in by ? tx.fragment`c.thread_id = ${by.threadId}` : tx.fragment`c.program_id = ${by.programId} and c.place = ${by.place}`
@@ -273,7 +318,7 @@ export async function openConversation(tx: OrgTx, c: { programId: string; place:
   return row!
 }
 
-type ConversationPatch = Partial<Pick<ConversationRow, 'accountId' | 'threadId' | 'round' | 'repositoryId' | 'repositoryAt' | 'lastAt' | 'stoppedAt' | 'told'>>
+type ConversationPatch = Partial<Pick<ConversationRow, 'accountId' | 'threadId' | 'round' | 'repositoryId' | 'repositoryAt' | 'lastAt' | 'stoppedAt' | 'told' | 'appSeen'>>
 /** So many keys of messages are kept: what somebody wrote longer ago comes no second time. */
 const MOST_TOLD = 300
 
@@ -281,9 +326,14 @@ export async function saveConversation(tx: OrgTx, before: ConversationRow, patch
   const next = { ...before, ...patch, told: (patch.told ?? before.told).slice(-MOST_TOLD) }
   await tx.named('cowork_chat.save_conversation')`
     update cowork_chat_conversations set account_id = ${next.accountId}, thread_id = ${next.threadId}, round = ${next.round}, repository_id = ${next.repositoryId}, repository_at = ${next.repositoryAt}, last_at = ${next.lastAt},
-      stopped_at = ${next.stoppedAt}, told = ${json(next.told)}::text::jsonb, updated_at = ${at}
+      stopped_at = ${next.stoppedAt}, told = ${json(next.told)}::text::jsonb, app_seen = ${next.appSeen}, updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${before.id}`
   return next
+}
+
+/** So far somebody looked for words that were written in the app. Nothing of it counts for another thread that began here meanwhile. */
+export async function noteAppSeen(tx: OrgTx, id: string, threadId: string, last: string): Promise<void> {
+  await tx.named('cowork_chat.app_seen')`update cowork_chat_conversations set app_seen = ${last} where org_id = ${tx.orgId} and id = ${id} and thread_id = ${threadId}`
 }
 
 // ── what a program told ──────────────────────────────────────────────────────────
@@ -478,6 +528,13 @@ export async function endMessage(tx: OrgTx, id: string, set: { version: number; 
     update cowork_chat_messages set held_by = null, held_until = null, tries = 0, sent_version = ${set.version}, problem = ${set.problem ?? null}, problem_word = ${set.word ?? null}, problem_at = ${set.problem ? set.at : null},
       due_at = case when version > ${set.version} then coalesce(due_at, ${set.at}) else ${set.again}::timestamptz end, content = case when ${set.forget} and version = ${set.version} then null else content end
     where org_id = ${tx.orgId} and id = ${id}`
+}
+
+/** A message that was not sent yet comes after everything that is wanted by now. */
+export async function sayAfterwards(tx: OrgTx, { programId, place, slot }: { programId: string; place: string; slot: string }, at: Date): Promise<void> {
+  await tx.named('cowork_chat.say_afterwards')`
+    update cowork_chat_messages set position = default, held_by = null, held_until = null, tries = 0, due_at = ${at}
+    where org_id = ${tx.orgId} and program_id = ${programId} and place = ${place} and slot = ${slot} and sent = '[]'::jsonb and not may_be_sent and due_at is not null`
 }
 
 export async function putOffMessage(tx: OrgTx, id: string, until: Date, problem: { code: string; word: string; at: Date }): Promise<void> {

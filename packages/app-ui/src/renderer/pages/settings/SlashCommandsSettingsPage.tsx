@@ -19,7 +19,6 @@ import { toast } from 'sonner'
 import { useAtomValue } from 'jotai'
 import { Folder, Globe, Pencil, Plus, Trash2, Wrench } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
-import { getAllModes, listedModes } from '@nexgile/shared/modes'
 import { EDITOR_COMMAND_IDS } from '@nexgile/shared/slash-commands/editor-commands'
 import { PROMPT_COMMAND_IDS } from '@nexgile/shared/slash-commands/prompt-commands'
 import {
@@ -42,6 +41,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { openFileFromSettings } from '@/atoms/workbench'
 import { useCustomModes } from '@/hooks/useCustomModes'
+import { useListedModes } from '@/hooks/useListedModes'
 import { routes } from '@/lib/navigate'
 import { useComputerUse } from '@/hooks/useComputerUse'
 import { cn } from '@/lib/utils'
@@ -385,7 +385,8 @@ export default function SlashCommandsSettingsPage() {
   const folderFiles = files.filter(file => file.scope === 'project')
   const globalFiles = files.filter(file => file.scope === 'global')
   const hasFolder = Boolean(view?.folder)
-  const modes = React.useMemo(() => listedModes(getAllModes(customModes)).map(mode => ({ slug: mode.slug, name: mode.name })), [customModes])
+  const listed = useListedModes(customModes)
+  const modes = React.useMemo(() => listed.map(mode => ({ slug: mode.slug, name: mode.name })), [listed])
 
   const setRunSlashCommand = async (enabled: boolean) => {
     setView(current => (current ? { ...current, runSlashCommand: enabled } : current))

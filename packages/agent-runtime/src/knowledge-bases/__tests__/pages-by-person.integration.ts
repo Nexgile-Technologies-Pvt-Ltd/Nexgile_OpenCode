@@ -11,7 +11,8 @@ import { answered, at, Finder, hand } from '../../recognition/pieces/__tests__/s
 import type { PiecesAnswer } from '../../recognition/pieces/reader.ts'
 import { getFile } from '../../store/index.ts'
 import { pdfFile } from '../../testing/made-up-documents.ts'
-import type { Asker, BaseKeeper } from '../index.ts'
+import { type Asker, type BaseKeeper, KnowledgeBases } from '../index.ts'
+import { ONLY_HERE } from '../there.ts'
 import { ADA, AREA, type BasesWorld, basesWorld, BRITTA, EDDIE, KEYS, NILS, OLGA, ROBOT, RULES, SVEN } from './world.ts'
 
 let w: BasesWorld
@@ -41,12 +42,12 @@ beforeEach(async () => {
   const told = { store, clock: w.clock, keys: KEYS, record }
   const first = (page: number): PageAnswer => ({ ok: true, read: { ...pageOf(`Rule number ${page} speaks of the zeppelin${page}`, 'The deposit is 640.00?'), isBlank: false } })
   const pieces = new PagePieces({
-    ...told, planOf: async (_area, wished) => ((wished ?? level) === 'text' ? null : { level: wished ?? level, name: 'here', model: null, reader: finder, atOnce: 1, mostPages: 100, money: null }),
+    ...told, isStopped: async () => false, planOf: async (_area, wished) => ((wished ?? level) === 'text' ? null : { level: wished ?? level, name: 'here', model: null, reader: finder, atOnce: 1, mostPages: 100, money: null }),
   })
   pages = new ReadPages({ store, keys: KEYS, clock: w.clock, languagesOf: () => ({ codes: ['eng'], folder: null }), pieces, reader: { read: async (_bytes, { page }) => first(page) } })
   later = new LaterPages({
     store, pages, pieces, papers: new PapersOfFiles(createDocumentReader()), onError: (_area, _file, error) => { throw error },
-    bytesOf: async (area, found) => (found.kind === 'start' ? w.files.whole(area, found.file) : null),
+    opened: async (area, found) => (found.kind === 'start' ? w.files.opened(area, found.file) : null),
   })
   words = new WordCorrections(told)
   things = new PieceCorrections(told)
@@ -202,6 +203,19 @@ describe('who gets a file by its number', () => {
     expect(all).toEqual({ OLGA: as(true), EDDIE: as(true), ROBOT: as(true), SVEN: as(false), ADA: null, BRITTA: null, NILS: null })
     expect(await w.bases.ofFile('sales', OLGA, file)).toBeNull()
     expect(await seen(OLGA, 'file-of-nobody')).toBeNull()
+  })
+
+  test('a document that is closed for now in the system from which it comes, or gone there, has no file for anybody', async () => {
+    await send()
+    const file = await fileOf()
+    const nothing = { closed: new Set<string>(), gone: new Set<string>(), sources: [], isNew: false }
+    let there = nothing
+    const bases = new KnowledgeBases({ store: w.t.store, clock: w.clock, files: w.files, usersOf: async () => new Map(), ring: () => {}, there: { ...ONLY_HERE, look: async () => there } })
+    expect((await bases.ofFile(AREA, OLGA, file))?.name).toBe('letter')
+    for (const not of ['closed', 'gone']) {
+      there = { ...nothing, [not]: new Set(['letter']) }
+      expect([not, await bases.ofFile(AREA, OLGA, file)]).toEqual([not, null])
+    }
   })
 
   test('nobody whom the document is not for, also after it was open to them, and a stranger learns nothing of it', async () => {

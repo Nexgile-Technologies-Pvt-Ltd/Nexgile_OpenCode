@@ -6,7 +6,7 @@ import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import { partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { UsagePayerKind } from './usage.ts'
 
-export const USE_BY = ['package', 'agent', 'workflow', 'release', 'model', 'person', 'cost_centre', 'day', 'week', 'month'] as const
+export const USE_BY = ['package', 'agent', 'workflow', 'release', 'model', 'person', 'cost_centre', 'choice', 'day', 'week', 'month'] as const
 export type UseBy = (typeof USE_BY)[number]
 export const TIMES_OF_USE = ['day', 'week', 'month'] as const satisfies readonly UseBy[]
 export const isTime = (by: UseBy | null): by is (typeof TIMES_OF_USE)[number] => (TIMES_OF_USE as readonly (UseBy | null)[]).includes(by)
@@ -22,6 +22,8 @@ export type UseKey =
   | { by: 'person'; kind: UsagePayerKind; id: string; name: string | null; email: string | null }
   /** Empty: none. */
   | { by: 'cost_centre'; costCentre: string }
+  /** With which of several connections of the area the runs worked, by the names that the package has for them (TOL-2). None: there was nothing to choose. */
+  | { by: 'choice'; package: string; choices: Array<{ name: string; key: string }> }
   /** The day, the Monday of the week, or the month as `2026-12`. */
   | { by: 'day' | 'week' | 'month'; at: string }
 
@@ -63,6 +65,9 @@ export function keyOfRun(tx: AreaTx, by: UseBy | null, day: SqlFragment, { named
       when ${isNamed} or payer_now(f.area_id, f.run_id) !~ '^(person|gone)' then payer_now(f.area_id, f.run_id)
       else 'people' || ${SEAM} end`
     case 'cost_centre': return part`coalesce(f.cost_centre, '')`
+    // few runs have one, so those are found at once, and only theirs are read
+    case 'choice': return part`case when f.run_id in (select x.id from runs x where x.area_id = ${tx.area} and x.connections is not null)
+      then (select f.package || ${SEAM} || choices_text(r.connections) from runs r where r.area_id = f.area_id and r.id = f.run_id) else ${SEAM} end`
     default: return timeKey(tx, by, day)
   }
 }
@@ -103,6 +108,7 @@ export async function namesOf(tx: AreaTx, keys: ReadonlyArray<{ by: UseBy; text:
         return { by, kind: first as UsagePayerKind, id: second, name: who?.name ?? null, email: who?.email ?? null }
       }
       case 'cost_centre': return { by, costCentre: text }
+      case 'choice': return { by, package: first, choices: second === '' ? [] : second.split(' ').map((one) => one.split('=') as [string, string]).map(([name, key]) => ({ name, key })) }
       default: return { by, at: text }
     }
   }

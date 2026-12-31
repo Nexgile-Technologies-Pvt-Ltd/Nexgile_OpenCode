@@ -45,16 +45,21 @@ export async function wantAsk(tx: OrgTx, env: Pick<ChatEnv, 'publicUrl'>, c: Con
   await wantMessage(tx, { programId: c.programId, place: c.place, conversationId: c.id, slot: askSlot(c.round, thread, asks?.[0]?.id), kind: 'ask', content: { ...content } }, at)
 }
 
-/** The questions of a conversation that wait for an answer have one. `but`: the slot of the one that waits still. */
-export async function closeAsks(tx: OrgTx, c: ConversationRow, at: Date, but?: string): Promise<void> {
+/** The questions of a conversation that wait for an answer have one, or need none any more. `but`: the slot of the one that waits still. */
+export async function closeAsks(tx: OrgTx, c: ConversationRow, at: Date, { but, how = 'app' }: { but?: string; how?: 'app' | 'over' } = {}): Promise<void> {
   for (const m of await messagesOf(tx, c.id, ['ask'])) {
     const content = m.content as unknown as Contents['ask']
     if (m.slot === but || content.answered) continue
     // `pressed` stays: whoever pressed may have been the one, and the next moment says so
     const { writes: _writes, problem: _problem, ...rest } = content
-    await changeMessage(tx, m.id, { ...rest, answered: 'app' } satisfies Contents['ask'], at)
+    await changeMessage(tx, m.id, { ...rest, answered: how } satisfies Contents['ask'], at)
   }
 }
+
+const SAME = 200
+/** It has worked again and ended, in so short a time that nobody heard of the start. A report may only be cut at another place than before. */
+const endedAnew = (before: ThreadRow, after: ThreadRow): boolean =>
+  hasEnded(before) && hasEnded(after) && before.report !== null && after.report !== null && before.report.slice(0, SAME) !== after.report.slice(0, SAME)
 
 export function chatThreadListener(env: Pick<ChatEnv, 'publicUrl' | 'now' | 'kinds' | 'enabled'>): ThreadListener {
   return async (tx, { before, after }) => {
@@ -63,7 +68,7 @@ export function chatThreadListener(env: Pick<ChatEnv, 'publicUrl' | 'now' | 'kin
     if (!found) return
     const now = new Date(env.now())
     const isOver = hasEnded(after)
-    const isAgain = before !== null && hasEnded(before) && !isOver
+    const isAgain = before !== null && ((hasEnded(before) && !isOver) || endedAnew(before, after))
     const c = isAgain ? await saveConversation(tx, found, { round: found.round + 1 }, now) : found
     const room = c.roomId === null ? null : await readRoom(tx, c.roomId)
     const slot = { programId: c.programId, place: c.place }
@@ -77,7 +82,7 @@ export function chatThreadListener(env: Pick<ChatEnv, 'publicUrl' | 'now' | 'kin
     else if (!isOver) await wantMessage(tx, { ...slot, conversationId: c.id, slot: `state:${c.round}`, kind: 'state', content: { ...content } }, now)
 
     const asks = !isOver && after.state === 'needs_you' && after.question !== null
-    await closeAsks(tx, c, now, asks ? askSlot(c.round, after) : undefined)
+    await closeAsks(tx, c, now, { ...(asks ? { but: askSlot(c.round, after) } : {}), how: after.state === 'stopped' || after.state === 'failed' ? 'over' : 'app' })
     if (asks) await wantAsk(tx, env, c, after, now)
 
     if (isOver) {

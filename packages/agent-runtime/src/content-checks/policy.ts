@@ -127,7 +127,7 @@ export const movesDays = ({ places, hiddenAs, notKept }: ContentPolicy): boolean
 /** Whether a text of the area is looked at for what can hurt people, somewhere. */
 export const asksForHarm = ({ harm }: ContentPolicy): boolean => CONTENT_PLACES.some((place) => looksForHarm(harm, place))
 
-/** Whether the area does something with what only the small model finds: names, addresses, user names. */
+/** Whether the area does something with what only the small models find: names, addresses, towns, jobs. */
 export const asksForMeanings = ({ places }: ContentPolicy): boolean => CONTENT_PLACES.some((place) => CONTENT_MEANINGS.some((kind) => places[place][kind] !== 'let_through'))
 
 /**

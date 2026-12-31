@@ -161,7 +161,7 @@ export type NoteBody =
   | { do: 'note'; from: string; text: string }
   | { do: 'wake'; text: string; from?: { sender?: 'github' | 'coordinator' | 'thread' | 'app'; actsFor?: string[] } }
   | { do: 'thread_message'; from: string; text: string; /** As the thread reads it. */ words: string; at: string; run: boolean; actsFor?: string[] }
-  | { do: 'stop'; reason: 'person' | 'coordinator' | 'paused' | 'archived'; why?: string }
+  | { do: 'stop'; reason: 'person' | 'coordinator' | 'paused' | 'archived' | 'rules'; why?: string }
   | { do: 'resume'; automatic?: true }
   | { do: 'budget'; approve: boolean }
   | { do: 'end_merge_grant' }

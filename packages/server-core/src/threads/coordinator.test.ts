@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
-import { COORDINATOR_NO_REPLY, orderProjectChat, readProjectChat, readThreadsIndex, updateThreadsIndex } from '@nexgile/shared/threads'
+import { COORDINATOR_NO_REPLY, orderProjectChat, readProjectChat, readThreadsIndex, updateThreads, updateThreadsIndex } from '@nexgile/shared/threads'
 import { normalFolder } from '@nexgile/shared/threads/folders'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
@@ -240,6 +240,37 @@ describe('ProjectCoordinator', () => {
     expect(chat.map(e => e.kind)).toEqual(['user_message', 'thread_card'])
     expect(chat[1]).toMatchObject({ threadId: threads[0]!.id, replyTo: message.id })
     expect(orderProjectChat(chat).map(e => e.id)).toEqual([message.id, chat[1]!.id])
+  })
+
+  it('a thread comes from whoever asked for it, whatever the thread came from that asked, and whoever pressed Start (CTL-6)', async () => {
+    const project = newProject()
+    const erin = { id: 'erin', name: 'Erin' }
+    const from = (title: string) => readThreadsIndex(root, project.slug).threads.find(th => th.title === title)?.from
+    sessions.script = async (_wake, sessionId) => {
+      const tools = coordinator.toolCallbacksFor(sessionId)!
+      await tools.startThread({ title: 'Asked', task: 'Do it.' })
+      await tools.proposeThreads!({ operation: 'post', threads: [{ key: '1', title: 'Offered', task: 'Do that.' }, { key: '2', title: 'Offered too', task: 'Do that too.' }] })
+      return { text: COORDINATOR_NO_REPLY }
+    }
+    coordinator.postMessage('ws', project.slug, 'Do it', [], undefined, erin)
+    await coordinator.idle('ws', project.id)
+    expect(from('Asked')).toEqual(['person:erin'])
+    const card = readProjectChat(root, project.slug).find(e => e.kind === 'suggested_threads')!
+    coordinator.cardAction('ws', project.slug, card.id, { action: 'start', key: '1' }, ['person:mia'])
+    expect(from('Offered')).toEqual(['person:mia', 'person:erin'])
+    coordinator.cardAction('ws', project.slug, card.id, { action: 'start_all' })
+    expect(from('Offered too')).toEqual(['person:erin'])
+
+    // A thread that a door began asks the coordinator for another one
+    updateThreads(root, project.slug, (threads) => { Object.assign(threads.find(th => th.title === 'Asked')!, { from: ['person:erin', 'door:chat'] }) })
+    const asking = readThreadsIndex(root, project.slug).threads.find(th => th.title === 'Asked')!
+    sessions.script = async (_wake, sessionId) => {
+      await coordinator.toolCallbacksFor(sessionId)!.startThread({ title: 'For the thread', task: 'Help it.' })
+      return { text: COORDINATOR_NO_REPLY }
+    }
+    coordinator.threadReported('ws', project.id, { ...asking, lastReport: undefined } as never, { outcome: 'finished', summary: 'Done.', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen: [] } as never)
+    await coordinator.idle('ws', project.id)
+    expect(from('For the thread')).toEqual(['person:erin', 'door:chat'])
   })
 
   it('says what a thread its folder holds back waits for, never that it starts by itself (#337)', async () => {

@@ -40,7 +40,7 @@ Accepted on 2026-12-31.
 ## Consequences
 
 - The image grows by 395 MB for whoever wants the reader without a cloud, and a page needs 1.1 GB of memory while it is read, one page at a time.
-- Of the 200 pages, the small models read 91 percent of the words by hand, 98 percent of the values of charts, 90 percent of the formulas, and no word where nothing stands. On 80 pages drawn later: 93, 96 and 95 percent. Real handwriting is worse than that of a font.
+- Of the 200 pages, the small models read 91 percent of the words by hand, 98 percent of the values of charts, 92 percent of the formulas, and no word where nothing stands. On 80 pages drawn later: 93, 96 and 95 percent. Real handwriting is worse than that of a font.
 - Where a model or a service reads, pages leave the network. An administrator allows it with a reason, and what an area hides from its models is black in the picture.
 - A new kind of piece needs a line in each reader.
 

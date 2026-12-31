@@ -67,8 +67,7 @@ export interface OutsideThreadsDeps {
   switchedOff(): boolean
   /** The workstream of the checkout, made when there is none. */
   projectOfCheckout(workspaceId: string, root: string, folder: string, repository: string): LoadedProject | StartRefusal
-  startRefusal(workspaceId: string, project: LoadedProject): Promise<StartRefusal | null>
-  dailyCapRefusal(): string | null
+  startRefusal(workspaceId: string, project: LoadedProject, from: readonly string[]): Promise<StartRefusal | null>
   coordinator(): Pick<ProjectCoordinator, 'startOutsideThread'>
   runner(): Pick<ThreadRunner, 'schedule' | 'sendFromPerson' | 'answerAsk'> & { review: Pick<ThreadReviewGit, 'changedSinceBase'> }
   /** The messages of a thread's chat. */
@@ -213,7 +212,7 @@ export class OutsideThreads {
     if (budgetUsd === undefined) return this.refuse('budget_invalid', `A budget is an amount in USD of at least $0.0001 and at most ${MAX_BUDGET_USD}.`)
     const project = this.deps.projectOfCheckout(workspaceId, root, request.folder, request.repository)
     if ('code' in project) return this.refuse(project.code, project.message)
-    const refusal = await this.deps.startRefusal(workspaceId, project)
+    const refusal = await this.deps.startRefusal(workspaceId, project, [`door:${request.door}`, `person:${request.person.id}`])
     if (refusal) return this.refuse(refusal.code, refusal.message)
 
     const readOnly = request.permissionMode === 'safe'
@@ -242,7 +241,7 @@ export class OutsideThreads {
       }).threadId
     } catch (error) {
       // The daily cap was reached meanwhile, or the volume is full
-      if (error instanceof ThreadStartRefusal) return this.refuse(this.deps.dailyCapRefusal() ? 'daily_cap' : 'disk_full', error.message)
+      if (error instanceof ThreadStartRefusal) return this.refuse(error.code, error.message)
       throw error
     }
     this.deps.log?.info(`[threads] ${config.slug}: ${request.id} from outside (${request.door}) started thread ${threadId}`)

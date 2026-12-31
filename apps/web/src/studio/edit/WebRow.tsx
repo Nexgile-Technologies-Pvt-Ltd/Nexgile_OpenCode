@@ -1,6 +1,7 @@
 /**
- * "Search the web" and "Open a page in a browser" among the tools of an agent (CNX-10, docs/agents/web.md): a switch, the sites that this project
- * names, and the reads that stand behind it. An administrator of the area says which sites are allowed there: a project can only name fewer.
+ * "Search the web", "Ask Perplexity", "Find news, pictures and videos" and "Open a page in a browser" among the tools of an agent (CNX-10, APP-4,
+ * docs/agents/web.md): a switch, the sites that this project names, and the reads that stand behind it. An administrator of the area says which
+ * sites are allowed there: a project can only name fewer.
  */
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -15,7 +16,7 @@ import { today } from './new-things'
 import { SwitchRow } from './SwitchRow'
 import { titleOfThing } from './things'
 import type { Editing } from './use-editing'
-import { giveWeb, takeWeb, type WebTool, type WebToolNow } from './web-tools'
+import { giveWeb, takeWeb, WEB_TOOLS, type WebTool, type WebToolNow, type WebWords } from './web-tools'
 
 /** The rest is behind the button that opens them. */
 const SHOWN = 3
@@ -40,7 +41,7 @@ export function WebRow({ tool, now: { isOn, has, goesTo }, files, disabled, prob
   const isNarrow = goesTo.length > 0 && goesTo.every(({ sites }) => sites !== null) && named.length > 0
   const more = named.length - SHOWN
   const only = formatList(more > 0 ? [...named.slice(0, SHOWN), t('studio.edit.web.more', { count: more })] : named)
-  const about = tool === 'browse' ? t('studio.edit.web.browse.about') : isNarrow ? t('studio.edit.web.only', { sites: only }) : t('studio.edit.web.search.about')
+  const about = tool !== 'browse' && isNarrow ? t('studio.edit.web.only', { sites: only }) : t(`studio.edit.web.${tool}.about`)
   const name = t(`studio.edit.web.${tool}`)
   return (
     <SwitchRow
@@ -50,6 +51,7 @@ export function WebRow({ tool, now: { isOn, has, goesTo }, files, disabled, prob
       <div className="flex min-w-0 flex-col gap-3">
         {goesTo.map(({ connection }) => <div key={connection} className="min-w-0">{children(connection)}</div>)}
         <p className="text-label-sm text-secondary">{t('studio.edit.web.sites.about')}</p>
+        {(tool === 'ask' || tool === 'media') && <p className="text-label-sm text-secondary">{t(`studio.edit.web.needs.${tool}`)}</p>}
         <ul role="list" aria-label={t('studio.edit.web.behind')} className="flex min-w-0 flex-col gap-1">
           {has.map(({ id, index }) => (
             <li key={index}>
@@ -75,11 +77,16 @@ export interface WebRowsProps {
   children(connection: string): ReactNode
 }
 
-/** Both of them. What the agent has shows in any case, whatever is offered here. */
+/** All of them. What the agent has shows in any case, whatever is offered here. */
 export function WebRows({ editing: { files, findings, run, isLocked, groupsOn }, file, title, now: web, onOpen, children }: WebRowsProps) {
   const { t } = useTranslation()
   const agent = partOfPath(file)!.id!
-  const words = { connection: t('studio.edit.web.connection'), search: t('studio.edit.web.search'), page: t('studio.form.way.call.page'), browse: t('studio.edit.web.browse') }
+  const names: Record<WebTool, string> = { search: t('studio.edit.web.search'), ask: t('studio.edit.web.ask'), media: t('studio.edit.web.media'), browse: t('studio.edit.web.browse') }
+  const words: WebWords = {
+    connection: t('studio.edit.web.connection'), answers: t('studio.edit.web.ask.connection'), press: t('studio.edit.web.media.connection'),
+    search: names.search, page: t('studio.form.way.call.page'), ask_web: names.ask, browse: names.browse,
+    news: t('studio.edit.web.media.news'), pictures: t('studio.edit.web.media.pictures'), videos: t('studio.edit.web.media.videos'),
+  }
   /** Of its place in the list, of a read behind it or of its connection: here is where somebody looks for it. */
   const problemOf = ({ has, goesTo }: WebToolNow): string | null =>
     findings.find((finding) => {
@@ -89,11 +96,11 @@ export function WebRows({ editing: { files, findings, run, isLocked, groupsOn },
       if (finding.file === filePath('connections')) return goesTo.some(({ connection }) => connection === second)
       return has.some(({ id }) => finding.file === filePath('reads', id))
     })?.message ?? null
-  return (['search', 'browse'] as const).filter((tool) => groupsOn.has('cnx') || web[tool].isOn).map((tool) => {
+  return WEB_TOOLS.filter((tool) => groupsOn.has('cnx') || web[tool].isOn).map((tool) => {
     const now = web[tool]
     const turn = (): void => {
-      if (now.isOn) run(takeWeb(agent, now), t('studio.edit.did.taken', { field: words[tool], title }))
-      else run(giveWeb(files, agent, tool, words, today()), t('studio.edit.did.changed', { field: words[tool], title }))
+      if (now.isOn) run(takeWeb(agent, now), t('studio.edit.did.taken', { field: names[tool], title }))
+      else run(giveWeb(files, agent, tool, words, today()), t('studio.edit.did.changed', { field: names[tool], title }))
     }
     return <WebRow key={tool} tool={tool} now={now} files={files} disabled={isLocked} problem={problemOf(now)} onTurn={turn} onOpen={onOpen}>{children}</WebRow>
   })

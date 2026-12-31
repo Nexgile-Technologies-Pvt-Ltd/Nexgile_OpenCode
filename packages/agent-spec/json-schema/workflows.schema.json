@@ -5261,7 +5261,12 @@
                   "date",
                   "time",
                   "age",
-                  "device_number"
+                  "device_number",
+                  "town",
+                  "country",
+                  "region",
+                  "organisation",
+                  "job"
                 ]
               },
               "description": "What is hidden before the document is kept: [name, email]. Of a file, its text is then kept, and not the file."
@@ -5407,6 +5412,20 @@
               ],
               "additionalProperties": false,
               "description": "Only for one of another package: what this package relies on. The check of this package knows it from here, and the Runtime compares it with the release."
+            },
+            "connections": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "Which of several connections of the area the other run works with, where it has more than one under a name of the package: { supplier: south }. Without it, those of this run, and of another package the usual ones."
             },
             "with": {
               "type": "object",

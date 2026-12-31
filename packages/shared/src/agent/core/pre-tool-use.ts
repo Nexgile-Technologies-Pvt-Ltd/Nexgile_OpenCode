@@ -59,6 +59,7 @@ import type { PrerequisiteCheckResult } from './prerequisite-manager.ts';
 import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandHosts, type PermissionRemember } from './permission-remember.ts';
 import { rewriteBashWithRtk } from './rtk-rewrite.ts';
 import { withHookEnv } from '../../hooks/env-file.ts';
+import { withoutVariables } from '../extra-env.ts';
 import { alwaysAskBlockReason, alwaysAskPromptDescription, getAlwaysAskMatch, type AlwaysAskKind } from './always-ask.ts';
 import {
   evaluatePermissionRules,
@@ -780,6 +781,8 @@ export interface PreToolUseInput {
    * Pi applies them in its shell tool instead and leaves this unset.
    */
   hookEnvDir?: string;
+  /** CTL-6, Claude: secrets that a set of rules took away since its process started. Bash and Monitor commands begin without them; Pi leaves them out itself. */
+  variablesTakenAway?: readonly string[];
   /** Claude: its file tools write every file as UTF-8, so they do not write one in another character set (charset-guard.ts) */
   fileToolsWriteUtf8?: boolean;
   /** Set by `checkDevServerCall`: this Bash call is the command a `dev_server` start runs */
@@ -1579,6 +1582,11 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
       currentInput = { ...currentInput, command: withEnv };
       wasModified = true;
     }
+  }
+  // 5g5. The same for secrets that a set of rules took away (CTL-6)
+  if (ctx.variablesTakenAway?.length && (toolName === 'Bash' || toolName === 'Monitor') && typeof currentInput.command === 'string') {
+    currentInput = { ...currentInput, command: withoutVariables(currentInput.command, ctx.variablesTakenAway) };
+    wasModified = true;
   }
 
   // ============================================================

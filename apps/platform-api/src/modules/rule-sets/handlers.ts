@@ -9,7 +9,7 @@
  * GET    /api/v1/orgs/:orgId/rule-sets/:setId/places              ruleSets.places       rules.manage
  * POST   /api/v1/orgs/:orgId/rule-sets/:setId/places              ruleSets.give         rules.manage
  * DELETE /api/v1/orgs/:orgId/rule-sets/:setId/places/:placeId     ruleSets.take         rules.manage
- * GET    /api/v1/orgs/:orgId/rule-sets/:setId/candidates          ruleSets.candidates   rules.manage
+ * GET    /api/v1/orgs/:orgId/rule-places                          ruleSets.candidates   rules.manage
  * GET    /api/v1/orgs/:orgId/rules-here                           ruleSets.here         org.read for oneself in one's own workspaces; else rules.manage
  * GET    /internal/v1/runner/rules                                runner.rules          a runner's session token
  * POST   /internal/v1/runner/rules/held                           runner.rulesHeld      a runner's session token
@@ -128,10 +128,10 @@ export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
       authz: MANAGE,
       rateLimit: READS,
       audit: null,
-      async handle(ctx, { params, query }) {
+      async handle(ctx, { query }) {
         noStore(ctx)
-        await mustBeThere(ctx, params.setId)
-        return findPlaces(orgScope(ctx).tx, params.setId, query.kind, query.q)
+        if (query.setId !== undefined) await mustBeThere(ctx, query.setId)
+        return findPlaces(orgScope(ctx).tx, query.setId ?? null, query.kind, query.q)
       },
     },
     'ruleSets.here': {

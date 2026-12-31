@@ -62,6 +62,8 @@ export interface RunStart {
   uses?: readonly OtherUse[]
   /** Headers from the start of the run above all others, which its calls bring to the systems that take them (`NewRun.passOn`). Left out: none. */
   passOn?: Readonly<Record<string, string>>
+  /** The choice with which it works, for each connection as its package calls it: `{ supplier: 'south' }`. For the record: what the run uses stands in its row (`NewRun.connections`). Left out: there was nothing to choose. */
+  connections?: Readonly<Record<string, string>>
   /** Somebody tries a draft (`../tries`). Left out: it is no try. */
   trial?: Trial
   /**
@@ -252,6 +254,8 @@ export interface InnerRuns {
     parent: RunStart; key: string; workflow: string; input: JsonObject; rests: RestsAbove; /** What it is about, for lists and searches. */ subject: string | null
     /** The release of another package. Its limits are its own, so what the parent hands down has to say itself what it holds. */
     other?: OtherRelease & { /** The package of the parent. */ calledBy: string }
+    /** The choices that the step names, for connections of the package of the new run (`../connection-choices`). Rejects with `StepProblem` when one of them cannot be. */
+    connections?: Readonly<Record<string, string>>
     /** The agents that ask, the nearest first, when an agent wants the run and not a step. A stop of one of them holds the run too. */
     askedBy?: readonly string[]
     /** What the rules of that package found in the input. */

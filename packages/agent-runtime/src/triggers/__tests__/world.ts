@@ -177,7 +177,7 @@ export class TestArea {
     const policies = new StoredPolicies({ store, ofArea: () => this.policy, load: (...args) => releases.load(...args) })
     const policyOf = (...args: Parameters<StoredPolicies['of']>) => policies.of(...args)
     // a service that knows no name by itself: an area that hides names needs one
-    const meanings = { find: async (texts: readonly string[]) => texts.map(() => []), harms: async (texts: readonly string[]) => texts.map(() => []), whyNot: async () => null, close: async () => {} }
+    const meanings = { find: async (texts: readonly string[]) => texts.map(() => []), places: async (texts: readonly string[]) => texts.map(() => []), harms: async (texts: readonly string[]) => texts.map(() => []), whyNot: async () => null, close: async () => {} }
     const content = createContentChecks({ values: storedHiddenValues({ store, keys }), policyOf, meanings })
     const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(policyOf, meanings), keys, clock, passesOn: () => this.passesOn, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), budgets, isTest, onNew, triesAgain: () => this.looksAfterSchedules })
     const stops = new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } })

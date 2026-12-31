@@ -67,6 +67,13 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'workspace.cloud.workspacesIn': 'desktop',
 
   // A step of an organisation's setup, handed to a colleague: a personal space has nobody to hand one to
+  'web.notifications.email.budget.answered.subject_less': 'team',
+  'web.notifications.email.budget.answered.subject_no': 'team',
+  'web.notifications.email.budget.answered.subject_yes': 'team',
+  'web.notifications.email.budget.group.subject_end_noName': 'team',
+  'web.notifications.email.budget.group.subject_warning_noName': 'team',
+  'web.notifications.email.budget.request.what': 'team',
+  'web.notifications.email.budget.whose.organization': 'team',
   'web.notifications.email.setup.step_received.body_git': 'team',
   'web.notifications.email.setup.step_received.body_git_noAi': 'team',
   'web.notifications.email.setup.step_received.body_limits': 'team',
@@ -261,6 +268,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.releases.sign.notForRole': 'team',
   // Units of an organisation: nobody makes one in a personal space, and its page says so (docs/agents/units.md)
   'studio.unit.about': 'team',
+  'studio.unit.contentKind.organisation': 'otherSpace',
   'studio.unit.intro': 'team',
   'studio.unit.introOfSome': 'team',
   'studio.unit.limits.for.company': 'team',
@@ -453,6 +461,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.roles.right.organisation.export.opens': 'team',
   'web.roles.right.secrets.manage.opens': 'team',
   'web.roles.switchedOff': 'team',
+  'web.budgets.asks.mine.organisation.day': 'team',
+  'web.budgets.asks.mine.organisation.month': 'team',
+  'web.budgets.asks.mine.organisation.week': 'team',
+  'web.budgets.asks.whose.organisation': 'team',
   'web.budgets.each.notShown': 'team',
   'web.budgets.form.personGone': 'team',
   'web.budgets.form.scope.organisation': 'team',
@@ -500,6 +512,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.git.azure.removeUserLink': 'thirdParty',
   'web.settings.git.azure.replaceHelp': 'thirdParty',
   // BRN-4: the read-only words are for roles below admin; the owner of a personal space gets the switch
+  'web.settings.git.ownApprovals.offReadOnly': 'team',
+  'web.settings.git.ownApprovals.onReadOnly': 'team',
   'web.settings.git.personAccess.offReadOnly': 'team',
   'web.settings.git.personAccess.onReadOnly': 'team',
   'web.settings.git.review.helpReader': 'team',
@@ -839,6 +853,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.contentRules.lacks.approver': 'team',
   'studio.contentRules.note.nothing': 'team',
   'studio.contentRules.own.makeSecretMore': 'team',
+  // A kind of personal data: the name of a firm that stands in a text
+  'studio.contentRules.signs.organisation': 'otherSpace',
   'studio.contentRules.refused.nobodyElse': 'team',
   'studio.contentRules.review.not.role': 'team',
   // no version of the rules can be approved in a personal space, so no set works there and no report is made

@@ -185,7 +185,8 @@ export async function tryAll(monday: Monday, { person, given }: Trier, usualFirs
     'nothing behind': async () => {
       const [{ count }] = (await installation.owner<Array<{ count: number }>>`
         select ((select count(*) from runs where workflow = 'order' and ended_at is null and created_at < now() - interval '10 seconds')
-          + (select count(*) from conversation_turns where answered_at is null and said_at < now() - interval '30 seconds'))::int as count`) as unknown as [{ count: number }]
+          + (select count(*) from conversation_turns t join runs r on r.area_id = t.area_id and r.id = t.run_id
+            where t.answered_at is null and r.ended_at is null and t.said_at < now() - interval '30 seconds'))::int as count`) as unknown as [{ count: number }]
       return count === 0
     },
   }

@@ -71,6 +71,13 @@ describe('the answer', () => {
     expect(answer.ok && wordsOf([LETTER], answer)).toEqual([['Promises a return', 'This fund brings you 5 percent a year, guaranteed.', 'guaranteed'], ['No discount above 10 percent', 'And  you\nget 15 percent off.', 'you\nget 15 percent']])
     expect(answer.ok && answer.found.map(({ why }) => why)).toEqual(['It promises a return.', ''])
   })
+  test('words with any sign in them are found: a sign that a pattern refuses must not look like a model that is away', () => {
+    for (const words of ['log-in', 'summer-rain-7', ...[...String.raw`!"#$%&'()*+,-./:;<=>?@[\]^_\`{|}~`].map((sign) => `a${sign}b`)]) {
+      const texts = [`Here stands ${words} for you.`]
+      const answer = readPart(JSON.stringify({ found: [{ rule: 1, sentence: 1, words }] }), RULES, texts, partsOf(texts)[0]!)
+      expect(answer.ok && wordsOf(texts, answer).map(([, , found]) => found)).toEqual([words])
+    }
+  })
   test('words that do not stand there, or are all of the sentence, are left out, and the find stays', () => {
     for (const words of ['a profit without risk', 'This fund brings you 5 percent a year, guaranteed.', '', '(((', 'x '.repeat(100)]) {
       const answer = read(JSON.stringify({ found: [{ rule: 1, sentence: 2, words }] }))
@@ -140,6 +147,16 @@ describe('judging', () => {
     expect([judged.calls, judged.costUsd, wordsOf(texts, judged).map(([, words]) => words)]).toEqual([3, '0.0006', [sentence(3), sentence(1499)]])
     expect((await ask([texts[0]!.repeat(5)], models)).notJudged).toBe('too_long')
     expect(requests).toHaveLength(3)
+  })
+  test('the last sentences of a part are read again with the next one, and what stands in them is found once', async () => {
+    const texts = [Array.from({ length: 1_500 }, (_, i) => `This is sentence number ${i} of a long text about the garden.`).join(' ')]
+    const [first, second] = partsOf(texts)
+    const last = first!.sentences.at(-1)!
+    const words = texts[0]!.slice(last.start, last.end)
+    expect(second!.sentences.map(({ start, end }) => texts[0]!.slice(start, end))).toContain(words)
+    const { models, requests } = scriptedJudge({ 'Promises a return': new RegExp(words.replace('.', String.raw`\.`)) })
+    const judged = await ask(texts, models, { rules: [PROMISES] })
+    expect([requests.length, wordsOf(texts, judged).map(([, sentence]) => sentence)]).toEqual([3, [words]])
   })
   test('what one part has found holds, also when another part got no answer', async () => {
     const texts = [Array.from({ length: 1_500 }, (_, i) => `This is sentence number ${i} of a long text about the garden.`).join(' ')]

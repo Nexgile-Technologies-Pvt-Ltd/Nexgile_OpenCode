@@ -32,7 +32,7 @@ export { madeUpSupermemory, type MadeUpSupermemoryOptions } from './made-up-supe
 export { MEMORY_TOOL_STYLES, type MemoryToolStyle, memoryTools, type MadeUpToolsMemory, madeUpToolsMemory, type MadeUpToolsOptions } from './made-up-memory-tools.ts'
 export { madeUpOwnMemory, type MadeUpOwnOptions } from './made-up-own-memory.ts'
 export { type KeptThere, MADE_UP_CLOUD_MEMORIES, MADE_UP_FOUNDRY_CLIENT, madeUpAgentCore, type MadeUpCloudMemory, type MadeUpFaults, madeUpFoundry, madeUpMemoryBank } from './made-up-cloud-memories.ts'
-export { MADE_UP_PAGE_SERVICES, type MadeUpPage, type MadeUpPageService, madeUpDocumentAi, madeUpDocumentIntelligence, madeUpTextract } from './made-up-page-services.ts'
+export { MADE_UP_PAGE_SERVICES, type MadeUpPage, type MadeUpPageService, type MadeUpWord, type PartOfPage, madeUpDocumentAi, madeUpDocumentIntelligence, madeUpTextract } from './made-up-page-services.ts'
 export { MadeUpHarms } from './made-up-harms.ts'
 export { type Given, type MadeUpContent, MadeUpServer, type MadeUpTool } from './made-up-mcp-server.ts'
 export * from './made-up-scores.ts'

@@ -48,7 +48,7 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
     answer: {
       places: [{
         runtime: { id: '01a2b3c4-3e50-7c6d-8b7a-5f4e3d2c1b0a', name: 'Finance' }, isThere: true, area: 'finance', isTest: false, package: 'refunds', version: '1.4.0',
-        files: { projectId: '01a2b3c4-1a2b-7c6d-8b7a-5f4e3d2c1b0a', version: 12 }, address: 'https://agents.acme.example', programs: { has: ['files'], open: [] },
+        files: { projectId: '01a2b3c4-1a2b-7c6d-8b7a-5f4e3d2c1b0a', version: 12 }, address: 'https://agents.acme.test', programs: { has: ['files'], open: [] },
       }],
     },
   },
@@ -193,7 +193,6 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.judges.measure': { says: 'Measure how often a judge says the same as people.' },
   'studio.judges.stop': { says: 'Stop measuring a judge.' },
   'studio.judges.propose': { says: 'Propose a judge of a project that is a program for the library.' },
-  'studio.judges.decide': { says: 'Approve or refuse a judge that is a program.' },
   'studio.judges.runs': { says: 'How many of the last tests and tries of a project a judge that is a program can be tried on.' },
   'studio.judges.try': { says: 'Try a judge that is a program on the last tests or tries of a project.' },
   'studio.judges.tried': { says: 'What it said to each of them.' },

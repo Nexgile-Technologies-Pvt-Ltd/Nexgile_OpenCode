@@ -3,6 +3,8 @@
  *
  * - the organisation's month: what is used, of how much, and what it will have cost at its end, with the kinds of work it went to;
  * - each budget in one line: of each person, of the people with an exception (by name, page by page), of the kinds of work;
+ * - the budgets of groups (`GroupsCard.tsx`), what people ask for (`RequestsCard.tsx`), what they get without asking (`RuleCard.tsx`), and the report of what
+ *   it went to (`ReportCard.tsx`), all CTL-2;
  * - who is warned or at the end now, and what a person reads at the end;
  * - what each person used this month (`EachPerson.tsx`, CTL-12);
  * - models that nobody knows a price for, and use that a workspace never reported.
@@ -12,7 +14,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Pencil, Trash2, Wallet } from 'lucide-react'
-import { BUDGET_PEOPLE_PAGE, memberAllows, type Budget, type BudgetList, type PersonBudget } from '@nexgile/platform-client'
+import { BUDGET_PEOPLE_PAGE, memberAllows, type Budget, type BudgetList, type GroupBudget, type PersonBudget } from '@nexgile/platform-client'
 import { budgetEndWords } from '@nexgile/shared/budgets'
 import { formatList, formatNumber, zoneName } from '../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
@@ -32,7 +34,13 @@ import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
 import { BudgetDialog } from './BudgetDialog'
 import { EachPerson } from './EachPerson'
-import { Bar, StateChip } from './parts'
+import { GroupBudgetDialog } from './GroupBudgetDialog'
+import { GroupsCard } from './GroupsCard'
+import type { GroupForm } from './groups-model'
+import { Bar, BOX, IconButton, StateChip } from './parts'
+import { ReportCard } from './ReportCard'
+import { RequestsCard } from './RequestsCard'
+import { RuleCard } from './RuleCard'
 import { amountWords, BUDGETS_FLAG, budgetProblem, budgetRows, forWords, monthOf, newBudgetForm, renewWords, usd, WORK_KEYS, type BudgetForm } from './model'
 
 const REFRESH_MS = 30_000
@@ -42,7 +50,7 @@ export function BudgetsCard() {
   return useSetFlag(BUDGETS_FLAG, org.orgId) ? <Loaded key={org.orgId} /> : null
 }
 
-type Open = { kind: 'form'; budget: Budget | null; start?: Partial<BudgetForm> } | { kind: 'remove'; budget: Budget }
+type Open = { kind: 'form'; budget: Budget | null; start?: Partial<BudgetForm> } | { kind: 'remove'; budget: Budget } | { kind: 'group'; start?: Partial<GroupForm> }
 
 function Loaded() {
   const { t } = useTranslation()
@@ -59,6 +67,8 @@ function Loaded() {
     { keyOf: budget => budget.id, quiet: true },
   )
   const [open, setOpen] = useState<Open | null>(null)
+  // a budget of a group that was made in the dialog of all budgets
+  const [version, setVersion] = useState(0)
   const readAgain = () => {
     refresh()
     void people.refresh()
@@ -80,6 +90,9 @@ function Loaded() {
         <BudgetsView
           list={state.data}
           each={org.personal ? null : <EachPerson orgId={org.orgId} />}
+          report={<ReportCard orgId={org.orgId} timeZone={state.data.timeZone} isPersonal={org.personal} />}
+          groups={org.personal ? null : <GroupsCard orgId={org.orgId} mayManage={mayManage} version={version} onChanged={readAgain} />}
+          asks={org.personal ? null : <><RequestsCard orgId={org.orgId} onAnswered={() => { readAgain(); setVersion(v => v + 1) }} /><RuleCard orgId={org.orgId} mayManage={mayManage} /></>}
           exceptions={exceptions.items}
           people={{ search, onSearch: setSearch, isLoading: exceptions.status === 'loading', failed: exceptions.status === 'error' ? () => void people.load() : null, more: exceptions.hasMore ? () => void people.loadMore() : null, isLoadingMore: exceptions.loadingMore }}
           onChange={mayManage ? budget => setOpen({ kind: 'form', budget }) : null}
@@ -97,12 +110,20 @@ function Loaded() {
           known={[...state.data.budgets, ...exceptions.items]}
           onSaved={() => { setOpen(null); readAgain() }}
           onChangeInstead={budget => setOpen({ kind: 'form', budget })}
+          onGroup={typed => setOpen({ kind: 'group', start: { work: typed.work, period: typed.period, amount: typed.amount, warn: typed.warn } })}
           onClose={() => setOpen(null)}
         />
       )}
+      {open?.kind === 'group' && <NewGroupBudget orgId={org.orgId} start={open.start} onSaved={() => { setOpen(null); readAgain(); setVersion(v => v + 1) }} onClose={() => setOpen(null)} />}
       {open?.kind === 'remove' && <RemoveDialog budget={open.budget} onDone={() => { setOpen(null); readAgain() }} onClose={() => setOpen(null)} />}
     </SettingsCard>
   )
+}
+
+/** A budget of a group from the dialog of all budgets; when there is such a one already, that one. */
+function NewGroupBudget({ orgId, start, onSaved, onClose }: { orgId: string; start?: Partial<GroupForm>; onSaved(): void; onClose(): void }) {
+  const [budget, setBudget] = useState<GroupBudget | null>(null)
+  return <GroupBudgetDialog key={budget?.id ?? 'new'} orgId={orgId} budget={budget} start={start} known={[]} onSaved={onSaved} onChangeInstead={setBudget} onClose={onClose} />
 }
 
 function RemoveDialog({ budget, onDone, onClose }: { budget: Budget; onDone(): void; onClose(): void }) {
@@ -133,9 +154,7 @@ function RemoveDialog({ budget, onDone, onClose }: { budget: Budget; onDone(): v
 
 interface PeopleView { search: string; onSearch(text: string): void; isLoading: boolean; failed: (() => void) | null; more: (() => void) | null; isLoadingMore: boolean }
 
-const BOX = 'min-w-0 rounded-lg border border-border bg-background p-4'
-
-export function BudgetsView({ list, exceptions, people, each = null, onChange, onRemove, onAddMonth }: { list: BudgetList; /** What each person used; nothing in a space of one person. */ each?: ReactNode; exceptions: readonly Budget[]; people: PeopleView; onChange: ((budget: Budget) => void) | null; onRemove: ((budget: Budget) => void) | null; onAddMonth: (() => void) | null }) {
+export function BudgetsView({ list, exceptions, people, each = null, groups = null, report = null, asks = null, onChange, onRemove, onAddMonth }: { list: BudgetList; /** What each person used; nothing in a space of one person. */ each?: ReactNode; /** CTL-2: the budgets of groups, the report, and the requests with the rule for them. */ groups?: ReactNode; report?: ReactNode; asks?: ReactNode; exceptions: readonly Budget[]; people: PeopleView; onChange: ((budget: Budget) => void) | null; onRemove: ((budget: Budget) => void) | null; onAddMonth: (() => void) | null }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   return (
@@ -145,15 +164,18 @@ export function BudgetsView({ list, exceptions, people, each = null, onChange, o
           <Month list={list} onChange={onChange} onAdd={onAddMonth} />
           <BudgetTable list={list} exceptions={exceptions} people={people} onChange={onChange} onRemove={onRemove} />
         </div>
+        {groups}
         {list.withoutPrice.length > 0 && (
           <Notice tone="info"><span data-budgets-no-price="">{t('web.budgets.withoutPrice', { count: list.withoutPrice.length, models: formatList(list.withoutPrice, { locale }) })}</span></Notice>
         )}
         {list.unreportedUsd >= 0.005 && <Notice tone="info"><span data-budgets-unreported="">{t('web.budgets.unreported', { amount: usd(list.unreportedUsd, locale, t) })}</span></Notice>}
+        {report}
         {each}
       </div>
       <div className="flex min-w-0 flex-col gap-4">
+        {asks}
         <Near near={list.near} timeZone={list.timeZone} />
-        <Preview list={list} exceptions={exceptions} />
+        <Preview list={list} exceptions={exceptions} canAsk={asks !== null} />
       </div>
     </div>
   )
@@ -279,14 +301,6 @@ function Row({ budget, timeZone, now, locale, onChange, onRemove }: { budget: Bu
   )
 }
 
-function IconButton({ label, children, onClick, ...rest }: { label: string; children: ReactNode; onClick(): void; 'data-budget-change'?: string; 'data-budget-remove'?: string }) {
-  return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} className="inline-grid size-9 place-items-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" {...rest}>
-      {children}
-    </button>
-  )
-}
-
 /** Whoever is warned or at the end now. */
 function Near({ near, timeZone }: { near: readonly PersonBudget[]; timeZone: string }) {
   const { t, i18n } = useTranslation()
@@ -319,7 +333,7 @@ function Near({ near, timeZone }: { near: readonly PersonBudget[]; timeZone: str
 }
 
 /** The words that a person at their end reads in the chat, for the amount that most people have. */
-function Preview({ list, exceptions }: { list: BudgetList; exceptions: readonly Budget[] }) {
+function Preview({ list, exceptions, canAsk }: { list: BudgetList; exceptions: readonly Budget[]; canAsk: boolean }) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const shown = list.budgets.find(b => b.scope === 'each_person') ?? exceptions.find(b => b.amountUsd !== null) ?? monthOf(list) ?? list.budgets[0]
@@ -334,6 +348,11 @@ function Preview({ list, exceptions }: { list: BudgetList; exceptions: readonly 
       <div className="rounded-md border border-border bg-raised p-3">
         <p className="text-label-sm font-medium">{title}</p>
         <p className="mt-0.5 text-label-sm text-secondary">{text}</p>
+        {/* As it looks in a chat: a picture of the buttons, which do nothing here */}
+        <p aria-hidden="true" className="mt-2 flex flex-wrap gap-2 text-label-sm font-medium" data-budgets-preview-buttons="">
+          {canAsk && <span className="rounded-md bg-accent-solid px-2.5 py-1 text-on-accent">{t('chat.budgetEnd.askForMore')}</span>}
+          <span className="rounded-md border border-border px-2.5 py-1">{t('chat.budgetEnd.freeModel')}</span>
+        </p>
       </div>
       <p className="text-label-sm text-secondary">{t('web.budgets.preview.freeModel')}</p>
     </section>

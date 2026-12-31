@@ -27,15 +27,15 @@ const git = z.object({
   bases: z.array(sha).max(1_000),
   shallow: z.array(sha).max(100_000),
   objects: entry.optional(),
-  underWay: z.record(z.enum(['MERGE_HEAD', 'MERGE_MSG', 'MERGE_MODE', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'SQUASH_MSG']), z.string().max(1_000_000)).or(z.object({}).strict()),
+  underWay: z.partialRecord(z.enum(['MERGE_HEAD', 'MERGE_MSG', 'MERGE_MODE', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'SQUASH_MSG']), z.string().max(1_000_000)),
   index: z.array(z.object({ path, mode: z.string(), sha: sha.nullable(), stage: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]) })).max(200_000),
   intentToAdd: z.array(path).max(CHAT_MOVE_MAX_FILES),
-  largeFiles: z.array(z.object({ oid: z.string().regex(/^[0-9a-f]{64}$/), size: count, entry, path: path.optional() })).max(CHAT_MOVE_MAX_FILES),
+  largeFiles: z.array(z.object({ oid: z.string().regex(/^[0-9a-f]{64}$/), size: count, entry, path: path.optional(), copies: z.array(path).max(CHAT_MOVE_MAX_FILES).optional() })).max(CHAT_MOVE_MAX_FILES),
   status: names.nullable(),
   commitsStayed: count.optional(),
 })
 
-const folder = z.object({
+export const packedFolder = z.object({
   name: text, from: text, alias: text.optional(), at: path.optional(), inside: count.optional(), git: git.nullable(),
   files: z.array(z.object({ path, kind: z.enum(['file', 'link', 'gone']), executable: z.boolean().optional(), entry: entry.optional() })).max(CHAT_MOVE_MAX_FILES + 1),
   left: names, ignored: names, ignoredCount: count,
@@ -57,7 +57,7 @@ const schema = z.object({
       sources: z.array(z.object({ slug: text, name: text })).max(1_000),
     }),
   }),
-  folders: z.array(folder).max(100),
+  folders: z.array(packedFolder).max(100),
   works: place.nullable(),
   alsoWorks: z.array(place).max(100),
   stays: z.array(z.object({ folder: text, why: z.enum(['home', 'root', 'missing', 'too_large', 'too_many_files']) })).max(100),

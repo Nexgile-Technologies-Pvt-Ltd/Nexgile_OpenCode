@@ -550,6 +550,37 @@
       ]
     },
     {
+      "name": "a run works with the connection that its start names, and says so",
+      "steps": [
+        {"world": "invoice", "as": "invoice"},
+        {"do": "start", "as": "south", "with": {"workflow": "pays", "input": {"invoiceId": "${invoice}"}, "connections": {"shop": "south"}}, "gives": {"isNew": true}},
+        {"do": "result", "with": {"of": "south"}, "gives": {"output": {"currency": "EUR"}}},
+        {"do": "info", "with": {"of": "south"}, "gives": {"state": "done", "connections": [{"name": "shop", "key": "south", "title": "South"}]}},
+        {"do": "start", "as": "usual", "with": {"workflow": "pays", "input": {"invoiceId": "${invoice}"}}, "gives": {"isNew": true}},
+        {"do": "info", "with": {"of": "usual"}, "gives": {"connections": [{"name": "shop", "key": "north", "title": "North"}]}}
+      ]
+    },
+    {
+      "name": "a connection that is not for this program is refused, with those that it may use",
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "pays", "input": {"invoiceId": "inv-1"}, "connections": {"shop": "kept"}}, "fails": {"kind": "Refused", "status": 400, "reason": "choice_wrong", "fields": {"$has": {"field": "connections.shop", "code": "choice"}}, "text": {"$matches": "\"north\", \"south\""}}},
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}, "connections": {"shop": "north"}}, "fails": {"kind": "Refused", "status": 400, "reason": "choice_wrong"}},
+        {"world": "seen", "with": {"at": "^POST"}, "gives": {"$length": 2}}
+      ]
+    },
+    {
+      "name": "an agent is asked with the connection that the program names",
+      "open": {"accessKey": "${keys.platform}"},
+      "steps": [
+        {"world": "invoice", "as": "invoice"},
+        {"do": "send", "as": "task", "with": {"agent": "pays", "connections": {"shop": "south"}, "data": {"invoiceId": "${invoice}"}}, "gives": {"state": "completed", "data": {"currency": "EUR"}}},
+        {"do": "open", "with": {"as": "caller", "area": "finance", "address": "${line}", "accessKey": "${keys.caller}"}},
+        {"do": "run", "with": {"on": "caller", "as": "run", "id": "${task.id}"}},
+        {"do": "info", "with": {"of": "run"}, "gives": {"connections": [{"name": "shop", "key": "south", "title": "South"}]}},
+        {"do": "send", "with": {"as": "other", "agent": "pays", "connections": {"shop": "kept"}, "data": {"invoiceId": "${invoice}"}}, "fails": {"kind": "Refused"}}
+      ]
+    },
+    {
       "name": "checks for a model of one's own: names stay here, and are in the reply again",
       "open": {"accessKey": "${keys.guard}"},
       "steps": [

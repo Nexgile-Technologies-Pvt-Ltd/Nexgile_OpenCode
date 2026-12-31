@@ -55,10 +55,11 @@ export const MAP_FIELDS = {
   condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
   questionCall: ['question', 'givenTables', 'person', 'limit', 'behind'],
-  searchCall: ['search', 'by', 'where', 'limit'],
+  searchCall: ['search', 'by', 'where', 'limit', 'finds', 'since', 'until', 'country', 'language'],
   documentCondition: ['field', 'is', 'value', 'case', 'today', 'orEmpty'],
   factsCall: ['facts', 'to', 'steps', 'limit'],
   askFactsCall: ['askFacts', 'limit'],
+  askWebCall: ['askWeb', 'since', 'until', 'country', 'language'],
   pageCall: ['page', 'about', 'limit'],
   browseCall: ['browse', 'steps'],
   recordCall: ['table', 'change', 'record', 'values'],
@@ -520,7 +521,19 @@ export interface DocumentCondition {
   /** A document that does not have the field fits, too. */
   orEmpty?: true
 }
-interface SearchCall {
+/** What a search of the web hears beside its words. Each is a text, or a field of the input: then the agent chooses. */
+interface SearchedOnTheWeb {
+  /** Only what is not older: 'day', 'week', 'month', 'year', or a day such as '2027-01-31'. */
+  since?: string | AnyExpr
+  /** Only with a day in `since`: the last day that counts. */
+  until?: string | AnyExpr
+  /** The two letters of a country, such as 'DE'. Without it, that of the settings of the connection. */
+  country?: string | AnyExpr
+  /** The two letters of a language, such as 'de'. Without it, that of the settings of the connection. */
+  language?: string | AnyExpr
+}
+/** `since`, `until`, `country`, `language` and `finds` are only for the web. */
+interface SearchCall extends SearchedOnTheWeb {
   /** What is searched: a text, or a field of the input. */
   search: string | AnyExpr
   /**
@@ -533,6 +546,13 @@ interface SearchCall {
   where?: readonly DocumentCondition[]
   /** The most parts of documents. It can be left out for a knowledge base: then its settings say it. */
   limit?: number
+  /** Only for the web: what is looked for. 'pages', when nothing is written. Not every search finds news, pictures and videos. */
+  finds?: 'pages' | 'news' | 'pictures' | 'videos'
+}
+/** A question to the web that a service on the internet answers itself, with its sources. Its answer is a text of a stranger. */
+interface AskWebCall extends SearchedOnTheWeb {
+  /** The question, in plain words: a text, or a field of the input. */
+  askWeb: string | AnyExpr
 }
 interface FactsCall {
   /** The name of a thing: a text, or a field of the input. */
@@ -642,7 +662,7 @@ interface GitActionCall {
   newBranch?: true
 }
 
-export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | QuestionCall | SearchCall | FactsCall | AskFactsCall | PageCall | BrowseCall | FunctionCall | AppReadCall | FilesCall | FetchCall | GitReadCall
+export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | QuestionCall | SearchCall | FactsCall | AskFactsCall | AskWebCall | PageCall | BrowseCall | FunctionCall | AppReadCall | FilesCall | FetchCall | GitReadCall
 export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | SkillCall<'person' | 'nobody'> | RecordCall | FunctionCall | AppCall | PutCall | MakeFolderCall | RemoveFileCall | GitActionCall
 
 /**
@@ -669,6 +689,10 @@ type CallOf<Call, I extends Shape> = Call | ((values: { input: ObjectExpr<I>; ou
 
 const textsOf = (values: object, where: string): Record<string, string> =>
   Object.fromEntries(Object.entries(values).map(([name, value]) => [name, templateText(typeof value === 'number' || typeof value === 'boolean' ? String(value) : value, `${where}.${name}`)]))
+
+/** What a search of the web, or a question to it, says beside its words. */
+const ofTheWeb = (call: Record<string, unknown>): Record<string, string> =>
+  Object.fromEntries((['since', 'until', 'country', 'language'] as const).flatMap((name) => (call[name] === undefined ? [] : [[name, templateText(call[name], `call.${name}`)]])))
 
 function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'action'): Record<string, unknown> {
   const call = typeof given === 'function' ? describing(() => (given as (values: object) => unknown)({ input: root('input', input, `the input of ${of}`), output: root('output', undefined, `the answer to ${of}`) }), touch) : given
@@ -737,7 +761,11 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
       const { orEmpty, ...rest } = condition
       return said({ ...rest, or_empty: orEmpty })
     })
-    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, limit: call.limit })
+    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, limit: call.limit, finds: call.finds, ...ofTheWeb(call) })
+  }
+  if ('askWeb' in call) {
+    only(call, 'A call with "askWeb"', MAP_FIELDS.askWebCall)
+    return said({ ask_web: templateText(call.askWeb, 'call.askWeb'), ...ofTheWeb(call) })
   }
   if ('facts' in call) {
     only(call, 'A call with "facts"', MAP_FIELDS.factsCall)

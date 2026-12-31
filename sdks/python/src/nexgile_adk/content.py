@@ -41,7 +41,7 @@ __all__ = [
 Kind: TypeAlias = Literal[
     "card", "iban", "us_ssn", "email", "phone", "secret", "name", "address", "birth_date", "user_name", "tax_id", "national_id", "health_id",
     "passport", "driving_licence", "number_plate", "bank_code", "ip_address", "mac_address", "location",
-    "link", "date", "time", "age", "device_number",
+    "link", "date", "time", "age", "device_number", "town", "country", "region", "organisation", "job",
 ]  # fmt: skip
 Harm: TypeAlias = Literal["hate", "threats", "sexual", "self_harm"]
 Where: TypeAlias = Literal["input", "from_outside", "to_model", "to_system"]

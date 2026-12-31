@@ -74,7 +74,26 @@ export async function startOf(on: On, tx: OrgTx, who: { userId: string; projectI
     agent: agent.reason,
     hasMachines: installed.hasMachines,
     last: last ? { runId: last.id, state: last.state, endedAt: last.endedAt!.toISOString() } : null,
+    waiting: await pagesThatWait(tx, who.projectId),
   }
+}
+
+/**
+ * The newest run that ended with pages that nobody took over, and how many. An agent of the next run is told of the pages of the project only, so it
+ * writes these once more. A page that somebody made of the same name meanwhile is none of them; the pages of an old system are written by runs of their own.
+ */
+async function pagesThatWait(tx: OrgTx, projectId: string): Promise<RecoveryStart['waiting']> {
+  const [row] = await tx.named('specs.recovery.pages_waiting')<{ runId: string; pages: number }>`
+    select r.id as "runId", w.pages
+    from recovery_runs r cross join lateral (
+      select count(*)::int as pages from recovery_documents d
+      where d.org_id = r.org_id and d.run_id = r.id and d.document_id is null
+        and exists (select 1 from spec_agent_chat_messages m where m.org_id = d.org_id and m.id = d.message_id)
+        and not exists (select 1 from spec_documents s where s.org_id = d.org_id and s.project_id = r.project_id and s.spec_id is null and s.kind = d.kind and s.name = d.name and s.deleted_at is null)) w
+    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.kind = 'write' and r.ended_at is not null and w.pages > 0
+      and not exists (select 1 from old_system_repositories o where o.org_id = r.org_id and o.project_id = r.project_id and o.repository_id = any(r.repository_ids))
+    order by r.ended_at desc, r.id desc limit 1`
+  return row ?? null
 }
 
 /** For Get started: where the newest run that makes one tree of the product stands; `state` null: there was none. Null: the person may start none. */

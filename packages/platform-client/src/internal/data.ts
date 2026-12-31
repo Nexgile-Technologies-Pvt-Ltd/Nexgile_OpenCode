@@ -138,7 +138,9 @@ export const RunnerDataAnswer = z.object({
       notes: z.array(z.string().max(1_000)).max(50),
     })
     .nullable(),
-  /** What people say about the tables that it asked, and about words in its title (WIS-5). */
+  /** The tables that it asked (WIS-5), for the card of an answer. */
+  tables: z.array(z.string().max(600)).max(200).default([]),
+  /** What people say about these tables, and about words in its title. */
   notes: z.array(RunnerDataNote).max(RUNNER_DATA_LIMITS.notes).default([]),
 })
 export type RunnerDataAnswer = z.infer<typeof RunnerDataAnswer>

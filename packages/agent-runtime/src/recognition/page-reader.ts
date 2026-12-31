@@ -5,7 +5,7 @@
 import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import type { PageRead } from '@nexgile/text-recognition'
-import { ownProcess } from '../own-process/index.ts'
+import { type GivenBytes, ownProcess } from '../own-process/index.ts'
 import type { PageOrder } from './child.ts'
 
 /** One page keeps one processor busy, for 3 to 9 seconds. The Runtime needs one too. */
@@ -20,7 +20,7 @@ export type PageAnswer = { ok: true; read: PageRead } | { ok: false; why: 'too_m
 
 export interface PageReader {
   /** Rejects only when the signal ends it. */
-  read(bytes: Uint8Array, order: PageOrder, signal?: AbortSignal): Promise<PageAnswer>
+  read(bytes: GivenBytes, order: PageOrder, signal?: AbortSignal): Promise<PageAnswer>
 }
 
 export interface PageReaderOptions {

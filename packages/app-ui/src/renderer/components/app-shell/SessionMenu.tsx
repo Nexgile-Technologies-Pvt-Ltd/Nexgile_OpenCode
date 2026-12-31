@@ -54,6 +54,7 @@ import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/sessio
 import { SendCraftyHereMenuItem } from '@/components/crafty/SendCraftyHereMenuItem'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
 import { openChatInWorkbench } from '@/atoms/workbench'
+import { OpenInVsCodeItem } from '@/components/files/OpenInVsCode'
 
 import { ProjectMenuItems, type SessionMenuProjectOption } from './ProjectMenuItems'
 export type { SessionMenuProjectOption } from './ProjectMenuItems'
@@ -311,6 +312,7 @@ export function SessionMenu({
         <Code2 className="h-3.5 w-3.5" />
         <span className="flex-1">{t("workbench.openChatInEditor")}</span>
       </MenuItem>
+      <OpenInVsCodeItem item={MenuItem} place={item.workingDirectory ? { folder: item.workingDirectory } : null} />
 
       {/* Open in New Window */}
       <MenuItem onClick={onOpenInNewWindow}>

@@ -3,6 +3,7 @@
  * asks as its person does in the inbox. Nothing here decides anything itself: the limits, the approvals, the checks of the content and the record
  * hold because it is the same run.
  */
+import { CHOICES_HEADER, choicesInHeader, type NamedChoices, NO_CHOICES_IN_HEADER } from '@nexgile/agent-runtime/connection-choices'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { FileBeside } from '@nexgile/agent-runtime/files'
 import {
@@ -119,9 +120,16 @@ export async function takeMessage(asking: Asking, message: Message, alsoWrite?: 
   return { row: await taskRow(asking, row.runId), isNew: false }
 }
 
+/** The protocol has no field for it, so the program says it in a header, as an agent of another kit does. */
+function chosenIn({ headers }: Request): NamedChoices | undefined {
+  const chosen = choicesInHeader(headers.get(CHOICES_HEADER))
+  if (chosen === null) throw new AskedError('INVALID_PARAMS', NO_CHOICES_IN_HEADER, { about: { reason: 'choice_wrong' } })
+  return chosen
+}
+
 const CODES: Record<StartRefusal, AskedCode> = {
   no_such_workflow: 'NOT_THERE', not_started_this_way: 'NOT_THERE', not_open: 'NOT_ALLOWED', case_taken: 'UNSUPPORTED_OPERATION', say_which: 'INVALID_PARAMS', release_revoked: 'AWAY', release_unusable: 'AWAY', no_connection: 'AWAY',
-  input_wrong: 'INVALID_PARAMS', no_case_key: 'INVALID_PARAMS', case_key_hidden: 'INVALID_PARAMS', content_refused: 'INVALID_PARAMS', header_wrong: 'INVALID_PARAMS', no_json: 'INVALID_PARAMS', other_input: 'INVALID_PARAMS', tries_wrong: 'INVALID_PARAMS',
+  input_wrong: 'INVALID_PARAMS', no_case_key: 'INVALID_PARAMS', case_key_hidden: 'INVALID_PARAMS', content_refused: 'INVALID_PARAMS', header_wrong: 'INVALID_PARAMS', choice_wrong: 'INVALID_PARAMS', other_choice: 'UNSUPPORTED_OPERATION', no_json: 'INVALID_PARAMS', other_input: 'INVALID_PARAMS', tries_wrong: 'INVALID_PARAMS',
   busy: 'AWAY', files_wait: 'AWAY', budget_over: 'TOO_MANY', runtime_full: 'AWAY',
 }
 function refusedStart({ reason, message, fields, stop, say }: StartRefused, meant: Meant): AskedError {
@@ -141,7 +149,7 @@ async function begin(asking: Asking, message: Message, alsoWrite?: AlsoWrite): P
   const task = { ...owner, contextId: message.contextId ?? Bun.randomUUIDv7(), messageId: message.messageId, conversationId: null, turnId: null, begunAt: runtime.clock.now() }
   return await withFiles(asking, meant.files, by, async (filesBeside) => {
     const result = await runtime.starts.start({
-      areaId: area, workflow: offered.id, package: offered.pkg.manifest.name, trigger: trigger.id, input: meant.input, headers: request.headers, by, inTheirName: isTheirs, ...(isTheirs && isProgramKey(asker.key) && { throughKey: asker.key.id }),
+      areaId: area, workflow: offered.id, package: offered.pkg.manifest.name, trigger: trigger.id, input: meant.input, headers: request.headers, connections: chosenIn(request), by, inTheirName: isTheirs, ...(isTheirs && isProgramKey(asker.key) && { throughKey: asker.key.id }),
       // the same message of the same program, in the name of the same person, is the same request
       idempotencyKey: JSON.stringify(['a2a', address, asker.key.id, message.messageId]),
       ...(openTo && { openTo, seesOnlyOwn: true }), ...(filesBeside.length > 0 && { filesBeside }),
@@ -187,7 +195,7 @@ async function* once(bytes: Uint8Array): AsyncIterable<Uint8Array> {
 
 const TALK_CODES: Record<TalkRefusal, AskedCode> = {
   no_such_agent: 'NOT_ALLOWED', no_such_conversation: 'UNSUPPORTED_OPERATION', release_revoked: 'AWAY', release_unusable: 'AWAY', ended: 'UNSUPPORTED_OPERATION', too_many_messages: 'UNSUPPORTED_OPERATION', empty: 'INVALID_PARAMS', too_long: 'INVALID_PARAMS',
-  content_refused: 'INVALID_PARAMS', header_wrong: 'INVALID_PARAMS', files_wrong: 'INVALID_PARAMS', files_wait: 'AWAY', other_message: 'INVALID_PARAMS', not_failed: 'UNSUPPORTED_OPERATION', no_such_summary: 'UNSUPPORTED_OPERATION',
+  content_refused: 'INVALID_PARAMS', header_wrong: 'INVALID_PARAMS', choice_wrong: 'INVALID_PARAMS', files_wrong: 'INVALID_PARAMS', files_wait: 'AWAY', other_message: 'INVALID_PARAMS', not_failed: 'UNSUPPORTED_OPERATION', no_such_summary: 'UNSUPPORTED_OPERATION',
   summary_changed: 'UNSUPPORTED_OPERATION', result_unknown: 'UNSUPPORTED_OPERATION', busy: 'AWAY', budget_over: 'TOO_MANY', runtime_full: 'AWAY', held: 'UNSUPPORTED_OPERATION',
   no_such_sheet: 'UNSUPPORTED_OPERATION', sheet_changed: 'UNSUPPORTED_OPERATION', sheet_wrong: 'INVALID_PARAMS', sheet_full: 'UNSUPPORTED_OPERATION',
 }
@@ -225,7 +233,7 @@ async function say(asking: Asking, message: Message, alsoWrite?: AlsoWrite): Pro
         await addAskedTask(tx, { ...owner, runId, contextId, messageId: message.messageId, conversationId: id, turnId: String(turn), begunAt: clock.now() })
         await alsoWrite?.(tx, runId)
       }
-      return await (conversation === null ? conversations.begin({ ...common, package: offered.pkg.manifest.name, agent: offered.id, alsoWrite: write }) : conversations.send({ ...common, conversation, alsoWrite: write }))
+      return await (conversation === null ? conversations.begin({ ...common, package: offered.pkg.manifest.name, agent: offered.id, connections: chosenIn(request), alsoWrite: write }) : conversations.send({ ...common, conversation, alsoWrite: write }))
     }
     const taken = await send().catch((error: unknown) => {
       if (error instanceof ContextTaken) return send()

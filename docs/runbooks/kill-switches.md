@@ -195,7 +195,9 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
   organisation presses **Pause** on its card, and for one channel that they change what it shows ([Chat programs](../cloud/chat-programs.md)).
 - **Command**: `bun run admin flags set cloud.chat_programs --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.chat_programs …` for all.
 - **What people see**: the settings have no page "Chat programs". The bot is silent in every chat: what is written to it is not
-  kept, its buttons do nothing, and nobody is told so there. The chat program itself hears 404 and may show the bot as broken.
+  kept, its buttons do nothing, and nobody is told so there. The chat program itself hears 404 and may show the bot as broken; an app in
+  Slack that gets more than 1,000 events an hour is switched off there after an hour of such answers, and then "Event Subscriptions" has
+  to be switched on again on its page. A line that the platform opened itself is closed within 15 seconds, and opened again when the switch is back on.
 - **What keeps working**: threads that began in a chat go on in the app, with their questions, their report and their pull request. To
   stop those too, stop them in the app, or use `cloud.tasks.start`.
 - **Back on**: `bun run admin flags set cloud.chat_programs --enabled true --allow-org <slug> …`; programs, channels and linked accounts
@@ -439,8 +441,9 @@ on for an organisation, Settings has the page **Roles**, and the rights of an ow
 
 ### cloud.person_budgets
 
-Not a kill switch: the rollout of budgets in money (CTL-1, [the guide](../cloud/budgets.md)), off by default. While it is on for an organisation, its
-Owners and Admins say what the organisation and each person may spend, and work that costs money stops at the end of a budget.
+Not a kill switch: the rollout of budgets in money (CTL-1 and CTL-2, [the guide](../cloud/budgets.md)), off by default. While it is on for an
+organisation, its Owners and Admins say what the organisation, each group and each person may spend, work that costs money stops at the end of a
+budget, and whoever is at the end asks for more.
 
 - **To offer it**: to one organisation, `bun run admin flags set cloud.person_budgets --enabled true --allow-org <slug> …`. The first use of a model, or
   the first look at the page, copies what the organisation used in the two months before.
@@ -450,7 +453,10 @@ Owners and Admins say what the organisation and each person may spend, and work 
 - **What people see**: the card "Budgets" is not on Settings, Usage and plan, nor a person's own budget under Account, Usage; the routes answer 403
   `feature_disabled`. Work that waited at the end of a budget goes on: a workspace hears of it with its next heartbeat, within 30 s.
 - **What keeps working**: the limits of the plan and the day limits of agents, and the page of the use.
-- **Back on**: the same command as for the offer. What was used while it was off is not counted for a person; the page of the use has it.
+- **Back on**: the same command as for the offer. What was used while it was off is not counted for a person or a group; the page of the use has it.
+  A request that nobody answered waits still, unless its last day is over, and what was given on top holds until its day.
+- **A yes does not help**: the answer says whose other budget is at its end. `budgets.raise_granted` in the audit log has the amount and until when; the
+  person's workspace hears of it with its next heartbeat, within 30 s.
 
 ### cloud.private_network
 
@@ -3500,6 +3506,23 @@ Off by default until the owner turns it on (`set cloud.previews --enabled true`,
   not over. A pull request that names one keeps the line until it is back.
 - **Less than all of it**: an administrator ends one address, those of one person or all under **Settings, Previews**, and says there with whom people may share
   (`owners` and `editors` at `nobody` keeps new ones from being made and ends the open ones).
+
+### cloud.web_editor
+
+Off by default until the owner turns it on (`set cloud.web_editor --enabled true`, or `--allow-org <slug>` for some organisations). It also needs
+`PLATFORM_PREVIEWS_ADDRESS` and, in the web app's build, `NEXGILE_WEB_PUBLIC_PREVIEWS_ADDRESS` ([VS Code in the browser](../cloud/web-editor.md#switch-it-on)). It
+does not need `cloud.previews`.
+
+- **When**: a hole in the editor or in an extension that many use becomes known, editors take the memory that the workspaces need (`web_editor.start` with
+  `no_memory`), or somebody gets into an editor that is not theirs.
+- **Command and back on**: `set cloud.web_editor --enabled false`, or `set cloud.web_editor --deny-org <slug>` for one organisation, then
+  `set cloud.web_editor --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
+- **What people see**: **Open in VS Code** is not in the menus. An open editor ends within ten seconds; its panel goes at the next look of the page at the switches. The
+  routes answer 403 `feature_disabled`, except the one that deletes one's own settings.
+- **What keeps working**: the workspaces, the app's own code editor, terminals and previews. Saved files are saved. What was typed and not saved, settings and
+  extensions stay, and are there when it is back.
+- **`cloud.terminal` off** ends the editors too, because one can start programs in them.
+
 ### cloud.prompt_hints
 
 - **For one organisation**: `bun run admin flags set cloud.prompt_hints --enabled true --allow-org <slug> …`
@@ -3543,13 +3566,15 @@ Off by default until the owner turns it on (`set cloud.data_agent --enabled true
 
 Off by default until the owner turns it on (`set cloud.pull_request_page --enabled true`, or `--allow-org <slug>` for some organisations).
 
-- **When**: the [page that shows a pull request](../cloud/read-pull-requests.md) shows somebody what they may not open at the Git host, a Git host limits us because of
-  it, or one of its jobs (`pull_requests.look`, `pull_requests.explain`) makes the database slow or costs more for the model than it should.
+- **When**: the [page that shows a pull request](../cloud/read-pull-requests.md) shows somebody what they may not open at the Git host, a [review](../cloud/review-pull-requests.md)
+  goes out in a wrong name or twice, a Git host limits us because of it, or one of its jobs (`pull_requests.look`, `pull_requests.explain`, `pull_requests.answer`,
+  `pull_requests.send_review`) makes the database slow or costs more for the model than it should.
 - **Command and back on**: `set cloud.pull_request_page --enabled false`, or `set cloud.pull_request_page --deny-org <slug>` for one organisation, then
   `set cloud.pull_request_page --enabled true`. It counts at the next flag read (10 seconds).
 - **What people see**: Pull requests is not in Cowork, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`.
 - **What keeps working**: everything else: the pull requests themselves at their Git host, the automatic review, and the pull requests of threads and work items. Nothing
   is asked of a Git host for the list. What was kept stays until `pull_requests.sweep` takes it, and the files that people have read are still read when it is on again.
+  A review that is on its way does not go on, and the drafts are there again when it is on.
 
 ### Single sign-on enforcement (`PLATFORM_SSO_ENFORCEMENT_OFF`)
 

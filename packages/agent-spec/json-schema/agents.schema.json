@@ -816,6 +816,245 @@
                 ]
               },
               "description": "What it may put beside the chat, with versions: [chart, table, document]. A program takes the numbers from what was read. Without it, it answers in words."
+            },
+            "public": {
+              "type": "object",
+              "properties": {
+                "tools": {
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "use": {
+                        "type": "string",
+                        "pattern": "^(read|rule):[a-z0-9][a-z0-9-]*$",
+                        "description": "A tool of the agent, as it stands in its list: \"read:search-help\" or \"rule:opening-hours\". An action is none: what changes something is a case, which \"hand_over\" begins."
+                      },
+                      "proof": {
+                        "type": "object",
+                        "properties": {
+                          "email": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,99}(?:\\.[A-Za-z_][A-Za-z0-9_]{0,99}){0,4}$",
+                            "description": "The field of the result with the address of the person: \"email\" or \"customer.email\". A code goes to this address, and only who types it in sees the result."
+                          },
+                          "number": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,99}(?:\\.[A-Za-z_][A-Za-z0-9_]{0,99}){0,4}$",
+                            "description": "The field of the result with a number that only this person and the system know, such as the number of the customer. The person types it in, and only when it is the same they see the result."
+                          },
+                          "asks": {
+                            "type": "object",
+                            "properties": {
+                              "en": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "description": "In English."
+                              },
+                              "de": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "description": "In German."
+                              }
+                            },
+                            "additionalProperties": false,
+                            "description": "Only with \"number\": what stands above the field in the window: { en: Your customer number }."
+                          }
+                        },
+                        "additionalProperties": false,
+                        "description": "How the person has to prove who they are before the agent or they see one word of the result. Needed for everything that says something about a person."
+                      }
+                    },
+                    "required": [
+                      "use"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Every tool of the agent, each with the word that people without an account may have it: [{ use: read:search-help }]. One that is not here is refused before the release. An empty list for an agent without tools."
+                },
+                "texts": {
+                  "type": "object",
+                  "properties": {
+                    "en": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60,
+                          "description": "What stands on top of the window: \"Help of the shop\"."
+                        },
+                        "greeting": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500,
+                          "description": "The first words of the window: \"Hello. I answer questions about orders and lamps.\""
+                        },
+                        "data": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000,
+                          "description": "What becomes of the data, before the first word is written: who reads it, how long it is kept. That a program answers and can be wrong, the window says by itself."
+                        },
+                        "questions": {
+                          "minItems": 1,
+                          "maxItems": 4,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "description": "Up to four questions with which somebody can begin: [Where is my order?]."
+                        },
+                        "closed": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300,
+                          "description": "What the window says when nobody can begin a talk, because the budget of the day is used up. Without it, the window has a sentence of its own."
+                        },
+                        "other_way": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300,
+                          "description": "How people reach the company when the agent does not answer: \"Call 030 1234567, Monday to Friday from 8 to 17.\" The window says it when the agent is away or closed."
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "greeting",
+                        "data"
+                      ],
+                      "additionalProperties": false,
+                      "description": "In English."
+                    },
+                    "de": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60,
+                          "description": "What stands on top of the window: \"Help of the shop\"."
+                        },
+                        "greeting": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500,
+                          "description": "The first words of the window: \"Hello. I answer questions about orders and lamps.\""
+                        },
+                        "data": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000,
+                          "description": "What becomes of the data, before the first word is written: who reads it, how long it is kept. That a program answers and can be wrong, the window says by itself."
+                        },
+                        "questions": {
+                          "minItems": 1,
+                          "maxItems": 4,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "description": "Up to four questions with which somebody can begin: [Where is my order?]."
+                        },
+                        "closed": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300,
+                          "description": "What the window says when nobody can begin a talk, because the budget of the day is used up. Without it, the window has a sentence of its own."
+                        },
+                        "other_way": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300,
+                          "description": "How people reach the company when the agent does not answer: \"Call 030 1234567, Monday to Friday from 8 to 17.\" The window says it when the agent is away or closed."
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "greeting",
+                        "data"
+                      ],
+                      "additionalProperties": false,
+                      "description": "In German."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "What a visitor reads, in each language. The window takes the language of the page around it, or the first one of this list."
+                },
+                "look": {
+                  "type": "object",
+                  "properties": {
+                    "color": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-fA-F]{6}$",
+                      "description": "The colour of the top of the window and of its buttons: \"#0f3a66\". The letters on it are black or white, whichever can be read better."
+                    },
+                    "sign": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 20,
+                      "description": "What stands on the button that opens the window: a sign such as \"?\", or a word such as \"Help\"."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "How the window looks. Without it, it has the colours of the Runtime."
+                },
+                "privacy": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "pattern": "^https://",
+                  "description": "The page of the company about data: \"https://shop.example/privacy\". The window has a link to it."
+                },
+                "hand_over": {
+                  "type": "object",
+                  "properties": {
+                    "workflow": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]*$",
+                      "maxLength": 64,
+                      "description": "A workflow of this package. The window asks the person for a message and for a way to answer, and one case begins with them."
+                    },
+                    "contact": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                      "maxLength": 64,
+                      "description": "The field of its input for the way to answer, such as an address or a telephone number: \"contact\"."
+                    },
+                    "message": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                      "maxLength": 64,
+                      "description": "The field of its input for what the person writes: \"message\"."
+                    },
+                    "talk": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                      "maxLength": 64,
+                      "description": "The field of its input for the talk so far, as a text. Without it, the case holds only the message."
+                    }
+                  },
+                  "required": [
+                    "workflow",
+                    "contact",
+                    "message"
+                  ],
+                  "additionalProperties": false,
+                  "description": "How somebody reaches a person: the window asks for a message and for a way to answer, and a case begins. Without it, the window offers only \"other_way\"."
+                }
+              },
+              "required": [
+                "tools",
+                "texts"
+              ],
+              "additionalProperties": false,
+              "description": "Only for an agent that is made for people without an account, on a website. Then \"open_to\" is [role:visitor], and nobody reaches it before an administrator of the area has opened it, with a reason."
             }
           },
           "required": [

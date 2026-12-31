@@ -238,6 +238,19 @@ describe('the lock "Agents never approve"', () => {
     expect(approvals(n)).toEqual([])
     expect(await says(n)).toEqual([['would', 'locked', null]])
   })
+
+  test('that was closed in the database alone takes back what stands at the next look', async () => {
+    await approving()
+    const n = await small()
+    await world.looked()
+    expect(standing(n)).toHaveLength(1)
+    await world.w.t.admin`update org_git_settings set approvals_open = false where org_id = ${world.A}`
+    world.skew += 31 * 60_000
+    await approvalSweep(world.env)
+    await world.looked()
+    expect(standing(n)).toEqual([])
+    expect(await says(n)).toEqual([['withdrawn', 'locked', null]])
+  })
 })
 
 describe('a new commit', () => {
@@ -327,8 +340,10 @@ describe('what stands in the way', () => {
     await world.looked()
     expect(await says(n)).toEqual([['waits', 'check_missing', null]])
     await world.dev(`${REPO}/${n}/checks`, { conclusion: 'pending' })
-    // GitHub tells of a check when it is over; the sweep comes by in between
-    world.skew += 10 * 60_000
+    // GitHub tells of a check by itself: the sweep asks only every half an hour, for what got lost, and spares the hourly limit
+    world.skew += 29 * 60_000
+    expect(await approvalSweep(world.env)).toBe(0)
+    world.skew += 2 * 60_000
     expect(await approvalSweep(world.env)).toBe(1)
     await world.looked()
     expect(await says(n)).toEqual([['waits', 'check_waits', null]])
@@ -606,6 +621,37 @@ describe('the routes', () => {
       expect([method, [401, 403].includes((await withToken(['repos:read'], method, rest, body)).status)]).toEqual([method, true])
     }
     expect((await call(people().owner, 'GET')).body).toMatchObject({ lock: { isOpen: true }, rules: [{ state: 'approve' }] })
+  })
+
+  test('a service token reads too, and takes nothing back; a guest and somebody who left get nothing', async () => {
+    const rule = await approving()
+    const n = await small()
+    await world.looked()
+    const [record] = await records(n)
+    const [gives, back] = [path(''), path(`/records/${record!.id}/take-back`)]
+    for (const service of [undefined, { service: 'viewer' as const }, { service: 'editor' as const }]) {
+      const token = await mintToken(world.w, world.A, people().owner, ['repos:read'], service)
+      expect((await callWith(world.w, token, 'GET', gives)).body).toMatchObject({ may: { openLock: false, closeLock: false, changeRules: false, takeBack: false }, rules: [{ id: rule.id }] })
+      expect((await callWith(world.w, token, 'GET', path(`/records?number=${n}&repositoryId=${world.repoId[REPO]}`))).body.records).toHaveLength(1)
+      expect([401, 403]).toContain((await callWith(world.w, token, 'POST', back)).status)
+      expect([401, 403]).toContain((await callWith(world.w, token, 'PUT', path('/lock'), { isOpen: true })).status)
+    }
+    const { viewer: guest } = world.c.members.B
+    const left = people().editor
+    await world.w.t.admin`insert into org_guests (id, org_id, user_id, email_domain, invited_by, created_at) values (${Bun.randomUUIDv7()}, ${world.A}, ${guest.userId}, 'globex.test', ${people().owner.userId}, now())`
+    await world.w.t.admin`delete from memberships where org_id = ${world.A} and user_id = ${left.userId}`
+    try {
+      for (const [method, rest, body] of [['GET', ''], ['GET', '/records'], ['PUT', '/lock', { isOpen: false }], ['PATCH', `/rules/${rule.id}`, { version: rule.version, state: 'off' }], ['POST', `/records/${record!.id}/take-back`]] as const) {
+        for (const who of [guest, left]) {
+          const res = await call(who, method, rest, body)
+          expect([method, rest, [403, 404].includes(res.status), res.text.includes(REPO)]).toEqual([method, rest, true, false])
+        }
+      }
+    } finally {
+      await world.w.t.admin`delete from org_guests where org_id = ${world.A} and user_id = ${guest.userId}`
+      await world.w.t.admin`insert into memberships (org_id, user_id, role) values (${world.A}, ${left.userId}, 'editor')`
+    }
+    expect(standing(n)).toHaveLength(1)
   })
 
   test('a wrong body is told by the name of its field', async () => {

@@ -878,6 +878,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'previews:start': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-2: starts a shared app again as it was started before, when a visitor came and it does not run, from platform-api\'s previews service (runner only).' },
   'previews:comment': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-2: gives what a visitor of a shared app wrote to the chat of the app, as a message from outside, from platform-api\'s previews service (runner only).' },
   'previews:link': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-2: puts the address of a shared app into the text of its thread\'s pull request and into its report, or takes it out, from platform-api\'s previews service (runner only).' },
+  // webEditor (3): A person's editor in the browser (SHW-6), for platform-api only.
+  'webEditor:open': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-6: starts the editor in the browser of one person, or opens a file in the one that runs, from platform-api\'s web-editor service (runner token).' },
+  'webEditor:state': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-6: how the editor of one person is: its start, its memory, its extensions, from platform-api\'s web-editor service (runner token).' },
+  'webEditor:close': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-6: ends the editor of one person, from platform-api\'s web-editor service (runner token).' },
 
   // chatMoves (6): Chats that move here from a person's computer (CLI-5) and to it (CLI-6), for platform-api only.
   'chatMoves:prepare': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-5: which commits and sources of a chat that a person wants to move here the workspace has already, from platform-api\'s chat-moves service (runner only).' },

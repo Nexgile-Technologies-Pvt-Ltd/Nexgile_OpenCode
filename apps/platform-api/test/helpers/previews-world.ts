@@ -5,9 +5,13 @@
  *
  * The clock of sessions, rows, tokens and limits is the world's fake clock.
  */
+import { mkdtempSync, rmSync } from 'node:fs'
 import net from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createLocalJWKSet } from 'jose'
-import type { PreviewCommentArgs, PreviewDescribeArgs, PreviewLinkArgs, PreviewStartArgs, PreviewStartResult } from '@nexgile/platform-client/internal'
+import type { WebEditorStatus } from '@nexgile/platform-client'
+import { type PreviewCommentArgs, type PreviewDescribeArgs, type PreviewLinkArgs, type PreviewStartArgs, type PreviewStartResult, WebEditorOpenArgs, WebEditorPersonArgs } from '@nexgile/platform-client/internal'
 import type { GitState } from '../../../cloud-runner/src/git-state.ts'
 import type { PreviewApps } from '../../../cloud-runner/src/preview-apps.ts'
 import { createRunnerPreviews, previewTokenVerifier, type RunnerPreviews } from '../../../cloud-runner/src/previews.ts'
@@ -21,6 +25,7 @@ import type { AppDeps } from '../../src/http/deps.ts'
 import { Lifecycle } from '../../src/lifecycle.ts'
 import type { DoorOf, PreviewsDoor } from '../../src/modules/previews/door.ts'
 import { previewsDoor, previewSocketRoute } from '../../src/modules/previews/index.ts'
+import { OFF } from '../../src/modules/web-editor/editor.ts'
 import { createRunnerServices, type RunnerServices } from '../../src/modules/runners/index.ts'
 import { FakeRunnerProvider } from '../../src/modules/runners/providers/fake.ts'
 import { createCapturingLogger } from '../../src/observability/logger.ts'
@@ -61,7 +66,21 @@ export interface Engine {
   threads: Map<string, string>
 }
 
+/** The editor of one person, as the workspace's side knows it (SHW-6). The test's app is its page. */
+export interface StandInEditor {
+  status: WebEditorStatus
+  /** The page of the next answer. */
+  page: string | null
+  isShown: boolean
+  asked: WebEditorOpenArgs[]
+  closed: number
+}
+
 export interface PreviewsWorld {
+  /** By person; one is there from the first time that somebody asks for it, and it runs when a test says `ready`. */
+  editors: Map<string, StandInEditor>
+  /** What the runner answers to `webEditor:open` instead; null: what `editors` says. */
+  editorAnswer: { now: (() => unknown) | null }
   w: OrgsWorld
   ctx: TwoOrgContext
   app: WorldApp
@@ -98,6 +117,8 @@ export interface PreviewsWorld {
   /** The workspace's runner speaks to the platform: a call of an internal route with its session token. */
   asRunner(workspaceId: string): Promise<(route: string, body: unknown) => Promise<{ status: number; body: Record<string, unknown> }>>
   flags(...args: string[]): Promise<void>
+  /** The same for another switch. */
+  flag(key: string, ...args: string[]): Promise<void>
   close(): Promise<void>
 }
 
@@ -177,8 +198,29 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
     const jwks = { keySet: async () => set, refetchForUnknownKid: async () => set } as unknown as JwksCache
     return previewTokenVerifier({ jwks, issuer: BASE, workspaceId: claims.ws ?? '', runnerId: claims.rid ?? '', now: () => w.clock.now })(token)
   }
+  const editors: PreviewsWorld['editors'] = new Map()
+  const editorAnswer: PreviewsWorld['editorAnswer'] = { now: null }
+  const editorOf = (person: string): StandInEditor => {
+    const one = editors.get(person) ?? { status: OFF, page: null, isShown: false, asked: [], closed: 0 }
+    editors.set(person, one)
+    return one
+  }
+  /** What stands in a sandbox: it says OK to a port, then it is the app there. */
+  const folder = mkdtempSync(join(tmpdir(), 'nexgile-editor-way-'))
+  const bridge = net.createServer((socket) => {
+    socket.on('error', () => undefined)
+    socket.once('data', () => {
+      socket.write('OK\n')
+      const inner = net.connect(site.port!, '127.0.0.1')
+      inner.on('error', () => undefined)
+      socket.pipe(inner).pipe(socket)
+    })
+  })
+  const editorSocket = join(folder, 'in.sock')
+  await new Promise<void>((resolve) => bridge.listen(editorSocket, resolve))
   const previews = createRunnerPreviews({
     verify,
+    editorOf: (person) => (editors.get(person)?.status.phase === 'ready' ? { socket: editorSocket, port: 8765, key: `the-key-of-${person}` } : null),
     ports: {
       ports: async () => listening.map(({ owner, port }) => ({ owner, port, terminalId: `t-${port}` })),
       attempt: async (port, order = {}) => {
@@ -230,6 +272,19 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
   runner.handle('previews:apps', () => previews.running())
   runner.handle('previews:start', (args) => previews.start(args as PreviewStartArgs))
   runner.handle('previews:comment', (args) => previews.comment(args as PreviewCommentArgs))
+  runner.handle('webEditor:open', (said) => {
+    if (editorAnswer.now) return editorAnswer.now()
+    const args = WebEditorOpenArgs.parse(said)
+    const one = editorOf(args.person)
+    one.asked.push(args)
+    return { status: one.status, page: one.status.phase === 'ready' ? one.page : null, isShown: one.isShown }
+  })
+  runner.handle('webEditor:state', (said) => editorOf(WebEditorPersonArgs.parse(said).person).status)
+  runner.handle('webEditor:close', (said) => {
+    const one = editorOf(WebEditorPersonArgs.parse(said).person)
+    one.closed += 1
+    return (one.status = OFF)
+  })
   runner.handle('previews:link', (args) => previews.link(args as PreviewLinkArgs))
 
   const provider = new FakeRunnerProvider({ endpoint: () => runner.endpoint() })
@@ -254,13 +309,14 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
   const { app, servers, door, metrics, log } = serve()
   await door.listen()
 
-  const flags = async (...args: string[]): Promise<void> => {
+  const flag = async (key: string, ...args: string[]): Promise<void> => {
     const err: string[] = []
-    const code = await runAdmin(['flags', 'set', 'cloud.previews', ...args, '--reason', 'previews test', '--operator', 'ops@nexgile.test'], {}, { io: { out: () => {}, err: (line) => void err.push(line) }, db: w.t.db, config: w.config })
+    const code = await runAdmin(['flags', 'set', key, ...args, '--reason', 'previews test', '--operator', 'ops@nexgile.test'], {}, { io: { out: () => {}, err: (line) => void err.push(line) }, db: w.t.db, config: w.config })
     if (code !== 0) throw new Error(err.join(' | '))
     w.clock.now += 11_000
     for (const one of served) await one.app.deps.flags.refresh()
   }
+  const flags = (...args: string[]): Promise<void> => flag('cloud.previews', ...args)
   await flags('--enabled', 'true', '--percent', '100')
 
   const settle = async (id: string, orgId = ctx.orgA.id): Promise<void> => {
@@ -297,7 +353,7 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
     fetch(`${at(port)}${path}`, { redirect: 'manual', ...init, headers: { host: hostOf(shared), ...(cookie && { cookie }), ...(init.headers as Record<string, string>) } })
 
   return {
-    w, ctx, given, app, servers, door, runners, runner, previews, seen, events, listening, chats, engine, log, metrics, appPort: site.port!, serve, workspace, settle, go, flags,
+    w, ctx, editors, editorAnswer, flag, given, app, servers, door, runners, runner, previews, seen, events, listening, chats, engine, log, metrics, appPort: site.port!, serve, workspace, settle, go, flags,
     async share(workspaceId, body = {}, by = ctx.members.A.owner) {
       const out = await app.call(by, 'POST', `/api/v1/orgs/${orgOf(by)}/workspaces/${workspaceId}/previews`, { port: PORT, sessionId: CHAT, ...body })
       if (out.status !== 200) throw new Error(`share answered ${out.status} ${out.text}`)
@@ -327,6 +383,8 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
     },
     async close() {
       await door.close()
+      bridge.close()
+      rmSync(folder, { recursive: true, force: true })
       for (const one of served) one.servers.forceClose()
       runner.close()
       void site.stop(true)

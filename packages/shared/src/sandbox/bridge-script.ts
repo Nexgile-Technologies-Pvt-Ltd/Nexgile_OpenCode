@@ -283,13 +283,15 @@ function connectInside(target, done) {
   };
   attempt(0);
 }
+// A program that sends its answer and closes: what is not written yet still goes out (SHW-6). A client that goes takes
+// its connection to the program with it at once.
 function pipeInbound(client, upstream, rest) {
   let timer = null;
-  const close = () => { if (timer) clearTimeout(timer); client.destroy(); upstream.destroy(); };
-  const touch = () => { if (timer) clearTimeout(timer); timer = setTimeout(close, INBOUND_IDLE_MS); };
+  const close = () => { clearTimeout(timer); client.destroy(); upstream.destroy(); };
+  const touch = () => { clearTimeout(timer); timer = setTimeout(close, INBOUND_IDLE_MS); };
   touch();
   upstream.on('error', close);
-  upstream.on('close', close);
+  upstream.on('close', () => { if (!client.writableEnded) close(); });
   client.on('close', close);
   upstream.on('data', touch);
   client.on('data', touch);

@@ -464,6 +464,8 @@ export const RecoveryRun = z.strictObject({
   noMachine: z.boolean(),
   /** It works on nothing until then, because its last tries failed; a person who has a part tried again ends the wait. Absent: it does not wait for that. */
   restsUntil: z.string().optional(),
+  /** WLK-2: of a run that paused because its budget was used up: the smallest budget with which it goes on. */
+  leastBudgetUsd: Usd.optional(),
   /** What its areas proposed and asked, and how many of the documents a person created. */
   documents: Count,
   created: Count,

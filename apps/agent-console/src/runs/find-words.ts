@@ -3,6 +3,7 @@ import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { linesFor } from '../agents/cost.ts'
 import { channelName } from '../channels/kinds.ts'
+import { choiceKey } from '../choices/chosen.ts'
 import { nameOfRule, ruleOfKey } from '../rules/names.ts'
 import { visible } from '../ui/outside.ts'
 import { dayIn } from '../ui/time.ts'
@@ -87,6 +88,8 @@ function askedWords(texts: Texts, part: Part, filter: Filter, choices: Choices |
 export function partWords(texts: Texts, part: Part, filter: Filter, choices: Choices | undefined): string {
   const words = askedWords(texts, part, filter, choices)
   if (part === 'longerThanMs' || part === 'dearerThanUsd') return words
+  // `Supplier: South` says already what it is about
+  if (part === 'choice' && !isNot(filter, part) && valuesOf(filter, part).length === 1) return words
   // only what it must not have: `Runs without a wait for a person` says it as the button does
   return texts.t('runs.find.one', { what: partName(texts, part), one: words })
 }
@@ -109,6 +112,7 @@ export function valueWords(texts: Texts, field: Exclude<Part, keyof typeof PAIRS
       const of = choices?.packages.find(({ releases }) => releases.some(({ id }) => id === value))
       return of ? `${visible(of.title ?? of.id)} ${of.releases.find(({ id }) => id === value)!.version}` : value
     }
+    case 'choice': return choiceWords(texts, choices?.choices.find((one) => choiceKey(one) === value || choiceKey(one).endsWith(`/${value}`)) ?? { ...partsOfChoice(value), nameTitle: null, title: null })
     case 'state': return stateWords(texts, value)
     case 'who': return visible(choices?.who.find(({ id }) => id === value)?.name ?? t('runs.find.who.gone'))
     case 'startedBy': return t(`runs.find.by.${value}` as TextKey)
@@ -129,6 +133,14 @@ export function valueWords(texts: Texts, field: Exclude<Part, keyof typeof PAIRS
     case 'conversation': case 'case': return shortId(value)
     case 'tag': return visible(value)
   }
+}
+
+type ChoiceNamed = Pick<Choices['choices'][number], 'name' | 'nameTitle' | 'key' | 'title'>
+/** `Supplier: South`: with which of several connections a run works. */
+export const choiceWords = ({ t }: Pick<Texts, 't'>, { name, nameTitle, key, title }: ChoiceNamed): string => t('runs.find.choice.one', { name: visible(nameTitle ?? name), choice: visible(title ?? key) })
+function partsOfChoice(value: string): { name: string; key: string } {
+  const [name = '', key = ''] = value.slice(value.indexOf('/') + 1).split(':')
+  return { name, key }
 }
 
 /** `German` */

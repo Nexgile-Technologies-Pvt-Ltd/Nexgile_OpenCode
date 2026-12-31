@@ -36,19 +36,19 @@ export const COWORK_TABLE_FILES: Record<string, TableFile> = {
   // DOR-4: the chat programs with their channels, the accounts that wrote to the bot, and which thread belongs to which conversation. A login, what is left of
   // a link, and what people wrote there are in none of them.
   cowork_chat_programs: {
-    columns: ['id', 'org_id', 'kind', 'outside_id', 'name', 'bot_name', 'problem', 'problem_word', 'problem_at', 'heard_at', 'paused_at', 'version',
-      'connected_by', 'created_at', 'updated_by', 'updated_at'],
+    columns: ['id', 'org_id', 'kind', 'outside_id', 'name', 'bot_name', 'problem', 'problem_word', 'problem_at', 'missing_rights', 'checked_at', 'heard_at',
+      'paused_at', 'version', 'connected_by', 'created_at', 'updated_by', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_cowork_chat_programs')<Row>`
-      select id, org_id, kind, outside_id, name, bot_name, problem, problem_word, problem_at, heard_at, paused_at, version, connected_by, created_at, updated_by,
-        updated_at
+      select id, org_id, kind, outside_id, name, bot_name, problem, problem_word, problem_at, missing_rights, checked_at, heard_at, paused_at, version,
+        connected_by, created_at, updated_by, updated_at
       from cowork_chat_programs where org_id = ${tx.orgId} and (${at(after, 'id')}::uuid is null or id > ${at(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   cowork_chat_rooms: {
-    columns: ['id', 'org_id', 'program_id', 'outside_id', 'name', 'is_private', 'is_there', 'is_archived', 'repository_id', 'who', 'people', 'shows_reports',
-      'shows_code', 'shows_cost', 'version', 'created_at', 'updated_by', 'updated_at'],
+    columns: ['id', 'org_id', 'program_id', 'outside_id', 'name', 'is_private', 'is_shared', 'is_there', 'is_archived', 'repository_id', 'who', 'people',
+      'shows_reports', 'shows_code', 'shows_cost', 'version', 'created_at', 'updated_by', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_cowork_chat_rooms')<Row>`
-      select id, org_id, program_id, outside_id, name, is_private, is_there, is_archived, repository_id, who, people, shows_reports, shows_code, shows_cost,
-        version, created_at, updated_by, updated_at
+      select id, org_id, program_id, outside_id, name, is_private, is_shared, is_there, is_archived, repository_id, who, people, shows_reports, shows_code,
+        shows_cost, version, created_at, updated_by, updated_at
       from cowork_chat_rooms where org_id = ${tx.orgId} and (${at(after, 'id')}::uuid is null or id > ${at(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   cowork_chat_accounts: {

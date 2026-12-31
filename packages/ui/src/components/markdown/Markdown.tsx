@@ -16,6 +16,7 @@ import { MarkdownJsonBlock } from './MarkdownJsonBlock'
 import { MarkdownMermaidBlock } from './LazyMarkdownMermaidBlock'
 import { isInlineVisualKind } from '@nexgile/shared/artifact-types/inline-visual'
 import { MarkdownInlineVisualBlock } from './MarkdownInlineVisualBlock'
+import { MarkdownDataAnswerBlock } from './MarkdownDataAnswerBlock'
 import { MarkdownDatatableBlock } from './MarkdownDatatableBlock'
 import { MarkdownSpreadsheetBlock } from './MarkdownSpreadsheetBlock'
 import { MarkdownHtmlBlock } from './MarkdownHtmlBlock'
@@ -386,6 +387,10 @@ function createComponents(
           if (match?.[1] === 'datatable') {
             return wrapBlock('datatable', code, <MarkdownDatatableBlock code={code} className="my-2" />, props.node?.position)
           }
+          // The card of an answer to a question about data (WIS-5)
+          if (match?.[1] === 'data-answer') {
+            return wrapBlock('data-answer', code, <MarkdownDataAnswerBlock code={code} className="my-2" />, props.node?.position)
+          }
           // Spreadsheet code blocks → Excel-style grid
           if (match?.[1] === 'spreadsheet') {
             return wrapBlock('spreadsheet', code, <MarkdownSpreadsheetBlock code={code} className="my-2" />, props.node?.position)
@@ -531,6 +536,10 @@ function createComponents(
         // Datatable code blocks → sortable/filterable data table
         if (match?.[1] === 'datatable') {
           return wrapBlock('datatable', code, <MarkdownDatatableBlock code={code} className="my-2" />, props.node?.position)
+        }
+        // The card of an answer to a question about data (WIS-5)
+        if (match?.[1] === 'data-answer') {
+          return wrapBlock('data-answer', code, <MarkdownDataAnswerBlock code={code} className="my-2" />, props.node?.position)
         }
         // Spreadsheet code blocks → Excel-style grid
         if (match?.[1] === 'spreadsheet') {

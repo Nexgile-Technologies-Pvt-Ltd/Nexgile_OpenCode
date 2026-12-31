@@ -126,7 +126,7 @@ describe('at the end of a budget', () => {
 
   it('no recording leaves, and the notice names the person and no other model', async () => {
     const answer = await spending.voice.begin({ person: MIA, connection: OPENAI, model: 'gpt-transcribe', seconds: 60 })
-    const { limitKey: _, ...end } = END as typeof END & { limitKey?: string }
+    const { limitKey: _, group: __, ...end } = END as typeof END & { limitKey?: string }
     expect(answer).toEqual({ state: 'ended', end: { ...end, person: MIA } })
     expect(await spending.voice.endFor({ person: MIA, connection: OPENAI, model: 'gpt-transcribe' })).toMatchObject({ scope: 'person', person: MIA })
     expect(events).toEqual([])

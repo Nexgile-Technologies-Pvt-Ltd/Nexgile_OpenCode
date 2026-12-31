@@ -28,6 +28,7 @@ import { formatBytes } from '../usage-format'
 import { CompareDialog, CompareLine } from './EnvironmentCompare'
 import { BuildLog } from './EnvironmentLog'
 import { ChangeEnvironmentDialog } from './EnvironmentDialogs'
+import { EnvironmentWorkspaces } from './EnvironmentWorkspaces'
 import {
   ACTIVE_REFRESH_MS, activeWords, buildRows, builtText, causeWords, clock, environmentName, environmentProblem, failureKey, firstLine, givesOf, goodBefore, IDLE_REFRESH_MS, noteKey, notesOf, tookText,
   type BuildRow, type EnvironmentProblemWords, type RowState,
@@ -35,7 +36,7 @@ import {
 
 const VERSIONS_PAGE = 10
 
-export function EnvironmentBuild({ environment, version, mayManage, supported, onVersion, onChanged, onStale, onDeleted }: {
+export function EnvironmentBuild({ environment, version, mayManage, supported, onVersion, onWrite, onChanged, onStale, onDeleted }: {
   environment: EnvironmentView
   /** The version that the address names; null: the newest one, also when a newer one begins. */
   version: number | null
@@ -43,6 +44,8 @@ export function EnvironmentBuild({ environment, version, mayManage, supported, o
   /** Machines can be copied here. */
   supported: boolean
   onVersion(number: number | null): void
+  /** "Write it for me" for its repository; not there where no agent may write. */
+  onWrite?(): void
   onChanged(environment: EnvironmentView): void
   /** Something was refused or began: the list has to be read again. */
   onStale(): void
@@ -99,7 +102,7 @@ export function EnvironmentBuild({ environment, version, mayManage, supported, o
     : t(environment.onChange ? 'web.settings.environments.whenChange' : 'web.settings.environments.whenNever')
 
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]" data-environment={environment.id} ref={card}>
+    <div className="grid scroll-mt-4 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]" data-environment={environment.id} ref={card}>
       <SettingsCard
         id="settings-environment"
         icon={Package}
@@ -129,9 +132,12 @@ export function EnvironmentBuild({ environment, version, mayManage, supported, o
         )}
         {number === null
           ? <p className="text-label-sm text-secondary">{t('web.settings.environments.noVersion')}</p>
-          : <Version key={number} environment={environment} number={number} mayManage={mayManage} onEnded={onStale} />}
+          : <Version key={number} environment={environment} number={number} mayManage={mayManage} onWrite={onWrite} onEnded={onStale} />}
       </SettingsCard>
-      <Versions environment={environment} shown={number} mayManage={mayManage} busy={busy} onShow={next => onVersion(next === latest?.number ? null : next)} onPin={to => void pin(to)} onUnpin={() => void unpin()} />
+      <div className="flex min-w-0 flex-col gap-6">
+        <Versions environment={environment} shown={number} mayManage={mayManage} busy={busy} onShow={next => onVersion(next === latest?.number ? null : next)} onPin={to => void pin(to)} onUnpin={() => void unpin()} />
+        {environment.workspaces > 0 && <EnvironmentWorkspaces environment={environment} />}
+      </div>
 
       {dialog === 'change' && (
         <ChangeEnvironmentDialog
@@ -167,7 +173,7 @@ export function EnvironmentBuild({ environment, version, mayManage, supported, o
 }
 
 /** One version: what happened, step by step, and what it was made of. */
-function Version({ environment, number, mayManage, onEnded }: { environment: EnvironmentView; number: number; mayManage: boolean; onEnded(): void }) {
+function Version({ environment, number, mayManage, onWrite, onEnded }: { environment: EnvironmentView; number: number; mayManage: boolean; onWrite?(): void; onEnded(): void }) {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
   const locale = i18n.language || 'en'
@@ -209,7 +215,7 @@ function Version({ environment, number, mayManage, onEnded }: { environment: Env
       )}
       {build.state === 'stopped' && <Notice tone="info">{t('web.settings.environments.wasStopped')}</Notice>}
       {details ? (
-        <BuildDetails orgId={org.orgId} environment={environment} build={build} details={details} />
+        <BuildDetails orgId={org.orgId} environment={environment} build={build} details={details} onWrite={onWrite} />
       ) : (
         <p className="text-label-sm text-secondary" data-build-hidden="">{t(mayManage ? 'web.settings.environments.hiddenRepository' : 'web.settings.environments.hiddenRole')}</p>
       )}
@@ -226,7 +232,7 @@ const ROW_ICONS: Record<RowState, { Icon: LucideIcon; tone: string; key: string 
 }
 
 /** What ran and what was understood, for who may see it. */
-export function BuildDetails({ orgId, environment, build, details }: { orgId: string; environment: EnvironmentView; build: EnvironmentBuildView; details: EnvironmentBuildDetails }) {
+export function BuildDetails({ orgId, environment, build, details, onWrite }: { orgId: string; environment: EnvironmentView; build: EnvironmentBuildView; details: EnvironmentBuildDetails; onWrite?(): void }) {
   const { t } = useTranslation()
   // The log opens by itself where something went wrong, also while somebody watches: that is what they came for
   const [picked, setLog] = useState<{ step: number | null } | null | undefined>(undefined)
@@ -245,7 +251,7 @@ export function BuildDetails({ orgId, environment, build, details }: { orgId: st
             </SecondaryButton>
           </div>
         </div>
-        <Reading environment={environment} reading={details.reading} isOver={!isActiveBuild(build.state)} />
+        <Reading environment={environment} reading={details.reading} isOver={!isActiveBuild(build.state)} onWrite={onWrite} />
       </div>
       {log && <BuildLog key={build.number} orgId={orgId} environmentId={environment.id} build={build} steps={details.steps} step={log.step} onStep={step => setLog({ step })} />}
     </>
@@ -295,7 +301,7 @@ function Row({ row, build, onLog }: { row: BuildRow; build: EnvironmentBuildView
 }
 
 /** The files as the build read them, and what became of their fields. */
-function Reading({ environment, reading, isOver }: { environment: EnvironmentView; reading: EnvironmentReading | null; isOver: boolean }) {
+function Reading({ environment, reading, isOver, onWrite }: { environment: EnvironmentView; reading: EnvironmentReading | null; isOver: boolean; onWrite?(): void }) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const [open, setOpen] = useState(0)
@@ -326,7 +332,12 @@ function Reading({ environment, reading, isOver }: { environment: EnvironmentVie
             </p>
           )}
         </>
-      ) : <p className="text-secondary" data-build-no-file="">{t('web.settings.environments.noFile')}</p>}
+      ) : (
+        <div className="flex flex-col items-start gap-2" data-build-no-file="">
+          <p className="text-secondary">{t('web.settings.environments.noFile')}</p>
+          {onWrite && <SecondaryButton className="!px-3 !text-label-sm" onClick={onWrite}>{t('web.settings.environments.write.button')}</SecondaryButton>}
+        </div>
+      )}
       {reading.problems.length > 0 && (
         <div className="flex flex-col gap-1" data-build-problems="">
           <p id={`${id}-problems`} className="font-medium text-destructive">{t('web.settings.environments.mistakes')}</p>

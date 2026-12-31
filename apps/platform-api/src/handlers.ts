@@ -37,6 +37,7 @@ import { workspaceHandlers } from './modules/runners/handlers.ts'
 import { threadMachineHandlers } from './modules/runners/threads/handlers.ts'
 import { threadLineHandlers } from './modules/runners/threads/line-routes.ts'
 import { storageHandlers } from './modules/storage/handlers.ts'
+import { webEditorHandlers } from './modules/web-editor/index.ts'
 import { orgPreviewHandlers, previewHandlers, runnerPreviewHandlers } from './modules/previews/index.ts'
 import { chatMoveHandlers } from './modules/chat-moves/index.ts'
 import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
@@ -107,6 +108,7 @@ import { handoverHandlers } from './handover/routes.ts'
 import { pushHandlers } from './notifications/push/handlers.ts'
 import { notificationHandlers } from './notifications/handlers.ts'
 import { unsubscribeHandlers } from './notifications/unsubscribe.ts'
+import { budgetGroupHandlers } from './modules/usage/budget-group-handlers.ts'
 import { budgetHandlers, runnerSpendHandlers } from './modules/usage/budget-handlers.ts'
 import { usageHandlers } from './modules/usage/handlers.ts'
 import { apiTokenHandlers } from './modules/api-tokens/handlers.ts'
@@ -272,6 +274,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...storageHandlers(deps),
     ...fileTransferHandlers(deps),
     ...previewHandlers(deps),
+    ...webEditorHandlers(deps),
     ...chatMoveHandlers(deps),
     ...orgPreviewHandlers(deps),
     ...runnerPreviewHandlers(deps),
@@ -281,6 +284,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...unsubscribeHandlers(deps),
     ...usageHandlers(deps),
     ...budgetHandlers(deps),
+    ...budgetGroupHandlers(deps),
     ...runnerSpendHandlers(deps),
     ...apiTokenHandlers(deps),
     ...billingHandlers(deps),

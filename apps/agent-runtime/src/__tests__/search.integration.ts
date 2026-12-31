@@ -165,7 +165,7 @@ describe('with the switch on', () => {
     const documents = { people: '---\nid: people\ntitle: Whom to ask\n---\n\n# Whom to ask\n\nMagdalena Hollerbach answers every question about a refund. She lives in Lindenstraße 5, 10117 Berlin, and her email is magda@example.test.\n' }
     let why: 'too_little_memory' | null = null
     const real = processMeaningFinder()
-    const meanings: MeaningFinder = { find: async (texts, signal) => (why ? Promise.reject(new MeaningsAway(why)) : real.find(texts, signal)), harms: (texts, signal) => real.harms(texts, signal), whyNot: async () => why, close: () => real.close() }
+    const meanings: MeaningFinder = { find: async (texts, signal) => (why ? Promise.reject(new MeaningsAway(why)) : real.find(texts, signal)), places: (texts, signal) => real.places(texts, signal), harms: (texts, signal) => real.harms(texts, signal), whyNot: async () => why, close: () => real.close() }
     const vendor = madeUpVectorModel({ name: 'vendor@1:384', isHere: false })
     await startWith(['knowledge'], vendor, { meanings, content })
     const { id, digest } = await installed({ documents })

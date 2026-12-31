@@ -46,7 +46,7 @@ const BEFORE: OrganizationRules = {
     places: { input: { birth_date: 'note' }, to_model: { birth_date: 'note' } }, marks: { invisible_characters: 'note' }, harm: { places: { input: { hate: { medium: 'refuse' } } } },
     own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'] }, { name: 'Old', words: ['Magpie'], then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices that are not public.' }], readable: ['Example Corp'], outsideCheckFails: 'note',
   },
-  checks: { http: { away: 'stop' } }, models: { names: ['claude-*'], labels: ['eu'] }, memory: { services: [] },
+  checks: { http: { away: 'stop' } }, models: { names: ['claude-*'], labels: ['eu'] }, memory: { services: [] }, outside: { places: [] },
 }
 const AFTER: OrganizationRules = {
   content: {
@@ -58,7 +58,7 @@ const AFTER: OrganizationRules = {
     severity: { then: { medium: 'ask', critical: 'refuse' }, asks: 'auditor', of: { iban: 'critical', speaks_to_model: 'critical', 'claims-human': 'critical' } },
     judged: { sets: { gdpr: ['asks-health-data'], common: ['legal-advice'] }, own: [{ name: 'Discounts', rule: 'No discount above 10 percent is promised.', severity: 'high' }], places: ['input'], away: 'go_on', most: { usd: '0.02', seconds: 8 } },
   },
-  checks: { http: { away: 'ask', places: ['input'] }, 'model-armor': { places: ['input'], found: 'refuse' } }, models: { names: ['gpt-*'], labels: ['eu', 'no-training'], notFrom: ['groq', 'azure'], notIn: ['china', 'unknown'] }, memory: { services: ['agentcore', 'house'] },
+  checks: { http: { away: 'ask', places: ['input'] }, 'model-armor': { places: ['input'], found: 'refuse' } }, models: { names: ['gpt-*'], labels: ['eu', 'no-training'], notFrom: ['groq', 'azure'], notIn: ['china', 'unknown'] }, memory: { services: ['agentcore', 'house'] }, outside: { places: ['e2b', 'house'] },
 }
 const GDPR = switchedOn({}, findLawSet('gdpr'))
 const ANSWERED: WrittenRules = { sets: { gdpr: { ...GDPR.sets!.gdpr!, edition: 2, answers: { special: { says: 'no', words: 'Not yet.' } }, lawyer: { name: 'Nora Notary', on: '2026-12-01' } } } }
@@ -124,6 +124,13 @@ describe('what is different', () => {
       ['Where agents remember', 'Only in the database of the Runtime', 'Also at these services'], ['Memory service “Bedrock AgentCore”', 'Nothing', 'Allowed'], ['Memory service “house”', 'Nothing', 'Allowed'],
     ])
     expect(summary({}, { memory: { services: ['mem0'] } })).toBe('where agents remember changed')
+  })
+  test('where code and browsers run: nowhere outside, or at which companies', () => {
+    expect(lines({}, { outside: { places: [] } })).toEqual([['Where code and browsers run', 'Each area decides', 'Only in the company’s own boxes']])
+    expect(lines({ outside: { places: [] } }, { outside: { places: ['e2b', 'house'] } })).toEqual([
+      ['Where code and browsers run', 'Only in the company’s own boxes', 'Also at these companies'], ['Place outside “E2B”', 'Nothing', 'Allowed'], ['Place outside “house”', 'Nothing', 'Allowed'],
+    ])
+    expect(summary({}, { outside: { places: ['e2b'] } })).toBe('where code and browsers run changed')
   })
   test('a number of their own, a day, and a point that no rule meets', () => {
     const [hours, looked] = ['SOC 2: Everybody signs in again after some hours', 'SOC 2: Somebody looks at all roles twice a year']

@@ -3,7 +3,8 @@
  * platform-api's `cowork-doors` service asks the runner for it with `threads:readOutsideThread`; docs/cloud/api-threads.md says who may.
  *
  * - `outsideThreadMessages`: the chat as a caller reads it. The words of people come without what the app wrote around them for the agent,
- *   what the app itself told the agent is left out, and so are the steps (commands, files): they stay in the app.
+ *   what the app itself told the agent is left out, and so are the steps (commands, files): they stay in the app. A button of a pull request says what
+ *   was asked for with it.
  * - `outsideReport`: its last report, whole (DOR-4); `outside-asks.ts` has what it asks to approve.
  * - `outsideMessagePage`: a page of it, the oldest message first, no larger than one answer of a runner may be.
  *
@@ -14,6 +15,7 @@ import { redactSecretsInText } from '../utils/redaction.ts'
 import type { OutsideAsk } from './outside-asks.ts'
 import { FROM_OUTSIDE_TAG, OUTSIDE_NOTE_START, outsideWordsBack, type OutsideThreadRefusal } from './outside.ts'
 import { isPersonsWords } from './pane.ts'
+import { pressedInstruction } from './pull-requests.ts'
 import { REVIEW_MAX_FILES, type ThreadChangedFileStatus } from './review.ts'
 import type { ThreadRecord } from './types.ts'
 
@@ -109,7 +111,7 @@ const taskWords = (task: string): Words[] => [...task.matchAll(BLOCK)].map(([, d
 /** What people wrote in a message of the role `user`. Words that waited for the thread's next turn come together, each after its note, with what the app had to say besides. */
 function peoplesWords({ content, outside }: ChatMessage): Words[] {
   const door = outside ? { door: outside.door } : {}
-  if (!content.includes(OUTSIDE_NOTE_START)) return isFromApp(content) ? [] : [{ text: outside ? outsideWordsBack(content) : content, ...door }]
+  if (!content.includes(OUTSIDE_NOTE_START)) return isFromApp(content) ? [] : [{ text: outside ? outsideWordsBack(content) : pressedInstruction(content) ?? content, ...door }]
   return content.split(OUTSIDE_NOTE_START).slice(1).flatMap((part) => {
     const words = part.slice(part.indexOf('\n') + 1).trim().split('\n\n')
     const app = words.findIndex(isFromApp)

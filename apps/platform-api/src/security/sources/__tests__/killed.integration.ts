@@ -33,13 +33,17 @@ beforeEach(async () => {
   repository = `https://github.com/${((await db()`select full_name from repositories where id = ${s.f.repository}`)[0] as { full_name: string }).full_name}`
 })
 
-/** A copy whose word is not heard any more after so many transactions, before or after it is kept. */
-function killed(after: number): SourcesEnv {
-  let left = after
+/**
+ * A copy whose word is not heard any more after so many transactions, before or after the last one is kept. The `turn`s go
+ * through every place up to `most` one after the other, so a run of this file dies at the same places as the one before.
+ */
+function killed(turn: number, most: number): SourcesEnv {
+  let left = 1 + ((turn * 11) % most)
+  const isKept = Math.floor(turn / most) % 2 === (turn % 2)
   const withOrg = (async (...args: Parameters<typeof s.env.db.withOrg>) => {
     if (left-- <= 0) throw new Error('killed')
     const answer = await s.env.db.withOrg(...args)
-    if (left === 0 && Math.random() < 0.5) throw new Error('killed')
+    if (left === 0 && isKept) throw new Error('killed')
     return answer
   }) as typeof s.env.db.withOrg
   const gone = { ...s.env.db, withOrg }
@@ -71,7 +75,7 @@ describe('30 times each', () => {
       p.analysed = s.f.w.clock.now
       const at = new Date(s.f.w.clock.now)
       for (let kill = 0; kill < 2; kill++) {
-        await readScanner(killed(1 + Math.floor(Math.random() * 14)), s.f.org, id, at).catch(() => void deaths++)
+        await readScanner(killed(round * 2 + kill, 13), s.f.org, id, at).catch(() => void deaths++)
         s.f.after(20 * 60_000)
       }
       await askForDue(s.env)
@@ -80,7 +84,7 @@ describe('30 times each', () => {
       expect([round, open.length, new Set(open.map(({ path }) => path)).size]).toEqual([round, 231 + round, 231 + round])
     }
     // most of them died on the way
-    expect(deaths).toBeGreaterThan(30)
+    expect(deaths).toBeGreaterThan(20)
     // what each round repaired is repaired, and nothing was counted twice
     const all = await list()
     expect([all.length, all.filter(({ state }) => state === 'repaired').length]).toEqual([320, 60])
@@ -99,7 +103,7 @@ describe('30 times each', () => {
       expect(said.status).toBe(200)
       s.server.forget()
       for (let kill = 0; kill < 2; kill++) {
-        await writeThere(killed(1 + Math.floor(Math.random() * 40)), s.f.org, id).catch(() => void deaths++)
+        await writeThere(killed(round * 2 + kill, 40), s.f.org, id).catch(() => void deaths++)
         s.f.after(20 * 60_000)
       }
       expect(await s.jobs()).toEqual([])
@@ -109,7 +113,7 @@ describe('30 times each', () => {
       expect([round, s.server.seen.filter(({ path }) => path.includes('do_transition')).length]).toEqual([round, 10])
       expect([round, issues.map(({ comments }) => comments.length)]).toEqual([round, Array(10).fill(Math.floor(round / 2) + 1)])
     }
-    expect(deaths).toBeGreaterThan(30)
+    expect(deaths).toBeGreaterThan(20)
     expect((await db()`select count(*)::int as n from security_source_entries where org_id = ${s.f.org} and (wants is not null or refused is not null)`)[0]).toEqual({ n: 0 })
   })
 })

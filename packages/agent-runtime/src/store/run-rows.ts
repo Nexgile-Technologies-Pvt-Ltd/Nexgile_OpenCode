@@ -200,6 +200,8 @@ export interface RunRowFacts {
   people: string[]
   tags: string[]
   costCentres: string[]
+  /** With which of several connections of the area they work (TOL-2). */
+  choices: Array<{ package: string; name: string; key: string }>
   channels: string[]
   languages: string[]
   marks: { good: number; bad: number }
@@ -244,6 +246,8 @@ export async function readRunRows(tx: AreaTx, { by, finder: asked, until, keys }
     people as (select s.place, json_agg(distinct p.for_person) as people from seen s join starts p on p.area_id = ${tx.area} and p.run_id = s.run_id where p.for_person is not null group by s.place),
     tags as (select s.place, json_agg(distinct t.tag) as tags from seen s join run_tags t on t.area_id = ${tx.area} and t.run_id = s.run_id group by s.place),
     marks as (select s.place, count(*) filter (where m.is_good) as good, count(*) filter (where not m.is_good) as bad from seen s join run_marks m on m.area_id = ${tx.area} and m.run_id = s.run_id group by s.place),
+    chosen as (select s.place, json_agg(distinct jsonb_build_object('package', s.package, 'name', c.name, 'key', c.value ->> 'key')) as choices from seen s
+      join runs r on r.area_id = ${tx.area} and r.id = s.run_id and r.connections is not null cross join lateral jsonb_each(r.connections) c (name, value) group by s.place),
     turns as (select s.place, json_agg(distinct t.channel) filter (where t.channel is not null) as channels, json_agg(distinct t.language) filter (where t.language is not null) as languages from seen s join conversation_turns t on t.area_id = ${tx.area} and t.run_id = s.run_id group by s.place),
     given as (select s.place, count(*) as files from seen s join files g on g.area_id = ${tx.area} and g.run_id = s.run_id and g.state = 'ready' group by s.place)
     select json_build_object(
@@ -253,10 +257,10 @@ export async function readRunRows(tx: AreaTx, { by, finder: asked, until, keys }
       'numbers', s.numbers, 'untold', s.untold,
       'costUsd', trim_scale(s.cost)::text, 'savedUsd', trim_scale(s.saved)::text, 'score', s.score, 'severity', s.severity,
       'packages', s.packages, 'workflows', s.workflows, 'errorCodes', coalesce(s.codes, '[]'), 'costCentres', coalesce(s.centres, '[]'), 'starters', coalesce(s.starters, '[]'),
-      'uses', coalesce(used.uses, '[]'), 'took', coalesce(took.took, '[]'), 'versions', coalesce(versions.versions, '[]'), 'people', coalesce(people.people, '[]'), 'tags', coalesce(tags.tags, '[]'),
+      'uses', coalesce(used.uses, '[]'), 'took', coalesce(took.took, '[]'), 'versions', coalesce(versions.versions, '[]'), 'people', coalesce(people.people, '[]'), 'tags', coalesce(tags.tags, '[]'), 'choices', coalesce(chosen.choices, '[]'),
       'marks', json_build_object('good', coalesce(marks.good, 0), 'bad', coalesce(marks.bad, 0)), 'channels', coalesce(turns.channels, '[]'), 'languages', coalesce(turns.languages, '[]'), 'files', coalesce(given.files, 0)
     )::text as row
-    from keys k join sums s using (place) left join used using (place) left join took using (place) left join versions using (place) left join people using (place) left join tags using (place) left join marks using (place) left join turns using (place) left join given using (place)
+    from keys k join sums s using (place) left join used using (place) left join took using (place) left join versions using (place) left join people using (place) left join tags using (place) left join chosen using (place) left join marks using (place) left join turns using (place) left join given using (place)
     order by k.place`
   return rows.map(({ row }) => {
     const { uses, took, firstAt, lastAt, ...facts } = JSON.parse(row) as Omit<RunRowFacts, 'firstAt' | 'lastAt' | 'agents' | 'tools' | 'models'> & { uses: Array<{ package: string; use: string }>; took: RunRowFacts['tools']; firstAt: string; lastAt: string }

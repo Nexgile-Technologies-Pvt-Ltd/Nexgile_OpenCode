@@ -6,31 +6,70 @@
  */
 import type { RuleKind } from '@nexgile/platform-client'
 import type { ManagedSettings } from '../managed-settings/types.ts'
-import { bothLists, type HeldRules, joinRules } from './join.ts'
+import { bothLists, type HeldRules, joinRules, SHARING_ORDER, type SharingReach } from './join.ts'
 
 export interface RulesInForce {
   rules: HeldRules
   /** The names of the sets that make a rule so. */
   saidBy: Partial<Record<RuleKind, readonly string[]>>
+  /** Why more holds than usual, for the end of a sentence: the platform was not heard for a day. */
+  because?: string
 }
 /** `null`: for work that belongs to no chat, such as the settings of the workspace. */
 export type RulesOfSession = (sessionId: string | null) => RulesInForce | null
+/** For work that has no chat yet, by what it comes from (`person:<id>`, `task:<id>`, `automation:<id>`, `door:<name>`). */
+export type RulesOfWork = (from: readonly string[]) => RulesInForce | null
 
 let source: RulesOfSession | null = null
+let sourceOfWork: RulesOfWork | null = null
 
-export function setRulesOfSessions(rules: RulesOfSession | null): void {
+export function setRulesOfSessions(rules: RulesOfSession | null, ofWork: RulesOfWork | null = null): void {
   source = rules
+  sourceOfWork = ofWork
 }
 
-const inForce = (sessionId: string | null | undefined): RulesInForce | null => source?.(sessionId || null) ?? null
+/** What is asked about now by code that names no chat itself. */
+let now: (() => RulesInForce | null | undefined) | null = null
+function during<T>(rules: typeof now, read: () => T): T {
+  const before = now
+  now = rules
+  try {
+    return read()
+  } finally {
+    now = before
+  }
+}
+/** What reads the rules without a chat inside `read` gets those of work that comes from there. Only for what answers at once, not for a promise. */
+export const forWorkFrom = <T>(from: readonly string[], read: () => T): T => during(() => sourceOfWork?.(from), read)
+/** The same for a chat. */
+export const forChat = <T>(sessionId: string | null | undefined, read: () => T): T => during(() => source?.(sessionId || null), read)
+
+/** The same for rules that somebody put together, such as those of all the people at one terminal. */
+export const underRules = <T>(rules: HeldRules, read: () => T): T => during(() => ({ rules, saidBy: {} }), read)
+
+const inForce = (sessionId: string | null | undefined): RulesInForce | null => (!sessionId && now ? now() : source?.(sessionId || null)) ?? null
 
 /** What holds for this chat, or for the workspace alone without one; nothing where nobody says any. */
 export const rulesOfSession = (sessionId: string | null | undefined): HeldRules => inForce(sessionId)?.rules ?? {}
 
 /** Which sets make a rule of this chat so, for the end of a sentence: ` (set of rules: Strict)`. Empty where no set says it. */
-export function saidBySets(sessionId: string | null | undefined, kind: RuleKind): string {
-  const names = inForce(sessionId)?.saidBy[kind] ?? []
-  return names.length === 0 ? '' : ` (set${names.length > 1 ? 's' : ''} of rules: ${names.join(', ')})`
+export const saidBySets = (sessionId: string | null | undefined, kind: RuleKind): string => saidBy(inForce(sessionId), kind)
+
+export function saidBy(rules: RulesInForce | null, kind: RuleKind): string {
+  const names = rules?.saidBy[kind] ?? []
+  const because = rules?.because
+  if (names.length === 0) return because && rules?.rules[kind] !== undefined ? ` (${because})` : ''
+  return ` (set${names.length > 1 ? 's' : ''} of rules: ${names.join(', ')}${because ? `; ${because}` : ''})`
+}
+
+/** What holds for work that has no chat yet. */
+export const rulesOfWork = (from: readonly string[]): RulesInForce | null => sourceOfWork?.(from) ?? null
+
+/** Why something from there does not go to so many people, or undefined when it may. */
+export function sharingRefusal(from: readonly string[], reach: SharingReach): string | undefined {
+  const held = rulesOfWork(from)
+  const most = held?.rules.sharing
+  return most === undefined || SHARING_ORDER.indexOf(reach) <= SHARING_ORDER.indexOf(most) ? undefined : `The rules do not let you share this${most === 'nobody' ? '' : ' so far'}${saidBy(held, 'sharing')}.`
 }
 
 /** The managed settings with these rules in them, for everything that reads managed settings. The object itself where the rules say nothing of them. */
@@ -44,9 +83,18 @@ export function withRules(settings: ManagedSettings, { models, sources, mode }: 
   }
 }
 
-/** Whether the rules of this chat let it reach a host: `example.com`, `*.example.com` (which holds `example.com` too), each on every port or on the one it names. */
-export function hostAllowedByRules(sessionId: string | null | undefined, host: string, port: number): boolean {
-  const { network } = rulesOfSession(sessionId)
+/** What the process of an agent holds itself, because its commands and the pages that it fetches start there: the program that knows the rules tells it. */
+export interface ProcessRules {
+  /** Only these addresses; null: no set says any. */
+  network: string[] | null
+  /** Which sets say so, for the end of a sentence. */
+  saidBy: string
+  /** Variables of the process that a command does not get any more. */
+  without: string[]
+}
+
+/** Whether these rules let a host be reached: `example.com`, `*.example.com` (which holds `example.com` too), each on every port or on the one it names. */
+export function hostAllowedByRules({ network }: HeldRules, host: string, port: number): boolean {
   if (!network) return true
   const name = host.toLowerCase().replace(/\.$/, '')
   return network.some((entry) => {

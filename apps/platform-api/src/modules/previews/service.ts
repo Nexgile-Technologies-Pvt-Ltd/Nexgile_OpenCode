@@ -4,9 +4,12 @@ import type { OrgTx } from '@nexgile/db'
 import { type Preview, PREVIEW_PEOPLE_MAX, type PreviewEndReason } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { previewOrigin, type PreviewsConfig } from './settings.ts'
-import { markEnded, previewsOfChat, type PreviewRow } from './store.ts'
+import { markEnded, previewsOfChat, type PreviewRow, type PreviewSort } from './store.ts'
 
 export const PREVIEWS_FLAG = 'cloud.previews'
+export const WEB_EDITOR_FLAG = 'cloud.web_editor'
+/** The switch that an address goes with. */
+export const flagOf = (kind: PreviewSort) => (kind === 'web_editor' ? WEB_EDITOR_FLAG : PREVIEWS_FLAG)
 /** Paths of ours at an address; the app never gets a request below it. */
 export const PREVIEW_PATHS = '/.nexgile'
 
@@ -53,7 +56,7 @@ export async function endPreview(audit: AuditSink, tx: OrgTx, id: string, at: Da
   const ended = await markEnded(tx, id, at, reason, by.userId ?? null)
   if (!ended) return false
   const { actor, requestId = null, ip = null, userAgent = null } = by
-  await audit.record({ orgId: tx.orgId, actor, action: 'preview.ended', target: { type: 'preview', id }, outcome: 'success', details: { workspace_id: ended.workspaceId, reason }, requestId, ip, userAgent }, tx)
+  await audit.record({ orgId: tx.orgId, actor, action: 'preview.ended', target: { type: 'preview', id }, outcome: 'success', details: { workspace_id: ended.workspaceId, reason, ...(ended.kind === 'web_editor' && { kind: ended.kind }) }, requestId, ip, userAgent }, tx)
   return true
 }
 

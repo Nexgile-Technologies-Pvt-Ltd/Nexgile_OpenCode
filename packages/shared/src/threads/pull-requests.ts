@@ -309,6 +309,13 @@ export function threadPrInstruction(action: ThreadPrButton, pr: Pick<ThreadPr, '
   }
 }
 
+const INSTRUCTION = /^((?:Resolve the merge conflicts on|Fix the failing (?:checks|pipeline) (?:on|of)|Address the review comments on) [^\n:]{1,60}): (?:merge|read why|make each clear fix)|^(Merge pull request #\d+) now with `gh pr merge /
+/** What somebody asked for with a button of a pull request, without how the thread is to do it: "Merge pull request #7." Null: the text is no such instruction. */
+export function pressedInstruction(text: string): string | null {
+  const [, asked, merge] = INSTRUCTION.exec(text) ?? []
+  return asked || merge ? `${asked ?? merge}.` : null
+}
+
 /**
  * The body **Create PR** writes: the thread's last summary, the work item it works on (HND-02), and that Nexgile
  * OpenCode opened it.

@@ -20,8 +20,10 @@ import { AREA_VALUES, type AreaSettings, CALL_MAKERS, CONFIRM_WITHIN_DAYS, conte
 import { alertsKind } from './alerts.ts'
 import { guardsKind } from './guards.ts'
 import { channelsKind } from './channels.ts'
+import { type AroundChoices, connectionChoicesKind } from './connection-choices.ts'
 import { type AroundConnections, connectionsKind, serverRules, type ServerRules } from './connections.ts'
-import { memoryServicesKind, type OrganizationAbove } from './memory-services.ts'
+import { memoryServicesKind, type OrganizationRulesAbove } from './memory-services.ts'
+import { outsidePlacesKind } from './outside-places.ts'
 import { pageServicesKind, readsPages } from './page-services.ts'
 import { modelConnectionsKind, NO_CONNECTION, problemsWith } from './model-connections.ts'
 import { modelUsers } from './model-users.ts'
@@ -46,7 +48,7 @@ const WITHOUT_AREA: OfArea = {
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
-export function areaSettingKinds({ areas, checks, models, development, signIn, folder, network, clientCertificateHeader }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder' | 'network' | 'clientCertificateHeader'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections, aroundSchedules?: AroundSchedules, aroundAddresses?: AroundAddresses, memoryAbove?: OrganizationAbove, parts: { now: PartsNow; around?: AroundParts } = { now: partsNow({ areas }) }) {
+export function areaSettingKinds({ areas, checks, models, development, signIn, folder, network, clientCertificateHeader }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder' | 'network' | 'clientCertificateHeader'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections & AroundChoices, aroundSchedules?: AroundSchedules, aroundAddresses?: AroundAddresses, { memory: memoryAbove, outside: outsideAbove }: OrganizationRulesAbove = {}, parts: { now: PartsNow; around?: AroundParts } = { now: partsNow({ areas }) }) {
   const kindOfCheck = (id: string): string | null => checks.find((server) => server.id === id)?.kind ?? null
   const byId = new Map(areas.map((area) => [area.id, area]))
   /** An area that the settings do not name any more is closed: for what is still read of it, the values without any setting hold. */
@@ -129,6 +131,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       read: (_id, value) => readValue(AREA_VALUES.confirmWithinDays, value),
       write: (value) => value,
     }),
+    connectionChoices: connectionChoicesKind({ areas }, around),
     connections: connectionsKind({ areas, development, folder }, clock, rules, around),
     content: oneKind<ContentPolicy>({
       console: { how: 'stricter', than: 'always', join: joinPolicies },
@@ -228,6 +231,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       },
     }),
     observationDays: most('observationDays'),
+    outsidePlaces: outsidePlacesKind({ areas }, rules, outsideAbove),
     pageOwners: oneKind<string[]>({
       console: { how: 'free' },
       // it says who may decide which documents agents work with: nobody gives that right alone

@@ -136,8 +136,8 @@ describe('the machine of a thread asks its workspace', () => {
   })
 })
 
-it('the sizes that a workstream may choose are those of the platform', () => {
-  expect<readonly string[]>(THREAD_MACHINE_SIZES).toEqual(RESOURCE_CLASS_NAMES)
+it('the sizes that a workstream may choose are those of the platform, but for the one with a graphics card, which only a workspace has', () => {
+  expect<readonly string[]>(THREAD_MACHINE_SIZES).toEqual(RESOURCE_CLASS_NAMES.filter((size) => size !== 'gpu'))
 })
 
 describe('the two channels', () => {

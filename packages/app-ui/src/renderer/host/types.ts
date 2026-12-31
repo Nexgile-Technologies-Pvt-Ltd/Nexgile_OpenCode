@@ -198,6 +198,11 @@ export interface HostOwnUse {
   Sign: ComponentType<{ work: 'chat' | 'thread'; isCompact?: boolean; isWorking?: boolean }>
   /** Beside the cost of a chat, a thread or a project: the part of it that counts for the person's own budget. */
   Part: ComponentType<{ of: HostCostOf; /** What stands beside it: when that changes, the part is read again. */ cost?: number; className?: string }>
+  /**
+   * CTL-2: in a chat that waits for money, the button to ask for more of that budget, or what became of it; it draws nothing where nobody could give any.
+   * `onGiven`: there is more now, so the chat need not wait until its workspace hears of it.
+   */
+  Ask: ComponentType<{ end: { scope: string; work: string; period: string }; onGiven?(): void }>
 }
 
 /** Where an answer of a chat can go on: another part of the product takes its text (the web host's Specs and Studio). */
@@ -272,6 +277,24 @@ export interface HostComputer {
 }
 
 /**
+ * SHW-6: the editor that developers know, which runs in this workspace. The host shows it beside the app; the app only says what to open there.
+ */
+export interface HostEditorPlace {
+  /** The folder that it shows: a chat's or a thread's. Without one: the project of the file, or what was open last. */
+  folder?: string
+  file?: string
+  line?: number
+  column?: number
+}
+export interface HostWebEditor {
+  /** Whether this person may open it here now. */
+  useIsOffered(): boolean
+  /** Whether it stands beside the app now, so that both are on the page. */
+  useIsBeside(): boolean
+  open(place?: HostEditorPlace): void
+}
+
+/**
  * CTL-7: sources that people sign in to with their own account (docs/cloud/personal-sign-ins.md). Who does, and how, only the platform knows, so the
  * host draws it.
  */
@@ -294,6 +317,15 @@ export interface HostDatabases {
   useIsOffered(): boolean
   /** `isWorking`: the chat's agent works, so there can be a new question at any moment. */
   Panel: ComponentType<{ sessionId: string | undefined; isWorking: boolean }>
+}
+
+/**
+ * CTL-6: the rules that hold in this workspace for the person who looks, and which set of rules or whether the organisation makes them so (docs/cloud/rule-sets.md).
+ * Only the platform knows who is in which group and has which set, so the host draws the list.
+ */
+export interface HostRules {
+  useIsOffered(): boolean
+  List: ComponentType
 }
 
 export interface AppHost {
@@ -367,10 +399,14 @@ export interface AppHost {
   previews?: HostPreviews
   /** CLI-6: a chat goes on at the person's computer. Not set on desktop, which brings it itself. */
   computer?: HostComputer
+  /** SHW-6: the editor in the browser. Not set on desktop, whose person has their own editor beside the app. */
+  webEditor?: HostWebEditor
   /** CTL-7: signing in to a source with an account of one's own. Not set on desktop, where the card of a chat opens the account in the browser. */
   sourceSignIns?: HostSourceSignIns
   /** WIS-4: the databases that a chat asks, beside it. Not set on desktop, whose chats ask databases with their sources. */
   databases?: HostDatabases
+  /** CTL-6: the rules that hold here, on the page Permissions. Not set on desktop, whose workspaces have no organisation. */
+  rules?: HostRules
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;

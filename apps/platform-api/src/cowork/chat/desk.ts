@@ -7,9 +7,8 @@
  */
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
-import { type Button, type Channel, type ChannelEvent, ChannelProblem, codeIn, problemOf, waitAfter } from '@nexgile/agent-runtime/chat'
+import { type Button, type Channel, type ChannelEvent, ChannelProblem, codeIn, problemOf, type ReceivedFile, waitAfter, wordOf } from '@nexgile/agent-runtime/chat'
 import { COWORK_THREAD_LIMITS as L } from '@nexgile/platform-client'
-import { standingIn } from '../../authz/own-roles.ts'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { isApiError } from '../../http/errors.ts'
 import { checkedFiles, type DoorCaller, mayWork, type OutsideFileInput, sendMessage, startThread, stopThread } from '../threads/service.ts'
@@ -17,14 +16,15 @@ import { hasEnded, readThreadRow, type ThreadRow } from '../threads/store.ts'
 import { nameOfOrg, offerLink, takeCode } from './accounts.ts'
 import { pressed, releasePress } from './asks.ts'
 import { channelOf, type ChatEnv } from './env.ts'
+import { showHome } from './home.ts'
 import { enqueueHear, enqueueSend, type PlaceOf } from './queue.ts'
 import { named, repositoriesFor, type WorkRepository } from './repositories.ts'
 import {
-  type AccountRow, changeMessage, type ConversationRow, dropEvents, endEvent, EventLost, type EventRow, keepEvent, laterWords, messagesOf, openConversation, type ProgramRow, putOffEvent, readConversation, readProgram, reopenEvents,
-  resultOfEvent, type RoomRow, readRoom, saveConversation, saveRoom, seeAccount, seeRoom, takeEvent, unlinkAccount, wantMessage,
+  type AccountRow, changeMessage, type ConversationRow, dropEvents, endEvent, EventLost, type EventRow, keepEvent, laterWords, memberNow, messagesOf, noteRights, openConversation, type ProgramRow, putOffEvent, readConversation, readProgram, reopenEvents,
+  resultOfEvent, type RoomRow, readRoom, saveConversation, saveRoom, roomSeen, seeAccount, seeRoom, takeEvent, unlinkAccount, wantMessage,
 } from './store.ts'
 import { privateName, threadLink } from './threads.ts'
-import { type Command, commandIn, type Contents, CONTEXT_TITLE, FILES_LEFT, LATE_NOTE, REPOSITORIES_SHOWN, SHOWS_ALL, shownOf, threadLine, WORDS } from './words.ts'
+import { type Command, commandIn, type Contents, CONTEXT_TITLE, FILES_LEFT, LATE_NOTE, plainLine, REPOSITORIES_SHOWN, showsOf, shownOf, WORDS } from './words.ts'
 
 /** So long a process has for one event; after it another one goes on. */
 const HELD_MS = 3 * 60_000
@@ -87,9 +87,7 @@ async function aboutRoom(d: Desk): Promise<void> {
   await inOrg(d, 'room', async (tx) => {
     const room = roomOf(event)
     if (room) {
-      const { id, name, isClosed, isArchived } = room
-      const isThere = event.kind === 'removed' ? false : event.kind === 'added' ? true : undefined
-      await seeRoom(tx, d.program.id, { id, ...(name === undefined ? {} : { name }), ...(isClosed === undefined ? {} : { isPrivate: isClosed }), ...(isArchived === undefined ? {} : { isArchived }), ...(isThere === undefined ? {} : { isThere }) }, nowOf(d))
+      await seeRoom(tx, d.program.id, roomSeen(room, event.kind === 'removed' ? false : event.kind === 'added' ? true : undefined), nowOf(d))
       if (event.kind === 'added') await say(tx, d, WORDS.hello, { slot: `hello:${digest(event.key)}` })
     }
     await endIn(tx, d, 'room')
@@ -119,7 +117,7 @@ async function linkedOf(tx: OrgTx, d: Desk): Promise<Linked | null> {
   if (event.isAside && !before?.threadId) return endIn(tx, d, 'nothing').then(() => null)
   const seen = roomOf(event)
   const room = seen
-    ? await readRoom(tx, await seeRoom(tx, program.id, { id: seen.id, isThere: true, ...(seen.name === undefined ? {} : { name: seen.name }), ...(seen.isClosed === undefined ? {} : { isPrivate: seen.isClosed }) }, now))
+    ? await readRoom(tx, await seeRoom(tx, program.id, roomSeen(seen, true), now))
     : null
   const account = await seeAccount(tx, program.id, { id: person.id, name: person.name, stranger: event.stranger ?? null, privatePlace: event.place.isPrivate && !event.place.within ? event.place.id : null }, now)
   if (account.stranger) {
@@ -143,7 +141,7 @@ async function linkedOf(tx: OrgTx, d: Desk): Promise<Linked | null> {
     await offerLink(tx, d, account, { waits })
     return endIn(tx, d, waits ? 'waits_link' : 'not_linked', { keeps: waits }).then(() => null)
   }
-  const who = await standingIn(tx, account.userId)
+  const who = await memberNow(tx, account.userId)
   if (!who) {
     await sayHourly(tx, d, 'no_member', WORDS.no_member)
     return endIn(tx, d, 'no_member').then(() => null)
@@ -154,6 +152,23 @@ async function linkedOf(tx: OrgTx, d: Desk): Promise<Linked | null> {
     return endIn(tx, d, 'not_heard').then(() => null)
   }
   return { account: { ...account, userId: account.userId }, who, room, conversation: before }
+}
+
+/** An event with all that only the chat program can say of it. Null: it has ended. */
+async function completed(d: Desk): Promise<Desk | null> {
+  const { event, row, channel } = d
+  if (event.rest === undefined || !channel.complete) return d
+  const whole = await channel.complete(event)
+  if ('nobody' in whole) return inOrg(d, 'nobody', (tx) => endIn(tx, d, 'nobody')).then(() => null)
+  const { place } = whole
+  if (place.id === row.place) return { ...d, event: whole }
+  // the chat with somebody alone, whose place was not known: what happens in it goes in one row with everything else there
+  await inOrg(d, 'moved', async (tx) => {
+    await keepEvent(tx, d.program.id, { ...whole, key: `${whole.key}@`, writtenAt: row.writtenAt.toISOString() }, place.id, nowOf(d))
+    await enqueueHear(tx, { programId: d.program.id, place: place.id })
+    await endIn(tx, d, 'moved')
+  })
+  return null
 }
 
 async function message(d: Desk): Promise<void> {
@@ -168,17 +183,16 @@ async function message(d: Desk): Promise<void> {
     })
     return
   }
-  if (event.rest !== undefined) {
-    const whole = await d.channel.complete!(event)
-    if ('nobody' in whole) return inOrg(d, 'nobody', (tx) => endIn(tx, d, 'nobody'))
-    d = { ...d, event: whole }
-  }
-  if (!d.event.person) return inOrg(d, 'nobody', (tx) => endIn(tx, d, 'nobody'))
-  const later = d.event.choice === undefined ? await inOrg(d, 'later_words', (tx) => laterWords(tx, d.program.id, d.row.place, d.event.key)) : null
+  // the words as the chat program writes them, as those of the message were: numbers in place of names
+  const later = event.choice === undefined ? await inOrg(d, 'later_words', (tx) => laterWords(tx, d.program.id, row.place, event.key)) : null
   if (later) {
     if (later.text === null) return inOrg(d, 'taken_back', (tx) => endIn(tx, d, 'taken_back'))
-    d = { ...d, event: { ...d.event, text: later.text } }
+    d = { ...d, event: { ...event, text: later.text } }
   }
+  const whole = await completed(d)
+  if (!whole) return
+  d = whole
+  if (!d.event.person) return inOrg(d, 'nobody', (tx) => endIn(tx, d, 'nobody'))
   const linked = await inOrg(d, 'who', (tx) => linkedOf(tx, d))
   if (!linked) return
   if (d.event.choice !== undefined) return pressed(d, linked)
@@ -225,11 +239,11 @@ const READS_FILES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'im
 const isTaken = (type: string): boolean => READS_FILES.has(type) || type.startsWith('text/')
 
 /** The files that a thread can have; `left`: some of them it cannot. */
-async function filesOf(d: Desk): Promise<{ files: OutsideFileInput[]; left: boolean }> {
+async function filesOf(d: Desk, all: readonly ReceivedFile[] = d.event.files): Promise<{ files: OutsideFileInput[]; left: boolean }> {
   const files: OutsideFileInput[] = []
   let left = false
   let bytes = 0
-  for (const { name, type, size, ref } of d.event.files) {
+  for (const { name, type, size, ref } of all) {
     const mediaType = type.split(';')[0]!.trim().toLowerCase()
     if (!isTaken(mediaType) || files.length >= L.files || (size ?? 0) > L.fileBytes || !d.channel.file) {
       left = true
@@ -327,10 +341,17 @@ function chosenOf(all: readonly WorkRepository[], { conversation, room }: Linked
   return all.length === 0 ? 'none' : all.length === 1 ? { repository: all[0]!, isDefault: false } : 'ask'
 }
 
-/** What was written before in the same thread of the chat: the agent reads it as information. The newest words are worth most. */
-async function contextOf(d: Desk): Promise<{ context: Array<{ title: string; text: string }>; keys: string[] }> {
+/** "fix this" says little in a list of threads. The message below which it stands says what it is about. */
+const SHORT = { characters: 24, words: 4 }
+function titleOf({ title, text }: ChannelEvent, above: string | null): string | undefined {
+  if (title !== undefined || above === null || text.trim().length > SHORT.characters || text.trim().split(/\s+/).length > SHORT.words) return title
+  return above.split('\n').find((line) => /[\p{L}\p{N}]/u.test(line) && !line.startsWith('[File: '))
+}
+
+/** What was written before in the same thread of the chat: the agent reads it as information. The newest words are worth most. `first`: how the thread there begins. */
+async function contextOf(d: Desk): Promise<{ context: Array<{ title: string; text: string }>; first: string | null; keys: string[]; files: ReceivedFile[] }> {
   const { event, channel } = d
-  if (event.place.isPrivate || !channel.before) return { context: [], keys: [] }
+  if (event.place.isPrivate || !channel.before) return { context: [], first: null, keys: [], files: [] }
   try {
     const before = await channel.before(event.place.id, event.key, { since: null, without: new Set() })
     const lines: string[] = []
@@ -341,11 +362,13 @@ async function contextOf(d: Desk): Promise<{ context: Array<{ title: string; tex
       if (chars > L.context / 2) break
       lines.unshift(line)
     }
-    return { context: lines.length > 0 ? [{ title: CONTEXT_TITLE, text: lines.join('\n\n') }] : [], keys: before.flatMap(({ key }) => key ?? []) }
+    return { context: lines.length > 0 ? [{ title: CONTEXT_TITLE, text: lines.join('\n\n') }] : [], first: before[0]?.text ?? null, keys: before.flatMap(({ key }) => key ?? []), files: before.flatMap(({ files }) => files ?? []).slice(-L.files) }
   } catch (error) {
     // the task alone is worth more than no thread
-    d.env.logger.info('What was written before was not read', { event: 'cowork_chat.no_context', program_id: d.program.id, code: problemOf(error).code })
-    return { context: [], keys: [] }
+    const problem = problemOf(error)
+    d.env.logger.info('What was written before was not read', { event: 'cowork_chat.no_context', program_id: d.program.id, code: problem.code, word: wordOf(problem) })
+    if (problem.right) await inOrg(d, 'right', (tx) => noteRights(tx, d.program.id, { one: problem.right! }))
+    return { context: [], first: null, keys: [], files: [] }
   }
 }
 
@@ -372,7 +395,9 @@ async function begin(d: Desk, linked: Linked, text: string): Promise<void> {
     return null
   })
   if (!chosen) return
-  const [{ files, left }, { context, keys }, url] = await Promise.all([filesOf(d), contextOf(d), linkOfMessage(d)])
+  const [{ context, first, keys, files: above }, url] = await Promise.all([contextOf(d), linkOfMessage(d)])
+  // a picture of what is wrong often stands in the message above the one that calls the bot. Those of the call itself come first
+  const { files, left } = await filesOf(d, [...event.files, ...above.filter(({ ref, type }) => isTaken(type.toLowerCase()) && !event.files.some((one) => one.ref === ref))])
   if (!text && files.length === 0) {
     return inOrg(d, 'files_left', async (tx) => {
       await say(tx, d, FILES_LEFT)
@@ -380,10 +405,10 @@ async function begin(d: Desk, linked: Linked, text: string): Promise<void> {
     })
   }
   try {
-    const { created } = await startThread(callerOf(d, account.userId, room, url), { key: keyOf(d), task: text || withoutWords(files), repository: chosen.repository.id, context, files }, async (tx, thread) => {
+    const { created } = await startThread(callerOf(d, account.userId, room, url), { key: keyOf(d), task: text || withoutWords(files), title: titleOf({ ...event, text }, first), repository: chosen.repository.id, context, files }, async (tx, thread) => {
       const at = nowOf(d)
       const c = await openConversation(tx, { programId: program.id, place: event.place.id, roomId: room?.id ?? null, accountId: account.id }, at)
-      await saveConversation(tx, c, { accountId: account.id, threadId: thread.id, round: c.round + 1, lastAt: row.writtenAt, told: [...c.told, ...keys, event.key] }, at)
+      await saveConversation(tx, c, { accountId: account.id, threadId: thread.id, round: c.round + 1, lastAt: row.writtenAt, told: [...c.told, ...keys, event.key], appSeen: null }, at)
       if (left) await say(tx, d, FILES_LEFT)
       await endIn(tx, d, 'started')
     })
@@ -527,14 +552,13 @@ async function status(d: Desk, { account, room, conversation: c }: Linked): Prom
     const link = threadLink(thread, d.env.publicUrl)
     const now = nowOf(d)
     const shown = shownOf(thread, { since: thread.createdAt, isDefault: false, link }, now)
-    const shows = room ? { reports: room.showsReports, code: room.showsCode, cost: room.showsCost } : SHOWS_ALL
-    await say(tx, d, statusText(shown.title, STATE[thread.state], threadLine(shown, shows, now)), { buttons: [{ label: 'Open in Cowork', link }] })
+    await say(tx, d, statusText(shown.title, STATE[thread.state], plainLine(shown, showsOf(room), now)), { buttons: [{ label: 'Open in Cowork', link }] })
     return endIn(tx, d, 'command')
   })
 }
-const STATE: Readonly<Record<ThreadRow['state'], string>> = { queued: 'It starts.', starting: 'It starts.', working: 'It works.', needs_you: 'It waits for an answer.', finished: 'It is finished.', failed: 'It failed.', stopped: 'It was stopped.' }
+export const STATE: Readonly<Record<ThreadRow['state'], string>> = { queued: 'It starts.', starting: 'It starts.', working: 'It works.', needs_you: 'It waits for an answer.', finished: 'It is finished.', failed: 'It failed.', stopped: 'It was stopped.' }
 /** Words of the bot itself are plain text: the marks of Markdown would be read there. */
-const statusText = (title: string, state: string, line: string): string => `${title}\n${state} ${line.replaceAll('**', '').replace(/\\(.)/g, '$1')}`
+const statusText = (title: string, state: string, line: string): string => `${title}\n${state} ${line}`
 
 export async function stop(d: Desk, { account, room, conversation: c }: Linked): Promise<void> {
   const { row, event, program } = d
@@ -575,8 +599,12 @@ async function workOn(d: Desk): Promise<void> {
       return changed(d)
     case 'added':
     case 'removed':
-    case 'room':
-      return aboutRoom(d)
+    case 'room': {
+      const whole = await completed(d)
+      return whole ? aboutRoom(whole) : undefined
+    }
+    case 'home':
+      return showHome(d)
     default:
       return inOrg(d, 'nothing', (tx) => endIn(tx, d, 'nothing'))
   }
@@ -588,6 +616,7 @@ async function putOff(d: Desk, error: unknown): Promise<void> {
   const problem = error instanceof ChannelProblem ? error : null
   env.logger.warn('An event of a chat program did not work', { event: 'cowork_chat.event_failed', org_id: d.orgId, program_id: program.id, event_id: row.id, tries: row.tries, reason: problem?.code ?? (error instanceof Error ? error.name : 'unknown') })
   await inOrg(d, 'put_off', async (tx) => {
+    if (problem?.right) await noteRights(tx, program.id, { one: problem.right })
     const isNever = problem !== null && ['refused', 'gone'].includes(problem.code)
     // a chat program that is away comes back: the message is only given up when it is too old
     if (isNever || (problem === null && row.tries >= MOST_TRIES)) {

@@ -1,4 +1,12 @@
 {
+  "algolia/add-records@1": "08b11199f471111d",
+  "algolia/change-records@1": "2a00ffa72bbd40a2",
+  "algolia/delete-records@1": "f3ba83ea6624f2b5",
+  "algolia/find@1": "fc53ddea3066481b",
+  "algolia/list-indexes@1": "0be1fde3bcb71aa1",
+  "algolia/read-numbers-of-search@1": "adb9478c47aff16b",
+  "algolia/read-record@1": "20454269aabf9868",
+  "algolia/read-settings-of-index@1": "ff15b89ebf90770a",
   "apollo/add-to-sequence@1": "9c22311d2c640e3b",
   "apollo/change-account@1": "8e12ebd6e5cf2b01",
   "apollo/change-contact@1": "ddfc714d0c03b357",

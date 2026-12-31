@@ -24,6 +24,7 @@ import { hasFeature } from '../features.ts'
 import type { Runtime } from '../runtime.ts'
 import { errorWords } from '../log.ts'
 import { MAY_START, rolesOf, seesAllRuns } from '../runs/may-see.ts'
+import { choicesForForm, FormChoices } from './connection-choices.ts'
 import { workflowTitles } from '../runs/workflow-titles.ts'
 import { giverOf, refusedFile } from './files.ts'
 
@@ -42,6 +43,8 @@ const CODES: Record<StartRefusal, HttpErrorCode> = {
   content_refused: 'bad_request',
   header_wrong: 'bad_request',
   no_json: 'bad_request',
+  choice_wrong: 'bad_request',
+  other_choice: 'conflict',
   other_input: 'conflict',
   busy: 'unavailable',
   files_wait: 'unavailable',
@@ -52,6 +55,9 @@ const CODES: Record<StartRefusal, HttpErrorCode> = {
 
 export const refusedStart = ({ reason, message, fields, stop, say }: StartRefused): HttpError =>
   new HttpError(CODES[reason], message, { reason, ...(say !== undefined && { say }), ...(fields ? { fields } : {}), ...(reason === 'files_wait' ? { headers: { 'retry-after': '10' } } : {}), ...(stop && overBudget(stop)) })
+
+/** By the names of the package: the keys of the choices. What is wrong with them says the start, with those that the caller may use. */
+export const Connections = z.record(z.string().min(1).max(100), z.string().min(1).max(100)).refine((all) => Object.keys(all).length <= 100, 'names more than 100 connections')
 
 /** The name that a caller gives to a request, so that it can send it again after an answer that did not arrive. */
 export function idempotencyKey(request: Request): string | undefined {
@@ -155,6 +161,7 @@ async function takeAtAddress(runtime: Runtime, { areaId, trigger, headers, query
 type StartContext = Pick<RouteContext<{ workflow: string }>, 'runtime' | 'request' | 'caller' | 'area' | 'params'>
 interface StartFields {
   input: Record<string, unknown>
+  connections?: Record<string, string>
   package?: string
   trigger?: string
   inMyName?: boolean
@@ -175,7 +182,7 @@ async function startRun(ctx: StartContext, fields: StartFields, filesBeside?: re
 }
 
 /** Begins a run for this caller, by the rules that hold for every start. Throws the answer to whoever may not, or whose input is wrong. */
-export async function beginRun({ runtime, request, caller, area, params }: StartContext, { input, package: named, trigger, inMyName, trial, webhook, tryAgain }: StartFields, filesBeside?: readonly FileBeside[]): Promise<z.input<typeof Started> & { own?: Parameters<typeof limitHeaders>[0] }> {
+export async function beginRun({ runtime, request, caller, area, params }: StartContext, { input, connections, package: named, trigger, inMyName, trial, webhook, tryAgain }: StartFields, filesBeside?: readonly FileBeside[]): Promise<z.input<typeof Started> & { own?: Parameters<typeof limitHeaders>[0] }> {
   if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')
   const name = isProgramKey(caller) ? packageForKey(caller, { workflow: params.workflow, package: named, trial, tryAgain }) : named
   if (inMyName && caller.kind !== 'person') throw new HttpError('bad_request', 'An access key has no rights of a person. Leave out "inMyName".')
@@ -186,7 +193,7 @@ export async function beginRun({ runtime, request, caller, area, params }: Start
   if (at) runtime.recording?.clock?.goOnTo(at)
   const called = webhook && (await calledFor(runtime, area, webhook))
   const result = await runtime.starts.start({
-    areaId: area, workflow: params.workflow, package: name, trigger, input, idempotencyKey: idempotencyKey(request), headers: request.headers,
+    areaId: area, workflow: params.workflow, package: name, trigger, input, connections, idempotencyKey: idempotencyKey(request), headers: request.headers,
     by: { kind: caller.kind === 'person' ? 'person' : 'api', id: caller.id }, inTheirName: inMyName || openTo !== null, isTrial: trial,
     ...(openTo && { openTo }), seesOnlyOwn: !seesAllRuns(caller, area), ...(filesBeside && filesBeside.length > 0 && { filesBeside }), ...(called && { alsoWrite: called.write }), ...(tryAgain && { tryAgain }),
   })
@@ -212,7 +219,7 @@ async function calledFor(runtime: Runtime, area: string, { address, events }: z.
 /** Of a form with files. More comes in parts, with files.begin. The server itself takes no larger request. */
 const MOST_OF_A_FORM = 120 * 1024 * 1024
 /** Parts of a form that are no files. */
-const FORM_FIELDS = ['input', 'package', 'trigger'] as const
+const FORM_FIELDS = ['input', 'connections', 'package', 'trigger'] as const
 type FormField = (typeof FORM_FIELDS)[number]
 
 /** The fields of a form, and `take` gets each of its files on the way. */
@@ -230,20 +237,25 @@ async function formOf(pieces: AsyncIterable<Uint8Array>, contentType: string | n
     if (texts.has(field)) throw wrong(field, 'is there twice')
     texts.set(field, await textOf(field, bytes))
   }
-  const text = texts.get('input') ?? '{}'
-  let input: unknown
-  try {
-    input = JSON.parse(text)
-  } catch {
-    throw wrong('input', 'is not JSON')
+  const jsonIn = (field: 'input' | 'connections'): unknown => {
+    const text = texts.get(field)
+    if (text === undefined) return undefined
+    try {
+      return JSON.parse(text)
+    } catch {
+      throw wrong(field, 'is not JSON')
+    }
   }
+  const input = jsonIn('input') ?? {}
   if (typeof input !== 'object' || input === null || Array.isArray(input)) throw wrong('input', 'has to be an object, such as {"order": "A-1"}')
   const idIn = (field: 'package' | 'trigger') => {
     const read = Id.optional().safeParse(texts.get(field))
     if (!read.success) throw wrong(field, read.error.issues[0]!.message)
     return read.data
   }
-  return { input: input as Record<string, unknown>, package: idIn('package'), trigger: idIn('trigger') }
+  const connections = Connections.optional().safeParse(jsonIn('connections'))
+  if (!connections.success) throw wrong('connections', 'has to be an object with the key of a choice for each connection, such as {"supplier": "south"}')
+  return { input: input as Record<string, unknown>, connections: connections.data, package: idIn('package'), trigger: idIn('trigger') }
 
   async function textOf(field: string, bytes: AsyncIterable<Uint8Array>): Promise<string> {
     const pieces: Uint8Array[] = []
@@ -333,6 +345,8 @@ const Form = z.object({
   files: z.object({ most: z.int(), lookedBy: z.string().nullable() }).nullable(),
   /** Inputs to try it with, from the tests of the package. Only a Runtime for trials has them: its made-up systems hold what they need. Elsewhere it is empty. */
   examples: z.array(z.object({ id: z.string(), title: z.string(), input: z.record(z.string(), z.unknown()) })),
+  /** What the start has to choose, where the area has several connections under one name: docs/agents/connection-choices.md. Empty: there is nothing to choose. */
+  connections: z.array(FormChoices),
 })
 
 /** What a start waits for, in words for people and with the address for its events. */
@@ -389,9 +403,9 @@ export const startRoutes = [
     async handle({ runtime, area, caller, params }) {
       const openTo = openFor(caller, area)
       await runtime.areaSettings.look()
-      const found = await runtime.starts.form(area, params.start, openTo ?? undefined)
+      const found = await runtime.starts.form(area, params.start, openTo ?? undefined, { personId: caller.kind === 'person' ? caller.id : null, accessKey: caller.kind === 'access_key' ? caller.id : null })
       if ('reason' in found) throw refusedStart(found.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchStart() : found)
-      return { ...found, input: { ...found.input }, isInYourName: openTo !== null, examples: hasFeature(runtime.settings, area, 'hosted') ? found.examples : [], files: runtime.files.isOn(area) ? { most: USUAL_MOST_OF_A_FILE, lookedBy: runtime.files.lookedBy(area) } : null }
+      return { ...found, input: { ...found.input }, connections: await choicesForForm(runtime, caller, area, found.connections), isInYourName: openTo !== null, examples: hasFeature(runtime.settings, area, 'hosted') ? found.examples : [], files: runtime.files.isOn(area) ? { most: USUAL_MOST_OF_A_FILE, lookedBy: runtime.files.lookedBy(area) } : null }
     },
   }),
   route({
@@ -403,6 +417,8 @@ export const startRoutes = [
     params: z.object({ area: z.string(), workflow: Id }),
     body: z.strictObject({
       input: z.record(z.string(), z.unknown()),
+      /** With which connection of the area the run works, where the area has several under one name: `{ "supplier": "south" }`. The keys are those that `starts.form` names. Never an address: an administrator sets up what can be chosen. */
+      connections: Connections.optional(),
       /** Only needed when two packages have a workflow of this name. */
       package: Id.optional(),
       /** Only needed when the workflow has several starts of this kind. */

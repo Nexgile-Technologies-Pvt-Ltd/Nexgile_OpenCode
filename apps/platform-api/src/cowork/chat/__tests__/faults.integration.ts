@@ -178,7 +178,7 @@ test('the chat program is away for an hour: the thread works on, and then its me
   await W.later(hours(1))
   const texts = W.fake.shown(at).map((m) => m.text)
   expect(texts).toHaveLength(3)
-  expect(texts[1]).toContain('It was answered.')
+  expect(texts[1]).toContain('Answered in Cowork.')
   expect(texts[2]).toContain('Finished')
   expect((await W.api(W.T.P.admin, 'GET', '/chat-programs')).body.items[0]).toMatchObject({ state: 'works' })
 })
@@ -255,6 +255,13 @@ test('off: nothing is heard, said or shown, and what was there goes on when it i
   }
   await W.hear(write(at, 'And a test'))
   expect(thread.told).toHaveLength(2)
+  // the switch of everything from outside carries it too, and is named
+  await W.flag('cloud.start_outside', false)
+  try {
+    expect((await W.api(W.T.P.admin, 'GET', '/chat-programs')).body.error).toMatchObject({ code: 'feature_disabled', details: { flag: 'cloud.start_outside' } })
+  } finally {
+    await W.flag('cloud.start_outside', true)
+  }
 })
 
 test('what people wrote goes two days after it was read, and a month later there is no row; nothing of it is in a log or in the audit log', async () => {

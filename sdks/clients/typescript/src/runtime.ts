@@ -1,5 +1,5 @@
 /** Start runs, wait for them, follow them, tell them something, and hand files in and out. */
-import { Agent } from './agents.ts'
+import { Agent, type AgentOptions } from './agents.ts'
 import { type FileInfo, ROUTES, type RunFile, type RunInfo, type RunPage, type RunRow, type Started, type StartRequest, type Starts, type Told } from './api.ts'
 import { FileRefused, NexgileError, NotReached, Refused, RunFailed } from './errors.ts'
 import { Guard, type GuardOptions } from './guard.ts'
@@ -292,7 +292,7 @@ export class Area {
   }
 
   /** A workflow or an agent that an administrator has opened for other platforms (docs/agents/asked-by-others.md): for questions, approvals and conversations. */
-  agent = (name: string): Agent => new Agent(this, name)
+  agent = (name: string, options?: AgentOptions): Agent => new Agent(this, name, options)
 
   /** Checks for a program with a model of its own (docs/agents/checks-for-programs.md), by one or several policies of the area: `finance.guard(['shop']).prompt(text)`. */
   guard = (policies: string[], options: GuardOptions = {}): Guard => new Guard(this, policies, options)

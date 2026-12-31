@@ -54,6 +54,9 @@ export const APPROVAL_WHYS = [
 ] as const
 export type ApprovalWhy = (typeof APPROVAL_WHYS)[number]
 
+/** What people did with a pull request that fitted. */
+export const APPROVAL_DECIDED = ['merged', 'closed', 'changes_requested', 'taken_back'] as const
+
 /** One name, as somebody types it. */
 const Name = (max: number) =>
   z
@@ -139,7 +142,7 @@ export const ApprovalRecord = z.strictObject({
   takenAt: Timestamp.nullable(),
   takenBy: Person,
   decided: z.enum(['agreed', 'differed']).nullable(),
-  decidedHow: z.enum(['merged', 'closed', 'changes_requested', 'taken_back']).nullable(),
+  decidedHow: z.enum(APPROVAL_DECIDED).nullable(),
   /** A newer commit came before people decided. */
   isOld: z.boolean(),
   createdAt: Timestamp,

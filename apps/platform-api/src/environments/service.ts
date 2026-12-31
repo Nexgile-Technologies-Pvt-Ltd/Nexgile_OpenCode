@@ -90,7 +90,7 @@ export async function updateEnvironment(env: EnvironmentsEnv, tx: OrgTx, by: Env
   if (changed.includes('description')) await putRepositories(tx, e.id, await repositoriesNamed(tx, body.description!))
   const timeZone = body.timeZone ?? e.timeZone
   await tx.named('environments.update')`
-    update environments set name = ${body.name === undefined ? e.name : body.name}, description = ${body.description ?? e.description}, resource_class = ${body.resourceClass ?? e.resourceClass}, time_zone = ${timeZone},
+    update environments set name = ${changed.includes('name') ? tx.fragment`${body.name ?? null}` : tx.fragment`name`}, description = ${body.description ?? e.description}, resource_class = ${body.resourceClass ?? e.resourceClass}, time_zone = ${timeZone},
       next_night_at = ${changed.includes('time_zone') && e.nextNightAt ? nextNight(e.id, timeZone, at) : e.nextNightAt}, version = version + 1, changed_at = ${at}
     where org_id = ${tx.orgId} and id = ${e.id}`
   if (changed.includes('description')) await wantBuild(tx, e.id, { cause: 'description', repositoryId: null, path: null, commit: null }, at)

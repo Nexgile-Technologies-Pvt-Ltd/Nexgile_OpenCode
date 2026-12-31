@@ -11,7 +11,7 @@ import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
-import { type Arranged, type Column, type ColumnId, columnName, NARROWEST, type Row, type RowsBy, sortedBy, sortOf, WIDEST, widthsFor } from '../arranged.ts'
+import { type Arranged, type Column, type ColumnId, columnName, NARROWEST, nameOfColumn, type Row, type RowsBy, sortedBy, sortOf, WIDEST, widthsFor } from '../arranged.ts'
 import { nameOfRun } from '../name.ts'
 import type { Times } from '../times.ts'
 import { nameOfRow, RunCell } from './RunCell.tsx'
@@ -158,8 +158,6 @@ function OrderBy({ arranged, columns, onSort }: Pick<RunTableProps, 'arranged' |
     </div>
   )
 }
-
-const nameOfColumn = (texts: ReturnType<typeof useTexts>, id: ColumnId, by: RowsBy): string => (id === 'last' && by === 'conversation' ? texts.t('runs.column.last.conversation') : columnName(texts, id))
 
 interface SharedProps extends RunTableProps {
   hasColumns: boolean

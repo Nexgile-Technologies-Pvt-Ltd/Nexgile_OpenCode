@@ -172,6 +172,7 @@ export const unwrittenSections = (markdown: string): string[] =>
 
 /** Sections that a page may do without. */
 const MAY_BE_LEFT_OUT: ReadonlySet<FeaturePageSection> = new Set(['words', 'rules'])
+export const isOptionalSection = (heading: string): boolean => MAY_BE_LEFT_OUT.has(featurePageSectionOf(heading)!)
 
 /**
  * WHL-7: a fitted page without the sections of words and of rules in which nothing stands but the line that says what belongs there: whoever wrote
@@ -179,7 +180,7 @@ const MAY_BE_LEFT_OUT: ReadonlySet<FeaturePageSection> = new Set(['words', 'rule
  */
 export function withoutUnusedSections(page: FittedFeature): FittedFeature {
   const { before, sections } = cut(page.markdown)
-  const isUnused = (s: Section) => MAY_BE_LEFT_OUT.has(featurePageSectionOf(s.heading)!) && s.body.every((line) => line.trim() === '' || isItalicNote(line.trim()))
+  const isUnused = (s: Section) => isOptionalSection(s.heading) && s.body.every((line) => line.trim() === '' || isItalicNote(line.trim()))
   const kept = sections.filter((s) => !isUnused(s))
   if (kept.length === sections.length) return page
   const left = new Set(kept.map((s) => s.heading))

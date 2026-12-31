@@ -12,7 +12,7 @@
  */
 
 import { findSecrets } from '@nexgile/agent-spec/secrets'
-import { type ContentKind, type ContentShape, SHAPES_BY_CHOICE } from '../contracts/index.ts'
+import { type ContentKind, type ContentShape, PLACE_MEANINGS, SHAPES_BY_CHOICE } from '../contracts/index.ts'
 import { cardValid, IBAN_LENGTHS, ibanValid, socialSecurityNumberValid } from './check-digits.ts'
 import { keyOfDay } from './days/kept.ts'
 import { findMore, MORE_SHAPES } from './find-more.ts'
@@ -370,7 +370,7 @@ export const FIRST_SHAPES = ['secret', 'iban', 'card', 'us_ssn', 'email', 'phone
 export type FirstShape = (typeof FIRST_SHAPES)[number]
 const RANK = Object.fromEntries(FIRST_SHAPES.map((kind, i) => [kind, i])) as Readonly<Record<FirstShape, number>>
 /** The same for what is looked for only where an area asks for it. */
-const MORE_RANK: readonly ContentShape[] = ['device_number', 'passport', 'health_id', 'national_id', 'tax_id', 'bank_code', 'driving_licence', 'birth_date', 'ip_address', 'mac_address', 'location', 'number_plate', 'user_name', 'address', 'name', 'age', 'date', 'time', 'link']
+const MORE_RANK: readonly ContentShape[] = ['device_number', 'passport', 'health_id', 'national_id', 'tax_id', 'bank_code', 'driving_licence', 'birth_date', 'ip_address', 'mac_address', 'location', 'number_plate', 'user_name', 'address', 'name', 'organisation', 'town', 'country', 'region', 'job', 'age', 'date', 'time', 'link']
 const LINK_RANK = 0.5
 /** The kinds that an area does something with in one place, and how. */
 export interface Asked extends ReadonlySet<ContentShape> {
@@ -509,10 +509,11 @@ export function sameValueKey({ kind, value }: { kind: ContentKind; value: string
   // a phone number in a link, which one sign took the place of: another link can have the same digits
   if (kind === 'phone' && value.includes('://')) return value
   if (kind === 'phone') return digitsOf(value.replace(/^\s*\+/, '00').replace(/^(00\d{1,3})\s*\(0\)/, '$1'))
-  if (kind === 'name') return keptValue({ kind, value })
+  if (OF_WORDS.has(kind)) return keptValue({ kind, value })
   if (COMPACT.has(kind)) return value.replace(/[\s:./-]/g, '').toUpperCase()
   return value
 }
 
-/** What is kept for a find: `Petra` and `Klein` on two lines are a name on one, wherever it is written next. */
-export const keptValue = ({ kind, value }: { kind: ContentKind; value: string }): string => (kind === 'name' ? value.replace(/\s+/g, ' ') : value)
+/** What is kept for a find: `Petra` and `Klein` on two lines are a name on one, wherever it is written next. So are `New` and `York`. */
+export const keptValue = ({ kind, value }: { kind: ContentKind; value: string }): string => (OF_WORDS.has(kind) ? value.replace(/\s+/g, ' ') : value)
+const OF_WORDS: ReadonlySet<ContentKind> = new Set<ContentKind>(['name', ...PLACE_MEANINGS])

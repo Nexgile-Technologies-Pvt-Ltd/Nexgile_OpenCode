@@ -9,9 +9,9 @@ import { createPlatformApi } from '../platform-api.ts'
 const ANA = '01890000-0000-7000-8000-00000000000a'
 const BEN = '01890000-0000-7000-8000-00000000000b'
 const DATABASE = { name: 'sales', about: 'secret words', system: 'postgresql', state: 'ready', tables: 1, readAt: null, limits: { seconds: 60, rows: 10, bytes: 1e9, dayBytes: 2e9, usedToday: 0 } }
-const SEEN = { databases: [DATABASE], tables: null, named: null }
-const NONE = { databases: [], tables: null, named: null }
-const ANSWER = { line: 'answer', answer: { id: 'q', state: 'ok', reason: null, message: null, statedBytes: 1, readBytes: 1, usd: null, ms: 1, at: '2026-12-31T08:00:00.000Z', rows: { columns: [{ name: 'n', kind: 'integer' }], rows: [['42']], isCut: false, notes: [] } } }
+const SEEN = { databases: [DATABASE], tables: null, named: null, notes: null }
+const NONE = { databases: [], tables: null, named: null, notes: null }
+const ANSWER = { line: 'answer', answer: { id: 'q', state: 'ok', reason: null, message: null, statedBytes: 1, readBytes: 1, usd: null, ms: 1, at: '2026-12-31T08:00:00.000Z', rows: { columns: [{ name: 'n', kind: 'integer' }], rows: [['42']], isCut: false, notes: [] }, tables: ['sales.orders'], notes: [] } }
 const QUESTION = { personId: ANA, sessionId: 'chat', id: '01890000-0000-7000-8000-0000000000ff', connection: 'sales', statement: 'select 42 as n', isEstimate: false }
 
 describe('the databases of a workspace', () => {
@@ -157,6 +157,36 @@ describe('the databases of a workspace', () => {
     await Bun.sleep(80)
     server = Bun.serve({ port, hostname: '127.0.0.1', fetch: () => streams([json(ANSWER)]) })
     expect(await said).toHaveProperty('answer')
+  })
+
+  it('notes are read and proposed, also with a platform that does not know them yet', async () => {
+    const note = { id: 'a1', kind: 'term', about: 'secret words', note: 'Without tests', by: 'Ana', at: '2026-12-01T08:00:00.000Z', fits: true }
+    const look = { what: 'notes', personId: ANA, connection: 'sales', question: 'How many secret words?' } as const
+    answer = () => Response.json({ ...SEEN, notes: { items: [note], isMore: false } })
+    expect(await databases.see(look)).toMatchObject({ notes: { items: [note], isMore: false } })
+    expect(asked[0]).toEqual({ path: '/internal/v1/runner/data', body: look, authorization: 'Bearer nrs_session' })
+    // from before WIS-5: it says no to the question, so the name is looked up in the old way, and nobody has notes
+    answer = (body) => (body.what === 'notes' ? Response.json({ error: { code: 'validation_failed', message: 'No.' } }, { status: 400 }) : Response.json({ databases: [DATABASE], tables: null, named: null }))
+    expect(await databases.see(look)).toEqual({ ...SEEN, notes: null } as never)
+    expect(asked.at(-1)!.body).toEqual({ what: 'describe', personId: ANA, connection: 'sales' })
+
+    const proposal = { personId: ANA, sessionId: 'chat', connection: 'sales', about: { term: 'secret words' }, note: 'Without tests' }
+    asked = []
+    for (const result of ['proposed', 'there', 'full', 'several_tables'] as const) {
+      answer = () => Response.json({ result })
+      expect(await databases.propose(proposal)).toBe(result)
+    }
+    expect(asked[0]).toEqual({ path: '/internal/v1/runner/data/note', body: proposal, authorization: 'Bearer nrs_session' })
+    for (const [status, result] of [[404, 'off'], [400, 'refused'], [503, 'unreachable'], [429, 'unreachable']] as const) {
+      answer = () => Response.json({ error: { code: 'x', message: 'No.' } }, { status })
+      expect(await databases.propose(proposal)).toBe(result)
+    }
+    answer = () => Response.json({ result: 'something new' })
+    expect(await databases.propose(proposal)).toBe('unreachable')
+    asked = []
+    setDisabledFeatures([DATABASES_FEATURE])
+    expect([await databases.propose(proposal), await databases.see(look)]).toEqual(['off', 'off'])
+    expect(asked).toEqual([])
   })
 
   it('a Stop ends it at both ends, while it runs and while it is tried again', async () => {

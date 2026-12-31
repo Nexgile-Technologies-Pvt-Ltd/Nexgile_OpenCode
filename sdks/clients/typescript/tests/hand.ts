@@ -73,9 +73,9 @@ const DOES: Record<string, (w: Values, waiting: { signal: AbortSignal; limitMs?:
     return { size: bytes.length, digest: await digestOf(bytes) }
   },
   digest: async (what) => await digestOf(madeUp(what)),
-  async send({ on, agent, as, data, text, files = {}, messageId, contextId }, waiting) {
+  async send({ on, agent, connections, as, data, text, files = {}, messageId, contextId }, waiting) {
     const sent = Object.fromEntries(Object.entries(files as Values).map(([field, { name, ...what }]) => [field, new File([madeUp(what) as Uint8Array<ArrayBuffer>], name)]))
-    return taskOf(as, await of<Area>(on).agent(agent).send(text ?? native(data), { files: sent, messageId, contextId, ...waiting }))
+    return taskOf(as, await of<Area>(on).agent(agent, { connections }).send(text ?? native(data), { files: sent, messageId, contextId, ...waiting }))
   },
   begin: async ({ on, agent, as, data, text, webhook, contextId }, waiting) => taskOf(as, await of<Area>(on).agent(agent).begin(text ?? native(data), { webhook, contextId, ...waiting })),
   task: async ({ on, agent, as, id }) => taskOf(as, await of<Area>(on).agent(agent).task(id)),

@@ -75,6 +75,8 @@ export interface KeyInHeader {
   in_address?: { name: string; below: readonly string[] }
   /** Below these addresses the key goes nowhere: a second word of the secret signs a token for each request there. */
   signs?: { below: readonly string[] }
+  /** A request to exactly this address asks what the key may do, and has it behind the address. */
+  asks_itself?: { at: string }
 }
 /** And one that is a part of the address, right behind this. */
 export interface KeyInAddress { path: string }

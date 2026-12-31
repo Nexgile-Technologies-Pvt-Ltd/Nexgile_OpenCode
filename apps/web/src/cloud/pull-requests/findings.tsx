@@ -4,7 +4,7 @@ import { memberAllows, type MemberStanding, type PullRequestReviewAnswer, type R
 import { useFlagOffByDefault } from '../../shell/flags'
 import { FindingCard } from '../review/FindingCard'
 import { usePullRequestReview, type ReviewClient } from '../review/review-store'
-import type { Beside } from './FileCard'
+import type { Beside } from './DifferenceView'
 
 export interface Found {
   /** By the path of the file. */

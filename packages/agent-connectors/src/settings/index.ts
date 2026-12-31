@@ -1,6 +1,7 @@
 /** What an administrator fills in for a system, such as the name of the site: whether it is right, and the addresses that it makes. */
 import { withSettings } from '../calls/fill.ts'
 import { referencesIn, USUAL_SETTING } from '../references.ts'
+import { openedByFirst } from '../rights/index.ts'
 import type { AppDescription } from '../schema/index.ts'
 import { partsFor, type SecretPart } from '../secrets/index.ts'
 
@@ -152,7 +153,7 @@ export function agreePage(app: Pick<AppDescription, 'name' | 'sign_in' | 'settin
   return { address: isKnown && madeUp ? `${madeUp.replace(/\/+$/, '')}/${address.replace('https://', '')}` : address, isExample: !isKnown }
 }
 /** The same as somebody writes it into the settings file of the Runtime, below `connections` of the area. The secret lies outside, and the file names the place. */
-export function settingsText(app: Pick<AppDescription, 'id' | 'sign_in' | 'settings' | 'acts_for'>, { name, way }: { name: string; way: SignInWay }): string {
+export function settingsText(app: Pick<AppDescription, 'id' | 'sign_in' | 'settings' | 'acts_for' | 'rights' | 'actions'>, { name, way }: { name: string; way: SignInWay }): string {
   const { sign_in, fields = {} } = exampleSettings(app, way)
   const lines = Object.entries(fields).map(([field, value]) => `      ${field}: ${JSON.stringify(value)}`)
   return [
@@ -162,6 +163,8 @@ export function settingsText(app: Pick<AppDescription, 'id' | 'sign_in' | 'setti
     `    app: ${app.id}`,
     `    sign_in: ${typeof sign_in === 'string' ? sign_in : `{ ${way}: { ${Object.entries((sign_in as Record<string, object>)[way]!).map(([field, value]) => `${field}: ${Array.isArray(value) ? `[${value.join(', ')}]` : /^\d+$/.test(String(value)) ? `"${value}"` : value}`).join(', ')} } }`}`,
     ...(lines.length > 0 ? ['    fields:', ...lines] : []),
+    // the smallest key opens only these
+    ...(way === 'key' && app.sign_in.key?.first ? [`    actions: [${openedByFirst(app)!.join(', ')}]`] : []),
     ...(secretsOfWay(app, way).length === 0 ? [] : [`  secret: { env: ${name.toUpperCase().replaceAll('-', '_')}_${way === 'key' || way === 'service_account' || way === 'certificate' ? 'KEY' : 'SECRET'} }`]),
   ].join('\n')
 }

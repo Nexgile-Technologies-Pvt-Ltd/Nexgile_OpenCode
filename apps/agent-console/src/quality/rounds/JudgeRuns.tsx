@@ -145,9 +145,14 @@ function WhichRuns({ look, all, agents, most, go }: WhichRunsProps) {
   useEffect(() => setWritten(String(most)), [most])
   const read = /^\d{1,3}$/.test(written.trim()) ? Number(written) : 0
   const isWrong = read < 1 || read > MOST_RUNS
+  // whoever takes an agent out right after the number keeps both: the number goes to the address as it is by then
+  const latest = useRef(go)
+  useEffect(() => {
+    latest.current = go
+  })
   useEffect(() => {
     if (isWrong || read === most) return
-    const timer = setTimeout(() => go({ most: read }), WRITES_MS)
+    const timer = setTimeout(() => latest.current({ most: read }), WRITES_MS)
     return () => clearTimeout(timer)
   }, [written])
   const out = leftOutOf(look.leftOut).reduce((sum, { count }) => sum + count, 0)

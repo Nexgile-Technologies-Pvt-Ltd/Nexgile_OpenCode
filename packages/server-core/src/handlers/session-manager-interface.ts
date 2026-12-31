@@ -187,8 +187,8 @@ export interface ISessionManager {
   getSession(sessionId: string): Promise<Session | null>
   /** What kind of work a session does, and who asked for it when no person of the chat did (CTL-1). */
   setWork?(sessionId: string, work: SessionWork): void
-  /** CTL-1: goes on with a session that waits because a budget in money was used up, unless one still is. */
-  goOnWith?(sessionId: string): Promise<WentOn>
+  /** CTL-1: goes on with a session that waits because a budget in money was used up, unless one still is. `isAsked`: a person says that there is more now. */
+  goOnWith?(sessionId: string, isAsked?: boolean): Promise<WentOn>
   /** CTL-1: it does not go on by itself; the next message goes with those that waited. */
   leaveBudgetWait(sessionId: string): void
   /** Creates a session and (unless `internal.emitCreatedEvent === false`) announces it to the
@@ -201,6 +201,10 @@ export interface ISessionManager {
   /** For whom this session works now, by user id (turn-persons.ts): one person, or nobody when it is unclear. What it
    *  has the app write to another session is sent for them (`SendMessageOptions.actsFor`). */
   personsOf?(sessionId: string): readonly string[]
+  /** What this session's work comes from now (`SessionWork.from`, and the people behind it), for the sets of rules that hold for it (CTL-6). */
+  comesFrom?(sessionId: string): string[]
+  /** What the session does comes from there too, from now on. */
+  alsoFrom?(sessionId: string, from: readonly string[]): void
   /** Whose name a new pull request has at its Git server, for its card (PRQ-6). Undefined: nothing to say of it. */
   pullRequestName?(by: OpenedFor, pull: { url: string; head: string; isBots?: boolean }): PullRequestName | undefined
   /** Where the access to Specs comes from, when there is one here (CWK-1). */

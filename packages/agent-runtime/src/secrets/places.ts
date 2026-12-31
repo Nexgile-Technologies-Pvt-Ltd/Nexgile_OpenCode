@@ -177,3 +177,18 @@ export function referenceOf(place: Exclude<SecretPlace, 'stored'>, folder: strin
   const [[source, reference]] = Object.entries(place) as [[ServiceName | 'named', string]]
   return { source, reference }
 }
+
+const inKeyService = (source: ServiceName, example: string) => z.string().refine((text) => isReference(source, text), `is no place in this key service. Write ${example}`)
+/** Where the key for a service of another company lies that an administrator of an area connects on a page: a secret of the area, or a key service of the company. */
+export const serviceKeyPlace = z.union(
+  [
+    namedPlace, z.strictObject({ vault: inKeyService('vault', 'path#field') }), z.strictObject({ aws: inKeyService('aws', 'the name of the secret') }),
+    z.strictObject({ azure: inKeyService('azure', 'the name of the secret') }), z.strictObject({ google: inKeyService('google', 'the name of the secret') }),
+  ],
+  { error: 'is { named: NAME } for a secret of the area, or { vault: path#field }, { aws: name }, { azure: name } or { google: name } for a key service' },
+)
+export type ServiceKeyPlace = z.output<typeof serviceKeyPlace>
+export function referenceOfServiceKey(key: ServiceKeyPlace): { source: PlaceSource; reference: string } {
+  const [[source, reference]] = Object.entries(key) as [[ServiceName | 'named', string]]
+  return { source, reference }
+}

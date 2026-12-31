@@ -103,10 +103,11 @@ public sealed partial class Area
     /// <summary>
     /// Starts a run. The same <paramref name="key"/> is the same start for 30 days, such as the number of the letter. Without one the library makes one, so
     /// that a line that breaks makes no second run. <paramref name="headers"/> go on to the systems (docs/agents/starts.md).
+    /// <paramref name="connections"/> says which one to work with, where an administrator has set up several under one name: <c>new() { ["supplier"] = "south" }</c>.
     /// </summary>
-    public async Task<Run> StartAsync(string workflow, object? input = null, string? key = null, string? package = null, string? trigger = null, StartRequestWebhook? webhook = null, IReadOnlyDictionary<string, string>? headers = null, CancellationToken cancellationToken = default)
+    public async Task<Run> StartAsync(string workflow, object? input = null, string? key = null, string? package = null, string? trigger = null, StartRequestWebhook? webhook = null, IReadOnlyDictionary<string, string>? headers = null, Dictionary<string, string>? connections = null, CancellationToken cancellationToken = default)
     {
-        var body = new Dictionary<string, object?> { ["input"] = input ?? new { }, ["package"] = package, ["trigger"] = trigger, ["webhook"] = webhook is null ? null : new { address = webhook.Address, events = webhook.Events } };
+        var body = new Dictionary<string, object?> { ["input"] = input ?? new { }, ["package"] = package, ["trigger"] = trigger, ["connections"] = connections, ["webhook"] = webhook is null ? null : new { address = webhook.Address, events = webhook.Events } };
         var all = new Dictionary<string, string>(headers ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase) { ["Idempotency-Key"] = key ?? Guid.NewGuid().ToString() };
         var started = await AskAsync<Started>("runs.start", new() { ["workflow"] = workflow }, new Time(null, cancellationToken), body.Where(one => one.Value is not null).ToDictionary(), all).ConfigureAwait(false);
         return new Run(this, started.RunId, started);
@@ -248,7 +249,8 @@ public sealed partial class Area
         });
 
     /// <summary>A workflow or an agent that an administrator has opened for other platforms (docs/agents/asked-by-others.md): for questions, approvals and conversations.</summary>
-    public Agent Agent(string name) => new(this, name);
+    /// <remarks><paramref name="connections"/> holds for everything that is begun with it, as with <see cref="StartAsync"/>.</remarks>
+    public Agent Agent(string name, Dictionary<string, string>? connections = null) => new(this, name, connections);
 
     /// <summary>What agents remember about a customer, a person, a case or the area.</summary>
     public Memory Memory => new(this);

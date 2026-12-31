@@ -19,6 +19,8 @@ export interface CallOptions {
   timeoutMs?: number
   /** The page's own name for this request, where the route takes one: the same request with the same name is done once. */
   idempotencyKey?: string
+  /** Headers of this request alone, such as the choice of a connection where no field has it. */
+  headers?: Readonly<Record<string, string>>
   /** For a page that shows an answer as a program gets it: its status, before the answer itself or the no. */
   onStatus?(status: number): void
   /** For the protocol MCP, where a caller has to take both forms of an answer: one JSON body, or an event of a stream that ends at once. */
@@ -191,7 +193,7 @@ const SAYS_WHAT_IS_AWAY: ReadonlySet<string> = new Set(['index_away', 'system_aw
 
 export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ...options }: ClientOptions): Client {
   const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
-  return async (id, ...[input, { signal, timeoutMs: longest = timeoutMs, idempotencyKey, onStatus, takesEvent = false } = {}]) => {
+  return async (id, ...[input, { signal, timeoutMs: longest = timeoutMs, idempotencyKey, headers, onStatus, takesEvent = false } = {}]) => {
     const { method, file } = API_ROUTES[id]
     const { params, query, body } = (input ?? {}) as { params?: Record<string, unknown>; query?: Record<string, unknown>; body?: unknown }
     const url = new URL(addressOf(id, params, query), base).href
@@ -206,7 +208,7 @@ export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ..
       const time = AbortSignal.timeout(longest)
       response = await send(url, {
         method,
-        headers: { accept: takesEvent ? 'application/json, text/event-stream' : 'application/json', ...ofPage(options), ...(body !== undefined && { 'content-type': file ?? 'application/json' }), ...(idempotencyKey !== undefined && { 'idempotency-key': idempotencyKey }) },
+        headers: { ...headers, accept: takesEvent ? 'application/json, text/event-stream' : 'application/json', ...ofPage(options), ...(body !== undefined && { 'content-type': file ?? 'application/json' }), ...(idempotencyKey !== undefined && { 'idempotency-key': idempotencyKey }) },
         body: body === undefined ? undefined : file ? (body as Blob) : JSON.stringify(body),
         credentials: 'same-origin',
         // A sign-in page of a proxy in front would answer 200 with a document

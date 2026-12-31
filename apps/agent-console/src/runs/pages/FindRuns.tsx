@@ -123,7 +123,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   const mayMakeTests = isHere({ feature: 'quality' }, area) && maySee({ needs: 'case_sets.make' }, area.roles)
   const mayJudge = isHere({ feature: 'quality' }, area) && maySee({ needs: 'quality_rounds.start' }, area.roles)
   const ask = isHere({ feature: 'run_questions' }, area) && !isEmpty && <OpenPage page={ASK} area={area} filter={filter} choices={choices} isBeside={isBeside} pathOf={(next: Filter) => pathOf(next, { view: '' })} />
-  const beside = open !== null && <OpenPage key="run" page={BESIDE_LIST} area={area} run={open} isBeside={isBeside} seesAll={seesAll} hasScores={cardsFor(area).includes('scores')} timeZone={timeZone} onOpen={openBeside} pathOf={(only: Filter) => pathOf(only, { view: '', more: {} })} />
+  const beside = open !== null && <OpenPage key="run" page={BESIDE_LIST} area={area} run={open} ofMany={rows.find(({ run }) => run.id === open)?.runs ?? 1} isBeside={isBeside} seesAll={seesAll} hasScores={cardsFor(area).includes('scores')} timeZone={timeZone} onOpen={openBeside} pathOf={(only: Filter) => pathOf(only, { view: '', more: {} })} />
   return (
     <Page
       title={t('runs.title')}

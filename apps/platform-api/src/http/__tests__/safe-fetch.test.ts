@@ -69,6 +69,20 @@ describe('blockedRange', () => {
       ['::10.1.2.3', 'ipv4-mapped-private'],
       ['64:ff9b::192.168.0.1', 'ipv4-mapped-private'],
       ['64:ff9b::a9fe:a9fe', 'ipv4-mapped-link-local'],
+      // LST-5: as `new URL` and a resolver may write them
+      ['::7f00:1', 'ipv4-mapped-loopback'],
+      ['::a9fe:a9fe', 'ipv4-mapped-link-local'],
+      ['0:0:0:0:0:ffff:7f00:1', 'ipv4-mapped-loopback'],
+      ['0000:0000:0000:0000:0000:0000:0000:0001', 'loopback'],
+      ['0:0:0:0:0:0:0:0', 'unspecified'],
+      ['::ffff:0:10.1.2.3', 'ipv4-mapped-private'],
+      ['2002:7f00:1::', 'ipv4-mapped-loopback'],
+      ['2002:a9fe:a9fe::1', 'ipv4-mapped-link-local'],
+      ['64:ff9b:1::a00:1', 'local-nat64'],
+      ['2001:0:53aa:64c::1', 'teredo'],
+      ['fe80::1%eth0', 'link-local'],
+      ['::1%lo', 'loopback'],
+      ['2002:808:808::1', null],
       ['::ffff:8.8.8.8', null],
       ['2606:4700:4700::1111', null],
       ['2a00:1450:4001:82a::200e', null],
@@ -76,6 +90,8 @@ describe('blockedRange', () => {
     for (const [a, want] of cases) expect([a, blockedRange(a)]).toEqual([a, want])
     expect(embeddedIpv4('::ffff:c0a8:0101')).toBe('192.168.1.1')
     expect(embeddedIpv4('2001:db8::1')).toBeNull()
+    expect(embeddedIpv4('::1')).toBeNull()
+    expect(embeddedIpv4('127.0.0.1')).toBeNull()
   })
 
   test('allowed CIDRs win over a refused range (IPv4, IPv6 and the mapped form), and only for their addresses', () => {
@@ -110,6 +126,8 @@ describe('checkTarget and safeFetch', () => {
     expect(await reason(checkTarget('https://[::1]:8443'))).toBe('address_blocked:loopback')
     expect(await reason(checkTarget('https://[::ffff:169.254.169.254]'))).toBe('address_blocked:ipv4-mapped-link-local')
     expect(await reason(checkTarget('https://0x7f000001'))).toBe('address_blocked:loopback')
+    expect(await reason(checkTarget('https://[::127.0.0.1]'))).toBe('address_blocked:ipv4-mapped-loopback')
+    expect(await reason(checkTarget('https://[2002:a9fe:a9fe::]/latest/meta-data'))).toBe('address_blocked:ipv4-mapped-link-local')
     expect(await reason(checkTarget('https://gitlab.example.com', { resolve: resolveTo('10.0.0.5') }))).toBe('address_blocked:private')
     expect(await reason(checkTarget('https://gitlab.example.com', { resolve: resolveTo('8.8.8.8', '192.168.0.10') }))).toBe('address_blocked:private')
     expect(await reason(checkTarget('https://gitlab.example.com', { resolve: resolveTo('8.8.8.8', '2606:4700::1') }))).toBe('ok')

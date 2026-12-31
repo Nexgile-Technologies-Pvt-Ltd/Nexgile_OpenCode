@@ -1,5 +1,5 @@
 /** The examples in C# (TLK-3): a `Program.cs` without a class, as `dotnet new console` makes it. The one that listens is a web program, `dotnet new web`. */
-import { type AgentCall, type Call, nameOfFile, offerName, PORT, sentBeside, type WorkflowCall } from './call.ts'
+import { type AgentCall, type Call, CHOICES_HEADER, choicesText, nameOfFile, offerName, PORT, sentBeside, type WorkflowCall } from './call.ts'
 import type { ExampleFile, ObjectTree } from './values.ts'
 import { double, type FileWords, writeObject } from './write.ts'
 
@@ -8,6 +8,9 @@ const written = (tree: ObjectTree, file: FileWords = () => '""'): string => writ
 
 export const csharpCode = (call: Call): string => `${(call.way === 'mcp' ? toolCode(call) : call.way === 'told' ? toldCode(call) : call.kind === 'workflow' ? workflowCode(call) : agentCode(call)).join('\n')}\n`
 
+/** `connections: new() { ["supplier"] = "south" }` */
+const chosen = ({ connections }: Call): string[] => (connections.length === 0 ? [] : [`connections: new() { ${connections.map(([name, key]) => `[${double(name)}] = ${double(key)}`).join(', ')} }`])
+const offerOf = (call: Call): string => `Agent(${[double(offerName(call)), ...chosen(call)].join(', ')})`
 const areaOf = ({ address, area }: Call): string => `new NexgileRuntime(${double(address)}).Area(${double(area)})`
 function filesOf(files: readonly ExampleFile[]): string[] {
   const lines = files.flatMap((file) => {
@@ -24,6 +27,7 @@ const startOf = (call: WorkflowCall, webhook?: string): string => {
   const input = written(call.input, (file, isRemark) => (isRemark ? `await area.SendFileAsync(${double(file.name)})` : nameOfFile(call.files, file, 'file')))
   const more = [
     ...(call.packageName === null ? [] : [`package: ${double(call.packageName)}`]), ...(call.trigger === null ? [] : [`trigger: ${double(call.trigger)}`]),
+    ...chosen(call),
     ...(webhook === undefined ? [] : [`webhook: new() { Address = ${webhook}, Events = ["run.done", "run.failed"] }`]),
   ]
   return `await area.StartAsync(${[double(call.name), input, ...more].join(', ')})`
@@ -37,7 +41,7 @@ function workflowCode(call: WorkflowCall): string[] {
     const files = sentBeside(call.files).map((file) => [file.field, nameOfFile(call.files, file, 'example')] as const)
     return [
       ...start, ...call.optionalFiles.map((field) => `// Optional, after the fields: new Dictionary<string, InputFile> { [${double(field)}] = new("example.pdf", bytes) }`),
-      `var task = await area.Agent(${double(offerName(call))}).SendAsync(${written(call.input)}${files.length === 0 ? '' : `, ${inputFiles(files)}`});`,
+      `var task = await area.${offerOf(call)}.SendAsync(${written(call.input)}${files.length === 0 ? '' : `, ${inputFiles(files)}`});`,
       ...(call.way === 'a2a' ? [] : ['if (task.Question is { } asked)', '{', '    Console.WriteLine(asked.GetProperty("question"));', `    task = await task.AnswerAsync(${indent(written(call.answer))});`, '}']),
       'Console.WriteLine($"{task.State} {task.Text} {task.Data}");',
     ]
@@ -50,7 +54,7 @@ function workflowCode(call: WorkflowCall): string[] {
 }
 
 function agentCode(call: AgentCall): string[] {
-  const start = ['using Nexgile.Runtime;', '', ...(call.way === 'file' ? filesOf([call.file]) : []), `var agent = ${areaOf(call)}.Agent(${double(offerName(call))});`]
+  const start = ['using Nexgile.Runtime;', '', ...(call.way === 'file' ? filesOf([call.file]) : []), `var agent = ${areaOf(call)}.${offerOf(call)};`]
   const pieces = (said: string): string[] => [`await foreach (var piece in ${said}) Console.Write(piece);`, 'Console.WriteLine();']
   switch (call.way) {
     case 'stream': return [...start, 'var talk = agent.Talk(); // it remembers what was said in it', ...pieces(`talk.StreamAsync(${double(call.text)})`)]
@@ -77,7 +81,7 @@ function toldCode(call: Call): string[] {
           'while (!isOver) isOver = (await calls.Reader.ReadAsync()).GetProperty("data").GetProperty("run").GetString() == run.Id;', 'Console.WriteLine((await run.ResultAsync()).Output);',
         ]
       : [
-          `var agent = ${areaOf(call)}.Agent(${double(offerName(call))});`, `var task = await agent.BeginAsync(${double(call.text)}, new Uri(${double(call.hook)}));`,
+          `var agent = ${areaOf(call)}.${offerOf(call)};`, `var task = await agent.BeginAsync(${double(call.text)}, new Uri(${double(call.hook)}));`,
           'while (task.State is "submitted" or "working")', '{', '    await calls.Reader.ReadAsync();', '    task = await agent.TaskAsync(task.Id);', '}', 'Console.WriteLine(task.Text);',
         ]),
   ]
@@ -91,7 +95,7 @@ function toolCode(call: Call): string[] {
   return [
     ...(input.length > 0 ? ['using System.Text.Json;'] : []), 'using ModelContextProtocol.Client;', ...(hasFiles ? ['using Nexgile.Runtime;'] : []), '', ...(hasFiles ? [...filesOf(call.files), `var area = ${areaOf(call)};`, ...handIn(call), ''] : []),
     'var key = Environment.GetEnvironmentVariable("NEXGILE_ACCESS_KEY");', 'await using var client = await McpClient.CreateAsync(new HttpClientTransport(new()', '{',
-    `    Endpoint = new Uri(${double(call.tool)}),`, '    AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {key}" },', '}));', ...input,
+    `    Endpoint = new Uri(${double(call.tool)}),`, `    AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {key}"${call.connections.length === 0 ? '' : `, [${double(CHOICES_HEADER)}] = ${double(choicesText(call))}`} },`, '}));', ...input,
     `var answer = await client.CallToolAsync(${double(call.name)}, ${values});`, 'Console.WriteLine(answer.StructuredContent);',
   ]
 }

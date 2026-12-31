@@ -104,18 +104,6 @@ export class FileParts {
     return at === file.size && createHash('sha256').update(all).digest('hex') === file.digest ? all : null
   }
 
-  /** One part after the other, and at the end nothing more when all of them together are not the file. Throws `FileLost`, also then: whoever uses them has to wait for the end. */
-  async *proven(areaId: string, file: Bytes & Pick<FileRow, 'digest'>, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
-    const hash = createHash('sha256')
-    let size = 0
-    for await (const bytes of this.read(areaId, file, signal)) {
-      hash.update(bytes)
-      size += bytes.length
-      yield bytes
-    }
-    if (size !== file.size || hash.digest('hex') !== file.digest) throw new FileLost(`The bytes of the file ${file.id} are not all there.`)
-  }
-
   /** For whoever looks at a few places of it. The last parts stay at hand. */
   readable(areaId: string, file: Bytes): Readable {
     const starts: number[] = []

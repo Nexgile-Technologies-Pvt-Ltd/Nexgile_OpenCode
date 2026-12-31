@@ -57,7 +57,7 @@ interface Systems {
   todoist: { url: string; key: string }
   google: { url: string; key: string }
   messages: { url: string; discord: string; channel: string; calendly: string }
-  work: { url: string; atlassian: string; jiraHost: string; confluenceHost: string; asana: string; clickup: string; trello: string; contentful: string; keys: Record<string, string>; apps: Record<string, [client: string, secret: string]> }
+  work: { url: string; atlassian: string; jiraHost: string; confluenceHost: string; asana: string; clickup: string; trello: string; contentful: string; algolia: string; keys: Record<string, string>; apps: Record<string, [client: string, secret: string]> }
   microsoft: { url: string; client: string; key: string; tenant: string }
   docusign: { url: string; host: string; signIn: string; account: string; client: string; user: string }
   parts: { url: string; key: string; digest: string }
@@ -1108,6 +1108,7 @@ const WORK: Array<{ app: string; key: string; /** What else the secret has, and 
     app: 'contentful', key: 'Personal access token of a service account', fields: ({ contentful }) => ({ 'What stands behind "app."': 'contentful.com', 'Number of the space': contentful, 'The environments that it may use': 'master' }),
     read: ['find-entries', { words: 'opening' }],
   },
+  { app: 'algolia', key: 'API key', fields: ({ algolia }) => ({ 'Application ID': algolia, 'Where the numbers of searches are kept': 'us' }), read: ['find', { index: 'products', words: 'chair' }] },
   { app: 'n8n', key: 'API key', also: ['Passphrase that signs the start of a workflow', 'n8n-passphrase'], fields: () => ({ 'Address of your n8n': 'fabrikam.app.n8n.cloud' }), read: ['list-workflows', { words: 'order' }] },
 ]
 for (const { app, key, also, fields, read: [action, input] } of WORK) {
@@ -1154,12 +1155,36 @@ for (const { app, key, also, fields, read: [action, input] } of WORK) {
     await testNow(page)
     await expect(card(page, 'Test')).toContainText(`“work-${app}” works.`)
     await expectAccessible(page)
-    expect(((await reads(`work-${app}`, { app, action, version: '1', limit: 5 }, input)) as unknown[]).length).toBeGreaterThan(0)
+    expect([await reads(`work-${app}`, { app, action, version: '1', limit: 5 }, input)].flat().length).toBeGreaterThan(0)
     const told = JSON.stringify(await get(`connections/work-${app}`)) + (await page.content())
     for (const secret of [work.keys[app]!, ...(also ? [work.keys[also[1]]!] : [])]) expect(told).not.toContain(secret)
     await remove(page, `work-${app}`)
   })
 }
+
+test('Algolia: the page asks for the smallest key first, and names the rights of a larger one only when more is allowed', async ({ context, bench }) => {
+  const { page } = await open(bench, context, 'tinworks', 'connections/new-connection?kind=app&app=algolia')
+  const form = main(page)
+  const actions = form.getByRole('group', { name: /^Actions \(/ })
+  const adds = actions.getByRole('checkbox', { name: /^Add records/ })
+  await settled(page)
+  await expect(form.getByText('Take the key “Search API Key” of Algolia. It is the smallest one, and it is enough for: Find records, Read a record.')).toBeVisible()
+  await expect(actions.getByRole('checkbox', { name: /^Find records/ })).toBeChecked()
+  await expect(adds).not.toBeChecked()
+  await expectAccessible(page)
+  await adds.check()
+  const larger = 'What you allow needs more than the smallest key, “Search API Key”. Make a key in Algolia that has these rights and no others:'
+  await expect(form.getByText(larger)).toBeVisible()
+  await expect(form.getByText('Take the key “Search API Key”')).toHaveCount(0)
+  await expect(form.getByRole('group', { name: larger })).toHaveText('addObject\nsearch', { useInnerText: true })
+  await expectAccessible(page)
+  for (const width of [390, 320, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await nothingIsCut(page)
+  }
+  await adds.uncheck()
+  await expect(form.getByText('Take the key “Search API Key”')).toBeVisible()
+})
 
 test('where agents may write at GitHub stands in the form at once, and one list of repositories holds for all actions, also for those that are allowed later', async ({ context, bench }) => {
   const { page, systems: { work }, get } = await open(bench, context, 'tinworks', 'connections/new-connection?kind=app&app=github')

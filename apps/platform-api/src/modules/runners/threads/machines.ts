@@ -42,6 +42,7 @@ import { getWorkspace, insertEvent, insertWorkspace, lockWorkspace, setDesiredSt
 import type { ThreadCopies } from './copies.ts'
 import { queueCopy, THREADS_JOB } from './disks.ts'
 import { insertThreadMachine, lockThreadMachines, machineOfThread, machinesOf, setThreadMachine, threadMachine, type ThreadMachineRow } from './store.ts'
+import { mayHaveSize } from '../../rule-sets/hold.ts'
 
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
@@ -237,6 +238,8 @@ export class ThreadMachines {
     } else {
       await this.makePlace(tx, parent.id)
       const resourceClass = input.resourceClass ?? plainSizeOf(parent.resourceClass)
+      // Without a named one it gets what it may have when it starts (`reconciler.ts`)
+      if (input.resourceClass) await mayHaveSize(tx, input.resourceClass, { workspaceId: parent.id, people: [parent.ownerUserId, by.userId] })
       await this.o.runners.quota.beforeResize(tx, resourceClass)
       const id = Bun.randomUUIDv7()
       await insertWorkspace(tx, {

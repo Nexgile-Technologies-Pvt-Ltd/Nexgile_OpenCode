@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { ENVIRONMENT_BUILD_CAUSES, ENVIRONMENT_BUILD_FAILURES, ENVIRONMENT_BUILD_STATES, isActiveBuild, PlatformApiError, type PlatformErrorCode, type EnvironmentBuildDetails, type EnvironmentBuildView, type EnvironmentComparison, type EnvironmentReading, type EnvironmentView } from '@nexgile/platform-client'
 import {
-  activeWords, buildRows, builtText, causeWords, chosenOf, clock, comparisonParts, environmentName, environmentProblem, failureKey, firstLine, folderFault, givesOf, goodBefore, logText, noteKey, NOTE_CODES, notesOf,
+  activeWords, buildRows, builtText, causeWords, chosenOf, clock, comparisonParts, environmentName, environmentProblem, failureKey, firstLine, folderFault, givesOf, goodBefore, isFound, listedOf, logText, noteKey, NOTE_CODES, notesOf,
   repositoriesLine, runsNow, stateOf, tookOf, tookText, versionIn, versionsText,
 } from '../pages/environments-model'
 import { A, B, build, details, environment, step } from './environments-fixtures'
@@ -97,6 +97,22 @@ describe('the table', () => {
     expect(chosenOf(items, 'gone')?.id).toBe(A)
     expect(chosenOf(items, null)?.id).toBe(A)
     expect(chosenOf([], A)).toBeNull()
+  })
+
+  test('many: the first ones and the chosen one, and all of them for a search', () => {
+    const items = Array.from({ length: 100 }, (_, i) => environment({ id: `e${i}`, folder: `services/part-${i}` }))
+    const idsOf = (shown: number, chosen: number, isSearching = false) => listedOf(items, shown, items[chosen]!, isSearching).map(e => items.indexOf(e))
+    expect(idsOf(3, 1)).toEqual([0, 1, 2])
+    expect(idsOf(3, 73)).toEqual([0, 1, 2, 73])
+    expect(idsOf(3, 73, true)).toHaveLength(100)
+    expect(idsOf(100, 1)).toHaveLength(100)
+    expect(listedOf([], 10, null, false)).toEqual([])
+  })
+
+  test('one is found by any of its words, in any order and however they are written', () => {
+    const e = environment({ name: 'Das große Lager', repositories: [{ id: A, fullName: 'acme/Warehouse', removed: false }], folder: 'services/stock' })
+    for (const text of ['warehouse', 'STOCK acme', 'GROßE', 'lager stock', 'services/st']) expect([text, isFound(e, text)]).toEqual([text, true])
+    for (const text of ['payments', 'warehouse payments']) expect([text, isFound(e, text)]).toEqual([text, false])
   })
 })
 

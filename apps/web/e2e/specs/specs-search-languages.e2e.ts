@@ -149,7 +149,7 @@ test('Search in Specs marks the right characters in Japanese and the German form
   await seedDocument(team, target.documents.requirements!, `# Requirements\n\n${JAPANESE.replace('# ', '## ')}\n${GERMAN.replace('# ', '## ')}`)
   await platformScript(['scripts/specs-search-reindex.ts', '--project', target.project.id, '--restart'])
 
-  // the search over the specs stands on this page of both, the one of today and the one with the tree
+  // the search over the specs stands on this page, in it or in the header of the window
   await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SL')}/knowledge`, page.locator('[data-search-input]'))
   const box = page.locator('[data-search-input]')
   const options = page.locator('[data-search-option]')
@@ -170,7 +170,8 @@ test('Search in Specs marks the right characters in Japanese and the German form
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await expect(editorContent(page).locator('mark.spec-search-hit')).toHaveText(['請求書'])
 
-  // the search page, with the same marks
-  await openShown(page, team, `${specsPaths.home(team.orgSlug)}/search?q=${encodeURIComponent('請求書')}`, page.locator('[data-search-group="document"]'))
-  await expect(page.locator('[data-search-group="document"] mark')).toHaveText(['請求書'])
+  // the search page, with the same marks: in the group of the documents, or in the list of all kinds (EAS-5)
+  const found = page.locator('[data-search-group="document"], [data-search-result="requirements"]')
+  await openShown(page, team, `${specsPaths.home(team.orgSlug)}/search?q=${encodeURIComponent('請求書')}`, found)
+  await expect(found.locator('mark')).toHaveText(['請求書'])
 })

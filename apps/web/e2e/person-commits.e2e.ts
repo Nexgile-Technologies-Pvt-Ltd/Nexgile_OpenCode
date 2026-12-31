@@ -18,7 +18,7 @@ import { autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolRe
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
-import { unlinkGithub } from './support/git-accounts.ts'
+import { signedInAtGithub, unlinkGithub } from './support/git-accounts.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, landingPush, lastToolCallName, personSaid, SHOW_BRANCH, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
@@ -51,18 +51,6 @@ async function inBothColours(page: Page, look: (colour: 'dark' | 'light') => Pro
     await page.emulateMedia({ colorScheme })
     await look(colorScheme)
   }
-}
-
-/** GitHub's page signs in `login`; without this it is the fake's first person. */
-async function signedInAtGithub(page: Page, login: string): Promise<void> {
-  await page.context().route(`${stack.fakeGithub}/login/oauth/authorize**`, async (route) => {
-    const url = new URL(route.request().url())
-    url.searchParams.set('login', login)
-    const answer = await route.fetch({ url: url.toString(), maxRedirects: 0 })
-    // a page that sends the browser on: a browser test cannot answer with a redirect everywhere (#822)
-    const to = answer.headers().location!.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
-    await route.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><title>GitHub</title><meta http-equiv="refresh" content="0;url=${to}">` })
-  })
 }
 
 async function link(page: Page, org: TestOrg): Promise<void> {

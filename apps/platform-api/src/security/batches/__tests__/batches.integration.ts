@@ -429,3 +429,93 @@ test('two copies of the platform at the same moment, and copies that are killed 
   expect([states(over), over.endedAt !== null, (await threadIds()).length]).toEqual([Array(8).fill('merged'), true, 8])
   expect((await db()`select count(*)::int as n, count(distinct finding_id)::int as d from security_repair_findings where org_id = ${s.f.org}`)[0]).toEqual({ n: 8, d: 8 })
 })
+
+test('somebody presses Stop while a copy is about to begin a pull request: it does not begin any more', async () => {
+  weak(await repositories(1), { count: 1 })
+  await s.snykSource()
+  const answer = await press()
+  const { beginNext } = await import('../run.ts')
+  let stops = 0
+  const slow = {
+    ...s.batches,
+    app: {
+      ...s.batches.app,
+      db: {
+        ...s.batches.app.db,
+        withOrg: (async (...args: Parameters<typeof s.batches.app.db.withOrg>) => {
+          const found = await s.batches.app.db.withOrg(...args)
+          if (args[2]?.name === 'security.batch_findings' && stops++ === 0) expect((await s.ask(P().editor, 'POST', `/batches/${answer.body.id}/stop`)).status).toBe(200)
+          return found
+        }) as typeof s.batches.app.db.withOrg,
+      },
+    },
+  }
+  await beginNext(slow, s.f.org).catch(() => {})
+  expect(stops).toBeGreaterThan(0)
+  expect([states(await batch(answer.body.id)), (await threadIds()).length]).toEqual([['left_out'], 0])
+  expect((await db()`select count(*)::int as n from security_findings where org_id = ${s.f.org} and state = 'in_repair'`)[0]).toEqual({ n: 0 })
+})
+
+test('whoever started it may not open a repository at the Git host any more: nothing more begins there, and it says why', async () => {
+  weak(await repositories(2))
+  await s.snykSource()
+  await atOnce(1)
+  const answer = await press()
+  expect(await s.jobs()).toEqual([])
+  await db()`insert into org_git_settings (org_id, agent_reads_person_access) values (${s.f.org}, true) on conflict (org_id) do update set agent_reads_person_access = true`
+  try {
+    await merged((await threadIds())[0]!)
+    expect(await s.jobs()).toEqual([])
+  } finally {
+    await db()`update org_git_settings set agent_reads_person_access = false where org_id = ${s.f.org}`
+  }
+  const over = await batch(answer.body.id)
+  expect([states(over), over.pieces[1]!.why, over.endedAt !== null, (await threadIds()).length]).toEqual([['merged', 'left_out'], 'no_repository', true, 1])
+})
+
+test('one of its findings is closed before a pull request begins: the others are repaired all the same', async () => {
+  const [repository] = await repositories(1)
+  weak([repository!])
+  await s.snykSource()
+  const answer = await press()
+  const all = await finding(repository!.id)
+  expect(all.length).toBeGreaterThan(1)
+  const { version } = (await s.ask(P().editor, 'GET', `/findings/${all[0]!.id}`)).body
+  expect((await s.ask(P().editor, 'POST', '/findings/state', { findings: [{ id: all[0]!.id, version }], state: 'not_a_problem', reason: 'It is a test.' })).status).toBe(200)
+  expect(await s.jobs()).toEqual([])
+  expect([states(await batch(answer.body.id)), (await threadIds()).length]).toEqual([['working'], 1])
+  expect((await finding(repository!.id)).map(({ state }) => state).sort()).toEqual(['not_a_problem', ...Array(all.length - 1).fill('in_repair')].sort())
+})
+
+test('no more groups at the same time than anybody can look after', async () => {
+  const [repository] = await repositories(1)
+  weak([repository!])
+  await s.snykSource()
+  for (let n = 0; n < 20; n++) {
+    const id = Bun.randomUUIDv7()
+    await db()`insert into security_batches (org_id, id, kind, group_key, asked_by, asked_at) values (${s.f.org}, ${id}, 'packages', ${`made-up-${n}`}, ${P().editor.userId}, now())`
+    await db()`insert into security_batch_pieces (org_id, batch_id, n, repository_id, findings, changed_at) values (${s.f.org}, ${id}, 1, ${repository!.id}, ${`{${Bun.randomUUIDv7()}}`}::uuid[], now())`
+  }
+  const refused = await press()
+  expect([refused.status, refused.body.error?.code, refused.body.error?.details]).toEqual([422, 'limit_reached', { limit: 'repair_batches', max: 20 }])
+  await db()`delete from security_batches where org_id = ${s.f.org} and group_key = 'made-up-0'`
+  expect((await press()).status).toBe(202)
+})
+
+test('the money of the day is enough for one: the next one waits, and begins by itself on another day', async () => {
+  weak(await repositories(2))
+  await s.snykSource()
+  const answer = await press()
+  const all = threads.config.orgDailyBudgetUsd
+  threads.config.orgDailyBudgetUsd = 0.5
+  try {
+    expect(await s.jobs()).toEqual([])
+    const held = await batch(answer.body.id)
+    expect([states(held), held.heldBy, held.endedAt, (await threadIds()).length]).toEqual([['working', 'waiting'], 'limit', null, 1])
+  } finally {
+    threads.config.orgDailyBudgetUsd = all
+  }
+  s.f.after(24 * 3_600_000)
+  expect(await s.jobs()).toEqual([])
+  expect(states(await batch(answer.body.id))).toEqual(['working', 'working'])
+})

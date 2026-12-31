@@ -128,7 +128,7 @@ def do_open(values: Values) -> None:
 
 
 def do_start(values: Values) -> Values:
-    more = {name: values[name] for name in ("key", "package", "trigger", "webhook", "headers") if name in values}
+    more = {name: values[name] for name in ("key", "package", "trigger", "webhook", "headers", "connections") if name in values}
     run = kept[values["as"]] = wait(kept[values["on"]].start(values["workflow"], native(values["input"]), **more))
     return {"run": run.id, "isNew": run.is_new}
 
@@ -165,7 +165,7 @@ def do_send(values: Values) -> Values:
             files[field] = Path(folder, file["name"])
             files[field].write_bytes(made_up(**file))
         said = values["text"] if "text" in values else native(values["data"])
-        agent = kept[values["on"]].agent(values["agent"])
+        agent = kept[values["on"]].agent(values["agent"], connections=values.get("connections"))
         return task_of(values.get("as"), wait(agent.send(said, files, message_id=values.get("messageId"), context_id=values.get("contextId"), **limits(**values))))
 
 

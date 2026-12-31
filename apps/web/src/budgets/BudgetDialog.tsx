@@ -27,6 +27,8 @@ export interface BudgetDialogProps {
   known: readonly Budget[]
   onSaved(): void
   onChangeInstead(budget: Budget): void
+  /** Somebody chooses that it is for a group, which is another form; it begins with what was typed. */
+  onGroup?(typed: BudgetForm): void
   onClose(): void
 }
 
@@ -39,7 +41,7 @@ const FIELDS: readonly BudgetField[] = ['person', 'amount', 'warn']
 const SELECT = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const nobody: ReadonlySet<string> = new Set()
 
-export function BudgetDialog({ orgId, isPersonal, budget, start, known, onSaved, onChangeInstead, onClose }: BudgetDialogProps) {
+export function BudgetDialog({ orgId, isPersonal, budget, start, known, onSaved, onChangeInstead, onGroup, onClose }: BudgetDialogProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
@@ -151,8 +153,9 @@ export function BudgetDialog({ orgId, isPersonal, budget, start, known, onSaved,
       {isNew && !isPersonal && (
         <label className="flex min-w-0 flex-col gap-1.5 text-label-sm">
           <span className="font-medium">{t('web.budgets.form.scope')}</span>
-          <select value={form.scope} disabled={busy} onChange={event => change({ scope: event.target.value as BudgetScope })} className={SELECT} data-budget-scope-field="">
+          <select value={form.scope} disabled={busy} onChange={event => (event.target.value === 'group' ? onGroup?.(form) : change({ scope: event.target.value as BudgetScope }))} className={SELECT} data-budget-scope-field="">
             {SCOPES.map(s => <option key={s.value} value={s.value}>{t(s.key)}</option>)}
+            {onGroup && <option value="group">{t('web.budgets.form.scope.group')}</option>}
           </select>
         </label>
       )}

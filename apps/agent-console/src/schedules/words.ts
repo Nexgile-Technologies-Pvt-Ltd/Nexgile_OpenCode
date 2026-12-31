@@ -60,9 +60,9 @@ export function problemWords({ t }: Pick<Texts, 't'>, { status, problem }: Pick<
 /** What becomes of times that nobody started in time. */
 export const catchUpWords = ({ t }: Pick<Texts, 't'>, catchUp: Schedule['catchUp']): string => (typeof catchUp === 'object' ? t('schedules.catchUp.all', { count: catchUp.all }) : t(`schedules.catchUp.${catchUp}` satisfies TextKey))
 
-/** Why nothing would start: `customer is missing`. */
+/** Why nothing would start: `customer is missing`, `nobody says which supplier it works with`. */
 export const wrongWords = ({ t }: Pick<Texts, 't'>, { what, field }: NonNullable<Schedule['wrong']>): string =>
-  field === null ? t('starts.wrong.all') : t(what === 'missing' ? 'starts.wrong.missing' : 'starts.wrong.other', { value: visible(field) })
+  field === null ? t('starts.wrong.all') : t(what === 'choice' ? 'chosen.later.wrong' : what === 'missing' ? 'starts.wrong.missing' : 'starts.wrong.other', { value: visible(field) })
 
 /** What the Runtime says about a field, where the page has words of its own for it. The Runtime speaks English. */
 const MESSAGES: ReadonlyArray<readonly [RegExp, TextKey]> = [

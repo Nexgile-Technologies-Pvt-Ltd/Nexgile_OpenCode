@@ -7,7 +7,7 @@ const TWO_WEEKS = { startsAt: '2027-04-01T08:00:00Z', endsAt: '2027-04-14T16:00:
 
 describe.each(JIRAS)('$app', (kind) => {
   const world = jiraWorld(kind)
-  const { read, done, notDone, notRead, does, board, sprint, inSprint, later, shown, answered } = world
+  const { read, done, notDone, notRead, does, board, sprint, inSprint, later, shown, answered, call, fault, untilDone } = world
   const asked = () => world.apps.log.length
   /** The search of the cloud knows a change after some seconds. */
   const known = () => later(MINUTE)
@@ -43,6 +43,26 @@ describe.each(JIRAS)('$app', (kind) => {
     expect(inSprint('Sprint 15').toSorted()).toEqual(ten.slice(0, 2).toSorted())
     await notDone('start-sprint', { sprint: made, endsAt: '2027-05-01T00:00:00Z' }, /closed/)
     await notDone('close-sprint', { sprint: made, openTo: 'backlog' }, /cannot be opened again/)
+  })
+
+  test('an issue that is gone when the open ones move keeps no other one back, and the answer says why it did not move', async () => {
+    const on = await board()
+    for (let count = 1; count <= 3; count++) await does('issue', { project: 'PAY', title: `Late ${count}`, person: 'eddie' })
+    known()
+    const late = (await read('find-issues-on-board', { board: on, where: 'backlog' }, { limit: 100 })).filter((one: any) => one.title.startsWith('Late ')).map((one: any) => one.issue)
+    await done('move-to-sprint', { sprint: 'Sprint 14', board: on, issues: late })
+    known()
+    const wants = call('close-sprint', { sprint: 'Sprint 14', board: on, openTo: 'Sprint 15' })
+    // the sprint ends, and the program hears nothing of it. Meanwhile somebody deletes one of them
+    fault({ fault: 'lost_answer', method: 'POST', path: '/sprint/', times: 1 })
+    expect((await world.connector.write(wants)).kind).toBe('not_known')
+    await does('delete', { issue: late[1]! })
+    const { output, notes } = (await untilDone(wants)).outcome
+    const open = output.issues.filter((one: any) => one.became !== 'done')
+    expect([output.moved, output.toBacklog]).toEqual([open.length - 1, 1])
+    expect(open.filter((one: any) => one.reason !== null)).toEqual([expect.objectContaining({ issue: late[1], became: 'backlog', reason: expect.stringMatching(/does not exist/) as unknown as string })])
+    expect(JSON.stringify(notes)).toContain('did not go into')
+    expect(inSprint('Sprint 15')).toEqual(expect.arrayContaining([late[0], late[2]]))
   })
 
   test('a sprint with forty issues is planned with twelve requests at the most', async () => {

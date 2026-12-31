@@ -10,6 +10,7 @@ connections.get GET /api/v1/areas/{area}/connections/{connection}
 connections.test POST /api/v1/areas/{area}/connections/{connection}/test
 connections.uses GET /api/v1/areas/{area}/connections/{connection}/uses
 connections.changes GET /api/v1/areas/{area}/connections/{connection}/changes
+connection_choices.list GET /api/v1/areas/{area}/connection-choices
 secrets.list GET /api/v1/areas/{area}/secrets
 secrets.make POST /api/v1/areas/{area}/secrets
 secrets.choices GET /api/v1/areas/{area}/secret-choices
@@ -293,6 +294,7 @@ files.pages GET /api/v1/areas/{area}/files/{file}/pages
 files.page GET /api/v1/areas/{area}/files/{file}/pages/{page}
 files.page_picture GET /api/v1/areas/{area}/files/{file}/pages/{page}/picture
 files.table GET /api/v1/areas/{area}/files/{file}/table
+outside_places.get GET /api/v1/areas/{area}/outside-places
 page_reading.get GET /api/v1/areas/{area}/page-reading
 files.versions GET /api/v1/areas/{area}/files/{file}/versions
 files.lines GET /api/v1/areas/{area}/files/{file}/lines
@@ -722,6 +724,43 @@ export interface StartFormExamples {
 }
 
 /** Of `starts.form`. */
+export interface StartFormConnectionsChoicesLeadsTo {
+  connection: string
+  kind: string | null
+  host: string | null
+  state: 'works' | 'away' | 'paused' | 'not_tested' | 'gone' | (string & {})
+}
+
+/** Of `starts.form`. */
+export interface StartFormConnectionsChoicesForKeys {
+  id: string
+  name: string | null
+}
+
+/** Of `starts.form`. */
+export interface StartFormConnectionsChoicesFor {
+  roles: Array<string>
+  keys: Array<StartFormConnectionsChoicesForKeys>
+}
+
+/** Of `starts.form`. */
+export interface StartFormConnectionsChoices {
+  key: string
+  title: string
+  isForYou: boolean
+  leadsTo: StartFormConnectionsChoicesLeadsTo | null
+  for: StartFormConnectionsChoicesFor | null
+}
+
+/** Of `starts.form`. */
+export interface StartFormConnections {
+  name: string
+  title: string | null
+  usual: string | null
+  choices: Array<StartFormConnectionsChoices>
+}
+
+/** Of `starts.form`. */
 export interface StartForm {
   id: string
   kind: 'manual' | 'api' | 'event' | 'app' | 'schedule' | (string & {})
@@ -736,6 +775,7 @@ export interface StartForm {
   isInYourName: boolean
   files: StartFormFiles | null
   examples: Array<StartFormExamples>
+  connections: Array<StartFormConnections>
 }
 
 /** Of `runs.start`. */
@@ -758,6 +798,7 @@ export interface StartRequestTryAgain {
 /** Of `runs.start`. */
 export interface StartRequest {
   input: Record<string, unknown>
+  connections?: Record<string, string>
   package?: string
   trigger?: string
   inMyName?: boolean
@@ -1034,6 +1075,14 @@ export interface RunRowDoor {
 }
 
 /** Of `runs.list`. */
+export interface RunRowConnections {
+  name: string
+  nameTitle: string | null
+  key: string
+  title: string | null
+}
+
+/** Of `runs.list`. */
 export interface RunRowFactsTools {
   id: string
   title: string | null
@@ -1067,6 +1116,7 @@ export interface RunRow {
   costUsd: string
   waitsFor: Array<RunRowWaitsFor>
   door: RunRowDoor | null
+  connections?: Array<RunRowConnections>
   workflowTitle: string | null
   facts?: RunRowFacts | null
 }
@@ -1101,6 +1151,14 @@ export interface RunInfoWaitsFor {
 export interface RunInfoDoor {
   agent: string
   namedCase: boolean
+}
+
+/** Of `runs.get`. */
+export interface RunInfoConnections {
+  name: string
+  nameTitle: string | null
+  key: string
+  title: string | null
 }
 
 /** Of `runs.get`. */
@@ -1333,6 +1391,7 @@ export interface RunInfo {
   costUsd: string
   waitsFor: Array<RunInfoWaitsFor>
   door: RunInfoDoor | null
+  connections?: Array<RunInfoConnections>
   release: RunInfoRelease
   parentRunId: string | null
   children: Array<RunInfoChildren>

@@ -1,5 +1,5 @@
 /** The examples in TypeScript and JavaScript (TLK-3). Nothing in them is only TypeScript, so Node runs them as they are. */
-import { type AgentCall, type Call, nameOfFile, offerName, PORT, sentBeside, type WorkflowCall } from './call.ts'
+import { type AgentCall, type Call, CHOICES_HEADER, choicesText, nameOfFile, offerName, PORT, sentBeside, type WorkflowCall } from './call.ts'
 import type { ExampleFile, ObjectTree } from './values.ts'
 import { type FileWords, single, writeObject } from './write.ts'
 
@@ -8,6 +8,9 @@ const written = (tree: ObjectTree, file: FileWords = () => "''"): string => writ
 
 export const typescriptCode = (call: Call): string => `${(call.way === 'mcp' ? toolCode(call) : call.way === 'told' ? toldCode(call) : call.kind === 'workflow' ? workflowCode(call) : agentCode(call)).join('\n')}\n`
 
+/** `connections: { supplier: 'south' }` */
+const chosen = ({ connections }: Call): string[] => (connections.length === 0 ? [] : [`connections: { ${connections.map(([name, key]) => `${/^[a-z]+$/.test(name) ? name : single(name)}: ${single(key)}`).join(', ')} }`])
+const offerOf = (call: Call): string => `agent(${[single(offerName(call)), ...chosen(call).map((one) => `{ ${one} }`)].join(', ')})`
 const areaOf = ({ address, area }: Call): string => `new Runtime({ address: ${single(address)} }).area(${single(area)})`
 function filesOf(files: readonly ExampleFile[]): { imports: string[]; lines: string[] } {
   if (files.length === 0) return { imports: [], lines: [] }
@@ -26,6 +29,7 @@ function filesOf(files: readonly ExampleFile[]): { imports: string[]; lines: str
 const startOf = (call: WorkflowCall, webhook?: string): string => {
   const more = [
     ...(call.packageName === null ? [] : [`package: ${single(call.packageName)}`]), ...(call.trigger === null ? [] : [`trigger: ${single(call.trigger)}`]),
+    ...chosen(call),
     ...(webhook === undefined ? [] : [`webhook: { address: ${webhook}, events: ['run.done', 'run.failed'] }`]),
   ]
   const input = written(call.input, (file, isRemark) => (isRemark ? `await area.sendFile(new File([await readFile(${single(file.name)})], ${single(file.name)}))` : nameOfFile(call.files, file, 'file')))
@@ -43,7 +47,7 @@ function workflowCode(call: WorkflowCall): string[] {
   if (call.way === 'answer' || call.way === 'a2a') {
     return [
       ...start, ...call.optionalFiles.map((field) => `// Optional, after the fields: { files: { ${single(field)}: new File([bytes], 'example.pdf') } }`),
-      `${call.way === 'a2a' ? 'const' : 'let'} task = await area.agent(${single(offerName(call))}).send(${written(call.input)}${besides(call)})`,
+      `${call.way === 'a2a' ? 'const' : 'let'} task = await area.${offerOf(call)}.send(${written(call.input)}${besides(call)})`,
       ...(call.way === 'a2a' ? [] : ['if (task.question) {', '  console.log(task.question.question)', `  task = await task.answer(${indent(written(call.answer))})`, '}']),
       'console.log(task.state, task.text, task.data)',
     ]
@@ -53,7 +57,7 @@ function workflowCode(call: WorkflowCall): string[] {
 
 function agentCode(call: AgentCall): string[] {
   const files = call.way === 'file' ? filesOf([call.file]) : filesOf([])
-  const start = [...files.imports, "import { Runtime } from '@nexgile/runtime'", '', ...files.lines, `const agent = ${areaOf(call)}.agent(${single(offerName(call))})`]
+  const start = [...files.imports, "import { Runtime } from '@nexgile/runtime'", '', ...files.lines, `const agent = ${areaOf(call)}.${offerOf(call)}`]
   const pieces = (said: string): string[] => [`for await (const piece of ${said}) process.stdout.write(piece)`, 'console.log()']
   switch (call.way) {
     case 'stream': return [...start, 'const talk = agent.talk() // it remembers what was said in it', ...pieces(`talk.stream(${single(call.text)})`)]
@@ -83,7 +87,7 @@ function toldCode(call: Call): string[] {
           'server.close()', 'console.log((await run.result()).output)',
         ]
       : [
-          `const agent = ${areaOf(call)}.agent(${single(offerName(call))})`, `let task = await agent.begin(${single(call.text)}, { webhook: ${single(call.hook)} })`,
+          `const agent = ${areaOf(call)}.${offerOf(call)}`, `let task = await agent.begin(${single(call.text)}, { webhook: ${single(call.hook)} })`,
           ...reads("task = await agent.task(task.id)\n  if (task.state !== 'submitted' && task.state !== 'working') break"), 'server.close()', 'console.log(task.text)',
         ]),
   ]
@@ -98,7 +102,7 @@ function toolCode(call: Call): string[] {
     ...(hasFiles ? [`const area = ${areaOf(call)}`, ...handIn(call), ''] : []),
     "const client = new Client({ name: 'my-program', version: '1.0.0' })",
     `await client.connect(new StreamableHTTPClientTransport(new URL(${single(call.tool)}), {`,
-    '  requestInit: { headers: { Authorization: `Bearer ${process.env.NEXGILE_ACCESS_KEY}` } },', '}))',
+    `  requestInit: { headers: { Authorization: \`Bearer \${process.env.NEXGILE_ACCESS_KEY}\`${call.connections.length === 0 ? '' : `, ${single(CHOICES_HEADER)}: ${single(choicesText(call))}`} } },`, '}))',
     `const answer = await client.callTool({ name: ${single(call.name)}, arguments: ${values} })`, 'console.log(JSON.stringify(answer.structuredContent, null, 2))', 'await client.close()',
   ]
 }

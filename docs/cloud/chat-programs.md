@@ -4,8 +4,7 @@ Mention the bot in a chat, and it works. It answers in the same conversation: th
 pull request (DOR-4, #2309). Whoever writes there acts with their own rights in Nexgile, never with more.
 
 This is the part that all chat programs share: whose account it is, which conversation belongs to which thread, the messages and their
-buttons, the answers and the limits. **Slack** and **Microsoft Teams** stand on it (#2310, #2311); as long as neither is there, the page
-says that no chat program can be connected yet.
+buttons, the answers and the limits. **Slack** stands on it ([how to connect it](slack.md), #2310). Microsoft Teams comes next (#2311).
 
 It is behind the switch `cloud.chat_programs`, off until the steps of
 [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294) are done
@@ -15,7 +14,9 @@ It is behind the switch `cloud.chat_programs`, off until the steps of
 
 An Owner or Admin does it once, under **Settings,
 Chat programs, Connect a program**. The form asks for what the program needs, and its own page in this guide says where that stands.
-Then the page shows, for each program, whether it works, and in the program's own word what is wrong when it does not.
+Then the page shows, for each program, whether it works, and in the program's own word what is wrong when it does not. When the app lacks a
+right there, the page names it as the program calls it, and says what does not work without it. When somebody took the app out there, the page says so within a few minutes, mostly at once, and
+offers to connect it again: its channels and linked accounts are kept.
 
 **Channels** lists every channel in which the bot is. **Change** decides there:
 
@@ -24,6 +25,8 @@ Then the page shows, for each program, whether it works, and in the program's ow
 | **Repository** | Where threads work that start in this channel. Without one the bot asks each time |
 | **Who may start** | Everybody who linked their account, only Editors, Admins and Owners, or people by name |
 | **Shows** | Reports, code and cost. At first a channel shows reports, no code and no cost. Everybody in the channel reads them, also people who may not see the workspace |
+
+A channel that another company reads too shows only how a thread stands and its link, whatever is chosen.
 
 Only Owners and Admins see a private channel there. In a chat with one person alone the bot shows everything that this person may see.
 
@@ -52,6 +55,9 @@ Mention the bot with the task: "@Nexgile the total is wrong for orders with a vo
 - **The repository** is the one of the channel, or the only one in which you may work. Otherwise the bot asks with a button for each, and keeps the answer for this conversation.
 - **One message changes** while it works: what it does, the step it is at, how long it takes. It changes at most every 10 seconds, so nobody is told about each step.
 - **A new message** comes when the thread needs somebody, when it is finished, and when it failed. The last one has the report, how many files changed, how the checks stand and the link to the pull request.
+- **Go on in the app** when you like: what somebody writes to the thread there stands in the conversation as "Olivia Owner answered in Cowork", above the answer to it. Its words are
+  shown only in a channel that shows reports. **Review changes** under a report opens the files that changed.
+- **A few words are enough** below a message: a thread of "fix this" is called after the message above it.
 - **What was written before** in the conversation goes along as something to read. So do pictures and files: at most 5, each at most 5 MB.
 
 | You write | What happens |
@@ -114,7 +120,8 @@ The page uses these, with the session of a person. They stand below `/api/v1/org
 | Route | What it does |
 | --- | --- |
 | `GET /chat-programs` | The programs that are connected, the kinds that can be, and your own links |
-| `POST /chat-programs` | Connects one, or gives one that is there a new login |
+| `POST /chat-programs/prepare` | What somebody takes to the chat program: the file of the app, the address for its events, and the number that the program has here |
+| `POST /chat-programs` | Connects one, or gives one that is there a new login. `open`: the page of the chat program that asks whether the app may come in |
 | `PATCH /chat-programs/:programId` | `paused` |
 | `POST /chat-programs/:programId/check` | Asks the program again whether it works |
 | `GET /chat-programs/:programId/problems` | The last 20 errors |
@@ -123,6 +130,8 @@ The page uses these, with the session of a person. They stand below `/api/v1/org
 | `GET /chat-people` | The people and their accounts, 50 at a time, with `q` |
 | `DELETE /chat-accounts/:accountId/link` | Ends a link: your own, or anybody's for whoever may connect programs |
 | `POST /chat-links/look`, `POST /chat-links/claim` | The page behind a link: what it is for, and its number |
+
+`GET /api/v1/chat-programs/installed` is where the page of the chat program sends the person back to. What stands in its address works once, for ten minutes, and for the person who began.
 
 A change needs the `version` that was read: 409 `version_conflict` says that somebody else changed it meanwhile. Each change stands in the [audit log](audit-log.md), and
 so does who linked which account and who answered an approval. The words of the chat never do.
@@ -136,6 +145,13 @@ so does who linked which account and who answered an approval. The words of the 
 - **To the chat program.** What it should say stands in `cowork_chat_messages`, once for each message; the job `cowork_chat.send` brings the chat to it. When a server stops between
   sending and writing that down, the message is looked for before it is sent again. While the program asks for patience, everything waits as long as it says.
 - **What is lost comes back.** `cowork_chat.sweep` looks each minute for what waits without a job.
+- **Without an address.** Where nothing may come in from outside, each process with background jobs opens a line to the chat program itself and holds it (`cowork/chat/lines.ts`). Slack allows ten lines
+  for one app and gives each event to one of them; when a process stops, the others go on.
+- **Whether it still works** is asked every five minutes (`cowork_chat.check`), with the rights that the app has.
+- **One app for each organisation.** There is no app of ours that everybody installs. Whoever wants one, listed in the directory of Slack, needs its review, a public address and a page about privacy. The
+  file and the installation are ready for it, and the owner of the platform decides.
+- **To work on it** there is a made-up Slack ([made-up apps](../agents/made-up-apps.md)); `CHAT_PROGRAMS_FAKE_URL` leads platform-api to it ([local stack](local-stack.md)). The steps with a real
+  workspace stand in [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294).
 - **Numbers.** `cowork_chat_events_total{kind, result}` and `cowork_chat_messages_total{kind, result}`. The log events begin with `cowork_chat.`. The first sign after a mention
   leaves here within 50 ms in 95 of 100 cases, and has to within 3 seconds.
 - **What is kept.** Programs with their login encrypted by the organisation's key, channels, accounts, which conversation is which thread, events and messages

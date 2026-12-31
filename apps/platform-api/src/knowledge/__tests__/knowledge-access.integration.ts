@@ -305,6 +305,8 @@ const TOOLS: Record<string, Entry<Args>> = {
   check_platform_upgrade: { about: 'plan', ask: (t) => ({ findings: [{ component: place.component, verdict: 'touched', reason: 'It reads the old address', fileId: t.id, quote: SAID }], requestId: requestId() }), reader: 'needs_person' },
   // LNK-1: with a page in `of`, the file is a source without a name for who may not open it (specs/__tests__/connections.integration.ts)
   get_connections: { about: 'plan', ask: (t) => ({ organisation: place.slug, project: 'SYN', of: `knowledge:${t.id}`, depth: 3 }), reader: 'ok', names: true },
+  // NXT-1: a list of actions from the notes of a meeting, which are a file. This organisation allows no action elsewhere: a reader is told so, nobody else learns that the file is there
+  look_what_follows: { about: 'plan', ask: (t) => ({ organisation: place.slug, project: 'SYN', meeting: t.id }), reader: 'forbidden' },
   // a source keeps the file: a reader is told so, and nobody else learns that it is there
   propose_move: { about: 'plan', ask: (t) => ({ knowledgeFile: t.id, parent: null, summary: 'Out of the folder', requestId: requestId() }), reader: 'invalid_input' },
 
@@ -1092,7 +1094,7 @@ describe('files with a confidentiality label', () => {
   ]
 
   /** The tools that name a file as a source of something: what they say when it is not there for the agent. */
-  const PROPOSES: Record<string, string> = { suggest_spec_change: 'source_refused', comment_on_document: 'source_refused', propose_document: 'source_refused', propose_summary: 'invalid_input', propose_open_point: 'source_refused', propose_move: 'not_found', check_platform_upgrade: 'invalid_input' }
+  const PROPOSES: Record<string, string> = { suggest_spec_change: 'source_refused', comment_on_document: 'source_refused', propose_document: 'source_refused', propose_summary: 'invalid_input', propose_open_point: 'source_refused', propose_move: 'not_found', check_platform_upgrade: 'invalid_input', look_what_follows: 'not_found' }
 
   beforeAll(async () => {
     await w.t.admin`insert into knowledge_labels (id, org_id, name, origin, rule) values (${label}, ${A}, 'Falkensee label', 'microsoft', 'search_only')`

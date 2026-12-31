@@ -14,6 +14,7 @@ import { localStack } from './support/notifications.ts'
 import { platformClient } from './support/platform.ts'
 import { giveRole, makeRole, rolesOn } from './support/roles.ts'
 import { en } from './support/session-checks.ts'
+import { steady } from './support/waits.ts'
 import { setWikis, shareWikiModel, writeWiki } from './support/wikis.ts'
 
 test.skip(!localStack(), 'needs the local stack: its scripts set the switches')
@@ -24,7 +25,7 @@ type Place = [path: string, there: string]
 const inStudio = (action: string): Place => ['studio', `[data-studio-right="${action}"][data-has="true"]`]
 
 const SWITCHES = [
-  'cloud.environments', 'cloud.own_machines', 'cloud.data_agent', 'cloud.person_budgets',
+  'cloud.environments', 'cloud.own_machines', 'cloud.data_agent', 'cloud.person_budgets', 'cloud.rule_sets',
   'studio.enabled', 'studio.gaps.org', 'studio.gaps.lib', 'specs.skills_library', 'specs.knowledge_removals', 'specs.knowledge_connections',
 ]
 
@@ -85,6 +86,7 @@ test('each right brings its button, and without it the button is not there', asy
     'findings.manage': ['agents/security', '[data-finding-settings]'],
     'usage.read': ['settings/usage', '[data-usage-daily-from]'],
     'budgets.manage': ['settings/usage', '[data-budget-add]'],
+    'rules.manage': ['settings/rule-sets', '[data-rule-set-new]'],
   }
   const only = process.env.RIGHT_ONLY ? new RegExp(process.env.RIGHT_ONLY) : /./
   const rights = (Object.keys(PLACES) as Outside[]).filter(id => only.test(id))
@@ -104,8 +106,12 @@ test('each right brings its button, and without it the button is not there', asy
   const pages = [...new Set(rights.map(id => PLACES[id][0]))]
   for (const path of pages) {
     await look(theirs, path)
-    await theirs.waitForTimeout(1_000)
-    for (const id of rights) if (PLACES[id][0] === path && (await theirs.locator(PLACES[id][1]).filter({ visible: true }).count()) > 0) wrong.push(`${id}: there without the right (${path})`)
+    // what comes with a later answer counts too
+    wrong.push(...await steady(async () => {
+      const there: string[] = []
+      for (const id of rights) if (PLACES[id][0] === path && (await theirs.locator(PLACES[id][1]).filter({ visible: true }).count()) > 0) there.push(`${id}: there without the right (${path})`)
+      return there
+    }, 1_000))
   }
   let version = role.version
   for (const id of rights) {

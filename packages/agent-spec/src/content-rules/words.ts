@@ -21,13 +21,14 @@ export const CONTENT_SHAPES = [
   'tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'number_plate', 'bank_code',
   'ip_address', 'mac_address', 'location',
   'link', 'date', 'time', 'age', 'device_number',
+  'town', 'country', 'region', 'organisation', 'job',
 ] as const
 export type ContentShape = (typeof CONTENT_SHAPES)[number]
 /**
  * Those that belong to nearly every work (GRD-7). They are looked for only where somebody has named them one by one: whoever hides "all personal data", as the
  * tests that are made from a case do, does not mean every date in it.
  */
-export const SHAPES_BY_CHOICE = ['link', 'date', 'time', 'age', 'device_number'] as const satisfies readonly ContentShape[]
+export const SHAPES_BY_CHOICE = ['link', 'date', 'time', 'age', 'device_number', 'town', 'country', 'region', 'organisation', 'job'] as const satisfies readonly ContentShape[]
 
 /**
  * What is left to read of a date that is hidden, from what tells the most to what tells nothing.

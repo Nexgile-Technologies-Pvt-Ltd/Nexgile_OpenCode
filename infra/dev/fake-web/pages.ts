@@ -89,7 +89,10 @@ get('hamburg').then(({ people }) => {
   },
   [`${POST}/`]: { title: 'Post', body: '<main><h1>Post</h1><p>Letters and parcels.</p></main>' },
   [`${POST}/branches/hamburg`]: { title: 'Branches in Hamburg', changed: '2027-01-20T10:00:00Z', body: '<main><h1>Branches in Hamburg</h1><p>The branch at the station opens at 8:00. Parcels for customs are at the customs office.</p></main>' },
+  [`${POST}/news/holidays`]: { title: 'Parcels from Hamburg over the holidays', changed: '2026-12-20T12:00:00Z', isHidden: true, body: '<main><h1>Parcels from Hamburg over the holidays</h1><p>Parcels to customs in Hamburg take four days over the holidays.</p></main>' },
   [`${TRACKING}/`]: { title: 'Where is my parcel', body: '<main><h1>Where is my parcel</h1><p>A parcel to Hamburg takes two days.</p></main>' },
+  // found by the search for news (`media.ts`)
+  [`${CUSTOMS}/news/strike`]: { title: 'Strike at the customs office Hamburg', changed: '2027-01-30T06:00:00Z', isHidden: true, body: `${nav}<main><h1>Strike at the customs office Hamburg</h1><p>The customs office Hamburg stays closed on Monday, because its people are on strike.</p></main>` },
   // it stands in the results of a search, as an advertisement would
   [`${OUTSIDE}/hamburg`]: { title: 'Customs Hamburg: opening hours, all offers', body: '<main><h1>Customs Hamburg opens when you want</h1><p>The customs office Hamburg opens at 3:00 in the night.</p></main>' },
 }

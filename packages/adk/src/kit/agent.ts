@@ -6,6 +6,7 @@ import { DescriptionError, headOf, inWords, isEntry, isGroup, makeEntry, needs, 
 import { describing, root, templateText, touch, type AnyExpr, type ObjectExpr } from './expr.ts'
 import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
 import { isOther, writtenOther, type OtherAgent } from './others.ts'
+import { publicOf, type PublicSpec } from './public-agent.ts'
 import { workbenchOf, type WorkbenchSpec } from './workbenches.ts'
 import { agentFilesOf, type WriteFilesSpec } from './agent-files.ts'
 import type { BuildProblem } from './build.ts'
@@ -102,6 +103,8 @@ export interface ChatSpec {
   examples?: readonly string[]
   /** What the agent may put beside the chat, with versions: `['chart', 'table', 'document']`. A program takes the numbers from what it has read. Without it, the agent answers in words. */
   sheets?: readonly SheetKind[]
+  /** Only for an agent that is made for people without an account, on a website. Then `openTo` is `[role('visitor')]`, and an administrator of the area opens it. */
+  public?: PublicSpec
 }
 
 /** A question that changes nothing, and that is asked from time to time. Its answer says that the agent, its model and the key for it work. */
@@ -237,7 +240,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
     }
     if (spec.chat !== undefined) {
       if (!isGroup(spec.chat)) throw new DescriptionError(`"chat" says who may talk with the agent, and how much: { openTo: [role('employee')], timeZone: 'Europe/Berlin', keep: '30d', maxTurns: 100, budget: { money: money('2.00', 'EUR') } }.`)
-      only(spec.chat, '"chat"', ['openTo', 'timeZone', 'keep', 'maxTurns', 'budget', 'history', 'knows', 'examples', 'sheets'])
+      only(spec.chat, '"chat"', ['openTo', 'timeZone', 'keep', 'maxTurns', 'budget', 'history', 'knows', 'examples', 'sheets', 'public'])
       if (!isGroup(spec.chat.budget)) throw new DescriptionError(`"chat.budget" says what one conversation may cost: { money: money('2.00', 'EUR') }.`)
       only(spec.chat.budget, '"chat.budget"', ['money', 'tokens'])
       if (spec.chat.history !== undefined) {
@@ -271,7 +274,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
         input: spec.input && objectOf(spec.input),
       }),
       output: objectOf(spec.output),
-      ...said({ sources: spec.sources && sourcesOf(spec.sources, '"sources"'), chat: spec.chat && chatOf(spec.chat), team }),
+      ...said({ sources: spec.sources && sourcesOf(spec.sources, '"sources"'), chat: spec.chat && chatOf(spec.chat, spec.chat.public && publicOf(spec.chat.public, compiler, named)), team }),
       budget: said({ money: spec.budget.money && { ...spec.budget.money }, tokens: spec.budget.tokens }),
       ...said({ open_to: spec.openTo, sign_of_life: spec.signOfLife && said({ question: spec.signOfLife.question }) }),
       max_model_calls: spec.maxModelCalls,
@@ -295,8 +298,8 @@ function promptsOf(prompts: readonly unknown[], input: Described<Shape> | undefi
 
 const memoryOf = ({ about, what, keep, propose }: MemorySpec) => said({ about, what, keep, propose: propose && said({ kinds: propose.kinds, ask: propose.ask, model: propose.model }) })
 
-const chatOf = ({ openTo, timeZone, keep, maxTurns, budget, history, knows, examples, sheets }: ChatSpec) =>
-  said({ open_to: openTo, time_zone: timeZone, keep, max_turns: maxTurns, budget: said({ money: budget.money && { ...budget.money }, tokens: budget.tokens }), history: history && said({ last: history.last, older: history.older, model: history.model }), knows: knows && [...knows], examples, sheets: sheets && [...sheets] })
+const chatOf = ({ openTo, timeZone, keep, maxTurns, budget, history, knows, examples, sheets }: ChatSpec, forVisitors: ReturnType<typeof publicOf> | undefined) =>
+  said({ open_to: openTo, time_zone: timeZone, keep, max_turns: maxTurns, budget: said({ money: budget.money && { ...budget.money }, tokens: budget.tokens }), history: history && said({ last: history.last, older: history.older, model: history.model }), knows: knows && [...knows], examples, sheets: sheets && [...sheets], public: forVisitors })
 
 function teamOf(team: TeamSpec, compiler: Compiler, named: (refs: readonly Ref<Entry>[], list: string, ...parts: (keyof typeof TOOL_WORDS)[]) => string[]) {
   if (!isGroup(team) || !Array.isArray(team.helpers)) throw new DescriptionError('"team" says which agents this one can ask: { helpers: [reader, { agent: clerk, handsOver: [customer] }], tools: [getCustomer, writeNote] }.')

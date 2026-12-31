@@ -56,10 +56,14 @@ export interface SharedAppHostExtras {
   previews?: AppHost['previews']
   /** CLI-6: its chats go on at the person's computer (`cloud/chat-moves/host-computer.tsx`). */
   computer?: AppHost['computer']
+  /** SHW-6: the editor in the browser (`cloud/web-editor/`). */
+  webEditor?: AppHost['webEditor']
   /** CTL-7: signing in to its sources with an account of one's own (`cloud/source-sign-ins/host-source-sign-ins.tsx`). */
   sourceSignIns?: AppHost['sourceSignIns']
   /** WIS-4: the databases that its chats ask (`cloud/data/host-databases.tsx`). */
   databases?: AppHost['databases']
+  /** CTL-6: the rules that hold in it, and what makes them so (`rule-sets/host-rules.tsx`). */
+  rules?: AppHost['rules']
 }
 
 export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extras: SharedAppHostExtras = {}): AppHost {
@@ -86,8 +90,10 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     ...(extras.threadMachines ? { threadMachines: extras.threadMachines } : {}),
     ...(extras.previews ? { previews: extras.previews } : {}),
     ...(extras.computer ? { computer: extras.computer } : {}),
+    ...(extras.webEditor ? { webEditor: extras.webEditor } : {}),
     ...(extras.sourceSignIns ? { sourceSignIns: extras.sourceSignIns } : {}),
     ...(extras.databases ? { databases: extras.databases } : {}),
+    ...(extras.rules ? { rules: extras.rules } : {}),
     // Development builds only: the fake model's addresses pass the AI connection form's address check (WEB-06)
     ...(endpointHosts.length > 0 ? { devEndpointHosts: endpointHosts } : {}),
   }

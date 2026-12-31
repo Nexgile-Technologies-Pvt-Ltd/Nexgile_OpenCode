@@ -30,12 +30,12 @@ describe('the places that use one', () => {
     expect(countWords(t, [use('connection', 'connections.a'), use('connection', 'connections.b'), use('worker', 'connections.c#key-1'), use('worker', 'connections.c#key-2')])).toBe('2 connections, 1 worker')
   })
   test('each kind that has a page leads there, and only whoever may open it', () => {
-    const features = ['connections', 'mcp', 'a2a', 'models', 'channels', 'event_addresses', 'memory', 'settings', 'usage']
+    const features = ['connections', 'mcp', 'a2a', 'models', 'channels', 'event_addresses', 'memory', 'sealed_box', 'settings', 'usage']
     const area = { id: 'finance', roles: ['administrator'], features } as unknown as Parameters<typeof pageOf>[0]
     const at = Object.fromEntries(USES_OF.map((of) => [of, pageOf(area, use(of))]))
     expect(at).toEqual({
       connection: 'areas/finance/connections/all/shop', worker: 'areas/finance/connections/all/shop', site: 'areas/finance/connections/all/shop', mcp: 'areas/finance/connections/shop', other_agent: 'areas/finance/connections/a2a/shop',
-      model: 'areas/finance/models', channel: 'areas/finance/channels?open=shop', event_address: 'areas/finance/starts/systems?open=shop', memory: 'areas/finance/memory/where', report: 'areas/finance/cost',
+      model: 'areas/finance/models', channel: 'areas/finance/channels?open=shop', event_address: 'areas/finance/starts/systems?open=shop', memory: 'areas/finance/memory/where', report: 'areas/finance/cost', outside_place: 'areas/finance/sealed-box',
       // they stand in the settings file alone
       start: null, check: null, page_service: null,
     })
@@ -46,8 +46,8 @@ describe('the places that use one', () => {
     }
   })
   test('what it was made out of has words, also when the place is gone', () => {
-    expect(['connections.shop', 'connections.shop#events', 'modelConnections.eu#key', 'channels.slack#botToken', 'eventAddresses.orders_returns__k3', 'memoryServices.mem0', 'pageServices.amazon-textract'].map((from) => fromWords(t, from))).toEqual([
-      'Connection “shop”', 'Connection “shop”, its events', 'Models “eu”', 'Channel “slack”, botToken', 'Address for events “orders_returns__k3”', 'Memory service “mem0”', 'Service that reads pages “Amazon Textract”',
+    expect(['connections.shop', 'connections.shop#events', 'modelConnections.eu#key', 'channels.slack#botToken', 'eventAddresses.orders_returns__k3', 'memoryServices.mem0', 'pageServices.amazon-textract', 'outsidePlaces.e2b'].map((from) => fromWords(t, from))).toEqual([
+      'Connection “shop”', 'Connection “shop”, its events', 'Models “eu”', 'Channel “slack”, botToken', 'Address for events “orders_returns__k3”', 'Memory service “mem0”', 'Service that reads pages “Amazon Textract”', 'Place outside of this network “E2B”',
     ])
     expect(fromWords(t, 'something.new')).toBe('something.new')
   })

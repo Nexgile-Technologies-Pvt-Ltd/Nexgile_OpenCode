@@ -1,5 +1,5 @@
 /**
- * The process that reads one file: what to do is the argument, its bytes come over the standard input, and the parts of its text go to the standard
+ * The process that reads one file: what to do is the argument, the file comes over the standard input (`givenFile`), and the parts of its text go to the standard
  * output as JSON. `reader.ts` starts it with an empty environment and ends it when it takes too long or too much memory. Nothing of the file
  * goes anywhere else, and no message of an error does, because it can quote the file.
  *
@@ -17,7 +17,9 @@
  */
 import { cut, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
 import type { ReadableContentType } from '@nexgile/file-readers/file-types'
+import { wholeOf } from '@nexgile/file-readers/bytes'
 import { officeHadNoRoom } from '@nexgile/file-readers/office-run'
+import { givenFile } from '../own-process/asked.ts'
 import { NO_ROOM_ON_DISK } from '../own-process/disk.ts'
 import { convert, type Form } from './convert.ts'
 import type { PrintedType } from './office/order.ts'
@@ -28,7 +30,7 @@ import type { TableBeginOrder } from './whole/table-begin.ts'
 import type { TablesOrder } from './whole/tables.ts'
 
 const [, , form = '', ...others] = process.argv
-const bytes = new Uint8Array(await Bun.stdin.arrayBuffer())
+const bytes = await givenFile()
 async function say(value: unknown, end = ''): Promise<void> {
   // what it would say is that the file is damaged
   if (officeHadNoRoom()) process.exit(NO_ROOM_ON_DISK)
@@ -47,14 +49,14 @@ else if (form === 'rows') {
   const { readTableBegin } = await import('./whole/table-begin.ts')
   await say(await readTableBegin(bytes, others[0]!, JSON.parse(others[1]!) as TableBeginOrder))
 } else if (form === 'lines') await say(await (await import('./whole/lines.ts')).readLines(bytes, others[0] as ReadableContentType, JSON.parse(others[1]!) as LinesOrder))
-else if (form === 'print') await say(await (await import('./office/printed.ts')).printFile(bytes, others[0] as PrintedType))
+else if (form === 'print') await say(await (await import('./office/printed.ts')).printFile(wholeOf(bytes), others[0] as PrintedType))
 else {
   const type = form === 'whole' ? others.shift()! : ''
   const [length, shared] = others.map(Number)
   const cutting = length === undefined || shared === undefined ? undefined : { length, shared }
   let result: ReadFile
   try {
-    result = form === 'whole' ? await (await import('./whole/read-whole.ts')).readWhole(bytes, type as ReadableContentType, cutting) : cut(await convert(form as Form, bytes), cutting)
+    result = form === 'whole' ? await (await import('./whole/read-whole.ts')).readWhole(bytes, type as ReadableContentType, cutting) : cut(await convert(form as Form, wholeOf(bytes)), cutting)
   } catch {
     result = { ...unreadable('damaged'), ...(form === 'whole' && { about: { holds: {}, noticed: [] } }) }
   }

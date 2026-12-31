@@ -14,6 +14,7 @@ import {
   type OutsideThreadMessage,
 } from '../outside-read.ts'
 import { RESUME_TEXT_STARTS } from '../lifecycle.ts'
+import { THREAD_PR_INSTRUCTIONS, threadPrInstruction } from '../pull-requests.ts'
 
 const EDDIE = { id: 'u1', name: 'Eddie Editor' }
 const AT = '2026-12-31T10:00:00.000Z'
@@ -55,6 +56,18 @@ describe('the chat of a thread as a caller reads it', () => {
       ['person', 'Written in the app', 'Olivia Owner'],
       ['agent', 'Done.'],
     ])
+  })
+
+  it('says what a button of a pull request asked for, not how it is to be done', () => {
+    const words = (['agent', 'gitlab', 'azure_devops', 'bitbucket'] as const).map((host) => THREAD_PR_INSTRUCTIONS.flatMap((action) => {
+      const text = threadPrInstruction(action, { number: 7 }, 'origin/main', host)
+      return text ? [read([said('user', text, { author: { name: 'Olivia Owner' } })])[1]!.slice(1).join(' | ')] : []
+    }))
+    expect(words[0]).toEqual(['Resolve the merge conflicts on pull request #7. | Olivia Owner', 'Fix the failing checks on pull request #7. | Olivia Owner', 'Address the review comments on pull request #7. | Olivia Owner', 'Merge pull request #7. | Olivia Owner'])
+    expect(words[1]).toEqual(['Resolve the merge conflicts on merge request !7. | Olivia Owner', 'Fix the failing pipeline of merge request !7. | Olivia Owner', 'Address the review comments on merge request !7. | Olivia Owner'])
+    for (const one of words.slice(2).flat()) expect(one).toMatch(/^[A-Z][^:`]+\. \| Olivia Owner$/)
+    // what somebody types is theirs, also when it begins alike or comes through a door
+    for (const text of ['Merge pull request #7 now, please', 'Fix the failing checks on pull request #7: the lint one first']) expect(read([said('user', text)])[1]).toEqual(['person', text])
   })
 
   it('has words that waited for the next turn without their notes and without what the app added', () => {

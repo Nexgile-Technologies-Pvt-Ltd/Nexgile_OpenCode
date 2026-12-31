@@ -126,7 +126,7 @@ test('whoever may lock cases lets all of a set run, with the keyboard, and the p
   await expect(page.locator('[data-report-locked="12"]')).toBeVisible()
 })
 
-test('a rule, a set with more cases than one run has room for, and the switch off: each says what is true for it', async ({ page, org }) => {
+test('a rule, a set with more cases than one run has room for, and the switch off: each says what is true for it', async ({ page, org, consoleGuard }) => {
   test.slow()
   const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
   const rule = await makeSet(page.request, org, project, 'Of the rule')
@@ -156,6 +156,8 @@ test('a rule, a set with more cases than one run has room for, and the switch of
   await expect(page.locator(`[data-test-set="${large}"] [data-set-all-run]`)).toBeVisible()
 
   // with the switch off nobody turns it on. What is on goes on, says so, and can be turned off
+  // the page that is open at that moment, and the next one until it has heard of it, can still ask for the judges
+  consoleGuard.allow(/status of 403.*\/judges/)
   await setGaps(page.request, org, 'qua', false)
   await page.goto(testsPath(org, project, { set: rule.id }))
   await expect(page.locator('[data-tests-part="results"]')).toContainText('8 pass')

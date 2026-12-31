@@ -143,8 +143,10 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
     const who = await tx.named('handoff.requester_name')<{ name: string | null }>`select display_name as name from users where id = ${run.requestedBy}`
     return who[0]?.name?.trim() || 'A person'
   }
+  const automation = run.automationRunId ? await tx.named('handoff.automation_of_run')<{ id: string }>`select automation_id as id from automation_runs where org_id = ${tx.orgId} and id = ${run.automationRunId}` : []
   const common = {
     folder: `${REPOSITORY_MOUNT_ROOT}/${repository.fullName}`,
+    from: [`person:${run.requestedBy}`, ...automation.map(({ id }) => `automation:${id}`)],
     budgetUsd: run.budgetUsd,
     mode: run.mode,
     openPullRequest: run.openPullRequest,

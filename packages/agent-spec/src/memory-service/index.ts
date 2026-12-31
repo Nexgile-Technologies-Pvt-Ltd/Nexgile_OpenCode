@@ -1,3 +1,3 @@
 /** A memory service of a company's own (REM-2): the seven calls, and the check that `nexgile-agents check-memory` and the page "Where memories lie" make. */
 export { CALLS_TO_DO_WITHOUT, isLeftOut, type KeptMemory, MEMORY_CALLS, type MemoryCall, memoryCalls, type MemoryRequest, type NewMemory, readFoundMemory, readMemoryEntry, readMemoryId, readMemoryPage, type CallToDoWithout } from './calls.ts'
-export { checkMemory, type CheckedMemory, INSTEAD_OF_CALL, MEMORY_CHECKS, type MemoryAnswer, type MemoryAsk, memoryCheckLines, type MemoryCheckId, type MemoryCheckLine, type MemoryCheckOptions } from './check.ts'
+export { checkMemory, type CheckedMemory, INSTEAD_OF_CALL, MEMORY_CHECKS, type MemoryAnswer, type MemoryAsk, memoryCheckLines, type MemoryCheckId, type MemoryCheckLine, type MemoryCheckOptions, untilTidy } from './check.ts'

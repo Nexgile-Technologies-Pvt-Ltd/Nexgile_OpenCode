@@ -144,6 +144,8 @@ interface RunStartedWithHeaders extends Omit<RunStarted, 'v'> {
   v: 2
   /** By names in small letters. Mostly there are none. They are personal. */
   headers: Record<string, string>
+  /** The choice of the area with which it works, for each connection as the package calls it: `{ supplier: 'south' }` (`../connection-choices`). Left out: there was nothing to choose. */
+  connections?: Record<string, string>
   /** The releases of other packages that this run and all below it take. Only of a run that no other one has started. Left out: it uses none. */
   uses?: Array<{ package: string; /** As the package writes it: `^3.2`. */ range: string } & ({ version: string; digest: string; problem?: undefined } | { /** There was none. */ problem: string; version?: undefined; digest?: undefined })>
 }

@@ -13,176 +13,22 @@
  * GitLab needs `bun run cloud:dev --gitlab=fake`. The containers of the workspaces reach the made-up Azure DevOps and Bitbucket only where their real names lead there
  * (`NEXGILE_E2E_MADE_UP_NAMES=1`, docs/cloud/local-stack.md, "Workspaces with a made-up Azure DevOps or Bitbucket").
  */
-import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { becomes } from './support/becomes.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
-import { fakeGitlabAnswers, fakeGitlabRequest, NEEDS_FAKE_GITLAB } from './support/gitlab.ts'
-import { BEFORE, PATH, REPAIRED, reviewModel, TITLE } from './support/review-model.ts'
+import { fakeGitlabAnswers, NEEDS_FAKE_GITLAB } from './support/gitlab.ts'
+import { greet, NEEDS_MADE_UP_NAMES, REVIEW_HOSTS } from './support/review-hosts.ts'
+import { PATH, REPAIRED, reviewModel, TITLE } from './support/review-model.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { cardState, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
-import { stack } from './support/stack.ts'
 import { asOwner, deleteWorkspaces, shareModel, trustAndOpen } from './support/workspace.ts'
 
 const FLAG = 'cloud.auto_review'
 /** **Fix this** is a thread from outside, behind the switch of those. */
 const OUTSIDE = 'cloud.start_outside'
-const NEEDS_MADE_UP_NAMES = 'the containers must reach the made-up Azure DevOps and Bitbucket under their real names: bun infra/dev/made-up-names.ts up and NEXGILE_E2E_MADE_UP_NAMES=1 (docs/cloud/local-stack.md, "Workspaces with a made-up Azure DevOps or Bitbucket")'
-const greet = (line: string) => `/** A greeting for \`name\`. */\nexport function greet(name: string): string {\n  ${line}\n}\n`
-
-interface Comment {
-  path: string
-  line: number | null
-  text: string
-  isResolved: boolean
-}
-interface Made {
-  /** What `git.connections.create` takes. */
-  connect: Record<string, unknown>
-  fullName: string
-  /** The webhook that an administrator of the host sets up with what Nexgile shows; null: this made-up host sends none, and Nexgile looks. */
-  hook: ((at: { url: string; secret: string }) => Promise<void>) | null
-  push(branch: string, files: Record<string, string>, message: string): Promise<void>
-  branchOf(number: number): Promise<string>
-  /** The numbers of the pull requests into this branch. */
-  into(branch: string): Promise<number[]>
-  /** The comments of the review beside a line, in the order in which they were written. */
-  comments(number: number): Promise<Comment[]>
-  /** How the check of the review stands on the newest commit. */
-  check(number: number): Promise<string | undefined>
-  /** Takes the right to comment away from the connection; not there where whoever reads may comment. */
-  weaken?(): Promise<void>
-  /** Takes away what the made-up host would keep for its next start. */
-  end?(): Promise<void>
-}
-
-/** An address of this machine: the made-up hosts send only here. */
-const here = (url: string) => `${stack.api}${new URL(url).pathname}`
-
-async function order<T>(base: string, command: string, body: object): Promise<T> {
-  const answer = await fetch(`${base}/_dev/${command}`, { method: 'POST', body: JSON.stringify(body) })
-  if (!answer.ok) throw new Error(`the made-up host refused ${command}: ${answer.status} ${(await answer.text()).slice(0, 300)}`)
-  return (await answer.json()) as T
-}
-
-async function onGitlab(): Promise<Made> {
-  const command = async <T>(name: string, body: object): Promise<T> => {
-    const answer = await fakeGitlabRequest('POST', `/_dev/${name}`, { body })
-    if (answer.status !== 200) throw new Error(`the fake GitLab answered ${name} with ${answer.status}: ${JSON.stringify(answer.body).slice(0, 300)}`)
-    return answer.body as T
-  }
-  const project = `acme/platform/greet-${randomUUID().slice(0, 8)}`
-  const token = ['glpat', randomUUID().replaceAll('-', '').slice(0, 20)].join('-')
-  await command('project', { project })
-  await command('token', { token, project })
-  await command('commit', { project, files: { [PATH]: greet(BEFORE) }, message: 'A greeting' })
-  interface Request {
-    iid: number
-    sourceBranch: string
-    targetBranch: string
-    discussions: Array<{ notes: Array<{ body: string; position?: { path: string; line: number }; resolved?: boolean }> }>
-    statuses: Array<{ name: string; status: string }>
-  }
-  const requests = async () => (await command<{ mergeRequests: Request[] }>('merge_request', { project })).mergeRequests
-  const request = async (iid: number) => (await requests()).find((mr) => mr.iid === iid)!
-  return {
-    connect: { provider: 'gitlab', baseUrl: stack.fakeGitlab, token, label: 'Fake GitLab' },
-    fullName: project,
-    hook: ({ url, secret }) => command('webhook', { of: project, url: here(url), secret }),
-    push: (branch, files, message) => command('commit', { project, branch, files, message }),
-    branchOf: async (n) => (await request(n)).sourceBranch,
-    into: async (branch) => (await requests()).flatMap((mr) => (mr.targetBranch === branch ? [mr.iid] : [])),
-    comments: async (n) => (await request(n)).discussions.map((d) => d.notes[0]!).flatMap((c) => (c.position ? [{ path: c.position.path, line: c.position.line, text: c.body, isResolved: c.resolved === true }] : [])),
-    check: async (n) => (await request(n)).statuses.findLast((s) => s.name === 'Nexgile review')?.status,
-    weaken: () => command('token', { token, project, scopes: ['read_api', 'read_repository', 'write_repository'] }),
-    end: async () => {
-      await command('token', { token, revoke: true })
-      await command('project', { project, remove: true })
-    },
-  }
-}
-
-async function onAzureDevOps(): Promise<Made> {
-  const [organisation, app] = [`greet-${randomUUID().slice(0, 8)}`, { clientId: randomUUID(), secret: `made-up-${randomUUID()}` }]
-  const at = { organisation, project: 'Shop', name: 'web' }
-  const command = <T>(name: string, body: object) => order<T>(stack.fakeAzureDevOps, name, body)
-  await command('app', app)
-  await command('repository', at)
-  await command('commit', { ...at, files: { [PATH]: greet(BEFORE) }, message: 'A greeting' })
-  await command('user', { organisation, identity: app.clientId, level: 'express', projects: { Shop: 'contributor' } })
-  interface Request {
-    id: number
-    source: string
-    target: string
-    threads: Array<{ status: string; comments: Array<{ content: string }>; file?: { path: string; line: number } }>
-    statuses: Array<{ state: string; context?: { name: string }; name?: string }>
-  }
-  const requests = async () => (await command<{ pullRequests: Request[] }>('pull_request', at)).pullRequests
-  const request = async (id: number) => (await requests()).find((pr) => pr.id === id)!
-  return {
-    connect: { provider: 'azure_devops', baseUrl: organisation, label: organisation, signIn: { method: 'client_secret', tenant: 'fabrikam.onmicrosoft.com', clientId: app.clientId, secret: app.secret } },
-    fullName: `${organisation}/Shop/web`,
-    hook: null,
-    push: async (branch, files, message) => void (await command('commit', { ...at, branch, files, message })),
-    branchOf: async (n) => (await request(n)).source.replace('refs/heads/', ''),
-    into: async (branch) => (await requests()).flatMap((pr) => (pr.target.replace('refs/heads/', '') === branch ? [pr.id] : [])),
-    comments: async (n) => (await request(n)).threads.flatMap((t) => (t.file ? [{ path: t.file.path.replace(/^\//, ''), line: t.file.line, text: t.comments[0]!.content, isResolved: t.status !== 'active' && t.status !== 'pending' }] : [])),
-    check: async (n) => (await request(n)).statuses.at(-1)?.state,
-    weaken: () => command('user', { organisation, identity: app.clientId, projects: { Shop: 'reader' } }),
-  }
-}
-
-interface BitbucketRequest {
-  id: number
-  source: string
-  /** Bitbucket and its server have a name of their own for it. */
-  destination?: string
-  target?: string
-  comments: Array<{ body?: string; text?: string; inline?: { path: string; to?: number }; anchor?: { path: string; line: number | null } | null; resolved?: boolean; parent?: number }>
-  statuses?: Array<{ state: string; name?: string }>
-  builds?: Array<{ state: string; name?: string }>
-}
-
-async function onBitbucket(server: boolean): Promise<Made> {
-  const [prefix, at, token] = server
-    ? ['server_', { project: `G${randomUUID().slice(0, 8).toUpperCase()}`, name: 'web' }, `made-up-${randomUUID()}`] as const
-    : ['', { workspace: `greet-${randomUUID().slice(0, 8)}`, name: 'web' }, `made-up-${randomUUID()}`] as const
-  const command = <T>(name: string, body: object) => order<T>(stack.fakeBitbucket, `${prefix}${name}`, body)
-  const target = 'project' in at ? at.project : at.workspace
-  const { fullName } = await command<{ fullName: string }>('repository', at)
-  await command('commit', { ...at, files: { [PATH]: greet(BEFORE) }, message: 'A greeting' })
-  await command('token', { token, target })
-  const requests = async () => (await command<{ pullRequests: BitbucketRequest[] }>('pull_request', at)).pullRequests
-  const request = async (id: number) => (await requests()).find((pr) => pr.id === id)!
-  return {
-    connect: { provider: 'bitbucket', baseUrl: server ? `https://bitbucket.contoso.test/git/projects/${target}` : `https://bitbucket.org/${target}`, label: target, token },
-    fullName,
-    hook: ({ url, secret }) => command('webhook', { ...('project' in at ? { project: target } : { workspace: target }), url: here(url), secret }),
-    push: async (branch, files, message) => void (await command('commit', { ...at, branch, files, message })),
-    branchOf: async (n) => (await request(n)).source.replace('refs/heads/', ''),
-    into: async (branch) => (await requests()).flatMap((pr) => ((pr.destination ?? pr.target)!.replace('refs/heads/', '') === branch ? [pr.id] : [])),
-    comments: async (n) =>
-      (await request(n)).comments.flatMap((c) => {
-        const spot = c.inline ? { path: c.inline.path, line: c.inline.to ?? null } : c.anchor ? { path: c.anchor.path, line: c.anchor.line } : null
-        return spot && c.parent === undefined ? [{ ...spot, text: c.body ?? c.text ?? '', isResolved: c.resolved === true }] : []
-      }),
-    check: async (n) => {
-      const pr = await request(n)
-      return (pr.statuses ?? pr.builds ?? []).at(-1)?.state
-    },
-    ...(server ? {} : { weaken: () => command<void>('token', { token, target, scopes: ['repository:write'] }) }),
-  }
-}
-
-const HOSTS = [
-  { name: 'GitLab', provider: 'gitlab', number: '!', make: onGitlab, isGreen: /^success$/, right: 'api', flag: null },
-  { name: 'Azure DevOps', provider: 'azure_devops', number: '!', make: onAzureDevOps, isGreen: /^succeeded$/i, right: 'Contribute to pull requests', flag: 'cloud.azure_devops' },
-  { name: 'Bitbucket', provider: 'bitbucket', number: '#', make: () => onBitbucket(false), isGreen: /^SUCCESSFUL$/, right: 'pullrequest', flag: 'cloud.bitbucket' },
-  { name: 'Bitbucket Data Center', provider: 'bitbucket', number: '#', make: () => onBitbucket(true), isGreen: /^SUCCESSFUL$/, right: null, flag: 'cloud.bitbucket' },
-] as const
 
 const gitPage = (org: TestOrg) => `/o/${org.slug}/settings/git`
 const shot = async (page: Page, name: string) => {
@@ -192,7 +38,7 @@ const shot = async (page: Page, name: string) => {
 test.describe('the automatic review on the other code hosts @gitlab', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
-  for (const host of HOSTS) {
+  for (const host of REVIEW_HOSTS) {
     test(`@slow ${host.name}: each comment stands beside its line, a finding is closed as wrong, a commit solves the other, and the card says it in the host's words`, async ({ page, org, scriptedModel }) => {
       if (host.provider === 'gitlab') test.skip(!(await fakeGitlabAnswers()), NEEDS_FAKE_GITLAB)
       else test.skip(process.env.NEXGILE_E2E_MADE_UP_NAMES !== '1', NEEDS_MADE_UP_NAMES)

@@ -163,6 +163,36 @@ describe('who may do what', () => {
     expect(Number((await x.w.t.admin<Array<{ n: number }>>`select count(*)::int as n from pull_request_drafts where user_id = ${who.userId}`)[0]!.n)).toBe(0)
   })
 
+  test('the repository is closed to them between the button and the host: nothing is sent, and it goes when it is open again', async () => {
+    const { number, vera } = await opened()
+    await vera.comment('src/orders.ts', 'new', 3, 3, 'Too late')
+    expect((await vera.press('comment')).status).toBe(202)
+    const only = (isOn: boolean) => x.w.t.admin`insert into org_git_settings (org_id, agent_reads_person_access) values (${x.A}, ${isOn}) on conflict (org_id) do update set agent_reads_person_access = ${isOn}`
+    await only(true)
+    try {
+      await x.send()
+      expect(host.standing(number)).toEqual([])
+      expect((await vera.call('GET', `/review?head=${vera.head()}`)).status).toBe(404)
+    } finally {
+      await only(false)
+    }
+    expect((await vera.review()).sending).toMatchObject({ state: 'stopped', problem: 'no_access', there: 0 })
+    expect((await vera.press('comment')).status).toBe(202)
+    await x.send()
+    expect(host.standing(number).map((c) => c.body)).toEqual(['Too late'])
+  })
+
+  test('our bot decides nothing, also when a review says that it shall', async () => {
+    const { number, vera } = await opened()
+    await vera.comment('src/orders.ts', 'new', 3, 3, 'Fine')
+    expect((await vera.press('approve', false)).body.error).toMatchObject({ code: 'validation_failed', details: [{ path: 'body.asMe' }] })
+    expect((await vera.press('approve')).status).toBe(202)
+    // no route writes this
+    await x.w.t.admin`update pull_request_own_reviews set as_person = false where org_id = ${x.A} and state = 'waiting' and user_id = ${x.P.editor.userId}`
+    await x.send()
+    expect([host.standing(number), host.verdict(number, 'vera'), (await vera.review()).sending]).toMatchObject([[], null, { state: 'stopped', problem: 'account' }])
+  })
+
   test('with the switch off the routes are not there, and what waits is not sent', async () => {
     const { number, vera } = await opened()
     await vera.comment('src/orders.ts', 'new', 3, 3, 'Waits')
@@ -228,6 +258,9 @@ describe('sending', () => {
 
   test('what the page did not show is not sent, and nothing is sent empty', async () => {
     const { vera } = await opened()
+    // the page of an older commit hears it before anything is written on it
+    const old = await vera.call('GET', `/review?head=${'e'.repeat(40)}`)
+    expect([old.status, old.body.error.details]).toEqual([409, { reason: 'head_moved', head: vera.head() }])
     const empty = await vera.press('comment')
     expect([empty.status, reason(empty)]).toEqual([409, 'nothing_to_send'])
     expect(reason(await vera.press('ask_for_changes'))).toBe('nothing_to_send')

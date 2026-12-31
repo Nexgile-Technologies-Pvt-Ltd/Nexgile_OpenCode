@@ -91,6 +91,12 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { mark: 'warning', work: 'all', period: 'month', amountUsd: 2000, percent: 80, resetsAt: at(9 * day), timeZone: 'UTC' }
     case 'budget.person':
       return { mark: 'end', work: 'all', period: 'day', amountUsd: 25, percent: 100, resetsAt: at(day), timeZone: 'UTC' }
+    case 'budget.group':
+      return { mark: 'warning', work: 'all', period: 'month', amountUsd: 600, percent: 82, resetsAt: at(9 * day), timeZone: 'UTC', name: 'Development', isOwn: true }
+    case 'budget.request':
+      return { requestId: crypto.randomUUID(), name: 'A development member', scope: 'person', group: null, work: 'all', period: 'day', amountUsd: 20, until: at(day), timeZone: 'UTC', isLate: false }
+    case 'budget.request_answered':
+      return { requestId: crypto.randomUUID(), scope: 'person', group: null, work: 'all', period: 'day', until: at(day), timeZone: 'UTC', answer: 'less', askedUsd: 20, grantedUsd: 10 }
     case 'api_token.expiring':
       return { id: crypto.randomUUID(), name: 'development token', kind: 'personal', expiresAt: at(7 * day) }
     case 'org.suspended':
@@ -103,6 +109,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { connectionId: crypto.randomUUID(), name: 'Company handbook', system: 'sharepoint', kind: 'ends', on: at(14 * day), closesOn: at(21 * day) }
     case 'knowledge.relay_away':
       return { connectionId: crypto.randomUUID(), name: 'Company network', since: at(-3_600_000) }
+    case 'data.answer':
+      return { pageId: crypto.randomUUID(), title: 'Active customers last week', connection: 'sales', value: '2847', unit: 'customers', period: 'W 1', askedAt: at(0), timeZone: 'Europe/Berlin', change: { percent: -10.6, value: '3184', label: 'W 52' }, rows: [], moreRows: 0, check: 'same', second: null }
+    case 'data.answer_missing':
+      return { pageId: crypto.randomUUID(), title: 'Active customers last week', why: 'later', message: null }
     case 'machine.away':
       return { machineId: crypto.randomUUID(), name: 'build-02', since: at(-720_000) }
     case 'machine.disk_full':

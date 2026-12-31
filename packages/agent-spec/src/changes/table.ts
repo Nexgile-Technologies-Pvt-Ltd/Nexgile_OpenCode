@@ -224,9 +224,12 @@ const APP = { action: value(unclear), version: value(unclear), values: { as: 'va
 /** What a read gives at most, and how old it may be. */
 const rows = { limit: value(more(count)), behind: time(more(level((old) => (old === undefined ? 0 : durationMs(old as string)!))), optional) } satisfies Shape['fields']
 
+/** Of what age, for which country and in which language is searched on the web. */
+const ofTheWeb = { since: value(unclear, optional), until: value(unclear, optional), country: value(unclear, optional), language: value(unclear, optional) } satisfies Shape['fields']
+
 /** A folder, or a record that has files. */
 const FILE_PLACE = { covers: ['table', 'record'] }
-const callForm = (call: JsonObject): string => ('git' in call ? 'git' : 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'ask_facts' in call ? 'ask_facts' : 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'files_in' in call ? 'files' : 'fetch' in call ? 'fetch' : 'put' in call ? 'put' : 'make_folder' in call ? 'make_folder' : 'remove_file' in call ? 'remove_file' : 'change' in call ? 'record' : 'table')
+const callForm = (call: JsonObject): string => ('git' in call ? 'git' : 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'ask_facts' in call ? 'ask_facts' : 'ask_web' in call ? 'ask_web' : 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'files_in' in call ? 'files' : 'fetch' in call ? 'fetch' : 'put' in call ? 'put' : 'make_folder' in call ? 'make_folder' : 'remove_file' in call ? 'remove_file' : 'change' in call ? 'record' : 'table')
 
 const READ_CALL: Shape = {
   name: 'call',
@@ -252,11 +255,12 @@ const READ_CALL: Shape = {
       },
       query: { name: 'call', fields: { query: value(unclear), person: value(guards(), optional), ...rows } },
       question: { name: 'call', fields: { question: { as: 'set', one: gives() }, given_tables: value(gives(), { ...optional, only: true }), person: value(guards(), optional), ...rows } },
-      search: { name: 'call', fields: { search: value(unclear), by: value(unclear, absent('words')), where: { as: 'items', covers: ['field', 'is', 'value', 'case', 'today', 'or_empty'], like: (item) => String(item.field), one: guards(), optional: true }, limit: value(more(count), optional) } },
+      search: { name: 'call', fields: { search: value(unclear), by: value(unclear, absent('words')), where: { as: 'items', covers: ['field', 'is', 'value', 'case', 'today', 'or_empty'], like: (item) => String(item.field), one: guards(), optional: true }, limit: value(more(count), optional), finds: value(unclear, absent('pages')), ...ofTheWeb } },
       resource: { name: 'call', fields: { resource: value(unclear) } },
       prompt: { name: 'prompt', fields: { prompt: value(unclear), digest: value(unclear), values: { as: 'values', one: unclear, optional: true } } },
       facts: { name: 'call', fields: { facts: value(unclear), to: value(unclear, optional), steps: value(more(count)), limit: rows.limit } },
       ask_facts: { name: 'call', fields: { ask_facts: value(unclear), limit: rows.limit } },
+      ask_web: { name: 'call', fields: { ask_web: value(unclear), ...ofTheWeb } },
       page: { name: 'call', fields: { page: value(unclear), about: value(unclear, optional), limit: rows.limit } },
       browse: { name: 'browser', fields: { browse: value(unclear), steps: value(gives(), optional) } },
       function: FUNCTION,
@@ -343,6 +347,36 @@ const outsideWith = (own: Readonly<Record<string, Field>>): Field => ({
   risk: gives(),
   optional: true,
 })
+
+/** Everybody on the internet can use one more tool, or one of them without proving who they are. */
+const givesVisitors: RiskRule = (before, after, around) =>
+  before === undefined || after === undefined ? gives()(before, after, around) : guards()(own(before, 'proof'), own(after, 'proof'), around)
+const publicWords: Field = {
+  as: 'group',
+  optional: true,
+  risk: neutral,
+  shape: {
+    name: 'public.words',
+    // what becomes of the data is a promise, and the rest are words
+    fields: { name: value(neutral), greeting: { as: 'text', risk: neutral }, data: { as: 'text', risk: unclear }, questions: { as: 'set', one: neutral, optional: true }, closed: { as: 'text', risk: neutral, optional: true }, other_way: { as: 'text', risk: neutral, optional: true } },
+  },
+}
+/** An agent for people without an account. */
+const PUBLIC: Field = {
+  as: 'group',
+  optional: true,
+  risk: gives(),
+  shape: {
+    name: 'agent.chat.public',
+    fields: {
+      tools: { as: 'items', covers: ['use', 'proof', 'proof.email', 'proof.number', 'proof.asks', 'proof.asks.en', 'proof.asks.de'], like: (one) => String(one.use), one: givesVisitors },
+      texts: { as: 'group', shape: { name: 'public.texts', fields: { en: publicWords, de: publicWords } } },
+      look: { as: 'group', optional: true, risk: neutral, shape: { name: 'public.look', fields: { color: value(neutral, optional), sign: value(neutral, optional) } } },
+      privacy: value(unclear, optional),
+      hand_over: { as: 'group', optional: true, risk: gives('unclear'), shape: { name: 'public.hand_over', fields: { workflow: value(unclear), contact: value(unclear), message: value(unclear), talk: value(gives(), optional) } } },
+    },
+  },
+}
 
 const twice = (length: Json): string => `${Number((length as string).slice(0, -1)) * 2}${(length as string).slice(-1)}`
 const giveUp = time(more(duration), { absent: (parent) => twice(parent.deadline!) })
@@ -685,6 +719,7 @@ const AGENT: Shape = {
           examples: { as: 'set', one: neutral, optional: true },
           // it shows what it has read in another form, to the same people
           sheets: { as: 'set', one: neutral, optional: true },
+          public: PUBLIC,
         },
       },
     },
@@ -992,6 +1027,8 @@ export const STEP: Shape = {
           as: 'group', optional: true,
           shape: { name: 'step.expects', fields: { input: { as: 'data', in: 'input' }, output: { as: 'data', in: 'output', optional: true }, changes: value(more(yes), absent(false)) } },
         },
+        // another account of the same system: other money, and other data
+        connections: { as: 'values', one: unclear, optional: true },
         with: with_,
         on_failure,
       }),

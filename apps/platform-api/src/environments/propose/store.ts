@@ -153,9 +153,10 @@ export async function lookAtTrial(tx: OrgTx, environmentId: string, at: Date): P
   await tx.named('environments.trial_ended')`update environment_proposals set look_at = ${at} where org_id = ${tx.orgId} and environment_id = ${environmentId} and state = 'building'`
 }
 
-/** Something was pushed to the default branch of the repository: a pull request may have been merged. */
-export async function lookAtPullRequests(tx: OrgTx, repositoryId: string, at: Date): Promise<number> {
+/** Something was pushed to the default branch of the repository, or its host told of these pull requests (`numbers`): one may have been merged or closed. */
+export async function lookAtPullRequests(tx: OrgTx, repositoryId: string, at: Date, numbers: readonly number[] | null = null): Promise<number> {
   const rows = await tx.named('environments.proposals_pushed')`
-    update environment_proposals set look_at = ${at} where org_id = ${tx.orgId} and repository_id = ${repositoryId} and state = 'proposed' and pr_state = 'open' returning id`
+    update environment_proposals set look_at = ${at} where org_id = ${tx.orgId} and repository_id = ${repositoryId} and state = 'proposed'
+      and (${numbers === null}::boolean and pr_state = 'open' or pr_state in ('open', 'closed') and pr_number = any(array(select value::int from jsonb_array_elements_text(${JSON.stringify(numbers ?? [])}::text::jsonb)))) returning id`
   return rows.length
 }

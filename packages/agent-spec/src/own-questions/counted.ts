@@ -34,6 +34,11 @@ export const SHAPE_WORDS: Readonly<Record<Language, Readonly<Record<ContentShape
     time: ['time of day', 'times of day'],
     age: ['age', 'ages'],
     device_number: ['number of a phone or SIM card', 'numbers of phones or SIM cards'],
+    town: ['town', 'towns'],
+    country: ['country', 'countries'],
+    region: ['region', 'regions'],
+    organisation: ['organisation', 'organisations'],
+    job: ['job', 'jobs'],
   },
   de: {
     card: ['Kartennummer', 'Kartennummern'],
@@ -61,6 +66,11 @@ export const SHAPE_WORDS: Readonly<Record<Language, Readonly<Record<ContentShape
     time: ['Uhrzeit', 'Uhrzeiten'],
     age: ['Altersangabe', 'Altersangaben'],
     device_number: ['Nummer eines Telefons oder einer SIM-Karte', 'Nummern von Telefonen oder SIM-Karten'],
+    town: ['Ort', 'Orte'],
+    country: ['Land', 'Länder'],
+    region: ['Region', 'Regionen'],
+    organisation: ['Organisation', 'Organisationen'],
+    job: ['Beruf', 'Berufe'],
   },
 }
 /** The English words of questions from before. */
@@ -72,6 +82,8 @@ const SHAPES_BEFORE: Readonly<Partial<Record<ContentShape, OneOrMore>>> = {
   national_id: ['identity or social insurance number', 'identity or social insurance numbers'],
   driving_licence: ['driving licence number', 'driving licence numbers'],
   bank_code: ['bank code', 'bank codes'],
+  time: ['time of the day', 'times of the day'],
+  device_number: ['number of a device', 'numbers of devices'],
 }
 
 export const HARM_WORDS: Readonly<Record<Language, Readonly<Record<ContentHarm, string>>>> = {

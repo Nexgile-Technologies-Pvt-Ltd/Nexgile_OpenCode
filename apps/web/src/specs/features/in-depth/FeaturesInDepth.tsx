@@ -28,13 +28,14 @@ import { ProjectEmpty } from '../../components/ProjectEmpty'
 import { ProjectFrame } from '../../components/ProjectFrame'
 import { closeSheet, keepSheet, openSheet, sheetName, useSheet, type SheetRef } from '../../components/sheet-address'
 import { useProjectPlaces } from '../../components/use-project-places'
+import { usePartDownloads } from '../../contents/PartDownloads'
 import { useQuietRead } from '../../feature-rules/useQuietRead'
 import { useInAddress } from '../../hooks/useInAddress'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { nearOf, useFeatureTools } from '../../menu/menu-choices'
 import { useFeaturePairs } from '../../one-page/useFeaturePairs'
 import { toolsPath } from '../../paths'
-import { mayChangeFeatures, projectAllows } from '../../permissions'
+import { mayChangeFeatures, projectAllows, seesLess } from '../../permissions'
 import { WholeProductLink } from '../../recovery/WholeProductLink'
 import { RetiredFeatures, retiredShown } from '../../retirement/RetiredFeatures'
 import { RoomNotice } from '../../room/RoomNotice'
@@ -114,7 +115,10 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
   const mayEdit = mayChangeFeatures(project)
   const isStarted = nodes !== null && nodes.length > 0
   const total = numbers.status === 'ready' ? numbers.value.total : null
-  const own = featuresInBar(t, { count: nodes?.length ?? 0, mayCreate, usesAi, isOnePage: true, onNew: () => page.open('new'), onDesigns: () => page.open('designs') })
+  // WLK-1: a new product has its requirements on these pages alone, so the file of the whole specification is offered here, as with the changes
+  const files = usePartDownloads({ orgId: org.orgId, projectId: project.id, projectKey: project.key })
+  const downloads = seesLess(project) ? null : { files: files.files, one: () => void files.one(null), file: () => files.file(null) }
+  const own = featuresInBar(t, { count: nodes?.length ?? 0, mayCreate, usesAi, isOnePage: true, downloads, onNew: () => page.open('new'), onDesigns: () => page.open('designs') })
   const fact = total && isStarted && total.requirements > 0 ? t('specs.features.depth.fact', { fact: own.fact, requirements: requirementsWords(total.requirements, t), criteria: criteriaWords(total.criteria, t) }) : own.fact
 
   /** What was said about the last move is over as soon as something else is asked for. */
@@ -188,6 +192,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
       <div className="flex min-w-0 flex-col gap-3" data-features-list={nodes.length}>
         <RoomNotice of="features" room={state.room} org={org} project={project} client={client} onChanged={() => void reload(true)} />
         {pairs.notice}
+        <SpecsProblemNotice problem={files.problem} />
         {nodes.length >= SPEC_FEATURE_LIMITS.perProject && mayCreate && !state.room && <p className="text-label-sm text-secondary" data-features-full="">{t('specs.features.errors.tooManyFeatures', { max: formatNumber(SPEC_FEATURE_LIMITS.perProject, { locale }) })}</p>}
         <FoundSaid isFiltered={isFiltered} words={isNothing ? t('specs.features.depth.noMatch') : t('specs.features.tree.found', { count: found!.length })} />
         <div className="in-depth" data-features-in-depth="">

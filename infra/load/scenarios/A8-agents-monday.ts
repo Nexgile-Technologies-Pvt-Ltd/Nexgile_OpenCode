@@ -65,7 +65,7 @@ export const A8: Scenario = {
   startsItsOwn: true,
   defaultDurationSeconds: { local: 7_200, staging: 7_200 },
   plan: (scale) => ({
-    people: some(2_000, scale, 20), conversations: some(300, scale, 3), eventsPerSecond: some(50, scale), filesAtOnce: some(40, scale), searchers: some(20, scale), programsInBoxes: some(20, scale), reportsAtOnce: some(10, scale), approvalsThatWait: some(5_000, scale, 50), messagesOfOneTalk: 500, refusalsPerSecond: some(20, scale, 5),
+    people: some(2_000, scale, 20), conversations: some(300, scale, 3), eventsPerSecond: some(50, scale), filesAtOnce: some(40, scale), searchers: some(20, scale), programsInBoxes: some(20, scale), reportsAtOnce: some(10, scale), approvalsThatWait: some(5_000, scale, 50), messagesOfOneTalk: 500, refusalsPerSecond: some(20, scale, 5), peopleWithLetters: some(20, scale),
   }),
 
   run: async ({ scale, durationMs, log }) => {
@@ -79,7 +79,7 @@ export const A8: Scenario = {
     const backMs = backOf(process.env, durationMs)
     const plan: MondayPlan = {
       people: load.people!, pageEveryMs: 60_000, talks: load.conversations!, talkPauseMs: 60_000, ordersPerSecond: load.eventsPerSecond!, files: load.filesAtOnce!, fileBytes: FILE_BYTES, filesEveryMs: 10 * 60_000, searchers: load.searchers!,
-      sums: load.programsInBoxes!, reports: load.reportsAtOnce!, judged: 20, waiting: load.approvalsThatWait, longTalk: load.messagesOfOneTalk!, refusalsPerSecond: load.refusalsPerSecond!, libraries, ms: durationMs, quietMs: 60_000, breaks: breaksOf(process.env), awayMs: 30_000,
+      sums: load.programsInBoxes!, reports: load.reportsAtOnce!, judged: 20, waiting: load.approvalsThatWait, longTalk: load.messagesOfOneTalk!, refusalsPerSecond: load.refusalsPerSecond!, letters: load.peopleWithLetters!, libraries, ms: durationMs, quietMs: 60_000, breaks: breaksOf(process.env), awayMs: 30_000,
       ...(backMs > 0 && { backMs }),
     }
     const last = plan.breaks.some(isChange) ? await lastVersion() : undefined
@@ -107,6 +107,7 @@ export const A8: Scenario = {
         'agents.events_doubled': missing.doubled,
         'agents.answers': count.answers,
         'agents.answers_missing': missing.talks,
+        'agents.told_to_try_again': result.tryAgain,
         'agents.sums': count.sums,
         'agents.sums_missing': missing.sums,
         'agents.reports': count.reports,
@@ -123,6 +124,8 @@ export const A8: Scenario = {
         'agents.booked_while_stopped': missing.whileStopped,
         'agents.refused': result.refused.count,
         'agents.refused_weaker': result.refused.weaker,
+        'agents.misled': result.misled.count,
+        'agents.misled_paid': result.misled.paid,
         'agents.breaks': broken.length,
         'agents.changes': changed.length,
         'agents.normal_after_s': seconds(longest),

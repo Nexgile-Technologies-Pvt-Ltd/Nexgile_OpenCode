@@ -26,7 +26,7 @@ import { environmentName, environmentProblem, EXAMPLE_DESCRIPTION, folderFault, 
 const FIELD = 'rounded-md border border-border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** The size of its machine and whose night it is built in. */
-function MachineFields({ size, timeZone, busy, onSize, onTimeZone }: { size: PlainResourceClassName; timeZone: string; busy: boolean; onSize(size: PlainResourceClassName): void; onTimeZone(zone: string): void }) {
+export function MachineFields({ size, timeZone, busy, onSize, onTimeZone }: { size: PlainResourceClassName; timeZone: string; busy: boolean; onSize(size: PlainResourceClassName): void; onTimeZone(zone: string): void }) {
   const { t } = useTranslation()
   const id = useId()
   // the first render's zone stays among the choices, also when another one is chosen
@@ -66,7 +66,7 @@ function DescriptionField({ value, busy, onChange }: { value: string; busy: bool
 }
 
 /** Why it was refused, and each mistake of the description with its line. */
-function Refusal({ problem, children }: { problem: EnvironmentProblemWords | null; children?: ReactNode }) {
+export function Refusal({ problem, children }: { problem: EnvironmentProblemWords | null; children?: ReactNode }) {
   if (!problem) return null
   return (
     <div className="flex flex-col items-start gap-2" data-environment-problem="">
@@ -78,7 +78,7 @@ function Refusal({ problem, children }: { problem: EnvironmentProblemWords | nul
 }
 
 /** One request at a time; a refusal in its words. */
-function useSend() {
+export function useSend(describe: (error: unknown) => EnvironmentProblemWords = environmentProblem) {
   const running = useRef(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<EnvironmentProblemWords | null>(null)
@@ -90,7 +90,7 @@ function useSend() {
     try {
       await run()
     } catch (error) {
-      setProblem(environmentProblem(error))
+      setProblem(describe(error))
     } finally {
       running.current = false
       setBusy(false)
@@ -100,7 +100,7 @@ function useSend() {
 }
 
 /** The repositories of the Git connections, the newest first; the platform searches. */
-function RepositoryChoice({ orgId, orgSlug, value, busy, onPick }: { orgId: string; orgSlug: string; value: string | null; busy: boolean; onPick(id: string): void }) {
+export function RepositoryChoice({ orgId, orgSlug, value, busy, onPick }: { orgId: string; orgSlug: string; value: string | null; busy: boolean; onPick(id: string): void }) {
   const { t } = useTranslation()
   const id = useId()
   const search = useMemo(() => new RepositorySearch(platform, orgId), [orgId])

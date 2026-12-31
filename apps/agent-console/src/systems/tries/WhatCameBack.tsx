@@ -188,7 +188,7 @@ function Row({ area, app, one, isNewest, timeZone, takeBack }: Omit<WhatCameBack
 function Outside({ system, schema, input, shown, times }: { system: string; schema: DataSchema; input: Tried['input']; shown: Shown; times: Times }) {
   const { t, language } = useTexts()
   const message = 'cut' in shown ? null : messageIn(schema, shown.value, input)
-  const { tables, rest } = 'cut' in shown ? { tables: [], rest: null } : tablesIn(schema, inOrder(schema, shown.value as Json))
+  const { tables, rest, after } = 'cut' in shown ? { tables: [], rest: null, after: null } : tablesIn(schema, inOrder(schema, shown.value as Json))
   return (
     <OutsideBox source={t('connections.try.from', { system })}>
       {'cut' in shown ? (
@@ -210,6 +210,7 @@ function Outside({ system, schema, input, shown, times }: { system: string; sche
           {tables.map((records, index) => (
             <RecordTable key={index} records={records} times={times} />
           ))}
+          {after !== null && <Values value={after} fields={fieldsOf(schema)} times={times} />}
         </div>
       )}
     </OutsideBox>

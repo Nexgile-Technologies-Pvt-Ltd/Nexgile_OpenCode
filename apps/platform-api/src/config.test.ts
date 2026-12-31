@@ -594,6 +594,8 @@ describe('runner settings (PLT-07)', () => {
       volumeRetentionDays: 7,
       hourPrices: null,
       otlpEndpoint: null,
+      layersUrl: null,
+      extensionStoreUrl: null,
       tlsCaFile: null,
       dialProxy: null,
       runtimeClass: null,
@@ -704,6 +706,16 @@ describe('runner settings (PLT-07)', () => {
     for (const region of ['EU-WEST-1', 'eu_west_1', 'x', '-eu', `eu-${'x'.repeat(40)}`]) expect(problems({ BACKUP_REGION: region }).join('\n')).toContain('BACKUP_REGION: must be a region name')
     expect(problems({ ...prod, BACKUP_VOLUME_SNAPSHOTS: 'on' }).join('\n')).toContain('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots')
     expect(loadConfig({ ...prod, BACKUP_VOLUME_SNAPSHOTS: 'off' }).backups.volumeSnapshots).toBe(false)
+  })
+
+  test('RUNNER_LAYERS_URL and RUNNER_EXTENSION_STORE_URL: an https address without credentials; unset by default', () => {
+    for (const [key, name] of [['RUNNER_LAYERS_URL', 'layersUrl'], ['RUNNER_EXTENSION_STORE_URL', 'extensionStoreUrl']] as const) {
+      const read = (value: string) => loadConfig({ [key]: value }).runners[name]
+      expect(read('https://mirror.example.com/layers/')).toBe('https://mirror.example.com/layers')
+      expect(read('http://127.0.0.1:9000')).toBe('http://127.0.0.1:9000')
+      expect(read(' ')).toBeNull()
+      for (const wrong of ['mirror.example.com', 'ftp://mirror.example.com', 'https://mirror.example.com/?a=1', 'https://user:pw@mirror.example.com']) expect(problems({ [key]: wrong }).join('\n')).toContain(`${key}: must`)
+    }
   })
 
   test('RUNNER_OTLP_ENDPOINT: an http(s) URL without credentials; unset by default', () => {
@@ -1692,6 +1704,15 @@ describe('private Git hosts (PLT-06)', () => {
       for (const bad of ['https://127.0.0.1:4141', 'http://a:b@127.0.0.1:4141', 'http://127.0.0.1:4141/path', 'nonsense']) {
         expect(problems({ [name]: bad }).join('\n')).toContain(`${name}: must be an http address without a path, such as ${address}`)
       }
+    }
+  })
+
+  test('the made-up sources (CTL-7) and chat programs (DOR-5) are for development and tests: refused in staging and production, and only an http address', () => {
+    for (const [name, field, address] of [['SOURCES_FAKE_URL', 'sourcesFakeUrl', 'http://127.0.0.1:4130'], ['CHAT_PROGRAMS_FAKE_URL', 'chatProgramsFakeUrl', 'http://127.0.0.1:4145']] as const) {
+      expect(['development', 'test'].map((env) => loadConfig({ NEXGILE_ENV: env, [name]: ` ${address} ` })[field])).toEqual([address, address])
+      expect([loadConfig({}), loadConfig({ [name]: ' ' })].map((one) => one[field])).toEqual([null, null])
+      for (const env of ['staging', 'production']) expect(problems({ NEXGILE_ENV: env, [name]: address }).join('\n')).toContain(`${name}: refused in ${env}`)
+      for (const bad of ['https://127.0.0.1:4145', 'http://a:b@127.0.0.1:4145', `${address}/path`, 'nonsense']) expect(problems({ [name]: bad }).join('\n')).toContain(`${name}: must be an http address without a path, such as ${address}`)
     }
   })
 })

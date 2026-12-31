@@ -9,7 +9,7 @@
  * Pure and browser-safe.
  */
 import {
-  answerNow, CASES_FOR_ONE_CRITERION, CASE_STATES_SAY, caseLines, cut, DEPTH_ANSWERS, DEPTH_CHARS, isSameFinding, isSameQuestion, keyOf, listOf, material, NO_FINDING, oneLine, onOneSentence, placesOf, record, string,
+  answerNow, CASES_FOR_ONE_CRITERION, CASE_STATES_SAY, caseLines, cut, DEPTH_ANSWERS, DEPTH_CHARS, isSameFinding, isSameQuestion, isTakenBack, keyOf, listOf, material, NO_FINDING, oneLine, onOneSentence, placesOf, record, string,
   type AskedCase, type DepthPage, type Places, type QuotedWords, type ShownPerson, type ShownRequirement, type ToLookAt,
 } from './depth-shown.ts';
 import { ruleKey } from './feature-rules.ts';
@@ -189,6 +189,7 @@ function readFinding(said: Record<string, unknown>, own: ShownRequirement, place
   // where sources differ and what they leave open is noted before (`depth-sources.ts`)
   if (!DEPTH_FINDING_KINDS.includes(kind) || kind === 'sources_differ' || kind === 'open') return null;
   const why = places.say(said.why);
+  if (isTakenBack(kind, why)) return null;
   if (kind === 'not_asked') return why ? { kind, where: own.key, words: '', other: null, why } : null;
   const on = kind === 'left_out' ? 'sources' : 'criteria';
   const at = places.find(on, keyOf(said.where), string(said.words, 2_000));
@@ -314,6 +315,7 @@ export function buildDepthFillPrompt(input: { page: DepthPage; gaps: readonly De
   const { page, gaps, cases, people, language, isPart = false } = input;
   const named = new Set(gaps.flatMap(({ what }) => ('kind' in what && what.other ? [what.other.where] : [])));
   const beside = page.sources.filter((s) => s.isBeside && named.has(s.key));
+  const decisions = page.sources.flatMap((s) => (s.isDecision ? [s.key] : []));
   return `${[
     '# Specs agent job: close the gaps of a page of requirements',
     '',
@@ -335,6 +337,9 @@ export function buildDepthFillPrompt(input: { page: DepthPage; gaps: readonly De
       : []),
     '- **`remove`**: the same rule stands twice. `where` is the criterion that can go.',
     '- **`nothing`**: the reader is wrong about a finding, or two sources differ and the page already says the one that holds, because it was decided later or by the one who decides. Look at the source yourself. `why` says why. Not for a case.',
+    ...(decisions.length > 0
+      ? [`- **\`decided\`**: a source and another one differ, or a source leaves something open, and a person of the project decided it since (${decisions.join(', ')}). The page says what they decided, or does not have to say it. \`where\` is the key of that source, and \`words\` are 4 to 25 words of the decision, copied letter by letter. When the page says something else than the decision, it is a \`change\` with that source as \`from\`. Not for a case.`]
+      : []),
     ...(isPart
       ? ['  It is also `nothing` when a finding is about another part of the product: what the page says that is not part of it, or a step before or after its requirements. These pages are only a part of the product, and that question has its turn with the page about it.']
       : []),
@@ -394,7 +399,10 @@ export type Filled =
   | { do: 'answered'; where: string; words: string }
   /** An open question of the page asks it already. */
   | { do: 'asked'; where: string; words: string }
-  | { do: 'change'; where: string; text: string; from: QuotedWords }
+  /** `isDecided`: the source is what a person decided. */
+  | { do: 'change'; where: string; text: string; from: QuotedWords; isDecided?: true }
+  /** Two sources differ, and a person decided which one holds: the words of that decision. */
+  | { do: 'decided'; where: string; words: string }
   | { do: 'remove'; where: string }
   | { do: 'nothing'; why: string };
 
@@ -459,6 +467,7 @@ export function parseDepthFill(reply: string, input: { page: DepthPage; gaps: re
   const gaps = new Map(input.gaps.map((g) => [g.key, g]));
   const criteria = new Map(input.page.requirements.flatMap((r) => r.criteria.map((c) => [c.key, c.text] as const)));
   const known = new Set([...criteria.values()].map(sayingOf));
+  const decisions = new Set(input.page.sources.flatMap((s) => (s.isDecision ? [s.key] : [])));
   const out: FilledGap[] = [];
   const done = new Set<string>();
   const written = (text: unknown) => places.say(criterionText(text), 2 * DEPTH_CHARS.criterion);
@@ -505,7 +514,11 @@ export function parseDepthFill(reply: string, input: { page: DepthPage; gaps: re
         const where = keyOf(said.where);
         const text = written(said.text);
         const from = rests(said);
-        return !isCase && criteria.has(where) && text && from && sayingOf(text) !== sayingOf(criteria.get(where)!) ? { do: 'change', where, text, from } : null;
+        return !isCase && criteria.has(where) && text && from && sayingOf(text) !== sayingOf(criteria.get(where)!) ? { do: 'change', where, text, from, ...(decisions.has(from.where) ? { isDecided: true as const } : {}) } : null;
+      }
+      case 'decided': {
+        const at = isCase ? null : places.find('sources', keyOf(said.where), string(said.words, 2_000));
+        return at && decisions.has(at.where) ? { do: 'decided', ...at } : null;
       }
       case 'remove': {
         const where = keyOf(said.where);

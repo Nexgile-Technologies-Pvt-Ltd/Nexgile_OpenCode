@@ -12,12 +12,14 @@ import { ALERT_ID, type AlertRules, alertSchema, MOST_ALERTS } from '@nexgile/ag
 import { type AreaSchedules, problemsOfKey, SCHEDULE_KEY, scheduleSchema } from '@nexgile/agent-runtime/schedules'
 import { ADDRESS_KEY, addressSchema, type EventAddresses, isOwnAddress, problemsOfAddress } from '@nexgile/agent-runtime/event-addresses'
 import { BUDGET_ID, budgetSchema, type OwnBudgets } from '@nexgile/agent-runtime/budgets'
+import { CHOICES_KEY, choicesSchema, type ConnectionChoices } from '@nexgile/agent-runtime/connection-choices'
 import { chosenIn, parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { networkSettings, type NetworkSettings, plainHost } from '@nexgile/agent-runtime/http'
 import { connectionsIn, EMBEDDING_ROLE, FACTS_ID, type FactsOfArea, labelProblems, labelsOfModels, modelFacts, modelSettings, type ModelSettings, MOST_FACTS, partOfRole, twiceInFacts } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
+import { PLACE_NAMES, type PlaceName } from '@nexgile/agent-runtime/outside-places'
 import { QUALITY_ID, type QualityOfArea, type QualityRounds, qualityRoundsSchema, qualitySchema, twiceIn, USUAL_QUALITY_ROUNDS } from '@nexgile/agent-runtime/quality'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import { azureAccess, azureSignIn, KEY_SERVICES, MOST_SECRETS, SECRET_NAME, secretServicesSettings, secretSetting, type AzureAccess, type SecretServicesSettings, type SecretSettings } from '@nexgile/agent-runtime/secrets'
@@ -41,7 +43,7 @@ import { DOOR_REQUESTS_PER_MINUTE } from './door-limit.ts'
 import { eventsSchema, type EventSecrets } from './event-secrets.ts'
 import { hashKeysSchema, type HashKeySetting } from './hash-keys.ts'
 import { type SecretPlaces, secretPlacesSchema } from './secrets/places.ts'
-import { isFeature, notAFeature, type AreaFeature } from './features.ts'
+import { isFeature, notAFeature, type AreaFeature, WITH_CHOICES } from './features.ts'
 import { filesSchema, type FilesSettings, fromProblems } from './files-settings.ts'
 import { checkGrpc, type GrpcSettings, grpcSettings } from './grpc/settings.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
@@ -87,6 +89,8 @@ export interface AreaSettings {
   /** The business systems that its agents and workflows may call, by the names that packages use. */
   connections: ConnectionSettings[]
   /** Hosts inside the network to which a connection of a page may lead. */
+  /** Several connections under one name of a package, by `<package>_<connection>`: the start of a run chooses one of them. */
+  connectionChoices: ConnectionChoices
   connectionHosts: string[]
   /** Which MCP servers an administrator may add on a page. */
   mcpServers: McpServersSettings
@@ -149,6 +153,8 @@ export interface AreaSettings {
   work: WorkLook
   /** Which fields of an input name a person who signs in here, and by what, and which memory services of other companies the area may use. It counts where the feature `memory` is on. */
   memory: MemoryOfArea
+  /** The places outside of this network in which its code and browsers may run (`outsidePlaces`). Null: each that an administrator connects. Empty: none, only the own boxes. */
+  outside: { places: PlaceName[] | null }
   /** How long the sums of what agents cost stay, whether they name people, and the cost centres. It counts where the feature `usage` is on. */
   usage: UsageRules
   /** How much is read on the pages of files that are pictures, who does it, and for how much money (BLD-4). It counts where the feature `files` is on. */
@@ -473,6 +479,7 @@ export const AREA_VALUES = {
   quality: z.record(z.string().regex(QUALITY_ID, 'is not a name: small letters, digits and "-", at most 64'), qualitySchema).superRefine((all, ctx) => {
     for (const { key, other } of twiceIn(all)) ctx.addIssue({ code: 'custom', message: `is about the same agent as "${other}"`, path: [key] })
   }),
+  connectionChoices: z.record(z.string().regex(CHOICES_KEY, 'is no name of choices: "finance_supplier" is the package, and its connection'), choicesSchema),
   modelFacts: z.record(z.string().regex(FACTS_ID, 'is not a name: small letters, digits and "-", at most 64'), modelFacts).refine((all) => Object.keys(all).length <= MOST_FACTS, `has more than ${MOST_FACTS}`).superRefine((all, ctx) => {
     for (const { key, other } of twiceInFacts(all)) ctx.addIssue({ code: 'custom', message: `is about the same model as "${other}"`, path: [key] })
   }),
@@ -653,6 +660,7 @@ function schemas({ folder, env }: SettingsSource) {
     content: contentSchema,
     checks: AREA_VALUES.checks.nullish().transform((v): AreaChecks => v ?? NO_CHECKS),
     connections: connectionsSchema,
+    connectionChoices: AREA_VALUES.connectionChoices.nullish().transform((v): ConnectionChoices => v ?? {}),
     connectionHosts: z.array(host).max(200).nullish().transform((v) => v ?? []),
     mcpServers,
     channels: channelsSchema,
@@ -681,6 +689,7 @@ function schemas({ folder, env }: SettingsSource) {
     improvesIn: AREA_VALUES.improvesIn.nullish().transform((v): string | false => v ?? false),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
     memory: memorySchema,
+    outside: z.strictObject({ places: z.array(z.enum(PLACE_NAMES, { error: `is one of ${PLACE_NAMES.join(', ')}` })).max(PLACE_NAMES.length).refine((names) => new Set(names).size === names.length, 'names a place twice').nullish().transform((v) => v ?? null) }).nullish().transform((v) => v ?? { places: null }),
     usage: AREA_VALUES.usage.nullish().transform((v): UsageRules => v ?? USUAL_USAGE),
     pageReading: AREA_VALUES.pageReading.nullish().transform((v): PageReading => v ?? USUAL_PAGE_READING),
     runQuestions: AREA_VALUES.runQuestions.nullish().transform((v): RunQuestionsSetting => v ?? USUAL_RUN_QUESTIONS),
@@ -710,7 +719,8 @@ function schemas({ folder, env }: SettingsSource) {
     locked: settingNames,
     twoPeople: settingNames,
     roles: z.record(z.string(), holders),
-  }).superRefine(checkSwitches).superRefine(({ features, forTests, connections, connectionsLeftOut, secrets, secretPlaces }, ctx) => {
+  }).superRefine(checkSwitches).superRefine(({ features, forTests, connections, connectionChoices, connectionsLeftOut, secrets, secretPlaces }, ctx) => {
+    if (Object.keys(connectionChoices).length > 0 && !WITH_CHOICES.some((name) => features.includes(name))) ctx.addIssue({ code: 'custom', path: ['connectionChoices'], message: 'is about several connections under one name, which are off in this area. Write "features: [connections]" beside it to switch them on' })
     for (const [field, value] of Object.entries({ secrets, secretPlaces })) if (Object.keys(value).length > 0 && !features.includes('connections')) ctx.addIssue({ code: 'custom', path: [field], message: `is about secrets with a name of their own, which are off in this area. Write "features: [connections]" beside "${field}" to switch them on` })
     if (connectionsLeftOut.length > 0 && !forTests) ctx.addIssue({ code: 'custom', path: ['connectionsLeftOut'], message: 'is only for an area with "forTests: true": in real work, a step without its system is a mistake' })
     for (const [i, name] of connectionsLeftOut.entries()) if (connections.some((one) => one.name === name)) ctx.addIssue({ code: 'custom', path: ['connectionsLeftOut', i], message: 'is also under "connections"' })

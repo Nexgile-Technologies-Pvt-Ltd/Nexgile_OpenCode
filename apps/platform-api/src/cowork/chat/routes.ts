@@ -1,4 +1,4 @@
-/** The routes of the threads from chat programs (DOR-4, `CHAT_PROGRAM_ROUTES`). While `cloud.chat_programs` is off they are 404, and so is the address for a chat program. */
+/** The routes of the threads from chat programs (DOR-4, `CHAT_PROGRAM_ROUTES`). While `cloud.chat_programs` or `cloud.start_outside` is off they are refused, and the address for a chat program is 404. */
 import type { CHAT_PROGRAM_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { deniedError, orgScope } from '../../authz/authorize.ts'
@@ -10,10 +10,12 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
 import { actorOf, READS } from '../../specs/http.ts'
+import { START_OUTSIDE_FLAG } from '../threads/service.ts'
 import { claimLink, lookAtLink } from './accounts.ts'
-import type { ChatEnv } from './env.ts'
+import { CHAT_PROGRAMS_FLAG, type ChatEnv } from './env.ts'
 import { hearProgram } from './hear.ts'
-import { chatPeople, chatPrograms, chatRoom, chatRooms, checkProgram, connectProgram, programProblems, removeProgram, type Run, unlink, updateProgram, updateRoom } from './settings.ts'
+import { connectProgram, finishInstall, prepareProgram } from './installs.ts'
+import { chatPeople, chatPrograms, chatRoom, chatRooms, checkProgram, programProblems, removeProgram, type Run, unlink, updateProgram, updateRoom } from './settings.ts'
 
 const CHANGES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 /** The chat program is asked for these. */
@@ -29,7 +31,9 @@ export function chatProgramHandlers(deps: AppDeps, env: ChatEnv): Handlers<typeo
   }
   const mayChange = (ctx: RequestContext): boolean => memberAllows(orgScope(ctx).standing, 'knowledge.connect')
   const on = (orgId: string): void => {
-    if (!env.enabled(orgId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'cloud.chat_programs' } })
+    if (env.enabled(orgId)) return
+    // two switches carry it: the one that is off is named
+    throw new ApiError('feature_disabled', undefined, { details: { flag: deps.flags.isEnabled(CHAT_PROGRAMS_FLAG, { orgId }) ? START_OUTSIDE_FLAG : CHAT_PROGRAMS_FLAG } })
   }
   // a chat program is asked between two transactions: the right is looked at in each of them
   const runOf = (ctx: RequestContext, orgId: string): Run => async <T>(work: (tx: OrgTx) => Promise<T>): Promise<T> => {
@@ -37,6 +41,8 @@ export function chatProgramHandlers(deps: AppDeps, env: ChatEnv): Handlers<typeo
     if (!done.allowed) throw deniedError(done.decision)
     return done.value
   }
+  /** Of whoever comes back from the page of a chat program: no organisation stands in that address, and the state that it carries says which one it was. */
+  const comesBack = (ctx: RequestContext) => (orgId: string) => ({ caller: callerOf(ctx, orgId), run: runOf(ctx, orgId) })
   const read = { authz: { action: 'org.read', orgFrom: 'params.orgId' }, rateLimit: READS, audit: null } as const
   const manage = { action: 'knowledge.connect', orgFrom: 'params.orgId' } as const
   return {
@@ -51,7 +57,29 @@ export function chatProgramHandlers(deps: AppDeps, env: ChatEnv): Handlers<typeo
       authz: { ...manage, transaction: 'authz-only' }, rateLimit: ASKS, audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
         on(params.orgId)
-        return { item: await connectProgram(env, callerOf(ctx, params.orgId), body, runOf(ctx, params.orgId)) }
+        return connectProgram(env, callerOf(ctx, params.orgId), body, runOf(ctx, params.orgId))
+      },
+    },
+    'chatPrograms.prepare': {
+      authz: manage, rateLimit: CHANGES, audit: { none: 'only makes a file out of our address: nothing is written down' },
+      handle: (ctx, { params, body }) => {
+        on(params.orgId)
+        return prepareProgram(orgScope(ctx).tx, env, body)
+      },
+    },
+    'chatPrograms.installed': {
+      // whose sign-in it was, and whether they may do it still, is looked at in cowork/chat/installs.ts with the state that comes back
+      authz: async () => 'allow' as const,
+      signedOut: { handler: 'the chat program sends the person back here; without a session they get to the sign-in, not a 401' },
+      rateLimit: CHANGES, audit: { none: OWN_ROWS },
+      async handle(ctx, { query }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        ctx.responseHeaders.set('Referrer-Policy', 'no-referrer')
+        if (ctx.principal.kind !== 'user') return { location: '/' }
+        const { result, orgSlug, word, programId } = await finishInstall(env, ctx.principal.userId, query, comesBack(ctx))
+        ctx.log.info('Somebody came back from the page of a chat program', { event: 'cowork_chat.installed', result, ...(word ? { reason: word } : {}), ...(programId ? { program_id: programId } : {}) })
+        const page = orgSlug === null ? '/' : `/o/${encodeURIComponent(orgSlug)}/settings/chat-programs`
+        return { location: `${page}?${new URLSearchParams({ connected: result, ...(word ? { word } : {}) })}` }
       },
     },
     'chatPrograms.update': {

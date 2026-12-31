@@ -91,6 +91,15 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const type of ['budget.organization', 'budget.person'] as const) {
     for (const period of ['day', 'week', 'month'] as const) for (const mark of ['warning', 'end'] as const) one(type, { ...SAMPLE_PAYLOADS[type], period, mark }, ctx)
   }
+  // CTL-2: the budget that a group shares, with and without its name; who asks for more, of which budget; and each answer
+  for (const mark of ['warning', 'end'] as const) for (const isOwn of [true, false]) for (const detail of ['full', 'minimal'] as const) one('budget.group', { ...SAMPLE_PAYLOADS['budget.group'], mark, isOwn }, { ...ctx, detail })
+  for (const about of [{ scope: 'person', group: null }, { scope: 'group', group: 'Mobile' }, { scope: 'organization', group: null }] as const) {
+    for (const detail of ['full', 'minimal'] as const) {
+      for (const isLate of [true, false]) one('budget.request', { ...SAMPLE_PAYLOADS['budget.request'], ...about, isLate, work: isLate ? 'thread' : 'all' }, { ...ctx, detail })
+      for (const answer of ['yes', 'less', 'no'] as const) one('budget.request_answered', { ...SAMPLE_PAYLOADS['budget.request_answered'], ...about, answer, work: answer === 'no' ? 'chat' : 'all', grantedUsd: answer === 'no' ? null : 10 }, { ...ctx, detail })
+    }
+  }
+  one('budget.request', { ...SAMPLE_PAYLOADS['budget.request'], name: '' }, ctx)
   // AUT-5: each limit of a task, one start and many, with minimal email detail (no name of the task), and both reasons why it switched itself off
   for (const by of TASK_FULL_BY) for (const count of [1, 47]) one('workspace.task_full', { ...SAMPLE_PAYLOADS['workspace.task_full'], by, count, ...(['hour', 'day', 'month'].includes(by) ? {} : { until: null }) }, ctx)
   for (const why of ['skipped', 'failed'] as const) for (const count of [1, 20]) one('workspace.task_off', { ...SAMPLE_PAYLOADS['workspace.task_off'], why, count, title: count === 1 ? null : 'Sort new alarms' }, ctx)
@@ -136,6 +145,10 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   const ready = SAMPLE_PAYLOADS['specs.recovery_run.areas_ready']
   one('specs.recovery_run.areas_ready', { ...ready, areas: 1, documents: 1, questions: 1, name: 'src/billing' }, ctx)
   one('specs.recovery_run.areas_ready', { ...ready, areas: 1, documents: 2, questions: 0, name: 'src/billing' }, { ...ctx, detail: 'minimal' })
+  // WHL-3: families of features, by name and by number
+  one('specs.recovery_run.areas_ready', { ...ready, areas: 1, documents: 6, questions: 0, name: 'Find a plant', way: 'tree' }, ctx)
+  one('specs.recovery_run.areas_ready', { ...ready, areas: 1, documents: 6, questions: 0, name: 'Find a plant', way: 'tree' }, { ...ctx, detail: 'minimal' })
+  one('specs.recovery_run.areas_ready', { ...ready, way: 'tree' }, ctx)
   for (const reason of RECOVERY_PAUSES) one('specs.recovery_run.paused', { ...SAMPLE_PAYLOADS['specs.recovery_run.paused'], reason }, ctx)
   one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], state: 'stopped', done: 1, failed: 1, documents: 1 }, ctx)
   one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], done: 2, failed: 0, documents: 0 }, ctx)
@@ -321,6 +334,13 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     one('automations.needs_look', SAMPLE_PAYLOADS['automations.needs_look'], { ...ctx, detail })
     for (const reason of ['month_limit', 'day_limit'] as const) one('automations.needs_look', { ...SAMPLE_PAYLOADS['automations.needs_look'], reason, date: '2027-01-01' }, { ...ctx, detail })
   }
+  // WIS-5: an answer that is asked by the clock: one number or rows, counted in two ways or not, and each reason why there is none
+  for (const detail of ['full', 'minimal'] as const) {
+    const answer = SAMPLE_PAYLOADS['data.answer']
+    for (const check of ['same', 'differs', 'none'] as const) for (const second of ['2850', null]) one('data.answer', { ...answer, check, second: check === 'differs' ? second : null, period: second }, { ...ctx, detail })
+    for (const moreRows of [0, 1, 30]) one('data.answer', { ...answer, value: null, change: null, rows: [{ label: 'North', value: '12' }, { label: 'South', value: null }], moreRows }, { ...ctx, detail })
+    for (const why of ['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place'] as const) one('data.answer_missing', { ...SAMPLE_PAYLOADS['data.answer_missing'], why, message: why === 'failed' ? 'There is no table "orders" here.' : null }, { ...ctx, detail })
+  }
   digest([{ type: 'thread.finished', data: SAMPLE_PAYLOADS['thread.finished'] }], ctx)
   digest(Array.from({ length: 25 }, () => ({ type: 'thread.finished' as const, data: SAMPLE_PAYLOADS['thread.finished'] })), ctx)
   digest([{ type: 'specs.comment.replied', data: SAMPLE_PAYLOADS['specs.comment.replied'] }], ctx)
@@ -448,6 +468,31 @@ test('an invitation to a whole project says project, one to a part of it says pa
   }
 })
 
+describe('an answer from a database (WIS-5)', () => {
+  const { ctx } = ctxRecording()
+  const answer = SAMPLE_PAYLOADS['data.answer']
+  const text = (type: 'data.answer' | 'data.answer_missing', payload: object, detail: 'full' | 'minimal' = 'full') => { const { subject, text: said, html } = renderEmail(type, payload as never, { ...ctx, detail }); return { subject, said, html } }
+  test('says the number, the change, the time in the zone of the order and whether two ways agree, and links to the page', () => {
+    const { subject, said } = text('data.answer', answer)
+    expect(subject).toBe('Active customers last week: 2,847 customers')
+    for (const words of ['2,847 customers, 11% less than W 52', '4 January 2027 at 08:00 (Europe/Berlin)', 'sales', `/o/${SAMPLE_ORG.slug}/agents/data/${answer.pageId}`]) expect(said).toContain(words)
+    expect(text('data.answer', { ...answer, check: 'differs', second: '2850' }).said).toContain('2,850')
+    expect(text('data.answer', { ...answer, value: null, change: null, rows: [{ label: 'North <b>', value: '12' }], moreRows: 3 }).html).toContain('North &lt;b&gt;: 12 customers')
+  })
+  test('says no name where there is none to say', () => {
+    for (const detail of ['full', 'minimal'] as const) for (const why of ['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place'] as const) {
+      const { subject, said } = text('data.answer_missing', { ...SAMPLE_PAYLOADS['data.answer_missing'], why, title: why === 'no_right' ? '' : 'Orders', message: why === 'failed' ? 'It says so.' : null }, detail)
+      expect(`${subject} ${said}`).not.toMatch(/“”|\{\{/)
+      expect(said.includes('says:')).toBe(why === 'failed' && detail === 'full')
+    }
+  })
+  test('holds no number, no title and no table where an organisation keeps names out of emails', () => {
+    for (const { subject, said, html } of [text('data.answer', answer, 'minimal'), text('data.answer', { ...answer, value: null, rows: [{ label: 'North', value: '2847' }] }, 'minimal'), text('data.answer_missing', { ...SAMPLE_PAYLOADS['data.answer_missing'], why: 'failed', message: 'There is no table "salaries" here.' }, 'minimal')]) {
+      for (const secret of ['2,847', '2847', 'Active customers', 'salaries', 'sales', 'North']) expect([secret, `${subject}${said}${html}`.includes(secret)]).toEqual([secret, false])
+    }
+  })
+})
+
 describe('every type', () => {
   test('has a template; renders with sample data; every key it uses is in en.json (i18next plural forms included)', () => {
     expect(Object.keys(EMAIL_TEMPLATES).sort()).toEqual([...TYPES].sort())
@@ -527,7 +572,8 @@ describe("a person's personal space (ADR 0014)", () => {
   // Nobody is invited to a personal space, joins it, leaves it on a day somebody set or is its guest, it has no single sign-on and it is not deleted by itself
   // (PERSONAL_SPACE_BLOCKED_ACTIONS), nobody shares a project of Studio there, no second person approves content rules, and who asks for documents would ask themselves, so these emails are never about one and keep the organisation's wording
   // `studio.given.waits` goes to the people at Nexgile who check, and never from a personal space: it gives nothing to others
-  const neverPersonal = (type: string) => type === 'invitation.received' || type === 'studio.given.waits' || type.startsWith('join_request.') || type.startsWith('role_request.') || type.startsWith('setup.') || type === 'member.joined' || type === 'member.access_ending' || type === 'org.deletion_scheduled' || type === 'specs.knowledge_source.asked' || type === 'workspace.transferred' || type === 'workspace.asked_for' || type.startsWith('sso.') || type.startsWith('guest.') || type === 'studio.agents.nobody' || type === 'studio.unit.no_administrator' || type.startsWith('studio.access.') || type.startsWith('studio.rules.') || type === 'studio.given.decided'
+  // a budget of a group, and asking somebody for more, need a second person
+  const neverPersonal = (type: string) => type === 'budget.group' || type.startsWith('budget.request') || type === 'invitation.received' || type === 'studio.given.waits' || type.startsWith('join_request.') || type.startsWith('role_request.') || type.startsWith('setup.') || type === 'member.joined' || type === 'member.access_ending' || type === 'org.deletion_scheduled' || type === 'specs.knowledge_source.asked' || type === 'workspace.transferred' || type === 'workspace.asked_for' || type.startsWith('sso.') || type.startsWith('guest.') || type === 'studio.agents.nobody' || type === 'studio.unit.no_administrator' || type.startsWith('studio.access.') || type.startsWith('studio.rules.') || type === 'studio.given.decided'
   const STORED = 'Stored-Name-Of-The-Space'
   const VARIANT = /_personalSpace(_(?:one|other))?$/
   const personal = (o: Partial<RenderContext> = {}) => ctxRecording({ personal: true, orgName: STORED, orgSlug: 'personal-abcdefghijkl', ...o }).ctx
@@ -896,7 +942,7 @@ test('one day, one file, one of anything is not written as several', () => {
 describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () => {
   /** Emails that say what an agent did or asks, or what its connection or budget does: none of it happens there, so none of them is written. */
   const OF_AGENTS = (type: string) =>
-    ['thread.', 'studio.', 'automations.', 'specs.recovery_run.', 'specs.agent_work.'].some((group) => type.startsWith(group)) ||
+    ['thread.', 'studio.', 'automations.', 'budget.', 'specs.recovery_run.', 'specs.agent_work.'].some((group) => type.startsWith(group)) ||
     ['ai.connection_failing', 'environment.proposal_ended', 'git.account_needed', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
   /** What the others may say, and why. */
   const STAYS: Readonly<Record<string, RegExp>> = {

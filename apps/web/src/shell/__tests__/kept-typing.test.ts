@@ -55,10 +55,10 @@ describe('the words', () => {
 
 test('words are kept where people write to each other and on the scheduled tasks of a workspace, not where keys are entered', () => {
   const workspace = '/o/acme/agents/w/01a2c9c5-baa7-712f-8961-07a68564ae23'
-  for (const page of ['/o/acme/specs/SHOP', '/o/acme/home', '/shared/abc', '/o/acme/agents/security?area=all', '/o/acme/settings/databases?connection=1', '/o/acme/settings/machines', '/o/acme/settings/automatic-review?month=2026-11', `${workspace}?route=automations%2Fscheduled%2Fautomation%2Fa1b2c3&ws=cloud`, `${workspace}?ws=cloud&route=automations/scheduled`, `${workspace}?route=automations`]) {
+  for (const page of ['/o/acme/specs/SHOP', '/o/acme/home', '/shared/abc', '/o/acme/agents/security?area=all', '/o/acme/agents/pull-requests/01a2c9c5-baa7-712f-8961-07a68564ae23/7', '/o/acme/settings/databases?connection=1', '/o/acme/settings/machines', '/o/acme/settings/environments?environment=a', '/o/acme/settings/roles?role=a', '/o/acme/settings/usage', '/account/usage?space=acme', '/o/acme/settings/automatic-review?month=2026-11', '/o/acme/settings/chat-programs', `${workspace}?route=automations%2Fscheduled%2Fautomation%2Fa1b2c3&ws=cloud`, `${workspace}?ws=cloud&route=automations/scheduled`, `${workspace}?route=automations`]) {
     expect([page, PAGES.test(page)]).toEqual([page, true])
   }
-  for (const page of ['/o/acme/settings/members', '/o/acme/settings/git', '/o/acme/settings/automatic-reviews', '/account', workspace, `${workspace}?route=settings%2Fsources`, `${workspace}?route=automationsx`, `${workspace}?from=x#route=automations`, `/o/acme/settings?next=/o/acme/agents/w/a?route=automations`]) {
+  for (const page of ['/o/acme/settings/members', '/o/acme/settings/git', '/o/acme/settings/automatic-reviews', '/account', '/account/tokens', workspace, `${workspace}?route=settings%2Fsources`, `${workspace}?route=automationsx`, `${workspace}?from=x#route=automations`, `/o/acme/settings?next=/o/acme/agents/w/a?route=automations`]) {
     expect([page, PAGES.test(page)]).toEqual([page, false])
   }
 })

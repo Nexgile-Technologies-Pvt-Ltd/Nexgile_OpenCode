@@ -7,7 +7,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { ANSWER_WORK_LIMITS, type AgentWrittenPage } from '@nexgile/platform-client'
-import { isPartOfPage, titleKeyOf, writtenTitles } from '@nexgile/spec-model/written-pieces'
+import { isPartOfPage, sectionsWithNothing, titleKeyOf, writtenTitles } from '@nexgile/spec-model/written-pieces'
 import { fitText } from '../fit-text.ts'
 import { notifyAnswer } from './store.ts'
 
@@ -25,6 +25,8 @@ export interface StoredPage {
    * left like the rest, and are not counted as requirements.
    */
   parts?: string[]
+  /** Which of `planned` its agent handed in with nothing under them, when nothing else was left: a page may do without its rules. */
+  nothing?: string[]
 }
 
 const cut = (titles: readonly string[]) => [...new Map(titles.map((t) => [titleKeyOf(t), fitText(t.replace(/\s+/g, ' ').trim(), ANSWER_WORK_LIMITS.titleChars)])).values()].filter(Boolean).slice(0, ANSWER_WORK_LIMITS.titles)
@@ -33,7 +35,7 @@ export function pagesOf(raw: unknown): StoredPage[] {
   return Array.isArray(raw) ? raw.filter((p): p is StoredPage => p !== null && typeof p === 'object' && typeof p.key === 'string' && Array.isArray(p.planned) && Array.isArray(p.written)) : []
 }
 
-type Titles = Pick<StoredPage, 'planned' | 'written' | 'parts'>
+type Titles = Pick<StoredPage, 'planned' | 'written' | 'parts' | 'nothing'>
 /** Everything that is written of it, its other parts too. */
 export const titlesWritten = (page: Titles): number => page.written.length
 
@@ -50,7 +52,16 @@ export function titlesLeft(page: Titles): string[] {
   const { planned, written } = counted(page)
   const missing = new Set(planned.filter((t) => !there.has(titleKeyOf(t))).slice(0, Math.max(0, planned.length - written.length)))
   const parts = new Set((page.parts ?? []).map(titleKeyOf))
-  return page.planned.filter((t) => (parts.has(titleKeyOf(t)) ? !there.has(titleKeyOf(t)) : missing.has(t)))
+  const nothing = new Set((page.nothing ?? []).map(titleKeyOf))
+  return page.planned.filter((t) => !nothing.has(titleKeyOf(t)) && (parts.has(titleKeyOf(t)) ? !there.has(titleKeyOf(t)) : missing.has(t)))
+}
+
+/** The page, and which of its titles its agent has nothing for: those that `given` has with nothing under them, once they are all that is left. */
+function withNothing(page: StoredPage, given: string): StoredPage {
+  const left = titlesLeft(page)
+  if (left.length === 0) return page
+  const empty = new Set(sectionsWithNothing(given).map(titleKeyOf))
+  return left.every((t) => empty.has(titleKeyOf(t))) ? { ...page, nothing: [...(page.nothing ?? []), ...left] } : page
 }
 
 /** The pages as their person sees them. */
@@ -77,6 +88,8 @@ export interface WrittenPiece {
   kind: string
   /** The whole text of a card, or only the words that were suggested. */
   text: string
+  /** What the agent handed in for it, when that is not `text`: a card has the headings of the project's template, and may leave out an empty one. */
+  given?: string | undefined
   whole: boolean
   /** The titles that the agent plans, when it says them (again). */
   outline?: readonly string[] | undefined
@@ -90,7 +103,9 @@ export function withPiece(pages: readonly StoredPage[], piece: WrittenPiece): St
   const key = documentId ? `doc:${documentId}` : `card:${titleKeyOf(piece.title) || proposalId}`
   const at = pages.findIndex((p) => p.key === key || (proposalId !== null && (p.proposalId === proposalId || (replaced !== undefined && p.proposalId === replaced))))
   const known = at < 0 ? null : pages[at]!
-  const planned = cut(piece.outline ?? known?.planned ?? [])
+  // `# Matching` in the plan of the page "Matching" is its name, which stands above it whether its text says it or not
+  const isName = (t: string) => /^\s*#\s/.test(t) && titleKeyOf(t) === titleKeyOf(piece.title)
+  const planned = cut((piece.outline ?? known?.planned ?? []).filter((t) => !isName(t)))
   // the words that go into a feature's page come without the heading "Requirements" that they go under
   const { unit, titles: counts, parts } = writtenTitles(piece.text, piece.kind === 'feature' && !piece.whole ? 'requirements' : piece.kind, planned)
   const titles = [...counts, ...parts]
@@ -103,9 +118,13 @@ export function withPiece(pages: readonly StoredPage[], piece: WrittenPiece): St
   const requirementKeys = new Set(unit === 'requirements' ? counts.map(titleKeyOf) : [])
   const partKeys = new Set([...parts, ...(known?.parts ?? [])].map(titleKeyOf))
   const others = isCounting ? planned.filter((t) => !requirementKeys.has(titleKeyOf(t)) && (partKeys.has(titleKeyOf(t)) || isPartOfPage(t))) : []
-  const page: StoredPage = {
-    key, title: fitText(piece.title, 300), documentId, proposalId, unit: isCounting ? 'requirements' : 'parts', planned, written: cut(seen), ...(others.length > 0 ? { parts: others } : {}),
-  }
+  // what it had nothing for stays so, until it writes something there
+  const seenKeys = new Set(seen.map(titleKeyOf))
+  const nothing = (known?.nothing ?? []).filter((t) => plannedKeys.has(titleKeyOf(t)) && !seenKeys.has(titleKeyOf(t)))
+  const page = withNothing(
+    { key, title: fitText(piece.title, 300), documentId, proposalId, unit: isCounting ? 'requirements' : 'parts', planned, written: cut(seen), ...(others.length > 0 ? { parts: others } : {}), ...(nothing.length > 0 ? { nothing } : {}) },
+    piece.given ?? piece.text,
+  )
   return withinRoom(at < 0 ? [...pages, page].slice(-ANSWER_WORK_LIMITS.pages) : pages.map((p, i) => (i === at ? page : p)), page)
 }
 

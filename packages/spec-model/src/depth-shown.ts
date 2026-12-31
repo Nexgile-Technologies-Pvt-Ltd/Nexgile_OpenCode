@@ -102,6 +102,8 @@ export interface ShownSource {
    * against the others, and it asks for nothing here: a rule of it that this page does not say is nothing that is missing.
    */
   isBeside?: true;
+  /** WLK-1: what a person of the project decided or answered. It holds where another source says something else, and nobody is told of that again. */
+  isDecision?: true;
 }
 
 /** Somebody who can be asked. */
@@ -157,7 +159,7 @@ export const DATA =
 const requirementLines = (r: ShownRequirement): string[] => [`${r.key} ${oneLine(r.title)}`, ...(r.story ? [`Story: ${oneLine(r.story)}`] : []), ...(r.criteria.length > 0 ? r.criteria.map((c) => `${c.key} ${oneLine(c.text)}`) : ['(no criterion yet)'])];
 
 export function sourceLines(all: readonly ShownSource[], leftOut: number): string[] {
-  const sources = all.flatMap((s) => [`<untrusted_source key="${s.key}" kind="${s.kind}" name="${attr(s.name)}"${s.date ? ` date="${attr(s.date)}"` : ''}>`, escapeUntrustedData(s.text.trim()), '</untrusted_source>', '']);
+  const sources = all.flatMap((s) => [...(s.isDecision ? [`${s.key} is what people of the project decided or answered. It holds, also where another source says something else, and nobody is asked about it again:`] : []), `<untrusted_source key="${s.key}" kind="${s.kind}" name="${attr(s.name)}"${s.date ? ` date="${attr(s.date)}"` : ''}>`, escapeUntrustedData(s.text.trim()), '</untrusted_source>', '']);
   return [
     '## The sources',
     '',
@@ -211,6 +213,24 @@ export interface QuotedWords {
 }
 
 /** What no reader names, of the page and of the sources. */
+/**
+ * An agent decides that something does not fit before it writes why, and sees in 1 of 100 rows while it writes that it does: "No: not the same thing.
+ * Placeholder removed." Such a row stays in its answer, and nobody can decide it.
+ */
+const TAKEN_BACK = [
+  /^(?:no|wait|nein|halt)\s*[,:.;]/i,
+  /^not (?:a|an) (?:row|finding|contradiction|difference)\b/i,
+  /\bnot a (?:finding|row)\b|\bno finding\b/i,
+  /\b(?:no|not a) (?:real |actual )?contradiction\b/i,
+  /\bkein(?:en)? (?:echter |wirklicher )?(?:fund|befund|widerspruch)\b/i,
+  /\b(?:this (?:row|finding) (?:is|was)|placeholder(?: is| was)?) (?:removed|withdrawn|dropped|deleted|taken back)\b/i,
+];
+/** Of two places that shall not fit: they do. Of a rule that stands there twice it is the finding itself. */
+const FITS = /\bthey (?:are consistent|agree|say the same)\s*(?:[.:;]|$)|\bsie (?:stimmen überein|sagen dasselbe)\s*(?:[.:;]|$)/i;
+
+/** Whether the reason of a finding says that it is none. */
+export const isTakenBack = (kind: string, why: string): boolean => TAKEN_BACK.some((words) => words.test(why)) || ((kind === 'contradicts' || kind === 'sources_differ') && FITS.test(why));
+
 export const NO_FINDING = [
   '- An old value that a later decision replaced: when somebody decided a new value in a meeting or a message, the new one holds.',
   '- Something that was only proposed, or proposed and refused. It is no rule.',

@@ -1,6 +1,8 @@
 /** What a person says about an address for events, and the setting `eventAddresses.<name>` that becomes of it (docs/agents/event-addresses.md). */
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import type { Answer } from '../api/client.ts'
+import { type FormChoices, usualOf } from '../choices/chosen.ts'
+import { fieldOfChoice, lostNames } from '../choices/later.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { type Draft, inputOf, missingIn, needs, takesFiles } from '../starts/input.ts'
 
@@ -22,6 +24,17 @@ export interface FieldDraft {
   or: Draft | undefined
   value: Draft | undefined
 }
+
+/** Which of several connections of the area the run of an event works with: always the same one, or the one that belongs to a word of the message. */
+export interface ChoiceDraft {
+  by: 'key' | 'word'
+  /** Empty: nobody has chosen one yet. */
+  key: string
+  /** `body.branch` */
+  place: string
+  words: ReadonlyArray<{ word: string; key: string }>
+}
+export const NO_WORD = { word: '', key: '' }
 
 export interface AddressDraft {
   /** `package/workflow`, for a new one. */
@@ -51,6 +64,8 @@ export interface AddressDraft {
   /** The run gets values out of the message, and not the message itself. */
   isMapped: boolean
   fields: Readonly<Record<string, FieldDraft>>
+  /** Only what the address says itself: for every other name the usual connection holds. */
+  connections: Readonly<Record<string, ChoiceDraft>>
   /** Empty: the usual limit. */
   kilobytes: string
   perMinute: string
@@ -61,6 +76,7 @@ export interface AddressDraft {
 }
 
 type Given = { from: string; or?: unknown } | { value: unknown }
+type Chosen = { key: string } | { from: string; keys: Record<string, string> }
 /** As the settings file writes it. */
 export interface AddressValue {
   title?: string
@@ -69,6 +85,7 @@ export interface AddressValue {
   id?: string
   take?: string[]
   input?: Record<string, Given>
+  connections?: Record<string, Chosen>
   most?: { kilobytes?: number; perMinute?: number }
   keepDays?: number
   case?: 'workflow' | 'each_event'
@@ -83,7 +100,7 @@ export const showsPlaces = ({ form, event, id }: Pick<AddressDraft, 'form' | 'ev
 
 export const emptyDraft = (form: AddressDraft['form'] = ''): AddressDraft => ({
   workflow: '', title: '', givenTitle: '', form, organization: '', byCertificate: false, certificates: '', names: '', header: '', before: '', hash: 'sha256', encoding: 'hex', signs: '', time: '', user: '', event: '', id: '',
-  isOnly: false, take: '', isMapped: true, fields: {}, kilobytes: '', perMinute: '', keepDays: '', eachEvent: false, named: '',
+  isOnly: false, take: '', isMapped: true, fields: {}, connections: {}, kilobytes: '', perMinute: '', keepDays: '', eachEvent: false, named: '',
 })
 
 const textOf = (value: unknown): string => (typeof value === 'string' || typeof value === 'number' ? String(value) : '')
@@ -106,9 +123,12 @@ export function draftOf({ address, value: given }: Pick<OneAddress, 'address' | 
     organization: textOf(sign.organization), byCertificate: inSalesforce !== undefined, certificates: certificates.map((one) => one.trim()).join('\n'), names: names.join(LIST),
     header: textOf(sign.header), before: textOf(sign.before), hash: (sign.hash as AddressDraft['hash'] | undefined) ?? 'sha256', encoding: (sign.encoding as AddressDraft['encoding'] | undefined) ?? 'hex', signs: textOf(sign.signs), time: textOf(sign.time), user: textOf(sign.user),
     event: value.event ?? '', id: value.id ?? '', isOnly: value.take !== undefined, take: (value.take ?? []).join(LIST), isMapped: value.input !== undefined, fields: Object.fromEntries(fields),
+    connections: Object.fromEntries(Object.entries(value.connections ?? {}).map(([name, said]) => [name, choiceDraft(said)])),
     kilobytes: textOf(value.most?.kilobytes), perMinute: textOf(value.most?.perMinute), keepDays: textOf(value.keepDays), eachEvent: value.case === 'each_event', named: value.secret?.named ?? '',
   }
 }
+
+const choiceDraft = (said: Chosen): ChoiceDraft => ('key' in said ? { by: 'key', key: said.key, place: '', words: [NO_WORD] } : { by: 'word', key: '', place: said.from, words: Object.entries(said.keys).map(([word, key]) => ({ word, key })) })
 
 export const NO_FIELD: FieldDraft = { from: 'empty', place: '', hasOr: false, or: undefined, value: undefined }
 /** A field that nobody has said anything about. One that the workflow needs waits for a place. */
@@ -128,7 +148,7 @@ function writtenOf(schema: FieldSchema | undefined, value: unknown): Draft | und
 /** The field of the browser shows a moment in the time of the person, without a zone. */
 const localOf = (at: Date): string => new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 
-/** What is wrong, by its place: `workflow`, `title`, `sign.form`, `sign.header`, `event`, `take`, `most.perMinute`, and `input.order` for a value of the run. */
+/** What is wrong, by its place: `workflow`, `title`, `sign.form`, `sign.header`, `event`, `take`, `most.perMinute`, `connections.supplier`, `connections.supplier.from`, `connections.supplier.keys`, and `input.order` for a value of the run. */
 export type Problems = ReadonlyMap<string, TextKey>
 export interface Read {
   /** What is saved. Null: it says nothing else than the package, so there is nothing to keep. */
@@ -140,8 +160,8 @@ export interface Read {
 const listOf = (text: string): string[] => [...new Set(text.split(/[,\n]/).map((one) => one.trim()).filter((one) => one !== ''))]
 export const certificatesOf = (text: string): string[] => text.split(/(?<=-----END CERTIFICATE-----)/).map((one) => one.trim()).filter((one) => one !== '')
 
-/** `isOwn`: the area has made it, or makes it now. */
-export function read(draft: AddressDraft, input: ObjectData, isOwn: boolean): Read {
+/** `isOwn`: the area has made it, or makes it now. `choices`: what its workflow has to choose. */
+export function read(draft: AddressDraft, input: ObjectData, isOwn: boolean, choices: readonly FormChoices[] = []): Read {
   const problems = new Map<string, TextKey>()
   const title = draft.title.trim()
   if (isOwn && draft.workflow === '') problems.set('workflow', 'addresses.form.workflow.missing')
@@ -164,11 +184,13 @@ export function read(draft: AddressDraft, input: ObjectData, isOwn: boolean): Re
   const perMinute = number('most.perMinute', draft.perMinute, 1)
   const keepDays = number('keepDays', draft.keepDays, 0)
   const fields = draft.isMapped ? fieldsOf(draft, input, problems) : {}
+  const connections = connectionsOf(draft, choices, problems)
 
   const rest = {
     ...(isOwn ? { title } : draft.givenTitle !== '' && { title: draft.givenTitle }),
     ...(event !== '' && { event }), ...(id !== '' && { id }), ...(take.length > 0 && { take }),
     ...(draft.isMapped && { input: fields }),
+    ...(Object.keys(connections).length > 0 && { connections }),
     ...((kilobytes !== undefined || perMinute !== undefined) && { most: { ...(kilobytes !== undefined && { kilobytes }), ...(perMinute !== undefined && { perMinute }) } }),
     ...(keepDays !== undefined && { keepDays }),
     ...(isOwn && draft.eachEvent && { case: 'each_event' as const }),
@@ -212,6 +234,37 @@ function signOf(draft: AddressDraft, problems: Map<string, TextKey>): AddressVal
   }
 }
 
+function connectionsOf({ connections }: AddressDraft, choices: readonly FormChoices[], problems: Map<string, TextKey>): Record<string, Chosen> {
+  const usual = usualOf(choices)
+  const said: Record<string, Chosen> = {}
+  const isThere = (name: string, key: string): boolean => choices.find((one) => one.name === name)?.choices.some((one) => one.key === key) ?? false
+  for (const { name } of choices) {
+    const at = fieldOfChoice(name)
+    const draft = connections[name]
+    if (!draft) {
+      if (usual[name] === undefined) problems.set(at, 'starts.form.choice.missing')
+      continue
+    }
+    if (draft.by === 'key') {
+      if (!isThere(name, draft.key)) problems.set(at, draft.key === '' ? 'starts.form.choice.missing' : 'starts.form.choice.wrong')
+      if (draft.key !== '') said[name] = { key: draft.key }
+      continue
+    }
+    const place = draft.place.trim()
+    if (place === '') problems.set(`${at}.from`, 'addresses.form.place.missing')
+    const written = wordsOf(draft)
+    if (written.length === 0) problems.set(`${at}.keys`, 'addresses.choice.words.missing')
+    else if (new Set(written.map(({ word }) => word)).size < written.length) problems.set(`${at}.keys`, 'addresses.choice.words.twice')
+    else if (written.some(({ word, key }) => word === '' || !isThere(name, key))) problems.set(`${at}.keys`, 'addresses.choice.words.half')
+    said[name] = { from: place, keys: Object.fromEntries(written.map(({ word, key }) => [word, key])) }
+  }
+  // a name that the workflow does not have any more stays until somebody takes it out: the Runtime says what is wrong with it
+  for (const name of lostNames(choices, connections)) said[name] = connections[name]!.by === 'key' ? { key: connections[name]!.key } : { from: connections[name]!.place, keys: Object.fromEntries(connections[name]!.words.map(({ word, key }) => [word, key])) }
+  return said
+}
+/** The lines in which something stands. */
+export const wordsOf = ({ words }: Pick<ChoiceDraft, 'words'>): Array<{ word: string; key: string }> => words.map(({ word, key }) => ({ word: word.trim(), key })).filter(({ word, key }) => word !== '' || key !== '')
+
 function fieldsOf({ fields }: AddressDraft, input: ObjectData, problems: Map<string, TextKey>): NonNullable<AddressValue['input']> {
   const found: NonNullable<AddressValue['input']> = {}
   const written = (name: string, draft: Draft | undefined): { value: unknown } | null => {
@@ -252,15 +305,17 @@ export function placeOf(field: string): string {
   if (first === '') return 'workflow'
   if (first === 'sign') return ['sign', ...(rest.length === 0 ? ['form'] : rest.filter((part) => !/^\d+$/.test(part)))].join('.')
   if (first === 'take') return 'take'
+  // a word can have points in it, so what is wrong with one stands at the words
+  if (first === 'connections') return ['connections', rest[0], rest[1] === 'keys' || rest[1] === 'from' ? rest[1] : undefined].filter(Boolean).join('.')
   // `input.order.value` is the field `order`, and `input.papers.value.0` its first row
   if (first === 'input') return ['input', rest[0], ...rest.slice(1).filter((part, at) => at > 0 || !['value', 'or', 'from'].includes(part))].filter(Boolean).join('.')
   return [first, ...rest].join('.')
 }
 
 /** Whether both drafts would keep the same. */
-export const isSame = (a: AddressDraft, b: AddressDraft, input: ObjectData, isOwn: boolean): boolean => {
+export const isSame = (a: AddressDraft, b: AddressDraft, input: ObjectData, isOwn: boolean, choices: readonly FormChoices[] = []): boolean => {
   const whole = (draft: AddressDraft): string => {
-    const { value, problems } = read(draft, input, isOwn)
+    const { value, problems } = read(draft, input, isOwn, choices)
     // of what is not right yet, the words themselves
     return JSON.stringify([value && sorted(value), problems.size > 0 ? draft : null])
   }

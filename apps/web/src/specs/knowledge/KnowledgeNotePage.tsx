@@ -105,7 +105,7 @@ export default function KnowledgeNotePage({ documentId, client = platform }: { d
               </div>
             )}
           </div>
-          <div className="specs-project-actions flex min-w-0 shrink-0 items-center">
+          <div className="specs-project-actions flex min-w-0 shrink-0 items-center empty:hidden">
             <SpecsSearchBar embedded shortcutBadge />
           </div>
         </div>

@@ -138,7 +138,7 @@ It follows these documents, read on 2026-12-28: [datatracker.ietf.org/doc/html/d
 
 ### Slack: an app with a bot in the workspace Fabrikam
 
-`slack`, at `/slack.com`, `/files.slack.com`, `/hooks.slack.com`, `/fabrikam.slack.com`, `/wss-primary.slack.com`.
+`slack`, at `/slack.com`, `/api.slack.com`, `/files.slack.com`, `/hooks.slack.com`, `/fabrikam.slack.com`, `/wss-primary.slack.com`.
 
 | It refuses | The answer | Document |
 | --- | --- | --- |
@@ -155,9 +155,11 @@ It follows these documents, read on 2026-12-28: [datatracker.ietf.org/doc/html/d
 | A token that ran out after 12 hours, or a refresh token that was used | token_expired, invalid_refresh_token | [docs.slack.dev](https://docs.slack.dev/authentication/using-token-rotation) |
 | A file without a right to it | 302 to the sign-in page, which answers 200 with HTML | [docs.slack.dev](https://docs.slack.dev/reference/objects/file-object) |
 | An address for events that does not give the challenge back | the address is not taken | [docs.slack.dev](https://docs.slack.dev/reference/events/url_verification) |
+| A file of an app with a longer name, an unknown right, or an event without its right | no app is made, and the page names the field | [docs.slack.dev](https://docs.slack.dev/reference/app-manifest) |
+| An installation that leads back to another address than the ones of the app | bad_redirect_uri | [docs.slack.dev](https://docs.slack.dev/authentication/installing-with-oauth) |
 | A trigger_id after 3 seconds or a second time; a response_url after 30 minutes or a sixth time | expired_trigger_id, exchanged_trigger_id; expired_url, used_url | [docs.slack.dev](https://docs.slack.dev/interactivity/handling-user-interaction) |
 
-It does not play: groups of several people (mpim) and Enterprise Grid; of Slack Connect, the invitations and the events when a channel is shared or no longer shared; the search by meaning: a message is found by one of its words; blocks of the types file, video, plan and task_card are taken as they are; the drawing of a message: what a person sees is not checked; more than one app; events that Slack holds back for an hour after three failed attempts (Delayed Events).
+It does not play: groups of several people (mpim); of Enterprise Grid, an installation in the whole company; of Slack Connect, the invitations; the search by meaning: a message is found by one of its words; blocks of the types file, video, plan and task_card are taken as they are; the drawing of a message: what a person sees is not checked; more than one app; events that Slack holds back for an hour after three failed attempts (Delayed Events).
 
 It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api](https://docs.slack.dev/apis/events-api/), [docs.slack.dev/apis/slack-connect](https://docs.slack.dev/apis/slack-connect), [docs.slack.dev/authentication/verifying-requests-from-slack](https://docs.slack.dev/authentication/verifying-requests-from-slack), [docs.slack.dev/apis/web-api/rate-limits](https://docs.slack.dev/apis/web-api/rate-limits), [docs.slack.dev/reference/methods/chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage), [docs.slack.dev/reference/methods/chat.update](https://docs.slack.dev/reference/methods/chat.update), [docs.slack.dev/reference/methods/chat.startStream](https://docs.slack.dev/reference/methods/chat.startStream), [docs.slack.dev/reference/methods/conversations.replies](https://docs.slack.dev/reference/methods/conversations.replies), [docs.slack.dev/reference/methods/files.getUploadURLExternal](https://docs.slack.dev/reference/methods/files.getUploadURLExternal), [docs.slack.dev/reference/methods/files.completeUploadExternal](https://docs.slack.dev/reference/methods/files.completeUploadExternal), [docs.slack.dev/reference/methods/views.publish](https://docs.slack.dev/reference/methods/views.publish), [docs.slack.dev/reference/methods/oauth.v2.access](https://docs.slack.dev/reference/methods/oauth.v2.access), [docs.slack.dev/reference/methods/oauth.v2.user.access](https://docs.slack.dev/reference/methods/oauth.v2.user.access), [docs.slack.dev/reference/methods/assistant.search.context](https://docs.slack.dev/reference/methods/assistant.search.context), [docs.slack.dev/messaging/message-metadata](https://docs.slack.dev/messaging/message-metadata), [docs.slack.dev/authentication/using-token-rotation](https://docs.slack.dev/authentication/using-token-rotation), [docs.slack.dev/interactivity/handling-user-interaction](https://docs.slack.dev/interactivity/handling-user-interaction), [docs.slack.dev/interactivity/implementing-slash-commands](https://docs.slack.dev/interactivity/implementing-slash-commands), [docs.slack.dev/apis/events-api/using-socket-mode](https://docs.slack.dev/apis/events-api/using-socket-mode), [docs.slack.dev/reference/block-kit/blocks](https://docs.slack.dev/reference/block-kit/blocks).
 
@@ -165,13 +167,23 @@ It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api]
 | --- | --- |
 | `POST /_dev/slack/app` | `{ request_url?, interactivity_url?, commands_url?, commands?, scopes?, events?, socket_mode? }` is the page of the app in Slack. request_url has to answer the challenge |
 | `POST /_dev/slack/say` | `{ person, text, channel?, thread_ts?, files?, mention? }` a person writes to the app: directly, or in a channel with a mention (mention: false leaves it out). otto is from another company, which shares the channel with-northwind |
-| `POST /_dev/slack/press` | `{ person, action_id, channel?, ts?, value?, inputs? }` a person presses a button of a message, or of the Home tab when ts is left out. inputs: what stands in the fields, by action_id |
+| `POST /_dev/slack/press` | `{ person, action_id, channel?, ts?, value?, inputs? }` a person presses a button of a message, or of the Home tab when ts is left out. inputs: what stands in the fields, by action_id. before: true presses one that the message had until it was changed, as somebody does whose screen is behind |
 | `POST /_dev/slack/command` | `{ person, command, text?, channel? }` a person writes a slash command |
 | `POST /_dev/slack/edit` | `{ person, ts, text, channel? }` a person changes a message of their own |
 | `POST /_dev/slack/remove` | `{ person, ts, channel? }` a person deletes a message of their own |
 | `POST /_dev/slack/language` | `{ person, locale }` the language in which a person uses Slack, such as de-DE |
 | `POST /_dev/slack/open_home` | `{ person }` a person opens the Home tab of the app |
 | `POST /_dev/slack/invite` | `{ person, channel }` a person invites the app into a channel; { remove: true } takes it out |
+| `POST /_dev/slack/person` | `{ key, name, guest?, bot?, elsewhere?, outside? }` somebody more is in the workspace: a guest, a program of somebody else, somebody of another workspace of the same company, or of another company |
+| `POST /_dev/slack/channel` | `{ name, private?, shared?, people? }` a new channel, in which everybody of the workspace is, or the people that are named by their keys. The app is not in it until somebody invites it |
+| `POST /_dev/slack/join` | `{ person, channel }` a person goes into a channel |
+| `POST /_dev/slack/rename` | `{ channel, name }` a channel gets another name |
+| `POST /_dev/slack/archive` | `{ channel, undo? }` a channel is put away, or comes back |
+| `POST /_dev/slack/share` | `{ channel, undo? }` a channel is shared with another company, or no longer |
+| `POST /_dev/slack/shortcut` | `{ person, ts, callback_id, channel? }` a person chooses an entry of the app in the menu of a message |
+| `POST /_dev/slack/uninstall` | nothing: an administrator of the workspace takes the app out of it |
+| `POST /_dev/slack/grid` | `{ on }` the company has two workspaces (Enterprise Grid), or one |
+| `POST /_dev/slack/file` | `{ manifest }` the page on which an app is made from a file |
 | `POST /_dev/slack/expire_tokens` | nothing: every token that a sign-in with OAuth gave ends now |
 | `POST /_dev/slack/outside_email` | `{ email }` the address that the other company enters for Otto Outside, also one of ours: nobody here checks it |
 | `POST /_dev/slack/refresh_sockets` | `{ cut?, warn_ms? }` Slack asks the app to open its sockets anew, as it does every few hours, with a warning so many milliseconds before when warn_ms is there; with cut: true the sockets break without a word |
@@ -2167,6 +2179,34 @@ It follows these documents, read on 2026-12-31: [www.contentful.com/developers/d
 | `POST /_dev/contentful/reads_for` | `{ ms }` so long Contentful needs from now on until it has read a file |
 | `POST /_dev/contentful/delete` | `{ entry, space?, environment? }` somebody deletes an entry or an asset |
 | `POST /_dev/contentful/many` | `{ entries, space?, environment? }` so many more pages |
+
+### Algolia: indexes, their records and what people look for
+
+`algolia`, at `/fbrk1shop9.algolia.net`, `/glbx2shop7.algolia.net`, `/analytics.us.algolia.com`, `/analytics.de.algolia.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| No key, a wrong one, or the key of another application | 403 "Invalid Application-ID or API key" | [www.algolia.com](https://www.algolia.com/doc/guides/security/api-keys) |
+| A call for which the key lacks the right | 403 "Method not allowed with this API key" | [www.algolia.com](https://www.algolia.com/doc/guides/security/api-keys) |
+| An index for which the key does not hold | 403 "Index not allowed with this API key" | [www.algolia.com](https://www.algolia.com/doc/guides/security/api-keys) |
+| An index that is not there | 404 "Index … does not exist" | [www.algolia.com](https://www.algolia.com/doc/rest-api/search) |
+| A record that is not there | 404 "ObjectID does not exist" | [www.algolia.com](https://www.algolia.com/doc/rest-api/search) |
+| A record that is too big: then nothing of the whole call is written | 400 "Record at the position … is too big" | [www.algolia.com](https://www.algolia.com/doc/guides/sending-and-managing-data/send-and-update-your-data/how-to/recover-from-ingestion-failures) |
+| A filter that cannot be read | 400 "filters: Syntax error" | [www.algolia.com](https://www.algolia.com/doc/api-reference/api-parameters/filters) |
+| Writing into a copy that only sorts otherwise | 403 with the reason | [www.algolia.com](https://www.algolia.com/doc/rest-api/search) |
+| More than 100 questions for numbers in a minute | 429 with x-ratelimit-reset | [www.algolia.com](https://www.algolia.com/doc/rest-api/analytics) |
+
+It does not play: words that are typed wrong, synonyms, rules, and the order of the results beyond one number; changing settings, keys and whole indexes, and reading an index from end to end (browse); places on a map, tags and A/B tests; secured keys, and keys that end; clicks, conversions and countries in the numbers.
+
+It follows these documents, read on 2026-12-31: [www.algolia.com/doc/rest-api/search](https://www.algolia.com/doc/rest-api/search), [www.algolia.com/doc/rest-api/analytics](https://www.algolia.com/doc/rest-api/analytics), [www.algolia.com/doc/guides/security/api-keys](https://www.algolia.com/doc/guides/security/api-keys), [www.algolia.com/doc/api-reference/api-parameters/filters](https://www.algolia.com/doc/api-reference/api-parameters/filters), [www.algolia.com/doc/guides/managing-results/refine-results/filtering](https://www.algolia.com/doc/guides/managing-results/refine-results/filtering), [www.algolia.com/doc/guides/scaling/algolia-service-limits](https://www.algolia.com/doc/guides/scaling/algolia-service-limits), [www.algolia.com/doc/guides/sending-and-managing-data/send-and-update-your-data/how-to/recover-from-ingestion-failures](https://www.algolia.com/doc/guides/sending-and-managing-data/send-and-update-your-data/how-to/recover-from-ingestion-failures), [www.algolia.com/doc/guides/sending-and-managing-data/send-and-update-your-data/in-depth/index-operations-are-asynchronous](https://www.algolia.com/doc/guides/sending-and-managing-data/send-and-update-your-data/in-depth/index-operations-are-asynchronous).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/algolia/put` | `{ record, values, index?, company? }` somebody else writes these values into a record, or makes it |
+| `POST /_dev/algolia/delete` | `{ record, index?, company? }` somebody deletes a record |
+| `POST /_dev/algolia/works_for` | `{ ms }` so long Algolia needs from now on until a change is searched |
+| `POST /_dev/algolia/alike` | `{ records, index?, company? }` so many more records, which are only counted and made when somebody reads them |
+| `POST /_dev/algolia/search` | `{ words, index?, company? }` a visitor of the shop looks for something |
 
 <!-- end of services -->
 

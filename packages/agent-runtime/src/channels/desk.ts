@@ -172,6 +172,8 @@ export class ChannelDesk {
   private async keep(areaId: string, of: ChannelOfArea, read: Read): Promise<TakenEvent> {
     const { kind } = of.channel
     if (read.kind === 'signs_in') return { kind: 'answer', ...(await this.signIn(areaId, of, read)) }
+    // only a bot that works on tasks in channels is told this
+    if (read.kind === 'ended') return { kind: 'nothing' }
     if (read.kind !== 'event') return read
     const { event, atOnce } = read
     const isNew = await this.deps.store.inArea(areaId, (tx) => (event.together === undefined ? this.keepOne(tx, areaId, kind, event) : this.keepTogether(tx, areaId, kind, event)), 'channels.keep')

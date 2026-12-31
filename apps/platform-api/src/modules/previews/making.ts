@@ -1,11 +1,12 @@
 /** A new preview address (SHW-2): asked for by a person, or by the workspace's runner for a thread whose pull request is open. */
 import type { OrgTx } from '@nexgile/db'
 import { audiencesWithin, placeIn, PREVIEW_MAX_DAYS, type PreviewAudience, PREVIEWS_PER_WORKSPACE, type ROUTES, withoutBidiControls } from '@nexgile/platform-client'
-import type { RunnerPreviewResponse } from '@nexgile/platform-client/internal'
+import { personOfEditor, type RunnerPreviewResponse } from '@nexgile/platform-client/internal'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { rulesFor, within } from '../rule-sets/hold.ts'
 import { getWorkspace } from '../runners/store.ts'
 import { runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
 import { PREVIEWS_LINKS_JOB } from './links.ts'
@@ -86,7 +87,8 @@ export function runnerPreviewHandlers(deps: AppDeps): { 'runner.previews.create'
         const { orgId, homeWorkspaceId: workspaceId, workspaceId: from } = runnerPrincipal(ctx)
         const isTold = from === workspaceId
         const config = deps.config.previews
-        if (!config || !deps.flags.isEnabled(PREVIEWS_FLAG, { orgId })) return { preview: null }
+        // A person's editor is nobody's app, whatever a runner says
+        if (!config || !deps.flags.isEnabled(PREVIEWS_FLAG, { orgId }) || personOfEditor(body.owner) !== null) return { preview: null }
         const made = await deps.db.withOrg(orgId, async (tx) => {
           const app: AppToShare = { owner: body.owner, port: body.port, chat: body.sessionId, title: body.title, command: body.command, branch: body.branch ?? null }
           const there = await lookBeforeMaking(tx, workspaceId, app)
@@ -96,8 +98,9 @@ export function runnerPreviewHandlers(deps: AppDeps): { 'runner.previews.create'
           const workspace = await getWorkspace(tx, workspaceId)
           const rules = await readRules(tx)
           // For the workspace's owner, whose workstream says so, and with their right
-          const audiences = audiencesWithin(reachOf(rules.rules, placeIn('owner', { role: 'editor' })))
-          if (!workspace || workspace.state === 'deleted' || audiences.length === 0) return null
+          if (!workspace || workspace.state === 'deleted') return null
+          const audiences = audiencesWithin(within(reachOf(rules.rules, placeIn('owner', { role: 'editor' })), await rulesFor(tx, { workspaceId, people: [workspace.ownerUserId] })))
+          if (audiences.length === 0) return null
           const made = await makePreview(deps, tx, {
             workspaceId, app, there, audience: audiences.includes('org') ? 'org' : 'workspace', people: [], passwordHash: null, namesVisitors: false, inPullRequest: true, isTold, days: mostDays(rules, config), at,
             maker: workspace.ownerUserId, by: { actor: { type: 'system', id: 'previews.runner' }, requestId: ctx.requestId },

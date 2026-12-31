@@ -14,6 +14,7 @@
  */
 import { DESIGN_MAP_LIMITS, DESIGN_MAP_SHOWS } from '@nexgile/platform-client'
 import type { SheetRef } from '../components/sheet-address'
+import { designPath } from '../paths'
 import type { MapShow } from './map-model'
 
 export const MAP_SHOWS: readonly MapShow[] = ['features', ...DESIGN_MAP_SHOWS]
@@ -79,6 +80,9 @@ export function withMapPlace(search: string, next: Partial<MapPlace>, main: MapS
   const all = [...mine, ...others]
   return all.length === 0 ? '' : `?${all.join('&')}`
 }
+
+/** The map with one feature on it: only the parts that it lives on stand out, and a line says why (DGN-4). */
+export const featureOnMapPath = (orgSlug: string, projectKey: string, feature: string): string => `${designPath(orgSlug, projectKey)}${withMapPlace('', { feature })}`
 
 // ── the page of a box ───────────────────────────────────────────────────────
 

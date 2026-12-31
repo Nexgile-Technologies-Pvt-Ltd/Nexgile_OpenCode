@@ -32,6 +32,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowDownToLine, ArrowLeft, CheckCircle2, ChevronRight, ExternalLink, FileDiff, FolderInput, GitMerge, Lightbulb, Link2, ListOrdered, Loader2, Maximize2, Minimize2, MoreHorizontal, Pause, Play, RotateCcw, Square, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
+import { OpenInVsCodeItem } from '@/components/files/OpenInVsCode'
 import { Button, IconButton } from '@/components/ui/button'
 import { Markdown } from '@/components/markdown'
 import { useSetAtom } from 'jotai'
@@ -86,6 +87,7 @@ import {
   StyledDropdownMenuItem,
   StyledDropdownMenuSeparator,
 } from '@/components/ui/styled-dropdown'
+import { useThreadEditorPlace } from './thread-editor-place'
 import { LooksOnly, LooksOnlyContext, NoStartRight } from '@/components/NoStartRight'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
@@ -127,7 +129,7 @@ function useThreadSteps(workspaceId: string, projectSlug: string, thread: Thread
   return { steps, more, rewind, state: stepsState(steps, failed), load }
 }
 
-export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsConnection, runInsights, pausedAt, runningElsewhere, onClose, onBackToList, expanded, onToggleExpand, onStop }: {
+export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsConnection, runInsights, changes, pausedAt, runningElsewhere, onClose, onBackToList, expanded, onToggleExpand, onStop }: {
   workspaceId: string
   projectSlug: string
   thread: ThreadRecord
@@ -141,6 +143,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   runningElsewhere?: boolean
   /** Opened from What went wrong? in the project chat: it runs as the pane opens. */
   runInsights?: boolean
+  /** Opens at "Review changes". */
+  changes?: boolean
   /** Closes the panel: the project chat alone again. */
   onClose: () => void
   /** "Threads" in the header: back to the project's threads list. */
@@ -160,8 +164,9 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   const looksOnly = useLooksOnly(thread)
   const looksBack = !!thread.lastReport || (!!thread.stopped && thread.stopped.reason !== 'rewound') || !!thread.resolvedAt
   // Another thread opened here starts on its chat (on What went wrong? when opened from it).
-  const [view, setView] = useState<PaneView>(runInsights ? 'insights' : 'chat')
-  useEffect(() => { setView(runInsights ? 'insights' : 'chat') }, [thread.id, runInsights])
+  const first: PaneView = runInsights ? 'insights' : changes ? 'review' : 'chat'
+  const [view, setView] = useState<PaneView>(first)
+  useEffect(() => { setView(first) }, [thread.id, first])
   /** What Review changes lists: "#1 · 2 files, +61 −1". */
   const [changed, setChanged] = useState<string>()
   const toggle = (next: PaneView) => setView(current => (current === next ? 'chat' : next))
@@ -173,6 +178,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   const moveBack = moveBackState(thread)
   const held = !!pausedAt || !!runningElsewhere
   const hasWorktree = !!thread.worktree && !thread.worktreeRemovedAt
+  const editorPlace = useThreadEditorPlace(thread)
   const showsChat = view === 'chat' && started
   const { handleEscapePress } = useEscapeInterrupt()
   // The pane is "in use" from a click or focus inside it until one elsewhere, as the app's focused
@@ -314,6 +320,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
             <span className="flex-1">{t('threads.pane.openChat')}</span>
           </StyledDropdownMenuItem>
         )}
+        <OpenInVsCodeItem place={editorPlace} />
         {thread.resolvedAt && !thread.movedToFolderAt && !looksOnly && (
           <StyledDropdownMenuItem disabled={busy} onClick={() => run('reopenThread')} data-testid="thread-reopen">
             <RotateCcw className="h-3.5 w-3.5" />

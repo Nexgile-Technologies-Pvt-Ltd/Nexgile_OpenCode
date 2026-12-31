@@ -71,6 +71,7 @@ async Task<object?> Does(string what, JsonNode w, CancellationToken token)
     TimeSpan? limit = w["limitMs"] is { } ms ? TimeSpan.FromMilliseconds((int)ms) : null;
     Dictionary<string, object?> Values(string name) => (w[name] as JsonObject ?? []).ToDictionary(one => one.Key, one => (object?)one.Value);
     var headers = (w["headers"] as JsonObject)?.ToDictionary(one => one.Key, one => (string)one.Value!);
+    var connections = (w["connections"] as JsonObject)?.ToDictionary(one => one.Key, one => (string)one.Value!);
     switch (what)
     {
         case "open":
@@ -89,7 +90,7 @@ async Task<object?> Does(string what, JsonNode w, CancellationToken token)
         }
         case "start":
         {
-            var run = await Kept<Area>(w, "on").StartAsync(Text("workflow")!, Native(w["input"]), Text("key"), Text("package"), Text("trigger"), null, headers, token);
+            var run = await Kept<Area>(w, "on").StartAsync(Text("workflow")!, Native(w["input"]), Text("key"), Text("package"), Text("trigger"), null, headers, connections, token);
             kept[Text("as")!] = run;
             return new { run = run.Id, isNew = run.IsNew };
         }
@@ -97,7 +98,7 @@ async Task<object?> Does(string what, JsonNode w, CancellationToken token)
         case "info":
         {
             var info = await Kept<Run>(w, "of").InfoAsync(token);
-            return new { id = info.Id, state = info.State, workflow = info.Workflow, endedAt = info.EndedAt };
+            return new { id = info.Id, state = info.State, workflow = info.Workflow, endedAt = info.EndedAt, connections = info.Connections?.Select(one => new { name = one.Name, key = one.Key, title = one.Title }) };
         }
         case "result":
         {
@@ -127,7 +128,7 @@ async Task<object?> Does(string what, JsonNode w, CancellationToken token)
         case "send":
         {
             var files = (w["files"] as JsonObject)?.ToDictionary(one => one.Key, one => new InputFile((string)one.Value!["name"]!, MadeUp(one.Value!)));
-            var agent = Kept<Area>(w, "on").Agent(Text("agent")!);
+            var agent = Kept<Area>(w, "on").Agent(Text("agent")!, connections);
             return TaskOf(w, Text("text") is { } text ? await agent.SendAsync(text, Text("messageId"), Text("contextId"), limit, token) : await agent.SendAsync(Native(w["data"])!, files, Text("messageId"), Text("contextId"), limit, token));
         }
         case "begin":

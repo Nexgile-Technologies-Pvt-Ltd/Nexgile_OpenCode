@@ -2,5 +2,5 @@
 export { appFile, EVENTS, makeAppAddress, manifestOf, RIGHTS, type SlackApp, type SlackRight } from './app-file.ts'
 export { SlackLine } from './line.ts'
 export { signatureOf } from './proof.ts'
-export { MEANS, METHODS, type SlackDeps, type SlackLogin, type SlackMethod } from './service.ts'
-export { greets, SlackChannel, type SlackBot } from './slack.ts'
+export { MEANS, METHODS, WORK_METHODS, type SlackDeps, type SlackLogin, type SlackMethod } from './service.ts'
+export { greets, HOME_CHOICES, SHORTCUT, SlackChannel, type SlackBot } from './slack.ts'

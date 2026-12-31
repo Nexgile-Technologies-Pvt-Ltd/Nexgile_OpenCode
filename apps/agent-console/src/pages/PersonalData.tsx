@@ -14,8 +14,8 @@ import { type FromOrganization, fromOf, OfOrganization } from './organization.ts
 
 export const keysOf = <K extends string>(value: Record<K, unknown>): K[] => Object.keys(value) as K[]
 
-/** What only the small model finds. */
-const BY_MEANING: readonly Kind[] = ['name', 'address', 'user_name']
+/** What only the small models find. */
+export const BY_MEANING: readonly Kind[] = ['name', 'address', 'user_name', 'town', 'country', 'region', 'organisation', 'job']
 
 /** What is hidden in some texts only has the look of `ask`: it goes on somewhere. */
 const LOOKS: Record<Rule, string> = {

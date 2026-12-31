@@ -5,7 +5,8 @@
  * 1. **The consent page**: with `cloud.start_outside` off it is the page of Specs, without a word of Cowork; with it on it names the rights and
  *    the organisations. Do not allow, Allow read only, Allow; Connected apps lists what was allowed, and Revoke ends it at the next call.
  * 2. In a real workspace container (`NEXGILE_DEV_RUNNERS=provider`; skipped otherwise): a thread in a workspace that sleeps is in Cowork at once,
- *    its question arrives with its choices, the answer goes back, and the tool reads the report, the files and the pull request.
+ *    its question arrives with its choices, the answer goes back, the next question is answered in Cowork while the tool waits, and the tool
+ *    reads the report, the files and the pull request.
  *
  * That a thread of a thread starts no third one is tested without a browser (mcp/cowork/__tests__/rights.integration.ts and
  * packages/server-core/src/sessions/outside-caller.test.ts): the public address of this stack is one that no container reaches.
@@ -199,15 +200,15 @@ test.describe('in a workspace container', () => {
   test.afterEach(async ({ org }) => { await deleteWorkspaces(org) })
 
   test('another tool starts a thread where the workspace sleeps, hears its question, answers, and reads what it did @slow', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {
+    const asksFor = (body: unknown, question: { text: string; suggestions: string[] }, waitsOn: string) =>
+      ({ toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'blocked', summary: 'Found the rounding.', did: 'Found the rounding.', waits_on: waitsOn, question } }] })
     const model = await scriptedModel(plays((body, done, text) => {
       if (done === 0) return bash(body, note('rounding'))
-      if (done === 1) {
-        const question = { text: 'Keep the old rounding?', suggestions: ['Yes', 'No'] }
-        return { toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'blocked', summary: 'Found the rounding.', did: 'Found the rounding.', waits_on: 'Which rounding to use.', question } }] }
-      }
-      if (done === 2) return bash(body, landingPush(body))
-      if (done === 3) return bash(body, `gh pr create --base main --head ${threadBranchIn(toolResultTexts(body))} --title 'Repair the build' --body 'The rounding.'`)
-      if (done === 4) return report(body, text.includes('No, round up') ? 'The build is green, and it rounds up.' : 'Nobody answered.')
+      if (done === 1) return asksFor(body, { text: 'Keep the old rounding?', suggestions: ['Yes', 'No'] }, 'Which rounding to use.')
+      if (done === 2) return asksFor(body, { text: 'The invoice too?', suggestions: ['Invoice too', 'Only the cart'] }, 'Where to use it.')
+      if (done === 3) return bash(body, landingPush(body))
+      if (done === 4) return bash(body, `gh pr create --base main --head ${threadBranchIn(toolResultTexts(body))} --title 'Repair the build' --body 'The rounding.'`)
+      if (done === 5) return report(body, text.includes('No, round up') && text.lastIndexOf('Invoice too') > text.lastIndexOf('Where to use it.') ? 'The build is green, and it rounds up, also in the invoice.' : 'Nobody answered.')
       return undefined
     }))
     const { workspace, installed, route } = await createReadyWorkspace(page, org, { fakeGithub, model })
@@ -243,8 +244,17 @@ test.describe('in a workspace container', () => {
 
     // by its title, as a person speaks of it
     expect(await tool.call('send_to_code_thread', { thread: 'repair the build', text: 'No, round up.', isAnswer: true })).toMatchObject({ sent: true, thread: { id: started.thread.id } })
+    // the next one is answered in Cowork, and the tool that waits hears that the thread goes on
+    await expect.poll(async () => (await tool.call('get_code_thread', { thread: started.thread.id })).thread!.said.question, { timeout: LONG }).toBe('The invoice too?')
+    const again = (await tool.call('get_code_thread', { thread: started.thread.id })).thread!
+    const heard = tool.call('get_code_thread', { thread: started.thread.id, waitSeconds: 45, version: again.version })
+    const question = threadCard(page, 'Repair the build').getByTestId('thread-question')
+    await question.getByTestId('thread-question-suggestion').filter({ hasText: 'Invoice too' }).click()
+    await question.getByTestId('thread-question-send').click()
+    const goesOn = (await heard).thread!
+    expect([goesOn.state, goesOn.needs, goesOn.said.question]).toEqual(['working', undefined, undefined])
     const ended = await until(tool, started.thread.id, 'finished')
-    expect(ended.thread.said.report).toBe('The build is green, and it rounds up.')
+    expect(ended.thread.said.report).toBe('The build is green, and it rounds up, also in the invoice.')
     await expect.poll(async () => (await tool.call('get_code_thread', { thread: started.thread.id })).thread!.pullRequest?.state, { timeout: LONG }).toBe('open')
     const [pull] = await fakeGithub.pullRequests(repo)
     const changes = await tool.call('read_code_thread_changes', { thread: started.thread.id })

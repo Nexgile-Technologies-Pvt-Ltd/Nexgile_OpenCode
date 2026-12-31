@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 /**
  * A spec document's setup and its other people for SPC-03's journeys of the web suite (`apps/web/e2e/specs/`), on the
- * local stack. The suite runs it through `platformScript` (`apps/web/e2e/support/admin.ts`), with the stack's env:
+ * local stack. The suite runs `carets` and `write` with the stack's env, as here, and has the others done by a program that stays
+ * (`documentTexts` of `apps/web/e2e/support/admin.ts`, `scripts/e2e-program.ts`):
  *
  *   bun --env-file=../../infra/.env.local scripts/spec-document.ts seed --org <org id> --document <id> --file <path.md>
  *   … seed-all --org <org id> --file <path.json> [--links yes]
@@ -23,14 +24,11 @@
  *
  * It never prints a ticket or a cookie.
  */
-import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { SPEC_COLLAB_FIELD, type SpecDocumentKind } from '@nexgile/spec-editor'
 import * as Y from 'yjs'
-import { ConfigError, loadConfig } from '../src/config.ts'
-import { connectDatabase } from '../src/database.ts'
-import { rebuildDocumentLinks } from '../src/specs/design-docs/store.ts'
+import { ConfigError } from '../src/config.ts'
 import { connectClient, parseArgs, remoteStack, until, type Client } from './collab-harness.ts'
+import { isTextCommand, TextArgumentsError, textsJob, withDatabase } from './spec-texts.ts'
 
 const USAGE = `Usage: bun scripts/spec-document.ts seed --org <org id> --document <id> --file <path.md>
        bun scripts/spec-document.ts seed-all --org <org id> --file <path.json> [--links yes]
@@ -38,7 +36,6 @@ const USAGE = `Usage: bun scripts/spec-document.ts seed --org <org id> --documen
        bun scripts/spec-document.ts carets --as <email,…> --org <slug> --project <key> --spec <slug> --doc <kind> [--count 20] [--seconds 60] [--base <url>]
        bun scripts/spec-document.ts write --as <email> --org <slug> --project <key> --spec <slug> --doc <kind> --text <line> [--base <url>]`
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const KINDS = new Set(['requirements', 'design', 'tasks', 'bugfix'])
 /** SPC-02 allows this many open connections per person. */
 const PER_PERSON = 20
@@ -46,65 +43,6 @@ const PER_PERSON = 20
 const fail = (message: string): never => {
   console.error(`spec-document.ts: ${message}\n${USAGE}`)
   process.exit(2)
-}
-
-async function withDatabase<T>(fn: (db: Awaited<ReturnType<typeof connectDatabase>>) => Promise<T>): Promise<T> {
-  let config
-  try {
-    config = loadConfig(process.env)
-  } catch (e) {
-    if (e instanceof ConfigError) fail(e.message)
-    throw e
-  }
-  const db = await connectDatabase(config)
-  try {
-    return await fn(db)
-  } finally {
-    await db.close()
-  }
-}
-
-interface SeedText {
-  document: string
-  markdown: string
-}
-
-async function seed(orgId: string, texts: readonly SeedText[], links = false): Promise<void> {
-  await withDatabase((db) =>
-    db.withOrg(orgId, async (tx) => {
-      for (const { document, markdown } of texts) {
-        const sha = createHash('sha256').update(markdown).digest('hex')
-        const [opened] = await tx.named('e2e.spec_document.opened')<{ one: number }>`
-          select 1 as one from spec_document_snapshots where document_id = ${document} and org_id = ${orgId} limit 1`
-        if (opened) throw new Error('the document was opened already: its text is its collaboration state now')
-        // a new revision, as any change of the stored text is: SPC-08 keeps a document's checks per revision
-        const rows = await tx.named('e2e.spec_document.seed')`
-          update spec_documents set markdown = ${markdown}, markdown_sha256 = ${sha}, size_bytes = ${Buffer.byteLength(markdown)}, revision = revision + 1
-          where id = ${document} and org_id = ${orgId} returning id`
-        if (rows.length !== 1) throw new Error('no such document in that organisation')
-      }
-      // after all of them: a link of one may lead to another
-      if (links) for (const { document } of texts) await rebuildDocumentLinks(tx, document)
-    }),
-  )
-  console.log(`seeded ${texts.reduce((sum, { markdown }) => sum + Buffer.byteLength(markdown), 0)} bytes`)
-}
-
-/** `seed-all`'s file. */
-function manyTexts(file: string): SeedText[] {
-  const texts = JSON.parse(readFileSync(file, 'utf8')) as SeedText[]
-  if (!Array.isArray(texts) || texts.some(text => !UUID.test(text?.document) || typeof text.markdown !== 'string')) fail('--file holds [{ "document": <id>, "markdown": <text> }]')
-  return texts
-}
-
-async function lock(orgId: string, documentId: string, value: 'approved' | 'none'): Promise<void> {
-  await withDatabase((db) =>
-    db.withOrg(orgId, async (tx) => {
-      const rows = await tx.named('e2e.spec_document.lock')`update spec_documents set lock = ${value} where id = ${documentId} and org_id = ${orgId} returning id`
-      if (rows.length !== 1) throw new Error('no such document in that organisation')
-    }),
-  )
-  console.log(`lock ${value}`)
 }
 
 /** Every text of the document, to put carets in. */
@@ -193,25 +131,20 @@ const yjsTextOf = (doc: Y.Doc) => doc.getXmlFragment(SPEC_COLLAB_FIELD).toString
 
 async function main(): Promise<void> {
   const [command, ...rest] = process.argv.slice(2)
+  if (isTextCommand(command)) {
+    try {
+      console.log(await withDatabase(textsJob(command, rest)))
+      return
+    } catch (e) {
+      if (e instanceof TextArgumentsError || e instanceof ConfigError) fail(e.message)
+      throw e
+    }
+  }
   let args: ReturnType<typeof parseArgs>
   try {
     args = parseArgs(rest, USAGE)
   } catch (e) {
     return fail(e instanceof Error ? e.message.split('\n')[0]! : 'bad arguments')
-  }
-  if (command === 'seed-all') {
-    const org = args.str('org') ?? ''
-    if (!UUID.test(org)) fail('--org is an id')
-    return seed(org, manyTexts(args.str('file') ?? fail('--file <path.json>')), args.str('links') === 'yes')
-  }
-  if (command === 'seed' || command === 'lock') {
-    const org = args.str('org') ?? ''
-    const document = args.str('document') ?? ''
-    if (!UUID.test(org) || !UUID.test(document)) fail('--org and --document are ids')
-    if (command === 'seed') return seed(org, [{ document, markdown: readFileSync(args.str('file') ?? fail('--file <path.md>'), 'utf8') }])
-    const value = args.str('lock')
-    if (value !== 'approved' && value !== 'none') fail('--lock is approved or none')
-    return lock(org, document, value as 'approved' | 'none')
   }
   if (command === 'carets') return carets(args)
   if (command === 'write') return write(args)

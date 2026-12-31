@@ -49,6 +49,9 @@ network to their own.
 
 - Calls that carry a signature: webhooks of Git hosts, of Jira, Slack, Teams, Figma and email, and of the payment service. They prove who they are and bring only
   what happened.
+- What people write to the bot of a [chat program](/guides/cowork-slack), and what they press there: the call comes from the chat program, which does not say where
+  the person is. Whoever connects an account to the bot does it on a page of the organisation, so that is checked. Where **Code** is
+  off, nobody can approve anything in a channel. If work must not be started from outside either, do not connect a chat program.
 - Nexgile's own machines: the runners of your workspaces and the jobs that work for somebody, such as a scheduled task. Who starts such work by
   hand is checked.
 - Machines that you paired: your own machines and the [relay](/guides/inner-systems) in your network. Each has its own key, and calls Nexgile from wherever it stands.

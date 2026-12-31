@@ -2,8 +2,9 @@
  * The chat programs that can be connected (DOR-4, docs/cloud/chat-programs.md). What differs between them is in one `Channel` for each
  * (packages/agent-runtime/src/chat) and in the few things here; everything else in this folder is the same for all of them.
  */
-import type { Channel, Fetch } from '@nexgile/agent-runtime/chat'
-import type { ChatProgramField, CoworkThreadDoor } from '@nexgile/platform-client'
+import type { Channel, Fetch, OpenSocket, RawEvent } from '@nexgile/agent-runtime/chat'
+import type { ChatProgramField, ChatProgramRight, CoworkThreadDoor, PreparedChatProgram } from '@nexgile/platform-client'
+import { SLACK } from './slack/kind.ts'
 
 /** A program that is connected, with its login. */
 export interface OpenProgram {
@@ -21,7 +22,36 @@ export interface NewProgram extends Omit<OpenProgram, 'id'> {
 
 export interface KindDeps {
   fetch: Fetch
+  socket: OpenSocket
   now: () => Date
+  /** On a developer's machine: where the made-up chat programs answer (`CHAT_PROGRAMS_FAKE_URL`). */
+  at?: string
+}
+
+/** What the file of the app is made for. */
+export interface PreparesFor {
+  programId: string
+  /** Where the chat program sends what happens there. */
+  address: string
+  /** Where its page sends people back to. */
+  redirect: string
+  at?: string
+}
+
+/** One way to connect it. Either the form says all, or a page of the chat program asks afterwards whether the app may come in. */
+export interface ChatWay {
+  way: string
+  /** What the form asks. */
+  fields: readonly ChatProgramField[]
+  /** The file from which the app is made there. */
+  prepares?(o: PreparesFor): Pick<PreparedChatProgram, 'file' | 'link'>
+  /** Asks the chat program whose login this is. Throws a `ChannelProblem` when it does not take it. */
+  connect?(fields: Record<string, string>, deps: KindDeps): Promise<NewProgram>
+  install?: {
+    /** The page that asks. */
+    page(fields: Record<string, string>, o: { state: string; redirect: string; at?: string }): string
+    finish(fields: Record<string, string>, o: { code: string; redirect: string }, deps: KindDeps): Promise<NewProgram>
+  }
 }
 
 export interface ChatProgramKind {
@@ -29,15 +59,19 @@ export interface ChatProgramKind {
   title: string
   /** How a thread that starts there says where it came from. */
   door: CoworkThreadDoor
-  /** The page of the guide that says how to connect it, under `docs/cloud`. */
+  /** The guide that says how to connect it, by its name in the app (`GUIDE_FILES`, apps/web/src/guides/guides.ts). */
   guide: string | null
-  /** What the form asks. */
-  fields: readonly ChatProgramField[]
-  /** Asks the chat program whose login this is. Throws a `ChannelProblem` when it does not take it. */
-  connect(fields: Record<string, string>, deps: KindDeps): Promise<NewProgram>
+  /** `settings.way` of a program says which one it is. */
+  ways: readonly ChatWay[]
+  /** What the app may do there, and what needs it. */
+  rights: readonly ChatProgramRight[]
+  /** The page of the app in the chat program. */
+  appPage?(program: Pick<OpenProgram, 'settings'>, at: KindDeps['at']): string | null
+  /** What an address is asked before anybody can know a secret; null: this is no such question. */
+  greets?(raw: RawEvent): string | null
   /** The bot of one program. */
   open(program: OpenProgram, deps: KindDeps): Channel
 }
 
 /** Those that an organisation can connect. */
-export const CHAT_PROGRAM_KINDS: readonly ChatProgramKind[] = []
+export const CHAT_PROGRAM_KINDS: readonly ChatProgramKind[] = [SLACK]

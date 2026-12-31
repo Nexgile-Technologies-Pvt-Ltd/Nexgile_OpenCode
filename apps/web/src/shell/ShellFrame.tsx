@@ -88,6 +88,8 @@ export function ShellFrame({ children, headerEnd }: { children: ReactNode; heade
           </div>
           <ProductNav />
           <div className="shell-tools" data-shell-header-end="">
+            {/* EAS-5: the search of the product whose page shows, which puts it here itself (`specs/search/HeaderSearch.tsx`) */}
+            <div className="shell-search" data-shell-search="" />
             {headerEnd}
           </div>
         </div>

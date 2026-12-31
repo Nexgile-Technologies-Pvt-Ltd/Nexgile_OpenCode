@@ -8,7 +8,9 @@ import type { PageActionRequest } from '@nexgile/shared/pages'
 import type { PageActionBroker, PageActionExecutors } from '@nexgile/shared/pages'
 import { ownApiSend, ownSignInRuleOf } from '@nexgile/shared/sources/own-sign-ins'
 import { assertPageSourceUsable, pageTurn } from '../../pages/source-gate'
-import { authorOf } from '../message-author'
+import { authorOf, personBehind } from '../message-author'
+import { fromPerson } from '../../sessions/session-manager/turn-persons'
+import { sharingRefusal } from '@nexgile/shared/rule-sets/in-force'
 import { claudeArtifactKeyGrant } from './claude-artifact-key-grant'
 
 export const HANDLED_CHANNELS = [
@@ -421,7 +423,7 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
   // Publish (or update) the page as a claude.ai artifact through Claude Code's
   // Artifact tool, authenticated with the Claude account connection the
   // renderer's button is gated on (same credential resolution as chats).
-  server.handle(RPC_CHANNELS.pages.PUBLISH_CLAUDE_ARTIFACT, async (_ctx, workspaceId: string, pageSlug: string) => {
+  server.handle(RPC_CHANNELS.pages.PUBLISH_CLAUDE_ARTIFACT, async (ctx, workspaceId: string, pageSlug: string) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     const { getLlmConnections, getDefaultLlmConnection, getMiniModel, getDefaultSummarizationModel, findClaudeArtifactConnection, resolveAuthEnvVars } =
@@ -435,6 +437,9 @@ export function registerPagesHandlers(server: RpcServer, deps: HandlerDeps): voi
         ? 'Your organisation does not allow publishing pages to claude.ai.'
         : 'Artifacts are turned off, so pages cannot be published to claude.ai.')
     }
+    // CTL-6: how far the sets of rules let this person share
+    const refused = sharingRefusal(fromPerson(personBehind(ctx.principal)), 'public')
+    if (refused) throw new ClaudeArtifactError('ARTIFACT_UNAVAILABLE', refused)
     const connection = findClaudeArtifactConnection(getLlmConnections(), getDefaultLlmConnection())
     if (!connection) {
       throw new ClaudeArtifactError('ARTIFACT_UNAVAILABLE', 'Connect a Claude account in Settings → AI to publish artifacts.')

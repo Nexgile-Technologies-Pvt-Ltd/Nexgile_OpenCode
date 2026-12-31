@@ -72,6 +72,7 @@ one person, or end all. They see that an address is there, and not what it shows
 The same page says how far people may share: nobody, the people of the workspace, named people, the organisation, or everybody with the password; one choice for the owners of a
 workspace and one for its editors, and the longest time in days. Without a choice owners and editors share with the organisation for seven days. A stricter rule counts at once:
 what it does not allow ends, and what lasts longer is shortened.
+[Sets of rules](rule-sets.md) (CTL-6) can say less for some repositories, workspaces and people. The refusal names the set.
 
 ### What works as on your own machine
 
@@ -114,7 +115,8 @@ Paths below `/.nexgile/` are the platform's own and never reach the app.
    everything below one registered domain. The platform does not start with an address below its own domain. Each preview gets a name below it, so the domain needs a
    DNS record and a certificate for `*.<preview domain>`.
 2. **The settings of platform-api**: [`PLATFORM_PREVIEWS_ADDRESS`](platform-api.md), such as `https://previews.example.net`, and `PLATFORM_PREVIEWS_DAYS` for a shorter
-   time than seven days. Without the address there are no previews, whatever the switch says.
+   time than seven days. Without the address there are no previews, whatever the switch says. The web app is built with the same address in
+   `NEXGILE_WEB_PUBLIC_PREVIEWS_ADDRESS`, so that it may show [the editor of a workspace](web-editor.md) in its page.
 3. **What stands in front.** The web server or load balancer sends every request for `*.<preview domain>` to platform-api's public listener, with the host as the visitor
    asked for it, WebSockets included, and without a limit of its own for the size or the silence of a connection. With `PLATFORM_EDGE_SECRET` it sends
    `X-Nexgile-Edge-Secret`; if it cannot keep the host, it sends the visitor's host in `X-Nexgile-Preview-Host`, which counts only together with that secret. On Cloudflare
@@ -198,7 +200,7 @@ one answers that nothing listens on the port.
 uses them in the web app. Without the switch these routes answer 403 `feature_disabled`, `open` answers 404 and `unlock` 403 like for a wrong password.
 
 `409 conflict` when an address is made: `details.reason` is `workspace_not_running`, `workspace_outdated`, `nothing_listens` or `already_shared`; when it is changed,
-`changed_meanwhile` or `preview_ended`. `422 limit_reached`: `previews_per_workspace`. `403` with `preview_rules`: the organisation does not allow it.
+`changed_meanwhile` or `preview_ended`. `422 limit_reached`: `previews_per_workspace`. `403` with `preview_rules`: the organisation, or a set of rules, does not allow it.
 
 ## Look after it
 

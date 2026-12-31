@@ -131,6 +131,7 @@ message StartRequest {
   // Your own name for this piece of work, such as "letter-104". When the answer got lost, send the same again with the
   // same key: it is done once.
   optional string key = 10;
+  map<string, string> connections = 11;
 
   message Webhook {
     string address = 1;
@@ -238,6 +239,14 @@ message Run {
   RunFacts facts = 34;
   LimitWait budget = 35;
   ThroughKey through_key = 36;
+  repeated Connection connections = 37;
+
+  message Connection {
+    string name = 1;
+    optional string name_title = 2;
+    string key = 3;
+    optional string title = 4;
+  }
 
   message Release {
     string version = 1;
@@ -488,6 +497,7 @@ message ListRunsRequest {
   optional string with = 38;
   optional string severity = 39;
   optional string rule = 40;
+  optional string choice = 41;
 }
 
 message RunPage {
@@ -513,6 +523,7 @@ message RunPage {
     Door door = 14;
     optional string workflow_title = 15;
     RunFacts facts = 16;
+    repeated .nexgile.runtime.v1.Run.Connection connections = 17;
   }
 }
 
@@ -811,7 +822,7 @@ message Question {
   string values = 3;
   // One of: card, iban, us_ssn, email, phone, secret, name, address, birth_date, user_name, tax_id, national_id,
   // health_id, passport, driving_licence, number_plate, bank_code, ip_address, mac_address, location, link, date, time,
-  // age, device_number.
+  // age, device_number, town, country, region, organisation, job.
   repeated string true_values = 4;
   string title = 5;
   string text = 6;
@@ -1077,7 +1088,7 @@ message Approval {
   string values = 3;
   // One of: card, iban, us_ssn, email, phone, secret, name, address, birth_date, user_name, tax_id, national_id,
   // health_id, passport, driving_licence, number_plate, bank_code, ip_address, mac_address, location, link, date, time,
-  // age, device_number.
+  // age, device_number, town, country, region, organisation, job.
   repeated string true_values = 4;
   string title = 5;
   string action = 6;
@@ -1133,6 +1144,7 @@ message Approval {
   RunOfCase run = 54;
   You you = 55;
   Names names = 56;
+  Run.Connection account = 57;
 
   message Limit {
     string name = 1;
@@ -1420,6 +1432,7 @@ message TalkRequest {
   // Stops the answer of the agent when you cancel this call or its deadline is over. Without it, the agent goes on, and
   // `Talk` with the same key gives the answer again. A line that breaks stops nothing.
   bool stop_with_call = 9;
+  map<string, string> connections = 10;
 
   message Sheet {
     int64 sheet = 1;
@@ -1531,6 +1544,7 @@ message Conversation {
   // One of: program, person.
   string title_by = 17;
   Outside outside = 18;
+  repeated Run.Connection connections = 19;
 
   message Release {
     string version = 1;

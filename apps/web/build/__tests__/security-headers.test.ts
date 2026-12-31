@@ -11,9 +11,9 @@ import {
   headersForPath,
   HSTS,
   sentryOriginOf,
-  WEB_PERMISSIONS_POLICY,
   webContentSecurityPolicy,
   webHeadersTable,
+  webPermissionsPolicy,
   webSecurityHeaders,
   type WebSecurityOptions,
 } from '../security-headers'
@@ -124,7 +124,7 @@ describe('webSecurityHeaders', () => {
       'Content-Security-Policy': webContentSecurityPolicy(base),
       'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
       'X-Frame-Options': 'DENY',
-      'Permissions-Policy': WEB_PERMISSIONS_POLICY,
+      'Permissions-Policy': webPermissionsPolicy(),
       'Cache-Control': 'no-cache',
     })
     expect(HSTS).toBe('max-age=31536000; includeSubDomains')
@@ -138,9 +138,23 @@ describe('webSecurityHeaders', () => {
   })
 
   test('Permissions-Policy: the powerful features off, the ones the app uses for itself', () => {
-    const features = new Map(WEB_PERMISSIONS_POLICY.split(', ').map(entry => entry.split('=') as [string, string]))
+    const features = new Map(webPermissionsPolicy().split(', ').map(entry => entry.split('=') as [string, string]))
     for (const off of ['camera', 'geolocation', 'payment', 'usb', 'serial', 'hid', 'bluetooth', 'midi', 'display-capture']) expect(features.get(off)).toBe('()')
     for (const self of ['microphone', 'clipboard-read', 'clipboard-write', 'fullscreen']) expect(features.get(self)).toBe('(self)')
+  })
+
+  test('the editor of a workspace may be framed, copy, paste and fill the screen, below the address of the previews only (SHW-6)', () => {
+    const headers = webSecurityHeaders({ ...base, previewsAddress: 'https://previews.example.net' })
+    expect(directives(headers['Content-Security-Policy']!).get('frame-src')).toEqual(['https://frames.example.com', "'self'", 'https://*.previews.example.net'])
+    const features = new Map(headers['Permissions-Policy']!.split(', ').map(entry => entry.split('=') as [string, string]))
+    for (const both of ['clipboard-read', 'clipboard-write', 'fullscreen']) expect(features.get(both)).toBe('(self "https://*.previews.example.net")')
+    for (const [feature, value] of features) if (!/^(clipboard|fullscreen)/.test(feature)) expect(value, feature).not.toContain('previews')
+    // everything else stays as it is without previews
+    expect(headers['Content-Security-Policy']!.replace(' https://*.previews.example.net', '')).toBe(webContentSecurityPolicy(base))
+    expect(directives(webContentSecurityPolicy({ ...base, previewsAddress: 'http://previews.localhost:4100' })).get('frame-src')).toContain('http://*.previews.localhost:4100')
+    for (const previewsAddress of ['previews.example.net', 'https://previews.example.net/x', "https://a.example; script-src 'unsafe-inline'"]) {
+      expect(() => webSecurityHeaders({ ...base, previewsAddress })).toThrow('previewsAddress')
+    }
   })
 })
 

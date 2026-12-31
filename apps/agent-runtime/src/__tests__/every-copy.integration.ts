@@ -59,6 +59,8 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   secrets: [['shop-key', { title: 'Shop key', renewBy: '2027-06-30' }]],
   confirmWithinDays: [[null, 77]],
   connections: [['made', { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' }, test: true }]],
+  // it leads to the one before
+  connectionChoices: [['letters_shop', { title: 'Shop', choices: { made: { connection: 'made' } } }]],
   content: [[null, { places: { to_model: { email: 'hide' } }, own: [{ name: 'Project', words: ['Bluebird'], then: 'refuse' }] }]],
   doorRequestsPerMinute: [[null, 77]],
   eventAddresses: [['shop_returns__k3f9a2xy', { title: 'Issues', sign: { form: 'github' } }]],
@@ -70,6 +72,7 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   modelFacts: [['one', { connection: 'house', model: 'changed', prices: { input: '2.40', output: '12.00' }, ends: '2027-06-30', instead: 'larger' }]],
   models: [['main', { connection: 'house', model: 'changed' }], ['embedding', { connection: 'house', model: 'changed' }]],
   observationDays: [[null, 77]],
+  outsidePlaces: [['e2b', { key: { named: 'shop-key' }, uses: 'first', atOnce: 8, leavesTheNetwork: true, template: 'nexgile-box' }]],
   callMakers: [[null, ['administrator', 'it']]],
   pageOwners: [[null, ['it']]],
   pageReading: [[null, { level: 'text', by: 'here', moneyOfDay: '3.00', moneyOfFile: '1.00', pagesOfFile: 50, atOnce: 2, sends: 'checked' }]],

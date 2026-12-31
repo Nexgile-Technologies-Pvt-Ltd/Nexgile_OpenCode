@@ -91,6 +91,35 @@ test('from the card to the form and back: allowed sites, a key, a browser, and t
   expect(await page.content()).not.toContain(web.key)
 })
 
+test('Perplexity is chosen without naming a model, says that it answers questions, and is found by what it does', async ({ context, bench }) => {
+  const page = await catalogue(bench, context, 'glazery')
+  const search = page.getByRole('searchbox', { name: 'Find a system or a task' })
+  for (const words of ['perplexity', 'news', 'question']) {
+    await search.fill(words)
+    await expect(card(page)).toHaveCount(1)
+  }
+  await card(page).click()
+  await expect(page.getByRole('heading', { name: 'New connection: The web, on allowed sites' })).toBeVisible()
+  await settled(page)
+  await field(page, 'Name of the connection').fill('answers')
+  // a search of a provider of models asks at once which one
+  await field(page, 'Who searches').selectOption('Anthropic, with one of its models')
+  await expect(field(page, 'Model that searches')).toBeVisible()
+  await field(page, 'Who searches').selectOption('Perplexity, which answers questions too')
+  await expect(field(page, 'Model that searches')).toBeHidden()
+  await main(page).getByText('More, which few need').click()
+  await expect(field(page, 'Model that searches')).toBeVisible()
+  await expect(main(page)).toContainText('Perplexity takes its own for questions when nothing stands here.')
+  await field(page, 'Allowed sites').fill('customs.example.test')
+  await field(page, 'Key, never shown again').fill('a-made-up-key')
+  await looksRight(page)
+  await main(page).getByRole('button', { name: 'Connect it' }).click()
+  await page.getByRole('dialog').getByLabel('Reason, for the record').fill('The team asks about customs')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save now' }).click()
+  await expect(page.getByRole('heading', { name: 'answers', exact: true })).toBeVisible()
+  await expect(main(page)).toContainText('Perplexity, which answers questions too')
+})
+
 test('the sign-in ends while the form is filled in: what was typed is still there afterwards, and nothing was saved', async ({ context, bench }) => {
   const page = await catalogue(bench, context, 'glasshouse')
   await card(page).click()

@@ -128,8 +128,11 @@ describe.each(PAGE_SERVICE_NAMES)('%s', (name) => {
   test('as the machine that it is in the cloud, without a key, and once more when its sign-in has ended', async () => {
     // the program of AWS that finds the role of a machine looks into the environment itself
     const before = { ...process.env }
+    // whoever has a key of AWS there is taken for that one, and not for the machine
+    const keys = ['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'AWS_PROFILE']
+    for (const one of keys) delete process.env[one]
     Object.assign(process.env, made.env)
-    onTestFinished(() => Object.keys(made.env).forEach((one) => (before[one] === undefined ? delete process.env[one] : (process.env[one] = before[one]))))
+    onTestFinished(() => [...keys, ...Object.keys(made.env)].forEach((one) => (before[one] === undefined ? delete process.env[one] : (process.env[one] = before[one]))))
     expect((await piecesOf(read(name, { isMachine: true }))).pieces.length).toBeGreaterThan(1)
     made.takeBack()
     expect((await piecesOf(read(name, { isMachine: true }))).pieces.length).toBeGreaterThan(1)

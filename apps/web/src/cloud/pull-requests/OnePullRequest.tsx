@@ -4,13 +4,15 @@
  * Everything on it belongs to one commit. A new one is told, and comes when somebody asks for it: nothing moves under the eyes of whoever reads.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ExternalLink } from 'lucide-react'
-import type { PullRequestExplanation } from '@nexgile/platform-client'
+import type { PullRequestExplanation, PullRequestFile, PullRequestPlace } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatDateTime, formatNumber, formatRelative } from '../../format'
 import { PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
-import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useFlag } from '../../shell/flags'
 import { hostNameKey } from '../../shell/git-host-name'
@@ -28,9 +30,10 @@ import { useHash } from '../use-hash'
 import { useStep } from '../use-step'
 import { About } from './About'
 import { listPath, pullRequestPath, spotOf, type Spot } from './address'
-import { bringTo, type Lines } from './DifferenceView'
+import type { Differences } from './differences'
+import { bringTo, type Beside, type Lines } from './DifferenceView'
 import { Explanation, isEmpty, type Places } from './Explanation'
-import { FileCard, type Beside } from './FileCard'
+import { FileCard } from './FileCard'
 import { useFindings } from './findings'
 import { ChecksPill, NotRead, ReviewPill, StatePill } from './parts'
 import { HOST_PROBLEM_KEYS, pullRequestRefusal } from './problems'
@@ -38,6 +41,14 @@ import { isOpenAtFirst, isStepRead, namesOf, nextToRead, stepsOf } from './readi
 import { ReadingOrder } from './ReadingOrder'
 import { useDifferences, useExplanation, useFiles, useHits, usePullRequest, useReadMarks, useWaiting, type At, type PullRequestClient } from './use-pull-requests'
 import { authorWord, filesWord, nameOf, numberWord, stepWord } from './words'
+import { Ask } from './writing/Ask'
+import { Decide } from './writing/Decide'
+import { Keys } from './writing/Keys'
+import { moved, type Marked } from './writing/marking'
+import type { Text } from './writing/own-review'
+import { cardOf, useMarking, type Marks } from './writing/use-marking'
+import { cardOfComment, LineTools, placeOfMarks, useWriting } from './writing/use-writing'
+import { focusPart, PANEL, WritingPanel, type PanelPart } from './writing/WritingPanel'
 
 const REFRESH_MS = 30_000
 /** While the model writes, which takes a few seconds. */
@@ -46,7 +57,18 @@ const WITH_ORDER = '(min-width: 60rem)'
 /** Two columns of code need room. */
 const WITH_TWO = '(min-width: 48rem)'
 const COLUMNS_KEY = 'nexgile.web.pull-request.columns'
+/** A third column for the questions and the decision. */
+const WITH_PANEL = '(min-width: 80rem)'
 const NONE: readonly Beside[] = []
+/** What takes the letters itself. */
+const WRITES = 'textarea, select, input:not([type="checkbox"]), [contenteditable], [data-panel]'
+
+const NO_FILES: readonly PullRequestFile[] = []
+/** The marked lines and the one below them; null: it is another piece of the file, or its end. */
+function moreOf(all: Differences | null, { index, lines: { side, from, to } }: Marks): Marked | null {
+  const found = all?.of(index)
+  return found?.state === 'there' && found.hunks ? moved(found.hunks, false, { side, anchor: from, active: to }, 1, true) : null
+}
 
 const keptColumns = (): 'two' | 'one' => { try { return window.localStorage.getItem(COLUMNS_KEY) === 'one' ? 'one' : 'two' } catch { return 'two' } }
 
@@ -91,6 +113,10 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
   const hasTwo = useMedia(WITH_TWO)
   const [columns, setColumns] = useState(keptColumns)
   const isSideBySide = hasTwo && columns === 'two'
+  const hasPanel = useMedia(WITH_PANEL)
+  /** The sheet with the questions and the decision, in a window that has no column for them. */
+  const [sheet, setSheet] = useState<PanelPart | null>(null)
+  const [about, setAbout] = useState<PullRequestPlace | null>(null)
 
   // ── the explanation ──
   const step = useStep()
@@ -152,7 +178,7 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
   const names = useMemo(() => namesOf(shown?.files ?? []), [shown])
   const spot = useMemo(() => spotOf(hash), [hash])
   const [turn, setTurn] = useState(0)
-  useEffect(() => onLinkWithin(() => setTurn((last) => last + 1)), [])
+  useEffect(() => onLinkWithin(() => { setTurn((last) => last + 1); setSheet(null) }), [])
   const spotIndex = useMemo(() => (spot && shown ? shown.files.findIndex(({ path }) => path === spot.path) : -1), [spot, shown])
   const isThere = shown !== null
   useEffect(() => {
@@ -164,6 +190,61 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
     return bringTo(card, 'start')
     // read again, the files are the same ones: only another place, or the same link once more, moves the page
   }, [spotIndex, spot, turn, isThere])
+
+  const reading = useMemo(() => steps.flatMap((one) => one.files), [steps])
+  const isFileOpen = (index: number) => { const file = shown?.files[index]; return file !== undefined && (opened.get(file.path) ?? isOpenAtFirst(file)) }
+  const marking = useMarking({ all, files: shown?.files ?? NO_FILES, order: reading, isOpen: isFileOpen, spot, spotIndex, turn, place: files })
+  const { picked } = marking
+  // nobody sees what is marked in a file that is folded
+  const marks = marking.marks && isFileOpen(marking.marks.index) ? marking.marks : null
+
+  // ── what somebody says about it ──
+  const paths = useMemo(() => new Set(shown?.files.map((file) => file.path)), [shown])
+  const writing = useWriting({ client, at, head: page ? head : null, page, all, paths, host, hasFindings: found.answer !== null, onChanged: pageAgain, onLeave: marking.back })
+  const beside = useMemo(() => {
+    const both = new Map(found.beside)
+    for (const [path, more] of writing.beside) both.set(path, [...(both.get(path) ?? []), ...more])
+    return both
+  }, [found.beside, writing.beside])
+  const openPart = (part: PanelPart) => {
+    if (hasPanel) focusPart(part)
+    else setSheet(part)
+  }
+  const askAbout = () => {
+    if (!marks) return openPart('ask')
+    setAbout(placeOfMarks(marks))
+    openPart('ask')
+  }
+  const comment = () => { if (marks) writing.comment(marks) }
+  /** With a finger there is no Shift: one more line with each press. */
+  const oneMore = () => {
+    const next = marks && moreOf(all, marks)
+    if (!next) return
+    marking.pick(marks.index, { ...next, by: 'quiet' })
+    focusSoon(() => cardOf(marks.index)?.querySelector<HTMLElement>('[data-one-more]') ?? cardOf(marks.index)?.querySelector<HTMLElement>('[data-comment-here]'))
+  }
+  const goOnAt = useRef<number | null>(null)
+  const act = useRef({ comment, askAbout, oneMore })
+  act.current = { comment, askAbout, oneMore }
+  const { mayComment, mayAsk } = writing
+  // the same thing while the page is refreshed: the lines around it are not drawn again
+  const tools = useMemo(() => marks && <LineTools marks={marks} onComment={mayComment ? () => act.current.comment() : null} onAsk={mayAsk ? () => act.current.askAbout() : null} onMore={moreOf(all, marks) ? () => act.current.oneMore() : null} />, [marks, mayComment, mayAsk, all])
+  /** One of their comments, from the list of the decision. */
+  const goToComment = (text: Text) => {
+    // closed first, so that it has given the focus back before the comment takes it
+    flushSync(() => setSheet(null))
+    const place = text.known?.place ?? (text.at && 'place' in text.at ? text.at.place : null)
+    const index = place && shown ? shown.files.findIndex((file) => file.path === place.path) : -1
+    if (place && index >= 0) {
+      setOpened((last) => new Map([...last, [place.path, true]]))
+      marking.pick(index, { side: place.side, anchor: place.from, active: place.to, by: 'quiet' })
+    }
+    focusSoon(() => {
+      const card = cardOfComment(text.id)
+      card?.scrollIntoView({ block: 'center' })
+      return card?.querySelector<HTMLElement>('textarea, [data-change]')
+    })
+  }
 
   const now = useRef({ shown, mark, opened })
   now.current = { shown, mark, opened }
@@ -194,21 +275,45 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
     setColumns(next)
     try { window.localStorage.setItem(COLUMNS_KEY, next) } catch { /* it holds for this page */ }
   }
-  /** J and K go from file to file, R marks one as read, while the focus is in a file. */
+  /** The whole review with the keys, while the focus is on the page and in no field (`Keys`). */
   const onKey = (event: KeyboardEvent) => {
     const { target, key } = event
-    if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented || !(target instanceof HTMLElement) || target.closest('textarea, select, input:not([type="checkbox"]), [contenteditable]')) return
+    if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented || event.nativeEvent.isComposing || !(target instanceof HTMLElement)) return
+    if (key === 'Escape' && target.closest('[data-panel="beside"]')) {
+      // out of the fields, to where they read
+      if (marks) marking.back()
+      else cardOf(goOnAt.current ?? reading[0] ?? -1)?.querySelector<HTMLElement>('[data-toggle]')?.focus()
+      event.preventDefault()
+      return
+    }
+    if (target.closest(WRITES)) return
     const card = target.closest<HTMLElement>('[data-file]')
-    if (!card) return
-    const letter = key.toLowerCase()
-    if (letter === 'r') card.querySelector<HTMLInputElement>('[data-mark-read]')?.click()
-    else if (letter === 'j' || letter === 'k') {
-      const cards = [...(files.current?.querySelectorAll<HTMLElement>('[data-file]') ?? [])]
-      const to = cards[cards.indexOf(card) + (letter === 'j' ? 1 : -1)]
-      if (!to) return
-      to.querySelector<HTMLElement>('[data-toggle]')?.focus({ preventScroll: true })
-      bringTo(to, 'start')
-    } else return
+    switch (key.toLowerCase()) {
+      case 'j': case 'k': marking.goToFile(key.toLowerCase() === 'j' ? 1 : -1); break
+      case 'n': case 'p': marking.goToChange(key.toLowerCase() === 'n' ? 1 : -1); break
+      case 'r': {
+        if (!card) return
+        // its lines fold: the focus stays at its name
+        card.querySelector<HTMLElement>('[data-toggle]')?.focus({ preventScroll: true })
+        card.querySelector<HTMLInputElement>('[data-mark-read]')?.click()
+        break
+      }
+      case 'c': {
+        if (!writing.mayComment) return
+        if (marks) comment()
+        else marking.goToChange(1)
+        break
+      }
+      case 'a': if (!writing.mayAsk) return; askAbout(); break
+      case 'f': openPart('decide'); break
+      case 'escape': {
+        if (!marks) return
+        marking.clear()
+        if (target instanceof HTMLTableRowElement) card?.querySelector<HTMLElement>('[data-toggle]')?.focus({ preventScroll: true })
+        break
+      }
+      default: return
+    }
     event.preventDefault()
   }
 
@@ -234,15 +339,17 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
   }
 
   const goOn = shown ? nextToRead(steps, shown.files) : null
+  goOnAt.current = goOn
   const atFile = spotIndex >= 0 ? spotIndex : goOn
   const current = atFile === null ? null : steps.find((one) => one.files.includes(atFile))?.id ?? null
   const offer = !isSame && (told?.length ?? 0) > 0 && <button type="button" className={`${LINK} min-h-8 self-start text-start max-sm:min-h-11`} onClick={() => setOrder({ order: told ?? [] })} data-take-order="">{t('web.pullRequests.order.take')}</button>
   const side = shown && (
     <ReadingOrder
-      steps={steps} files={shown.files} step={current} file={atFile === null ? null : shown.files[atFile]?.path ?? null} words={words} onWords={setWords} asked={asked} hits={hits} explanation={usesAi ? explanation : null} found={found} places={places} offer={offer}
+      steps={steps} files={shown.files} step={current} file={atFile === null ? null : shown.files[atFile]?.path ?? null} words={words} onWords={setWords} asked={asked} hits={hits} explanation={usesAi ? explanation : null} found={found} places={places} offer={offer} keys={<Keys mayComment={writing.mayComment} mayAsk={writing.mayAsk} />}
     />
   )
   const { problem, at: knownAt } = page.known
+  const comments = writing.own.comments.filter((text) => text.body.trim() !== '').length
   const isMoreThanFits = shown?.isMore
   const atHost = <a href={page.url} target="_blank" rel="noopener noreferrer" className={`${SECONDARY_BUTTON_CLASS} min-h-9 gap-1.5 max-sm:min-h-11`} data-at-host="">{t('web.pullRequests.atHost', { host })}<ExternalLink aria-hidden="true" className="size-3.5" /></a>
   const pick = (is: 'two' | 'one', says: string) => (
@@ -251,8 +358,19 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
     </label>
   )
   return (
-    <div className="flex min-w-0 flex-col gap-3" data-one-pull-request={number} data-ready={shown ? '' : undefined} data-head={head}>
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">{back}{atHost}</div>
+    <div onKeyDown={onKey} className="flex min-w-0 flex-col gap-3" data-one-pull-request={number} data-ready={shown ? '' : undefined} data-head={head}>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">{back}
+        <span className="flex min-w-0 flex-wrap items-center gap-2">
+          {atHost}
+          {writing.mayAsk && <SecondaryButton className="min-h-9 max-sm:min-h-11" onClick={() => openPart('ask')} data-open-ask="">{t('web.pullRequests.ask.open')}</SecondaryButton>}
+          {writing.own.answer?.may.comment && (
+            <PrimaryButton className="min-h-9 gap-2 max-sm:min-h-11" onClick={() => openPart('decide')} data-finish="">
+              {t('web.pullRequests.decide.finish')}
+              {comments > 0 && <span className="rounded-full bg-raised px-2.5 text-label-sm text-foreground" data-finish-with={comments}>{t('web.pullRequests.decide.comments', { count: comments, number: formatNumber(comments) })}</span>}
+            </PrimaryButton>
+          )}
+        </span>
+      </div>
       <header className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <h1 ref={onHeading} tabIndex={-1} className={`${PAGE_TITLE} min-w-0 flex-1 basis-80 !text-2xl`}>
           <span dir="auto">{title}</span> <span className="font-normal text-secondary">{numberWord(page.repository.provider, number)} · <span title={written(page.repository.name)}>{shortName(page.repository.name)}</span> · {authorWord(t, page.author)}</span>
@@ -261,7 +379,7 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
       </header>
       {problem && <Notice tone="info"><span data-known-before="">{t(HOST_PROBLEM_KEYS[problem], { host })} <span title={formatDateTime(knownAt)}>{t('web.pullRequests.page.knownAt', { when: formatRelative(knownAt) })}</span></span></Notice>}
       {spot && shown && spotIndex < 0 && <Notice tone="info"><span data-no-spot="">{t('web.pullRequests.page.noSpot', { path: nameOf(spot.path) })}</span></Notice>}
-      <div className={`grid min-w-0 items-start gap-3 ${hasOrder ? 'grid-cols-[17.5rem_minmax(0,1fr)]' : ''}`}>
+      <div className={`grid min-w-0 items-start gap-3 ${hasPanel ? 'grid-cols-[16rem_minmax(0,1fr)_19rem]' : hasOrder ? 'grid-cols-[17.5rem_minmax(0,1fr)]' : ''}`}>
         {side && (hasOrder ? <div className="sticky top-3 flex max-h-[calc(100dvh-5.5rem)] min-w-0 flex-col">{side}</div> : (
           <details className="min-w-0" open={asked !== '' || undefined}>
             <summary className={`${LINK} inline-flex min-h-8 cursor-pointer items-center max-sm:min-h-11`} data-show-order="">{t('web.pullRequests.order.open')}</summary>
@@ -271,7 +389,7 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
         {!side && <div className={hasOrder ? '' : 'hidden'} />}
         <div className="flex min-w-0 flex-col gap-3">
           {usesAi && <Explanation read={{ ...explanationRead, value: explanation }} head={head} mayExplain={mayExplain && page.head === head} busy={step.busy} refused={step.error} places={places} onWrite={write} />}
-          <About client={client} at={at} page={page} head={head} host={host} />
+          <About client={client} at={at} page={page} head={head} host={host} writing={writing} />
           {filesRead.error !== null && !next && <NotRead error={filesRead.error} reading={filesRead.reading} onRetry={filesRead.again} />}
           {!shown && (filesRead.error === null || next) && <LoadingRows label={t('web.pullRequests.page.readingFiles')} rows={5} />}
           {shown && (
@@ -282,7 +400,8 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
               </div>
               {markError !== null && !pullRequestRefusal(markError).silent && <Notice><span data-mark-refused="">{t('web.pullRequests.file.notMarked')} {t(pullRequestRefusal(markError).key, pullRequestRefusal(markError).values)}</span></Notice>}
               {shown.files.length === 0 && <p className={`${CARD} px-4 py-6 text-label text-secondary`} data-no-files="">{t('web.pullRequests.page.noFiles')}</p>}
-              <div ref={files} onKeyDown={onKey} className="flex min-w-0 flex-col gap-3">
+              {writing.talk.error !== null && writing.talk.value === null && !pullRequestRefusal(writing.talk.error).isOff && <Notice><span className="flex flex-wrap items-center justify-between gap-2" data-talk-not-read=""><span className="min-w-0 wrap-anywhere">{t('web.pullRequests.talk.notRead')} {t(pullRequestRefusal(writing.talk.error).key, pullRequestRefusal(writing.talk.error).values)}</span><SecondaryButton onClick={writing.talk.again} disabled={writing.talk.reading} className="min-h-9">{t('cloud.common.tryAgain')}</SecondaryButton></span></Notice>}
+              <div ref={files} className="flex min-w-0 flex-col gap-3">
                 {steps.map((one) => {
                   const isRead = isStepRead(one, shown.files)
                   const says = stepWord(t, one)
@@ -297,8 +416,9 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
                         const isSpot = index === spotIndex
                         return (
                           <FileCard
-                            key={file.path} index={index} file={file} all={all} isSideBySide={isSideBySide} isOpen={opened.get(file.path) ?? isOpenAtFirst(file)} spot={isSpot ? (spot!.lines as Lines | null) : null} turn={isSpot ? turn : 0}
-                            beside={found.beside.get(file.path) ?? NONE} url={page.url} host={host} pictureOf={pictureOf} onToggle={onToggle} onRead={onRead}
+                            key={file.path} index={index} file={file} all={all} isSideBySide={isSideBySide} isOpen={opened.get(file.path) ?? isOpenAtFirst(file)} spot={isSpot && !marking.isOver ? (spot!.lines as Lines | null) : null} turn={isSpot ? turn : 0}
+                            picked={picked?.index === index ? picked.picked : null} tools={marks?.index === index ? tools : null} onPick={writing.mayComment || writing.mayAsk ? marking.pick : undefined}
+                            beside={beside.get(file.path) ?? NONE} url={page.url} host={host} pictureOf={pictureOf} onToggle={onToggle} onRead={onRead}
                           />
                         )
                       })}
@@ -318,6 +438,13 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
             )}
           </div>
         </div>
+        <WritingPanel isBeside={hasPanel} open={sheet} onClose={() => setSheet(null)}>
+          {writing.mayAsk && <Ask client={client} at={at} head={head} places={places} host={host} about={about} onAbout={setAbout} fieldId={PANEL.ask} titleId={PANEL.askTitle} />}
+          <Decide
+            client={client} at={at} store={writing.store} own={writing.own} page={page} head={head} host={host} places={places} ways={writing.talk.isOther ? null : writing.talk.value?.ways ?? null} stray={writing.stray} name={writing.name} startRepair={writing.startRepair}
+            onChanged={pageAgain} onGo={goToComment} fieldId={PANEL.decide} titleId={PANEL.decideTitle}
+          />
+        </WritingPanel>
       </div>
     </div>
   )

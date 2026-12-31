@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { usePlatform } from '@nexgile/ui'
 import { OpenOutsideButton } from '@/components/files/OpenOutsideButton'
+import { OpenThisFileIn } from '@/components/files/OpenInVsCode'
 import { Button } from '@/components/ui/button'
 import { useTheme } from '@/hooks/useTheme'
 import { clearActiveEditor, setActiveEditor, type ActiveEditorInfo } from '@/lib/workbench-bridge'
@@ -16,7 +17,7 @@ import { getEditorSettingsSnapshot, useEditorSettings } from '@/lib/editor-setti
 import { fileErrorText } from '@/lib/file-error'
 import { useOptionalActionRegistry } from '@/actions'
 import { isReadOnlyWorkbenchPath } from '@/atoms/workbench'
-import { useRoleAllows } from '@/host'
+import { useRoleAllows, type HostEditorPlace } from '@/host'
 import type { KeybindingEntry } from '@nexgile/shared/keybindings'
 import { applySaveTransforms, autoSaveFor, monacoOptionsFor, saveTransformsFor } from '@nexgile/shared/editor-settings'
 import { monaco, monacoThemeName, subscribeEditorTheme } from './monaco'
@@ -26,6 +27,7 @@ import { applyEditorKeybindings } from './monaco-keybindings'
 import { trackEditorProblems } from './editor-problems'
 import { startLanguageFeatures } from './language-features'
 import { useDebugGutter } from './debug-editor'
+import { useWorkbenchRoot } from './use-workbench-root'
 
 const NO_KEYBINDINGS: KeybindingEntry[] = []
 const viewStates = new Map<string, monaco.editor.ICodeEditorViewState | null>()
@@ -317,6 +319,16 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
     return () => window.removeEventListener(EDITOR_REVEAL_EVENT, onReveal)
   }, [isActiveGroup, path])
 
+  const { roots } = useWorkbenchRoot()
+  // The other editor reads the file from the disk: what is not saved yet goes there first
+  const placeHere = async (): Promise<HostEditorPlace | null> => {
+    if (fileModels.isDirty(path)) await save()
+    if (fileModels.isDirty(path)) return null
+    const position = editorRef.current?.getPosition()
+    const folder = roots.find(root => path.startsWith(`${root.replace(/\/+$/, '')}/`))
+    return { file: path, ...(folder && { folder }), ...(position && { line: position.lineNumber, column: position.column }) }
+  }
+
   const status = entry?.status ?? 'loading'
   const debugLine = useDebugGutter(editorRef, groupId, path, status === 'ready')
   return (
@@ -347,6 +359,7 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
           )}
         </div>
       )}
+      {status === 'ready' && <OpenThisFileIn place={placeHere} />}
     </div>
   )
 }

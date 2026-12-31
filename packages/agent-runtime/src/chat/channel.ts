@@ -28,7 +28,18 @@ export interface Place {
   /** Of a thread in the chat with one person: that chat itself. */
   within?: string
   /** The channel or the group in which it is, as its settings name it. `name`, `isClosed` (only its members read it), `isArchived`: where the chat program says it. */
-  room?: { id: string; name?: string; isClosed?: boolean; isArchived?: boolean }
+  room?: Room
+}
+
+/** A channel or a group. What the chat program has not said is left out. */
+export interface Room {
+  id: string
+  name?: string
+  /** Only its members read it. */
+  isClosed?: boolean
+  isArchived?: boolean
+  /** People of another company read it too. */
+  isShared?: boolean
 }
 
 export type Language = 'en' | 'de'
@@ -62,6 +73,8 @@ export interface ChannelEvent {
   /** Of the kind `added`: this person has put the bot into their own chats, and waits for its first word. */
   isWaitingForWords?: true
   text: string
+  /** What it is about, for a list of tasks, where `text` says it in other words. */
+  title?: string
   files: ReceivedFile[]
   /** When it was written, where the chat program brings also what is older. ISO 8601 */
   writtenAt?: string
@@ -88,6 +101,7 @@ export interface SaidBefore {
   text: string
   /** As `ChannelEvent.key` has it. */
   key?: string
+  files?: ReceivedFile[]
 }
 
 /** The page that a bot has for each person. */
@@ -99,6 +113,8 @@ export interface HomePage {
   agents: Array<{ title: string; description: string | null }>
   /** What waits for this person in the Console, the next deadline first, and how many more there are. Null: nobody knows who this is. */
   waiting: { entries: Array<{ title: string; until: string; link: string }>; more: number; link: string } | null
+  /** Lists of a bot that works on tasks: what each entry says below its title is a sentence. */
+  lists?: Array<{ title: string; /** In place of an empty list. */ nothing?: string; entries: Array<{ title: string; text: string; link: string }>; more: number }>
   buttons: Button[]
 }
 
@@ -123,7 +139,7 @@ export interface SignsIn {
 }
 
 /** `event`: something to work on. `answer`: the chat program wants this at once, such as when its address is set up. `nothing`: not for us. */
-export type Read = { kind: 'event'; event: ChannelEvent; /** What the chat program wants to hear for it at once. */ atOnce?: AtOnce } | ({ kind: 'answer' } & AtOnce) | ({ kind: 'signs_in' } & SignsIn) | { kind: 'nothing' }
+export type Read = { kind: 'event'; event: ChannelEvent; /** What the chat program wants to hear for it at once. */ atOnce?: AtOnce } | ({ kind: 'answer' } & AtOnce) | ({ kind: 'signs_in' } & SignsIn) | { kind: 'ended'; /** The bot was taken out of the whole chat program: its word for that. */ word: string } | { kind: 'nothing' }
 
 export type Button = { label: string; /** The one that most people press. */ isMain?: boolean } & ({ link: string } | { choice: string })
 
@@ -199,6 +215,8 @@ export class ChannelProblem extends Error {
     /** The word of the chat program, such as `channel_not_found`. Never a text of a message. */
     readonly word: string,
     readonly retryAfterMs: number | null = null,
+    /** The right that the app of the bot does not have, by its name in the chat program. */
+    readonly right: string | null = null,
   ) {
     super(`The chat program did not take it (${code}, ${word})`)
   }
@@ -248,7 +266,7 @@ export interface Channel {
   /** The address at which a person opens a message there. */
   linkTo?(place: string, key: string): Promise<string | null>
   /** The channels in which the bot is now. */
-  rooms?(): Promise<Array<NonNullable<Place['room']>>>
+  rooms?(): Promise<Room[]>
   /**
    * People can answer approvals and questions there: it shows an `AskCard` with its fields, and `ChannelEvent.fields` has what they typed. `names`:
    * it says only what waits for somebody, with a way to the Console.
@@ -267,6 +285,9 @@ export interface Channel {
   leave?(): Promise<void>
   /** Bytes of a file that somebody has sent. */
   file?(ref: string): Promise<Uint8Array>
-  /** The name of the bot and of its tenant or workspace, or null where only a number of it is known. Whoever asks learns whether the login still holds. */
-  about(): Promise<{ bot: string; place: string | null }>
+  /**
+   * The name of the bot and of its tenant or workspace, or null where only a number of it is known. Whoever asks learns whether the login still holds.
+   * `missing`: rights that it needs and its app does not have, by their names in the chat program.
+   */
+  about(): Promise<{ bot: string; place: string | null; missing?: readonly string[] }>
 }

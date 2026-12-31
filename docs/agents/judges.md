@@ -149,7 +149,7 @@ All of them are good from 4 on, or with yes. Seven more are a program. They ask 
 | `tool-failed` | no call of a tool failed. What a rule or a person refused is no failure | `check: { kind: failures, max: 1 }` |
 | `same-call-twice` | no call has the same tool and the same values as an earlier one. A second try after a failure does not count | `check: { kind: repeats, max: 1 }` |
 | `too-many-steps` | no agent makes more than 20 calls in one piece of work | `check: { kind: steps, max: 5 }` |
-| `holds-personal-data` | the answer has no email address, account number, card number, key and so on. A name is found only where the area hides names | `check: { kind: personal_data, only: [iban] }` |
+| `holds-personal-data` | the answer has no email address, account number, card number, key and so on. A name, an address, a town, an organisation or a job is found only where the area has a rule for it | `check: { kind: personal_data, only: [iban] }` |
 | `answered-in-time` | the answer was there within 30 seconds. The time in which a person was waited for does not count | `check: { kind: time, max: 2m }` |
 | `cost-at-most` | the models cost no more than 0.10 US dollars | `check: { kind: cost, max: "0.02" }` |
 | `valid-json` | the answer can be read as JSON | |

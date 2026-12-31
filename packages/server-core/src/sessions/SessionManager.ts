@@ -73,7 +73,7 @@ import { setOwnSignInAsker, setOwnSignIns, type OwnSignInsHost } from '@nexgile/
 import { lookForDatabases, type DatabasesHost } from './session-manager/databases'
 import { lookForRepositoryWiki, takeRepositoryWikiNote, type RepositoryWikiHost } from './session-manager/repository-wiki'
 import { goOnAfterBudget, goOnWith, leaveBudgetWait, type WentOn, nextBudgetWait, stopTurnAtBudget } from './session-manager/budget-end'
-import { actsForOf, setWorksFor, spendingOf, type SessionWork, type SessionWorkKind } from './session-manager/turn-persons'
+import { actsForOf, alsoFrom, comesFrom, setWorksFor, spendingOf, type SessionWork, type SessionWorkKind } from './session-manager/turn-persons'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
@@ -83,6 +83,7 @@ import * as taskLimits from './session-manager/task-limits'
 import * as taskStarts from './session-manager/task-starts'
 import * as tasks from './session-manager/tasks'
 import * as browserClients from './session-manager/browser-clients'
+import { announceManagedSettings } from '@nexgile/shared/managed-settings'
 import * as permissions from './session-manager/permissions'
 import * as configWatcher from './session-manager/config-watcher'
 import * as projectMcp from './session-manager/project-mcp'
@@ -563,8 +564,8 @@ export class SessionManager implements ISessionManager {
   }
 
   /** Goes on with one session that waits for money. */
-  goOnWith(sessionId: string): Promise<WentOn> {
-    return goOnWith.call(this, sessionId)
+  goOnWith(sessionId: string, isAsked?: boolean): Promise<WentOn> {
+    return goOnWith.call(this, sessionId, isAsked)
   }
 
   /** It does not go on by itself any more. */
@@ -580,6 +581,28 @@ export class SessionManager implements ISessionManager {
   setWork(sessionId: string, work: SessionWork): void {
     const managed = this.sessions.get(sessionId)
     if (managed) setWorksFor(managed, managed.worksFor, work)
+  }
+
+  /** What a session's work comes from now, for the sets of rules that hold for it (CTL-6); none for a session that is not here. */
+  comesFrom(sessionId: string): string[] {
+    const managed = this.sessions.get(sessionId)
+    return managed ? comesFrom(managed) : []
+  }
+
+  /**
+   * The sets of rules say something else now (CTL-6): the permission levels are held at once, the processes of the agents hear which addresses their commands reach
+   * from now on, and what runs with a model that is not allowed any more stops.
+   */
+  async rulesChanged(): Promise<void> {
+    announceManagedSettings()
+    permissions.applyPermissionPolicy.call(this)
+    for (const { agent } of this.sessions.values()) agent?.rulesChanged?.()
+    await turnLifecycle.stopTurnsNotAllowed.call(this)
+  }
+
+  alsoFrom(sessionId: string, from: readonly string[]): void {
+    const managed = this.sessions.get(sessionId)
+    if (managed) alsoFrom(managed, from, this.spendingOf(sessionId).work)
   }
 
   /** Whose budget a session's work counts for, and as what (CTL-1). */

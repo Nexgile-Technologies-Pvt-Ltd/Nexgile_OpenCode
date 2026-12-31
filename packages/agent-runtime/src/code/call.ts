@@ -7,7 +7,7 @@ import { type Actor, type AskedAsHelper, type BoxCall, type BoxFile, type BoxLan
 import { untilContinued } from '../stops/index.ts'
 import { sha256 } from '../store/index.ts'
 import { checkIn, checkOut, hidden, type KnownFiles, type NoteOfContent } from './content.ts'
-import type { CodeDesk } from './desk.ts'
+import type { CodeDesk, PlaceForCode } from './desk.ts'
 import { FolderFileLost } from './lost.ts'
 
 export interface CodeCall extends AskedAsHelper {
@@ -178,19 +178,14 @@ const optionsOf = ({ limits }: CodeCall): StepOptions => ({ timeoutMs: (limits?.
 const AWAY = { is: 'later', why: 'away', message: 'The service of the sealed boxes does not answer.' } as const
 
 async function once(desk: CodeDesk, call: Call, isAgain: boolean, signal: AbortSignal, isAside = false): Promise<Saved> {
-  const { scope, workflowId, agentId, key, language, program, files = [], sites = [], writtenBy } = call
-  const { boxes, stops, content } = desk.options
+  const { scope, workflowId, agentId, key, files = [] } = call
   const off = await desk.whyOff(scope.areaId)
-  if (off || !boxes) return refused(off!.code, off!.message)
+  if (off) return refused(off.code, off.message)
   const agents = agentId === null ? [] : [agentId, ...callersOf(call)].map((id) => ({ agentId: id }))
   for (const about of agents.length === 0 ? [{}] : agents) {
-    const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, workflowId, ...about }, isAside ? undefined : { scope, step: key, again: isAgain })
+    const stop = await desk.options.stops.covering({ areaId: scope.areaId, runId: scope.runId, workflowId, ...about }, isAside ? undefined : { scope, step: key, again: isAgain })
     if (stop) return { is: 'stopped', stopId: stop.stopId }
   }
-  const service = await desk.service()
-  if (!service) return AWAY
-  const limits: BoxLimits = { ...service.limits, ...call.limits }
-  if (call.takesLess) for (const name of Object.keys(limits) as Array<keyof BoxLimits>) limits[name] = Math.min(limits[name], service.limits[name])
   const known = await call.known?.()
   let opened: readonly BoxFile[] | undefined
   try {
@@ -199,19 +194,45 @@ async function once(desk: CodeDesk, call: Call, isAgain: boolean, signal: AbortS
     if (error instanceof FolderFileLost) return refused('bad_call', error.message)
     throw error
   }
-  let box: BoxCall = { language, program: known?.program ?? program, files: opened ?? known?.files ?? files, sites, limits, writtenBy }
+  const given = { known, files: opened ?? known?.files ?? files }
+  // the next place takes what this one cannot: it is away, all of its boxes are at work, or its walls are too weak for this program
+  let best: Saved | null = null
+  let held: NoteOfContent[] = []
+  for (const place of desk.placesOf(scope.areaId)) {
+    const saved = await inPlace(desk, place, call, given, signal)
+    if (!isNotTaken(saved, place)) return saved.is === 'over' ? { ...saved, notes: [...held.filter((one) => !saved.notes.some((other) => other.place === one.place)), ...saved.notes] } : saved
+    if (saved.is === 'over') held = saved.notes
+    best = best === null || rankOf(saved) > rankOf(best) ? saved : best
+  }
+  return best ?? AWAY
+}
+
+/** The program did not begin there, for a reason of the place and not of the program. What may not leave the network may still run inside of it. */
+const isNotTaken = (saved: Saved, { isOutside }: PlaceForCode): boolean =>
+  saved.is === 'later' || (saved.is === 'over' && saved.answer.kind === 'refused' && (saved.answer.code === 'too_weak' || saved.answer.code === 'too_large' || (isOutside && saved.answer.code === 'content' && saved.way === null)))
+/** When no place takes it: one with a place soon is waited for before one that is away, and what no waiting changes is said only when nothing else is. */
+const rankOf = (saved: Saved): number => (saved.is !== 'later' ? 0 : saved.why === 'away' ? 1 : 2)
+
+async function inPlace(desk: CodeDesk, { boxes, isOutside, service: serviceOf }: PlaceForCode, call: Call, { known, files }: { known: KnownFiles | undefined; files: readonly BoxFile[] }, signal: AbortSignal): Promise<Saved> {
+  const { scope, language, program, sites = [], writtenBy } = call
+  const { content } = desk.options
+  const service = await serviceOf()
+  if (!service) return AWAY
+  const limits: BoxLimits = { ...service.limits, ...call.limits }
+  if (call.takesLess) for (const name of Object.keys(limits) as Array<keyof BoxLimits>) limits[name] = Math.min(limits[name], service.limits[name])
+  let box: BoxCall = { language, program: known?.program ?? program, files, sites, limits, writtenBy }
   const notes: NoteOfContent[] = []
-  if (sites.length > 0) {
-    // what the program can send out is looked at as the input of an action is
+  if (sites.length > 0 || isOutside) {
+    // what leaves, or what the program can send out, is looked at as the input of an action is
     const looked = await checkIn(content, scope, box, signal)
     if (looked.note) notes.push(looked.note)
-    if (looked.isHeld) return refused('content', 'The program was to reach a site outside, and it or one of its files holds something that the rules of the area do not let out.', notes)
+    if (looked.isHeld) return refused('content', isOutside ? 'The program was to run outside of this network, and it or one of its files holds something that the rules of the area do not let out.' : 'The program was to reach a site outside, and it or one of its files holds something that the rules of the area do not let out.', notes)
     box = looked.box
   }
   let end = await boxes.run(box, signal)
   for (let times = 1; end.kind === 'lost'; times++) {
     // when it was the service that went away, and not the box, no number of tries at once helps: it is waited for
-    if (!(await desk.service({ now: true }))) return AWAY
+    if (!(await serviceOf({ now: true }))) return AWAY
     if (times === MOST_LOST) break
     end = await boxes.run(box, signal)
   }

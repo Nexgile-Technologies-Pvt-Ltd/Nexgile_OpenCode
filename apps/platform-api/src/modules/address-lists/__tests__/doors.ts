@@ -28,7 +28,7 @@ export const OTHER_ROUTES: Record<string, string> = {
   'guest.orgs': ASKS, 'orgs.list': ACCOUNT,
   'auth.signOut': ACCOUNT, 'me.get': ACCOUNT, 'me.update': ACCOUNT, 'me.delete': ACCOUNT, 'me.sessions.list': ACCOUNT, 'me.sessions.revoke': ACCOUNT, 'me.sessions.revokeOthers': ACCOUNT, 'me.currentOrg.set': ACCOUNT,
   'me.apiTokens.list': ACCOUNT, 'me.gitIdentities.link': ACCOUNT, 'me.gitIdentities.unlink': ACCOUNT, 'me.gitIdentities.list': ASKS, 'me.gitAccounts.link': ASKS, 'me.gitAccounts.unlink': ASKS,
-  'git.callback': `${BEGUN}; an installation of the GitHub App ${AUTHORIZED}`, 'git.peopleCallback': BEGUN, 'sourceSignIns.callback': BEGUN, 'specs.systems.callback': BEGUN,
+  'git.callback': `${BEGUN}; an installation of the GitHub App ${AUTHORIZED}`, 'git.peopleCallback': BEGUN, 'sourceSignIns.callback': BEGUN, 'chatPrograms.installed': BEGUN, 'specs.systems.callback': BEGUN,
   'me.sourceSignIns.list': ASKS, 'me.sourceSignIns.begin': ASKS, 'me.sourceSignIns.end': ASKS,
   'me.objects.downloadUrl': ASKS, 'me.export.get': ASKS, 'me.export.create': ACCOUNT, 'me.export.list': ACCOUNT,
   'previews.open': AUTHORIZED, 'previews.unlock': ASKS, 'specs.cloudRuns.find': ASKS, 'me.tryPlace.find': ASKS,

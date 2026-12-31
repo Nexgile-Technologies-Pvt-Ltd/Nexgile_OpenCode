@@ -12,6 +12,7 @@ import type { CoworkThreadPullRequest, CoworkThreadQuestion } from '@nexgile/pla
 import type { OutsideAsk } from '@nexgile/shared/threads/outside-asks'
 import type { ThreadRow } from '../threads/store.ts'
 import { whyFailed } from '../threads/words.ts'
+import type { RoomRow } from './store.ts'
 
 /** Who speaks, below what an agent wrote. */
 export const SPEAKER = 'Nexgile Cowork'
@@ -21,8 +22,13 @@ export interface Shows {
   reports: boolean
   code: boolean
   cost: boolean
+  /** Another company reads there too: only how a thread stands is said, and where it is. */
+  isShared?: true
 }
 export const SHOWS_ALL: Shows = { reports: true, code: true, cost: true }
+/** What people chose for a channel. A channel that another company reads shows nothing of it, whatever was chosen. */
+export const showsOf = (room: Pick<RoomRow, 'isShared' | 'showsReports' | 'showsCode' | 'showsCost'> | null): Shows =>
+  room === null ? SHOWS_ALL : room.isShared ? { reports: false, code: false, cost: false, isShared: true } : { reports: room.showsReports, code: room.showsCode, cost: room.showsCost }
 
 /** A thread as its messages say it, taken when it changed. */
 export interface ShownThread {
@@ -91,14 +97,16 @@ export interface Contents {
     people: string | null
     /** What it asks to approve, as its workspace said it. Null: the workspace was not asked yet, or did not answer. */
     asks: OutsideAsk[] | null
-    /** Its answer: whose, and which. `app`: somebody gave it in the app, or by a message. */
-    answered?: { by: string; what: string } | 'app'
+    /** Its answer: whose, and which. `app`: somebody gave it in the app, or by a message. `over`: the thread ended without one. */
+    answered?: { by: string; what: string } | 'app' | 'over'
     /** Somebody pressed a button, and the thread has not heard it yet. */
     pressed?: { by: string; at: string; /** The event with the press: when its process was stopped, it goes on with it. */ event: string }
     /** Somebody wants to write an answer. */
     writes?: true
     problem?: string
   }
+  /** Somebody wrote to the thread in the app. */
+  app: { by: string | null; text: string; link: string }
   end: { thread: ShownThread; files: { count: number; more: boolean } | null; /** The whole of a report that the platform has only a part of. */ report: string | null; isRead: boolean }
 }
 export type MessageKind = keyof Contents
@@ -143,10 +151,13 @@ export const REPORT_SHOWN = 40_000
 
 // ── the message that changes ──────────────────────────────────────────────────────────
 
+/** The same as plain words, for places that read no marks. */
+export const plainLine = (t: ShownThread, shows: Shows, now: Date): string => threadLine(t, shows, now).replaceAll('**', '').replace(/\\(.)/g, '$1')
+
 export function threadLine(t: ShownThread, shows: Shows, now: Date): string {
   const isOver = t.state === 'finished' || t.state === 'failed' || t.state === 'stopped'
-  const where = t.repository ? `Repository **${said(t.repository)}**${t.isDefault ? ', the default of this channel' : ''}.` : ''
-  const what = t.state === 'working' && t.isPaused ? 'The AI model does not answer now. The work goes on by itself as soon as it does.' : t.step && !isOver ? `Step ${t.step.n} of ${t.step.of}: ${said(t.step.text)}.` : ''
+  const where = t.repository && !shows.isShared ? `Repository **${said(t.repository)}**${t.isDefault ? ', the default of this channel' : ''}.` : ''
+  const what = t.state === 'working' && t.isPaused ? 'The AI model does not answer now. The work goes on by itself as soon as it does.' : t.step && !isOver && !shows.isShared ? `Step ${t.step.n} of ${t.step.of}: ${said(t.step.text)}.` : ''
   const time = begins(lasted(t.since, isOver && t.endedAt ? new Date(t.endedAt) : now))
   return [where, what, `${time}${shows.cost ? `, ${usd(t.spentUsd)}` : ''}.`].filter(Boolean).join(' ')
 }
@@ -186,8 +197,9 @@ function askMessage(c: Contents['ask'], id: string, shows: Shows): Message {
   const heading = `**${said(c.title)}**`
   const asked = shows.code ? c.question.text : withoutCode(c.question.text)
   const open = openIn(c.link)
+  if (shows.isShared) return { text: lines(heading, c.answered ? 'It does not wait for an answer any more.' : 'It asks something. The question is in the app only, because another company reads this channel too.'), agent: SPEAKER, buttons: [openIn(c.link, !c.answered)] }
   if (c.answered) {
-    const how = c.answered === 'app' ? 'It was answered.' : `**${said(c.answered.by, 100)}** answered: ${said(c.answered.what)}`
+    const how = c.answered === 'app' ? 'Answered in Cowork.' : c.answered === 'over' ? 'Nobody needs to answer any more: the thread has ended.' : `**${said(c.answered.by, 100)}** answered: ${said(c.answered.what)}`
     return { text: lines(heading, isAnswerable(c.question) ? asked : null, how), agent: SPEAKER, buttons: [open] }
   }
   if (c.pressed) return { text: lines(heading, isAnswerable(c.question) ? asked : null, `**${said(c.pressed.by, 100)}** answers …`), agent: SPEAKER, buttons: [open] }
@@ -222,14 +234,26 @@ function askMessage(c: Contents['ask'], id: string, shows: Shows): Message {
   }
 }
 
+// ── what somebody wrote in the app ──────────────────────────────────────────────────────────
+
+const APP_SHOWN = 2_000
+function inApp({ by, text, link }: Contents['app'], shows: Shows): Message {
+  const who = `**${said(by ?? 'Somebody', 100)}** answered in Cowork`
+  if (!shows.reports) return { text: `${who}.`, agent: SPEAKER, buttons: [openIn(link)] }
+  const words = shows.code ? text : withoutCode(text)
+  const shown = words.length > APP_SHOWN ? `${words.slice(0, APP_SHOWN - 1).toWellFormed()}…` : words
+  return { text: lines(`${who}:`, shown.split('\n').map((line) => `> ${line}`).join('\n')), agent: SPEAKER, buttons: [openIn(link)] }
+}
+
 // ── the end ──────────────────────────────────────────────────────────
 
 function endMessage({ thread: t, files, report }: Contents['end'], shows: Shows, now: Date): Message {
+  if (shows.isShared) return { text: lines(`**${WORD[t.state]}: ${said(t.title)}**`, 'What came of it is in the app only, because another company reads this channel too.'), agent: SPEAKER, buttons: [openIn(t.link)] }
   const pr = t.pullRequest && http(t.pullRequest.url) ? t.pullRequest : null
   const left = pr ? `Pull request #${pr.number} ${PULL_REQUEST[pr.state]}.` : t.branch && t.state !== 'finished' ? `What was done until then is in the branch ${said(t.branch, 200)}.` : ''
   const buttons: Button[] = [
     ...(pr ? [{ label: `Open pull request #${pr.number}`, link: pr.url, isMain: true }] : []),
-    { label: t.state === 'finished' && files && files.count > 0 ? 'Review changes' : 'Open in Cowork', link: t.link },
+    t.state === 'finished' && files && files.count > 0 ? { label: 'Review changes', link: t.link.includes('&thread=') ? `${t.link}&show=changes` : t.link } : openIn(t.link),
   ]
   const numbers = [files && files.count > 0 && `${files.count}${files.more ? ' or more' : ''} ${files.count === 1 && !files.more ? 'file' : 'files'} changed`, t.endedAt && lasted(t.since, new Date(t.endedAt)), shows.cost && usd(t.spentUsd)].filter(Boolean).join(', ')
   if (t.state === 'stopped') return { text: lines(`**Stopped: ${said(t.title)}**`, t.stoppedBy ? `${said(t.stoppedBy, 100)} stopped it.` : 'It was stopped.', left), agent: SPEAKER, buttons }
@@ -255,6 +279,8 @@ export function messageOf({ kind, content }: AnyContent, o: { id: string; shows:
       return stateMessage(content, o.shows, o.now)
     case 'ask':
       return askMessage(content, o.id, o.shows)
+    case 'app':
+      return inApp(content, o.shows)
     case 'end':
       return endMessage(content, o.shows, o.now)
     case 'repository': {
@@ -290,7 +316,9 @@ export const WORDS = {
   unlinked: 'Your account is not connected any more. Threads that you started go on in the app. Write "link" to connect it again.',
   not_linked: 'Your account is not connected.',
   stranger: 'I cannot start work for you: only people of the company that this bot belongs to can.',
-  no_member: 'I cannot start work for you: you are no member of the organisation any more.',
+  home_who: 'Give me a coding task by naming me in a channel, or write it to me under "Messages". First connect your account: then everything happens with your own rights.',
+  home: (name: string, org: string) => `You are connected as ${name} of ${org}. Give me a task by naming me in a channel, with "Work on this" in the menu of a message, or under "Messages". These are the threads that began outside the app and work for you.`,
+  no_member: 'I cannot start work for you: you are no member of the organisation any more, or your account is switched off.',
   viewer: 'Your role in the organisation lets you read, and start nothing. Ask an administrator.',
   room_who: 'In this channel I take work only from some people. An administrator decides who they are, in the settings under "Chat programs".',
   not_there: 'I cannot pass this on: you may not work in the workspace of this thread.',

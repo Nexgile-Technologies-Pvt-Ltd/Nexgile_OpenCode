@@ -15,10 +15,10 @@ export interface PageReadingBase {
   settings: Pick<Settings, 'areas'>
   store: Store
   readers: Pick<PageReaders, 'isOn'>
-  pieces: Pick<PagePieces, 'due' | 'postpone'>
+  pieces: Pick<PagePieces, 'due' | 'postpone' | 'isStopped'>
   files: Pick<FileDesk, 'pages' | 'papers'>
   /** The whole file, opened. Null: it is lost. */
-  bytesOf: ConstructorParameters<typeof LaterPages>[0]['bytesOf']
+  opened: ConstructorParameters<typeof LaterPages>[0]['opened']
   stops: Pick<Stops, 'covering'>
   clock: Clock
   log: Log
@@ -27,10 +27,10 @@ export interface PageReadingBase {
 /** A person has asked for pages of this file, and does not wait for those of all other files. */
 export type RingPages = (areaId: string, fileId: string) => void
 
-export function createPageReading({ settings, store, readers, pieces, files, bytesOf, stops, log }: PageReadingBase, { everyMs = EVERY_MS }: { everyMs?: number } = {}): { part: Part; ring: RingPages } {
+export function createPageReading({ settings, store, readers, pieces, files, opened, stops, log }: PageReadingBase, { everyMs = EVERY_MS }: { everyMs?: number } = {}): { part: Part; ring: RingPages } {
   const stopped = new AbortController()
   const later = new LaterPages({
-    store, pieces, bytesOf, pages: files.pages, papers: files.papers,
+    store, pieces, opened, pages: files.pages, papers: files.papers,
     onError: (area, file, error) => log.warn('page_not_read_later', { area, file, ...errorWords(error) }),
   })
   const round = async (area: string, file: string | null): Promise<number> => {

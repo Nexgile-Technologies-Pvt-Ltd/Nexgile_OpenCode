@@ -9,7 +9,7 @@
  *
  * Picker order: Plan, Spec, Code, Chat, Debug, Spec Bootstrap, Spec Sync, Orchestrator,
  * Tester, Reviewer, Shipper; then the 21 specialist modes in the Coding Agent's order
- * (Refactor … Dev); then this app's own Bug Fix and Quick Spec modes; then custom modes. Explore, Coordinator, Greenfield and Try out are
+ * (Refactor … Dev); then this app's own Bug Fix and Quick Spec modes, and Data where there is a database to ask; then custom modes. Explore, Coordinator, Greenfield and Try out are
  * hidden: never listed, and `switch_mode` refuses them.
  *
  * Pure data: safe to import from the renderer (the composer's mode picker).
@@ -17,6 +17,7 @@
 
 import type { ModeConfig } from './types.ts';
 import { COORDINATOR_DISALLOWED_TOOLS, COORDINATOR_PROMPT, COORDINATOR_TOOLS } from './prompts/coordinator-prompt.ts';
+import { DATA_PROMPT } from './prompts/data-prompt.ts';
 import { EXPLORE_MODE_SLUG, EXPLORE_PROMPT, EXPLORE_TOOLS } from './prompts/explore-prompt.ts';
 import { GREENFIELD_PROMPT } from './prompts/greenfield-prompt.ts';
 import { ORCHESTRATOR_PROMPT } from './prompts/orchestrator-prompt.ts';
@@ -30,6 +31,9 @@ import { TRY_OUT_DISALLOWED_TOOLS, TRY_OUT_PROMPT, TRY_OUT_TOOLS } from './promp
 import { TRY_OUT_MODE_SLUG } from '../threads/try-out.ts';
 import { SPECIALIST_MODES } from './specialist-modes.ts';
 import { normalizeModeSlug } from '@nexgile/spec-model/mode-slugs';
+
+/** WIS-5: questions about the data of an organisation. */
+export const DATA_MODE_SLUG = 'data-questions';
 
 /** The mode every new session starts in (the picker lists Plan first, but sessions default to Code). */
 export const DEFAULT_MODE_SLUG = 'code';
@@ -301,6 +305,19 @@ export const OPENCODE_MODES: readonly ModeConfig[] = [
     groups: ['read', ['edit', { fileRegex: SPEC_DOC_FILE_REGEX, description: 'Spec documents in .nexgile/specs/<name>/' }], 'mcp'],
   },
   {
+    // Its slug is no single word, so that a custom mode "data" of before stays what it is.
+    slug: DATA_MODE_SLUG,
+    name: 'Data',
+    roleDefinition:
+      "You are Nexgile Code, an analyst who answers questions about the organisation's data with a number that was counted in two ways, and who says so when the data does not have the answer.",
+    whenToUse:
+      "Use this mode for questions about the organisation's numbers that its databases can answer: how many, how much, how it changed and why. Not for work on the code.",
+    description: 'Answer questions about data, counted in two ways',
+    groups: ['read', 'mcp'],
+    customInstructions: DATA_PROMPT,
+    onlyWith: 'databases',
+  },
+  {
     // Only the app starts a chat in it (server-core `threads/try-out.ts`): it knows the application's address and what has to be
     // true, never the change. No file, no search, no command of its own: it could read there what it is meant to find out.
     // Of the group `command` its list of tools leaves `computer_use` alone, for a program with a window (MCH-7).
@@ -377,15 +394,21 @@ export function getAllModes(customModes?: readonly ModeConfig[]): ModeConfig[] {
   for (const custom of customModes ?? []) {
     const mode = getModeBySlug(custom.slug, [custom])!;
     const index = all.findIndex(existing => existing.slug === mode.slug);
-    if (index >= 0) all[index] = mode;
+    const onlyWith = all[index]?.onlyWith;
+    if (index >= 0) all[index] = onlyWith ? { ...mode, onlyWith } : mode;
     else all.push(mode);
   }
   return all;
 }
 
-/** The modes a user picks from (the picker, the `/` menu): hidden modes are left out. */
-export function listedModes<T extends Pick<ModeConfig, 'hidden'>>(modes: readonly T[]): T[] {
-  return modes.filter(mode => !mode.hidden);
+/** Without the modes that need something which is not here: Data without a database to ask. */
+export function modesWith<T extends Pick<ModeConfig, 'onlyWith'>>(modes: readonly T[], { databases = false }: { databases?: boolean } = {}): T[] {
+  return databases ? [...modes] : modes.filter(mode => mode.onlyWith !== 'databases');
+}
+
+/** The modes a user picks from (the picker, the `/` menu): hidden modes are left out, and those that need what is not here. */
+export function listedModes<T extends Pick<ModeConfig, 'hidden' | 'onlyWith'>>(modes: readonly T[], has: { databases?: boolean } = {}): T[] {
+  return modesWith(modes, has).filter(mode => !mode.hidden);
 }
 
 /** True when a mode with this slug is hidden (never listed, never switched to). */

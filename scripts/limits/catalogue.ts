@@ -22,7 +22,7 @@ import {
   CODE_RULE_LIMITS,
   DATA_DEFAULTS,
   DATA_LIMITS,
-  DATA_NOTE_LIMITS,
+  DATA_NOTE_LIMITS, DATA_PAGE_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
@@ -372,6 +372,8 @@ import { PLACE_WAIT_MS, PREVIEW_BYTES, PREVIEW_IN_FLIGHT, PREVIEW_LOOK_UPS, PREV
 import { ANSWER_MS as PREVIEW_ANSWER_MS } from '../../apps/platform-api/src/modules/previews/door.ts'
 import { LONG_STREAMS, SHORT_STREAMS } from '../../apps/cloud-runner/src/previews.ts'
 import { SILENT_MS } from '../../apps/cloud-runner/src/preview-apps.ts'
+import { IDLE_MS, MOST_EDITORS } from '../../apps/cloud-runner/src/web-editor/editors.ts'
+import { WEB_EDITOR_FILE_CHARS, WEB_EDITOR_KEPT_CHARS, WEB_EDITOR_KEPT_EXTENSIONS, WEB_EDITOR_KEPT_FILES } from '../../packages/platform-client/src/internal/web-editor-calls.ts'
 import { COMMENTS } from '../../apps/platform-api/src/modules/previews/comments.ts'
 import { UNLOCKS_OF_ONE } from '../../apps/platform-api/src/modules/previews/limits.ts'
 import { PREVIEW_COMMENT_CHARS, PREVIEW_PICTURE_BYTES } from '../../packages/platform-client/src/internal/preview-calls.ts'
@@ -554,6 +556,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['previews.open', 'SHW-1'],
   ['previews.*', 'SHW-2'],
   ['runner.previews.*', 'SHW-2'],
+  ['webEditor.*', 'SHW-6'],
+  ['runner.webEditor.*', 'SHW-6'],
   ['workspaces.rpc', 'PLT-08'],
   ['workspaces.codeIndex.*', 'SAG-07'],
   ['workspaces.line', 'TIM-4'],
@@ -1455,6 +1459,21 @@ function previewsArea(): LimitArea {
       row('Comments of a visitor', 'person and address', num(COMMENTS.limit), '429 `too_many_comments`, with when the next one can go', duration(COMMENTS.windowSeconds), 'SHW-2'),
       row('One comment, and its picture', 'comment', `${num(PREVIEW_COMMENT_CHARS)} characters and ${bytes(PREVIEW_PICTURE_BYTES)}`, '422 `validation_failed`; the page makes the picture smaller first', '—', 'SHW-2'),
       row('Time until an app that is started again must answer', 'start', duration(SILENT_MS / 1000), 'the page says that nothing answers; whoever may change the workspace starts it again', '—', 'SHW-2'),
+    ],
+  }
+}
+
+/** SHW-6: VS Code in the browser. */
+function webEditorArea(): LimitArea {
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'SHW-6' })
+  return {
+    title: 'VS Code in the browser',
+    intro: 'An editor of its own for each person in a workspace ([web-editor.md](web-editor.md)). Its page counts as an address of an app does, above.',
+    limits: [
+      row('Editors that run', 'workspace', num(MOST_EDITORS), 'the panel says that as many people have it open as may (`busy`)', 'at once'),
+      row('How long one runs without a window', 'editor', duration(IDLE_MS / 1000), 'it ends, and starts again with the files that were open'),
+      row('One settings file, and all that is kept of a person', 'person and organisation', `${bytes(WEB_EDITOR_FILE_CHARS)} and ${bytes(WEB_EDITOR_KEPT_CHARS)}`, 'the panel says that they stay in this workspace'),
+      row('Settings files, and extensions, that are kept', 'person and organisation', `${num(WEB_EDITOR_KEPT_FILES)} and ${num(WEB_EDITOR_KEPT_EXTENSIONS)}`, 'what is above it stays in this workspace'),
     ],
   }
 }
@@ -2494,6 +2513,11 @@ function dataArea(): LimitArea {
       noted('Notes that people keep on tables and words', 'connection', num(DATA_NOTE_LIMITS.notes), '422 `limit_reached` (`details.limit`: `data_notes`)'),
       noted('Notes that agents have proposed and nobody has taken over', 'connection', num(DATA_NOTE_LIMITS.proposed), 'the agent is told that it cannot propose one'),
       noted('The length of a note, and of the word that it is about', 'note', `${num(DATA_NOTE_LIMITS.noteChars)} and ${num(DATA_NOTE_LIMITS.termChars)} characters`, invalid),
+      noted('Answers that are kept as pages', 'organisation', num(DATA_PAGE_LIMITS.pages), '422 `limit_reached` (`details.limit`: `data_pages`)'),
+      noted('Schedules of one person', 'page and organisation', `${num(DATA_PAGE_LIMITS.schedules)} and ${num(DATA_PAGE_LIMITS.schedulesOfPerson)}`, '422 `limit_reached` (`details.limit`: `data_schedules` or `data_schedules_of_person`)'),
+      noted('Rows of an answer that a page keeps', 'page', num(DATA_PAGE_LIMITS.points), 'the page says that there are more'),
+      noted('How long it is tried again when the database is away at the time of a schedule', 'time', '12 hours, and never into its next time', 'the answer is left out, and the person is told'),
+      noted('How long the record of the times is kept', 'time', `${num(DATA_PAGE_LIMITS.runsKeptDays)} days`, 'it is deleted'),
       noted('Notes that an agent gets at once', 'question', num(RUNNER_DATA_LIMITS.notes), 'those that fit come first, and it is said that there are more'),
       row('How long the record of the questions is kept', 'question', `${num(d.questionsKeptDays)} days`, 'it is deleted'),
     ],
@@ -3349,6 +3373,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     runnerArea(config),
     gatewayArea(config),
     previewsArea(),
+    webEditorArea(),
     chatMovesArea(),
     storageArea(config),
     notificationArea(config),

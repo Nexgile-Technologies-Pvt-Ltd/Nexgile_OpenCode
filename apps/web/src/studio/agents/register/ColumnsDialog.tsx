@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
 import { STUDIO_VALUES_LIMITS as V, type StudioRegistryColumn, type StudioRegistryList } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
+import { SaidHere } from '../../changes/parts'
 import { allColumns, columnWords, FIRST_COLUMNS, isSameColumn } from './note-words'
 
 export interface ColumnsDialogProps {
@@ -61,7 +62,7 @@ export function ColumnsDialog({ said, columns, onSet, onClose }: ColumnsDialogPr
         {chosen.length === 0 && <li className="px-3 py-2 text-label-sm text-secondary">{t('studio.registry.columns.none')}</li>}
       </ol>
       <h3 className="text-label-sm font-medium">{t('studio.registry.columns.others')}</h3>
-      {isFull && <p role="status" className="text-label-sm text-secondary" data-columns-full="">{t('studio.registry.columns.full', { max: V.columns })}</p>}
+      <SaidHere>{isFull && <p className="text-label-sm text-secondary" data-columns-full="">{t('studio.registry.columns.full', { max: V.columns })}</p>}</SaidHere>
       <ul role="list" className="flex min-w-0 flex-wrap gap-2">
         {others.map((column) => (
           <li key={column} className="min-w-0 max-w-full">

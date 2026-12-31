@@ -99,6 +99,17 @@ export interface ReviewHostDriver {
   weaken(may: 'read' | 'comment' | 'all'): void
   /** What the CI says of its newest commit, under the name `ci` (PRQ-9). */
   ci(n: number, state: 'passed' | 'failed' | 'running'): Promise<void>
+  /** Azure DevOps alone: what says how it stands without the push that it is about. */
+  loose?: {
+    /** A build that a policy of the branch asks for, of the newest commit. */
+    build(n: number, state: 'passed' | 'failed' | 'running'): void
+    /** A status that names no push. */
+    status(n: number, name: string): void
+    /** The branch has no policy any more. */
+    noPolicy(): void
+    /** Whether our account may see builds. */
+    showBuilds(may: boolean): void
+  }
   /** The approvals of our account that stand there (PRQ-9), with their commit where the host keeps one. */
   approved(n: number): Array<{ commit: string | null }>
   /** Our account is signed in by hand, and approves. */
@@ -341,7 +352,7 @@ export class HostReviewWorld extends ReviewWorld {
         pushed(repository.git, pr(n).source, files, o)
         // Azure DevOps counts it at once, also when nobody asks before the next one
         const head = repository.git.head(pr(n).source)!
-        pr(n).iterations.push({ head, base: repository.git.mergeBase(pr(n).target, head)! })
+        pr(n).iterations.push({ head, base: repository.git.mergeBase(pr(n).target, head)!, at: this.w.clock.now })
       },
       open: async (branch, files, more) => {
         written(repository.git, branch, files, repository.git.head('main'))
@@ -389,6 +400,12 @@ export class HostReviewWorld extends ReviewWorld {
       ci: async (n, state) => {
         const { iterations, statuses } = pr(n)
         statuses.push({ id: statuses.length + 1, state: { passed: 'succeeded', failed: 'failed', running: 'pending' }[state], description: null, genre: null, name: 'ci', targetUrl: null, iteration: iterations.length })
+      },
+      loose: {
+        build: (n, state) => void repository.build(pr(n).source, [{ name: 'build', state }], { policy: 'main' }),
+        status: (n, name) => void pr(n).statuses.push({ id: pr(n).statuses.length + 1, state: 'succeeded', description: null, genre: null, name, targetUrl: null, iteration: null, at: this.w.clock.now }),
+        noPolicy: () => void repository.policies.splice(0),
+        showBuilds: (may) => void (may ? r.organisation.noBuilds.delete(r.clientId.toLowerCase()) : r.organisation.noBuilds.add(r.clientId.toLowerCase())),
       },
       approved: (n) => pr(n).votes.filter((v) => v.id !== undefined && v.vote > 0).map(() => ({ commit: null })),
       approvedByHand: (n) => {

@@ -43,7 +43,7 @@ export class StoredJournal implements Journal {
 
   constructor(private readonly options: JournalOptions) {}
 
-  async runBegins({ scope, workflow, startedBy, input, passOn, uses, parentRunId }: RunStart): Promise<RunStart['uses']> {
+  async runBegins({ scope, workflow, startedBy, input, passOn, connections, uses, parentRunId }: RunStart): Promise<RunStart['uses']> {
     // the run above all others writes them down, for every run below it
     const chosen = parentRunId === null ? uses : undefined
     let stand = uses
@@ -54,7 +54,7 @@ export class StoredJournal implements Journal {
         await addRunReleases(tx, scope.runId, chosen)
         stand = await listRunReleases(tx, scope.runId)
       }
-      await this.tell(tx, scope, 'run.started', actor, { type: 'run.started', v: 2, workflow, startedBy, input, headers: { ...passOn }, ...(chosen && stand && stand.length > 0 && { uses: stand.map(toldUse) }) })
+      await this.tell(tx, scope, 'run.started', actor, { type: 'run.started', v: 2, workflow, startedBy, input, headers: { ...passOn }, ...(connections && { connections: { ...connections } }), ...(chosen && stand && stand.length > 0 && { uses: stand.map(toldUse) }) })
       // most runs have none, and nobody asks the database for them
       const ids = fileIdsIn(input)
       const files = ids.length === 0 ? [] : await listFilesOfRuns(tx, [scope.runId])

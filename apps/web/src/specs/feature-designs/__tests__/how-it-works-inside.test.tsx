@@ -111,6 +111,13 @@ describe('on the page of the design', () => {
     expect(notUpdated(behind, null, en)).toContain('AI')
     expect(notUpdated({ behind: [notIn('Basket')] }, null, en)).toBeNull()
   })
+  test('DGN: where features stand on the map, both pages lead to the parts that this one lives on', () => {
+    const design = designOf()
+    for (const on of ['feature', 'design'] as const) {
+      expect(render(view(design, { on, isOnMap: true }))).toMatch(new RegExp(`<a href="/o/acme/specs/SHOP/design\\?feature=${design.featureId}"[^>]*>Where it lives on the map</a>`))
+      expect(render(view(design, { on }))).not.toContain('on the map')
+    }
+  })
   test('names are text, whatever is in them', () => {
     const html = render(view({ ...behind, featureTitle: EVIL, behind: [notIn(EVIL)], behindCount: 1 }, { on: 'design' }))
     expect(html).not.toContain('<img')

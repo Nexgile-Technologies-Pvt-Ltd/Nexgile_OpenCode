@@ -272,10 +272,25 @@ export async function createReadyWorkspace(
   const installed = await deps.fakeGithub.installApp(org, { repositories: [repository, ...others.map(o => o.repository)] })
   for (const [i, other] of others.entries()) await deps.fakeGithub.pushCommit(installed.repositories[i + 1]!.fullName, other.files, 'Files for this test')
   if (options.files) await deps.fakeGithub.pushCommit(installed.repositories[0]!.fullName, options.files, 'Files for this test')
+  const { workspace, route } = await createAndOpen(page, org, deps, {
+    name: options.name ?? repository, repositoryIds: installed.repositories.map(r => r.id), ...(options.resourceClass ? { resourceClass: options.resourceClass } : {}), ...(options.runsOn ? { runsOn: options.runsOn } : {}),
+  })
+  if (THREADS_ON_OWN_MACHINES) {
+    await page.evaluate(async (projectSlug) => {
+      const api = (window as unknown as { electronAPI: { getWorkspaces(): Promise<Array<{ id: string }>>; threads: { updateProjectSettings(workspaceId: string, slug: string, patch: object): Promise<unknown> } } }).electronAPI
+      const [opened] = await api.getWorkspaces()
+      await api.threads.updateProjectSettings(opened!.id, projectSlug, { worksOn: { own: true } })
+    }, route.split('/').at(-1)!)
+  }
+  return { workspace, installed, route }
+}
+
+/** Creates a workspace from repositories that are connected already, waits until it runs, and opens the shared app on its project. */
+export async function createAndOpen(page: Page, org: TestOrg, deps: { model: ModelEndpoint; guard?: ConsoleGuard }, body: { name: string; repositoryIds: string[]; resourceClass?: 'small' | 'medium' | 'large'; runsOn?: 'cloud' | 'own_machines' }): Promise<{ workspace: Workspace; route: string }> {
   const workspace = await asOwner(org, async (client) => {
     const created = (await client.call('workspaces.create', {
       params: { orgId: org.id },
-      body: { name: options.name ?? repository, repositoryIds: installed.repositories.map(r => r.id), ...(options.resourceClass ? { resourceClass: options.resourceClass } : {}), ...(options.runsOn ? { runsOn: options.runsOn } : {}) },
+      body,
     })).workspace
     // A runner container starts behind RUN-09's egress gateway, whose Docker networks are made as the workspace
     // starts. A network added on this machine makes Chromium fail the requests in flight (net::ERR_NETWORK_CHANGED),
@@ -290,14 +305,7 @@ export async function createReadyWorkspace(
   const opened = page.locator('[data-startup], [data-workspace-app]').filter({ visible: true }).first()
   await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents/w/${workspace.id}`), opened, { guard: deps.guard, timeout: 60_000 })
   const route = await trustAndOpen(page, deps.model, { guard: deps.guard })
-  if (THREADS_ON_OWN_MACHINES) {
-    await page.evaluate(async (projectSlug) => {
-      const api = (window as unknown as { electronAPI: { getWorkspaces(): Promise<Array<{ id: string }>>; threads: { updateProjectSettings(workspaceId: string, slug: string, patch: object): Promise<unknown> } } }).electronAPI
-      const [opened] = await api.getWorkspaces()
-      await api.threads.updateProjectSettings(opened!.id, projectSlug, { worksOn: { own: true } })
-    }, route.split('/').at(-1)!)
-  }
-  return { workspace, installed, route }
+  return { workspace, route }
 }
 
 /**

@@ -1,5 +1,5 @@
 /** The examples as requests with cURL (TLK-3), for the shells of Linux and macOS and for PowerShell. */
-import { type AgentCall, type Call, sentBeside, type WorkflowCall } from './call.ts'
+import { type AgentCall, type Call, CHOICES_HEADER, choicesText, sentBeside, type WorkflowCall } from './call.ts'
 import type { ExampleFile } from './values.ts'
 import { double, forPowerShell, forSh, shellRemark, type ShellPart, writeJson } from './write.ts'
 
@@ -95,6 +95,8 @@ export function curlCode(call: Call, shell: Shell): string {
   return `${(call.kind === 'workflow' ? workflowCode(call, words) : agentCode(call, words)).join('\n')}\n`
 }
 
+/** For the ways that have no field for a choice. */
+const chosen = (call: Call): string[] => (call.connections.length === 0 ? [] : [double(`${CHOICES_HEADER}: ${choicesText(call)}`)])
 const messageOf = (words: Words, stem: string, inside: ShellPart[], parts: ShellPart[]): ShellPart[] => joined(['{"messageId": "', ...words.unique(stem), '", ', ...inside, '"role": "ROLE_USER", "parts": [', ...parts, ']}'])
 /** Bytes beside the data, each with the field that it is for. */
 const rawParts = (words: Words, files: readonly ExampleFile[]): { before: string[]; parts: ShellPart[] } => {
@@ -116,12 +118,12 @@ function workflowCode(call: WorkflowCall, words: Words): string[] {
     const more = remarksOf([...remarks, ...call.optionalFiles.map((field) => `{"raw": "<the file in base64>", "filename": "example.pdf", "metadata": {"field": ${double(field)}}} as one more of the "parts"`)])
     const parts: ShellPart[] = [`{"data": ${json}}`, ...raw.parts]
     if (way === 'a2a') {
-      return [...raw.before, ...more, words.request({ url: call.offer, headers: [A2A, JSON_TYPE], isLong: raw.parts.length > 0, body: joined(['{"jsonrpc": "2.0", "id": 1, "method": "SendMessage", "params": {"message": ', ...messageOf(words, 'ask', [], parts), '}}']) })]
+      return [...raw.before, ...more, words.request({ url: call.offer, headers: [A2A, JSON_TYPE, ...chosen(call)], isLong: raw.parts.length > 0, body: joined(['{"jsonrpc": "2.0", "id": 1, "method": "SendMessage", "params": {"message": ', ...messageOf(words, 'ask', [], parts), '}}']) })]
     }
     const answer = writeJson(call.answer, () => '""')
     return [
       ...raw.before, ...more,
-      words.keep('TASK', { url: `${call.offer}/message:send`, headers: [A2A, JSON_TYPE], isLong: raw.parts.length > 0, body: joined(['{"message": ', ...messageOf(words, 'ask', [], parts), '}']) }, 'task.id'),
+      words.keep('TASK', { url: `${call.offer}/message:send`, headers: [A2A, JSON_TYPE, ...chosen(call)], isLong: raw.parts.length > 0, body: joined(['{"message": ', ...messageOf(words, 'ask', [], parts), '}']) }, 'task.id'),
       '', '# It asks something. The answer names the task', ...remarksOf(answer.remarks),
       ...words.when('TASK', [words.request({ url: `${call.offer}/message:send`, headers: [A2A, JSON_TYPE], body: joined(['{"message": ', ...messageOf(words, 'answer', ['"taskId": "', words.part('TASK'), '", '], [`{"data": ${answer.json}}`]), '}']) })]),
     ]
@@ -136,12 +138,13 @@ function workflowCode(call: WorkflowCall, words: Words): string[] {
     '',
   ])
   if (way === 'mcp') {
-    return [...before, ...remarksOf(remarks), words.request({ url: call.tool, headers: [JSON_TYPE, MCP], body: joined([`{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "${call.name}", "arguments": `, ...input, '}}']) })]
+    return [...before, ...remarksOf(remarks), words.request({ url: call.tool, headers: [JSON_TYPE, MCP, ...chosen(call)], body: joined([`{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "${call.name}", "arguments": `, ...input, '}}']) })]
   }
   const start: Request = {
     url: `${base}/workflows/${call.name}/runs`, headers: [JSON_TYPE],
     body: joined([
       '{"input": ', ...input, call.packageName === null ? '' : `, "package": "${call.packageName}"`, call.trigger === null ? '' : `, "trigger": "${call.trigger}"`,
+      call.connections.length === 0 ? '' : `, "connections": {${call.connections.map((one) => one.map(double).join(': ')).join(', ')}}`,
       way === 'told' ? `,\n "webhook": {"address": ${double(call.hook)}, "events": ["run.done", "run.failed"]}` : '', '}',
     ]),
   }
@@ -159,7 +162,7 @@ function workflowCode(call: WorkflowCall, words: Words): string[] {
 function agentCode(call: AgentCall, words: Words): string[] {
   const { way, offer } = call
   const text = `{"text": ${double(call.text)}}`
-  const headers = [A2A, JSON_TYPE]
+  const headers = [A2A, JSON_TYPE, ...chosen(call)]
   const send = (parts: ShellPart[], more = '', inside: ShellPart[] = []): ShellPart[] => joined(['{"message": ', ...messageOf(words, 'ask', inside, parts), more, '}'])
   switch (way) {
     case 'stream': return [words.request({ url: `${offer}/message:stream`, headers: [...headers, SSE], body: send([text]), isLine: true })]
@@ -171,9 +174,9 @@ function agentCode(call: AgentCall, words: Words): string[] {
     }
     case 'answer': return [
       words.keep('TALK', { url: `${offer}/message:send`, headers, body: send([text]) }, 'task.contextId'), '', '# Your answer goes into the same conversation',
-      ...words.when('TALK', [words.request({ url: `${offer}/message:send`, headers, body: joined(['{"message": ', ...messageOf(words, 'answer', ['"contextId": "', words.part('TALK'), '", '], [`{"text": ${double(call.reply)}}`]), '}']) })]),
+      ...words.when('TALK', [words.request({ url: `${offer}/message:send`, headers: [A2A, JSON_TYPE], body: joined(['{"message": ', ...messageOf(words, 'answer', ['"contextId": "', words.part('TALK'), '", '], [`{"text": ${double(call.reply)}}`]), '}']) })]),
     ]
     case 'a2a': return [words.request({ url: offer, headers, body: joined(['{"jsonrpc": "2.0", "id": 1, "method": "SendMessage", "params": {"message": ', ...messageOf(words, 'ask', [], [text]), '}}']) })]
-    case 'mcp': return [words.request({ url: call.tool, headers: [JSON_TYPE, MCP], body: [`{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "${call.name}", "arguments": {"message": ${double(call.text)}}}}`] })]
+    case 'mcp': return [words.request({ url: call.tool, headers: [JSON_TYPE, MCP, ...chosen(call)], body: [`{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "${call.name}", "arguments": {"message": ${double(call.text)}}}}`] })]
   }
 }

@@ -364,6 +364,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
     }
   }
   if (isFields(value.with)) say('with', t('studio.canvas.row.with'), Object.entries(value.with).map(([name, given]) => `${name}: ${plain(context, given)}`))
+  if (isFields(value.connections)) say('connections', t('studio.canvas.row.connections'), Object.entries(value.connections).map(([name, chosen]) => `${name}: ${plain(context, chosen)}`))
   if (isOfOther(step)) otherRows(context, step, say, saying)
   if (isFields(value.retry)) {
     const count = Number(value.retry.attempts) || 1

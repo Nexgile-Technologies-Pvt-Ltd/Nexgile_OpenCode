@@ -15,7 +15,20 @@ export async function setChatPrograms(request: APIRequestContext, org: Pick<Test
   await setFlag(CHAT_FLAG, on ? '--allow-org' : '--remove-allow-org', org.slug)
   await expect.poll(async () => (await platformClient(request).call('flags.org', { params: { orgId: org.id } })).flags[CHAT_FLAG], { timeout: 30_000 }).toBe(on)
 }
+/** The platform itself answers too: beside its own switch the page needs the one of everything from outside. */
+export async function setChatProgramsWhole(request: APIRequestContext, org: Pick<TestOrg, 'id' | 'slug'>): Promise<void> {
+  await setFlag('cloud.start_outside', '--enabled', 'true', '--allow-org', org.slug)
+  await setChatPrograms(request, org, true)
+  await expect.poll(() => platformClient(request).call('chatPrograms.list', { params: { orgId: org.id } }).then(() => 'on', (error: { code?: string }) => error.code), { timeout: 30_000 }).toBe('on')
+}
 
+/** Where the made-up chat program has its pages. */
+export const SLACK_PAGES = 'https://slack.test'
+export const RIGHTS = [
+  { name: 'app_mentions:read', why: 'Hears a message that names the bot.' },
+  { name: 'chat:write', why: 'Writes the answers, and changes them while the work goes on.' },
+  { name: 'files:read', why: 'Reads pictures and files that belong to a task.' },
+]
 const ago = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString()
 export const PEOPLE = ['Dana Bright', 'Sam Okafor', 'Vera Lindt', 'Mika Sato'].map((displayName) => ({ userId: randomUUID() as string, displayName }))
 const [dana, sam, vera, mika] = PEOPLE as [Named, Named, Named, Named]
@@ -23,10 +36,10 @@ type Named = (typeof PEOPLE)[number]
 
 export const programOf = (over: Partial<ChatProgram> = {}): ChatProgram => ({
   id: randomUUID(), kind: 'slack', title: 'Slack', name: 'acme', botName: 'nexgile', state: 'works', word: null, since: null, heardAt: ago(4), rooms: 6, linked: 12,
-  address: `https://app.nexgile.test/api/v1/webhooks/chat/${randomUUID()}`, connectedBy: { userId: randomUUID(), displayName: 'Adam Admin' }, createdAt: '2027-01-04T09:00:00.000Z', version: 1, ...over,
+  way: 'address', missing: [], appPage: `${SLACK_PAGES}/apps/A0MADEUP/oauth`, address: `https://app.nexgile.test/api/v1/webhooks/chat/${randomUUID()}`, connectedBy: { userId: randomUUID(), displayName: 'Adam Admin' }, createdAt: '2026-12-04T09:00:00.000Z', version: 1, ...over,
 })
 export const roomOf = (program: ChatProgram, name: string | null, over: Partial<ChatRoom> = {}): ChatRoom => ({
-  id: randomUUID(), programId: program.id, name, isPrivate: false, isThere: true, isArchived: false, repository: null, who: 'linked', people: [], shows: { reports: true, code: false, cost: false }, version: 1, ...over,
+  id: randomUUID(), programId: program.id, name, isPrivate: false, isThere: true, isArchived: false, isShared: false, repository: null, who: 'linked', people: [], shows: { reports: true, code: false, cost: false }, version: 1, ...over,
 })
 export const accountOf = (program: ChatProgram, name: string, over: Partial<ChatAccount> = {}): ChatAccount => ({
   id: randomUUID(), programId: program.id, outsideId: `U${randomUUID().slice(0, 8).toUpperCase()}`, name, state: 'linked', refused: 0, lastMessageAt: ago(4), ...over,
@@ -42,6 +55,8 @@ export interface ChatWorld {
   refuse(ends: string, status: number, code: string, details?: Record<string, unknown>): void
   /** What was sent, the newest last. */
   sent: Array<{ method: string; path: string; body: unknown }>
+  /** Somebody allows the app on the page of the chat program. */
+  comesIn?(): void
   /** Holds each answer until it is let go. */
   hold(): () => void
 }
@@ -55,8 +70,14 @@ export function teamWorld(): Pick<ChatWorld, 'list' | 'rooms' | 'repositories' |
     list: {
       items: [slack, teams], mayChange: true, mine: [{ accountId: randomUUID(), programId: slack.id, name: 'olivia.owner', linkedAt: ago(9_000) }],
       kinds: [
-        { kind: 'slack', title: 'Slack', guide: null, fields: [{ name: 'token', label: 'Bot token', hint: 'It begins with xoxb-.', isSecret: true }, { name: 'secret', label: 'Signing secret', hint: null, isSecret: true }] },
-        { kind: 'teams', title: 'Microsoft Teams', guide: null, fields: [{ name: 'tenant', label: 'Tenant ID', hint: 'It stands in the Entra admin center.', isSecret: false }] },
+        {
+          kind: 'slack', title: 'Slack', guide: 'cowork-slack',
+          ways: [
+            { way: 'address', hasFile: true, asksThere: true, rights: RIGHTS, fields: [{ name: 'clientId', label: 'Client ID', hint: 'In the app at Slack: Basic Information.', isSecret: false }, { name: 'clientSecret', label: 'Client Secret', hint: null, isSecret: true }] },
+            { way: 'line', hasFile: true, asksThere: false, rights: RIGHTS, fields: [{ name: 'botToken', label: 'Bot User OAuth Token', hint: 'It begins with xoxb-.', isSecret: true }, { name: 'appToken', label: 'App-Level Token', hint: 'It begins with xapp-.', isSecret: true }] },
+          ],
+        },
+        { kind: 'teams', title: 'Microsoft Teams', guide: null, ways: [{ way: 'address', hasFile: false, asksThere: false, rights: [], fields: [{ name: 'tenant', label: 'Tenant ID', hint: 'It stands in the Entra admin center.', isSecret: false }] }] },
       ],
     },
     rooms: [
@@ -80,9 +101,10 @@ export function teamWorld(): Pick<ChatWorld, 'list' | 'rooms' | 'repositories' |
 }
 
 /** Answers every route of the page from `world`; what the page changes is changed there. */
-export async function answerChat(page: Page, org: Pick<TestOrg, 'id'>, start: Partial<ChatWorld> = teamWorld()): Promise<ChatWorld> {
+export async function answerChat(page: Page, org: Pick<TestOrg, 'id' | 'slug'>, start: Partial<ChatWorld> = teamWorld()): Promise<ChatWorld> {
   const refusals: Array<{ ends: string; status: number; code: string; details?: Record<string, unknown> }> = []
   let held: Promise<void> | null = null
+  const nextId = randomUUID()
   const world: ChatWorld = {
     list: { items: [], kinds: [], mine: [], mayChange: true }, rooms: [], repositories: [], people: [], problems: [], ...start,
     sent: [],
@@ -128,12 +150,23 @@ export async function answerChat(page: Page, org: Pick<TestOrg, 'id'>, start: Pa
     }
     if (area !== 'chat-programs') return gone
     if (!id && method === 'GET') return { json: list }
+    if (id === 'prepare' && method === 'POST') {
+      const text = JSON.stringify({ display_information: { name: 'Nexgile' }, made: body.way })
+      const programId = (body.programId as string | undefined) ?? nextId
+      return { json: { programId, address: `https://app.nexgile.test/api/v1/webhooks/chat/${programId}`, file: { name: 'nexgile-slack-app.json', type: 'application/json', text }, link: `${SLACK_PAGES}/apps?manifest_json=${encodeURIComponent(text)}` } }
+    }
     if (!id) {
-      const { kind } = body as { kind: string }
-      const made = list.items.find((p) => p.kind === kind)
-      const program = made ? { ...made, state: 'works' as const, word: null, version: made.version + 1 } : programOf({ kind, title: list.kinds.find((k) => k.kind === kind)!.title, rooms: 0, linked: 0, heardAt: null })
-      list.items = made ? list.items.map((p) => (p.id === made.id ? program : p)) : [...list.items, program]
-      return { json: { item: program } }
+      const { kind, way, programId } = body as { kind: string; way: string; programId: string }
+      const known = list.kinds.find((k) => k.kind === kind)!
+      const made = list.items.find((p) => p.id === programId)
+      const program = made ? { ...made, way, state: 'works' as const, word: null, missing: [], version: made.version + 1 } : programOf({ id: programId, kind, way, title: known.title, rooms: 0, linked: 0, heardAt: null, ...(way === 'line' && { address: null }) })
+      const comesIn = () => { list.items = made ? list.items.map((p) => (p.id === made.id ? program : p)) : [...list.items, program] }
+      if (known.ways.find((one) => one.way === way)!.asksThere) {
+        world.comesIn = comesIn
+        return { json: { item: null, open: `${SLACK_PAGES}/oauth/v2/authorize?state=made-up` } }
+      }
+      comesIn()
+      return { json: { item: program, open: null } }
     }
     const program = list.items.find((p) => p.id === id)
     if (!program) return gone
@@ -149,6 +182,12 @@ export async function answerChat(page: Page, org: Pick<TestOrg, 'id'>, start: Pa
     list.items = list.items.map((p) => (p.id === id ? next : p))
     return { json: { item: next } }
   }
+  // the page of the chat program that asks: both answers lead back
+  await page.route((url) => url.origin === SLACK_PAGES, (route) => {
+    // the browser is still on our page when it asks for this one
+    const settings = `${new URL(page.url()).origin}/o/${org.slug}/settings/chat-programs`
+    return route.fulfill({ contentType: 'text/html', body: `<title>Made-up Slack</title><h1>Nexgile asks to come in</h1><a href="${settings}?connected=ok">Allow</a> <a href="${settings}?connected=denied">Cancel</a>` })
+  })
   await page.route((url) => url.pathname.startsWith(`/api/v1/orgs/${org.id}/chat-`), async (route) => {
     const request = route.request()
     const url = new URL(request.url())

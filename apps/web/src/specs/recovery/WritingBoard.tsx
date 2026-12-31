@@ -334,7 +334,7 @@ function ToDo({ run, work, userId }: { run: RecoveryRun; work: RecoveryWork; use
     <Card title={t('specs.recovery.tree.todo.title')} data-work-todo="">
       <ol className="flex min-w-0 flex-col gap-2 text-label-sm">
         {steps.map(({ step, state, of }) => {
-          const side = of && of.all > 0 && !(state === 'done' && of.done === of.all) ? t('specs.recovery.work.of', { done: formatNumber(of.done), all: formatNumber(of.all) }) : step === 'agree' && run.startedBy ? (run.startedBy.id === userId ? t('specs.recovery.tree.todo.you') : person(run.startedBy)) : null
+          const side = of && of.all > 0 && !(state === 'done' && of.done === of.all) ? t(of.inFamilies ? 'specs.recovery.work.ofFamilies' : 'specs.recovery.work.of', { done: formatNumber(of.done), all: formatNumber(of.all), count: of.all }) : step === 'agree' && run.startedBy ? (run.startedBy.id === userId ? t('specs.recovery.tree.todo.you') : person(run.startedBy)) : null
           return (
             <li key={step} className="flex min-w-0 items-start gap-2" data-work-step={step} data-work-step-state={state}>
               <span className="flex h-[1.5em] shrink-0 items-center">{state === 'done' ? <CircleCheck aria-hidden="true" className="size-4 text-success" /> : state === 'now' ? run.state === 'paused' ? <Circle aria-hidden="true" className="size-4 text-accent" /> : <GoesOn /> : <Circle aria-hidden="true" className="size-4 text-foreground/50" />}</span>

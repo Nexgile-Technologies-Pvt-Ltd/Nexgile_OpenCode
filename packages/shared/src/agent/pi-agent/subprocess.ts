@@ -33,11 +33,13 @@ import { describeRunToolScript, RUN_TOOL_SCRIPT_INPUT_SCHEMA, type ScriptTool } 
 import { join } from 'path'
 import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
 import { PI_BACKEND_SESSION_TOOL_NAMES } from './helpers.ts'
-import { PiAgent, buildPiSubprocessEnv } from '../pi-agent.ts'
+import { NO_RULES_TOLD, PiAgent, buildPiSubprocessEnv } from '../pi-agent.ts'
 import { directToKeyProxy, getAgentKeyBroker, KEY_PROXY_HOSTS_ENV, KEY_PROXY_PLACEHOLDER_AWS_SECRET, KEY_PROXY_URL_ENV, KeyBrokerRefusal, keyProxyChatGptKey, keyProxyCopilotToken, type AgentKeyGrant } from '../key-broker.ts'
 import { bedrockRuntimeEndpoint, type ProviderOptions } from '../../config/provider-options.ts'
 import { VERTEX_DEFAULT_REGION, vertexEndpoint } from '../../config/provider-catalog.ts'
 import { COMMAND_ENV_DENY_ENV } from '../../sandbox/command-env.ts'
+import { forChat } from '../../rule-sets/in-force.ts'
+import { getSecretCommandEnv } from '../extra-env.ts'
 
 /**
  * Look up the bound project (if any) and return a snapshot for system-prompt injection.
@@ -284,7 +286,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   // Derive AWS env vars from the piAuth credential (single fetch, no race).
   const awsEnv = this.buildAwsEnv(piAuth, runtime);
   const providerEnv = await this.buildProviderEnv(runtime);
-  const env = buildPiSubprocessEnv({ envOverrides: this.config.envOverrides, awsEnv, providerEnv, sessionDir });
+  const env = forChat(this.config.session?.id, () => buildPiSubprocessEnv({ envOverrides: this.config.envOverrides, awsEnv, providerEnv, sessionDir }));
+  this.secretsGiven = forChat(this.config.session?.id, () => Object.keys(getSecretCommandEnv()));
   if (keyGrant) Object.assign(env, keyProxyEnv(env, keyGrant));
 
   // Ended while the credentials were read: nobody would stop the process
@@ -403,6 +406,10 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     branchFromSessionPath: this.config.session?.branchFromSessionPath,
     branchFromSdkTurnId: this.config.session?.branchFromSdkTurnId,
   });
+
+  // Before it is asked for anything: which addresses its commands may reach (CTL-6)
+  this.rulesTold = NO_RULES_TOLD;
+  this.rulesChanged();
 
   // Wait for subprocess to report ready
   await this.subprocessReady;

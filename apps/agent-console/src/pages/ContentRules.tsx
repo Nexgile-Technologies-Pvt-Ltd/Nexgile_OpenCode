@@ -11,12 +11,12 @@ import type { Content, Kind, Place } from './kinds.ts'
 import { fromOf, OfOrganization, OrganizationNote } from './organization.tsx'
 import { OwnChecks } from './OwnChecks.tsx'
 import { PackageRules } from './PackageRules.tsx'
-import { keysOf, PersonalData, StaysReadable } from './PersonalData.tsx'
+import { BY_MEANING, keysOf, PersonalData, StaysReadable } from './PersonalData.tsx'
 
 type Mark = keyof Content['marks']
 
 /** Where the list of what stays readable means something. */
-const NEEDS_READABLE: readonly Kind[] = ['name', 'address', 'user_name', 'email', 'phone']
+const NEEDS_READABLE: readonly Kind[] = [...BY_MEANING, 'email', 'phone']
 
 interface Props extends Pick<ConsolePageProps, 'area' | 'me'> {
   content: Content

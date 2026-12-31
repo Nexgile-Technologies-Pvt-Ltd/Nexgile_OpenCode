@@ -4,7 +4,7 @@ import type { AreaOfMe } from '../../pages/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
-import { type Asked, BESIDES, BY, type By, type Column, columnsShown, DAYS, inOrder, isDay, maySeePeople, type Time, TIMES } from '../asked.ts'
+import { type Asked, BESIDES, type By, byFor, type Column, columnsShown, DAYS, inOrder, isDay, maySeePeople, type Time, TIMES } from '../asked.ts'
 import { besideIn, monthIn, monthsFor, type Report } from '../report.ts'
 import { UseColumns } from './UseColumns.tsx'
 
@@ -29,7 +29,7 @@ export function UseBar({ area, asked, isClosed, about, columns, go, onColumns }:
   const { t, language } = texts
   const { time, beside, by, then } = asked
   const month = 'month' in time ? time.month : null
-  const choices = BY.filter((one) => one !== 'person' || maySeePeople(area))
+  const choices = byFor(area, asked).filter((one) => one !== 'person' || maySeePeople(area))
   const timeOf = (value: string): Time => {
     if (value === DAYS) return about ? about.days : { from: '', to: '' }
     const name = TIMES.find((one) => one === value)

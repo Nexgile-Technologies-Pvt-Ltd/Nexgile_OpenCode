@@ -97,6 +97,12 @@ describe('the Features page', () => {
     // nothing to work inside yet
     expect(designs(0, true)).toEqual([])
   })
+  test('WLK-1: the whole specification can be taken along as a file, by whoever sees all of it, as soon as there is a feature', () => {
+    const ids = (count: number, downloads: { files: boolean } | null) => (featuresInBar(i18n.t, { count, mayCreate: false, usesAi: false, downloads: downloads && { ...downloads, one: noop, file: noop }, onNew: noop, onDesigns: noop }).entries ?? []).flatMap((e) => (e ? [e.label] : []))
+    expect(ids(3, { files: true })).toEqual(['Download as Word or PDF', 'Download as one file'])
+    expect(ids(3, { files: false })).toEqual(['Download as one file'])
+    for (const none of [ids(0, { files: true }), ids(3, null)]) expect(none).toEqual([])
+  })
   test('the bar has New feature for who may make one, until the project is full; without a feature the empty place has it', () => {
     const button = (count: number, mayCreate = true) => featuresInBar(i18n.t, { count, mayCreate, onNew: noop, onDesigns: noop }).action
     expect(button(1)).toMatchObject({ id: 'new', label: 'New feature' })
