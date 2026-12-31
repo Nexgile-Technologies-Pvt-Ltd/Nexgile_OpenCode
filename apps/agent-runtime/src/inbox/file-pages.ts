@@ -6,7 +6,7 @@
 import { NotNow } from '@nexgile/agent-runtime/contracts'
 import { type Paper, paperOf, type PrintedForLook } from '@nexgile/agent-runtime/documents'
 import type { GivenBytes } from '@nexgile/agent-runtime/own-process'
-import { FileLost } from '@nexgile/agent-runtime/files'
+import { beginOf, isGone, isLinked } from '@nexgile/agent-runtime/files'
 import { type Corrected, formOfFile, type KeptWord, linesOfPage, type Owner, type OwnerOfFile, type PageOfFile, type PagesAsked, type PieceContent, type PieceCorrected, usedOf } from '@nexgile/agent-runtime/recognition'
 import { keepPages, listPrintsOf, loadFile, namesOfIds } from '@nexgile/agent-runtime/store'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
@@ -210,6 +210,21 @@ export async function openedOf({ store, files }: Runtime, area: string, found: F
   if (found.kind === 'answer') return loadFile(store.objects, area, found.file)
   return found.file.state === 'ready' ? files.opened(area, found.file) : refuseNotReady()
 }
+/** Of a long text that lies elsewhere. A person reads much less of it before they open it there. */
+const MOST_OF_A_LOOK = 2 * 1024 * 1024
+/**
+ * For a look into the file. Of a long text that stays in the system in which it lies (STP-7), only the beginning is fetched, and `isWhole` is false. `work` ends
+ * before somebody asks there whether the file was still the same one.
+ */
+export async function lookedInto<T>(runtime: Runtime, area: string, found: Found, isText: boolean, work: (bytes: GivenBytes, isWhole: boolean) => Promise<T>): Promise<T> {
+  const bytes = await openedOf(runtime, area, found)
+  if (bytes === null) throw fileLost()
+  if (!isLinked(bytes)) return work(bytes, true)
+  const begin = isText ? await beginOf(bytes, MOST_OF_A_LOOK) : null
+  const result = await work(begin?.bytes ?? bytes, begin === null || begin.note === null)
+  await bytes.settled()
+  return result
+}
 /** All of it at once. Null: they are lost. */
 export async function bytesOf({ store, files }: Runtime, area: string, found: Found): Promise<Uint8Array | null> {
   const { kind, file } = found
@@ -219,7 +234,7 @@ export async function bytesOf({ store, files }: Runtime, area: string, found: Fo
   try {
     return Buffer.concat(await Array.fromAsync(files.read(area, file)))
   } catch (err) {
-    if (err instanceof FileLost) return null
+    if (isGone(err)) return null
     throw err
   }
 }

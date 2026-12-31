@@ -11893,6 +11893,11 @@ export interface ApiRoutes {
       hasPassword: boolean
       lookedBy: string | null
       until: string | null
+      linked: {
+        place: string
+        path: string
+        stays: boolean
+      } | null
       run: string | null
       written: {
         version: number
@@ -11964,6 +11969,11 @@ export interface ApiRoutes {
       hasPassword: boolean
       lookedBy: string | null
       until: string | null
+      linked: {
+        place: string
+        path: string
+        stays: boolean
+      } | null
       run: string | null
       written: {
         version: number
@@ -21788,6 +21798,10 @@ export interface ApiRoutes {
         ofArea: number
         together: number | null
         lookedBy: string | null
+        links: Array<{
+          place: string
+          title: string
+        }>
       } | null
       examples: Array<{
         id: string
@@ -22753,6 +22767,7 @@ export interface ApiRoutes {
           name: string | null
         }
         isDrawn: boolean
+        staysIn: string | null
         case: {
           id: string
           key: string | null
@@ -22820,6 +22835,11 @@ export interface ApiRoutes {
       hasPassword: boolean
       lookedBy: string | null
       until: string | null
+      linked: {
+        place: string
+        path: string
+        stays: boolean
+      } | null
       run: string | null
       written: {
         version: number
@@ -22886,6 +22906,19 @@ export interface ApiRoutes {
       sizes: {
         file: number
         start: number | null
+      }
+      links: {
+        places: Array<{
+          place: string
+          title: string
+          connection: string
+          below: string | null
+          looksItself: boolean
+        }>
+        over: Array<{
+          connection: string
+          needsFolder: boolean
+        }>
       }
       timeZone: string
     }
@@ -23466,6 +23499,81 @@ export interface ApiRoutes {
       message: string | null
     }
   }
+  /** Takes a file by the way to it in a system that this area knows, such as SharePoint or S3 (`linkPlaces` of the area). One that is no larger than the area takes comes in as a copy. A larger one stays there, and the Runtime reads only the parts that are needed. The answer has the number of the file, which the input of the start names. */
+  'files.link': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      place: string
+      path: string
+    }
+    answer: {
+      id: string
+      name: string
+      type: string
+      size: number
+      givenBy: string | null
+      madeBy: {
+        agent: string | null
+        step: string
+        template: string | null
+        drawn: {
+          model: string
+          width: number
+          height: number
+        } | null
+      } | null
+      addedAt: string
+      question: string | null
+      state: "coming" | "waiting" | "ready" | "refused"
+      received: number
+      digest: string | null
+      problem: {
+        code: string
+        message: string
+      } | null
+      hasPassword: boolean
+      lookedBy: string | null
+      until: string | null
+      linked: {
+        place: string
+        path: string
+        stays: boolean
+      } | null
+      run: string | null
+      written: {
+        version: number
+        newer: string | null
+        madeFrom: string | null
+        holds: Array<{
+          what: "pages" | "sheets" | "rows" | "slides" | "script_out" | "frame_out" | "form_out" | "style_out" | "picture_out" | "address_out" | "link_out" | "other_out"
+          count: number
+        }> | null
+        standsIn: boolean
+      } | null
+      isShut: boolean
+      read: {
+        why: string | null
+        holds: Array<{
+          what: string
+          count: number
+        }>
+        noticed: Array<{
+          code: string
+          count: number
+        }>
+      } | null
+      recognised: {
+        pages: number
+        words: number
+        unsure: number
+        unread: number
+      } | null
+      hasPictures: boolean
+    }
+  }
   /** Takes the next bytes of a file, which begin where the last ones ended (`received`). After a break, files.get says how much has arrived. The answer to the last ones says what a look into the file has found. */
   'files.go_on': {
     params: {
@@ -23504,6 +23612,11 @@ export interface ApiRoutes {
       hasPassword: boolean
       lookedBy: string | null
       until: string | null
+      linked: {
+        place: string
+        path: string
+        stays: boolean
+      } | null
       run: string | null
       written: {
         version: number
@@ -23582,6 +23695,11 @@ export interface ApiRoutes {
       hasPassword: boolean
       lookedBy: string | null
       until: string | null
+      linked: {
+        place: string
+        path: string
+        stays: boolean
+      } | null
       run: string | null
       written: {
         version: number
@@ -23671,6 +23789,11 @@ export interface ApiRoutes {
         hasPassword: boolean
         lookedBy: string | null
         until: string | null
+        linked: {
+          place: string
+          path: string
+          stays: boolean
+        } | null
         run: string | null
         written: {
           version: number
@@ -23963,6 +24086,7 @@ export interface ApiRoutes {
       }>
       count: number
       columns: number
+      isWhole: boolean
     }
   }
   /** A person has looked at a word of a scan or a photo, and says what stands there. Agents read it so from then on, and the record says who has said it. For an operator, for whoever is asked something that names the file, and of a knowledge base for whoever changes its documents. */
@@ -24790,6 +24914,10 @@ export interface ApiRoutes {
         ofArea: number
         together: number | null
         lookedBy: string | null
+        links: Array<{
+          place: string
+          title: string
+        }>
       } | null
     }
   }
@@ -25104,6 +25232,7 @@ export interface ApiRoutes {
           type: string
           size: number
           isDrawn: boolean
+          staysIn?: string
         } | {
           kind: "before"
           from: "thread" | "elsewhere"
@@ -25246,6 +25375,7 @@ export interface ApiRoutes {
           type: string
           size: number
           isDrawn: boolean
+          staysIn?: string
         } | {
           kind: "before"
           from: "thread" | "elsewhere"
@@ -25739,6 +25869,7 @@ export interface ApiRoutes {
           type: string
           size: number
           isDrawn: boolean
+          staysIn?: string
         } | {
           kind: "before"
           from: "thread" | "elsewhere"
@@ -25881,6 +26012,7 @@ export interface ApiRoutes {
           type: string
           size: number
           isDrawn: boolean
+          staysIn?: string
         } | {
           kind: "before"
           from: "thread" | "elsewhere"
@@ -26218,6 +26350,7 @@ export interface ApiRoutes {
           type: string
           size: number
           isDrawn: boolean
+          staysIn?: string
         } | {
           kind: "before"
           from: "thread" | "elsewhere"
@@ -26360,6 +26493,7 @@ export interface ApiRoutes {
           type: string
           size: number
           isDrawn: boolean
+          staysIn?: string
         } | {
           kind: "before"
           from: "thread" | "elsewhere"
@@ -34960,7 +35094,8 @@ event_addresses.list ~/event-addresses bpoua
 .arrivals ~/event-addresses/{address}/arrivals bpoua
 .arrival ~/event-addresses/{address}/arrivals/{arrival} bpoua
 .take_again +~/event-addresses/{address}/arrivals/{arrival}/again oa
-files.go_on %~/files/{file} * application/octet-stream
+files.link +~/files/links
+.go_on %~/files/{file} * application/octet-stream
 .drop !~/files/{file}
 .get ~/files/{file}
 .content ~/files/{file}/content

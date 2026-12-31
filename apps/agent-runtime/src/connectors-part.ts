@@ -537,10 +537,10 @@ export function createPersonAccess({ questions, ...base }: Parameters<typeof con
   return new PersonAccess({ ...consentIn(base), questions, linkTo: (area, connection) => `${origin}${path}${CONNECT_PATH}?${new URLSearchParams({ area, connection })}` })
 }
 
-export type ConnectorsBase = { now: ConnectionsNow; office: OpensOldFiles | null } & Pick<Base, 'settings' | 'store' | 'log'> & { network: Pick<OpenNetwork, 'fetch' | 'proxyOf'>; secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'basesOf' | 'toolChanged' | 'documentsFetch' | 'web' | 'git' | 'insteadOf' | 'testIndex' | 'testGraph' | 'botOf' | 'testDocuments' | 'eventsOf'> & { clock: Pick<Clock, 'now'> }
+export type ConnectorsBase = { now: ConnectionsNow; office: OpensOldFiles | null } & Pick<Base, 'settings' | 'store' | 'log'> & { network: Pick<OpenNetwork, 'fetch' | 'proxyOf'>; secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'basesOf' | 'toolChanged' | 'documentsFetch' | 'web' | 'git' | 'insteadOf' | 'testIndex' | 'testGraph' | 'botOf' | 'testDocuments' | 'documentSession' | 'eventsOf'> & { clock: Pick<Clock, 'now'> }
 
 /** One for the whole program: the limits of a system and its access tokens hold for all runs together. */
-export async function createConnectors({ now, botOf, settings, store, network, secrets, worker, people, accounts, basesOf, testIndex, testGraph, testDocuments, eventsOf, log, toolChanged, documentsFetch, web, git, insteadOf, clock, office }: ConnectorsBase): Promise<Connectors> {
+export async function createConnectors({ now, botOf, settings, store, network, secrets, worker, people, accounts, basesOf, testIndex, testGraph, testDocuments, documentSession, eventsOf, log, toolChanged, documentsFetch, web, git, insteadOf, clock, office }: ConnectorsBase): Promise<Connectors> {
   // like the key of a model, a secret that is not there stops one connection and not the program. A key service is not asked: it may be slow
   for (const { id } of settings.areas) {
     const all = now.of(id).all.flatMap(({ name, secret: place, moreSecrets = [] }) => [{ row: name, place, field: `${name}.secret` }, ...moreSecrets.map((one) => ({ row: one.name, place: one.place, field: `${name}.secrets.${one.field}` }))])
@@ -558,7 +558,7 @@ export async function createConnectors({ now, botOf, settings, store, network, s
   // the answer of the system counts, also when nobody can write down what it says about the day
   const told = (area: string, connection: string, work: Promise<void>) => work.catch((err: unknown) => log.warn('day_limit_not_told', { area, connection, ...errorWords(err) }))
   const dayLimits: ConnectorsParts['dayLimits'] = { usedUp: (area, connection, system) => told(area, connection, days.usedUp(area, connection, system)), works: (area, connection) => told(area, connection, days.works(area, connection)) }
-  return connectorsOf({ store, people, accounts, toolChanged, basesOf, dayLimits, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, documentsFetch, web: { ...webOf(network), ...web }, ...(git && { git }), ...(insteadOf && { insteadOf }), now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), ...(botOf && { botOf }), others: { worker }, testIndex, testGraph, testDocuments, eventsOf })
+  return connectorsOf({ store, people, accounts, toolChanged, basesOf, dayLimits, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, documentsFetch, web: { ...webOf(network), ...web }, ...(git && { git }), ...(insteadOf && { insteadOf }), now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), ...(botOf && { botOf }), others: { worker }, testIndex, testGraph, testDocuments, documentSession, eventsOf })
 }
 
 /**

@@ -580,7 +580,7 @@ export class Systems {
     const { opened, named } = hasInput ? filesOf(connector, tool, scope.areaId, input, person) : { opened: [], named: [] }
     const ids = [...opened, ...named]
     const those = ids.length === 0 ? null : ((await this.parts.filesToSend?.of(scope, ids)) ?? new Map<string, SentFile>())
-    if (those !== null && ids.some((id) => !those.has(id))) return { kind: 'not_sent', code: 'bad_input', message: NO_SUCH_FILE }
+    if (those !== null && ids.some((id) => !those.has(id))) return { kind: 'not_sent', code: 'bad_input', message: (await this.parts.filesToSend?.elsewhere?.(scope, ids)) ?? NO_SUCH_FILE }
     const own = new OwnTime()
     const files = those && new Map([...those].map(([id, file]) => [id, named.includes(id) ? { ...file, read: neverRead } : own.giving(file)]))
     const { cameAlong, aroundCalls } = this.parts

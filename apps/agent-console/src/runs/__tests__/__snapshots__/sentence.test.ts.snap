@@ -184,6 +184,41 @@ exports[`every event has a sentence in every language en 1`] = `
     File: letter Letter of Ada Example.pdf"
 ,
   
+"file.given: The run began with a file: PDF, 1.4 MB. ClamAV found no virus in it.
+    (plain)
+    File: letter Letter of Ada Example.pdf"
+,
+  
+"file.given: The run began with a link to a file that stays in “SharePoint · Plans”: CSV file, 1.8 GB. “SharePoint · Plans” looks for viruses itself.
+    (plain)
+    File: measurements Measurements of Ada Example.csv
+    Where it lies: Hall of Ada Example/measurements.csv"
+,
+  
+"file.given: The run began with a link to a file that stays in “SharePoint · Plans”: CSV file, 1.8 GB. Nobody looked for viruses in it.
+    (plain)
+    File: measurements Measurements of Ada Example.csv
+    Where it lies: Hall of Ada Example/measurements.csv"
+,
+  
+"file.given: The run began with a file from “SharePoint · Plans”: CSV file, 1.8 GB. ClamAV found no virus in it.
+    (plain)
+    File: measurements Measurements of Ada Example.csv
+    Where it lies: Hall of Ada Example/measurements.csv"
+,
+  
+"file.given: The run began with a file from “SharePoint · Plans”: CSV file, 1.8 GB. “SharePoint · Plans” looks for viruses itself.
+    (plain)
+    File: measurements Measurements of Ada Example.csv
+    Where it lies: Hall of Ada Example/measurements.csv"
+,
+  
+"file.given: The run began with a file from “SharePoint · Plans”: CSV file, 1.8 GB. Nobody looked for viruses in it.
+    (plain)
+    File: measurements Measurements of Ada Example.csv
+    Where it lies: Hall of Ada Example/measurements.csv"
+,
+  
 "file.made: A program of the agent “Letter reader” made a file: Picture, 23 kB. ClamAV found no virus in it.
     (good)
     File: Spend of Ada Example.png"
@@ -3779,6 +3814,41 @@ exports[`every event has a sentence in every language de 1`] = `
 "file.given: Der Lauf hat mit einer Datei begonnen: PDF, 1,4 MB. Niemand hat darin nach Viren gesucht.
     (plain)
     Datei: letter Letter of Ada Example.pdf"
+,
+  
+"file.given: Der Lauf hat mit einer Datei begonnen: PDF, 1,4 MB. ClamAV hat keinen Virus darin gefunden.
+    (plain)
+    Datei: letter Letter of Ada Example.pdf"
+,
+  
+"file.given: Der Lauf hat mit einem Link auf eine Datei begonnen, die in „SharePoint · Plans“ bleibt: CSV-Datei, 1,8 GB. „SharePoint · Plans“ sucht selbst nach Viren.
+    (plain)
+    Datei: measurements Measurements of Ada Example.csv
+    Wo sie liegt: Hall of Ada Example/measurements.csv"
+,
+  
+"file.given: Der Lauf hat mit einem Link auf eine Datei begonnen, die in „SharePoint · Plans“ bleibt: CSV-Datei, 1,8 GB. Niemand hat darin nach Viren gesucht.
+    (plain)
+    Datei: measurements Measurements of Ada Example.csv
+    Wo sie liegt: Hall of Ada Example/measurements.csv"
+,
+  
+"file.given: Der Lauf hat mit einer Datei aus „SharePoint · Plans“ begonnen: CSV-Datei, 1,8 GB. ClamAV hat keinen Virus darin gefunden.
+    (plain)
+    Datei: measurements Measurements of Ada Example.csv
+    Wo sie liegt: Hall of Ada Example/measurements.csv"
+,
+  
+"file.given: Der Lauf hat mit einer Datei aus „SharePoint · Plans“ begonnen: CSV-Datei, 1,8 GB. „SharePoint · Plans“ sucht selbst nach Viren.
+    (plain)
+    Datei: measurements Measurements of Ada Example.csv
+    Wo sie liegt: Hall of Ada Example/measurements.csv"
+,
+  
+"file.given: Der Lauf hat mit einer Datei aus „SharePoint · Plans“ begonnen: CSV-Datei, 1,8 GB. Niemand hat darin nach Viren gesucht.
+    (plain)
+    Datei: measurements Measurements of Ada Example.csv
+    Wo sie liegt: Hall of Ada Example/measurements.csv"
 ,
   
 "file.made: Ein Programm des Agenten „Letter reader“ hat eine Datei erstellt: Bild, 23 kB. ClamAV hat keinen Virus darin gefunden.

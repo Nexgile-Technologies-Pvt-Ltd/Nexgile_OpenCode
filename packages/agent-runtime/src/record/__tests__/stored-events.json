@@ -3165,6 +3165,37 @@
       },
       "private": null,
       "digest": "96a8e9b07375700bd0c2408126abec8f6482441db30bf294cccd55e043c6c394"
+    },
+    {
+      "number": 119,
+      "key": "example-119",
+      "at": "2026-12-04T10:01:59.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.given",
+      "v": 2,
+      "previousDigest": "96a8e9b07375700bd0c2408126abec8f6482441db30bf294cccd55e043c6c394",
+      "details": {
+        "type": "file.given",
+        "v": 2,
+        "file": "file-1",
+        "field": "papers.3",
+        "mediaType": "text/csv",
+        "size": 3000000000,
+        "lookedBy": null,
+        "link": {
+          "place": "plans",
+          "title": "SharePoint · Plans",
+          "connection": "plans",
+          "version": "\"{5C2E},4\"",
+          "stays": true,
+          "looksItself": true
+        }
+      },
+      "private": "AAGsMUrRgpXFfJdxGomdPrFbRGqbbXt3Rc5n2mc+OkUskTXOQMRXzoMkibyKreUUixlCr+QoJIabGLJ+T840v8DHsW1Afm4ZT0heZ0WHZCVrzpesc4Cih+Z/kimgWEI09H/qkRiGo2qMWd+FlcdNDMwM8k19b3GyPrL/QODJRBQlyHmqnGHZ+fUdxxSAV7+tQFb2xgNu5A==",
+      "digest": "3f8da62d7c579b9e7f15ef15bf2e08283d10b3e0c78a963661cae096f4070718"
     }
   ]
 }

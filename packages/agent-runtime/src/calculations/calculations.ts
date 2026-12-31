@@ -24,6 +24,8 @@ export const MOST_FOR_PROGRAMS = 20 * 1024 * 1024
 
 /** A file of the case as it lies in the folder. */
 export interface CaseFileInFolder {
+  /** It stays in the system of this name (STP-7), so it is not in the folder, and `digest` is empty. */
+  staysIn?: string
   id: string
   name: string
   bytes: number
@@ -125,6 +127,8 @@ export class StoredCalculations implements Calculations {
     }, 'calculations.files')
     return found.flatMap(([id, file]) => {
       const row = file && (file.ofRun ?? file.ofAnswer)
+      const link = file?.ofRun?.link
+      if (row && link?.stays) return [{ id, name: row.name, bytes: row.size, digest: '', isTold: false, staysIn: link.title }]
       // a program that an agent wrote prints what it likes, and the agent reads that
       return row && row.digest !== null && !(file.ofRun && isHiddenFromAgents(file.ofRun)) ? [{ id, name: row.name, bytes: row.size, digest: row.digest, isTold: row.told !== null }] : []
     })

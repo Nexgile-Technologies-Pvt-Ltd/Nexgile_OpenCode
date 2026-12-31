@@ -221,7 +221,7 @@ export class StoredProtectedFiles implements ProtectedFiles {
       }
       const digest = hash.digest('hex')
       const end = ended()
-      const written = { ...row, size, parts }
+      const written = { ...row, size, parts, link: null, givenBy: by.by }
       let [type, hasPassword, lookedBy]: [string, boolean, string | null] = [LOCKED_TYPE, false, null]
       if (isLookedAt) {
         const found = await files.lookThrough(areaId, { id, name, by: by.by, places: this.parts.readable(areaId, written), bytes: () => this.parts.read(areaId, written, signal), areCopies: true })
@@ -261,6 +261,8 @@ export class StoredProtectedFiles implements ProtectedFiles {
       if (bytes === null) throw new FileLost(`The bytes of the file ${id} are gone from the object store.`)
       return { id, name, size, digest, told, opened: null, read: (from, to) => pieces(async (at, end) => bytes.subarray(at, end), from, to, signal) }
     }
+    const link = found?.ofRun?.link
+    if (link?.stays) return refused('file_not_there', `The file stays in "${link.title}", and the Runtime has only a link to it, so it cannot be worked on here.`)
     return refused('file_not_there', 'The file is not one of this case, or nobody gets it because the look into it has refused it.')
   }
 }

@@ -97,6 +97,7 @@ describe('the kinds', () => {
     fileDays: [false, 1, 36_500],
     fileSizes: [{ file: 1, start: null }, { file: 50, start: 50 }, { file: 100, start: 500 }],
     improvesIn: [false],
+    linkPlaces: [{ title: 'Store', connection: 'store' }, { title: 'SharePoint · Plans', connection: 'documents', below: 'https://contoso.sharepoint.com/sites/plans/Shared%20Documents', looksItself: true }],
     memoryServices: [{ address: 'https://api.mem0.ai', key: 'stored', textsLeaveTheNetwork: true }, { address: 'https://memory.acme.example', key: { vault: 'agents/memory#key' }, textsLeaveTheNetwork: true }],
     modelConnections: [
       { kind: 'anthropic', key: 'stored' },

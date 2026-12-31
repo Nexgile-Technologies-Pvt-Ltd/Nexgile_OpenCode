@@ -466,7 +466,14 @@ export function createBox({ now, limits, at, next }: Around): AppService {
     const found = downloads.get(partsOf(call.path, '/d/1/{id}/download')?.id ?? '')
     if (call.headers.authorization !== undefined) return { status: 400, body: 'The address holds the right by itself.' }
     if (call.method !== 'GET' || !found || found.until <= now().getTime()) return { status: 404, body: 'Not Found' }
-    return { status: 200, headers: { 'content-type': 'application/octet-stream', 'content-disposition': `attachment;filename*=UTF-8''${encodeURIComponent(found.name)}` }, body: found.version.bytes }
+    const headers = { 'content-type': 'application/octet-stream', 'content-disposition': `attachment;filename*=UTF-8''${encodeURIComponent(found.name)}` }
+    // "The byte range of the content to download. The format bytes={start_byte}-{end_byte}": https://developer.box.com/reference/get-files-id-content
+    const [, first, last] = /^bytes=(\d+)-(\d*)$/.exec(call.headers.range ?? '') ?? []
+    if (first === undefined) return { status: 200, headers, body: found.version.bytes }
+    const size = found.version.bytes.byteLength
+    const to = Math.min(last ? Number(last) : size - 1, size - 1)
+    if (Number(first) > to) return { status: 416, headers: { 'content-range': `bytes */${size}` } }
+    return { status: 206, headers: { ...headers, 'content-range': `bytes ${first}-${to}/${size}` }, body: found.version.bytes.subarray(Number(first), to + 1) }
   }
 
   // "Retry-After: the number of seconds to wait"

@@ -5586,6 +5586,19 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: () => expect(card).toContainText('Saved. It holds for every file that comes from now on.'), count: async () => ((await saved()) > before ? 1 : 0) }
     },
   },
+  'a system from which links to files are taken': {
+    route: 'settings.set',
+    hears: /^It is added\. People can hand in links to files there within five seconds\.$/,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, 'gravel', 'files', ['administrator'])
+      const [card, title] = [main(page).getByRole('region', { name: 'Larger files by a link' }), unique('Store')]
+      const form = await inDialog(page, card.getByRole('button', { name: 'Add a system' }), 'Reason, for the record', 'Add')
+      await dialog(page).getByLabel('Name for people').fill(title)
+      await dialog(page).getByLabel('Connection').selectOption('plans')
+      const made = async (): Promise<number> => (await get('settings')).settings.filter(({ name, value }: { name: string; value: { title?: string } | null }) => name.startsWith('linkPlaces.') && value?.title === title).length
+      return { page, ...form, shows: () => expect(card.getByRole('listitem').filter({ hasText: title })).toBeVisible(), count: made }
+    },
+  },
   'a new secret of the area': {
     route: 'secrets.make',
     hears: /^The secret is there\.$/,

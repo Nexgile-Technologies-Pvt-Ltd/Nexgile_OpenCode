@@ -89,6 +89,7 @@ import { connectInterpreter } from './interpreter-part.ts'
 import { sayKeyProblem } from './keys-command.ts'
 import { keysPart } from './keys-part.ts'
 import { cleaning } from './cleaning.ts'
+import { linksOfAreas } from './linked-files.ts'
 import { createFiles } from './files-part.ts'
 import { pricesOfRole } from './judging-prices.ts'
 import { alsoTo, errorWords, jsonLog, type Log } from './log.ts'
@@ -609,7 +610,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
       ...(options.readsHere && { here: options.readsHere }),
     })
     const pieces = new PagePieces({ store, clock, record, keys: settings.encryptionKeys, planOf: (area, wished) => pageReaders.planOf(area, wished), isStopped: isStoppedArea })
-    const { part: filesPart, files } = createFiles({ settings, areaSettings, engine, store, record, clock, log, policyOf: contentRules.policyOf, companyLooks, pieces, fetchFile: (...args) => connectors.fetchFile(...args), fetch: network.fetch, room: whole ?? undefined })
+    const { part: filesPart, files } = createFiles({ settings, areaSettings, engine, store, record, clock, log, policyOf: contentRules.policyOf, companyLooks, pieces, fetchFile: (...args) => connectors.fetchFile(...args), links: linksOfAreas({ areaSettings, stops, systems: () => connectors.linked }), fetch: network.fetch, room: whole ?? undefined })
     const mailDesigns = new MailDesigns({ store, clock, trusted: settings.releases.keys, pageKeys: studioTrust, log })
     const { part: inbox, approvals, questions, plans, outside, mailer } = createInbox({ settings, store, record, engine, content, harm, files, designs: mailDesigns, isInTests: options.inTest !== undefined, log, clock })
     const { part: pageReadingPart, ring: readPagesNext } = createPageReading({
@@ -660,7 +661,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const secretsOfConnection = connectionEventSecrets(connectionsNow, settings, secrets)
     // what agents have prepared for a push: the workbench writes it, and the gateway sends exactly that
     const changes = new StoredChanges({ store, objects, keys: settings.encryptionKeys })
-    const connectors = await createConnectors({ git: { changes, ...options.git }, eventsOf: eventsToTell(settings, secretsOfConnection), office: files.office, now: connectionsNow, botOf: botsOfChannels({ settings, areaSettings, store, secrets }, options.channels), basesOf: knowledge.connectorOf, testIndex: (asked) => indexes.test(asked), testGraph: (asked) => graphs.test(asked), testDocuments: (asked) => systems.test(asked), settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, accounts: areaAccess, log, toolChanged, documentsFetch: options.documentsFetch, web: { ...(browser && { browserFor: () => browser }), ...options.web }, insteadOf: options.insteadOf, clock })
+    const connectors = await createConnectors({ git: { changes, ...options.git }, eventsOf: eventsToTell(settings, secretsOfConnection), office: files.office, now: connectionsNow, botOf: botsOfChannels({ settings, areaSettings, store, secrets }, options.channels), basesOf: knowledge.connectorOf, testIndex: (asked) => indexes.test(asked), testGraph: (asked) => graphs.test(asked), testDocuments: (asked) => systems.test(asked), documentSession: (...asked) => systems.session(...asked), settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, accounts: areaAccess, log, toolChanged, documentsFetch: options.documentsFetch, web: { ...(browser && { browserFor: () => browser }), ...options.web }, insteadOf: options.insteadOf, clock })
     const readyConnections = new ReadyConnections({ store, clock, accounts: areaAccess, accountOf: connectors.accountOf, packagesOf: (area) => releases.inUse(area), isOn: (area) => hasFeature(settings, area, 'connections') })
     const trySystems = new TrySystems({ settings, store, clock, fetch: network.fetch, log, connect: (ways) => connectorsInWorld({ settings, store, network, secrets, toolChanged, clock, office: files.office, browser }, ways) }, options.tryTimes?.systemsMs)
     const tools = new ToolWatch({ store, clock, choices: choicesNow(settings, areaSettings), packagesOf: (area) => releases.inUse(area), look: (area, connection, signal, prompts) => connectors.lookAtTools(area, connection, signal, prompts), log })

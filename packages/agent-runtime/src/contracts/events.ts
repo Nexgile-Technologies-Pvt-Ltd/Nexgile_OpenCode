@@ -154,7 +154,7 @@ interface RunStartedWithHeaders extends Omit<RunStarted, 'v'> {
 }
 
 /** A file with which the run began (FIL-1), one event for each. An event of its own says when an agent reads one. */
-interface FileGiven {
+interface FileGiven1 {
   type: 'file.given'
   v: 1
   file: string
@@ -169,6 +169,30 @@ interface FileGiven {
   /** The program that found no virus in it. Null: the area names none, so nobody has looked for viruses. */
   lookedBy: string | null
 }
+
+/** Newer: also a file to which somebody has handed in a link (STP-7). */
+interface FileGiven2 extends Omit<FileGiven1, 'v' | 'digest'> {
+  v: 2
+  /** SHA-256 of the file. Null: it stays where it is, so nobody has read all of it. `link.version` is what tells it from every other version then. */
+  digest: string | null
+  /** Null: somebody has handed in the file itself. */
+  link: {
+    /** As the settings of the area name it, and as people called it then. */
+    place: string
+    title: string
+    connection: string
+    /** Below the place, as people read it there. */
+    path: string
+    /** What the system calls this version of the file. When it says something else, nothing more is read. */
+    version: string
+    /** Its bytes are not here: each reading asks the system for the part that it needs. */
+    stays: boolean
+    /** The system looks for viruses, as an administrator has said. */
+    looksItself: boolean
+  } | null
+}
+
+type FileGiven = FileGiven1 | FileGiven2
 
 /** A file that came with the answer of a system (OPN-3), such as an agent of another platform. It belongs to the run from then on. */
 interface FileCame {
@@ -1801,7 +1825,7 @@ type RunFinished = RunFinished1 | RunFinished2
  */
 export const RUN_EVENTS = {
   'run.started': [1, 2],
-  'file.given': [1],
+  'file.given': [1, 2],
   'file.came': [1],
   'file.sent': [1],
   'file.fetched': [1],

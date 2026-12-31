@@ -100326,6 +100326,33 @@
                         }
                       ]
                     },
+                    "linked": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "place": {
+                              "type": "string"
+                            },
+                            "path": {
+                              "type": "string"
+                            },
+                            "stays": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "place",
+                            "path",
+                            "stays"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "run": {
                       "anyOf": [
                         {
@@ -100563,6 +100590,7 @@
                     "hasPassword",
                     "lookedBy",
                     "until",
+                    "linked",
                     "run",
                     "written",
                     "isShut",
@@ -100919,6 +100947,33 @@
                         }
                       ]
                     },
+                    "linked": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "place": {
+                              "type": "string"
+                            },
+                            "path": {
+                              "type": "string"
+                            },
+                            "stays": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "place",
+                            "path",
+                            "stays"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "run": {
                       "anyOf": [
                         {
@@ -101156,6 +101211,7 @@
                     "hasPassword",
                     "lookedBy",
                     "until",
+                    "linked",
                     "run",
                     "written",
                     "isShut",
@@ -180625,13 +180681,33 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "links": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "place": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "place",
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
                             "most",
                             "ofArea",
                             "together",
-                            "lookedBy"
+                            "lookedBy",
+                            "links"
                           ],
                           "additionalProperties": false
                         },
@@ -189881,6 +189957,12 @@
                           "isDrawn": {
                             "type": "boolean"
                           },
+                          "staysIn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "case": {
                             "anyOf": [
                               {
@@ -190042,6 +190124,7 @@
                           "addedAt",
                           "who",
                           "isDrawn",
+                          "staysIn",
                           "case",
                           "package",
                           "workflow",
@@ -190396,6 +190479,33 @@
                         }
                       ]
                     },
+                    "linked": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "place": {
+                              "type": "string"
+                            },
+                            "path": {
+                              "type": "string"
+                            },
+                            "stays": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "place",
+                            "path",
+                            "stays"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "run": {
                       "anyOf": [
                         {
@@ -190633,6 +190743,7 @@
                     "hasPassword",
                     "lookedBy",
                     "until",
+                    "linked",
                     "run",
                     "written",
                     "isShut",
@@ -190996,6 +191107,69 @@
                       ],
                       "additionalProperties": false
                     },
+                    "links": {
+                      "type": "object",
+                      "properties": {
+                        "places": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "place": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "connection": {
+                                "type": "string"
+                              },
+                              "below": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "looksItself": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "place",
+                              "title",
+                              "connection",
+                              "below",
+                              "looksItself"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "over": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "connection": {
+                                "type": "string"
+                              },
+                              "needsFolder": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "connection",
+                              "needsFolder"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "places",
+                        "over"
+                      ],
+                      "additionalProperties": false
+                    },
                     "timeZone": {
                       "type": "string"
                     }
@@ -191008,6 +191182,7 @@
                     "found",
                     "time",
                     "sizes",
+                    "links",
                     "timeZone"
                   ],
                   "additionalProperties": false
@@ -195832,10 +196007,10 @@
         "x-feature": "event_addresses"
       }
     },
-    "/api/v1/areas/{area}/files/{file}": {
-      "patch": {
-        "operationId": "files.go_on",
-        "summary": "Takes the next bytes of a file, which begin where the last ones ended (`received`). After a break, files.get says how much has arrived. The answer to the last ones says what a look into the file has found.",
+    "/api/v1/areas/{area}/files/links": {
+      "post": {
+        "operationId": "files.link",
+        "summary": "Takes a file by the way to it in a system that this area knows, such as SharePoint or S3 (`linkPlaces` of the area). One that is no larger than the area takes comes in as a copy. A larger one stays there, and the Runtime reads only the parts that are needed. The answer has the number of the file, which the input of the start names.",
         "description": "Needs a role in the area, also one that only a package names. Also with an access key of the role program that has the right files, for its own workflow or agent. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -195845,38 +196020,37 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "file",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
-            }
-          },
-          {
-            "name": "from",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            }
           }
         ],
         "requestBody": {
           "required": true,
-          "description": "At most 104857600 bytes.",
           "content": {
-            "application/octet-stream": {}
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "place": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "place",
+                  "path"
+                ],
+                "additionalProperties": false
+              }
+            }
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "Done",
             "content": {
               "application/json": {
@@ -196047,6 +196221,33 @@
                           "type": "string",
                           "format": "date-time",
                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "linked": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "place": {
+                              "type": "string"
+                            },
+                            "path": {
+                              "type": "string"
+                            },
+                            "stays": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "place",
+                            "path",
+                            "stays"
+                          ],
+                          "additionalProperties": false
                         },
                         {
                           "type": "null"
@@ -196290,6 +196491,630 @@
                     "hasPassword",
                     "lookedBy",
                     "until",
+                    "linked",
+                    "run",
+                    "written",
+                    "isShut",
+                    "read",
+                    "recognised",
+                    "hasPictures"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unprocessable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "files"
+      }
+    },
+    "/api/v1/areas/{area}/files/{file}": {
+      "patch": {
+        "operationId": "files.go_on",
+        "summary": "Takes the next bytes of a file, which begin where the last ones ended (`received`). After a break, files.get says how much has arrived. The answer to the last ones says what a look into the file has found.",
+        "description": "Needs a role in the area, also one that only a package names. Also with an access key of the role program that has the right files, for its own workflow or agent. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "At most 104857600 bytes.",
+          "content": {
+            "application/octet-stream": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "givenBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "madeBy": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "agent": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "step": {
+                              "type": "string"
+                            },
+                            "template": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "drawn": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "width": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "height": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "model",
+                                    "width",
+                                    "height"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "agent",
+                            "step",
+                            "template",
+                            "drawn"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "addedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "question": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "coming",
+                        "waiting",
+                        "ready",
+                        "refused"
+                      ]
+                    },
+                    "received": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "digest": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "problem": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "hasPassword": {
+                      "type": "boolean"
+                    },
+                    "lookedBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "until": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "linked": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "place": {
+                              "type": "string"
+                            },
+                            "path": {
+                              "type": "string"
+                            },
+                            "stays": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "place",
+                            "path",
+                            "stays"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "run": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "written": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "version": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "newer": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "madeFrom": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "holds": {
+                              "anyOf": [
+                                {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "what": {
+                                        "type": "string",
+                                        "enum": [
+                                          "pages",
+                                          "sheets",
+                                          "rows",
+                                          "slides",
+                                          "script_out",
+                                          "frame_out",
+                                          "form_out",
+                                          "style_out",
+                                          "picture_out",
+                                          "address_out",
+                                          "link_out",
+                                          "other_out"
+                                        ]
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "what",
+                                      "count"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "standsIn": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "version",
+                            "newer",
+                            "madeFrom",
+                            "holds",
+                            "standsIn"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "isShut": {
+                      "type": "boolean"
+                    },
+                    "read": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "why": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "holds": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string"
+                                  },
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "count"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "noticed": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "code",
+                                  "count"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "why",
+                            "holds",
+                            "noticed"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "recognised": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "pages": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "words": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "unsure": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "unread": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "pages",
+                            "words",
+                            "unsure",
+                            "unread"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "hasPictures": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "type",
+                    "size",
+                    "givenBy",
+                    "madeBy",
+                    "addedAt",
+                    "question",
+                    "state",
+                    "received",
+                    "digest",
+                    "problem",
+                    "hasPassword",
+                    "lookedBy",
+                    "until",
+                    "linked",
                     "run",
                     "written",
                     "isShut",
@@ -196742,6 +197567,33 @@
                         }
                       ]
                     },
+                    "linked": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "place": {
+                              "type": "string"
+                            },
+                            "path": {
+                              "type": "string"
+                            },
+                            "stays": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "place",
+                            "path",
+                            "stays"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "run": {
                       "anyOf": [
                         {
@@ -197029,6 +197881,7 @@
                     "hasPassword",
                     "lookedBy",
                     "until",
+                    "linked",
                     "run",
                     "written",
                     "isShut",
@@ -197530,6 +198383,33 @@
                               }
                             ]
                           },
+                          "linked": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "place": {
+                                    "type": "string"
+                                  },
+                                  "path": {
+                                    "type": "string"
+                                  },
+                                  "stays": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "place",
+                                  "path",
+                                  "stays"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "run": {
                             "anyOf": [
                               {
@@ -197767,6 +198647,7 @@
                           "hasPassword",
                           "lookedBy",
                           "until",
+                          "linked",
                           "run",
                           "written",
                           "isShut",
@@ -198360,6 +199241,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -199461,6 +200352,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "too_many",
             "content": {
@@ -199748,6 +200649,9 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "isWhole": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -199755,7 +200659,8 @@
                     "sheet",
                     "rows",
                     "count",
-                    "columns"
+                    "columns",
+                    "isWhole"
                   ],
                   "additionalProperties": false
                 }
@@ -199794,6 +200699,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -205506,6 +206421,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "too_many",
             "content": {
@@ -206425,13 +207350,33 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "links": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "place": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "place",
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
                             "most",
                             "ofArea",
                             "together",
-                            "lookedBy"
+                            "lookedBy",
+                            "links"
                           ],
                           "additionalProperties": false
                         },
@@ -208891,6 +209836,9 @@
                                         },
                                         "isDrawn": {
                                           "type": "boolean"
+                                        },
+                                        "staysIn": {
+                                          "type": "string"
                                         }
                                       },
                                       "required": [
@@ -209844,6 +210792,9 @@
                                         },
                                         "isDrawn": {
                                           "type": "boolean"
+                                        },
+                                        "staysIn": {
+                                          "type": "string"
                                         }
                                       },
                                       "required": [
@@ -213544,6 +214495,9 @@
                                         },
                                         "isDrawn": {
                                           "type": "boolean"
+                                        },
+                                        "staysIn": {
+                                          "type": "string"
                                         }
                                       },
                                       "required": [
@@ -214497,6 +215451,9 @@
                                         },
                                         "isDrawn": {
                                           "type": "boolean"
+                                        },
+                                        "staysIn": {
+                                          "type": "string"
                                         }
                                       },
                                       "required": [
@@ -217214,6 +218171,9 @@
                                         },
                                         "isDrawn": {
                                           "type": "boolean"
+                                        },
+                                        "staysIn": {
+                                          "type": "string"
                                         }
                                       },
                                       "required": [
@@ -218167,6 +219127,9 @@
                                         },
                                         "isDrawn": {
                                           "type": "boolean"
+                                        },
+                                        "staysIn": {
+                                          "type": "string"
                                         }
                                       },
                                       "required": [

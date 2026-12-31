@@ -257,12 +257,27 @@ public sealed partial class Area
             }
             how.Progress?.Report(new FileOnItsWay(file, info.Received, size));
         }
+        return await LookedAtAsync(name, info, time).ConfigureAwait(false);
+    }
+
+    /// <summary>Hands in a file by the way to it in a system that the area knows. <paramref name="place"/> is the name that the area has for the system, and <paramref name="path"/> is the way to the file below that place, or its whole address. One that is larger than the area takes stays there, and a run reads only the parts that it needs. While the system is away, it is asked again, ten minutes at most.</summary>
+    public async Task<SentFile> LinkFileAsync(string place, string path, TimeSpan? limit = null, CancellationToken cancellationToken = default)
+    {
+        var time = new Time(limit ?? TimeSpan.FromMinutes(10), cancellationToken);
+        // asked twice, there is one link more, and no run begins with it
+        var once = new Dictionary<string, string> { ["Idempotency-Key"] = Guid.NewGuid().ToString() };
+        var info = await AskAsync<Shapes.FileInfo>("files.link", new(), time, new { place, path }, once).ConfigureAwait(false);
+        return await LookedAtAsync(info.Name, info, time).ConfigureAwait(false);
+    }
+
+    private async Task<SentFile> LookedAtAsync(string name, Shapes.FileInfo info, Time time)
+    {
         while (info.State is "coming" or "waiting")
         {
             await time.SleepAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
-            info = await AskAsync<Shapes.FileInfo>("files.get", new() { ["file"] = file }, time).ConfigureAwait(false);
+            info = await AskAsync<Shapes.FileInfo>("files.get", new() { ["file"] = info.Id }, time).ConfigureAwait(false);
         }
-        return info.State == "refused" ? throw new FileRefusedException(name, info.Problem) : new SentFile(file, info);
+        return info.State == "refused" ? throw new FileRefusedException(name, info.Problem) : new SentFile(info.Id, info);
     }
 
     /// <summary>The bytes of a file.</summary>

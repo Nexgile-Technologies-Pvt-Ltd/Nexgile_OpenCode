@@ -9,9 +9,11 @@ import { giveBack } from '../bytes/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { decryptLarge, encryptLarge, type RuntimeKeys } from '../record/case-keys.ts'
 import { openSecret, sealSecret, type SealedSecret } from '../secrets/stored.ts'
+import { LinkedRefused, type LinkedSystems, NotNow } from '../contracts/index.ts'
 import type { FilePart, FileRow, ObjectStore } from '../store/index.ts'
 import { assertKey } from '../store/objects.ts'
 import { folderOfFile } from './folder.ts'
+import { type FileElsewhere, type LinkedBytes, linkedBytes, type Pause, PAUSES_OF_A_RUN_MS, staysElsewhere, TooMuchToGet } from './linked.ts'
 
 export const PART_BYTES = 1024 * 1024
 /**
@@ -51,16 +53,47 @@ export const keyOf = (keys: RuntimeKeys, areaId: string, id: string, sealed: Sea
 
 const placeOf = (areaId: string, id: string, at: number): string => `file ${canonicalJson([areaId, id, at])}`
 
-/** Where the bytes of a file are. */
-export type Bytes = Pick<FileRow, 'id' | 'parts' | 'size' | 'dataKey'>
+/** Where the bytes of a file are: in the object store, or where its link leads. */
+export type Bytes = Pick<FileRow, 'id' | 'parts' | 'size' | 'dataKey' | 'link' | 'givenBy'>
 
 /** The bytes of a file are gone from the object store, or are other ones than those that arrived. */
 export class FileLost extends Error {
-  override readonly name = 'FileLost'
+  override readonly name: string = 'FileLost'
 }
 
+/** Nothing is lost: the Runtime has a link to the file, and what somebody wants to do needs all of its bytes here. */
+export class FileElsewhereOnly extends FileLost {
+  override readonly name = 'FileElsewhereOnly'
+  constructor({ id, link }: Pick<FileElsewhere, 'id' | 'link'>) {
+    super(`The file ${id} lies in "${link.title}", and the Runtime has only a link to it.`)
+  }
+}
+
+/** Of a file that stays elsewhere: its bytes are not to be had, today or tomorrow. While its system only gives no answer, the error is `LinkedRefused`. */
+export class FileNotGiven extends FileLost {
+  override readonly name = 'FileNotGiven'
+  constructor(readonly why: 'changed_there' | 'not_given' | 'too_much', message: string, options?: ErrorOptions) {
+    super(message, options)
+  }
+}
+function noLongerGiven(error: unknown, isForRun: boolean): unknown {
+  if (error instanceof TooMuchToGet) return new FileNotGiven('too_much', error.message)
+  // nothing was changed anywhere, and it passes: the step of the run tries again until the system is back, or until somebody ends the run
+  if (isForRun && error instanceof LinkedRefused && error.why === 'away') return new NotNow(error.message, { cause: error })
+  return error instanceof LinkedRefused && error.why !== 'away' ? new FileNotGiven(error.why === 'changed' ? 'changed_there' : 'not_given', error.message, { cause: error }) : error
+}
+/** Its bytes should be here, and are gone or other ones. Not so when a file lies elsewhere and is not given from there. */
+export const isGone = (error: unknown): boolean => error instanceof FileLost && !(error instanceof FileElsewhereOnly || error instanceof FileNotGiven)
+/** For whoever reads a file, and does not take it in. */
+const asGiven = (bytes: LinkedBytes, isForRun = false): LinkedBytes => ({
+  ...bytes,
+  read: (from, to) => bytes.read(from, to).catch((error: unknown) => Promise.reject(noLongerGiven(error, isForRun) as Error)),
+  settled: () => bytes.settled().catch((error: unknown) => Promise.reject(noLongerGiven(error, isForRun) as Error)),
+})
+
 export class FileParts {
-  constructor(private readonly deps: { objects: ObjectStore; keys: RuntimeKeys }) {}
+  /** `linked`: whoever reads files that stay where they are. Without it, nobody reads those here. `isForRuns`: while their system is away, reading rejects with `NotNow`, and the step waits. */
+  constructor(private readonly deps: { objects: ObjectStore; keys: RuntimeKeys; linked?: LinkedSystems | undefined; pause?: Pause | null | undefined; isForRuns?: boolean }) {}
 
   /**
    * Writes the part that begins at `at`. Its name is the digest of what is written, as everywhere in the object store. The same bytes are never
@@ -77,6 +110,7 @@ export class FileParts {
 
   /** One part after the other. Whoever is done with one can give its memory back before it takes the next (`giveBack`). Throws `FileLost`. */
   async *read(areaId: string, file: Bytes, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
+    if (staysElsewhere(file)) throw new FileElsewhereOnly(file)
     let at = 0
     for (const part of file.parts) {
       signal?.throwIfAborted()
@@ -87,8 +121,9 @@ export class FileParts {
     }
   }
 
-  /** The whole file. Null: its bytes are lost. */
+  /** The whole file. Null: its bytes are lost, or not here. */
   async whole(areaId: string, file: Bytes & Pick<FileRow, 'digest'>): Promise<Uint8Array | null> {
+    if (staysElsewhere(file)) return null
     const all = new Uint8Array(file.size)
     let at = 0
     try {
@@ -104,8 +139,12 @@ export class FileParts {
     return at === file.size && createHash('sha256').update(all).digest('hex') === file.digest ? all : null
   }
 
-  /** For whoever looks at a few places of it. The last parts stay at hand. */
-  readable(areaId: string, file: Bytes): Readable {
+  /** For whoever looks at a few places of it. The last parts stay at hand. Of a file that stays elsewhere, whoever is done asks whether it is still the same one (`isLinked`). */
+  readable(areaId: string, file: Bytes, signal?: AbortSignal, { isWaited = false }: { /** Somebody waits for it before a page, so a system that is away is not asked again. */ isWaited?: boolean } = {}): Readable {
+    if (staysElsewhere(file)) {
+      const { linked, pause, isForRuns } = this.deps
+      return linked ? asGiven(linkedBytes(linked, areaId, file, { signal, pause: isWaited ? null : pause, ...(isForRuns && { pauses: PAUSES_OF_A_RUN_MS }) }), isForRuns) : { size: file.size, read: () => Promise.reject(new FileElsewhereOnly(file)) }
+    }
     const starts: number[] = []
     let end = 0
     for (const { size } of file.parts) {

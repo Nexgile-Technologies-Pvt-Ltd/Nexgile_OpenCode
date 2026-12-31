@@ -315,6 +315,26 @@
       ]
     },
     {
+      "name": "a link to a file of 3 GB: it stays where it is, and one that is small comes over",
+      "faults": [{"at": "^POST .*/files/links", "times": 1, "do": "lose"}],
+      "steps": [
+        {"do": "linkFile", "as": "large", "with": {"place": "plans", "path": "Hall 2/measurements.csv"}, "gives": {"name": "measurements.csv", "size": 3221225472, "state": "ready", "linked": {"place": "Store · Plans", "path": "Hall 2/measurements.csv", "stays": true}}},
+        {"do": "linkFile", "as": "letter", "with": {"place": "plans", "path": "letter.txt"}, "gives": {"name": "letter.txt", "size": 8, "state": "ready", "linked": {"place": "Store · Plans", "path": "letter.txt", "stays": false}}},
+        {"do": "start", "as": "run", "with": {"workflow": "claim", "input": {"photo": {"$file": "letter"}, "words": "As written"}}},
+        {"do": "result", "with": {"of": "run"}, "gives": {"output": {"photo": "${letter.id}"}}},
+        {"do": "digest", "as": "digest", "with": {"text": "Dear all"}},
+        {"do": "fetchFile", "with": {"file": "letter"}, "gives": {"digest": "${digest}"}}
+      ]
+    },
+    {
+      "name": "a link to nothing, or out of its folder, is refused with the reason",
+      "steps": [
+        {"do": "linkFile", "as": "none", "with": {"place": "plans", "path": "Hall 3/measurements.csv"}, "fails": {"kind": "Refused", "status": 422, "reason": "link_not_there"}},
+        {"do": "linkFile", "as": "none", "with": {"place": "plans", "path": "../wages.csv"}, "fails": {"kind": "Refused", "reason": "link_not_below"}},
+        {"do": "linkFile", "as": "none", "with": {"place": "elsewhere", "path": "letter.txt"}, "fails": {"kind": "Refused", "reason": "place_unknown"}}
+      ]
+    },
+    {
       "name": "a file that is two kinds at once is refused, with the reason",
       "steps": [
         {"do": "sendFile", "as": "file", "with": {"name": "photo.gif", "base64": "R0lGODlhAQABAAAAAAAAAAAAAAAAAAAAAAAAAAAAJVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyA+PgplbmRvYmoKdHJhaWxlcgo8PCAvUm9vdCAxIDAgUiA+PgolJUVPRgo="}, "fails": {"kind": "FileRefused", "code": "two_kinds"}}

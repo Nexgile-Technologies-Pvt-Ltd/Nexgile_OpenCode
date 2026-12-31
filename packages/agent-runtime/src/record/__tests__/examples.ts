@@ -16,6 +16,10 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'file.taken_away', v: 1, requestKey: 'work/3', connection: 'drive', kind: 'sharepoint', there: '01ADAEXAMPLE' },
   { type: 'file.deleted', v: 1, file: 'file-1', name: 'Invoice of Ada Example.pdf', size: 1234, because: 'person', reason: 'Ada Example has asked for it', days: null, madeFrom: null },
   { type: 'file.given', v: 1, file: 'file-1', field: 'papers.2', name: 'Invoice of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-of-ada', lookedBy: 'ClamAV' },
+  {
+    type: 'file.given', v: 2, file: 'file-1', field: 'papers.3', name: 'Measurements of Ada Example.csv', mediaType: 'text/csv', size: 3_000_000_000, digest: null, lookedBy: null,
+    link: { place: 'plans', title: 'SharePoint · Plans', connection: 'plans', path: 'Claims/Ada Example/Measurements of Ada Example.csv', version: '"{5C2E},4"', stays: true, looksItself: true },
+  },
   { type: 'file.made', v: 1, step: 'check-order', requestKey: 'check-order/tool-1', file: 'file-3', name: 'Orders of Ada Example.png', mediaType: 'image/png', size: 4321, digest: 'digest-of-the-chart', lookedBy: null, replaces: 'file-2' },
   { type: 'file.written', v: 1, step: 'letter', file: 'file-4', name: 'Letter to Ada Example.docx', mediaType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 9876, digest: 'digest-of-the-letter', lookedBy: 'ClamAV', version: 2, isNew: true, template: 'claim.docx', madeFrom: null },
   {

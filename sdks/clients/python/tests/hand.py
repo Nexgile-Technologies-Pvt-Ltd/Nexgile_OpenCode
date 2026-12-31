@@ -154,6 +154,11 @@ def do_send_file(values: Values) -> Values:
     return {"id": sent.id, "name": sent.info["name"], "state": sent.info["state"], "far": far}
 
 
+def do_link_file(values: Values) -> Values:
+    sent = kept[values["as"]] = wait(kept[values["on"]].link_file(values["place"], values["path"], **limits(**values)))
+    return {"id": sent.id, "name": sent.info["name"], "size": sent.info["size"], "state": sent.info["state"], "linked": sent.info["linked"]}
+
+
 def do_fetch_file(values: Values) -> Values:
     data = wait(kept[values["on"]].fetch_file(values.get("id") or kept[values["file"]]))
     return {"size": len(data), "digest": hashlib.sha256(data).hexdigest()}
@@ -221,6 +226,7 @@ DOES: dict[str, Callable[[Values], Any]] = {
     "starts": lambda w: wait(kept[w["on"]].starts()),
     "call": lambda w: wait(kept[w["on"]].call(w["operation"], w.get("values"), native(w.get("body")), w.get("headers"))),
     "sendFile": do_send_file,
+    "linkFile": do_link_file,
     "fetchFile": do_fetch_file,
     "digest": lambda w: hashlib.sha256(made_up(**w)).hexdigest(),
     "send": do_send,

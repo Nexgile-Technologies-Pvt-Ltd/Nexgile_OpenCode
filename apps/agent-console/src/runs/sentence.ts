@@ -130,6 +130,11 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'file.given': {
       const { field, name, mediaType, size, lookedBy } = event
       const values = { kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }
+      if (event.v === 2 && event.link) {
+        const { title, path, stays, looksItself } = event.link
+        const of = { ...values, place: words.quoted(title), program: lookedBy ?? '' }
+        return say('plain', stays ? sentence(looksItself ? 'runs.story.fileStays' : 'runs.story.fileStaysNot', of) : sentence(lookedBy !== null ? 'runs.story.fileLinked' : looksItself ? 'runs.story.fileLinkedItself' : 'runs.story.fileLinkedNot', of), fact('runs.fact.file', name === '' ? null : { [field]: name }), fact('runs.fact.lies', path === '' ? null : path))
+      }
       return say('plain', lookedBy === null ? sentence('runs.story.fileNotLooked', values) : sentence('runs.story.fileGiven', { ...values, program: lookedBy }), fact('runs.fact.file', name === '' ? null : { [field]: name }))
     }
     case 'file.came': {

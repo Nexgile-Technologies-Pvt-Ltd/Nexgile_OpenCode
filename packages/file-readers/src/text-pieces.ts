@@ -2,7 +2,7 @@
  * The text of a file, piece by piece, for one that is too large to have its text in the memory as a whole (STP-7): a table of 100 MB would take three times as much. A file up to
  * `WHOLE_BYTES` is read as `encoding.ts` reads it. Of a larger one, a part of the size that nobody can read alone says how the rest is written.
  */
-import { type FileBytes, tidier, wholeOf } from './bytes.ts'
+import { type FileBytes, partOf, tidier, wholeOf } from './bytes.ts'
 import { decodeText, inDos, sampleEncoding, withLineFeeds } from './encoding.ts'
 
 /** Files up to this size are read as a whole. */
@@ -11,6 +11,8 @@ export const WHOLE_BYTES = 8 * 1024 * 1024
 const PIECE_BYTES = 1024 * 1024
 /** Of a large file, so much is looked at to find out how it is written. */
 const SAMPLE_BYTES = 4 * 1024 * 1024
+/** A larger one is a file that lies somewhere else and comes over a line. Nobody goes through all of it only to find out how it is written. */
+const LOOKED_THROUGH_BYTES = 128 * 1024 * 1024
 
 export interface TextInPieces {
   /** The name of the encoding, when nothing but the bytes themselves told it. */
@@ -40,8 +42,9 @@ function encodingOf(file: FileBytes, isPage: boolean): ReturnType<typeof sampleE
   const head = sampleEncoding(file.subarray(0, SAMPLE_BYTES), isPage)
   if (head.encoding !== 'utf-8' || head.guessed !== null) return head
   // so far it is valid UTF-8, and mostly plain letters only
-  const odd = firstOdd(file)
-  if (odd === null) return head
+  const isLookedThrough = file.length <= LOOKED_THROUGH_BYTES
+  const odd = firstOdd(isLookedThrough ? file : partOf(file, 0, 2 * SAMPLE_BYTES))
+  if (odd === null) return isLookedThrough ? head : { ...head, guessed: 'UTF-8' }
   const from = lineBegin(file, Math.max(0, odd - PIECE_BYTES))
   const found = sampleEncoding(file.subarray(from, from + SAMPLE_BYTES), false)
   return { ...found, text: head.text, ...(found.guessed === null && { guessed: 'UTF-8' }) }

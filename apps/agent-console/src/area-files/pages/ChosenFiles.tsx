@@ -74,6 +74,7 @@ export function ChosenFiles({ area, chosen, listed, onChosen, refresh }: ChosenP
   const files = [...chosen.values()].map((file) => now.get(file.id) ?? file)
   const mayChange = maySee({ needs: 'files.delete' }, area.roles)
   const open = files.filter(({ mayOpen, kept }) => mayOpen && kept.why !== 'deleting')
+  const elsewhere = files.filter(({ staysIn }) => staysIn !== null).length
   const going = files.filter((file) => whyStays(file) === null)
   const names = namesOf(texts, files)
   const staying = files.flatMap((file) => ((why) => (why === null ? [] : [{ name: names.get(file.id)!, why }]))(whyStays(file)))
@@ -81,7 +82,7 @@ export function ChosenFiles({ area, chosen, listed, onChosen, refresh }: ChosenP
   const none = files.length === 0
   /** Why a button does nothing now. Null: it does. */
   const because = {
-    save: none ? null : open.length < files.length ? t('areaFiles.save.closed', { count: files.length - open.length }) : files.length > MOST_SAVED ? t('areaFiles.save.most', { count: MOST_SAVED }) : null,
+    save: none ? null : open.length < files.length ? t('areaFiles.save.closed', { count: files.length - open.length }) : elsewhere > 0 ? t('areaFiles.save.elsewhere', { count: elsewhere }) : files.length > MOST_SAVED ? t('areaFiles.save.most', { count: MOST_SAVED }) : null,
     hold: none || cases.length > 0 ? null : t(files.some(({ kept }) => kept.why === 'hold') ? 'areaFiles.hold.already' : 'areaFiles.hold.none'),
     delete: none ? null : files.length > MOST_DELETED ? t('areaFiles.delete.most', { count: MOST_DELETED }) : going.length === 0 ? t('areaFiles.delete.none') : null,
   }

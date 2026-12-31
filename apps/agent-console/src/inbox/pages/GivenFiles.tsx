@@ -81,9 +81,10 @@ export function Shown({ name, isOpen, setOpen, children }: { /** Of the file. */
   )
 }
 
-/** Its name, or other words that say what a press does: it saves the file. */
-export function FileLink({ area, file: { id, name }, children }: { area: string; file: { id: string; name: string }; children?: ReactNode }) {
-  const { address } = useConsole()
+/** Its name, or other words that say what a press does: it saves the file. One that lies in another system is not saved from here. */
+export function FileLink({ area, file: { id, name, linked }, children }: { area: string; file: { id: string; name: string; linked?: { place: string; stays: boolean } | null }; children?: ReactNode }) {
+  const { address, texts: { t } } = useConsole()
+  if (linked?.stays) return <>{!children && <FileName name={name} />} <span className="text-secondary">{t('files.stays', { place: visible(linked.place) })}</span></>
   return (
     // a page of its own: when the file is lost, the page that says so does not take the place of a half-written answer
     <a href={address.base + addressOf('files.content', { area, file: id })} target="_blank" rel="noopener" className="inline-flex min-h-6 items-center wrap-anywhere underline underline-offset-2 pointer-coarse:min-h-11">

@@ -69,6 +69,11 @@ const DOES: Record<string, (w: Values, waiting: { signal: AbortSignal; limitMs?:
     kept.set(as, sent)
     return { id: sent.id, name: sent.info.name, state: sent.info.state, far }
   },
+  async linkFile({ on, as, place, path }, waiting) {
+    const sent = await of<Area>(on).linkFile(place, path, waiting)
+    kept.set(as, sent)
+    return { id: sent.id, name: sent.info.name, size: sent.info.size, state: sent.info.state, linked: sent.info.linked }
+  },
   async fetchFile({ on, file, id }, waiting) {
     const bytes = await of<Area>(on).fetchFile(id ?? of<SentFile>(file), waiting)
     return { size: bytes.length, digest: await digestOf(bytes) }

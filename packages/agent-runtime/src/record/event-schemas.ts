@@ -141,6 +141,19 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       digest: personal(name),
       lookedBy: name.nullable(),
     }),
+    2: z.strictObject({
+      type: z.literal('file.given'),
+      v: v2,
+      file: name,
+      field: name,
+      name: personal(words),
+      mediaType: name,
+      size: count,
+      digest: personal(name.nullable()),
+      lookedBy: name.nullable(),
+      // the names of folders say whose papers lie there
+      link: z.strictObject({ place: name, title: name, connection: name, path: personal(words), version: name, stays: z.boolean(), looksItself: z.boolean() }).nullable(),
+    }),
   },
   'file.came': {
     1: z.strictObject({ type: z.literal('file.came'), v: v1, requestKey: name, connection: name, file: name, field: name, name: personal(words), mediaType: name, size: count, digest: personal(name), lookedBy: name.nullable() }),
