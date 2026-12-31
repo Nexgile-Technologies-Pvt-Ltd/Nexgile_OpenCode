@@ -17236,6 +17236,7 @@
   "runs.story.caseKeptBackLate": "{{who}} took the test out of this case back. It was on its way already, so it can be in Studio all the same.",
   "runs.story.checkAsks": "The check of the company {{what}} wants that a person decides.",
   "runs.story.checkAway": "The check of the company {{what}} did not answer.",
+  "runs.story.checkFound": "The check of the company {{what}} found something.",
   "runs.story.checkNoted": "The check of the company {{what}} noted something and let it through.",
   "runs.story.checkRefused": "The check of the company {{what}} stopped it.",
   "runs.story.chosen": "{{step}}: {{branch}}.",

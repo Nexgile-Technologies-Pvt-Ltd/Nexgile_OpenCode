@@ -17236,6 +17236,7 @@
   "runs.story.caseKeptBackLate": "{{who}} hat den Test aus diesem Fall zurückgenommen. Er war schon unterwegs und kann deshalb trotzdem in Studio sein.",
   "runs.story.checkAsks": "Die Prüfung des Unternehmens {{what}} verlangt, dass ein Mensch entscheidet.",
   "runs.story.checkAway": "Die Prüfung des Unternehmens {{what}} hat nicht geantwortet.",
+  "runs.story.checkFound": "Die Prüfung des Unternehmens {{what}} hat etwas gefunden.",
   "runs.story.checkNoted": "Die Prüfung des Unternehmens {{what}} hat etwas vermerkt und es durchgelassen.",
   "runs.story.checkRefused": "Die Prüfung des Unternehmens {{what}} hat es gestoppt.",
   "runs.story.chosen": "{{step}}: {{branch}}.",

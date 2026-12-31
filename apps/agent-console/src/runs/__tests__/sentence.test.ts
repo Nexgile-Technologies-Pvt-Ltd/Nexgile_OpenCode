@@ -376,6 +376,8 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   checked({ harms: harms('ask'), raisesApproval: true }),
   checked({ place: 'to_system', verdict: 'refuse', checks: [{ check: 'Export control', says: 'refuse', reason: 'We send nothing to Atlantis' }, { check: 'Second', says: 'note', reason: null }] }),
   checked({ place: 'to_system', verdict: 'ask', checks: [{ check: 'Export control', says: 'ask', reason: '101 pieces' }, { check: 'Second', says: 'ask', reason: null, isAway: true }] }),
+  checked({ place: 'input', found: found('hide', ['name']), checks: [{ check: 'Azure AI Language', says: 'note', reason: 'Person' }] }),
+  checked({ place: 'input', checks: [{ check: 'Azure AI Language', says: 'note', reason: 'Person' }] }),
   checked({ place: 'to_system', verdict: 'ask', checks: [{ check: 'Export control', says: 'ask', reason: null, isAway: true }], gaps: [{ kind: 'outside_check_failed', by: 'Export control', count: 1 }] }),
   checked({ place: 'input', verdict: 'ask', harms: [...harms('ask').slice(3), ...harms('note', 'low').slice(0, 1)] }),
   checked({ place: 'to_system', verdict: 'refuse', found: found('hide', ['card']), harms: [...harms('refuse').slice(1, 3), ...harms('ask', 'medium').slice(3)] }),
