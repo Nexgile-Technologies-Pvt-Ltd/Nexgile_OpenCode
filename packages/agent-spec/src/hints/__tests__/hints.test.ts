@@ -382,3 +382,18 @@ describe('conditions over rows and formulas', () => {
     expect(ask(files, TURNOVER, 'state != "cancelled"', 'n§').pick('not').insert).toBe('${row.not}')
   })
 })
+
+test('the ready questions of a law are offered under it, those that are there no more, and each kind of find has a name (GRD-4)', () => {
+  const offered = (rules: string) => {
+    const at = rules.indexOf('|')
+    return hintsAt(refund, 'agent-package.yaml', rules.replace('|', ''), at)!.hints
+  }
+  const questions = offered('content_rules:\n  judged:\n    sets:\n      gdpr:\n        - refuses-rights\n        - |\n')
+  expect(questions.map(({ label }) => label)).toEqual(['asks-health-data', 'asks-private-life', 'tells-about-others'])
+  expect(questions[0]).toMatchObject({ title: 'Asks for health data that is not needed', about: expect.stringContaining('health') })
+  expect(offered('content_rules:\n  judged:\n    sets:\n      |\n').map(({ label }) => label)).toEqual(expect.arrayContaining(['gdpr', 'hipaa', 'pci-dss', 'common']))
+  const kinds = offered('content_rules:\n  severity:\n    of:\n      card: critical\n      |\n')
+  expect(kinds.map(({ label }) => label)).toEqual(expect.arrayContaining(['iban', 'speaks_to_model', 'legal-advice']))
+  expect(kinds.some(({ label }) => label === 'card')).toBe(false)
+  expect(offered('content_rules:\n  severity:\n    then:\n      high: |\n').map(({ label }) => label)).toEqual(['note', 'warn', 'ask', 'refuse'])
+})

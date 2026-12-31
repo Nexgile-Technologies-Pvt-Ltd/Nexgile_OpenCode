@@ -122,6 +122,8 @@ export class StoredRunRecord implements RunRecord {
     if (!added) throw new NotRecorded(`There is no run ${JSON.stringify(scope.runId)} in the area ${JSON.stringify(scope.areaId)}`)
     const { event } = prepared.input
     if (added.isNew && event.type === 'model.called' && event.costUsd !== null) await addCost(tx, { runId: scope.runId, step: event.step, usd: event.costUsd })
+    // a model that judges the texts of a run is paid by this run too, and its limits count it
+    if (added.isNew && event.type === 'content.checked' && event.judging) await addCost(tx, { runId: scope.runId, step: event.step ?? '', usd: event.judging.costUsd })
     if (added.isNew) await this.options.tell?.(tx, prepared.input, this.options.clock.now())
     return added.event
   }

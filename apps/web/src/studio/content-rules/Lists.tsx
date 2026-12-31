@@ -72,16 +72,19 @@ export function Topics({ rules, edit }: CardProps) {
   )
 }
 
+/** A rule with a severity can leave what follows to the table of severities (GRD-4), and a change of its words keeps that. */
+const bySeverityOf = (rule: { severity?: string | undefined } | null) => (rule?.severity === undefined ? [] : (['by_severity'] as const))
+
 function TopicDialog({ topic, rules, edit, onClose }: { topic: Topic | null; rules: Rules; edit: Edit; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { first, fields, type, forget } = useUnsentFields(placeOf(edit, 'topic', topic?.name), { name: topic?.name ?? '', about: topic?.about ?? '' })
   const { name, about } = fields
   const [places, setPlaces] = useState<ContentPlace[]>([...(topic?.places ?? USUAL_TOPIC_PLACES)])
-  const [then, setThen] = useState<TopicRule>(topic?.then ?? 'refuse')
+  const [then, setThen] = useState<NonNullable<Topic['then']>>(topic?.then ?? 'refuse')
   const [isTouched, setTouched] = useState(false)
   // without a place it would be only what goes out, also when somebody chose all of them
-  const topicOf = (words: typeof fields): Topic => ({ name: words.name.trim(), about: words.about.trim(), then, places })
+  const topicOf = (words: typeof fields): Topic => ({ name: words.name.trim(), about: words.about.trim(), then, places, ...(topic?.severity && { severity: topic.severity }) })
   const is = topicOf(fields)
   /** As it was when the dialog opened. */
   const [was] = useState(() => topicOf(first))
@@ -98,7 +101,7 @@ function TopicDialog({ topic, rules, edit, onClose }: { topic: Topic | null; rul
     >
       <TextField id={`${id}-name`} dir="auto" label={t('studio.contentRules.name.label')} value={name} maxLength={NAME_MOST} autoComplete="off" autoFocus={!topic} error={isTouched ? nameProblem : null} className="w-full" onChange={(event) => type('name', event.target.value)} data-rules-name="" />
       <Lines id={`${id}-about`} name="about" label={t('studio.contentRules.topics.aboutLabel')} hint={t('studio.contentRules.topics.aboutHint')} value={about} rows={3} maxLength={ABOUT_MOST} problem={isTouched ? aboutProblem : null} onChange={(text) => type('about', text)} />
-      <Choice<TopicRule> name="topic-then" label={t('studio.contentRules.then')} value={then} options={TOPIC_RULES.map((rule) => [rule, t(`studio.contentRules.topics.then.${rule}`)] as const)} onChange={setThen} />
+      <Choice<NonNullable<Topic['then']>> name="topic-then" label={t('studio.contentRules.then')} value={then} options={[...TOPIC_RULES, ...bySeverityOf(topic)].map((rule) => [rule, t(`studio.contentRules.topics.then.${rule}`)] as const)} onChange={setThen} />
       <Places label={t('studio.contentRules.where')} places={places} problem={isTouched ? placesProblem : null} onChange={setPlaces} />
     </ChangeDialog>
   )
@@ -182,10 +185,14 @@ export function OwnRules({ rules, edit }: CardProps) {
   )
 }
 
+/** A place has a rule of its own, or it goes by the severity as the whole rule does: then nothing is written for it. */
+const atPlace = (all: NonNullable<OwnRule['places']>, place: ContentPlace, then: NonNullable<OwnRule['then']>): NonNullable<OwnRule['places']> =>
+  then === 'by_severity' ? Object.fromEntries(Object.entries(all).filter(([one]) => one !== place)) : { ...all, [place]: then }
+
 function OwnDialog({ rule, rules, edit, onClose }: { rule: OwnRule | null; rules: Rules; edit: Edit; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [then, setThen] = useState<ContentRule>(rule?.then ?? 'hide')
+  const [then, setThen] = useState<NonNullable<OwnRule['then']>>(rule?.then ?? 'hide')
   const [byPlace, setByPlace] = useState(rule?.places ?? null)
   const [isSecret, setSecret] = useState(rule?.secret ?? false)
   const [isTouched, setTouched] = useState(false)
@@ -195,7 +202,7 @@ function OwnDialog({ rule, rules, edit, onClose }: { rule: OwnRule | null; rules
   const words = linesOf(text)
   const ruleOf = (typed: typeof fields): OwnRule => {
     const lines = linesOf(typed.text)
-    return { name: typed.name.trim(), ...(lines.length > 0 && { words: lines }), ...(typed.pattern !== '' && { pattern: typed.pattern }), then, ...(byPlace && { places: byPlace }), ...(isSecret && { secret: true }) }
+    return { name: typed.name.trim(), ...(lines.length > 0 && { words: lines }), ...(typed.pattern !== '' && { pattern: typed.pattern }), then, ...(byPlace && { places: byPlace }), ...(isSecret && { secret: true }), ...(rule?.severity && { severity: rule.severity }) }
   }
   const is = ruleOf(fields)
   /** As it was when the dialog opened. */
@@ -220,11 +227,11 @@ function OwnDialog({ rule, rules, edit, onClose }: { rule: OwnRule | null; rules
         id={`${id}-pattern`} dir="ltr" label={t('studio.contentRules.own.patternLabel')} hint={t('studio.contentRules.own.patternHint', { most: formatNumber(LONGEST_OWN) })} value={pattern} maxLength={2_000} autoComplete="off" spellCheck={false}
         error={why === null ? null : t('studio.contentRules.own.patternWrong', { why })} className="w-full font-mono" onChange={(event) => type('pattern', event.target.value)} data-rules-pattern=""
       />
-      <Choice<ContentRule> name="own-then" label={t('studio.contentRules.then')} value={then} options={STRICTER_RULES.map((one) => [one, ruleWord(t, one)] as const)} onChange={setThen} />
+      <Choice<NonNullable<OwnRule['then']>> name="own-then" label={t('studio.contentRules.then')} value={then} options={[...STRICTER_RULES, ...bySeverityOf(rule)].map((one) => [one, ruleWord(t, one)] as const)} onChange={setThen} />
       <button type="button" aria-expanded={byPlace !== null} onClick={() => setByPlace(byPlace ? null : {})} className="min-h-9 self-start rounded-md px-1 text-label-sm font-medium text-accent outline-none focus-visible:ring-2 focus-visible:ring-accent" data-rules-by-place="">{t(byPlace ? 'studio.contentRules.own.samePlaces' : 'studio.contentRules.own.byPlace')}</button>
       {byPlace && (
         <div className="grid min-w-0 gap-3 rounded-lg bg-sunken p-3 sm:grid-cols-2">
-          {CONTENT_PLACES.map((place) => <Choice<ContentRule> key={place} label={t(`studio.contentRules.at.${place}`)} name={`own ${place}`} value={byPlace[place] ?? then} options={(['let_through', ...STRICTER_RULES] as const).map((one) => [one, ruleWord(t, one)] as const)} onChange={(one) => setByPlace({ ...byPlace, [place]: one })} />)}
+          {CONTENT_PLACES.map((place) => <Choice<NonNullable<OwnRule['then']>> key={place} label={t(`studio.contentRules.at.${place}`)} name={`own ${place}`} value={byPlace[place] ?? then} options={(['let_through', ...STRICTER_RULES, ...bySeverityOf(rule)] as const).map((one) => [one, ruleWord(t, one)] as const)} onChange={(one) => setByPlace(atPlace(byPlace, place, one))} />)}
         </div>
       )}
       <label className="flex min-w-0 items-start gap-2 text-label-sm">

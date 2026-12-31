@@ -30,6 +30,7 @@ import {
   type PersonalFields,
   type PersonalWord,
   type CheckFinding,
+  type ContentMark,
   HARM_LEVELS,
   type HarmFinding,
   type HarmLevel,
@@ -41,6 +42,8 @@ import {
 } from '../contracts/index.ts'
 import { atOnce, inTurns, Turns } from '../clock/index.ts'
 import { fieldOfCells, fieldsAt, FieldWords, headsBeside } from './field-words.ts'
+import { followOfOwn, followOfTopic, tableOf } from './follows.ts'
+import { allowedOf } from './note.ts'
 import { besideWords } from './find-more.ts'
 import { asksForMore, cardInNumber, findAll, keptValue, sameValueKey, withMore } from './find.ts'
 import { CheckAway } from './check-away.ts'
@@ -475,24 +478,40 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     await turns.rest()
 
     let refusedBy: ContentAnswer['refusedBy']
+    let judging: ContentAnswer['judging']
     const said: CheckFinding[] = []
     const waitsFor: string[] = []
-    // what goes too deep is refused in any case, and nobody gets it
-    for (const other of tooDeep ? [] : others) {
-      if (texts.length === 0 && !other.takesValues) continue
+    const askOther = (other: OutsideCheck) => {
       const now = texts
-      const answer = await ask(other, { areaId, caseId, place, policy, about: request.about ?? {}, modelLabels: request.modelLabels ?? [], texts, value: () => inTurns(rebuild(value, pieces, now, isLooked), turns), signal })
+      return ask(other, { areaId, caseId, place, policy, about: request.about ?? {}, modelLabels: request.modelLabels ?? [], texts, ofPackage: notForHarm, value: () => inTurns(rebuild(value, pieces, now, isLooked), turns), signal })
+    }
+    // what goes too deep is refused in any case, and nobody gets it
+    const asks = tooDeep ? [] : others.filter((other) => texts.length > 0 || other.takesValues)
+    const beside = new Map(asks.filter(({ isBeside }) => isBeside).map((other) => [other, askOther(other)]))
+    // when one of the others ends the check, nobody waits for these any more
+    for (const answer of beside.values()) answer.catch(() => {})
+    for (const other of asks) {
+      const now = texts
+      const answer = await (beside.get(other) ?? askOther(other))
       if (answer === null || answer.isPartial) {
-        const then = other.whenAway?.(areaId)
+        const then = other.whenAway?.(areaId, policy)
+        const notDone = answer?.notDone
         if (then === undefined) failed('outside_check_failed', other.name, '')
         else gaps.add('outside_check_failed', '', 1, other.name)
-        // nobody can be asked about what an agent answers
-        if (then === 'wait' || (then === 'ask' && (request.onlyOwn || request.forPerson))) waitsFor.push(other.name)
-        else if (then === 'ask' && !allowed.has(`check:${other.name}`)) said.push({ check: other.name, says: 'ask', reason: null, isAway: true })
+        // nobody can be asked about what an agent answers, and to wait helps only when it can look at the text later
+        const isForNobody = then === 'ask' && (request.onlyOwn === true || request.forPerson === true)
+        if (isForNobody && notDone?.isForGood) refusedBy ??= { name: other.name, reason: notDone.reason }
+        else if (then === 'wait' || isForNobody) waitsFor.push(other.name)
+        else if (then === 'ask' && !allowed.has(`check:${other.name}`)) said.push({ check: other.name, says: 'ask', reason: notDone?.reason ?? null, isAway: true, ...(notDone?.isForGood && { isForGood: true as const }) })
         if (answer === null) continue
       }
+      judging ??= answer.judging
       if (answer.refuse) refusedBy ??= { name: other.name, reason: answer.refuse.reason, ...(answer.refuse.forPeople && { forPeople: true }) }
       if (answer.said) said.push({ check: other.name, says: answer.said.says === 'ask' && allowed.has(`check:${other.name}`) ? 'note' : answer.said.says, reason: answer.said.reason })
+      for (const { name, follow, reason, text, judged } of answer.rules ?? []) {
+        const finding: CheckFinding = { check: name, says: follow, reason, judged: { ...judged, path: pieces[text]?.path ?? '' } }
+        said.push(follow === 'ask' && allowed.has(allowedOf(finding)) ? { ...finding, says: 'note' } : finding)
+      }
       for (const mark of answer.marks ?? []) {
         marks.add(mark.kind, pieces[mark.text]?.path ?? '', 1, mark.by ?? other.name)
         checkRaises ||= mark.raises ?? raises(mark.kind)
@@ -504,13 +523,22 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       if (more.length > 0) texts = await hideMore(values, { areaId, caseId }, texts, more, isKept, (v) => (v.kind === 'own' ? hidden.add('own', pieces[v.text]!.path, 1, other.name) : found.add(v.kind, pieces[v.text]!.path)))
     }
 
+    const table = tableOf(policy)
     const findings = [
-      ...found.list(CONTENT_KINDS).map(({ kind, by, count, paths }): ContentFinding => ({ kind, ...(by !== undefined && { by }), rule: kind === 'own' ? own.find(({ name }) => name === by)!.places[place] : rules[kind], count, paths })),
+      ...found.list(CONTENT_KINDS).map(({ kind, by, count, paths }): ContentFinding => {
+        const written = kind === 'own' ? own.find(({ name }) => name === by)! : null
+        const [severity, follows] = [written ? written.severity : policy.severity?.of[kind], written && followOfOwn(written, place, table)]
+        return { kind, ...(by !== undefined && { by }), rule: kind === 'own' ? written!.places[place] : rules[kind], count, paths, ...(severity && { severity }), ...(follows && { follows }) }
+      }),
       ...hidden.list(['own']).map(({ by, count, paths }): ContentFinding => ({ kind: 'own', by: by!, rule: 'hide', count, paths })),
     ]
     const harmful = harms.list()
     const has = (rule: 'ask' | 'refuse') => findings.some((f) => f.rule === rule) || harmful.some((f) => f.rule === rule) || said.some((one) => one.says === rule)
-    const marked = marks.list(CONTENT_MARKS)
+    const marked = marks.list(CONTENT_MARKS).map((mark): ContentMark => {
+      const topic = mark.kind === 'topic' ? policy.topics.find(({ name }) => name === mark.by) : undefined
+      const [severity, follows] = [topic ? topic.severity : policy.severity?.of[mark.kind], topic && followOfTopic(topic, table)]
+      return { ...mark, ...(severity && { severity }), ...(follows && { follows }) }
+    })
     const refused = tooDeep || checkRefuses || refusedBy !== undefined || has('refuse')
     // a no is a no, whatever the others would say
     if (!refused && waitsFor.length > 0) throw new CheckAway(waitsFor)
@@ -520,6 +548,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       found: findings,
       ...(harmful.length > 0 && { harms: harmful }),
       ...(said.length > 0 && { checks: said }),
+      ...(judging && { judging }),
       marks: marked,
       // nobody is asked about a text that a system gave, so what the case changes next waits for a person
       raisesApproval: checkRaises || (place === 'from_outside' && (harmful.some((f) => f.rule === 'ask') || said.some((one) => one.says === 'ask'))) || marked.some((mark) => mark.kind !== 'topic' && policy.marks[mark.kind] === 'approval'),

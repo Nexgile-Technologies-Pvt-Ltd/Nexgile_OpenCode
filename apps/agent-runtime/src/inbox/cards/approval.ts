@@ -6,7 +6,8 @@ import type { AskCard, AskedHere, AskNow, AskTaken } from '@nexgile/agent-runtim
 import { inboxLink } from '@nexgile/agent-runtime/people'
 import { getPersonInArea } from '@nexgile/agent-runtime/store'
 import { isMay } from '@nexgile/agent-spec/shown-before'
-import { titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
+import { nameOfRuleIn } from '@nexgile/agent-spec/content-rules'
+import { SEVERITY_WORDS, titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
 import { calculate, insideOf, nameOf, NO_FIELDS, type Fields, wayOf } from '@nexgile/agent-spec/values'
 import { written } from '@nexgile/agent-spec/signs'
 import type { Runtime } from '../../runtime.ts'
@@ -36,7 +37,7 @@ export async function lookAtApproval(runtime: Runtime, { areaId, personId, id }:
   const person = looksAgain && view.you.may ? await runtime.store.inArea(areaId, (tx) => getPersonInArea(tx, personId), 'inbox.person') : null
   const now = person && (await whatIsNow(runtime, areaId, { id, runId: view.run.id }, person, { keepsSigns: true }))
   const { card, fits } = cardThatFits(view, now, writer, personId)
-  const hidden = hiddenSign(runtime, areaId, [view.title, view.input, view.shows, view.questions, view.changes, view.run.caseKey, view.run.subject, now?.changes])
+  const hidden = hiddenSign(runtime, areaId, [view.title, view.input, view.shows, view.questions, view.checks.map(({ judged }) => judged?.sentence ?? null), view.changes, view.run.caseKey, view.run.subject, now?.changes])
   const mayAnswer = fits && hidden === null && view.you.may
   const notes = [...card.notes, ...(hidden === null ? [] : [writer.say('hidden', { sign: hidden })]), ...(fits ? [] : [writer.say('too_much')])]
   const whole: AskCard = { ...card, notes, fields: mayAnswer ? [{ name: WHY, kind: 'text', label: writer.say('why'), longest: LONGEST_REASON, isLong: true }] : [] }
@@ -160,13 +161,19 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(view.isMarked ? [say('marked')] : []),
       ...(view.hasOpenDocuments ? [say('documents')] : []),
       ...view.inFiles.map(({ name, isUnread }) => say(isUnread ? 'file_unread' : 'file_holds', { name: name === null ? say('some_file') : written(name) })),
-      ...view.checks.flatMap(({ name, reason, isAway }) => (reason !== null ? [say('check_says', { name: written(name), reason: writer.text(reason) })] : isAway ? [say('check_away', { name: written(name) })] : [])),
+      ...view.checks.flatMap(({ name, reason, isAway, judged }) => (judged !== null ? againstRule(name, reason, judged, writer) : reason !== null ? [say('check_says', { name: written(name), reason: writer.text(reason) })] : isAway ? [say('check_away', { name: written(name) })] : [])),
       ...(view.files.length > 0 ? [say('files', { names: writer.list(view.files.map(({ name }) => written(name))) })] : []),
       ...(view.run.isTest ? [say('test')] : []),
     ],
     fields: [],
   }
 }
+
+/** The sentence that is against a rule in words, and why a model thinks so: the one who decides has to read the sentence, not only the name of the rule. */
+const againstRule = (name: string, reason: string | null, { question, severity, sentence }: NonNullable<ApprovalView['checks'][number]['judged']>, writer: CardWriter): string[] => [
+  writer.say('rule_says', { name: written(question === null ? name : nameOfRuleIn(name, writer.language)), severity: SEVERITY_WORDS[writer.language][severity], sentence: writer.text(sentence ?? '') }),
+  ...(reason === null ? [] : [writer.say('rule_why', { reason: writer.text(reason) })]),
+]
 
 /** Once it is over, only what it was about and who has answered stay there. */
 function over(view: ApprovalView, writer: CardWriter, link: string): AskNow {

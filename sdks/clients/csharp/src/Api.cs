@@ -93,6 +93,9 @@ internal static class Api
         releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
         releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
         releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
+        rule_finds.list GET /api/v1/areas/{area}/rule-finds
+        rule_measures.list GET /api/v1/areas/{area}/rule-measures
+        rule_measures.go POST /api/v1/areas/{area}/rule-measures
         runs.in_trouble GET /api/v1/areas/{area}/runs/in-trouble
         runs.failed GET /api/v1/areas/{area}/runs/failed
         runs.computers GET /api/v1/areas/{area}/runs/{run}/computers
@@ -420,7 +423,7 @@ public sealed record GuardAnswerTool
 /// <summary>Of <c>guard.ask</c>.</summary>
 public sealed record GuardFind
 {
-    /// <summary>value, order, topic, harm, server, off_topic, no_sense, tool, sign, depth, stop</summary>
+    /// <summary>value, order, topic, harm, rule, server, off_topic, no_sense, tool, sign, depth, stop</summary>
     [JsonPropertyName("what")] public string What { get; init; } = null!;
     [JsonPropertyName("kind")] public string Kind { get; init; } = null!;
     [JsonPropertyName("name")] public string? Name { get; init; }

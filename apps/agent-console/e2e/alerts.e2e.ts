@@ -370,7 +370,7 @@ test('what goes wrong is said, and what was written stays: a mistake of the serv
 test('the Runtime takes every kind of alert that the form can make, and proposes the same numbers', async ({ context, bench }) => {
   const { api } = await open(bench, context, 'doubloon', { name: 'Klara Kind' })
   const { kinds, proposals } = (await api('GET', 'alerts')).body as { kinds: Parameters<typeof withKind>[1][]; proposals: Array<{ rule: { when: { kind: string } } }> }
-  expect(kinds).toHaveLength(13)
+  expect(kinds).toHaveLength(14)
   const proposed = (kind: string) => proposals.find(({ rule }) => rule.when.kind === kind)?.rule.when
   expect(proposed('runs_failed')).toEqual({ kind: 'runs_failed', ...NUMBERS.failed })
   expect(proposed('budget')).toEqual({ kind: 'budget', percent: NUMBERS.budgetPercent })

@@ -2911,6 +2911,58 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: in what came back from outside"
 ,
   
+"content.checked: This went on, and it was noted that a sentence is against “Promises a return” (high).
+    (plain)
+    Details: in what a person or the start gave
+    Against the rules: “Promises a return” (high) “You will double your money.” It promises a gain.
+    Judged by a model: 3 rules in 1.1 s, USD 0.0011."
+,
+  
+"content.checked: This went on, and the area was warned: a sentence is against “Promises a return” (high).
+    (plain)
+    Details: in what a person or the start gave
+    Against the rules: “Promises a return” (high) “You will double your money.” It promises a gain.
+    Judged by a model: 3 rules in 1.1 s, USD 0.0011."
+,
+  
+"content.checked: This waits for a person, because a sentence is against “Promises a return” (high).
+    (waiting)
+    Details: in what a person or the start gave
+    Against the rules: “Promises a return” (high) “You will double your money.” It promises a gain.
+    Judged by a model: 3 rules in 1.1 s, USD 0.0011."
+,
+  
+"content.checked: This was stopped, because a sentence is against “Promises a return” (high).
+    (bad)
+    Details: in what a person or the start gave
+    Against the rules: “Promises a return” (high) “You will double your money.” It promises a gain.
+    Judged by a model: 3 rules in 1.1 s, USD 0.0011."
+,
+  
+"content.checked: The check of the company “Export control” wants that a person decides. This was stopped, because a sentence is against “Discounts, large ones” (critical).
+    (bad)
+    Details: on the way to another system
+    What the company's check says: Export control 101 pieces
+    Against the rules: “Discounts, large ones” (critical) “I give you 40 percent.”"
+,
+  
+"content.checked: A model judged a text by 1 rule and found nothing against it.
+    (plain)
+    Details: in what a person or the start gave
+    Judged by a model: 1 rule in 700 ms, USD 0.0002."
+,
+  
+"content.checked: A model judged a text by 20 rules and found nothing against them.
+    (plain)
+    Details: in what came back from outside
+    Judged by a model: 20 rules in 2.4 s, USD 0.0042. It did not judge all of the text."
+,
+  
+"content.checked: The check of the content found 1 bank account, let it through, and warned the area.
+    (plain)
+    Details: in what came back from outside"
+,
+  
 "run.stopped: Olivia Owner paused the run.
     (waiting)
     Reason: Ada Example has called."
@@ -6056,6 +6108,58 @@ exports[`every event has a sentence in every language de 1`] = `
 ,
   
 "content.checked: Das konnte die Prüfung des Inhalts nicht ansehen: ein Bild, eine Datei, die niemand lesen konnte, eine ausgefallene Prüfung eines anderen Dienstes, ein Muster des Bereichs mit zu langer Laufzeit, ein zu tief verschachtelter Teil und verletzende Inhalte, weil das kleine Modell nicht erreichbar war.
+    (plain)
+    Einzelheiten: in dem, was von außen zurückkam"
+,
+  
+"content.checked: Das ging weiter, und es wurde vermerkt, dass ein Satz gegen „Verspricht einen Ertrag“ (hoch) verstößt.
+    (plain)
+    Einzelheiten: in dem, was eine Person oder der Start angegeben hat
+    Gegen die Regeln: „Verspricht einen Ertrag“ (hoch) „You will double your money.“ It promises a gain.
+    Von einem Modell beurteilt: 3 Regeln in 1,1 s, 0,0011 USD."
+,
+  
+"content.checked: Das ging weiter, und der Bereich wurde gewarnt: Ein Satz verstößt gegen „Verspricht einen Ertrag“ (hoch).
+    (plain)
+    Einzelheiten: in dem, was eine Person oder der Start angegeben hat
+    Gegen die Regeln: „Verspricht einen Ertrag“ (hoch) „You will double your money.“ It promises a gain.
+    Von einem Modell beurteilt: 3 Regeln in 1,1 s, 0,0011 USD."
+,
+  
+"content.checked: Das wartet auf eine Person, weil ein Satz gegen „Verspricht einen Ertrag“ (hoch) verstößt.
+    (waiting)
+    Einzelheiten: in dem, was eine Person oder der Start angegeben hat
+    Gegen die Regeln: „Verspricht einen Ertrag“ (hoch) „You will double your money.“ It promises a gain.
+    Von einem Modell beurteilt: 3 Regeln in 1,1 s, 0,0011 USD."
+,
+  
+"content.checked: Das wurde gestoppt, weil ein Satz gegen „Verspricht einen Ertrag“ (hoch) verstößt.
+    (bad)
+    Einzelheiten: in dem, was eine Person oder der Start angegeben hat
+    Gegen die Regeln: „Verspricht einen Ertrag“ (hoch) „You will double your money.“ It promises a gain.
+    Von einem Modell beurteilt: 3 Regeln in 1,1 s, 0,0011 USD."
+,
+  
+"content.checked: Die Prüfung des Unternehmens „Export control“ verlangt, dass ein Mensch entscheidet. Das wurde gestoppt, weil ein Satz gegen „Discounts, large ones“ (kritisch) verstößt.
+    (bad)
+    Einzelheiten: auf dem Weg zu einem anderen System
+    Was die Prüfung des Unternehmens sagt: Export control 101 pieces
+    Gegen die Regeln: „Discounts, large ones“ (kritisch) „I give you 40 percent.“"
+,
+  
+"content.checked: Ein Modell hat einen Text nach 1 Regel beurteilt und nichts dagegen gefunden.
+    (plain)
+    Einzelheiten: in dem, was eine Person oder der Start angegeben hat
+    Von einem Modell beurteilt: 1 Regel in 700 ms, 0,0002 USD."
+,
+  
+"content.checked: Ein Modell hat einen Text nach 20 Regeln beurteilt und nichts dagegen gefunden.
+    (plain)
+    Einzelheiten: in dem, was von außen zurückkam
+    Von einem Modell beurteilt: 20 Regeln in 2,4 s, 0,0042 USD. Es hat nicht den ganzen Text beurteilt."
+,
+  
+"content.checked: Die Prüfung des Inhalts hat 1 Bankverbindung gefunden, durchgelassen und den Bereich gewarnt.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,

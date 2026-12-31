@@ -103,6 +103,7 @@ import { startDocumentCompany } from '../../../../infra/dev/fake-document-compan
 import { COMPANY_CONNECTIONS, COMPANY_HOSTS } from '../../../../infra/dev/fake-document-company/connections.ts'
 import { drawnSite } from '../../../../infra/dev/fake-drawn-site.ts'
 import { FAKE_SITE_PASSWORD, FAKE_SITE_USER, type FakeWebsite, helpSite, ODD_ROBOTS, startFakeWebsite } from '../../../../infra/dev/fake-website.ts'
+import { foundInText, JUDGED_RULE_AREAS, JUDGED_RULE_MODELS, JUDGED_RULE_PARTS, judgedRuleSettings, startRulesJudges } from './judged-bench.ts'
 import { SCORED_AREAS, ScoredLettersDesk } from './scored-letters-desk.ts'
 import { PARTS_AREAS, PartsDesk } from './parts-desk.ts'
 import { CHECKED_KINDS_AREAS, ProofsDesk } from './proofs-desk.ts'
@@ -273,6 +274,9 @@ for (const id of ['gauntlet', 'gorget', 'greave', 'vambrace', 'sabaton', 'pauldr
 BUDGET_AREAS.tasset = { parts: ['organization_rules'] }
 // in this one a model can say what a text is about
 BUDGET_AREAS.cuisse = { parts: ['organization_rules', 'programs'] }
+// and those of rules in words (GRD-4), which a model judges
+const ruleJudges = await startRulesJudges()
+for (const id of JUDGED_RULE_AREAS) BUDGET_AREAS[id] = { parts: JUDGED_RULE_PARTS, settings: judgedRuleSettings(id) }
 // with the reports of what agents cost (OBS-3): with budgets and settings, and alone
 for (const id of ['florin', 'batzen', 'guinea', 'shilling', 'crown']) BUDGET_AREAS[id] = { parts: ['budgets', 'settings', 'usage'], settings: '    usage: { costCentres: [{ id: "4711", title: Service }, { id: "4712", title: Accounts }] }\n' }
 // limits by the hour and for any 24 hours, for one key and one person alone, and whom they tell (#2209)
@@ -471,9 +475,10 @@ WITH_RUNS.push(...TIMED_AREAS)
 WITH_RUNS.push('aubade', 'serenade', 'madrigal', 'motet', 'capriccio', 'bagatelle', 'canzona')
 BOOKING_AREAS.push(...Object.keys(MODEL_AREAS))
 MODEL_AREAS.cuisse = MODEL_AREAS.forge!
+for (const id of JUDGED_RULE_AREAS) MODEL_AREAS[id] = { roles: JUDGED_RULE_MODELS(id) }
 /** Who draws for agents (FIL-6). */
 const drawing = startPictureVendors()
-const MODEL_CONNECTIONS = (): string => `    drawing: { kind: openai-compatible, address: '${drawing.address}/v1', key: { env: MEANING_KEY } }
+const MODEL_CONNECTIONS = (): string => `${ruleJudges.connection}    drawing: { kind: openai-compatible, address: '${drawing.address}/v1', key: { env: MEANING_KEY } }
     meanings: { kind: openai-compatible, address: '${holdable.url.origin}/v1', key: { env: MEANING_KEY } }
     letters: { kind: openai-compatible, address: '${quality.writer.url}', key: none }
     judges: { kind: openai-compatible, address: '${quality.judge.url}', key: none }
@@ -1193,6 +1198,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async timedRun({ area, kind, ago, caseKey }) {
     const release = (await drawnOnce(`timed ${area}`, () => refundWithAnswer(program!, area))) as { id: string; package: string }
     return { id: await timedStory(program!, installation.owner, { area, kind, release, caseKey, ...(ago !== undefined && { began: new Date(Date.now() - ago) }) }) }
+  },
+  /** What a rule for texts has found, `FoundInText` of judged-bench.ts. */
+  async foundInText(found) {
+    await foundInText(program!, found)
+    return {}
   },
   /** `refundsToCompare` of pictured-runs.ts: the runs `slow`, `quick` and `broken` of a refund. They are made once in an area. */
   async refundsToCompare({ area }) {
@@ -2906,6 +2916,7 @@ wholeChecks.stop()
 await wholeProofs.stop()
 await cited.stop()
 await offices.stop()
+await ruleJudges.stop()
 await suppliers.stop()
 await repairs?.stop()
 await deliveries?.stop()

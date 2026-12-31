@@ -912,6 +912,10 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
     if (Array.isArray(topics) && topics.length > 0 && !(isGroup(roles) && 'judge' in roles)) problem(['areas', id, 'content', 'topics'], `needs a model that says whether a text is about them: "models.areas.${id}.judge"`)
     const only = isGroup(area.content) ? area.content.onlyTopics : undefined
     if ((isGroup(only) || (Array.isArray(only) && only.length > 0)) && !(isGroup(roles) && ('judge' in roles || EMBEDDING_ROLE in roles))) problem(['areas', id, 'content', 'onlyTopics'], NEEDS_TOPICS_SORTED)
+    const judged = isGroup(area.content) ? area.content.judged : undefined
+    const judges = (Array.isArray(judged) ? judged : [judged]).filter(isGroup)
+    const role = judges.map(({ model }) => model).find((model) => typeof model === 'string') ?? JUDGE
+    if (judges.length > 0 && !(isGroup(roles) && String(role) in roles)) problem(['areas', id, 'content', 'judged'], `${NEEDS_A_JUDGE}: "models.areas.${id}.${role}"`)
     const kindOf = (check: string) => (isGroup(checks) && isGroup(checks[check]) ? String(checks[check].kind) : null)
     for (const { path, message } of [...problemsOfChecks(isGroup(area.checks) ? area.checks : {}, kindOf), ...withoutPlaces(area.checks, kindOf)]) problem(['areas', id, 'checks', ...path], message)
     if (!isGroup(area.roles)) continue
@@ -961,10 +965,17 @@ function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: 
 }
 
 export const NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds the sentences of an answer against what was read'
-export const NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part looks at a text before an agent is asked'
+export const NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part looks at what a text says before an agent is asked'
+const JUDGE = 'judge'
+export const NEEDS_A_JUDGE = 'needs a model that judges'
+/** The role of the model that judges the rules in words. Null: there is one, or nobody asks for it. */
+export const judgeMissing = ({ judged }: Pick<ContentPolicy, 'judged'>, models: object): string | null => {
+  const role = judged?.model ?? JUDGE
+  return judged === null || role in models ? null : role
+}
 export const NEEDS_TOPICS_SORTED = 'needs a model that says what a text is about: "models.judge", or "models.embedding", which is less exact'
 /** Which rules of an area about its texts wait for the part `organization_rules`. */
-export const fitRulesOf = ({ onlyTopics, sense }: Pick<ContentPolicy, 'onlyTopics' | 'sense'>): Array<'onlyTopics' | 'sense'> => [...(onlyTopics.length > 0 ? ['onlyTopics' as const] : []), ...(sense ? ['sense' as const] : [])]
+export const fitRulesOf = ({ onlyTopics, sense, judged }: Pick<ContentPolicy, 'onlyTopics' | 'sense' | 'judged'>): Array<'onlyTopics' | 'sense' | 'judged'> => [...(onlyTopics.length > 0 ? ['onlyTopics' as const] : []), ...(sense ? ['sense' as const] : []), ...(judged ? ['judged' as const] : [])]
 /** A rule that nobody holds would be a promise. */
 function checkParts({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
   for (const { id, features, content } of areas) {

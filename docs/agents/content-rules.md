@@ -98,6 +98,8 @@ place that says what each of them does.
 | `content.shownToPeople` | What people who decide may read behind a sign |
 | `content.harm` | [Hate, threats, sexual content and self-harm](harmful-content.md) |
 | `content.onlyTopics` | [The topics that agents may speak about](only-these-topics.md), and what follows for everything else. An area needs the part `organization_rules` for it, and a `judge` model or one for the search by meaning |
+| `content.judged` | [Rules in words](checks-by-a-model.md) that a model judges: ready ones for laws and standards, and own ones. An area needs the part `organization_rules` and a `judge` model for it |
+| `content.severity` | [How bad](checks-by-a-model.md#how-bad-it-is-and-what-follows) a kind, a mark or a rule is, and what follows from each severity |
 | `content.sense` | [Texts by which nobody means anything](only-these-topics.md#texts-without-sense), such as random letters. An area needs the part `organization_rules` for it |
 | `content.outsideCheckFails` | What follows when a check outside cannot answer |
 | `content.sources` | [Every sentence of an answer rests on a source](sources-of-answers.md#for-all-agents), for all agents: `least`, how many of them need one, and `below`, what follows with fewer. Without the two words 80 %, and a person decides. An area needs the part `answer_sources` for it: without it, the page and `rules status` name the area as one where this rule does not hold |
@@ -119,6 +121,8 @@ takes the strictest of them for each kind and each place, every time it looks at
 | Own words and topics | those of all. The same one in a stricter form counts once |
 | Topics that agents may speak about | a text has to belong to a topic of each list. The person reads the words of the package first |
 | Texts without sense | the smaller chance from which on it counts, and the stricter word: `note`, then `say` and `ask_again`, then `refuse` |
+| Rules in words | those of all, each with all its places. A text of a rule that both have is asked about once. The smaller `most`, and `ask` before `go_on` |
+| What follows from a severity | the stricter word for each: `note`, `warn`, `ask`, `refuse`. The worse severity for each rule |
 | `readable`, `shownToPeople` | what both let through. Where the organization hides nothing of the kind, only the area says it |
 | Sources of answers | the higher share, and the stricter word: `say_so`, `try_again`, `person` |
 | Servers that are asked | those of both, at the places of both, with the stricter word for when one is away |
@@ -167,6 +171,8 @@ content_rules:
 | `harm` | [Harmful content](harmful-content.md), from `level` on: `note`, `ask` or `refuse` |
 | `only_topics` | [What its agents speak about](only-these-topics.md), and what a person reads who writes about something else |
 | `sense` | Texts [by which nobody means anything](only-these-topics.md#texts-without-sense) do not go on |
+| `judged` | [Rules in words](checks-by-a-model.md) that a model judges. The area needs a [`judge` model](models.md) |
+| `severity` | How bad something is, and what follows from it: `then` and `of`. Who decides stays with the area |
 | `orders_wait` | After a sign of a [hidden order](content-checks.md) the next change of the run waits for a person, also where the area only notes it |
 
 - **A package can only add.** Nothing that it says lets a text through that the area or the organization holds back. There is no word for

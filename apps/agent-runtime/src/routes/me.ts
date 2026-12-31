@@ -1,13 +1,13 @@
 /** Who the caller is, and what they may do where. The first request of the console, and of a program that tests its key. */
 import { getArea, listRuns, listToldAlerts, rolesInAreas, ROLES } from '@nexgile/agent-runtime/store'
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
-import { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, type ContentPolicy, DEFAULT_HARM_POLICY, HARM_ANSWERS, textsOf, TOPIC_RULES } from '@nexgile/agent-runtime/content-checks'
+import { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, type ContentPolicy, DEFAULT_HARM_POLICY, HARM_ANSWERS, tableOf, textsOf, TOPIC_RULES } from '@nexgile/agent-runtime/content-checks'
 import { AWAY_RULES, CLOUD_KINDS, FOUND_RULES, isCloudKind, USUAL_FOUND } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { JUDGE_ROLE } from '@nexgile/agent-runtime/evals'
 import { EMBEDDING_ROLE } from '@nexgile/agent-runtime/models'
 import { linesOf } from '@nexgile/agent-runtime/organization-rules'
-import { FIT_AWAY, FIT_RULES, SEVERAL_TOPICS, SURENESS } from '@nexgile/agent-spec/content-rules'
+import { FIT_AWAY, FIT_RULES, FOLLOWS, JUDGED_AWAY, type JudgedRules, nameOfQuestion, questionOf, SEVERAL_TOPICS, SEVERITIES, severityOfQuestion, type SeverityRules, SURENESS } from '@nexgile/agent-spec/content-rules'
 import { BELOW } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { AREA_FEATURES, type AreaFeature, hasFeature } from '../features.ts'
@@ -75,6 +75,12 @@ const TopicList = z.object({
 })
 /** From `least` on, a text counts as one by which nobody means anything. */
 const Sense = z.object({ least: z.string(), then: z.enum(FIT_RULES), says: FitSays })
+const Follows = z.object(record(SEVERITIES, z.enum(FOLLOWS)))
+/** A ready question of laws and standards, or a rule that somebody has written in words. `sets`: the laws for which it is asked. `names`: by language. */
+const Judged = z.object({
+  questions: z.array(z.object({ id: z.string(), names: z.object({ en: z.string(), de: z.string() }), rule: z.string(), sets: z.array(z.string()), severity: z.enum(SEVERITIES), places: Places })),
+  own: z.array(z.object({ name: z.string(), rule: z.string(), severity: z.enum(SEVERITIES), places: Places })),
+})
 const Content = z.object({
   /** The rules of the organisation in Studio, or of a unit there, ask for some of it: here it can only be stricter (docs/agents/units.md). */
   fromStudio: z.boolean(),
@@ -98,6 +104,18 @@ const Content = z.object({
   onlyTopics: z.array(TopicList),
   /** What becomes of texts without sense. Null: nobody looks for them. */
   sense: Sense.nullable(),
+  /** What follows when a rule that says so finds something, by how bad it is, who then decides where a person is asked (null: whoever decides about content anyway), and the kinds of values, marks and questions that the rules count as better or worse than usual. */
+  severity: z.object({ then: Follows, asks: z.string().nullable(), of: z.record(z.string(), z.enum(SEVERITIES)) }),
+  /** The rules in words that a model judges here. Null: none, or the area does not have the part `organization_rules`, and then nobody holds them. */
+  judged: Judged.extend({
+    /** The role of the model that judges, and whether this area has one with it. */
+    model: z.string(),
+    hasModel: z.boolean(),
+    /** When it is away, takes too long or costs too much: the text goes on, or a person decides. */
+    away: z.enum(JUDGED_AWAY),
+    /** The most for one text. */
+    most: z.object({ usd: z.string(), seconds: z.int() }),
+  }).nullable(),
   /** Who says here what a text is about: the model with the role `judge`, or the search by meaning, which is less exact. Null: nobody can. */
   topicsBy: z.enum(['model', 'meaning']).nullable(),
   /** Why names and addresses cannot be looked for here now, so that the area takes nothing in. Null: they can, or the area does not ask for it. */
@@ -134,7 +152,7 @@ const Content = z.object({
     number: z.int(),
     /**
      * Which of the lines above are as they are because the organisation asks for it: `places.input.email`, `marks.<mark>`, `checks.<id>`, `notKept.<kind>`, `sources`,
-     * `sense`, and `own.0`, `topics.2` or `onlyTopics.0` for their place in the list. Every other line is the area's own.
+     * `sense`, `severity.then.high`, `severity.of.email`, and `own.0`, `topics.2`, `onlyTopics.0`, `judged.questions.3` or `judged.own.1` for their place in the list. Every other line is the area's own.
      */
     from: z.array(z.string()),
     /** What it asks for about harmful content, whatever the area says. Null: nothing. */
@@ -162,6 +180,10 @@ const Content = z.object({
     onlyTopics: z.array(TopicList),
     /** What becomes of texts without sense in its runs. Null: the same as in the area. */
     sense: Sense.nullable(),
+    /** What follows from a severity, and which kinds count as worse, where the package asks for more. */
+    severity: z.object({ then: z.array(z.object({ severity: z.enum(SEVERITIES), then: z.enum(FOLLOWS) })), of: z.array(z.object({ what: z.string(), severity: z.enum(SEVERITIES) })) }),
+    /** Rules in words of its own, or in more places. */
+    judged: Judged,
     /** Why the runs of this package wait, while those of the others go on: it asks for what only the small model finds, and that cannot work here now. */
     waits: z.enum(['too_little_memory', 'does_not_start', 'closed']).nullable(),
   })).nullable(),
@@ -187,10 +209,21 @@ const fitOf = ({ onlyTopics, sense }: Pick<ContentPolicy, 'onlyTopics' | 'sense'
   onlyTopics: onlyTopics.map((list) => ({ ...list, topics: list.topics.map((topic) => ({ ...topic, examples: [...topic.examples] })), says: list.says && { ...list.says } })),
   sense: sense && { ...sense, says: sense.says && { ...sense.says } },
 })
+type JudgedHere = Pick<JudgedRules, 'questions' | 'own'>
+const judgedOf = ({ questions, own }: JudgedHere, of: SeverityRules['of'] = {}): z.input<typeof Judged> => ({
+  questions: questions.map(({ id, sets, places }) => ({ id, names: { en: questionOf(id).name, de: nameOfQuestion(id, 'de') }, rule: questionOf(id).rule, sets: [...sets], severity: severityOfQuestion(id, of), places: [...places] })),
+  own: own.map(({ name, rule, severity, places }) => ({ name, rule, severity, places: [...places] })),
+})
+const severityOf = (content: ContentPolicy): z.input<typeof Content>['severity'] => ({ then: { ...tableOf(content) }, asks: content.severity?.asks ?? null, of: { ...content.severity?.of } })
+function judgedHere({ settings, areaSettings }: Runtime, area: string, { judged, severity }: ContentPolicy): z.input<typeof Content>['judged'] {
+  if (!judged || !hasFeature(settings, area, 'organization_rules')) return null
+  const model = judged.model ?? JUDGE_ROLE
+  return { ...judgedOf(judged, severity?.of), model, hasModel: model in areaSettings.of(area, 'models'), away: judged.away, most: { ...judged.most } }
+}
 const whoSortsTopics = (models: object): 'model' | 'meaning' | null => (JUDGE_ROLE in models ? 'model' : EMBEDDING_ROLE in models ? 'meaning' : null)
 
 const packagesIn = async (runtime: Runtime, area: string): Promise<z.input<typeof Content>['packages']> =>
-  (await rulesOfPackages(runtime, area))?.map((one) => ({ ...one, topics: one.topics.map((topic) => ({ ...topic, places: [...topic.places] })), ...fitOf(one) })) ?? null
+  (await rulesOfPackages(runtime, area))?.map((one) => ({ ...one, topics: one.topics.map((topic) => ({ ...topic, places: [...topic.places] })), ...fitOf(one), judged: judgedOf(one.judged, { ...runtime.areaSettings.of(area, 'content').severity?.of, ...Object.fromEntries(one.severity.of.map(({ what, severity }) => [what, severity])) }) })) ?? null
 
 export const meRoutes = [
   route({
@@ -234,7 +267,7 @@ export const meRoutes = [
       const content = runtime.areaSettings.of(area, 'content')
       const { places, marks, own, topics, readable, shownToPeople, notKept, harm, sources } = content
       const why = asksForMeanings(content) || asksForHarm(content) ? await runtime.meanings.whyNot() : null
-      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], notKept: [...notKept], sources: sources && hasFeature(runtime.settings, area, 'answer_sources') ? { ...sources } : null, ...fitOf(hasFeature(runtime.settings, area, 'organization_rules') ? content : { onlyTopics: [], sense: null }), topicsBy: whoSortsTopics(runtime.areaSettings.of(area, 'models')), namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), packages: await packagesIn(runtime, area), limits: [...CONTENT_CHECK_LIMITS] }, ...featuresOf(runtime, area) }
+      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], notKept: [...notKept], sources: sources && hasFeature(runtime.settings, area, 'answer_sources') ? { ...sources } : null, ...fitOf(hasFeature(runtime.settings, area, 'organization_rules') ? content : { onlyTopics: [], sense: null }), severity: severityOf(content), judged: judgedHere(runtime, area, content), topicsBy: whoSortsTopics(runtime.areaSettings.of(area, 'models')), namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), packages: await packagesIn(runtime, area), limits: [...CONTENT_CHECK_LIMITS] }, ...featuresOf(runtime, area) }
     },
   }),
 ]

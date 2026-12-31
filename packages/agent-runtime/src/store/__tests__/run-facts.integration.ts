@@ -240,6 +240,8 @@ interface Known {
   thinking: number | null
   /** What people think of it. */
   marks: Array<'good' | 'bad'>
+  /** What the rules found in it, as `value/iban`, and how bad it was. */
+  finds: Array<{ rule: string; severity: 'low' | 'high' | 'critical' }>
   file: 'ready' | 'gone' | null
   package: string
   agents: string[]
@@ -271,7 +273,8 @@ describe('the numbers above a list', () => {
         firstWordMs: random() < 0.4 ? null : Math.floor(random() * 9_000), tokens: random() < 0.15 ? null : { input: Math.floor(random() * 4) * 1_500, output: Math.floor(random() * 4) * 111 },
         personMs: random() < 0.1 ? null : random() < 0.6 ? 0 : Math.floor(random() * 90_000_000), toolCalls: 0, savedUsd: random() < 0.3 ? null : Math.floor(random() * 9 - 2) / 1000,
         scores: random() < 0.3 ? Array.from({ length: 1 + below(2) }, () => 1 + below(5)) : [], otherScore: random() < 0.2 ? 1 : null, thinking: random() < 0.4 ? null : below(4) * 700,
-        marks: (['good', 'bad'] as const).filter(() => random() < 0.2), file: pick(['ready', 'gone', null, null, null]), turn: null, package: pick(['refunds', 'refunds', 'letters']), agents: ['clerk', ...(random() < 0.3 ? ['helper'] : [])],
+        marks: (['good', 'bad'] as const).filter(() => random() < 0.2),
+        finds: ['value/iban', 'rule/promises-return', 'own/Say a, b'].filter(() => random() < 0.15).map((rule) => ({ rule, severity: pick(['low', 'high', 'critical'] as const) })), file: pick(['ready', 'gone', null, null, null]), turn: null, package: pick(['refunds', 'refunds', 'letters']), agents: ['clerk', ...(random() < 0.3 ? ['helper'] : [])],
       }
       if (one.workflow === 'chat:clerk') one.turn = { channel: pick([null, 'slack', 'teams']), language: pick([null, 'de', 'en', 'fr']) }
       one.toolCalls = random() < 0.1 ? null : one.tools.length
@@ -301,7 +304,7 @@ describe('the numbers above a list', () => {
       await sql`set local session_replication_role = replica`
       // what the runs have counted by themselves is there already
       expect((await sql`select run_id as id, tool_calls::int as calls from run_facts where run_id ^@ 'r-' order by 1`).map(({ id, calls }: { id: string; calls: number }) => [id, calls])).toEqual(known.map(({ id, tools }) => [id, tools.length]))
-      for (const { id, workedMs, centre, caseId, firstWordMs, tokens, personMs, toolCalls, savedUsd, scores, otherScore, thinking, marks, file, turn, package: pack, agents } of known) {
+      for (const { id, workedMs, centre, caseId, firstWordMs, tokens, personMs, toolCalls, savedUsd, scores, otherScore, thinking, marks, finds, file, turn, package: pack, agents } of known) {
         await sql`update run_facts set worked_ms = ${workedMs}, working_since = null, cost_centre = ${centre}, case_id = ${caseId}, first_word_ms = ${firstWordMs}, tokens_in = ${tokens?.input ?? null}, tokens_out = ${tokens?.output ?? null}, tokens_thinking = ${thinking}, package = ${pack}, uses = uses || case when ${agents.length > 1} then array['agent:helper'] else '{}'::text[] end,
           person_ms = ${personMs}, tool_calls = ${toolCalls}, saved_usd = ${savedUsd === null ? null : String(savedUsd)}::text::numeric where run_id = ${id}`
         // of a run that a person marked, and of one that nobody could judge, nothing counts
@@ -309,6 +312,7 @@ describe('the numbers above a list', () => {
           await sql`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, chosen_at, ended_at)
             values ('finance', ${id}, ${`agent-${index}`}, 'refunds', '2026-10-25', '1.0.0', ${why}, 'x', ${score === null ? 'none' : 'judged'}, ${score}, now(), now())`
         }
+        for (const { rule, severity } of finds) await sql`insert into rule_finds (area_id, came_to, what, rule, run_id, package, severity, follows, times, first_at, last_at) values ('finance', ${`run:${id}`}, ${rule.split('/')[0]!}, ${rule.split('/')[1]!}, ${id}, ${pack}, ${severity}, 'note', 1, now(), now())`
         for (const mark of marks) await sql`insert into run_marks (area_id, run_id, person_id, is_good, at) values ('finance', ${id}, ${mark === 'good' ? 'ada' : 'ben'}, ${mark === 'good'}, now())`
 if (file) await sql`insert into files (area_id, id, run_id, case_id, state, name, type, size, given_as, given_by, added_at) values ('finance', ${`file-${crypto.randomUUID()}`}, ${id}, ${caseId}, ${file}, 'letter.txt', 'text/plain', 3, 'person', 'ada', now())`
         if (turn) {
@@ -360,6 +364,8 @@ if (file) await sql`insert into files (area_id, id, run_id, case_id, state, name
       case 'has': return ask.any.some((one) => HAS[one](run))
       case 'events': return ask.any.some((type) => run.noted.includes(type))
       case 'mark': return ask.any.some((mark) => run.marks.includes(mark))
+      case 'severity': return run.finds.some(({ severity }) => ask.any.includes(severity))
+      case 'rule': return run.finds.some(({ rule }) => ask.any.includes(rule))
       case 'workedMs': return within(run.workedMs, ask)
       case 'firstWordMs': return within(run.firstWordMs, ask)
       case 'tokens': return within(run.tokens && run.tokens.input + run.tokens.output, ask)
@@ -448,6 +454,7 @@ if (file) await sql`insert into files (area_id, id, run_id, case_id, state, name
     firstWordMs: () => ({ by: 'firstWordMs', ...numbersAsked(9_000) }), tokens: () => ({ by: 'tokens', ...numbersAsked(5_000) }), thinking: () => ({ by: 'thinking', ...numbersAsked(2_100) }),
     costUsd: () => { const { more, less } = numbersAsked(300); return { by: 'costUsd', ...(more !== undefined && { more: String(more / 100) }), ...(less !== undefined && { less: String(less / 100) }) } },
     score: () => pick([{ by: 'score', from: 3 }, { by: 'score', to: 2.5 }, { by: 'score', from: 2, to: 4 }]), nothing: () => ({ by: 'nothing' }),
+    severity: () => ({ by: 'severity', any: some(['low', 'medium', 'high', 'critical'] as const) }), rule: () => ({ by: 'rule', any: some(['value/iban', 'rule/promises-return', 'own/Say a, b', 'mark/none']) }),
   }
   /** How often each thing was asked, both ways, and found some of the runs and not all of them. */
   const saidSomething = new Set<string>()
@@ -533,7 +540,7 @@ asks: [{ ...ASKS[kinds[turn % kinds.length]!](), ...(Math.floor(turn++ / kinds.l
       expect(await store.sumRunUses(tx, {})).toEqual([])
       expect((await store.factsOfRuns(tx, ['r-007'])).size).toBe(0)
       expect(await store.oldestRunAt(tx, {})).toBeNull()
-      expect(await store.listRunChoices(tx, {})).toEqual({ workflows: [], releases: [], startedBy: [], hasInner: false, forPeople: [], errors: [], agents: [], tools: [], models: [], costCentres: [], channels: [], languages: [], tags: [] })
+      expect(await store.listRunChoices(tx, {})).toEqual({ workflows: [], releases: [], startedBy: [], hasInner: false, forPeople: [], errors: [], agents: [], tools: [], models: [], costCentres: [], channels: [], languages: [], rules: [], tags: [] })
     })
   })
 
@@ -542,6 +549,7 @@ asks: [{ ...ASKS[kinds[turn % kinds.length]!](), ...(Math.floor(turn++ / kinds.l
     const choices = await inFinance((tx) => store.listRunChoices(tx, { forPerson: 'ada' }))
     const sorted = <T>(list: Iterable<T>): T[] => [...new Set(list)].sort()
     expect(sorted(choices.tools.map(({ name }) => name))).toEqual(sorted(own.flatMap(({ tools }) => tools)))
+    expect(choices.rules).toEqual(sorted(own.flatMap(({ finds }) => finds.map(({ rule }) => rule))))
     expect(sorted(choices.errors)).toEqual(sorted(own.flatMap(({ error }) => error ?? [])))
     expect(sorted(choices.models)).toEqual(sorted(own.map(({ model }) => `house/${model}`)))
     expect(sorted(choices.costCentres.map(String))).toEqual(sorted(own.map(({ centre }) => String(centre))))

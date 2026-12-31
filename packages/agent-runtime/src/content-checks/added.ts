@@ -1,6 +1,7 @@
 /** What a package adds to the rules of an area (SAF-1), for whoever reads what holds there: only what is stricter than the area is already. */
-import { looserSense, type OnlyTopics, type SenseRule } from '@nexgile/agent-spec/content-rules'
+import { type AskedQuestion, type Follow, looserSense, type OnlyTopics, type OwnJudgedRule, type SenseRule, SEVERITIES, type Severity } from '@nexgile/agent-spec/content-rules'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, type ContentRule, type ContentShape, HARM_LEVELS, HARM_RULES, type HarmLevel, type HarmRule, ORDER_MARKS } from '../contracts/index.ts'
+import { tableOf } from './follows.ts'
 import type { ContentPolicy, Topic } from './policy.ts'
 
 export interface AddedRules {
@@ -16,6 +17,10 @@ export interface AddedRules {
   onlyTopics: OnlyTopics[]
   /** What holds of texts without sense, where the package asks for more of it. */
   sense: SenseRule | null
+  /** What follows from a severity, where the package asks for more, and the kinds that count as worse there. */
+  severity: { then: Array<{ severity: Severity; then: Follow }>; of: Array<{ what: string; severity: Severity }> }
+  /** Rules in words that a model judges in the runs of the package alone: with the places that are new. */
+  judged: { questions: AskedQuestion[]; own: OwnJudgedRule[] }
 }
 
 const joined = (values: readonly string[]): string => values.join()
@@ -50,7 +55,19 @@ export function addedRules(area: ContentPolicy, withIt: ContentPolicy): AddedRul
     ordersWait: ORDER_MARKS.some((mark) => withIt.marks[mark] !== area.marks[mark]),
     onlyTopics: withIt.onlyTopics.filter((list) => !area.onlyTopics.includes(list)),
     sense: withIt.sense && looserSense(withIt.sense, area.sense).length > 0 ? withIt.sense : null,
+    severity: {
+      then: SEVERITIES.flatMap((severity) => (tableOf(withIt)[severity] === tableOf(area)[severity] ? [] : [{ severity, then: tableOf(withIt)[severity] }])),
+      of: Object.entries(withIt.severity?.of ?? {}).flatMap(([what, severity]) => (area.severity?.of[what] === severity ? [] : [{ what, severity }])),
+    },
+    judged: {
+      questions: (withIt.judged?.questions ?? []).flatMap((question) => {
+        const places = question.places.filter((place) => !area.judged?.questions.find(({ id }) => id === question.id)?.places.includes(place))
+        return places.length === 0 ? [] : [{ ...question, places }]
+      }),
+      own: (withIt.judged?.own ?? []).filter((rule) => !area.judged?.own.some((one) => one.name === rule.name && one.rule === rule.rule)),
+    },
   }
 }
 
-export const addsNothing = ({ data, own, topics, harm, ordersWait, onlyTopics, sense }: AddedRules): boolean => !ordersWait && sense === null && [data, own, topics, harm, onlyTopics].every((list) => list.length === 0)
+export const addsNothing = ({ data, own, topics, harm, ordersWait, onlyTopics, sense, severity, judged }: AddedRules): boolean =>
+  !ordersWait && sense === null && [data, own, topics, harm, onlyTopics, severity.then, severity.of, judged.questions, judged.own].every((list) => list.length === 0)

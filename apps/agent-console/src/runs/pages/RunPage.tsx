@@ -64,7 +64,7 @@ const COMPUTER = { path: 'runs/computer', load: async () => (await withLateTexts
 /** Only in a run with an agent that works at a shell. */
 const WORKBENCH = { path: 'runs/workbench', load: async () => (await withLateTexts(import('./WorkbenchView.tsx'), 'plans', 'runs.fact', 'workbenches')).WorkbenchView }
 const AGENTS = { path: 'runs/agents', load: async () => (await withLateTexts(import('./AgentsView.tsx'), 'runs.agents', 'runs.fact', 'runs.problem', 'times')).AgentsView }
-const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(import('./EventsView.tsx'), 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).EventsView }
+const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(import('./EventsView.tsx'), 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story', 'severity')).EventsView }
 /** Only for a run that has put something into a knowledge base. */
 const KEPT = { path: 'runs/kept', load: async () => (await withLateTexts(import('./KeptInBases.tsx'), 'runs.kept')).KeptInBases }
 /** Only in an area where work is judged. */
@@ -72,7 +72,7 @@ const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(i
 /** Only for a run that is tried again as a whole when it fails. */
 const TRIES = { path: 'runs/tries', load: async () => (await withLateTexts(import('../../tries/pages/TriesOfRun.tsx'), 'tries', 'tries.why')).TriesOfRun }
 /** Drawn only for whoever asks for it. */
-const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.steps', 'runs.story')).RunPicture }
+const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.steps', 'runs.story', 'severity')).RunPicture }
 const EVERY_MS = 3000
 /** After so long without a new event, a run that should be at work says so. */
 const QUIET_MS = 10 * 60_000

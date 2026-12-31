@@ -281,7 +281,9 @@
       "own": [35,"string"],
       "before": [36,"string"],
       "limit": [37,"int64"],
-      "with": [38,"string"]
+      "with": [38,"string"],
+      "severity": [39,"string"],
+      "rule": [40,"string"]
     },
     "RunPage": {
       "runs": [1,"list .RunPage.Run"],
@@ -891,7 +893,8 @@
     "Approval.Check": {
       "name": [1,"string"],
       "reason": [2,"string"],
-      "is_away": [3,"bool"]
+      "is_away": [3,"bool"],
+      "judged": [4,".Approval.Check.Judged"]
     },
     "Approval.InFile": {
       "id": [1,"string"],
@@ -1360,6 +1363,13 @@
       "base": [1,"string"],
       "name": [2,"string"],
       "title": [3,"string"]
+    },
+    "Approval.Check.Judged": {
+      "question": [1,"string"],
+      "severity": [2,"string"],
+      "sets": [3,"list string"],
+      "sentence": [4,"string"],
+      "words": [5,"string"]
     }
   },
   "calls": {

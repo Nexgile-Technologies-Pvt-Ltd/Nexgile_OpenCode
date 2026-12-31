@@ -144,7 +144,7 @@ describe('in any combination', () => {
 })
 
 describe('what a package adds, for whoever reads the rules of the area', () => {
-  const NOTHING: AddedRules = { data: [], own: [], topics: [], harm: [], ordersWait: false, onlyTopics: [], sense: null }
+  const NOTHING: AddedRules = { data: [], own: [], topics: [], harm: [], ordersWait: false, onlyTopics: [], sense: null, severity: { then: [], of: [] }, judged: { questions: [], own: [] } }
   const adds = (area: ContentPolicy, rules: object): AddedRules => addedRules(area, withPackage(area, asks(rules)))
   const WAITS = Object.fromEntries(ORDER_MARKS.map((mark) => [mark, 'approval']))
   const area = parseContentPolicy({

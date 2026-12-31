@@ -11,16 +11,18 @@ import type { Approval } from '../words.ts'
 const view = { askedBy: 'content-check', names: { rules: {}, checks: {}, limits: {} }, checks: [], because: null, hasOpenDocuments: false, isMarked: false, isCalculated: false, inFiles: [], asksFirst: [] } as unknown as Approval
 const file = (more: Partial<Approval['inFiles'][number]>): Approval['inFiles'][number] => ({ id: 'file_1', name: 'letter.pdf', found: [], isUnread: false, ...more })
 
-function read(language: Language, more: Partial<Approval>): string[] {
+function markup(language: Language, more: Partial<Approval>): string {
   const memory = createMemory()
   memory.set('language', language)
   const window = { location: { pathname: '/agents/', search: '' }, history: {}, addEventListener() {}, removeEventListener() {} } as unknown as ConsoleOptions['window']
-  const html = renderToStaticMarkup(
+  return renderToStaticMarkup(
     <ConsoleProvider console={createConsole({ base: 'http://runtime.test/agents/', build: '', memory, window })}>
       <WhyAsked view={{ ...view, ...more }} />
     </ConsoleProvider>,
   )
-  return [...html.matchAll(/<p[^>]*>(.*?)<\/p>/gs)].map(([, text]) => text!.replace(/<[^>]*>/g, '').replaceAll('&quot;', '"'))
+}
+function read(language: Language, more: Partial<Approval>): string[] {
+  return [...markup(language, more).matchAll(/<p[^>]*>(.*?)<\/p>/gs)].map(([, text]) => text!.replace(/<[^>]*>/g, '').replaceAll('&quot;', '"'))
 }
 
 test('each file is named with the kinds of what stands in it, in place of the general sentence', () => {
@@ -53,6 +55,15 @@ test('what the system itself wants a person to look at: each reason in place of 
   expect(read('en', { askedBy: 'rule:who-approves', asksFirst: ['deletes'] })).toHaveLength(2)
   expect(read('en', { askedBy: 'system-check' })).toEqual(['Before this change, a person always says yes first.'])
   for (const reason of ['public', 'many', 'deletes', 'rights', 'costs', 'starts'] as const) expect(read('de', { askedBy: 'system-check', asksFirst: [reason] })).toEqual([expect.stringMatching(/ sagt zuerst ein Mensch Ja\.$/)])
+})
+
+test('a rule that a model has judged comes with its own part of the page, and a server of the company stands beside it', () => {
+  const judged = { name: 'Promises a return', reason: 'It promises a gain.', isAway: false, judged: { question: 'promises-return', severity: 'high', sets: ['finance'], sentence: 'You will double your money.', words: null } } as Approval['checks'][number]
+  const said = read('en', { askedBy: 'company-check', checks: [judged, { name: 'Export control', reason: null, isAway: false, judged: null }] })
+  expect(said[0]).toBe('A check of your company wants that a person decides.')
+  expect(said.join(' ')).toContain('Export control')
+  // no word of the text and nothing of the model stands in the general sentence
+  expect(said.join(' ')).not.toContain('double your money')
 })
 
 test('a name from outside turns no text around, and a file without a name is said as one', () => {

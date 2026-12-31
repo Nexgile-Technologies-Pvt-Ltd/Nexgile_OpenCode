@@ -238,6 +238,42 @@ export interface ApiRoutes {
           then: "note" | "say" | "ask_again" | "refuse"
           says: Record<string, string> | null
         } | null
+        severity: {
+          then: {
+            low: "note" | "warn" | "ask" | "refuse"
+            medium: "note" | "warn" | "ask" | "refuse"
+            high: "note" | "warn" | "ask" | "refuse"
+            critical: "note" | "warn" | "ask" | "refuse"
+          }
+          asks: string | null
+          of: Record<string, "low" | "medium" | "high" | "critical">
+        }
+        judged: {
+          questions: Array<{
+            id: string
+            names: {
+              en: string
+              de: string
+            }
+            rule: string
+            sets: Array<string>
+            severity: "low" | "medium" | "high" | "critical"
+            places: Array<"input" | "from_outside" | "to_model" | "to_system">
+          }>
+          own: Array<{
+            name: string
+            rule: string
+            severity: "low" | "medium" | "high" | "critical"
+            places: Array<"input" | "from_outside" | "to_model" | "to_system">
+          }>
+          model: string
+          hasModel: boolean
+          away: "go_on" | "ask"
+          most: {
+            usd: string
+            seconds: number
+          }
+        } | null
         topicsBy: "model" | "meaning" | null
         namesNotPossible: "too_little_memory" | "does_not_start" | "closed" | null
         harm: {
@@ -499,6 +535,35 @@ export interface ApiRoutes {
             then: "note" | "say" | "ask_again" | "refuse"
             says: Record<string, string> | null
           } | null
+          severity: {
+            then: Array<{
+              severity: "low" | "medium" | "high" | "critical"
+              then: "note" | "warn" | "ask" | "refuse"
+            }>
+            of: Array<{
+              what: string
+              severity: "low" | "medium" | "high" | "critical"
+            }>
+          }
+          judged: {
+            questions: Array<{
+              id: string
+              names: {
+                en: string
+                de: string
+              }
+              rule: string
+              sets: Array<string>
+              severity: "low" | "medium" | "high" | "critical"
+              places: Array<"input" | "from_outside" | "to_model" | "to_system">
+            }>
+            own: Array<{
+              name: string
+              rule: string
+              severity: "low" | "medium" | "high" | "critical"
+              places: Array<"input" | "from_outside" | "to_model" | "to_system">
+            }>
+          }
           waits: "too_little_memory" | "does_not_start" | "closed" | null
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
@@ -4179,7 +4244,7 @@ export interface ApiRoutes {
         role: string
         people: number
       }>
-      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "connection_away" | "model_away" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown" | "tries_over">
+      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "rule_found" | "connection_away" | "model_away" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown" | "tries_over">
       alerts: Array<{
         alert: string
         rule: Record<string, unknown>
@@ -4869,7 +4934,7 @@ export interface ApiRoutes {
         onlyReads?: boolean
       }
       found: Array<{
-        what: "value" | "order" | "topic" | "harm" | "server" | "off_topic" | "no_sense" | "tool" | "sign" | "depth" | "stop"
+        what: "value" | "order" | "topic" | "harm" | "rule" | "server" | "off_topic" | "no_sense" | "tool" | "sign" | "depth" | "stop"
         kind: string
         name: string | null
         rule: "note" | "hide" | "ask" | "refuse"
@@ -5051,7 +5116,7 @@ export interface ApiRoutes {
         policies: Array<string>
         result: "go_on" | "changed" | "ask_a_person" | "blocked"
         found: Array<{
-          what: "value" | "order" | "topic" | "harm" | "server" | "off_topic" | "no_sense" | "tool" | "sign" | "depth" | "stop"
+          what: "value" | "order" | "topic" | "harm" | "rule" | "server" | "off_topic" | "no_sense" | "tool" | "sign" | "depth" | "stop"
           kind: string
           name: string | null
           rule: "note" | "hide" | "ask" | "refuse"
@@ -8336,6 +8401,120 @@ export interface ApiRoutes {
     }
     answer: null
   }
+  /** What the rules for texts found in the last days, one line for each rule, 500 at most. `severity`: only what is as bad as one of these. `order`: the worst first, the last first, or what was found most often first. */
+  'rule_finds.list': {
+    params: {
+      area: string
+    }
+    query: {
+      days?: number
+      severity?: string
+      package?: string
+      agent?: string
+      order?: "worst" | "newest" | "most"
+    }
+    body: undefined
+    answer: {
+      from: string
+      timeZone: string
+      finds: Array<{
+        what: "value" | "own" | "mark" | "topic" | "harm" | "rule" | "server"
+        rule: string
+        question: {
+          names: {
+            en: string
+            de: string
+          }
+          sets: Array<string>
+        } | null
+        severity: "low" | "medium" | "high" | "critical"
+        follows: "note" | "warn" | "ask" | "refuse"
+        times: number
+        runs: number
+        notLetIn: number
+        firstAt: string
+        lastAt: string
+        lastRun: string | null
+      }>
+      more: boolean
+    }
+  }
+  /** How often the model of this area is right about each rule in words, and what the rules cost. `package`: about the rules that this package has beside those of the area. */
+  'rule_measures.list': {
+    params: {
+      area: string
+    }
+    query: {
+      package?: string
+    }
+    body: undefined
+    answer: {
+      model: string | null
+      costOf1000: string | null
+      isAway: boolean
+      rules: Array<{
+        rule: string
+        texts: number
+        measure: {
+          of: number
+          against: number
+          right: number
+          missed: number
+          wrongAlarms: number
+          notJudged: number
+          rightPercent: number
+          p95Ms: number
+          costUsd: string
+          verdict: "good" | "weak" | "few"
+        } | null
+        measuredAt: string | null
+      }>
+      goodEnough: {
+        right: number
+        wrongAlarms: number
+        fewTexts: number
+      }
+    }
+  }
+  /** Lets the model of the area judge the next test texts of one rule, for some seconds, and says how far it is. Ask again until `measure.of` is `texts`. It costs what the calls of the model cost. */
+  'rule_measures.go': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      rule: string
+      package?: string
+      again?: boolean
+    }
+    answer: {
+      model: string | null
+      costOf1000: string | null
+      isAway: boolean
+      rules: Array<{
+        rule: string
+        texts: number
+        measure: {
+          of: number
+          against: number
+          right: number
+          missed: number
+          wrongAlarms: number
+          notJudged: number
+          rightPercent: number
+          p95Ms: number
+          costUsd: string
+          verdict: "good" | "weak" | "few"
+        } | null
+        measuredAt: string | null
+      }>
+      goodEnough: {
+        right: number
+        wrongAlarms: number
+        fewTexts: number
+      }
+    }
+  }
   /** Open runs that hang or have a step that fails, the oldest first, 100 at most. */
   'runs.in_trouble': {
     params: {
@@ -9094,13 +9273,15 @@ export interface ApiRoutes {
       }
     }
   }
-  /** What somebody has to repair in this area beside its runs, the newest first, 100 at most. */
+  /** What somebody has to repair in this area beside its runs, the newest first, 100 at most. `severity`: only those as bad as one of these. `order=worst`: the worst first, and those of which nobody has said how bad they are last. */
   'troubles.list': {
     params: {
       area: string
     }
     query: {
       withNoted?: "true" | "false"
+      severity?: string
+      order?: "newest" | "worst"
     }
     body: undefined
     answer: {
@@ -9109,6 +9290,7 @@ export interface ApiRoutes {
         code: string
         about: Record<string, string>
         message: string
+        severity: "low" | "medium" | "high" | "critical" | null
         firstAt: string
         lastAt: string
         times: number
@@ -23639,6 +23821,8 @@ export interface ApiRoutes {
       mark?: string
       channel?: string
       language?: string
+      severity?: string
+      rule?: string
       not?: string
       own?: "cases"
       before?: string
@@ -24013,6 +24197,8 @@ export interface ApiRoutes {
       mark?: string
       channel?: string
       language?: string
+      severity?: string
+      rule?: string
       not?: string
       per?: "hour" | "day" | "week" | "month"
       with?: string
@@ -24170,6 +24356,8 @@ export interface ApiRoutes {
       mark?: string
       channel?: string
       language?: string
+      severity?: string
+      rule?: string
       not?: string
     }
     body: undefined
@@ -24190,7 +24378,7 @@ export interface ApiRoutes {
       completeFrom: string | null
     }
   }
-  /** What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors, cost centres, chat programs, languages and tags of the runs of a time that the caller may see. */
+  /** What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors, cost centres, chat programs, languages, rules for texts and tags of the runs of a time that the caller may see. */
   'runs.choices': {
     params: {
       area: string
@@ -24236,6 +24424,7 @@ export interface ApiRoutes {
       }>
       channels: Array<string>
       languages: Array<string>
+      rules: Array<string>
       tags: Array<string>
     }
   }
@@ -24274,10 +24463,10 @@ export interface ApiRoutes {
         filter: Record<string, string>
         look: {
           rows: "run" | "conversation" | "case"
-          sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "runs" | "errors"
+          sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
           order: "desc" | "asc"
           columns: Array<{
-            id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+            id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
             width: number | null
           }> | null
           hidden: number
@@ -24300,10 +24489,10 @@ export interface ApiRoutes {
       filter: Record<string, string>
       look?: {
         rows: "run" | "conversation" | "case"
-        sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "runs" | "errors"
+        sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
         order: "desc" | "asc"
         columns: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
           width?: number | null
         }> | null
       } | null
@@ -24320,10 +24509,10 @@ export interface ApiRoutes {
       filter: Record<string, string>
       look: {
         rows: "run" | "conversation" | "case"
-        sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "runs" | "errors"
+        sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
         order: "desc" | "asc"
         columns: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }> | null
         hidden: number
@@ -24347,10 +24536,10 @@ export interface ApiRoutes {
       filter: Record<string, string>
       look?: {
         rows: "run" | "conversation" | "case"
-        sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "runs" | "errors"
+        sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
         order: "desc" | "asc"
         columns: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
           width?: number | null
         }> | null
       } | null
@@ -24367,10 +24556,10 @@ export interface ApiRoutes {
       filter: Record<string, string>
       look: {
         rows: "run" | "conversation" | "case"
-        sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "runs" | "errors"
+        sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
         order: "desc" | "asc"
         columns: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }> | null
         hidden: number
@@ -24403,23 +24592,23 @@ export interface ApiRoutes {
       cards: Array<"runs" | "failed" | "time" | "first_word" | "tokens" | "cost" | "talks" | "people" | "scores" | "waited" | "tool_calls" | "saved">
       columns: {
         run: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }>
         conversation: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }>
         case: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }>
       }
       chosen: Array<"run" | "conversation" | "case">
       offered: {
-        run: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
-        conversation: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
-        case: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+        run: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+        conversation: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+        case: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
       }
     }
   }
@@ -24433,15 +24622,15 @@ export interface ApiRoutes {
       cards?: Array<"runs" | "failed" | "time" | "first_word" | "tokens" | "cost" | "talks" | "people" | "scores" | "waited" | "tool_calls" | "saved">
       columns?: {
         run?: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
           width?: number | null
         }> | null
         conversation?: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
           width?: number | null
         }> | null
         case?: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
           width?: number | null
         }> | null
       }
@@ -24450,23 +24639,23 @@ export interface ApiRoutes {
       cards: Array<"runs" | "failed" | "time" | "first_word" | "tokens" | "cost" | "talks" | "people" | "scores" | "waited" | "tool_calls" | "saved">
       columns: {
         run: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }>
         conversation: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }>
         case: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }>
       }
       chosen: Array<"run" | "conversation" | "case">
       offered: {
-        run: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
-        conversation: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
-        case: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+        run: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+        conversation: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+        case: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
       }
     }
   }
@@ -24508,9 +24697,11 @@ export interface ApiRoutes {
       mark?: string
       channel?: string
       language?: string
+      severity?: string
+      rule?: string
       not?: string
       rows?: "run" | "conversation" | "case"
-      sort?: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "runs" | "errors"
+      sort?: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
       order?: "desc" | "asc"
       after?: string
       limit?: number
@@ -24579,11 +24770,12 @@ export interface ApiRoutes {
         costUsd: string | null
         savedUsd: string | null
         score: number | null
+        severity: "low" | "medium" | "high" | "critical" | null
         marks: {
           good: number
           bad: number
         } | null
-        untold: Array<"worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "runs" | "errors">
+        untold: Array<"worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors">
         packages: Array<{
           id: string
           title: string | null
@@ -24669,9 +24861,9 @@ export interface ApiRoutes {
     body: {
       filter?: Record<string, string>
       rows?: "run" | "conversation" | "case"
-      sort?: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "runs" | "errors"
+      sort?: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
       order?: "desc" | "asc"
-      columns: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+      columns: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
       format?: "csv" | "jsonl"
       language?: "en" | "de" | null
       separator?: "comma" | "semicolon" | "semicolon_point" | null
@@ -25515,6 +25707,13 @@ export interface ApiRoutes {
         name: string
         reason: string | null
         isAway: boolean
+        judged: {
+          question: string | null
+          severity: "low" | "medium" | "high" | "critical"
+          sets: Array<string>
+          sentence: string | null
+          words: string | null
+        } | null
       }>
       asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts">
       hasOpenDocuments: boolean
@@ -26062,6 +26261,13 @@ export interface ApiRoutes {
           name: string
           reason: string | null
           isAway: boolean
+          judged: {
+            question: string | null
+            severity: "low" | "medium" | "high" | "critical"
+            sets: Array<string>
+            sentence: string | null
+            words: string | null
+          } | null
         }>
         asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts">
         hasOpenDocuments: boolean
@@ -26517,6 +26723,13 @@ export interface ApiRoutes {
           name: string
           reason: string | null
           isAway: boolean
+          judged: {
+            question: string | null
+            severity: "low" | "medium" | "high" | "critical"
+            sets: Array<string>
+            sentence: string | null
+            words: string | null
+          } | null
         }>
         asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts">
         hasOpenDocuments: boolean
@@ -26970,6 +27183,13 @@ export interface ApiRoutes {
           name: string
           reason: string | null
           isAway: boolean
+          judged: {
+            question: string | null
+            severity: "low" | "medium" | "high" | "critical"
+            sets: Array<string>
+            sentence: string | null
+            words: string | null
+          } | null
         }>
         asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts">
         hasOpenDocuments: boolean
@@ -29600,6 +29820,9 @@ releases.changes GET ~/releases/{release}/changes builder,operator,auditor,admin
 releases.activate POST ~/releases/{release}/activate operator
 releases.retire POST ~/releases/{release}/retire operator
 releases.delete POST ~/releases/{release}/delete operator
+rule_finds.list GET ~/rule-finds builder,operator,auditor,administrator
+rule_measures.list GET ~/rule-measures builder,operator,auditor,administrator
+rule_measures.go POST ~/rule-measures builder,administrator
 runs.in_trouble GET ~/runs/in-trouble builder,operator,auditor,administrator
 runs.retry_step POST ~/runs/{run}/retry-step operator
 runs.failed GET ~/runs/failed builder,operator,auditor,administrator

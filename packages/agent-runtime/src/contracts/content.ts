@@ -65,8 +65,8 @@ export type HarmLevel = (typeof HARM_LEVELS)[number]
 export const HARM_RULES = ['let_through', 'note', 'ask', 'refuse'] as const satisfies readonly ContentRule[]
 export type HarmRule = (typeof HARM_RULES)[number]
 
-/** What a person let through: a kind, a subject that can hurt, one of the rules that the area has written itself, or a server of the company, by its name. */
-export type ContentAllowed = ContentShape | `harm:${ContentHarm}` | `own:${string}` | `check:${string}`
+/** What a person let through: a kind, a subject that can hurt, one of the rules that the area has written itself, a server of the company, or a rule that a model judged, by its name. */
+export type ContentAllowed = ContentShape | `harm:${ContentHarm}` | `own:${string}` | `check:${string}` | `judged:${string}`
 
 /**
  * What makes a text look as if it held a hidden order. A mark raises the need for an approval. It never refuses by itself, because each
@@ -97,6 +97,10 @@ export interface ContentFinding {
   count: number
   /** The first places as JSON pointers (RFC 6901); '' is the value itself. */
   paths: string[]
+  /** How bad it is, where the rules say so themselves (GRD-4). Left out: as usual for its kind. */
+  severity?: Severity
+  /** What the table of severities says for it: with `warn` people hear of it, though the text goes on. Left out: the rule has a word of its own. */
+  follows?: Follow
 }
 
 /**
@@ -128,9 +132,47 @@ export interface CheckFinding {
   reason: string | null
   /** It did not answer, and this is what the area wants then. */
   isAway?: true
+  /** Beside `isAway`: it will not look at this text later either, because it is too long for it or would cost too much. */
+  isForGood?: true
+  /** It is no server: a model has judged the text by a rule in words, and this is what it found (GRD-4). `check` is the name of the rule then. */
+  judged?: JudgedFinding
 }
-/** `note` stands in the record alone, for `ask` a person decides, and what is refused does not go on. */
-export const CHECK_SAYS = ['note', 'ask', 'refuse'] as const satisfies readonly ContentRule[]
+/** `note` stands in the record alone, of `warn` people hear beside that, for `ask` a person decides, and what is refused does not go on. */
+export const CHECK_SAYS = ['note', 'warn', 'ask', 'refuse'] as const
+export type Follow = (typeof CHECK_SAYS)[number]
+/** How bad a find is. These words and those of `Follow` are the ones of `@nexgile/agent-spec/content-rules`. */
+export type Severity = 'low' | 'medium' | 'high' | 'critical'
+
+/** What a model has done that judges a text by rules in words (GRD-4): also when it found nothing, so the record says that somebody looked, and what it cost. */
+export interface Judging {
+  /** For so many rules. */
+  asked: number
+  /** Of the model. 0: this text was judged a moment ago, or it has no words. */
+  calls: number
+  costUsd: string
+  tookMs: number
+  /** Why it did not judge all of the text, such as `too_long`. Null: it did. */
+  without: string | null
+}
+
+/** A sentence that is against a rule in words, as the model of the area has judged (GRD-4). */
+export interface JudgedFinding {
+  /** The ready question, such as `promises-return`. Null: a rule that somebody has written. */
+  question: string | null
+  /** Its wording, as the model read it: a later version, or whoever changes the rule, can say it in another way. */
+  rule: string
+  /** The laws and standards for which it is asked. */
+  sets: string[]
+  severity: Severity
+  /** Where the sentence stands, as a JSON pointer. */
+  path: string
+  /** The sentence as the model read it: a sign stands in the place of what is hidden. */
+  sentence: string
+  /** The words in it that weigh, as they stand there. Null: all of it. */
+  words: string | null
+  /** The role of the people who decide, where the rules name one. */
+  asks?: string
+}
 
 export interface ContentMark {
   kind: ContentMarkKind
@@ -138,6 +180,9 @@ export interface ContentMark {
   paths: string[]
   /** The outside check or the reader of files that said so; left out for the rules of the Runtime. */
   by?: string
+  /** As for a value that was found. */
+  severity?: Severity
+  follows?: Follow
 }
 
 export interface ContentGap {
@@ -243,6 +288,8 @@ export interface ContentAnswer<T extends Json = Json> {
   /** The case holds something that looks like a hidden order: its next action that changes something waits for a person. */
   raisesApproval: boolean
   gaps: ContentGap[]
+  /** What the model has done that judges rules in words. Left out where none is asked. */
+  judging?: Judging
   /** Why an outside check refused, in its words. `forPeople`: they are those of a server of the company, so a model never reads them. */
   refusedBy?: { name: string; reason: string; forPeople?: true }
 }

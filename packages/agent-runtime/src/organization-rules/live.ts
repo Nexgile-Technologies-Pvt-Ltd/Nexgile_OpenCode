@@ -34,7 +34,7 @@ export interface OrganizationRulesOptions {
   /** What the settings file says about versions from Studio. Null: an administrator decides on the page. */
   fileTakes: boolean | null
   /** Whether the area has a model that says what a text is about. */
-  hasJudge(areaId: string): boolean
+  hasJudge(areaId: string, role?: string | null): boolean
   /** Whether it has this one, or one for the search by meaning. Either of them sorts by the topics that agents may speak about. */
   sortsTopics(areaId: string): boolean
   /** Whether the area holds the sentences of an answer against what was read (`answer_sources`). */
@@ -86,7 +86,7 @@ const WHY: Record<Exclude<NotHeld['why'], 'no_part'>, string> = {
   not_known: 'This version of the Runtime does not know it. Install a newer one.',
   no_server: 'The settings file has no server with this id or of this kind under "checks".',
   no_places: 'The version does not say which texts go to this service of a cloud. Name the places in Studio.',
-  no_judge: 'This area has no model that says what a text is about ("models.judge").',
+  no_judge: 'This area has no model for it ("models.judge", or the role that the rules name).',
 }
 const partOff = (part: string): string => `The part "${part}" is off in this area. ${howToTurnOn([part])}`
 
@@ -137,6 +137,7 @@ export class OrganizationRules {
     if (content?.sources && !holdsSentences(areaId)) lacks.push(['content.sources', 'no_part'])
     if (content?.onlyTopics.length && !(holdsTopics(areaId) && sortsTopics(areaId))) lacks.push(['content.onlyTopics', holdsTopics(areaId) ? 'no_judge' : 'no_part'])
     if (content?.sense && !holdsTopics(areaId)) lacks.push(['content.sense', 'no_part'])
+    if (content?.judged && !(holdsTopics(areaId) && hasJudge(areaId, content.judged.model))) lacks.push(['content.judged', holdsTopics(areaId) ? 'no_judge' : 'no_part'])
     return [...held.notHeld, ...lacks.map(([what, why]) => ({ what, why, area: areaId }))]
   }
 

@@ -96,6 +96,9 @@ public final class Api {
         releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
         releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
         releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
+        rule_finds.list GET /api/v1/areas/{area}/rule-finds
+        rule_measures.list GET /api/v1/areas/{area}/rule-measures
+        rule_measures.go POST /api/v1/areas/{area}/rule-measures
         runs.in_trouble GET /api/v1/areas/{area}/runs/in-trouble
         runs.failed GET /api/v1/areas/{area}/runs/failed
         runs.computers GET /api/v1/areas/{area}/runs/{run}/computers
@@ -461,7 +464,7 @@ public final class Api {
 
     /**
      * Of {@code guard.ask}.
-     * @param what value, order, topic, harm, server, off_topic, no_sense, tool, sign, depth, stop
+     * @param what value, order, topic, harm, rule, server, off_topic, no_sense, tool, sign, depth, stop
      * @param name can be null
      * @param rule note, hide, ask, refuse
      * @param severity low, medium, high, critical

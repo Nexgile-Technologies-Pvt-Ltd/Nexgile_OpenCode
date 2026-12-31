@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { asText, draftOf, FIRST_DRAFT, NEW_ALLOWED, NEW_OWN, NEW_TOOL, NEW_TOPIC, openDraft, type PolicyDraft, valueOf } from '../form.ts'
+import { asText, draftOf, FIRST_DRAFT, NEW_ALLOWED, NEW_OWN, NEW_TOOL, NEW_TOPIC, NEW_WORDED, openDraft, type PolicyDraft, valueOf } from '../form.ts'
 import { FULL } from './drafts.ts'
 
 const valueIn = (draft: PolicyDraft): Record<string, unknown> => {
@@ -21,19 +21,25 @@ test('what is written becomes a policy, and comes back the same', () => {
   })
   expect((value.tools as object[])[2]).toEqual({ tool: 'delete', then: 'refuse' })
   expect((value.rules as { own: object[] }).own).toEqual([{ name: 'Price list', words: ['secret price', 'rebate 40', 'list B'], pattern: 'P-[0-9]{4}', then: 'refuse' }])
+  expect((value.rules as { judged: object }).judged).toEqual({
+    sets: { finance: ['promises-return', 'advises-to-invest', 'plays-down-risk', 'presses-to-decide'], 'pci-dss': ['keeps-card-code'] },
+    own: [{ name: 'Discounts, large ones', rule: 'Nobody names a discount of more than 20 percent.', severity: 'critical', against: ['You get 40 percent, today only.', 'Half price for you.'], fine: ['You get 5 percent.'] }],
+  })
   expect(valueIn(draftOf(value)!)).toEqual(value)
 })
 test('the first draft is a policy already', () => {
   expect(problemsIn(FIRST_DRAFT)).toEqual([])
 })
 test('a list that somebody has added and left empty is told, each at its own field', () => {
-  expect(problemsIn({ own: [NEW_OWN], topics: [NEW_TOPIC], only: [NEW_ALLOWED], tools: [NEW_TOOL] })).toEqual(
-    expect.arrayContaining(['own.0.name', 'own.0.words', 'topics.0.name', 'topics.0.about', 'only.0.name', 'only.0.about', 'tools.0.tool', 'tools.0.value', 'tools.0.than']),
+  expect(problemsIn({ own: [NEW_OWN], topics: [NEW_TOPIC], only: [NEW_ALLOWED], tools: [NEW_TOOL], worded: [NEW_WORDED] })).toEqual(
+    expect.arrayContaining(['own.0.name', 'own.0.words', 'topics.0.name', 'topics.0.about', 'only.0.name', 'only.0.about', 'tools.0.tool', 'tools.0.value', 'tools.0.than', 'worded.0.name', 'worded.0.rule']),
   )
 })
 test.each([
   [{ tools: [{ ...NEW_TOOL, tool: 'p*y', value: 'a', than: '1' }] }, 'tools.0.tool'], [{ tools: [{ ...NEW_TOOL, tool: 'pay', value: 'a', than: '1,000' }] }, 'tools.0.than'], [{ tools: [{ ...NEW_TOOL, tool: 'pay', when: 'to' as const, than: ' , ' }] }, 'tools.0.than'],
   [{ time: '0' }, 'time'], [{ time: '31', unit: 'days' as const }, 'time'], [{ time: 'x' }, 'time'], [{ perMinute: '1.5' }, 'perMinute'], [{ usdPerDay: 'ten' }, 'usdPerDay'], [{ own: [{ ...NEW_OWN, name: 'A', words: 'x' }] }, 'own.0.words'],
+  [{ worded: [{ ...NEW_WORDED, name: 'A', rule: 'Too short' }] }, 'worded.0.rule'], [{ worded: [{ ...NEW_WORDED, name: 'A', rule: 'Long enough.' }, { ...NEW_WORDED, name: ' a', rule: 'Long enough.' }] }, 'worded.1.name'],
+  [{ worded: [{ ...NEW_WORDED, name: 'A', rule: 'Long enough.', against: 'One\nTwo', fine: 'Three\n One ' }] }, 'worded.0.fine'],
   [{ text: '' }, 'text'], [{ text: '[1]' }, 'text'], [{ text: '{' }, 'text'],
 ])('%j is not sent: %s', (draft, field) => {
   expect(problemsIn(draft)).toEqual([field])
@@ -53,6 +59,8 @@ test('one that asks for nothing is not sent', () => {
 test.each([
   { rules: { data: [{ kinds: ['iban'], places: ['to_model'], then: 'hide' }] } }, { rules: { data: [{ kinds: ['iban'], then: 'hide' }, { kinds: ['iban'], then: 'note' }] } }, { rules: { data: [{ kinds: ['new_kind'], then: 'hide' }] } },
   { rules: { only_topics: { topics: [{ name: 'A', about: 'Chairs', examples: ['One'] }] } } }, { rules: { only_topics: { topics: [{ name: 'A', about: 'Chairs' }], says: 'No.' } } }, { rules: { sense: { least: '0.9' } } },
+  { rules: { judged: { sets: { finance: ['promises-return'] }, away: 'go_on' } } }, { rules: { judged: { sets: { 'of-a-newer-version': ['promises-return'] } } } }, { rules: { judged: { own: [{ name: 'A', rule: 'Long enough.', severity: 'low', places: ['input'] }] } } },
+  { rules: { judged: { own: [{ name: 'A', rule: 'Long enough.', severity: 'low', fine: ['One\nline'] }] } } }, { rules: { severity: { then: { high: 'refuse' } } } },
   { rules: { own: [{ name: 'A', words: ['a, b'], then: 'hide' }] } }, { rules: { harm: [{ kinds: ['hate'], places: ['input'], then: 'ask' }] } }, { rules: { orders_wait: true }, newer: true }, { tools: [{ tool: 'a', value: 'b', is: ['x, y'], then: 'ask' }] },
 ])('%j has no fields for all that it says, so it opens as text and nothing of it is lost', (value) => {
   expect(draftOf(value)).toBeNull()

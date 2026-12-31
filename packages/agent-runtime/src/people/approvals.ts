@@ -204,6 +204,7 @@ export class PostgresApprovals implements Approvals {
     const looked = reason === null ? null : await this.deps.content.check({ areaId, caseId: found.row.caseId, place: 'input', value: reason, about: { run: found.row.runId } })
     const harmful = looked?.verdict === 'refuse' ? await harmRefused(this.deps, areaId, found.row, looked, reason) : null
     if (harmful !== null) return { kind: 'refused', problem: { code: 'content_refused', message: harmful, details: { say: harmful } } }
+    // whoever is asked outside of the company hears nothing of its rules
     if (looked?.verdict === 'refuse') return refused('content_refused', 'The rules here do not take something that stands in this text, such as the number of a card. Write it in another way.')
     const said = looked === null ? null : (looked.value as string)
 
@@ -394,7 +395,7 @@ export class PostgresApprovals implements Approvals {
     if (at === null) return { kind: 'looked', value, note: null }
     const { value: kept, ...note } = await this.deps.content.check({ areaId, caseId: at.caseId, place: 'input', value, about: { run: at.runId } })
     const words = note.verdict === 'refuse' ? await harmRefused(this.deps, areaId, at, note, value) : null
-    return note.verdict === 'refuse' ? contentRefused(note, words) : { kind: 'looked', value: kept as unknown as T, note }
+    return note.verdict === 'refuse' ? contentRefused(note, words, value) : { kind: 'looked', value: kept as unknown as T, note }
   }
 
   private async noteWritten(tx: AreaTx, row: ApprovalRow, what: string, note?: ContentNote | null): Promise<void> {

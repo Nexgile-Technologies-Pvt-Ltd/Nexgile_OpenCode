@@ -71,6 +71,7 @@ import type { Log } from './log.ts'
 import type { McpServers } from './mcp-servers.ts'
 import type { ModelConnections } from './model-connections.ts'
 import type { OtherAgentPages } from './other-agents-page.ts'
+import type { RuleMeasures } from './rule-measures.ts'
 import type { SavedAlerts } from './saved-alerts.ts'
 import type { SavedChannels } from './saved-channels.ts'
 import type { SavedConnections } from './saved-connections.ts'
@@ -223,6 +224,8 @@ export interface Runtime {
   readonly modelConnections: ModelConnections
   /** The servers that check texts and actions for the company: how long they take, and a try. */
   readonly companyChecks: Pick<CompanyChecks, 'msOf' | 'test'>
+  /** How often the model that judges is right about the rules in words (GRD-4). */
+  readonly ruleMeasures: RuleMeasures
   /** What people and programs hand in to begin a run with. */
   readonly files: FileDesk
   /** The only way in which a run begins, unless a step of another run starts it or somebody repeats one. */

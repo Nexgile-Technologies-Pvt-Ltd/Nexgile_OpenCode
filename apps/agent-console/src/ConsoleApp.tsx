@@ -24,7 +24,7 @@ const ANSWER = { path: 'answer', load: async () => (await withLateTexts(import('
 /** The pages for employees: they have a frame of their own, with nothing in it for whoever looks after an area. */
 const WORK = { path: 'work', load: async () => (await withLateTexts(import('./work/WorkApp.tsx'), 'work')).WorkApp }
 /** What is kept about somebody, in an area in which they have no role. */
-const MINE = { path: 'memory/me', load: async () => (await withLateTexts(import('./memory/pages/MyMemory.tsx'), 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory')).MyMemory }
+const MINE = { path: 'memory/me', load: async () => (await withLateTexts(import('./memory/pages/MyMemory.tsx'), 'agents', 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory')).MyMemory }
 const NO_ROLE = { path: 'no-role', load: async () => (await withLateTexts(import('./memory/pages/NoRole.tsx'), 'memories')).NoRole }
 /** Where somebody begins in an area. */
 const homeOf = (area: AreaOfMe): string => (beginsAtWork(area) ? workPath(area.id) : areaPath(area.id))

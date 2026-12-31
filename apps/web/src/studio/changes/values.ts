@@ -9,6 +9,7 @@ import type { Json } from '@nexgile/agent-spec/expr'
 import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, numberFormat } from '../../format'
+import { questionName, severityWord } from '../content-rules/severity-words'
 import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, limitWords, numberWords, templateWords, type StepTitles } from '../words'
 
 /** The language, and what a reference such as `${input.amount}` means where the change is. */
@@ -87,7 +88,7 @@ function wordOf(group: string, name: string, say: Speaker, values?: Record<strin
 
 /** What a package asks of a text (SAF-1): what is looked for, where, and what follows. Of a rule of the package that this app does not know, the words of the file. */
 export const textRule: Phrase = (value, say) => {
-  const { kinds, name, words, pattern, about, level, places, then } = fieldsOf(value)
+  const { kinds, name, words, pattern, about, level, places, then, severity } = fieldsOf(value)
   const wordFor = (key: string, one: Json): string => say.t(key, { defaultValue: raw(one) })
   const kindFor = (one: Json) => (isHarm(one) ? wordFor(`studio.contentRules.harm.${one}`, one) : wordFor(`studio.unit.contentKind.${raw(one)}`, one))
   const looksFor = has(kinds) ? formatList(itemsOf(kinds).map(kindFor))
@@ -97,9 +98,28 @@ export const textRule: Phrase = (value, say) => {
   const at = itemsOf(places ?? (has(about) ? ['to_system'] : [...CONTENT_PLACES]))
   return say.t('studio.changes.value.textRule', {
     what: has(name) ? say.t('studio.changes.value.textRuleNamed', { name: raw(name), what: from }) : from || MISSING,
-    places: at.length === CONTENT_PLACES.length ? say.t('studio.contentRules.at.all') : formatList(CONTENT_PLACES.filter((place) => at.includes(place)).map((place) => say.t(`studio.contentRules.at.${place}`))),
-    then: word('textRule')(then, say),
+    places: contentPlaces([...at], say),
+    then: has(severity) ? say.t('studio.changes.value.textRuleSeverity', { then: word('textRule')(then, say), severity: howBad(severity, say) }) : word('textRule')(then, say),
   })
+}
+/** How bad a find is, in the words for a judge's result. */
+export const howBad: Phrase = (value, say) => severityWord(say.t, raw(value))
+/** Where texts are looked at: "everywhere", or the names of the places in the order of the page. */
+export const contentPlaces: Phrase = (value, say) => {
+  const at = itemsOf(value)
+  return at.length === CONTENT_PLACES.length ? say.t('studio.contentRules.at.all') : formatList(CONTENT_PLACES.filter((place) => at.includes(place)).map((place) => say.t(`studio.contentRules.at.${place}`)))
+}
+/** The ready questions that a model asks. */
+export const questions: Phrase = (value) => formatList(itemsOf(value).map((one) => `“${questionName(raw(one))}”`))
+/** A rule in words: "Discounts": No discount above 10 percent is promised. (how bad, where, and with how many texts) */
+export const ruleInWords: Phrase = (value, say) => {
+  const { name, rule, severity, places, against, fine } = fieldsOf(value)
+  const texts = itemsOf(against).length + itemsOf(fine).length
+  return [
+    say.t('studio.changes.value.topic', { name: raw(name), about: raw(rule) }),
+    say.t('studio.changes.value.ruleInWords', { severity: howBad(severity, say), places: places === undefined ? say.t('studio.changes.value.usualPlaces') : contentPlaces(places, say) }),
+    ...(texts > 0 ? [say.t('studio.changes.value.ruleTexts', { count: texts, number: numberWords(texts) })] : []),
+  ].join(' ')
 }
 /** A topic that an agent speaks about: "Computers": Laptops, screens and printers. */
 export const topic: Phrase = (value, say) => {

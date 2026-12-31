@@ -953,6 +953,10 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     status: 200,
     request: async (program) => ({ path: '/api/v1/areas/finance/runs/retry-steps', body: { runs: [await failedTestRun(program)], reason: 'The bank answers again' } }),
   },
+  'rule_finds.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/rule-finds?days=7&severity=high,critical&order=most') },
+  'rule_measures.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/rule-measures') },
+  // this area has no rules in words: whoever may measure hears that
+  'rule_measures.go': { who: ['builder', 'administrator'], status: 404, request: async () => ({ path: '/api/v1/areas/finance/rule-measures', body: { rule: 'promises-return' } }) },
   'troubles.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/troubles?withNoted=true') },
   'troubles.note': {
     who: ['operator'],

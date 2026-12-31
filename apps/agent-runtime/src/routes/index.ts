@@ -73,6 +73,8 @@ import { secretRoutes } from './secrets.ts'
 import { repeatRunRoutes } from './repeat-runs.ts'
 import { triesRoutes } from './tries.ts'
 import { runQuestionRoutes } from './run-questions.ts'
+import { ruleFindRoutes } from './rule-finds.ts'
+import { ruleMeasureRoutes } from './rule-measures.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
 import { runPictureRoutes } from './run-picture.ts'
 import { runComputerRoutes } from './run-computers.ts'
@@ -138,7 +140,7 @@ export const ROUTES: readonly Route[] = [
   ...caseTestRoutes,
   ...caseSetRoutes,
   ...releaseRoutes,
-  ...runTroubleRoutes,
+  ...ruleFindRoutes, ...ruleMeasureRoutes, ...runTroubleRoutes,
   ...runComputerRoutes,
   ...runWorkbenchRoutes,
   ...runPlanRoutes,

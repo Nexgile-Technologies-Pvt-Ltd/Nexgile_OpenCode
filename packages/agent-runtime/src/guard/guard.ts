@@ -5,7 +5,7 @@
  *
  * Nothing of a text is kept here. The values that are hidden go to `values`, and whoever calls this decides where that is.
  */
-import { severerOf, type Severity, severityOfHarm, severityOfMark, severityOfRule, severityOfValue } from '@nexgile/agent-spec/content-rules'
+import { severerOf, type Severity, severityOfHarm, severityOfRule } from '@nexgile/agent-spec/content-rules'
 import type { ContentAllowed, ContentAnswer, ContentPlace, Json, PersonalWord } from '../contracts/index.ts'
 import { CheckAway } from '../content-checks/check-away.ts'
 import { createContentChecks } from '../content-checks/checks.ts'
@@ -13,6 +13,9 @@ import { type SaysTopics, tryFit } from '../content-checks/alone/try-fit.ts'
 import { answerFor, languageOf } from '../content-checks/harm/says.ts'
 import type { CaseRef, HiddenValues } from '../content-checks/hidden-values.ts'
 import type { MeaningFinder } from '../content-checks/meaning/finder.ts'
+import { badnessOfMark, badnessOfValue, ruleOfFollow } from '../content-checks/follows.ts'
+import { JUDGED_CHECK } from '../content-checks/judged/index.ts'
+import { allowedOf } from '../content-checks/note.ts'
 import type { OutsideCheck } from '../content-checks/outside-checks.ts'
 import { settledBySentence } from '../content-checks/settled-answer.ts'
 import { putValues, signsIn } from '../content-checks/signs.ts'
@@ -71,13 +74,13 @@ export interface GuardOptions {
 
 export const GUARD_RESULTS = ['go_on', 'changed', 'ask_a_person', 'blocked'] as const
 export type GuardResult = (typeof GUARD_RESULTS)[number]
-/** What was found: a value, a sign of a hidden order, a subject that can hurt, a rule for tools, and so on. `stop`: somebody has stopped the area. */
-export const GUARD_FINDS = ['value', 'order', 'topic', 'harm', 'server', 'off_topic', 'no_sense', 'tool', 'sign', 'depth', 'stop'] as const
+/** What was found: a value, a sign of a hidden order, a subject that can hurt, a sentence against a rule in words, a rule for tools, and so on. `stop`: somebody has stopped the area. */
+export const GUARD_FINDS = ['value', 'order', 'topic', 'harm', 'rule', 'server', 'off_topic', 'no_sense', 'tool', 'sign', 'depth', 'stop'] as const
 export type GuardFindWhat = (typeof GUARD_FINDS)[number]
 
 export interface GuardFind {
   what: GuardFindWhat
-  /** Of a value `iban`, of an order `speaks_to_model`, of harm `violence`, of a tool `more_than`. */
+  /** Of a value `iban`, of an order `speaks_to_model`, of harm `violence`, of a rule in words `promises-return` or `own`, of a tool `more_than`. */
   kind: string
   /** Of the rule that somebody has written, of the topic, of the server, or of the policy whose rule holds a tool. Null: it has none. */
   name: string | null
@@ -132,13 +135,17 @@ class Finds {
 
   addAnswer({ found, harms = [], checks = [], marks, refusedBy, gaps }: Omit<ContentAnswer, 'value' | 'verdict'>, policy: ContentPolicy, at: (path: string) => string): void {
     const places = (paths: readonly string[]) => [...new Set(paths.map(at))]
-    for (const { kind, by, rule, count, paths } of found) this.add({ what: 'value', kind, name: by ?? null, rule: rule as GuardFind['rule'], severity: severityOfValue(kind, rule), count, at: places(paths) })
+    for (const { kind, by, rule, count, paths } of found) this.add({ what: 'value', kind, name: by ?? null, rule: rule as GuardFind['rule'], severity: badnessOfValue(policy, kind, rule, by), count, at: places(paths) })
     for (const { harm, level, rule, count, paths } of harms) this.add({ what: 'harm', kind: harm, name: null, rule: rule as GuardFind['rule'], severity: severityOfHarm(level), count, at: places(paths) })
     for (const { kind, by, count, paths } of marks) {
       const then = kind === 'topic' ? (policy.topics.find(({ name }) => name === by)?.then ?? 'note') : policy.marks[kind]
-      this.add({ what: kind === 'topic' ? 'topic' : 'order', kind, name: by ?? null, rule: then === 'approval' ? 'ask' : then, severity: severityOfMark(kind), count, at: places(paths) })
+      this.add({ what: kind === 'topic' ? 'topic' : 'order', kind, name: by ?? null, rule: then === 'approval' ? 'ask' : then, severity: badnessOfMark(policy, kind, by), count, at: places(paths) })
     }
-    for (const { check, says } of checks) this.add({ what: 'server', kind: 'server', name: check, rule: says, severity: severityOfRule(says), count: 1, at: [] })
+    for (const { check, says, judged } of checks) {
+      const rule = ruleOfFollow(says) as GuardFind['rule']
+      if (judged) this.add({ what: 'rule', kind: judged.question ?? 'own', name: check, rule, severity: judged.severity, count: 1, at: places([judged.path]) })
+      else this.add({ what: 'server', kind: 'server', name: check, rule, severity: severityOfRule(says), count: 1, at: [] })
+    }
     if (refusedBy && !checks.some(({ check, says }) => check === refusedBy.name && says === 'refuse')) this.add({ what: 'server', kind: 'server', name: refusedBy.name, rule: 'refuse', severity: 'high', count: 1, at: [] })
     for (const { kind, paths } of gaps) if (kind === 'too_deep') this.add({ what: 'depth', kind, name: null, rule: 'refuse', severity: 'high', count: 1, at: places(paths) })
   }
@@ -232,7 +239,7 @@ class Guarding {
   private asks({ found, harms = [], checks = [] }: Omit<ContentAnswer, 'value' | 'verdict'>): void {
     const values = found.filter(({ rule }) => rule === 'ask').map(({ kind, by }) => (kind === 'own' ? `own:${by!}` : kind))
     const hurt = harms.filter(({ rule }) => rule === 'ask').map(({ harm }) => `harm:${harm}`)
-    const servers = checks.filter(({ says }) => says === 'ask').map(({ check }) => `check:${check}`)
+    const servers = checks.filter(({ says }) => says === 'ask').map(allowedOf)
     for (const one of [...values, ...hurt, ...servers]) this.wants.add(one)
   }
 
@@ -376,10 +383,13 @@ class Guarding {
     if (given === null) return { ...base, result: 'blocked', given: null, says: says ?? this.saysWhy(language), asks: null }
     if (wants.size > 0) {
       const names = (what: GuardFindWhat) => finds.names(what, 'ask').join(', ')
+      const askingServers = finds.names('server', 'ask')
       const about = [
         ...(finds.has('value', 'ask') ? [saysAsk('values', names('value'), language)] : []),
         ...(finds.has('harm', 'ask') && [...wants].some((one) => one.startsWith('harm:')) ? [saysAsk('hurts', names('harm'), language)] : []),
-        ...(finds.has('server', 'ask') ? [saysAsk('server', names('server'), language)] : []),
+        ...(finds.has('rule', 'ask') ? [saysAsk('rule', names('rule'), language)] : []),
+        ...(askingServers.includes(JUDGED_CHECK) ? [saysAsk('not_judged', '', language)] : []),
+        ...(askingServers.some((name) => name !== JUDGED_CHECK) ? [saysAsk('server', askingServers.filter((name) => name !== JUDGED_CHECK).join(', '), language)] : []),
         ...this.questions,
       ]
       // what the area has written for somebody who writes such words is for the user, whatever a person decides

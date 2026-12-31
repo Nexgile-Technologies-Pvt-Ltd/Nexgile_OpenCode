@@ -463,6 +463,8 @@ message ListRunsRequest {
   optional string before = 36;
   optional int64 limit = 37;
   optional string with = 38;
+  optional string severity = 39;
+  optional string rule = 40;
 }
 
 message RunPage {
@@ -1222,6 +1224,16 @@ message Approval {
     string name = 1;
     optional string reason = 2;
     bool is_away = 3;
+    Judged judged = 4;
+
+    message Judged {
+      optional string question = 1;
+      // One of: low, medium, high, critical.
+      string severity = 2;
+      repeated string sets = 3;
+      optional string sentence = 4;
+      optional string words = 5;
+    }
   }
 
   message InFile {

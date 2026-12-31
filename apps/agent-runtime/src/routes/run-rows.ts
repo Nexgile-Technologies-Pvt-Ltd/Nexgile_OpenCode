@@ -2,6 +2,7 @@
  * The runs that a filter finds, as the rows of a table (SEE-2, #2195): each run for itself, or those of a conversation or of a case together, in the order
  * of a number. The filter is that of `runs.list`, so the rows, the list and the numbers above them are of the same runs.
  */
+import { SEVERITIES } from '@nexgile/agent-spec/content-rules'
 import { countRunsOutsideTalks, findRunRows, listRuns, namesOfIds, pageOf, readRunRows, ROW_NUMBERS, type RowPlace, type RowsAsked, type RunRowFacts } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
@@ -40,12 +41,14 @@ export const RunRow = z.object({
   lastAt: Time,
   /** Sums, but for the time to the first word, which is the longest. The times in milliseconds: `worked` without `waited`, the time that people let it wait. `tokens_in` with what came from a cache, `tokens_out` with what was thought. */
   numbers: z.object({ worked: Whole, waited: Whole, first_word: Whole, tokens: Whole, tokens_in: Whole, tokens_cached: Whole, tokens_out: Whole, tokens_thinking: Whole, tool_calls: Whole }),
-  /** Of the models, in US dollars. Null for whoever has only a role that a package names, as are the next three. */
+  /** Of the models, in US dollars. Null for whoever has only a role that a package names, as are the next four. */
   costUsd: z.string().nullable(),
   /** What caches saved. Below 0: writing into them has cost more. */
   savedUsd: z.string().nullable(),
   /** What judges gave, from 1 to 5. Of several runs that of the worst one. */
   score: z.number().nullable(),
+  /** The worst that a rule for texts has found in them. Null: nothing. */
+  severity: z.enum(SEVERITIES).nullable(),
   /** So many people think well of one of the runs, and so many do not. */
   marks: z.object({ good: z.int(), bad: z.int() }).nullable(),
   /** One run at least did not tell these numbers, so they are at least so large. */
@@ -100,7 +103,7 @@ export function shownRow(facts: RunRowFacts, { titleOf, centres }: Words, names:
   const isShown = (name: string): boolean => seesAll || (name !== 'saved' && name !== 'cost')
   return {
     id: key, caseId, runs, of, errors, firstAt, lastAt, numbers, untold: untold.filter(isShown), models, errorCodes, channels, languages, files,
-    costUsd: seesAll ? facts.costUsd : null, savedUsd: seesAll ? facts.savedUsd : null, score: seesAll ? facts.score : null, marks: seesAll ? facts.marks : null,
+    costUsd: seesAll ? facts.costUsd : null, savedUsd: seesAll ? facts.savedUsd : null, score: seesAll ? facts.score : null, severity: seesAll ? facts.severity : null, marks: seesAll ? facts.marks : null,
     packages: facts.packages.map((id) => ({ id, title: titleOf.package(id) })), workflows: each(titleOf.workflow, facts.workflows), versions: facts.versions, agents: each(titleOf.agent, facts.agents), tools: each(titleOf.tool, facts.tools),
     startedBy: seesAll ? facts.starters.map(({ kind, id }) => ({ kind, id, name: (kind === 'person' ? names.people[id] : kind === 'api' ? names.keys[id] : undefined) ?? null })) : [],
     people: seesAll ? facts.people.map((id) => ({ id, name: names.people[id] ?? null })) : [], tags: seesAll ? facts.tags : [], costCentres: seesAll ? facts.costCentres.map((id) => ({ id, title: centres.get(id) ?? null })) : [],

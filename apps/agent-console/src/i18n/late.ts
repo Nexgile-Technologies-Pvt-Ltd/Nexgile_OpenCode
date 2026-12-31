@@ -9,6 +9,7 @@ export const LATE = [
   'a2a',
   'access',
   'addresses',
+  'agents',
   'agents.change',
   'agents.changes',
   'agents.cost',
@@ -57,6 +58,7 @@ export const LATE = [
   'connections.setUp',
   'connections.together',
   'connections.try',
+  'content',
   'content.change',
   'content.checks',
   'content.clouds',
@@ -97,6 +99,7 @@ export const LATE = [
   'inbox.unknown',
   'inbox.when',
   'inside',
+  'judged',
   'keeps',
   'keys',
   'look',
@@ -123,6 +126,7 @@ export const LATE = [
   'paper',
   'picture',
   'plans',
+  'problems',
   'problems.about',
   'problems.run',
   'problems.to',
@@ -167,6 +171,7 @@ export const LATE = [
   'severity',
   'sheet',
   'sources',
+  'starts',
   'starts.app',
   'starts.form',
   'starts.refused',
@@ -191,9 +196,9 @@ const BEGINNINGS: ReadonlySet<string> = new Set(LATE)
 /** `budgets.title`: the title of a page is in the navigation, which every start shows. */
 const TITLE = /^\w+\.title$/
 
-/** The beginning of a late text, else null. A key that is a beginning itself, such as `agents.change`, comes with the start. */
+/** The beginning of a late text, else null. A key that is a beginning itself, such as `content.harm`, comes with the start: a page that names it as a beginning does not show it. */
 export function lateOf(key: string): LateTexts | null {
-  if (TITLE.test(key)) return null
+  if (TITLE.test(key) || BEGINNINGS.has(key)) return null
   // the longest one: thousands of keys are asked for, so none is compared with all beginnings
   for (let at = key.lastIndexOf('.'); at > 0; at = key.lastIndexOf('.', at - 1)) {
     const one = key.slice(0, at)

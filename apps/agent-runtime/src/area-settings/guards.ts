@@ -8,7 +8,7 @@ import { looserPlaces, NOTHING_ASKED } from '@nexgile/agent-runtime/content-chec
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { EMBEDDING_ROLE } from '@nexgile/agent-runtime/models'
 import { contentOfCall, GUARD_ID, GUARD_LIMITS, type GuardPolicies, type GuardPolicy, guardPolicySchema } from '@nexgile/agent-runtime/guard'
-import { NEEDS_TOPICS_SORTED, readValue, type Settings } from '../settings.ts'
+import { NEEDS_A_JUDGE, NEEDS_TOPICS_SORTED, readValue, type Settings } from '../settings.ts'
 
 const JUDGE = 'judge'
 const NONE: GuardPolicies = {}
@@ -46,6 +46,7 @@ export function guardsKind({ areas }: Pick<Settings, 'areas'>): KeyedKind<GuardP
       return [
         ...(rules?.topics && !(JUDGE in roles) ? [{ path: ['rules', 'topics'], message: 'needs a model that says whether a text is about them: "models.judge"' }] : []),
         ...(rules?.only_topics && ![JUDGE, EMBEDDING_ROLE].some((role) => role in roles) ? [{ path: ['rules', 'only_topics'], message: NEEDS_TOPICS_SORTED }] : []),
+        ...(rules?.judged && !((rules.judged.model ?? JUDGE) in roles) ? [{ path: ['rules', 'judged'], message: `${NEEDS_A_JUDGE}: "models.${rules.judged.model ?? JUDGE}"` }] : []),
         ...(Object.keys(would).length > GUARD_LIMITS.policies ? [{ path: [], message: `would be more than ${GUARD_LIMITS.policies} policies in this area` }] : []),
       ]
     },

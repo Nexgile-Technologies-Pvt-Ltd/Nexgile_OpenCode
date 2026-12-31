@@ -1,6 +1,8 @@
 /** One set of rules on top of another one: of each kind the stricter holds, and nothing gets looser. For a ready beginning (SAF-2) or a ready set for a law (SAF-8) that somebody puts into the draft of an organisation. */
 import { joinSenseRules, senseRuleOf } from './fit.ts'
+import { joinJudged, JUDGED_LIMITS, judgedRulesOf, writeJudged } from './judged/format.ts'
 import type { OrganizationRules } from './rules.ts'
+import { FOLLOWS, joinSeverities, SEVERITIES } from './severity.ts'
 import { joinSourcesRules, sourcesRuleOf } from './sources.ts'
 import {
   CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, HARM_RULES, type HarmLevel, harmLevels, type HarmRule, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS,
@@ -46,13 +48,23 @@ function senseOf(a: NonNullable<Content['sense']>, b: NonNullable<Content['sense
   return { ...rule, ...(says !== undefined && { says }) }
 }
 
+/** A rule in words whose name is there already stays as it is. A version has one list of places, so questions that `more` asks elsewhere are asked in all of them. */
+function judgedOf(a: Content['judged'], b: Content['judged']): Content['judged'] {
+  if (!a || !b) return a ?? b
+  const [mine, theirs] = [judgedRulesOf(a), judgedRulesOf(b)]
+  const names = new Set(mine.own.map(({ name }) => name.toLowerCase()))
+  const { questions, own, ...rest } = joinJudged({ ...theirs, own: theirs.own.filter(({ name }) => !names.has(name.toLowerCase())) }, mine)!
+  const places = CONTENT_PLACES.filter((place) => questions.some((one) => one.places.includes(place)))
+  return writeJudged({ ...rest, questions: questions.map((one) => ({ ...one, places })), own: own.slice(0, JUDGED_LIMITS.own) })[0]
+}
+
 /**
  * `more` adds to `rules`. A rule or a subject whose name is there already stays as it is: somebody may have changed it on purpose. What would let more
  * through (`readable`, `shownToPeople`) and what belongs to one company alone (`checks`, `models`, `memory`) is not taken from `more`.
  */
 export function addRules(rules: OrganizationRules, more: OrganizationRules): OrganizationRules {
   const [a, b]: [Content, Content] = [rules.content ?? {}, more.content ?? {}]
-  const { places: _, marks: __, own: ___, topics: ____, outsideCheckFails: _____, harm: ______, sources: _______, notKept: ________, onlyTopics: _________, sense: __________, ...others } = a
+  const { places: _, marks: __, own: ___, topics: ____, outsideCheckFails: _____, harm: ______, sources: _______, notKept: ________, onlyTopics: _________, sense: __________, judged: ___________, severity: ____________, ...others } = a
   const content = said({
     places: each(CONTENT_PLACES, (place) => each(CONTENT_SHAPES, (kind) => stricter(CONTENT_RULES, a.places?.[place]?.[kind], b.places?.[place]?.[kind]))),
     marks: each(ORDER_MARKS, (mark) => stricter(MARK_RULES, a.marks?.[mark], b.marks?.[mark])),
@@ -64,6 +76,13 @@ export function addRules(rules: OrganizationRules, more: OrganizationRules): Org
     // a version has one list of topics, and two of them would say something else than either
     onlyTopics: a.onlyTopics ?? b.onlyTopics,
     sense: a.sense && b.sense ? senseOf(a.sense, b.sense) : (a.sense ?? b.sense),
+    judged: judgedOf(a.judged, b.judged),
+    severity: a.severity || b.severity
+      ? said({
+          then: each(SEVERITIES, (one) => stricter(FOLLOWS, a.severity?.then?.[one], b.severity?.then?.[one])), asks: a.severity?.asks ?? b.severity?.asks,
+          of: a.severity?.of && b.severity?.of ? joinSeverities(a.severity.of, b.severity.of) : (a.severity?.of ?? b.severity?.of),
+        }) ?? {}
+      : undefined,
     sources: a.sources && b.sources ? joinSourcesRules(sourcesRuleOf(a.sources), sourcesRuleOf(b.sources))! : (a.sources ?? b.sources),
   }) as Content | undefined
   return { ...(content && { content }), ...(rules.checks && { checks: rules.checks }), ...(rules.models && { models: rules.models }), ...(rules.memory && { memory: rules.memory }) }

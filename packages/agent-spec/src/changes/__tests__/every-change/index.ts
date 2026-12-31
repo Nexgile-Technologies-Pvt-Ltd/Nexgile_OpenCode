@@ -46,6 +46,7 @@ const LIKE: [RegExp, string[]][] = [
 ]
 /** Words of which one can stand where another one does. */
 const GROUPS = [
+  ['low', 'medium', 'high', 'critical'], ['note', 'warn', 'ask', 'refuse'],
   ['email', 'name', 'id'],
   ['hour', 'day', 'week', 'month', 'case'], ['agent', 'workflow', 'person', 'area'], ['read', 'act'], ['draft', 'tested', 'approved', 'outdated'], ['reversible', 'compensated', 'final'], ['stop', 'continue'],
   ['person', 'itself'], ['person', 'vault'], ['once', 'never'], ['one', 'first'], ['signature', 'access_key'], ['before_effect', 'any_error'], ['up', 'down'], ['from', 'to', 'both', 'none'], ['done', 'failed', 'waiting'], ['yes', 'no', 'none'],

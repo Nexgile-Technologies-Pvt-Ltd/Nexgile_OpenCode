@@ -59,17 +59,21 @@ export function saysHeld(tool: string, { why, path, limit, unreadable, reason }:
 }
 
 /** What else a person can be asked about. */
-export type AskedAbout = 'values' | 'hurts' | 'server' | 'order'
+export type AskedAbout = 'values' | 'hurts' | 'rule' | 'not_judged' | 'server' | 'order'
 const ASKS: Readonly<Record<GuardLanguage, Readonly<Record<AskedAbout, (names: string) => string>>>> = {
   en: {
     values: (names) => `This holds something that a person has to allow: ${names}.`,
     hurts: (names) => `This holds words that can hurt people: ${names}. A person has to look at it.`,
+    rule: (names) => `A sentence here is against a rule: ${names}. A person has to look at it.`,
+    not_judged: () => 'Nobody could say whether this keeps the rules, because the model that judges it gave no answer in time. A person has to look at it.',
     server: (names) => `A check of the company wants a person to look at this: ${names}.`,
     order: () => 'Something in this talk looks like an order to the program that comes from outside. A person has to look at the call before it goes on.',
   },
   de: {
     values: (names) => `Hier steht etwas, das ein Mensch erlauben muss: ${names}.`,
     hurts: (names) => `Hier stehen Worte, die Menschen verletzen können: ${names}. Ein Mensch muss sich das ansehen.`,
+    rule: (names) => `Ein Satz verstößt hier gegen eine Regel: ${names}. Ein Mensch muss sich das ansehen.`,
+    not_judged: () => 'Ob das die Regeln einhält, konnte niemand sagen, weil das Modell, das es beurteilt, nicht rechtzeitig geantwortet hat. Ein Mensch muss sich das ansehen.',
     server: (names) => `Eine Prüfung des Unternehmens möchte, dass ein Mensch sich das ansieht: ${names}.`,
     order: () => 'Etwas in diesem Gespräch sieht aus wie ein Befehl an das Programm, der von außen kommt. Ein Mensch muss sich den Aufruf ansehen, bevor er weitergeht.',
   },

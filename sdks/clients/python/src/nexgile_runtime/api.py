@@ -87,6 +87,9 @@ releases.changes GET /api/v1/areas/{area}/releases/{release}/changes
 releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
 releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
 releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
+rule_finds.list GET /api/v1/areas/{area}/rule-finds
+rule_measures.list GET /api/v1/areas/{area}/rule-measures
+rule_measures.go POST /api/v1/areas/{area}/rule-measures
 runs.in_trouble GET /api/v1/areas/{area}/runs/in-trouble
 runs.failed GET /api/v1/areas/{area}/runs/failed
 runs.computers GET /api/v1/areas/{area}/runs/{run}/computers
@@ -424,7 +427,7 @@ class GuardAnswerTool(_GuardAnswerTool):
 class GuardFind(TypedDict):
     """Of `guard.ask`."""
 
-    what: Literal["value", "order", "topic", "harm", "server", "off_topic", "no_sense", "tool", "sign", "depth", "stop"] | str
+    what: Literal["value", "order", "topic", "harm", "rule", "server", "off_topic", "no_sense", "tool", "sign", "depth", "stop"] | str
     kind: str
     name: str | None
     rule: Literal["note", "hide", "ask", "refuse"] | str

@@ -2,7 +2,7 @@
 import { decimalOf, isUnclear } from '@nexgile/agent-spec/answers'
 import { decimalIn } from '@nexgile/agent-spec/values'
 import { dollarsIn } from '../agents/words.ts'
-import { roleTitle } from '../alerts/words.ts'
+import { roleTitle } from '../alerts/shared.ts'
 import type { Answer } from '../api/client.ts'
 import type { Texts } from '../i18n/index.ts'
 import { clockIn, dayOf } from '../ui/time.ts'
