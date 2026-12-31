@@ -5457,6 +5457,35 @@ function codeSearchFixture(request: (ids: { searchId: string; repositoryId: stri
 }
 const SEARCH_BY_B = { atNight: true, eachMonth: true, beforeVersion: false, versionBranches: 'release/*', timeZone: 'UTC', limitUsd: 9, nightLimitUsd: 4, notes: 'By B', version: 1 }
 
+/** SCN-6: a fixture of a route of an attack test of A, with a target that A owns, an agreement, and a run with the record of one request. */
+function attackTestFixture(request: (ids: { targetId: string; runId: string; address: string }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; namesNothing?: true } = () => ({ namesNothing: true })): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [targetId, runId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const address = `a-secret-shop-${++n}.test`
+      const token = `nexgile-attack-test=secret${n}`
+      const db = ctx.world.t.admin
+      const sealed = await ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label: 'attack-test-proof', id: targetId }, token)))
+      await db`
+        insert into attack_test_targets (org_id, id, address, proof, proof_at, token, ownership, created_by, created_at, changed_at)
+        values (${A(ctx)}, ${targetId}, ${address}, 'dns', ${`_nexgile-attack-test.${address} TXT`}, ${sealed}, 'proven', ${ctx.members.A.editor.userId}, now(), now())`
+      await db`
+        insert into attack_test_agreements (org_id, target_id, addresses, window_days, window_from_hour, window_to_hour, window_time_zone, rate_per_second, accounts, contact, accepted_by, accepted_at, created_at, changed_at)
+        values (${A(ctx)}, ${targetId}, ${[address]}, ${[1, 2, 3, 4, 5]}, 0, 24, 'UTC', 5, ${['owner@a-secret.test']}, 'A secret contact', ${ctx.members.A.owner.userId}, now(), now(), now())`
+      await db`
+        insert into attack_tests (org_id, id, target_id, status, checks, allowed_addresses, rate_per_second, window_days, window_from_hour, window_to_hour, window_time_zone, limit_usd, created_by, created_at, changed_at)
+        values (${A(ctx)}, ${runId}, ${targetId}, 'stopped', ${['injection']}, ${[address]}, 5, ${[1, 2, 3, 4, 5]}, 0, 24, 'UTC', 10, ${ctx.members.A.editor.userId}, now(), now())`
+      await db`
+        insert into attack_test_requests (org_id, run_id, seq, at, method, host, path, purpose, allowed, refused, status)
+        values (${A(ctx)}, ${runId}, 0, now(), 'GET', ${address}, '/a-secret-path', 'a secret purpose', true, null, 200)`
+      const { namesNothing, params, ...rest } = request({ targetId, runId, address })
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...params }, ...rest })
+      return { input: make(A(ctx)), ids: [targetId, runId, address, 'a secret purpose', 'A secret contact'], ...(!namesNothing && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+const AGREEMENT_BY_B = { addresses: ['b-secret-shop.test'], window: { days: [1, 2, 3], fromHour: 9, toHour: 17, timeZone: 'UTC' }, ratePerSecond: 3, accounts: ['owner@b-secret.test'], contact: 'By B', version: 0 }
+
 const OUTSIDE_BY_B = { name: 'By B', platform: 'p', purpose: 'x', does: 'answers', sees: 'nothing' }
 
 /** FLW-6: a fixture of a route of the marked cases of a step of a project of A, with a case that somebody of A marked and a measurement that runs. `other`: another step, which can have this case. */
@@ -8134,6 +8163,18 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'codeSearches.get': codeSearchFixture(({ searchId }) => ({ params: { searchId } })),
   'codeSearches.stop': codeSearchFixture(({ searchId }) => ({ params: { searchId } })),
   'codeSearches.continue': codeSearchFixture(({ searchId }) => ({ params: { searchId }, body: {} })),
+  'attackTests.targets.list': attackTestFixture(),
+  'attackTests.targets.add': attackTestFixture(() => ({ namesNothing: true, body: { address: 'b-secret-shop.test', proof: 'dns' } })),
+  'attackTests.targets.get': attackTestFixture(({ targetId }) => ({ params: { targetId } })),
+  'attackTests.targets.remove': attackTestFixture(({ targetId }) => ({ params: { targetId } })),
+  'attackTests.targets.verify': attackTestFixture(({ targetId }) => ({ params: { targetId } })),
+  'attackTests.agreement.get': attackTestFixture(({ targetId }) => ({ params: { targetId } })),
+  'attackTests.agreement.accept': attackTestFixture(({ targetId }) => ({ params: { targetId }, body: AGREEMENT_BY_B })),
+  'attackTests.list': attackTestFixture(),
+  'attackTests.start': attackTestFixture(({ targetId }) => ({ body: { targetId, checks: ['injection'], limitUsd: 5 } })),
+  'attackTests.get': attackTestFixture(({ runId }) => ({ params: { runId } })),
+  'attackTests.stop': attackTestFixture(({ runId }) => ({ params: { runId } })),
+  'attackTests.requests': attackTestFixture(({ runId }) => ({ params: { runId } })),
   'security.findings.list': codeFindingFixture(() => ({ namesNothing: true, query: { state: 'all' } })),
   'security.findings.get': codeFindingFixture(({ findingId }) => ({ params: { findingId } })),
   'security.findings.state': codeFindingFixture(({ findingId }) => ({ body: { findings: [{ id: findingId, version: 1 }], state: 'confirmed' } })),

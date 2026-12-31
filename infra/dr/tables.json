@@ -38,6 +38,21 @@
   "approval_signing_requests": {
     "optional": true
   },
+  "attack_test_agreements": {
+    "optional": true
+  },
+  "attack_test_findings": {
+    "optional": true
+  },
+  "attack_test_requests": {
+    "optional": true
+  },
+  "attack_test_targets": {
+    "optional": true
+  },
+  "attack_tests": {
+    "optional": true
+  },
   "audit_anchors": {
     "optional": true
   },

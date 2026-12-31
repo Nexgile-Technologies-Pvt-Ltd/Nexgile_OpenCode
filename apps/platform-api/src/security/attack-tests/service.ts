@@ -1,0 +1,224 @@
+/**
+ * Attack tests: targets, the agreement, and the run's life (SCN-6). Whether the person may act is checked by the routes; this layer keeps the rules of the feature:
+ * a target must prove ownership before a run, an owner must have accepted the agreement with a fresh sign-in, and the window must be open now. The proof reaches the
+ * network, so it happens outside a transaction (like a search that asks a Git host): the token is read in one transaction, looked for, and the outcome written in
+ * another. A run needs a runner and a model; where there is none it stands still with a reason, and nothing leaves.
+ */
+import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
+import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { FindingActor } from '../findings/types.ts'
+import type { AttackTestEnv } from './env.ts'
+import { PROOF_KEY_LABEL } from './env.ts'
+import { makeProofToken, proofPlace, proveOwnership } from './proof.ts'
+import {
+  addRequest,
+  addRunFinding,
+  type AgreementRow,
+  insertRun,
+  insertTarget,
+  readAgreement,
+  readRun,
+  readTarget,
+  removeTarget,
+  RUN_JOB,
+  RUN_MAX_ATTEMPTS,
+  type RunRow,
+  setRunStatus,
+  setTargetProof,
+  type TargetRow,
+  tokenOf,
+  upsertAgreement,
+} from './store.ts'
+import type { AttackTestCheck } from '@nexgile/platform-client'
+
+/** Jobs go in only in the transaction of the change they follow from, so this queue never connects itself. */
+const IN_TX = createJobQueue(
+  new Proxy({} as Db, {
+    get() {
+      throw new Error('the jobs of a run are put in with the change that they follow from')
+    },
+  }),
+)
+
+const byWhom = (actor: FindingActor) => ({ actor: actor.audit })
+
+/** A fresh target, with the place and token the organisation must put to prove it owns the address. */
+export async function addTarget(
+  env: AttackTestEnv,
+  orgId: string,
+  input: { address: string; proof: 'file' | 'dns'; repositoryId: string | null },
+  actor: FindingActor,
+): Promise<{ id: string; proof: 'file' | 'dns'; proofAt: string; token: string }> {
+  const id = Bun.randomUUIDv7()
+  const token = makeProofToken(() => Bun.randomUUIDv7().replace(/-/g, ''))
+  const now = new Date(env.now())
+  await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const sealed = packEncrypted(await env.keys.encryptForOrg(tx, { label: PROOF_KEY_LABEL, id }, token))
+      await insertTarget(tx, { id, address: input.address.trim().toLowerCase(), proof: input.proof, proofAt: proofPlace(input.proof, input.address.trim().toLowerCase()), token: sealed, repositoryId: input.repositoryId, createdBy: actor.userId, now })
+      await env.audit.record({ action: 'attack_test.target_added', orgId, ...byWhom(actor), target: { type: 'attack_test_target', id }, outcome: 'success', details: { proof: input.proof } }, tx)
+    },
+    { ...(actor.userId ? { userId: actor.userId } : {}), name: 'attack_test.add' },
+  )
+  return { id, proof: input.proof, proofAt: proofPlace(input.proof, input.address.trim().toLowerCase()), token }
+}
+
+export async function removeTargetById(env: AttackTestEnv, orgId: string, id: string, actor: FindingActor): Promise<void> {
+  await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const target = await readTarget(tx, id, { lock: true })
+      if (!target) throw new ApiError('not_found', 'The target was not found.')
+      await removeTarget(tx, id)
+      await env.audit.record({ action: 'attack_test.target_removed', orgId, ...byWhom(actor), target: { type: 'attack_test_target', id }, outcome: 'success', details: {} }, tx)
+    },
+    { ...(actor.userId ? { userId: actor.userId } : {}), name: 'attack_test.remove' },
+  )
+}
+
+/** Looks again whether the organisation owns the target, reaching the network outside a transaction, and writes the outcome. */
+export async function verifyTarget(env: AttackTestEnv, orgId: string, id: string, actor: FindingActor): Promise<TargetRow> {
+  const read = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const target = await readTarget(tx, id)
+      if (!target) throw new ApiError('not_found', 'The target was not found.')
+      const sealed = await tokenOf(tx, id)
+      const token = sealed ? new TextDecoder().decode(await env.keys.decryptForOrg(tx, { label: PROOF_KEY_LABEL, id }, unpackEncrypted(sealed))) : null
+      return { target, token }
+    },
+    { name: 'attack_test.verify_read' },
+  )
+  if (!read.token) throw new ApiError('not_found', 'The target was not found.')
+  const result = await proveOwnership(env.reach, { address: read.target.address, proof: read.target.proof }, read.token)
+  const now = new Date(env.now())
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      await setTargetProof(tx, id, result.ownership, result.refusal, now)
+      await env.audit.record({ action: 'attack_test.verified', orgId, ...byWhom(actor), target: { type: 'attack_test_target', id }, outcome: result.ownership === 'proven' ? 'success' : 'denied', details: { ownership: result.ownership, ...(result.refusal ? { refusal: result.refusal } : {}) } }, tx)
+      const after = await readTarget(tx, id)
+      return after!
+    },
+    { ...(actor.userId ? { userId: actor.userId } : {}), name: 'attack_test.verify' },
+  )
+}
+
+export interface AgreementInput {
+  addresses: string[]
+  window: { days: number[]; fromHour: number; toHour: number; timeZone: string }
+  ratePerSecond: number
+  accounts: string[]
+  contact: string
+  version: number
+}
+
+/** Accepts the agreement for a target. The route enforces the fresh sign-in; this writes it, with the target's own address always allowed. */
+export async function acceptAgreement(env: AttackTestEnv, orgId: string, id: string, input: AgreementInput, actor: FindingActor): Promise<AgreementRow> {
+  const now = new Date(env.now())
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const target = await readTarget(tx, id, { lock: true })
+      if (!target) throw new ApiError('not_found', 'The target was not found.')
+      const current = await readAgreement(tx, id)
+      if ((current?.version ?? 0) !== input.version) throw new ApiError('version_conflict', 'The agreement changed since you read it.')
+      const addresses = [...new Set([target.address, ...input.addresses].map((a) => a.trim().toLowerCase()))]
+      const saved = await upsertAgreement(tx, {
+        targetId: id,
+        addresses,
+        windowDays: [...new Set(input.window.days)].sort((a, b) => a - b),
+        windowFromHour: input.window.fromHour,
+        windowToHour: input.window.toHour,
+        windowTimeZone: input.window.timeZone,
+        ratePerSecond: input.ratePerSecond,
+        accounts: input.accounts.map((a) => a.trim().toLowerCase()),
+        contact: input.contact,
+        acceptedBy: actor.userId,
+        now,
+      })
+      await env.audit.record({ action: 'attack_test.agreed', orgId, ...byWhom(actor), target: { type: 'attack_test_target', id }, outcome: 'success', details: { addresses: addresses.length, rate_per_second: input.ratePerSecond } }, tx)
+      return saved
+    },
+    { ...(actor.userId ? { userId: actor.userId } : {}), name: 'attack_test.agree' },
+  )
+}
+
+/** Whether the window is open at `at`, read in the agreement's time zone. */
+export function windowOpen(window: { days: number[]; fromHour: number; toHour: number; timeZone: string }, at: Date): boolean {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: window.timeZone, weekday: 'short', hour: 'numeric', hour12: false }).formatToParts(at)
+  const weekdayName = parts.find((p) => p.type === 'weekday')?.value ?? ''
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '-1')
+  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(weekdayName)
+  if (day < 0 || !window.days.includes(day)) return false
+  return window.fromHour <= window.toHour ? hour >= window.fromHour && hour < window.toHour : hour >= window.fromHour || hour < window.toHour
+}
+
+/** Starts a run, after proof, agreement and the open window. Snapshots the agreement so a later change does not widen it. Stands still without a runner. */
+export async function startRun(env: AttackTestEnv, orgId: string, input: { targetId: string; checks: AttackTestCheck[]; limitUsd: number }, actor: FindingActor): Promise<RunRow> {
+  const id = Bun.randomUUIDv7()
+  const now = new Date(env.now())
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const target = await readTarget(tx, input.targetId, { lock: true })
+      if (!target) throw new ApiError('not_found', 'The target was not found.')
+      if (target.ownership !== 'proven') throw new ApiError('precondition_failed', 'The target has not proven it is owned.')
+      const agreement = await readAgreement(tx, input.targetId)
+      if (!agreement || agreement.acceptedAt === null) throw new ApiError('precondition_failed', 'No agreement has been accepted for this target.')
+      if (!windowOpen({ days: agreement.windowDays, fromHour: agreement.windowFromHour, toHour: agreement.windowToHour, timeZone: agreement.windowTimeZone }, now))
+        throw new ApiError('precondition_failed', 'The time window of the agreement is not open now.')
+      await insertRun(tx, {
+        id,
+        targetId: input.targetId,
+        checks: input.checks,
+        allowedAddresses: agreement.addresses,
+        ratePerSecond: agreement.ratePerSecond,
+        windowDays: agreement.windowDays,
+        windowFromHour: agreement.windowFromHour,
+        windowToHour: agreement.windowToHour,
+        windowTimeZone: agreement.windowTimeZone,
+        limitUsd: input.limitUsd,
+        createdBy: actor.userId,
+        now,
+      })
+      if (!env.hasRunners) await setRunStatus(tx, id, { status: 'queued', reason: 'runner_unavailable', now })
+      else await IN_TX.enqueue({ kind: RUN_JOB, orgId, payload: { runId: id }, dedupeKey: `attack_test:${id}:start`, maxAttempts: RUN_MAX_ATTEMPTS }, tx)
+      await env.audit.record({ action: 'attack_test.started', orgId, ...byWhom(actor), target: { type: 'attack_test', id }, outcome: 'success', details: { target_id: input.targetId, checks: input.checks.length } }, tx)
+      const row = await readRun(tx, id)
+      return row!
+    },
+    { ...(actor.userId ? { userId: actor.userId } : {}), name: 'attack_test.start' },
+  )
+}
+
+/** **Stop now**: the run is set to stopping/stopped so its gateway lets nothing more out. */
+export async function stopRun(env: AttackTestEnv, orgId: string, id: string, actor: FindingActor): Promise<RunRow> {
+  const now = new Date(env.now())
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const run = await readRun(tx, id, { lock: true })
+      if (!run) throw new ApiError('not_found', 'The run was not found.')
+      const open = run.status === 'running' || run.status === 'queued' || run.status === 'stopping'
+      if (open) await setRunStatus(tx, id, { status: run.status === 'running' ? 'stopping' : 'stopped', reason: 'person_stopped', stoppedBy: actor.userId, ...(run.status === 'running' ? {} : { endedAt: now }), now })
+      await env.audit.record({ action: 'attack_test.stopped', orgId, ...byWhom(actor), target: { type: 'attack_test', id }, outcome: 'success', details: {} }, tx)
+      const row = await readRun(tx, id)
+      return row!
+    },
+    { ...(actor.userId ? { userId: actor.userId } : {}), name: 'attack_test.stop' },
+  )
+}
+
+/** Records a request a run made through its gateway, and a finding when one is proven. Used by the run executor and the integration tests. */
+export async function recordProbe(
+  tx: OrgTx,
+  run: { id: string; seq: number },
+  probe: { method: string; host: string; path: string; purpose: string; allowed: boolean; refused: string | null; status: number | null },
+): Promise<void> {
+  await addRequest(tx, { runId: run.id, seq: run.seq, at: new Date(), method: probe.method, host: probe.host, path: probe.path, purpose: probe.purpose, allowed: probe.allowed, refused: probe.refused, status: probe.status })
+}
+
+export { addRunFinding }
