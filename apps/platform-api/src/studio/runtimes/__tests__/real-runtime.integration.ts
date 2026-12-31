@@ -1472,6 +1472,8 @@ test.skipIf(!hasOpenssl)('the use of the agents: Studio has the same numbers as 
   settings = settings.replace(/features: \[[^\]]*\]/, 'features: [settings, signs, usage]')
   writeFileSync(settingsFile, settings)
   await command('studio', 'leave')
+  // the tests before have used models in other areas of the same program, and this day has only the letters below
+  await pass(DAY)
   await withinADay()
   model.refuses = null
   model.script = () => ({ says: { text: 'We take care of all refunds.' } })
