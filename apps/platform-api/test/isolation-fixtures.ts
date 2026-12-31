@@ -5486,7 +5486,7 @@ function studioRoundFixture(request: { of?: 'project' | 'talk'; body?: unknown }
 }
 
 /** QUA-5: a fixture of a route about what goes wrong in the work of a project of A, and about its one change or its one decision. `startsWith`: the rest of a request for a change of its one group. */
-function studioImproveFixture(request: { of?: 'project' | 'order' | 'change' | 'decision' | 'finding' | 'organisation'; body?: unknown; startsWith?: object } = {}): IsolationFixture {
+function studioImproveFixture(request: { of?: 'project' | 'order' | 'change' | 'decision' | 'finding' | 'organisation' | 'chat' | 'limit'; body?: unknown; startsWith?: object } = {}): IsolationFixture {
   return {
     setup: async (ctx) => {
       const p = await aStudioProject(ctx)
@@ -5537,10 +5537,21 @@ function studioImproveFixture(request: { of?: 'project' | 'order' | 'change' | '
       await db`
         insert into studio_agent_watches (org_id, id, project_id, runtime_id, area, package, agent, is_on, every, month_usd, set_by, set_at, next_at)
         values (${A(ctx)}, ${watchId}, ${p.projectId}, ${runtimeId}, 'secret-real-area', 'secret-package', 'secret-of-a', true, 'day', 20, ${userId}, now(), now() + interval '1 day')`
-      const body = request.startsWith ? { lookId, group: groupId, ...request.startsWith } : request.body
-      const of: Record<string, string> = { project: {}, organisation: {}, order: { orderId: changeId }, change: { changeId }, decision: { decisionId }, finding: { findingId } }[request.of ?? 'change']
-      const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...(request.of !== 'organisation' && { projectId: p.projectId }), ...of }, ...(body !== undefined && { body }) })
-      const ids = [...p.ids, lookId, changeId, decisionId, groupId, findingId, eventId, watchId, 'a secret finding', 'a secret need', 'a secret word', runtimeId, name, 'secret-area', 'secret-real-area', 'a secret group', 'a secret sentence', 'another secret sentence', 'a secret reason', 'a secret no', 'secret-model']
+      const [chatId, limitId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      // an organisation has at most 20 chats, and a test can call each route in one organisation
+      await db`delete from studio_finding_chats where org_id = ${A(ctx)} and id in (select id from studio_finding_chats where org_id = ${A(ctx)} order by id desc offset 10)`
+      await db`
+        insert into studio_finding_chats (org_id, id, kind, name, host, address_encrypted, tells, at_hour, time_zone, set_by, set_at)
+        values (${A(ctx)}, ${chatId}, 'slack', 'a secret chat', 'a-secret-host.test', ${await seal('studio-finding-chat', chatId, 'https://a-secret-host.test/a-secret-address')}, '{critical}', 8, 'UTC', ${userId}, now())`
+      await db`insert into studio_watch_limits (org_id, id, month_usd, set_by, set_at) values (${A(ctx)}, ${limitId}, 200, ${userId}, now())`
+      await db`update studio_agent_watches set limit_id = ${limitId} where org_id = ${A(ctx)} and id = ${watchId}`
+      await db`insert into studio_finding_choices (org_id, user_id, every, at_hour, time_zone) values (${A(ctx)}, ${userId}, 'day', 8, 'UTC') on conflict do nothing`
+      const isOfOrg = request.of === 'organisation' || request.of === 'chat' || request.of === 'limit'
+      const body = request.startsWith ? { lookId, group: groupId, ...request.startsWith }
+        : request.of === 'limit' ? { agents: [{ projectId: p.projectId, runtimeId, area: 'secret-real-area', agent: 'secret-of-a' }], ...(request.body as object) } : request.body
+      const of: Record<string, string> = { project: {}, organisation: {}, order: { orderId: changeId }, change: { changeId }, decision: { decisionId }, finding: { findingId }, chat: { chatId }, limit: { limitId } }[request.of ?? 'change']
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...(!isOfOrg && { projectId: p.projectId }), ...of }, ...(body !== undefined && { body }) })
+      const ids = [...p.ids, lookId, changeId, decisionId, groupId, findingId, eventId, watchId, chatId, limitId, 'a secret chat', 'a-secret-host.test', 'a secret finding', 'a secret need', 'a secret word', runtimeId, name, 'secret-area', 'secret-real-area', 'a secret group', 'a secret sentence', 'another secret sentence', 'a secret reason', 'a secret no', 'secret-model']
       // the list of all projects takes nobody's id
       return { input: make(A(ctx)), ids, ...(request.of !== 'organisation' && { mixed: make(B(ctx)) }) }
     },
@@ -9074,6 +9085,26 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.findings.get': studioImproveFixture({ of: 'finding' }),
   'studio.findings.list': studioImproveFixture({ of: 'organisation' }),
   'studio.findings.state': studioImproveFixture({ of: 'finding', body: { state: 'seen', version: 1 } }),
+  'studio.findings.give': studioImproveFixture({ of: 'finding', body: { note: 'By B', timeZone: 'UTC', version: 1 } }),
+  'studio.findings.people': studioImproveFixture({ of: 'project' }),
+  'studio.findings.agents': studioImproveFixture({ of: 'organisation' }),
+  'studio.findings.lookAtMany': studioImproveFixture({ of: 'limit', body: { isOn: false, every: 'day', afterLow: null, proposeFrom: null, monthUsd: '1', version: 1 } }),
+  'studio.findings.report': studioImproveFixture({ of: 'organisation' }),
+  'studio.findings.reportFile': studioImproveFixture({ of: 'organisation' }),
+  'studio.findings.audit': studioImproveFixture({ of: 'organisation' }),
+  'studio.findings.auditFile': studioImproveFixture({ of: 'organisation' }),
+  'studio.findings.told': studioImproveFixture({ of: 'organisation' }),
+  'studio.findings.setTold': studioImproveFixture({
+    of: 'organisation',
+    body: { critical: { inApp: true, email: true }, back: { inApp: true, email: true }, given: { inApp: true, email: true }, digest: { inApp: true, email: true, every: 'week', atHour: 9, timeZone: 'UTC' }, ofAll: false, version: 1 },
+  }),
+  'studio.findings.fixTold': studioImproveFixture({
+    of: 'organisation', body: { critical: { inApp: true, email: true }, back: { inApp: false, email: false }, given: { inApp: false, email: false }, digest: { inApp: false, email: false } },
+  }),
+  'studio.findings.addChat': studioImproveFixture({ of: 'organisation', body: { kind: 'webhook', address: 'https://hooks.example.test/b', name: 'Of B', tells: ['critical'] } }),
+  'studio.findings.changeChat': studioImproveFixture({ of: 'chat', body: { name: 'Of B', version: 1 } }),
+  'studio.findings.deleteChat': studioImproveFixture({ of: 'chat' }),
+  'studio.findings.tryChat': studioImproveFixture({ of: 'chat' }),
   'studio.watches.list': studioImproveFixture({ of: 'project' }),
   'studio.watches.set': studioImproveFixture({ of: 'project', body: { runtimeId: Bun.randomUUIDv7(), area: 'finance', agent: 'secret-of-a', isOn: false, every: 'day', afterLow: null, monthUsd: '20', proposeFrom: null, version: 0 } }),
   'studio.improve.allow': studioImproveFixture({ of: 'decision' }),

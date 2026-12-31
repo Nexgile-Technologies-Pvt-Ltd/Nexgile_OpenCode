@@ -95,16 +95,24 @@ export async function takeTurns(tx: OrgTx, projectId: string): Promise<void> {
 
 // ── where ────────────────────────────────────────────────────────────────────
 
+const areasThatLet = (tx: OrgTx) => tx.fragment`
+    from studio_runtimes r cross join lateral jsonb_array_elements(r.said->'areas') t cross join lateral jsonb_array_elements_text(t.value->'improves') as f (area)
+    where r.org_id = ${tx.orgId} and r.public_key is not null and r.stands_for is null and r.said->'takes' ?| ${textArray([...STUDIO_LINK_TAKEN_AS.improve])}::text[]
+      and (t.value->>'isTest')::boolean and jsonb_typeof(t.value->'improves') = 'array'`
+
 /** The areas with real work that let their work be used, and the area for tests that each of them names. `name`: of the package. */
 export function placesOf({ now }: { now(): number }, tx: OrgTx, name: string | null): Promise<StudioImprovePlace[]> {
   const since = new Date(now() - STUDIO_RUNTIME_LIMITS.silentMinutes * 60_000)
   return tx.named('studio.improve.places')<StudioImprovePlace>`
     select r.id as "runtimeId", r.name, f.area, t.value->>'id' as "testArea", coalesce(r.last_seen_at, r.paired_at) >= ${since} as "isThere",
       exists (select 1 from jsonb_array_elements(r.said->'areas') a cross join lateral jsonb_array_elements(a.value->'active') p where a.value->>'id' = f.area and p.value->>'package' = ${name}) as "hasPackage"
-    from studio_runtimes r cross join lateral jsonb_array_elements(r.said->'areas') t cross join lateral jsonb_array_elements_text(t.value->'improves') as f (area)
-    where r.org_id = ${tx.orgId} and r.public_key is not null and r.stands_for is null and r.said->'takes' ?| ${textArray([...STUDIO_LINK_TAKEN_AS.improve])}::text[]
-      and (t.value->>'isTest')::boolean and jsonb_typeof(t.value->'improves') = 'array'
+    ${areasThatLet(tx)}
     order by "hasPackage" desc, lower(r.name), r.id, f.area limit ${STUDIO_RELEASE_LIMITS.testPlaces}`
+}
+
+/** The same areas of all Runtimes, `<runtime> <area>` each. */
+export async function allPlaces(tx: OrgTx): Promise<Set<string>> {
+  return new Set((await tx.named('studio.improve.all_places')<{ id: string; area: string }>`select distinct r.id, f.area ${areasThatLet(tx)}`).map(({ id, area }) => `${id} ${area}`))
 }
 
 /** The head of a package is YAML, and `name` is a word of small letters, digits and "-". Null: the version has no head, or none with a name. */
@@ -119,7 +127,7 @@ export async function packageNameOf(tx: OrgTx, projectId: string): Promise<strin
 /** `watchId`: Studio has begun it by itself, and what it costs is counted for that month. */
 export async function insertLook(tx: OrgTx, projectId: string, { id, area, days, usd, agent, watchId }: Pick<LookRow, 'id' | 'area' | 'days' | 'usd' | 'agent'> & { watchId: string | null }): Promise<void> {
   await tx.named('studio.improve.insert_look')`
-    insert into studio_wrong_looks (org_id, id, project_id, area, days, usd, agent, watch_id, is_counted) values (${tx.orgId}, ${id}, ${projectId}, ${area}, ${days}, ${usd}::numeric, ${agent}, ${watchId}, ${watchId === null})`
+    insert into studio_wrong_looks (org_id, id, project_id, area, days, usd, agent, watch_id, is_counted) values (${tx.orgId}, ${id}, ${projectId}, ${area}, ${days}, ${usd}::numeric, ${agent}, ${watchId}, false)`
 }
 
 const looksWith = (tx: OrgTx) => tx.fragment`${ofOrder(tx)}, w.days::int as days, w.looked, w.cases, w.agent, w.watch_id is not null as "isByItself" from studio_wrong_looks w ${itsOrder(tx)}`
@@ -142,7 +150,7 @@ export type NewChange = Pick<ChangeRow, 'id' | 'area' | 'ways' | 'isOwn' | 'usd'
 export async function insertChange(tx: OrgTx, projectId: string, { id, area, groupId, ways, isOwn, usd, about, watchId }: NewChange): Promise<void> {
   await tx.named('studio.improve.insert_change')`
     insert into studio_improvements (org_id, id, project_id, area, group_id, is_own, ways, usd, about_encrypted, watch_id, is_counted)
-    values (${tx.orgId}, ${id}, ${projectId}, ${area}, ${groupId}, ${isOwn}, ${ways}, ${usd}::numeric, ${about}, ${watchId}, ${watchId === null})`
+    values (${tx.orgId}, ${id}, ${projectId}, ${area}, ${groupId}, ${isOwn}, ${ways}, ${usd}::numeric, ${about}, ${watchId}, false)`
 }
 
 const changesWith = (tx: OrgTx) => tx.fragment`

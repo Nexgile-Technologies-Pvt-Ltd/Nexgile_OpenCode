@@ -324,6 +324,8 @@ import { registerStudioJobs } from './studio/projects/jobs.ts'
 import { closeTextChecks } from './studio/content-rules/text-checks.ts'
 import { closePackageReading } from './studio/reading/index.ts'
 import { registerAllRuntimesWeekly } from './studio/all-runtimes/weekly.ts'
+import { registerFindingsTell } from './studio/improve/all/digest.ts'
+import { registerFindingLeavers } from './studio/improve/all/leavers.ts'
 import { registerLookAround } from './studio/improve/looking.ts'
 import { improveEnv } from './studio/improve/routes.ts'
 import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
@@ -672,6 +674,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // LIB-1: nobody answers any more for the agents of somebody who is no member, and the Owners and Admins hear so
   const removeLeavers = once(() => registerStudioRegistryLeavers({ notifier: deps.notifier, enabled: studioRegistryOn }))
   deps.lifecycle.onShutdown('studio.registry.leavers', async () => removeLeavers())
+  const studioQualityOn = (orgId: string): boolean => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.qua', { orgId })
+  // EVA-8: a finding that was given to somebody who is no member any more is for nobody
+  const removeFindingLeavers = once(() => registerFindingLeavers())
+  deps.lifecycle.onShutdown('studio.findings.leavers', async () => removeFindingLeavers())
   // ORG-3: nobody looks after a unit any more, and those of the unit above hear so
   const studioUnitsOn = (orgId: string): boolean => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.org', { orgId })
   const removeUnitLeavers = once(() => registerStudioUnitLeavers({ notifier: deps.notifier, enabled: studioUnitsOn }))
@@ -1316,7 +1322,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SCN-1: who hears of new security findings, and accepted ones whose last day is over
     registerSecurityFindingJobs(registry, deps, findingsEnv(deps))
     // EVA-7: looks at the work of agents, and changes for what they find, that begin by themselves
-    registerLookAround(registry, () => ({ env: improveEnv(deps), logger: deps.logger, enabled: (orgId) => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.qua', { orgId }) }))
+    registerLookAround(registry, () => ({ env: improveEnv(deps), logger: deps.logger, enabled: studioQualityOn }))
+    // EVA-8: people and chats hear once a day or once a week what is new about the findings of their agents
+    registerFindingsTell(registry, () => ({ ...improveEnv(deps), db, publicUrl: config.publicUrl, notifier: deps.notifier, logger: deps.logger, enabled: studioQualityOn }))
     // OBS-5: the email of each Monday about all Runtimes, for those who want it
     registerAllRuntimesWeekly(registry, () => ({
       db, now: deps.now, notifier: deps.notifier, logger: deps.logger, places: deps.packagePlaces, enabled: (orgId) => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.obs', { orgId }),

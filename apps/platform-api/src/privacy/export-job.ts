@@ -651,10 +651,16 @@ async function notificationsPart(ctx: ExportPartContext): Promise<void> {
     { name: 'privacy.export_my_prefs' },
   )
   const notes: Note[] = []
+  // how they want to hear of the findings of agents (EVA-8)
+  const digests: Array<{ org_id: string; every: string; at_hour: number; time_zone: string; of_all: boolean; sent_at: Date | null }> = []
   for (const o of orgs) {
     await ctx.db.withOrg(
       o.org_id,
       async (tx) => {
+        digests.push(
+          ...(await tx.named('privacy.export_my_finding_choice')<(typeof digests)[number]>`
+            select org_id, every, at_hour, time_zone, of_all, sent_at from studio_finding_choices where org_id = ${tx.orgId} and user_id = ${ctx.userId}`),
+        )
         prefs.push(
           ...(await tx.named('privacy.export_my_org_prefs')<Pref>`
             select org_id, type, channel, enabled, updated_at from notification_preferences where org_id = ${tx.orgId} and user_id = ${ctx.userId} order by type, channel`),
@@ -669,6 +675,9 @@ async function notificationsPart(ctx: ExportPartContext): Promise<void> {
     )
   }
   ctx.archive.addJson('notification-preferences.json', prefs.map((p) => ({ orgId: p.org_id, type: p.type, channel: p.channel, enabled: p.enabled, updatedAt: iso(p.updated_at) })))
+  if (digests.length > 0) {
+    ctx.archive.addJson('findings-summary.json', digests.map((d) => ({ orgId: d.org_id, every: d.every, atHour: d.at_hour, timeZone: d.time_zone, ofAllAgents: d.of_all, lastSentAt: iso(d.sent_at) })))
+  }
   ctx.archive.addJson(
     'notifications.json',
     notes.map((n) => ({

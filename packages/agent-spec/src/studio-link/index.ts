@@ -313,7 +313,17 @@ export type StudioLinkTold = z.infer<typeof StudioLinkTold>
  * One agent on one day. A run counts for each agent that worked in it, once, on the day on which it ended first after that; one that fails, once
  * too. What the models cost counts on the day of each answer, also that of the questions of `StudioLinkAgent.asked`.
  */
-export const StudioLinkAgentDay = z.object({ day: z.iso.date(), area: AreaId, package: Id, agent: Id, runs: Count, failed: Count, costUsd: StudioLinkDay.shape.costUsd })
+export const StudioLinkAgentDay = z.object({
+  day: z.iso.date(),
+  area: AreaId,
+  package: Id,
+  agent: Id,
+  runs: Count,
+  failed: Count,
+  costUsd: StudioLinkDay.shape.costUsd,
+  /** As in `StudioLinkDay`, of the runs of this agent. Null: kept back. Not there: the program is from before it told this. */
+  quality: StudioLinkQuality.nullable().optional(),
+})
 export type StudioLinkAgentDay = z.infer<typeof StudioLinkAgentDay>
 
 const Moment = z.iso.datetime({ offset: true })

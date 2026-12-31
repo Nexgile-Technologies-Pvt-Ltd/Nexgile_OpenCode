@@ -40,6 +40,7 @@ import { CLASSES, DIGEST, mailbox } from '../../classes/__tests__/classes-world.
 import { classesKeeper } from '../../classes/measure.ts'
 import { lookAround } from '../../improve/looking.ts'
 import { improveEnv } from '../../improve/routes.ts'
+import { newsTeller } from '../../improve/all/news.ts'
 import { groupsKeeper, improveKeeper } from '../../improve/told.ts'
 import { measurementKeeper } from '../../judges/measure.ts'
 import { roundKeeper } from '../../rounds/told.ts'
@@ -360,7 +361,7 @@ beforeAll(async () => {
   }
   link = new StudioLinkService({
     db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
-    takesCases: (orgId) => w.deps.flags.isEnabled('studio.gaps.qua', { orgId }), releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }), simulate: roundKeeper, classify: classesKeeper({ ...keeping, ...keys }), groups: groupsKeeper({ now: () => w.clock.now, ...keys }), improve: improveKeeper({ now: () => w.clock.now, ...keys }) }, ...keys,
+    takesCases: (orgId) => w.deps.flags.isEnabled('studio.gaps.qua', { orgId }), releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }), simulate: roundKeeper, classify: classesKeeper({ ...keeping, ...keys }), groups: groupsKeeper({ now: () => w.clock.now, ...keys, tellNews: newsTeller({ notifier: w.deps.notifier, enabled: () => true }) }), improve: improveKeeper({ now: () => w.clock.now, ...keys }) }, ...keys,
   })
   app = w.app({ deps: { studioLink: link } })
   openStudio()
@@ -1491,7 +1492,7 @@ test.skipIf(!hasOpenssl)('the use of the agents: Studio has the same numbers as 
   // ── both of them have an agent answer letters
   const editor = await r.fresh(c.members.A.editor)
   await r.m.save(project, [{ path: 'workflows/letter.yaml', content: LETTER }], [], editor)
-  const { digest } = await release('6.0.0')
+  const { digest } = await release('7.0.0')
   await until('the Runtime has the list', async () => (await ask(olga, 'GET', '/studio/releases')).releases.some((one: { digest: string }) => one.digest === digest))
   const { release: installed } = await ask(olga, 'POST', `/studio/releases/${digest}/install`)
   await ask(adele, 'PUT', '/identities/workflow/refund/refund', { sponsor: olga.id, until: new Date(w.clock.now + 90 * DAY).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' } })

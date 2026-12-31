@@ -69,6 +69,8 @@ export interface FindingsWorld {
   watches(who?: Person): Promise<StudioWatchList['watches']>
   watch(agent?: string): Promise<StudioWatch>
   set(over?: Partial<StudioWatchSet>, who?: Person): Promise<StudioWatch>
+  /** The release that is active in the area with real work was made of this version of the project. Without one, no agent of it is known to work there. */
+  released(version?: string, over?: { projectVersion?: number; digest?: string }): Promise<void>
   /** What the Runtime tells of the low marks of an agent that no look has read. */
   low(n: number, agent?: string): Promise<void>
   close(): Promise<void>
@@ -94,6 +96,7 @@ export async function findingsWorld(tag: string): Promise<FindingsWorld> {
       await t.admin`update studio_runtime_orders set state = 'stopped', taken_until = null, ended_at = now() where org_id = ${org} and state in ('waiting', 'taken')`
       await t.admin`delete from studio_agent_watches where org_id = ${org}`
       await t.admin`delete from studio_runtime_agents where org_id = ${org}`
+      await t.admin`delete from studio_releases where org_id = ${org}`
       clock.now = aTuesday(clock.now + 61_000)
       await staySignedIn()
       await runtime.news()
@@ -157,6 +160,13 @@ export async function findingsWorld(tag: string): Promise<FindingsWorld> {
       const { every, afterLow, monthUsd, proposeFrom, timeZone, version } = await w.watch(over.agent)
       return StudioWatch.parse(await j.ok(who, 'PUT', at('/watches'), { runtimeId: runtime.id, area: REAL_AREA.id, agent: 'refunds', isOn: true, every, afterLow, monthUsd, proposeFrom, timeZone, version, ...over }))
     },
+    // that its key is made up does not matter here
+    released: (version = '1.0.0', { projectVersion = 1, digest = 'a'.repeat(64) } = {}) => t.admin.begin(async (tx: typeof t.admin) => {
+      await tx`set local session_replication_role = replica`
+      await tx`
+        insert into studio_releases (id, org_id, project_id, project_version, package, version, digest, state, asked_at, asked_words, reviewed_at, reviewed_words, statement, taken_back_at, taken_back_words, published_at, signed_with, file_digest, file_bytes)
+        values (${Bun.randomUUIDv7()}, ${org}, ${w.project}, ${projectVersion}, ${`refund-${w.project}`}, ${version}, ${digest}, 'taken_back', now(), 'x', now(), 'x', 'x', now(), 'x', now(), gen_random_uuid(), ${'b'.repeat(64)}, 1)`
+    }),
     async low(n, agent = 'refunds') {
       clock.now += 1_000
       const sent = await runtime.agents({ areas: { [REAL_AREA.id]: [{ package: PACKAGE, agent, lowWaiting: n }] } })

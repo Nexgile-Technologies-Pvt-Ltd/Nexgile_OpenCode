@@ -275,7 +275,17 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     for (const part of ['project', 'folder', 'file'] as const) {
       for (const type of ['studio.lock.asked', 'studio.lock.ended'] as const) one(type, { ...SAMPLE_PAYLOADS[type], part, actorName: part === 'folder' ? null : 'Ada Admin' }, { ...ctx, detail })
     }
+    // EVA-8: a critical finding that is new or came back, one that is given to somebody with and without a day, and the summary of a day and a week
+    for (const isBack of [false, true]) one('studio.finding.critical', { ...SAMPLE_PAYLOADS['studio.finding.critical'], isBack, agent: isBack ? null : 'Refund clerk', runs: isBack ? null : 400, more: isBack ? 0 : 2 }, { ...ctx, detail, fixed: isBack })
+    one('studio.finding.back', SAMPLE_PAYLOADS['studio.finding.back'], { ...ctx, detail })
+    for (const until of ['2027-01-29', null]) one('studio.finding.given', { ...SAMPLE_PAYLOADS['studio.finding.given'], until, actorName: until === null ? null : 'Ada Admin' }, { ...ctx, detail })
+    for (const every of ['day', 'week'] as const) one('studio.findings.digest', { ...SAMPLE_PAYLOADS['studio.findings.digest'], every, ofAll: every === 'week' }, { ...ctx, detail })
     for (const may of ['look', 'change', 'release', 'manage'] as const) one('studio.access.let_in', { ...SAMPLE_PAYLOADS['studio.access.let_in'], may, actorName: may === 'look' ? null : 'Ada Admin' }, { ...ctx, detail })
+  }
+  // SCN-1: a security finding, with and without the repository (minimal email detail), and one whose time of being accepted is over
+  for (const detail of ['full', 'minimal'] as const) {
+    one('security.finding.assigned', SAMPLE_PAYLOADS['security.finding.assigned'], { ...ctx, detail })
+    for (const why of ['taken', 'accepted_over'] as const) for (const count of [1, 2]) one('security.findings.new', { ...SAMPLE_PAYLOADS['security.findings.new'], why, count, findingId: count === 1 ? SAMPLE_PAYLOADS['security.finding.assigned'].findingId : null }, { ...ctx, detail })
   }
   for (const standsInFor of ['Kim Example', null]) {
     one('specs.review.requested', { ...SAMPLE_PAYLOADS['specs.review.requested'], standsInFor }, ctx)

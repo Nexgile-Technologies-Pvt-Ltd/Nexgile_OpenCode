@@ -698,13 +698,16 @@ export interface StudioAgentDay {
   failed: number
   /** With at most six digits after the point. */
   costUsd: string
+  /** Its runs of the sample of this day that judges have scored, and the sum of their scores from 1 to 5. */
+  judged: number
+  scoreSum: string
   version: number
 }
 
 /** The days of agents that changed since Studio heard of them, the oldest first. Without a line that an older program wrote as `facts/librarian`: Studio refuses the whole message for it. */
 export async function listUntoldAgentDays(tx: AdminTx, limit: number): Promise<StudioAgentDay[]> {
   return all(await sqlOf(tx)<StudioAgentDay>`
-    select area_id as area, to_char(day, 'YYYY-MM-DD') as day, package, agent, runs, failed, trim_scale(round(cost_usd, 6))::text as "costUsd", version
+    select area_id as area, to_char(day, 'YYYY-MM-DD') as day, package, agent, runs, failed, trim_scale(round(cost_usd, 6))::text as "costUsd", judged, trim_scale(round(score_sum, 6))::text as "scoreSum", version
     from studio_agent_days where told < version and strpos(agent, '/') = 0 order by studio_agent_days.day, area_id, package, agent limit ${limit}`)
 }
 

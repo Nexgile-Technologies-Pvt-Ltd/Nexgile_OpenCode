@@ -659,6 +659,8 @@ const ReleaseNumber = z.string().max(200).regex(/^\d+\.\d+\.\d+/)
 /** By which a package names a design for emails (STP-3). */
 const DesignName = z.string().max(64).regex(/^[a-z][a-z0-9-]*$/)
 const ReleaseDigest = z.string().max(64).regex(/^[0-9a-f]{64}$/)
+/** EVA-8: a chat, or an address of an organisation's own, that hears of findings. */
+const FINDING_CHAT = { kind: z.enum(['teams', 'slack', 'webhook']), title: z.string().max(80), host: z.string().max(253), tells: z.array(z.enum(['critical', 'back', 'digest'])).max(3), isOn: z.boolean() }
 const SAMPLE_RELEASE_DIGEST = SAMPLE_MAP_DIGEST.slice('sha256:'.length)
 const MapEntryChanged = z.strictObject({ entry: MapEntryName, digest: MapDigest.nullable(), digestAfter: MapDigest.nullable(), version: Count.nullable() })
 
@@ -7887,11 +7889,56 @@ export const AUDIT_ACTIONS = {
   'studio.watch.set': {
     targetType: 'studio_project',
     details: z.strictObject({
-      runtimeId: Uuid, area: z.string().max(100), agent: z.string().max(100), isOn: z.boolean(), every: z.enum(['hour', 'day', 'week']).nullable(), afterLow: Count.nullable(), monthUsd: z.string().max(20),
-      proposeFrom: z.enum(['critical', 'high', 'medium', 'low']).nullable(),
+      runtimeId: Uuid, area: z.string().max(100), agent: z.string().max(100), isOn: z.boolean(), every: z.enum(['hour', 'day', 'week']).nullable(), afterLow: Count.nullable(), monthUsd: z.string().max(20).optional(),
+      limitId: Uuid.optional(), proposeFrom: z.enum(['critical', 'high', 'medium', 'low']).nullable(),
     }),
-    description: 'Somebody set how often the real work of an agent is looked at by itself, how much that may cost in a month in US dollars, and from which severity on a change is made and tried for what is found.',
+    description: 'Somebody set how often the real work of an agent is looked at by itself, how much that may cost in a month in US dollars, and from which severity on a change is made and tried for what is found. `limitId` instead of `monthUsd`: it is paid out of a limit that several agents share.',
     sample: { runtimeId: '01a2273d-97a2-7000-9e62-918f72541c97', area: 'finance', agent: 'refunds', isOn: true, every: 'day', afterLow: 20, monthUsd: '20', proposeFrom: 'high' },
+  },
+  // EVA-8: no row holds a note, an address or a secret
+  'studio.finding.given': {
+    targetType: 'studio_project',
+    details: z.strictObject({ findingId: Uuid, to: Uuid.nullable(), until: z.string().max(10).regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), hasNote: z.boolean() }),
+    description: 'Somebody said who looks after a mistake that an agent makes again and again and by which day it should be done, or wrote a note about it. `to`: null for nobody.',
+    sample: { findingId: '01a2273d-97a2-7000-9e62-918f72541c97', to: '01a2273d-97a2-7000-9e62-918f72541c98', until: '2027-01-29', hasNote: true },
+  },
+  'studio.findings.looks_set': {
+    targetType: 'organization',
+    details: z.strictObject({
+      limitId: Uuid, agents: Count, left: Count, isOn: z.boolean(), every: z.enum(['hour', 'day', 'week']).nullable(), afterLow: Count.nullable(), proposeFrom: z.enum(['critical', 'high', 'medium', 'low']).nullable(), monthUsd: z.string().max(20),
+    }),
+    description: 'Somebody set for many agents at once how often their real work is looked at, with one limit of money for all of them. `agents`: for how many it holds, `left`: how many of the chosen ones could not be set. Each agent for which something changed has its own row `studio.watch.set`.',
+    sample: { limitId: '01a2273d-97a2-7000-9e62-918f72541c97', agents: 14, left: 1, isOn: true, every: 'day', afterLow: 20, proposeFrom: 'high', monthUsd: '200' },
+  },
+  'studio.findings.told_fixed': {
+    targetType: 'organization',
+    details: z.strictObject({ fixed: z.array(z.string().max(20).regex(/^(?:critical|back|given|digest):(?:in_app|email)$/)).max(8) }),
+    description: 'Somebody fixed which messages about findings go to whom they are for, whatever each of them has chosen. `fixed`: all that hold now.',
+    sample: { fixed: ['critical:in_app', 'critical:email'] },
+  },
+  'studio.findings.exported': {
+    targetType: 'organization',
+    details: z.strictObject({ what: z.enum(['report', 'audit']), lines: Count }),
+    description: 'Somebody took a file with the report about findings, or with the findings of all projects without a word of any of them.',
+    sample: { what: 'audit', lines: 214 },
+  },
+  'studio.finding_chat.added': {
+    targetType: 'studio_finding_chat',
+    details: z.strictObject(FINDING_CHAT),
+    description: 'Somebody added a chat, or an address of the organisation, that hears of findings. `host`: the host of its address; the address itself is a secret.',
+    sample: { kind: 'teams', title: 'Finance agents', host: 'example.webhook.office.com', tells: ['critical', 'digest'], isOn: true },
+  },
+  'studio.finding_chat.changed': {
+    targetType: 'studio_finding_chat',
+    details: z.strictObject(FINDING_CHAT),
+    description: 'Somebody changed a chat that hears of findings: its name, its address, of what it hears, or turned it on or off. The details say what holds now.',
+    sample: { kind: 'teams', title: 'Finance agents', host: 'example.webhook.office.com', tells: ['critical'], isOn: false },
+  },
+  'studio.finding_chat.deleted': {
+    targetType: 'studio_finding_chat',
+    details: z.strictObject(FINDING_CHAT),
+    description: 'Somebody deleted a chat that heard of findings.',
+    sample: { kind: 'webhook', title: 'Service desk', host: 'desk.example.com', tells: ['critical', 'back', 'digest'], isOn: true },
   },
   // STU-8: releases. No row holds what somebody wrote, a file or a key: a key is its public id alone.
   'studio.release.asked': {

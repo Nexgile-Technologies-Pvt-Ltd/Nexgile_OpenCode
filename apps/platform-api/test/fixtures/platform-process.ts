@@ -9,6 +9,7 @@
  * - `GET /api/v1/test/memory` runs a full garbage collection and answers the process's memory, with its open
  *   co-editing rooms and connections (scripts/collab-load.ts).
  * - Job kinds `test.sleep` and `test.fail` (job-kinds.ts).
+ * - NEXGILE_TEST_CHATS=<url>: what Studio sends to chats about findings goes to this address of the test (EVA-8).
  *
  * With NEXGILE_TEST_FAKE_DB=1 (the default of test/helpers/process.ts `baseEnv`) it uses the fake Db and skips the
  * migration check, so the unit tests need no PostgreSQL.
@@ -19,6 +20,7 @@ import type { HandlerDef } from '../../src/http/bind-routes.ts'
 import type { AppDeps } from '../../src/http/deps.ts'
 import { INTERCEPTOR_FILE, loadedInterceptor } from '../../src/interceptor-guard.ts'
 import { main } from '../../src/main.ts'
+import { setChatRulesForTests } from '../../src/studio/improve/all/chats.ts'
 import { fakeDb } from '../helpers/fake-db.ts'
 import './job-kinds.ts'
 
@@ -130,6 +132,9 @@ const deps = (): AppDeps => {
   if (!appDeps) throw new Error('not started')
   return appDeps
 }
+
+const chats = process.env.NEXGILE_TEST_CHATS
+if (chats) setChatRulesForTests({ resolve: async () => ['93.184.216.34'], fetch: (_url, init) => fetch(chats, init) })
 
 const fake = process.env.NEXGILE_TEST_FAKE_DB === '1'
 await main(process.env, {

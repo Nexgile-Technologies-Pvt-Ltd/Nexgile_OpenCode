@@ -2,8 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { STUDIO_FINDING_KINDS, STUDIO_FINDING_STATES, STUDIO_SEVERITIES, type StudioAgentFinding, type StudioFindingEvent, type StudioWatch } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { matchStudioRoute, studioFindingPath, studioFindingsPath } from '../../paths'
-import { askedOf, askedPath, isAsked, queryOf } from '../FindingsPage'
+import { matchStudioRoute, studioAllFindingsPath, studioFindingPath, studioFindingsPath } from '../../paths'
+import { askedOf, askedPath, isAsked, queryOf } from '../address'
 import { daysBetween } from '../Where'
 import { agentName, amounts, becauseWords, dayWords, eventWords, factWords, isSoon, KINDS, MISSES, PROPOSE_FROM, rhythmKey, rhythms, rhythmWords, shareWords, SIGNS, STATES, WATCH_PROBLEMS } from '../words'
 
@@ -24,22 +24,28 @@ describe('the address', () => {
     for (const wrong of [`findings/${id(1)}`, `findings/${id(1)}/x`, `findings/x/${id(1)}`, `findings/${id(1)}/${id(2)}/more`]) expect(matchStudioRoute(wrong), wrong).toEqual({ page: 'notFound' })
     expect(studioFindingPath('acme', id(1), id(2))).toBe(`/o/acme/studio/findings/${id(1)}/${id(2)}`)
     expect(studioFindingsPath('acme')).toBe('/o/acme/studio/findings')
+    expect(studioAllFindingsPath('acme')).toBe('/o/acme/studio/findings/all')
   })
   test('what is searched stands in it, comes back the same, and what nobody can choose is left out', () => {
-    const nothing = { search: '', state: null, severity: null, kind: null, project: null }
+    const nothing = { search: '', state: null, severity: null, kind: null, project: null, agent: null, unit: null, owner: null, only: null }
     expect(askedOf('')).toEqual(nothing)
     expect(isAsked(nothing)).toBe(false)
-    const all = { search: 'gift & <b>', state: 'dismissed', severity: 'high', kind: 'tone', project: id(4) } as const
+    const all = { search: 'gift & <b>', state: 'dismissed', severity: 'high', kind: 'tone', project: id(4), agent: 'refunds', unit: id(5), owner: 'nobody', only: 'late' } as const
     const path = askedPath('acme', all)
     expect(askedOf(path.slice(path.indexOf('?')))).toEqual(all)
     expect(isAsked(all)).toBe(true)
-    expect(askedOf('?state=gone&severity=bad&kind=&project=../x')).toEqual(nothing)
+    expect(askedOf('?state=gone&severity=bad&kind=&project=../x&unit=1&owner=<b>&only=all')).toEqual(nothing)
+    // the name of an agent says nothing without its project
+    expect(askedOf('?agent=refunds')).toEqual(nothing)
     expect(askedOf(`?search=${'x'.repeat(500)}`).search).toHaveLength(200)
   })
   test('the service hears only what was chosen', () => {
     expect(queryOf(askedOf('?search=%20'))).toEqual({})
     expect(queryOf(askedOf(`?search=%20gift%20&state=back&project=${id(4)}`))).toEqual({ q: 'gift', state: 'back', projectId: id(4) })
     expect(queryOf(askedOf('?state=all')).state!.split(',')).toEqual([...STUDIO_FINDING_STATES])
+    expect(queryOf(askedOf('?only=mine'))).toMatchObject({ mine: 'yes' })
+    expect(queryOf(askedOf('?only=proposals'))).toMatchObject({ proposal: 'yes' })
+    expect(Object.keys(queryOf(askedOf('?only=late'))).length).toBeGreaterThan(0)
   })
 })
 

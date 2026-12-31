@@ -47,6 +47,8 @@ export function askEveryRoute(s: AccessWorld) {
     for (const route of BELOW) {
       const { input } = await setUp(route.id)
       await shut()
+      // whoever proposed something takes it back. For somebody else's it takes the right to decide
+      if (route.id === 'studio.tests.takeBack') await s.w.t.admin`update studio_test_sets set asked_by = ${who.userId} where org_id = ${s.A} and asked_by is not null`
       const refusal = expected(route)
       const before = refusal === null ? '' : await studioOfA()
       const answer = await send(route.id, who, input)

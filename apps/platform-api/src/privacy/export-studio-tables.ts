@@ -348,9 +348,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // EVA-7: the sentences are encrypted: studio-findings.jsonl has them (studio/improve/privacy.ts)
   studio_agent_watches: {
-    columns: ['id', 'org_id', 'project_id', 'runtime_id', 'area', 'package', 'agent', 'is_on', 'every', 'after_low', 'time_zone', 'month_usd', 'propose_from', 'version', 'set_by', 'set_at', 'next_at', 'try_at', 'looked_at', 'problem'],
+    columns: ['id', 'org_id', 'project_id', 'runtime_id', 'area', 'package', 'agent', 'is_on', 'every', 'after_low', 'time_zone', 'month_usd', 'limit_id', 'propose_from', 'version', 'set_by', 'set_at', 'next_at', 'try_at', 'looked_at', 'problem'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_agent_watches')<Row>`
-      select id, org_id, project_id, runtime_id, area, package, agent, is_on, every, after_low, time_zone, trim_scale(month_usd)::text as month_usd, propose_from, version, set_by, set_at, next_at, try_at, looked_at, problem
+      select id, org_id, project_id, runtime_id, area, package, agent, is_on, every, after_low, time_zone, trim_scale(month_usd)::text as month_usd, limit_id, propose_from, version, set_by, set_at, next_at, try_at, looked_at, problem
       from studio_agent_watches where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
@@ -362,9 +362,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       order by watch_id, studio_watch_months.month limit ${limit}`,
   },
   studio_findings: {
-    columns: ['id', 'org_id', 'project_id', 'runtime_id', 'area', 'group_id', 'agent', 'kind', 'cause', 'severity', 'because', 'state', 'first_at', 'last_at', 'cases', 'worst', 'is_money', 'proposed_at', 'proposed_tries', 'joined_into', 'version', 'opened_at', 'changed_at'],
+    columns: ['id', 'org_id', 'project_id', 'runtime_id', 'area', 'group_id', 'agent', 'kind', 'cause', 'severity', 'because', 'state', 'first_at', 'last_at', 'cases', 'worst', 'is_money', 'proposed_at', 'proposed_tries', 'joined_into', 'given_to', 'until', 'version', 'opened_at', 'changed_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_findings')<Row>`
-      select id, org_id, project_id, runtime_id, area, group_id, agent, kind, cause, severity, because, state, first_at, last_at, cases, worst, is_money, proposed_at, proposed_tries, joined_into, version, opened_at, changed_at
+      select id, org_id, project_id, runtime_id, area, group_id, agent, kind, cause, severity, because, state, first_at, last_at, cases, worst, is_money, proposed_at, proposed_tries, joined_into, given_to, until::text as until, version, opened_at, changed_at
       from studio_findings where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
@@ -384,11 +384,47 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       order by project_id, runtime_id, area, agent, studio_finding_runs.day limit ${limit}`,
   },
   studio_finding_events: {
-    columns: ['id', 'org_id', 'finding_id', 'project_id', 'at', 'what', 'details', 'by_user', 'token_id'],
+    columns: ['id', 'org_id', 'finding_id', 'project_id', 'at', 'what', 'details', 'to_user', 'by_user', 'token_id'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_finding_events')<Row>`
-      select id, org_id, finding_id, project_id, at, what, details, by_user, token_id
+      select id, org_id, finding_id, project_id, at, what, details, to_user, by_user, token_id
       from studio_finding_events where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
+  },
+  // EVA-8. Without the address of a chat and the secret of an address: whoever has them can write there
+  studio_finding_chats: {
+    columns: ['id', 'org_id', 'kind', 'name', 'unit_id', 'host', 'tells', 'at_hour', 'time_zone', 'is_on', 'version', 'set_by', 'set_at', 'sent_on', 'told_until', 'worked_at', 'problem', 'problem_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_finding_chats')<Row>`
+      select id, org_id, kind, name, unit_id, host, to_jsonb(tells) as tells, at_hour, time_zone, is_on, version, set_by, set_at, sent_on::text as sent_on, told_until, worked_at, problem, problem_at
+      from studio_finding_chats where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  studio_finding_choices: {
+    columns: ['org_id', 'user_id', 'every', 'at_hour', 'time_zone', 'of_all', 'version', 'sent_on', 'told_until', 'sent_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_finding_choices')<Row>`
+      select org_id, user_id, every, at_hour, time_zone, of_all, version, sent_on::text as sent_on, told_until, sent_at
+      from studio_finding_choices where org_id = ${tx.orgId} and (${id(after, 'user_id')}::uuid is null or user_id > ${id(after, 'user_id')}::uuid)
+      order by user_id limit ${limit}`,
+  },
+  studio_watch_limits: {
+    columns: ['id', 'org_id', 'month_usd', 'version', 'set_by', 'set_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_watch_limits')<Row>`
+      select id, org_id, trim_scale(month_usd)::text as month_usd, version, set_by, set_at
+      from studio_watch_limits where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  studio_look_costs: {
+    columns: ['org_id', 'project_id', 'month', 'usd'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_look_costs')<Row>`
+      select org_id, project_id, month::text as month, trim_scale(usd)::text as usd
+      from studio_look_costs where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or (project_id, month) > (${id(after, 'project_id')}::uuid, ${id(after, 'month')}::date))
+      order by project_id, studio_look_costs.month limit ${limit}`,
+  },
+  notification_rules: {
+    columns: ['org_id', 'type', 'channel', 'set_by', 'set_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_notification_rules')<Row>`
+      select org_id, type, channel, set_by, set_at from notification_rules
+      where org_id = ${tx.orgId} and (${id(after, 'type')}::text is null or (type, channel) > (${id(after, 'type')}::text, ${id(after, 'channel')}::text))
+      order by type, channel limit ${limit}`,
   },
   // EVL-4: without the secret that the ids of the cases are made with
   studio_test_sets: {
@@ -475,9 +511,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // LIB-1: the same for each agent
   studio_runtime_agent_numbers: {
-    columns: ['org_id', 'runtime_id', 'day', 'area', 'package', 'agent', 'runs', 'failed', 'cost_usd', 'told_at'],
+    columns: ['org_id', 'runtime_id', 'day', 'area', 'package', 'agent', 'runs', 'failed', 'cost_usd', 'judged', 'score_sum', 'told_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_runtime_agent_numbers')<Row>`
-      select org_id, runtime_id, to_char(day, 'YYYY-MM-DD') as day, area, package, agent, runs, failed, trim_scale(cost_usd)::text as cost_usd, told_at
+      select org_id, runtime_id, to_char(day, 'YYYY-MM-DD') as day, area, package, agent, runs, failed, trim_scale(cost_usd)::text as cost_usd, judged, trim_scale(score_sum)::text as score_sum, told_at
       from studio_runtime_agent_numbers where org_id = ${tx.orgId}
         and (${id(after, 'runtime_id')}::uuid is null
           or (runtime_id, day, area, package, agent) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'day')}::date, ${id(after, 'area')}::text, ${id(after, 'package')}::text, ${id(after, 'agent')}::text))

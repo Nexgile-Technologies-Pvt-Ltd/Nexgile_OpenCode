@@ -883,7 +883,7 @@ test('what each agent did and whether it answers is told when it changes, and al
   const one = program({ agentsOf: async (area) => (area === 'finance' ? active : []) })
   await pass(MINUTE)
   expect(agentRequests()).toHaveLength(2)
-  expect([...studio.agentDays.values()]).toEqual([{ day: '2027-01-04', area: 'finance', package: 'refunds', agent: 'reader', runs: 0, failed: 0, costUsd: '0.25' }])
+  expect([...studio.agentDays.values()]).toEqual([{ day: '2027-01-04', area: 'finance', package: 'refunds', agent: 'reader', runs: 0, failed: 0, costUsd: '0.25', quality: { judged: 0, sum: '0' } }])
   const reader = { package: 'refunds', agent: 'reader', lastUsedAt: '2027-01-04T07:30:00.000Z', asked: null, problem: null }
   const writer = { package: 'refunds', agent: 'writer', lastUsedAt: null, asked: null, problem: null }
   expect([...studio.agents]).toEqual([['finance', [reader, writer]], ['sales', []]])

@@ -17,7 +17,7 @@ as before, and tells its numbers when the line is back.
 | the ids of its areas, and of the packages that are active in each | "run the tests of this draft in the test area" |
 | for each day, area and package: runs that started, how runs ended, what the models cost, how many runs a judge scored and the sum of the scores | "nobody waits for this try any more" |
 | for each day of the calendar of an area [whose people let Studio know the use](all-runtimes.md#what-a-runtime-tells-for-it): the runs, errors, talks, costs and times by agent, workflow, release, model and cost centre; and by person only where two administrators of the area agreed to it | |
-| for each day, area and agent: in how many runs it worked, how many of them failed, what its models cost | |
+| for each day, area and agent: in how many runs it worked, how many of them failed, what its models cost, how many of them a judge scored and the sum of the scores | |
 | for each area: how many runs wait for a person and since when, and what is left of its budget | |
 | which of these numbers its settings [keep back](all-runtimes.md#what-a-runtime-tells-and-what-it-keeps-back) | |
 | the address of its Console, only when its settings say [`studio.tellsConsole`](#what-the-administrator-of-the-runtime-decides) | |

@@ -726,7 +726,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // studio-improve-decisions.json (QUA-5, studio/improve/privacy.ts): which changes the person took over or refused, and why
     studio_improve_decisions: ['org_id', 'id', 'project_id', 'decision', 'version', 'body_encrypted', 'decided_by', 'decided_at'],
     // studio-findings.json (EVA-7, the same file): what the person said about findings
-    studio_finding_events: ['org_id', 'id', 'finding_id', 'project_id', 'at', 'what', 'details', 'body_encrypted', 'by_user'],
+    studio_finding_events: ['org_id', 'id', 'finding_id', 'project_id', 'at', 'what', 'details', 'body_encrypted', 'by_user', 'to_user'],
+    studio_finding_choices: ['org_id', 'user_id', 'every', 'at_hour', 'time_zone', 'of_all', 'sent_at'],
     // security-findings.json (SCN-1, security/findings/privacy.ts): what the person said about findings
     ...SECURITY_PERSONAL_COLUMNS,
     ...ENVIRONMENT_PERSONAL_COLUMNS,
