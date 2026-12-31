@@ -18,6 +18,8 @@ import type { ChatDocument, DocumentRow } from './work-store.ts'
 /** What the chat shows as asked: nothing from a repository is in it, since a question is an instruction. */
 export const AREA_TEXT = 'Write the documents of this area of the long recovery run.'
 export const AREA_GOES_ON_TEXT = 'Go on with this area: write what its documents do not say yet.'
+/** The same for a branch of the tree, whose features are known: the first word of an answer that was cut off is not the whole of its work. */
+export const BRANCH_GOES_ON_TEXT = 'Go on with this area: write each page of it that is not there yet.'
 export const SOURCES_TEXT = 'Read what people wrote about the product and no area read, and look for it in the code.'
 export const COMPARE_TEXT = 'Go through the texts that people wrote, one after another and sentence by sentence. Lay each beside the pages of this run and the code, put every difference at its line, and note what no code does.'
 export const MERGE_TEXT = 'Look for features of this long recovery run that describe the same thing.'

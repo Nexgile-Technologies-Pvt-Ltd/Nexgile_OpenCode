@@ -64,7 +64,7 @@ import { leftToDesign, makeDesignRows } from './feature-designs.ts'
 import { headingsOfPage, isOfSystem, leftOfPage, suggestedBy } from './page-docs.ts'
 import { PAGE_GOES_ON_TEXT, PAGE_TEXT } from './page-prompt.ts'
 import { makePages } from './page-rows.ts'
-import { AREA_GOES_ON_TEXT, AREA_TEXT, COMPARE_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf, SOURCES_CHAT_TITLE, SOURCES_TEXT } from './prompt.ts'
+import { AREA_GOES_ON_TEXT, AREA_TEXT, BRANCH_GOES_ON_TEXT, COMPARE_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf, SOURCES_CHAT_TITLE, SOURCES_TEXT } from './prompt.ts'
 import { workReading, type ReadingEnv } from './reading.ts'
 import { COMPARISONS_MOST, textsToCompare } from './compare.ts'
 import { branchesNow, mayBegin, moneyOf, mostOf, pageUsd, readyBranches, settleBranch, type BranchEnv } from './branch-work.ts'
@@ -367,7 +367,8 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
 
 const textOf = (area: AreaRow, isAgain: boolean) => {
   if (area.page?.kind === 'features') return isAgain ? DESIGNS_GO_ON_TEXT : DESIGNS_TEXT
-  return area.page ? (isAgain ? PAGE_GOES_ON_TEXT : PAGE_TEXT) : isAgain ? AREA_GOES_ON_TEXT : AREA_TEXT
+  if (area.page) return isAgain ? PAGE_GOES_ON_TEXT : PAGE_TEXT
+  return !isAgain ? AREA_TEXT : area.branch ? BRANCH_GOES_ON_TEXT : AREA_GOES_ON_TEXT
 }
 
 /** The answers of branches that a person stopped while they were written, and maybe took back since. */
