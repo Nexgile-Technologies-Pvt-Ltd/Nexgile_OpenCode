@@ -64,9 +64,18 @@ function Root({ insets }: { insets: { top: number } | null }) {
         <App />
         <Toaster />
         <ConfirmDialogHost />
+        <DesktopFieldDictation />
       </FloatingInsetsProvider>
     </ThemeProvider>
   )
+}
+
+/** The microphone at every long field (EVR-3). In the web app its shell mounts it, for the pages around this app too. */
+const FieldDictation = React.lazy(() => import('./dictation/FieldDictation').then((module) => ({ default: module.FieldDictation })))
+function DesktopFieldDictation() {
+  const { capabilities, dictation } = getAppHost()
+  const hostOf = React.useCallback(() => dictation!, [dictation])
+  return capabilities.kind === 'desktop' && dictation ? <React.Suspense fallback={null}><FieldDictation hostOf={hostOf} /></React.Suspense> : null
 }
 
 export function AppRoot() {

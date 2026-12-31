@@ -57,6 +57,8 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   deliverables: 'shared',
   designArtifact: 'shared',
   dialog: 'shared',
+  // The microphone and the bar with the words, in the chat and in every long field.
+  dictation: 'shared',
   diff: 'shared',
   editPopover: 'shared',
   editor: 'shared',

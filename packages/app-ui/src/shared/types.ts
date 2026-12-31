@@ -399,6 +399,8 @@ export type BrowserPanelMenuAction = 'reload' | 'copyLink' | 'openExternal' | 'i
 
 export interface ElectronAPI {
   sessionPopupName?: string
+  /** Desktop: dictation in every language is switched on, NEXGILE_FEATURE_DICTATION_LANGUAGES (EVR-3). */
+  isDictationOn?: boolean
   revealSessionPopup(name: string): void
   showBrowserPanelMenu(x: number, y: number, hasTab: boolean, hasUrl: boolean): Promise<BrowserPanelMenuAction | null>
   // Session management

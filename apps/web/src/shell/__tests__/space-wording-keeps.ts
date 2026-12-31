@@ -417,6 +417,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.activity.verb.memberLeft': 'team',
   'web.settings.activity.verb.orgTransferred': 'team',
   'web.settings.activity.verb.orgUpdated': 'team',
+  'web.settings.ai.dictation.readOnly': 'team',
   'web.settings.ai.policiesReadOnly': 'team',
   'web.settings.ai.readOnly': 'team',
   'web.settings.ai.words.readOnly': 'team',

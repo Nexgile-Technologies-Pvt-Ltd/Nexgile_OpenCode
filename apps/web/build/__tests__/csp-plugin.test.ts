@@ -161,7 +161,7 @@ describe('webSecurity() in a real build', () => {
     const outDir = await run('clean', { NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN: 'https://frames.example.com' })
     const table = JSON.parse(readFileSync(join(outDir, '_headers.json'), 'utf8')) as HeadersTable
     expect(table['/*']!['Strict-Transport-Security']).toBe('max-age=31536000; includeSubDomains')
-    expect(table['/*']!['Content-Security-Policy']).toContain('frame-src https://frames.example.com;')
+    expect(table['/*']!['Content-Security-Policy']).toContain("frame-src https://frames.example.com 'self';")
     expect(table['/*']!['Content-Security-Policy']).toEndWith('upgrade-insecure-requests')
   }, 60_000)
 

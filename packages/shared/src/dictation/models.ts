@@ -119,6 +119,12 @@ export function dictationModelFiles(model: DictationModelId, device: DictationDe
   return [...shared, ...(weights[device]?.files ?? [])]
 }
 
+/** Where the publisher of a model has a file of it. */
+export const dictationModelAddress = (model: DictationModelId, file: DictationModelFile): string => {
+  const { repo, revision } = DICTATION_MODEL_FILES[model]
+  return `https://huggingface.co/${repo}/resolve/${revision}/${file.path}`
+}
+
 /** What is fetched when somebody chooses it. */
 export const dictationModelBytes = (model: DictationModelId, device: DictationDevice): number =>
   dictationModelFiles(model, device).reduce((sum, file) => sum + file.bytes, 0)

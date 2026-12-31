@@ -95,6 +95,8 @@ export interface WorkspaceAppPageProps {
   useAnswerHandoffs?: AppHost['useAnswerHandoffs']
   /** What starts a scheduled task from outside (AUT-1). */
   taskStarts?: AppHost['taskStarts']
+  /** EVR-3: dictation in the person's language. */
+  dictation?: AppHost['dictation']
   /** MCH-1: the machines of its threads. */
   threadMachines?: AppHost['threadMachines']
   /** SHW-2: sharing its apps. */
@@ -103,7 +105,7 @@ export interface WorkspaceAppPageProps {
 
 let mountedOnce = false
 
-export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess, memberId, featureFlags, libraryOrganisation, PullRequestReview, useAnswerHandoffs, taskStarts, threadMachines, previews, cowork, connectingFallback }: WorkspaceAppPageProps) {
+export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess, memberId, featureFlags, libraryOrganisation, PullRequestReview, useAnswerHandoffs, taskStarts, dictation, threadMachines, previews, cowork, connectingFallback }: WorkspaceAppPageProps) {
   const { t } = useTranslation()
   // What this page reads its words from: under a personal space's route it asks for the personal wording
   const wording = usePageWording()
@@ -124,8 +126,8 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
     return () => observer.disconnect()
   }, [])
   // Read at each attempt, so a new callback from the parent never reconnects by itself
-  const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId, featureFlags, libraryOrganisation, PullRequestReview, useAnswerHandoffs, taskStarts, threadMachines, previews, wording })
-  props.current = { connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId, featureFlags, libraryOrganisation, PullRequestReview, useAnswerHandoffs, taskStarts, threadMachines, previews, wording }
+  const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId, featureFlags, libraryOrganisation, PullRequestReview, useAnswerHandoffs, taskStarts, dictation, threadMachines, previews, wording })
+  props.current = { connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId, featureFlags, libraryOrganisation, PullRequestReview, useAnswerHandoffs, taskStarts, dictation, threadMachines, previews, wording }
 
   useEffect(() => {
     // The shared app mounts once per page load (FND-03's host is installed once)
@@ -192,6 +194,7 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
         PullRequestReview: props.current.PullRequestReview,
         useAnswerHandoffs: props.current.useAnswerHandoffs,
         taskStarts: props.current.taskStarts,
+        dictation: props.current.dictation,
         threadMachines: props.current.threadMachines,
         previews: props.current.previews,
         // Cowork and the connected workspace already have the shell's bell.

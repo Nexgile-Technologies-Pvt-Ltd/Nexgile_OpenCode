@@ -101,6 +101,8 @@ const partsOf = (name: string): string[] => name.replace(/([\p{Ll}\p{N}])(\p{Lu}
 
 export interface DictationNames {
   write(text: string, language?: string | null): string
+  /** Where names stand in a text, exactly as they are written in the project. */
+  marks(text: string): { at: number; end: number }[]
 }
 
 /** The repair for the names of one repository, the likelier ones first. */
@@ -167,7 +169,14 @@ export function dictationNames(names: readonly string[]): DictationNames {
     return best
   }
 
+  const known = new Set([...files.values()].flatMap(list => list.map(({ name }) => name)).concat([...others.values()].map(({ name }) => name)))
   return {
+    marks(text) {
+      return [...text.matchAll(/[\p{L}\p{N}_$@][\p{L}\p{N}_$.@/-]*/gu)].flatMap(({ 0: word, index }) => {
+        const name = word.replace(/[./@-]+$/, '')
+        return known.has(name) ? [{ at: index, end: index + name.length }] : []
+      })
+    },
     write(text, language) {
       if (files.size === 0 && others.size === 0) return text
       const words = wordsOf(text)

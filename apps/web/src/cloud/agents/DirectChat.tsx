@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, DatabaseZap, Folder, LoaderCircle, ShieldCheck, Terminal, X } from 'lucide-react'
 import { createIdempotencyKey, type CoworkModels } from '@nexgile/platform-client'
@@ -14,6 +14,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell, workspaceVisibility } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useSetFlag } from '../../shell/flags'
+import { orgDictation } from '../../dictation/host'
 import { settingsPath } from '../../settings/registry'
 import { workspacePath, usagePath } from './agents-model'
 import { addFiles } from './chat-files'
@@ -52,6 +53,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
   const transcript = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   const hasHints = useSetFlag('cloud.prompt_hints', orgId)
+  const dictation = useMemo(() => orgDictation(orgId), [orgId])
   const thread = book.current()
   const last = thread?.turns.at(-1)
   const busy = !!pending
@@ -319,7 +321,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
             if (pending?.line) leaveLineQuietly(orgId, pending.line)
             book.stop()
           }}
-          hostComposer={{ toolbar, promptHints: {
+          hostComposer={{ toolbar, dictation, promptHints: {
             isOn: hasHints, files: draft.files.length,
             code: repository ? undefined : { kind: 'repository', choose: () => setPanel('repository') },
           }, onFile: file => {
