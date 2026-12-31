@@ -35,7 +35,7 @@ A form that nobody has kept yet stays while you look at another page of the Cons
 | `run_slow` | A run works for longer than `seconds`, without the time at which it waits for a person | |
 | `cost` | The models have cost more than `usd` US dollars on this day or in this month (`per`) | [`usage`](usage.md) |
 | `budget` | A budget, or any of them, is used up to `percent` | [`budgets`](budgets.md) |
-| `score` | The score of an agent is under `under`, on average of the last days with enough judged runs | [`quality`](quality.md) |
+| `score` | The score of an agent is under `under`, on average of the last days with enough judged runs. The message says how many days these are: the page Quality has the average of a week beside it | [`quality`](quality.md) |
 | `finding` | A [judge](judges.md#how-bad-a-finding-is) finds something in the real work of an agent that is at least as bad as `from`: `critical`, `high`, `medium` or `low`, which is what counts without it. [More below](#a-judge-finds-something-bad) | [`quality`](quality.md) |
 | `rule_found` | A [rule for texts](checks-by-a-model.md#what-the-rules-have-found) finds something that is at least as bad as `from`: `critical`, `high` (which counts without it), `medium` or `low`. With `rule` one rule alone. [More below](#a-rule-finds-something-in-a-text) | [`organization_rules`](content-rules.md) |
 | `connection_away` | A [connection](connections.md) does not answer, or does not take our sign-in | [`connections`](connections.md) |

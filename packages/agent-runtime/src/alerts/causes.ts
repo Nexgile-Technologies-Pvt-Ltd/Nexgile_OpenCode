@@ -143,7 +143,7 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
       return known([...agents].flatMap(([key, days]) => {
         const low = isUnder(finishedDays(days), when.under)
         const [name, agent, tool] = JSON.parse(key) as [string, string, string]
-        return low === null ? [] : [{ about: { package: name, agent, ...(work !== undefined && { work }), ...(tool !== '' && { tool }) }, found: { score: round1(low.average), judged: low.judged }, since: null }]
+        return low === null ? [] : [{ about: { package: name, agent, ...(work !== undefined && { work }), ...(tool !== '' && { tool }) }, found: { score: round1(low.average), judged: low.judged, days: low.days }, since: null }]
       }))
     }
     case 'finding': {

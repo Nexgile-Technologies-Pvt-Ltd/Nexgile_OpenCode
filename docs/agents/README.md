@@ -39,6 +39,8 @@ A build server or a script can do the same with a token: [Studio for programs](s
 
 One person can have several roles. Two things always need two people: a release is approved by somebody who wrote nothing in it, and money that is gone for good is agreed to by somebody who did not start the case.
 
+An agent did well for months and makes a mistake now? Operator, builder and head of the unit repair it together: [When an agent gets worse](guide/when-an-agent-gets-worse.md).
+
 ## How a case goes
 
 1. An **expert** gives Studio the written procedure. Studio proposes a map of the business and a workflow. The expert reads both and approves each entry of the map.

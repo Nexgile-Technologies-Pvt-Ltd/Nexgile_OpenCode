@@ -193,6 +193,8 @@ It cannot touch a right, a policy, an approval, an amount, an address, a connect
 
 **What people have refused does not come back.** Studio sends what somebody said no to, and why. The same edit, or one that says almost the same, is left out. The model reads the reason last, as what the person wants: a condition or an exception in it has to stand in every way that it writes.
 
+**What you tried yourself does not push a proposal away.** Say no to your own words, and the proposal before them stands there again, on every page, until somebody says yes or no to it.
+
 ## It is tried before anybody reads it
 
 1. The newest 20 cases of the group become [tests with made-up data](case-tests.md#what-is-replaced). A conversation is played again with its last messages. They run with the version as it is.
@@ -298,3 +300,20 @@ What these models get wrong: a small part of the ways that they write is left ou
 - `packages/agent-runtime/src/improve/__tests__/weeks.integration.ts` plays two weeks of an agent that makes twelve mistakes, with a look each morning and a model that now and then calls the same mistake something else. Each has to be one finding. `apps/agent-runtime/src/__tests__/studio-improving-looks.integration.ts` hides twenty orders in complaints and asks a model on a bad day. The last test of `apps/platform-api/src/studio/runtimes/__tests__/real-runtime.integration.ts` goes the whole way from Monday's mistake to the finding, the proposal, the release and the mistake that is back, with both real programs.
 - With a real model: `bun packages/agent-runtime/src/improve/__tests__/real-models.ts <models.yaml>` sorts the 46 cases, `real-changes.ts` tries the four changes, and `real-mistakes.ts` asks about the 63 answers.
 - `apps/platform-api/src/studio/improve` keeps the looks, the changes and what people said to them, and `apps/web/src/studio/improve` is the page. Its browser tests are `apps/web/e2e/studio/improve.e2e.ts`.
+
+### Two weeks, played each night
+
+`apps/platform-api/src/studio/runtimes/__tests__/two-weeks.integration.ts` plays fourteen days of a company, with platform-api and a Runtime in a process of its own, and a clock that is moved. Two agents answer letters. On the eighth day the form of the company changes, and both take the amount of the wrong page:
+
+| Day | What happens | What has to be true |
+| --- | --- | --- |
+| 1 to 7 | Both do well. One night needs a second try, one goes wrong three times, the line to Studio is cut for three days, and the clocks change | One message to each operator for the night that went wrong, none for the other. Each night begins once, at 02:00 on the wall |
+| 8 | The new form | The message and the finding come in less than 24 played hours. The repair is tried by itself |
+| 9 | One operator is on leave; two people reach for the finding; a repair in a hurry breaks another test; 200 runs are judged, 60 become tests; the repair goes on a branch through the area for tests to the real work, and is released | The second person is told. From the mistake to the release it takes less than two days |
+| 10, 11 | Nothing | Nobody hears of a mistake |
+| 12, 13 | The release is taken back, and the next one has the repair again | The finding opens again while the old release works |
+| 14 | A green form | The same findings open again, with their history |
+
+At two moments it compares every number that two pages show (`shownTwice`), more than fifty of them, and opens the steps of the story in a browser (`two-weeks-pages.ts`): the Console as operator, Studio as builder and as head of a unit, on a computer and on a phone in the dark. Each page shows what happened, has no serious accessibility finding and is not wider than its window. `TWO_WEEKS_PICTURES=<folder>` keeps a picture of each. In the end it looks for the names, addresses and numbers of every customer on the line to Studio, in each table of Studio's database, in the emails and in the log. `two-weeks-killed.integration.ts` is the same company on bad days: its program is killed about 70 times, its database is away for 30 seconds, and somebody presses Stop.
+
+Both need about half an hour, so they run in [`agent-two-weeks.yml`](../ci.md) each night. By hand: `TWO_WEEKS=1 bun run test:platform studio/runtimes/__tests__/two-weeks`.

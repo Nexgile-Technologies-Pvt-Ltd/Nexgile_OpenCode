@@ -5,7 +5,7 @@ import type { OrgTx } from '@nexgile/db'
 import { STUDIO_FINDING_LIMITS as L, STUDIO_OPEN_FINDINGS, STUDIO_SEVERITIES, type StudioFindingEvent, type StudioFindingQuery, type StudioFindingState, type StudioAgentFinding } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { runsStudio } from '../access/store.ts'
-import { isSaidOf } from './store.ts'
+import { hasProposal, isSaidOf, standsFor } from './store.ts'
 
 /** What is encrypted, each with its own word, so that one cannot take the place of another. */
 export const NAME_LABEL = 'studio-finding'
@@ -74,12 +74,12 @@ export const keeperOf = (tx: Pick<OrgTx, 'fragment'>) => tx.fragment`coalesce(f.
 export const isFor = (tx: OrgTx, reader: string) => tx.fragment`(${keeperOf(tx)} = ${reader}::uuid
   or (exists (select 1 from memberships me where me.org_id = ${tx.orgId} and me.user_id = ${reader}::uuid and ${runsStudio(tx, tx.fragment`me`)})
     and not exists (select 1 from memberships k where k.org_id = ${tx.orgId} and k.user_id = ${keeperOf(tx)})))`
-/** The groups for which the newest change has a proposal to which nobody has said yes or no. */
+/** The groups for which the change that stands for them has a proposal to which nobody has said yes or no. */
 export const proposalWaits = (tx: OrgTx) => tx.fragment`
   select one.project_id, one.runtime_id, one.area, one.group_id from (
-    select distinct on (w.project_id, o.runtime_id, w.area, w.group_id) w.project_id, o.runtime_id, w.area, w.group_id, o.state = 'done' and w.ended not in ('no_way', 'no_model', 'no_cases') and w.verdict in ('better', 'unknown') and d.decision is null as waits
+    select distinct on (w.project_id, o.runtime_id, w.area, w.group_id) w.project_id, o.runtime_id, w.area, w.group_id, o.state = 'done' and ${hasProposal(tx)} and d.decision is null as waits
     from studio_improvements w join studio_runtime_orders o on o.org_id = w.org_id and o.id = w.id left join studio_improve_decisions d on ${isSaidOf(tx)}
-    where w.org_id = ${tx.orgId} order by w.project_id, o.runtime_id, w.area, w.group_id, w.id desc) one where one.waits`
+    where w.org_id = ${tx.orgId} and ${standsFor(tx)} order by w.project_id, o.runtime_id, w.area, w.group_id, w.id desc) one where one.waits`
 
 const columns = (tx: OrgTx) => tx.fragment`
   f.id, f.project_id as "projectId", p.title as "projectTitle", f.runtime_id as "runtimeId", r.name as "runtimeName", f.area, f.group_id as "groupId", f.agent, ${titleOfAgent(tx)} as "agentTitle", f.name_encrypted as name, f.kind, f.cause,
@@ -93,7 +93,7 @@ const columns = (tx: OrgTx) => tx.fragment`
     from studio_improvements w join studio_runtime_orders o on o.org_id = w.org_id and o.id = w.id
       left join studio_improve_decisions d on ${isSaidOf(tx)}
       left join studio_projects b on b.org_id = d.org_id and b.id = d.branch_id and b.deleted_at is null
-    where w.org_id = f.org_id and w.project_id = f.project_id and w.area = f.area and w.group_id = f.group_id and o.runtime_id = f.runtime_id order by w.id desc limit 1
+    where w.org_id = f.org_id and w.project_id = f.project_id and w.area = f.area and w.group_id = f.group_id and o.runtime_id = f.runtime_id and ${standsFor(tx)} order by w.id desc limit 1
   ) c on true`
 
 export async function findFinding(tx: OrgTx, projectId: string, id: string): Promise<FindingRow | null> {
