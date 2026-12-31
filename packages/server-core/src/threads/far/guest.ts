@@ -178,8 +178,8 @@ export interface GuestHost {
   browserFolder: string
   scratch: string
   timing?: Partial<GuestTiming>
-  /** Whether something runs here that the workspace does not see in the thread: a terminal, an app. */
-  isBusy?(): boolean
+  /** Whether something runs here that the workspace does not see in the thread: a terminal, an app; or somebody used it within this time. */
+  isBusy?(usedWithinMs?: number): boolean
   log?: Log
   /** SHW-2: what the runner says of the app on a port, for one of its chats (`previews:describe`). */
   describeApp?(input: { port: number; sessionId?: string }): Promise<unknown>
@@ -600,7 +600,7 @@ export class ThreadGuest {
         const isTold = await this.flush(true)
         const thread = this.thread()
         const works = !!thread?.running || this.doing || this.state.now.notes.length > 0
-        return { ok: isTold, works, busy: works || (this.host.isBusy?.() ?? false) }
+        return { ok: isTold, works, busy: works || (this.host.isBusy?.(message.usedWithinMs) ?? false) }
       }
       case 'left':
         this.host.left(message.clients)

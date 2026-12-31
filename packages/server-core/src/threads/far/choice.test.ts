@@ -25,15 +25,15 @@ let ended: string[]
 let services: ThreadsService[]
 let restFails = 0
 /** What the machine answers when it is asked whether everything is told; none: it cannot be reached. */
-let settle: (() => object) | undefined
+let settle: ((usedWithinMs?: number) => object) | undefined
 
 const make = (far = true, timing?: Partial<FarTiming>): ThreadsService => {
   const line: WorkspaceLine = {
     machines: async () => { asked++; if (offer instanceof Error) throw offer; return offer },
     start: async () => { throw new LineError('away', 'not now') },
     rest: async (id: string, how: string) => { ended.push(`${id} ${how}`); if (restFails-- > 0) throw new LineError('away', 'not now'); return undefined as never },
-    call: async (_id: string, message: { kind: string }) => {
-      if (message.kind === 'settle' && settle) return settle()
+    call: async (_id: string, message: { kind: string; usedWithinMs?: number }) => {
+      if (message.kind === 'settle' && settle) return settle(message.usedWithinMs)
       throw new LineError('away', 'not now')
     },
   } as never
@@ -225,7 +225,11 @@ describe('the machine of a finished thread', () => {
     const far = farOf(service)
     const project = service.project('ws', slug)
     let isUsed = true
-    settle = () => ({ ok: true, works: false, busy: isUsed })
+    const within: Array<number | undefined> = []
+    settle = (usedWithinMs) => {
+      within.push(usedWithinMs)
+      return { ok: true, works: false, busy: isUsed }
+    }
     const done = finished()
     far.mayRest('ws', project, done)
     await Bun.sleep(OVER_MS * 3)
@@ -238,6 +242,8 @@ describe('the machine of a finished thread', () => {
     expect(thread(waits).machine!.line).toEqual({ place: 1, running: 3, max: 3 })
     await Bun.sleep(OVER_MS * 3)
     expect(ended).toEqual([])
+    // whoever used it before that does not hold it any more: it was ten minutes, whoever waited
+    expect(new Set(within)).toEqual(new Set([OVER_MS]))
     isUsed = false
     await settles(() => ended, ['m1 over'])
   })

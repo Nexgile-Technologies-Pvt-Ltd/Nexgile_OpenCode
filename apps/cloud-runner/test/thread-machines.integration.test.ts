@@ -165,7 +165,12 @@ for (const own of [true, false]) {
       await world.tell(one.id, 'RUN cat one.txt two.txt\nREPORT I am back.')
       const back = await world.until('One', reported('I am back.'), 'the report after its return', 60_000)
       expect(back.resolvedAt).toBeUndefined()
-      const after = await world.messages(one.sessionId!)
+      // what it reports may be here a moment before the last lines of its conversation
+      let after = await world.messages(one.sessionId!)
+      for (let i = 0; i < 100 && !after.slice(before.length).some(m => m.toolName?.toLowerCase() === 'bash' && m.toolResult); i++) {
+        await Bun.sleep(100)
+        after = await world.messages(one.sessionId!)
+      }
       expect(after.slice(0, before.length).map(m => m.id)).toEqual(before.map(m => m.id))
       expect(after.findLast(m => m.toolName?.toLowerCase() === 'bash')!.toolResult).toContain('one\ntwo')
     }, 90_000)

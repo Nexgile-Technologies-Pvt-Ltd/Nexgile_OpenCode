@@ -1479,7 +1479,7 @@ const guard = createRunnerGuard(cfg.testHandlers, {
   ...(homeSide ? { route: homeSide.route } : {}),
   ...(guestSide ? { onPush: guestSide.pushed } : {}),
 })
-/** How long the machine of a finished thread stays for somebody who used it. */
+/** How long the machine of a finished thread stays for somebody who used it, unless the workspace says that another thread waits for its place. */
 const THREAD_USED_MS = 10 * 60_000
 /** When somebody last used the thread of this machine: a page of the workspace, or a visitor of its app. */
 let usedAt = 0
@@ -1907,7 +1907,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
             chats: sessionManager,
             ...threadsBackground.guestThread(),
             rename: (sessionId, title) => sessionManager.renameSession(sessionId, title),
-            isBusy: () => Date.now() - usedAt < THREAD_USED_MS * cfg.timeScale || terminals.activeShells() > 0 || editorServices.liveDebugSessions() > 0,
+            isBusy: (withinMs = THREAD_USED_MS) => Date.now() - usedAt < Math.min(withinMs, THREAD_USED_MS) * cfg.timeScale || terminals.activeShells() > 0 || editorServices.liveDebugSessions() > 0,
             releaseClient: clientId => { releaseClient(clientId) },
             browsers: () => browserHost.manager.listInstances(),
             describeApp: args => previews.describe(args),

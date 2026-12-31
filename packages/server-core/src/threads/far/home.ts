@@ -899,7 +899,7 @@ export class FarThreads {
     let settled = false
     if (this.isHere(live)) {
       try {
-        const { ok, busy, works = busy } = await this.call<{ ok?: boolean; busy?: boolean; works?: boolean }>(live, { kind: 'settle' }, { userId: null, timeoutMs: 120_000 })
+        const { ok, busy, works = busy } = await this.call<{ ok?: boolean; busy?: boolean; works?: boolean }>(live, { kind: 'settle', usedWithinMs: this.overMs() }, { userId: null, timeoutMs: 120_000 })
         await Promise.all(this.chatsOf(live.threadId, live.workspaceId).map(id => this.host.chats.flushSession(id)))
         // Somebody wants something of it after all. Whoever resolves it is done with it, also where a page of it or a terminal is still open.
         const thread = this.at(live)?.thread

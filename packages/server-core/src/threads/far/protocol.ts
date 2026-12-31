@@ -201,8 +201,11 @@ export type MachineMessage =
   | { kind: 'notes'; home: string; notes: Note[]; now?: WorkspaceNow }
   /** A call of a page of the workspace, answered by the machine as if the page were connected to it. */
   | { kind: 'call'; client: string; as: Person; channel: string; args: unknown[]; timeoutMs: number }
-  /** Everything is told before the answer: the workspace is about to let the machine sleep. */
-  | { kind: 'settle' }
+  /**
+   * Everything is told before the answer: the workspace is about to let the machine sleep. `usedWithinMs`: whoever used it longer ago does not hold it.
+   * Absent from a workspace of before, and shorter while another thread waits for a place.
+   */
+  | { kind: 'settle'; usedWithinMs?: number }
   /** These pages are gone. */
   | { kind: 'left'; clients: string[] }
   /** SHW-2: the app of the thread that answers on this port there: somebody wants to share it (`GuestHost.describeApp`). */
