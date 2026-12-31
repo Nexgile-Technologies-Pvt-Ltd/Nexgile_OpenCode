@@ -373,6 +373,12 @@ export const approved: Phrase = (value, say) => {
   return say.t('studio.changes.value.approvedBy', { who: who(by ?? MISSING, say), at: moment(at, say) })
 }
 /** Where an entry comes from: "the document refunds.pdf, page 4". */
+/** How the lists stand that an agent reads and writes, place by place. */
+export const formsOfLists: Phrase = (value, say) => {
+  const forms = fieldsOf(value)
+  const said = (['as', 'input', 'tools', 'knowledge', 'answer'] as const).flatMap((place) => (has(forms[place]) ? [say.t(`studio.changes.value.listsAt.${place}`, { form: word('lists')(forms[place], say) })] : []))
+  return said.length > 0 ? formatList(said) : raw(value)
+}
 export const sources: Phrase = (value, say) =>
   itemsOf(value).map((source) => {
     const { kind, ref, place } = fieldsOf(source)

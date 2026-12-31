@@ -132,6 +132,22 @@ const rowOf = (columns: readonly Column[]): ExprType => ({ kind: 'object', field
 
 const isCell = ({ kind }: ExprType): boolean => kind !== 'list' && kind !== 'object' && kind !== 'unknown'
 
+/** What does not stand in the short form as it is: texts and names with a quotation mark, a backslash or a line break, and numbers such as 1e21. */
+function* rewrittenByShort(value: Json): Generator<string> {
+  if (typeof value === 'string') {
+    if (JSON.stringify(value).length !== value.length + 2) yield value
+  } else if (typeof value === 'number') {
+    if (String(value).includes('e')) yield String(value)
+  } else if (Array.isArray(value)) {
+    for (const one of value) yield* rewrittenByShort(one)
+  } else if (value !== null) {
+    for (const [name, one] of Object.entries(value)) {
+      yield* rewrittenByShort(name)
+      yield* rewrittenByShort(one)
+    }
+  }
+}
+
 export const TEXT_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
   hash: {
     usage: 'hash(text) or hash(text, "name of a key") or hash(text, "name of a key", "base64")',
@@ -277,7 +293,10 @@ export const TEXT_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
       if (whole.length > MOST_TEXT) return tools.fail('too_large', `This list has more than ${MOST_TEXT / 1_000_000} million characters. Write a part of it at a time: chunk(…).`)
       try {
         // a field without a value is not there, as everywhere
-        return text(writeShort(JSON.parse(whole) as Json))
+        const value = JSON.parse(whole) as Json
+        const short = writeShort(value)
+        for (const one of rewrittenByShort(value)) tools.rewritten(one)
+        return text(short)
       } catch (error) {
         if (error instanceof NoShortForm) return tools.fail('wrong_value', `${error.message}.`)
         throw error

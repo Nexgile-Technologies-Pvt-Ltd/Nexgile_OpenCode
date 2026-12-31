@@ -364,6 +364,7 @@ describe("prefix registry", () => {
       "studio.changes.say.*": "apps/web/src/studio/changes/sentences.ts",
       "studio.changes.unknown.*": "apps/web/src/studio/changes/sentences.ts",
       "studio.changes.word.*": "apps/web/src/studio/changes/values.ts",
+      "studio.changes.value.listsAt.*": "apps/web/src/studio/changes/values.ts",
       "studio.canvas.computer.signIn.*": "apps/web/src/studio/canvas/facts.ts",
       "studio.canvas.what.write.*": "apps/web/src/studio/canvas/facts.ts",
       "studio.use.file.*": "apps/platform-api/src/studio/all-runtimes/use-file.ts",

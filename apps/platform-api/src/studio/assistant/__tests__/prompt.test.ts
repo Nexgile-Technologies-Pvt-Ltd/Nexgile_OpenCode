@@ -70,6 +70,12 @@ describe('what a new session of the assistant is told', () => {
     expect(on).not.toContain('cannot use them yet')
   })
 
+  test('it gives an agent its lists in a short form only where Studio offers it', () => {
+    const [on, off] = [PROJECT, without('flw')].map((project) => assistantPrompt(project, [person('Go through all open orders.')])) as [string, string]
+    expect([on.includes('gets "lists: { as: itself }"'), off.includes('gets "lists: { as: itself }"')]).toEqual([true, false])
+    expect(off).toContain('steps of the kind "data", the field "lists" of an agent, ')
+  })
+
   test('it keeps documents in a knowledge base only where Studio offers it, and says who has to allow it', () => {
     const [on, off] = [PROJECT, without('kbs')].map((project) => assistantPrompt(project, [person('Keep the solution for the next one.')])) as [string, string]
     expect([on.includes('  - keeping: '), off.includes('  - keeping: ')]).toEqual([true, false])

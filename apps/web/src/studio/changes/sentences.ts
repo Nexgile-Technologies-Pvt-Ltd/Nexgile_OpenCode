@@ -220,6 +220,8 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['agent.memory', { as: v.memory }],
   ['agent.memory.propose', { as: v.proposes }],
   ...all('agent.sources step.sources', { as: v.sourcesOfAnswer }),
+  ...all('agent.lists', { as: v.formsOfLists }),
+  ...all('agent.lists.as agent.lists.input agent.lists.tools agent.lists.knowledge agent.lists.answer', { as: v.word('lists') }),
   ...all('agent.sources.least step.sources.least', { as: v.share }),
   ...all('agent.sources.below step.sources.below', { as: v.word('sourcesBelow') }),
   ['agent.prompts', { as: v.prompt }],

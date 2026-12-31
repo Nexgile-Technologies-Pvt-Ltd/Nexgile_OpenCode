@@ -7,13 +7,11 @@ export const NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/
 const LIKE_A_NUMBER = /^[+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i
 const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_.]*$/
 /** A comma ends a cell, a colon a name, and brackets begin a list. */
-// eslint-disable-next-line no-control-regex
 const NEEDS_QUOTES = /[:"\\[\]{},\u0000-\u001f]|^[-#]|^[ \t]|[ \t]$/
 
 const SHORT: Readonly<Record<string, string>> = { '\\': '\\\\', '"': '\\"', '\n': '\\n', '\r': '\\r', '\t': '\\t' }
 
 export const inQuotes = (text: string): string =>
-  // eslint-disable-next-line no-control-regex
   `"${text.replace(/[\\"\u0000-\u001f]/g, (sign) => SHORT[sign] ?? `\\u${sign.charCodeAt(0).toString(16).padStart(4, '0')}`)}"`
 
 export const writeText = (text: string): string =>
