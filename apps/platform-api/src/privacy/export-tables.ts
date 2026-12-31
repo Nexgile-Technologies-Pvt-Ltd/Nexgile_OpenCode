@@ -879,9 +879,11 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // studio-content-rules.json (SAF-1, SAF-2): the versions of the organisation's content rules that the person changed last, asked for, refused, approved or signed, and the examples that they added or changed last
     studio_content_rules: ['org_id', 'number', 'changed_by', 'changed_at', 'asked_by', 'asked_at', 'asked_words', 'refused_by', 'refused_at', 'refused_words', 'approved_by', 'approved_at', 'approved_words', 'examples_words', 'signed_by', 'signed_at'],
     studio_rule_examples: ['org_id', 'added_by', 'added_at', 'changed_by', 'changed_at', 'revision'],
-    // studio-agents.json (LIB-1): the agents that the person answers for, and the lists of agents that they keep
+    // studio-agents.json (LIB-1): the agents that the person answers for, the lists of agents that they keep, and the notes about agents that name them (BLD-3)
     studio_registry_notes: ['org_id', 'project_id', 'agent', 'owner_id'],
     studio_registry_outside: ['id', 'org_id', 'name', 'owner_id'],
+    studio_registry_values: ['org_id', 'id', 'project_id', 'agent', 'outside_id', 'revision', 'person_id'],
+    studio_registry_value_history: ['org_id', 'value_id', 'revision', 'name', 'person_id', 'changed_at'],
     studio_registry_views: ['id', 'org_id', 'user_id', 'name', 'query', 'created_at'],
     // studio-locks.json (ORG-4): what the person locked in projects, unlocked and asked to unlock
     studio_project_locks: ['org_id', 'project_id', 'path', 'reason', 'locked_by', 'locked_at', 'ended_by', 'ended_at'],

@@ -61,8 +61,8 @@ export interface StudioLinkOptions {
   codeOf?(area: string): Promise<StudioLinkArea['code']>
   /** What Studio may know of the models of an area for tests, by their role (BLD-2). Empty: no administrator has turned that on. */
   factsOfModels?(area: string): Promise<FactsOfModels>
-  /** The agents of the packages that are active in an area. */
-  agentsOf(area: string): Promise<Array<{ package: string; agent: string }>>
+  /** The agents of the packages that are active in an area, with how people reach each beside the Console. */
+  agentsOf(area: string): Promise<Array<{ package: string; agent: string; doors?: Array<'channel' | 'public'> }>>
   /** The budget of money of a whole area, as it is now. Null: it has none. */
   budgetOf?(area: string): Promise<StudioLinkAreaBudget | null>
   /** Where the limits of units stand that Studio divides between Runtimes. Left out: this program holds none, and Studio hears so. */
@@ -785,12 +785,12 @@ export class StudioLink {
     const isLookedAt = areas.some(({ improves }) => improves?.includes(area)) && !this.keptOfDays.includes('quality')
     const since = new Date(clock.now().getTime() - LOOK_DAYS * 86_400_000)
     const low = isLookedAt ? new Map((await store.inArea(area, (tx) => countNewLowScores(tx, since), 'studio.low_scores')).map((one) => [`${one.package} ${one.agent}`, one.low])) : null
-    return active.slice(0, L.agents).map(({ package: name, agent }) => {
+    return active.slice(0, L.agents).map(({ package: name, agent, doors }) => {
       const sign = signs.get(`${name} ${agent}`)
       return {
         package: name, agent, lastUsedAt: sign?.lastUsedAt?.toISOString() ?? null, problem: sign?.problem ?? null,
         asked: sign?.askedAt ? { at: sign.askedAt.toISOString(), answers: sign.answers!, since: sign.since!.toISOString(), tookMs: sign.tookMs! } : null,
-        ...(low && { lowWaiting: low.get(`${name} ${agent}`) ?? 0 }),
+        ...(low && { lowWaiting: low.get(`${name} ${agent}`) ?? 0 }), ...(doors && { doors }),
       }
     })
   }

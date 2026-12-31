@@ -387,6 +387,11 @@ describe('a look that begins by itself (EVA-7), the messages of the number 14', 
     const { lowWaiting: _, ...before } = agents.areas[0]!.agents[0]!
     expect(StudioLinkAgents.parse({ days: [], areas: [{ id: 'finance', agents: [before] }] }).areas[0]!.agents[0]).toEqual(before as never)
   })
+  test('say how people reach an agent beside the Console (BLD-3), also in a way that this side does not know yet', () => {
+    const takes = (doors: unknown) => StudioLinkAgents.safeParse({ days: [], areas: [{ id: 'finance', agents: [{ ...agents.areas[0]!.agents[0]!, doors }] }] }).data?.areas[0]!.agents[0]!.doors
+    expect([takes([]), takes(['channel', 'public']), takes(['by_post'])]).toEqual([[], ['channel', 'public'], ['by_post']])
+    expect([takes('channel'), takes(['A door!']), takes(Array.from({ length: 11 }, () => 'channel'))]).toEqual([undefined, undefined, undefined])
+  })
 })
 
 describe('many real cases as tests in one go (EVA-6)', () => {

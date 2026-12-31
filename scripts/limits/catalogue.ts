@@ -224,6 +224,7 @@ import {
   STUDIO_TRIAL_LIMITS,
   STUDIO_AGENTS_LIMITS,
   STUDIO_REGISTRY_LIMITS,
+  STUDIO_VALUES_LIMITS,
   STUDIO_ACCESS_LIMITS, STUDIO_BRANCH_LIMITS, STUDIO_LOCK_LIMITS, STUDIO_UNIT_LIMIT_LIMITS, STUDIO_UNIT_LIMITS, STUDIO_UNIT_RULE_LIMITS,
   STUDIO_GIVEN_LIMITS,
   STUDIO_STORE_LIMITS,
@@ -2480,6 +2481,7 @@ function studioArea(): LimitArea {
   const o = STUDIO_STORE_LIMITS
   const given = STUDIO_GIVEN_LIMITS
   const y = STUDIO_REGISTRY_LIMITS
+  const v = STUDIO_VALUES_LIMITS
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-2' })
   const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
   const files = '400 `validation_failed` naming each file'
@@ -2538,6 +2540,15 @@ function studioArea(): LimitArea {
       { what: 'Asking an agent of another platform for its card', key: 'agent', limit: '1', window: duration(y.askMinutes * 60), over: 'the next one waits', owner: 'LIB-1' },
       { what: 'Lists of agents that a person keeps', key: 'person and organisation', limit: num(y.views), window: '—', over: reached('studio_registry_views'), owner: 'LIB-1' },
       { what: 'Choices that a filter of the list offers', key: 'answer', limit: num(y.choices), window: '—', over: 'those with the most agents are offered', owner: 'LIB-1' },
+      { what: 'Notes that every agent of an organisation has', key: 'organisation', limit: num(v.fields), window: '—', over: reached('studio_registry_fields'), owner: 'BLD-3' },
+      { what: 'Notes that one agent has of its own beside them', key: 'agent', limit: num(v.own), window: '—', over: reached('studio_agent_notes'), owner: 'BLD-3' },
+      { what: 'Characters of the name of a note, of its value, and of one choice', key: 'note', limit: `${num(v.name)}, ${num(v.text)} and ${num(v.choice)}`, window: '—', over: '400 `validation_failed`', owner: 'BLD-3' },
+      { what: 'Choices of a note, and those that one agent can have at once', key: 'note', limit: `${num(v.choices)} and ${num(v.chosen)}`, window: '—', over: '400 `validation_failed`', owner: 'BLD-3' },
+      { what: 'Notes that one request writes', key: 'request', limit: num(v.atOnce), window: '—', over: '400 `validation_failed`', owner: 'BLD-3' },
+      { what: 'What a note was before', key: 'note', limit: num(v.history), window: '—', over: 'the oldest one goes', owner: 'BLD-3' },
+      { what: 'A file with notes about agents: its size, its rows and its columns', key: 'file', limit: `${bytes(v.fileBytes)}, ${num(v.fileRows)} and ${num(v.fileColumns)}`, window: '—', over: '400 `validation_failed` (`details.reason`); 413 `payload_too_large`', owner: 'BLD-3' },
+      { what: 'Rows with a mistake that the look at such a file names', key: 'answer', limit: num(v.fileWrong), window: '—', over: 'the answer counts all of them', owner: 'BLD-3' },
+      { what: 'Values of a filter of the list, and columns that a person puts into it', key: 'request', limit: `${num(y.values)} and ${num(v.columns)}`, window: '—', over: '400 `validation_failed`', owner: 'BLD-3' },
       { what: 'Projects in the app store, those that were taken out too', key: 'organisation', limit: num(o.entries), window: '—', over: reached('studio_store_entries'), owner: '#1775' },
       { what: 'What all versions in the app store have together', key: 'organisation', limit: bytes(o.storedBytes), window: '—', over: reached('studio_store_bytes'), owner: '#1775' },
       { what: 'Approved versions of a project in the app store that are kept', key: 'project in the store', limit: num(o.versions), window: '—', over: 'the oldest one goes. What was made from it stays, and nobody can compare it with a newer one', owner: '#1775' },

@@ -89,6 +89,8 @@ const WITHOUT: Record<string, string> = {
   studio_text_uses: 'the same',
   studio_text_shares: 'the same',
   studio_registry_notes: 'the same',
+  studio_registry_values: 'the same',
+  studio_registry_value_history: 'the same',
   cowork_tasks: 'a scheduled task of a Cowork workspace (AUT-1); its project is a folder of the workspace and no project of Specs, and only the people of the workspace see it',
   cowork_task_messages: 'the same: what came in for such a task',
   workspace_line: 'which work waits for a workspace or runs in one, by ids (TIM-4): the line shows the name of a project only to whoever may open it (modules/runners/line/)',

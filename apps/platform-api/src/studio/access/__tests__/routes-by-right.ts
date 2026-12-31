@@ -49,6 +49,7 @@ export const OF_THE_ORGANISATION = idsOf(`
   given.list given.get given.compare given.package given.report giving.get giving.allow giving.send giving.takeBack
   packages.list packages.get registry.list registry.csv registry.agent registry.note registry.makeFolder registry.renameFolder registry.deleteFolder registry.addOutside registry.outside registry.changeOutside registry.deleteOutside
   registry.readCard registry.views registry.keepView registry.deleteView registry.settings
+  registry.fields registry.makeField registry.changeField registry.deleteField registry.agentNotes registry.outsideNotes registry.offerValues registry.setValues registry.lookValuesFile registry.takeValuesFile
   units.list units.create units.sight units.get units.rename units.lookAtMove units.move units.lookAtClose units.close units.people units.find units.addPerson units.changePerson units.removePerson
   units.rules units.setRules units.placeRuntime units.placeText units.placeEntry
   contentRules.page contentRules.versions contentRules.version contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.approve

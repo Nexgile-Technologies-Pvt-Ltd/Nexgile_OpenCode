@@ -187,7 +187,7 @@ const HOLDS_NONE: Record<string, string> = {
   'the Runtimes for real work that Nexgile runs: their region, size, keys, settings and steps, the addresses that they may reach, and their own names with the certificates': `studio_hosted studio_hosted_addresses studio_hosted_domains studio_hosted_challenges`,
   'the whole copies of its database by when and how much, never what is in one, each time that one was brought back and why, its versions, and its exports': `studio_hosted_copies studio_hosted_restores studio_hosted_updates studio_hosted_exports`,
   'how often such a Runtime was there, what it takes beside its limits, the address that hears of a break, and who of Nexgile may look inside': `studio_hosted_looks studio_hosted_windows studio_hosted_breaks studio_hosted_watch studio_hosted_messages studio_hosted_doors`,
-  'short names that people give the agents of Studio to find them again: folders, tags, roles and filters': `studio_registry_folders studio_registry_notes studio_registry_views`,
+  'short names that people give the agents of Studio to find them again: folders, tags, roles, filters, and the names and choices of the notes that every agent has': `studio_registry_folders studio_registry_notes studio_registry_views studio_registry_fields`,
   'what was deleted of the knowledge and can be brought back, by its name and its folders: a file that is removed is taken out of it': `knowledge_deletions`,
   'folders and settings of a source, never a file of it': `knowledge_connections knowledge_folders knowledge_source_folders knowledge_sources knowledge_sync_runs`,
 }
@@ -599,6 +599,8 @@ describe('what the report reads', () => {
     studio_text_versions: 'sha256 state folder_sha256 notices source origin_sum upstream',
     studio_text_files: 'path sha256',
     studio_registry_outside: 'address does card_address problem owner_role tags',
+    // the name is read as somebody wrote it, and `agent` is the name of a file
+    studio_registry_values: 'agent name_key',
     studio_decision_tables: 'name owner_role',
     studio_decision_table_versions: 'fits state',
     studio_judges: 'name',

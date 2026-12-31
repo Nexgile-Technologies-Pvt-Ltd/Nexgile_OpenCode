@@ -14,9 +14,13 @@ import { requireInProjects } from '../rights.ts'
 import { agentPage } from './agent.ts'
 import { registryCsv } from './csv.ts'
 import { cardRules } from './env.ts'
+import { changeField, deleteField, makeField } from './fields.ts'
 import { choose, everything, listRegistry } from './list.ts'
 import { deleteFolder, deleteView, keepView, listViews, makeFolder, note, record, registryOf, renameFolder, setSettings, type RegistryEnv } from './notes.ts'
+import { offerValues, registryFields } from './offers.ts'
 import { addOutside, changeOutside, deleteOutside, outsidePage, showCard } from './outside.ts'
+import { lookValuesFile, takeValuesFile } from './values-file.ts'
+import { notesOf, setValues, type Reader } from './values.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
 const FILES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
@@ -36,25 +40,29 @@ const ROUNDS = 40
 async function allThatFit(tx: OrgTx, filters: StudioRegistryFilters, now: number) {
   let all = await everything(tx, now)
   for (let round = 1; all.waiting > 0 && round < ROUNDS; round++) all = await everything(tx, now)
-  return choose(all.rows, filters).map(({ item }) => item)
+  return { rows: choose(all, filters, now), fields: all.fields }
+}
+
+function readerOf(ctx: Parameters<typeof orgScope>[0]): Reader {
+  return { userId: actorOf(ctx).userId, standing: orgScope(ctx).standing }
 }
 
 export function studioRegistryHandlers(deps: AppDeps): Handlers<typeof STUDIO_REGISTRY_ROUTES> {
   const env: RegistryEnv = { audit: deps.auditSink, now: deps.now }
   return {
-    'studio.registry.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { query }) => listRegistry(orgScope(ctx).tx, query, deps.now()) },
+    'studio.registry.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { query }) => listRegistry(orgScope(ctx).tx, query, readerOf(ctx), deps.now()) },
     'studio.registry.csv': {
       authz: { ...VIEW, transaction: 'authz-only' }, rateLimit: FILES, audit: { none: 'studio.registry.exported is recorded with the number of agents in the file' },
       async handle(ctx, { params, query: { separator, ...query } }) {
         const by = actorOf(ctx)
-        const items = await deps.db.withOrg(params.orgId, async (tx) => {
+        const { rows, fields } = await deps.db.withOrg(params.orgId, async (tx) => {
           const chosen = await allThatFit(tx, query, deps.now())
-          await record(env, tx, by, 'studio.registry.exported', registryOf(tx), { agents: chosen.length })
+          await record(env, tx, by, 'studio.registry.exported', registryOf(tx), { agents: chosen.rows.length })
           return chosen
         }, { userId: by.userId, name: 'studio.registry.csv' })
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
-        return { body: registryCsv(items, separator), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`agents ${new Date(deps.now()).toISOString().slice(0, 10)}`) }
+        return { body: registryCsv(rows, fields, separator), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`agents ${new Date(deps.now()).toISOString().slice(0, 10)}`) }
       },
     },
     'studio.registry.agent': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => agentPage(orgScope(ctx).tx, params.projectId, params.agent, deps.now()) },
@@ -97,6 +105,22 @@ export function studioRegistryHandlers(deps: AppDeps): Handlers<typeof STUDIO_RE
         return undefined
       },
     },
+    'studio.registry.fields': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx) => registryFields(orgScope(ctx).tx, deps.now()) },
+    'studio.registry.makeField': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => makeField(env, orgScope(ctx).tx, actorOf(ctx), body) },
+    'studio.registry.changeField': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => changeField(env, orgScope(ctx).tx, actorOf(ctx), params.fieldId, body) },
+    'studio.registry.deleteField': {
+      authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS,
+      async handle(ctx, { params }) {
+        await deleteField(env, orgScope(ctx).tx, actorOf(ctx), params.fieldId)
+        return undefined
+      },
+    },
+    'studio.registry.agentNotes': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params: { projectId, agent } }) => notesOf(orgScope(ctx).tx, { projectId, agent }, readerOf(ctx)) },
+    'studio.registry.outsideNotes': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params: { outsideId } }) => notesOf(orgScope(ctx).tx, { outsideId }, readerOf(ctx)) },
+    'studio.registry.offerValues': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { query }) => offerValues(orgScope(ctx).tx, query, deps.now()) },
+    'studio.registry.setValues': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => setValues(env, orgScope(ctx).tx, actorOf(ctx), readerOf(ctx), body) },
+    'studio.registry.lookValuesFile': { authz: EDIT, rateLimit: FILES, audit: { none: 'reads a file for a look and keeps nothing: taking it in writes the audit row' }, handle: (ctx, { body }) => lookValuesFile(orgScope(ctx).tx, readerOf(ctx), body) },
+    'studio.registry.takeValuesFile': { authz: EDIT, rateLimit: FILES, audit: OWN_ROWS, handle: (ctx, { body }) => takeValuesFile(env, orgScope(ctx).tx, actorOf(ctx), readerOf(ctx), body) },
     'studio.registry.settings': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => setSettings(env, orgScope(ctx).tx, actorOf(ctx), body) },
   }
 }

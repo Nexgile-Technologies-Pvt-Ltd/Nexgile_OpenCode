@@ -551,9 +551,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       order by runtime_id, day, area, package, agent limit ${limit}`,
   },
   studio_runtime_agents: {
-    columns: ['org_id', 'runtime_id', 'area', 'package', 'agent', 'known_since', 'last_used_at', 'asked_at', 'answers', 'took_ms', 'since', 'problem', 'low_waiting', 'told_at'],
+    columns: ['org_id', 'runtime_id', 'area', 'package', 'agent', 'known_since', 'last_used_at', 'asked_at', 'answers', 'took_ms', 'since', 'problem', 'low_waiting', 'told_at', 'doors'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_runtime_agents')<Row>`
-      select org_id, runtime_id, area, package, agent, known_since, last_used_at, asked_at, answers, took_ms, since, problem, low_waiting, told_at
+      select org_id, runtime_id, area, package, agent, known_since, last_used_at, asked_at, answers, took_ms, since, problem, low_waiting, told_at, to_jsonb(doors) as doors
       from studio_runtime_agents where org_id = ${tx.orgId}
         and (${id(after, 'runtime_id')}::uuid is null
           or (runtime_id, area, package, agent) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'area')}::text, ${id(after, 'package')}::text, ${id(after, 'agent')}::text))
@@ -571,6 +571,26 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, project_id, agent, folder_id, owner_id, owner_role, to_jsonb(tags) as tags, revision, changed_by, changed_at from studio_registry_notes
       where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or (project_id, agent) > (${id(after, 'project_id')}::uuid, ${id(after, 'agent')}::text))
       order by project_id, agent limit ${limit}`,
+  },
+  // BLD-3: the notes that every agent has, what people noted, and what each note was before. `name_key` is made out of the name
+  studio_registry_fields: {
+    columns: ['id', 'org_id', 'name', 'kind', 'choices', 'several', 'is_required', 'changed_by_whom', 'revision', 'created_by', 'created_at', 'changed_by', 'changed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_registry_fields')<Row>`
+      select id, org_id, name, kind, to_jsonb(choices) as choices, several, is_required, changed_by_whom, revision, created_by, created_at, changed_by, changed_at from studio_registry_fields
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_registry_values: {
+    columns: ['id', 'org_id', 'project_id', 'agent', 'outside_id', 'name', 'vals', 'person_id', 'revision', 'changed_by', 'changed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_registry_values')<Row>`
+      select id, org_id, project_id, agent, outside_id, name, to_jsonb(vals) as vals, person_id, revision, changed_by, changed_at from studio_registry_values
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_registry_value_history: {
+    columns: ['org_id', 'value_id', 'revision', 'project_id', 'name', 'vals', 'person_id', 'by_file', 'changed_by', 'changed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_registry_value_history')<Row>`
+      select org_id, value_id, revision, project_id, name, to_jsonb(vals) as vals, person_id, by_file, changed_by, changed_at from studio_registry_value_history
+      where org_id = ${tx.orgId} and (${id(after, 'value_id')}::uuid is null or (value_id, revision) > (${id(after, 'value_id')}::uuid, ${id(after, 'revision')}::int))
+      order by value_id, revision limit ${limit}`,
   },
   studio_registry_outside: {
     columns: ['id', 'org_id', 'name', 'platform', 'address', 'purpose', 'does', 'sees', 'contract_until', 'card_address', 'card', 'asked_at', 'answers', 'took_ms', 'since', 'problem', 'folder_id', 'owner_id', 'owner_role', 'tags', 'revision', 'created_by', 'created_at', 'changed_by', 'changed_at'],
