@@ -466,7 +466,7 @@ feature, from when to when, and in which pull requests, commits and tickets it c
   piece of work is in an item or in that list, and none is lost.
 - **How sure.** An item says whether a pull request, only commits, or only a ticket stand behind it, and leads to each of them.
 - **What an agent does.** It gives each item a title that says what people can do since then, and the feature: one of the project, or a new name. Then
-  it gives names to at most ten phases. Pauses, releases and changes of what was worked on are shown to it, and in a short history a phase may begin at any item. It gets words of the history as data, never as orders.
+  it gives names to at most ten phases, about five for 45 items and eight for 100. Pauses, releases and changes of what was worked on are shown to it, and in a short history a phase may begin at any item. It gets words of the history as data, never as orders.
   The organisation's quick model does the many readings, and the project's own model the one question about the phases. The quick model
   thinks briefly about the newest 2,400 pieces of work and settles older ones at once: that costs a tenth, and puts some more of them under a neighbouring feature.
 - **What it costs.** The amount who starts it allows, 3 US dollars without another one. At the limit it pauses, with everything that is there, and goes on when
