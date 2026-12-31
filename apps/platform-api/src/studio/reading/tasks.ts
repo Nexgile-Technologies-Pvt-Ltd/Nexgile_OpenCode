@@ -13,6 +13,7 @@ import { templateWords } from '../assistant/template-words.ts'
 import { lookBeforeGiving, type LookedForOthers, type LookForOthersTask } from '../given/check.ts'
 import { readValuesTable, type ReadValuesTable } from '../registry/values-table.ts'
 import { shelve, type Shelved, type ShelveTask } from '../store/shelve.ts'
+import { keepSingles, putSingle, readSingles, settingsOf, type FoundSettings, type KeepSinglesTask, type KeptSingles, type PutSingleTask, type SettingsTask, type SingleSaid, type SinglesTask } from '../ways/reading.ts'
 import { letRead, type LetRead, type LetReadTask } from '../texts/let-read.ts'
 import { shelveTable, tableEffect, takeTable, type FoundEffect, type ShelvedTable, type ShelveTableTask, type TableEffectTask, type TakenTable, type TakeTableTask } from '../decision-tables/reading.ts'
 import { compareVersions, type Compared, type ComparisonTask } from '../comparison/compare.ts'
@@ -59,6 +60,11 @@ export type ReadingTask =
   | ({ task: 'takeTable' } & TakeTableTask)
   /** What a version of such a table would change in a project. */
   | ({ task: 'tableEffect' } & TableEffectTask)
+  /** What stands at some places of files, what can be a value of a step, and files with other values at such places (BLD-9). */
+  | ({ task: 'singles' } & SinglesTask)
+  | ({ task: 'settings' } & SettingsTask)
+  | ({ task: 'putSingle' } & PutSingleTask)
+  | ({ task: 'keepSingles' } & KeepSinglesTask)
 
 export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' }
   ? FileProblem[]
@@ -98,10 +104,18 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
                       ? TakenTable
                       : T extends { task: 'tableEffect' }
                         ? FoundEffect
-                        : Compared
+                        : T extends { task: 'singles' }
+                          ? SingleSaid[][]
+                          : T extends { task: 'settings' }
+                            ? FoundSettings
+                            : T extends { task: 'putSingle' }
+                              ? string | null
+                              : T extends { task: 'keepSingles' }
+                                ? KeptSingles[]
+                                : Compared
 
 export function runReading<T extends ReadingTask>(task: T): ReadingResult<T>
-export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LookedForOthers | NewlyNamed[] | LetRead | ShelvedTable | TakenTable | FoundEffect | ReadValuesTable | Texts | null {
+export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LookedForOthers | NewlyNamed[] | LetRead | ShelvedTable | TakenTable | FoundEffect | ReadValuesTable | Texts | null | SingleSaid[][] | FoundSettings | string | null | KeptSingles[] {
   switch (task.task) {
     case 'problems':
       return task.files.flatMap(([path, content]) => unreadableBecause(path, bytesOfWords(content)))
@@ -147,5 +161,13 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
       return takeTable(task)
     case 'tableEffect':
       return tableEffect(task)
+    case 'singles':
+      return readSingles(task)
+    case 'settings':
+      return settingsOf(task)
+    case 'putSingle':
+      return putSingle(task)
+    case 'keepSingles':
+      return keepSingles(task)
   }
 }
