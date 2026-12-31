@@ -165,6 +165,15 @@ export async function sentAs(tx: AreaTx, { memory, number }: MemoryEntryKey): Pr
   return one(await sqlOf(tx)<{ digest: string; source: string; key: string }>`select key_digest as digest, source, program_key as key from agent_memory_sent where area_id = ${tx.area} and memory_id = ${memory} and number = ${number}`)
 }
 
+/** Under which keys programs have sent these entries, by `memory` and `number`. One that an agent has written is not among them. */
+export async function sentKeys(tx: AreaTx, entries: readonly MemoryEntryKey[]): Promise<Map<string, string>> {
+  const rows = await sqlOf(tx)<MemoryEntryKey & { key: string }>`
+    select t.memory_id as memory, t.number, t.program_key as key
+    from jsonb_to_recordset(${JSON.stringify(entries.map(({ memory, number }) => ({ memory, number })))}::text::jsonb) as w(memory text, number int)
+      join agent_memory_sent t on t.area_id = ${tx.area} and t.memory_id = w.memory and t.number = w.number`
+  return new Map(all(rows).map(({ memory, number, key }) => [`${memory} ${number}`, key]))
+}
+
 /** The memories of programs about one of these owners, for whoever reads. */
 export async function findProgramMemories(tx: AreaTx, owners: ReadonlyArray<Pick<ProgramOwnerRow, 'field' | 'subjects'>>): Promise<MemoryRow[]> {
   const asked = JSON.stringify(owners.flatMap(({ field, subjects }) => subjects.map((subject) => ({ field, subject }))))

@@ -751,6 +751,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   noteSent: { call: (tx) => store.noteSent(tx, [{ ...SENT, memory: ASKED_BY_PROGRAM.memory, number: 1, until: at }]), answer: undefined },
   forgetSent: { call: (tx) => store.forgetSent(tx, [SENT.digest, 'gone-digest-of-sales']), answer: undefined },
   sentAs: { call: (tx) => store.sentAs(tx, { memory: ASKED_BY_PROGRAM.memory, number: 1 }), answer: null },
+  sentKeys: { call: (tx) => store.sentKeys(tx, [{ memory: ASKED_BY_PROGRAM.memory, number: 1 }]), answer: new Map() },
   findProgramMemories: { call: (tx) => store.findProgramMemories(tx, [CUSTOMER]), answer: [] },
   sameHiddenOwner: { call: (tx) => store.sameHiddenOwner(tx, { id: ASKED_BY_PROGRAM.memory, field: '@customer', subject: 'C-1' }), answer: [] },
   readProgramProposals: { call: (tx) => store.readProgramProposals(tx, [ASKED_BY_PROGRAM.digest], at), answer: [] },
@@ -3202,8 +3203,8 @@ describe('no function reaches a row of another area', () => {
       expect([(await store.getMemoryProposal(tx, PROPOSAL.id))?.text, (await store.listMemoryProposals(tx, ofSales, { now: at, limit: 10 })).length, await store.countMemoryProposals(tx, ofSales, at), await store.listProposingAgents(tx, at), [...(await store.memoryProposalsOf(tx, ids.runId, ['propose/1'])).values()], (await store.readMemoryProposals(tx, 'memory-of-sales', at)).waiting.length])
         .toEqual([PROPOSAL.text, 1, 1, [{ package: 'refunds', agent: 'reader' }], [PROPOSAL.id], 1])
       const ofProgram = ASKED_BY_PROGRAM.memory
-      expect([(await store.readSent(tx, [SENT.digest])).get(SENT.digest)?.entry?.number, (await store.readVersions(tx, [{ memory: ofProgram, number: 1, version: 1 }])).length, await store.sentAs(tx, { memory: ofProgram, number: 1 }), (await store.findProgramMemories(tx, [CUSTOMER])).map(({ id }) => id)])
-        .toEqual([1, 1, { digest: SENT.digest, source: 'CRM', key: 'crm-1' }, [ofProgram]])
+      expect([(await store.readSent(tx, [SENT.digest])).get(SENT.digest)?.entry?.number, (await store.readVersions(tx, [{ memory: ofProgram, number: 1, version: 1 }])).length, await store.sentAs(tx, { memory: ofProgram, number: 1 }), [...(await store.sentKeys(tx, [{ memory: ofProgram, number: 1 }, { memory: ofProgram, number: 2 }]))], (await store.findProgramMemories(tx, [CUSTOMER])).map(({ id }) => id)])
+        .toEqual([1, 1, { digest: SENT.digest, source: 'CRM', key: 'crm-1' }, [[`${ofProgram} 1`, 'crm-1']], [ofProgram]])
       expect([(await store.sameHiddenOwner(tx, { id: ofProgram, field: '@customer', subject: 'C-1' })).length, (await store.readProgramProposals(tx, [ASKED_BY_PROGRAM.digest], at)).length, (await store.listMemoryEntriesFor(tx, { from: 'programs', limit: 10 }, at)).map(({ key }) => key), await store.listMemorySources(tx)])
         .toEqual([1, 1, ['crm-1'], ['CRM']])
       expect([(await store.getObjection(tx, PERSON))?.at, await store.objectedAmong(tx, [CUSTOMER])]).toEqual([at, new Set([0])])

@@ -344,7 +344,7 @@ test('the address of the page with the number of another person leads nowhere, a
   // somebody with a role and nothing about them reads that there is nothing, and how that was found
   await bench.signInAs(context, 'Nora', { blankbook: ['approver'] })
   await page.goto(`${bench.address}/areas/blankbook/memory/me`)
-  await expect(main(page)).toContainText('Agents have kept nothing about you.')
+  await expect(main(page)).toContainText('Nothing is kept about you.')
   await expect(main(page)).toContainText(/your address person-Nora-\S+@acme\.test, in the field employee_email/)
   await expectAccessible(page)
   await bench.signInAs(context, 'Olga', { blankbook: ['operator'] })

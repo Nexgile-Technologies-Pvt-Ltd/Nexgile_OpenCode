@@ -472,6 +472,9 @@ describe('find, read, change and delete', () => {
     expect((await find('paper', { owner: customer(id), from: 'agents' })).map(({ text, agent, by, found }) => [text, agent, by, found])).toEqual([['Wants letters on paper.', { package: 'refunds', agent: 'helper' }, 'agent', 'words']])
     for (const from of [undefined, 'programs'] as const) expect((await find('likes', { ...(from && { from }) })).filter(({ text }) => text === 'Likes paper.')).toEqual([])
     expect((await find('likes', {}, ALL)).filter(({ text }) => text === 'Likes paper.')).toHaveLength(1)
+    // with the key of the program, so it can send the next version of what it has found
+    expect((await find('days', { owner: customer(id) })).map(({ key, source }) => [key, source])).toEqual([['b-1', 'Bank']])
+    expect((await find('letters', { owner: customer(id) })).map(({ key }) => key)).toEqual([null])
     // what an agent remembers for all cases is about the area
     await remember(null, `The office of ${id} is closed in August.`)
     const ofArea = async (grant: MemoryGrant) => (await programs().list('finance', grant, { ...EVERYTHING, ownerKind: 'area' }, PAGE)).filter(({ text }) => text.includes(id)).map(({ owner, agent }) => [owner, agent?.agent])

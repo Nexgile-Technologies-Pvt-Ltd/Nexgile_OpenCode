@@ -12,7 +12,7 @@ import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
-import { fromProgram } from '../words.ts'
+import { fromProgram, kindText } from '../words.ts'
 
 const MOST_TEXT = 2000
 
@@ -47,6 +47,8 @@ export interface OneText extends Version {
   run: string | null
   case?: string | null
   by: { name: string | null } | null
+  /** Such as `agreement`. Null: nobody has said one. */
+  kind?: string | null
   /** A program sent it: with which key, and what that system knows since when. */
   program?: { name: string | null; source: string; at: string } | null
   /** A model found it, and this person said yes. */
@@ -185,7 +187,7 @@ function Correct({ number, now, reasonLabel, send, at, refresh }: CorrectProps) 
 }
 
 /** A model or a person wrote the text: it is only text, in a box that says so. */
-function OneVersion({ area, timeZone, version: { version, text, at, run, case: key = null, by, program = null, agreedBy = null, reason = null }, isNow = false }: { area: string; timeZone: string; version: OneText; isNow?: boolean }) {
+function OneVersion({ area, timeZone, version: { version, text, at, run, case: key = null, by, kind = null, program = null, agreedBy = null, reason = null }, isNow = false }: { area: string; timeZone: string; version: OneText; isNow?: boolean }) {
   const texts = useTexts()
   const { t, language } = texts
   const moment = momentIn(language, Date.parse(at), timeZone)
@@ -196,9 +198,10 @@ function OneVersion({ area, timeZone, version: { version, text, at, run, case: k
       <OutsideBox source={isNow ? who : `${version}: ${who}`}>
         <LongText text={text} label={t('memory.text')} />
       </OutsideBox>
-      {program !== null && (
-        <p className="mt-1 text-label">
-          <Pill tone="info">{fromProgram(texts, program, timeZone)}</Pill>
+      {(kind !== null || program !== null) && (
+        <p className="mt-1 flex flex-wrap gap-2 text-label">
+          {kind !== null && <Pill tone="good">{kindText(texts, kind)}</Pill>}
+          {program !== null && <Pill tone="info">{fromProgram(texts, program, timeZone)}</Pill>}
         </p>
       )}
       {reason !== null && <p className="mt-1 text-label break-words">{t('memory.why', { reason: visible(reason) })}</p>}

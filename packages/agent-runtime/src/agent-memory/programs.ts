@@ -16,7 +16,7 @@ import { addAreaEvent } from '../record/index.ts'
 import {
   type AreaActor, type AreaTx, addMemoryWords, addProgramEntries, addProgramProposals, deleteMemoryEntry, findProgramMemories, forgetHiddenValues, forgetSent, getMemory, holdProgramMemories, isSaveable, listHeldMemory, listMemoriesAbout, listMemoryEntries,
   listMemoryEntriesFor, listMemoryVersions, lockSources, type MemoryEntryKey, type MemoryEntryOfProgram, type MemoryEntryRow, type MemoryRow, type MemoryWriters, type NewProgramProposal, noteSent, objectedAmong, ownerField, type ProgramOwnerRow, readProgramProposals,
-  readSent, readVersions, sentAs, type SentBefore, type SentNow,
+  readSent, readVersions, sentAs, sentKeys, type SentBefore, type SentNow,
 } from '../store/index.ts'
 import { indexWords } from '../search/index.ts'
 import { type AgentMemoryOptions, HIDDEN, LONG, MOST_ENTRIES, MOST_TEXT, newMemoryId, type Subject, subjectOutside, subjectsOf } from './memory.ts'
@@ -303,7 +303,8 @@ export class ProgramMemories {
     const of = await store.inArea(areaId, (tx) => this.within(tx, rules, grant, question, row ?? null), 'memory.programs_within')
     if (!of || !search) return { entries: [], more: false, without: null }
     const { entries, more, without } = await search.inArea(areaId, { package: question.from === 'programs' ? '' : null, agent: null, ...of, isOfAgents: question.from === 'agents', text, limit })
-    return { entries: entries.map(({ by: found, likeness, ...one }) => ({ ...shownTo(rules, grant.read, { ...one, key: null }), found, likeness })), more, without }
+    const keys = await store.inArea(areaId, (tx) => sentKeys(tx, entries.map(({ id: memory, number }) => ({ memory, number }))), 'memory.programs_keys')
+    return { entries: entries.map(({ by: found, likeness, ...one }) => ({ ...shownTo(rules, grant.read, { ...one, key: keys.get(`${one.id} ${one.number}`) ?? null }), found, likeness })), more, without }
   }
 
   /** One entry with what stood there before, the newest first. Null: it is not there, or this program may not see it. */

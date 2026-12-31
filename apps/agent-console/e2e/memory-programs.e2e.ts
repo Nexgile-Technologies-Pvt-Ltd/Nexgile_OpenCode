@@ -77,6 +77,8 @@ test('entries of a program stand beside those of agents with where they come fro
   await ofProgram.getByRole('link', { name: `Customer ${customer}` }).click()
   await expect(page.getByRole('heading', { level: 1, name: `Customer ${customer}` })).toBeVisible()
   await expect(main(page)).toContainText('From programs')
+  // of which kind it is stands there too, before where it comes from
+  await expect(main(page).getByRole('listitem').filter({ hasText: `says ${system}` })).toContainText(new RegExp(`Agreement\\s*${system}, ${day('2026-01-04T08:00:00Z')}`))
 })
 
 test('a person corrects an entry of a program, and what the program sends again does not take that away', async ({ context, bench }) => {

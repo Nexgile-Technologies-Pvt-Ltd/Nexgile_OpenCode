@@ -128,7 +128,7 @@ describe('a CRM fills the memory of the agents', () => {
     expect(await keys('source=crm')).toEqual([])
     expect(await keys('from=agents&ownerKind=customer&owner=cus-1003')).toEqual([])
     const found = (await get(`${AREA}/memory-entries-found?search=${encodeURIComponent('desk 903')}&ownerKind=customer&owner=cus-1403`)).body
-    expect(found.entries[0]).toMatchObject({ text: 'Ask for desk 903', found: 'words', likeness: null, owner: { customer: 'cus-1403' }, source: 'CRM' })
+    expect(found.entries[0]).toMatchObject({ text: 'Ask for desk 903', found: 'words', likeness: null, owner: { customer: 'cus-1403' }, source: 'CRM', key: 'crm-903' })
   }, 30_000)
 })
 
