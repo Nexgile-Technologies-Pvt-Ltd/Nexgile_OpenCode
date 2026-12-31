@@ -202,7 +202,10 @@ describe('shellModules', () => {
     const loaded = (code: string, from: string, wrapped: RegExp) => [...code.matchAll(wrapped)].map(match => `/apps/web/src/${relative(src, resolve(src, from, match[1]!)).replaceAll('\\', '/')}.tsx`)
     const routes = readFileSync(resolve(src, 'shell/routes.tsx'), 'utf8')
     const pages = readFileSync(resolve(src, 'settings/pages/index.ts'), 'utf8')
-    expect([...loaded(routes, 'shell', /withSettingsStrings\(i18n, \(\) => import\('([^']+)'\)\)/g), ...loaded(pages, 'settings/pages', /load: \(\) => import\('([^']+)'\)/g)].sort())
+    // What a workspace shows of the rules that hold there is loaded by its host (CTL-6)
+    const rules = readFileSync(resolve(src, 'rule-sets/host-rules.tsx'), 'utf8')
+    const withStrings = /withSettingsStrings\(i18n, \(\) => import\('([^']+)'\)\)/g
+    expect([...loaded(routes, 'shell', withStrings), ...loaded(rules, 'rule-sets', withStrings), ...loaded(pages, 'settings/pages', /load: \(\) => import\('([^']+)'\)/g)].sort())
       .toEqual([...SETTINGS_BOUNDARIES].sort())
   })
 

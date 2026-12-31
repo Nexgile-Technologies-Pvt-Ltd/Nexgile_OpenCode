@@ -52,6 +52,9 @@ export type RuleKind = (typeof RULE_KINDS)[number]
 export const RULE_APPROVALS = ['commands', 'push', 'pull_request', 'sources', 'web'] as const
 export type RuleApproval = (typeof RULE_APPROVALS)[number]
 
+/** What "packages" means in a rule for the network: the registries, of the hosts that every workspace starts with (`STARTING_EGRESS_HOSTS`, whose test checks this copy). */
+export const PACKAGE_HOSTS: readonly string[] = ['registry.npmjs.org', 'registry.yarnpkg.com', 'pypi.org', 'files.pythonhosted.org', 'crates.io', 'static.crates.io', 'index.crates.io', 'proxy.golang.org', 'sum.golang.org']
+
 const once = <T>(values: readonly T[]): boolean => new Set(values).size === values.length
 const Globs = z.array(AiPolicyGlob).max(RULE_SET_LIMITS.list).refine(once, { message: 'names something twice' })
 /** A host as a person writes it: `example.com`, `*.example.com`, with a port or without. */

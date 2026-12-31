@@ -17,7 +17,7 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 | People | Members, Guests, Roles, Single sign-on |
 | Code and agents | Workspaces, Environments, Machines, Databases, Git, AI, Automations, Chat programs, New parts of Studio, Design of emails |
 | Documents | Knowledge, Connections, Files nobody can read |
-| Security | Sign-in and data, Secrets, Network access, Rule sets, API tokens, Audit log |
+| Security | Rule sets, Sign-in and data, Secrets, Network access, API tokens, Audit log |
 | Usage | Usage and plan, Billing, Activity |
 
 A group without a page that your role can see is not shown.
@@ -47,11 +47,11 @@ A group without a page that your role can see is not shown.
 | Knowledge | the organisation's knowledge files and the rules for files | as owner | read only | read only |
 | Connections | the document systems knowledge is read from | as owner | not shown | not shown |
 | Files nobody can read | the copies whose readers are not known, with the reason | as owner | not shown | not shown |
+| Rule sets | sets of rules that differ from the organisation, where each one holds, and what holds for a person in a workspace ([rule-sets.md](rule-sets.md)); behind the switch `cloud.rule_sets` | as owner | not shown | not shown |
 | Sign-in and data | from which addresses the organisation is reached, who was refused ([allowed-addresses.md](allowed-addresses.md)); behind the switch `cloud.ip_list` | as owner | not shown | not shown |
 | Secrets | add, replace, delete | as owner | not shown | not shown |
 | Network access | the hosts workspaces may reach, and which [systems in the company's own network](inner-systems.md) (behind a switch) | as owner | not shown | not shown |
 | Previews | the apps of workspaces that are open to others, with who came; end them; who may share with whom, and for how long (behind the switch `cloud.previews`) | as owner | not shown | not shown |
-| Rule sets | sets of rules that differ from the organisation, where each one holds, and what holds for a person in a workspace ([rule-sets.md](rule-sets.md)); behind the switch `cloud.rule_sets` | as owner | not shown | not shown |
 | API tokens | service tokens up to Admin, revoke any member's token | as owner | not shown | not shown |
 | Audit log | read, filter, export | as owner | for an [auditor](organisations-and-roles.md#auditors) | for an auditor |
 | Usage and plan | the plan, the meters, day by day, CSV export | as owner | the plan only | the plan only |

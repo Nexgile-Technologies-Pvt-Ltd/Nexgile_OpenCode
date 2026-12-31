@@ -5,6 +5,7 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
+import { PACKAGE_HOSTS } from '@nexgile/platform-client'
 import { DEFAULT_ALLOWED_DOMAINS } from '@nexgile/shared/sandbox'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { loadConfig, TEST_MASTER_KEY, type PlatformConfig } from '../../config.ts'
@@ -231,6 +232,8 @@ describe('the egress allow-list (RUN-09 step 3)', () => {
   test("the starting list is the desktop sandbox's DEFAULT_ALLOWED_DOMAINS plus the GitHub API and Anthropic", () => {
     expect([...STARTING_EGRESS_HOSTS]).toEqual([...DEFAULT_ALLOWED_DOMAINS, 'api.github.com', 'api.anthropic.com'])
     expect(Object.isFrozen(STARTING_EGRESS_HOSTS)).toBe(true)
+    // what a set of rules calls packages (CTL-6)
+    expect(STARTING_EGRESS_HOSTS.filter((host) => !/github|anthropic/.test(host))).toEqual([...PACKAGE_HOSTS])
   })
 
   test('order: starting list, organisation, kind, workspace; trimmed, lower-cased, de-duplicated; entries with a comma dropped', () => {

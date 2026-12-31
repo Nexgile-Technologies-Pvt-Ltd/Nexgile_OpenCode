@@ -319,6 +319,15 @@ export interface HostDatabases {
   Panel: ComponentType<{ sessionId: string | undefined; isWorking: boolean }>
 }
 
+/**
+ * CTL-6: the rules that hold in this workspace for the person who looks, and which set of rules or whether the organisation makes them so (docs/cloud/rule-sets.md).
+ * Only the platform knows who is in which group and has which set, so the host draws the list.
+ */
+export interface HostRules {
+  useIsOffered(): boolean
+  List: ComponentType
+}
+
 export interface AppHost {
   api: ElectronAPI
   capabilities: HostCapabilities
@@ -396,6 +405,8 @@ export interface AppHost {
   sourceSignIns?: HostSourceSignIns
   /** WIS-4: the databases that a chat asks, beside it. Not set on desktop, whose chats ask databases with their sources. */
   databases?: HostDatabases
+  /** CTL-6: the rules that hold here, on the page Permissions. Not set on desktop, whose workspaces have no organisation. */
+  rules?: HostRules
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;
