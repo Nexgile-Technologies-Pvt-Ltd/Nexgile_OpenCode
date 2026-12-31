@@ -587,8 +587,10 @@ describe('a project that is there already', () => {
       expect((await startOf(s)).start!.repositories.map((r) => r.oldSystem)).toEqual([null, { id: system, name: 'Order desk' }])
 
       const id = await readAll(s, { repositoryIds: [first.start!.repositories[0]!.id] })
-      expect((await startOf(s)).start!.last).toBeNull()
       ok(await act(s, id, 'stop'), RecoveryRun)
+      // nothing was approved, so nothing was written: there is nothing to go on with
+      expect((await startOf(s)).start!.last).toBeNull()
+      await w.t.admin`update recovery_runs set started_at = planned_at where id = ${id}`
       expect((await startOf(s)).start!.last).toMatchObject({ runId: id, state: 'stopped' })
 
       const reader = await startOf(s, P.viewer)

@@ -450,7 +450,7 @@ function NoRequirements({ org, project, client, onWrite }: OfProject & { onWrite
         features > 0 && { label: t('specs.project.rules.open'), href: featuresPath(org.slug, project.key), data: { 'data-open-features': '' } },
         withAgent && !begun && { label: t('specs.help.empty.requirements.draft'), href: startChangePath(org.slug, project.key) },
         onWrite && { label: t('specs.help.empty.requirements.write'), onPress: onWrite, data: { 'data-new-spec': '' } },
-        whole && features === 0 && { label: t(START_TITLE), href: whole, data: { 'data-whole-product': '' } },
+        whole !== null && features === 0 && { label: t(START_TITLE), href: whole, data: { 'data-whole-product': '' } },
         !whole && withAgent && features === 0 && { label: t('specs.help.empty.requirements.fromCode'), href: startChangePath(org.slug, project.key, { isFromCode: true }) },
       ]}
     />

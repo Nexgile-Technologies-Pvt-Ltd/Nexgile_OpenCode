@@ -26,7 +26,7 @@ export const STARTS = {
   many: { ...START, read: manyDocuments(30) },
   new: { ...START, repositories: [], read: [DESCRIPTION, ...DOCUMENTS], hasMachines: false },
   nothing: { ...START, repositories: [], hasSource: false },
-  noAgent: { ...START, agent: 'provider_not_configured' },
+  noAgent: { ...START, agent: 'no_default_connection' },
   noMachines: { ...START, hasMachines: false },
-  allMissing: { ...START, repositories: [], hasSource: false, agent: 'provider_not_configured', hasMachines: false },
+  allMissing: { ...START, repositories: [], hasSource: false, agent: 'no_default_connection', hasMachines: false },
 } satisfies Record<string, RecoveryStart>

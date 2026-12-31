@@ -65,7 +65,7 @@ test('WHL-6: every place that speaks of the whole product leads to one page, in 
       return page.locator('[data-tool="wholeProduct"] a').first()
     }],
     ['a new chat of the agent', async () => {
-      await openPanel(page)
+      await openPanel(page, 'agent-chat')
       return page.locator('[data-spec-starter="existing"]').filter({ visible: true })
     }],
   ]
@@ -138,14 +138,15 @@ test('WHL-6: the form says what is there, leaves out what somebody unticks, and 
     expect((await client.call('specs.recovery.list', { params })).items).toHaveLength(1)
     await expect(victor.locator('[data-start-reader]')).toHaveCount(0, { timeout: 60_000 })
   })
-  await test.step('after it was stopped the page goes on with what is left, and the last run stays to be read', async () => {
+  await test.step('a run that was stopped before anything was approved is started again with the form; its link still shows it', async () => {
     await client.call('specs.recovery.stop', { params: { ...params, runId } })
-    await openShown(owner, team, start, owner.locator('[data-recovery-go-on]'))
-    await expect(owner.locator('[data-recovery-go-on]')).toContainText(en('specs.wholeProduct.again.rest'))
+    await openShown(owner, team, start, form(owner))
+    await expect(runs(owner)).toHaveCount(1)
+    await openShown(owner, team, `${start}?run=${runId}`, owner.locator('[data-recovery-go-on]'))
+    await expect(owner.locator('[data-recovery-go-on]')).toHaveText(en('specs.wholeProduct.again.start'))
     await owner.locator('[data-recovery-go-on]').click()
     await expect(form(owner)).toBeVisible()
-    await expect(runs(owner)).toHaveCount(1)
-    await owner.locator('[data-start-cancel]').click()
+    await owner.goBack()
     await expect(form(owner)).toHaveCount(0)
   })
 })

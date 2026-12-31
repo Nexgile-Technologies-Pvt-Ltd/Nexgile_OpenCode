@@ -104,7 +104,8 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const path = recoveryPath(org.slug, project.key)
   const onQuery = useCallback((next: Partial<RecoveryQuery>) => navigateShell(`${path}${recoverySearch({ ...readRecoveryQuery(window.location.search), ...next }, window.location.search)}`, { replace: true }), [path])
   const runs = data?.items ?? []
-  const shown = query.run ?? openedRun(runs)
+  // of a run that a person stopped before anything was approved there is nothing to read: the next one begins at the form
+  const shown = query.run ?? openedRun(treeOn ? runs.filter((r) => r.state !== 'stopped' || r.startedAt !== null) : runs)
   const goesOn = runs.some((r) => !isOver(r))
   const mayPlan = data !== null && data.enabled && data.mayPlan && !goesOn
   const others = runs.filter((r) => r.id !== shown)
@@ -138,7 +139,7 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
           <div className="flex min-w-0 flex-wrap gap-2">
             {checksOn && !isNew && <SecondaryButton className="gap-2" onClick={() => setPlanning('check')} data-recovery-check=""><ListChecks aria-hidden="true" className="size-4 shrink-0" />{t('specs.recovery.check.button')}</SecondaryButton>}
             {treeOn
-              ? goOn && <SecondaryButton className="gap-2" onClick={() => navigateShell(`${path}${recoverySearch({ plan: 'new' })}`)} data-recovery-go-on=""><Play aria-hidden="true" className="size-4 shrink-0" />{goOn.label}</SecondaryButton>
+              ? known !== null && <SecondaryButton className="gap-2" onClick={() => navigateShell(`${path}${recoverySearch({ plan: 'new' })}`)} data-recovery-go-on=""><Play aria-hidden="true" className="size-4 shrink-0" />{goOn?.label ?? t('specs.wholeProduct.again.start')}</SecondaryButton>
               : runs.length > 0 && <SecondaryButton className="gap-2" onClick={() => setPlanning('write')} data-recovery-plan=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.recovery.plan.another')}</SecondaryButton>}
           </div>
         )}

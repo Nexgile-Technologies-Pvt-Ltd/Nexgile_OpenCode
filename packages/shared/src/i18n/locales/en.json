@@ -43177,6 +43177,7 @@
   "specs.wholeProduct.again.newSays": "The last run ended on {{day}}. What it wrote stays. This one looks for what is new since then, in the code and in the documents.",
   "specs.wholeProduct.again.rest": "Go on with what is left",
   "specs.wholeProduct.again.restSays": "The last run ended early, on {{day}}. What it wrote stays. This one goes on with what it did not reach.",
+  "specs.wholeProduct.again.start": "Start again",
   "specs.wholeProduct.also": "existing code, whole product, reverse engineering, recovery, long runs",
   "specs.wholeProduct.back": "Back to Requirements",
   "specs.wholeProduct.code.none": "No code is connected, so it reads only what you wrote.",

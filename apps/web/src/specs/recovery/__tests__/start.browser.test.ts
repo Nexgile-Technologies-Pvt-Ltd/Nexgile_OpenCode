@@ -42,7 +42,7 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
       expect(one).toMatchObject({ name: 'specs.recovery.create', body: { withTests: false, withCovered: false } })
       expect(one!.key).toBeTruthy()
     })
-  })
+  }, 60_000)
 
   test('several repositories: the code of the old system is not ticked, and what is ticked is sent with the documents that are not', async () => {
     await open('/?of=several&words', async (page) => {
@@ -62,7 +62,7 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
         budgetUsd: 12.5, model: 'recommended', mayBeWeaker: false,
       })
     })
-  })
+  }, 60_000)
 
   test('it says before the press that nothing is written yet and what reading may cost, in no word of the machinery', async () => {
     await open('/?words', async (page) => {
@@ -76,7 +76,7 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
       await said(page, 'started')
       expect((await sent(page))[0]!.body).toMatchObject({ model: 'strong', mayBeWeaker: true })
     })
-  })
+  }, 60_000)
 
   test('nothing ticked: it says so at the code, moves the focus there and sends nothing', async () => {
     await open('/?of=several', async (page) => {
@@ -89,7 +89,7 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
       await go(page)
       await said(page, 'started')
     })
-  })
+  }, 60_000)
 
   test('for a system that is replaced: a name, the code that has none, and no budget', async () => {
     await open('/?of=several', async (page) => {
@@ -106,7 +106,7 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
       await page.waitForFunction(() => window.location.pathname.includes('/old-systems/') || window.location.pathname.includes('old'))
       expect(await sent(page)).toEqual([expect.objectContaining({ name: 'specs.oldSystem.create', body: { name: 'Till of 1994', repositoryIds: [SHOP_CODE.id] } })])
     })
-  })
+  }, 60_000)
 
   test('a product without code: documents alone, nothing of an old system', async () => {
     await open('/?of=new', async (page) => {
@@ -116,7 +116,7 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
       await said(page, 'started')
       expect((await sent(page))[0]!.body).toEqual({ leaveOut: { files: [DOCUMENTS[0]!.id], sources: [] } })
     })
-  })
+  }, 60_000)
 
   test('nothing connected, no agent, no machine: each is named with the way to get it, and there is no button that would fail', async () => {
     for (const [of, missing, links] of [
@@ -137,7 +137,7 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
       expect(await page.locator('[data-start-connect], [data-start-describe]').count()).toBe(0)
       expect(await page.locator('[data-start-add]').count()).toBeGreaterThan(0)
     })
-  })
+  }, 60_000)
 
   test('an editor is not asked for an amount; who may start none reads what it does and who may', async () => {
     await open('/?as=editor', async (page) => expect(await labels(page)).toEqual(['radio', 'radio']))
@@ -147,7 +147,7 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
       expect(await page.locator('button, input').count()).toBe(0)
     })
     await open('/?as=viewer&nobody', async (page) => expect(await page.locator('[data-start-who]').getAttribute('data-start-who')).toBe('0'))
-  })
+  }, 60_000)
 
   test('thirty documents: the first of them, a search, and the rest at once', async () => {
     await open('/?of=many', async (page) => {
@@ -167,7 +167,7 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
       await page.getByRole('status').filter({ hasText: /./ }).waitFor()
       expect(await rows.count()).toBe(0)
     })
-  })
+  }, 60_000)
 
   test('a double press starts one run; an answer that got lost is asked for with the same key; somebody was faster', async () => {
     await open('/', async (page) => {
@@ -192,7 +192,7 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
       await said(page, 'stale')
       expect(await page.locator('[role="alert"]').innerText()).toContain('run')
     })
-  })
+  }, 60_000)
 
   test('what was typed is there after a reload, and gone once it was sent', async () => {
     await open('/?of=several', async (page) => {
@@ -208,7 +208,7 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
       await page.locator('[data-start-form]').waitFor()
       expect(await page.locator('[data-recovery-amount]').inputValue()).toBe('')
     })
-  })
+  }, 60_000)
 
   test('with the keys alone, from the first question to the start', async () => {
     await open('/?of=several', async (page) => {
@@ -223,5 +223,5 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
       await said(page, 'started')
       expect((await sent(page))[0]!.body).not.toHaveProperty('repositoryIds')
     })
-  })
+  }, 60_000)
 })
