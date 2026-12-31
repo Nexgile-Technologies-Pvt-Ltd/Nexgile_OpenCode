@@ -353,10 +353,10 @@ an old version of a call; two at the same moment; too much of everything; and th
 
 - **Addresses:** `apps/cloud-runner/src/side-services/gate.ts`
 - **Switch:** `cloud.side_services`
-- **Who may come:** every program in the workspace, through a port on its own `localhost`.
+- **Who may come:** every program in the workspace, through a port on its own `localhost`, and its containers, at `host.docker.internal`.
 - **What is behind it:** PostgreSQL, MySQL and Redis, with a user who may do everything in them.
 - **The worst:** a program makes a server read what a command cannot, or reach the network past the list; another workspace reads the data.
-- **What holds it:** each server runs in the sandbox of a command, without a network and with nothing but its own data to write; the runner alone reaches its socket, and carries only connections of this workspace's commands to it. More in [databases-in-a-workspace.md](../cloud/databases-in-a-workspace.md).
+- **What holds it:** each server runs in the sandbox of a command, without a network and with nothing but its own data to write; the runner alone reaches its socket, and carries only connections of this workspace's commands and containers to it. More in [databases-in-a-workspace.md](../cloud/databases-in-a-workspace.md).
 - **Tests:** [`databases-smoke.ts`](../../infra/runner/databases-smoke.ts), [`45-databases.sh`](../../infra/runner/breakout/checks/45-databases.sh), [`service.test.ts`](../../apps/cloud-runner/src/side-services/__tests__/service.test.ts)
 - **Tried:** dev12, 31 December 2026: check 45 of the runner breakout suite held (a program that ran through a server found less than a command does, and nobody beside the workspace reached one), and `databases-smoke.ts` in a workspace container with 30 kills of the runner. 0 escapes.
 - **Open:** nothing

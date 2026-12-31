@@ -52,6 +52,8 @@ export interface Engine {
   isEmpty(): Promise<boolean>
   /** Runs a file into the main one; throws with the line where it stopped. */
   fill(file: string, folder: string, signal: AbortSignal): Promise<void>
+  /** Makes its files with everything that the server of another version has, and runs. Only where there is more than one version. */
+  takeFrom?(old: Engine, signal?: AbortSignal): Promise<void>
 }
 
 /** Every server has words of its own for a full disk. */

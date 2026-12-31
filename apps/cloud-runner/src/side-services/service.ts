@@ -143,7 +143,7 @@ export class SideServices {
   private offer(): void {
     const on = this.isUsable ? this.chosen().filter(one => one.isOn) : []
     offerPorts(this.files, on.map(one => one.port))
-    offerClients(this.files, this.o.home ?? DATABASES_HOME, Object.fromEntries(on.map(one => [one.kind, one.port])))
+    offerClients(this.files, this.o.home ?? DATABASES_HOME, Object.fromEntries(on.map(one => [one.kind, one])))
     writeVariables(this.files, sideServiceVariables(on, this.settings.passwords.app))
   }
 

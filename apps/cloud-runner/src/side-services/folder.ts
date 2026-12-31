@@ -82,23 +82,25 @@ const redisProgram = (program: string, port: number): string => `#!/bin/sh
 exec '${program}' -p ${port} "$@"
 `
 
-/** What `psql` and the others are for the commands: the image's programs for each service that is on, by its port, and nothing for the rest. */
-export function offerClients(files: ServicesFiles, home: string, ports: Partial<Record<SideServiceKind, number>>): void {
+/** What `psql` and the others are for the commands: the image's programs for each service that is on, by its port and its version, and nothing for the rest. */
+export function offerClients(files: ServicesFiles, home: string, services: Partial<Record<SideServiceKind, { port: number; version: string }>>): void {
   for (const [kind, names] of Object.entries(PROGRAMS) as Array<[SideServiceKind, readonly string[]]>) {
     for (const name of names) {
       const [path, next] = [join(files.bin, name), join(files.bin, `.${name}.next`)]
       rmSync(next, { force: true })
-      const port = ports[kind]
-      if (port === undefined) {
+      const service = services[kind]
+      if (!service) {
         rmSync(path, { force: true })
         continue
       }
-      const program = join(home, 'bin', name)
+      // What an older PostgreSQL has of its own: a dump of the newest program is not for it
+      const own = join(home, 'lib/postgresql', service.version, 'bin', name)
+      const program = kind === 'postgres' && existsSync(own) ? own : join(home, 'bin', name)
       if (kind === 'mysql') {
         const defaults = join(files.shared, 'my.cnf')
         writeFileSync(defaults, MYSQL_DEFAULTS, { mode: 0o644 })
         writeFileSync(next, mysqlProgram(program, defaults), { mode: 0o755 })
-      } else if (kind === 'redis') writeFileSync(next, redisProgram(program, port), { mode: 0o755 })
+      } else if (kind === 'redis') writeFileSync(next, redisProgram(program, service.port), { mode: 0o755 })
       else symlinkSync(program, next)
       renameSync(next, path)
     }

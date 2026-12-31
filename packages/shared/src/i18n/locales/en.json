@@ -3401,7 +3401,7 @@
   "cloud.sideServices.alsoAs": "Its address also as",
   "cloud.sideServices.asleep": "Nobody used it for 5 minutes. It starts again with the next connection.",
   "cloud.sideServices.empty.button": "Empty it",
-  "cloud.sideServices.empty.of": "Empty {{name}}",
+  "cloud.sideServices.empty.of": "Empty it: {{name}}",
   "cloud.sideServices.empty.text": "Everything in it goes, for every thread of this workspace. Nobody can bring it back.",
   "cloud.sideServices.empty.textFill": "Everything in it goes, for every thread of this workspace. Nobody can bring it back. Then {{file}} fills it again.",
   "cloud.sideServices.empty.title": "Empty {{name}}?",

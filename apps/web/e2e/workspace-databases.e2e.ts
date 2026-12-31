@@ -5,20 +5,22 @@
  * With runner containers (`NEXGILE_DEV_RUNNERS=provider`; the tests skip without them): somebody turns the databases on in a workspace that is open
  * already, names the file that fills one, and the next terminal has them; a file that stops in line 300, a wrong port and a file that is missing are said
  * at their place; two people at the same moment; who may only read it, with and without the page; another organisation; answers that come late or are an
- * error; a sign-in that ends while somebody types; a long name; and the platform's switch turned off again. The programs themselves, kills, a full disk
- * and other versions with data are in `infra/runner/databases-smoke.ts`.
+ * error; a sign-in that ends while somebody types; a long name; an environment that is built ahead with them; and the platform's switch turned off again.
+ * The programs themselves, kills, a full disk and other versions with data are in `infra/runner/databases-smoke.ts`.
  */
 import type { Locator, Page } from '@playwright/test'
 import type { SideServicesState } from '@nexgile/shared/protocol'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
+import { loadUntilShown } from './support/load.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { stack } from './support/stack.ts'
 import { inTerminal, newChat, readyWorkspace, shot, type Target } from './support/screen.ts'
 import { en } from './support/session-checks.ts'
+import { openTerminal } from './support/terminal.ts'
 import { animationsDone } from './support/waits.ts'
-import { asOwner, deleteWorkspaces, runnerCall } from './support/workspace.ts'
+import { asOwner, deleteWorkspaces, runnerCall, trustRepositories } from './support/workspace.ts'
 
 const FLAG = 'cloud.side_services'
 const d = (key: string, values?: Record<string, string | number>) => en(`cloud.sideServices.${key}`, values)
@@ -39,8 +41,12 @@ const row = (page: Page, kind: string) => card(page).getByTestId(`database-${kin
 const stateOf = (page: Page, kind: string) => card(page).getByTestId(`database-state-${kind}`)
 
 async function openCard(page: Page): Promise<void> {
-  if (await page.getByTestId('project-header-icon').count() === 0) await page.getByRole('main').getByRole('button', { name: 'hello-world', exact: true }).first().click()
-  await page.getByTestId('project-header-icon').click()
+  const menu = page.getByTestId('project-name-menu')
+  const inList = page.getByRole('main').getByRole('button', { name: 'hello-world', exact: true }).first()
+  await expect(menu.or(inList).first()).toBeVisible({ timeout: 60_000 })
+  if (!await menu.isVisible()) await inList.click()
+  await menu.click()
+  await page.getByTestId('project-menu-settings').click()
   await dialog(page).locator('[data-settings-section="environment"]').click()
   await expect(card(page)).toBeVisible({ timeout: 60_000 })
   await card(page).scrollIntoViewIfNeeded()
@@ -54,14 +60,27 @@ async function fill(page: Page, kind: string, file: string): Promise<void> {
 }
 
 async function inEveryLook(page: Page, part: Locator, name: string): Promise<void> {
-  for (const [look, colorScheme, width] of [['light', 'light', 1440], ['dark', 'dark', 1440], ['narrow', 'light', 1280], ['phone', 'light', 390], ['small-phone', 'dark', 360]] as const) {
+  for (const [look, colorScheme, width] of [['light', 'light', 1440], ['dark', 'dark', 1440], ['narrow', 'light', 1280], ['zoomed', 'dark', 720], ['phone', 'light', 390], ['small-phone', 'dark', 360]] as const) {
     await page.emulateMedia({ colorScheme })
-    await page.setViewportSize({ width, height: 900 })
-    if (width < 400 && !await part.isVisible()) await openCard(page)
+    // 720 pixels wide and 450 high is what is left of 1440 at 200 %
+    await page.setViewportSize({ width, height: width === 720 ? 450 : 900 })
+    await expect(page.getByTestId('project-name-menu').or(page.getByRole('main').getByRole('button', { name: 'hello-world', exact: true })).or(part).first()).toBeVisible()
+    if (!await part.isVisible()) await openCard(page)
     await part.scrollIntoViewIfNeeded()
     await animationsDone(page)
     await expectNoSeriousViolations(page, { include: '[data-testid="project-settings-dialog"]' })
     expect(await part.evaluate(node => node.scrollWidth - node.clientWidth), `${look}: the card does not scroll sideways`).toBeLessThanOrEqual(0)
+    // Nothing in the first line of a database lies on something else there: its name, the version, the state and the button
+    expect(await part.evaluate((node) => {
+      const over: string[] = []
+      for (const line of node.querySelectorAll('[data-testid^="database-"] > div:first-child')) {
+        const boxes = [...line.querySelectorAll('span[id$="-name"], button, [role="status"], span:not(:has(*))')].filter(one => one.clientWidth > 1 && !one.parentElement!.closest('button')).map(one => ({ said: one.textContent, box: one.getBoundingClientRect() }))
+        for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) {
+          if (a.box.left < b.box.right && b.box.left < a.box.right && a.box.top < b.box.bottom && b.box.top < a.box.bottom && a.said !== b.said) over.push(`${a.said} / ${b.said}`)
+        }
+      }
+      return over
+    }), `${look}: nothing overlaps`).toEqual([])
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${look}: nor does the page`).toBeLessThanOrEqual(0)
     await shot(page, `databases-${name}-${look}`)
   }
@@ -242,6 +261,7 @@ test.describe('databases beside a workspace', () => {
     await postgres.getByRole('switch').click()
     // While it is on its way nobody can press again
     await expect(postgres.getByRole('switch')).toBeDisabled()
+    await expect(card(page).getByTestId('database-saving-postgres')).toBeVisible()
     await shot(page, 'databases-slow')
     await ready(page, 'postgres')
     await expect(postgres.getByRole('switch')).toBeEnabled()
@@ -322,5 +342,47 @@ test.describe('databases beside a workspace', () => {
     expect(items.length).toBeGreaterThan(0)
     expect(items[0]!.details).toMatchObject({ service: 'postgres', change: 'on' })
     expect(JSON.stringify(items)).not.toMatch(/password|postgres(ql)?:\/\//)
+  })
+
+  test('an environment that is built ahead with databases: a step migrates them, and a new workspace begins with the data and passwords of its own', async ({ page, org, fakeGithub, consoleGuard }) => {
+    test.setTimeout(600_000)
+    consoleGuard.allow(/WebSocket is already in CLOSING or CLOSED state/)
+    const { repositories } = await fakeGithub.installApp(org, { repositories: ['shop-demo'] })
+    const repository = repositories[0]!
+    await fakeGithub.pushCommit(repository.fullName, {
+      '.gitignore': 'node_modules/\n',
+      'db/seed.sql': "CREATE TABLE lamps (name text);\nINSERT INTO lamps VALUES ('Moon'), ('Sun');\n",
+      '.nexgile/environment.yaml': `services:
+  postgres: { version: 17, fill: db/seed.sql, variables: [SHOP_DATABASE_URL] }
+  redis: {}
+steps:
+  - psql "$SHOP_DATABASE_URL" -c "alter table lamps add stock int not null default 5"
+  - redis-cli SET visits 41
+  - mkdir -p node_modules && printenv PGPASSWORD | sha256sum > node_modules/of-the-build
+check: test "$(psql -Atc 'select sum(stock) from lamps')" = 10 && test "$(redis-cli INCR visits)" = 42
+`,
+    }, 'Databases that are filled ahead')
+    await setFlag('cloud.environments', '--allow-org', org.slug)
+    try {
+      await page.goto(`/o/${org.slug}/settings/environments`)
+      await page.getByRole('button', { name: en('web.settings.environments.add') }).click()
+      const dialog = page.locator('dialog[data-settings-dialog="add-environment"]')
+      await dialog.locator(`[data-repository="${repository.fullName}"]`).click()
+      await dialog.getByRole('button', { name: en('web.settings.environments.addAndBuild') }).click()
+      await expect(page.locator('[data-build="1"][data-build-state="good"], [data-build="1"][data-build-state="failed"]')).toBeVisible({ timeout: 240_000 })
+      await shot(page, 'databases-built-ahead')
+      await expect(page.locator('[data-build="1"][data-build-state="good"]')).toBeVisible()
+
+      const workspaceId = await asOwner(org, async (client) => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'Filled ahead', repositoryIds: [repository.id] } })).workspace.id)
+      await page.goto(`/o/${org.slug}/agents/w/${workspaceId}`)
+      await loadUntilShown(page, async () => {}, page.getByRole('button', { name: en('cloud.ai.skipForNow') }), { guard: consoleGuard, timeout: 240_000 })
+      await page.getByRole('button', { name: en('cloud.ai.skipForNow') }).click()
+      await trustRepositories(page)
+      const terminal = await openTerminal(page)
+      await terminal.run(`echo "it holds: $(psql -Atc 'show server_version_num' | cut -c1-2) $(psql -Atc 'select sum(stock) from lamps') $(redis-cli GET visits)"`, /^it holds: 17 10 42$/m)
+      await terminal.run('printenv PGPASSWORD | sha256sum | diff -q - node_modules/of-the-build > /dev/null && echo "password: the same" || echo "password: another"', /^password: another$/m)
+    } finally {
+      await setFlag('cloud.environments', '--remove-allow-org', org.slug)
+    }
   })
 })

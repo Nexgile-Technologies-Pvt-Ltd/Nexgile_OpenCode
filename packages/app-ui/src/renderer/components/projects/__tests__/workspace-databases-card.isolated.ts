@@ -66,6 +66,12 @@ describe('the card', () => {
     expect(said(markup).split(reason)).toHaveLength(2)
     expect(markup).not.toContain('role="switch"')
   })
+  test('a choice on its way says so, only at its own database, and nothing there can be pressed again', () => {
+    const markup = card({ isOn: true, status: 'ready', bytes: 5 }, { busy: 'postgres' })
+    expect(markup).toContain('data-testid="database-saving-postgres"')
+    expect(markup.match(/data-testid="database-saving-/g)).toHaveLength(1)
+    expect(markup.match(/role="switch"[^>]*disabled=""/g)).toHaveLength(1)
+  })
   test('a container has the same port: the card says who answers', () => {
     expect(said(card({ isOn: true, status: 'ready', sharesPort: true }))).toContain('5432')
   })
