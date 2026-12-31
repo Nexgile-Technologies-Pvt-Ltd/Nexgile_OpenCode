@@ -68,6 +68,8 @@ test.describe('With runner containers', () => {
   test('WHL-4: who writes what, a page read and a question answered while others are written, a helper stopped and let go on; a reader; a phone', async ({ browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {
     test.setTimeout(900_000)
     consoleGuard.allow(/ERR_NETWORK_CHANGED/)
+    // a helper that writes on while somebody presses: the page reads it again and presses once more, and the browser notes the first answer
+    consoleGuard.allow(/status of 409/)
     const { team, client, params, repository, home } = await aShop(browser, specsTeam, fakeGithub)
     let held = hold()
     const write = shopWriter(KEY, () => repository.fullName, () => held)
