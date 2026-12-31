@@ -206,10 +206,10 @@ function Calls({ area, run, times: { calls, moreCalls }, names, events }: { area
               <Cell of="out" className="whitespace-nowrap">{tokens ? count(tokens.output, tokens.estimated) : '–'}</Cell>
               <Cell of="stopped">
                 {/* no word is broken to make the column narrower */}
-                <div className="wrap-break-word">
+                <span className="wrap-break-word">
                   {failure === 'canceled' ? t('times.calls.cut') : failure !== null ? <span className="text-destructive">{t('times.calls.failed', { why: whyText(texts, failure) })}</span> : stopped !== null ? visible(stoppedText(texts, stopped)) : isMeasured ? notTold : notMeasured}
                   {pause !== null && <span className="block text-secondary">{t('times.calls.again', { time: lengthIn(language, pause) })}</span>}
-                </div>
+                </span>
               </Cell>
             </Row>
           )
