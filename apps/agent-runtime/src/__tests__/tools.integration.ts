@@ -23,7 +23,7 @@ test('the owner reads the old and the new text side by side and confirms it; the
   const lead = await addPerson(program, 'Lena', { finance: ['finance-lead'] })
   const auditor = await addPerson(program, 'Aron', { finance: ['auditor'] })
   const path = await changedTool(program, { id: 'pay-invoice' })
-  const listed = { package: 'refunds', entry: { kind: 'action', id: 'pay-invoice' }, what: 'changed', connection: 'tools', thing: 'tool', tool: 'pay', owner: 'finance-lead', seenAt: expect.stringMatching(/Z$/) }
+  const listed = { package: 'refunds', entry: { kind: 'action', id: 'pay-invoice' }, what: 'changed', connection: 'tools', choice: null, thing: 'tool', tool: 'pay', owner: 'finance-lead', seenAt: expect.stringMatching(/Z$/) }
   expect((await call(program, lead, 'GET', '/api/v1/areas/finance/tool-changes')).body).toEqual({ changes: [{ ...listed, mayConfirm: true }], more: false })
   expect((await call(program, auditor, 'GET', path)).body).toEqual({
     ...listed,

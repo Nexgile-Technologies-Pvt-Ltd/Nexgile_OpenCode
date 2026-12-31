@@ -1,5 +1,5 @@
 /** The examples in Python (TLK-3). */
-import { type AgentCall, type Call, nameOfFile, offerName, PORT, sentBeside, type WorkflowCall } from './call.ts'
+import { type AgentCall, type Call, CHOICES_HEADER, choicesText, nameOfFile, offerName, PORT, sentBeside, type WorkflowCall } from './call.ts'
 import type { ExampleFile, ObjectTree } from './values.ts'
 import { double, type FileWords, writeObject } from './write.ts'
 
@@ -8,6 +8,9 @@ const written = (tree: ObjectTree, file: FileWords = () => '""'): string => writ
 
 export const pythonCode = (call: Call): string => `${(call.way === 'mcp' ? toolCode(call) : call.way === 'told' ? toldCode(call) : call.kind === 'workflow' ? workflowCode(call) : agentCode(call)).join('\n')}\n`
 
+/** `{"supplier": "south"}` */
+const chosen = ({ connections }: Call): string => `{${connections.map((one) => one.map(double).join(': ')).join(', ')}}`
+const offerOf = (call: Call): string => `agent(${double(offerName(call))}${call.connections.length === 0 ? '' : `, connections=${chosen(call)}`})`
 const areaOf = ({ address, area }: Call): string => `Runtime(${double(address)}).area(${double(area)})`
 /** Makes the small files of the example, when they are not there. */
 function filesOf(files: readonly ExampleFile[]): { imports: string[]; lines: string[] } {
@@ -28,6 +31,7 @@ const head = (more: readonly string[], from: string): string[] => [...more, ...(
 const startOf = (call: WorkflowCall, webhook?: string): string => {
   const named = [
     ...(call.packageName === null ? [] : [`package=${double(call.packageName)}`]), ...(call.trigger === null ? [] : [`trigger=${double(call.trigger)}`]),
+    ...(call.connections.length === 0 ? [] : [`connections=${chosen(call)}`]),
     ...(webhook === undefined ? [] : [`webhook={"address": ${webhook}, "events": ["run.done", "run.failed"]}`]),
   ]
   return `area.start(${[double(call.name), written(call.input, (file, isRemark) => (isRemark ? `area.send_file(${double(file.name)})` : nameOfFile(call.files, file, 'file'))), ...named].join(', ')})`
@@ -44,7 +48,7 @@ function workflowCode(call: WorkflowCall): string[] {
   if (call.way === 'answer' || call.way === 'a2a') {
     return [
       ...start, ...call.optionalFiles.map((field) => `# Optional, after the fields: files={${double(field)}: "example.pdf"}`),
-      `task = area.agent(${double(offerName(call))}).send(${written(call.input)}${besides(call)})`,
+      `task = area.${offerOf(call)}.send(${written(call.input)}${besides(call)})`,
       ...(call.way === 'a2a' ? [] : ['if task.question:', '    print(task.question["question"])', `    task = task.answer(${indent(written(call.answer))})`]),
       'print(task.state, task.text, task.data)',
     ]
@@ -54,7 +58,7 @@ function workflowCode(call: WorkflowCall): string[] {
 
 function agentCode(call: AgentCall): string[] {
   const files = call.way === 'file' ? filesOf([call.file]) : filesOf([])
-  const start = [...head(files.imports, 'from nexgile_runtime import Runtime'), ...files.lines, `agent = ${areaOf(call)}.agent(${double(offerName(call))})`]
+  const start = [...head(files.imports, 'from nexgile_runtime import Runtime'), ...files.lines, `agent = ${areaOf(call)}.${offerOf(call)}`]
   const pieces = (said: string): string[] => [`answer = ${said}`, 'for piece in answer:', '    print(piece, end="", flush=True)', 'print()']
   switch (call.way) {
     case 'stream': return [...start, 'talk = agent.talk()  # it remembers what was said in it', ...pieces(`talk.stream(${double(call.text)})`)]
@@ -88,7 +92,7 @@ function toldCode(call: Call): string[] {
           '# A case that had its run before is not started again, and nobody calls', 'while run.started["callsWebhook"] and run.id not in [call["data"]["run"] for call in calls]:', '    server.handle_request()', 'print(run.result().output)',
         ]
       : [
-          `agent = ${areaOf(call)}.agent(${double(offerName(call))})`, `task = agent.begin(${double(call.text)}, webhook=${double(call.hook)})`,
+          `agent = ${areaOf(call)}.${offerOf(call)}`, `task = agent.begin(${double(call.text)}, webhook=${double(call.hook)})`,
           'while task.state in ("submitted", "working"):', '    server.handle_request()', '    task = agent.task(task.id)', 'print(task.text)',
         ]),
   ]
@@ -104,6 +108,7 @@ function toolCode(call: Call): string[] {
     ...(hasFiles ? [`area = ${areaOf(call)}`, ...handIn(call), ''] : ['']),
     'async def main() -> None:',
     '    headers = {"Authorization": f"Bearer {os.environ[\'NEXGILE_ACCESS_KEY\']}"}',
+    ...(call.connections.length === 0 ? [] : [`    headers[${double(CHOICES_HEADER)}] = ${double(choicesText(call))}`]),
     '    async with httpx2.AsyncClient(headers=headers, timeout=60) as http:',
     `        async with Client(streamable_http_client(${double(call.tool)}, http_client=http)) as client:`,
     `            answer = await client.call_tool(${double(call.name)}, ${values})`,

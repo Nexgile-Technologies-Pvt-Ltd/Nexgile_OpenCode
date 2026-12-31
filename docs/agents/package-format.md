@@ -1206,6 +1206,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `expects.input` | yes | [shape](#shapes-of-data) of the type `object` | What it is given. |
 | `expects.output` |  | [shape](#shapes-of-data) of the type `object` | What has to come back. What else the other one gives is left out. Without it, only that it is done. |
 | `expects.changes` |  | `true`, `false` | true: it may change something in a business system. Without it, a release that changes something is not taken. |
+| `connections` |  | by name: text | Which of several connections of the area the other run works with, where it has more than one under a name of the package: { supplier: south }. Without it, those of this run, and of another package the usual ones. |
 
 **`kind: end`**
 

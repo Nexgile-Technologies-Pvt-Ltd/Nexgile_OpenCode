@@ -39,7 +39,7 @@ const FIELDS: Partial<Record<PartName, Readonly<Record<string, Groups>>>> = {
     always_read: 'lib', calculate: 'sbx', chat: 'cht', 'memory.propose': 'mem', model_labels: 'mdl', open_to: 'flw', prompts: 'cnx', sign_of_life: 'lib', sources: 'saf', temperature: 'mdl', top_p: 'mdl', workbench: 'sbx', write_files: 'fil',
     'team.helpers.*.expects': 'flw', 'team.helpers.*.package': 'flw', 'team.helpers.*.release': 'flw',
   },
-  workflows: { kept: 'mem', open_to: 'flw', safe_again: 'flw', 'triggers.*.try_again': 'flw', 'steps.*.expects': 'flw', 'steps.*.mail': 'flw', 'steps.*.outside': 'flw', 'steps.*.package': 'flw', 'steps.*.release': 'flw', 'steps.*.sources': 'saf' },
+  workflows: { kept: 'mem', open_to: 'flw', safe_again: 'flw', 'triggers.*.try_again': 'flw', 'steps.*.connections': 'cnx', 'steps.*.expects': 'flw', 'steps.*.mail': 'flw', 'steps.*.outside': 'flw', 'steps.*.package': 'flw', 'steps.*.release': 'flw', 'steps.*.sources': 'saf' },
   objects: { questions: 'dat', 'fields.*.agents_may': 'dat', 'fields.*.also': 'dat', 'fields.*.examples': 'dat', 'fields.*.value_words': 'dat' },
   reads: { needs_all: 'dat', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx', 'call[search].by': 'kbs', 'call[search].where': 'kbs', 'call[search].finds': 'cnx', 'call[search].since': 'cnx', 'call[search].until': 'cnx', 'call[search].country': 'cnx', 'call[search].language': 'cnx', 'call[table].whole_table': 'dat' },
   actions: { 'approval.mail': 'flw', 'approval.outside': 'flw', 'approval.own.only': 'cht', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx' },

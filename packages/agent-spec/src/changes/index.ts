@@ -15,6 +15,7 @@ import { CHANGE_KINDS, type ChangeKind } from './types.ts'
 
 export { compareConditions } from './conditions.ts'
 export type { ConditionChange } from './conditions.ts'
+export { connectionsReached } from './connections-reached.ts'
 export { describeChanges } from './describe.ts'
 export type { Version } from './describe.ts'
 export { personNeedOf, talkNamesPerson, toolNeedsPerson } from './person-need.ts'

@@ -10,7 +10,8 @@
       "trial": [7,"bool"],
       "webhook": [8,".StartRequest.Webhook"],
       "try_again": [9,".StartRequest.TryAgain"],
-      "key": [10,"string"]
+      "key": [10,"string"],
+      "connections": [11,"map string"]
     },
     "StartRequest.Webhook": {
       "address": [1,"string"],
@@ -93,7 +94,8 @@
       "knowledge": [33,"list .Run.Knowledge"],
       "facts": [34,".RunFacts"],
       "budget": [35,".LimitWait"],
-      "through_key": [36,".Run.ThroughKey"]
+      "through_key": [36,".Run.ThroughKey"],
+      "connections": [37,"list .Run.Connection"]
     },
     "Starter": {
       "kind": [1,"string"],
@@ -285,7 +287,8 @@
       "limit": [37,"int64"],
       "with": [38,"string"],
       "severity": [39,"string"],
-      "rule": [40,"string"]
+      "rule": [40,"string"],
+      "choice": [41,"string"]
     },
     "RunPage": {
       "runs": [1,"list .RunPage.Run"],
@@ -308,7 +311,8 @@
       "waits_for": [13,"list .Waiting"],
       "door": [14,".Door"],
       "workflow_title": [15,"string"],
-      "facts": [16,".RunFacts"]
+      "facts": [16,".RunFacts"],
+      "connections": [17,"list .Run.Connection"]
     },
     "FollowRequest": {
       "area": [1,"string"],
@@ -789,7 +793,8 @@
       "outside_rule": [53,".OutsideRule"],
       "run": [54,".RunOfCase"],
       "you": [55,".Approval.You"],
-      "names": [56,".Names"]
+      "names": [56,".Names"],
+      "account": [57,".Run.Connection"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1016,7 +1021,8 @@
       "package": [6,"string"],
       "agent": [7,"string"],
       "key": [8,"string"],
-      "stop_with_call": [9,"bool"]
+      "stop_with_call": [9,"bool"],
+      "connections": [10,"map string"]
     },
     "TalkRequest.Sheet": {
       "sheet": [1,"int64"],
@@ -1109,7 +1115,8 @@
       "until": [15,"string"],
       "title": [16,"string"],
       "title_by": [17,"string"],
-      "outside": [18,".Conversation.Outside"]
+      "outside": [18,".Conversation.Outside"],
+      "connections": [19,"list .Run.Connection"]
     },
     "Conversation.Release": {
       "version": [1,"string"],
@@ -1403,6 +1410,12 @@
       "title": [2,"string"],
       "version": [3,"int64"],
       "is_now": [4,"bool"]
+    },
+    "Run.Connection": {
+      "name": [1,"string"],
+      "name_title": [2,"string"],
+      "key": [3,"string"],
+      "title": [4,"string"]
     }
   },
   "calls": {

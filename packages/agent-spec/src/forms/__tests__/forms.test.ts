@@ -183,7 +183,7 @@ describe('the names of things', () => {
       const { part } = partOfPath(file)!
       const fields = new Map(whole(files, file).map((field) => [field.path.join('/'), field]))
       for (const { part: named, id, path } of referencesOf(part, valueOfFile(file, files.get(file)!) as Json)) {
-        if (path[0] === 'start' || path[0] === 'made_from' || path[0] === 'depends_on' || (part === 'workflows' && path.at(-1) === 'connection')) continue
+        if (path[0] === 'start' || path[0] === 'made_from' || path[0] === 'depends_on' || (part === 'workflows' && (path.at(-1) === 'connection' || path.at(-2) === 'connections'))) continue
         const { input } = fields.get(path.join('/'))!
         if (input.kind !== 'name') throw new Error(`${file} ${path.join('.')} is no name.`)
         const before = input.of.find((one) => one.part === named)?.before ?? ''

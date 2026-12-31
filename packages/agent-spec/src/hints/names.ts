@@ -1,8 +1,10 @@
 /** The names that fit at a place: the things of the package that a field can name, and the fields that another thing has. */
 import { actionOf, appOf, startOf, type AppActionFacts, type AppFacts, type AppStartFacts } from '../apps/index.ts'
+import { connectionsReached } from '../changes/connections-reached.ts'
 import { CHAT_STEP } from '../chats/index.ts'
 import { nameOfQuestion } from '../content-rules/judged/names.ts'
 import { questionsAt } from '../content-rules/judged/questions.ts'
+import type { PackageModel } from '../files/read.ts'
 import { type CalledKind, rangeFrom } from '../others/index.ts'
 import { STEP_KINDS, TESTED, workflowsOf, type PartName, type ProblemPath } from '../schema/index.ts'
 import { BASIS } from '../schema/variants.ts'
@@ -120,6 +122,10 @@ function askingSteps(here: Here, workflow: string): Fields[] {
     return true
   })
 }
+/** The connections to which a workflow of this package comes, with everything that it uses. Null: there is no such workflow. */
+const reachedBy = (here: Here, workflow: string): ReadonlySet<string> | null =>
+  here.ids('workflows').includes(workflow) ? connectionsReached({ ...here.known, connections: here.value('connections') } as unknown as PackageModel, { part: 'workflows', id: workflow }) : null
+
 /** The steps that wait for an event, each once, also in the workflows that this one starts. */
 const waitingSteps = (here: Here, workflow: string): Fields[] => [...new Map([...workflowsOf(here.known.workflows!, workflow).values()].flatMap((one) => stepsOf(one as unknown as Fields)).filter(({ kind, event }) => kind === 'wait' && typeof event === 'string').map((step) => [step.id, step])).values()]
 const named = (step: Fields): Name[] => (typeof step.id === 'string' ? [{ name: step.id, ...about(step) }] : [])
@@ -376,6 +382,11 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
       if (valueAt >= 2 && typeof path[valueAt - 1] === 'number' && fieldsAt(file, path.slice(0, valueAt)).kind === 'write-file') {
         const inside = path.slice(valueAt + 1).reduce<unknown>((shape, name) => at(shape, typeof name === 'number' ? ['items'] : ['properties', name]), at(file, [...path.slice(0, valueAt), 'shape']))
         return fieldsOf(inside)
+      }
+      if (last === 'connections') {
+        const { package: other, workflow } = fieldsAt(file, path.slice(0, -1))
+        const reached = other === undefined && typeof workflow === 'string' ? reachedBy(here, workflow) : null
+        return reached && connections(here).filter(({ name }) => reached.has(name))
       }
       if (last !== 'with') return null
       const step = fieldsAt(file, path.slice(0, -1))

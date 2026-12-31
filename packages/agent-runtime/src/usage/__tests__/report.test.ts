@@ -9,7 +9,7 @@ const FULL: UseSums = {
   runs: 20, people: 3, costUsd: '12.345678901234567', calls: 41, callsWithoutPrice: 1, tokensIn: 1000, tokensCached: 300, tokensOut: 200, tokensThinking: 50, tools: 7,
   ofRuns: { all: 30, talks: 4, failed: 1, waited: 10, worked: { runs: 29, middle: 2800, mean: 3141, p95: 9200 }, savedMinutes: 100 }, firstWord: { runs: 4, middle: 640, mean: 700, p95: 900 }, score: { judged: 3, mean: 4.333_333 }, before: null,
 }
-const titles: UsageTitles = { package: (name) => `Package ${name}`, agent: (_, id) => (id === 'answers' ? 'Help; desk' : null), workflow: () => null, centre: (id) => (id === '4100' ? '=Service' : null) }
+const titles: UsageTitles = { package: (name) => `Package ${name}`, agent: (_, id) => (id === 'answers' ? 'Help; desk' : null), workflow: () => null, centre: (id) => (id === '4100' ? '=Service' : null), choice: (_, name, key) => ({ nameTitle: name === 'supplier' ? 'Supplier' : null, title: key === 'south' ? 'South; warm' : null }) }
 const line = (key: UseKey, sums: UseSums = FULL, lines: UseLine[] = []) => ({ key, sums, lines })
 const options = (more: Partial<UseTableOptions>): UseTableOptions => ({ by: 'agent', then: null, days: { from: '2026-10-01', to: '2026-12-30' }, columns: USUAL_USE_COLUMNS, titles, language: 'en', ...more })
 const text = (table: ReturnType<typeof useTable>, ...how: [language: 'en' | 'de' | null, separator?: 'comma' | 'semicolon' | 'semicolon_point']) => [...useCsv(table, ...how)].join('').split('\r\n')
@@ -17,10 +17,19 @@ const text = (table: ReturnType<typeof useTable>, ...how: [language: 'en' | 'de'
 const KEYS: { [By in (typeof USE_BY)[number]]: UseKey } = {
   package: { by: 'package', package: 'helpdesk' }, agent: { by: 'agent', package: 'helpdesk', agent: 'answers' }, workflow: { by: 'workflow', package: 'helpdesk', workflow: 'refund' },
   release: { by: 'release', package: 'helpdesk', release: 'r1', version: '1.2.0' }, model: { by: 'model', connection: 'house', model: 'large' }, person: { by: 'person', kind: 'gone', id: '41', name: null, email: null },
-  cost_centre: { by: 'cost_centre', costCentre: '4100' }, day: { by: 'day', at: '2026-12-01' }, week: { by: 'week', at: '2026-11-30' }, month: { by: 'month', at: '2026-12' },
+  cost_centre: { by: 'cost_centre', costCentre: '4100' }, choice: { by: 'choice', package: 'orders', choices: [{ name: 'ledger', key: 'de' }, { name: 'supplier', key: 'south' }] },
+  day: { by: 'day', at: '2026-12-01' }, week: { by: 'week', at: '2026-11-30' }, month: { by: 'month', at: '2026-12' },
 }
 
 describe('a table', () => {
+  test('names a choice by the words of the area, for a program by its keys too, and leaves what had none empty', () => {
+    const lines = [line(KEYS.choice), line({ by: 'choice', package: '', choices: [] })]
+    const cells = (language: 'en' | 'de' | null): string[] => text(useTable({ total: FULL, lines }, options({ by: 'choice', language })), language, 'comma').slice(0, 3)
+    expect(cells(null)[1]).toContain('orders,ledger=de supplier=south,ledger: de · Supplier: South; warm')
+    expect(cells(null)[2]).toContain('2026-12-30,,,,')
+    expect(cells('en')[0]).toContain('Package of the choice,Choice,Name of the choice')
+    expect(cells('de')[0]).toContain('Paket der Auswahl,Auswahl,Name der Auswahl')
+  })
   test('has as many cells in each row as it has headings, by everything, by any two things, in every language and for programs', () => {
     for (const by of USE_BY) {
       for (const then of [null, ...USE_BY.filter((one) => one !== by)]) {
@@ -75,7 +84,7 @@ test('the file for programs has these columns, in this order, for ever: a new on
   const numbers = 'runs,model_calls,model_calls_without_price,tokens_in,tokens_cached,tokens_out,tokens_thinking,tool_calls,cost_usd,people,all_runs,conversations,runs_failed,runs_waited,middle_ms,average_ms,p95_ms,first_word_ms,score,saved_minutes'
   const names: Record<(typeof USE_BY)[number], string> = {
     package: 'package,package_title', agent: 'agent_package,agent,agent_title', workflow: 'workflow_package,workflow,workflow_title', release: 'release_package,release', model: 'connection,model',
-    person: 'payer_kind,payer_id,payer,email', cost_centre: 'cost_centre,cost_centre_title', day: 'day', week: 'week', month: 'month',
+    person: 'payer_kind,payer_id,payer,email', cost_centre: 'cost_centre,cost_centre_title', choice: 'choice_package,choice,choice_title', day: 'day', week: 'week', month: 'month',
   }
   for (const by of USE_BY) expect(useColumnsForPrograms(by).join()).toBe(`from,to,${names[by]},${numbers}`)
   expect(useColumnsForPrograms('month', 'person').join()).toBe(`from,to,month,${names.person},${numbers}`)

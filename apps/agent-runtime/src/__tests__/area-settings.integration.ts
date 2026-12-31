@@ -351,6 +351,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   channels: { key: 'telegram', value: { agents: ['help-desk.clerk'] } },
   checks: { value: { prices: { away: 'ask' } } },
   confirmWithinDays: { value: 7 },
+  connectionChoices: { key: 'letters_shop', value: { title: 'Shop', usual: 'north', choices: { north: { title: 'North', connection: 'shop-north' }, south: { connection: 'shop-south', for: { roles: ['administrator'] } } } } },
   connections: { key: 'shop', value: { kind: 'http', settings: { url: 'https://shop.example.com/v1', sign_in: 'bearer' }, secret: 'stored' } },
   content: { value: { places: { to_model: { email: 'hide' } } } },
   doorRequestsPerMinute: { value: 30 },
@@ -392,17 +393,21 @@ describe('each setting of a page', () => {
         .replace('  sales:\n', '  trials:\n    name: Trials\n    timeZone: Europe/Berlin\n    forTests: true\n    roles:\n      administrator: { people: [owner@acme.test] }\n  sales:\n')
         .concat('checks:\n  prices: { kind: opa, url: https://opa.example.com, path: nexgile/prices/allow }\n'), ALL_PARTS)
     await activate(w.program, { ...nightly(), ...workflow({ id: 'letters', triggers: '- { id: shop, kind: event, proof: signature }' }) }, 'finance', 'nights')
+    // what can be chosen from has to be there before
+    for (const name of ['shop-north', 'shop-south']) await agreed(w, await set(w.program, w.ada, `connections.${name}`, { kind: 'http', settings: { url: 'https://shop.example.com/v1', sign_in: 'bearer' }, secret: 'stored' }))
   })
+  /** Whatever asks for a second administrator gets one. */
+  async function agreed({ program, max }: typeof w, { status, body }: { status: number; body: any }): Promise<void> {
+    expect([status, body.error]).toEqual([200, undefined])
+    if (body.state !== 'waits') return
+    const { proposals } = (await call(program, max, 'GET', `${FINANCE}/proposals`)).body
+    expect((await call(program, max, 'POST', `${FINANCE}/proposals/${body.proposal}/approve`, { digest: proposals.find((one: { id: string }) => one.id === body.proposal).digest })).status).toBe(200)
+  }
 
   test.each(Object.entries(SAMPLES))('%s: is changed, stands in the list and in the record with who and why, and goes back', async (id, { key, value }) => {
-    const { program, ada, max } = w
+    const { program, ada } = w
     const name = key ? `${id}.${key}` : id
-    const agree = async ({ status, body }: { status: number; body: any }) => {
-      expect([status, body.error]).toEqual([200, undefined])
-      if (body.state !== 'waits') return
-      const { proposals } = (await call(program, max, 'GET', `${FINANCE}/proposals`)).body
-      expect((await call(program, max, 'POST', `${FINANCE}/proposals/${body.proposal}/approve`, { digest: proposals.find((one: { id: string }) => one.id === body.proposal).digest })).status).toBe(200)
-    }
+    const agree = (answer: { status: number; body: any }): Promise<void> => agreed(w, answer)
     const before = (await list(program, ada))[name]
     await agree(await set(program, ada, name, value, `Set ${name}`))
     const now = (await list(program, ada))[name]

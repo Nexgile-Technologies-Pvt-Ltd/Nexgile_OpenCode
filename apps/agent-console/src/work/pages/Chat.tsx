@@ -70,7 +70,7 @@ export function Chat({ area, me, look, rest }: WorkPageProps) {
     return (
       <KnownPart known={known}>
         {chosen ? (
-          <NewTalk key={`${chosen.package} ${chosen.agent}`} area={area} look={look} agent={chosen} files={known.data?.files ?? null} example={Number(address.query().get('example') ?? 0)} hasOthers={agents.length > 1} onBegan={begin} />
+          <NewTalk key={`${chosen.package} ${chosen.agent}`} area={area} look={look} agent={chosen} files={known.data?.files ?? null} example={Number(address.query().get('example') ?? 0)} hasOthers={agents.length > 1} onBegan={begin} onFailed={() => void known.refresh()} />
         ) : isNew && known.data ? (
           <NoSuchPage />
         ) : (

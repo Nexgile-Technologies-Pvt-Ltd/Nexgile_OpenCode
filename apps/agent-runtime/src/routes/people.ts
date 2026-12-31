@@ -163,7 +163,7 @@ export const peopleRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/roles',
     who: { kind: 'roles', roles: ['administrator', 'auditor'] },
-    summary: 'The roles of the area: the five that every area has, and those that its active packages ask for or that somebody has, with what each one is asked for.',
+    summary: 'The roles of the area: the five that every area has, and those that its active packages ask for, that alone may choose a connection or that somebody has, with what each one is asked for.',
     answer: z.object({
       roles: z.array(z.object({
         role: RoleName,

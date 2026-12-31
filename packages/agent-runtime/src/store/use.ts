@@ -155,6 +155,8 @@ function keyOfLine(tx: AreaTx, by: Exclude<UseBy, (typeof TIMES_OF_USE)[number]>
     case 'model': return part`l.connection || '/' || l.model`
     case 'person': return part`l.payer_kind || ${SEAM} || l.payer`
     case 'cost_centre': return part`l.cost_centre`
+    // all runs without a choice are one line, whatever their package is
+    case 'choice': return part`case when l.choices = '' then ${SEAM} else l.package || ${SEAM} || l.choices end`
   }
 }
 

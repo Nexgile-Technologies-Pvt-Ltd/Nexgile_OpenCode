@@ -18,6 +18,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   channels: 'setting.channels',
   checks: 'setting.checks',
   confirmWithinDays: 'setting.confirmWithinDays',
+  connectionChoices: 'setting.connectionChoices',
   connections: 'setting.connections',
   content: 'setting.content',
   doorRequestsPerMinute: 'setting.doorRequestsPerMinute',

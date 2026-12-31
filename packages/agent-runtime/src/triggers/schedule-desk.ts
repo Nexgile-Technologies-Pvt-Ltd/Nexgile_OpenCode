@@ -3,6 +3,7 @@
  * and Start now. When a schedule starts and with what is a setting of the area, `schedules.<name>`. docs/agents/schedules.md is the page.
  */
 import { type AgentPackage, type ObjectData, type SafeAgain } from '@nexgile/agent-spec/schema'
+import { choicesOfStart, choicesToSee, type ChoicesToSee, type ConnectionChoices } from '../connection-choices/index.ts'
 import type { Clock, JsonObject } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { type AreaSchedule, type AreaSchedules, type CallTrouble, isCallId, keyOfSchedule, placeOfSchedule, type ScheduleCall, troubleInWords } from '../schedules/index.ts'
@@ -24,6 +25,8 @@ export interface ScheduleDeskOptions {
   releases: { load(areaId: string, releaseDigest: string): Promise<AgentPackage | null> }
   starts: Pick<Starts, 'startNow'>
   stops: Pick<StoredStops, 'open'>
+  /** What the area has several of under one name (TOL-2). Left out: nothing. */
+  choices?(areaId: string): ConnectionChoices
   /** The tries of the runs that failed. Left out: none is tried again. */
   series?: Pick<RunSeries, 'those' | 'open'>
   /** Why a schedule cannot call over this connection now. Null: it can. Left out: nothing is asked. */
@@ -65,6 +68,8 @@ export interface ScheduleToSee {
   tryAgain: TryAgainSetting | null
   /** How a try may begin although something was changed outside already, as its package says it. Null: it says nothing. */
   safeAgain: SafeAgain | null
+  /** Which of several connections its runs work with, where the area says it: `{ supplier: 'south' }`. Null: the usual ones. */
+  connections: Record<string, string> | null
   /** So many of its runs work at the same time, when the package limits it. */
   atOnce: number | null
   state: ScheduleState
@@ -92,6 +97,8 @@ export interface WorkflowToSchedule {
   description: string | null
   timeZone: string
   input: ObjectData
+  /** What a schedule of it can say, where the area has several connections under one name. */
+  connections: ChoicesToSee[]
   safeAgain: SafeAgain | null
   whyNot: Exclude<ReturnType<typeof whyNotByClock>, 'no_such_workflow'>
 }
@@ -123,7 +130,7 @@ export class ScheduleDesk {
     const now = clock.now()
     const open = await stops.open(areaId)
     const isStopped = ({ workflow, package: name, callRelease }: TriggerRow): boolean => coveringStop(open, { areaId, workflowId: workflow }, [{ runId: '', workflow, releaseId: callRelease ?? packages.get(name)?.releaseId ?? '' }]) !== null
-    return rows.map((row) => toSee(row, packages.get(row.package), isStopped(row), this.troubleOf(areaId, row), last.get(row.id) ?? null, now))
+    return rows.map((row) => toSee(row, packages.get(row.package), isStopped(row), this.troubleOf(areaId, row), last.get(row.id) ?? null, now, this.options.choices?.(areaId)))
   }
 
   async one(areaId: string, id: string): Promise<ScheduleToSee | null> {
@@ -153,14 +160,15 @@ export class ScheduleDesk {
     const place = placeOfSchedule(name)
     const { whyNoCall, clock } = this.options
     if (value?.call) return lookAtCall(name, { ...value, call: value.call }, whyNoCall?.(areaId, value.call.connection) ?? null, clock.now())
-    return lookAtSchedule((await this.packages(areaId, { only: place.package })).get(place.package)?.pkg ?? null, name, value, this.options.clock.now())
+    return lookAtSchedule((await this.packages(areaId, { only: place.package })).get(place.package)?.pkg ?? null, name, value, this.options.clock.now(), this.options.choices?.(areaId))
   }
 
   /** The workflows for a new schedule, also those that the clock cannot start, with the reason. */
   async workflows(areaId: string): Promise<WorkflowToSchedule[]> {
     const all = [...(await this.packages(areaId))].flatMap(([name, { pkg, version }]) =>
       Object.values(pkg?.workflows ?? {}).filter(({ id }) => whyNotByClock(pkg!, id) !== 'no_such_workflow').map((workflow): WorkflowToSchedule => ({
-        package: name, packageTitle: pkg!.manifest.title, version, workflow: workflow.id, title: workflow.title, description: workflow.description ?? null, timeZone: workflow.time_zone, input: workflow.input, safeAgain: workflow.safe_again ?? null,
+        package: name, packageTitle: pkg!.manifest.title, version, workflow: workflow.id, title: workflow.title, description: workflow.description ?? null, timeZone: workflow.time_zone, input: workflow.input,
+        connections: choicesToSee(choicesOfStart(this.options.choices?.(areaId) ?? {}, pkg!, { part: 'workflows', id: workflow.id }), 'area'), safeAgain: workflow.safe_again ?? null,
         whyNot: whyNotByClock(pkg!, workflow.id) as WorkflowToSchedule['whyNot'],
       })),
     )
@@ -306,7 +314,7 @@ export class ScheduleDesk {
 /** No tries at all are as good as nothing said. */
 const triedAgain = (said: TryAgainSetting | undefined): TryAgainSetting | null => (said && said.times > 0 ? said : null)
 
-function toSee(row: TriggerRow, active: ActivePackage | undefined, isStopped: boolean, trouble: CallTrouble | null, last: ScheduleStartToSee | null, now: Date): ScheduleToSee {
+function toSee(row: TriggerRow, active: ActivePackage | undefined, isStopped: boolean, trouble: CallTrouble | null, last: ScheduleStartToSee | null, now: Date, choices: ConnectionChoices | undefined): ScheduleToSee {
   const schedule = scheduleOf(row)
   const { cron, timeZone, leaveOut, catchUp } = schedule
   const isBehind = (row.pausedAt !== null || isStopped || trouble !== null) && row.goneAt === null && row.nextAt !== null && row.nextAt <= now
@@ -320,9 +328,9 @@ function toSee(row: TriggerRow, active: ActivePackage | undefined, isStopped: bo
     ofPackage: isOwn(row) || row.goneAt ? null : { title: titleOf({ ...row, byArea: null }), at: [String(said.cron)], timeZone: said.timeZone, catchUp: said.catchUp, tryAgain: triedAgain(saidByPackage), input: (trigger?.kind === 'schedule' ? (trigger.input ?? {}) : {}) as JsonObject },
     id: row.id, name: keyOfSchedule(row.id), title: titleOf(row), isOwn: isOwn(row), isChanged: own !== null && !isOwn(row), package: row.package, workflow: row.workflow, call: own?.call ? { calls: own.call, trouble } : null,
     workflowTitle: workflow?.title ?? null, packageTitle: pkg?.manifest.title ?? null, version: active?.version ?? null,
-    at: typeof cron === 'string' ? [cron] : [...cron], timeZone, leaveOut: leaveOut ?? null, catchUp, whileRunning: own?.whileRunning ?? 'start', tryAgain: triedAgain(own?.tryAgain ?? saidByPackage), safeAgain: workflow?.safe_again ?? null, atOnce: limitOf(row).atOnce,
+    at: typeof cron === 'string' ? [cron] : [...cron], timeZone, leaveOut: leaveOut ?? null, catchUp, whileRunning: own?.whileRunning ?? 'start', tryAgain: triedAgain(own?.tryAgain ?? saidByPackage), safeAgain: workflow?.safe_again ?? null, connections: own?.connections ?? null, atOnce: limitOf(row).atOnce,
     state: row.goneAt ? 'gone' : row.pausedAt ? 'paused' : trouble ? 'no_connection' : isStopped ? 'stopped' : 'on', pausedAt: row.pausedAt, pausedBy: row.pausedBy, nextAt: row.pausedAt || row.goneAt ? null : row.nextAt,
     missed: isBehind ? { times: timesUntil(schedule, row.nextAt!, now, 1).all, last: lastTime(schedule, row.nextAt!, now) } : null, last, lastAt: row.lastAt,
-    wrong: pkg && !row.goneAt ? wrongAt(pkg, row, row.nextAt && row.nextAt > now ? row.nextAt : now) : null,
+    wrong: pkg && !row.goneAt ? wrongAt(pkg, row, row.nextAt && row.nextAt > now ? row.nextAt : now, choices) : null,
   }
 }

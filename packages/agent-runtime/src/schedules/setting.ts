@@ -2,7 +2,7 @@
  * What an area says about its schedules (FLW-1, #2062), as settings `schedules.<name>`. A schedule of a package keeps its workflow, its rights and its limits:
  * the area says when it starts, on which days it does not, and with what. An area can also make schedules of its own, for a workflow that a package has.
  */
-import { cronProblem, FieldNameSchema, JsonSchema, TimeZoneSchema } from '@nexgile/agent-spec/schema'
+import { cronProblem, FieldNameSchema, IdSchema, JsonSchema, TimeZoneSchema } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Json, JsonObject } from '../contracts/json.ts'
 import { tryAgainSchema } from '../series/setting.ts'
@@ -53,6 +53,7 @@ export const scheduleSchema = z.strictObject({
     .optional(),
   whileRunning: z.enum(['start', 'wait', 'leave_out']).describe('When the last run of the schedule still works: start all the same, wait until it is over, or leave this start out.').optional(),
   input: z.record(FieldNameSchema, Given).describe('Fields of the input: fixed values, and values of the time. The others stay as the package says.').optional(),
+  connections: z.record(IdSchema, IdSchema).describe('Which of several connections of the area its runs work with, by what the package calls it: {"supplier": "south"}. Without it, the usual one.').optional(),
   tryAgain: tryAgainSchema.describe('When a run of it failed, it is tried again as a whole: how often, after which pause, and until when. Without it, as the package says.').optional(),
   case: z.enum(['workflow', 'each_time']).describe('For a schedule of the area: which starts belong to one case. As the workflow says, or each start is a case of its own.').optional(),
   call: callSchema.describe('A web address that it calls, in place of a workflow. Only for a schedule with a name such as "call__k3f9a2xy".').optional(),
@@ -89,7 +90,7 @@ export function problemsOfKey(key: string, schedule: AreaSchedule): Array<{ path
   const missing = (['title', 'at', 'timeZone', ...(isCall ? (['call'] as const) : [])] as const).filter((name) => schedule[name] === undefined)
   return [
     ...missing.map((name) => ({ path: [name], message: name === 'call' ? 'is missing: this name belongs to a schedule that calls a web address' : 'is missing: a schedule that the area makes needs a title, its times and their zone' })),
-    ...(isCall ? (['input', 'case'] as const).filter((name) => schedule[name] !== undefined).map((name) => ({ path: [name], message: 'belongs to a workflow, and this schedule calls a web address' })) : []),
+    ...(isCall ? (['input', 'connections', 'case'] as const).filter((name) => schedule[name] !== undefined).map((name) => ({ path: [name], message: 'belongs to a workflow, and this schedule calls a web address' })) : []),
     ...(!isCall && schedule.call ? [{ path: ['call'], message: 'cannot stand beside a workflow. A schedule that calls a web address has a name such as "call__k3f9a2xy"' }] : []),
   ]
 }

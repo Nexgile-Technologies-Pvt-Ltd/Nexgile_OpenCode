@@ -537,7 +537,7 @@ export interface StepBuilder<I extends Shape = Shape> {
    * @example
    * w.workflow('refund-it', refund, { letterId: w.input.letterId, letter: w.input.letter })
    */
-  workflow<WI extends Shape>(id: string, workflow: Ref<WorkflowEntry<WI>>, input: With<WI>, options?: StepOptions<I>): Step
+  workflow<WI extends Shape>(id: string, workflow: Ref<WorkflowEntry<WI>>, input: With<WI>, options?: StepOptions<I> & ChosenConnections): Step
   /**
    * Does a workflow of another package as one step: `otherWorkflow()` says which one, and what this package expects of it. It runs with its
    * own rights, limits and approvals, and only its result comes back.
@@ -547,7 +547,7 @@ export interface StepBuilder<I extends Shape = Shape> {
    * // what this package expects back, and nothing else
    * w.end('pays-first', { when: check.output.onAccount.is(false) })
    */
-  workflow<WI extends Shape, WO extends Shape>(id: string, workflow: OtherWorkflow<WI, WO>, input: With<WI>, options?: StepOptions<I>): Step<ObjectExpr<WO>>
+  workflow<WI extends Shape, WO extends Shape>(id: string, workflow: OtherWorkflow<WI, WO>, input: With<WI>, options?: StepOptions<I> & ChosenConnections): Step<ObjectExpr<WO>>
   /**
    * The case ends here. `result` says how, in one word.
    *
@@ -555,6 +555,15 @@ export interface StepBuilder<I extends Shape = Shape> {
    * w.end('risky', { when: score.output.score.above(80), state: 'failed', message: `The refund for ${facts.output.invoiceId} needs a person.` })
    */
   end(result: string, options?: { id?: string; title?: string; description?: string; after?: readonly (Step<unknown> | string)[]; when?: Condition; state?: 'done' | 'failed'; message?: string | AnyExpr }): void
+}
+
+/** For a step that starts another workflow. */
+export interface ChosenConnections {
+  /**
+   * Which of several connections of the area it works with, where the area has more than one under a name of the package: `{ supplier: 'south' }`.
+   * Left out: those of this run, and for a workflow of another package the usual ones.
+   */
+  connections?: Readonly<Record<string, string>>
 }
 
 export interface WorkflowSpec<I extends Shape> {
@@ -820,13 +829,14 @@ class Builder {
   action(id: string, ref: Ref<ActionEntry>, input: unknown, options?: WorkOptions) {
     return this.target('action', id, ref, input, options, (entry: ActionEntry) => this.out(id, entry.output ? objectOf(entry.output) : { type: 'object', properties: {} }, `the action "${entry.id}"`))
   }
-  workflow(id: string, ref: Ref<WorkflowEntry> | OtherWorkflow, input: unknown, options?: StepOptions) {
+  workflow(id: string, ref: Ref<WorkflowEntry> | OtherWorkflow, input: unknown, given: StepOptions & ChosenConnections = {}) {
+    const { connections, ...options } = given
     if (isOther(ref)) {
       if (ref.kind !== 'workflow') throw new DescriptionError(`The step "${id}" starts a workflow, and "${ref.id}" of "${ref.package}" is an agent. An agent of another package is a helper: team: { helpers: [otherAgent('${ref.package}', …)] }.`)
       const { output = { type: 'object', properties: {} } } = writtenOther(ref).expects as { output?: unknown }
-      return this.add(id, 'workflow', options, () => said({ ...writtenOther(ref), with: input === undefined ? undefined : passedOn(input, `the input of the step "${id}"`) }), () => this.out(id, output, `the workflow "${ref.id}" of "${ref.package}"`), FAILING)
+      return this.add(id, 'workflow', options, () => said({ ...writtenOther(ref), connections, with: input === undefined ? undefined : passedOn(input, `the input of the step "${id}"`) }), () => this.out(id, output, `the workflow "${ref.id}" of "${ref.package}"`), FAILING)
     }
-    return this.target('workflow', id, ref, input, options, (entry: WorkflowEntry) => this.out(id, undefined, `the workflow "${entry.id}"`))
+    return this.target('workflow', id, ref, input, options, (entry: WorkflowEntry) => this.out(id, undefined, `the workflow "${entry.id}"`), [], () => ({ connections }))
   }
 
   ask(id: string, question: Record<string, unknown> & StepOptions) {

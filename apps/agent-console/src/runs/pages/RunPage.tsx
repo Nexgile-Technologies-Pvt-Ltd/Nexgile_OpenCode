@@ -191,6 +191,8 @@ function Head({ area, me, run, schedule, times, hasLength, isShort }: { area: st
   const { address } = useConsole()
   const now = useNow()
   const { startedBy, release, names } = run
+  /** Which of several connections of the area it works with. */
+  const chosen = run.connections ?? []
   const { parentRunId } = run
   const { uses = [], calledBy = null } = run.others ?? {}
   const titleOf = (name: string): string => visible(nameIn(names.others ?? {}, name)?.title ?? name)
@@ -284,7 +286,7 @@ function Head({ area, me, run, schedule, times, hasLength, isShort }: { area: st
   return (
     <>
       {isShort ? (
-        <p className="-mt-3 text-label break-words text-secondary sm:-mt-5">{shortly(texts, run)}</p>
+        <p className="-mt-3 text-label break-words text-secondary sm:-mt-5">{[shortly(texts, run), ...chosen.map(({ name, nameTitle, key, title }) => t('runs.head.choice', { name: visible(nameTitle ?? name), choice: visible(title ?? key) }))].join(' · ')}</p>
       ) : (
         <dl className="grid max-w-3xl gap-x-6 gap-y-2 text-label sm:grid-cols-2">
           {facts.map(
@@ -296,6 +298,12 @@ function Head({ area, me, run, schedule, times, hasLength, isShort }: { area: st
                 </div>
               ),
           )}
+          {chosen.map(({ name, nameTitle, key, title }) => (
+            <div key={name} data-choice={`${name}:${key}`} className="flex min-w-0 gap-2">
+              <dt className="shrink-0 text-secondary wrap-anywhere">{visible(nameTitle ?? name)}</dt>
+              <dd className="min-w-0 break-words">{visible(title ?? key)}</dd>
+            </div>
+          ))}
         </dl>
       )}
       <div className={`mt-3 max-w-3xl space-y-3 ${isShort ? 'mb-4' : ''}`}>

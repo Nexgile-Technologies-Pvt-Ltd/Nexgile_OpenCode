@@ -84,6 +84,10 @@ describe('the kinds', () => {
     ],
     checks: [{}, { 'export-control': null, prices: { away: 'ask' } }, { 'export-control': { places: ['to_system', 'input'], away: 'go_on' } }],
     confirmWithinDays: [1, 365],
+    connectionChoices: [
+      { choices: { north: { connection: 'supplier-north' } } },
+      { title: 'Supplier', usual: 'south', starts: { 'finance.order.new-letter': 'north' }, choices: { north: { title: 'North', connection: 'supplier-north', for: { roles: ['purchasing-head'], keys: ['key-1'] } }, south: { connection: 'supplier-south' } } },
+    ],
     connections: [
       { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' } },
       { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'bearer', pass_on: ['x-acme-tenant'], allow: { tools: ['a'], texts: ['crm://a/{id}'], prompts: [] } }, secret: 'stored', test: true },
@@ -129,7 +133,7 @@ describe('the kinds', () => {
   }
   test('what is written is read again as the same, for each of them', () => {
     const all = kinds()
-    const keyOf = (name: string) => ({ channels: 'teams', memoryServices: 'mem0', pageServices: 'azure-document-intelligence', schedules: 'orders_returns__k3f9a2xy', eventAddresses: 'orders_returns__k3f9a2xy', parts: 'chat' })[name] ?? 'main'
+    const keyOf = (name: string) => ({ channels: 'teams', connectionChoices: 'finance_supplier', memoryServices: 'mem0', pageServices: 'azure-document-intelligence', schedules: 'orders_returns__k3f9a2xy', eventAddresses: 'orders_returns__k3f9a2xy', parts: 'chat' })[name] ?? 'main'
     for (const [name, values] of Object.entries(samples) as Array<[keyof typeof samples, Json[]]>) {
       const { read: take, write } = all[name] as { read(area: string, value: Json, key: string | null): { ok: true; value: any } | { ok: false }; write(value: any): Json }
       for (const value of values) {

@@ -9,6 +9,7 @@ export const SETTINGS_OF_PAGES = {
   channels: 'many',
   checks: 'one',
   confirmWithinDays: 'one',
+  connectionChoices: 'many',
   connections: 'many',
   content: 'one',
   doorRequestsPerMinute: 'one',

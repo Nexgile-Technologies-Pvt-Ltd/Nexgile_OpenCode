@@ -13,18 +13,22 @@ import { AGENTS_PORTS, type AgentsPorts, portFree, type PortName, portsOf, RELEA
 const REPOSITORY = resolve(import.meta.dir, '../..')
 /** Each run begins with an empty one. */
 export const WORLD_FOLDER = join(REPOSITORY, 'infra/.data/clients')
-const FEATURES = ['a2a', 'programs', 'chat', 'files', 'runs', 'memory', 'organization_rules', 'settings']
-const PACKAGES = { 'client-tests': 'scripts/agent-clients/packages/client-tests', 'client-files': 'scripts/agent-clients/packages/client-files', 'ready-code': 'scripts/agent-clients/packages/ready-code', refund: 'packages/agent-runtime/examples/refund', helpdesk: 'packages/agent-runtime/examples/helpdesk' }
+const FEATURES = ['a2a', 'programs', 'chat', 'files', 'runs', 'memory', 'organization_rules', 'settings', 'connections']
+const PACKAGES = { 'client-tests': 'scripts/agent-clients/packages/client-tests', 'client-files': 'scripts/agent-clients/packages/client-files', 'client-accounts': 'scripts/agent-clients/packages/client-accounts', 'ready-code': 'scripts/agent-clients/packages/ready-code', refund: 'packages/agent-runtime/examples/refund', helpdesk: 'packages/agent-runtime/examples/helpdesk' }
 /** What agents of other platforms may ask for: a workflow that asks somebody, one that ends at once, and the agent of the help desk. */
 const OFFERS = [
   { kind: 'workflow', package: 'client-tests', name: 'asks' }, { kind: 'workflow', package: 'client-tests', name: 'echo' }, { kind: 'workflow', package: 'client-files', name: 'claim' },
-  { kind: 'workflow', package: 'client-tests', name: 'long' }, { kind: 'workflow', package: 'refund', name: 'refund' },
+  { kind: 'workflow', package: 'client-accounts', name: 'pays' }, { kind: 'workflow', package: 'client-tests', name: 'long' }, { kind: 'workflow', package: 'refund', name: 'refund' },
   { kind: 'workflow', package: 'ready-code', name: 'order' }, { kind: 'workflow', package: 'ready-code', name: 'nothing' }, { kind: 'workflow', package: 'ready-code', name: 'letter' }, { kind: 'agent', package: 'helpdesk', name: 'refunds' },
 ] as const
 /** Policies for programs with a model of their own (docs/agents/checks-for-programs.md). The map of `locked` goes to the program. */
 const HIDES = { data: [{ kinds: ['name', 'iban', 'card'], places: ['input', 'from_outside', 'to_model'], then: 'hide' }], orders_wait: true }
 const TOOLS = [{ tool: 'pay', value: 'amount', moreThan: '1000', then: 'ask', reason: 'More than 1,000 EUR.' }, { tool: '*', notTo: ['.shop.test'], then: 'refuse' }]
 const GUARDS = { shop: { title: 'Shop chat', rules: HIDES, tools: TOOLS }, locked: { rules: HIDES, map: { kept: 'program', minutes: 60 } }, other: { rules: HIDES } }
+/** Accounts behind one name of a package (docs/agents/connection-choices.md). What the shop answers is the same with each of them, and the run says which one it was. */
+const ACCOUNTS = {
+  usual: 'north', choices: { north: { title: 'North', connection: 'ledgerly' }, south: { title: 'South', connection: 'ledgerly' }, kept: { title: 'For others', connection: 'ledgerly', for: { roles: ['finance-head'] } } },
+}
 const PEOPLE = ['owner@acme.test', 'admin@acme.test', 'editor@acme.test', 'member@acme.test', 'owner@globex.test'] as const
 export type PersonOf = (typeof PEOPLE)[number]
 
@@ -178,6 +182,8 @@ export async function startWorld(say: (line: string) => void, isKept = false): P
   const { as } = begun
 
   const reason = 'For the tests of the libraries'
+  // first of all: without it the area has no connection for the name that this package uses
+  await as('admin@acme.test', 'PUT', 'finance/settings/connectionChoices.client-accounts_shop', { value: ACCOUNTS, replaces: null, reason })
   for (const [name, folder] of Object.entries(PACKAGES)) {
     const file = join(WORLD_FOLDER, `${name}.tar.gz`)
     const signed = Bun.spawnSync([process.execPath, '--no-env-file', 'packages/adk/src/cli/main.ts', 'sign', folder, '--released-by', 'person:mia@acme.test', '--key-file', join(WORLD_FOLDER, RELEASE_KEY_FILE), '--out', file], { cwd: REPOSITORY, stdout: 'pipe', stderr: 'pipe' })

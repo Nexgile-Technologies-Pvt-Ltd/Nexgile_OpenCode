@@ -95,6 +95,7 @@ const WORDS: Partial<Record<StopKind, [one: string, more: string]>> = {
   budgets: ['budget is set', 'budgets are set'],
   channels: ['chat program is set up', 'chat programs are set up'],
   computers: ['computer is at work', 'computers are at work'],
+  connectionChoices: ['connection has several choices', 'connections have several choices'],
   connections: ['connection is set up', 'connections are set up'],
   conversations: ['conversation is open', 'conversations are open'],
   eventAddresses: ['address for events is set up', 'addresses for events are set up'],

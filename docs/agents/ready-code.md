@@ -132,6 +132,8 @@ Every answer has a `state`:
 
 A call waits for the end for at most 20 seconds, and says at once when a person has to do something first. The same case gives the run that is there, so a call that comes twice does the work once. Where a workflow has no key of a case, and with an agent, the header `Idempotency-Key` does the same: the same call with the same value begins nothing twice. Where a workflow has several starts, the tool takes the first one that is for its caller.
 
+Where the area has [several connections under one name](connection-choices.md), the header `Nexgile-Connections: supplier=south` says which one the work uses. It is no argument of the tool, so a model never chooses the account. The page asks for it beside the values and writes it into every example.
+
 Besides a key with `tool`, a person who is signed in and may start the workflow or talk with the agent can use the address, and for a workflow every key that may start it.
 
 ## What a program has to know

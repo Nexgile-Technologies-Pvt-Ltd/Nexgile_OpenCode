@@ -282,7 +282,7 @@ For people who are signed in, below `/api/v1/areas/<area>`. An access key cannot
 | Request | Does |
 | --- | --- |
 | `GET /chat-agents` | The agents with which I can talk, with the questions of their files and how long a conversation is kept |
-| `POST /conversations` `{ package, agent, text, files }` | Begins one with its first message |
+| `POST /conversations` `{ package, agent, text, files, connections }` | Begins one with its first message. `connections` is for an agent that has [several accounts](connection-choices.md): `{ "supplier": "south" }`. It holds until the end of the conversation |
 | `GET /conversations` | Mine, the newest first. With `search=…` those in which [all of these words](#find-a-conversation-again) stand |
 | `GET /conversations/<id>` | One of mine, without its messages |
 | `PATCH /conversations/<id>` `{ title }` | Another title. The first one is made from the first message, by no model |

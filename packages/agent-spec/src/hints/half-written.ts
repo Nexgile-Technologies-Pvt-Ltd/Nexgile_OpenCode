@@ -145,6 +145,8 @@ function stepOf(value: Fields, name: string): Step {
       if (typeof value.package === 'string') step.expects = { input: objectOf(takes), output: objectOf(gives) }
       else delete step.package
       step.workflow = textOf(value.workflow)
+      if (isFields(value.connections)) step.connections = Object.fromEntries(Object.entries(value.connections).filter(([, key]) => typeof key === 'string'))
+      else delete step.connections
       break
     }
     case 'code':

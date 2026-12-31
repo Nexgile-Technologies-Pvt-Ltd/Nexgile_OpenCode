@@ -12,6 +12,7 @@ import { ALERT_ID, type AlertRules, alertSchema, MOST_ALERTS } from '@nexgile/ag
 import { type AreaSchedules, problemsOfKey, SCHEDULE_KEY, scheduleSchema } from '@nexgile/agent-runtime/schedules'
 import { ADDRESS_KEY, addressSchema, type EventAddresses, isOwnAddress, problemsOfAddress } from '@nexgile/agent-runtime/event-addresses'
 import { BUDGET_ID, budgetSchema, type OwnBudgets } from '@nexgile/agent-runtime/budgets'
+import { CHOICES_KEY, choicesSchema, type ConnectionChoices } from '@nexgile/agent-runtime/connection-choices'
 import { chosenIn, parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
@@ -41,7 +42,7 @@ import { DOOR_REQUESTS_PER_MINUTE } from './door-limit.ts'
 import { eventsSchema, type EventSecrets } from './event-secrets.ts'
 import { hashKeysSchema, type HashKeySetting } from './hash-keys.ts'
 import { type SecretPlaces, secretPlacesSchema } from './secrets/places.ts'
-import { isFeature, notAFeature, type AreaFeature } from './features.ts'
+import { isFeature, notAFeature, type AreaFeature, WITH_CHOICES } from './features.ts'
 import { filesSchema, type FilesSettings, fromProblems } from './files-settings.ts'
 import { checkGrpc, type GrpcSettings, grpcSettings } from './grpc/settings.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
@@ -87,6 +88,8 @@ export interface AreaSettings {
   /** The business systems that its agents and workflows may call, by the names that packages use. */
   connections: ConnectionSettings[]
   /** Hosts inside the network to which a connection of a page may lead. */
+  /** Several connections under one name of a package, by `<package>_<connection>`: the start of a run chooses one of them. */
+  connectionChoices: ConnectionChoices
   connectionHosts: string[]
   /** Which MCP servers an administrator may add on a page. */
   mcpServers: McpServersSettings
@@ -473,6 +476,7 @@ export const AREA_VALUES = {
   quality: z.record(z.string().regex(QUALITY_ID, 'is not a name: small letters, digits and "-", at most 64'), qualitySchema).superRefine((all, ctx) => {
     for (const { key, other } of twiceIn(all)) ctx.addIssue({ code: 'custom', message: `is about the same agent as "${other}"`, path: [key] })
   }),
+  connectionChoices: z.record(z.string().regex(CHOICES_KEY, 'is no name of choices: "finance_supplier" is the package, and its connection'), choicesSchema),
   modelFacts: z.record(z.string().regex(FACTS_ID, 'is not a name: small letters, digits and "-", at most 64'), modelFacts).refine((all) => Object.keys(all).length <= MOST_FACTS, `has more than ${MOST_FACTS}`).superRefine((all, ctx) => {
     for (const { key, other } of twiceInFacts(all)) ctx.addIssue({ code: 'custom', message: `is about the same model as "${other}"`, path: [key] })
   }),
@@ -653,6 +657,7 @@ function schemas({ folder, env }: SettingsSource) {
     content: contentSchema,
     checks: AREA_VALUES.checks.nullish().transform((v): AreaChecks => v ?? NO_CHECKS),
     connections: connectionsSchema,
+    connectionChoices: AREA_VALUES.connectionChoices.nullish().transform((v): ConnectionChoices => v ?? {}),
     connectionHosts: z.array(host).max(200).nullish().transform((v) => v ?? []),
     mcpServers,
     channels: channelsSchema,
@@ -710,7 +715,8 @@ function schemas({ folder, env }: SettingsSource) {
     locked: settingNames,
     twoPeople: settingNames,
     roles: z.record(z.string(), holders),
-  }).superRefine(checkSwitches).superRefine(({ features, forTests, connections, connectionsLeftOut, secrets, secretPlaces }, ctx) => {
+  }).superRefine(checkSwitches).superRefine(({ features, forTests, connections, connectionChoices, connectionsLeftOut, secrets, secretPlaces }, ctx) => {
+    if (Object.keys(connectionChoices).length > 0 && !WITH_CHOICES.some((name) => features.includes(name))) ctx.addIssue({ code: 'custom', path: ['connectionChoices'], message: 'is about several connections under one name, which are off in this area. Write "features: [connections]" beside it to switch them on' })
     for (const [field, value] of Object.entries({ secrets, secretPlaces })) if (Object.keys(value).length > 0 && !features.includes('connections')) ctx.addIssue({ code: 'custom', path: [field], message: `is about secrets with a name of their own, which are off in this area. Write "features: [connections]" beside "${field}" to switch them on` })
     if (connectionsLeftOut.length > 0 && !forTests) ctx.addIssue({ code: 'custom', path: ['connectionsLeftOut'], message: 'is only for an area with "forTests: true": in real work, a step without its system is a mistake' })
     for (const [i, name] of connectionsLeftOut.entries()) if (connections.some((one) => one.name === name)) ctx.addIssue({ code: 'custom', path: ['connectionsLeftOut', i], message: 'is also under "connections"' })

@@ -1027,6 +1027,8 @@ export const STEP: Shape = {
           as: 'group', optional: true,
           shape: { name: 'step.expects', fields: { input: { as: 'data', in: 'input' }, output: { as: 'data', in: 'output', optional: true }, changes: value(more(yes), absent(false)) } },
         },
+        // another account of the same system: other money, and other data
+        connections: { as: 'values', one: unclear, optional: true },
         with: with_,
         on_failure,
       }),

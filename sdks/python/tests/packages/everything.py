@@ -649,7 +649,16 @@ def everything(w: Steps) -> Mapping[str, Value]:
         ),
         budget=money("0.50", "EUR"), budget_tokens=100_000, timeout="10m", on_failure="stop",
     )  # fmt: skip
-    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[bench], when=True, on_failure="stop")
+    more = w.workflow(
+        "more",
+        "everything",
+        {"orderId": "b"},
+        description="Then.",
+        after=[bench],
+        when=True,
+        connections={"finance": "second"},
+        on_failure="stop",
+    )
     w.end("closed", id="over", description="Last.", after=[more], when=True, state="done", message=f"Closed {w.input.orderId}.")
     with w.on_failure():
         w.end("failed", state="failed")

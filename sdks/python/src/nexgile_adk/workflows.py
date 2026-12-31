@@ -487,10 +487,12 @@ class Steps:
         timeout: Duration | None,
         on_failure: OnFailure | None,
         sources: Mapping[str, Json] | None = None,
+        connections: Mapping[str, str] | None = None,
     ) -> Step:
         named = {kind: self._used.id(part)}
         rest = {
             "sources": sources,
+            "connections": connections,
             "with_": input,
             "retry": None if retry is None else retry.value,
             "timeout": maybe_duration(timeout),
@@ -508,13 +510,20 @@ class Steps:
         description: str | None = None,
         after: Sequence[StepReference | str] | None = None,
         when: StepCondition | None = None,
+        connections: Mapping[str, str] | None = None,
         on_failure: OnFailure | None = None,
     ) -> Step:
-        """Another workflow runs, as a part of this one. One of another package stands here as `other_workflow` gave it."""
+        """Another workflow runs, as a part of this one. One of another package stands here as `other_workflow` gave it.
+
+        ``connections`` says which of several connections of the area it works with, where the area has more than one under a
+        name of the package: ``{"supplier": "south"}``. Left out: those of this run, and of another package the usual ones.
+        """
         if isinstance(workflow, OtherWorkflow):
-            rest = {"with_": input, "on_failure": on_failure}
+            rest = {"connections": connections, "with_": input, "on_failure": on_failure}
             return Step(self, self._add(id, "workflow", title, description, after, when, **workflow.value, **rest))
-        return self._work(id, "workflow", workflow, input, title, description, after, when, None, None, on_failure)
+        return self._work(
+            id, "workflow", workflow, input, title, description, after, when, None, None, on_failure, connections=connections
+        )
 
     def data(
         self,
