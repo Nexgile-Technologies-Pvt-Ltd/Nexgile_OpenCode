@@ -94,8 +94,8 @@ const ANSWER = {
   required: ['calls'],
 }
 
-/** Behind these words stands an example, up to the end of the sentence. */
-const EXAMPLE = /[\s,;:(–-]*(?<![\p{L}\p{N}])(?:e\.\s?g\.|i\.\s?e\.\s+["'`]|for example|for instance|such as|examples?\s*(?::|=|is|are)|ex\.\s*:|z\.\s?B\.|zum Beispiel|beispiels?(?:weise|wert)?\s*:?|bspw\.|etwa\s+["'„»]|default(?:s to|\s*:|\s*=| is)|standard(?:wert)?\s*:)[^\n]*?(?=[.!?](?:\s+\p{Lu}|\s*$)|\)|\n|$)\)?/giu
+/** Behind these words stands an example, up to the end of the sentence. The signs before them are taken from the first one on, else a long row of them is looked at once for each. */
+const EXAMPLE = /(?<![\s,;:(–-])[\s,;:(–-]*(?<![\p{L}\p{N}])(?:e\.\s?g\.|i\.\s?e\.\s+["'`]|for example|for instance|such as|examples?\s*(?::|=|is|are)|ex\.\s*:|z\.\s?B\.|zum Beispiel|beispiels?(?:weise|wert)?\s*:?|bspw\.|etwa\s+["'„»]|default(?:s to|\s*:|\s*=| is)|standard(?:wert)?\s*:)[^\n]*?(?=[.!?](?:\s+\p{Lu}|\s*$)|\)|\n|$)\)?/giu
 /** What stands in quotes, a number, an address and a run of letters and digits can be a value of somebody. */
 const VALUES = /"[^"\n]{1,200}"|'[^'\n]{2,200}'(?!\p{L})|`[^`\n]{1,200}`|„[^“\n]{1,200}“|“[^”\n]{1,200}”|«[^»\n]{1,200}»|\S+@\S+\.\S+|https?:\/\/\S+|(?<![\p{L}\p{N}])(?=[\p{L}\d_.:/-]*\d)(?=[\p{L}\d_.:/-]*(?:\p{L}|[-:/.]\d|\d{4}))[\p{L}\d][\p{L}\d_.:/-]{3,}(?![\p{L}\p{N}])/gu
 
