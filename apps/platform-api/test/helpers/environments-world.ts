@@ -101,6 +101,13 @@ export interface EnvironmentsWorld {
   close(): Promise<void>
 }
 
+/** A time zone in which it is noon: the build of the night is far away, whenever the tests run. */
+const zoneAtNoon = (now: number): string => {
+  const ahead = 12 - new Date(now).getUTCHours()
+  // The names of these zones count the other way round: Etc/GMT-3 is three hours ahead of UTC
+  return ahead === 0 ? 'Etc/UTC' : `Etc/GMT${ahead > 0 ? '-' : '+'}${Math.abs(ahead)}`
+}
+
 /** Every switch as it is, but this one on. */
 export const OPEN_FLAGS = FLAGS.map((flag) => (flag.key === ENVIRONMENTS_FLAG || flag.key.startsWith('studio.') ? { ...flag, defaultOn: true } : flag))
 
@@ -170,7 +177,7 @@ export async function environmentsWorld(tag: string, o: { provider?: FakeRunnerP
     async environment(orgId, body = {}) {
       const repositoryId = (body.repositoryId as string | undefined) ?? (body.description === undefined ? (await repository(orgId)).id : '')
       app = freshApp()
-      const res = await app.call(who(orgId), 'POST', path(orgId), { ...(repositoryId ? { repositoryId } : {}), ...body })
+      const res = await app.call(who(orgId), 'POST', path(orgId), { timeZone: zoneAtNoon(w.clock.now), ...(repositoryId ? { repositoryId } : {}), ...body })
       if (res.status !== 201) throw new Error(`adding an environment answered ${res.status} ${res.text}`)
       return { id: res.body.environment.id, repositoryId }
     },
