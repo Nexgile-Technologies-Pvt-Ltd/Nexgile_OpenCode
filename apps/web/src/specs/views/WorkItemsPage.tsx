@@ -20,7 +20,7 @@ import { mayMakeWorkItem, NewWorkItemDialog } from '../items/NewWorkItem'
 import { usePastNext } from '../items/past/use-past-next'
 import { useProjectStatuses } from '../items/use-statuses'
 import { pastWorkPath } from '../paths'
-import { mayChangeFeatures } from '../permissions'
+import { mayChangeFeatures, seesLess } from '../permissions'
 import { usePhases } from './use-phases'
 import type { TableLookups } from './cells'
 import type { ViewKind } from './model/query-url'
@@ -32,7 +32,8 @@ import { ViewsWorkspace } from './ViewsWorkspace'
 function NoWork({ org, project, client, onWrite, hasPast }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onWrite: (() => void) | null; hasPast: boolean }) {
   const { t } = useTranslation()
   const ask = useAskAgent(org, project, client)
-  const past = usePastNext(useSetFlag('specs.full_depth', org.orgId) && !hasPast && mayChangeFeatures(project), client, org.orgId, project.id)
+  // the finished work of the past is for people with a role on all of the project: a guest is answered 404
+  const past = usePastNext(useSetFlag('specs.full_depth', org.orgId) && !hasPast && mayChangeFeatures(project) && !seesLess(project), client, org.orgId, project.id)
   return (
     <PlaceAfterRequirement
       place="items"

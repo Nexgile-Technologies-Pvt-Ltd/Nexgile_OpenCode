@@ -10,12 +10,14 @@ import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { useSetFlag } from '../../../shell/flags'
 import { ProjectEmpty } from '../../components/ProjectEmpty'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
+import { seesLess } from '../../permissions'
 import { useWholeWay, WholeProductLink } from '../../recovery/WholeProductLink'
 
 /** `onNew`: null for whoever may not make a feature. */
 export function NoFeatures({ org, project, client, onNew }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNew: (() => void) | null }) {
   const { t } = useTranslation()
-  const way = useWholeWay(client, { orgId: org.orgId, projectId: project.id }, useSetFlag('specs.full_depth', org.orgId))?.way
+  // a guest, and who has a part of the project, starts no run over all of it, and is answered 404
+  const way = useWholeWay(client, { orgId: org.orgId, projectId: project.id }, useSetFlag('specs.full_depth', org.orgId) && !seesLess(project))?.way
   const isUnderWay = way === 'see'
   const New = isUnderWay ? SecondaryButton : PrimaryButton
   const byHand = onNew && <New className="gap-2" onClick={onNew} data-new-feature=""><Plus aria-hidden="true" className="size-4" />{t('specs.features.page.newFeature')}</New>
