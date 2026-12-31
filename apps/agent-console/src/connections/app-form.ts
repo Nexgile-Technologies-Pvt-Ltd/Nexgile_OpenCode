@@ -119,8 +119,9 @@ export function allowedBy(app: Pick<AppDescription, 'actions'>, rules: Rules): s
 /** What nobody allows without naming it, because it is more private than the rest. */
 export const toBeNamed = ({ actions }: Pick<AppDescription, 'actions'>): string[] => Object.keys(actions).filter((id) => actions[id]!.when_named)
 
-/** The allowed actions before which a person has to say yes. */
-export const waitingIn = (app: Pick<AppDescription, 'actions'>, rules: Rules): string[] => allowedBy(app, rules).filter((id) => (app.actions[id]!.asks_first ?? []).length > 0)
+/** The allowed actions before which a person has to say yes, and which an administrator can let go without it. */
+export const waitingIn = (app: Pick<AppDescription, 'actions'>, rules: Rules): string[] =>
+  allowedBy(app, rules).filter((id) => { const { asks_first: asks = [] } = app.actions[id]!; return asks.length > 0 && asks.every(({ because }) => because !== 'for_good') })
 export const asksNobodyIn = ({ more = {} }: Draft): ReadonlySet<string> => setOf(more[ASKS_NOBODY]) ?? new Set()
 export function withNobodyAsked(draft: Draft, ids: Iterable<string>): Draft {
   const { [ASKS_NOBODY]: _, ...more } = draft.more ?? {}

@@ -145,11 +145,13 @@ export class Consents {
   }
 
   /** Where the browser goes, so that somebody agrees. The challenge is of PKCE (S256). */
-  urlOf({ signIn: { authorize_url, client_id, scope: own, audience, resource, extra, knowsNoPkce, elsewhere } }: Found, { state, challenge }: { state: string; challenge: string }): string {
+  urlOf({ signIn: { authorize_url, client_id, scope: own, audience, resource, extra, knowsNoPkce, optional, elsewhere } }: Found, { state, challenge }: { state: string; challenge: string }): string {
     const url = new URL(authorize_url)
+    // an account without the plan for one of these signs in all the same, and the service leaves it out
+    const always = optional ? wordsOf(own).filter((word) => !optional.rights.includes(word)).join(' ') : own
     // the page takes the rights of several interfaces at once, and the token is for one of them
-    const scope = elsewhere ? [own, ...Object.values(elsewhere.asked)].filter(Boolean).join(' ') : own
-    const asks = { ...extra, response_type: 'code', client_id, redirect_uri: this.deps.redirectUri, scope, ...(audience !== undefined && { audience }), resource, state, ...(!knowsNoPkce && { code_challenge: challenge, code_challenge_method: 'S256' }) }
+    const scope = elsewhere ? [always, ...Object.values(elsewhere.asked)].filter(Boolean).join(' ') : always
+    const asks = { ...extra, ...(optional && { [optional.as]: optional.rights.join(' ') }), response_type: 'code', client_id, redirect_uri: this.deps.redirectUri, scope, ...(audience !== undefined && { audience }), resource, state, ...(!knowsNoPkce && { code_challenge: challenge, code_challenge_method: 'S256' }) }
     for (const [name, value] of Object.entries(asks)) if (value !== undefined) url.searchParams.set(name, value)
     return url.href
   }

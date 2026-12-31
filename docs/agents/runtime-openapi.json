@@ -16250,7 +16250,9 @@
                                               "closed",
                                               "is_so_already",
                                               "not_checked",
-                                              "in_another"
+                                              "in_another",
+                                              "no_marketing",
+                                              "no_consent"
                                             ]
                                           }
                                         },
@@ -16288,7 +16290,11 @@
                                               "begins",
                                               "ends",
                                               "runs_already",
-                                              "not_public"
+                                              "not_public",
+                                              "discount",
+                                              "net",
+                                              "tax",
+                                              "total"
                                             ]
                                           },
                                           "value": {
@@ -238955,7 +238961,9 @@
                                       "closed",
                                       "is_so_already",
                                       "not_checked",
-                                      "in_another"
+                                      "in_another",
+                                      "no_marketing",
+                                      "no_consent"
                                     ]
                                   }
                                 },
@@ -238993,7 +239001,11 @@
                                       "begins",
                                       "ends",
                                       "runs_already",
-                                      "not_public"
+                                      "not_public",
+                                      "discount",
+                                      "net",
+                                      "tax",
+                                      "total"
                                     ]
                                   },
                                   "value": {
@@ -239992,7 +240004,8 @@
                           "rights",
                           "costs",
                           "starts",
-                          "team"
+                          "team",
+                          "for_good"
                         ]
                       }
                     },
@@ -243006,7 +243019,9 @@
                                           "closed",
                                           "is_so_already",
                                           "not_checked",
-                                          "in_another"
+                                          "in_another",
+                                          "no_marketing",
+                                          "no_consent"
                                         ]
                                       }
                                     },
@@ -243044,7 +243059,11 @@
                                           "begins",
                                           "ends",
                                           "runs_already",
-                                          "not_public"
+                                          "not_public",
+                                          "discount",
+                                          "net",
+                                          "tax",
+                                          "total"
                                         ]
                                       },
                                       "value": {
@@ -244043,7 +244062,8 @@
                               "rights",
                               "costs",
                               "starts",
-                              "team"
+                              "team",
+                              "for_good"
                             ]
                           }
                         },
@@ -246363,7 +246383,9 @@
                                           "closed",
                                           "is_so_already",
                                           "not_checked",
-                                          "in_another"
+                                          "in_another",
+                                          "no_marketing",
+                                          "no_consent"
                                         ]
                                       }
                                     },
@@ -246401,7 +246423,11 @@
                                           "begins",
                                           "ends",
                                           "runs_already",
-                                          "not_public"
+                                          "not_public",
+                                          "discount",
+                                          "net",
+                                          "tax",
+                                          "total"
                                         ]
                                       },
                                       "value": {
@@ -247400,7 +247426,8 @@
                               "rights",
                               "costs",
                               "starts",
-                              "team"
+                              "team",
+                              "for_good"
                             ]
                           }
                         },
@@ -249701,7 +249728,9 @@
                                           "closed",
                                           "is_so_already",
                                           "not_checked",
-                                          "in_another"
+                                          "in_another",
+                                          "no_marketing",
+                                          "no_consent"
                                         ]
                                       }
                                     },
@@ -249739,7 +249768,11 @@
                                           "begins",
                                           "ends",
                                           "runs_already",
-                                          "not_public"
+                                          "not_public",
+                                          "discount",
+                                          "net",
+                                          "tax",
+                                          "total"
                                         ]
                                       },
                                       "value": {
@@ -250738,7 +250771,8 @@
                               "rights",
                               "costs",
                               "starts",
-                              "team"
+                              "team",
+                              "for_good"
                             ]
                           }
                         },

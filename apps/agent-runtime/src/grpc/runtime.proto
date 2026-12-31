@@ -1115,7 +1115,7 @@ message Approval {
   string asked_by = 19;
   optional string agent = 20;
   repeated Check checks = 21;
-  // One of: public, many, deletes, rights, costs, starts, team.
+  // One of: public, many, deletes, rights, costs, starts, team, for_good.
   repeated string asks_first = 22;
   bool has_open_documents = 23;
   bool is_marked = 24;
@@ -1204,13 +1204,14 @@ message Approval {
     message LeftOut {
       string name = 1;
       // One of: wants_none, no_address, bounced, not_there, twice, not_allowed, closed, is_so_already, not_checked,
-      // in_another.
+      // in_another, no_marketing, no_consent.
       string why = 2;
     }
 
     message Fact {
       // One of: belongs_to, written_down_at, from_template, with_files, keeps, takes, makes, goes_to, stands_in,
-      // seen_by, at, until, costs, left, into, lacks, begins, ends, runs_already, not_public.
+      // seen_by, at, until, costs, left, into, lacks, begins, ends, runs_already, not_public, discount, net, tax,
+      // total.
       string kind = 1;
       string value = 2;
     }
