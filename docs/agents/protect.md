@@ -87,7 +87,7 @@ On the canvas, choose **Protect** among the new steps. The form asks for three t
 The key is a [named secret](named-secrets.md) of the area with a purpose. An administrator does this in the Console, under **Secrets**:
 
 1. Press **+ New secret**, and give it the short name that the package says.
-2. Under **What it is for**, choose **Key: steps encrypt and open with it**, or the one for signatures, or both.
+2. Under **Who uses it**, choose **Key: steps encrypt and open with it**, or the one for signatures, or both.
 3. **Make a new one here** makes a key in the Runtime. Its private half never leaves it, and nobody can read it, administrators included. The page shows the public half, for the partner. **Give one that I have** takes the text of a key: PEM, OpenPGP, or 32 bytes as hex or base64.
 
 For a partner whose files you encrypt or whose signature you check, their public half is enough. A secret with a purpose stays a key: no connection can sign in with it, so nobody can send it to a system of their own.

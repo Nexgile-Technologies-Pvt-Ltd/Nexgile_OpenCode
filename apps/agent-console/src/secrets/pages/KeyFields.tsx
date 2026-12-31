@@ -24,7 +24,7 @@ export function KeyFields({ use, draft, change, value, setValue, wrong, mayWait 
     <div className="space-y-4">
       <Segments label={t('secrets.key.where')} field="way" chosen={way} onChoose={(chosen) => change({ way: chosen })} options={[{ id: 'make', name: t('secrets.key.make') }, { id: 'give', name: t('secrets.key.give') }]} />
       {way === 'give' ? (
-        <ValueFields label={t('secrets.key')} hint={t(mayWait ? 'secrets.key.give.later' : 'secrets.key.give.hint')} fields={null} given={{ [VALUE]: value }} change={(_, text) => setValue(text)} wrong={wrong} />
+        <ValueFields label={t('secrets.key')} hint={t(mayWait ? 'secrets.key.give.later' : 'secrets.key.give.hint')} fields={null} isInFile given={{ [VALUE]: value }} change={(_, text) => setValue(text)} wrong={wrong} />
       ) : (
         <>
           <Field field="kind" label={t('secrets.key.kind')} hint={t(`secrets.key.kind.${kind}.hint`)} error={error('kind')}>
