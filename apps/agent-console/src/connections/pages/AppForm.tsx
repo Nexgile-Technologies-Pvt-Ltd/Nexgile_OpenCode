@@ -12,7 +12,7 @@ import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { LongText } from '../../http-services/pages/Fields.tsx'
-import { allowedBy, asksFewer, asksNobodyIn, type Bound, boundsOf, draftForApp, formOfApp, heldAlike, isAlike, isUnmarkedCopy, listOf, type Rules, rulesIn, sharedBy, toBeNamed, waitingIn, withListFor, withNobodyAsked, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
+import { allowedBy, asksFewer, asksNobodyIn, type Bound, boundsOf, draftForApp, formOfApp, heldAlike, isAlike, isUnmarkedCopy, listOf, listOfAll, type Rules, rulesIn, sharedBy, toBeNamed, waitingIn, withListFor, withNobodyAsked, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
 import { freeName } from '../names.ts'
 import { type Entry, TickList } from './TickList.tsx'
 
@@ -121,6 +121,8 @@ interface Held {
   bounds: readonly Bound[]
   /** It holds for all of them. */
   isShared: boolean
+  /** Below the last one of many lists that could be one: all of them. */
+  couldBe?: { key: string; bounds: readonly Bound[] }
 }
 
 /** `project of "Make a task": only these`. What needs a list, because nothing goes without one, stands there at once. */
@@ -130,21 +132,27 @@ function Lists({ app, bounds, draft, set }: { app: AppDescription; bounds: reado
   const groups = Map.groupBy(bounds, (bound) => sharing.get(keyOf(bound)) ?? keyOf(bound))
   // whoever has given them different lists keeps one for each
   const [apart, setApart] = useState<ReadonlySet<string>>(() => new Set([...groups].filter(([, some]) => !isAlike(draft, some)).map(([key]) => key)))
-  const all = [...groups].flatMap(([key, some]): Held[] => (sharing.get(keyOf(some[0]!)) === null || apart.has(key) ? some.map((bound) => ({ key: keyOf(bound), bounds: [bound], isShared: false })) : [{ key, bounds: some, isShared: true }]))
+  const all = [...groups].flatMap(([key, some]): Held[] => (sharing.get(keyOf(some[0]!)) === null || apart.has(key) ? some.map((bound, at) => ({ key: keyOf(bound), bounds: [bound], isShared: false, ...(some.length > 1 && at === some.length - 1 && { couldBe: { key, bounds: some } }) })) : [{ key, bounds: some, isShared: true }]))
   const isUrgent = ({ bounds: some }: Held): boolean => some.some((bound) => bound.isNeeded || listOf(draft, bound).length > 0)
   // what somebody writes does not move while they write
   const [first, setFirst] = useState(() => new Set(all.filter(isUrgent).map(({ key }) => key)))
   const isFirst = ({ key, bounds: some }: Held): boolean => first.has(key) || some.some(({ isNeeded }) => isNeeded)
   const place = useRef<HTMLDivElement>(null)
-  const [cameApart, setCameApart] = useState<string | null>(null)
+  const [goesTo, setGoesTo] = useState<string | null>(null)
   useEffect(() => {
     // the button that had the keyboard is gone
-    if (cameApart !== null) place.current?.querySelector<HTMLElement>(`[data-list="${CSS.escape(cameApart)}"] textarea`)?.focus()
-  }, [cameApart])
+    if (goesTo !== null) place.current?.querySelector<HTMLElement>(`[data-list="${CSS.escape(goesTo)}"] textarea`)?.focus()
+  }, [goesTo])
   const takeApart = ({ key, bounds: some }: Held): void => {
     if (first.has(key)) setFirst(new Set([...first, ...some.map(keyOf)]))
     setApart(new Set([...apart, key]))
-    setCameApart(keyOf(some[0]!))
+    setGoesTo(keyOf(some[0]!))
+  }
+  const bringTogether = ({ key, bounds: some }: NonNullable<Held['couldBe']>): void => {
+    if (some.some((bound) => first.has(keyOf(bound)))) setFirst(new Set([...first, key]))
+    set(withListFor(draft, some, listOfAll(draft, some)))
+    setApart(new Set([...apart].filter((one) => one !== key)))
+    setGoesTo(key)
   }
   const field = (held: Held) => (
     <div key={held.key} data-list={held.key}>
@@ -152,6 +160,11 @@ function Lists({ app, bounds, draft, set }: { app: AppDescription; bounds: reado
       {held.isShared && held.bounds.length > 1 && (
         <Button className="mt-2" onClick={() => takeApart(held)}>
           {t('connect.app.only.apart', { field: held.bounds[0]!.field })}
+        </Button>
+      )}
+      {held.couldBe && (
+        <Button className="mt-2" onClick={() => bringTogether(held.couldBe!)}>
+          {t('connect.app.only.together', { field: held.bounds[0]!.field, count: held.couldBe.bounds.length })}
         </Button>
       )}
     </div>
@@ -174,13 +187,14 @@ const keyOf = ({ id, field }: Bound): string => `${id}/${field}`
 const ONLY = { values: 'connect.app.only', mail_domains: 'connect.app.only.domains', paths: 'connect.app.only.paths' } as const
 const ONLY_IN_ALL = { values: 'connect.app.only.all', mail_domains: 'connect.app.only.domains.all', paths: 'connect.app.only.paths.all' } as const
 /** `title`: null where the list holds for all `count` actions. */
-function ListOf({ bound: { id, field, isNeeded, of }, title, count, values, set }: { bound: Bound; title: string | null; count: number; values: readonly string[]; set(values: string[]): void }) {
+function ListOf({ bound: { id, field, isNeeded, hasInside, of }, title, count, values, set }: { bound: Bound; title: string | null; count: number; values: readonly string[]; set(values: string[]): void }) {
   const { t } = useTexts()
   // an empty line at the end is the beginning of the next one
   const [text, setText] = useState(values.join('\n'))
   const shown = linesOf(text).join('\n') === values.join('\n') ? text : values.join('\n')
+  const hint = t(isNeeded ? 'connect.app.only.needed' : 'connect.app.only.hint')
   return (
-    <Field field={`only.${id}.${field}`} label={title === null ? t(ONLY_IN_ALL[of], { field, count }) : t(ONLY[of], { action: title, field })} hint={t(isNeeded ? 'connect.app.only.needed' : 'connect.app.only.hint')} error={null}>
+    <Field field={`only.${id}.${field}`} label={title === null ? t(ONLY_IN_ALL[of], { field, count }) : t(ONLY[of], { action: title, field })} hint={hasInside ? `${hint} ${t('connect.app.only.inside')}` : hint} error={null}>
       {(shared) => (
         <LongText
           given={shared}

@@ -165,7 +165,7 @@ Every other action that changes something can be taken back from the page of the
 
 ## Confluence
 
-As with Jira there are two connections, `confluence` for the cloud and `confluence-data-center` for your own servers, with the same actions and starts. If your company has both Jira and Confluence, each needs a connection of its own.
+As with Jira there are two connections, `confluence` for the cloud and `confluence-data-center` for your own servers, with the same actions and starts, up to five that your own servers offer to no program ([below](#what-your-own-servers-offer-to-no-program)). If your company has both Jira and Confluence, each needs a connection of its own.
 
 ### Confluence in the cloud
 
@@ -189,6 +189,12 @@ The fields and the ways to sign in are the ones of [Jira in the cloud](#jira-in-
 | Comments | `read:comment:confluence`, `write:comment:confluence`, `delete:comment:confluence` |
 | Labels | `read:label:confluence`, `write:label:confluence` |
 | Files | `read:attachment:confluence`, `write:attachment:confluence`, `delete:attachment:confluence` |
+| Reads, makes and changes blog posts, reads versions and goes back to one, writes properties | The ones for pages |
+| Shows the pages of a space as a tree, moves a page | also `read:folder:confluence` |
+| Makes and changes spaces | `write:space:confluence`, `read:space-details:confluence`, `write:space.permission:confluence` |
+| Reads and changes who may open a page | also `read:group:confluence`, `read:folder:confluence` |
+| Copies pages | also `read:content.metadata:confluence`, `read:folder:confluence` |
+| Makes a page from a template | also `read:template:confluence` |
 
 The page of the connection names those that the allowed actions need. What the account may do in a space is decided there, under "Space settings", "Users".
 
@@ -209,18 +215,71 @@ wiki:
 
 The key is a personal access token of a person that you make for the agents: your picture, "Settings", "Personal access tokens". "Find people" needs Confluence 9 or later, and an administrator can close the list of the users for others. Then the action is refused, and a package has to know the numbers of the people.
 
+#### What your own servers offer to no program
+
+Confluence Data Center 10.2 was read for this on 31 December 2026 ([its interface](https://developer.atlassian.com/server/confluence/rest/v10223/intro/)). It has no call for five things, so `confluence-data-center` does not have these actions. Whoever names one in a package or in the settings reads why, and the page of the connection lists them:
+
+- `settle-note` and `open-note-again`: a note in the text is settled in the browser.
+- `copy-page`: read the page and make a new one with its text.
+- `find-templates` and `make-page-from-template`: make a page from a text.
+
+A page can be moved below another one there, and neither beside one nor into another space.
+
 ### What to know
 
 - **A title is there once in a space.** When it is taken, no page is made and the step says so. "Find pages" shows the one that is there.
-- **A change never overwrites a colleague.** Each change is a new version with the next number, and Confluence itself refuses it when somebody else has taken that number. Every version stays, so a person can go back to an older one in the history of the page. The note of the version ends with the number of the attempt in square brackets.
-- **"Add text" keeps everything that is there**, also boxes, macros and pictures that Markdown cannot say. Replacing the whole text of such a page is refused until the package says `mayLose: true`.
+- **A change never overwrites a colleague.** Each change is a new version with the next number, and Confluence itself refuses it when somebody else has taken that number. Every version stays. The note of the version ends with the number of the attempt in square brackets.
+- **What does not change stays as it is, letter by letter.** "Change a page" takes the whole text in `text`, a line for the end in `addText`, or one piece in `oldText` with `newText`. The new text is laid beside the old one, and only what reads otherwise is written anew: one entry of a list, one cell of a table, a few words. Colours, columns, macros of other vendors and remarks at some words stay.
+- **What Markdown cannot say** stands in the text as a sign in double braces, and keeps its place as long as the sign stays there. A box is written as `> [!NOTE]`, a part that opens as `<details><summary>…</summary>`, a task as `- [ ]`. When a sign is missing in the new text, the change is refused and names what would go, until the package says `mayLose: true`.
 - **Trash.** "Move a page to the trash" can be taken back with "Bring a page back". A page that lies in the trash already is not deleted once more, because Confluence would then remove it for good.
 - **Comments** come with their answers, those at some words of the page too, with these words in `about`. An answer has to stand at the page that the step names. In the cloud each comment costs a call, so one read gives at most 80 and says when there are more. Ask for the newest first when a page has many.
 - **Mentions** are written as in Jira: `[@Mia](mention:<number of the person>)`.
 - **The search** needs some seconds or minutes until it knows a new or changed page. A page that was just made is read by its number. `cql` takes a question in Confluence's own language and stays one condition beside the others.
 - **Approvals.** A space can want an approval before a page is published. Confluence then refuses the change, and no other right helps.
 - **Files** go up to [as much as the area takes](files.md#how-large-files-can-be): 50 MB as it comes, and up to 100 MB. A second file with the same name is refused; "Replace a file" makes a new version of the one that is there.
-- **Starts** ask every five minutes for new pages, changed pages and new comments. Confluence in the cloud sends events only to apps that are installed in it, so there it stays with asking. On your own servers an administrator opens "General configuration", "Webhooks", enters the address that the Console shows, chooses "Page created", "Page updated" and "Comment created", and sets a secret of at least 24 characters, the same one as in `events`.
+- **Starts** ask every five minutes for new pages, changed pages, new blog posts, new comments, and notes that wait in the text. Confluence in the cloud sends events only to apps that are installed in it, so there it stays with asking. On your own servers an administrator opens "General configuration", "Webhooks", enters the address that the Console shows, chooses "Page created", "Page updated", "Blog created" and "Comment created", and sets a secret of at least 24 characters, the same one as in `events`.
+
+### Spaces and blog posts
+
+- **A new space** needs a yes from a person, because a whole team works with it. It is open to everybody whom Confluence lets into a new one, or with `isPrivate` only to the account of the connection. No agent can delete a space: an administrator does it in Confluence.
+- **The pages of a space** come in the order in which they stand there, each with its `level` and the number of the page above it. `levels` takes only the upper ones, and `below` begins at one page. One read gives at most 1,000, so read a larger space part by part.
+- **Blog posts** are written like pages, stand in a space, and have a trash too. "Find pages and posts by label" finds both.
+- **An archived space** can be read, and Confluence refuses every change in it.
+
+### Versions
+
+- **"Compare two versions of a page"** gives the lines that are new and the ones that are gone, with one line beside each, and how many there are. Without `with`, the version of now stands beside the one that you name.
+- **"Go back to a version"** makes a new version with the text and the title of the old one, and a note that says so. Nothing is lost, so going back once more is possible too. A person says yes first and sees both versions beside each other.
+
+### Who may open a page
+
+- **Every change waits for a yes**, and the person reads the names before and after. The account of the connection stays on both lists, or nobody could take the change back from here.
+- **People** are named by their numbers, groups as `group:Finance`. Whoever may change a page may open it.
+- **"Open a page again"** opens it to everybody who may see the space. What stands below a closed page stays closed, and the step names the page that closes it.
+- **No page leaves what closes it by accident.** A page below a closed one can be moved or copied elsewhere only after it has names of its own, because more people could open it there.
+- **An agent with the own account of a person** sees what this person may open, and nothing else. A page that they may not read is not there for it, neither in a search nor in a list, a version, a note or a start. With one account for all, everybody whom the agent answers gets what this account may read, so give it only the spaces that all of them may see.
+
+### Notes, properties, copies and templates
+
+- **A note in the text** stands at some words, which come in `about`. "Read the notes in the text of a page" gives the open ones with their answers, `alsoSettled` the others too. To answer a settled one, open it again first.
+- **A property** is a value of up to 32 KB that Confluence keeps beside a page and shows to nobody. Programs use it, for example to write down who has checked a page. Do not put a secret there: whoever may read the page may read it over the interface.
+- **A copy** has the files, the labels, the properties and the names of who may open it. With `alsoBelow` everything below comes with it, up to 500 pages, and `prefix` stands before each title, because a space has each title once. Confluence makes such a copy one page after the other. The step waits, and when it takes longer, the run looks again later and does not begin a second copy.
+- **A page from a template** gets a value for each field that "Find templates" names. When one is missing or a choice is not offered, nothing is made.
+
+### What has no way back, and why
+
+| Action | Why not |
+| --- | --- |
+| Change a page, Change a blog post, Go back to a version | Meanwhile somebody may have written there. Every version stays, and "Go back to a version" brings one back, after a yes |
+| Make a space, Change a space | People work there at once. An administrator can archive or delete a space in Confluence |
+| Add labels to a page, Take a label from a page | One undoes the other, and nobody knows which labels were there before |
+| Delete a comment, Replace a file, Delete a file of a page | Confluence gives none of them back to a program |
+
+### What is not possible
+
+- **Whiteboards and databases.** Confluence has no open interface that writes into them. "List the pages of a space" leaves them out.
+- **The record of the site** (who has looked at what). Atlassian offers it only with some plans, and to an administrator of the organisation. This connection does not read it.
+- **Deleting a space, and emptying the trash.** Both are for good.
 
 ### When something is refused
 
@@ -232,6 +291,9 @@ The key is a personal access token of a person that you make for the agents: you
 | A page already exists with the same title | The title is taken in this space | Take another one, or change the page that is there |
 | The page has version … by now | A colleague was faster | Nothing. The step can read it again and decide anew |
 | There is no space "…" | The key is another one. It stands in the address of the space | "Find spaces" gives the keys |
+| "…" is closed, because it stands below "…" | In the new place more people could open it | Say first who may open the page itself, with "Restrict a page" |
+| Confluence took the names, and does not show them all yet | A site with many people needs a moment | Nothing. The run looks again |
+| Nothing stands for "Customer" | A field of the template has no value | "Find templates" names the fields and their choices |
 
 ## GitHub
 
@@ -763,6 +825,28 @@ A personal access token of one person works as `key` too. It may do what the per
 - **Files** go there up to 20 MB, and come from there up to [as much as the area takes](files.md#how-large-files-can-be): 50 MB as it comes, and up to 100 MB.
 - **Starts** ask every five minutes: a new row, a changed row, a new comment on a page. `field` and `value` hold a start to the rows with a state, such as `Status` and `Done`. Changes within one minute are told once, when the minute is over. Comments on single words of a text are not told.
 - **Limits.** Notion takes 180 calls a minute of one connection, and three questions a second to one database. The connection waits by itself.
+
+### Databases, their columns, and single blocks
+
+A project or an agent can also make a database, change its columns, copy a page or a template, and work with one block of a text. These actions stand beside those for pages and rows, each with a switch of its own on the page of the connection.
+
+- **A new database** gets its columns at once, each with a kind: `text`, `number`, `choice`, `choices`, `status`, `checkbox`, `day`, `people`, `relation`, `link`, `mail`, `phone`, `files`, `place`, `formula`, `sum`, and those that Notion fills, such as `made_at`. The column of the titles is there in any case, and `titleField` names it. A relation says with `to` to which database it goes, and a sum goes `through` a relation to a `field` over there.
+- **A column that becomes another kind** keeps what the new kind can hold. The Runtime reads every value first and writes back those that Notion itself would lose. When some row has something that the new kind cannot hold, nothing is changed, and the step says in how many rows and in which one. `mayLose: true` allows it, and the result counts them (`lost`). This works for up to 1,000 rows with a value.
+- **What Notion does not allow**, the step says before it asks: the title stays the title and cannot be deleted, a place never becomes something else, and a column over which others calculate goes only after them.
+- **A choice that rows still have** is taken away only with `mayLose`.
+- **A copy of a page** is made by Notion, with everything on it. `make-row-from-template` fills a new row from a template of its database. Notion needs a moment for both, and the step waits until the text is there.
+- **Blocks** are the paragraphs, headings and lines of a page, each with a number. `read-blocks` gives them with the kind and the text, down to four levels. `add-blocks` puts new ones behind another one (`after`), at the start or at the end. A block changes its words and whether it is done, and never its kind. A deleted one lies in the trash, and `restore-block` takes it out.
+- **An answer to a comment** stands in the same thread. Notion shows a connection no comment that is settled.
+
+These limits are checked before the call, so that nothing is done by halves ([the document of Notion](https://developers.notion.com/reference/request-limits)):
+
+| | Limit |
+| --- | --- |
+| A piece of text | 2,000 characters. A longer one is sent in pieces that stand together |
+| Blocks in one call | 100, in at most two levels below each other. `change-text` with `addText` takes more |
+| Choices of a column | 1,000, each with 1 to 100 characters and without a comma |
+| Rows whose values are looked at before a column changes | 1,000 |
+| A file | 20 MB |
 
 ### When something is refused
 

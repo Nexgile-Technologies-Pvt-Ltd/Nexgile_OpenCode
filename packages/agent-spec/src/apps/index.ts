@@ -74,6 +74,8 @@ export interface AppFacts {
   /** By id, the newest version first. */
   actions: Readonly<Record<string, readonly AppActionFacts[]>>
   starts: Readonly<Record<string, readonly AppStartFacts[]>>
+  /** What a sister system does for a program and this one does not, each with why. */
+  notHere?: Readonly<Record<string, string>>
   choices?: Readonly<Record<string, AppChoiceFacts>>
 }
 

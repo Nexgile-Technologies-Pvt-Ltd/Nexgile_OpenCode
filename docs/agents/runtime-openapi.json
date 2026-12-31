@@ -16520,7 +16520,8 @@
                                               "discount",
                                               "net",
                                               "tax",
-                                              "total"
+                                              "total",
+                                              "closed_above"
                                             ]
                                           },
                                           "value": {
@@ -16549,6 +16550,14 @@
                                                 "type": [
                                                   "string",
                                                   "null"
+                                                ]
+                                              },
+                                              "standsFor": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "everybody",
+                                                  "us",
+                                                  "group"
                                                 ]
                                               },
                                               "before": {
@@ -242406,7 +242415,8 @@
                                       "discount",
                                       "net",
                                       "tax",
-                                      "total"
+                                      "total",
+                                      "closed_above"
                                     ]
                                   },
                                   "value": {
@@ -242435,6 +242445,14 @@
                                         "type": [
                                           "string",
                                           "null"
+                                        ]
+                                      },
+                                      "standsFor": {
+                                        "type": "string",
+                                        "enum": [
+                                          "everybody",
+                                          "us",
+                                          "group"
                                         ]
                                       },
                                       "before": {
@@ -246464,7 +246482,8 @@
                                           "discount",
                                           "net",
                                           "tax",
-                                          "total"
+                                          "total",
+                                          "closed_above"
                                         ]
                                       },
                                       "value": {
@@ -246493,6 +246512,14 @@
                                             "type": [
                                               "string",
                                               "null"
+                                            ]
+                                          },
+                                          "standsFor": {
+                                            "type": "string",
+                                            "enum": [
+                                              "everybody",
+                                              "us",
+                                              "group"
                                             ]
                                           },
                                           "before": {
@@ -249828,7 +249855,8 @@
                                           "discount",
                                           "net",
                                           "tax",
-                                          "total"
+                                          "total",
+                                          "closed_above"
                                         ]
                                       },
                                       "value": {
@@ -249857,6 +249885,14 @@
                                             "type": [
                                               "string",
                                               "null"
+                                            ]
+                                          },
+                                          "standsFor": {
+                                            "type": "string",
+                                            "enum": [
+                                              "everybody",
+                                              "us",
+                                              "group"
                                             ]
                                           },
                                           "before": {
@@ -253173,7 +253209,8 @@
                                           "discount",
                                           "net",
                                           "tax",
-                                          "total"
+                                          "total",
+                                          "closed_above"
                                         ]
                                       },
                                       "value": {
@@ -253202,6 +253239,14 @@
                                             "type": [
                                               "string",
                                               "null"
+                                            ]
+                                          },
+                                          "standsFor": {
+                                            "type": "string",
+                                            "enum": [
+                                              "everybody",
+                                              "us",
+                                              "group"
                                             ]
                                           },
                                           "before": {

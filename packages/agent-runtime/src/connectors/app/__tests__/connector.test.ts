@@ -114,6 +114,46 @@ describe('what does not leave', () => {
     expect(system.calls.length).toBe(1)
   })
 
+  describe('a value that lies in one of the list', () => {
+    const NESTED = { ...ODD, actions: { ...ODD.actions, 'send-mail': { ...ODD.actions['send-mail']!, bounds: { project: { of: 'values' as const, within: 'above' } } } } }
+    /** Below "p-1" lies "p-1-a", and below that "p-1-a-x". "gone" is not there any more. */
+    const nested = (above?: (value: string) => Promise<string[]>) => {
+      const asked: string[] = []
+      const places = { odd: { above: async (value: string) => { asked.push(value); return above ? above(value) : value.startsWith('p-1-a') ? ['p-1-a', 'p-1'] : [] } } }
+      return { asked, connector: connectorTo({ odd: { settings: settingsAt(system.url, { only: { 'send-mail': { project: ['p-1'] } } }), secret: 'key-of-mia' } }, { apps: { odd: NESTED }, places }) }
+    }
+    const mail = (project: string, more: JsonObject = {}) => callOf('send-mail', { to: ['mia@acme.test'], project }, more)
+    test('may go, and the system is asked for it anew each time', async () => {
+      const { asked, connector } = nested()
+      for (const project of ['p-1', 'p-1-a', 'p-1-a-x', 'p-1-a']) expect([project, await connector.write(mail(project))]).not.toMatchObject([project, { kind: 'not_sent' }])
+      expect(system.calls.length).toBe(4)
+      // what is on the list needs no question
+      expect(asked).toEqual(['p-1-a', 'p-1-a-x', 'p-1-a'])
+    })
+    test('any other one may not, and nothing is sent', async () => {
+      const { asked, connector } = nested()
+      expect(await connector.write(mail('p-2'))).toMatchObject({ kind: 'not_sent', code: 'value_not_allowed' })
+      // whatever else is wrong is said without a question
+      expect(await connector.write(callOf('send-mail', { to: 'mia', project: 'p-3' }))).toMatchObject({ kind: 'not_sent', code: 'bad_input' })
+      expect([asked, system.calls]).toEqual([['p-2'], []])
+    })
+    test('is no way around the list when the system does not say where it lies', async () => {
+      const away = nested(async () => { throw new CallFailure('not_known', 'server_error', 'The system failed.', true) })
+      expect((await away.connector.write(mail('p-1-a'))).kind).toBe('not_sent')
+      const gone = nested(async () => { throw new CallFailure('refused', 'not_found', 'There is no such project.') })
+      expect(await gone.connector.write(mail('p-1-a'))).toMatchObject({ kind: 'not_sent', code: 'value_not_allowed' })
+      const unknown = connectorTo({ odd: { settings: settingsAt(system.url, { only: { 'send-mail': { project: ['p-1'] } } }), secret: 'key-of-mia' } }, { apps: { odd: NESTED }, places: {} })
+      expect(await unknown.write(mail('p-1-a'))).toMatchObject({ kind: 'not_sent', code: 'no_action' })
+      expect(system.calls).toEqual([])
+    })
+    test('that is gone by the doing of an earlier try is let through again, so that the end is seen', async () => {
+      const { connector } = nested(async () => { throw new CallFailure('refused', 'not_found', 'There is no such project.') })
+      const memory = { known: { begun: true }, write: async () => {} } as unknown as JsonObject
+      await connector.write(mail('p-1-a', { memory }))
+      expect(system.calls.length).toBe(1)
+    })
+  })
+
   test('an input that does not fit, with the field and what is possible, and never its value', async () => {
     const connector = to()
     const bad = async (input: JsonObject) => ((await connector.write(callOf('make-record', input))) as { message: string }).message
@@ -256,6 +296,8 @@ test('settings that are wrong say where and what is right', () => {
   for (const site of ['evil.test/', 'a.evil.test#', 'a b', 'a@evil.test', '-a', 'a:1', '..', 'a%2f']) expect(problem({ fields: { site, mail: 'mia@acme.test' } })).toStartWith('"fields.site": is not in the form')
   expect(problem({ fields: { site: 'acme', mail: 'mia@acme.test', more: 'x' } })).toStartWith('"fields.more": Odd Records has no such field.')
   expect(problem({ actions: ['read-record', 'fly'] })).toStartWith('"actions.1": Odd Records has no action "fly".')
+  const lacks = { ...ODD, not_here: { 'print-record': { en: 'Records are printed in the browser.', de: 'Im Browser.' } } }
+  expect(appSettingsProblem({ ...settingsAt('http://127.0.0.1:1'), actions: ['print-record'] }, { odd: lacks })).toBe('"actions.0": Odd Records does not offer "print-record" to a program. Records are printed in the browser.')
   expect(problem({ only: { 'send-mail': { text: ['x'] } } })).toBe('"only.send-mail.text": Nobody can hold "text" of "send-mail" to a list. That is possible for "to", "project".')
   expect(problem({ asks_nobody: ['send-mail'] })).toBeNull()
   expect(problem({ asks_nobody: ['send-mail', 'delete-record'] })).toBe('"asks_nobody.1": Nobody is asked before "delete-record" anyway, unless a package says so.')

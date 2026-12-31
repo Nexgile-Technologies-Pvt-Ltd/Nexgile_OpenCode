@@ -38,7 +38,7 @@ export function WhatComes({ shows: { as, parts, others, people, records, leftOut
       {whom.length > 0 && <p dir="auto" className="wrap-anywhere">{hasTexts ? t('studio.try.comes.others', { names: namesOf(t, whom) }) : namesOf(t, whom)}</p>}
       <ul className="flex list-disc flex-col gap-1 ps-5">
         {versions.map(({ version, by, isNow }) => <li key={version} dir="auto" className="wrap-anywhere">{t(isNow ? 'studio.try.comes.versionNow' : 'studio.try.comes.version', { version, by: by ?? '?' })}</li>)}
-        {rights?.rows.map(({ who, before, after }, nth) => <li key={nth} dir="auto" className="wrap-anywhere">{t(before === after ? 'studio.try.comes.rightStays' : 'studio.try.comes.right', { who, before: may(before), after: may(after) })}</li>)}
+        {rights?.rows.map(({ who, standsFor, before, after }, nth) => <li key={nth} dir="auto" className="wrap-anywhere">{t(before === after ? 'studio.try.comes.rightStays' : 'studio.try.comes.right', { who: standsFor === undefined ? who : t(`studio.try.comes.standsFor.${standsFor}`, { who }), before: may(before), after: may(after) })}</li>)}
         {rights && rights.more > 0 && <li>{t('studio.try.comes.rightsMore', { count: rights.more, changes: rights.moreChanges })}</li>}
         {people !== null && <li>{t('studio.try.comes.people', { count: people })}</li>}
         {records !== null && <li>{t('studio.try.comes.records', { count: records })}</li>}

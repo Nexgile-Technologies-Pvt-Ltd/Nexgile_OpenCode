@@ -87,6 +87,8 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/platform-api/src/knowledge/__tests__/knowledge-places.integration.ts': 151,
   'infra/load/agents/faults/bad-day.integration.ts': 148,
   'apps/agent-runtime/src/__tests__/test-command.integration.ts': 141,
+  'apps/agent-runtime/src/__tests__/confluence-killed.integration.ts': 400,
+  'apps/agent-runtime/src/__tests__/chats-killed.integration.ts': 130,
   'infra/load/agents/templates-as-tested.integration.ts': 123,
   'apps/platform-api/test/guest-routes.integration.ts': 122,
   'apps/platform-api/src/studio/runtimes/__tests__/real-runtime.integration.ts': 122,
