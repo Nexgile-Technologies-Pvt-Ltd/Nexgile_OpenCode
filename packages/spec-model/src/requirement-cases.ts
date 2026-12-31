@@ -557,7 +557,8 @@ export function caseApplies(id: string, requirement: RequirementWords): boolean 
     case 'outside_fails':
       return speaksOf('outside');
     case 'dates_languages':
-      return speaksOf('date');
+      // the WHEN that a criterion begins with says what sets it off, not a time
+      return speaksOf('date', core) || (requirement.criteria ?? []).some((c) => speaksOf('date', folded(c).toLowerCase().replace(/^(?:while\b.*?)?\bwhen /, '')));
   }
 }
 

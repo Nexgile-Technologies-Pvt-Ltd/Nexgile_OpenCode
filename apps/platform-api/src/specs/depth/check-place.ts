@@ -12,7 +12,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { ANSWER_LIMITS, COMMENT_LIMITS, FLAG_LIMITS, type CommentAnchor, type CommentOffer, type FindingKind, type ReviewWalkAnswer } from '@nexgile/platform-client'
 import type { SpecAnchor } from '@nexgile/spec-editor'
-import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
+import { casedRequirementsOf, type CasedCriterion } from '@nexgile/spec-model/cased-requirements'
 import { furtherCriteria } from '@nexgile/spec-model/depth-edit'
 import { wordsIn } from '@nexgile/spec-model/depth-shown'
 import type { AskedQuestion, FindingCourse, RequirementCourse } from '@nexgile/spec-model/depth-course'
@@ -56,7 +56,7 @@ export async function placeFindings(env: DepthCheckEnv, orgId: string, documentI
   }
 }
 
-async function writtenIn(env: DepthCheckEnv, orgId: string, documentId: string): Promise<{ markdown: string; kind: string; of: Map<string, Written> } | null> {
+async function writtenIn(env: DepthCheckEnv, orgId: string, documentId: string): Promise<{ markdown: string; kind: string; isWaiting: boolean; of: Map<string, Written> } | null> {
   const waiting = await env.db.withOrg(orgId, (tx) => waitingOf(tx, documentId), { name: 'specs.depth_check.waiting' })
   return env.readLive(orgId, documentId, ({ doc, adapter, kind }) => {
     const waitingShas = waiting.length === 0 ? null : new Map(casedRequirementsOf(textWithAccepted(doc, adapter, kind, waiting), kind).map((r) => [r.title, requirementSha(r)]))
@@ -76,7 +76,7 @@ async function writtenIn(env: DepthCheckEnv, orgId: string, documentId: string):
       const sha = requirementSha(requirement)
       of.set(requirement.title, { requirement, sha, waitingSha: waitingShas ? waitingShas.get(requirement.title) : sha, at })
     }
-    return { markdown, kind, of }
+    return { markdown, kind, isWaiting: waiting.length > 0, of }
   })
 }
 
@@ -86,6 +86,8 @@ interface Placing {
   documentId: string
   markdown: string
   kind: string
+  /** Something that an agent suggested on this page waits for a person. */
+  isWaiting: boolean
   of: Map<string, Written>
 }
 
@@ -107,9 +109,11 @@ async function place(env: DepthCheckEnv, tx: OrgTx, p: Placing, some: readonly C
   const same = now.filter((r) => r.textSha === r.written.sha || r.textSha === r.written.waitingSha)
   if (same.length === 0) return
   const { userId, source, ...actor } = agentOf(p)
-  await recordFoundCases(tx, env.specs, { userId: userId!, source, ...actor }, p.documentId, same.flatMap((r) => foundIn(r, r.written)), new Map(same.map((r) => [r.written.requirement.anchor, r.written.sha])))
-  // while something waits, the rest is said once it was decided about
-  await setPlaced(tx, same.flatMap((r) => (r.textSha === r.written.sha ? [r.id] : [])), 'recorded', at)
+  const criteria = [...p.of.values()].flatMap((w) => w.requirement.criteria)
+  await recordFoundCases(tx, env.specs, { userId: userId!, source, ...actor }, p.documentId, same.flatMap((r) => foundIn(r, r.written, criteria)), new Map(same.map((r) => [r.written.requirement.anchor, r.written.sha])))
+  // while something waits, the rest is said once it was decided about: also what a requirement answers that does not stand here yet
+  const isSaid = (r: (typeof same)[number]) => !p.isWaiting || Object.values(r.course.cases).every((c) => c.is !== 'answered' || !c.at || answerIn(r.written.requirement.criteria, criteria, c.at))
+  await setPlaced(tx, same.flatMap((r) => (r.textSha === r.written.sha && isSaid(r) ? [r.id] : [])), 'recorded', at)
 }
 
 /** The comments of these requirements; each comes back with its threads. When the document takes no more of them, those that got theirs. */
@@ -221,13 +225,19 @@ function placeOf(said: ReadonlyArray<{ where: string; words: string } | null | u
 
 const FOUND = { answered: 'answered', question: 'question', not_needed: 'not_needed', gap: 'missing' } as const
 
-/** The cases of a requirement as its list keeps them. What nobody looked at is not said, and what only a waiting criterion answers is missing. */
-function foundIn(r: CheckedRequirementRow, { requirement, sha }: Written): FoundCase[] {
-  const isThere = (at: { where: string; words: string } | null) => r.textSha === sha || !at || requirement.criteria.some((c) => c.anchor === at.where && wordsIn(c.text, at.words) !== null)
+/** The criterion of the page with the words that answer a case: under the number that was read, else of the requirement itself, else of another one. */
+function answerIn(own: readonly CasedCriterion[], page: readonly CasedCriterion[], at: { where: string; words: string }): CasedCriterion | undefined {
+  const isIt = (c: CasedCriterion) => at.words !== '' && wordsIn(c.text, at.words) !== null
+  return page.find((c) => c.anchor === at.where && (at.words === '' || isIt(c))) ?? own.find(isIt) ?? page.find(isIt)
+}
+
+/** The cases of a requirement as its list keeps them. What nobody looked at is not said, and what only a waiting criterion answers is missing. `criteria`: all of the page. */
+function foundIn(r: CheckedRequirementRow, { requirement }: Written, criteria: readonly CasedCriterion[]): FoundCase[] {
   return Object.entries(r.course.cases).flatMap(([caseId, c]): FoundCase[] => {
     if (!(c.is in FOUND)) return []
-    if (c.is === 'answered' && !isThere(c.at)) return [{ anchor: requirement.anchor, caseId, state: 'missing' }]
+    const answer = c.is === 'answered' && c.at ? answerIn(requirement.criteria, criteria, c.at) : undefined
+    if (c.is === 'answered' && !answer) return [{ anchor: requirement.anchor, caseId, state: 'missing' }]
     const state = FOUND[c.is as keyof typeof FOUND]
-    return [{ anchor: requirement.anchor, caseId, state, ...(c.is === 'answered' && c.at ? { criteria: [c.at.where] } : {}), ...(state === 'answered' || state === 'missing' ? {} : { reason: c.question?.question ?? c.at?.words ?? c.why }), ...(c.question?.threadId ? { threadId: c.question.threadId } : {}) }]
+    return [{ anchor: requirement.anchor, caseId, state, ...(answer ? { criteria: [answer.anchor] } : {}), ...(state === 'answered' || state === 'missing' ? {} : { reason: c.question?.question ?? c.at?.words ?? c.why }), ...(c.question?.threadId ? { threadId: c.question.threadId } : {}) }]
   })
 }

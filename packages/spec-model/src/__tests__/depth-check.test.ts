@@ -66,7 +66,16 @@ describe('the reader', () => {
     const a = buildDepthLookPrompt({ page: PAGE, look: [LOOK[0]!], cases: CASES, language: 'English' })
     const b = buildDepthLookPrompt({ page: PAGE, look: [LOOK[1]!], cases: CASES, language: 'English' })
     const same = [...a].findIndex((c, i) => c !== b[i])
-    expect(a.slice(0, same)).toContain('two_at_once')
+    expect(a.slice(0, same)).toContain('## The requirements that you look at')
+  })
+  test('hears what an answer is, that every case belongs into its reply, and what "not needed" is', () => {
+    const prompt = buildDepthLookPrompt({ page: PAGE, look: LOOK, cases: CASES, language: 'English' })
+    expect(prompt).toContain('read the question of the case, and then nothing but the words that you name: they have to say what happens then')
+    expect(prompt).toContain('with every one of its cases, those that are not needed too')
+    expect(prompt).toContain('The words `Not needed:` behind a case say when that is so.')
+    // each of the forms stands in the example, with cases of this project
+    const example = JSON.parse(/```json\n(.*)\n```/.exec(prompt)![1]!) as { requirements: Array<{ cases: Record<string, { is: string }> }> }
+    expect(Object.entries(example.requirements[0]!.cases).map(([id, c]) => [id, c.is])).toEqual([[IDS[0]!, 'answered'], [IDS[1]!, 'nobody'], [IDS[2]!, 'not_needed']])
   })
 
   test('a judgement whose words do not stand there does not count', () => {

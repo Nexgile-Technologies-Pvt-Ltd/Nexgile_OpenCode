@@ -196,7 +196,7 @@ export interface QuotedWords {
 export const NO_FINDING = [
   '- An old value that a later decision replaced: when somebody decided a new value in a meeting or a message, the new one holds.',
   '- Something that was only proposed, or proposed and refused. It is no rule.',
-  '- The same number about another thing: a limit for a file is not a limit for an amount. A number that was true in the past and is told as history.',
+  '- The same number about another thing: a limit for a file is not a limit for an amount, and how many there are today is not how many may come at once. A number that was true in the past and is told as history.',
   '- How people work outside of the product.',
 ];
 

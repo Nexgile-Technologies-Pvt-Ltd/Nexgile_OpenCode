@@ -337,6 +337,36 @@ describe('the pages of an answer', () => {
     expect(await comments(documentId)).toHaveLength(1)
   })
 
+  test('a criterion of another requirement of the page answers a case: the list names it, also when its requirement comes later or has another number', async () => {
+    const p = await newProject()
+    const elsewhere = (r: { title: string }, id: string, page: { requirements: Array<{ title: string; criteria: Array<{ key: string; text: string }> }> }) => {
+      const other = page.requirements.find((o) => o.title === 'Give a voucher back')?.criteria.find((x) => x.text.includes(`(case ${id})`))
+      return r.title === 'Redeem a voucher' && id !== 'normal_way' && ABOUT.includes(id) && other ? { is: 'answered', where: other.key, words: other.text } : undefined
+    }
+    play({ looks: elsewhere })
+    const back = requirement(2, 'Give a voucher back', FULL)
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS, back))])
+    await settle()
+    expect((await chatOf(a)).depth).toMatchObject({ state: 'done', added: 0, questions: 0, missing: 0 })
+    const redeem = async (id: string) => Object.fromEntries((await cases(id)).find((r) => r.title === 'Redeem a voucher')!.cases.filter((s) => ABOUT.includes(s.caseId)).map((s) => [s.caseId, [s.state, ...s.criteria].join(' ')]))
+    const documentId = await takeOver(a)
+    expect(await redeem(documentId)).toEqual({ normal_way: 'answered 1.1', limits: 'answered 2.2', done_twice: 'answered 2.3' })
+    expect(await ofDocument(documentId)).toMatchObject({ gaps: 0, requirements: 2 })
+
+    // an agent suggests both on a page that has one already, and a person accepts them one after the other
+    const page = await newDocument(p.id, pageOf(requirement(1, 'Print a voucher', ABOUT.map((id) => says(id, 'print it')))))
+    for (const text of [VOUCHERS.replace('Requirement 1:', 'Requirement 2:'), back.replace('Requirement 2:', 'Requirement 3:')]) await adds(page, text)
+    const suggested = await suggestionsOf(page)
+    expect(suggested).toHaveLength(2)
+    await settle()
+    await decideSuggestion(env(), person(), A, suggested[0]!.id, 'accept')
+    await settle()
+    expect(await redeem(page)).toEqual({ normal_way: 'answered 2.1', limits: 'missing', done_twice: 'missing' })
+    await decideSuggestion(env(), person(), A, suggested[1]!.id, 'accept')
+    await settle()
+    expect(await redeem(page)).toEqual({ normal_way: 'answered 2.1', limits: 'answered 3.2', done_twice: 'answered 3.3' })
+  })
+
   test('a case that the two do not agree on is a question with what each of them says', async () => {
     const p = await newProject()
     play({
