@@ -177,7 +177,7 @@ function askedAbout(runtime: Runtime, area: string, { memory }: { memory: { read
     if (!memory.read.includes(ownerKind)) throw new HttpError('forbidden', `This access key may not read what is remembered about "${ownerKind}".`)
     if (owner !== undefined && !isOwnerRight({ kind: ownerKind, value: owner })) throw wrong('owner', ownerKind === 'person' ? 'is not an email address' : 'cannot stand here')
   }
-  return { owner: owner !== undefined ? { kind: ownerKind!, value: owner } : ownerKind === 'area' ? { kind: 'area', value: '' } : null, ownerKind: ownerKind ?? null, from: from ?? null }
+  return { owner: owner === undefined ? null : { kind: ownerKind!, value: owner }, ownerKind: ownerKind ?? null, from: from ?? null }
 }
 
 const NOT_THERE = 'There is no such entry, or this access key may not read it.'
@@ -241,6 +241,7 @@ export const memoryEntryRoutes = [
     answer: z.object({ entries: z.array(Entry), next: z.string().nullable() }),
     async handle({ runtime, area, caller, query: { kind, source, key, after, limit, ...about } }) {
       const { memory } = keyOf(caller)
+      if (about.owner !== undefined) await runtime.areaSettings.look()
       const found = await runtime.programMemories.list(area, memory, { ...askedAbout(runtime, area, { memory }, about), kind: kind ?? null, source: source ?? null, key: key ?? null }, { after: after ?? null, limit })
       const page = found.slice(0, limit)
       const last = page.at(-1)

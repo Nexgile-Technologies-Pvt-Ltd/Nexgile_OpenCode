@@ -151,7 +151,7 @@ One call takes up to 100 entries and answers what became of each one, in the sam
 They are those of an agent, and more of them where a program could do harm:
 
 - **The [content checks](content-checks.md)** read each text before anything is written. What the area hides is hidden, and what it refuses, what looks like an order to an agent and what can hurt people is not kept.
-- **200 entries about one owner**, together with what waits for a yes. A text has at most 2,000 characters.
+- **200 entries about one owner**, together with new ones that wait for a yes. A text has at most 2,000 characters.
 - **What a person did stays.** After a correction by hand the entry stays as the person wrote it until the program has something new to say. What a person deleted does not come back when the program sends it once more. When the program has another text, that is something new.
 - **A person who objects** gets nothing more: see [What is kept about me](#what-is-kept-about-me).
 - What [has to stay for a legal case](#what-has-to-stay-for-a-legal-case) can be corrected and cannot be deleted.

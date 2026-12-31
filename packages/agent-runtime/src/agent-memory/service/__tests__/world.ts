@@ -8,7 +8,7 @@ import type { RecordWorld } from '../../../record/__tests__/db.ts'
 import { QuestionVectors } from '../../../search/index.ts'
 import { addSetting, getNewestSetting, holdSettings } from '../../../store/index.ts'
 import { MADE_UP_CLOUD_MEMORIES, madeUpMem0, madeUpVectorModel } from '../../../testing/index.ts'
-import { type AgentMemoryOptions, beginService, leaveService, MemoryCarrier, MemoryDesk, MemoryReader, MemorySearch, MemoryServiceDesk, type MemoryServiceName, MemoryServices, ServiceIdentities, ServiceProblem, settingOfService, StoredAgentMemory, takeServiceSettingAway } from '../../index.ts'
+import { type AgentMemoryOptions, beginService, leaveService, MemoryCarrier, MemoryDesk, MemoryReader, type MemoryRules, MemorySearch, MemoryServiceDesk, type MemoryServiceName, MemoryServices, ProgramMemories, ServiceIdentities, ServiceProblem, settingOfService, StoredAgentMemory, takeServiceSettingAway, USUAL_OWNERS } from '../../index.ts'
 
 export interface ServiceWorldOptions {
   /** Which made-up service stands beside the database. */
@@ -24,6 +24,8 @@ export interface ServiceWorldOptions {
   fetch?: typeof fetch
   clock?: Clock
 }
+
+const RULES: MemoryRules = { owners: USUAL_OWNERS, people: {}, kinds: [], programs: { ask: false, longestMs: 365 * 86_400_000 } }
 
 const CLOUD_OF_HOST: ReadonlyArray<readonly [names: RegExp, kind: MemoryServiceName]> = [[/\.amazonaws\.com$/, 'agentcore'], [/\.googleapis\.com$/, 'vertex'], [/(\.azure\.com|\.microsoftonline\.com)$/, 'azurefoundry']]
 
@@ -75,13 +77,13 @@ export async function serviceWorld(w: RecordWorld, { kind = 'mem0', second, isMa
   const carrier = newCarrier()
   const model = madeUpVectorModel()
   const search = new MemorySearch({ store, clock, modelOf: () => model, isOn: () => true, questions: new QuestionVectors({ clock, forVendor: async (_area, what) => what }), hasPgvector: async () => false, services })
-  const options: AgentMemoryOptions = { store, clock, content: createContentChecks({ values: storedHiddenValues({ store, keys: w.keys }), policyOf: () => parseContentPolicy(policy()) }), keys: w.keys, search, services }
+  const options = { store, clock, content: createContentChecks({ values: storedHiddenValues({ store, keys: w.keys }), policyOf: () => parseContentPolicy(policy()) }), keys: w.keys, search, services, rulesOf: () => RULES } satisfies AgentMemoryOptions
   const reader = new MemoryReader({ store, clock, areas: () => ['finance'], modelOf: () => model, isStopped: async () => false, isPaused: () => false, forVendor: async (_area, what) => what, onAway() {}, onError: (_area, error) => void errors.push(error) })
   const never = new AbortController().signal
 
   return {
     made, cloud, other, does: served.does, key, services, carrier, newCarrier, options, errors, states, away, clock, forOutside,
-    memory: new StoredAgentMemory(options), desk: new MemoryDesk(options), serviceDesk: new MemoryServiceDesk({ store, clock, ring: () => carrier.ring() }),
+    memory: new StoredAgentMemory(options), programs: new ProgramMemories(options), desk: new MemoryDesk(options), serviceDesk: new MemoryServiceDesk({ store, clock, ring: () => carrier.ring() }),
     /** This database makes the vectors of its own model. */
     read: () => reader.round('finance', never),
     round: (one = carrier) => one.round('finance', never),

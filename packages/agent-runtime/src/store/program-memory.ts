@@ -61,7 +61,7 @@ export interface ProgramMemory {
   id: string
   field: string
   subject: string
-  /** How many entries agents read there, and how many proposals of programs wait. */
+  /** How many entries agents read there, and how many new ones of programs wait. What waits as the next version of an entry needs no place. */
   entries: number
   waiting: number
 }
@@ -95,7 +95,7 @@ export async function holdProgramMemories(tx: AreaTx, owners: readonly ProgramOw
   if (older.length > 0) await sql`update agent_memories m set subject = o.subject, same_as = o.same from jsonb_to_recordset(${JSON.stringify(older)}::text::jsonb) as o(id text, subject text, same jsonb) where m.area_id = ${tx.area} and m.id = o.id`
   const rows = new Map(all(await sql<ProgramMemory>`
     select m.id, m.field, m.subject, (select count(*)::int from agent_memory_state s where s.area_id = m.area_id and s.memory_id = m.id and s.until > ${now} and s.deletion_id is null) as entries,
-      (select count(*)::int from agent_memory_proposals p where p.area_id = m.area_id and p.memory_id = m.id and p.decision is null and p.expires_at > ${now}) as waiting
+      (select count(*)::int from agent_memory_proposals p where p.area_id = m.area_id and p.memory_id = m.id and p.decision is null and p.against_number is null and p.expires_at > ${now}) as waiting
     from agent_memories m where m.area_id = ${tx.area} and m.id in (select jsonb_array_elements_text(${ids}::text::jsonb))`).map((row) => [row.id, row]))
   // somebody can have deleted a memory between two looks: then it is made anew
   if (rows.size < new Set([...found.values()].map(({ id }) => id)).size || found.size < owners.length) return holdProgramMemories(tx, owners, newId, now)

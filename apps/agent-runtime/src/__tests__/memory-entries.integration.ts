@@ -119,6 +119,8 @@ describe('a CRM fills the memory of the agents', () => {
       after = body.next
     }
     expect([seen.length, new Set(seen).size]).toEqual([500, 500])
+    // a page that is just full is the last one
+    expect((await get(`${ENTRIES}?ownerKind=customer&owner=cus-1003&limit=2`)).body.next).toBeNull()
     const keys = async (query: string) => (await get(`${ENTRIES}?${query}`)).body.entries.map(({ key }: { key: string }) => key).sort()
     expect(await keys('ownerKind=customer&owner=cus-1003')).toEqual(['crm-3', 'crm-503'])
     expect(await keys('ownerKind=customer&owner=cus-1003&kind=contact')).toEqual(['crm-503'])
@@ -196,6 +198,9 @@ describe('the right of a key', () => {
     ]
     expect(await all(reads)).toEqual([403, 200, 200, 200, 403, 403])
     expect(await all(writes)).toEqual([200, 403, 403, 403, 200, 404])
+    // it sees this one, and may delete only what is about people
+    const both = await keyWith({ read: ['customer'], write: ['person'] })
+    expect([(await call(program, both, 'DELETE', one)).status, (await call(program, both, 'PUT', one, { version: 1, text: '7 days to pay' })).status, (await get(one, both)).body.text]).toEqual([403, 403, '30 days to pay'])
     // it may read and write, but not about customers: for it there is no such entry
     expect(await all(ofPeople)).toEqual([403, 200, 200, 404, 404, 404])
     expect(await all(ofSales)).toEqual([404, 404, 404, 404, 404, 404])
@@ -297,6 +302,24 @@ describe('the rules of the area hold for a program as for an agent', () => {
     expect([(await get(one)).status, (await call(program, crm, 'DELETE', one)).status]).toEqual([404, 404])
     // its key is free again
     expect((await put([entry({ owner: { customer: 'cus-other' }, key: 'change-1' })]))[0]!.is).toBe('kept')
+  })
+
+  test('the rules are those of this moment, also when another copy of the Runtime has just changed them', async () => {
+    const [kept] = await put([entry({ owner: { customer: 'cus-rules' } })])
+    const { areaSettings } = program.runtime
+    const look = areaSettings.look.bind(areaSettings)
+    let looks = 0
+    areaSettings.look = () => (looks++, look())
+    try {
+      const asks = [() => put([entry({ owner: { customer: 'cus-rules' } })]), () => call(program, crm, 'PUT', `${ENTRIES}/${kept!.entry!.id}`, { version: 1, text: '14 days to pay' }), () => get(`${ENTRIES}?ownerKind=customer&owner=cus-rules`), () => get(`${AREA}/memory-entries-found?search=pay`)]
+      for (const [at, ask] of asks.entries()) {
+        looks = 0
+        await ask()
+        expect([at, looks]).toEqual([at, 1])
+      }
+    } finally {
+      areaSettings.look = look
+    }
   })
 
   test('what an agent remembers by itself, a program reads and does not change', async () => {
