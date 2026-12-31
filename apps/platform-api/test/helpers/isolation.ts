@@ -544,6 +544,8 @@ export async function roleMatrixPass(input: PassInput): Promise<PassResult & { p
       problems.push(...found)
       clean = found.length === 0
     }
+    // a role of their own (CTL-3) that a fixture gave to one of them ends with its route: it opens more than the role that is measured here
+    await input.ctx.world.t.admin`delete from org_roles where org_id = ${input.ctx.orgA.id}`
   }
   return { problems, calls, pairs }
 }
