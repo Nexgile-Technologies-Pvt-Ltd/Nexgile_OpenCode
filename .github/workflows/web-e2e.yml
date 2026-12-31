@@ -359,7 +359,7 @@ jobs:
   security:
     name: Web security (built app, ZAP)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -409,16 +409,6 @@ jobs:
           NEXGILE_E2E_STEP: security
         run: bun run test:e2e:web -- --grep @security --grep-invert "@nightly|@quarantine"
 
-      # Runtime budgets (@perf, and @speed: tests that also run on the stack jobs, where their budget does not
-      # count) on the built app people get, in Chromium. The stack jobs run it too, but two tests at a time. One test at a
-      # time here: a budget is the page's alone on the runner's 4 CPUs (SPC-03's typing target, 20 remote carets, went
-      # from p95 22-33 ms alone to 57 ms beside a second such test, #430).
-      - name: Performance budgets on the built app (@perf, @speed)
-        env:
-          NEXGILE_E2E_REUSE_STACK: "1"
-          NEXGILE_E2E_STEP: perf
-        run: bun run test:e2e:web -- --project=chromium --grep "@perf|@speed" --grep-invert "@nightly|@quarantine" --workers=1
-
       # The baseline scan (passive rules only) of the sign-in page and what it links to. zap-baseline.py
       # exits 1 or 2 when it has alerts at all; check-zap.ts decides on them (Medium or High fails unless
       # accepted). The image is pinned by digest (2.17.1).
@@ -435,6 +425,18 @@ jobs:
 
       - name: Decide on the ZAP alerts
         run: bun apps/web/security/check-zap.ts zap/zap-report.json
+
+      # Runtime budgets (@perf, and @speed: tests that also run on the stack jobs, where their budget does not
+      # count) on the built app people get, in Chromium. The stack jobs run it too, but two tests at a time. One test at a
+      # time here: a budget is the page's alone on the runner's 4 CPUs (SPC-03's typing target, 20 remote carets, went
+      # from p95 22-33 ms alone to 57 ms beside a second such test, #430).
+      # They come last: on 31 December the job was stopped at 40 minutes in the middle of them, and a budget that is passed
+      # ended it before, so that the scan above had not run.
+      - name: Performance budgets on the built app (@perf, @speed)
+        env:
+          NEXGILE_E2E_REUSE_STACK: "1"
+          NEXGILE_E2E_STEP: perf
+        run: bun run test:e2e:web -- --project=chromium --grep "@perf|@speed" --grep-invert "@nightly|@quarantine" --workers=1
 
       - name: Stop the local stack
         if: always()
