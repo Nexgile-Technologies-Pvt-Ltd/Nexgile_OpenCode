@@ -241,10 +241,8 @@ export class GitOnBench {
       const early = rules.whyNotRepository(one.repository) ?? rules.whyNotBranch(here.branch, server.main)
       if (early !== null) return await refuse(early.message)
       if (action === 'push' && one.pushed !== null && here.head === one.pushed) return await refuse('Everything is pushed already. Commit something new first.')
-      if (action === 'push') {
-        const why = await this.whyNoMoreTries(doing, one, rules, signal)
-        if (why !== null) return 'is' in why ? why : await refuse(why.says)
-      }
+      const why = await this.whyNoMore(doing, one, { action, branch: here.branch, rules })
+      if (why !== null) return 'is' in why ? why : await refuse(why.says)
       hears(one, await benches!.net(box, row.heard))
       // after a push that ended before its pull request, the same commits are asked for again
       const isHalf = one.pushed !== null && one.pushed !== one.base && one.pullRequest === null && action === 'open_pull_request'
@@ -254,8 +252,8 @@ export class GitOnBench {
       const { holds, notLetOut } = await lookAtTexts(content, scope, texts, { hides: rules.hides, about: { run: scope.runId, workflow: work.workflowId, agent: work.agentId } }, signal)
       const files = [...new Set([...read.changes.values()].flat().map(({ path }) => path))]
       const authors = [...new Set(read.commits.flatMap(({ author, committer }) => [author.email, committer.email]))]
-      const why = rules.whyNotChange({ files, authors, holds })
-      if (why !== null) return await refuse(why.message)
+      const forbidden = rules.whyNotChange({ files, authors, holds })
+      if (forbidden !== null) return await refuse(forbidden.message)
       if (notLetOut !== null) return await refuse(`${notLetOut} holds something that the rules of the area do not let out. Take it out of every commit.`)
       const seen = { commits: read.commits.map(({ id }) => id), rests: read.rests, files, authors, holds, difference }
       const holdsAs = await changes.put(at, caseKey, { read, seen, pictures })
@@ -278,22 +276,27 @@ export class GitOnBench {
     }
   }
 
-  /** After as many red checks as the package allows, a person goes on. When nobody has asked for the checks of the last push, the server is asked now. */
-  private async whyNoMoreTries(doing: Doing, one: BenchRepository, rules: GitRules, signal: AbortSignal): Promise<{ says: string } | DidOnBench | null> {
-    const { store } = this.options
-    const { call: { scope }, at } = doing
+  /** One run has one pull request in a repository, and nothing more goes there once people have merged or closed it. After as many red checks as the package allows, a person goes on. */
+  private async whyNoMore(doing: Doing, one: BenchRepository, { action, branch, rules }: { action: 'push' | 'open_pull_request'; branch: string; rules: GitRules }): Promise<{ says: string } | DidOnBench | null> {
+    const { store, repositories } = this.options
+    const { call: { scope }, at, signal } = doing
     if (one.pushed === null || !rules.hasPullRequests) return null
-    if (one.checked !== one.pushed) {
-      const said = await this.options.repositories.pullRequest({ areaId: scope.areaId, connection: one.account! }, { repository: one.repository, branch: one.branch!, number: one.pullRequest, commit: one.pushed, comments: 0 }, signal)
-      if (said.kind === 'not_given') return said.mayPass ? away(doing, said) : null
-      const { is } = verdictOf(said.checks)
-      if (is === 'red') {
-        Object.assign(one, { checks: 'red', checked: one.pushed } satisfies Partial<BenchRepository>)
-        await store.inArea(at.areaId, (tx) => this.change(tx, doing, one.number, (now) => ({ ...now, checks: 'red', checked: now.pushed })), 'workbenches.checks')
-      }
+    const said = await repositories.pullRequest({ areaId: scope.areaId, connection: one.account! }, { repository: one.repository, branch: one.branch!, number: one.pullRequest, commit: one.pushed, comments: 0 }, signal)
+    if (said.kind === 'not_given') return said.mayPass ? away(doing, said) : null
+    if (one.pullRequest !== null) {
+      if (said.request !== null && said.request.state !== 'open') return { says: `${requestWords(said.request, one)} Your new commits stay here: say in your answer what is still to be done.` }
+      const back = branch === one.branch ? '' : ` You are on "${branch}": go back with "git switch ${one.branch}".`
+      if (action === 'open_pull_request') return { says: `Your pull request ${one.pullRequest} for "${one.branch}" is open. What you commit on that branch goes there with "push".${back}` }
+      if (back !== '') return { says: `Your pull request ${one.pullRequest} is for "${one.branch}".${back}` }
+    }
+    if (action === 'open_pull_request') return null
+    const isRed = one.checked === one.pushed ? one.checks === 'red' : verdictOf(said.checks).is === 'red'
+    if (isRed && one.checked !== one.pushed) {
+      Object.assign(one, { checks: 'red', checked: one.pushed } satisfies Partial<BenchRepository>)
+      await store.inArea(at.areaId, (tx) => this.change(tx, doing, one.number, (now) => ({ ...now, checks: 'red', checked: now.pushed })), 'workbenches.checks')
     }
     const { tries } = checksOf(doing.work.bench)
-    if (one.checks !== 'red' || one.checked !== one.pushed || one.tries < tries) return null
+    if (!isRed || one.tries < tries) return null
     return { says: `The checks are red, and you have repaired and pushed ${number(tries, 'time')} already. That is all that this work allows. A person goes on from here: say in your answer what is still red and what you have tried.` }
   }
 

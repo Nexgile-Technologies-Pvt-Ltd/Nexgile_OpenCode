@@ -323,9 +323,13 @@ function ofPersonIn(tool: Read | Action, look?: Pick<PreparedRead, 'person'>): O
   return { fields, named: [...new Set([...personIn(tool.call), ...ofLook])], needed: [...new Set([...itself, ...ofLook])] }
 }
 
-/** The system can tell a repeat by our key. A function of a worker always gets it, and one attempt is one call of it. Of a ready connection the catalogue knows it. */
+/**
+ * The system can tell a repeat by our key. A function of a worker always gets it, and one attempt is one call of it. Of a ready connection the catalogue knows it.
+ * A commit has a name of its own, so a Git server has it once, and the connector looks for a pull request of it before it opens one. An answer has nothing like that.
+ */
 function takesKey({ call, key_sent_as }: Action, connection: Tool['connection']): boolean {
   if (connection.kind === 'worker') return true
+  if (connection.kind === 'git') return (call as { git?: string }).git !== 'answer_review'
   return connection.kind === 'app' ? factsOfCall(call, connection)?.takesKey === true : key_sent_as !== 'none'
 }
 /** What the catalogue knows of the action behind a call. Nothing for any other kind of connection. */
