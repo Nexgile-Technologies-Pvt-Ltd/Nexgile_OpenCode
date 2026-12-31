@@ -11153,6 +11153,7 @@
   "models.makers.look": "Liste neu abfragen",
   "models.makers.looking": "Fragt {{name}}, welche Modelle es gibt.",
   "models.makers.lost": "Es kam keine Antwort. Nichts wurde gespeichert. Drücken Sie noch einmal: Das schadet nicht.",
+  "models.makers.madeUp": "Bisher wurde das mit einem Nachbau dieses Anbieters erprobt, der seinen Dokumenten folgt, und nicht mit einem echten Konto.",
   "models.makers.missing.answers": "keine Antwort",
   "models.makers.missing.picture": "kein Bild",
   "models.makers.missing.pictures": "macht keine Bilder",

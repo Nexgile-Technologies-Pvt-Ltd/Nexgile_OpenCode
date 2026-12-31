@@ -180,6 +180,7 @@ models:
   areas:
     finance:
       main: { connection: gemini, model: gemini-3.8-flash }
+      reserve: { connection: deepseek, model: deepseek-flash }
 ```
 
 `maker` gives the address and the `api`. Write an `address` beside it for another place of the same maker, or for a server of your own. When the address is one that the program knows, it says who the maker is, and `maker` can be left out: another name beside it is a mistake, and the settings are refused. So a connection that was there before gets the same without a change.

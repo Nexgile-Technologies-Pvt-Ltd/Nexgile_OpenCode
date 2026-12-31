@@ -290,6 +290,9 @@ your own server gets them and not the maker.
 Cohere lists no models that every key can use, so you name one: the models that we know are a click away. The key of Cohere
 is not tried, like that of an address of your own: the first answer of an agent shows whether it works.
 
+Nobody has tried Nvidia NIM, Cohere and Together here with a real account yet. The steps for it stand in
+[#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
+
 When the switch is turned off, the list is as it was before, and the API refuses a new connection to one of the three
 (`cloud.ai.unknownProvider` at `body.presetId`). A connection that is there stays and works, and can be edited and deleted.
 

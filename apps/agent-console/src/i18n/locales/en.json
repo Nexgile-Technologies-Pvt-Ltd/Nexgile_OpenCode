@@ -11153,6 +11153,7 @@
   "models.makers.look": "Ask for the list again",
   "models.makers.looking": "Asks {{name}} which models it has.",
   "models.makers.lost": "No answer came. Nothing was saved. Press the button again: that does no harm.",
+  "models.makers.madeUp": "So far this was tried with a made-up copy of this maker that follows its documents, and not with a real account.",
   "models.makers.missing.answers": "no answer",
   "models.makers.missing.picture": "no picture",
   "models.makers.missing.pictures": "makes no pictures",
