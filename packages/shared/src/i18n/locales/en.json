@@ -17878,6 +17878,7 @@
   "specs.depth.state.question": "waits for an answer to a question",
   "specs.depth.state.unchecked": "not checked yet",
   "specs.depth.takeBack": "Take back",
+  "specs.depth.unnumbered": "What this page says has no numbers yet. Each rule with a number is a requirement, and you see here which cases it answers and which are open.",
   "specs.depth.withoutAnswer_one": "{{number}} case without an answer",
   "specs.depth.withoutAnswer_other": "{{number}} cases without an answer",
   "specs.depthCheck.card.all_one": "Show {{count}} case",

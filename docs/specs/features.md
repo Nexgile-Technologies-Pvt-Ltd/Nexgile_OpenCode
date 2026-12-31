@@ -396,6 +396,8 @@ of the design map or a work item there is no such line.
 
 - **The panel** (`apps/web/src/specs/depth/`) shows the requirement in which the cursor is, else the one that you read, with its cases in the order of the project's list. An answered one
   names its criteria, and a press goes there; one that is not needed says why and who said so. In a page without a requirement it says how to begin.
+  Before the first requirement it lists those of the page, and a press on one shows its cases; on a phone the panel stays open for them, and the text stands
+  at the requirement once you close it. In a page from before, whose rules have no numbers, it says so and has [**Number the rules**](#numbers-come-by-themselves).
 - **An open case has three answers.** **Let the agent fill it** asks the agent in the chat for the missing criterion, which comes as a suggestion into
   the text. **Not needed** takes one sentence that says why; the agent does not ask again, and **Take back** opens the case again. **Ask somebody**
   writes a comment at the requirement and tells the person whose name is in it; the case stays open until it is answered.

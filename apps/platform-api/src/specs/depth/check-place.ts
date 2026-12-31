@@ -38,9 +38,12 @@ interface Written {
   sha: string
   /** The same of its words with what agents suggested and nobody decided yet. */
   waitingSha: string | undefined
-  /** By the anchor of the criterion; `''`: the last line of the requirement, where a further criterion goes. */
+  /** By the anchor of the criterion; `''`: the last line of the requirement, where a further criterion goes; `WHOLE`: its heading. */
   at: Map<string, SpecAnchor>
 }
+
+/** What is said of a requirement and of none of its lines, such as two sources that differ, stands at its heading. */
+const WHOLE = ' whole'
 
 /** Puts everything there that can stand there now. Again changes nothing. */
 export async function placeFindings(env: DepthCheckEnv, orgId: string, documentId: string): Promise<void> {
@@ -74,6 +77,7 @@ async function writtenIn(env: DepthCheckEnv, orgId: string, documentId: string):
       for (const c of requirement.criteria) add(c.anchor, criterionIn(section, c.text))
       const last = requirement.criteria.at(-1)
       add('', (last && criterionIn(section, last.text)) ?? section.lines.at(-1) ?? section.heading)
+      add(WHOLE, section.heading)
       const sha = requirementSha(requirement)
       of.set(requirement.title, { requirement, sha, waitingSha: waitingShas ? waitingShas.get(requirement.title) : sha, at })
     }
@@ -154,7 +158,7 @@ async function placeThreads(env: DepthCheckEnv, tx: OrgTx, p: Placing, rows: rea
       const { at: places } = p.of.get(r.title)!
       for (const [n, f] of r.course.findings.entries()) {
         if (f.is !== 'told' || f.threadId) continue
-        const anchor = places.get(f.offer?.where ?? f.where) ?? places.get(f.where) ?? places.get('')
+        const anchor = places.get(f.offer?.where ?? f.where) ?? places.get(f.where) ?? places.get(WHOLE) ?? places.get('')
         if (anchor) f.threadId = await thread(anchor, f.why, { kind: FINDING_FLAGS[f.kind], says: saysOfFinding(f, r, p.check.sources), from: `depth:${r.id}:told:${n}`, line: anchor.quote.exact, offer: places.has(f.offer?.where ?? '') ? offerOf(f) : null, other: placeOf([f.other, f], p.check.sources) })
       }
     }
