@@ -17,7 +17,7 @@
 import { sqlState, type OrgTx } from '@nexgile/db'
 import type { WorkItemStatus } from '@nexgile/platform-client'
 import { onThreadChange } from '../../cowork/threads/service.ts'
-import { hasEnded, linkOf, readThreadRow, type ThreadRow } from '../../cowork/threads/store.ts'
+import { hasEnded, linkOf, readThreadRow, type ThreadRow, waitingMessages } from '../../cowork/threads/store.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext } from '../../jobs/registry.ts'
 import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
@@ -250,14 +250,17 @@ export function watchTicketRuns(deps: TicketWatchDeps): () => void {
     else if (!over && run.state === 'ended' && !(await otherAtWork(tx, run))) run = await saveRun(tx, run, { state: 'working', endedAs: null, endedBy: null }, at)
 
     const asks = canAnswer(after)
+    // an answer out of the ticket is a message that the thread does not have yet; one in the app goes to its runner directly
+    const where = async () => ((await waitingMessages(tx, after.id)).some((m) => m.door === 'ticket') ? 'ticket' as const : 'app' as const)
     if (asks && (!canAnswer(before) || before.question?.text !== after.question?.text)) {
       const asked = (await commentsOfRound(tx, run)).filter((c) => c.kind === 'question').length
-      if (canAnswer(before)) await questionAnswered(tx, run, 'app')
+      if (canAnswer(before)) await questionAnswered(tx, run, await where())
       await wantComment(tx, run, 'question', asked + 1, { question: after.question! }, at)
     } else if (!asks && canAnswer(before)) {
-      await questionAnswered(tx, run, 'app')
+      const answered = await where()
+      await questionAnswered(tx, run, answered)
       // the text that changed while it waited: the answer in the ticket takes it along, one in the app does not
-      if (run.textWaits && !over) await enqueueHearTicket(tx, { address: run.address, ticketId: run.ticketId, textToo: true }, new Date(at.getTime() + 2_000))
+      if (run.textWaits && !over && answered === 'app') await enqueueHearTicket(tx, { address: run.address, ticketId: run.ticketId, textToo: true }, new Date(at.getTime() + 2_000))
     }
     await followWithItem(tx, deps, run, before, after)
     await enqueueWrite(tx, { runId: run.id }, new Date(at.getTime() + 500))

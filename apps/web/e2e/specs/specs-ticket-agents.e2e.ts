@@ -28,6 +28,14 @@ const FLAGS = ['cloud.ticket_agents', 'cloud.start_outside'] as const
 const LONG = 120_000
 const blocked = (body: unknown, text: string, suggestions: string[]): FakeTurn => ({ toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'blocked', summary: 'I need to know one thing.', did: 'Read the code.', waits_on: text, question: { text, suggestions } } }] })
 
+/** The to-do list of the agent: as many steps as `texts`, of which `done` are done and the next one is in progress. */
+function todos(body: unknown, texts: readonly string[], done: number): FakeTurn {
+  const steps = texts.map((content, i) => ({ content, status: i < done ? 'completed' : i === done ? 'in_progress' : 'pending' }))
+  const plain = offeredToolName(body, /(^|_)update_todo_list$/)
+  if (plain) return { toolCalls: [{ name: plain, arguments: { todos: steps.map((one) => `[${{ completed: 'x', in_progress: '-', pending: ' ' }[one.status]}] ${one.content}`).join('\n') } }] }
+  return { toolCalls: [{ name: offeredToolName(body, /(^|_)TodoWrite$/)!, arguments: { todos: steps.map((one) => ({ ...one, activeForm: one.content })) } }] }
+}
+
 interface Shop {
   projectId: string
   trackerId: string
@@ -77,14 +85,17 @@ const threadsOf = async (team: SpecsTeam): Promise<CoworkThread[]> => (await doo
 
 test('assigned, asked, answered and finished with its pull request, all in the ticket @slow', async ({ page, browser, specsTeam, fakeGithub, scriptedModel }) => {
   const heard: string[] = []
+  const planned = gate()
+  const steps = ['Ask who takes the payments', 'Take the payment', 'Open the pull request']
   const model = await scriptedModel(plays((body, done, text) => {
     heard.push(text)
     if (done === 0) return blocked(body, 'Which provider takes the payments?', ['The old one', 'The new one'])
     if (!text.includes('The new one, please')) return undefined
-    if (done === 1) return bash(body, note('paid'))
-    if (done === 2) return bash(body, landingPush(body))
-    if (done === 3) return bash(body, `gh pr create --base main --head ${threadBranchIn(toolResultTexts(body))} --title 'Pay with an invoice' --body 'As the ticket says.'`)
-    if (done === 4) return report(body, 'Buyers can pay with an invoice.')
+    if (done === 1) return todos(body, steps, 1)
+    if (done === 2) return { ...bash(body, note('paid')), holdUntil: planned.promise }
+    if (done === 3) return bash(body, landingPush(body))
+    if (done === 4) return bash(body, `gh pr create --base main --head ${threadBranchIn(toolResultTexts(body))} --title 'Pay with an invoice' --body 'As the ticket says.'`)
+    if (done === 5) return report(body, 'Buyers can pay with an invoice.')
     return undefined
   }))
   const team = await specsTeam(browser, [])
@@ -110,6 +121,16 @@ test('assigned, asked, answered and finished with its pull request, all in the t
   expect(question).toContain('The new one')
 
   await change(key, { comment: 'The new one, please', by: shop.olivia })
+  // while it works, the first comment shows its plan, and the question says nothing of an answer in the app
+  await expect(async () => {
+    ;[status, question] = await shop.comments(key) as [string, string]
+    expect(JSON.stringify((await ticketOf(key)).written[0]!.adf)).toContain('"text":"Working"')
+    for (const step of steps) expect(status).toContain(step)
+    expect(status).toContain('Step 2 of 3')
+    expect(question).not.toContain('nswer')
+  }).toPass({ timeout: LONG })
+  if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/ticket-works.json`, JSON.stringify(await ticketOf(key), null, 2))
+  planned.open()
   await expect(async () => expect((await shop.comments(key)).at(-1)).toContain('Buyers can pay with an invoice.')).toPass({ timeout: LONG })
   await expect(async () => {
     const [pull] = await fakeGithub.openPullRequestsFrom(repository.fullName, (await threadsOf(team))[0]!.branch!)

@@ -18,8 +18,9 @@
  * again for a day. Logs hold ids and codes only.
  */
 import { sqlState, type OrgTx } from '@nexgile/db'
-import { redactSecretsInText } from '@nexgile/redaction'
 import type { TrackerConnectionKind } from '@nexgile/platform-client'
+import { maskSecretLines } from '@nexgile/shared/artifacts/secret-check'
+import { redactSecretsInMarkdown } from '@nexgile/shared/utils/redaction'
 import { mayWork, sendMessage, startThread, stopAtDoor, type DoorCaller } from '../../cowork/threads/service.ts'
 import { readThreadRow, type ThreadRow } from '../../cowork/threads/store.ts'
 import { archivedRepositories, projectRepositories, usualRepository } from '../../handoff/workspaces.ts'
@@ -43,7 +44,7 @@ import { mayStartIn } from '../label-starts/checks.ts'
 import { readOrgPause } from '../store.ts'
 import { enqueueHearTicket, enqueueWrite, TICKET_HEAR_JOB, type HearPayload } from './queue.ts'
 import {
-  agentProject, followersOf, insertRun, isNamed, isOwn, itemOfTicket, letNewsGo, newsDone, noteProblem, ownAmong, questionAnswered, readRun, runOfTicket, saveAccounts, saveRun, takeNews, tokensSince, wantComment, wantRefusal, writingOf,
+  agentProject, followersOf, insertRun, isNamed, isOwn, itemOfTicket, letNewsGo, newsDone, noteProblem, ownAmong, readRun, runOfTicket, saveAccounts, saveRun, takeNews, tokensSince, wantComment, wantRefusal, writingOf,
   type AgentProject, type AgentRun, type NewsRow,
 } from './store.ts'
 import { againWords, canAnswer, changedWords, messageWords, taskWords, type Refusal } from './words.ts'
@@ -430,7 +431,7 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
         text = text.replace(start, '')
         // read as text, a mention is the bare name: it is taken away where a comment begins with it, and may stay inside a sentence
         for (const a of accounts) if (text.startsWith(a.name) && !/^[\p{L}\p{N}]/u.test(text.slice(a.name.length))) text = text.slice(a.name.length).replace(start, '')
-        return redactSecretsInText(text.replace(/[ \t]+\n/g, '\n').trim()).slice(0, 20_000)
+        return maskSecretLines(redactSecretsInMarkdown(text.replace(/[ \t]+\n/g, '\n').trim())).text.slice(0, 20_000)
       }
 
       async function contextOf(t: ReadTicket): Promise<Array<{ title: string; text: string }>> {
@@ -495,7 +496,6 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
         try {
           await sendMessage(caller, thread.id, { key: `ticket:${ticketId}:comment:${c.externalId}`, text: messageWords({ words: wordsOf(c), byName: who.works ? null : who.name, changed: changed ? textOf(t) : null }) }, async (tx) => {
             const now = (await readRun(tx, { id: run!.id }, { lock: true }))!
-            if (canAnswer(thread)) await questionAnswered(tx, now, 'ticket')
             if (changed) run = await saveRun(tx, now, { textDigest: textDigest(t), textWaits: false, textToldAt: ctx.now() }, ctx.now())
             await enqueueWrite(tx, { runId: now.id })
             await settle([n], 'told', tx)

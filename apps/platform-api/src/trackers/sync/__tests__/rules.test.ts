@@ -143,7 +143,7 @@ function wanted(t: TicketFacts, item: ItemFacts): Partial<Record<keyof ItemFacts
   const priority: WorkItemPriority | null = t.priority === null ? 'none' : priorityProposal(t.priority)
   return {
     status: t.status,
-    assigneeId: person && person !== 'no_access' ? person.userId : null,
+    assigneeId: person && typeof person === 'object' ? person.userId : null,
     title: item.hasTaskLine || (t.leftOut && t.title === t.key) ? undefined : titleHere(t.title),
     purpose: t.leftOut ? undefined : textHere(t.body),
     priority: priority ?? undefined,

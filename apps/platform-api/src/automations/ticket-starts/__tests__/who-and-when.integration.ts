@@ -149,6 +149,8 @@ describe('questions', () => {
       expect(lastThread().told.at(-1)).toBe(`Answer ${i}`)
       await later(15_000)
       expect(ours(s, key)[0]).not.toContain('Answer it with a comment here.')
+      // it was answered here, and nothing says anything else
+      expect(ours(s, key).join('\n')).not.toMatch(/Answer it with a comment here|Answered in the app/)
     }
     await says(report('Done.'))
     await later(120_000)
@@ -208,15 +210,19 @@ describe('the ticket changes while it works', () => {
     await settle()
     expect(lastThread().told.at(-1)).toContain('holds a secret')
     await comment(s, key, ['', s.agent, ` use ${token} for it`])
-    expect(lastThread().told.at(-1)).toMatch(/^use .+ for it$/)
+    expect(lastThread().told.at(-1)).toBe('use ghp_[REDACTED] for it')
+    // a key of another kind, of which only the whole line can be hidden
+    await comment(s, key, ['', s.agent, `\n-----BEGIN PRIVATE KEY-----\n${'QUJD'.repeat(16)}\n-----END PRIVATE KEY-----\nis the key.`])
+    expect(lastThread().told.at(-1)).toContain('[line hidden: looks like a secret]')
     const other = s.p.addTicket({ title: 'Another', text: jiraText(`Password: ${secret}`), by: s.ann })
     await comment(s, other, `The key is ${token}`)
     await assign(s, other, s.agent)
     expect(T.at.size).toBe(2)
     expect(JSON.stringify([...T.at.values()])).not.toContain(secret)
-    expect(JSON.stringify([...T.at.values()])).not.toContain(token)
+    expect(JSON.stringify([...T.at.values()])).not.toContain(token.slice(6))
+    expect(JSON.stringify([...T.at.values()])).not.toContain('QUJDQUJD')
     expect(JSON.stringify(T.starts)).not.toContain(secret)
-    expect(JSON.stringify(T.starts)).not.toContain(token)
+    expect(JSON.stringify(T.starts)).not.toContain(token.slice(6))
   })
 
   test('while a question waits, a new text does not answer it, and goes along with the answer', async () => {

@@ -15,7 +15,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { CoworkThreadError, CoworkThreadState } from '@nexgile/platform-client'
 import type { OutsideThreadChangedData } from '@nexgile/platform-client/internal'
 import { isWorkItemWaitReason } from '@nexgile/shared/threads/work-items'
-import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import { redactSecretsInMarkdown } from '@nexgile/shared/utils/redaction'
 import type { z } from 'zod'
 import { registerRunnerEventSink } from '../../modules/runners/event-sinks.ts'
 import { changeThread, configuredThreadsEnv, enqueueStop, enqueueTrusted, loseAccess, mayWork, type CoworkThreadsEnv } from './service.ts'
@@ -49,7 +49,7 @@ function errorOf(state: CoworkThreadState, change: OutsideChange): { code: Cowor
   return null
 }
 
-const text = (value: string | undefined): string | null => (value ? redactSecretsInText(value) : null)
+const text = (value: string | undefined): string | null => (value ? redactSecretsInMarkdown(value) : null)
 
 export interface ApplyOptions {
   /** The runner's answer to a call of this moment, and not something that came by itself. */
@@ -80,7 +80,7 @@ export async function applyChange(env: CoworkThreadsEnv, tx: OrgTx, workspaceId:
     ...(change.branch ? { branch: change.branch } : {}),
     ...(change.pr ? { pullRequest: change.pr } : {}),
     ...(change.report ? { report: text(change.report) } : {}),
-    ...(change.plan ? { plan: change.plan.map((step) => ({ ...step, text: redactSecretsInText(step.text) })) } : {}),
+    ...(change.plan ? { plan: change.plan.map((step) => ({ ...step, text: redactSecretsInMarkdown(step.text) })) } : {}),
   }
   if (!row.isFollowed) {
     // nobody hears of it any more; one that was to be stopped and works all the same is told again
@@ -107,7 +107,7 @@ export async function applyChange(env: CoworkThreadsEnv, tx: OrgTx, workspaceId:
     isSettled: change.state === 'resolved' || change.changedNothing === true,
     waitsFor: state === 'queued' ? 'threads' : null,
     pause,
-    question: state === 'needs_you' ? { needs: change.question?.needs ?? 'approval', text: text(change.question?.text) ?? 'It waits for a person in the app.', choices: (change.question?.choices ?? []).map(redactSecretsInText) } : null,
+    question: state === 'needs_you' ? { needs: change.question?.needs ?? 'approval', text: text(change.question?.text) ?? 'It waits for a person in the app.', choices: (change.question?.choices ?? []).map(redactSecretsInMarkdown) } : null,
     errorCode: error?.code ?? null,
     errorMessage: error?.message ?? null,
     // who pressed Stop in the app is said there
