@@ -130,7 +130,10 @@ export interface MapBox {
   blockKind: 'component' | 'integration' | null
   block: MapBlock['details'] | null
   isWritten: boolean
+  /** Every place that its block or its page names, those of its block first. */
   code: Place[]
+  /** Those of them that are its own (`ownCode`): a page also cites the code of the parts around it. */
+  home: Place[]
   /** What the links of its own document into the code say; known.ts adds the rest, and what its pieces have. */
   state: Extract<DesignMapState, 'differs' | 'matches' | 'not_checked' | 'not_written'>
   /** The places of these links that are not there, each once. */
@@ -202,8 +205,8 @@ export function buildMap(input: MapInput): SystemMap {
   const uses: Array<{ from: MapBox; to: { name?: string; box?: MapBox }; word: string | null }> = []
   const parentNames = new Map<MapBox, string>()
 
-  const add = (b: Omit<MapBox, 'parent' | 'state' | 'missing' | 'checkedAt' | 'usedBy' | 'code' | 'blockKind' | 'block'> & { code?: Place[] }, ...names: Array<string | null>): MapBox => {
-    const box: MapBox = { ...b, code: b.code ?? [], blockKind: null, block: null, parent: null, state: 'not_written', missing: [], checkedAt: null, usedBy: 0 }
+  const add = (b: Omit<MapBox, 'parent' | 'state' | 'missing' | 'checkedAt' | 'usedBy' | 'code' | 'home' | 'blockKind' | 'block'>, ...names: Array<string | null>): MapBox => {
+    const box: MapBox = { ...b, code: [], home: [], blockKind: null, block: null, parent: null, state: 'not_written', missing: [], checkedAt: null, usedBy: 0 }
     boxes.push(box)
     byId.set(box.id, box)
     for (const name of [b.name, ...names]) {
@@ -268,7 +271,7 @@ export function buildMap(input: MapInput): SystemMap {
         parentNames.set(box, at.partOf)
         if (box.own?.scope !== 'service') box.level = 'piece'
       }
-      for (const path of at.code ?? []) box.code.push(placeOfText(path, d.repository))
+      for (const path of at.code ?? []) box.home.push(placeOfText(path, d.repository))
       const words = new Map((at.dependsFor ?? []).map((w) => [w.on, w.word]))
       for (const on of at.dependsOn) uses.push({ from: box, to: { name: on }, word: words.get(on) ?? null })
     }
@@ -317,7 +320,8 @@ export function buildMap(input: MapInput): SystemMap {
     else known.word ??= u.word
   }
 
-  // the places in the code: of a document, those its links name
+  // the places in the code: those that a block says, and of a document those its links name
+  for (const box of boxes) box.code.push(...box.home)
   for (const l of input.links) {
     const box = byDocument.get(l.documentId)
     if (!box || l.code === null) continue
@@ -334,7 +338,12 @@ export function buildMap(input: MapInput): SystemMap {
     if (box.state === 'not_checked' || box.state === 'not_written') box.checkedAt = null
   }
 
+  const own = ownCode(boxes)
+  const parts = boxes.filter((b) => b.level === 'part')
+  for (const box of parts) box.home = own(box)
   homes({ boxes, byId, byName, byDocument, documents, links: input.links, parentNames, arrows: [...arrows.values()], blocks: input.blocks })
+  // which code is a piece's own depends on the part that it is in
+  for (const box of boxes) if (box.level === 'piece') box.home = own(box, byId)
 
   const users = new Map<string, Set<string>>()
   for (const { from, to } of arrows.values()) users.set(to.id, (users.get(to.id) ?? new Set()).add(from.id))
@@ -347,6 +356,37 @@ export function buildMap(input: MapInput): SystemMap {
   const all = [...arrows.values()].filter((a) => ids.has(a.from.id) && ids.has(a.to.id)).map((a) => ({ from: a.from.id, to: a.to.id, word: a.word }))
   all.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : 1))
   return { boxes: kept, arrows: all, input, truncated: boxes.length > kept.length }
+}
+
+/**
+ * Which code of a box is its own, for the page of a part also links the code around it: what it calls, what calls it, and what all of them share. The places
+ * that its block says are its own, and then no others. A box of which no block says a place has what its page links, except
+ *
+ * - a file that lies in a place which the block of another box says, and a folder that is such a place. The part that a piece is in is no other box to it,
+ *   and of a piece that is in none, no part is.
+ * - where it links folders: a file outside of them in a folder that another such box links. One in a folder of its own is there with the folder.
+ */
+function ownCode(boxes: readonly MapBox[]): (box: MapBox, byId?: ReadonlyMap<string, MapBox>) => Place[] {
+  const said = placesBy(boxes, (b) => b.home)
+  const isSaid = new Set(boxes.filter((b) => b.home.length > 0))
+  const foldersOf = (b: MapBox) => (isSaid.has(b) ? [] : b.code.filter((p) => p.path !== '' && !isFile(p.path)))
+  const linked = placesBy(boxes, foldersOf)
+  return (box, byId) => {
+    if (isSaid.has(box)) return eachOnce(box.home)
+    const around = new Set([box])
+    for (let at = box.parent; at !== null && byId; ) {
+      const next = byId.get(at)!
+      if (around.has(next)) break
+      around.add(next)
+      at = next.parent
+    }
+    const isOther = (b: MapBox) => !around.has(b) && !(box.level === 'piece' && box.parent === null && b.level === 'part')
+    const isSaidOfOther = (p: Place) => said(p).some((there) => there.some((b) => isOther(b) && (isFile(p.path) || b.home.some((at) => placeKey(at) === placeKey(p)))))
+    const free = box.code.filter((p) => !isSaidOfOther(p))
+    const folders = free.filter((p) => p.path !== '' && !isFile(p.path))
+    if (folders.length === 0) return free
+    return free.filter((p) => !isFile(p.path) || !(folders.some((f) => lies(p, f)) || linked(p).some((there) => there.some(isOther))))
+  }
 }
 
 /** Finds the part each piece is in (see the file comment). */
@@ -369,7 +409,7 @@ function homes(m: {
     let at = byName.get(key)
     if (at === box) continue
     if (!at) {
-      at = { id: `name:${key}`, kind: kindOfWords(name), isKindSaid: false, level: 'part', name, line: null, parent: null, since: `${box.since} ${key}`, own: null, documents: [], component: null, blockIn: null, blockKind: null, block: null, isWritten: false, code: [], state: 'not_written', missing: [], checkedAt: null, usedBy: 0 }
+      at = { id: `name:${key}`, kind: kindOfWords(name), isKindSaid: false, level: 'part', name, line: null, parent: null, since: `${box.since} ${key}`, own: null, documents: [], component: null, blockIn: null, blockKind: null, block: null, isWritten: false, code: [], home: [], state: 'not_written', missing: [], checkedAt: null, usedBy: 0 }
       boxes.push(at)
       m.byId.set(at.id, at)
       byName.set(key, at)
@@ -403,7 +443,7 @@ function homes(m: {
     const [piece, part] = from.level === 'piece' ? [from, to] : [to, from]
     between.set(piece, (between.get(piece) ?? new Set()).add(part))
   }
-  const withCode = boxes.filter((b) => b.level === 'part' && b.code.length > 0)
+  const withCode = boxes.filter((b) => b.level === 'part' && b.home.length > 0)
   // the modules first: the blocks in their documents are where they are
   for (const box of [...pieces.filter((b) => b.own !== null), ...pieces.filter((b) => b.own === null)]) {
     if (box.parent !== null || m.parentNames.has(box)) continue
@@ -412,7 +452,8 @@ function homes(m: {
     if (written) box.parent = written.id
     else if (tied?.size === 1) box.parent = [...tied][0]!.id
     else if (tied === undefined && box.code.length > 0) {
-      const holds = withCode.filter((part) => box.code.every((p) => part.code.some((at) => at.path !== '' && lies(p, at))))
+      const its = box.home.length > 0 ? box.home : box.code
+      const holds = withCode.filter((part) => its.every((p) => part.home.some((at) => at.path !== '' && lies(p, at))))
       if (holds.length === 1) box.parent = holds[0]!.id
     }
   }
@@ -600,33 +641,60 @@ const boxesOfPoint = (boxes: readonly MapBox[], { places, documents }: Pick<MapP
   ...new Set([...markedBoxes(boxes, places), ...boxes.flatMap((b) => (b.own !== null && documents.includes(b.own.id) ? [b.id] : []))]),
 ]
 
-/** The boxes whose code holds one of these places: of several, the one that names it most closely. */
+/** The boxes whose code holds one of these places: of several, the one that names it most closely; where it is nobody's own, those whose pages cite it. */
 export function markedBoxes(boxes: readonly MapBox[], places: ReadonlyArray<Place>): string[] {
   const boxesAt = boxFinder(boxes)
-  return [...new Set(places.flatMap(boxesAt))]
+  return [
+    ...new Set(
+      places.flatMap((p) => {
+        const { own, cited } = boxesAt(p)
+        return own.length > 0 ? own : cited
+      }),
+    ),
+  ]
 }
 
-/**
- * Finds the boxes that name a place most closely, by going up from it: as fast for a thousand boxes as for one. A box that is a whole repository
- * holds nothing here, unless `whole`: then it has what no other box names, where it is the only one for its repository.
- */
-export function boxFinder(boxes: readonly MapBox[], options: { whole?: boolean } = {}): (place: Place) => string[] {
-  const at = new Map<string, string[]>()
+/** The boxes that name a place, or one around it, the closest first: by going up from it, as fast for a thousand boxes as for one. */
+function placesBy(boxes: readonly MapBox[], placesOf: (box: MapBox) => readonly Place[]): (place: Place) => MapBox[][] {
+  const at = new Map<string, MapBox[]>()
   for (const b of boxes) {
-    for (const p of b.code) {
+    for (const p of placesOf(b)) {
+      if (p.path === '') continue
       const key = placeKey(p)
       const there = at.get(key)
-      if (!there) at.set(key, [b.id])
-      else if (!there.includes(b.id)) there.push(b.id)
+      if (!there) at.set(key, [b])
+      else if (!there.includes(b)) there.push(b)
     }
   }
   return (place) => {
     const repository = place.repository?.toLowerCase() ?? ''
+    const found: MapBox[][] = []
     for (let path = place.path; path !== ''; path = path.slice(0, Math.max(path.lastIndexOf('/'), 0))) {
-      const found = at.get(`${repository}//${path}`)
-      if (found) return found
+      const there = at.get(`${repository}//${path}`)
+      if (there) found.push(there)
     }
-    const all = options.whole ? (at.get(`${repository}//`) ?? []) : []
-    return all.length === 1 ? all : []
+    return found
+  }
+}
+
+/** The boxes of a place. `own`: it is their own code. `cited`: their pages only name it, or a folder around it. */
+export interface BoxesOfPlace {
+  own: string[]
+  cited: string[]
+}
+
+/**
+ * Finds the boxes of a place: those that name it most closely. A box that is a whole repository holds nothing here, unless `whole`: then it has as its own
+ * what is no other box's own, where it is the only one for its repository.
+ */
+export function boxFinder(boxes: readonly MapBox[], options: { whole?: boolean } = {}): (place: Place) => BoxesOfPlace {
+  const own = placesBy(boxes, (b) => b.home)
+  const cited = placesBy(boxes, (b) => b.code)
+  const wholes = Map.groupBy(options.whole ? boxes.flatMap((b) => b.home.flatMap((p) => (p.path === '' ? [{ key: placeKey(p), id: b.id }] : []))) : [], (x) => x.key)
+  const idsOf = (found: readonly MapBox[] | undefined) => (found ?? []).map((b) => b.id)
+  return (place) => {
+    const closest = idsOf(own(place)[0])
+    const all = closest.length > 0 ? [] : (wholes.get(placeKey({ ...place, path: '' })) ?? [])
+    return { own: all.length === 1 ? [all[0]!.id] : closest, cited: idsOf(cited(place)[0]) }
   }
 }

@@ -513,9 +513,11 @@ describe('a large project', () => {
       if (known) await x.w.t.admin`analyze spec_documents, requirement_sources, requirement_source_code`
       for (const [what, go] of [['the features', () => read(p)], ['about a part', () => askAbout(p, { box: map.boxes.find((b) => b.level === 'part')!.id })], ['about a feature', () => askAbout(p, { feature: all.items[0]!.id })]] as Array<[string, () => Promise<{ status: number }>]>) {
         const times = await timed(go)
-        console.log(`[DGN-4] ${what}, 40 parts and 500 features${known ? '' : ', just imported'}: median ${Math.round(times[10]!)} ms, p95 ${Math.round(times[18]!)} ms`)
+        console.log(`[DGN-4] ${what}, 40 parts and 500 features${known ? '' : ', just imported'}: median ${Math.round(times[10]!)} ms, p95 ${Math.round(times[18]!)} ms, slowest ${Math.round(times[19]!)} ms`)
         // the quickest quarter: beside other suites the rest measures the machine
         expect(times[5]!).toBeLessThan(300)
+        // but no look may compare each place with every other: that took nine seconds, for as long as PostgreSQL knew no better
+        expect(times.at(-1)!).toBeLessThan(3000)
       }
     }
   })

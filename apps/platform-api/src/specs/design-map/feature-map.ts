@@ -20,7 +20,7 @@ import { codeLinesUrl } from '../rule-evidence/rows.ts'
 import { touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { boxFinder, buildMap, documentJson, HIDDEN_REPOSITORY, levelOf, type MapBox, type Place, type SystemMap } from './build.ts'
 import { codeOfFeatures, readFeatureFacts, writeSaid, type FeatureFacts } from './feature-facts.ts'
-import { placesOfFeatures, sayPlaces, type PlacesOfFeature } from './feature-places.ts'
+import { boxesOfCode, placesOfFeatures, sayPlaces, type PlacesOfFeature } from './feature-places.ts'
 import { shortened } from './facts.ts'
 import { readMap, type MapOptions } from './read.ts'
 import { wayOf } from './way.ts'
@@ -163,8 +163,9 @@ async function testsOf(tx: OrgTx, features: readonly string[]): Promise<NonNulla
 async function codeOf(tx: OrgTx, projectId: string, on: FeaturesOnMap, features: readonly string[], within: ReadonlySet<string> | null, nameOf: (id: string | null) => string | null): Promise<MapAbout['code']> {
   const { map } = on
   const boxesAt = boxFinder(map.boxes, { whole: true })
-  const isIn = (at: Place) => within === null || boxesAt(at).some((box) => within.has(box))
   const factsOf = new Map(on.facts.map((f) => [f.id, f]))
+  const boxesFor = new Map(features.map((id) => [id, boxesOfCode(boxesAt, factsOf.get(id)?.code ?? [])]))
+  const isIn = (feature: string, at: Place) => within === null || boxesFor.get(feature)!(at).some((box) => within.has(box))
   const lines = await codeOfFeatures(tx, projectId, features, new Map(features.map((id) => [id, factsOf.get(id)?.designs ?? []])))
   const withLines = new Set(lines.map((l) => l.featureId))
   const all = [
@@ -175,7 +176,7 @@ async function codeOf(tx: OrgTx, projectId: string, on: FeaturesOnMap, features:
   const found = new Map<string, MapCode>()
   const files = new Set<string>()
   for (const { featureId, repository, path, lineFrom, lineTo, commit, routine } of all) {
-    if (!isIn({ repository, path })) continue
+    if (!isIn(featureId, { repository, path })) continue
     const file = `${repository?.toLowerCase() ?? ''}//${path}`
     files.add(file)
     const key = `${file}:${lineFrom ?? ''}-${lineTo ?? ''}`
