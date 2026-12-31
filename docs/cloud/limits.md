@@ -348,6 +348,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.waysBack.send` (POST /api/v1/me/ways-back) | person | 10 | 15 min | 429 `rate_limited` with `Retry-After` | CTL-4 |
 | `me.waysBack.send` (POST /api/v1/me/ways-back) | person | 30 | 1 day | 429 `rate_limited` with `Retry-After` | CTL-4 |
 | `me.waysBack.use` (POST /api/v1/me/ways-back/use) | person | 20 | 15 min | 429 `rate_limited` with `Retry-After` | CTL-4 |
+| `messageRules.create` (POST /api/v1/orgs/:orgId/message-rules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-13 |
+| `messageRules.delete` (DELETE /api/v1/orgs/:orgId/message-rules/:ruleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-13 |
+| `messageRules.forAll` (PUT /api/v1/orgs/:orgId/message-rules-for-all) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-13 |
+| `messageRules.get` (GET /api/v1/orgs/:orgId/message-rules) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-13 |
+| `messageRules.hits` (GET /api/v1/orgs/:orgId/message-rule-hits) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-13 |
+| `messageRules.newSecret` (POST /api/v1/orgs/:orgId/message-rules/:ruleId/new-secret) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-13 |
+| `messageRules.try` (POST /api/v1/orgs/:orgId/message-rules-try) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-13 |
+| `messageRules.update` (PATCH /api/v1/orgs/:orgId/message-rules/:ruleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-13 |
 | `network.systems.list` (GET /api/v1/orgs/:orgId/network/systems) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-12 |
 | `network.systems.setAccess` (PUT /api/v1/orgs/:orgId/network/systems/:systemId/access) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-12 |
 | `network.systems.uses` (GET /api/v1/orgs/:orgId/network/systems/:systemId/uses) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-12 |
@@ -2858,6 +2866,10 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `machines.pair` | request | 32 KiB | — | 413 `payload_too_large` | MCH-9 |
 | A request body of `mcp.post` | request | 2 MiB | — | 413 `payload_too_large` | HND-01 |
 | A request body of `me.push.devices.add` | request | 8 KiB | — | 413 `payload_too_large` | EVR-1 |
+| A request body of `messageRules.create` | request | 512 KiB | — | 413 `payload_too_large` | CTL-13 |
+| A request body of `messageRules.forAll` | request | 512 KiB | — | 413 `payload_too_large` | CTL-13 |
+| A request body of `messageRules.try` | request | 7,252,651 bytes | — | 413 `payload_too_large` | CTL-13 |
+| A request body of `messageRules.update` | request | 512 KiB | — | 413 `payload_too_large` | CTL-13 |
 | A request body of `notifications.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `notifications.unsubscribe.describe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `oauth.register` | request | 16 KiB | — | 413 `payload_too_large` | HND-06 |
@@ -3088,6 +3100,7 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 | Own roles ([roles.md](roles.md)) | organisation | 200 | at once | 422 `limit_reached` (`details.limit`: `own_roles`) | CTL-3 |
 | People, groups and tokens that get a role together | request | 100 | — | 400 `validation_failed` | CTL-3 |
 | Sets of rules ([rule-sets.md](rule-sets.md)) | organisation | 200 | at once | 422 `limit_reached` (`details.limit`: `rule_sets`) | CTL-6 |
+| Rules for messages ([message-rules.md](message-rules.md)) | organisation | 200 | at once | 422 `limit_reached` (`details.limit`: `message_rules`) | CTL-13 |
 | Places that get a set of rules together | request | 100 | — | 400 `validation_failed` | CTL-6 |
 | Steps of the setup handed over to a colleague | organisation | 30 | 1 day | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | Workspaces (`workspaces.max`) | organisation | 20 (`PLATFORM_DEFAULT_MAX_WORKSPACES`) | at once | 402 `quota_exceeded` (`details.limitKey`: `workspaces.max`) | PLT-07, PLT-11 |

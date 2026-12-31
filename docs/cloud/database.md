@@ -2591,6 +2591,11 @@ The base tables:
   `incident_alarms`, which items of the feedback belong to one (an item belongs to one incident at a time); `incident_events`, the time line; and `incident_messages`, what the
   channel was told. `cowork_threads` gets `alarm_rules`, what a thread that looks into an alarm may read, and `incident_report`, what it found out. Expand only: new tables, and
   columns that may be empty.
+- `0738_message_rules.sql` (CTL-13, [rules for messages](message-rules.md)) adds four tables on the tenant convention with `guest_limit`. `org_message_rules`: a rule
+  with what it looks for (`jsonb`), what happens then, and the set of rules with which it goes; of an own checking service also the secret, encrypted.
+  `org_message_rules_for_all`: whom somebody asks, what everybody may read, and whether excerpts are kept. `message_rule_hits`: that a rule found something, for whom,
+  where and what came of it, for 90 days; an excerpt, encrypted, for 30. `message_rule_days`: the numbers of the page, so that it counts no record. To
+  `workspace_rules_held` it adds `messages`: whether the machine of a workspace holds these rules.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

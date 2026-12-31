@@ -628,6 +628,33 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update cowork_callback_hosts set old_secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and old_secret_encrypted = ${r.value}`,
   },
   {
+    name: 'org_message_rules.secret_encrypted',
+    label: 'message-rule-secret',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_message_rule_secret_read')<SealedRow>`
+      select id::text as id, secret_encrypted as value from org_message_rules
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_message_rule_secret_write')`
+      update org_message_rules set secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and secret_encrypted = ${r.value}`,
+  },
+  {
+    name: 'org_message_rules.old_secret_encrypted',
+    label: 'message-rule-old-secret',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_message_rule_old_secret_read')<SealedRow>`
+      select id::text as id, old_secret_encrypted as value from org_message_rules
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(old_secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_message_rule_old_secret_write')`
+      update org_message_rules set old_secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and old_secret_encrypted = ${r.value}`,
+  },
+  {
+    name: 'message_rule_hits.excerpt_encrypted',
+    label: 'message-rule-excerpt',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_message_rule_excerpt_read')<SealedRow>`
+      select id::text as id, excerpt_encrypted as value from message_rule_hits
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(excerpt_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_message_rule_excerpt_write')`
+      update message_rule_hits set excerpt_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and excerpt_encrypted = ${r.value}`,
+  },
+  {
     name: 'cowork_thread_callbacks.url_encrypted',
     label: 'cowork-callback-url',
     read: (tx, before, after, limit) => tx.named('keys.sealed_callback_url_read')<SealedRow>`

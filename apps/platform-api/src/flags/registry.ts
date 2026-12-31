@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { AUDIT_OVERVIEW_ROUTES, BUDGET_ASK_ROUTES, BUDGET_GROUP_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, INCIDENT_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, ENVIRONMENT_PROPOSAL_ROUTES, ENVIRONMENT_ROUTES, ENVIRONMENT_WORKSPACE_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, ROUTES, type RouteTable, RULE_SET_ROUTES, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_MODEL_CHOICE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOOL_TEXTS_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup } from '@nexgile/platform-client'
+import { AUDIT_OVERVIEW_ROUTES, BUDGET_ASK_ROUTES, BUDGET_GROUP_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, INCIDENT_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, ENVIRONMENT_PROPOSAL_ROUTES, ENVIRONMENT_ROUTES, ENVIRONMENT_WORKSPACE_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, MESSAGE_RULE_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, ROUTES, type RouteTable, RULE_SET_ROUTES, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_MODEL_CHOICE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOOL_TEXTS_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -558,6 +558,19 @@ export const FLAGS = [
     expires: '2027-06-28',
     gates: { routes: Object.keys(RULE_SET_ROUTES) },
     enforcedIn: 'modules/rule-sets/switch.ts (ruleSetsOn: the heartbeat and the start of a runner, the signed answer for it, and each rule that the platform holds itself), per organisation; the web app through useFlag',
+  },
+  {
+    key: 'cloud.message_rules',
+    description:
+      'Rules for messages (CTL-13): while on for an organisation, what people write to an agent, what they attach, the files that it reads and the results of its commands and sources are checked before they go to a model: for personal data, keys, own words and patterns, subjects, files by their name, and by a checking service of the organisation. A rule only writes it down, hides it, asks the person or refuses it. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes, and nothing is checked, in a running workspace from its next heartbeat on; the rules and their record stay stored.',
+    owner: OWNER,
+    needsAi: true,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: Object.keys(MESSAGE_RULE_ROUTES) },
+    enforcedIn: 'modules/message-rules/switch.ts (messageRulesOn: the signed answer for a runner, the chat that needs no workspace, and the record), per organisation; apps/cloud-runner/src/message-rules holds the rules where the agent works; the web app through useFlag',
   },
   {
     key: 'cloud.previews',

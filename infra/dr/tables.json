@@ -795,6 +795,18 @@
   "org_roles": {
     "optional": true
   },
+  "message_rule_days": {
+    "optional": true
+  },
+  "message_rule_hits": {
+    "optional": true
+  },
+  "org_message_rules": {
+    "optional": true
+  },
+  "org_message_rules_for_all": {
+    "optional": true
+  },
   "org_rule_set_places": {
     "optional": true
   },

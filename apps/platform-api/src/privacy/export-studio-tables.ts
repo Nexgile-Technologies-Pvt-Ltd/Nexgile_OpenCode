@@ -80,6 +80,30 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, id, set_id, repository_id, group_id, directory_group_id, workspace_id, task, automation_id, door, given_by, given_at
       from org_rule_set_places where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
+  // CTL-13: the rules for messages, and the record of what they found. The secret of a service and the words of an excerpt stay out
+  org_message_rules: {
+    columns: ['org_id', 'id', 'name', 'what', 'action', 'is_on', 'set_id', 'version', 'created_by', 'created_at', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_message_rules')<Row>`
+      select org_id, id, name::text as name, what, action, is_on, set_id, version, created_by, created_at, updated_by, updated_at
+      from org_message_rules where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  org_message_rules_for_all: {
+    columns: ['org_id', 'contact', 'exceptions', 'excerpts', 'version', 'updated_by', 'updated_at'],
+    page: async (tx, after) =>
+      after ? [] : tx.named('privacy.export_t_org_message_rules_for_all')<Row>`select org_id, contact, exceptions, excerpts, version, updated_by, updated_at from org_message_rules_for_all where org_id = ${tx.orgId}`,
+  },
+  message_rule_hits: {
+    columns: ['org_id', 'id', 'at', 'rule_id', 'rule_name', 'kind', 'count', 'outcome', 'place', 'user_id', 'workspace_id'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_message_rule_hits')<Row>`
+      select org_id, id, at, rule_id, rule_name, kind, count, outcome, place, user_id, workspace_id
+      from message_rule_hits where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  message_rule_days: {
+    columns: ['org_id', 'rule_id', 'day', 'hits', 'calls', 'failed', 'took_ms'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_message_rule_days')<Row>`
+      select org_id, rule_id, to_char(day, 'YYYY-MM-DD') as day, hits, calls, failed, took_ms from message_rule_days
+      where org_id = ${tx.orgId} and (${id(after, 'rule_id')}::uuid is null or (rule_id, day) > (${id(after, 'rule_id')}::uuid, ${id(after, 'day')}::date)) order by message_rule_days.rule_id, message_rule_days.day limit ${limit}`,
+  },
   // ORG-3: the units of the organisation, and who has a place in one
   org_units: {
     columns: ['id', 'org_id', 'parent_id', 'path', 'name', 'created_by', 'created_at', 'updated_at'],

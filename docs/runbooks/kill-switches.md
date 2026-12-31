@@ -424,6 +424,21 @@ whoever may manage them gives sets of rules to repositories, groups, workspaces,
 - **How to see that it works**: `runner_rules_refused` in the platform's log says that a machine did not take an answer, and why; the machine then goes on
   with the rules that it had.
 
+### cloud.message_rules
+
+Not a kill switch: the rollout of the rules for messages (CTL-13, [the guide](../cloud/message-rules.md)), off by default. While it is on for an
+organisation, whoever may manage its rules says what is looked for in messages, attachments, files and results before they go to a model, and what
+happens then.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.message_rules --enabled true --allow-org <slug> …`.
+- **Turn it off when** messages are refused or changed that no rule speaks of, or answers take much longer than before. A single rule is better
+  switched off by the organisation itself. `bun run admin flags kill cloud.message_rules …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: 403 `feature_disabled` for the routes of the page, and nothing is looked at any more: at once in the chat that needs no workspace, and in a
+  running workspace with its next heartbeat (30 seconds). **From then on everything goes to the models as it was written**, so tell the organisation
+  first. The rules and their record stay stored; a sign that stands in a chat stays there.
+- **How to see that it works**: `message_rules_service_away` in the platform's log says that a checking service of an organisation did not answer (with
+  the ids of the organisation and the rule, never an address or a text), `message_rules_no_model` that no model could be asked for a subject.
+
 ### cloud.own_roles
 
 Not a kill switch: the rollout of roles that an organisation puts together itself (CTL-3, [the guide](../cloud/roles.md)), off by default. While it is

@@ -174,6 +174,7 @@ describe("prefix registry", () => {
       "web.roles.right.*": "apps/web/src/roles/RightsTable.tsx",
       "web.settings.people.file.*": "apps/platform-api/src/modules/orgs/people/file.ts",
       "web.settings.people.way.*": "apps/platform-api/src/modules/orgs/people/file.ts",
+      "web.settings.messages.personal.*": "apps/web/src/settings/pages/message-rules/model.ts",
       "web.settings.people.change.*": "apps/web/src/settings/pages/people/words.ts",
       "web.settings.people.does.*": "apps/web/src/settings/pages/people/words.ts",
       "web.settings.people.kept.*": "apps/web/src/settings/pages/people/words.ts",

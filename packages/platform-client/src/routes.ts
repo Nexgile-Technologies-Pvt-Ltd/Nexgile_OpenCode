@@ -61,6 +61,7 @@ import { PRIVACY_ROUTES } from './schemas/privacy.ts'
 import { OWN_MACHINE_ROUTES } from './schemas/own-machines.ts'
 import { OWN_ROLE_ROUTES } from './schemas/own-roles.ts'
 import { RULE_SET_ROUTES } from './schemas/rule-sets.ts'
+import { MESSAGE_RULE_ROUTES } from './schemas/message-rules.ts'
 import { NETWORK_ROUTES } from './schemas/private-network.ts'
 import { PERSON_SOURCE_ROUTES } from './schemas/person-sources.ts'
 import { ADDRESS_LIST_ROUTES } from './schemas/address-list.ts'
@@ -508,6 +509,7 @@ export const ROUTES = {
   ...OWN_USE_ROUTES,
   ...OWN_ROLE_ROUTES,
   ...RULE_SET_ROUTES,
+  ...MESSAGE_RULE_ROUTES,
   ...DIRECTORY_ROUTES,
   ...STUDIO_AREA_ROUTES,
 } as const

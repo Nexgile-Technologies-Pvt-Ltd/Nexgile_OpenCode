@@ -557,6 +557,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // SEE-6: the kinds of actions and targets of the audit log, what stands above its list, the lines worth a look and the state of the seal: the page and the PDF say the same.
   'web.settings.people.file.*': 'apps/platform-api/src/modules/orgs/people/file.ts',
   'web.settings.people.way.*': 'apps/platform-api/src/modules/orgs/people/file.ts',
+  // CTL-13: a kind of personal data in a rule for messages, by its id.
+  'web.settings.messages.personal.*': 'apps/web/src/settings/pages/message-rules/model.ts',
   // SEE-5: what several are changed to, why somebody stays, what a filter of a column says and what somebody looks after.
   'web.settings.people.change.*': 'apps/web/src/settings/pages/people/words.ts',
   'web.settings.people.does.*': 'apps/web/src/settings/pages/people/words.ts',

@@ -42,7 +42,7 @@ const MANAGE = { action: 'rules.manage', orgFrom: 'params.orgId' } as const
 
 const noStore = (ctx: RequestContext) => ctx.responseHeaders.set('Cache-Control', 'no-store')
 
-function actorOf(ctx: RequestContext): RuleActor {
+export function ruleActorOf(ctx: RequestContext): RuleActor {
   const p = ctx.principal
   if (p.kind !== 'user' && p.kind !== 'api_token') throw new ApiError('unauthenticated')
   const isService = p.kind === 'api_token' && p.tokenKind === 'service'
@@ -75,7 +75,7 @@ export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
       audit: OWN_AUDIT,
       handle(ctx, { body }) {
         noStore(ctx)
-        return createSet(env, orgScope(ctx).tx, actorOf(ctx), body)
+        return createSet(env, orgScope(ctx).tx, ruleActorOf(ctx), body)
       },
     },
     'ruleSets.update': {
@@ -84,7 +84,7 @@ export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
       audit: OWN_AUDIT,
       handle(ctx, { params, body }) {
         noStore(ctx)
-        return updateSet(env, orgScope(ctx).tx, actorOf(ctx), params.setId, body)
+        return updateSet(env, orgScope(ctx).tx, ruleActorOf(ctx), params.setId, body)
       },
     },
     'ruleSets.delete': {
@@ -92,7 +92,7 @@ export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
       rateLimit: WRITES,
       audit: OWN_AUDIT,
       async handle(ctx, { params, query }) {
-        await deleteSet(env, orgScope(ctx).tx, actorOf(ctx), params.setId, { expectedVersion: query.expectedVersion, evenInUse: query.evenInUse === 'true' })
+        await deleteSet(env, orgScope(ctx).tx, ruleActorOf(ctx), params.setId, { expectedVersion: query.expectedVersion, evenInUse: query.evenInUse === 'true' })
         return undefined
       },
     },
@@ -112,7 +112,7 @@ export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
       audit: OWN_AUDIT,
       async handle(ctx, { params, body }) {
         noStore(ctx)
-        return { given: await giveSet(env, orgScope(ctx).tx, actorOf(ctx), params.setId, body.to) }
+        return { given: await giveSet(env, orgScope(ctx).tx, ruleActorOf(ctx), params.setId, body.to) }
       },
     },
     'ruleSets.take': {
@@ -120,7 +120,7 @@ export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
       rateLimit: WRITES,
       audit: OWN_AUDIT,
       async handle(ctx, { params }) {
-        await takeSet(env, orgScope(ctx).tx, actorOf(ctx), params.setId, params.placeId)
+        await takeSet(env, orgScope(ctx).tx, ruleActorOf(ctx), params.setId, params.placeId)
         return undefined
       },
     },

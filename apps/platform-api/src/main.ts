@@ -52,6 +52,8 @@ import { registerPersonSourceHooks } from './modules/person-sources/hooks.ts'
 import { registerSourceSignInsExportPart } from './modules/person-sources/privacy.ts'
 import { registerAddressListJobs } from './modules/address-lists/jobs.ts'
 import { registerAddressListsExportPart } from './modules/address-lists/privacy.ts'
+import { registerMessageRuleJobs } from './modules/message-rules/jobs.ts'
+import { registerMessageRulesExportPart } from './modules/message-rules/privacy.ts'
 import { registerEditorSettingsExportPart } from './modules/web-editor/index.ts'
 import { registerTokenJobs } from './modules/git/token-jobs.ts'
 import { registerTokenValidateJobs } from './modules/git/token-validate.ts'
@@ -1384,6 +1386,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // WEB-16: source sign-in rows go a day after they expired
     registerSourceSignInJobs(registry)
     registerAddressListJobs(registry)
+    registerMessageRuleJobs(registry)
     // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse
     registerSsoJobs(registry, () => ({ sso: deps.sso, keys: deps.keys, auditSink: deps.auditSink, notifier: deps.notifier, logger }))
     // HND-06: unused OAuth clients and long-expired requests, codes, tokens and revoked grants go daily; a person's
@@ -1527,6 +1530,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // CTL-7: where a person signed in with their own account
     registerSourceSignInsExportPart()
     registerAddressListsExportPart()
+    registerMessageRulesExportPart()
     registerEditorSettingsExportPart(deps.keys)
     // MCH-1: the machines of threads that a person started or asked to keep
     registerThreadMachinesExportPart()

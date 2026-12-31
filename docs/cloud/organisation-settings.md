@@ -48,6 +48,7 @@ A group without a page that your role can see is not shown.
 | Connections | the document systems knowledge is read from | as owner | not shown | not shown |
 | Files nobody can read | the copies whose readers are not known, with the reason | as owner | not shown | not shown |
 | Rule sets | sets of rules that differ from the organisation, where each one holds, and what holds for a person in a workspace ([rule-sets.md](rule-sets.md)); behind the switch `cloud.rule_sets` | as owner | not shown | not shown |
+| Message rules | what is looked for in a text before a model gets it, and what the rules found ([message-rules.md](message-rules.md)); behind the switch `cloud.message_rules` | as owner | not shown | not shown |
 | Sign-in and data | from which addresses the organisation is reached, who was refused ([allowed-addresses.md](allowed-addresses.md)); behind the switch `cloud.ip_list` | as owner | not shown | not shown |
 | Secrets | add, replace, delete | as owner | not shown | not shown |
 | Network access | the hosts workspaces may reach, and which [systems in the company's own network](inner-systems.md) (behind a switch) | as owner | not shown | not shown |
@@ -299,6 +300,13 @@ agent waits for it.
 
 Owners let members sign in through the company's identity provider and, with enforcement, make it the only way in: the domains,
 the providers and what each does are in [single sign-on](single-sign-on.md).
+
+## Message rules
+
+Behind the switch `cloud.message_rules`. What must not go to a model: keys and passwords, personal data, your own words and patterns, subjects and files by
+their name, and what a checking service of your own refuses. For each rule the page says what happens then and how often it did in the last seven days.
+**Try it** shows what a model would get of a text or a file, and the record says what was found, where and in whose work. How the rules work and what they do
+not see: [message-rules.md](message-rules.md).
 
 ## Sign-in and data
 

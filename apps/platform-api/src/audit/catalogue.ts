@@ -157,6 +157,9 @@ import {
   OWN_ROLE_LIMITS,
   ROLE_HOLDER_KINDS,
   RULE_PLACES,
+  MESSAGE_RULE_ACTIONS,
+  MESSAGE_RULE_KINDS,
+  MESSAGE_RULE_LIMITS,
   RULE_SET_LIMITS,
   OPEN_FOR,
   RESOURCE_CLASS_NAMES,
@@ -703,6 +706,8 @@ const DataPlace = z.enum(['me', 'chat', 'channel'])
 const DATA_FIELDS = ['name', 'about', 'place', 'secret', 'seen', 'hidden', 'views', 'limits', 'price', 'people', 'paused'] as const
 const RoleName = z.string().min(1).max(OWN_ROLE_LIMITS.name)
 const RuleSetName = z.string().min(1).max(RULE_SET_LIMITS.name)
+const MessageRuleName = z.string().min(1).max(MESSAGE_RULE_LIMITS.name)
+const MessageRuleSays = { kind: z.enum(MESSAGE_RULE_KINDS), then: z.enum(MESSAGE_RULE_ACTIONS).nullable(), on: z.boolean(), set: Uuid.nullable() }
 const RuleKinds = z.array(z.string().max(60)).max(50)
 const RoleRights = z.array(z.string().max(100)).max(500)
 const GROUP_BUDGET = { group_id: z.uuid(), share: z.enum(BUDGET_SHARES), work: z.enum(BUDGET_WORKS) }
@@ -7977,6 +7982,37 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ set: RuleSetName, kind: z.enum(RULE_PLACES), from: z.string().max(200) }),
     description: 'Somebody took a set of rules away from one of these places (`from`).',
     sample: { set: 'Strict', kind: 'group', from: '01a2273d-97a2-7000-9e62-918f72541c95' },
+  },
+  // CTL-13: the rules for messages (docs/cloud/message-rules.md): the name and the kind of a rule, never a word, a pattern, a subject, a file or an address that it says
+  'message_rule.created': {
+    targetType: 'message_rule',
+    details: z.strictObject({ rule: MessageRuleName, ...MessageRuleSays }),
+    description: 'Somebody made a [rule for messages](message-rules.md): its name, what kind of thing it looks for (`kind`), what happens then (`then`; null: a service of the organisation decides), and the set of rules with which it holds (`set`; null: everywhere). Never what exactly it looks for.',
+    sample: { rule: 'Bank accounts', kind: 'personal', then: 'hide', on: true, set: null },
+  },
+  'message_rule.changed': {
+    targetType: 'message_rule',
+    details: z.strictObject({ rule: MessageRuleName, rule_before: MessageRuleName.optional(), ...MessageRuleSays, changed: z.array(z.enum(['name', 'what', 'then', 'on', 'set'])).min(1).max(5) }),
+    description: 'Somebody changed a rule for messages: `changed` says what is another one now, the other fields how the rule stands after it.',
+    sample: { rule: 'Bank accounts', kind: 'personal', then: 'refuse', on: true, set: null, changed: ['then'] },
+  },
+  'message_rule.deleted': {
+    targetType: 'message_rule',
+    details: z.strictObject({ rule: MessageRuleName }),
+    description: 'Somebody deleted a rule for messages.',
+    sample: { rule: 'Bank accounts' },
+  },
+  'message_rule.secret_renewed': {
+    targetType: 'message_rule',
+    details: z.strictObject({ rule: MessageRuleName }),
+    description: 'Somebody made a new secret for a checking service of the organisation. The one of before signs too for a day.',
+    sample: { rule: 'Our checking service' },
+  },
+  'message_rules.changed_for_all': {
+    targetType: ORG,
+    details: z.strictObject({ changed: z.array(z.enum(['contact', 'exceptions', 'excerpts'])).min(1).max(3), exceptions: z.number().int().min(0).max(MESSAGE_RULE_LIMITS.exceptions), excerpts: z.boolean() }),
+    description: 'Somebody changed what holds for all rules for messages: whom people ask, what everybody may read (`exceptions`: how many), or whether the record keeps an excerpt (`excerpts`).',
+    sample: { changed: ['excerpts'], exceptions: 2, excerpts: true },
   },
   'data.connection_created': {
     targetType: 'data_connection',

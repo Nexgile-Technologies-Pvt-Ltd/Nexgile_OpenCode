@@ -68,6 +68,8 @@ describe('the registry', () => {
       ['cloud.own_roles', false, '2027-06-28'],
       // CTL-6: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.rule_sets', false, '2027-06-28'],
+      // CTL-13: off until the plan "Cowork without gaps" (#2293) is done
+      ['cloud.message_rules', false, '2027-06-28'],
       // SHW-1: addresses for the apps of workspaces, off until the owner has their domain
       ['cloud.previews', false, '2027-06-20'],
       ['cloud.web_editor', false, '2027-06-28'],
@@ -1133,6 +1135,8 @@ describe('the registry', () => {
       'machines.pools.update',
       'machines.remove',
       'machines.update',
+      // CTL-13: the rules for messages
+      'messageRules.create', 'messageRules.delete', 'messageRules.forAll', 'messageRules.get', 'messageRules.hits', 'messageRules.newSecret', 'messageRules.try', 'messageRules.update',
       // MCH-12: the systems in the company's network; a relay may tell what it offers whatever the switch says
       'network.systems.list',
       'network.systems.setAccess',

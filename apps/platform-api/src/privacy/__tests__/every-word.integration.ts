@@ -28,6 +28,7 @@ import { registerChatAccountsExportPart } from '../../cowork/chat/privacy.ts'
 import { registerTaskAddressesExportPart } from '../../cowork/task-starts/privacy.ts'
 import { registerSourceSignInsExportPart } from '../../modules/person-sources/privacy.ts'
 import { registerAddressListsExportPart } from '../../modules/address-lists/privacy.ts'
+import { registerMessageRulesExportPart } from '../../modules/message-rules/privacy.ts'
 import { registerWorkspaceLineExportPart } from '../../modules/runners/line/privacy.ts'
 import { registerInnerSystemsExportPart } from '../../relay/systems/privacy.ts'
 import { registerThreadMachinesExportPart } from '../../modules/runners/threads/privacy.ts'
@@ -107,6 +108,7 @@ beforeAll(async () => {
   registerChatAccountsExportPart()
   registerSourceSignInsExportPart()
   registerAddressListsExportPart()
+  registerMessageRulesExportPart()
   registerInnerSystemsExportPart()
   registerThreadMachinesExportPart()
   registerOwnUseExportPart()

@@ -114,6 +114,7 @@ export const SETTINGS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/settings/pages/SignInDataPage.tsx',
   '/apps/web/src/rule-sets/RuleSetsPage.tsx',
   '/apps/web/src/rule-sets/WorkspaceRules.tsx',
+  '/apps/web/src/settings/pages/MessageRulesPage.tsx',
 ]
 /** The keys of the web app: where an area names one, the app's chunk leaves it out unless a module of the app names it too. */
 const AREA_PREFIXES = ['specs.', 'studio.', 'web.']

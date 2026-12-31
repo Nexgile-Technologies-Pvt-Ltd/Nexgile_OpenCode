@@ -4225,6 +4225,22 @@ async function aRuleSet(ctx: TwoOrgContext) {
   return { setId, placeId, repositoryId, ids: [setId, placeId, name, 'what a secret set of A is for'] }
 }
 
+/** A rule for messages of A, decided by a service of its own, in a set of rules, and one thing that it found. */
+async function aMessageRule(ctx: TwoOrgContext) {
+  const { admin, db } = ctx.world.t
+  const { setId } = await aRuleSet(ctx)
+  const [ruleId, hitId, name] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `A secret rule ${++n}`]
+  const url = 'https://check.a-secret-host.test/'
+  const secret = await db.withOrg(A(ctx), async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label: 'message-rule-secret', id: ruleId }, 'whsec_c2VjcmV0')), { name: 'test.seal' })
+  await admin`delete from org_message_rules where org_id = ${A(ctx)}`
+  await admin`delete from org_message_rules_for_all where org_id = ${A(ctx)}`
+  await admin`
+    insert into org_message_rules (org_id, id, name, what, set_id, secret_encrypted, secret_ends)
+    values (${A(ctx)}, ${ruleId}, ${name}, ${{ kind: 'service', url, seconds: 1, away: 'go_on', everywhere: false }}::jsonb, ${setId}, ${secret}, 'cret')`
+  await admin`insert into message_rule_hits (org_id, id, at, rule_id, rule_name, kind, count, outcome, place) values (${A(ctx)}, ${hitId}, now(), ${ruleId}, ${name}, 'service', 1, 'refused', 'message')`
+  return { ruleId, setId, hitId, ids: [ruleId, setId, name, url] }
+}
+
 /** A's billing customer (PLT-16): its reference must not reach B's members. */
 async function aBillingCustomer(ctx: TwoOrgContext): Promise<string> {
   const ref = `fake_cus_iso_${A(ctx).slice(-12)}`
@@ -8120,6 +8136,43 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     setup: async (ctx) => {
       const budgetId = await aBudget(ctx)
       return { input: { params: { orgId: A(ctx), budgetId }, query: { expectedVersion: '1' } }, ids: [budgetId] }
+    },
+  },
+  // CTL-13: rules for messages. An intruder reads neither what is looked for nor what was found, and changes nothing
+  'messageRules.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aMessageRule(ctx)).ids }) },
+  'messageRules.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'intruder', what: { kind: 'keys' }, then: 'note' } }, ids: [] }) },
+  'messageRules.update': {
+    setup: async (ctx) => {
+      const { ruleId, ids } = await aMessageRule(ctx)
+      const body = { expectedVersion: 1, on: false }
+      return { input: { params: { orgId: A(ctx), ruleId }, body }, ids, mixed: { params: { orgId: B(ctx), ruleId }, body } }
+    },
+  },
+  'messageRules.delete': {
+    setup: async (ctx) => {
+      const { ruleId, ids } = await aMessageRule(ctx)
+      const query = { expectedVersion: '1' }
+      return { input: { params: { orgId: A(ctx), ruleId }, query }, ids, mixed: { params: { orgId: B(ctx), ruleId }, query } }
+    },
+  },
+  'messageRules.newSecret': {
+    setup: async (ctx) => {
+      const { ruleId, ids } = await aMessageRule(ctx)
+      const body = { expectedVersion: 1 }
+      return { input: { params: { orgId: A(ctx), ruleId }, body }, ids, mixed: { params: { orgId: B(ctx), ruleId }, body } }
+    },
+  },
+  'messageRules.forAll': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { expectedVersion: 0, contact: 'intruder', exceptions: [], excerpts: true } }, ids: (await aMessageRule(ctx)).ids }) },
+  'messageRules.try': {
+    setup: async (ctx) => {
+      const { setId, ids } = await aMessageRule(ctx)
+      return { input: { params: { orgId: A(ctx) }, body: { text: 'heron', setId } }, ids, mixed: { params: { orgId: B(ctx) }, body: { text: 'heron', setId } } }
+    },
+  },
+  'messageRules.hits': {
+    setup: async (ctx) => {
+      const { ruleId, hitId, ids } = await aMessageRule(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { ruleId } }, ids: [...ids, hitId], mixed: { params: { orgId: B(ctx) }, query: { ruleId } } }
     },
   },
   // CTL-6: sets of rules. An intruder neither reads, makes, changes nor deletes one of another organisation, and gives nothing there one
