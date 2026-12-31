@@ -190,6 +190,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isMembersKey = (key: string) => key.startsWith('web.settings.people.');
   // CTL-3 (#2383): the rights of a role name what they open in Specs and in Studio; only the web app has the page
   const isRoleRightKey = (key: string) => key.startsWith('web.roles.right.specs.') || key.startsWith('web.roles.right.studio.');
+  // AUT-2 (#2349): a trigger of a task listens to a project of Specs, and says so; only the web app has the form
+  const isTaskTriggerKey = (key: string) => key.startsWith('cloud.taskStarts.triggers.');
   /** A sentence that calls something a project (a cloud provider's "project ID" is that provider's word, not ours). */
   const saysProject = (value: string) => /\bprojects?\b(?!\s+ID\b)/i.test(value);
 
@@ -217,7 +219,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
       .filter(([, value]) => saysProject(value))
-      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isLeavingKey(key) && !isAuditKey(key) && !isRoleRightKey(key) && !isMembersKey(key) && !isPausedAutomationKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isScannerKey(key) && !isIncidentsKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isLeavingKey(key) && !isAuditKey(key) && !isRoleRightKey(key) && !isMembersKey(key) && !isPausedAutomationKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isScannerKey(key) && !isIncidentsKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key) && !isTaskTriggerKey(key))
       .map(([key, value]) => `${key}: ${value}`);
     expect(offenders).toEqual([]);
   });
@@ -235,6 +237,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
     expect(desktopSpecProjectStrings(texts, en)).toEqual([]);
     // STU-1: Studio's strings, which say it too, are the web app's alone
     expect(texts.filter(({ text }) => /['"`]studio\./.test(text)).map(({ file }) => file)).toEqual([]);
+    // AUT-2: and those of a task's triggers
+    expect(texts.filter(({ text }) => /['"`]cloud\.taskStarts\.triggers\./.test(text)).map(({ file }) => file)).toEqual([]);
   });
 
   it('every Specs string may say "project" in the web app, but HND-03\'s desktop strings only for an OpenCode Project (#797)', () => {

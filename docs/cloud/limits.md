@@ -2682,6 +2682,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `tasks.messages.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/messages) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `tasks.messages.read` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/messages/:messageId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `tasks.read` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `tasks.triggers.add` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/triggers) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `tasks.triggers.choices` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/triggers/choices) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `tasks.triggers.offer` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/triggers/offer) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `tasks.triggers.remove` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/triggers/:triggerId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `tasks.triggers.try` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/triggers/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `tasks.triggers.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/triggers/:triggerId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `threadMachines.end` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
 | `threadMachines.get` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
 | `threadMachines.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |

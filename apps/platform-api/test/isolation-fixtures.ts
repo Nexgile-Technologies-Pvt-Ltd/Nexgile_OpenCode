@@ -118,6 +118,7 @@ import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type
 import { makeAddress } from '../src/cowork/task-starts/address.ts'
 import { taskStartsEnvOf } from '../src/cowork/task-starts/env.ts'
 import { addMessages, putTasks } from '../src/cowork/task-starts/store.ts'
+import { insertTrigger } from '../src/cowork/task-triggers/store.ts'
 import { makeAlarmAddress } from '../src/feedback/alarms/address.ts'
 import { countAlarms } from '../src/feedback/alarms/count.ts'
 import { readAlarms } from '../src/feedback/alarms/read.ts'
@@ -781,7 +782,7 @@ async function aAccess(ctx: TwoOrgContext, workspaceId: string, userId: string, 
 }
 
 /** AUT-1: a scheduled task of one of A's workspaces, its address with a secret for signatures, and a message that waits. */
-let taskOfA: Promise<{ ids: string[]; workspaceId: string; taskId: string; messageId: string; madeAt: string }> | undefined
+let taskOfA: Promise<{ ids: string[]; workspaceId: string; taskId: string; messageId: string; madeAt: string; triggerId: string; repositoryId: string }> | undefined
 const aStartableTask = (ctx: TwoOrgContext) =>
   (taskOfA ??= (async () => {
     const ws = await aWorkspace(ctx)
@@ -792,20 +793,23 @@ const aStartableTask = (ctx: TwoOrgContext) =>
     const now = new Date(ctx.world.clock.now)
     const key = { workspaceId: ws.id, taskId }
     const actor = { userId: ctx.members.A.owner.userId, tokenId: null, requestId: `iso-${n}`, ip: null, userAgent: null }
-    const { secret, messageId, madeAt } = await ctx.world.t.db.withOrg(
+    // AUT-2: a trigger that listens to a repository of A
+    const { repoId: repositoryId, fullName } = await aInstallation(ctx)
+    const { secret, messageId, madeAt, triggerId } = await ctx.world.t.db.withOrg(
       ctx.orgA.id,
       async (tx) => {
         await putTasks(tx, ws.id, [{ id: taskId, name: 'A secret task', project, enabled: true, runs: 'thread', uses: ['a_secret_field'] }], now)
         const { secret, address } = await makeAddress(tx, env, actor, key, null)
         const { taken } = await addMessages(tx, key, [{ kind: 'address', title: 'A secret title', content: { kind: 'json', value: { a_secret_field: 'a secret value of a message' } }, bytes: 60, keyHash: null, inNameOf: actor.userId }], now)
-        return { secret, messageId: (taken[0] as { id: string }).id, madeAt: address.madeAt.toISOString() }
+        const triggerId = await insertTrigger(tx, key, { type: 'code_push', repositoryId, branches: ['a-secret-branch'] }, actor.userId, now)
+        return { secret, messageId: (taken[0] as { id: string }).id, madeAt: address.madeAt.toISOString(), triggerId }
       },
       { userId: actor.userId },
     )
-    return { ids: [secret, messageId, taskId, ws.id, 'A secret task', project.id, project.slug, project.name, 'a_secret_field', 'A secret title', 'a secret value of a message'], workspaceId: ws.id, taskId, messageId, madeAt }
+    return { ids: [secret, messageId, taskId, ws.id, 'A secret task', project.id, project.slug, project.name, 'a_secret_field', 'A secret title', 'a secret value of a message', triggerId, 'a-secret-branch', fullName, repositoryId], workspaceId: ws.id, taskId, messageId, madeAt, triggerId, repositoryId }
   })())
 type StartableTaskOfA = Awaited<ReturnType<typeof aStartableTask>>
-const taskFixture = (of: (t: StartableTaskOfA) => { params?: Record<string, string>; body?: unknown }): IsolationFixture => ({
+const taskFixture = (of: (t: StartableTaskOfA) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture => ({
   setup: async (ctx) => {
     const t = await aStartableTask(ctx)
     const { params, ...rest } = of(t)
@@ -6555,6 +6559,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'tasks.messages.list': taskFixture((t) => ({ params: { taskId: t.taskId } })),
   'tasks.messages.read': taskFixture((t) => ({ params: { taskId: t.taskId, messageId: t.messageId } })),
   'tasks.messages.again': taskFixture((t) => ({ params: { taskId: t.taskId, messageId: t.messageId }, body: {} })),
+  'tasks.triggers.offer': taskFixture((t) => ({ params: { taskId: t.taskId } })),
+  'tasks.triggers.choices': taskFixture((t) => ({ params: { taskId: t.taskId }, query: { of: 'repositories' } })),
+  'tasks.triggers.try': taskFixture((t) => ({ params: { taskId: t.taskId }, body: { trigger: { type: 'code_push', repositoryId: t.repositoryId } } })),
+  'tasks.triggers.add': taskFixture((t) => ({ params: { taskId: t.taskId }, body: { trigger: { type: 'code_push', repositoryId: t.repositoryId } } })),
+  'tasks.triggers.update': taskFixture((t) => ({ params: { taskId: t.taskId, triggerId: t.triggerId }, body: { version: 1, enabled: false } })),
+  'tasks.triggers.remove': taskFixture((t) => ({ params: { taskId: t.taskId, triggerId: t.triggerId } })),
   'starts.receive': { exempt: "AUT-1: opened by the secret in a task's address, which holds its organisation's id and can only start that task; a wrong one and another organisation's are in src/cowork/task-starts/__tests__/addresses.integration.ts", signedOut: { request: { params: { secret: `nxs_${'A'.repeat(54)}` } }, status: 404, code: 'not_found' } },
   'runner.tasks': { exempt: "a runner's session token names its workspace and organisation; takes no id of either (src/cowork/task-starts/__tests__/starts.integration.ts)" },
   // PLT-15: runner routes take no organisation or workspace id; the runner's credential names both. A token of one

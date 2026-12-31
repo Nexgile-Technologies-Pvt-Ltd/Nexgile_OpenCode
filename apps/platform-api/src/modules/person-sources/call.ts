@@ -29,6 +29,7 @@ import {
 } from '@nexgile/platform-client/internal'
 import { isDbUnavailable } from '@nexgile/db'
 import { OUTSIDE_THREAD_HEADER } from '@nexgile/shared/threads/outside'
+import { TASK_START_HEADER } from '@nexgile/shared/threads/task-starts'
 import { LATEST_PROTOCOL_VERSION } from '@modelcontextprotocol/sdk/types.js'
 import type { AppEnv } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -70,13 +71,14 @@ const NOT_ON = new Set([
   'authorization', 'cookie', 'host', 'content-length', 'connection', 'keep-alive', 'proxy-authorization', 'proxy-authenticate', 'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'expect',
   'accept-encoding', 'forwarded', 'via', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip',
 ])
-/** What goes on to the source. Our own MCP server hears from which thread it is called (DOR-3); nobody else hears a word of ours. */
+const FOR_OURSELVES: readonly string[] = [OUTSIDE_THREAD_HEADER, TASK_START_HEADER]
+/** What goes on to the source. Our own MCP server hears from which thread (DOR-3) and which run of a task (AUT-2) it is called; nobody else hears a word of ours. */
 export function headersOn(given: Readonly<Record<string, string>>, own: ReadonlySet<string>, toOurselves: boolean): Headers {
   const headers = new Headers()
   for (const [name, value] of Object.entries(given)) {
     const low = name.toLowerCase()
     const isForUs = low.startsWith('x-nexgile-')
-    if (!NOT_ON.has(low) && !own.has(low) && (!isForUs || (toOurselves && low === OUTSIDE_THREAD_HEADER))) headers.set(low, value)
+    if (!NOT_ON.has(low) && !own.has(low) && (!isForUs || (toOurselves && FOR_OURSELVES.includes(low)))) headers.set(low, value)
   }
   return headers
 }

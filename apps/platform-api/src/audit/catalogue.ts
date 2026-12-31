@@ -699,6 +699,8 @@ const KeyFingerprint = z.string().max(50).regex(/^SHA256:[A-Za-z0-9+/]{43}$/)
 const SigningOwner = z.enum(['organisation', 'person'])
 /** The id of a scheduled task in its workspace (AUT-1). */
 const CoworkTaskId = z.string().min(1).max(100)
+/** One of the types of `trigger-catalogue.ts` (AUT-2). */
+const TaskTriggerName = z.string().max(64).regex(/^[a-z][a-z_]{0,63}$/)
 const GitDeliveryId = z.string().max(100).regex(/^[0-9A-Za-z_.:-]{1,100}$/)
 /** WEB-17: an organisation AI connection by its slug (never its key, name or address). */
 const AiSlug = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
@@ -2085,6 +2087,25 @@ export const AUDIT_ACTIONS = {
     description: 'The address of a scheduled task was removed: it starts nothing any more.',
     sample: { task_id: 'k3xw9a' },
   },
+  // AUT-2: never what a trigger's filters say, which can hold words of a ticket or a name
+  'workspace.task_trigger_added': {
+    targetType: 'workspace',
+    details: z.strictObject({ task_id: CoworkTaskId, trigger_id: Uuid, type: TaskTriggerName, source_id: Uuid }),
+    description: 'A scheduled task got a trigger: something that happens in a project of Specs, in a repository, in a tracker or with an alarm starts it. `source_id`: that project, repository or tracker. It hears and starts with the rights of the person who added it.',
+    sample: { task_id: 'k3xw9a', trigger_id: '01a2273d-97a2-7000-9e62-918f72541c85', type: 'ticket_labeled', source_id: '01a2273d-97a2-7000-9e62-918f72541c86' },
+  },
+  'workspace.task_trigger_changed': {
+    targetType: 'workspace',
+    details: z.strictObject({ task_id: CoworkTaskId, trigger_id: Uuid, type: TaskTriggerName, changed: z.array(z.enum(['trigger', 'enabled', 'made_by'])).min(1).max(3), enabled: z.boolean() }),
+    description: 'A trigger of a scheduled task was changed, switched on or off, or saved by somebody else (`made_by`), whose rights count from then on.',
+    sample: { task_id: 'k3xw9a', trigger_id: '01a2273d-97a2-7000-9e62-918f72541c85', type: 'ticket_labeled', changed: ['trigger'], enabled: true },
+  },
+  'workspace.task_trigger_removed': {
+    targetType: 'workspace',
+    details: z.strictObject({ task_id: CoworkTaskId, trigger_id: Uuid, type: TaskTriggerName }),
+    description: 'A trigger of a scheduled task was removed: it starts nothing any more.',
+    sample: { task_id: 'k3xw9a', trigger_id: '01a2273d-97a2-7000-9e62-918f72541c85', type: 'ticket_labeled' },
+  },
   'workspace.task_started': {
     targetType: 'workspace',
     details: z.strictObject({
@@ -2093,10 +2114,12 @@ export const AUDIT_ACTIONS = {
       number: z.int().min(1),
       for_user_id: Uuid.optional(),
       again_of: z.int().min(1).optional(),
+      trigger_id: Uuid.optional(),
+      trigger: TaskTriggerName.optional(),
       thread_id: z.string().max(200).optional(),
       session_id: z.string().max(200).optional(),
     }),
-    description: 'A message to the address of a scheduled task started it. `for_user_id`: the person whose rights the run has; `number`: the message at this task.',
+    description: 'A message to the address of a scheduled task, or one of its triggers (`trigger`), started it. `for_user_id`: the person whose rights the run has; `number`: the message at this task.',
     sample: { task_id: 'k3xw9a', message_id: '01a2273d-97a2-7000-9e62-918f72541c85', number: 41, for_user_id: '01a2273d-97a2-7000-9e62-918f72541c84', thread_id: 'th_4mz2' },
   },
   'workspace.task_started_again': {

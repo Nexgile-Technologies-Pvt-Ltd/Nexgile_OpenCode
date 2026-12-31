@@ -397,7 +397,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const useAnswerHandoffs = useMemo(() => answerHandoffs({ orgId: org.orgId, slug: org.slug, who: org }), [org])
   // PRQ-1: what the automatic review found, on the cards of pull requests
   const PullRequestReview = useMemo(() => pullRequestReview({ orgId: org.orgId, who: org }), [org])
-  const taskStarts = useMemo(() => hostTaskStarts({ orgId: org.orgId, workspaceId }), [org.orgId, workspaceId])
+  const taskStarts = useMemo(() => hostTaskStarts({ orgId: org.orgId, orgSlug: org.slug, workspaceId }), [org.orgId, org.slug, workspaceId])
   // CTL-12: how much is left of the person's budget, and what a chat costs of it
   const ownUse = useMemo(() => hostOwnUse({ orgId: org.orgId, slug: org.slug, workspaceId }), [org.orgId, org.slug, workspaceId])
   // EVR-3: dictation at the workspace's own connections

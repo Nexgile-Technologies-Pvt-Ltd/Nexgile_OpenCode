@@ -96,6 +96,7 @@ import { personSourceHandlers } from './modules/person-sources/handlers.ts'
 import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { receiveHandler } from './cowork/task-starts/receive.ts'
 import { taskStartHandlers } from './cowork/task-starts/routes.ts'
+import { taskTriggerHandlers } from './cowork/task-triggers/routes.ts'
 import { chatEnvOf } from './cowork/chat/jobs.ts'
 import { chatProgramHandlers } from './cowork/chat/routes.ts'
 import { ticketStartHandlers } from './automations/ticket-starts/routes.ts'
@@ -265,6 +266,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...personSourceHandlers(deps),
     ...addressListHandlers(deps),
     ...taskStartHandlers(deps),
+    ...taskTriggerHandlers(deps),
     ...ticketStartHandlers(deps),
     ...chatProgramHandlers(deps, chatEnvOf(deps)),
     ...receiveHandler(deps, taskStartsEnvOf(deps)),

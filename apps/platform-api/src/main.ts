@@ -191,6 +191,7 @@ import { registerFilmJobs } from './handoff/films/keep.ts'
 import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { registerTaskStartSink } from './cowork/task-starts/heard.ts'
 import { registerTaskStartJobs } from './cowork/task-starts/jobs.ts'
+import { registerTaskTriggerJobs, startTaskTriggers } from './cowork/task-triggers/index.ts'
 import { registerTicketAgentJobs, ticketAgentsEnvOf } from './automations/ticket-starts/jobs.ts'
 import { chatEnvOf, holdChatLines, registerCoworkChatJobs, watchChatThreads } from './cowork/chat/jobs.ts'
 import { watchTicketRuns } from './automations/ticket-starts/writing.ts'
@@ -1044,6 +1045,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // GitHub pushes are taken where the github.webhook job runs (worker)
     const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null, releaseBranches: releaseBranchSwitches(deps), offers: { on: (orgId) => deps.flags.isEnabled('specs.full_depth', { orgId }), now: deps.now } })
     deps.lifecycle.onShutdown('specs.automations', async () => stopAutomations())
+    // AUT-2: what happens in projects of Specs, and pushes, start tasks of Cowork that wait for them (as the automations: both roles enqueue)
+    const stopTaskTriggers = startTaskTriggers(deps, config.roles.has('worker') ? deps.git.bus : null)
+    deps.lifecycle.onShutdown('cowork.task_triggers', async () => stopTaskTriggers())
     // TST-5: a work item done, canceled or deleted resolves the bugs planned in it (both roles enqueue the job)
     const stopTestBugs = startTestBugs(testBugsEnvOf(deps))
     deps.lifecycle.onShutdown('specs.test_bugs', async () => stopTestBugs())
@@ -1202,6 +1206,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCallbackJob(registry)
     // AUT-1: cowork.start_tasks (what came in for the tasks of a workspace goes to its runner), its sweep and the daily cleanup
     registerTaskStartJobs(registry, () => taskStartsEnvOf(deps))
+    // AUT-2: cowork.task_edit, .task_push_files, .task_alarms and .task_tickets (what a trigger of a task waited for)
+    registerTaskTriggerJobs(registry, () => deps)
     // CWK-5: the videos of the runs whose days are over, once a day
     registerFilmJobs(registry, () => deps)
     // SAG-04: automations.schedule, .event, .push and .debounce (the runs triggers start)

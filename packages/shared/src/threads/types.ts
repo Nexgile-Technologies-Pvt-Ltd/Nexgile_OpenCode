@@ -41,7 +41,7 @@ const nonEmpty = z.string().min(1)
 const isoTime = z.string().min(1)
 
 /** AUT-1: the start from outside that a run came from (`TaskStartMark`). A kind that this release does not know is kept as it is. */
-const taskStartMarkSchema = z.object({ id: nonEmpty, kind: nonEmpty, number: z.number().int().min(1), title: z.string().max(200).optional() })
+const taskStartMarkSchema = z.object({ id: nonEmpty, kind: nonEmpty, number: z.number().int().min(1), trigger: z.string().max(64).optional(), title: z.string().max(200).optional() })
 
 // ─── Threads ────────────────────────────────────────────────────────────────
 

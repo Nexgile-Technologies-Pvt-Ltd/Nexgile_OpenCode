@@ -12,128 +12,23 @@
  *
  * Every test needs runner containers (`NEEDS_RUNNER_CONTAINERS`).
  */
-import { createHmac, randomBytes } from 'node:crypto'
-import type { Locator, Page } from '@playwright/test'
-import type { TaskMessage, TaskOverview, Workspace } from '@nexgile/platform-client'
-import { allMessagesText, autoModeVerdict, lastMessageRole, offeredToolName, type FakeResponder } from '../../electron/e2e/support/fake-llm-server.ts'
+import { createHmac } from 'node:crypto'
+import type { TaskMessage, TaskOverview } from '@nexgile/platform-client'
+import { allMessagesText } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { deleteOrg, expect, fakeGithubHelpers, signInAs, startScriptedModel, test as base, type TestOrg } from './support/fixtures.ts'
-import { recordOrg, signInEnds } from './support/people.ts'
-import { platformClient } from './support/platform.ts'
+import { expect, signInAs } from './support/fixtures.ts'
+import { signInEnds } from './support/people.ts'
 import { budgetCounts } from './support/perf.ts'
+import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
-import { stack } from './support/stack.ts'
-import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
+import { addressByApi, addressPart, askedWith, dialogOf, doneAtOnce, hex, makeAddress, makeTask, openTask, overviewOf, pageOf, row, send, TASK_STARTS_FLAG, test } from './support/task-starts.ts'
+import { asOwner } from './support/workspace.ts'
 
-const FLAG = 'cloud.task_starts'
-
-interface StartsWorkspace {
-  org: TestOrg
-  workspace: Workspace
-  /** The project's `route` (`projects/project/<slug>`). */
-  route: string
-  script(respond: FakeResponder): void
-  requests(): Array<{ body: unknown }>
-}
-
-const test = base.extend<object, { startsWorkspace: StartsWorkspace }>({
-  startsWorkspace: [async ({ browser }, use, workerInfo) => {
-    let respond: FakeResponder = () => undefined
-    const model = await startScriptedModel((body) => {
-      if (askedBy(body) === 'reviewer') return { content: autoModeVerdict('allow') }
-      const turn = respond(body)
-      if (turn) return turn
-      return askedBy(body) === 'coordinator' ? { content: 'NO_REPLY' } : undefined
-    }, { reply: 'OK.' })
-    const fake = fakeGithubHelpers()
-    const context = await browser.newContext({ baseURL: stack.web })
-    const page = await context.newPage()
-    const owner = await signInAs(page, 'owner@acme.test')
-    const hex = randomBytes(4).toString('hex')
-    const made = (await platformClient(page.request).call('orgs.create', { body: { name: `E2E ${workerInfo.workerIndex} starts ${hex}`, slug: `e2e-${workerInfo.workerIndex}-starts-${hex}` } })).org
-    const org: TestOrg = { id: made.id, slug: made.slug, name: made.name, owner: { email: owner.email, userId: owner.id } }
-    recordOrg(org)
-    try {
-      await setFlag(FLAG, '--enabled', 'true', '--allow-org', org.slug)
-      const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub: fake.helpers, model })
-      await context.close()
-      await use({ org, workspace, route, script: (next) => { respond = next }, requests: () => model.requests })
-    } finally {
-      await context.close().catch(() => {})
-      await setFlag(FLAG, '--remove-allow-org', org.slug).catch(() => '')
-      await deleteWorkspaces(org).catch(() => {})
-      await deleteOrg(org).catch((error: unknown) => console.warn(`[task-starts] organisation ${org.slug} not deleted:`, error))
-      await fake.dispose()
-      await model.close()
-    }
-  }, { scope: 'worker', timeout: 600_000 }],
-})
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 test.setTimeout(150_000)
-
-const report = (body: unknown, args: Record<string, unknown>) => ({ toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: args }] })
-/** Every thread reports at once that it is done. */
-const doneAtOnce: FakeResponder = (body) =>
-  askedBy(body) === 'thread' ? (lastMessageRole(body) === 'user' ? report(body, { outcome: 'finished', summary: 'Looked into it.', did: 'Looked.' }) : { content: 'Reported.' }) : undefined
-
-const pageOf = (ws: StartsWorkspace, route: string) => `/o/${ws.org.slug}/agents/w/${ws.workspace.id}?route=${encodeURIComponent(route)}`
-const addressPart = (page: Page) => page.locator('[data-task-address]')
-const row = (page: Page, number: number) => page.getByTestId('task-starts').locator(`[data-task-message="${number}"]`)
-const dialogOf = (page: Page, name: string) => page.locator(`[data-task-dialog="${name}"]`)
-
-/** Makes a task of the project with the form, as a person does; resolves with its id on the platform. */
-async function makeTask(page: Page, ws: StartsWorkspace, name: string, prompt: string): Promise<string> {
-  await signInAs(page, ws.org.owner.email, pageOf(ws, ws.route))
-  await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 60_000 })
-  await expect(page.locator('[data-testid="project-name-menu"]')).toBeVisible({ timeout: 60_000 })
-  await page.getByTestId('project-more-menu').click()
-  await page.getByTestId('project-menu-schedules').click()
-  await page.getByRole('button', { name: en('projectSchedules.newButton') }).click()
-  const dialog = page.getByRole('dialog')
-  await dialog.getByPlaceholder(en('projectSchedules.namePlaceholder')).fill(name)
-  await dialog.getByPlaceholder(en('projectSchedules.promptPlaceholder')).fill(prompt)
-  await dialog.getByRole('button', { name: en('projectSchedules.save') }).click()
-  await expect(dialog).toBeHidden()
-  return taskId(ws, name)
-}
-/** The workspace tells the platform of a new task by itself. */
-async function taskId(ws: StartsWorkspace, name: string): Promise<string> {
-  let id: string | undefined
-  await expect.poll(async () => {
-    const { tasks } = await asOwner(ws.org, client => client.call('tasks.list', { params: { orgId: ws.org.id, workspaceId: ws.workspace.id }, query: { limit: 100 } }))
-    id = tasks.find(task => task.name === name)?.id
-    return id !== undefined
-  }, { timeout: 30_000, message: `the platform knows the task ${name}` }).toBe(true)
-  return id!
-}
-async function openTask(page: Page, ws: StartsWorkspace, id: string): Promise<Locator> {
-  await page.goto(pageOf(ws, `automations/scheduled/automation/${id}`))
-  await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 60_000 })
-  await expect(addressPart(page)).toBeVisible({ timeout: 60_000 })
-  return page.getByTestId('task-starts')
-}
-/** Makes the address on the open page; resolves with it. */
-async function makeAddress(page: Page): Promise<string> {
-  await addressPart(page).locator('[data-task-address-make]').click()
-  const told = addressPart(page).locator('[data-task-told]').first()
-  await expect(told).toHaveText(/\/api\/v1\/starts\/nxs_[\w-]{40,}$/)
-  return (await told.textContent())!
-}
-const addressByApi = (ws: StartsWorkspace, id: string) =>
-  asOwner(ws.org, async client => (await client.call('tasks.address.make', { params: { orgId: ws.org.id, workspaceId: ws.workspace.id, taskId: id }, body: { madeAt: null } })).url)
-const overviewOf = (ws: StartsWorkspace, id: string): Promise<TaskOverview> => asOwner(ws.org, client => client.call('tasks.read', { params: { orgId: ws.org.id, workspaceId: ws.workspace.id, taskId: id } }))
-
-async function send(url: string, message: unknown, headers: Record<string, string> = {}): Promise<{ status: number; body: Record<string, unknown> }> {
-  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: typeof message === 'string' ? message : JSON.stringify(message) })
-  return { status: res.status, body: await res.json() as Record<string, unknown> }
-}
-/** The threads that were asked something in which these words are. */
-const askedWith = (ws: StartsWorkspace, words: string) => ws.requests().filter(r => askedBy(r.body) === 'thread' && allMessagesText(r.body).includes(words)).map(r => allMessagesText(r.body))
-
-const hex = () => randomBytes(3).toString('hex')
 
 test('the normal way: the address, a message and its run, the same message again, the fields, and an old message once more', async ({ page, startsWorkspace: ws }) => {
   const tag = hex()
@@ -385,7 +280,7 @@ function madeUp(n: number): TaskMessage {
   const title = n % 50 === 1 ? `<b>${'Größe ändert sich 😀 '.repeat(9)}</b> \u202Eשלום` : `Checkout answers ${500 + (n % 5)}, message ${n}`
   const state = STATES[n % STATES.length]!
   return {
-    id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, number: n, receivedAt: new Date(Date.UTC(2026, 11, 30, 12) - (1_000 - n) * 600_000).toISOString(), times: n % 7 === 0 ? 3 : 1, lastCameAt: null,
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, number: n, receivedAt: new Date(Date.UTC(2026, 11, 30, 12) - (1_000 - n) * 600_000).toISOString(), times: n % 7 === 0 ? 3 : 1, lastCameAt: null, trigger: null,
     title: title.slice(0, 200), state, reason: state === 'expired' ? 'waited_too_long' : null, detail: state === 'skipped' ? 'One run a day is the limit of this workstream.' : null, nothingNew: n % 9 === 0, run: null, spentUsd: 0.12, againOf: null, againBy: null, hasContent: false,
   }
 }
@@ -472,7 +367,7 @@ test('with the keyboard only: make an address, ask for a signature, and take the
 test('with the switch off the page is as it was, asks for nothing, and an address refuses', async ({ page, startsWorkspace: ws }) => {
   const id = await makeTask(page, ws, `Switched ${hex()}`, 'Take note.')
   const url = await addressByApi(ws, id)
-  await setFlag(FLAG, '--deny-org', ws.org.slug)
+  await setFlag(TASK_STARTS_FLAG, '--deny-org', ws.org.slug)
   try {
     await expect.poll(async () => (await send(url, {})).status, { timeout: 30_000 }).toBe(403)
     const asked: string[] = []
@@ -483,7 +378,7 @@ test('with the switch off the page is as it was, asks for nothing, and an addres
     expect(asked).toEqual([])
     await expectNoSeriousViolations(page)
   } finally {
-    await setFlag(FLAG, '--remove-deny-org', ws.org.slug, '--allow-org', ws.org.slug)
+    await setFlag(TASK_STARTS_FLAG, '--remove-deny-org', ws.org.slug, '--allow-org', ws.org.slug)
   }
   await expect.poll(async () => (await send(url, {})).status, { timeout: 30_000 }).toBe(202)
 })

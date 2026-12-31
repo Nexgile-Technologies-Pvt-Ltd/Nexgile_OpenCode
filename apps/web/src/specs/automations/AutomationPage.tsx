@@ -32,7 +32,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { codeOf } from '../../shell/errors'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -262,6 +262,8 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [runs, setRuns] = useState<RunsShown>({ items: [], nextCursor: null })
   const [{ runs: status }, setShownRuns] = useChoicesInAddress<{ runs: AutomationRunStatus | '' }>(ALL_RUNS, { runs: AUTOMATION_RUN_STATUSES })
+  // AUT-2: the filter came with the one list of triggers for both products
+  const hasFailedOnly = useSetFlag('cloud.task_starts', org.orgId)
   const choices = useProjectChoices(client, org.orgId, project.id, useFlag('specs.release_fixes', org.orgId))
   const automation = loaded.status === 'ready' ? loaded.automation : null
   // AUTO-2.2: the Recommended entry it was added from, as the catalogue lists it now
@@ -586,6 +588,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       phases={choices.phases}
       repositories={choices.repositories}
       releaseBranches={choices.releaseBranches}
+      hasFailedOnly={hasFailedOnly}
       skills={choices.skills}
       knowledgeFiles={choices.knowledgeFiles}
       modelWords={modelWords}

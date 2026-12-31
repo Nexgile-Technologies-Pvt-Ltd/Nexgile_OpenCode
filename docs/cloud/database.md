@@ -2313,6 +2313,10 @@ The base tables:
   the workspace said it last, whether messages wait or are skipped until then and how many more may be before the task switches itself off, how many
   were skipped, and when the owner heard of it. Expand only: columns that are null or have a constant default. `0673_cowork_task_limits_index.sql` builds the
   index by which the oldest skipped messages of a task are found, while people write.
+- `0741_cowork_task_triggers.sql` (AUT-2, [start a task from outside](start-a-task.md#triggers)) lets a row of `cowork_task_starts` be a trigger: what it waits for
+  and in which project, repository or tracker. `cowork_task_messages` gets the trigger that a message came through and which of its filters matched what, and two
+  columns by which a task that would start itself again and again is stopped. `repositories.last_push` is the newest push the platform heard of. Expand only:
+  columns that are null or have a constant default. `0742_cowork_task_triggers_indexes.sql` builds the indexes by which an event finds its triggers, while people write.
 - `0681_pull_requests.sql` (PRQ-4, [read a pull request](read-pull-requests.md)) adds four tables on the tenant convention: `pull_request_repositories`, when the open pull
   requests of a repository were read from its Git host and why they could not be; `pull_requests`, what a line of the list shows of each open one and of each that somebody
   opened; `pull_request_pages`, what its page showed last, for when the host is away, never a line of code; and `pull_request_read_files`, the files that a person has read.
