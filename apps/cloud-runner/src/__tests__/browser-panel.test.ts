@@ -95,7 +95,7 @@ async function setup(answers: Record<string, (...args: unknown[]) => unknown> = 
   const deps = { sessionManager, platform: createHeadlessPlatform(), oauthFlowStore: {} } as unknown as Parameters<typeof handlers.registerRunnerHandlers>[2]
   handlers.registerRunnerHandlers(handlers.createRunnerGuard(false), server, deps, {} as Parameters<typeof handlers.registerRunnerHandlers>[3], {
     testHandlers: false,
-    codeCompletion: {} as CodeCompletion,
+    codeCompletion: { forget: () => {} } as unknown as CodeCompletion,
     browser: fake.host as Parameters<typeof handlers.registerRunnerHandlers>[4]['browser'],
   })
   const call = async (ctx: RequestContext, channel: string, ...args: unknown[]) => {
