@@ -653,13 +653,13 @@ function* reasonsOf(error: unknown): Generator<{ code: unknown; name: string; me
 
 /** 11: of a certificate, the server says that it has no account with its subject. */
 const NOT_LET_IN: ReadonlySet<unknown> = new Set([11, 13, 18, 334, 391, 8000])
-function connectFailure(error: unknown, { host, replica_set: set, tls }: Settings, hasWorked = false): Error {
+function connectFailure(error: unknown, { host, replica_set: set, tls, sign_in: way = 'password', auth_database: at = 'admin' }: Settings, hasWorked = false): Error {
   if (error instanceof SqlFailure) return error
   const reasons = [...reasonsOf(error)]
   const words = reasons.map(({ code, message }) => `${String(code)} ${message}`).join(' ')
   const own = ownCertificateFailure(words)
   if (own) return own
-  if (reasons.some(({ code }) => NOT_LET_IN.has(code)) || /bad auth|authentication failed/i.test(words)) return refused('no_login', 'The database did not accept the account of the connection.')
+  if (reasons.some(({ code }) => NOT_LET_IN.has(code)) || /bad auth|authentication failed/i.test(words)) return refused('no_login', `The database did not accept the account of the connection.${way === 'password' ? ` MongoDB looked for it in its database "${at}". When it was made in another one, say which.` : ''}`)
   if (/ENOTFOUND|ENODATA|EAI_/.test(words)) return new SqlFailure('not_sent', 'not_reachable', 'The name of the machine of the database is not known.')
   const network = networkFailure(error, 'the database')
   if (network.code === 'not_trusted') return new SqlFailure('not_sent', 'not_trusted', `The certificate of the database is not trusted (${/[A-Z]{2,}(?:_[A-Z]+)+/.exec(words)?.[0] ?? 'no authority that is known'}). Put the certificate of your certificate authority into the settings of the connection.`)

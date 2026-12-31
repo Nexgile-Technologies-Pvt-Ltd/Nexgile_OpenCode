@@ -6,7 +6,7 @@ import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { Cell, type Column, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dateIn, dayIn } from '../../ui/time.ts'
-import { countWords, type SecretToSee, titleOf, untilWords, usedWords } from '../words.ts'
+import { countWords, liesWhere, type SecretToSee, titleOf, untilWords, usedWords } from '../words.ts'
 
 interface SecretListProps {
   secrets: readonly SecretToSee[]
@@ -50,7 +50,7 @@ export function SecretList({ secrets, open, timeZone, isShort, pathOf }: SecretL
               </RowName>
               {hasPlaces && (
                 <Cell of="place">
-                  {one.place && t(`secrets.place.${one.place.kind}`)} {one.from === 'file' && <Pill>{t('secrets.fixed')}</Pill>}
+                  {one.place && liesWhere(t, { place: one.place, purposes: one.purposes })} {one.from === 'file' && <Pill>{t('secrets.fixed')}</Pill>}
                 </Cell>
               )}
               <Cell of="uses">{one.purposes !== null ? t('secrets.uses.steps') : one.uses.length === 0 ? <Pill>{t('secrets.uses.nobody')}</Pill> : countWords(t, one.uses)}</Cell>

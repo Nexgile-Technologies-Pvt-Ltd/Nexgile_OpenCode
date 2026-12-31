@@ -7,7 +7,7 @@ import { ALL, askedOf, secretsPath } from '../address.ts'
 import { aboutOf, type Draft, draftOf, EMPTY, nameOfDraft, problemsOf } from '../draft.ts'
 import { wasDone } from '../lost.ts'
 import { shortNameOf } from '../short-name.ts'
-import { countWords, fromWords, keepWords, missingOf, pageOf, roleWord, type Use, untilWords, usedWords, useWords, whoWords } from '../words.ts'
+import { countWords, fromWords, keepWords, liesWhere, missingOf, pageOf, roleWord, type Use, untilWords, usedWords, useWords, whoWords } from '../words.ts'
 
 const { t } = textsOf('en')
 /** Every kind of place that the Runtime can name. A new one fails here until the pages have words and a link for it. */
@@ -132,4 +132,10 @@ test('after an answer that never came, the next one says whether it was done', (
     ['end', now({ oldUntil: at }), now(), true], ['end', now({ oldUntil: at }), now({ oldUntil: at }), false],
   ]
   for (const [what, before, after, is] of cases) expect([what, before, after, wasDone(what, before, after)]).toEqual([what, before, after, is])
+})
+
+test('a key that steps use lies in the Runtime, and nobody has typed it; everything else is as it was', () => {
+  expect(liesWhere(t, { place: { kind: 'stored' }, purposes: ['lock'] })).toBe('In this Runtime')
+  expect(liesWhere(t, { place: { kind: 'stored' }, purposes: null })).toBe('Typed here')
+  expect(liesWhere(t, { place: { kind: 'vault' }, purposes: null })).toBe('Vault')
 })

@@ -12,6 +12,8 @@ interface TriesFieldsProps {
   safe: SafeAgain
   /** What is tried again is one call: it has no steps, and no package says anything about it. */
   isCall?: boolean
+  /** The call can change something, and nobody has said that the service does it once however often it comes. */
+  isOnce?: boolean
   wrongOf(field: string): ReactNode
   /** `field`: `tryAgain.pause`, for what stood there as wrong. */
   set(field: string, part: Partial<TriesDraft>): void
@@ -21,7 +23,7 @@ const BEGINS: readonly Begins[] = ['unchanged', 'from_failed_step', 'from_start'
 /** Of the select "Not after": the time stands in a field of its own. */
 const OWN = 'own'
 
-export function TriesFields({ draft, safe, isCall = false, wrongOf, set }: TriesFieldsProps) {
+export function TriesFields({ draft, safe, isCall = false, isOnce = false, wrongOf, set }: TriesFieldsProps) {
   const texts = useTexts()
   const { t } = texts
   const { times, pause, longer, notAfter, isOwnClock, failures, isAny, tellEach } = draft
@@ -132,6 +134,7 @@ export function TriesFields({ draft, safe, isCall = false, wrongOf, set }: Tries
       </div>
       {times > 0 && (
         <>
+          {isOnce && <p className="text-label text-secondary">{t('schedules.tries.once')}</p>}
           {!isCall && safe === null && <p className="text-label text-secondary">{t('schedules.tries.begins.package')}</p>}
           <div role="group" aria-label={t('schedules.tries.errors')} aria-describedby={wrongOf('tryAgain.errors') ? 'tries-errors-error' : undefined} data-field="tryAgain.errors" data-wrong={wrongOf('tryAgain.errors') ? '' : undefined}>
             <div className="flex flex-wrap gap-2">
