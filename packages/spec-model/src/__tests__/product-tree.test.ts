@@ -356,6 +356,16 @@ describe('WHL-7: what is built of the pages of the project', () => {
       Search: 'built',
     })
   })
+  test('a page whose code stands in the files of another feature is built, and partly when the comparison found something missing', () => {
+    const shared = [{ ...place('src/loans.ts', 0), alsoRead: true as const }]
+    const tree = paged('Borrowing', 'Keeping longer', 'Giving back', 'Reminders')(shop([
+      { name: 'Borrowing', files: 1, places: [place('src/loans.ts', 1)] },
+      { name: 'Keeping longer', files: 0, places: shared },
+      { name: 'Giving back', files: 0, places: shared, differences: [lacks] },
+      { name: 'Reminders', files: 0 },
+    ]))
+    expect(states(tree)).toEqual({ Borrowing: 'built', 'Keeping longer': 'built', 'Giving back': 'partly', Reminders: 'not_built' })
+  })
   test('parts without a page say that something of the page above is there; a part that is left out says nothing', () => {
     expect(states(paged('Suppliers')(shop(PLAN)))).toEqual({ Suppliers: 'built' })
     const tree = paged('Invoices', 'Approving', 'Paying')(shop(PLAN))

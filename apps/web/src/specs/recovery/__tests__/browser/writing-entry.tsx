@@ -1,6 +1,6 @@
 /**
  * Browser fixture of ../writing-board.browser.test.ts, and the page with made-up data to look at: a long run while it works, with a service in memory.
- * `?as=viewer`, `?as=other` (somebody else started it); `?state=paused`; `?branches=60`; `?pages=1000`; `?empty`; `?first` (nothing came yet);
+ * `?as=viewer`, `?as=other` (somebody else started it); `?state=paused`; `?branches=60`; `?pages=1000`; `?empty`; `?empty&compares`: it writes none, and only compares what is new; `?first` (nothing came yet);
  * `?long` (names of 200 characters); `?new` (a product that nobody built). `window.service` is the service; `window.other(state)` has the run be in another state.
  */
 import { useState } from 'react'
@@ -42,7 +42,7 @@ const project = { id: treeId(0xa2), key: 'SHOP', name: 'Outdoor shop', allowed: 
 const params = { orgId: org.orgId, projectId: project.id, runId: writing().id }
 
 function Board() {
-  const [run, setRun] = useState<RecoveryRun>(() => writing({ ...(isNew ? { isNew: true, pages: undefined, map: undefined } : {}), ...(query.get('as') === 'viewer' ? { allowed: [] } : {}), startedBy: query.get('as') === 'other' ? OLIVIA : EDDIE, ...(isPaused ? { state: 'paused', pause: 'person', areas: { waiting: 3, running: 0, done: 2, failed: 0, left_out: 0 } } : {}) } as Partial<RecoveryRun>))
+  const [run, setRun] = useState<RecoveryRun>(() => writing({ ...(isNew ? { isNew: true, pages: undefined, map: undefined } : {}), ...(query.get('as') === 'viewer' ? { allowed: [] } : {}), ...(query.has('compares') ? { pages: undefined, map: undefined, areas: { waiting: 0, running: 0, done: 0, failed: 0, left_out: 0 } } : {}), startedBy: query.get('as') === 'other' ? OLIVIA : EDDIE, ...(isPaused ? { state: 'paused', pause: 'person', areas: { waiting: 3, running: 0, done: 2, failed: 0, left_out: 0 } } : {}) } as Partial<RecoveryRun>))
   const [asked, setAsked] = useState(0)
   Object.assign(window, { service, other: (state: RecoveryRun['state']) => setRun((r) => ({ ...r, state })), asked })
   return (

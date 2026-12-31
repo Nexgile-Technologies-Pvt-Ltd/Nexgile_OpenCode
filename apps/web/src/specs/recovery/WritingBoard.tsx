@@ -261,6 +261,8 @@ function Ready({ run, pages, place }: { run: RecoveryRun; pages: RecoveryWorkPag
   }, [shown])
   const rest = rows.length - shown
   const isElses = rows.some(({ page }) => !page.mayRead && page.state !== 'gone')
+  // every feature had a page: it only compares what is new with them (#2420)
+  const writesNothing = run.treeVersion !== undefined && !run.pages && Object.values(run.areas).every((n) => n === 0)
   const NUMBER = 'hidden px-2 py-2.5 text-start tabular-nums @2xl:table-cell'
   return (
     <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4`} data-work-ready={rows.length + pages.more}>
@@ -269,7 +271,7 @@ function Ready({ run, pages, place }: { run: RecoveryRun; pages: RecoveryWorkPag
         {rows.length > 1 && <p className="text-label-sm text-foreground/70">{t('specs.recovery.work.ready.sorted')}</p>}
       </div>
       {rows.length === 0 ? (
-        <p className="text-label-sm text-foreground/70" data-work-ready-none="">{t('specs.recovery.work.ready.empty')}</p>
+        <p className="text-label-sm text-foreground/70" data-work-ready-none="">{t(writesNothing ? 'specs.recovery.work.ready.compares' : 'specs.recovery.work.ready.empty')}</p>
       ) : (
         <table className="w-full min-w-0 table-auto text-label-sm" aria-labelledby={id}>
           <thead>

@@ -35590,6 +35590,7 @@
   "specs.recovery.work.ofFamilies_one": "{{done}} of {{all}} family",
   "specs.recovery.work.ofFamilies_other": "{{done}} of {{all}} families",
   "specs.recovery.work.readReady": "Read what is ready",
+  "specs.recovery.work.ready.compares": "This run writes no page. It reads what is new beside your pages, and its report names each place where they disagree.",
   "specs.recovery.work.ready.design": "A page of the design",
   "specs.recovery.work.ready.differs_one": "{{number}} differs",
   "specs.recovery.work.ready.differs_other": "{{number}} differ",

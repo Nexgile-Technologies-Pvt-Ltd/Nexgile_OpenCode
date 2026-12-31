@@ -192,14 +192,15 @@ export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, de
   )
 }
 
-export function HowItWorks({ helpers, words, prices, model, onModel, weaker = false, onWeaker = null }: { helpers: number; words: ModelWordsHere | null; /** What the run costs by each word. */ prices?: PriceByWord | null; model: ModelChoice; /** Null for who cannot approve. */ onModel: ((word: ModelChoice) => void) | null; /** TIM-3: a weaker model may go on while the one for a step is away. */ weaker?: boolean; onWeaker?: ((weaker: boolean) => void) | null }) {
+export function HowItWorks({ helpers, words, prices, model, onModel, weaker = false, onWeaker = null }: { /** Null: nothing is written, so no helpers share the work. */ helpers: number | null; words: ModelWordsHere | null; /** What the run costs by each word. */ prices?: PriceByWord | null; model: ModelChoice; /** Null for who cannot approve. */ onModel: ((word: ModelChoice) => void) | null; /** TIM-3: a weaker model may go on while the one for a step is away. */ weaker?: boolean; onWeaker?: ((weaker: boolean) => void) | null }) {
   const { t } = useTranslation()
   const isChoice = mayChooseModel(words)
-  const many = t('specs.recovery.tree.how.helpers', { count: helpers, number: formatNumber(helpers) })
+  const many = helpers === null ? null : t('specs.recovery.tree.how.helpers', { count: helpers, number: formatNumber(helpers) })
+  if (!isChoice && many === null) return null
   return (
     <Card title={t('specs.recovery.tree.how.title')} data-tree-card="how">
       {isChoice
-        ? <WorkWord words={words} value={model} prices={prices} hint={`${t(wordHint(model))} ${many}`} onChange={onModel} />
+        ? <WorkWord words={words} value={model} prices={prices} hint={[t(wordHint(model)), many].filter(Boolean).join(' ')} onChange={onModel} />
         : <p className="text-label-sm text-secondary">{many}</p>}
       {isChoice && onWeaker && <WeakerTick value={weaker} onChange={onWeaker} />}
     </Card>

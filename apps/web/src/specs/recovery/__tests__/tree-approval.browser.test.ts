@@ -780,7 +780,8 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       const said = await page.locator('[data-tree-has-pages]').innerText()
       expect([said.includes('1 file or ticket is new or changed since these pages were written.'), said.includes('costs nothing')]).toEqual([true, false])
       expect(await page.locator('[data-tree-will]').evaluateAll((all) => all.map((one) => `${(one as HTMLElement).dataset.treeWill} ${one.textContent}`))).toEqual(['compares 1'])
-      expect(await page.locator('[data-tree-card="todo"]').count()).toBe(0)
+      // nobody writes, so no helpers are named, and none of the steps of writing
+      expect(await page.locator('[data-tree-card="todo"], [data-tree-card="how"]').count()).toBe(0)
       expect(await page.locator('[data-tree-approve="all"]').innerText()).toBe('Approve and compare')
       await page.locator('input[id$="-amount"]').fill('3')
       await page.locator('[data-tree-approve]').click()
@@ -791,6 +792,10 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       const said = await page.locator('[data-tree-has-pages]').innerText()
       expect([said.includes('writes 4 pages of its design'), said.includes('2 files or tickets are new or changed')]).toEqual([true, true])
       expect(await page.locator('[data-tree-approve="all"]').innerText()).toBe('Approve and write everything')
+    })
+    await open('/?paged=all&compares=1&words', async (page) => {
+      const how = await page.locator('[data-tree-card="how"]').innerText()
+      expect([how.includes('Recommended'), how.includes('helper')]).toEqual([true, false])
     })
     await open('/?compares=2', async (page) => expect(await page.locator('[data-tree-compares], [data-tree-will="compares"]').count()).toBe(0))
     await open('/?paged=all&rest', async (page) => expect(await page.locator('[data-tree-has-pages]').innerText()).toContain('the run comes to its end'))

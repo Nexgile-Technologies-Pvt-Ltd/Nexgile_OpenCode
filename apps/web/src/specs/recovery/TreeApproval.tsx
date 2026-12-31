@@ -298,7 +298,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
             {canPart && chosen === null && <SecondaryButton onClick={() => setChosen(new Set(firstChoice(tree, features, word)))} data-tree-choose="">{t('specs.recovery.tree.part.start')}</SecondaryButton>}
             {mayApprove && <div className="flex min-w-0 flex-col pointer-coarse:[&>button]:min-h-11 gap-2 @3xl:hidden">{whyNot !== null && <p aria-hidden="true" className="text-label-sm text-secondary wrap-anywhere">{whyNot}</p>}{approveButton('below')}</div>}
           </WhatItWillBe>
-          {!isFree && <HowItWorks helpers={tree.rates.helpers} words={words} prices={prices} model={word} onModel={may('approve') ? setModel : null} weaker={weaker ?? tree.mayBeWeaker} onWeaker={may('approve') ? setWeaker : null} />}
+          {!isFree && <HowItWorks helpers={writesNothing ? null : tree.rates.helpers} words={words} prices={prices} model={word} onModel={may('approve') ? setModel : null} weaker={weaker ?? tree.mayBeWeaker} onWeaker={may('approve') ? setWeaker : null} />}
           <SomethingOdd products={oddProducts(tree)} orders={tree.orders ?? []} place={{ orgSlug: org.slug, projectKey: project.key }} onUse={may('change') ? (fileId, use) => store.useDocument(fileId, use) : null} onRead={readAgain} />
           <WhereTheyDiffer found={found} isKept={writesNothing} onShow={(one) => openSheet(featureSheet(one))} />
           <WhatNobodyWrote needs={tree.needs ?? []} />

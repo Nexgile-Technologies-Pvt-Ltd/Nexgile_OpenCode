@@ -297,7 +297,7 @@ other product: **the tree that you agreed on stays**, and the first comparison o
 
   | | |
   | --- | --- |
-  | Built | code of it was found, and nothing that the page asks for was missing |
+  | Built | code of it was found, also in files that another feature writes down, and nothing that the page asks for was missing |
   | Partly built | code of it was found, and something that the page, or one below it, asks for was not |
   | Not built yet | no code of it was found |
 

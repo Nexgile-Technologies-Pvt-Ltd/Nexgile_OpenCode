@@ -716,7 +716,8 @@ export function builtOf(features: readonly ProductFeature[]): Map<string, BuiltS
   /** Whether code of it was found, and whether something of it was not. */
   const look = (f: ProductFeature): { some: boolean; lacks: boolean } => {
     const below = (parts.get(f.id) ?? []).map(look);
-    const some = f.files > 0 || below.some((b) => b.some);
+    // what it does can stand in files that other features write down: keeping a tool longer in the file of borrowing one
+    const some = f.files > 0 || f.places.some((p) => p.alsoRead) || below.some((b) => b.some);
     // a heading says nothing of its own that could be missing
     const lacks = f.differences.some((d) => d.notBuilt) || below.some((b) => b.lacks) || (!some && f.documentId !== null);
     if (f.documentId !== null) out.set(f.id, !some ? 'not_built' : lacks ? 'partly' : 'built');

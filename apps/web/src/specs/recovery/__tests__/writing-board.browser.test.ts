@@ -292,6 +292,11 @@ describe.skipIf(fixture.isMissing)('the page of a run that works', () => {
     expect([await page.locator('[data-work-helper]').count(), await text(page, '[data-work-helpers] h3'), await page.locator('[data-work-more]').count()]).toEqual([1, '1 helper at work', 0])
   }), 60_000)
 
+  test('#2420: a run that only compares what is new promises no page', () => open('?empty&compares', async (page) => {
+    await page.locator('[data-work-ready-none]').waitFor()
+    expect(await text(page, '[data-work-ready-none]')).toBe('This run writes no page. It reads what is new beside your pages, and its report names each place where they disagree.')
+  }), 60_000)
+
   test('names as they were typed, also 200 characters with signs of every kind', () => open('?long', async (page) => {
     await page.locator('[data-work-page]').first().waitFor()
     const name = await page.locator('[data-work-page] th bdi').first().innerText()
