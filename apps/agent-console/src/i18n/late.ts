@@ -146,6 +146,7 @@ export const LATE = [
   'programs',
   'proofs',
   'proofs.last',
+  'public',
   'quality',
   'reads',
   'readyCode',

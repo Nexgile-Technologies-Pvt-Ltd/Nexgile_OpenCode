@@ -81,7 +81,7 @@ const [shopSite, otherSite] = [shop!, other!].map((one) => `http://localhost:${o
 
 // --- The Runtime ----------------------------------------------------------------------------------------------------------------------
 
-const installation = await createInstallation((text) => world.settings(text).replace('address: https://tools.example.com/agents', `address: ${address}`).replace('listen: 127.0.0.1:0', `listen: 127.0.0.1:${port}`), undefined, { off: { sales: 'as-written' } })
+const installation = await createInstallation((text) => world.settings(text).replace('    connections:\n      shop:', '    conversations: { textsFor: [operator] }\n$&').replace('address: https://tools.example.com/agents', `address: ${address}`).replace('listen: 127.0.0.1:0', `listen: 127.0.0.1:${port}`), undefined, { off: { sales: 'as-written' } })
 let program: Program | null = null
 let ada: TestCaller
 const start = async (): Promise<void> => void (program = await installation.start({ fetch: world.fetch }))
@@ -110,6 +110,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const answer = await ask('PUT', `/public-agents/${there.id}`, { ...terms, name: agent, ...change, version: there.version, open: true, reason: 'For a test' })
     if (answer.status !== 200) throw new Error(JSON.stringify(answer.body))
     return { id: there.id }
+  },
+  /** As if nobody had ever opened it. */
+  async forget({ agent = 'help' }) {
+    await installation.owner`delete from public_agents where agent = ${agent}`
+    delete ids[agent]
   },
   async close({ agent = 'help' }) {
     const answer = await ask('POST', `/public-agents/${ids[agent]}/close`, { reason: 'For a test' })

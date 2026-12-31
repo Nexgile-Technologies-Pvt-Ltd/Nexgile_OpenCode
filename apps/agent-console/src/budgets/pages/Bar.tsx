@@ -1,9 +1,9 @@
 /** How much of a budget is used, as a line. The words beside it say the same, so a screen reader leaves it out. */
-import { barOf, levelOf, type Part } from '../words.ts'
+import { barOf, levelOf, type Part } from '../bar.ts'
 
 const COLOURS = { free: 'bg-accent-solid', near: 'bg-info-solid', full: 'bg-destructive-solid' } as const
 
-export function Bar({ part }: { part: Part | null }) {
+export function Bar({ part }: { part: Pick<Part, 'used' | 'held' | 'limit' | 'isFull'> | null }) {
   const { used, held } = part === null ? { used: 0, held: 0 } : barOf(part)
   return (
     <div aria-hidden className="flex h-2 w-full overflow-hidden rounded-full bg-fill-selected forced-colors:border">

@@ -610,6 +610,15 @@ async function inDialog(page: Page, button: Locator | null, label: string, confi
   return { written, words: 'For a good reason.', button: () => dialog(page).getByRole('button', { name: confirm }) }
 }
 
+/** The page of the agent with which people without an account talk (`PublicDesk`), or the list as long as nobody has opened it. */
+async function publicAgent(bench: Bench, context: BrowserContext, state: 'none' | 'open' | 'closed') {
+  const { id } = await bench.tell('publicAgent', { state })
+  const { page, get } = await at(bench, context, 'kiosk', id === null ? 'public-agents' : `public-agents/${id}`, ['administrator'])
+  await settled(page)
+  /** Each change makes the next version. */
+  return { page, count: async (): Promise<number> => (await get('public-agents')).agents[0]?.version ?? 0 }
+}
+
 /** The page of a connection with a secret of its own, in an area that also has one with a name (`name`) and the same value. */
 async function usingSecrets(bench: Bench, context: BrowserContext) {
   const { ledgerly } = await bench.tell('systems')
@@ -4409,6 +4418,46 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { triedAt } = await now()
       const isAgain = ({ state, triedAt: last }: Awaited<ReturnType<typeof now>>): boolean => state === 'waits' || last !== triedAt
       return { page, button, shows: says(page, /^It is on its way again\.$/), count: async () => Number(isAgain(await now())) }
+    },
+  },
+  'an agent that is opened for people without an account': {
+    route: 'public_agents.open',
+    hears: /^“Help for the shop” is open\./,
+    async open(bench, context) {
+      const { page, count } = await publicAgent(bench, context, 'none')
+      await main(page).getByRole('button', { name: 'Open an agent …' }).click()
+      const form = dialog(page)
+      await form.getByRole('checkbox', { name: 'In a window on our website' }).uncheck()
+      await form.getByRole('checkbox', { name: 'On a page of its own, with a link' }).check()
+      return { page, ...(await inDialog(page, null, 'Reason, for the record', 'Open it')), shows: () => expect(main(page).getByRole('button', { name: 'Close now: Help for the shop' })).toBeVisible(), count }
+    },
+  },
+  'other limits for an agent for people without an account': {
+    route: 'public_agents.change',
+    hears: /^It holds from now on\./,
+    async open(bench, context) {
+      const { page, count } = await publicAgent(bench, context, 'open')
+      await main(page).getByRole('button', { name: 'Change …: Help for the shop' }).click()
+      await dialog(page).getByLabel('US dollars in a day').fill('20')
+      return { page, ...(await inDialog(page, null, 'Reason, for the record', 'Change it')), shows: says(page, 'closes at 20 USD a day'), count }
+    },
+  },
+  'an agent that opens again for people without an account': {
+    route: 'public_agents.change',
+    hears: /^“Help for the shop” is open again\./,
+    async open(bench, context) {
+      const { page, count } = await publicAgent(bench, context, 'closed')
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Open it again …: Help for the shop' }), 'Reason, for the record', 'Open it')
+      return { page, ...form, shows: () => expect(main(page).getByRole('button', { name: 'Close now: Help for the shop' })).toBeVisible(), count }
+    },
+  },
+  'an agent that closes for people without an account': {
+    route: 'public_agents.close',
+    hears: /^“Help for the shop” is closed\./,
+    async open(bench, context) {
+      const { page, count } = await publicAgent(bench, context, 'open')
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Close now: Help for the shop' }), 'Why, if there is time for it', 'Close it')
+      return { page, ...form, shows: says(page, /^Closed by Pia/), count }
     },
   },
   'a new link for somebody outside': {

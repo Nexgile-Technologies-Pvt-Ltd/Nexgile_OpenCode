@@ -2,8 +2,6 @@
 
 A customer asks on the website of a shop: "Where is my order?" That person has no account, and never will have one. An agent can be made for them. The package says what everybody may see and what needs a proof first, and an administrator of the area opens the agent and says where.
 
-> The Runtime opens such an agent over its [API](runtime.md), and everything of this page holds. The window for a website, the page with a link and the page of the Console are still being built (TLK-2, [#2177](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2177)).
-
 ## In the package
 
 `chat.public` in the [file of the agent](package-format.md#agents) says that it is made for people without an account. A Runtime from before refuses a package with this field and names it.
@@ -73,7 +71,9 @@ The check asks for a proof when the [business map](business-map.md) marks a fiel
 
 ## Opening one
 
-Switch the part `public_agents` on for the area ([settings](runtime.md)). Then an administrator opens the agent of an active release, with a reason. It answers in the very second.
+Switch the part `public_agents` on for the area ([settings](runtime.md)), beside `chat`. Then the Console has the page [Public agents](console.md#public-agents). An administrator presses **Open an agent …**, says where people find it, how much it may cost in a day, and why. It answers in the very second. The page of the agent then has the line of script for the website and the address of its page.
+
+A program does the same with one request:
 
 ```sh
 curl -b cookies -H "Origin: $RUNTIME" -H 'Content-Type: application/json' \
@@ -104,6 +104,31 @@ curl -b cookies -H "Origin: $RUNTIME" -H 'Content-Type: application/json' \
 **In front of the Runtime stands a proxy?** Then say so with [`proxies`](runtime.md) in the settings. Without it all visitors look like one network, and the first ones use up the limit of all.
 
 **Give such an agent a package of its own.** The [strict checks of the content](content-checks.md) hold for everything in it, and a stop of its release would also stop the work of your employees.
+
+## On your website
+
+The page of the agent has one line. Put it into every page that should have the window:
+
+```html
+<script async src="https://agents.example.com/talk/shop/help/window.js"></script>
+```
+
+- **The page does not wait for it.** The script has about 6 KB, sets no cookie, changes nothing in your page and asks nobody else. It puts one button into the corner. The talk itself loads when somebody presses it, in a frame of your Runtime, so your page cannot read what is written, and the talk cannot read your page.
+- **On the left** instead of the right: `data-side="left"` in the line.
+- **The language** is the one of your page (`<html lang="de">`). Without it, the one of the browser. `data-language="de"` in the line says another one.
+- **Two agents** are two lines. Their buttons stand one above the other.
+- **A strict policy for scripts** (`Content-Security-Policy`) has to allow the address of your Runtime in `script-src` and in `frame-src`. Nothing else is needed: no `unsafe-inline`, and no exception for styles.
+
+  ```
+  Content-Security-Policy: script-src 'self' https://agents.example.com; frame-src https://agents.example.com
+  ```
+- **https everywhere.** A browser shows no http window in an https page. When your website is only http, the Console says so, because somebody on the way can read and change what visitors see there.
+- **Only the websites that you name show it.** On any other, nothing appears, and the console of the browser says why. The page of the agent lists who wanted it today.
+- **Browsers keep the script for a minute.** After you have closed an agent, a visitor who was there just before can still see the button. The window behind it says that the agent is closed, and nobody gets an answer.
+
+The page with a link needs none of this: `https://agents.example.com/talk/shop/help` works in an email, in a letter or as a QR code, and also where a browser forbids frames.
+
+**What a proxy has to let through** when the rest of the Runtime stays inside your network: `/talk/`, `/api/v1/public/` and `/assets/`, with the path of your Runtime in front. Nothing else is needed from outside.
 
 ## The walls
 
