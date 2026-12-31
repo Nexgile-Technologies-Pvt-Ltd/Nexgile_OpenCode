@@ -2831,6 +2831,7 @@
   "cloud.errors.reauthRequired": "For your security, sign in again to do this.",
   "cloud.errors.signInCodeInvalid": "This sign-in code is wrong or no longer valid. Ask for a new one.",
   "cloud.errors.signInRefused": "This sign-in was refused.",
+  "cloud.errors.singleOrg": "This installation runs for one organisation only. A second organisation or a personal space cannot be made here, and members join the one organisation by invitation.",
   "cloud.errors.ssoRequired": "This organisation asks you to sign in with your company account. Sign in again through your company's sign-in.",
   "cloud.errors.taskOff": "This task is switched off, so nothing starts it.",
   "cloud.errors.unauthenticated": "Sign in to continue.",

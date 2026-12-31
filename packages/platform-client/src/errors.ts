@@ -55,6 +55,12 @@ export const ERROR_CODES = {
   /** The organisation is reached only from its own addresses, and this is none of them (CTL-4): `AddressRefusedDetails`, nothing of the list. */
   address_refused: { status: 403, i18nKey: 'cloud.errors.addressRefused' },
   /**
+   * The installation runs for one customer only (CTL-10, `PLATFORM_SINGLE_ORG`): a second organisation and a personal
+   * space cannot be made. The one organisation is set up when the installation is built, and members join it by
+   * invitation.
+   */
+  single_org: { status: 403, i18nKey: 'cloud.errors.singleOrg' },
+  /**
    * The person has not accepted the current terms, acceptable use policy or privacy notice (OPS-14): every route but
    * `legal.required`, `legal.accept` and sign-out answers this, with `details.required` (`LegalNotAcceptedDetails`).
    */

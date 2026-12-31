@@ -799,6 +799,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
         event: 'sso_enforcement_off',
       })
     }
+    // CTL-10: an installation for one customer. No second organisation and no personal space; a first sign-in needs
+    // an open invitation. The one organisation is set up when the installation is built.
+    if (config.singleOrg) {
+      logger.info('Single-organisation mode is on: PLATFORM_SINGLE_ORG=1 (no second organisation, no personal space, sign-in by invitation only)', {
+        event: 'single_org_mode',
+      })
+    }
   }
 
   // PLT-16: the fake billing provider's pages exist only with PLATFORM_BILLING_PROVIDER=fake (development and test).

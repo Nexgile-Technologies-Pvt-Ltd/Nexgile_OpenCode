@@ -241,6 +241,14 @@ export interface PlatformConfig {
   operatorToken: string | null
   publicUrl: string
   publicOrigin: string
+  /**
+   * PLATFORM_SINGLE_ORG=1 (CTL-10): the installation runs for one organisation only. A second organisation and a
+   * personal space cannot be made (403 `single_org`), and a first sign-in makes an account only for someone with an
+   * open invitation into an organisation (members join the one organisation by invitation). The one organisation is
+   * set up when the installation is built. Off (default) is the hosted product, unchanged. Logged `single_org_mode`
+   * at startup.
+   */
+  singleOrg: boolean
   /** Exact origins allowed for cookie requests and CORS; always holds `publicOrigin`. */
   allowedOrigins: readonly string[]
   trustProxyHops: number
@@ -1415,6 +1423,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_SSO_DNS_RESOLVER',
   'PLATFORM_SSO_DNS_SERVERS',
   'PLATFORM_SSO_ENFORCEMENT_OFF',
+  'PLATFORM_SINGLE_ORG',
   'STUDIO_GIVEN_CHECKERS',
   'PLATFORM_OPERATORS',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
@@ -1756,6 +1765,7 @@ const EnvSchema = z.object({
   STUDIO_GIVEN_CHECKERS: z.string().max(4096).optional(),
   PLATFORM_OPERATORS: z.string().max(4096).optional(),
   PLATFORM_SSO_ENFORCEMENT_OFF: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
+  PLATFORM_SINGLE_ORG: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
   OAUTH_ACCESS_TOKEN_TTL_SECONDS: int(60, 86_400).default(3600),
   OAUTH_REFRESH_IDLE_DAYS: int(1, 365).default(30),
   OAUTH_REFRESH_ABSOLUTE_DAYS: int(1, 365).default(90),
@@ -3352,6 +3362,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     operatorToken,
     publicUrl,
     publicOrigin,
+    singleOrg: e.PLATFORM_SINGLE_ORG === '1',
     allowedOrigins,
     trustProxyHops: e.PLATFORM_TRUST_PROXY_HOPS,
     edgeSecrets,
@@ -3497,6 +3508,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     operator_routes_enabled: config.operatorToken !== null,
     public_url: config.publicUrl,
     allowed_origins: config.allowedOrigins,
+    single_org: config.singleOrg,
     trust_proxy_hops: config.trustProxyHops,
     edge_secret_required: config.edgeSecrets.length > 0,
     edge_secret_rotation: config.edgeSecrets.length > 1,
