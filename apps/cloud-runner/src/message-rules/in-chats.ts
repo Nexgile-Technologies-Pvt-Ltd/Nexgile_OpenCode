@@ -2,7 +2,7 @@
  * The rules for messages in the chats of this workspace (CTL-13), for the code that all products share (`@nexgile/shared/message-rules`): a text is looked at
  * before the chat, the agent or a notification gets it, and here alone every kind of rule counts, a person is asked, and what came of it is written down.
  */
-import { createHmac } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import type { MessageUnderRules } from '@nexgile/core/types'
 import { MESSAGE_RULE_LIMITS, type MessageFoundKind, type MessageOutcome } from '@nexgile/platform-client'
 import type { LookedAt, MessageRulesInForce, RuleThatHolds, TextFrom } from '@nexgile/shared/message-rules'
@@ -35,6 +35,8 @@ export class MessageRulesInChats implements MessageRulesInForce {
   private readonly done = new Set<string>()
   /** By what was looked at: the rules that held something back, with what came of it. */
   private readonly held = new Map<string, Map<string, MessageOutcome>>()
+  /** The rules are another object when they changed. */
+  private readonly stamps = new WeakMap<MessageRulesHere, string>()
 
   constructor(private readonly o: InChatsOptions) {}
 
@@ -46,6 +48,13 @@ export class MessageRulesInChats implements MessageRulesInForce {
   hides(sessionId: string): boolean {
     const rules = this.o.rulesOf(sessionId)
     return rules !== null && rules !== NOT_KNOWN_YET && holdsBack(rules)
+  }
+
+  stamp(sessionId: string): string {
+    const rules = this.o.rulesOf(sessionId)
+    if (rules === null || rules === NOT_KNOWN_YET) return String(rules)
+    if (!this.stamps.has(rules)) this.stamps.set(rules, randomUUID())
+    return this.stamps.get(rules)!
   }
 
   async look(sessionId: string, texts: readonly string[], from: TextFrom, signal?: AbortSignal): Promise<LookedAt[]> {

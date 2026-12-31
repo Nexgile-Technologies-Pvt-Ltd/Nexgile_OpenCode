@@ -31,6 +31,7 @@ import type {
   SessionProjectState,
 } from '@nexgile/shared/protocol'
 import type { ChatNow } from '../sessions/session-manager/all-work'
+import type { ChatReader } from '../sessions/session-manager/shared-chats'
 import type { SessionBundle, DispatchMode } from '@nexgile/shared/sessions'
 import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
 import type { OwnSignInsHost } from '@nexgile/shared/sources/own-sign-ins'
@@ -188,6 +189,10 @@ export interface ISessionManager {
   /** CLI-8: every chat of a workspace as the list of all work reads it, and a call whenever something of a chat may have changed. */
   chatsNow?(workspaceId: string): ChatNow[]
   onChatEvent?(listener: () => void): () => void
+  /** SHW-4: a chat that is shared alone, for its runner; whether its last turn answered a reader; and a reader's answer to what it asks (false: not any more). */
+  chatToShare?(workspaceId: string, sessionId: string): ReturnType<typeof import('../sessions/session-manager/shared-chats').chatToShare>
+  lastTurnOfReader?(sessionId: string): { mayChange: boolean } | null
+  answerOfReader?(sessionId: string, requestId: string, answer: { text: string } | { choices: string[][] }, by: ChatReader): boolean
   getSession(sessionId: string): Promise<Session | null>
   /** What kind of work a session does, and who asked for it when no person of the chat did (CTL-1). */
   setWork?(sessionId: string, work: SessionWork): void

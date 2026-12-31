@@ -395,8 +395,10 @@ export async function sendAdmittedMessage(
     // it corrects the running work and should be steered in (steerQueuedIfDecided). Recording
     // first keeps send order and leaves the queue the single source of truth.
     // One that a rule asks about waits for its own turn, which begins with the question
-    const decideDelivery = !looked?.held && canSteerTextPayload(attachments, storedAttachments, options) && this.decisionFeatureActive('midTurnMessages')
-    const behavior = decideDelivery || looked?.held ? 'queue' : configured
+    // SHW-4: into a turn that answers a reader of the shared chat nothing is steered, since that turn may do less than whoever works here can ask for
+    const waits = !!looked?.held || !!managed.turnReader
+    const decideDelivery = !waits && canSteerTextPayload(attachments, storedAttachments, options) && this.decisionFeatureActive('midTurnMessages')
+    const behavior = decideDelivery || waits ? 'queue' : configured
 
     // Create user message for UI
     const userMessage: Message = {

@@ -16,7 +16,7 @@
  * `PLATFORM_SERVICES`):
  *
  * `sharedChats:follow` ()                      what is shared has changed: ask for the list now
- * `sharedChats:look`   (SharedChatAskedLook)   → SharedChatLook: what would leave the workspace
+ * `sharedChats:look`   (SharedChatAskedLook)   → SharedChatLooked: what would leave the workspace
  * `sharedChats:say`    (SharedChatWords)       → SharedChatTaken; the token names the one chat (`packages/protocol/src/one-chat.ts`)
  * `sharedChats:answer` (SharedChatRunnerAnswer) → SharedChatAnswerResult; the same
  *
@@ -24,7 +24,7 @@
  */
 import { z } from 'zod'
 import { Id } from '../schemas/common.ts'
-import { SHARED_CHAT_LIMITS, SharedChatAnswerRequest, SharedChatEntry, SharedChatFileKey, SharedChatHides, SharedChatNow, SharedChatOf } from '../schemas/shared-chats.ts'
+import { SHARED_CHAT_LIMITS, SharedChatAnswerRequest, SharedChatEntry, SharedChatFileKey, SharedChatHides, SharedChatLook, SharedChatNow, SharedChatOf } from '../schemas/shared-chats.ts'
 
 /** The parts of the routes after `/internal/v1/runner/`. */
 export const SHARED_CHATS_ROUTE = 'shared-chats'
@@ -92,6 +92,9 @@ export type RunnerSharedChatFileTaken = z.infer<typeof RunnerSharedChatFileTaken
 
 export const SharedChatAskedLook = z.object({ chatId: SharedChatOf, hides: SharedChatHides })
 export type SharedChatAskedLook = z.infer<typeof SharedChatAskedLook>
+/** `gone`: the workspace has no such chat. `starting`: its chats, or the rules of the organisation, are not known there yet. */
+export const SharedChatLooked = z.discriminatedUnion('result', [z.object({ result: z.literal('seen'), look: SharedChatLook }), z.object({ result: z.enum(['gone', 'starting']) })])
+export type SharedChatLooked = z.infer<typeof SharedChatLooked>
 
 export const SharedChatRunnerAnswer = SharedChatAnswerRequest.extend({ chatId: SharedChatOf, from: z.object({ id: Id, name: z.string().max(200) }), mayChange: z.boolean() })
 export type SharedChatRunnerAnswer = z.infer<typeof SharedChatRunnerAnswer>

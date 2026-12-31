@@ -139,7 +139,7 @@ export type SharedChatOfChat = z.infer<typeof SharedChatOfChat>
 /** Why something is left out without anybody choosing it. */
 export const SharedChatFound = z.object({
   why: z.enum(['personal_data']),
-  /** The kinds that were found, as `packages/shared/src/personal-data/kinds.ts` names them. */
+  /** The kinds that were found, as `packages/shared/src/personal-data/kinds.ts` names them. None: nobody could look into an attached file, or `isLocked`. */
   kinds: z.array(z.string().max(60)).max(30),
   /** A rule of the organisation forbids it: nobody can let it through. */
   isLocked: z.boolean(),
@@ -178,9 +178,9 @@ export type SharedChatLook = z.infer<typeof SharedChatLook>
 export const SharedChatFileKey = z.string().regex(/^[0-9a-f]{64}$/)
 
 export const SharedChatFile = z.object({
-  /** Null: not in the copy. `why` says so. */
+  /** Null: not in the copy. `why` says so. `held`: it holds a key or a password. */
   key: SharedChatFileKey.nullable(),
-  why: z.enum(['coming', 'too_large', 'too_many', 'no_room', 'gone']).optional(),
+  why: z.enum(['coming', 'too_large', 'too_many', 'no_room', 'gone', 'held']).optional(),
   kind: z.enum(['picture', 'file', 'film', 'creation']),
   name: z.string().max(SHARED_CHAT_LIMITS.fileName),
   type: z.string().max(100),

@@ -40,7 +40,7 @@ export interface ChatNow {
 }
 
 /** A step that is under way, in the words that the chat shows for it. */
-function doingOf({ isProcessing, messages }: ManagedSession): string | null {
+export function doingOf({ isProcessing, messages }: ManagedSession): string | null {
   if (!isProcessing) return null
   for (let i = messages.length - 1; i >= 0; i--) {
     const { role, toolStatus, toolIntent, toolDisplayName, toolDisplayMeta, toolName } = messages[i]!

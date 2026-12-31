@@ -1781,7 +1781,7 @@ export const RPC_CHANNELS = {
   sharedChats: {
     /** () → void: what is shared has changed */
     FOLLOW: 'sharedChats:follow',
-    /** (SharedChatAskedLook) → SharedChatLook */
+    /** (SharedChatAskedLook) → SharedChatLooked */
     LOOK: 'sharedChats:look',
     /** (SharedChatWords) → SharedChatTaken; only for the chat that the token names (`one-chat.ts`) */
     SAY: 'sharedChats:say',

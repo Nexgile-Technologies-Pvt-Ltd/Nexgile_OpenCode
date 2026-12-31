@@ -15,10 +15,10 @@ import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import {
   mayThere, SHARED_CHAT_LIMITS, type SharedChat, type SharedChatAnswerRequest, SharedChatAnswerResult, type SharedChatCan, type SharedChatEntries, type SharedChatEntriesQuery,
-  type SharedChatGiveRequest, type SharedChatHides, type SharedChatList, SharedChatLook, type SharedChatOfChat, type SharedChatOpened, type SharedChatPerson, type SharedChatRule, type SharedChatRules, type SharedChatRulesRequest,
+  type SharedChatGiveRequest, type SharedChatHides, type SharedChatList, type SharedChatLook, type SharedChatOfChat, type SharedChatOpened, type SharedChatPerson, type SharedChatRule, type SharedChatRules, type SharedChatRulesRequest,
   type SharedChatSayRequest, type SharedChatSayResult, type SharedChatWhich,
 } from '@nexgile/platform-client'
-import { type SharedChatAskedLook, type SharedChatRunnerAnswer, SharedChatTaken, type SharedChatWords } from '@nexgile/platform-client/internal'
+import { type SharedChatAskedLook, SharedChatLooked, type SharedChatRunnerAnswer, SharedChatTaken, type SharedChatWords } from '@nexgile/platform-client/internal'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -118,10 +118,10 @@ export async function ofChat(deps: SharesDeps, tx: OrgTx, by: Mover, { workspace
   return { share: share && share.people.length > 0 ? share : null, most: await mostFor(tx, workspaceId, by.userId) }
 }
 
+const stillStarting = () => new ApiError('unavailable', 'The workspace is still starting. Try again in a moment.', { details: { reason: 'workspace_starting' } })
 function refusalOfRunner(err: RunnerCallError): ApiError {
   if (isOutdated(err)) return conflict('workspace_outdated', 'This workspace runs an older version, which cannot share a chat. Stop it and start it again.')
-  if (err.reason === 'runner_error' && err.detail === 'NOT_FOUND') return new ApiError('not_found', 'This chat was not found in the workspace.')
-  if (isStillStarting(err)) return new ApiError('unavailable', 'The workspace is still starting. Try again in a moment.', { details: { reason: 'workspace_starting' } })
+  if (isStillStarting(err)) return stillStarting()
   if (err.reason === 'workspace_unavailable') return conflict('workspace_unavailable', 'This workspace can not be started now.', { why: err.detail })
   return new ApiError('unavailable', 'The workspace did not answer. Try again.', { details: { reason: `runner_${err.reason}` } })
 }
@@ -136,9 +136,10 @@ export async function look(deps: SharesDeps, at: OfChat, by: Mover, hides: Share
   } catch (err) {
     throw err instanceof CallError ? refusalOfRunner(err) : err
   }
-  const result = SharedChatLook.safeParse(said)
-  if (!result.success) throw new ApiError('unavailable', 'The workspace did not answer. Try again.', { details: { reason: 'runner_answer_invalid' } })
-  return result.data
+  const answer = SharedChatLooked.safeParse(said)
+  if (!answer.success) throw new ApiError('unavailable', 'The workspace did not answer. Try again.', { details: { reason: 'runner_answer_invalid' } })
+  if (answer.data.result === 'seen') return answer.data.look
+  throw answer.data.result === 'gone' ? new ApiError('not_found', 'This chat was not found in the workspace.') : stillStarting()
 }
 
 /** Tells the workspace that it has something to send, or not any more. One that does not run asks when it starts. */

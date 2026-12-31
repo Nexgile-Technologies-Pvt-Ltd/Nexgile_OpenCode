@@ -592,6 +592,7 @@ const [
   { RunnerPublications },
   { WorkTeller },
   { followWork, workOfProcess },
+  { createSharedChats, sharedChatsOfProcess },
   { generateSessionId },
   { isSourceUsable, loadWorkspaceSources },
   { bringGuest, createHome },
@@ -659,6 +660,7 @@ const [
   import('./publications.ts'),
   import('./all-work.ts'),
   import('@nexgile/server-core/all-work/of-process'),
+  import('./shared-chats/index.ts'),
   import('@nexgile/shared/sessions'),
   import('@nexgile/shared/sources'),
   import('./thread-machine.ts'),
@@ -796,6 +798,18 @@ const workTeller = platformApi && session && !building && !cfg.copyOf
       return workspace ? { id: workspace.id, name: workspace.name, root: workspace.rootPath } : null
     },
     work: () => workHere,
+    timeScale: cfg.timeScale,
+  })
+  : null
+// SHW-4: the platform has a copy of each chat that is shared alone, and brings what its readers write
+let sharedChatsHere: ReturnType<typeof sharedChatsOfProcess> = null
+const sharedChats = platformApi && session && !building && !cfg.copyOf
+  ? createSharedChats({
+    configDir: cfg.configDir,
+    api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs: 20_000, logs: 'failures' }),
+    token: session.token,
+    workspace: () => (engineWorkspaceId ? getWorkspaceByNameOrId(engineWorkspaceId) ?? null : null),
+    chats: () => sharedChatsHere,
     timeScale: cfg.timeScale,
   })
   : null
@@ -1918,6 +1932,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     chatMoves,
     publications,
     workTeller,
+    sharedChats,
     webReader,
     volumeHold,
     threadLine: { home: homeSide ? ({ machineId, threadId, message }) => threadsBackground.takeFromThreadMachine(machineId, threadId, message) : null, guest: guestSide },
@@ -2053,6 +2068,13 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         teller.start()
       }).catch(() => {})
     }
+    if (sharedChats) {
+      followWork(sessionManager, () => sharedChats.hint())
+      void sessionManager.waitForSessionsLoaded().then(() => {
+        sharedChatsHere = sharedChatsOfProcess(sessionManager)
+        sharedChats.start()
+      }).catch(() => {})
+    }
     runnerState.sessionManagerReady = true
   },
   cleanupSessionManager: async (sessionManager) => {
@@ -2076,9 +2098,10 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       await sessionManager.endSessionsForQuit()
       await sessionManager.flushAllSessions()
       // CLI-8: what the last turns ended with; the platform needs it no longer than the stop may take
-      await Promise.race([workTeller?.tell(), new Promise(resolve => setTimeout(resolve, Math.round(2_000 * cfg.timeScale)))]).catch(() => {})
+      await Promise.race([Promise.allSettled([workTeller?.tell(), sharedChats?.tell()]), new Promise(resolve => setTimeout(resolve, Math.round(2_000 * cfg.timeScale)))]).catch(() => {})
     } finally {
       workTeller?.stop()
+      sharedChats?.stop()
       sessionManager.cleanup()
     }
   },

@@ -47,6 +47,8 @@ export interface MessageRulesInForce {
   /** Whether any of them holds something back, so that the agent meets signs. */
   hides(sessionId: string): boolean
   look(sessionId: string, texts: readonly string[], from: TextFrom, signal?: AbortSignal): Promise<LookedAt[]>
+  /** Another word when other rules hold for this chat than before, so that whoever kept what came of a look looks again. */
+  stamp?(sessionId: string): string
   /** A person of this chat said yes to it. `of`: as it was looked at. */
   letThrough(sessionId: string, of: string, asked: readonly string[]): void
   /** What the rules did with something, for whoever reads the chat; null: nothing that they need to know. */

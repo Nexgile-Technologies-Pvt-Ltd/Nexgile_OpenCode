@@ -3168,7 +3168,7 @@ export class ThreadRunner {
     const sessionId = thread.sessionId
     // CTL-6: a set of rules has no place for it now. A person keeps their words; whoever wrote from outside does not see that, so those wait.
     const noPlace = thread.running && this.bySession.has(sessionId) ? undefined : this.heldByRules(project, thread)
-    if (noPlace && !outside) throw new Error(heldBackRefusal(noPlace))
+    if (noPlace && (!outside || extra?.chat)) throw new Error(heldBackRefusal(noPlace))
     if (!noPlace) this.givePlace(project, threadId, Infinity)
     // THR-05: a worktree that went (resolved, or Max Worktrees took it) must be able to come back
     // before anything changes: with no room the send is refused, so the person keeps their words.

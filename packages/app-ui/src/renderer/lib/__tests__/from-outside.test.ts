@@ -51,6 +51,7 @@ describe('a message from outside', () => {
   test('says who wrote it and where', () => {
     expect(sent('slack', '#shop')).toBe('Mia Member, from Slack, #shop')
     expect(sent('cli')).toBe('Mia Member, from the terminal')
+    expect(sent('shared_chat')).toBe('Mia Member, with whom this chat is shared')
     expect(messageFromOutside({ door: 'slack', from: '#shop' }, undefined)).toEqual({ key: 'threads.outside.sent.nobody', values: {} })
   })
 })

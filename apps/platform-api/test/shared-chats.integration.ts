@@ -77,7 +77,7 @@ beforeEach(async () => {
   await w.t.admin`delete from shared_chat_rules where org_id = ${A}`
   await w.t.admin`delete from workspace_access where org_id = ${A}`
   runner.calls.length = 0
-  runner.onCall('sharedChats:look', () => LOOK)
+  runner.onCall('sharedChats:look', () => ({ result: 'seen', look: LOOK }))
   runner.onCall('sharedChats:follow', () => ({}))
   runner.onCall('sharedChats:say', () => ({ result: 'taken' }))
   runner.onCall('sharedChats:answer', () => ({ result: 'taken' }))
@@ -253,13 +253,17 @@ describe('sharing one', () => {
       runner.onCall('sharedChats:look', () => { throw new RunnerCallError(...args) })
       return reasonOf(await give(P.owner, ws, to(P.viewer)))
     }
-    expect(await fails('runner_error', 'x', 'NOT_FOUND')).toEqual([404, 'not_found'])
     expect(await fails('refused', 'x', 'CHANNEL_NOT_FOUND')).toEqual([409, 'workspace_outdated'])
     expect(await fails('workspace_unavailable', 'x', 'starting')).toEqual([503, 'workspace_starting'])
     expect(await fails('workspace_unavailable', 'x', 'failed')).toEqual([409, 'workspace_unavailable'])
     expect(await fails('timeout', 'x')).toEqual([503, 'workspace_starting'])
-    runner.onCall('sharedChats:look', () => ({ title: 1 }))
-    expect(reasonOf(await give(P.owner, ws, to(P.viewer)))).toEqual([503, 'runner_answer_invalid'])
+    const answers = async (answer: unknown) => {
+      runner.onCall('sharedChats:look', () => answer)
+      return reasonOf(await give(P.owner, ws, to(P.viewer)))
+    }
+    expect(await answers({ result: 'gone' })).toEqual([404, 'not_found'])
+    expect(await answers({ result: 'starting' })).toEqual([503, 'workspace_starting'])
+    for (const wrong of [{ title: 1 }, LOOK, { result: 'seen' }, null]) expect(await answers(wrong)).toEqual([503, 'runner_answer_invalid'])
     expect(((await w.t.admin`select 1 from shared_chats where org_id = ${A}`) as unknown[]).length).toBe(0)
   })
 
@@ -800,7 +804,7 @@ describe('what is shared, all of it', () => {
     const ws = await workspace()
     const one = await shared(ws, P.viewer, 'read', { chat: 'one' })
     await shared(ws, P.vera, 'write', { chat: 'one' })
-    runner.onCall('sharedChats:look', () => ({ ...LOOK, title: '100% \u202Eof_the Bills' }))
+    runner.onCall('sharedChats:look', () => ({ result: 'seen', look: { ...LOOK, title: '100% \u202Eof_the Bills' } }))
     w.clock.now += 1_000
     await shared(ws, P.viewer, 'read', { chat: 'two' }, P.editor)
     const mine = await list(P.viewer, 'with_me')

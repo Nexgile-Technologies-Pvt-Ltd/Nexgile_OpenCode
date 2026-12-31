@@ -84,7 +84,7 @@ import { slideThere } from '../../motion/reduced'
 import { countFailedActivities, summarizeWorkLog, turnFileChanges } from './turn/work-log-summary'
 import { TurnChangesCard } from './turn/TurnChangesCard'
 import { AnsweredQuestionCard } from './turn/AnsweredQuestionCard'
-import { answeredQuestions } from './turn/answered-questions'
+import { answeredByGuest, answeredQuestions } from './turn/answered-questions'
 
 // Presentational pieces live in ./turn/ (work log, tool rows, footer); re-exported here so the
 // public surface of TurnCard stays the same.
@@ -2008,7 +2008,7 @@ export const TurnCard = React.memo(function TurnCard({
       {/* With commentary shown: the model's words, and its steps in runs between them */}
       {workParts && workParts.map((part, index) => {
         if (part.kind === 'question') {
-          return <AnsweredQuestionCard key={part.key} entries={answeredQuestions(part.activity) ?? []} />
+          return <AnsweredQuestionCard key={part.key} entries={answeredQuestions(part.activity) ?? []} by={answeredByGuest(part.activity)} />
         }
         if (part.kind === 'text') {
           return (

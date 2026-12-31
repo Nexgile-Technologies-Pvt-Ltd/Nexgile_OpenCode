@@ -676,6 +676,8 @@ export interface MessageOutside {
   id?: string;
   /** An integration sent it for the person, with a token of the organisation. */
   service?: true;
+  /** SHW-4, of the door `shared_chat`: the person may have files changed that this chat changed already. */
+  mayChange?: true;
 }
 
 /**

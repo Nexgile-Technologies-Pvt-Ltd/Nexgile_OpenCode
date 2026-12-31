@@ -57,6 +57,7 @@ import { registerWebEditorHandlers } from './web-editor/handlers.ts'
 import { registerAllWorkHandlers } from './all-work-handlers.ts'
 import { registerChatMoveHandlers } from './chat-moves.ts'
 import { registerPublicationHandlers } from './publications.ts'
+import { registerSharedChatHandlers } from './shared-chats/handlers.ts'
 import { registerSourceHandlers } from './sources/channels.ts'
 import { registerEnvironmentBuildHandlers, type EnvironmentBuilds } from './environment/channels.ts'
 import { SignInStarters } from './sources/oauth-start-guard.ts'
@@ -146,6 +147,8 @@ export interface RunnerHandlerOptions {
   publications?: Parameters<typeof registerPublicationHandlers>[1]
   /** CLI-8: takes what people answer in the list of all work; without it (no platform) every call says so. */
   workTeller?: Parameters<typeof registerAllWorkHandlers>[1]
+  /** SHW-4: chats that are shared alone; without it (no platform) every call says so. */
+  sharedChats?: Parameters<typeof registerSharedChatHandlers>[1]
   /** WEB-16: the hosted callback (default `NEXGILE_SOURCE_OAUTH_CALLBACK_URL`); tests pass their own. */
   sourceOAuthCallbackUrl?: () => string | null
 }
@@ -237,6 +240,8 @@ export function registerRunnerHandlers(
   registerPublicationHandlers(guarded, options.publications ?? null)
   // CLI-8: allWork:answer (platform-api's all-work service only)
   registerAllWorkHandlers(guarded, options.workTeller ?? null)
+  // SHW-4: sharedChats:follow, look, say and answer (platform-api's shared-chats service only)
+  registerSharedChatHandlers(guarded, options.sharedChats ?? null)
   if (options.testHandlers) registerTestHandlers(guarded)
   // An override whose channel core no longer registers protects nothing: say so at start.
   for (const channel of guard.unusedOverrides()) logEvent('runner.override_unused', { channel }, 'error')

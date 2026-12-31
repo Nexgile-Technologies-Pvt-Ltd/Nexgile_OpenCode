@@ -123,6 +123,7 @@ import * as transfer from './session-manager/transfer'
 import * as moves from './session-manager/moves'
 import type { MoreOfChat, NewChat, Partner } from '../chat-moves/take'
 import * as allWork from './session-manager/all-work'
+import * as sharedChats from './session-manager/shared-chats'
 import * as farSessions from './session-manager/far-sessions'
 import * as computerUse from './session-manager/computer-use'
 import * as messageRules from './session-manager/message-rules'
@@ -698,8 +699,8 @@ export class SessionManager implements ISessionManager {
     return userQuestions.askUserQuestion.call(this, managed, question)
   }
 
-  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer): boolean {
-    return userQuestions.respondToUserQuestion.call(this, sessionId, requestId, answer)
+  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer, note?: string): boolean {
+    return userQuestions.respondToUserQuestion.call(this, sessionId, requestId, answer, note)
   }
 
   cancelPendingUserQuestions(sessionId: string): void {
@@ -1031,6 +1032,17 @@ export class SessionManager implements ISessionManager {
   /** CLI-8: every chat of a workspace as the list of all work reads it. */
   chatsNow(workspaceId: string): allWork.ChatNow[] {
     return allWork.chatsNow.call(this, workspaceId)
+  }
+
+  /** SHW-4: a chat that is shared alone, and what its readers answer. */
+  chatToShare(workspaceId: string, sessionId: string): ReturnType<typeof sharedChats.chatToShare> {
+    return sharedChats.chatToShare.call(this, workspaceId, sessionId)
+  }
+  lastTurnOfReader(sessionId: string): { mayChange: boolean } | null {
+    return sharedChats.lastTurnOfReader.call(this, sessionId)
+  }
+  answerOfReader(sessionId: string, requestId: string, answer: Parameters<typeof sharedChats.answerOfReader>[2], by: sharedChats.ChatReader): boolean {
+    return sharedChats.answerOfReader.call(this, sessionId, requestId, answer, by)
   }
 
   onChatEvent(listener: () => void): () => void {

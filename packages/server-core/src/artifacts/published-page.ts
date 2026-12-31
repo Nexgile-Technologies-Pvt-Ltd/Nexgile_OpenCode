@@ -119,10 +119,10 @@ async function drawnPage(config: ArtifactConfig, content: string, builders: Arti
   }
 }
 
-/** The page of the creation's newest version. Throws `ArtifactPageNotBuiltError` for an app that was never built, and `ArtifactExportError`. */
-export async function publishedPage(deps: PublishedPageDeps, id: string): Promise<PublishedPage> {
+/** The page of the creation's newest version, or of the version `of`. Throws `ArtifactPageNotBuiltError` for an app that was never built, and `ArtifactExportError`. */
+export async function publishedPage(deps: PublishedPageDeps, id: string, of?: number): Promise<PublishedPage> {
   const { workspace, service } = deps
-  const read = await service.getVersion(workspace, id)
+  const read = await service.getVersion(workspace, id, of)
   if ('error' in read) throw new ArtifactExportError('unreadable', `Version ${read.version} of "${read.config.name}" cannot be read.`)
   const { config, content } = read
   const { n } = read.version

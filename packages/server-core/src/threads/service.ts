@@ -1211,7 +1211,8 @@ export class ThreadsService {
     return chat && { ...chat, messages: await this.sessionMessages(sessionId) }
   }
 
-  private threadOfSession(workspaceId: string, sessionId: string): { slug: string; thread: ThreadRecord } | undefined {
+  /** The thread whose chat a session is; undefined for any other chat. */
+  threadOfSession(workspaceId: string, sessionId: string): { slug: string; thread: ThreadRecord } | undefined {
     const root = this.host.resolveWorkspaceRoot(workspaceId)
     if (!root) return undefined
     for (const { config } of loadWorkspaceProjects(root)) {
@@ -1490,7 +1491,7 @@ export class ThreadsService {
    * task as it was. False, with nothing done, for any other chat and for what is not the person's words.
    */
   async sendFromChat(workspaceId: string, sessionId: string, text: string, send: ThreadChatSend): Promise<boolean> {
-    const { hidden, sender, appReadsAnswer, replyTo, author, turnNote, artifactSelectionId, ...options } = send.options
+    const { hidden, sender, appReadsAnswer, replyTo, author, turnNote, artifactSelectionId, outside, ...options } = send.options
     if (hidden || sender || appReadsAnswer || !text.trim() || /^\s*\/compact\s*$/i.test(text)) return false
     const chat = this.threadOfSession(workspaceId, sessionId)
     if (!chat) return false
@@ -1499,6 +1500,8 @@ export class ThreadsService {
       ...(author ? { author } : {}),
       ...(turnNote ? { turnNote } : {}),
       ...(artifactSelectionId ? { artifactSelectionId } : {}),
+      // SHW-4: somebody with whom the chat is shared alone wrote it on its page
+      ...(outside?.id ? { outside: { ...outside, id: outside.id } } : {}),
       chat: { ...send, options },
     })
     return true

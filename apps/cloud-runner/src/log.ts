@@ -76,6 +76,11 @@ export type RunnerLogEvent =
   | 'runner.publication_made'
   | 'runner.all_work'
   | 'runner.all_work_answered'
+  // SHW-4: the copies of shared chats, their files, and what readers write and answer; numbers and reasons, never a word of a chat
+  | 'runner.shared_chats'
+  | 'runner.shared_chat_file'
+  | 'runner.shared_chat_said'
+  | 'runner.shared_chat_answered'
   | 'runner.chat_moves_tidied'
   // CWK-5: how a film of a cloud run went to the platform (outcome, run id, round, bytes, reason; never a word of it, a name or a path)
   | 'runner.run_film'

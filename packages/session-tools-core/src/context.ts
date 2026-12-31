@@ -2173,7 +2173,7 @@ export interface UserQuestionAnswer {
   text?: string;
   mode?: string;
   answers?: string[][];
-  /** What the app adds after the answer for the agent (a spec created for the workflow picked) */
+  /** What the app adds after the answer for the agent (a spec created for the workflow picked, who else answered) */
   note?: string;
 }
 

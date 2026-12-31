@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type AskAboutText, keptUnderRules, resultUnderRules, setAskAboutTexts, setMessageRules, workstreamChat } from '@nexgile/shared/message-rules'
+import { type AskAboutText, keptUnderRules, messageRulesOf, resultUnderRules, setAskAboutTexts, setMessageRules, workstreamChat } from '@nexgile/shared/message-rules'
 import type { RunnerEventEntry } from '../../events-outbox.ts'
 import { type MessageRulesHere, NOT_KNOWN_YET } from '../../rules/index.ts'
 import { MessageBook } from '../book.ts'
@@ -336,4 +336,19 @@ describe('suggestions while somebody types, which belong to no chat', () => {
     expect(said()).toEqual([{ sessionId: undefined, userId: id(51), ruleId: id(1), ruleName: 'Mailboxes', kind: 'email', count: 1, outcome: 'hidden', place: 'other' }])
     expect([await typing().suggested(`'${sign}')`, `const to = '${MAIL}'`), await typing().suggested(`'${sign}')`, 'elsewhere'), await typing().suggested('list[0]', '')]).toEqual([`'${MAIL}')`, '', 'list[0]'])
   })
+})
+
+test('the same rules have the same stamp, others another one, so that nobody looks twice at what did not change (SHW-4)', () => {
+  const stamp = () => messageRulesOf('chat-1')!.stamp!('chat-1')
+  const one = stamp()
+  expect(stamp()).toBe(one)
+  const before = rules
+  rules = list(emails('ask'))
+  expect(stamp()).not.toBe(one)
+  rules = NOT_KNOWN_YET
+  expect(stamp()).not.toBe(one)
+  rules = null
+  expect(messageRulesOf('chat-1')).toBeNull()
+  rules = before
+  expect(stamp()).toBe(one)
 })
