@@ -6,6 +6,7 @@
  */
 import { HANDOVER_DELETED, type HANDOVER_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
+import { standingHere } from '../authz/own-roles.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -44,13 +45,13 @@ export function handoverHandlers(deps: AppDeps): Handlers<typeof HANDOVER_ROUTES
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        const { tx, role } = orgScope(ctx)
+        const { tx } = orgScope(ctx)
         return passOn(tx, context(ctx), actorOf(ctx), {
           from: personOf(params.from),
           left: body.left,
           scope: { projectId: null },
           groups: lower(body.groups),
-          org: { callerRole: role, remove: body.remove ? new OrgStore(deps.db, deps.now, deps.config.orgs, deps.auditSink) : null },
+          org: { caller: standingHere(orgScope(ctx)), remove: body.remove ? new OrgStore(deps.db, deps.now, deps.config.orgs, deps.auditSink) : null },
         })
       },
     },

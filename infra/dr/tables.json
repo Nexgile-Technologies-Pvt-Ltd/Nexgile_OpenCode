@@ -747,6 +747,12 @@
   "org_guest_grants": {
     "optional": true
   },
+  "org_role_grants": {
+    "optional": true
+  },
+  "org_roles": {
+    "optional": true
+  },
   "org_guest_reads": {
     "optional": true
   },

@@ -76,6 +76,7 @@
  * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
  * - a workspace's sources and their hosted OAuth sign-in (`SOURCE_SIGN_IN_ROUTES`, `OAUTH_DONE_RESULTS`, WEB-16);
  * - what the agents of an organisation may spend and do at once (`AGENT_LIMITS_ROUTES`), and budgets in money for its people (`BUDGET_ROUTES`);
+ * - the rights (`RIGHTS`), and the roles that an organisation puts together from them (`OWN_ROLE_ROUTES`, `OWN_ROLE_LIMITS`, CTL-3);
  * - the people and groups of a company's directory, over SCIM 2.0 (`DIRECTORY_ROUTES`);
  * - an organisation's shared AI connections and policies for its cloud workspaces (`AI_SETTINGS_ROUTES`, WEB-17);
  * - the three words that stand for its models, Recommended, Strong and Quick (`MODEL_WORDS_ROUTES`, CWK-7);
@@ -225,11 +226,13 @@ export * from './schemas/oauth.ts'
 export * from './schemas/openapi.ts'
 export * from './schemas/objects.ts'
 export * from './schemas/orgs.ts'
+export * from './schemas/own-roles.ts'
 export * from './schemas/personal-data.ts'
 export * from './schemas/privacy.ts'
 export * from './schemas/repositories.ts'
 export * from './schemas/reviews.ts'
 export * from './schemas/repository-wiki.ts'
+export * from './schemas/rights.ts'
 export * from './schemas/roles.ts'
 export * from './schemas/secrets.ts'
 export * from './schemas/source-sign-ins.ts'

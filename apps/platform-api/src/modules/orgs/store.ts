@@ -18,9 +18,11 @@
 import { createJobQueue, sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
-import { PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, type OrgRole, type PersonalDataPolicy } from '@nexgile/platform-client'
+import { AUDITOR_ACTIONS, isOwner, isRight, mayChangeMember, mayGiveRole, memberAllows, PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, standingOf, STUDIO_APPROVER_ACTIONS, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, type OrgRole, type PersonalDataPolicy, type RightId } from '@nexgile/platform-client'
 import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
+import { acrossTheirOrganisations, standingAcross, type Who } from '../../authz/own-roles.ts'
+import type { Standing } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import { requireUnchanged } from '../../http/unchanged.ts'
 import { refusesSecretFiles } from '../../knowledge/hide-secrets.ts'
@@ -132,6 +134,8 @@ export interface MembershipRow {
   studioApprover?: true
   /** The person reads the audit log, whatever their role (`memberAllows`). */
   auditor?: true
+  /** The rights of the own roles that count for the person (CTL-3). */
+  rights?: RightId[]
 }
 
 export const ORG_ON_DELETED = 'org.on_deleted'
@@ -175,6 +179,20 @@ const personalSpaceRefusal = (action: string) =>
   new AuthzRefusal(action, 'personal_space', 'forbidden', { message: 'A personal space keeps its name and address.', details: { reason: 'personal_space' } })
 const accountDeleted = () => new ApiError('conflict', 'This person deleted their account.', { details: { reason: 'account_deleted' } })
 const lastOwner = () => new ApiError('conflict', 'An organisation needs at least one owner.', { details: { reason: 'last_owner' } })
+/** Nobody changes or takes out somebody who has a power that only a built-in role gives and that they lack themselves (`mayChangeMember`). */
+const protectedMember = (action: 'member.role.update' | 'member.remove', theirs: OrgRole, targetId: string): AuthzRefusal =>
+  isOwner(theirs)
+    ? new AuthzRefusal(action, 'owner_protected', 'forbidden', { message: action === 'member.remove' ? 'Only an owner can remove an owner.' : 'Only an owner can change an owner or make one.', details: { reason: 'owner_protected' }, target: { user_id: targetId } })
+    : new AuthzRefusal(action, 'member_protected', 'forbidden', { message: 'Only somebody with the same role or a higher one can do this.', details: { reason: 'member_protected' }, target: { user_id: targetId } })
+/** Nobody gives a built-in role that opens more than they may do themselves (`mayGiveRole`). */
+export const notTheirsToGive = (action: string, role: OrgRole, targetId?: string): AuthzRefusal =>
+  isOwner(role)
+    ? new AuthzRefusal(action, 'owner_protected', 'forbidden', { message: 'Only an owner can change an owner or make one.', details: { reason: 'owner_protected' }, ...(targetId && { target: { user_id: targetId } }) })
+    : new AuthzRefusal(action, 'right_missing', 'forbidden', { message: 'You cannot give a role that opens more than you may do yourself.', details: { reason: 'right_missing', role }, ...(targetId && { target: { user_id: targetId } }) })
+/** The same for what a member of any role can have besides: approving in Studio, reading the audit log. */
+const mustDo = (caller: Who, actions: readonly string[], targetId: string): void => {
+  if (!actions.every((action) => memberAllows(standingOf(caller), action))) throw new AuthzRefusal('member.role.update', 'right_missing', 'forbidden', { message: 'You cannot give a right that you do not have yourself.', details: { reason: 'right_missing' }, target: { user_id: targetId } })
+}
 const membersFull = (max: number) => new ApiError('quota_exceeded', 'This organisation has no free seat.', { details: { limit: 'members', max } })
 
 /** The marks that people and keyboards write for an apostrophe. */
@@ -388,8 +406,9 @@ export class OrgStore {
     return this.db.withUser(
       userId,
       async (tx) => {
-        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; studio_approver: boolean; auditor: boolean; created_at: Date; suspended: boolean; personal: boolean }>`
-          select o.id, o.slug, o.name, m.role, m.studio_approver, m.auditor, o.created_at, o.suspended_at is not null as suspended, o.personal
+        await acrossTheirOrganisations(tx, userId)
+        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; studio_approver: boolean; auditor: boolean; who: Standing; created_at: Date; suspended: boolean; personal: boolean }>`
+          select o.id, o.slug, o.name, m.role, m.studio_approver, m.auditor, ${standingAcross(tx)} as who, o.created_at, o.suspended_at is not null as suspended, o.personal
           from memberships m join organizations o on o.id = m.org_id
           where m.user_id = ${userId} and o.deleted_at is null
           order by o.name, o.id
@@ -405,6 +424,7 @@ export class OrgStore {
           ...(r.personal ? { personal: true as const } : {}),
           ...(r.studio_approver ? { studioApprover: true as const } : {}),
           ...(r.auditor ? { auditor: true as const } : {}),
+          ...(r.who.rights ? { rights: r.who.rights.filter(isRight) } : {}),
         }))
         const current = session[0]?.current_org_id ?? null
         return { memberships, currentOrgId: current && memberships.some((m) => m.orgId === current) ? current : null }
@@ -833,18 +853,17 @@ export class OrgStore {
    * rows are locked first, so two owners demoting each other at once end with one owner (the second waits, then
    * answers 409).
    */
-  async updateRole(tx: OrgTx, actor: Actor, callerRole: OrgRole, targetId: string, role: OrgRole): Promise<void> {
+  async updateRole(tx: OrgTx, actor: Actor, caller: Who, targetId: string, role: OrgRole): Promise<void> {
     const owners = await this.lockOwners(tx)
     const target = await this.memberForUpdate(tx, targetId)
     if (!target) throw new ApiError('not_found')
-    if (callerRole !== 'owner' && (target.role === 'owner' || role === 'owner')) {
-      throw new AuthzRefusal('member.role.update', 'owner_protected', 'forbidden', { message: 'Only an owner can change an owner or make one.', details: { reason: 'owner_protected' }, target: { user_id: targetId } })
-    }
+    if (!mayChangeMember(caller, target.role)) throw protectedMember('member.role.update', target.role, targetId)
     if (target.role === role) return
-    if (target.role === 'owner' && !owners.some((id) => id !== targetId)) throw lastOwner()
-    if (role === 'owner' && target.gone) throw accountDeleted()
+    if (!mayGiveRole(caller, role, target.role)) throw notTheirsToGive('member.role.update', role, targetId)
+    if (isOwner(target.role) && !owners.some((id) => id !== targetId)) throw lastOwner()
+    if (isOwner(role) && target.gone) throw accountDeleted()
     // an owner has no last day: the organisation keeps one
-    if (role === 'owner') await this.setEnd(tx, actor, callerRole, targetId, null)
+    if (isOwner(role)) await this.setEnd(tx, actor, caller, targetId, null)
     await tx.named('orgs.member_role')`update memberships set role = ${role}, role_group = null where org_id = ${tx.orgId} and user_id = ${targetId}`
     await this.record(tx, actor, 'member.role_changed', { type: 'user', id: targetId }, { from: target.role, to: role })
     await notifyMembershipChanged(tx, targetId)
@@ -856,12 +875,13 @@ export class OrgStore {
    * removed the member (`ending.ts`). Never an owner's (409 `owner_stays`), and as for a role an admin does not decide about an
    * owner. Whoever sets it is asked before the end: extend, or let it end.
    */
-  async setEnd(tx: OrgTx, actor: Actor, callerRole: OrgRole, targetId: string, endsAt: Date | null): Promise<void> {
+  async setEnd(tx: OrgTx, actor: Actor, caller: Who, targetId: string, endsAt: Date | null): Promise<void> {
     const target = await this.memberForUpdate(tx, targetId)
     if (!target) throw new ApiError('not_found')
-    if (target.role === 'owner') {
+    if (!isOwner(target.role) && !mayChangeMember(caller, target.role)) throw protectedMember('member.role.update', target.role, targetId)
+    if (isOwner(target.role)) {
       if (endsAt === null) return
-      if (callerRole !== 'owner') throw new AuthzRefusal('member.role.update', 'owner_protected', 'forbidden', { message: 'Only an owner can change an owner or make one.', details: { reason: 'owner_protected' }, target: { user_id: targetId } })
+      if (!mayChangeMember(caller, target.role)) throw protectedMember('member.role.update', target.role, targetId)
       throw new ApiError('conflict', 'An owner stays: change their role first.', { details: { reason: 'owner_stays' } })
     }
     const [before] = await tx.named('orgs.member_end')<{ ends_at: Date | null }>`select ends_at from memberships where org_id = ${tx.orgId} and user_id = ${targetId}`
@@ -877,7 +897,8 @@ export class OrgStore {
    * Lets a member of any role approve in Studio, or no longer (`member.studio_approver_changed`): entries of the business map, test
    * cases, releases and apps for the store. Owners and admins do that by their role.
    */
-  async setStudioApprover(tx: OrgTx, actor: Actor, targetId: string, on: boolean): Promise<void> {
+  async setStudioApprover(tx: OrgTx, actor: Actor, caller: Who, targetId: string, on: boolean): Promise<void> {
+    if (on) mustDo(caller, STUDIO_APPROVER_ACTIONS, targetId)
     if (!(await this.memberForUpdate(tx, targetId))) throw new ApiError('not_found')
     const changed = await tx.named('orgs.member_studio_approver')`
       update memberships set studio_approver = ${on} where org_id = ${tx.orgId} and user_id = ${targetId} and studio_approver <> ${on} returning user_id`
@@ -887,7 +908,8 @@ export class OrgStore {
   }
 
   /** Lets a member of any role read the audit log, or no longer (`member.auditor_changed`). Owners and admins read it by their role. */
-  async setAuditor(tx: OrgTx, actor: Actor, targetId: string, on: boolean): Promise<void> {
+  async setAuditor(tx: OrgTx, actor: Actor, caller: Who, targetId: string, on: boolean): Promise<void> {
+    if (on) mustDo(caller, AUDITOR_ACTIONS, targetId)
     if (!(await this.memberForUpdate(tx, targetId))) throw new ApiError('not_found')
     const changed = await tx.named('orgs.member_auditor')`
       update memberships set auditor = ${on} where org_id = ${tx.orgId} and user_id = ${targetId} and auditor <> ${on} returning user_id`
@@ -901,8 +923,8 @@ export class OrgStore {
    * `member.leave` or `member.remove` accordingly). Admins cannot remove an owner (403); the last owner cannot go
    * (409 `last_owner`). `actor` null: the last day of the membership is over (SGN-10).
    */
-  async removeMember(tx: OrgTx, actor: Actor | null, callerRole: OrgRole, targetId: string): Promise<'left' | 'removed'> {
-    return this.endMembership(tx, actor, callerRole, targetId)
+  async removeMember(tx: OrgTx, actor: Actor | null, caller: Who, targetId: string): Promise<'left' | 'removed'> {
+    return this.endMembership(tx, actor, caller, targetId)
   }
 
   /** The company's directory says that somebody is gone (modules/directory/); the last owner stays here too (409 `last_owner`). */
@@ -910,17 +932,15 @@ export class OrgStore {
     await this.endMembership(tx, by, 'owner', targetId)
   }
 
-  private async endMembership(tx: OrgTx, by: Actor | DirectoryActor | null, callerRole: OrgRole, targetId: string): Promise<'left' | 'removed'> {
+  private async endMembership(tx: OrgTx, by: Actor | DirectoryActor | null, caller: Who, targetId: string): Promise<'left' | 'removed'> {
     const actor = by && 'userId' in by ? by : null
     const directory = by && !('userId' in by) ? by : null
     const owners = await this.lockOwners(tx)
     const self = targetId === actor?.userId
     const target = await this.memberForUpdate(tx, targetId)
     if (!target) throw new ApiError('not_found')
-    if (!self && callerRole !== 'owner' && target.role === 'owner') {
-      throw new AuthzRefusal('member.remove', 'owner_protected', 'forbidden', { message: 'Only an owner can remove an owner.', details: { reason: 'owner_protected' }, target: { user_id: targetId } })
-    }
-    if (target.role === 'owner' && !owners.some((id) => id !== targetId)) throw lastOwner()
+    if (!self && !mayChangeMember(caller, target.role)) throw protectedMember('member.remove', target.role, targetId)
+    if (isOwner(target.role) && !owners.some((id) => id !== targetId)) throw lastOwner()
     const name = (await this.member(tx, targetId))?.displayName ?? null
     const leavingHooks = await runMemberLeavingHooks(tx, { orgId: tx.orgId, userId: targetId })
     await tx.named('orgs.member_delete')`delete from memberships where org_id = ${tx.orgId} and user_id = ${targetId}`
@@ -1044,7 +1064,7 @@ export class OrgStore {
   }
 
   /** A new token and 7 more days for an open invitation (`invitation.resent`); the old token stops working. */
-  async resendInvitation(tx: OrgTx, actor: Actor, invitationId: string): Promise<{ invitation: InvitationRow; token: string }> {
+  async resendInvitation(tx: OrgTx, actor: Actor, caller: Who, invitationId: string): Promise<{ invitation: InvitationRow; token: string }> {
     await lock(tx, `orgs.seats:${tx.orgId}`)
     await this.holdOrg(tx)
     const rows = await tx.named('orgs.invite_lock')<{ id: string; email: string; role: InvitableRole; invited_by: string; created_at: Date; expires_at: Date }>`
@@ -1052,6 +1072,7 @@ export class OrgStore {
       where org_id = ${tx.orgId} and id = ${invitationId} and accepted_at is null and revoked_at is null for update`
     const current = rows[0]
     if (!current) throw new ApiError('not_found')
+    if (!mayGiveRole(caller, current.role)) throw notTheirsToGive('member.invite', current.role)
     const now = this.clock()
     // An expired invitation holds no seat; making it open again needs one.
     if (current.expires_at.getTime() <= now.getTime()) await this.checkSeats(tx, { invitationId })

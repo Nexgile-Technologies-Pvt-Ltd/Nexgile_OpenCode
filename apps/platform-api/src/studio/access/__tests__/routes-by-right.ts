@@ -20,7 +20,15 @@ export const NEEDS: Record<StudioProjectRight, string> = {
   manage: `access.open access.find access.add access.change access.remove units.placeProject git.connect git.disconnect git.owners git.make branches.rules projects.delete projects.bringBack`,
 }
 /** A route that asks for more when its request does, as the one of the isolation suite: the locked cases are for whoever may approve. */
-export const FOR_MORE: Record<string, { right: StudioProjectRight; action: Action }> = { 'studio.tests.files': { right: 'release', action: 'studio.entry.approve' } }
+export const FOR_MORE: Record<string, { right: StudioProjectRight; action: Action }> = {
+  'studio.tests.files': { right: 'release', action: 'studio.entry.approve' },
+  // somebody else has proposed what this takes back
+  'studio.tests.takeBack': { right: 'release', action: 'studio.entry.approve' },
+}
+const at = (right: StudioProjectRight) => STUDIO_PROJECT_RIGHTS.indexOf(right)
+/** With which reason a route below a project refuses somebody whose role allows it, and who has `has` on the project. Null: it answers. */
+export const refusalOf = (id: string, needs: StudioProjectRight, has: StudioProjectRight): 'project_right' | 'role' | null =>
+  at(FOR_MORE[id]?.right ?? needs) <= at(has) ? null : id === 'studio.tests.takeBack' && at(needs) <= at(has) ? 'role' : 'project_right'
 const idsOf = (words: string) => words.trim().split(/\s+/).map((id) => `studio.${id}`)
 export const BELOW = STUDIO_PROJECT_RIGHTS.flatMap((right) => idsOf(NEEDS[right]).map((id) => ({ id, needs: right })))
 /** The routes of the whole organisation. None of them tells of a project that is shut to whoever asks, but these: Owners and Admins find one with them, see which ones somebody else sees and manages (FIN-3), and read how many findings it has and how bad they are, without a word of them (EVA-8). */

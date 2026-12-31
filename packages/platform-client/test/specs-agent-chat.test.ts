@@ -123,6 +123,7 @@ describe('the routes', () => {
       ['specs.agentChats.attachment', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId', 200],
       ['specs.agentChats.deleteAttachment', 'DELETE', '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId', 204],
       ['specs.agentChats.readAttachment', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/file', 302],
+      ['specs.agentChats.attachmentPage', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/pages/:page', 200],
       ['specs.agentChats.shares', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/shares', 200],
       ['specs.agentChats.share', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/shares', 201],
       ['specs.agentChats.itemShares', 'GET', '/api/v1/orgs/:orgId/work-items/:key/shared-chats', 200],

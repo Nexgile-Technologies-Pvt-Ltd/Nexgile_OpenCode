@@ -62463,6 +62463,8 @@
   "web.apiTokens.scopes.orgRead_personalSpace": "Read your personal space.",
   "web.apiTokens.scopes.reposRead": "List the organisation's repositories.",
   "web.apiTokens.scopes.reposRead_personalSpace": "List your personal space's repositories.",
+  "web.apiTokens.scopes.rolesWrite": "Read, make and change the organisation's own roles, and give and take them.",
+  "web.apiTokens.scopes.rolesWrite_personalSpace": "Read, make and change the roles of your personal space.",
   "web.apiTokens.scopes.securityRead": "Read the security findings of the repositories this token can see, and download them as a file.",
   "web.apiTokens.scopes.securityWrite": "Take in what a scanner found, and change where a security finding stands.",
   "web.apiTokens.scopes.skillsRead": "List the organisation's Skills Library and download the skills this token may load.",

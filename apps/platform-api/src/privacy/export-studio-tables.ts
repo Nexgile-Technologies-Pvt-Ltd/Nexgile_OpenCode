@@ -54,6 +54,19 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
         and (${id(after, 'group_id')}::uuid is null or (group_id, user_id) > (${id(after, 'group_id')}::uuid, ${id(after, 'user_id')}::uuid))
       order by group_id, user_id limit ${limit}`,
   },
+  // CTL-3: the roles that the organisation put together itself, and who has them
+  org_roles: {
+    columns: ['org_id', 'id', 'name', 'description', 'made_from', 'rights', 'known', 'version', 'created_by', 'created_at', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_roles')<Row>`
+      select org_id, id, name::text as name, description, made_from, rights, known, version, created_by, created_at, updated_by, updated_at
+      from org_roles where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  org_role_grants: {
+    columns: ['org_id', 'id', 'role_id', 'user_id', 'group_id', 'directory_group_id', 'token_id', 'given_by', 'given_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_role_grants')<Row>`
+      select org_id, id, role_id, user_id, group_id, directory_group_id, token_id, given_by, given_at
+      from org_role_grants where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
   // ORG-3: the units of the organisation, and who has a place in one
   org_units: {
     columns: ['id', 'org_id', 'parent_id', 'path', 'name', 'created_by', 'created_at', 'updated_at'],

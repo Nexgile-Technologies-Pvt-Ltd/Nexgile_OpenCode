@@ -2384,12 +2384,17 @@ The base tables:
   (`preview_guest_passes`, which names nobody), and adds to `previews` the hash of that password, the branch, whether a pull request names the address, whether the workspace's
   runner is still to be told so (`link_due`), how often the password let somebody in, and a number that counts the changes. `preview_rules` says how far the owners and editors of a
   workspace may share, one row for an organisation that chose it. Expand only: new columns that may be empty or have a default, two checks that allow more, three new tables.
-- `0660_audit_overview.sql` and `0661_audit_overview_indexes.sql` (SEE-6, [the audit log begins with an overview](audit-log.md#the-overview)) add the counts of
+- `0661_audit_overview.sql` and `0662_audit_overview_indexes.sql` (SEE-6, [the audit log begins with an overview](audit-log.md#the-overview)) add the counts of
   days that are over (`audit_counted`, `audit_day_counts`, `audit_day_actors`, `audit_month_actors`), when a person changed something or was refused
   (`audit_person_quarters`) and from which countries they were at work (`audit_person_countries`), what somebody has seen with their note
   (`audit_looks_seen`), the programs that follow the log and how often each one asks (`audit_readers`), the checks of the chain (`audit_proofs`), and
   `rested_from` and `rested_until` of `api_tokens` and `ended_api_tokens`. The counts hold ids, never names. The second one builds two indexes of `audit_events`
   without holding up what writes to it. Expand only; the code of before leaves all of it alone.
+- `0665_own_roles.sql` (CTL-3, [roles and rights](roles.md)) adds two tables on the tenant convention: `org_roles`, a role that an organisation put together itself, with the names
+  of its rights, and `org_role_grants`, who has it: a person (it ends with the membership), a group made here, a group of the company's directory, or a service token. The functions
+  `own_roles_of`, `own_rights`, `own_token_rights`, `own_right_held` and `people_with_own_right` answer what somebody may do through them, and that nobody has any where the switch
+  `cloud.own_roles` is off (the transaction says so in `app.own_roles`). Five functions that decided by the name of a built-in role ask for the right as well. Expand only: new tables
+  and functions.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

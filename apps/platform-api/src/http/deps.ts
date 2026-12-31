@@ -1,12 +1,13 @@
 /**
  * Everything the HTTP layer depends on, passed in once so tests can swap any part (test/helpers/test-app.ts).
  */
-import { createJobQueue, type Db } from '@nexgile/db'
+import { createJobQueue, useOwnRolesSwitch, type Db } from '@nexgile/db'
 import { SYSTEM_CALLBACK_PATH } from '@nexgile/platform-client'
 import type { PlatformConfig } from '../config.ts'
 import { logAuditHook, type AuditHook } from '../audit.ts'
 import { createAuditSink, type AuditSink } from '../audit/sink.ts'
 import { dbAuthorizer, type Authorizer } from '../authz/authorize.ts'
+import { OWN_ROLES_FLAG } from '../authz/own-roles.ts'
 import { notConnectedDb } from '../database.ts'
 import { FlagService } from '../flags/flags.ts'
 import { hostedModelGate } from '../modules/ai-settings/hosted-model.ts'
@@ -322,6 +323,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useLabelsSwitch((orgId) => flags.isEnabled('specs.knowledge_labels', { orgId }))
   useLeftOutSwitch((orgId) => flags.isEnabled('specs.knowledge_left_out', { orgId }))
   useOutlineSwitch({ outlines: (orgId) => flags.isEnabled('specs.knowledge_outline', { orgId }), chapters: (orgId) => flags.isEnabled('specs.knowledge_chapters', { orgId }) })
+  useOwnRolesSwitch((orgId) => flags.isEnabled(OWN_ROLES_FLAG, { orgId }))
   useAreasSwitch((orgId, userId) => flags.isEnabled('specs.areas', { orgId, userId }))
   usePassagesSwitch((orgId) => flags.isEnabled('specs.knowledge_passages', { orgId }))
   useWithdrawalsSwitch((orgId) => flags.isEnabled('specs.knowledge_withdrawals', { orgId }))

@@ -53,6 +53,7 @@ import { OBJECT_ROUTES } from './schemas/objects.ts'
 import { ORG_ROUTES } from './schemas/orgs.ts'
 import { PRIVACY_ROUTES } from './schemas/privacy.ts'
 import { OWN_MACHINE_ROUTES } from './schemas/own-machines.ts'
+import { OWN_ROLE_ROUTES } from './schemas/own-roles.ts'
 import { NETWORK_ROUTES } from './schemas/private-network.ts'
 import { RELAY_ROUTES } from './schemas/relay.ts'
 import { REPOSITORY_WIKI_ROUTES } from './schemas/repository-wiki.ts'
@@ -449,6 +450,7 @@ export const ROUTES = {
   ...DICTATION_ROUTES,
   ...AGENT_LIMITS_ROUTES,
   ...BUDGET_ROUTES,
+  ...OWN_ROLE_ROUTES,
   ...DIRECTORY_ROUTES,
   ...STUDIO_AREA_ROUTES,
 } as const

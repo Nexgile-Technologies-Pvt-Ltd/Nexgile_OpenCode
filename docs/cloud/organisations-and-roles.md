@@ -12,6 +12,8 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 
 ## Roles and the permission matrix
 
+These are the built-in roles. Roles that an organisation puts together itself, from a list of rights, are in [roles.md](roles.md).
+
 | Action | owner | admin | editor | viewer |
 |---|---|---|---|---|
 | `org.read`, `member.list`, `repo.list`, `workspace.list` | ✓ | ✓ | ✓ | ✓ |
@@ -22,6 +24,7 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `member.invite`, `member.remove`, `member.role.update` | ✓ | ✓ (not to or from owner) | | |
 | `guest.manage` (see every guest, end their access, set the rules for them; SGN-2, [../specs/guests.md](../specs/guests.md)) | ✓ | ✓ | | |
 | `git.installation.manage`, `secret.org.manage`, `usage.read`, `api_token.service.manage` | ✓ | ✓ | | |
+| `role.manage` (make, change, give and take the organisation's own roles; CTL-3, [roles.md](roles.md)) | ✓ | ✓ | | |
 | `audit.read` (read and export the audit log, [audit-log.md](audit-log.md)) | ✓ | ✓ | auditor | auditor |
 | `knowledge.connect` (connect the organisation's document systems, and check, pause and remove a connection; SRC-2) | ✓ | ✓ | | |
 | `org.export` (download the organisation's data; OPS-07) | ✓ | ✓ | | |
@@ -123,6 +126,8 @@ Rules that depend on the person acted on are checked by the handlers after `auth
   `owner_protected`);
 - owners and admins set a deputy for a member who is away (SGN-8, [../specs/deputies.md](../specs/deputies.md)). The deputy
   gets no role by it: they approve where their own role lets them.
+- nobody gives more than they have: whoever changes people, invites them or makes a token through an [own role](roles.md) gives only a built-in role whose rights they have
+  themselves (403 `forbidden`, `details.reason: 'right_missing'`), and changes nobody who is an Owner or an Admin (`member_protected`).
 
 ## How `authorize()` decides
 

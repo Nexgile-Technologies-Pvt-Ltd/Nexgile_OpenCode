@@ -15,7 +15,7 @@
  * Only a change counts. Somebody whom the directory switched off long ago and an administrator invited since stays when the directory
  * sends a new surname; somebody whose membership was ended here by hand is not brought back until the directory switches them off and on.
  */
-import type { Db, OrgTx } from '@nexgile/db'
+import { ownRolesOn, type Db, type OrgTx } from '@nexgile/db'
 import type { OrgRole } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { cutTitle } from '../../audit/activity.ts'
@@ -27,11 +27,12 @@ import { endGuestsOfPerson } from '../../specs/guests/service.ts'
 import type { IdentityStore } from '../identity/store.ts'
 import { registerOnMemberRemoved, registerOnOrgDeleted, seatsFull } from '../orgs/hooks.ts'
 import { notifyMembershipChanged, OrgStore, type OrgLimits } from '../orgs/store.ts'
+import { rightsChanged } from '../own-roles/changed.ts'
 import { followGroups, roleOfGroups } from '../sso/group-roles.ts'
 import { activeProvider, listProviders } from '../sso/providers-store.ts'
 import { emailDomainOf } from '../sso/sign-in.ts'
 import type { DirectoryPerson } from './scim.ts'
-import { allGroupNames, deletePerson, forgetAll, groupNamesOf, keepOut, keepRole, linkPerson, membersWithGroups, personOfAccount, textArray, type PersonRow } from './store.ts'
+import { accountsOf, allGroupNames, deletePerson, forgetAll, groupNamesOf, keepOut, keepRole, linkPerson, membersWithGroups, personOfAccount, textArray, type PersonRow } from './store.ts'
 
 export interface DirectoryEnv {
   db: Db
@@ -173,6 +174,8 @@ export async function signOutOf(env: DirectoryEnv, orgId: string, caller: Caller
  */
 export async function followDirectory(env: Pick<DirectoryEnv, 'auditSink' | 'now'>, tx: OrgTx, personIds: readonly string[] | null, gone: readonly string[] = []): Promise<void> {
   if (personIds?.length === 0) return
+  // a group can have own roles of the organisation: whoever came in or went out has other rights now
+  if (personIds && ownRolesOn(tx.orgId)) await rightsChanged(tx, await accountsOf(tx, personIds))
   const provider = await activeProvider(tx)
   if (!provider || provider.groupRoles.length === 0) return
   const known = new Set([...(await allGroupNames(tx)), ...gone])

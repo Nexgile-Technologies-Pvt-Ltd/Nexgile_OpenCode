@@ -3898,6 +3898,16 @@ async function aBudget(ctx: TwoOrgContext): Promise<string> {
   return id
 }
 
+/** An own role of A (CTL-3) that its viewer has. */
+async function anOwnRole(ctx: TwoOrgContext) {
+  const { admin } = ctx.world.t
+  const [roleId, grantId, name] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `A secret role ${++n}`]
+  await admin`delete from org_roles where org_id = ${A(ctx)}`
+  await admin`insert into org_roles (org_id, id, name, description, rights, known) values (${A(ctx)}, ${roleId}, ${name}, 'what a secret role of A is for', '{audit.read}', '{audit.read}')`
+  await admin`insert into org_role_grants (org_id, id, role_id, user_id) values (${A(ctx)}, ${grantId}, ${roleId}, ${ctx.members.A.viewer.userId})`
+  return { roleId, grantId, ids: [roleId, grantId, name, 'what a secret role of A is for'] }
+}
+
 /** A's billing customer (PLT-16): its reference must not reach B's members. */
 async function aBillingCustomer(ctx: TwoOrgContext): Promise<string> {
   const ref = `fake_cus_iso_${A(ctx).slice(-12)}`
@@ -7169,6 +7179,52 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     setup: async (ctx) => {
       const budgetId = await aBudget(ctx)
       return { input: { params: { orgId: A(ctx), budgetId }, query: { expectedVersion: '1' } }, ids: [budgetId] }
+    },
+  },
+  // CTL-3: own roles. An intruder neither reads, makes, changes nor deletes one of another organisation, and gives nobody there anything
+  'roles.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await anOwnRole(ctx)).ids }) },
+  'roles.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'intruder', rights: [] } }, ids: [] }) },
+  'roles.update': {
+    setup: async (ctx) => {
+      const { roleId, ids } = await anOwnRole(ctx)
+      return { input: { params: { orgId: A(ctx), roleId }, body: { expectedVersion: 1, name: 'intruder' } }, ids, mixed: { params: { orgId: B(ctx), roleId }, body: { expectedVersion: 1, name: 'intruder' } } }
+    },
+  },
+  'roles.delete': {
+    setup: async (ctx) => {
+      const { roleId, ids } = await anOwnRole(ctx)
+      return { input: { params: { orgId: A(ctx), roleId }, query: { expectedVersion: '1', instead: 'nothing' } }, ids, mixed: { params: { orgId: B(ctx), roleId }, query: { expectedVersion: '1', instead: 'nothing' } } }
+    },
+  },
+  'roles.holders': {
+    setup: async (ctx) => {
+      const { roleId, ids } = await anOwnRole(ctx)
+      return { input: { params: { orgId: A(ctx), roleId }, query: {} }, ids: [...ids, ctx.members.A.viewer.userId] }
+    },
+  },
+  'roles.give': {
+    setup: async (ctx) => {
+      const { roleId, ids } = await anOwnRole(ctx)
+      return { input: { params: { orgId: A(ctx), roleId }, body: { to: [{ kind: 'person', id: ctx.members.B.viewer.userId }] } }, ids, mixed: { params: { orgId: B(ctx), roleId }, body: { to: [{ kind: 'person', id: ctx.members.B.viewer.userId }] } } }
+    },
+  },
+  'roles.take': {
+    setup: async (ctx) => {
+      const { roleId, grantId, ids } = await anOwnRole(ctx)
+      return { input: { params: { orgId: A(ctx), roleId, grantId } }, ids, mixed: { params: { orgId: B(ctx), roleId, grantId } } }
+    },
+  },
+  'roles.candidates': {
+    setup: async (ctx) => {
+      const { roleId, ids } = await anOwnRole(ctx)
+      return { input: { params: { orgId: A(ctx), roleId }, query: {} }, ids: [...ids, ctx.members.A.viewer.userId], mixed: { params: { orgId: B(ctx), roleId } } }
+    },
+  },
+  'orgs.members.rights': {
+    setup: async (ctx) => {
+      const { ids } = await anOwnRole(ctx)
+      const userId = ctx.members.A.viewer.userId
+      return { input: { params: { orgId: A(ctx), userId } }, ids: [...ids, userId], mixed: { params: { orgId: B(ctx), userId } } }
     },
   },
   'usage.threads': {

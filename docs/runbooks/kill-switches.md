@@ -348,6 +348,20 @@ on for an organisation, a thread in a workspace can get a machine of its own ([t
 - **Before an older version of the platform is deployed**: turn it off and end every machine first. A version from before MCH-1 does not know the kind `thread` and
   does not delete their disks.
 
+### cloud.own_roles
+
+Not a kill switch: the rollout of roles that an organisation puts together itself (CTL-3, [the guide](../cloud/roles.md)), off by default. While it is
+on for an organisation, Settings has the page **Roles**, and the rights of an own role count for whoever has it.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.own_roles --enabled true --allow-org <slug> …`.
+- **When to take it away**: somebody can do more than their roles say, or people of an organisation with own roles are refused what they may do
+  (`authz_denied_total` goes up there). `bun run admin flags kill cloud.own_roles …`, or `--remove-allow-org <slug>` for one organisation.
+- **What people see**: the page Roles and "What may this person do?" are gone, and the routes answer 403 `feature_disabled`. Everybody has what their
+  built-in role gives, from their next request on: somebody with the role Viewer and an own role is a Viewer again, also in the workspaces that they
+  have open, within a minute.
+- **What keeps working**: the built-in roles, "May approve in Studio" and "May read the audit log". The roles and who has them stay stored.
+- **Back on**: the same command as for the offer. The roles count again, as they were.
+
 ### cloud.person_budgets
 
 Not a kill switch: the rollout of budgets in money (CTL-1, [the guide](../cloud/budgets.md)), off by default. While it is on for an organisation, its

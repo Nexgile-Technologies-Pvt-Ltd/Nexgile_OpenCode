@@ -1276,6 +1276,11 @@ audit rows until retention or OPS-07 removes them.
 | `budgets.updated` | `organization` | `scope`, `work`, `user_id`, `from`, `to` |  | An admin changed a budget in money, with its period, amount and warning before and after. |
 | `budgets.deleted` | `organization` | `scope`, `work`, `period`, `amount_usd`, `user_id` |  | An admin took a budget in money away. |
 | `budgets.use_not_reported` | `organization` | `amount_usd`, `work`, `workspace_id`, `user_id` |  | A workspace used money that it never reported (it was killed in the middle of a call, or its report was changed). The amount counts as spent for the person (`user_id`) and the organisation. |
+| `role.created` | `role` | `role`, `made_from`, `rights` |  | Somebody put together a role of the organisation: its name, the role that it was taken from, and its rights. |
+| `role.changed` | `role` | `role`, `role_before`, `added`, `removed`, `people` |  | Somebody changed a role of the organisation: its name, what it is for, or its rights (`added`, `removed`), and how many people have it. It holds at once. |
+| `role.deleted` | `role` | `role`, `people`, `groups`, `programs`, `instead` |  | Somebody deleted a role of the organisation: how many people, groups and service tokens (`programs`) had it themselves, and the role that they got instead (null: none). |
+| `role.given` | `role` | `role`, `kind`, `to` |  | Somebody gave a role of the organisation to a person, a group, a group of the directory or a service token (`to`). |
+| `role.taken` | `role` | `role`, `kind`, `from` |  | Somebody took a role of the organisation away from a person, a group, a group of the directory or a service token (`from`). |
 | `wiki.write_requested` | `repository` | `run`, `all`, `automatic` |  | The wiki of a repository is written: a person asked for it (`all`: every page anew), or it begins by itself because the repository was just connected (`automatic`, actor `system`). |
 | `wiki.write_stopped` | `repository` | `run` |  | A person stopped the writing of the wiki of a repository. The pages that are there stay. |
 | `wiki.settings_updated` | `repository` | `fields` |  | A person changed the settings of the wiki of a repository: which ones. |

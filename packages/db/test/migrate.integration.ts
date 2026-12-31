@@ -321,6 +321,8 @@ describe('bun run db:migrate', () => {
       'org_identity_providers',
       'org_keys',
       'org_plans',
+      'org_role_grants',
+      'org_roles',
       'org_slugs',
       'org_studio_parts',
       'org_unit_people',

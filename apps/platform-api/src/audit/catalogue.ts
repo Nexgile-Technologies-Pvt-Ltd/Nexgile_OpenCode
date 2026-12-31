@@ -134,6 +134,8 @@ import {
   PERSONAL_DATA_REASON_MAX_CHARS,
   PERSONAL_DATA_RULES,
   NETWORK_LIMITS,
+  OWN_ROLE_LIMITS,
+  ROLE_HOLDER_KINDS,
   OPEN_FOR,
   RESOURCE_CLASS_NAMES,
   SECRET_KINDS,
@@ -646,6 +648,9 @@ const AiSlug = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
 /** So many people a row names whose words came in with a version of a Studio project. */
 export const STUDIO_WRITERS_MAX = 100
 const AiGlobs = z.array(z.string().max(AI_POLICY_GLOB_MAX)).max(AI_POLICY_LIST_MAX).nullable()
+/** CTL-3: the name of an own role, and rights by their names in packages/platform-client/src/schemas/rights.ts. */
+const RoleName = z.string().min(1).max(OWN_ROLE_LIMITS.name)
+const RoleRights = z.array(z.string().max(100)).max(500)
 const BUDGET_NUMBERS = z.strictObject({ period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0).nullable(), warn_percent: z.number().int() })
 const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 'models', 'default_model', 'model_details', 'workspace_scope', 'workspaces'] as const
 const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug'] as const
@@ -7147,6 +7152,37 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ amount_usd: z.number().min(0), work: z.enum(SPEND_WORKS), workspace_id: z.uuid().optional(), user_id: z.uuid().optional() }),
     description: 'A workspace used money that it never reported (it was killed in the middle of a call, or its report was changed). The amount counts as spent for the person (`user_id`) and the organisation.',
     sample: { amount_usd: 0.42, work: 'chat', workspace_id: '01890a5d-ac96-774b-bcce-b302099a8057' },
+  },
+  // CTL-3: the organisation's own roles (docs/cloud/roles.md): the name that the role had then, and names of rights
+  'role.created': {
+    targetType: 'role',
+    details: z.strictObject({ role: RoleName, made_from: RoleName.nullable(), rights: RoleRights }),
+    description: 'Somebody put together a role of the organisation: its name, the role that it was taken from, and its rights.',
+    sample: { role: 'Reviewer', made_from: 'editor', rights: ['cowork.comment', 'cowork.approve'] },
+  },
+  'role.changed': {
+    targetType: 'role',
+    details: z.strictObject({ role: RoleName, role_before: RoleName.optional(), added: RoleRights, removed: RoleRights, people: z.number().int().min(0) }),
+    description: 'Somebody changed a role of the organisation: its name, what it is for, or its rights (`added`, `removed`), and how many people have it. It holds at once.',
+    sample: { role: 'Reviewer', added: [], removed: ['cowork.terminal'], people: 6 },
+  },
+  'role.deleted': {
+    targetType: 'role',
+    details: z.strictObject({ role: RoleName, people: z.number().int().min(0), groups: z.number().int().min(0), programs: z.number().int().min(0), instead: Uuid.nullable() }),
+    description: 'Somebody deleted a role of the organisation: how many people, groups and service tokens (`programs`) had it themselves, and the role that they got instead (null: none).',
+    sample: { role: 'Reviewer', people: 4, groups: 1, programs: 0, instead: null },
+  },
+  'role.given': {
+    targetType: 'role',
+    details: z.strictObject({ role: RoleName, kind: z.enum(ROLE_HOLDER_KINDS), to: Uuid }),
+    description: 'Somebody gave a role of the organisation to a person, a group, a group of the directory or a service token (`to`).',
+    sample: { role: 'Reviewer', kind: 'person', to: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'role.taken': {
+    targetType: 'role',
+    details: z.strictObject({ role: RoleName, kind: z.enum(ROLE_HOLDER_KINDS), from: Uuid }),
+    description: 'Somebody took a role of the organisation away from a person, a group, a group of the directory or a service token (`from`).',
+    sample: { role: 'Reviewer', kind: 'group', from: '01a2273d-97a2-7000-9e62-918f72541c95' },
   },
   // WIS-3: the wiki of a repository (docs/cloud/repository-wiki.md). Ids, addresses of pages, numbers and names of fields; never the text of a page.
   'wiki.write_requested': {

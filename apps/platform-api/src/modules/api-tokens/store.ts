@@ -71,6 +71,12 @@ export async function lookupToken(db: Db, hash: Buffer): Promise<TokenLookup | n
   }
 }
 
+/** The rights of the organisation's own roles that a service token has (CTL-3, authz/own-roles.ts). */
+export async function rightsOfToken(db: Db, orgId: string, id: string): Promise<string[]> {
+  const [row] = await db.withOrg(orgId, (tx) => tx.named('api_tokens.own_rights')<{ rights: string[] }>`select own_token_rights(${orgId}, ${id}) as rights`, { name: 'api_tokens.own_rights' })
+  return row?.rights ?? []
+}
+
 /** A token that nobody used for so many days, and is used again, is worth a look (audit/overview/look.ts): its last rest is kept. */
 export const TOKEN_REST_DAYS = 90
 

@@ -46,8 +46,9 @@
  * commit together (the binder's audit setting says so).
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgRole, ROUTES } from '@nexgile/platform-client'
+import { mayGiveRole, memberAllows, standingOf, type OrgRole, type ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { standingHere, standingIn, type Who } from '../../authz/own-roles.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -58,6 +59,7 @@ import { LINK_SENDER_LIMIT, LINK_USE_LIMITS } from '../identity/one-address.ts'
 import { cut } from '../identity/store.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
 import { sessionOf } from '../identity/sessions.ts'
+import { rolesOfPeople } from '../own-roles/store.ts'
 import { HandoverStore } from '../setup-handovers/store.ts'
 import { invitationsAllowed } from './invitation-counts.ts'
 import { acceptUrl, invitationTokenHash } from './invitation-token.ts'
@@ -71,7 +73,7 @@ import { createOrgDeletionRequest } from '../../privacy/requests.ts'
 import { membershipEnd } from './ending.ts'
 import { lastDayOf } from './last-day.ts'
 import { realTestDataAllowed } from '../../testing/test-data/store.ts'
-import { decodeCursor, foldedName, OrgStore, type Actor, type InvitationRow, type MemberRow, type OrgRow } from './store.ts'
+import { decodeCursor, foldedName, notTheirsToGive, OrgStore, type Actor, type InvitationRow, type MemberRow, type OrgRow } from './store.ts'
 
 type Routes = typeof ROUTES
 
@@ -92,12 +94,12 @@ function orgJson(o: OrgRow) {
 }
 
 /** A member as the caller may see them: emails only for owners and admins (privacy). */
-function memberJson(m: MemberRow, callerRole: OrgRole, callerId: string | null) {
-  const base = { userId: m.userId, displayName: m.displayName, role: m.role, joinedAt: iso(m.joinedAt), ...(m.studioApprover && { studioApprover: true as const }), ...(m.auditor && { auditor: true as const }), ...(m.gone && { accountDeleted: true as const }) }
+function memberJson(m: MemberRow, caller: Who, callerId: string | null, ownRoles?: string[]) {
+  const base = { userId: m.userId, displayName: m.displayName, role: m.role, joinedAt: iso(m.joinedAt), ...(m.studioApprover && { studioApprover: true as const }), ...(m.auditor && { auditor: true as const }), ...(ownRoles && ownRoles.length > 0 && { ownRoles }), ...(m.gone && { accountDeleted: true as const }) }
   // a last day (SGN-10) is between the member and those who set it
   const end = m.endsAt ? { endsOn: lastDayOf(m.endsAt) } : {}
   const group = m.roleGroup ? { roleGroup: m.roleGroup } : {}
-  if (callerRole === 'owner' || callerRole === 'admin') return { ...base, email: m.email, ...end, ...group }
+  if (memberAllows(standingOf(caller), 'member.role.update')) return { ...base, email: m.email, ...end, ...group }
   return m.userId === callerId ? { ...base, ...end, ...group } : base
 }
 
@@ -506,11 +508,13 @@ export function orgHandlers(
       rateLimit: READS,
       audit: null,
       async handle(ctx, { query }) {
-        const { tx, role } = orgScope(ctx)
-        const byEmail = role === 'owner' || role === 'admin'
+        const { tx } = orgScope(ctx)
+        const caller = standingHere(orgScope(ctx))
+        const byEmail = memberAllows(caller, 'member.role.update')
         const page = await store.listMembers(tx, { limit: query.limit, cursor: decodeCursor(query.cursor), text: foldedName(query.q ?? ''), byEmail, role: query.role ?? null })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { items: page.items.map((m) => memberJson(m, role, actorOf(ctx).userId)), nextCursor: page.nextCursor }
+        const own = await rolesOfPeople(tx, page.items.map((m) => m.userId))
+        return { items: page.items.map((m) => memberJson(m, caller, actorOf(ctx).userId, own.get(m.userId))), nextCursor: page.nextCursor }
       },
     },
 
@@ -519,17 +523,19 @@ export function orgHandlers(
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        const { tx, role } = orgScope(ctx)
-        if (body.role !== undefined) await store.updateRole(tx, actorOf(ctx), role, params.userId, body.role)
+        const { tx } = orgScope(ctx)
+        const caller = standingHere(orgScope(ctx))
+        if (body.role !== undefined) await store.updateRole(tx, actorOf(ctx), caller, params.userId, body.role)
         if (body.endsOn != null && !deps.flags.isEnabled('specs.project_guests', { orgId: params.orgId, userId: actorOf(ctx).userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.project_guests' } })
-        if (body.endsOn !== undefined) await store.setEnd(tx, actorOf(ctx), role, params.userId, body.endsOn === null ? null : membershipEnd(body.endsOn, deps.now()))
-        if (body.studioApprover !== undefined) await store.setStudioApprover(tx, actorOf(ctx), params.userId, body.studioApprover)
-        if (body.auditor !== undefined) await store.setAuditor(tx, actorOf(ctx), params.userId, body.auditor)
+        if (body.endsOn !== undefined) await store.setEnd(tx, actorOf(ctx), caller, params.userId, body.endsOn === null ? null : membershipEnd(body.endsOn, deps.now()))
+        if (body.studioApprover !== undefined) await store.setStudioApprover(tx, actorOf(ctx), caller, params.userId, body.studioApprover)
+        if (body.auditor !== undefined) await store.setAuditor(tx, actorOf(ctx), caller, params.userId, body.auditor)
         const member = await store.member(tx, params.userId)
         if (!member) throw new ApiError('not_found')
         // The caller's role may have changed (an owner demoting themselves): read it again for the email rule.
-        const me = await store.member(tx, actorOf(ctx).userId)
-        return memberJson(member, me?.role ?? 'viewer', actorOf(ctx).userId)
+        const me = await standingIn(tx, actorOf(ctx).userId)
+        const own = await rolesOfPeople(tx, [params.userId])
+        return memberJson(member, me ?? 'viewer', actorOf(ctx).userId, own.get(params.userId))
       },
     },
 
@@ -543,8 +549,7 @@ export function orgHandlers(
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
-        const { tx, role } = orgScope(ctx)
-        await store.removeMember(tx, actorOf(ctx), role, params.userId)
+        await store.removeMember(orgScope(ctx).tx, actorOf(ctx), standingHere(orgScope(ctx)), params.userId)
         return undefined
       },
     },
@@ -560,6 +565,7 @@ export function orgHandlers(
           if (ctx.principal.kind !== 'user') throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.start', message: 'is chosen by a person in a browser, not with a token' }] })
           await checkInvitationStart(tx, deps, ctx.principal.userId, body.start)
         }
+        if (!mayGiveRole(standingHere(orgScope(ctx)), body.role)) throw notTheirsToGive('member.invite', body.role)
         await invitationQuota(tx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const made = await store.createInvitation(tx, actorOf(ctx), { email: body.email, role: body.role, ...(body.start ? { start: body.start } : {}) })
@@ -609,7 +615,7 @@ export function orgHandlers(
         const { tx } = orgScope(ctx)
         await invitationQuota(tx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return withLink(await sendInvitation(tx, await store.resendInvitation(tx, actorOf(ctx), params.invitationId)))
+        return withLink(await sendInvitation(tx, await store.resendInvitation(tx, actorOf(ctx), standingHere(orgScope(ctx)), params.invitationId)))
       },
     },
 
@@ -707,6 +713,7 @@ export async function meOrganisations(store: OrgStore, ctx: RequestContext) {
       ...(m.personal ? { personal: true as const } : {}),
       ...(m.studioApprover ? { studioApprover: true as const } : {}),
       ...(m.auditor ? { auditor: true as const } : {}),
+      ...(m.rights ? { rights: m.rights } : {}),
     })),
     currentOrgId,
   }

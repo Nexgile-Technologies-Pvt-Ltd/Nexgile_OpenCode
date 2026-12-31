@@ -47,6 +47,8 @@ export const FLAG_KEYS = [
   'cloud.prompt_hints',
   // CTL-1: budgets in money for a person and for the organisation
   'cloud.person_budgets',
+  // CTL-3: roles that an organisation puts together itself
+  'cloud.own_roles',
   'cloud.previews',
   'cloud.private_network',
   // WIS-3: a wiki for each repository that keeps itself up to date
