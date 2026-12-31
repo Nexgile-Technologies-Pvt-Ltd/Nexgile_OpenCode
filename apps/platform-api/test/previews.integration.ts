@@ -199,6 +199,19 @@ describe('whoever is signed in and may open it', () => {
     expect(await answer.arrayBuffer().then(() => 'whole', () => 'broken')).toBe('broken')
   })
 
+  test('what changes something reaches the app once, also when the way breaks before the app answered', async () => {
+    const same = { cookie: mine, headers: { 'sec-fetch-dest': 'empty', 'sec-fetch-site': 'same-origin' } }
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      // A connection from before stands ready: a request on it is the one that a client likes to send again
+      expect((await all.go(shared, '/', same)).status).toBe(200)
+      all.seen.length = 0
+      const answer = await all.go(shared, '/way-breaks', { ...same, method, ...(method !== 'DELETE' && { body: 'pay' }) })
+      expect([method, answer.status, all.seen.length]).toEqual([method, 502, 1])
+    }
+    // What only reads may come again, and in the end the visitor hears that nothing answered
+    expect((await all.go(shared, '/way-breaks', same)).status).toBe(502)
+  })
+
   test('hears events as they come, and no longer than they may', async () => {
     const { cookie } = await all.enter(shared, people().editor)
     const answer = await all.go(shared, '/events', { cookie, headers: { accept: 'text/event-stream' } })
