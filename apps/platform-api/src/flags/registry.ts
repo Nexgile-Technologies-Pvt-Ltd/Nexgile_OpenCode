@@ -605,7 +605,7 @@ export const FLAGS = [
     needsAi: true,
     created: '2026-12-31',
     expires: '2027-06-28',
-    gates: { routes: ['data.list', 'data.create', 'data.get', 'data.update', 'data.delete', 'data.check', 'data.tables', 'data.table', 'data.ask', 'data.estimate', 'data.questions', 'data.question', 'data.workspaceQuestions'] },
+    gates: { routes: ['data.list', 'data.create', 'data.get', 'data.update', 'data.delete', 'data.check', 'data.tables', 'data.table', 'data.ask', 'data.estimate', 'data.questions', 'data.question', 'data.workspaceQuestions', 'data.notes', 'data.addNote', 'data.updateNote', 'data.deleteNote'] },
     enforcedIn: 'the route gates above, data-connections/runner-routes.ts and the runner (databases.ts: a chat is told of none, can ask none and has no tool) and data-connections/jobs.ts (nothing is checked or read)',
   },
   {

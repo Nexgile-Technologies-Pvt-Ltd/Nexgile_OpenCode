@@ -22,6 +22,7 @@ import {
   CODE_RULE_LIMITS,
   DATA_DEFAULTS,
   DATA_LIMITS,
+  DATA_NOTE_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
@@ -310,7 +311,7 @@ import { AT_ONCE, WAKE_MS } from '../../apps/platform-api/src/data-connections/s
 import { AUTOMATIC_A_DAY } from '../../apps/platform-api/src/wiki/jobs.ts'
 import { RUN_LIMITS as WIKI_RUN_LIMITS } from '../../apps/platform-api/src/wiki/run.ts'
 import { OWN_PAGES_MAX, WIKI_FILE_MAX_BYTES } from '../../apps/platform-api/src/wiki/settings-file.ts'
-import { PERSON_SOURCE_BODY_BYTES, SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
+import { PERSON_SOURCE_BODY_BYTES, RUNNER_DATA_LIMITS, SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { WORKFLOW_STATE_LIMITS } from '@nexgile/platform-client/schemas/specs-workflows'
 import { SPEC_AGENT_NAMED_SOURCES_MAX } from '@nexgile/spec-model'
@@ -503,6 +504,10 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['pullRequests.*', 'PRQ-4'],
   ['pullRequestReview.*', 'PRQ-5'],
   ['wiki.*', 'WIS-3'],
+  ['data.notes', 'WIS-5'],
+  ['data.addNote', 'WIS-5'],
+  ['data.updateNote', 'WIS-5'],
+  ['data.deleteNote', 'WIS-5'],
   ['data.*', 'WIS-4'],
   ['threads.*', 'DOR-2'],
   ['callbackHosts.*', 'DOR-2'],
@@ -1004,6 +1009,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.repositoryWiki', 'WIS-3'],
   ['runner.data', 'WIS-4'],
   ['runner.dataAsk', 'WIS-4'],
+  ['runner.dataNote', 'WIS-5'],
   ['usage.containers', 'MCH-5'],
   ['usage.*', 'PLT-11'],
   ['plan.*', 'PLT-11'],
@@ -2465,6 +2471,7 @@ function wikiArea(): LimitArea {
 function dataArea(): LimitArea {
   const [d, usual] = [DATA_LIMITS, DATA_DEFAULTS]
   const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'WIS-4' })
+  const noted = (...of: Parameters<typeof row>): Limit => ({ ...row(...of), owner: 'WIS-5' })
   const invalid = '400 `validation_failed`'
   const size = (from: number, to: number) => `${bytesInWords(from)} to ${bytesInWords(to)}`
   const notAsked = (reason: string) => `the question is not asked, and stands in the record with ${code(reason)}`
@@ -2484,6 +2491,10 @@ function dataArea(): LimitArea {
       row('Tables and views that are read of a database', 'connection', num(d.tablesKept), 'the others cannot be asked, and the page says so'),
       row('Rules for hidden columns', 'connection', num(d.hidden), invalid),
       row('Schemas and single tables that may be seen', 'connection', `${num(d.schemas)} and ${num(d.tables)}`, invalid),
+      noted('Notes that people keep on tables and words', 'connection', num(DATA_NOTE_LIMITS.notes), '422 `limit_reached` (`details.limit`: `data_notes`)'),
+      noted('Notes that agents have proposed and nobody has taken over', 'connection', num(DATA_NOTE_LIMITS.proposed), 'the agent is told that it cannot propose one'),
+      noted('The length of a note, and of the word that it is about', 'note', `${num(DATA_NOTE_LIMITS.noteChars)} and ${num(DATA_NOTE_LIMITS.termChars)} characters`, invalid),
+      noted('Notes that an agent gets at once', 'question', num(RUNNER_DATA_LIMITS.notes), 'those that fit come first, and it is said that there are more'),
       row('How long the record of the questions is kept', 'question', `${num(d.questionsKeptDays)} days`, 'it is deleted'),
     ],
   }

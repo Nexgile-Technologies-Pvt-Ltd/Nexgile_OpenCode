@@ -153,7 +153,7 @@ const HOLDS_NONE: Record<string, string> = {
   'the wiki of a repository: words made from its code, and what people wrote about the code, and no knowledge file':
     `repository_wikis repository_wiki_pages repository_wiki_sections repository_wiki_runs`,
   'the databases that a chat can ask: where they are, the names of what is in them and the record of the questions, and no knowledge file':
-    `data_connections data_tables data_questions`,
+    `data_connections data_tables data_questions data_notes`,
   'what is weak in the code of a repository: words of whoever read the code, lines of it, and why a person closed it, and no knowledge file':
     `security_findings security_finding_places security_finding_events security_takes security_settings security_repairs`,
   'other scanners that are read, their projects and entries, and which groups of findings are repaired: names of files and packages of the code, and no knowledge file': `security_sources security_source_projects security_source_pages security_source_entries security_batches security_batch_pieces`,

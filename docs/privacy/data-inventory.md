@@ -2223,6 +2223,10 @@ Retention not named in a row is "as long as the organisation, person or workspac
 | `data_questions` | `id`, `connection_id`, `session_id`, `stated_bytes`, `read_bytes`, `usd`, `ms` | Beside it: its connection and its chat, and what it took: how much was read, how long, and for how much money | customer-content | instructions | 180 days | org (the cascade) | org export |
 | `data_questions` | `seen_at` | When somebody last waited for it, so that one that was lost ends | operational | instructions | 180 days | org (the cascade) | no: true while it runs |
 | `data_questions` | `user_id` | Who asked | personal | contract | 180 days | org, person (set to null; shown as "Deleted user") | org export; personal export (`data-questions.json`) |
+| `data_notes` | `org_id`, `schema_name`, `table_name`, `term`, `note`, `state`, `is_from_agent`, `created_at`, `updated_at` | What people know about such a database: a sentence about a table or about a word that they use, written by a person, or proposed by an agent and not yet taken over. Never in a log or in the audit log | customer-content | instructions | with the connection | org (the cascade) | org export; personal export (`data-notes.json`, those that the person wrote or an agent proposed for them) |
+| `data_notes` | `id`, `connection_id`, `workspace_id`, `session_id`, `version` | Beside it: its connection, and the chat that it was proposed in | customer-content | instructions | with the connection | org (the cascade); the workspace is set to null when it goes | org export |
+| `data_notes` | `person_id` | Who wrote it, or for whom the agent worked | personal | contract | with the connection | org, person (set to null; shown as "Deleted user") | org export; personal export (`data-notes.json`) |
+| `data_notes` | `kept_by` | Who took it over from an agent | personal | contract | with the connection | org, person (set to null; shown as "Deleted user") | org export |
 <!-- postgres:end -->
 
 ## Object storage (PLT-17)

@@ -7835,6 +7835,24 @@ export const AUDIT_ACTIONS = {
     description: 'A person asked such a database, in a chat or on a page: what became of it, how many rows it gave and how much it read. The statement is in the record of the connection under the same id, never here; the rows are nowhere.',
     sample: { connection: 'sales', question: '01a2273d-97a2-7000-9e62-918f72541c96', state: 'ok', reason: null, workspace: '01a2273d-97a2-7000-9e62-918f72541c97', rows: 12, bytes: 81_000_000 },
   },
+  'data.note_added': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, note: Uuid, about: z.enum(['table', 'term']), from_agent: z.boolean() }),
+    description: 'A person wrote down what a table or a word of such a database means, or an agent that worked for them proposed it (`from_agent`). The text of the note is never here.',
+    sample: { connection: 'sales', note: '01a2273d-97a2-7000-9e62-918f72541c98', about: 'term', from_agent: false },
+  },
+  'data.note_changed': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, note: Uuid, fields: z.array(z.enum(['about', 'note', 'kept'])).max(3) }),
+    description: 'A person changed such a note, or took over what an agent had proposed (`kept`): only from then on do agents get it.',
+    sample: { connection: 'sales', note: '01a2273d-97a2-7000-9e62-918f72541c98', fields: ['kept'] },
+  },
+  'data.note_deleted': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, note: Uuid, about: z.enum(['table', 'term']), was: z.enum(['kept', 'proposed']) }),
+    description: 'A person deleted such a note, or said no to one that an agent had proposed.',
+    sample: { connection: 'sales', note: '01a2273d-97a2-7000-9e62-918f72541c98', about: 'table', was: 'proposed' },
+  },
   // WIS-3: the wiki of a repository (docs/cloud/repository-wiki.md). Ids, addresses of pages, numbers and names of fields; never the text of a page.
   'wiki.write_requested': {
     targetType: 'repository',

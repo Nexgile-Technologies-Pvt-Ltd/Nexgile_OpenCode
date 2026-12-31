@@ -436,7 +436,7 @@ async function aWiki(ctx: TwoOrgContext): Promise<{ repositoryId: string; page: 
 }
 /** A database of A that a chat can ask (WIS-4), with a table and a question in its record. Its secret is never opened here: B's calls are refused before. */
 async function aDatabase(ctx: TwoOrgContext) {
-  const [id, question] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  const [id, question, note] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   const [name, table] = [`secret-sales-${++n}`, `secret_table_${n}`]
   const now = new Date(ctx.world.clock.now)
   await ctx.world.t.admin`
@@ -447,7 +447,10 @@ async function aDatabase(ctx: TwoOrgContext) {
   await ctx.world.t.admin`
     insert into data_questions (org_id, id, connection_id, connection_name, user_id, title, statement, state, asked_at, seen_at)
     values (${ctx.orgA.id}, ${question}, ${id}, ${name}, ${ctx.members.A.admin.userId}, ${`Secret question ${n}`}, ${`select 1 from ${table}`}, 'ok', ${now}, ${now})`
-  return { id, question, table, ids: [id, name, question, table] }
+  await ctx.world.t.admin`
+    insert into data_notes (org_id, id, connection_id, schema_name, table_name, note, state, person_id, created_at, updated_at)
+    values (${ctx.orgA.id}, ${note}, ${id}, 'public', ${table}, ${`Secret note ${n}`}, 'kept', ${ctx.members.A.admin.userId}, ${now}, ${now})`
+  return { id, question, note, table, ids: [id, name, question, note, table] }
 }
 const dataFixture = (input: (database: Awaited<ReturnType<typeof aDatabase>>) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture => ({
   setup: async (ctx) => {
@@ -6471,6 +6474,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.repositoryWiki': { exempt: "a runner's session token names its workspace and organisation; only the wikis of that workspace's own repositories are given, and the person it names must be able to open them where the organisation wants that (wiki/__tests__/agents.integration.ts)" },
   'runner.data': { exempt: "a runner's session token names its workspace and organisation, and the person it names must be in that workspace and may ask databases; only what is open for that person is given (data-connections/__tests__/runner.integration.ts)" },
   'runner.dataAsk': { exempt: "the same as runner.data: the connection is looked for by its name among those that are open for the person, in the organisation of the token (data-connections/__tests__/runner.integration.ts)" },
+  'runner.dataNote': { exempt: "the same as runner.data: a note is proposed for a connection that is open for the person, in the organisation of the token (data-connections/__tests__/notes.integration.ts)" },
   'runner.events': { exempt: "a runner's session token names its workspace and organisation; an event naming another one is invalid_data (runner-control.integration.ts)" },
   'runner.fileTransfers.content': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
   'runner.fileTransfers.claimed': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
@@ -7029,6 +7033,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     },
   },
   'data.question': dataFixture(({ question }) => ({ params: { questionId: question } })),
+  'data.notes': dataFixture(),
+  'data.addNote': dataFixture(({ table }) => ({ body: { about: { schema: 'public', table }, note: 'B was here' } })),
+  'data.updateNote': dataFixture(({ note }) => ({ params: { noteId: note }, body: { expectedVersion: 1, note: 'B was here' } })),
+  'data.deleteNote': dataFixture(({ note }) => ({ params: { noteId: note } })),
   'wiki.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aWiki(ctx)).ids }) },
   'wiki.org.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'wiki.org.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { expectedVersion: 0, isAutomatic: false, monthlyUsd: 1 } }, ids: [] }) },

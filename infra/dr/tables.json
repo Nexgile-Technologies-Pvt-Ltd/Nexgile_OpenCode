@@ -2485,6 +2485,9 @@
   "data_connections": {
     "optional": true
   },
+  "data_notes": {
+    "optional": true
+  },
   "data_questions": {
     "optional": true
   },

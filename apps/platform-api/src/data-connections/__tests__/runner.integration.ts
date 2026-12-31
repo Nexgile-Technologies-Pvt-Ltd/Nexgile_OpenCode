@@ -6,7 +6,7 @@ import type { Person } from '../../../test/helpers/two-orgs.ts'
 import { inLines } from '../runner-routes.ts'
 import { type DataWorld, dataWorld, openShop, PASSWORD } from './data-world.ts'
 
-const NOTHING = { databases: [], tables: null, named: null }
+const NOTHING = { databases: [], tables: null, named: null, notes: null }
 const SLOW = 'select count(*) as n from orders a cross join orders b cross join (select id from orders limit 8) c'
 
 let x: DataWorld
@@ -52,7 +52,7 @@ async function until(what: () => Promise<boolean>, ms = 10_000): Promise<void> {
 describe('what a session sees', () => {
   test('is what its person may ask, without an address, an account or a password', async () => {
     const list = await read({ what: 'list' })
-    expect(list).toEqual({ databases: [{ name: 'sales', about: 'Orders and customers', system: 'postgresql', state: 'ready', tables: 4, readAt: expect.any(String), limits: { seconds: 60, rows: 1_000, bytes: 1e14, dayBytes: 1e14, usedToday: expect.any(Number) } }], tables: null, named: null })
+    expect(list).toEqual({ databases: [{ name: 'sales', about: 'Orders and customers', system: 'postgresql', state: 'ready', tables: 4, readAt: expect.any(String), limits: { seconds: 60, rows: 1_000, bytes: 1e14, dayBytes: 1e14, usedToday: expect.any(Number) } }], tables: null, named: null, notes: null })
     const all = JSON.stringify([list, await read({ what: 'describe', connection: 'SALES' }), await read({ what: 'describe', connection: 'sales', table: 'orders' })])
     for (const secret of [PASSWORD, shop.reader, shop.name, '127.0.0.1', 'board room']) expect(all).not.toContain(secret)
   })

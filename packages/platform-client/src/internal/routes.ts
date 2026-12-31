@@ -114,7 +114,7 @@ import { PERSON_SOURCES_ROUTE, RunnerPersonSources, RunnerPersonSourcesRequest, 
 import { RULES_ROUTE, RunnerRules, RunnerRulesHeld } from './rules.ts'
 import { RunnerSystems, SYSTEMS_ROUTE } from './systems.ts'
 import { REPOSITORY_WIKI_ROUTE, RunnerWiki, RunnerWikiRequest } from './repository-wiki.ts'
-import { DATA_ASK_ROUTE, DATA_LINES_TYPE, DATA_ROUTE, RunnerData, RunnerDataAsk, RunnerDataRequest } from './data.ts'
+import { DATA_ASK_ROUTE, DATA_LINES_TYPE, DATA_NOTE_ROUTE, DATA_ROUTE, RunnerData, RunnerDataAsk, RunnerDataPropose, RunnerDataProposed, RunnerDataRequest } from './data.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
 export const RUNNER_AUTH_REFUSALS = ['token_invalid', 'token_used', 'token_expired', 'token_revoked', 'instance_stopped'] as const
@@ -413,6 +413,16 @@ export const RUNNER_ROUTES = {
     path: `/internal/v1/runner/${DATA_ASK_ROUTE}`,
     body: RunnerDataAsk,
     response: { kind: 'stream', contentTypes: [DATA_LINES_TYPE] },
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.dataNote': defineRoute({
+    id: 'runner.dataNote',
+    method: 'POST',
+    path: `/internal/v1/runner/${DATA_NOTE_ROUTE}`,
+    body: RunnerDataPropose,
+    response: RunnerDataProposed,
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,

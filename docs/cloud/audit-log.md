@@ -1375,6 +1375,9 @@ audit rows until retention or OPS-07 removes them.
 | `data.connection_deleted` | `data_connection` | `connection`, `system` |  | A person deleted such a connection, with its secret. The record of its questions stays until its days are over. |
 | `data.connection_checked` | `data_connection` | `connection`, `only_reads`, `problem` |  | A check of it found something else than the one before (actor `system`): whether its account can only read, and the code of what is wrong. |
 | `data.asked` | `data_connection` | `connection`, `question`, `state`, `reason`, `workspace`, `rows`, `bytes` |  | A person asked such a database, in a chat or on a page: what became of it, how many rows it gave and how much it read. The statement is in the record of the connection under the same id, never here; the rows are nowhere. |
+| `data.note_added` | `data_connection` | `connection`, `note`, `about`, `from_agent` |  | A person wrote down what a table or a word of such a database means, or an agent that worked for them proposed it (`from_agent`). The text of the note is never here. |
+| `data.note_changed` | `data_connection` | `connection`, `note`, `fields` |  | A person changed such a note, or took over what an agent had proposed (`kept`): only from then on do agents get it. |
+| `data.note_deleted` | `data_connection` | `connection`, `note`, `about`, `was` |  | A person deleted such a note, or said no to one that an agent had proposed. |
 | `wiki.write_requested` | `repository` | `run`, `all`, `automatic` |  | The wiki of a repository is written: a person asked for it (`all`: every page anew), or it begins by itself because the repository was just connected (`automatic`, actor `system`). |
 | `wiki.write_stopped` | `repository` | `run` |  | A person stopped the writing of the wiki of a repository. The pages that are there stay. |
 | `wiki.settings_updated` | `repository` | `fields` |  | A person changed the settings of the wiki of a repository: which ones. |
