@@ -52,7 +52,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
 /** The case, with the way to its run for whoever may open it. */
 export function CaseLine({ area, run }: Pick<InboxPlace, 'area'> & { run: Approval['run'] }) {
   const { t } = useTexts()
-  const key = <bdi className="font-medium break-words">{visible(caseInWords(t, run, run.workflow.startsWith('chat:')))}</bdi>
+  const key = <bdi className="font-medium break-words">{visible(caseInWords(t, run, run.workflow.startsWith('chat:'), true))}</bdi>
   return (
     <p className="break-words">
       {t('inbox.case')}{' '}

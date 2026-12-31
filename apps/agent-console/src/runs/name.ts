@@ -22,11 +22,13 @@ export function namesBeside([one, other]: readonly [Named, Named], times: Times)
 /** The number of a run, which is also the key of its case where its package names nothing better: as much of it as tells two cases apart, and as the search takes. */
 const NUMBER = /^([\da-f]{8}-[\da-f]{4})-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i
 
-/** What a run is called for a person who is asked something. The case of a conversation has a number that nobody has given it, and some other cases have nothing but a long one. */
-export function caseInWords(t: Texts['t'], run: { subject: string | null; caseKey: string }, isTalk: boolean): string {
+/** What a run is called for a person who is asked something. The case of a conversation has a number that nobody has given it, and some other cases have nothing but a long one.
+ * `isAfterTheWord`: "Case:" stands before it already. */
+export function caseInWords(t: Texts['t'], run: { subject: string | null; caseKey: string }, isTalk: boolean, isAfterTheWord = false): string {
   if (isTalk && run.subject === null) return t('runs.talk')
   const number = run.subject === null ? NUMBER.exec(run.caseKey)?.[1] : undefined
-  return number === undefined ? nameOfRun(run) : t('runs.numbered', { number })
+  if (number === undefined) return nameOfRun(run)
+  return isAfterTheWord ? number : t('runs.numbered', { number })
 }
 
 /** The workflow of a run. A try in Studio can run one agent or one step alone, and no workflow of a package has such a name. */

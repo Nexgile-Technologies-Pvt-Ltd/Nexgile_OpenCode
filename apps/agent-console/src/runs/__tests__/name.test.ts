@@ -20,6 +20,8 @@ test('a case that has only the long number of its run says that it is a case, wi
   const say = (language: 'en' | 'de', subject: string | null = null) => caseInWords(textsOf(language).t, { subject, caseKey }, false)
   expect([say('en'), say('de'), say('en', 'The lamp')]).toEqual(['Case 019b75a1-7c2b', 'Fall 019b75a1-7c2b', 'The lamp'])
   expect(caseInWords(textsOf('en').t, { subject: null, caseKey: `${caseKey}-2` }, false)).toBe(`${caseKey}-2`)
+  // "Case: 019b75a1-7c2b", and not "Case: Case …"
+  expect(caseInWords(textsOf('en').t, { subject: null, caseKey }, false, true)).toBe('019b75a1-7c2b')
 })
 
 test('its workflow has its title, and what was tried alone says so', () => {
