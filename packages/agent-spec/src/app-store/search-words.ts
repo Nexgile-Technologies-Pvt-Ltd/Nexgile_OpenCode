@@ -12,6 +12,7 @@ const SEARCH_WORDS: Readonly<Record<ReadyId, string>> = {
   offer: 'quote quotation price discount proposal sell order estimate',
   'answer-comments': 'social media post posts reply replies mention mentions comment community public twitter x youtube instagram instantly campaign marketing praise complaint insult moderation',
   'prepare-visit': 'meeting appointment customer trip travel route drive car train map directions address who will be there company research sales call google maps linkedin apollo crm',
+  'set-up-project': 'new customer order kick off kickoff onboarding plan template tasks cards board list section due dates team members asana trello project management archive',
   'leave-request': 'holiday vacation absence days off sick sickness ill illness parental time away employee staff approve',
   'fixed-flow': 'refund money back return pay back letter customer invoice',
   'side-by-side': 'refund claims many batch daily list at the same time money back',

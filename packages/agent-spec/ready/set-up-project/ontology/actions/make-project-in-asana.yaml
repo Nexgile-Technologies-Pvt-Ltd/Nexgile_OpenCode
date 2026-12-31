@@ -1,0 +1,41 @@
+id: make-project-in-asana
+title: Set the project up in Asana
+description: "From a template. Asana moves all its days to the new beginning, and what falls on a free day goes on to the next day of work."
+object: project
+connection: asana
+call: { action: make-project, version: "1" }
+input:
+  type: object
+  properties:
+    name: { type: string, title: Name of the project, minLength: 1, maxLength: 200 }
+    template: { type: string, title: Number of the template, minLength: 1, maxLength: 300 }
+    about: { type: string, title: What it is about, maxLength: 1000 }
+    start: { type: string, title: "First day, if the template has one", format: date }
+    dates: { type: array, title: Days that the template asks for, maxItems: 20, items: { type: object, properties: { name: { type: string, maxLength: 200 }, day: { type: string, format: date } }, required: [name, day] } }
+    roles: { type: array, title: Who takes the roles of the template, maxItems: 20, items: { type: object, properties: { role: { type: string, maxLength: 200 }, person: { type: string, maxLength: 320 } }, required: [role, person] } }
+    freeDays: { type: array, title: Days on which nobody works, maxItems: 60, items: { type: string, format: date } }
+  required: [name, template, about]
+output:
+  type: object
+  properties:
+    project: { type: string, title: Its number }
+    name: { type: string, title: Name }
+    link: { type: string, title: Its address, format: uri }
+    sections: { type: array, title: Its parts, items: { type: object, properties: { section: { type: string }, name: { type: string } }, required: [section, name] } }
+  required: [project, name, link, sections]
+effect: reversible
+undo: put-away-in-asana
+key_sent_as: connection
+# The number of the order stands in what the project is about, so an order gets one project
+key: ["${input.about}"]
+check: 
+  read: projects-in-asana
+  with: { words: "${input.name}" }
+  expect: 'len(where(${output}, "about", "==", ${input.about})) > 0'
+  times: 'len(where(${output}, "about", "==", ${input.about}))'
+limit: { count_of: actions, max: 50, per: day, for: workflow }
+approval: { when: never, reason: "Only we see the project at first, and it can be put away again." }
+state: approved
+source: { kind: document, ref: documents/how-we-set-up-projects.md, place: "One order, one project", quote: "Each order gets one project, in Asana or in Trello." }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

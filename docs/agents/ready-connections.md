@@ -9,12 +9,12 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-38 systems with 1079 actions, of which 444 only read and 635 change something, and 108 starts.
+38 systems with 1080 actions, of which 445 only read and 635 change something, and 108 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
 | [Apollo](visit-systems.md#apollo) | 12 | 14 | 2 | A made-up service |
-| [Asana](work-systems.md#asana) | 23 | 42 | 6 | A made-up service |
+| [Asana](work-systems.md#asana) | 24 | 42 | 6 | A made-up service |
 | [Box](file-systems.md) | 3 | 8 | 0 | A made-up service |
 | [Calendly](message-systems.md#calendly) | 4 | 2 | 0 | A made-up service |
 | [ClickUp](work-systems.md#clickup) | 6 | 11 | 4 | A made-up service |

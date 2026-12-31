@@ -864,6 +864,7 @@ actions:
     input: { type: object, properties: { project: *to_project, section: *to_section }, required: [project, section] }
     output: { type: object, properties: { project: *project_number, name: { type: string, title: Its name } }, required: [project, name] }
     asks_first: [{ because: deletes }]
+    shows: section-that-goes
     bounds: { project: { of: values } }
     code: delete-section
     look: { code: gone-section, answer: { list: found } }
@@ -971,8 +972,32 @@ actions:
     input: { type: object, properties: { update: { type: string, title: Number of the state, minLength: 1, maxLength: 30 } }, required: [update] }
     output: { type: object, properties: {} }
     asks_first: [{ because: deletes }]
+    shows: state-that-goes
     code: delete-state-of-project
     look: { code: gone-state, answer: { list: found } }
+
+  read-people-of-project:
+    version: "1"
+    part: people
+    added: 2026-12-31
+    title: { en: Read who is in a project, de: "Lesen, wer in einem Projekt ist" }
+    about: { en: "People and teams, with what each of them may do there.", de: "Personen und Teams, mit dem, was jede und jedes dort darf." }
+    words:
+      en: [members of a project, who is in the project, who works on it, who has access to a project, rights in a project]
+      de: [Mitglieder eines Projekts, wer ist im Projekt, wer arbeitet mit, wer hat Zugriff auf ein Projekt, Rechte im Projekt]
+    docs: https://developers.asana.com/reference/getmemberships
+    changes: false
+    right: [*projects, *people, *teams, *names]
+    choices: { project: project }
+    input:
+      type: object
+      properties:
+        project: *to_project
+        may: { type: string, title: Only those who may do this, enum: [read, comment, change, own] }
+      required: [project]
+    output: { type: array, items: { type: object, properties: { person: { type: string, title: "Number of the person, or of the team" }, name: { type: string, title: Name }, isTeam: { type: boolean, title: It is a team }, may: { type: string, title: What they may do there } }, required: [person, name, isTeam] } }
+    code: read-people-of-project
+    answer: { list: people }
 
   add-people-to-project:
     version: "1"
@@ -1367,6 +1392,7 @@ actions:
     input: { type: object, properties: { allocation: *allocation }, required: [allocation] }
     output: { type: object, properties: {} }
     asks_first: [{ because: deletes }]
+    shows: allocation-that-goes
     code: delete-allocation
     look: { code: gone-allocation, answer: { list: found } }
 
@@ -1590,6 +1616,7 @@ actions:
     input: { type: object, properties: { field: &field { type: string, title: "Field: its name or its number", minLength: 1, maxLength: 300 } }, required: [field] }
     output: { type: object, properties: {} }
     asks_first: [{ because: deletes }]
+    shows: field-that-goes
     code: delete-field
     look: { code: gone-field, answer: { list: found } }
 
@@ -1744,6 +1771,7 @@ actions:
     input: { type: object, properties: { tag: { type: string, title: "Tag: its name or its number", minLength: 1, maxLength: 300 } }, required: [tag] }
     output: { type: object, properties: {} }
     asks_first: [{ because: deletes }]
+    shows: tag-that-goes
     code: delete-tag
     look: { code: gone-tag, answer: { list: found } }
 

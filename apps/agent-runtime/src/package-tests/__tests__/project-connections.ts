@@ -1,0 +1,11 @@
+/** The two systems of the ready project "Set up a project", for the settings of a bench: the made-up ones, a world for each test, with the key of somebody who may make projects there. */
+import { asanaToken, DEV_ASANA, DEV_TRELLO, type FakeApps, trelloToken } from '../../../../../infra/dev/fake-apps.ts'
+
+export const PROJECT_KEYS = { ASANA_KEY: asanaToken('olivia'), TRELLO_KEY: trelloToken('olivia') }
+
+/** The two lines of the settings. */
+export const projectLines = ({ url }: Pick<FakeApps, 'url'>): string =>
+  ([['asana', { workspace: DEV_ASANA.workspace }, 'ASANA_KEY'], ['trello', { api_key: DEV_TRELLO.key }, 'TRELLO_KEY']] as const)
+    .map(([app, fields, env]) => `      ${app}: ${JSON.stringify({ kind: 'app', settings: { app, sign_in: 'key', fields, made_up: url }, secret: { env }, test: { worlds: `${url}/_dev/worlds`, system: app } })}\n`).join('')
+
+export const withProjects = (apps: Pick<FakeApps, 'url'>) => (settings: string): string => settings.replace('    connections:\n', `    connections:\n${projectLines(apps)}`)

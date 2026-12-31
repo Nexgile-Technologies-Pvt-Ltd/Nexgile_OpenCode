@@ -129,7 +129,7 @@ describe('a new board', () => {
 
 describe('a board that is there', () => {
   const world = trelloWorld()
-  const { done, notDone, lost, does, board, boards, state, as, read, fault } = world
+  const { done, notDone, lost, shown, does, board, boards, state, as, read, fault } = world
   const put = { method: 'PUT', times: 3 }
   test('gets another name, text, color and rules, and the answer says what stood there', async () => {
     const id = board('Office move').id
@@ -155,6 +155,7 @@ describe('a board that is there', () => {
     expect((await lost('open-board-again', { board: 'office move' }, put)).found).toMatchObject({ kind: 'found', output: { board: id } })
     expect(board('Office move').id).toBe(id)
     // one of the two boards with the name "Website" is closed already
+    expect(await shown('close-board', { board: 'Website' })).toEqual({ parts: [{ title: 'Website', text: '- To do\n- Doing\n- Done' }], records: (await read('find-cards', { board: 'Website' })).length, people: Object.keys(board('Website').members).length })
     await done('close-board', { board: 'Website' })
     await notDone('open-board-again', { board: 'Website' }, /more than one board "Website".*trello\.com\/b\//)
     expect(APPS.trello!.actions['close-board']).toMatchObject({ asks_first: [{ because: 'deletes' }], undo: 'open-board-again' })
@@ -256,7 +257,7 @@ describe('the lists of a board', () => {
 })
 
 describe('labels and own fields', () => {
-  const { done, notDone, lost, does, label, field, state, read, later } = trelloWorld()
+  const { done, notDone, lost, shown, does, label, field, state, read, later } = trelloWorld()
   test('a label with a name, a color or both, changed and deleted on every card', async () => {
     expect(await done('make-label', { board: 'Website', name: ' waits ', color: 'purple' })).toEqual({ board: expect.any(String), label: label('waits').id })
     expect((await lost('make-label', { board: 'Website', color: 'lime' }, { method: 'POST' })).found).toMatchObject({ kind: 'found', times: 1 })
@@ -268,6 +269,7 @@ describe('labels and own fields', () => {
     expect((await read('read-card', { card: state().cards.find((one: any) => one.name === BREAKS).id })).labels).toEqual(['at once'])
     await notDone('change-label', { board: 'Website', label: 'at once', name: null, color: 'none' }, /needs a name or a color/)
     await notDone('change-label', { board: 'Website', label: 'at once' }, /Say what to change/)
+    expect(await shown('delete-label', { board: 'Website', label: 'at once' })).toEqual({ parts: [{ title: 'at once', to: 'Website' }] })
     expect((await lost('delete-label', { board: 'Website', label: 'at once' }, { method: 'DELETE' })).found).toMatchObject({ kind: 'found', output: { name: 'at once', color: 'orange' } })
     expect(state().cards.find((one: any) => one.name === BREAKS).labels).toEqual([])
     await notDone('delete-label', { board: 'Website', label: 'at once' }, /no label "at once"/)
@@ -298,9 +300,12 @@ describe('labels and own fields', () => {
     expect((await lost('add-choice-to-own-field', { board: 'Website', field: 'shelf', name: 'Cellar' }, { method: 'POST' })).found).toMatchObject({ kind: 'found', times: 1, output: { field: field('Shelf').id } })
     await notDone('add-choice-to-own-field', { board: 'Website', field: 'Shelf', name: 'shelf 99' }, /has the choice "shelf 99" already/)
     await notDone('add-choice-to-own-field', { board: 'Website', field: 'Effort', name: 'x' }, /no field with choices/)
+    expect(await shown('remove-choice-of-own-field', { board: 'Website', field: 'Priority', choice: 'high' })).toEqual({ parts: [{ title: 'High', to: 'Website: Priority' }] })
     expect((await lost('remove-choice-of-own-field', { board: 'Website', field: 'Priority', choice: 'High' }, { method: 'DELETE' })).found).toMatchObject({ kind: 'found', output: { name: 'High' } })
     expect(state().cards.find((one: any) => one.name === BREAKS).values).not.toHaveProperty('Priority')
     await notDone('remove-choice-of-own-field', { board: 'Website', field: 'Priority', choice: 'High' }, /no choice "High".*"Low", "Medium"/)
+    expect(await shown('delete-own-field', { board: 'Website', field: 'Priority' })).toEqual({ parts: [{ title: 'Priority', to: 'Website', text: expect.stringMatching(/^- Low\n- Medium/) }] })
+    expect(await shown('delete-own-field', { board: 'Website', field: 'Effort' })).toEqual({ parts: [{ title: 'Effort', to: 'Website' }] })
     expect((await lost('delete-own-field', { board: 'Website', field: 'Effort' }, { method: 'DELETE' })).found).toMatchObject({ kind: 'found', output: { name: 'Effort' } })
     expect(field('Effort')).toBeUndefined()
   }, 20_000)

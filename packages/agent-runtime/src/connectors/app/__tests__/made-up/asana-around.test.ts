@@ -99,7 +99,7 @@ describe('goals and periods', () => {
 })
 
 describe('who works how much', () => {
-  const { read, done, notDone, notRead, lost, does, state } = asanaWorld()
+  const { read, done, notDone, notRead, lost, shown, does, state } = asanaWorld()
   test('the plans of a project or a person in a span', async () => {
     expect(await read<JsonObject[]>('find-allocations', { project: 'Website' })).toEqual([expect.objectContaining({ personName: 'Mia Member', projectName: 'Website', start: '2027-04-01', end: '2027-04-30', effort: '50', effortIn: 'percent' })])
     expect(await read<JsonObject[]>('find-allocations', { person: 'mia member', from: '2027-05-01' })).toEqual([])
@@ -113,6 +113,7 @@ describe('who works how much', () => {
     expect(await done('change-allocation', { allocation, end: '2027-06-15', effort: null, person: 'mia member' })).toMatchObject({ before: { start: '2027-05-01', end: '2027-05-31', effort: '4', effortIn: 'hoursPerDay' } })
     expect(state().allocations.at(-1)).toMatchObject({ person: 'mia', end: '2027-06-15', effort: null })
     expect((await lost('change-allocation', { allocation, effort: '30' }, { method: 'PUT', times: 3 })).found).toMatchObject({ kind: 'found', output: { before: { effort: null } } })
+    expect(await shown('delete-allocation', { allocation })).toEqual({ parts: [{ title: 'Mia Member', to: 'Office move', text: '2027-05-01 – 2027-06-15' }] })
     await done('delete-allocation', { allocation })
     expect(state().allocations).toHaveLength(1)
     // a second plan with the same days is another plan
@@ -194,7 +195,7 @@ describe('around a task', () => {
 })
 
 describe('tags, fields and teams of the company', () => {
-  const { read, done, notDone, notRead, lost, does, state } = asanaWorld()
+  const { read, done, notDone, notRead, lost, shown, does, state } = asanaWorld()
   const fields = async (): Promise<any[]> => read('list-fields', {})
   test('a tag is made once and deleted', async () => {
     const { tag } = await done('make-tag', { name: 'Vienna', color: 'dark-red' })
@@ -202,6 +203,7 @@ describe('tags, fields and teams of the company', () => {
     await notDone('make-tag', { name: 'vienna' }, /There is a tag "vienna" already/)
     expect((await lost('make-tag', { name: 'Graz' }, { method: 'POST' })).found.kind).toBe('found')
     expect((await lost('make-tag', { name: 'Linz' }, { fault: 'error_500', method: 'POST' })).found.kind).toBe('not_found')
+    expect(await shown('delete-tag', { tag: 'graz' })).toEqual({ parts: [{ title: 'Graz' }] })
     expect((await lost('delete-tag', { tag: 'Graz' }, { method: 'DELETE' })).found.kind).toBe('found')
     await done('delete-tag', { tag })
     expect((await read('find-tags', {})).some((one: any) => ['Vienna', 'Graz'].includes(one.name))).toBe(false)
@@ -223,6 +225,7 @@ describe('tags, fields and teams of the company', () => {
     expect((await read('read-project', { project: 'Website' })).fields.map((one: any) => one.name)).not.toContain('City')
     expect((await lost('add-field-to-project', { project: 'Website', field: 'City' }, { method: 'POST' })).found.kind).toBe('found')
     expect((await lost('take-field-from-project', { project: 'Website', field: 'City' }, { method: 'POST' })).found.kind).toBe('found')
+    expect(await shown('delete-field', { field: 'City' })).toEqual({ parts: [{ title: 'City', text: '- Vienna\n- Graz West\n- Linz an der Donau' }] })
     expect((await lost('delete-field', { field: 'City' }, { method: 'DELETE' })).found.kind).toBe('found')
     expect((await fields()).some((one) => one.name === 'City')).toBe(false)
   })

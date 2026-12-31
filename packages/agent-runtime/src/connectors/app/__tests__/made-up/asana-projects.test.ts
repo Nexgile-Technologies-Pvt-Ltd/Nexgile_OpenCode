@@ -226,7 +226,7 @@ describe('a project itself', () => {
 
 describe('sections', () => {
   const world = asanaWorld()
-  const { done, notDone, lost, does, project, sectionsOf, inSection, state, fault, untilDone } = world
+  const { done, notDone, lost, shown, does, project, sectionsOf, inSection, state, fault, untilDone } = world
   const twice = async (): Promise<string[]> => {
     await does('project', { name: 'Twice', person: 'olivia', sections: ['Open', 'Open', 'Done'] })
     return (await world.read('read-project', { project: 'Twice' })).sections.map((one: any) => one.section)
@@ -256,6 +256,7 @@ describe('sections', () => {
     await does('project', { name: 'Small', person: 'olivia', sections: ['Only'] })
     await notDone('delete-section', { project: 'Small', section: 'Only' }, /last remaining section/, 'server_refused')
     await done('make-section', { project: 'Small', name: 'More' })
+    expect(await shown('delete-section', { project: 'Small', section: 'more' })).toEqual({ parts: [{ title: 'More', to: 'Small' }] })
     expect(await done('delete-section', { project: 'Small', section: 'More' })).toEqual({ project: project('Small').gid, name: 'More' })
   })
   test('lost answers: each is there once, or gone', async () => {
@@ -309,6 +310,7 @@ describe('how a project stands, and who works in it', () => {
     expect(found.kind).toBe('found')
     // the same words once more are a second state
     expect((await lost('write-state-of-project', { project: 'Website', state: 'on_track', title: 'Good again' }, { fault: 'error_500', method: 'POST' })).found.kind).toBe('not_found')
+    expect(await shown('delete-state-of-project', { update: wrote.update })).toEqual({ parts: [{ title: 'Late by a week', to: 'Website' }] })
     await done('delete-state-of-project', { update: wrote.update })
     expect(state().updates.some((one: any) => one.gid === wrote.update)).toBe(false)
     expect((await lost('delete-state-of-project', { update: state().updates.at(-1).gid }, { method: 'DELETE' })).found.kind).toBe('found')
@@ -346,6 +348,8 @@ describe('how a project stands, and who works in it', () => {
     expect(rights).toEqual([{ who: 'Mia Member', before: null, after: 'comment' }, { who: 'editor@acme.test', before: null, after: 'comment' }, { who: 'Olivia Owner', before: 'own', after: 'own' }, { who: 'Adam Admin', before: 'change', after: 'change' }])
     const added = await done('add-people-to-project', input)
     expect(project('Salaries').members).toEqual(['olivia', 'adam', 'mia', 'eddie'])
+    expect((await read<JsonObject[]>('read-people-of-project', { project: 'Salaries' })).map(({ name, isTeam, may }) => [name, isTeam, may])).toEqual([['Olivia Owner', false, 'own'], ['Adam Admin', false, 'change'], ['Mia Member', false, 'comment'], ['Eddie Editor', false, 'comment']])
+    expect((await read<JsonObject[]>('read-people-of-project', { project: 'Salaries', may: 'comment' })).map(({ person }) => person)).toEqual(added.people)
     // whoever was there before stays when it is taken back
     const again = await done('add-people-to-project', { project: 'Salaries', people: ['mia member', 'adam admin'], may: 'read' })
     expect(again).toMatchObject({ people: [], changed: [{ before: 'comment' }, { before: 'change' }] })
@@ -389,7 +393,7 @@ describe('a connection that is kept to some projects', () => {
       // what belongs to the whole company
       ['make-field', { name: 'No', kind: 'text' }], ['make-tag', { name: 'No' }], ['delete-tag', { tag: 'urgent' }], ['add-choice-to-field', { field: 'Priority', name: 'No' }],
     ] as Array<[string, JsonObject]>) await notDone(action, input, /works only in the projects that its setting "projects" names/, 'not_allowed')
-    for (const [action, input] of [['read-project', { project: 'Theirs' }], ['find-tasks', { project: 'Theirs' }], ['read-task', { task: task('Order boxes').gid }], ['read-comments', { task: task('Order boxes').gid }], ['read-history-of-task', { task: task('Order boxes').gid }], ['read-brief', { project: 'Website' }]] as Array<[string, JsonObject]>) await notRead(action, input, /works only in the projects/, 'not_allowed')
+    for (const [action, input] of [['read-project', { project: 'Theirs' }], ['read-people-of-project', { project: 'Theirs' }], ['find-tasks', { project: 'Theirs' }], ['read-task', { task: task('Order boxes').gid }], ['read-comments', { task: task('Order boxes').gid }], ['read-history-of-task', { task: task('Order boxes').gid }], ['read-brief', { project: 'Website' }]] as Array<[string, JsonObject]>) await notRead(action, input, /works only in the projects/, 'not_allowed')
     expect((await read('find-projects', {})).map((one: any) => one.name).toSorted()).toEqual(['Mine', 'New one'])
     await does('change', { task: 'Order boxes', assignee: 'mia' })
     await does('change', { task: 'First', assignee: 'mia' })

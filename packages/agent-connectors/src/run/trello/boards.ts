@@ -12,7 +12,7 @@ import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
 import { attemptAt, CLOCKS_MS, isText, stillComing } from '../common.ts'
 import type { AppFunction, AskedAnswer, FunctionParts } from '../index.ts'
-import type { AppShows, ShownBefore, ShowParts } from '../shown.ts'
+import { type AppShows, beforeItGoes, type ShownBefore, type ShowParts } from '../shown.ts'
 import {
   type Asks, type Board, boardAt, boardIn, boardsOf, get, ID, idOf, isLike, isWithin, labelIn, labelName, list, listIn, listOf, madeAt, many, mayMakeBoards, MOST_OF_A_TEXT, named, type Named, nameIn, numbersIn, one, ownNumber, pagesOf, partOf, remove, send, textAt, textsIn, type Values, within,
 } from './shared.ts'
@@ -253,6 +253,7 @@ const renamedList: AppFunction = async (parts) => {
   return { found: isThere ? [{ board: board.id, list: id, nameBefore: known.nameBefore! }] : [] }
 }
 const cardsOf = (parts: Asks, id: string): Promise<JsonObject[]> => pagesOf(parts, '/lists/{list}/cards', { list: id }, { filter: 'open', sort: '-id', fields: 'name' })
+const inLines = (names: readonly string[], most = 50): { text?: string } => (names.length === 0 ? {} : { text: [...names.slice(0, most).map((name) => `- ${name}`), ...(names.length > most ? [`- … (${names.length - most})`] : [])].join('\n') })
 /** Put away with its cards, or back again. */
 const archiving = (closed: boolean): AppFunction => async (parts) => {
   const { known, writeDown } = parts
@@ -290,13 +291,19 @@ const moveAll = (isLook: boolean): AppFunction => async (parts) => {
   return output
 }
 /** What goes along with a list that is put away. */
-const listWithCards = async (parts: ShowParts): Promise<ShownBefore> => {
+const listWithCards = beforeItGoes(async (parts) => {
   const board = await boardAt(parts, await boardIn(parts, parts.input.board))
   const { id, name } = listIn(board, parts.input.list)
   const cards = await cardsOf(parts, id)
-  const first = placed(cards).slice(0, 50).map((each) => `- ${nameIn(each) ?? ''}`)
-  return { parts: [{ title: name, to: board.name, ...(cards.length > 0 && { text: [...first, ...(cards.length > first.length ? [`- … (${cards.length - first.length})`] : [])].join('\n') }) }], records: cards.length }
-}
+  return { parts: [{ title: name, to: board.name, ...inLines(placed(cards).map((each) => nameIn(each) ?? '')) }], records: cards.length }
+})
+
+/** A board with its lists, how many open cards are on it, and how many people work with it. */
+const boardWithCards = beforeItGoes(async (parts) => {
+  const board = await boardAt(parts, await boardIn(parts, parts.input.board))
+  const cards = await pagesOf(parts, '/boards/{board}/cards', { board: board.id }, { filter: 'open', sort: '-id', fields: 'name' })
+  return { parts: [{ title: board.name, ...inLines(placed(board.lists.filter((each) => each.closed !== true)).map((each) => nameIn(each) ?? '')) }], records: cards.length, people: board.members.length }
+})
 
 // ── Labels ────────────────────────────────────────────────────────────────────
 
@@ -318,7 +325,7 @@ const madeLabel: AppFunction = async (parts) => {
   const [board, before] = [await boardAt(parts, await boardIn(parts, input.board)), new Set(numbersIn(known))]
   return { found: board.labels.filter((each) => isLabel(each, isText(input.name) ? input.name.trim() : '', colorOf(input) ?? null) && !before.has(idOf(each))).map((each) => ({ board: board.id, label: idOf(each) })) }
 }
-async function sameLabel(parts: FunctionParts): Promise<{ board: Board; label: JsonObject | undefined; id: string }> {
+async function sameLabel(parts: Asks & Pick<FunctionParts, 'input' | 'known'>): Promise<{ board: Board; label: JsonObject | undefined; id: string }> {
   const board = await boardAt(parts, await boardIn(parts, parts.input.board))
   const id = isText(parts.known?.label) ? parts.known.label : labelIn(board, String(parts.input.label).trim())
   return { board, id, label: board.labels.find((each) => idOf(each) === id) }
@@ -350,6 +357,12 @@ const deleteLabel: AppFunction = async (parts) => {
   if (label) await remove(parts, '/labels/{label}', { label: id })
   return { board: board.id, ...was }
 }
+const labelThatGoes = beforeItGoes(async (parts) => {
+  const { board, label, id } = await sameLabel(parts)
+  if (!label) throw new BadInput(`The board "${board.name}" has no label ${id} any more.`)
+  const { name, color } = labelShown(label)
+  return { parts: [{ title: String(name ?? color ?? id), to: board.name }] }
+})
 const deletedLabel: AppFunction = async (parts) => {
   if (parts.known === null) return { found: [] }
   const { board, label } = await sameLabel(parts)
@@ -402,6 +415,11 @@ const deleteField: AppFunction = async (parts) => {
   if (field) await remove(parts, '/customFields/{field}', { field: idOf(field) })
   return { board: there.board, name }
 }
+const fieldThatGoes = beforeItGoes(async (parts) => {
+  const there = await fieldsOf(parts, parts.input.board)
+  const field = fieldIn(there, parts.input.field)
+  return { parts: [{ title: nameIn(field) ?? '', to: there.name, ...inLines(optionsOf(field).map(({ name }) => name)) }] }
+})
 const deletedField: AppFunction = async ({ known, ...parts }) => {
   if (known === null) return { found: [] }
   const { board, fields } = await fieldsOf(parts, parts.input.board)
@@ -427,13 +445,23 @@ const addedChoice: AppFunction = async (parts) => {
   const field = choiceFieldIn(there, parts.input.field)
   return { found: optionsOf(field).filter(({ id, name }) => name === nameOf(parts.input.name) && !before.has(id)).map(({ id }) => ({ board: there.board, field: idOf(field), choice: id })) }
 }
+/** The choice that is meant, or undefined when it is gone since an earlier try. */
+function choiceOf(field: JsonObject, choice: Json | undefined, known: JsonObject | null): { id: string; name: string } | undefined {
+  const wanted = String(choice).trim()
+  const option = optionsOf(field).find(({ id, name }) => id === (known?.choice ?? wanted) || (known === null && isLike(name, wanted)))
+  if (!option && known === null) throw new BadInput(`"${String(field.name)}" has no choice "${wanted}". There is ${named(optionsOf(field).map(({ name }) => name))}.`)
+  return option
+}
+const choiceThatGoes = beforeItGoes(async (parts) => {
+  const there = await fieldsOf(parts, parts.input.board)
+  const field = choiceFieldIn(there, parts.input.field)
+  return { parts: [{ title: choiceOf(field, parts.input.choice, null)!.name, to: `${there.name}: ${nameIn(field) ?? ''}` }] }
+})
 const removeChoice: AppFunction = async (parts) => {
   const { input, known, writeDown } = parts
   const there = await fieldsOf(parts, input.board)
   const field = choiceFieldIn(there, input.field)
-  const wanted = String(input.choice).trim()
-  const option = optionsOf(field).find(({ id, name }) => id === (known?.choice ?? wanted) || (known === null && isLike(name, wanted)))
-  if (!option && known === null) throw new BadInput(`"${String(field.name)}" has no choice "${wanted}". There is ${named(optionsOf(field).map(({ name }) => name))}.`)
+  const option = choiceOf(field, input.choice, known)
   const name = option?.name ?? String(known?.name)
   if (known === null) await writeDown({ choice: option!.id, name }, 'before')
   if (option) await remove(parts, '/customFields/{field}/options/{option}', { field: idOf(field), option: option.id })
@@ -574,4 +602,4 @@ export const BOARDS: Readonly<Record<string, AppFunction>> = {
   'make-own-field': makeField, 'made-field': madeField, 'delete-own-field': deleteField, 'deleted-field': deletedField, 'add-choice-to-own-field': addChoice, 'added-choice': addedChoice, 'remove-choice-of-own-field': removeChoice, 'removed-choice': removedChoice,
   'add-people-to-board': addPeople, 'people-added': peopleAdded, 'remove-people-from-board': removePeople, 'people-removed': peopleRemoved, 'find-people': findPeople, 'list-workspaces': listWorkspaces, 'new-boards': newBoards,
 }
-export const BOARD_SHOWS: AppShows[string] = { 'people-added': rightsAfter(true), 'people-removed': rightsAfter(false), 'list-with-cards': listWithCards }
+export const BOARD_SHOWS: AppShows[string] = { 'people-added': rightsAfter(true), 'people-removed': rightsAfter(false), 'list-with-cards': listWithCards, 'board-with-cards': boardWithCards, 'label-that-goes': labelThatGoes, 'field-that-goes': fieldThatGoes, 'choice-that-goes': choiceThatGoes }

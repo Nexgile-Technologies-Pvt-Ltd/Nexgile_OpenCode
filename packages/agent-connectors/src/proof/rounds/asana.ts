@@ -36,6 +36,7 @@ async function ofProject({ account, read, make, change, start, choices, given, p
   await part(async () => {
     const people = [given('colleague')]
     await change('add-people-to-project', { project, people, may: 'read' })
+    await read('read-people-of-project', { project, may: 'read' })
     await change('remove-people-from-project', { project, people })
   })
   await part(async () => {

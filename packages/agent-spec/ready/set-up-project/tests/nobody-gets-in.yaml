@@ -1,0 +1,18 @@
+id: nobody-gets-in
+title: The project lead says no, and the project is there all the same
+workflow: set-up
+input: { order: "2030-27", customer: Fabrikam, name: Shop in Steyr, wants: "One shelf, please.", begins: 2030-04-08, where: asana, template: Fair, people: [kim@customer.test], freeDays: [] }
+recorded:
+  - { read: templates, gave: [{ template: t-1, name: Shop opening }, { template: t-2, name: Fair }] }
+  - { read: template-in-asana, gave: { template: t-2, name: Fair, dates: [{ date: "1", name: Project Start Date }], roles: [] } }
+  - { action: make-project-in-asana, gave: { project: p-1, name: Shop in Steyr, link: "https://asana.test/p-1", sections: [{ section: s-1, name: Before }, { section: s-2, name: After }] } }
+  - { read: projects-in-asana, gave: [{ project: p-1, name: Shop in Steyr, about: "Order 2030-27 of Fabrikam.", isArchived: false, link: "https://asana.test/p-1" }] }
+  - { read: work-in-asana, gave: [{ task: w-1, title: Order the lamps, isDone: false, link: "https://asana.test/w-1" }] }
+  - { action: add-work-in-asana, with: { section: s-1, title: Put up one shelf, due: 2030-04-12 }, gave: { task: w-2, link: "https://asana.test/w-2" } }
+  - { read: work-in-asana, gave: [{ task: w-1, title: Order the lamps, isDone: false, link: "https://asana.test/w-1" }, { task: w-2, title: Put up one shelf, isDone: false, link: "https://asana.test/w-2" }] }
+answers:
+  - { step: in-asana-too, by: role:project-lead, answer: no }
+expect:
+  result: ready
+  output: ["not is_missing(${output.page})", "not is_missing(${output.went_in}) and len(${output.went_in}) == 1"]
+  actions: [{ action: make-project-in-asana, times: 1 }, { action: add-work-in-asana, times: 1 }, { action: let-in-asana, times: 0 }]

@@ -21,6 +21,7 @@ import { sayingWhatAGoodModelSays, saysOf } from './ready-says.ts'
 import { AS_IT_WAS, type Heard, madeTest, readsTheSame, realCase } from './real-cases.ts'
 import { realTry, testOfTry } from './real-tries.ts'
 import type { Asked } from './scripted-model.ts'
+import { PROJECT_KEYS, withProjects } from './project-connections.ts'
 import { VISIT_KEYS, withVisits } from './visit-connections.ts'
 
 const isEach = process.env.NEXGILE_ALL_CASES === '1'
@@ -32,8 +33,8 @@ let apps: FakeApps
 
 beforeAll(async () => {
   ;[world, apps] = await Promise.all([startBenchWorld(), startFakeApps({ port: 0 })])
-  Object.assign(world.installation.env, { DESK_PASSWORD: DEV_SERVICELY.users['svc.agents'].password, ...VISIT_KEYS, ...COMMENT_KEYS })
-  bench = world.bench({ rooms: 60 }, world.settings((text) => withComments(apps)(withVisits(apps)(withDesk(world)(text)))))
+  Object.assign(world.installation.env, { DESK_PASSWORD: DEV_SERVICELY.users['svc.agents'].password, ...VISIT_KEYS, ...COMMENT_KEYS, ...PROJECT_KEYS })
+  bench = world.bench({ rooms: 60 }, world.settings((text) => withProjects(apps)(withComments(apps)(withVisits(apps)(withDesk(world)(text))))))
 }, 60_000)
 afterAll(async () => {
   await bench?.close()

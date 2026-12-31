@@ -77,6 +77,7 @@
   "asana/read-file@1": "5bfad4ce6cf16ff8",
   "asana/read-goal@1": "08d6d6a2193ec28d",
   "asana/read-history-of-task@1": "ba9ca7ad355c9dba",
+  "asana/read-people-of-project@1": "03d19f34efcaee76",
   "asana/read-portfolio@1": "9f634c872917c23c",
   "asana/read-project@1": "a8bb95914a1b4d19",
   "asana/read-states-of-project@1": "ef3728729c54f298",

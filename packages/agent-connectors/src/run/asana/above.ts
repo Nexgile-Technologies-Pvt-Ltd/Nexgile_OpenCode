@@ -10,7 +10,7 @@ import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { isText } from '../common.ts'
 import { isDay } from '../days.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
-import type { AppShows } from '../shown.ts'
+import { type AppShows, beforeItGoes } from '../shown.ts'
 import { teamIn } from './projects.ts'
 import { type Asks, get, gidOf, gone, isWithin, keptTo, list, nameIn, numberIn, numbersIn, OF_COMMENT, one, onlyOpen, oneOf, ownNumber, pagesOf, paidFor, PAID, partOf, personIn, projectIn, suggested, within, WORKSPACE } from './shared.ts'
 
@@ -139,7 +139,6 @@ const showGoal: AppShows[string][string] = async (parts) => {
   ]
   return { parts: [{ title: nameIn(found) ?? '', text: lines.join('\n') }], records: 1, facts: [{ kind: 'seen_by', value: found.is_workspace_level === true ? 'Everybody in Asana' : (nameIn(found.team) ?? 'Everybody who sees the goal') }] }
 }
-export const ABOVE_SHOWS: AppShows[string] = { 'goal-after': showGoal }
 
 // ── Periods ───────────────────────────────────────────────────────────────────
 
@@ -221,12 +220,17 @@ const changeAllocation = (isLook: boolean): AppFunction => async (parts): Promis
   await parts.ask({ method: 'PUT', path: '/allocations/{allocation}', body: { data: '${input.data}' } }, { allocation, data }, { mayRepeat: true })
   return { allocation, before: was }
 }
+const allocationThatGoes = beforeItGoes(async (parts) => {
+  const { personName, projectName, start, end } = allocationFrom(await allocationIn(parts, parts.input))
+  return { parts: [{ title: String(personName ?? ''), to: String(projectName ?? ''), text: `${String(start)} – ${String(end)}` }] }
+})
 const deleteAllocation: AppFunction = async (parts) => {
   const found = await allocationIn(parts, parts.input)
   await parts.ask({ method: 'DELETE', path: '/allocations/{allocation}' }, { allocation: gidOf(found)! })
   return {}
 }
 
+export const ABOVE_SHOWS: AppShows[string] = { 'goal-after': showGoal, 'allocation-that-goes': allocationThatGoes }
 export const ABOVE: Readonly<Record<string, AppFunction>> = {
   'find-portfolios': findPortfolios, 'read-portfolio': readPortfolio, 'add-to-portfolio': listing(true), 'in-portfolio': isListed(true), 'take-out-of-portfolio': listing(false), 'out-of-portfolio': isListed(false),
   'find-goals': findGoals, 'read-goal': readGoal, 'change-goal': changeGoal, 'changed-goal': changedGoal, 'list-periods': listPeriods,

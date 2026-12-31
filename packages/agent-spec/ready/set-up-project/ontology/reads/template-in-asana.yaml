@@ -1,0 +1,22 @@
+id: template-in-asana
+title: Read what a template asks for
+object: template
+connection: asana
+call: { action: read-template, version: "1" }
+input:
+  type: object
+  properties:
+    template: { type: string, title: Number of the template, minLength: 1, maxLength: 300 }
+  required: [template]
+output:
+  type: object
+  properties:
+    template: { type: string, title: Its number }
+    name: { type: string, title: Name }
+    dates: { type: array, title: Days that it asks for, items: { type: object, properties: { date: { type: string, title: Its number. The beginning has 1 }, name: { type: string } }, required: [date, name] } }
+    roles: { type: array, title: Roles that somebody takes, items: { type: object, properties: { role: { type: string }, name: { type: string } }, required: [role, name] } }
+  required: [template, name, dates, roles]
+state: approved
+source: { kind: service, ref: asana, place: read-template }
+owner: role:project-lead
+valid: { from: 2026-01-01, until: null }

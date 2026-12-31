@@ -869,6 +869,7 @@ actions:
     input: { type: object, properties: { board: *this_board }, required: [board] }
     output: &board_there { type: object, properties: { board: *board_number, link: *link }, required: [board, link] }
     asks_first: [{ because: deletes }]
+    shows: board-with-cards
     bounds: { board: { of: values } }
     code: close-board
     look: { code: closed-board, answer: { list: found } }
@@ -1122,6 +1123,7 @@ actions:
     input: { type: object, properties: { board: *this_board, label: *label }, required: [board, label] }
     output: { type: object, properties: { board: *board_number, name: { type: string, title: Its name, nullable: true }, color: { type: string, title: Its color, nullable: true } }, required: [board] }
     asks_first: [{ because: deletes }]
+    shows: label-that-goes
     bounds: { board: { of: values }, label: { of: values } }
     code: delete-label
     look: { code: deleted-label, answer: { list: found } }
@@ -1172,6 +1174,7 @@ actions:
     input: { type: object, properties: { board: *this_board, field: &own_field { type: string, title: "Field: its name or its number", minLength: 1, maxLength: 300 } }, required: [board, field] }
     output: { type: object, properties: { board: *board_number, name: { type: string, title: Its name } }, required: [board, name] }
     asks_first: [{ because: deletes }]
+    shows: field-that-goes
     bounds: { board: { of: values } }
     code: delete-own-field
     look: { code: deleted-field, answer: { list: found } }
@@ -1215,6 +1218,7 @@ actions:
     input: { type: object, properties: { board: *this_board, field: *own_field, choice: { type: string, title: "Choice: its name or its number", minLength: 1, maxLength: 300 } }, required: [board, field, choice] }
     output: { type: object, properties: { board: *board_number, field: *field_number, name: { type: string, title: Its name } }, required: [board, field, name] }
     asks_first: [{ because: deletes }]
+    shows: choice-that-goes
     bounds: { board: { of: values } }
     code: remove-choice-of-own-field
     look: { code: removed-choice, answer: { list: found } }
