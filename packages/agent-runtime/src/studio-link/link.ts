@@ -3,6 +3,7 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
+import { TOLD_REQUESTS_OF_A_DAY } from '@nexgile/agent-spec/content-rules'
 import { digestOfDesigns, readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOF_DAYS, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkJudge, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofDay, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkLimitNow, StudioLinkModelFacts, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
@@ -11,7 +12,7 @@ import type { MailDesigns, NotUsed } from '../mail-designs/index.ts'
 import type { OrganizationRules } from '../organization-rules/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { StudioTrust } from '../studio-trust/index.ts'
-import { addTrouble, countNewLowScores, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, listUntoldProofDays, markAgentDaysTold, markDaysTold, markProofDaysTold, noteStudioAnswer, putStudioContentRules, putStudioMailDesigns, putStudioReleases, putStudioRules, putStudioShares, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioAgentDay, type StudioDay, type StudioLinkRow } from '../store/index.ts'
+import { addTrouble, countNewLowScores, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, listUntoldProofDays, markAgentDaysTold, markDaysTold, markProofDaysTold, noteStudioAnswer, type ProofDay, putStudioContentRules, putStudioMailDesigns, putStudioReleases, putStudioRules, putStudioShares, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioAgentDay, type StudioDay, type StudioLinkRow } from '../store/index.ts'
 import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, type OrderInput, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
@@ -693,9 +694,9 @@ export class StudioLink {
         this.over.signal.throwIfAborted()
         const link = await this.open()
         if (!link || link.row.refused !== null) return
-        const days = await store.asAdministrator((tx) => listUntoldProofDays(tx, STUDIO_LINK_PROOF_DAYS), 'studio.proof_days')
+        const days = inOneRequest(await store.asAdministrator((tx) => listUntoldProofDays(tx, STUDIO_LINK_PROOF_DAYS), 'studio.proof_days'))
         if (days.length === 0) return
-        await link.client.tellProofs(days.map(({ isWhole, version: _, ...day }) => ({ ...day, counts: day.counts as StudioLinkProofDay['counts'], facts: day.facts as StudioLinkProofDay['facts'], whole: isWhole })), this.over.signal)
+        await link.client.tellProofs(days.map(({ isWhole, version: _, ...day }) => ({ ...day, counts: day.counts as StudioLinkProofDay['counts'], facts: day.facts as StudioLinkProofDay['facts'], requests: day.requests as StudioLinkProofDay['requests'], whole: isWhole })), this.over.signal)
         await store.asAdministrator(async (tx) => {
           if ((await getStudioLink(tx))?.publicKey === link.row.publicKey) await markProofDaysTold(tx, days)
         }, 'studio.told')
@@ -939,4 +940,12 @@ export class StudioLink {
 export function clockWords(behindMs: number): string {
   const minutes = Math.max(1, Math.round(Math.abs(behindMs) / MINUTE))
   return `The clock of this server is ${minutes.toLocaleString('en')} ${minutes === 1 ? 'minute' : 'minutes'} ${behindMs > 0 ? 'behind' : 'ahead of'} the clock of Studio.`
+}
+
+/** So many requests of people go in one message, about 1 MB. Studio takes 4. */
+const REQUESTS_AT_ONCE = 5 * TOLD_REQUESTS_OF_A_DAY
+/** The first of these days that fit into one message, one at least. The others come with the next one. */
+function inOneRequest<Day extends Pick<ProofDay, 'requests'>>(days: readonly Day[]): Day[] {
+  let requests = 0
+  return days.filter((day, i) => (requests += day.requests?.list.length ?? 0) <= REQUESTS_AT_ONCE || i === 0)
 }

@@ -1357,6 +1357,28 @@ async function partToTurn(bench: Bench, context: BrowserContext, { isOn = false,
   return { page, row, waits, state: async (): Promise<string> => (await get('new-parts')).parts.find(({ name }: { name: string }) => name === 'chat').state, turns: async (): Promise<number> => (await get('new-parts/changes?part=chat&limit=200')).changes.length, waiting: async (): Promise<number> => (await get('new-parts')).waiting.length }
 }
 
+/** A request of a person about their data (GRD-2). `isProven`: one case of theirs was found, and the program has looked through every place. `keep`: they decided that it stays. */
+async function dataRequest(bench: Bench, context: BrowserContext, { isProven = false, keep = false }: { isProven?: boolean; keep?: boolean } = {}) {
+  const [area, who] = ['appeal', unique('Rosa Beispiel')]
+  if (isProven) await bench.tell('run', { area, caseKey: who })
+  let number = 0
+  const { page, get } = await at(bench, context, area, 'overview', ['operator'], {
+    first: async (send, get) => {
+      await send('POST', 'person-requests', { key: crypto.randomUUID(), what: 'delete', laws: ['gdpr'], came: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tokyo' }), by: 'email', name: who, contact: null, texts: [who] })
+      number = (await get(`person-requests?search=${encodeURIComponent(who)}`)).requests[0].number
+      if (!isProven) return
+      await send('POST', `person-requests/${number}/proof`, { version: 1, how: 'paper' })
+      await expect.poll(async () => (await get(`person-requests/${number}`)).work, { timeout: 30_000 }).toBeNull()
+      if (keep) await send('POST', `person-requests/${number}/decisions`, { version: 2, place: 'cases', ids: null, as: 'stays' })
+    },
+  })
+  await page.goto(`${bench.address}/areas/${area}/requests/${number}`)
+  await settled(page)
+  const now = (): Promise<any> => get(`person-requests/${number}`)
+  const region = (name: string): Locator => main(page).getByRole('region', { name, exact: true })
+  return { page, who, now, get, region }
+}
+
 export const BUTTONS: Record<string, PressedButton> = {
   'runs that judges are to look at now': {
     route: 'quality_rounds.start',
@@ -5446,6 +5468,93 @@ export const BUTTONS: Record<string, PressedButton> = {
       await dialog(page).getByLabel('Name', { exact: true }).fill(title)
       const form = await inDialog(page, null, 'Reason, for the record', 'Make the secret')
       return { page, ...form, shows: () => expect(main(page)).toContainText('It signs in with this secret of the area:'), count: async () => (await get(`secrets?search=${title}`)).secrets.length }
+    },
+  },
+  'a request of a person about their data that somebody notes': {
+    route: 'person_requests.add',
+    isToldBySecond: true,
+    hears: /^Request no\. \d+ was noted\.$/,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, 'appeal', 'requests/new', ['operator'])
+      const who = unique('Paul Muster')
+      const written = (): Locator => page.getByLabel('Name of the person')
+      await written().fill(who)
+      await main(page).getByRole('radio', { name: 'Delete their data' }).check()
+      await expect(main(page).getByRole('region', { name: 'The days' })).toContainText('by')
+      await settled(page)
+      return {
+        page, written, words: who, button: () => main(page).getByRole('button', { name: 'Note the request' }), shows: () => expect(page.getByRole('heading', { level: 1 })).toHaveText(`Delete their data: ${who}`),
+        count: async () => (await get(`person-requests?search=${encodeURIComponent(who)}`)).requests.length,
+      }
+    },
+  },
+  'who it is that asks about their data': {
+    route: 'person_requests.prove',
+    hears: /^Noted\. The program begins to look\.$/,
+    async open(bench, context) {
+      const { page, now } = await dataRequest(bench, context)
+      const written = (): Locator => main(page).getByRole('radio', { name: 'They showed an official paper' })
+      await written().check()
+      return { page, button: () => main(page).getByRole('button', { name: 'It is this person' }), shows: () => expect(main(page)).toContainText('They showed an official paper. Said on'), count: async () => ((await now()).proof ? 1 : 0) }
+    },
+  },
+  'more time for a request of a person': {
+    route: 'person_requests.longer',
+    hears: /^The answer was put off\.$/,
+    async open(bench, context) {
+      const { page, now } = await dataRequest(bench, context)
+      await main(page).getByRole('button', { name: 'Put it off once' }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Put it off', exact: true }), shows: () => expect(main(page)).toContainText('was put off once'), count: async () => ((await now()).wasDue ? 1 : 0) }
+    },
+  },
+  'another look for the data of a person': {
+    route: 'person_requests.look',
+    hears: /^The program looks through every place once more\.$/,
+    async open(bench, context) {
+      const { page, who, now } = await dataRequest(bench, context, { isProven: true })
+      await main(page).getByRole('button', { name: 'Look again' }).click()
+      const written = (): Locator => dialog(page).getByLabel(/^What to look for/)
+      const words = `${who}\n${who.toUpperCase()}`
+      await written().fill(words)
+      return { page, written, words, button: () => dialog(page).getByRole('button', { name: 'Look now' }), shows: () => expect(main(page).getByText(who.toUpperCase(), { exact: true })).toBeVisible(), count: async () => (await now()).who.texts.length - 1 }
+    },
+  },
+  'something of a person that stays': {
+    route: 'person_requests.decide',
+    hears: /^Noted\.$/,
+    async open(bench, context) {
+      const { page, who, now, region } = await dataRequest(bench, context, { isProven: true })
+      return { page, button: () => region('Cases and runs').getByRole('button', { name: `It stays: Case ${who}` }), shows: () => expect(region('Cases and runs')).toContainText('Stays: 1'), count: async () => (await now()).places.looked[0].found.stays }
+    },
+  },
+  'something of a person that is deleted': {
+    route: 'person_requests.decide',
+    hears: /^Noted\.$/,
+    async open(bench, context) {
+      const { page, who, now, region } = await dataRequest(bench, context, { isProven: true })
+      await region('Cases and runs').getByRole('button', { name: `Delete: Case ${who}` }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Delete', exact: true }), shows: () => expect(region('Cases and runs')).toContainText('Deleted: 1', { timeout: 30_000 }), count: async () => 1 - (await now()).places.looked[0].found.found }
+    },
+  },
+  'a place in which somebody has looked for a person': {
+    route: 'person_requests.place',
+    hears: /^Noted\.$/,
+    async open(bench, context) {
+      const { page, now, region } = await dataRequest(bench, context, { isProven: true })
+      const hand = region('Where you have to look yourself')
+      return { page, button: () => hand.getByRole('button', { name: 'Nothing there: Studio' }), shows: () => expect(hand.getByRole('button', { name: 'Take back: Studio' })).toBeVisible(), count: async () => (await now()).places.byHand.filter((one: any) => one.state === 'nothing').length }
+    },
+  },
+  'the answer to a person about their data': {
+    route: 'person_requests.answer',
+    hears: /^The answer was noted\.$/,
+    async open(bench, context) {
+      const { page, now } = await dataRequest(bench, context, { isProven: true, keep: true })
+      await main(page).getByRole('radio', { name: 'Done in part' }).check()
+      await page.getByLabel('Why not all of it?').selectOption('A law says that it has to be kept')
+      const written = (): Locator => page.getByLabel(/^In your words/)
+      await written().fill('It stays for ten years.')
+      return { page, written, words: 'It stays for ten years.', button: () => main(page).getByRole('button', { name: 'The person has their answer' }), shows: () => expect(main(page)).toContainText('Who asked was deleted with the end of the request.'), count: async () => ((await now()).state === 'over' ? 1 : 0) }
     },
   },
   'the way out': {

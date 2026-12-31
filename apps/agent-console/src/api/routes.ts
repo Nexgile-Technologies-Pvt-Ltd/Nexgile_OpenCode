@@ -9795,7 +9795,7 @@ export interface ApiRoutes {
       to: string
       today: string
       counts: Array<{
-        kind: "runs" | "approvals" | "answers" | "decisions" | "stops" | "texts" | "faults" | "releases" | "roles" | "deleted" | "settings" | "keys" | "lists" | "sign_ins"
+        kind: "runs" | "approvals" | "answers" | "decisions" | "stops" | "texts" | "faults" | "releases" | "roles" | "deleted" | "requests" | "settings" | "keys" | "lists" | "sign_ins"
         count: number
         exceptions: number | null
       }>
@@ -9869,6 +9869,336 @@ export interface ApiRoutes {
       language?: "en" | "de"
       separator?: "comma" | "semicolon" | "semicolon_point"
     }
+    body: undefined
+    answer: unknown
+  }
+  /** What people have asked about their own data, what is due first in front, or of those that are over what was done last, 50 at a time. */
+  'person_requests.list': {
+    params: {
+      area: string
+    }
+    query: {
+      state?: "open" | "over"
+      what?: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
+      search?: string
+      after?: string
+    }
+    body: undefined
+    answer: {
+      requests: Array<{
+        number: number
+        what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
+        laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "hipaa">
+        came: string
+        by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
+        who: {
+          name: string
+          contact: string | null
+          texts: Array<string>
+        } | null
+        due: string
+        send: string
+        heard: string | null
+        latest: string | null
+        dues: Array<{
+          law: "gdpr" | "ccpa" | "pdpa-sg" | "hipaa" | null
+          place: string | null
+          due: string
+          more: string | null
+        }>
+        wasDue: string | null
+        isLate: boolean
+        needsProof: boolean
+        proof: {
+          how: "signed_in" | "known_contact" | "paper" | "in_person" | "agent_paper"
+          at: string
+        } | null
+        state: "open" | "answered" | "over"
+        work: "look" | "delete" | null
+        after: string | null
+        answer: "done" | "partly" | "refused" | null
+        why: "law_keeps" | "legal_case" | "not_proven" | "nothing_here" | "others_rights" | "too_much" | "other" | null
+        words: string | null
+        answered: string | null
+        done: string | null
+        version: number
+        notedBy: {
+          id: string
+          name: string | null
+        }
+        notedAt: string
+      }>
+      next: string | null
+      counts: {
+        open: number
+        late: number
+        over: number
+      }
+      laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "hipaa">
+      today: string
+    }
+  }
+  /** Notes that a person has asked something about their data. The record gets the day, the kind and the laws, and no name. The same `key` twice is one request. */
+  'person_requests.add': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      key: string
+      what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
+      laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "hipaa">
+      came: string
+      by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
+      name: string
+      contact: string | null
+      texts: Array<string>
+    }
+    answer: {
+      number: number
+    }
+  }
+  /** By when such a request has to be answered, before somebody notes it: what each of these laws says, counted from the day it came. */
+  'person_requests.days': {
+    params: {
+      area: string
+    }
+    query: {
+      what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
+      laws?: string
+      came: string
+    }
+    body: undefined
+    answer: {
+      due: string
+      send: string
+      heard: string | null
+      latest: string | null
+      dues: Array<{
+        law: "gdpr" | "ccpa" | "pdpa-sg" | "hipaa" | null
+        place: string | null
+        due: string
+        more: string | null
+      }>
+      needsProof: boolean
+    }
+  }
+  /** One request, with how far each place is in which something of the person can be, and how much was found there. */
+  'person_requests.get': {
+    params: {
+      area: string
+      request: number
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      number: number
+      what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
+      laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "hipaa">
+      came: string
+      by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
+      who: {
+        name: string
+        contact: string | null
+        texts: Array<string>
+      } | null
+      due: string
+      send: string
+      heard: string | null
+      latest: string | null
+      dues: Array<{
+        law: "gdpr" | "ccpa" | "pdpa-sg" | "hipaa" | null
+        place: string | null
+        due: string
+        more: string | null
+      }>
+      wasDue: string | null
+      isLate: boolean
+      needsProof: boolean
+      proof: {
+        how: "signed_in" | "known_contact" | "paper" | "in_person" | "agent_paper"
+        at: string
+      } | null
+      state: "open" | "answered" | "over"
+      work: "look" | "delete" | null
+      after: string | null
+      answer: "done" | "partly" | "refused" | null
+      why: "law_keeps" | "legal_case" | "not_proven" | "nothing_here" | "others_rights" | "too_much" | "other" | null
+      words: string | null
+      answered: string | null
+      done: string | null
+      version: number
+      notedBy: {
+        id: string
+        name: string | null
+      }
+      notedAt: string
+      places: {
+        looked: Array<{
+          place: "cases" | "memory" | "kept" | "bases" | "channels"
+          state: "waits" | "looks" | "looked" | "failed"
+          at: string | null
+          seen: number | null
+          of: number | null
+          notRead: number
+          found: {
+            found: number
+            delete: number
+            gone: number
+            right: number
+            stays: number
+            not_them: number
+          }
+        }>
+        byHand: Array<{
+          place: string
+          state: "open" | "done" | "nothing" | "kept"
+          by: {
+            id: string
+            name: string | null
+          } | null
+          at: string | null
+        }>
+        events: number | null
+        accounts: number | null
+      } | null
+      mayChange: boolean
+    }
+  }
+  /** What was found of the person, 100 at a time, by its place. */
+  'person_requests.finds': {
+    params: {
+      area: string
+      request: number
+    }
+    query: {
+      place?: "cases" | "memory" | "kept" | "bases" | "channels"
+      state?: "found" | "delete" | "gone" | "right" | "stays" | "not_them"
+      after?: string
+    }
+    body: undefined
+    answer: {
+      finds: Array<{
+        place: "cases" | "memory" | "kept" | "bases" | "channels"
+        id: string
+        what: {
+          kind: "case" | "memory" | "proposal" | "kept" | "entry" | "document" | "question" | "channel"
+          name: string | null
+          package: string | null
+          of: string | null
+          id: string | null
+          at: string | null
+          isOpen: boolean
+          isAbout: boolean
+          where: Array<string>
+        } | null
+        owner: string | null
+        state: "found" | "delete" | "gone" | "right" | "stays" | "not_them"
+        why: "open" | "held" | "away" | "outside" | "record" | null
+        tries: number
+        by: {
+          id: string
+          name: string | null
+        } | null
+        changedAt: string
+      }>
+      next: string | null
+    }
+  }
+  /** Somebody stands up for it that it is this person who asks. From then on the program looks where something of them is. `error.reason` says why it was refused, such as `changed`: somebody else was faster. */
+  'person_requests.prove': {
+    params: {
+      area: string
+      request: number
+    }
+    query: undefined
+    body: {
+      version: number
+      how: "signed_in" | "known_contact" | "paper" | "in_person" | "agent_paper"
+    }
+    answer: null
+  }
+  /** Looks through every place once more, also for other texts. What somebody has decided stays. `error.reason` says why it was refused, such as `changed`: somebody else was faster. */
+  'person_requests.look': {
+    params: {
+      area: string
+      request: number
+    }
+    query: undefined
+    body: {
+      version: number
+      texts: Array<string> | null
+    }
+    answer: null
+  }
+  /** Says what becomes of what was found: `delete`, `right` (it was corrected), `stays`, `not_them` (it is of somebody else), or `found` to take a decision back. What is deleted cannot come back. `error.reason` says why it was refused, such as `changed`: somebody else was faster. */
+  'person_requests.decide': {
+    params: {
+      area: string
+      request: number
+    }
+    query: undefined
+    body: {
+      version: number
+      place: "cases" | "memory" | "kept" | "bases" | "channels"
+      ids: Array<string> | null
+      as: "delete" | "right" | "stays" | "not_them" | "found"
+    }
+    answer: {
+      decided: number
+      left: number
+    }
+  }
+  /** What a person has found, or done, in a place in which the program cannot look. `error.reason` says why it was refused, such as `changed`: somebody else was faster. */
+  'person_requests.place': {
+    params: {
+      area: string
+      request: number
+    }
+    query: undefined
+    body: {
+      version: number
+      place: string
+      state: "open" | "done" | "nothing" | "kept"
+    }
+    answer: null
+  }
+  /** Takes the longer time that the laws allow once: the person has to hear in the first time why. `error.reason` says why it was refused, such as `changed`: somebody else was faster. */
+  'person_requests.longer': {
+    params: {
+      area: string
+      request: number
+    }
+    query: undefined
+    body: {
+      version: number
+    }
+    answer: null
+  }
+  /** The person has got their answer. "done" is refused as long as a place was not looked through, or something is undecided or not deleted. What waits is still deleted, and the request is over after it. `error.reason` says why it was refused, such as `changed`: somebody else was faster. */
+  'person_requests.answer': {
+    params: {
+      area: string
+      request: number
+    }
+    query: undefined
+    body: {
+      version: number
+      answer: "done" | "partly" | "refused"
+      why: "law_keeps" | "legal_case" | "not_proven" | "nothing_here" | "others_rights" | "too_much" | "other" | null
+      words: string | null
+    }
+    answer: {
+      isOver: boolean
+    }
+  }
+  /** Everything that was found of the person, one JSON object on each line, without what somebody has called the data of another person. Read it before it goes out: a case can hold something of others, too. */
+  'person_requests.copy': {
+    params: {
+      area: string
+      request: number
+    }
+    query: undefined
     body: undefined
     answer: unknown
   }
@@ -32001,6 +32331,18 @@ evidence.get ~/evidence au
 .exceptions ~/evidence/exceptions au
 .changes ~/evidence/changes au
 .files ~/evidence/files au
+person_requests.list ~/person-requests ou
+.add +~/person-requests o
+.days ~/person-request-days ou
+.get ~/person-requests/{request} ou
+.finds ~/person-requests/{request}/finds ou
+.prove +~/person-requests/{request}/proof o
+.look +~/person-requests/{request}/look o
+.decide +~/person-requests/{request}/decisions o
+.place =~/person-requests/{request}/places o
+.longer +~/person-requests/{request}/longer o
+.answer +~/person-requests/{request}/answer o
+.copy ~/person-requests/{request}/copy o
 studio.page ~/studio bpoua
 .connect +~/studio/connection a
 .leave +~/studio/connection/end a

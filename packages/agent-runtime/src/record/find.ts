@@ -70,8 +70,8 @@ export interface FindOptions {
 export interface FindListener {
   found(one: FoundCase): Promise<void> | void
   notRead(one: NotRead): Promise<void> | void
-  /** After each page of runs. */
-  progress?(seen: { runs: number; ofRuns: number }): Promise<void> | void
+  /** After each page of runs. `upTo`: every case up to this run is told, so the next look can begin behind it. Null: the first case is not over yet. */
+  progress?(seen: { runs: number; ofRuns: number; upTo: RunPlace | null }): Promise<void> | void
 }
 
 const RUNS_AT_ONCE = 5
@@ -85,8 +85,14 @@ interface Seen {
   notRead: NotRead[]
 }
 
-/** Reads every run of the area and says which cases hold one of the texts, by the ids of the cases. Answers how many runs it read, and the events of the area that hold one: those stay. */
-export async function findCases({ store, keys }: FindOptions, areaId: string, texts: readonly PersonText[], listener: FindListener): Promise<{ runs: number; areaEvents: number[] }> {
+/** Where a look goes on: the last run of a case. */
+export interface RunPlace {
+  caseId: string
+  runId: string
+}
+
+/** Reads every run of the area and says which cases hold one of the texts, by the ids of the cases. Answers how many runs it read, and the events of the area that hold one: those stay. `behind`: the cases up to there were read before. */
+export async function findCases({ store, keys }: FindOptions, areaId: string, texts: readonly PersonText[], listener: FindListener, behind: RunPlace | null = null): Promise<{ runs: number; areaEvents: number[] }> {
   const sealer = createSealer(keys)
   const areaEvents = await inAreaEvents(store, areaId, texts)
   const ofRuns = await heldBesides(store, areaId, texts)
@@ -94,7 +100,9 @@ export async function findCases({ store, keys }: FindOptions, areaId: string, te
 
   let current: Collected | null = null
   let runs = 0
-  for (let after: { caseId: string; runId: string } | undefined; ; ) {
+  let upTo = behind
+  let before = behind
+  for (let after = behind; ; ) {
     const page = await store.inArea(areaId, (tx) => listRunsByCase(tx, { ...(after && { after }), limit: 100 }), 'record.find')
     if (page.length === 0) break
     for (let from = 0; from < page.length; from += RUNS_AT_ONCE) {
@@ -103,8 +111,10 @@ export async function findCases({ store, keys }: FindOptions, areaId: string, te
       for (const [i, run] of some.entries()) {
         if (current?.first.caseId !== run.caseId) {
           await tell(areaId, current, listener)
+          upTo = before
           current = { first: run, runs: [], seen: [await lookAtCase(store, sealer, areaId, run, texts)] }
         }
+        before = { caseId: run.caseId, runId: run.runId }
         current.runs.push(run)
         current.seen.push({ places: ofRuns.get(run.runId) ?? [], notRead: [] }, seen[i]!)
       }
@@ -112,7 +122,7 @@ export async function findCases({ store, keys }: FindOptions, areaId: string, te
     runs += page.length
     const last = page.at(-1)!
     after = { caseId: last.caseId, runId: last.runId }
-    await listener.progress?.({ runs, ofRuns: Math.max(count, runs) })
+    await listener.progress?.({ runs, ofRuns: Math.max(count, runs), upTo })
   }
   await tell(areaId, current, listener)
   return { runs, areaEvents }

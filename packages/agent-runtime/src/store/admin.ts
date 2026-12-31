@@ -737,16 +737,19 @@ export async function deleteOldAgentDays(tx: AdminTx, before: string): Promise<n
   return (await sqlOf(tx)`delete from studio_agent_days where day < ${before}::date returning day`).length
 }
 
-interface RawDay extends Omit<ProofDay, 'counts' | 'facts'> {
+interface RawDay extends Omit<ProofDay, 'counts' | 'facts' | 'requests'> {
   counts: string | null
   facts: string | null
+  requests: string | null
 }
-const dayOf = ({ counts, facts, ...row }: RawDay): ProofDay => ({ ...row, counts: counts === null ? null : (JSON.parse(counts) as ProofCounts), facts: facts === null ? null : (JSON.parse(facts) as FactsOfDay) })
+const dayOf = ({ counts, facts, requests, ...row }: RawDay): ProofDay => ({
+  ...row, counts: counts === null ? null : (JSON.parse(counts) as ProofCounts), facts: facts === null ? null : (JSON.parse(facts) as FactsOfDay), requests: requests === null ? null : (JSON.parse(requests) as ProofDay['requests']),
+})
 
 /** The days that changed since Studio heard of them, the oldest first. */
 export async function listUntoldProofDays(tx: AdminTx, limit: number): Promise<ProofDay[]> {
   return all(await sqlOf(tx)<RawDay>`
-    select area_id as area, to_char(day, 'YYYY-MM-DD') as day, counts::text as counts, facts::text as facts, is_whole as "isWhole", version from proof_days where told < version order by proof_days.day, area_id limit ${limit}`).map(dayOf)
+    select area_id as area, to_char(day, 'YYYY-MM-DD') as day, counts::text as counts, facts::text as facts, requests::text as requests, is_whole as "isWhole", version from proof_days where told < version order by proof_days.day, area_id limit ${limit}`).map(dayOf)
 }
 /** Studio has these. What was counted in the meantime stays to be told. */
 export async function markProofDaysTold(tx: AdminTx, days: ReadonlyArray<Pick<ProofDay, 'area' | 'day' | 'version'>>): Promise<void> {

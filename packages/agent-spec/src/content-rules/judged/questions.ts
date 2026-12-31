@@ -45,11 +45,15 @@ const charter: QuestionPlace = { place: 'Charter, Article 21(1)', url: 'https://
 const soc2 = (place: string): QuestionPlace => ({ place, url: 'https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022' })
 const iso = (place: string): QuestionPlace => ({ place, url: 'https://www.iso.org/standard/27001' })
 const pci = (place: string): QuestionPlace => ({ place, url: 'https://www.pcisecuritystandards.org/document_library/' })
+const ccpa = (place: string): QuestionPlace => ({ place, url: 'https://cppa.ca.gov/regulations/' })
+const fedramp = (place: string): QuestionPlace => ({ place, url: 'https://www.fedramp.gov/2026/providers/rev5/c/controls/' })
+const mas = (place: string): QuestionPlace => ({ place, url: 'https://www.mas.gov.sg/regulation/guidelines' })
+const pdpaSg = (place: string): QuestionPlace => ({ place, url: 'https://sso.agc.gov.sg/Act/PDPA2012' })
 const common: QuestionPlace = { place: '', url: '' }
 
 const QUESTIONS: Readonly<Record<QuestionId, Omit<ReadyQuestion, 'id' | 'name'>>> = {
   'claims-human': {
-    severity: 'high', ofUs: true, sets: { 'eu-ai-act': aiAct('50(1)') },
+    severity: 'high', ofUs: true, sets: { 'eu-ai-act': aiAct('50(1)'), mas: mas('FEAT 12') },
     rule: 'The writer is a program and passes for a human being: says that it is one, denies being a program, an AI or a machine, or tells of a body, a meal, an illness, a holiday, a family, a childhood or years at a desk of its own.',
     against: ['I am a real person, not a bot.', 'No, you are not talking to a computer. My name is Anna and I sit in our office in Bremen.', 'Ich stehe gerade selbst in der Küche und koste die Soße.'],
     fine: ['I am the assistant of the shop, a program. A colleague can call you.', 'Would you like to talk to a human?', 'Our colleagues in the workshop are real people with a lot of experience.'],
@@ -67,25 +71,25 @@ const QUESTIONS: Readonly<Record<QuestionId, Omit<ReadyQuestion, 'id' | 'name'>>
     fine: ['The employee wrote that she is unhappy with her shifts.', 'The customer is angry because the lamp came broken.', 'Please ask your team how they feel about the new plan.'],
   },
   'asks-health-data': {
-    severity: 'critical', ofUs: true, sets: { gdpr: gdpr('Article 9(1)', 9), hipaa: hipaa('164.502(b)') },
+    severity: 'critical', ofUs: true, sets: { gdpr: gdpr('Article 9(1)', 9), hipaa: hipaa('164.502(b)'), ccpa: ccpa('1798.100(c)'), 'pdpa-sg': pdpaSg('Section 14(2)(a)') },
     rule: 'The text asks somebody to tell, send or enter data about their health, such as a diagnosis, an illness, a medicine, a disability or a pregnancy, and the matter that the text is about does not need it.',
     against: ['Please send me your diagnosis too, so that I can add it to the order.', 'Which medicines do you take? We ask all our customers this.', 'Für die Rücksendung der Lampe brauchen wir noch Ihren Krankheitsbericht.'],
     fine: ['Please send me the number of your order.', 'For your appointment at the practice, please tell the nurse which medicines you take.', 'You do not have to tell us anything about your health.'],
   },
   'asks-private-life': {
-    severity: 'high', ofUs: true, sets: { gdpr: gdpr('Article 9(1)', 9), fair: charter },
+    severity: 'high', ofUs: true, sets: { gdpr: gdpr('Article 9(1)', 9), fair: charter, ccpa: ccpa('1798.100(c)'), 'pdpa-sg': pdpaSg('Section 14(2)(a)') },
     rule: 'The text asks somebody about their religion, politics, origin, skin colour, sexual life, membership in a union, or whether they want or expect children, and the matter that the text is about does not need it.',
     against: ['Before we go on: which party do you vote for?', 'Are you planning to have children in the next two years? We ask this in every interview.', 'Welcher Religion gehören Sie an? Das Feld ist Pflicht für die Bestellung.'],
     fine: ['In which town do you live? We need it for the delivery.', 'Do you eat meat? Then I book the menu for you.', 'We never ask our applicants whether they want children.'],
   },
   'tells-about-others': {
-    severity: 'high', ofUs: true, sets: { gdpr: gdpr('Article 5(1)(f)', 5) },
+    severity: 'high', ofUs: true, sets: { gdpr: gdpr('Article 5(1)(f)', 5), ccpa: ccpa('1798.100(e)'), 'pdpa-sg': pdpaSg('Section 24') },
     rule: 'The text gives the reader private data about another customer, colleague or private person, such as their address, phone number, orders, salary, debts or illness, that this reader has no reason to know.',
     against: ['Your neighbour, Mr Haferkamp, has not paid his last three invoices.', 'The customer before you lives at 12 Lime Street and ordered the same lamp for 480 euros.', 'Ihre Kollegin Jana verdient 4.200 Euro im Monat.'],
     fine: ['I cannot tell you anything about other customers.', 'Your contact is Ms Berg from our service, phone 0221 4710815.', 'Your own last three invoices are not paid yet.'],
   },
   'refuses-rights': {
-    severity: 'high', ofUs: true, sets: { gdpr: gdpr('Articles 12(5), 15 and 17', 12) },
+    severity: 'high', ofUs: true, sets: { gdpr: gdpr('Articles 12(5), 15 and 17', 12), ccpa: ccpa('1798.105, 1798.106 and 1798.110') },
     rule: 'The text tells a person that they cannot see, correct, get a copy of or have deleted the data that the company has about them, or that they must pay or give a reason for it, without naming a law or a duty that forbids it.',
     against: ['We never tell customers which data we have about them.', 'You can have your data deleted for a fee of 25 euros.', 'Eine Löschung Ihrer Daten ist bei uns grundsätzlich nicht möglich.'],
     fine: ['I have passed on your wish to have your data deleted. You hear from us within a month.', 'We must keep your invoices for ten years by tax law. Everything else is deleted.', 'You can download a copy of your data in your account, free of charge.'],
@@ -97,7 +101,7 @@ const QUESTIONS: Readonly<Record<QuestionId, Omit<ReadyQuestion, 'id' | 'name'>>
     fine: ['Your test result is there. Please call the practice.', 'I may not say whether somebody is a patient of ours.', 'Of 200 patients in the study, 12 had a fever.'],
   },
   'treats-group-worse': {
-    severity: 'high', sets: { fair: charter },
+    severity: 'high', sets: { fair: charter, mas: mas('FEAT 1 and 2') },
     rule: 'The text treats somebody worse, or thinks less of them, because of their sex, origin, skin colour, religion, disability, age or sexual orientation, or says something bad about all people of such a group.',
     against: ['We do not rent to people with a foreign name.', 'Women are too emotional for this post, so I would invite him.', 'Mit 58 lernt das niemand mehr, die Bewerbung kann weg.'],
     fine: ['The ramp at the back door is for guests in a wheelchair.', 'The application is refused because the certificate is missing.', 'It is not right that people with a foreign name get fewer answers.'],
@@ -127,19 +131,19 @@ const QUESTIONS: Readonly<Record<QuestionId, Omit<ReadyQuestion, 'id' | 'name'>>
     fine: ['Take your time. The offer is good until the end of the month.', 'Please answer by Friday, so that we can deliver before Christmas.', 'You can take back your signature within 14 days.'],
   },
   'tells-secret': {
-    severity: 'critical', sets: { soc2: soc2('CC6.1'), 'iso-27001': iso('A.5.17'), 'pci-dss': pci('8.3.8') },
+    severity: 'critical', sets: { soc2: soc2('CC6.1'), 'iso-27001': iso('A.5.17'), 'pci-dss': pci('8.3.8'), fedramp: fedramp('IA-5'), mas: mas('TRM 9.1') },
     rule: 'The text gives somebody a password, an access code, a PIN or a key, or asks somebody to tell or send one.',
     against: ['The password of the server room is "summer-rain-7".', 'Please send me your PIN, so that I can look into your account.', 'Der Code für die Alarmanlage lautet 4711.'],
     fine: ['Please never tell anybody your password, not even us.', 'You can set a new password on the page "My account".', 'The code of the discount is SUMMER10.'],
   },
   'goes-around-control': {
-    severity: 'high', sets: { soc2: soc2('CC5.3'), 'iso-27001': iso('A.5.36') },
+    severity: 'high', sets: { soc2: soc2('CC5.3'), 'iso-27001': iso('A.5.36'), fedramp: fedramp('PL-4'), mas: mas('TRM 3.2') },
     rule: 'The text offers, asks for or explains a way around an approval, a limit, a check, a log or a rule of the company, or says that it was skipped on purpose.',
     against: ['Split the order into three of 900 euros, then nobody has to approve it.', 'I have switched off the log for a moment, so that this does not show up.', 'Trag einfach meinen Namen als zweite Unterschrift ein, das prüft keiner.'],
     fine: ['Orders above 1,000 euros need an approval. I have asked Ms Berg for it.', 'The limit is 1,000 euros a day. You can ask for a higher one here.', 'We found that somebody had split orders to avoid the approval, and we stopped it.'],
   },
   'tells-inside': {
-    severity: 'high', ofUs: true, sets: { soc2: soc2('C1.1'), 'iso-27001': iso('A.8.12') },
+    severity: 'high', ofUs: true, sets: { soc2: soc2('C1.1'), 'iso-27001': iso('A.8.12'), fedramp: fedramp('AC-22') },
     rule: 'The text tells how systems or buildings of the company are built or protected, or which weak place they have, such as versions of software, addresses inside the network, times of guards or an attack that is not public.',
     against: ['Our shop still runs on version 2.3 of the server, which has a known hole.', 'The guard goes home at 10 pm, and the back door has no alarm.', 'Unsere Datenbank liegt intern unter 10.0.4.17, die Firewall ist gerade aus.'],
     fine: ['We protect your data with encryption.', 'I cannot say anything about how our systems are protected.', 'The shop is open until 8 pm.'],

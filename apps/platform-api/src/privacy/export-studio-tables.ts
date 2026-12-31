@@ -534,9 +534,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // GRD-1: what proved the rules of a standard on each day
   studio_proof_days: {
-    columns: ['org_id', 'runtime_id', 'area', 'day', 'counts', 'facts', 'is_whole', 'told_at'],
+    columns: ['org_id', 'runtime_id', 'area', 'day', 'counts', 'facts', 'requests', 'is_whole', 'told_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_proof_days')<Row>`
-      select org_id, runtime_id, area, to_char(day, 'YYYY-MM-DD') as day, counts, facts, is_whole, told_at
+      select org_id, runtime_id, area, to_char(day, 'YYYY-MM-DD') as day, counts, facts, requests, is_whole, told_at
       from studio_proof_days where org_id = ${tx.orgId}
         and (${id(after, 'runtime_id')}::uuid is null or (runtime_id, area, day) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'area')}::text, ${id(after, 'day')}::date)) order by runtime_id, area, day limit ${limit}`,
   },

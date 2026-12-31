@@ -53,6 +53,7 @@ export function SetPage({ id, rules, edit, client, orgId, slug, page, sets }: Se
       <div className="flex min-w-0 flex-col gap-1">
         <h2 id="rules-set" ref={heading} tabIndex={-1} className={SECTION_TITLE}>{setTitle(t, id)}</h2>
         <p className="text-label-sm text-secondary wrap-anywhere">{t(`studio.contentRules.sets.of.${id}.law`)}. {t(`studio.contentRules.sets.of.${id}.about`)}</p>
+        {findLawSet(id).hasNote && <p className="text-label-sm wrap-anywhere" data-set-note={id}>{t(`studio.contentRules.sets.of.${id}.note`)}</p>}
       </div>
       {sets.error !== null && <Problem error={sets.error} onRetry={sets.again} />}
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">

@@ -68,5 +68,5 @@ export async function call(program: Program, caller: TestCaller, method: string,
   const response = await fetch(`${program.url}${path}`, { method, headers: { ...caller.headers, ...(sent.type ? { 'content-type': sent.type } : {}), ...headers }, body: sent.body, redirect: 'manual' })
   described(method, path, response.status)
   const text = await response.text()
-  return { status: response.status, body: text.startsWith('{') ? JSON.parse(text) : text, headers: response.headers }
+  return { status: response.status, body: text.startsWith('{') && !response.headers.get('content-type')?.startsWith('application/jsonl') ? JSON.parse(text) : text, headers: response.headers }
 }

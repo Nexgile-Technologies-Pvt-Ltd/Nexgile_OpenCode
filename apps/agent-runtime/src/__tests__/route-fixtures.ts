@@ -13,6 +13,7 @@ import { activateRelease, addMemoryProposal, addObservation, addRound, addRunVie
 import { AREA_FEATURES, hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
+import { PERSON_REQUESTS, askedForm, lookedRequest, newRequest } from './person-request-things.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
 import { inviteOutside, openedBy } from './asked-outside.ts'
 import { caseOut, refundThatWas, setOut } from './cases-out.ts'
@@ -512,6 +513,11 @@ const ownProposal = async (program: Program, _: unknown, caller?: TestCaller) =>
 const caseOf = async (program: Program): Promise<string> => (await scopeOf(program, await recordedRun(program))).caseId
 
 /** The number of a hold on a case. */
+/** What somebody does with a request of a person in which the program has looked everywhere. */
+const ofLooked = (what: string, body: object) => async (program: Program) => {
+  const { path, version } = await lookedRequest(program)
+  return { path: path + what, body: { version, ...body } }
+}
 async function heldCase(program: Program): Promise<string> {
   const id = await caseOf(program)
   await program.runtime.files.ofArea.hold('finance', id, 'A case at court.', { kind: 'person', id: 'test' })
@@ -711,6 +717,18 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'alerts.take': { who: 'any_role', keys: false, status: 200, onlyFor: ['administrator', 'operator'], saysNo: 'to_readers', request: async (program) => ({ path: `${await toldAlert(program)}/taker` }) },
   'alerts.give_back': { who: 'any_role', keys: false, status: 204, onlyFor: ['administrator', 'operator'], saysNo: 'to_readers', request: async (program) => ({ path: `${await toldAlert(program, true)}/taker` }) },
   'budgets.give': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { id, limit, until } = await newBudget(program); return { path: `/api/v1/areas/finance/budgets/${id}/more`, body: { amount: '5', reason: 'The end of the month', limit, until } } } },
+  'person_requests.list': { who: ['operator', 'auditor'], status: 200, request: at(PERSON_REQUESTS) },
+  'person_requests.days': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/person-request-days?what=delete&laws=ccpa,gdpr&came=2026-12-01') },
+  'person_requests.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: await newRequest(program) }) },
+  'person_requests.finds': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: `${await newRequest(program)}/finds?place=cases` }) },
+  'person_requests.add': { who: ['operator'], keys: false, status: 201, request: async () => ({ path: PERSON_REQUESTS, body: askedForm() }) },
+  'person_requests.prove': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `${await newRequest(program)}/proof`, body: { version: 1, how: 'paper' } }) },
+  'person_requests.longer': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `${await newRequest(program)}/longer`, body: { version: 1 } }) },
+  'person_requests.answer': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `${await newRequest(program)}/answer`, body: { version: 1, answer: 'refused', why: 'other', words: null } }) },
+  'person_requests.look': { who: ['operator'], keys: false, status: 204, request: ofLooked('/look', { texts: null }) },
+  'person_requests.decide': { who: ['operator'], keys: false, status: 200, request: ofLooked('/decisions', { place: 'cases', ids: null, as: 'stays' }) },
+  'person_requests.place': { who: ['operator'], keys: false, status: 204, request: ofLooked('/places', { place: 'studio', state: 'nothing' }) },
+  'person_requests.copy': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `${(await lookedRequest(program)).path}/copy` }) },
   'evidence.get': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence') },
   'evidence.exceptions': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence/exceptions') },
   'evidence.changes': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence/changes?group=roles') },

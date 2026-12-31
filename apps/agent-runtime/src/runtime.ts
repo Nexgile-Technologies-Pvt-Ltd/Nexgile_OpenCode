@@ -1,6 +1,7 @@
 /** What the routes and the parts of the program share. */
 import type { KindDesk, MemoryCalls, MemoryDesk, MemoryRepairs, OwnMemory, ProgramMemories, ProposalDesk, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
+import type { RequestDesk } from '@nexgile/agent-runtime/person-requests'
 import type { AlertDesk } from '@nexgile/agent-runtime/alerts'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
@@ -165,6 +166,8 @@ export interface Runtime {
   readonly programMemories: ProgramMemories
   /** What workflows keep between their runs, for the same people. */
   readonly kept: KeptDesk
+  /** What people ask about their own data, from the day it came to the day it was done (GRD-2). */
+  readonly personRequests: RequestDesk
   /** Whether code may run in an area, and the only way for it to run: in a sealed box. */
   readonly code: CodeDesk
   /** What is kept of the programs that agents have written. */

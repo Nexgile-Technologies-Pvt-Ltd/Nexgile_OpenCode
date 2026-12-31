@@ -133,7 +133,7 @@ describe('who changed what', () => {
 describe('the archive', () => {
   test('has each file with its digest, and says what happened, by whom and where the run is', async () => {
     const all = await files('from=2027-01-01&to=2027-02-28')
-    expect(Object.keys(all).sort()).toEqual(['README.txt', 'SHA256SUMS', 'changes.csv', 'counts.csv', 'days.csv', 'exceptions.csv', 'keys.csv', 'roles.csv'])
+    expect(Object.keys(all).sort()).toEqual(['README.txt', 'SHA256SUMS', 'changes.csv', 'counts.csv', 'days.csv', 'exceptions.csv', 'keys.csv', 'requests.csv', 'roles.csv'])
     expect(all['README.txt']).toContain('From 2027-01-01 to 2027-02-28, in the time zone Europe/Berlin.')
     expect(all['README.txt']).toContain('by Max Bauer')
     expect(all['README.txt']).toContain('record check --area finance')
@@ -154,7 +154,7 @@ describe('the archive', () => {
     const all = await files('from=2026-06-01&to=2026-06-30&language=de&separator=semicolon')
     expect(all['README.txt']).toContain('Von 2026-06-01 bis 2026-06-30, in der Zeitzone Europe/Berlin.')
     expect(all['counts.csv']).toContain('\ufeffArt;Wie oft;Ausnahmen\r\n')
-    for (const name of ['exceptions.csv', 'changes.csv', 'keys.csv']) expect(all[name]!.trim().split('\r\n'), name).toHaveLength(1)
+    for (const name of ['exceptions.csv', 'changes.csv', 'keys.csv', 'requests.csv']) expect(all[name]!.trim().split('\r\n'), name).toHaveLength(1)
     expect((await ask('/files?language=fr')).status).toBe(400)
   })
 

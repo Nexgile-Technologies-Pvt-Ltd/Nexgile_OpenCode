@@ -104091,6 +104091,171 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "requests": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "description": "Requests that were open at some moment of this time."
+                            },
+                            "late": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "open": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "description": "Those without an answer at the end of this time."
+                            },
+                            "list": {
+                              "maxItems": 500,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "runtime": {
+                                    "type": "string"
+                                  },
+                                  "area": {
+                                    "type": "string"
+                                  },
+                                  "number": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991,
+                                    "description": "As the Console of the Runtime calls it."
+                                  },
+                                  "what": {
+                                    "type": "string",
+                                    "enum": [
+                                      "know",
+                                      "copy",
+                                      "correct",
+                                      "delete",
+                                      "limit",
+                                      "no_sale",
+                                      "no_automation",
+                                      "explain"
+                                    ]
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "laws": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "description": "The sets by which it is answered."
+                                  },
+                                  "came": {
+                                    "type": "string",
+                                    "format": "date",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                  },
+                                  "due": {
+                                    "type": "string",
+                                    "format": "date",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                                    "description": "By when the person had to have an answer."
+                                  },
+                                  "answered": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "answer": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "done",
+                                          "partly",
+                                          "refused"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "done": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "When nothing of it was open any more: also what had to wait was deleted."
+                                  },
+                                  "late": {
+                                    "type": "boolean",
+                                    "description": "The answer came after its day, or its day is over without one."
+                                  }
+                                },
+                                "required": [
+                                  "runtime",
+                                  "area",
+                                  "number",
+                                  "what",
+                                  "title",
+                                  "laws",
+                                  "came",
+                                  "due",
+                                  "answered",
+                                  "answer",
+                                  "done",
+                                  "late"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "description": "Requests that are not named here."
+                            },
+                            "untold": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "description": "More of them were noted or answered on days with very many, and nobody told their days."
+                            }
+                          },
+                          "required": [
+                            "count",
+                            "late",
+                            "open",
+                            "list",
+                            "more",
+                            "untold"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "What people asked about their own data. Null: no set of this report is a law that gives them this right."
                     }
                   },
                   "required": [
@@ -104107,7 +104272,8 @@
                     "versions",
                     "sets",
                     "areas",
-                    "projects"
+                    "projects",
+                    "requests"
                   ],
                   "additionalProperties": false
                 },
@@ -104305,7 +104471,32 @@
                       "different": 1,
                       "notKnown": 1
                     }
-                  ]
+                  ],
+                  "requests": {
+                    "count": 1,
+                    "late": 1,
+                    "open": 1,
+                    "list": [
+                      {
+                        "runtime": "Finance",
+                        "area": "finance",
+                        "number": 3,
+                        "what": "know",
+                        "title": "Refunds",
+                        "laws": [
+                          "refund"
+                        ],
+                        "came": "2026-12-28",
+                        "due": "2026-12-28",
+                        "answered": "2026-12-28",
+                        "answer": "done",
+                        "done": "2026-12-28",
+                        "late": false
+                      }
+                    ],
+                    "more": 1,
+                    "untold": 1
+                  }
                 }
               }
             }
