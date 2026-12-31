@@ -50,6 +50,7 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useFlag } from '../../shell/flags'
 import { useNow } from '../../shell/use-now'
+import { useTaken } from '../../shell/use-taken'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents } from '../hooks/useSpecsProject'
@@ -651,10 +652,8 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState<RunAction | null>(null)
   const [problem, setProblem] = useState<TestsProblem | null>(null)
-  const [flash, setFlash] = useState<Flash | null>(() => {
-    const skipped = takeJustCreated(runId)
-    return skipped ? { kind: 'created', skipped } : null
-  })
+  const skipped = useTaken(`testRun:${runId}`, () => takeJustCreated(runId))
+  const [flash, setFlash] = useState<Flash | null>(skipped && { kind: 'created', skipped })
   const [dialog, setDialog] = useState<'edit' | 'end' | 'delete' | null>(null)
   const [assignBusy, setAssignBusy] = useState(false)
   const [now, setNow] = useNow()
