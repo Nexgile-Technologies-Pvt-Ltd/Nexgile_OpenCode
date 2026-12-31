@@ -523,8 +523,9 @@ a result, a sentence and the second of the recording for each "Done when" line;
 [handoff-cloud-runs.md](../runbooks/handoff-cloud-runs.md)).
 
 DOR-1's `cowork-doors` service (`sub: platform:cowork-doors`) calls `workspaces:get`, `threads:startOutsideThread`,
-`threads:sendToOutsideThread`, `threads:stopThread` and `threads:getProject`, acting for the person who started the thread from
-outside the app. It receives no pushes: such a thread reports back through the runner event `outside_thread.changed`, with its state,
+`threads:sendToOutsideThread`, `threads:readOutsideThread` (DOR-2: its chat in pages, or the files that it changed; such a call never wakes
+a workspace), `threads:stopThread` and `threads:getProject`, acting for the person who started the thread from outside the app, or who
+reads it. It receives no pushes: such a thread reports back through the runner event `outside_thread.changed`, with its state,
 its question or its last report (secrets masked, 8 KiB at most), its pull request and what it cost
 ([threads-from-outside.md](threads-from-outside.md)).
 

@@ -104,7 +104,7 @@ export const PLATFORM_SERVICES = {
    * (`threads:cardAction`, `threads:answerBudget` and `threads:prAction` are not in it): that stays with a person in the app. The
    * thread's changes come back as the runner event `outside_thread.changed`.
    */
-  'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
+  'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:readOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
   /**
    * The Skills Library (SAG-03): platform-api reads the runner's one local workspace id (`workspaces:get`), exports a
    * global, workspace or project skill as the library's tar for a person publishing it (`skills:exportBundle`), and has the

@@ -1196,6 +1196,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'threads:answerWait': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'EVR-1: one of the answers that the question suggests, which a person pressed in the message on their phone; nothing when the thread waits for something else by then.' },
   'threads:startOutsideThread': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DOR-1: a thread that a person starts from outside the app (API, chat program, comment, terminal), from platform-api\'s cowork-doors service acting for them. Its folder only inside the checkouts folder (runner override).' },
   'threads:sendToOutsideThread': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DOR-1: a later message from outside the app for such a thread, from the same service.' },
+  'threads:readOutsideThread': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DOR-2: the chat of such a thread in pages, or the files that it changed, for whoever follows it outside the app. Only reads, and never wakes a workspace.' },
 
   // pages (20): Pages (posters drawn on the runner's sealed pages, RUN-15).
   'pages:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },

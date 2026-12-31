@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1006 channels.
+1007 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 797 | 0 |
+| Served by runner | 798 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 144 | |
@@ -1820,7 +1820,7 @@ Works in the cloud:
 
 ### threads
 
-71 channels: 69 work, 2 not offered.
+72 channels: 70 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1895,6 +1895,7 @@ Works in the cloud:
 | `threads:answerWait` | Served by runner | platform services only | EVR-1: one of the answers that the question suggests, which a person pressed in the message on their phone; nothing when the thread waits for something else by then. |
 | `threads:startOutsideThread` | Served by runner | platform services only | DOR-1: a thread that a person starts from outside the app (API, chat program, comment, terminal), from platform-api's cowork-doors service acting for them. Its folder only inside the checkouts folder (runner override). |
 | `threads:sendToOutsideThread` | Served by runner | platform services only | DOR-1: a later message from outside the app for such a thread, from the same service. |
+| `threads:readOutsideThread` | Served by runner | platform services only | DOR-2: the chat of such a thread in pages, or the files that it changed, for whoever follows it outside the app. Only reads, and never wakes a workspace. |
 
 Not offered:
 

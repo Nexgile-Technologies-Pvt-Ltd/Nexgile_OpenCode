@@ -1,0 +1,140 @@
+/**
+ * DOR-2 (#2307): what somebody outside the app reads of a thread that was started from there: its chat, and the files that it changed.
+ * platform-api's `cowork-doors` service asks the runner for it with `threads:readOutsideThread`; docs/cloud/api-threads.md says who may.
+ *
+ * - `outsideThreadMessages`: the chat as a caller reads it. The words of people come without what the app wrote around them for the agent,
+ *   what the app itself told the agent is left out, and so are the steps (commands, files): they stay in the app.
+ * - `outsideMessagePage`: a page of it, the oldest message first, no larger than one answer of a runner may be.
+ *
+ * Pure and browser-safe.
+ */
+import { z } from 'zod'
+import { redactSecretsInText } from '../utils/redaction.ts'
+import { FROM_OUTSIDE_TAG, OUTSIDE_NOTE_START, outsideWordsBack, type OutsideThreadRefusal } from './outside.ts'
+import { isPersonsWords } from './pane.ts'
+import { REVIEW_MAX_FILES, type ThreadChangedFileStatus } from './review.ts'
+import type { ThreadRecord } from './types.ts'
+
+/** The longest text of one message, and of all of a page together. */
+export const OUTSIDE_READ_TEXT_MAX = 20_000
+export const OUTSIDE_READ_PAGE_CHARS = 400_000
+export const OUTSIDE_READ_PAGE_MAX = 100
+/** Changed files that an answer lists. */
+export const OUTSIDE_READ_FILES_MAX = REVIEW_MAX_FILES
+
+export interface OutsideThreadMessage {
+  id: string
+  from: 'person' | 'agent'
+  /** The person who wrote it, where the chat knows it. */
+  name?: string
+  /** The door it came through; absent: it was written in the app. */
+  door?: string
+  text: string
+  /** The text was longer. */
+  cut?: true
+  /** The agent said it between two steps, and goes on. */
+  interim?: true
+  at: string
+}
+
+export interface OutsideChangedFile {
+  path: string
+  status: ThreadChangedFileStatus
+  added: number
+  removed: number
+  binary?: true
+}
+
+export type ReadOutsideThreadRequest = { id: string } & ({ what: 'messages'; after?: string; limit: number } | { what: 'changes' })
+export type ReadOutsideThreadResult =
+  | { ok: true; what: 'messages'; messages: OutsideThreadMessage[]; more: boolean }
+  /** `base`: what the files are compared with. `gone`: its branch is no longer in the workspace. */
+  | { ok: true; what: 'changes'; files: OutsideChangedFile[]; more: boolean; base?: string; gone?: true }
+  | { ok: false; code: OutsideThreadRefusal | 'unknown_message'; message: string }
+
+const readRequest = z.discriminatedUnion('what', [
+  z.object({ id: z.string().min(1).max(200), what: z.literal('messages'), after: z.string().min(1).max(300).optional(), limit: z.number().int().min(1).max(OUTSIDE_READ_PAGE_MAX) }),
+  z.object({ id: z.string().min(1).max(200), what: z.literal('changes') }),
+])
+export function readReadOutside(raw: unknown): { request: ReadOutsideThreadRequest } | { problem: string } {
+  const { success, data, error } = readRequest.safeParse(raw)
+  if (success) return { request: data }
+  const [issue] = error.issues
+  return { problem: `${issue?.path.join('.') || 'The request'}: ${issue?.message ?? 'cannot be read'}` }
+}
+
+/** What is read of a message of the chat. */
+export interface ChatMessage {
+  id: string
+  role: string
+  content: string
+  timestamp: number
+  isIntermediate?: boolean
+  /** An agent that the thread's agent asked said it. */
+  parentToolUseId?: string
+  hidden?: boolean
+  sender?: string
+  author?: { name?: string }
+  outside?: { door: string }
+}
+
+const BLOCK = new RegExp(`<${FROM_OUTSIDE_TAG} door="([^"]*)"[^>\\n]*>\\n([\\s\\S]*?)\\n</${FROM_OUTSIDE_TAG}>`, 'g')
+/** The app wrote it for the agent. */
+const isFromApp = (text: string): boolean => !isPersonsWords({ role: 'user', content: text })
+
+const cut = (text: string): { text: string; cut?: true } => (text.length <= OUTSIDE_READ_TEXT_MAX ? { text } : { text: text.slice(0, OUTSIDE_READ_TEXT_MAX).toWellFormed(), cut: true })
+const readable = (text: string) => cut(redactSecretsInText(text.trim()))
+
+interface Words {
+  text: string
+  door?: string
+}
+
+/** The words from outside in the task of a thread: those that started it, and what was added before it did. */
+const taskWords = (task: string): Words[] => [...task.matchAll(BLOCK)].map(([, door, text]) => ({ text: outsideWordsBack(text!), door: door! }))
+
+/** What people wrote in a message of the role `user`. Words that waited for the thread's next turn come together, each after its note, with what the app had to say besides. */
+function peoplesWords({ content, outside }: ChatMessage): Words[] {
+  const door = outside ? { door: outside.door } : {}
+  if (!content.includes(OUTSIDE_NOTE_START)) return isFromApp(content) ? [] : [{ text: outside ? outsideWordsBack(content) : content, ...door }]
+  return content.split(OUTSIDE_NOTE_START).slice(1).flatMap((part) => {
+    const words = part.slice(part.indexOf('\n') + 1).trim().split('\n\n')
+    const app = words.findIndex(isFromApp)
+    const text = (app < 0 ? words : words.slice(0, app)).join('\n\n').trim()
+    return text ? [{ text: outsideWordsBack(text), ...door }] : []
+  })
+}
+
+/** The thread's record, as far as its first words need it. */
+export type ReadThread = Pick<ThreadRecord, 'task' | 'createdAt' | 'outside'>
+
+/** The chat as a caller outside reads it, the oldest message first. Secrets are masked in all of it. */
+export function outsideThreadMessages(thread: ReadThread, chat: readonly ChatMessage[]): OutsideThreadMessage[] {
+  const person = (words: readonly Words[], id: string, name: string | undefined, at: string) =>
+    words.map(({ text, door }, i): OutsideThreadMessage => ({ id: i === 0 ? id : `${id}.${i + 1}`, from: 'person', ...(name?.trim() ? { name: name.trim() } : {}), ...(door ? { door } : {}), ...readable(text), at }))
+  return [
+    ...person(taskWords(thread.task), 'task', thread.outside?.person.name, thread.createdAt),
+    ...chat.flatMap((message): OutsideThreadMessage[] => {
+      if (message.parentToolUseId || !message.content?.trim()) return []
+      const at = new Date(message.timestamp).toISOString()
+      if (message.role === 'assistant') return [{ id: message.id, from: 'agent', ...readable(message.content), ...(message.isIntermediate ? { interim: true as const } : {}), at }]
+      // the first message of the chat, with the task and its rules, is hidden: its words stand above
+      if (message.role !== 'user' || message.sender || (message.hidden && !message.content.includes(OUTSIDE_NOTE_START))) return []
+      return person(peoplesWords(message), message.id, message.author?.name, at)
+    }),
+  ]
+}
+
+/** At most `limit` messages after the one with the id `after`; null: there is no such message (any more). */
+export function outsideMessagePage(all: readonly OutsideThreadMessage[], after: string | undefined, limit: number): { messages: OutsideThreadMessage[]; more: boolean } | null {
+  const from = after === undefined ? 0 : all.findIndex((message) => message.id === after) + 1
+  if (after !== undefined && from === 0) return null
+  const messages: OutsideThreadMessage[] = []
+  let chars = 0
+  for (const message of all.slice(from, from + limit)) {
+    chars += message.text.length
+    if (messages.length > 0 && chars > OUTSIDE_READ_PAGE_CHARS) break
+    messages.push(message)
+  }
+  return { messages, more: from + messages.length < all.length }
+}

@@ -1875,7 +1875,7 @@ export class ThreadsService {
     return usage?.reached ? { code: 'cost_limit', message: `"${config.name}" has reached its cost limit.` } : null
   }
 
-  /** DOR-1: the threads that somebody starts from outside the app (`threads:startOutsideThread`, `threads:sendToOutsideThread`). */
+  /** DOR-1: the threads that somebody starts from outside the app (`threads:startOutsideThread`, `threads:sendToOutsideThread`, `threads:readOutsideThread`). */
   get outside(): OutsideThreads {
     this.outsideInstance ??= new OutsideThreads({
       root: (workspaceId) => {
@@ -1890,6 +1890,8 @@ export class ThreadsService {
       dailyCapRefusal: () => this.dailyCapRefusal(),
       coordinator: () => this.coordinator,
       runner: () => this.runner,
+      chat: (sessionId) => this.sessionMessages(sessionId),
+      folderOf: (project, thread) => this.threadFolder(project, thread),
       ...(this.host.log ? { log: this.host.log } : {}),
     })
     return this.outsideInstance
