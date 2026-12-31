@@ -400,6 +400,8 @@ host service and to `docker compose`. Rules:
 | `PLATFORM_PUBLIC_URL` | `http://localhost:5180` (the web app, which proxies `/api` to platform-api; PLT-03 sets its cookies on this origin) | PLT-01 |
 | `PLATFORM_HOST`, `PLATFORM_INTERNAL_HOST` | unset (PLT-01's default `127.0.0.1`), in every mode: in provider mode on Docker Engine for Linux, `container-gateway` relays 4100 and 4101 from the address `host-gateway` resolves to, so platform-api keeps one listener each and the web app and the health checks keep using `127.0.0.1` (see "Runner containers") | PLT-01 |
 | `PLATFORM_METRICS_TOKEN`, `PLATFORM_OPERATOR_TOKEN` | generated (OPS-04's `otel` profile and OPS-10's launch check use them) | PLT-01 |
+| `PLATFORM_PREVIEWS_ADDRESS` | `http://previews.localhost:4100`: the address below which each app that somebody shares gets its own ([previews.md](previews.md#on-a-developers-machine)), with the flag `cloud.previews`. Not used with staging's database | SHW-1 |
+| `BUN_CONFIG_MAX_HTTP_REQUESTS` | `16384`, as in platform-api's image: how many requests Bun sends at once | SHW-1 |
 | `PLATFORM_RATE_LIMIT_FACTOR` | `100`: every rate limit of platform-api times 100, because the web end-to-end suite signs in and creates organisations far more often than a person does (organisations are limited to 10 an hour per person, sign-in to 20 a minute per address). Set `1` in `infra/.env.local` to try the real limits. Refused in staging and production | WEB-11 |
 | `DATABASE_URL` | `postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile` | PLT-02 |
 | `TEST_DATABASE_URL` | `postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres` (the admin URL of PLT-02's test harness) | PLT-02 |

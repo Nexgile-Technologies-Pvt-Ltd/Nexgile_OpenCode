@@ -28,6 +28,7 @@ import { orgHandlers } from './modules/orgs/handlers.ts'
 import { runnerControlHandlers } from './modules/runners/control-handlers.ts'
 import { workspaceHandlers } from './modules/runners/handlers.ts'
 import { storageHandlers } from './modules/storage/handlers.ts'
+import { previewHandlers } from './modules/previews/index.ts'
 import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
 import { sourceSignInHandlers } from './modules/source-sign-ins/handlers.ts'
 import { ssoAuthHandlers } from './modules/sso/auth-handlers.ts'
@@ -212,6 +213,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...handoffHandlers(deps),
     ...storageHandlers(deps),
     ...fileTransferHandlers(deps),
+    ...previewHandlers(deps),
     ...sourceSignInHandlers(deps),
     ...notificationHandlers(deps),
     ...unsubscribeHandlers(deps),

@@ -174,7 +174,8 @@ WORKDIR /app
 ENV NODE_ENV=production \
     PLATFORM_HOST=0.0.0.0 \
     PLATFORM_PORT=8080 \
-    KNOWLEDGE_EMBED_MODEL_DIR=/app/models/embedding
+    KNOWLEDGE_EMBED_MODEL_DIR=/app/models/embedding \
+    BUN_CONFIG_MAX_HTTP_REQUESTS=16384
 
 # LNG-1.2: before the sources, so that a code change does not copy it again
 COPY --from=model /models /app/models

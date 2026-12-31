@@ -243,6 +243,8 @@ import {
   WORKSPACE_UPLOADS_MAX,
   isAgentLimitInUsd,
   WORKSPACE_LINE_LIMITS,
+  PREVIEW_MAX_DAYS,
+  PREVIEWS_PER_WORKSPACE,
 } from '@nexgile/platform-client'
 import { CODE_READING_LIMITS } from '../../packages/protocol/src/code-reading.ts'
 import { CODE_RELEASE_LIMITS } from '../../packages/protocol/src/code-releases.ts'
@@ -313,6 +315,9 @@ import { JOB_SOURCE_PROMPT_CHARS } from '../../apps/platform-api/src/specs/agent
 import { CODE_TTL_SECONDS as OAUTH_CODE_TTL_SECONDS, REQUEST_TTL_SECONDS as OAUTH_REQUEST_TTL_SECONDS } from '../../apps/platform-api/src/modules/oauth/tokens.ts'
 import { CONNECTING_QUEUE_MAX, UPSTREAM_QUEUE_MAX_BYTES } from '../../apps/platform-api/src/modules/gateway/connection.ts'
 import { MAX_PENDING, REFUSALS_PER_MINUTE } from '../../apps/platform-api/src/modules/gateway/relay.ts'
+import { PLACE_WAIT_MS, PREVIEW_BYTES, PREVIEW_IN_FLIGHT, PREVIEW_LOOK_UPS, PREVIEW_REQUESTS } from '../../apps/platform-api/src/modules/previews/limits.ts'
+import { ANSWER_MS as PREVIEW_ANSWER_MS } from '../../apps/platform-api/src/modules/previews/door.ts'
+import { LONG_STREAMS, SHORT_STREAMS } from '../../apps/cloud-runner/src/previews.ts'
 import { CAPACITY_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/modules/runners/capacity.ts'
 import { RESOURCE_CLASSES } from '../../apps/platform-api/src/modules/runners/provider.ts'
 import { WAKE_DEFER_MS } from '../../apps/platform-api/src/modules/runners/reconciler.ts'
@@ -460,6 +465,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['webhooks.*', 'PLT-05'],
   ['repositories.*', 'PLT-05'],
   ['workspaces.*', 'PLT-07'],
+  ['previews.*', 'SHW-1'],
   ['workspaces.rpc', 'PLT-08'],
   ['workspaces.codeIndex.*', 'SAG-07'],
   ['workspaces.line', 'TIM-4'],
@@ -1246,6 +1252,25 @@ function gatewayArea(c: PlatformConfig): LimitArea {
       { what: 'Messages sent before the runner connection is open', key: 'connection', limit: num(CONNECTING_QUEUE_MAX), window: '—', over: '4104 `queue_full`', owner: 'PLT-08' },
       { what: 'Calls the gateway refuses', key: 'connection', limit: num(REFUSALS_PER_MINUTE), window: '1 min', over: '4104 `too_many_refusals`', owner: 'PLT-08' },
       { what: 'Calls from the runner waiting for the browser\'s answer', key: 'connection', limit: num(MAX_PENDING), window: 'at once', over: 'the oldest is dropped', owner: 'PLT-08' },
+    ],
+  }
+}
+
+/** SHW-1: what one address of an app may use. */
+function previewsArea(): LimitArea {
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'SHW-1' })
+  return {
+    title: 'Preview addresses',
+    intro: 'An app that runs in a workspace, at an address of its own ([previews.md](previews.md)). Counted together over all copies of platform-api, except what is open at once.',
+    limits: [
+      row('Addresses that work at once', 'workspace', num(PREVIEWS_PER_WORKSPACE), '422 `limit_reached` (`details.limit`: `previews_per_workspace`)'),
+      row('How long an address works (`PLATFORM_PREVIEWS_DAYS`)', 'address', `${num(PREVIEW_MAX_DAYS)} days`, 'it ends, for everybody'),
+      row('Requests, and WebSockets that are opened', 'address', num(PREVIEW_REQUESTS.limit), '429 with `Retry-After`', duration(PREVIEW_REQUESTS.windowSeconds)),
+      row('Bytes of bodies and messages, both ways together', 'address', bytes(PREVIEW_BYTES.limit), '429 with `Retry-After`; what is on its way breaks off', duration(PREVIEW_BYTES.windowSeconds)),
+      row('Requests and WebSockets open at once on one copy of platform-api', 'address', num(PREVIEW_IN_FLIGHT), `requests wait up to ${duration(PLACE_WAIT_MS / 1000)}, then 503 \`busy\`; WebSockets get it at once`, 'at once'),
+      row('Short requests, and streams with WebSockets, to the app at once', "app's sandbox", `${num(SHORT_STREAMS)} and ${num(LONG_STREAMS)}`, 'requests wait for their turn; streams get 503 `busy`', 'at once'),
+      row('Time until the app begins to answer', 'request', duration(PREVIEW_ANSWER_MS / 1000), '502 `no_answer`'),
+      row('Requests without a pass that is known', 'IP address', num(PREVIEW_LOOK_UPS.limit), '429 with `Retry-After`', duration(PREVIEW_LOOK_UPS.windowSeconds)),
     ],
   }
 }
@@ -2930,6 +2955,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     accountArea(config),
     runnerArea(config),
     gatewayArea(config),
+    previewsArea(),
     storageArea(config),
     notificationArea(config),
     specsArea(config),

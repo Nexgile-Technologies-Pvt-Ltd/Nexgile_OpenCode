@@ -31,6 +31,7 @@ import { loadDockerRunnerSecurity } from './modules/runners/providers/docker-sec
 import { loadRunnerPodSecurity } from './modules/runners/providers/hosted-security.ts'
 import { loadRunnerCa } from './modules/runners/providers/runner-ca.ts'
 import { type HostedConfig, parseHosted } from './studio/hosted/real/settings.ts'
+import { parsePreviews, type PreviewsConfig } from './modules/previews/settings.ts'
 import { parseTrials, TRIAL_SECRETS, type TrialsConfig } from './studio/hosted/settings.ts'
 
 /** The runner image of RUN-02 (`bun run runner:image`), used when neither the setting nor RUNNER_IMAGE names one. */
@@ -315,6 +316,8 @@ export interface PlatformConfig {
   hostedModel: HostedModelConfig | null
   /** Runtimes for trials that Nexgile runs (HST-1, STUDIO_TRIALS_*). Null: there are none, and nothing about them is shown. */
   trials: TrialsConfig | null
+  /** Addresses for the apps that run in workspaces (SHW-1, PLATFORM_PREVIEWS_*). Null: there are none, whatever the switch says. */
+  previews: PreviewsConfig | null
   /** Runtimes for real work that Nexgile runs (RDY-6, STUDIO_HOSTED_*). Null: there are none, and nothing about them is shown. */
   hosted: HostedConfig | null
   /** Email addresses of the people at Nexgile who check projects before other organisations get them (LIB-4, STUDIO_GIVEN_CHECKERS). None: no organisation gives any, whatever the switch says. */
@@ -1276,6 +1279,8 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_INBOUND_MAIL_DOMAIN',
   'PLATFORM_INBOUND_MAIL_SECRET',
   'PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS',
+  'PLATFORM_PREVIEWS_ADDRESS',
+  'PLATFORM_PREVIEWS_DAYS',
   'PLATFORM_MAX_BODY_BYTES',
   'PLATFORM_LOG_LEVEL',
   'PLATFORM_LOG_FORMAT',
@@ -3145,6 +3150,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   // the machines of the trials have settings of their own, which are read as those of the workspaces are
   const trials = parseTrials({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners }, problems)
   const hosted = parseHosted({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners, readFile: (path) => readFileSync(path, 'utf8') }, problems)
+  const previews = parsePreviews({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin }, problems)
   const gitHosts = parseGitHosts(e, problems)
   const ownMachines = parseOwnMachines(e, problems, process.cwd())
   const sso = parseSso(e, problems)
@@ -3291,6 +3297,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     billing,
     hostedModel,
     trials,
+    previews,
     hosted,
     givenCheckers,
     operators,
@@ -3491,6 +3498,9 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     trials_provider: config.trials?.provider ?? null,
     trials_address: config.trials?.address.host ?? null,
     trials_most: config.trials?.most ?? null,
+    // SHW-1
+    previews_address: config.previews?.address.host ?? null,
+    previews_days: config.previews?.days ?? null,
     // RDY-6: never a key of a region, or a login
     hosted_for: config.hosted?.for ?? null,
     hosted_regions: config.hosted?.regions.map(({ code, provider, address }) => `${code} ${provider} ${address.host}`) ?? [],

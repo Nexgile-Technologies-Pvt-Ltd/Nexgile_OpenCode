@@ -3188,6 +3188,20 @@ turned off as a kill switch is.
 - **Back on**: `bun run admin flags set cloud.desktop_screen --enabled true …`; the next program that opens a window
   starts the screen again.
 
+### cloud.previews
+
+Off by default until the owner turns it on (`set cloud.previews --enabled true`, or `--allow-org <slug>` for some organisations). It also needs
+`PLATFORM_PREVIEWS_ADDRESS` ([preview addresses](../cloud/previews.md#switch-it-on)).
+
+- **When**: a [preview address](../cloud/previews.md) shows an app to somebody who must not see it, an app behind one harms its visitors, or the traffic
+  of the previews makes the platform or the runners slow (`platform_previews_open`, `platform_previews_bytes_total`).
+- **Command and back on**: `set cloud.previews --enabled false`, or `set cloud.previews --deny-org <slug>` for one organisation, then
+  `set cloud.previews --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
+- **What people see**: every preview address answers like one that never was. What is open, a WebSocket too, ends within ten seconds. Nobody can make an
+  address; the routes answer 403 `feature_disabled`.
+- **What keeps working**: the workspaces, their apps and the Browser panel. The addresses stay as they are and work again when it is back, if their time is
+  not over.
+
 ### Single sign-on enforcement (`PLATFORM_SSO_ENFORCEMENT_OFF`)
 
 Not a flag key: an environment variable of platform-api (PLT-18), so it takes a restart of the instances and no

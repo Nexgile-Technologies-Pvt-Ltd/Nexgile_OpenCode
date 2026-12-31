@@ -339,6 +339,8 @@ export function stagingApiEnv(stack: Readonly<Record<string, string>>, staging: 
   delete env.OPEN_GIT_FAKE_URL
   // A trial or a hosted Runtime asked for on staging's rows is made where staging makes them, never on this machine
   for (const key of Object.keys(env)) if (key.startsWith('STUDIO_TRIALS_') || key.startsWith('STUDIO_HOSTED_')) delete env[key]
+  // Staging's previews are at staging's own addresses, and its runners are out of reach from here
+  delete env.PLATFORM_PREVIEWS_ADDRESS
   return {
     ...env,
     DATABASE_URL: staging.DATABASE_URL,

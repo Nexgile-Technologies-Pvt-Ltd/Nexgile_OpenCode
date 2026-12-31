@@ -26,6 +26,7 @@ import { resolveRequestId } from './http/middleware/request-id.ts'
 import { applySecurityHeaders } from './http/middleware/security-headers.ts'
 import { PERSON_PUSH_MAX_BYTES } from './modules/git/person/proxy.ts'
 import { PEER_PATH, type PeerSocket } from './modules/own-machines/peers.ts'
+import { PREVIEW_SOCKET_KIND, previewsDoor } from './modules/previews/index.ts'
 import { trialFront } from './studio/hosted/index.ts'
 import { hostedFront } from './studio/hosted/real/index.ts'
 
@@ -54,8 +55,8 @@ export interface WebSocketRoute<D extends Record<string, unknown>> {
   kind: string
   /** Checked in registration order, before Hono. */
   match(url: URL): boolean
-  /** A Response answers without upgrading (401, 403, 404, 429); `{ data }` upgrades. */
-  upgrade(req: Request, server: Server<WebSocketData>, meta: UpgradeMeta): Promise<Response | { data: D }>
+  /** A Response answers without upgrading (401, 403, 404, 429); `{ data }` upgrades, with these headers in the handshake's answer. */
+  upgrade(req: Request, server: Server<WebSocketData>, meta: UpgradeMeta): Promise<Response | { data: D; headers?: Record<string, string> }>
   handlers: WebSocketHandlers<D>
 }
 
@@ -183,6 +184,9 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
   const { config, logger, lifecycle } = deps
   const forTrials = trialFront(deps)
   const forHosted = hostedFront(deps)
+  // SHW-1: the addresses of the apps that run in workspaces
+  const forPreviews = deps.config.roles.has('api') ? previewsDoor(deps) : null
+  const previewSockets = webSockets.byKind(PREVIEW_SOCKET_KIND)
   let inFlight = 0
   const sockets = new Set<ServerWebSocket<WebSocketData>>()
 
@@ -220,7 +224,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
     if (lifecycle.draining) {
       return finishUpgradeAnswer(toErrorResponse(new ApiError('unavailable', 'The server is shutting down.'), requestId), config, req, requestId)
     }
-    let result: Response | { data: Record<string, unknown> }
+    let result: Response | { data: Record<string, unknown>; headers?: Record<string, string> }
     try {
       result = await route.upgrade(req, server, { requestId, clientIp })
     } catch (err) {
@@ -232,7 +236,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
       log.info('WebSocket upgrade refused', { event: 'websocket_refused', kind: route.kind, status: result.status, client_ip: clientIp })
       return finishUpgradeAnswer(result, config, req, requestId)
     }
-    const upgraded = server.upgrade(req, { data: { ...result.data, kind: route.kind, requestId, clientIp } })
+    const upgraded = server.upgrade(req, { data: { ...result.data, kind: route.kind, requestId, clientIp }, ...(result.headers && { headers: result.headers }) })
     if (!upgraded) {
       return finishUpgradeAnswer(toErrorResponse(new ApiError('bad_request', 'Expected a WebSocket upgrade request.'), requestId), config, req, requestId)
     }
@@ -269,6 +273,13 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
         // ADR 0015: before anything reads the request, so a WebSocket upgrade is held to it too
         if (!edgeAllows(req, config.edgeSecrets)) return refuseOutsideEdge(req, server)
         const allowSilence = (seconds: number) => server.timeout(req, seconds)
+        // SHW-1: nor have those of the previews. An answer of an app gets none of our headers.
+        const preview = forPreviews?.nameOf(req) ?? null
+        if (forPreviews && preview !== null) {
+          if (previewSockets && req.headers.get('upgrade')?.toLowerCase() === 'websocket') return await handleUpgrade(previewSockets, req, server)
+          const meta = { requestId: resolveRequestId(req.headers.get('x-request-id')), clientIp: resolveClientIp(server.requestIP(req)?.address, req.headers.get('x-forwarded-for'), config.trustProxyHops), allowSilence }
+          return finish(await forPreviews.answer(req, preview, meta))
+        }
         // HST-1: the addresses of the trials have nothing of the platform below them
         if (forTrials || forHosted) {
           const meta = { requestId: resolveRequestId(req.headers.get('x-request-id')), clientIp: resolveClientIp(server.requestIP(req)?.address, req.headers.get('x-forwarded-for'), config.trustProxyHops), allowSilence }

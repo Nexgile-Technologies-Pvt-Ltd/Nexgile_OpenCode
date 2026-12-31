@@ -846,6 +846,12 @@
   "platform_settings": {
     "optional": true
   },
+  "preview_passes": {
+    "optional": true
+  },
+  "previews": {
+    "optional": true
+  },
   "product_merge_features": {
     "optional": true
   },

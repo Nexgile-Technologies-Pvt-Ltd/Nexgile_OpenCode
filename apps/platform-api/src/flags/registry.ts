@@ -362,6 +362,18 @@ export const FLAGS = [
     enforcedIn: 'modules/usage/budgets.ts (createBudgetService: every question about a budget, the heartbeat answer and runner.spend), per organisation; the web app through useFlag',
   },
   {
+    key: 'cloud.previews',
+    description:
+      "Preview addresses (SHW-1): an app that runs in a workspace gets an address of its own, which people of the organisation open after they signed in. Off by default until the preview domain and its certificate are there (PLATFORM_PREVIEWS_ADDRESS); it is turned on for one organisation at a time. While it is off nobody makes an address, those that were made lead nobody to an app (within seconds, also for who has one open), and the runners refuse what still comes; when it is on again they work as before.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-30',
+    expires: '2027-06-20',
+    gates: { routes: ['previews.create', 'previews.list', 'previews.end'] },
+    enforcedIn: 'modules/previews/door.ts and handlers.ts (previews.open), and the runner, through the heartbeat (apps/cloud-runner/src/previews.ts)',
+  },
+  {
     key: 'specs.enabled',
     description: 'The Specs product: every Specs route and the Specs area of the web app.',
     owner: OWNER,

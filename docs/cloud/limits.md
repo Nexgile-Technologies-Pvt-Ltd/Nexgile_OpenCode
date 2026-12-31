@@ -263,6 +263,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.transfer` (POST /api/v1/orgs/:orgId/transfer) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.update` (PATCH /api/v1/orgs/:orgId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `plan.get` (GET /api/v1/orgs/:orgId/plan) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
+| `previews.create` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/previews) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-1 |
+| `previews.end` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/previews/:previewId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-1 |
+| `previews.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/previews) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-1 |
+| `previews.open` (POST /api/v1/me/previews/open) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-1 |
 | `relay.answer` (POST /api/v1/relay/orders/:orderId/answer) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
 | `relay.body` (GET /api/v1/relay/orders/:orderId/body) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-9 |
 | `relay.end` (POST /api/v1/relay/orders/:orderId/end) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-9 |
@@ -2606,6 +2610,21 @@ The browser's WebSocket to a workspace (PLT-08; [runner-gateway.md](runner-gatew
 | Messages sent before the runner connection is open | connection | 64 | — | 4104 `queue_full` | PLT-08 |
 | Calls the gateway refuses | connection | 20 | 1 min | 4104 `too_many_refusals` | PLT-08 |
 | Calls from the runner waiting for the browser's answer | connection | 1,024 | at once | the oldest is dropped | PLT-08 |
+
+## Preview addresses
+
+An app that runs in a workspace, at an address of its own ([previews.md](previews.md)). Counted together over all copies of platform-api, except what is open at once.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Addresses that work at once | workspace | 20 | — | 422 `limit_reached` (`details.limit`: `previews_per_workspace`) | SHW-1 |
+| How long an address works (`PLATFORM_PREVIEWS_DAYS`) | address | 7 days | — | it ends, for everybody | SHW-1 |
+| Requests, and WebSockets that are opened | address | 12,000 | 1 min | 429 with `Retry-After` | SHW-1 |
+| Bytes of bodies and messages, both ways together | address | 50 GiB | 1 day | 429 with `Retry-After`; what is on its way breaks off | SHW-1 |
+| Requests and WebSockets open at once on one copy of platform-api | address | 256 | at once | requests wait up to 20 s, then 503 `busy`; WebSockets get it at once | SHW-1 |
+| Short requests, and streams with WebSockets, to the app at once | app's sandbox | 24 and 36 | at once | requests wait for their turn; streams get 503 `busy` | SHW-1 |
+| Time until the app begins to answer | request | 2 min | — | 502 `no_answer` | SHW-1 |
+| Requests without a pass that is known | IP address | 3,000 | 1 min | 429 with `Retry-After` | SHW-1 |
 
 ## Storage
 

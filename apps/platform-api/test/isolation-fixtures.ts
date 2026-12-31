@@ -504,6 +504,19 @@ async function aMachine(ctx: TwoOrgContext): Promise<{ id: string; name: string;
   return { id, name, keyId }
 }
 
+/** SHW-1: an address of an app that runs in a workspace of A, whose chat has a secret name. */
+async function aPreview(ctx: TwoOrgContext): Promise<{ workspaceId: string; previewId: string; name: string; ids: string[] }> {
+  const ws = await aWorkspace(ctx)
+  const previewId = Bun.randomUUIDv7()
+  const name = `secret-otter-${1_000 + ++n}`
+  const title = `a-secret-app-${n}`
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into previews (id, org_id, workspace_id, name, port, app_owner, title, audience, created_by, created_at, expires_at)
+    values (${previewId}, ${A(ctx)}, ${ws.id}, ${name}, 5173, ${`workspace:${ws.id}`}, ${title}, 'org', ${ctx.members.A.owner.userId}, ${now}, ${new Date(now.getTime() + 86_400_000)})`
+  return { workspaceId: ws.id, previewId, name, ids: [ws.id, ws.name, previewId, name, title] }
+}
+
 /** An access row of A's workspace for one of A's members, as the owner's `PUT …/access/:userId` would write it. */
 async function aAccess(ctx: TwoOrgContext, workspaceId: string, userId: string, role: 'editor' | 'viewer'): Promise<void> {
   await ctx.world.t.admin`
@@ -6090,6 +6103,34 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       await ctx.world.t.admin`update workspaces set state = 'running', desired_state = 'running' where id = ${ws.id}`
       const body = { repositoryId: ws.repoId }
       return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name, ws.repoId, ws.fullName], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
+  // SHW-1: the addresses of the apps that run in A's workspaces
+  'previews.create': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      const body = { port: 5173, audience: 'org', namesVisitors: false }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
+  'previews.list': {
+    setup: async (ctx) => {
+      const p = await aPreview(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: p.workspaceId } }, ids: p.ids, mixed: { params: { orgId: B(ctx), workspaceId: p.workspaceId } } }
+    },
+  },
+  'previews.end': {
+    setup: async (ctx) => {
+      const p = await aPreview(ctx)
+      const params = { workspaceId: p.workspaceId, previewId: p.previewId }
+      return { input: { params: { orgId: A(ctx), ...params } }, ids: p.ids, mixed: { params: { orgId: B(ctx), ...params } } }
+    },
+  },
+  // the name is all that B's member knows: the answer is that of a name that never was
+  'previews.open': {
+    setup: async (ctx) => {
+      const p = await aPreview(ctx)
+      return { input: { body: { name: p.name, path: '/', seen: true } }, ids: p.ids, expect: 404 }
     },
   },
   'workspaces.access.list': {

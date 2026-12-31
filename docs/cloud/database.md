@@ -2286,6 +2286,9 @@ The base tables:
   each use of a model cost, once for each report, whoever pays; `spend_buckets`, the same in sums of 15 minutes, in 16 slots so that many writers do not
   wait for one row; `spend_purses`, the small amounts that a runner holds; `spend_notices`, which warning was told; `spend_orgs`, a number that goes up
   with each change of a budget. They are filled only while the switch `cloud.person_budgets` is on. Expand only: new tables.
+- `0621_previews.sql` (SHW-1, [preview addresses](previews.md)) adds, on the tenant convention, `previews`, one row for each address of an app that runs in a
+  workspace, with a unique index on its name over all organisations, because a visitor names it before anybody knows the organisation, and one on the app, so that
+  the same app has one address at a time; and `preview_passes`, the SHA-256 of the codes and passes that let a browser in. Both go with the workspace. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

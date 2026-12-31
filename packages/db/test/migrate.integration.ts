@@ -341,6 +341,8 @@ describe('bun run db:migrate', () => {
       'plan_tickets',
       'plans',
       'platform_settings',
+      'preview_passes',
+      'previews',
       'product_merge_features',
       'product_merge_rows',
       'product_merge_sides',

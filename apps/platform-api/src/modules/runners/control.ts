@@ -81,6 +81,7 @@ import { featuresFor, heartbeatActive, heartbeatWorkspace, runnerBusyFrom, store
 import { lookAtLine } from './line/store.ts'
 import { storeWatches } from './watches.ts'
 import { AI_CONNECTION_ERROR_EVENT_TYPES, aiConnectionErrorSink } from '../ai-settings/errors.ts'
+import { chatDeletedSink } from '../previews/jobs.ts'
 import { syncHostedDelivery, type HostedModelGate } from '../ai-settings/hosted-model.ts'
 import { aiSettingsVersion } from '../ai-settings/service.ts'
 import type { BudgetService } from '../usage/budgets.ts'
@@ -286,6 +287,8 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       .add(ACTIVITY_RUNNER_EVENT_TYPES, activityRunnerEventSink())
       // WEB-17: a chat on a shared AI connection failed; its admins see the last error, and are told when it needs them
       .add(AI_CONNECTION_ERROR_EVENT_TYPES, aiConnectionErrorSink(o.now, o.notifier))
+      // SHW-1: a chat was deleted whose app has an address
+      .add(['session.deleted'], chatDeletedSink(o.auditSink, o.now))
   if (!o.sinks && o.notifier) sinks.add(NOTIFICATION_RUNNER_EVENT_TYPES, notificationRunnerSink(o.notifier))
   if (!o.sinks && o.usageSink) sinks.add(USAGE_RUNNER_EVENT_TYPES, o.usageSink)
   const takeEvents = createRunnerEventIntake({ db: o.db, sinks, metrics: o.metrics, now: o.now })
