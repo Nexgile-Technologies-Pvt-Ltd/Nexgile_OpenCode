@@ -4,7 +4,7 @@
  * quick field at the top and the agent's `search_specs`, so all three find the same.
  *
  * - **Rights first.** Only the projects that the viewer can view are searched, Knowledge, Feedback and names only in those that they see as a
- *   whole. What they may not open is neither found nor counted: both indexes ask for it before they count.
+ *   whole. A guest with a role on a project (SGN-10) has its Knowledge and some of the names, and no Feedback, whose pages they are refused. What they may not open is neither found nor counted: both indexes ask for it before they count.
  * - **The words** are read once and asked of both indexes the same way as before: all of them, then with the last one as a beginning, and
  *   with `partly` those that have the most of them. The next way is tried only when no kind has anything.
  * - **The order** of a tab is its index's: the key or name that was typed, what holds today, the exact words, titles, the rank. "All" puts the
@@ -46,6 +46,7 @@ import {
   criterionTyped,
   documentKindsOf,
   documentsNamed,
+  isReadWhole,
   ITEM_KEY,
   keyTyped,
   PROGRAMME_LEAD,
@@ -170,8 +171,9 @@ export async function searchEverywhere(tx: OrgTx, viewer: SpecsSearchViewer, inp
   /** Nothing but words, and perhaps projects: every kind is asked. */
   const isWide = input.placeId === undefined && input.type === undefined && Object.keys(filters).every((key) => key === 'projectKeys')
   const whole = scope.filter((p) => p.whole)
+  const read = scope.filter(isReadWhole)
   const types: PassagesAsked['types'] = [...searchTypes(input.type, filters).filter((t) => !reach.without.includes(t)), ...(isWide && reach.feedback ? (['feedback'] as const) : [])]
-  const offered = SEARCH_TABS.filter((t) => t !== 'code' && (t !== 'knowledge' || reach.knowledge) && (t !== 'feedback' || reach.feedback) && (t !== 'tests' || !reach.without.includes('test_case')))
+  const offered = SEARCH_TABS.filter((t) => t !== 'code' && (t !== 'knowledge' || reach.knowledge) && (t !== 'feedback' || (reach.feedback && !projects.some((p) => p.guest))) && (t !== 'tests' || !reach.without.includes('test_case')))
   const nothing = (skipped: NonNullable<EverywhereAnswer['skipped']>): EverywhereAnswer => ({ total: 0, tabs: offered.map((t) => ({ tab: t, count: 0 })), items: [], missing: [], notChecked: [], kept: [], nextCursor: null, skipped })
   if (!text) return nothing('no_words')
   if (scope.length === 0) return nothing('no_scope')
@@ -179,7 +181,7 @@ export async function searchEverywhere(tx: OrgTx, viewer: SpecsSearchViewer, inp
   const projectIds = scope.map((p) => p.id)
 
   // what has the words as its name comes first in its tab, whether its text says them or not
-  const things = isWide && reach.withoutNamed && viewer.userId ? await namedThings(tx, viewer.userId, whole, text, { withoutNamed: reach.withoutNamed, inProjects: input.projectId !== undefined || filters.projectKeys !== undefined }) : []
+  const things = isWide && reach.withoutNamed && viewer.userId ? await namedThings(tx, viewer.userId, read, text, { withoutNamed: reach.withoutNamed, inProjects: input.projectId !== undefined || filters.projectKeys !== undefined }) : []
   const withDocuments = types.includes('document')
   const ofProgrammes = withDocuments && !filters.kinds && !filters.specSlugs ? await programmeDocuments(tx, programmesNamed(scope, text), PROGRAMME_LEAD) : []
   const ofName = withDocuments && !filters.specSlugs ? await documentsNamed(tx, projectIds, text, filters.kinds ? documentKindsOf(filters.kinds) : null) : []
@@ -217,7 +219,7 @@ export async function searchEverywhere(tx: OrgTx, viewer: SpecsSearchViewer, inp
   })
   const asKnowledge = (viewerId: EverywhereAsked['viewerId'], questions: QuestionQueries, query: string): EverywhereAsked => ({
     viewerId,
-    projectIds: whole.map((p) => p.id),
+    projectIds: read.map((p) => p.id),
     inProject: input.projectId !== undefined,
     query,
     questions,
@@ -241,7 +243,7 @@ export async function searchEverywhere(tx: OrgTx, viewer: SpecsSearchViewer, inp
     let knowledge: EverywhereFound | null = NOTHING_FOUND
     let near: EverywhereHit[] = []
     // of a project that they see a part of, no file
-    const files = input.projectId !== undefined && whole.length === 0 ? null : reach.knowledge
+    const files = input.projectId !== undefined && read.length === 0 ? null : reach.knowledge
     if (files && isWide && asked.knowledge) {
       const of = asKnowledge(files.viewerId, asked.knowledge, asked.text)
       knowledge = await inTime(tx, () => searchKnowledgeEverywhere(tx, of), (err) => {
@@ -338,8 +340,8 @@ async function orgSlugOf(tx: OrgTx): Promise<string> {
   return org?.slug ?? ''
 }
 
-async function namedThings(tx: OrgTx, userId: string, whole: readonly ProjectRow[], text: string, of: { withoutNamed: readonly SpecsSearchNamedKind[]; inProjects: boolean }): Promise<NamedItem[]> {
-  const found = await thingsNamed(tx, whole, text, { userId, orgSlug: await orgSlugOf(tx), without: of.withoutNamed, inProjects: of.inProjects })
+async function namedThings(tx: OrgTx, userId: string, read: readonly ProjectRow[], text: string, of: { withoutNamed: readonly SpecsSearchNamedKind[]; inProjects: boolean }): Promise<NamedItem[]> {
+  const found = await thingsNamed(tx, read, text, { userId, orgSlug: await orgSlugOf(tx), without: of.withoutNamed, inProjects: of.inProjects })
   return found.map((hit) => ({ kind: 'named', tab: TAB_OF_NAMED[hit.kind], hit }))
 }
 

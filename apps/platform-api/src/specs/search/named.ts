@@ -6,12 +6,14 @@
  *
  * - For a person who is signed in: most of these places take no token.
  * - Everything here may be read by whoever sees the whole project (the roles of the module `authz`); the caller gives only such
- *   projects. A file of Knowledge is asked for one by one, since somebody may have closed it (`readableKnowledgeFiles`), and
+ *   projects. A guest of a project (SGN-10) finds the kinds alone whose list is open to them (`GUEST_PROJECT_ROUTES`), so a new kind is
+ *   closed to guests until its list is not. A file of Knowledge is asked for one by one, since somebody may have closed it (`readableKnowledgeFiles`), and
  *   the agent's draft of a drawing is seen by the person who asked for it.
  * - A place whose kill switch is off has no page that would open: the caller leaves out its kinds (`thingsOff`).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { changeRequestKey, feedbackKey, SPECS_SEARCH_LIMITS, SPECS_SEARCH_NAMED_KINDS, themeKey, type RouteId, type SpecsSearchNamed, type SpecsSearchNamedKind } from '@nexgile/platform-client'
+import { GUEST_PROJECT_ROUTES } from '../../authz/guest-project-routes.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { canBeName, isName, mayHold, namesSpec, plainName } from './names.ts'
 
@@ -22,6 +24,8 @@ export interface NamedProject {
   name: string
   kind: string
   updatedAt: Date
+  /** The person is a guest of it. */
+  guest: boolean
 }
 
 interface Row {
@@ -57,6 +61,9 @@ const LISTED_BY: Readonly<Record<SpecsSearchNamedKind, RouteId>> = {
 
 /** The kinds whose place is switched off for the caller. */
 export const thingsOff = (isOff: (route: RouteId) => boolean): SpecsSearchNamedKind[] => SPECS_SEARCH_NAMED_KINDS.filter((kind) => isOff(LISTED_BY[kind]))
+
+/** The kinds whose list a guest of a project is refused: not even a name of them is said. The roadmap, where a phase opens, is for members too. */
+const CLOSED_TO_GUESTS: ReadonlySet<SpecsSearchNamedKind> = new Set(SPECS_SEARCH_NAMED_KINDS.filter((kind) => kind === 'phase' || !GUEST_PROJECT_ROUTES.has(LISTED_BY[kind])))
 
 /** What the database offers of each kind, and how many of one kind are shown. */
 const READ_OF_KIND = 50
@@ -195,7 +202,9 @@ export async function thingsNamed(tx: OrgTx, projects: readonly NamedProject[], 
   if (!key && !canBeName(typed)) return []
   const byId = new Map(projects.map((p) => [p.id, p]))
   const own = tx.fragment`${`{${projects.map((p) => p.id).join(',')}}`}::uuid[]`
-  const kinds = SPECS_SEARCH_NAMED_KINDS.filter((kind) => READS[kind] !== undefined && !options.without.includes(kind))
+  // somebody is a guest of an organisation, so of each of these projects, or of none
+  const isGuest = projects.some((p) => p.guest)
+  const kinds = SPECS_SEARCH_NAMED_KINDS.filter((kind) => READS[kind] !== undefined && !options.without.includes(kind) && !(isGuest && CLOSED_TO_GUESTS.has(kind)))
   const all = kinds
     .map((kind) => {
       const one = READS[kind]!(tx, {

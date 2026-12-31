@@ -148,9 +148,14 @@ export interface ProjectRow {
   name: string
   kind: SpecProjectKind
   updatedAt: Date
-  /** They see all of it; false: only the parts they work on (SGN-7). */
+  /** They see all of it as a member; false: only the parts they work on (SGN-7), or a guest (SGN-10). */
   whole: boolean
+  /** They are a guest of it, with a role on the whole project: its pages and files, and not its Feedback, releases or automations. */
+  guest: boolean
 }
+
+/** Whether the person reads the project's files and finds things of it by their names (`thingsNamed` keeps what is closed to a guest). */
+export const isReadWhole = (p: Pick<ProjectRow, 'whole' | 'guest'>): boolean => p.whole || p.guest
 
 export interface HitRow {
   id: string
@@ -225,7 +230,7 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
   let named: SpecsSearchNamed[] | undefined
   if (isWide) {
     const [org] = await tx.named('specs.search.org')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
-    named = await thingsNamed(tx, scope.filter((p) => p.whole), text, {
+    named = await thingsNamed(tx, scope.filter(isReadWhole), text, {
       userId: viewer.userId,
       orgSlug: org?.slug ?? '',
       without: options.named.without,
@@ -264,7 +269,8 @@ export async function searchedProjects(
   filters: SpecsSearchFilters,
 ): Promise<{ projects: ProjectRow[]; scope: ProjectRow[] }> {
   const projects = await tx.named('specs.search.projects')<ProjectRow>`
-    select p.id, p.key, p.name, p.kind, p.updated_at as "updatedAt", ${wholeProjectCondition(tx, viewer.who)} as whole
+    select p.id, p.key, p.name, p.kind, p.updated_at as "updatedAt",
+      ${wholeProjectCondition(tx, viewer.who)} and guest_open() as whole, not guest_open() as guest
     from spec_projects p
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${viewer.userId}::uuid
     where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, viewer.who)}`
