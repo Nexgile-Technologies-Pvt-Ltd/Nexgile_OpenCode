@@ -74,6 +74,8 @@ interface Sub {
   floor: string | null
   /** Ids sent, oldest first (at most `STREAM_SENT_MEMORY`). */
   sent: Set<string>
+  /** Organisations of which it says nothing now: they cannot be reached from where the stream leads (CTL-4). */
+  hidden(): readonly string[]
   send(text: string): void
   /** Serialises the reads and writes of one stream. */
   chain: Promise<void>
@@ -115,7 +117,7 @@ export class NotificationStreams {
   }
 
   /** A new stream for `userId`; refuses past the limits. The stream ends when `signal` aborts or on `close()`. */
-  async stream(userId: string, lastEventId: string | null, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+  async stream(userId: string, lastEventId: string | null, signal: AbortSignal, hidden: () => readonly string[] = () => []): Promise<ReadableStream<Uint8Array>> {
     if (this.closing) throw new ApiError('unavailable', 'The service is shutting down.')
     const mine = this.byUser.get(userId)
     if ((mine?.size ?? 0) >= STREAMS_PER_USER) throw new ApiError('rate_limited', `At most ${STREAMS_PER_USER} notification streams a person.`, { headers: { 'Retry-After': '30' } })
@@ -131,6 +133,7 @@ export class NotificationStreams {
       lastId: start,
       floor: start,
       sent: new Set(),
+      hidden,
       chain: Promise.resolve(),
       closed: false,
       send: (text) => {
@@ -297,7 +300,7 @@ export class NotificationStreams {
   }
 
   private async deliver(sub: Sub, ids: string[]): Promise<void> {
-    const items = await this.o.inbox.newer(sub.userId, { ids, limit: ids.length })
+    const items = await this.o.inbox.newer(sub.userId, { ids, limit: ids.length, hidden: sub.hidden() })
     await this.write(sub, items)
   }
 
@@ -310,7 +313,7 @@ export class NotificationStreams {
     let afterId = sub.floor && (!slack || sub.floor > slack) ? sub.floor : slack
     const fresh: NotificationItem[] = []
     for (let page = 0; page < CATCH_UP_PAGES && fresh.length < STREAM_CATCH_UP; page += 1) {
-      const items = await this.o.inbox.newer(sub.userId, { afterId, limit: STREAM_CATCH_UP })
+      const items = await this.o.inbox.newer(sub.userId, { afterId, limit: STREAM_CATCH_UP, hidden: sub.hidden() })
       fresh.push(...items.filter((i) => !sub.sent.has(i.id)))
       if (items.length < STREAM_CATCH_UP) break
       afterId = items.at(-1)!.id
@@ -333,7 +336,7 @@ export class NotificationStreams {
   }
 
   private async sendUnread(sub: Sub): Promise<void> {
-    const count = await this.o.inbox.unreadCount(sub.userId)
+    const count = await this.o.inbox.unreadCount(sub.userId, undefined, sub.hidden())
     sub.send(`event: unread\ndata: ${JSON.stringify({ count })}\n\n`)
   }
 }

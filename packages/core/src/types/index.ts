@@ -64,9 +64,11 @@ export type {
   HookConfirmState,
   SkillProposalCard,
   GitAccountCard,
+  SourceSignInCard,
   SkillCommandsRan,
   BudgetEndNotice,
   BudgetWait,
+  ChatMoveMark,
   // Auth-related types
   CredentialInputMode,
   AuthRequestType,

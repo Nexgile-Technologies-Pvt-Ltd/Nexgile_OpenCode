@@ -4,6 +4,7 @@ import type { DayOfCases, Finding } from '@nexgile/agent-spec/improve'
 import type { OrgTx } from '@nexgile/db'
 import { STUDIO_FINDING_LIMITS as L, STUDIO_OPEN_FINDINGS, STUDIO_SEVERITIES, type StudioFindingEvent, type StudioFindingQuery, type StudioFindingState, type StudioAgentFinding } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
+import { runsStudio } from '../access/store.ts'
 
 /** What is encrypted, each with its own word, so that one cannot take the place of another. */
 export const NAME_LABEL = 'studio-finding'
@@ -65,9 +66,9 @@ export function titleIn(line: string | null): string | null {
 /** Whoever looks after a finding `f` of the project `p`: the one to whom it was given, else whoever answers for the agent, else whoever made the project. */
 export const keeperOf = (tx: Pick<OrgTx, 'fragment'>) => tx.fragment`coalesce(f.given_to, (
   select n.owner_id from studio_registry_notes n where n.org_id = f.org_id and n.project_id = coalesce(p.branch_of, p.id) and n.agent = f.agent), p.created_by)`
-/** Whether a finding `f` is for this person: they look after it, or nobody who is still there does and they are an Owner or an Admin. */
+/** Whether a finding `f` is for this person: they look after it, or nobody who is still there does and they look after Studio. */
 export const isFor = (tx: OrgTx, reader: string) => tx.fragment`(${keeperOf(tx)} = ${reader}::uuid
-  or (exists (select 1 from memberships me where me.org_id = ${tx.orgId} and me.user_id = ${reader}::uuid and me.role in ('owner', 'admin'))
+  or (exists (select 1 from memberships me where me.org_id = ${tx.orgId} and me.user_id = ${reader}::uuid and ${runsStudio(tx, tx.fragment`me`)})
     and not exists (select 1 from memberships k where k.org_id = ${tx.orgId} and k.user_id = ${keeperOf(tx)})))`
 /** The groups for which the newest change has a proposal to which nobody has said yes or no. */
 export const proposalWaits = (tx: OrgTx) => tx.fragment`

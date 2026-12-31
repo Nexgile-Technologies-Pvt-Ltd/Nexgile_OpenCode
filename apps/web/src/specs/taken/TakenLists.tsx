@@ -221,6 +221,7 @@ function AddLine({ list, draft, busy, onDraft, locale }: { list: TakenList; draf
           ref={field}
           id={id}
           type="text"
+          enterKeyHint="done"
           value={typed}
           disabled={busy}
           onChange={(e) => onDraft((d) => ({ ...d, typing: { ...d.typing, [list.id]: e.target.value } }))}

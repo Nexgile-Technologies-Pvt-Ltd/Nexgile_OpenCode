@@ -26,10 +26,12 @@ describe('what a flag says already (SOU-2)', () => {
 
   test('its other place is a side of the line: a file, a ticket, lines of code, a page, or nothing but the words of the agent', () => {
     const shown = { readable: true as const, name: 'x', document: null, anchor: null, fileId: null, code: null, quote: null, offer: null }
-    const side = (other: CommentPlace | null, says = 'It says so.') => sideOfFlag({ other, says })
-    expect(side({ ...shown, type: 'file', name: 'handbook.md', fileId: 'f1' })).toMatchObject({ who: 'file', name: 'handbook.md', says: 'It says so.', file: { id: 'f1', version: null } })
+    const side = (other: CommentPlace | null, says = 'It says so.') => sideOfFlag({ id: 't1', other, says })
+    expect(side({ ...shown, type: 'file', name: 'handbook.md', fileId: 'f1' })).toMatchObject({ who: 'file', name: 'handbook.md', says: 'It says so.', file: { id: 'f1', version: null, passage: null } })
+    // with its words it opens at them, by the comment or the flag that quotes them
+    expect(side({ ...shown, type: 'file', name: 'handbook.md', fileId: 'f1', quote: '14 days' })).toMatchObject({ file: { id: 'f1', passage: 't1' } })
     expect(side({ ...shown, type: 'ticket', name: 'SHOP-7', ticket: { key: 'SHOP-7', comment: null, url: 'https://jira.test/SHOP-7' } })).toMatchObject({ who: 'ticket', name: 'SHOP-7', url: 'https://jira.test/SHOP-7' })
-    expect(side({ ...shown, type: 'code', name: 'refund.ts', code: { repository: 'acme/shop', path: 'src/refund.ts', line: 12, endLine: 14 } })).toMatchObject({ who: 'code', name: 'src/refund.ts:12', file: null })
+    expect(side({ ...shown, type: 'code', name: 'refund.ts', code: { repository: 'acme/shop', path: 'src/refund.ts', line: 12, endLine: 14, url: 'https://git.test/acme/shop/blob/main/src/refund.ts#L12' } })).toMatchObject({ who: 'code', name: 'src/refund.ts:12', file: null, url: 'https://git.test/acme/shop/blob/main/src/refund.ts#L12' })
     expect(side({ ...shown, type: 'document', name: 'Orders', document: null })).toMatchObject({ who: 'page', name: 'Orders' })
     // the words went with the file that was removed: what it quoted stands in their place, or nothing
     expect(side({ ...shown, type: 'attachment', name: 'notes.txt', quote: 'as agreed' }, '')).toMatchObject({ who: 'file', says: 'as agreed', file: null })

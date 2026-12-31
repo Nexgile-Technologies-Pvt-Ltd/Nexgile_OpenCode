@@ -4,6 +4,7 @@
  */
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
+import { pageServiceKind } from '@nexgile/agent-runtime/recognition'
 import { daysUntil, DEFAULT_KEEP_HOURS, type Looks, MOST_KEEP_HOURS, type NamedRefusal, type PlaceOfNamed, RENEW_NOTICE_DAYS, SECRET_NAME, type SecretSetting } from '@nexgile/agent-runtime/secrets'
 import { type ConnectionEventRow, listAccessKeys, ROLES } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
@@ -158,7 +159,7 @@ async function showing(runtime: Runtime, area: string, caller: Caller, all: read
     uses: uses.map((use) => {
       const { id, of, name: of_, part, from: said } = use
       const address = of === 'event_address' ? addresses.get(of_) : undefined
-      const title = of === 'channel' ? programOf(of_)?.title : address ? (address.title ?? address.workflowTitle ?? address.workflow) : undefined
+      const title = of === 'channel' ? programOf(of_)?.title : of === 'page_service' ? pageServiceKind(of_)?.title : address ? (address.title ?? address.workflowTitle ?? address.workflow) : undefined
       return { id, of, part, from: said, takesOld: runtime.secretDesk.takesOld(area, use), title: title ?? of_, page: of === 'start' || of === 'check' ? null : of === 'event_address' ? (address?.id ?? null) : of_ }
     }),
   })

@@ -11,10 +11,14 @@ import { copyWorld } from './copies-world.ts'
 const STAYS: Readonly<Record<string, readonly string[]>> = {
   // Apollo lets no program delete what is saved, and a credit that was used does not come back
   apollo: ['enrich-company', 'enrich-many', 'enrich-person', 'enrich-person', 'find-companies', 'make-account', 'make-contact', 'make-deal', 'make-task', 'write-down-call'],
+  // deleting a space needs a right in the cloud that no agent gets, so no connection has it
+  confluence: ['make-space'],
   // no program deletes a post or a message on Instagram
   instagram: ['answer-message', 'write-post'],
   // a mail that went out is there for whoever got it, and a credit that was used does not come back
   instantly: ['answer-mail', 'check-address'],
+  // nobody takes back what a workflow does
+  n8n: ['start-workflow'],
   // a message is there for whoever got it
   x: ['write-message'],
   // only an administrator of Microsoft 365 deletes a chat or a team

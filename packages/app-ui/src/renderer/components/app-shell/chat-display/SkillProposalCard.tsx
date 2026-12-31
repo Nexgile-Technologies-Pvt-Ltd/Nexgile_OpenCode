@@ -31,6 +31,7 @@ import { useRegisterModal } from '@/context/ModalContext'
 import { cn } from '@/lib/utils'
 import type { Message } from '../../../../shared/types'
 import type { SkillProposalAction, SkillProposalReview, SkillProposalScope } from '@nexgile/shared/skills/proposals/types'
+import { useRightsAllow } from '@/host'
 
 export interface SkillProposalCardProps {
   message: Message
@@ -69,6 +70,8 @@ export function SkillProposalCard({ message, sessionId }: SkillProposalCardProps
   const { t } = useTranslation()
   const [busy, setBusy] = useState<string | null>(null)
   const [review, setReview] = useState<SkillProposalReview | null>(null)
+  const maySave = useRightsAllow('sessions:command', [sessionId, { type: 'skillProposalAction', action: 'save' }])
+  const mayAct = useRightsAllow('sessions:command', [sessionId, { type: 'skillProposalAction', action: 'dismiss' }])
   const card = message.skillProposal
   if (!card) return null
 
@@ -114,14 +117,14 @@ export function SkillProposalCard({ message, sessionId }: SkillProposalCardProps
       )}
 
       <div className="ml-5 mt-2.5 flex flex-wrap gap-2">
-        {button(t('skillProposal.review'), 'review', () => void send('review'), 'skill-proposal-review', 'ghost')}
-        {!settled && card.saveTo.map((scope, index) => (
+        {mayAct && button(t('skillProposal.review'), 'review', () => void send('review'), 'skill-proposal-review', 'ghost')}
+        {!settled && maySave && card.saveTo.map((scope, index) => (
           <React.Fragment key={scope}>
             {button(t(SAVE_LABEL_KEYS[scope]), `save:${scope}`, () => void send('save', scope), `skill-proposal-save-${scope}`, index === 0 ? 'primary' : 'secondary')}
           </React.Fragment>
         ))}
-        {!settled && button(t('skillProposal.dismiss'), 'dismiss', () => void send('dismiss'), 'skill-proposal-dismiss')}
-        {card.status !== 'turnedOff' && button(t('skillProposal.turnOff'), 'turnOff', () => void send('turnOff'), 'skill-proposal-turn-off', 'ghost')}
+        {!settled && mayAct && button(t('skillProposal.dismiss'), 'dismiss', () => void send('dismiss'), 'skill-proposal-dismiss')}
+        {card.status !== 'turnedOff' && maySave && button(t('skillProposal.turnOff'), 'turnOff', () => void send('turnOff'), 'skill-proposal-turn-off', 'ghost')}
       </div>
 
       {card.status !== 'pending' && (

@@ -2,7 +2,7 @@
  * The page of own machines (MCH-9, docs/cloud/own-machines.md), apart from React so that it can be tested alone: the commands that pair a machine, what the
  * table says of each one, what an administrator should look at, and the words of a refusal.
  */
-import type { Machine, MachineFacts, MachineKeyInfo, MachineList, MachineLoad } from '@nexgile/platform-client'
+import { readyCards, type Machine, type MachineFacts, type MachineKeyInfo, type MachineList, type MachineLoad } from '@nexgile/platform-client'
 import type { TFunction } from 'i18next'
 import { formatRelative, lowerCase, numberFormat } from '../../format'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
@@ -87,9 +87,11 @@ export function hardwareText(facts: MachineFacts, t: TFunction, locale: string):
   ].join(', ')
 }
 
-/** Beside the name: "48 GB card", of several the largest. */
+/** Beside the name: "48 GB card", of several the largest. One that no workspace gets says why on the machine's page and does not count here, unless there is no other. */
 export function cardText(facts: MachineFacts | null, t: TFunction, locale: string): string | null {
-  const cards = facts?.graphicsCards ?? []
+  const all = facts?.graphicsCards ?? []
+  const ready = readyCards(all)
+  const cards = ready.length > 0 ? ready : all
   if (cards.length === 0) return null
   const largest = Math.max(...cards.map((c) => c.memoryMiB))
   if (largest === 0) return t('web.settings.machines.graphicsCards', { count: cards.length })
@@ -120,9 +122,11 @@ export function awayText(since: string, now: number, locale: string): string {
 }
 
 /** The state in a few words, as the table's pill says it. What keeps it from working is said before that it works. */
-export function stateOf(m: Pick<Machine, 'state' | 'awaySince' | 'isReady' | 'update' | 'notice'>, now: number, locale: string): Said & { tone: Tone } {
+export function stateOf(m: Pick<Machine, 'state' | 'awaySince' | 'isReady' | 'update' | 'notice' | 'emptiedAt' | 'running'>, now: number, locale: string): Said & { tone: Tone } {
   const time = m.awaySince ? awayText(m.awaySince, now, locale) : null
-  if (m.state === 'paused') return time ? { tone: 'bad', key: 'web.settings.machines.state.pausedAway', values: { time } } : { tone: 'quiet', key: 'web.settings.machines.state.paused' }
+  if (m.state === 'paused') return time ? { tone: 'bad', key: 'web.settings.machines.state.pausedAway', values: { time } } 
+    : m.emptiedAt ? (m.running > 0 ? { tone: 'busy', key: 'web.settings.machines.state.emptying' } : { tone: 'quiet', key: 'web.settings.machines.state.emptied' })
+    : { tone: 'quiet', key: 'web.settings.machines.state.paused' }
   if (m.state === 'away') return { tone: 'bad', key: 'web.settings.machines.state.away', values: { time: time ?? awayText(new Date(now).toISOString(), now, locale) } }
   if (m.state === 'outdated') return { tone: 'bad', key: 'web.settings.machines.state.outdated' }
   if (m.notice?.kind === 'clock') return { tone: 'bad', key: 'web.settings.machines.state.clock' }
@@ -131,8 +135,9 @@ export function stateOf(m: Pick<Machine, 'state' | 'awaySince' | 'isReady' | 'up
   return { tone: 'good', key: 'web.settings.machines.state.works' }
 }
 
-/** It is on its way to work, so the page looks often. */
-export const isOnItsWay = (m: Pick<Machine, 'state' | 'isReady' | 'update'>): boolean => m.state === 'works' && (!m.isReady || m.update?.state === 'updating')
+/** It is on its way to work, or to be empty, so the page looks often. */
+export const isOnItsWay = (m: Pick<Machine, 'state' | 'isReady' | 'update' | 'emptiedAt' | 'running' | 'awaySince'>): boolean =>
+  (m.state === 'works' && (!m.isReady || m.update?.state === 'updating')) || (m.emptiedAt !== null && m.running > 0 && !m.awaySince)
 
 export const LOAD_PARTS = ['processors', 'memory', 'disk'] as const
 export type LoadPart = (typeof LOAD_PARTS)[number]
@@ -156,9 +161,11 @@ export function adviceOf(m: Machine, newestVersion: string | null, locale: strin
   const out: ReturnType<typeof adviceOf> = []
   const { update, notice } = m
   const at = update?.at ? formatShortDateTime(update.at, locale) : null
+  if (m.emptiedAt) out.push({ id: 'emptied', tone: 'info', key: m.running > 0 ? 'web.settings.machines.advice.emptying' : 'web.settings.machines.advice.emptied' })
   if (notice?.kind === 'copy') out.push({ id: 'copy', tone: 'bad', key: 'web.settings.machines.advice.copy', values: { when: formatShortDateTime(notice.at, locale) ?? '' } })
   if (notice?.kind === 'clock') out.push({ id: 'clock', tone: 'bad', key: 'web.settings.machines.advice.clock' })
   if (notice?.kind === 'full') out.push({ id: 'full', tone: 'bad', key: 'web.settings.machines.advice.full' })
+  else if (m.load && !m.awaySince && m.load.disk > BUSY_PERCENT) out.push({ id: 'disk', tone: 'bad', key: 'web.settings.machines.advice.disk', values: { percent: Math.round(m.load.disk) } })
   if (m.state === 'outdated') out.push({ id: 'outdated', tone: 'bad', key: 'web.settings.machines.advice.outdated', values: { version: m.version } })
   if (!m.isReady && !m.awaySince) {
     out.push(update?.problem ? { id: 'image', tone: 'bad', key: 'web.settings.machines.advice.noImage', problem: update.problem } : { id: 'image', tone: 'info', key: 'web.settings.machines.advice.gettingReady' })
@@ -185,10 +192,10 @@ export function seenText(m: Pick<Machine, 'awaySince' | 'lastSeenAt'>, now: numb
   return m.awaySince && m.lastSeenAt ? formatRelative(m.lastSeenAt, now, { locale }) : null
 }
 
-/** What the search looks at: the name, the labels, the system and the graphics cards. */
-export function matchesMachine(m: Machine, text: string): boolean {
+/** What the search looks at: the name, the pool, the labels, the system and the graphics cards. */
+export function matchesMachine(m: Machine, text: string, pool = ''): boolean {
   const words = lowerCase(text).split(/\s+/).filter(Boolean)
-  const all = lowerCase([m.name, ...m.labels, m.system, m.systemVersion, ...(m.facts?.graphicsCards.map((c) => c.name) ?? [])].join('\n'))
+  const all = lowerCase([m.name, pool, ...m.labels, m.system, m.systemVersion, ...(m.facts?.graphicsCards.map((c) => c.name) ?? [])].join('\n'))
   return words.every((word) => all.includes(word))
 }
 
@@ -201,6 +208,7 @@ const LIMIT_KEYS: Readonly<Record<string, string>> = {
   keys: 'web.settings.machines.problem.tooManyKeys',
   machines: 'web.settings.machines.problem.tooMany',
   people: 'web.settings.machines.problem.tooManyPeople',
+  pools: 'web.settings.machines.problem.tooManyPools',
 }
 
 /** The words for a refused change of a machine. */

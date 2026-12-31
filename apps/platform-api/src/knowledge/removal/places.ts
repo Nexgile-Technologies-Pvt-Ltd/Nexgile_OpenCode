@@ -123,7 +123,7 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'chat',
-    tables: ['spec_agent_chats', 'spec_agent_chat_messages', 'spec_agent_chat_helpers', 'spec_agent_chat_attachments', 'automation_pending_calls', 'depth_checks', 'page_take_pages'],
+    tables: ['spec_agent_chats', 'spec_agent_chat_messages', 'spec_agent_chat_helpers', 'spec_agent_chat_attachments', 'automation_pending_calls', 'depth_checks', 'page_take_pages', 'several_answers'],
     rows: 10,
     read: (tx, after, limit) => tx.named('knowledge.places.chats')<ScanRow>`
       select c.id::text as id, c.id::text as object, c.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(c.title,
@@ -135,7 +135,8 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(jsonb_build_array(p.arguments, p.reason, p.result, p.note)) from automation_pending_calls p where p.org_id = c.org_id and p.chat_id = c.id),
         (select jsonb_agg(jsonb_build_array(k.pages, k.sources, k.notes, (select jsonb_agg(jsonb_build_array(r.title, r.course)) from depth_check_requirements r where r.org_id = k.org_id and r.check_id = k.id)))
           from spec_agent_chat_messages m join depth_checks k on k.org_id = m.org_id and k.message_id = m.id where m.org_id = c.org_id and m.chat_id = c.id),
-        (select jsonb_agg(jsonb_build_array(p.title, p.flag)) from spec_agent_chat_messages m join page_take_pages p on p.org_id = m.org_id and p.message_id = m.id where m.org_id = c.org_id and m.chat_id = c.id)) as text
+        (select jsonb_agg(jsonb_build_array(p.title, p.flag)) from spec_agent_chat_messages m join page_take_pages p on p.org_id = m.org_id and p.message_id = m.id where m.org_id = c.org_id and m.chat_id = c.id),
+        (select jsonb_agg(jsonb_build_array(s.sources, s.course)) from spec_agent_chat_messages m join several_answers s on s.org_id = m.org_id and s.message_id = m.id where m.org_id = c.org_id and m.chat_id = c.id)) as text
       from spec_agent_chats c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
   },
   {
@@ -270,15 +271,17 @@ export const SCANS: readonly Scan[] = [
       from old_spec_decisions x where x.org_id = ${tx.orgId} and x.id > ${after}::uuid order by x.id limit ${limit}`,
   },
   {
-    // OLD-5: the rules of an old system as they were drawn, and what experts said is right; one place for a sample
+    // OLD-5: the rules of an old system as they were drawn, and what experts said is right, on the page or in a table (EAS-6); one place for a sample
     kind: 'rule_sample',
-    tables: ['rule_samples', 'rule_sample_layers', 'rule_sample_rules', 'rule_sample_grades'],
+    tables: ['rule_samples', 'rule_sample_layers', 'rule_sample_rules', 'rule_sample_grades', 'rule_sample_files', 'rule_sample_file_rows'],
     rows: 5,
     read: (tx, after, limit) => tx.named('knowledge.places.rule_samples')<ScanRow>`
       select s.id::text as id, s.id::text as object, s.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(
         (select jsonb_agg(l.title) from rule_sample_layers l where l.org_id = s.org_id and l.sample_id = s.id),
         (select jsonb_agg(jsonb_build_array(r.title, r.heading, r.rule_text)) from rule_sample_rules r where r.org_id = s.org_id and r.sample_id = s.id),
-        (select jsonb_agg(g.right_text) from rule_sample_grades g where g.org_id = s.org_id and g.sample_id = s.id)) as text
+        (select jsonb_agg(jsonb_build_array(g.right_text, g.remark)) from rule_sample_grades g where g.org_id = s.org_id and g.sample_id = s.id),
+        (select jsonb_agg(jsonb_build_array(w.words, w.right_text, w.remark)) from rule_sample_files f join rule_sample_file_rows w on w.org_id = f.org_id and w.file_id = f.id
+          where f.org_id = s.org_id and f.sample_id = s.id)) as text
       from rule_samples s where s.org_id = ${tx.orgId} and s.id > ${after}::uuid order by s.id limit ${limit}`,
   },
   {
@@ -303,6 +306,16 @@ export const SCANS: readonly Scan[] = [
       from value_changes c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
   },
   {
+    // NXT-1: what somebody asked, and the words that wait for other systems, or went there; one place for a list
+    kind: 'outside_action_list',
+    tables: ['outside_action_lists', 'outside_actions'],
+    rows: 5,
+    read: (tx, after, limit) => tx.named('knowledge.places.outside_actions')<ScanRow>`
+      select l.id::text as id, l.id::text as object, l.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(l.title, l.ask, l.rest,
+        (select jsonb_agg(jsonb_build_array(a.target, a.content, a.base, a.short, a.why, a.quote, a.source, a.if_nothing, a.words, a.before, a.result)) from outside_actions a where a.org_id = l.org_id and a.list_id = l.id)) as text
+      from outside_action_lists l where l.org_id = ${tx.orgId} and l.id > ${after}::uuid order by l.id limit ${limit}`,
+  },
+  {
     kind: 'question_set',
     tables: ['question_sets', 'question_set_questions', 'question_asks'],
     rows: 100,
@@ -322,11 +335,12 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'feedback_item',
-    tables: ['feedback_items', 'feedback_quotes', 'feedback_alarms'],
+    tables: ['feedback_items', 'feedback_quotes', 'feedback_alarms', 'feedback_replies'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.feedback')<ScanRow>`
       select f.id::text as id, f.id::text as object, f.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(f.title, f.body, f.metadata, f.errors,
         (select jsonb_agg(q.text) from feedback_quotes q where q.org_id = f.org_id and q.item_id = f.id),
+        (select jsonb_agg(r.text) from feedback_replies r where r.org_id = f.org_id and r.item_id = f.id),
         (select jsonb_build_array(a.latest_text, a.others, a.merges) from feedback_alarms a where a.org_id = f.org_id and a.item_id = f.id)) as text
       from feedback_items f where f.org_id = ${tx.orgId} and f.id > ${after}::uuid order by f.id limit ${limit}`,
   },
@@ -517,10 +531,10 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'studio_project',
-    tables: ['studio_projects', 'studio_branches', 'studio_versions', 'studio_files', 'studio_git_links', 'studio_map_entries', 'studio_map_decisions', 'studio_project_locks', 'studio_unlock_asks'],
+    tables: ['studio_projects', 'studio_branches', 'studio_versions', 'studio_files', 'studio_git_links', 'studio_map_entries', 'studio_map_decisions', 'studio_tool_text_rounds', 'studio_tool_text_proposals', 'studio_project_locks', 'studio_unlock_asks'],
     rows: 5,
     // an entry of a business map is JSON that can hold what `jsonb` does not take, so it comes as text
-    read: async (tx, after, limit) => (await tx.named('knowledge.places.studio')<ScanRow & { map: string[] | null; out: string[] | null }>`
+    read: async (tx, after, limit) => (await tx.named('knowledge.places.studio')<ScanRow & { map: string[] | null; out: string[] | null; texts: string[] | null }>`
       select p.id::text as id, p.id::text as object, null::uuid as "projectId", null::uuid as "documentId", jsonb_build_array(p.title, p.description, p.branch_name,
         (select jsonb_agg(f.content) from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is null and ${areWords(tx)}),
         (select l.problem from studio_git_links l where l.org_id = p.org_id and l.project_id = p.id),
@@ -532,9 +546,11 @@ export const SCANS: readonly Scan[] = [
           (select jsonb_agg(d.note) from studio_map_decisions d where d.org_id = p.org_id and d.project_id = p.id),
           (select jsonb_agg(k.reason) from studio_project_locks k where k.org_id = p.org_id and k.project_id = p.id and k.ended_at is not null)) as old,
         (select jsonb_agg(json_build_array(e.content, e.about)::text) from studio_map_entries e where e.org_id = p.org_id and e.project_id = p.id and e.state <> 'removed') as map,
-        (select jsonb_agg(json_build_array(e.content, e.about)::text) from studio_map_entries e where e.org_id = p.org_id and e.project_id = p.id and e.state = 'removed') as out
+        (select jsonb_agg(json_build_array(e.content, e.about)::text) from studio_map_entries e where e.org_id = p.org_id and e.project_id = p.id and e.state = 'removed') as out,
+        (select jsonb_agg(json_build_array(r.source_ref, r.measure, (select json_agg(json_build_array(t.before, t.proposal)) from studio_tool_text_proposals t where t.org_id = r.org_id and t.round_id = r.id))::text)
+          from studio_tool_text_rounds r where r.org_id = p.org_id and r.project_id = p.id) as texts
       from studio_projects p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`
-    ).map(({ map, out, ...row }) => ({ ...row, text: [row.text, (map ?? []).map((entry): unknown => JSON.parse(entry))], old: [row.old, (out ?? []).map((entry): unknown => JSON.parse(entry))] })),
+    ).map(({ map, out, texts, ...row }) => ({ ...row, text: [row.text, (map ?? []).map((entry): unknown => JSON.parse(entry))], old: [row.old, [...(out ?? []), ...(texts ?? [])].map((entry): unknown => JSON.parse(entry))] })),
   },
   {
     // #1775: what is in the app store is a copy, and stays when the project that it comes from changes
@@ -590,6 +606,26 @@ export const SCANS: readonly Scan[] = [
       from studio_registry_outside o where o.org_id = ${tx.orgId} and o.id > ${after}::uuid order by o.id limit ${limit}`,
   },
   {
+    // BLD-3: what people noted about the agents of a project in their own words, and what each note was before
+    kind: 'studio_project',
+    tables: ['studio_registry_values', 'studio_registry_value_history'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.studio_agent_notes')<ScanRow>`
+      select v.id::text as id, v.project_id::text as object, null::uuid as "projectId", null::uuid as "documentId", jsonb_build_array(v.name, v.vals) as text,
+        (select jsonb_agg(jsonb_build_array(h.name, h.vals)) from studio_registry_value_history h where h.org_id = v.org_id and h.value_id = v.id and (h.revision = v.revision) is not true) as old
+      from studio_registry_values v where v.org_id = ${tx.orgId} and v.project_id is not null and v.id > ${after}::uuid order by v.id limit ${limit}`,
+  },
+  {
+    // BLD-3: the same about an agent of another platform
+    kind: 'studio_outside_agent',
+    tables: ['studio_registry_values', 'studio_registry_value_history'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.studio_outside_notes')<ScanRow>`
+      select v.id::text as id, v.outside_id::text as object, null::uuid as "projectId", null::uuid as "documentId", jsonb_build_array(v.name, v.vals) as text,
+        (select jsonb_agg(jsonb_build_array(h.name, h.vals)) from studio_registry_value_history h where h.org_id = v.org_id and h.value_id = v.id and (h.revision = v.revision) is not true) as old
+      from studio_registry_values v where v.org_id = ${tx.orgId} and v.outside_id is not null and v.id > ${after}::uuid order by v.id limit ${limit}`,
+  },
+  {
     // QUA-1: a judge for all projects. What a project took of it stands in the files of the project
     kind: 'studio_judge',
     tables: ['studio_judges', 'studio_judge_versions'],
@@ -598,7 +634,7 @@ export const SCANS: readonly Scan[] = [
       select j.id::text as id, j.id::text as object, null::uuid as "projectId", null::uuid as "documentId", v.text, v.old
       from studio_judges j cross join lateral (
         select jsonb_agg(v.words) filter (where not v.has_newer) as text, jsonb_agg(v.words) filter (where v.has_newer) as old
-        from (select jsonb_build_array(v.title, v.about, v.note, v.file) as words,
+        from (select jsonb_build_array(v.title, v.about, v.note, v.file, v.code, v.reason) as words,
             exists (select 1 from studio_judge_versions n where n.org_id = v.org_id and n.judge_id = v.judge_id and n.version > v.version) as has_newer
           from studio_judge_versions v where v.org_id = j.org_id and v.judge_id = j.id) v) v
       where j.org_id = ${tx.orgId} and j.id > ${after}::uuid order by j.id limit ${limit}`,

@@ -100,6 +100,27 @@ func TestTheFilterPassesOnWhatIsAllowed(t *testing.T) {
 	}
 }
 
+// `docker system prune && docker build`: what was deleted is off the workspace's disk a moment later, and nobody is refused for that moment.
+func TestRoomThatWasMadeAMomentAgoCounts(t *testing.T) {
+	small, large := room{workspace: 5 << 20, docker: 1 << 40}, room{workspace: 5 << 30, docker: 1 << 40}
+	var looks atomic.Int32
+	until := int32(3)
+	client, _ := engineOf(t, &api{portsTold: func() {}, room: func() room { return small }, newRoom: func() room {
+		if looks.Add(1) < until {
+			return small
+		}
+		return large
+	}}, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	if status, got := post(t, client, "/v1.52/containers/create", `{"Image":"x"}`); status != 200 || looks.Load() != 3 {
+		t.Fatalf("%d %q after %d looks", status, got, looks.Load())
+	}
+	until = 1 << 30
+	began := time.Now()
+	if status, got := post(t, client, "/v1.52/containers/create", `{"Image":"x"}`); status != 507 || !strings.Contains(got, "5 MB are left") || time.Since(began) > roomWithin+time.Second {
+		t.Fatalf("%d %q after %s", status, got, time.Since(began))
+	}
+}
+
 func TestInputEndsBeforeOutput(t *testing.T) {
 	_, dial := engineOf(t, &api{}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, in, err := http.NewResponseController(w).Hijack()

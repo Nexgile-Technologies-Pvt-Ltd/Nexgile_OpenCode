@@ -35,6 +35,7 @@ import { buildCollapsedGroupsScopeSuffix } from "@/utils/session-list-collapse"
 import { ancestorIds, flatRow, type SessionListRow } from "@/utils/session-tree"
 import { FlipOnChange, SPRING } from "@nexgile/ui/motion"
 import { useListReorderFlip } from "@/hooks/useListReorderFlip"
+import { useRightsAllow } from "@/host"
 
 export type { SessionListRow }
 
@@ -159,6 +160,7 @@ export function SessionList({
   activeChatMatchInfo,
 }: SessionListProps) {
   const { t, i18n } = useTranslation()
+  const mayStart = useRightsAllow('sessions:create')
   const setSendToWorkspace = useSetAtom(sendToWorkspaceAtom)
 
   // --- Selection (atom-backed, shared with ChatDisplay + BatchActionPanel) ---
@@ -859,7 +861,7 @@ export function SessionList({
         description={t("session.noSessionsYetDesc")}
         className="h-full"
       >
-        <Button
+        {mayStart && <Button
           variant="secondary"
           onClick={() => {
             const params: { status?: string; label?: string } = {}
@@ -869,7 +871,7 @@ export function SessionList({
           }}
         >
           {t("session.newSession")}
-        </Button>
+        </Button>}
       </EntityListEmptyScreen>
     )
   }

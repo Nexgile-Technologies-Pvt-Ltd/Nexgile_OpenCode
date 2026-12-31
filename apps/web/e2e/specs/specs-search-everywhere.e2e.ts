@@ -244,6 +244,7 @@ test.describe('with the switch on', () => {
 
 test('with the switch off the page and the quick field are those of before', async ({ page, browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: VIC, orgRole: 'viewer' }])
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   const target = await editorSpec(team, {}, KEY)
   await seedDocument(team, target.documents.requirements!, REQUIREMENTS)
   await platformScript(['scripts/specs-search-reindex.ts', '--project', target.project.id, '--restart'])

@@ -1,0 +1,16 @@
+id: begins-on-a-sunday
+title: The first day is a Sunday, so the work begins on Monday
+workflow: set-up
+input: { order: "2030-23", customer: Fabrikam, name: Small repair, wants: "The lamp in the hall flickers. Repair it on the first day.", begins: 2030-04-07, where: asana, template: Fair, people: [], freeDays: [] }
+recorded:
+  - { read: templates, gave: [{ template: t-1, name: Shop opening }, { template: t-2, name: Fair }] }
+  - { read: template-in-asana, gave: { template: t-2, name: Fair, dates: [{ date: "1", name: Project Start Date }], roles: [] } }
+  - { action: make-project-in-asana, gave: { project: p-1, name: Small repair, link: "https://asana.test/p-1", sections: [{ section: s-1, name: Before }, { section: s-2, name: After }] } }
+  - { read: projects-in-asana, gave: [{ project: p-1, name: Small repair, about: "Order 2030-23 of Fabrikam.", isArchived: false, link: "https://asana.test/p-1" }] }
+  - { read: work-in-asana, gave: [{ task: w-1, title: Order the lamps, isDone: false, link: "https://asana.test/w-1" }] }
+  - { action: add-work-in-asana, with: { section: s-1, title: Repair the lamp in the hall, due: 2030-04-08 }, gave: { task: w-2, link: "https://asana.test/w-2" } }
+  - { read: work-in-asana, gave: [{ task: w-1, title: Order the lamps, isDone: false, link: "https://asana.test/w-1" }, { task: w-2, title: Repair the lamp in the hall, isDone: false, link: "https://asana.test/w-2" }] }
+expect:
+  result: ready
+  output: ["not is_missing(${output.went_in}) and len(${output.went_in}) == 1"]
+  actions: [{ action: make-project-in-asana, times: 1 }, { action: add-work-in-asana, times: 1 }]

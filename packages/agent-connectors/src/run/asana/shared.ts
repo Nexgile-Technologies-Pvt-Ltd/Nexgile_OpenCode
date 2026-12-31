@@ -162,7 +162,9 @@ export async function ofTask(parts: Asks, path: string, number: string, field: '
 
 // ── Names ─────────────────────────────────────────────────────────────────────
 
-export const GID = /^\d{1,30}$/
+const NUMBER = /^\d{1,30}$/
+/** For what has a name too: a project can be called "2027", and no number of Asana is so short. */
+export const GID = /^\d{5,30}$/
 export const PAGE_OF = {
   task: [/^https:\/\/app\.asana\.com\/1\/[^?#]*\/(?:task|item)\/(\d+)/, /^https:\/\/app\.asana\.com\/0\/(?:inbox\/|search\/|home\/)?\d+\/(\d+)/],
   project: [/^https:\/\/app\.asana\.com\/1\/\d+\/project\/(\d+)/, /^https:\/\/app\.asana\.com\/0\/(\d+)/],
@@ -170,10 +172,10 @@ export const PAGE_OF = {
 /** A number, also out of the address of its page. */
 export function gidAt(value: Json | undefined, kind: keyof typeof PAGE_OF): string | null {
   const given = isText(value) ? value.trim() : ''
-  return GID.test(given) ? given : (PAGE_OF[kind].map((pattern) => pattern.exec(given)?.[1]).find((found) => found !== undefined) ?? null)
+  return (kind === 'task' ? NUMBER : GID).test(given) ? given : (PAGE_OF[kind].map((pattern) => pattern.exec(given)?.[1]).find((found) => found !== undefined) ?? null)
 }
 export function numberIn(input: JsonObject, field: string, what = 'the number of a task, or the address of its page'): string {
-  const found = field === 'task' || field === 'parent' ? gidAt(input[field], 'task') : isText(input[field]) && GID.test(input[field].trim()) ? input[field].trim() : null
+  const found = field === 'task' || field === 'parent' ? gidAt(input[field], 'task') : isText(input[field]) && NUMBER.test(input[field].trim()) ? input[field].trim() : null
   if (found === null) throw new BadInput(`"${field}" has to be ${what}, such as 1209000000000037.`)
   return found
 }

@@ -45,8 +45,8 @@ export const TriedFindSchema = z.discriminatedUnion('what', [
 ])
 export type TriedFind = z.infer<typeof TriedFindSchema>
 
-/** What nobody could look at here. `rule`: this program is too old to know it. `name`: the rule, the subject or the server. */
-export const TRIED_GAPS = ['names', 'harm', 'pattern', 'topic', 'server', 'picture', 'rule'] as const
+/** What nobody could look at here. `rule`: this program is too old to know it. `judged`: the rules in words, which only the model of an area can judge. `name`: the rule, the subject or the server. */
+export const TRIED_GAPS = ['names', 'harm', 'pattern', 'topic', 'server', 'picture', 'rule', 'judged'] as const
 export const TriedGapSchema = z.object({ gap: z.enum(TRIED_GAPS), name: Name.optional(), why: Word.optional() })
 export type TriedGap = z.infer<typeof TriedGapSchema>
 
@@ -98,7 +98,8 @@ export const TriedJudgedSchema = z.object({
 export type TriedJudged = z.infer<typeof TriedJudgedSchema>
 
 /** A sign in the text: `person 1`, `account 2`. The second spelling of a person is `1.2`. */
-const Sign = z.object({ kind: Word, number: z.string().max(20).regex(/^\d+(?:\.\d+)?$/) })
+/** `shown`: what a model may know of a hidden date: another day, or only its year (GRD-7). */
+const Sign = z.object({ kind: Word, number: z.string().max(20).regex(/^\d+(?:\.\d+)?$/), shown: z.string().max(60).optional() })
 export const TriedTextSchema = z.object({
   /** What becomes of the text. `wait`: a server of the company is away, and nothing goes on without it. */
   verdict: z.enum(['pass', 'ask', 'refuse', 'wait']),

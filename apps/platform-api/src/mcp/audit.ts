@@ -6,7 +6,7 @@
  * 'api_token', id }`, HND-04, with `clientId` `api_token` and `grantId` null); its organisation and project are where the call found
  * what it acted on (`whoami` and the lists across organisations: the person's organisation when they have one only),
  * null when there is none (a key in none of the person's organisations, a refusal before any lookup); its target is
- * the item key, document id or project the arguments name. Arguments are never stored beyond those identifiers: no
+ * the item key, document id or project the arguments name, or the thread of Cowork that the call found (DOR-3). Arguments are never stored beyond those identifiers: no
  * comment body, note, quote or document text. Outcomes are PLT-10's: `success`, `denied` (not_found, forbidden, the
  * token's scope) and `failure` (any other tool error, and server failures). A request a rate limit refuses runs no
  * tool and writes no event (it is counted in `mcp_requests_total{status="429"}`). `initialize`, `tools/list` and
@@ -24,6 +24,8 @@ import { clientKindOf, toolOutcomeOf, type McpMetrics } from './metrics.ts'
 export interface McpCallScope {
   orgId: string | null
   projectId: string | null
+  /** The thread of Cowork that the call was about (DOR-3). */
+  threadId?: string
 }
 
 export const newCallScope = (): McpCallScope => ({ orgId: null, projectId: null })
@@ -78,7 +80,7 @@ export function toolCallRecorder(deps: Pick<AppDeps, 'auditSink'>, metrics: McpM
     metrics.toolDuration.observe({ tool: call.tool }, call.durationMs)
     // server failures are logged where they happen (tools/define.ts), with the error
     if (outcome === 'denied' || outcome === 'refused') log.info('MCP tool call refused', { event: 'mcp.tool_failed', tool: call.tool, code: call.code })
-    const target = targetOf(call.input)
+    const target = call.scope.threadId ? { type: 'cowork_thread' as const, id: call.scope.threadId } : targetOf(call.input)
     try {
       await deps.auditSink.record({
         action: 'mcp.tool_called',

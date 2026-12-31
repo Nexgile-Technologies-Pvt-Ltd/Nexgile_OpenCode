@@ -9,13 +9,14 @@ import type { TextKey } from '../../i18n/index.ts'
 import { useSend } from '../../inbox/use-send.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { toldSentence } from '../../runs/budget.ts'
+import { codeOfStart, mayUseCode } from '../../ready-code/place.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { fieldProblem } from '../../ui/FormField.tsx'
-import { Link } from '../../ui/Link.tsx'
+import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
@@ -55,7 +56,7 @@ export function StartByHand({ area, id, words }: { area: AreaOfMe; id: string; w
   if (known.data && known.data !== data) setData(known.data)
   return (
     <>
-      <Page title={data ? t(title, { title: visible(data.workflowTitle) }) : t('starts.form.start')} known={{ ...known, data, error: data ? null : known.error }}>
+      <Page title={data ? t(title, { title: visible(data.workflowTitle) }) : t('starts.form.start')} known={{ ...known, data, error: data ? null : known.error }} actions={!words && data && mayUseCode(area) && <LinkButton to={codeOfStart(area.id, id)}>{t('starts.code')}</LinkButton>}>
         {data && (
           <div className="space-y-4">
             <div className="max-w-3xl space-y-1">

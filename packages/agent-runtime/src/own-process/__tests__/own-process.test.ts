@@ -2,7 +2,7 @@
 import { afterAll, describe, expect, spyOn, test } from 'bun:test'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import * as fs from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { getPriority, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { NotNow } from '../../contracts/index.ts'
 import { NO_ROOM_ON_DISK } from '../disk.ts'
@@ -79,6 +79,17 @@ describe.skipIf(process.platform !== 'linux')('the memory of the container', () 
     expect(await Promise.all([1, 2, 3].map(() => run(work(250, 400))))).toEqual(Array(3).fill({ ok: true, said: 'done 25\n' }))
     expect([begun().length >= 5, most]).toEqual([true, 1])
   }, 20_000)
+
+  test('it comes behind the Runtime when all processors have work, with all that it starts', async () => {
+    const child = join(folder, 'second.ts')
+    writeFileSync(child, `import { getPriority } from 'node:os'
+await Bun.sleep(100)
+const inside = Bun.spawnSync([process.execPath, '-e', "console.log(require('node:os').getPriority())"]).stdout.toString()
+console.log(getPriority(), Number(inside))
+export {}
+`)
+    expect(await ownProcess({ child, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB }).run(work(0))).toEqual({ ok: true, said: `${getPriority() + 5} ${getPriority() + 5}\n` })
+  })
 
   test('one that the system has ended is tried once more, and the system ends it before the Runtime', async () => {
     const path = join(folder, 'ended')

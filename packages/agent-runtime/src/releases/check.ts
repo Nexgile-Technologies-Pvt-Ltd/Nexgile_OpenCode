@@ -7,10 +7,11 @@ import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage, WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
 import type { OpenPackage } from '@nexgile/agent-spec/files'
+import { SHAPES_BY_CHOICE } from '@nexgile/agent-spec/content-rules'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
-import { type Agent, type AgentPackage, agentsOfTeam, isAppCall, modelLabelsOf, needsApproval, OWN_KINDS, type Read, walkSteps, type Workbench } from '@nexgile/agent-spec/schema'
+import { type Agent, type AgentPackage, agentsOfTeam, isAppCall, modelLabelsOf, needsApproval, OWN_KINDS, type Read, scriptsOfWork, walkSteps, type Workbench } from '@nexgile/agent-spec/schema'
 import { linksFiles, movesFiles } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
 import { levelsOf, otherCalls } from '@nexgile/agent-spec/others'
@@ -74,6 +75,14 @@ export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: strin
   return { needed: [...needed].sort(), reserves: [...new Set(reserves)].sort() }
 }
 
+/** Whether it does something with a kind of value that is found by choice (GRD-7): in its head, before it keeps a document, or in what a connection may not tell. */
+export function asksForChosen({ manifest: { content_rules: rules }, workflows, connections }: Pick<AgentPackage, 'manifest' | 'workflows' | 'connections'>): boolean {
+  if (rules?.hidden_as !== undefined) return true
+  const kinds: unknown[] = (rules?.data ?? []).flatMap((rule) => rule.kinds)
+  for (const workflow of Object.values(workflows)) walkSteps(workflow, (step) => void (step.kind === 'keep-in-knowledge' && kinds.push(...(step.hide ?? []))))
+  for (const connection of Object.values(connections?.connections ?? {})) if ('hide' in connection && Array.isArray(connection.hide)) kinds.push(...connection.hide)
+  return kinds.some((kind) => SHAPES_BY_CHOICE.some((one) => one === kind))
+}
 /** Whether it names the topics that its agents speak about alone. The model `judge` sorts the texts, or the search by meaning, so an area needs one of the two. */
 export const sortsTopics = ({ manifest }: Pick<AgentPackage, 'manifest'>): boolean => manifest.content_rules?.only_topics !== undefined
 
@@ -107,9 +116,12 @@ export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: re
   })
 }
 
-/** What of it runs in a sealed box: its scripts, or programs that its agents write (docs/agents/calculate.md). The area has to allow that before such a release is installed. */
-export const codeOf = ({ python, javascript, agents }: Pick<AgentPackage, 'python' | 'javascript' | 'agents'>): 'scripts' | 'agents' | null =>
-  Object.keys(python).length + Object.keys(javascript).length > 0 ? 'scripts' : Object.values(agents).some(({ calculate }) => calculate !== undefined) ? 'agents' : null
+/**
+ * What of its work runs in a sealed box: its scripts, or programs that its agents write (docs/agents/calculate.md). The area has to allow that before such a release is installed. A program that is
+ * only a judge of tests and of work that is over holds up no case: where no code runs it judges nothing, and says so (EVA-5).
+ */
+export const codeOf = (pkg: Pick<AgentPackage, 'python' | 'javascript' | 'agents' | 'workflows' | 'judges'>): 'scripts' | 'agents' | null =>
+  Object.values(scriptsOfWork(pkg)).some((scripts) => scripts.length > 0) ? 'scripts' : Object.values(pkg.agents).some(({ calculate }) => calculate !== undefined) ? 'agents' : null
 
 /** No name of the list `features`: a setting of its own, `areas.<id>.files.links`. */
 export const FILE_LINKS = 'files.links'
@@ -140,7 +152,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   // the sentences of an answer are held against what was read (docs/agents/sources-of-answers.md)
   answer_sources: (pkg) => holdsSentences(pkg),
   // its agents speak about their topics alone, or nobody asks them with a text without sense (docs/agents/only-these-topics.md)
-  organization_rules: (pkg) => sortsTopics(pkg) || pkg.manifest.content_rules?.sense !== undefined,
+  // or it does something with links, dates, times, ages or numbers of devices (docs/agents/personal-data.md)
+  organization_rules: (pkg) => sortsTopics(pkg) || pkg.manifest.content_rules?.sense !== undefined || asksForChosen(pkg),
   // it asks agents of other platforms
   a2a: ({ connections }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'a2a'),
   // its reads compare what the question means, and not only its words, or search in a knowledge base of the area

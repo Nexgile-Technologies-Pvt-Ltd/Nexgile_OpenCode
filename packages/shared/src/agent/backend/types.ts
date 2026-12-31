@@ -12,6 +12,7 @@
  * - AsyncGenerator for streaming: Consistent with existing CraftAgent API
  */
 
+import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { AgentEvent } from '@nexgile/core/types';
 import type { FileAttachment } from '../../utils/files.ts';
 import type { ThinkingLevel } from '../thinking-levels.ts';
@@ -96,7 +97,7 @@ export type PermissionCallback = (request: {
   /** `false` when "Always Allow" would remember nothing (e.g. Guarded-mode prompts). */
   canRemember?: boolean;
   /** Always-ask class (issue #12): permanent deletion or a protected path; asks in every mode. */
-  alwaysAsk?: 'deletion' | 'protected_path';
+  alwaysAsk?: 'deletion' | 'protected_path' | 'rules';
   /** The rule an "Always Deny" answer saves (issue #13). */
   denyRule?: import('../mode-types.ts').PermissionRule;
   /** "Yes, and don't ask again for: …": the rule it saves (Claude Code's permission prompt). */
@@ -323,6 +324,12 @@ export interface CoreBackendConfig {
   /** Callback invoked after transferred session summary has been injected. */
   markTransferredSessionSummaryApplied?: () => void;
 
+  /** CLI-5: what the agent of a chat that came from another computer has to know, once (`<chat_moved>`). */
+  getMoveNote?: () => string | null;
+
+  /** Callback invoked after the note was put in front of a message. */
+  markMoveNoteTold?: () => void;
+
   /**
    * Optional callback to resize an oversized image for API compatibility.
    * Called from PreToolUse when Read targets an image exceeding the base64 size limit.
@@ -399,6 +406,12 @@ export type SdkMcpServerConfig =
       headers?: Record<string, string>;
       /** Environment variable name containing bearer token (Codex-specific) */
       bearerTokenEnvVar?: string;
+      /** How its requests are sent, where the app does not call the server itself (CTL-7). */
+      fetch?: typeof fetch;
+      /** What a connection with `fetch` belongs to: with another key it is made anew. */
+      key?: string;
+      /** Asked before each call of a tool. A sentence for the agent refuses it. */
+      mayCall?: (tool: Tool) => string | null;
     }
   | {
       type: 'stdio';

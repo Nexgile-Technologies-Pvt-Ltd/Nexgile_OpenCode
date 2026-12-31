@@ -100,15 +100,17 @@ export function EntryList({ area: ofPerson, me }: { area: AreaOfMe; me: { name: 
       </KnownPart>
       <WaitingCard area={ofPerson} />
       <div className="mt-6 grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <RepairCard area={ofPerson} />
-        <TryCard area={area} />
-        <GrowthCard area={area} agent={growthOf(which)} />
         <div className="min-w-0 space-y-4">
-          <MineCard area={ofPerson} me={me} />
+          <RepairCard area={ofPerson} />
           <WhereKept area={ofPerson} />
         </div>
         <div className="min-w-0 space-y-4">
-          <ProgramCards area={ofPerson} />
+          <TryCard area={area} />
+          <GrowthCard area={area} agent={growthOf(which)} />
+        </div>
+        <div className="min-w-0 space-y-4">
+          <ProgramCards area={ofPerson} kinds={kinds.data?.kinds.flatMap(({ kind, isGone }) => (isGone ? [] : [kind]))} />
+          <MineCard area={ofPerson} me={me} />
         </div>
       </div>
     </>

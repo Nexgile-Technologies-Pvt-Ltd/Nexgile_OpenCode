@@ -12,6 +12,7 @@ import type { Clock, JsonObject } from '../contracts/index.ts'
 import { placeOfKey } from '../interpreter/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import type { Repeats, RepeatRefusal, TryResult } from '../repeats/index.ts'
+import { isCallId } from '../schedules/call.ts'
 import { coveringStop, type StoredStops } from '../stops/index.ts'
 import {
   addRunWebhook, addTrouble, addTry, type AreaActor, type AreaTx, countDoneOutside, deleteTrouble, endTry, findSeriesOf, findTriggers, getAccessKey, getArea, getRun, getRunFailure, holdSeries, listBelow, listRunWebhooks, listSameWork, listSeries, listSeriesToMove, moveSeries, rolesOf,
@@ -54,8 +55,8 @@ export interface SeriesNow extends Omit<SeriesToSee, 'setting' | 'why'> {
 /** `not_waiting`: no try waits that could begin now or be stopped. `held`: a stop, or a pause of the schedule, holds it. */
 export type SeriesChange = { kind: 'done'; runId: string | null } | { kind: 'no_series' } | { kind: 'not_waiting' } | { kind: 'held' } | { kind: 'asks'; why: 'unknown' | 'changed' } | { kind: 'refused'; reason: string; message: string }
 
-/** Of an entry on the page Problems. */
-const aboutOf = ({ id, triggerId }: SeriesRow) => ({ run: id, trigger: triggerId })
+/** Of an entry on the page Problems. A schedule that calls a web address every few minutes has one for all of its calls, and the next one that goes well takes it away. */
+const aboutOf = ({ id, triggerId }: SeriesRow): Record<string, string> => (isCallId(triggerId) ? { trigger: triggerId } : { run: id, trigger: triggerId })
 const ACTIVE_KEY = ({ revokedAt, endsAt }: { revokedAt: Date | null; endsAt: Date }, now: Date): boolean => revokedAt === null && endsAt > now
 
 export class RunSeries {

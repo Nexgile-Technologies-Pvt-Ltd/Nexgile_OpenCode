@@ -41,7 +41,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   cnx: {
     title: 'Connect systems',
-    does: 'A catalogue of business systems that are ready to use, MCP servers, and services taken in from a file, an address or a pasted command.',
+    does: 'A catalogue of business systems that are ready to use, MCP servers, and services taken in from a file, an address or a pasted command. A model proposes better texts for their tools.',
     needs: A_RUNTIME, parts: ['connections', 'mcp', 'web', 'settings'],
     leaves: 'The names of fields come from the Runtime to Studio, where an administrator of the Runtime allows it. No key and no record does.',
     tried: { with: 'made_up', on: '2026-12-29', how: 'With made-up services that refuse what the documents of the vendors refuse. Not with a real account yet.' },
@@ -58,10 +58,10 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   mdl: {
     title: 'More models',
-    does: 'Choose between the models of more makers by price and by your own tests, and say which one steps in when another is away.',
-    needs: A_RUNTIME, parts: ['models'],
-    tried: { with: 'made_up', on: '2026-12-29', how: 'With made-up vendors that fail in each way that the real ones document. Not with two real accounts yet.' },
-    off: 'No form offers what an agent does when a model is away, and the page of a Runtime no longer leads to a chat that compares two models.',
+    does: 'Choose between the models of more makers by price and by your own tests, let Studio propose one for an agent, and say which one steps in when another is away. In the settings, eleven makers stand ready to choose, each with where your data goes.',
+    needs: A_RUNTIME, parts: ['models', 'model_choice'],
+    tried: { with: 'made_up', on: '2026-12-31', how: 'With made-up vendors that fail in each way that the real ones document, and with made-up models of different strength. Not with two real accounts yet.' },
+    off: 'No form offers what an agent does when a model is away or proposes a model for it, and the page of a Runtime no longer leads to a chat that compares two models. The settings of AI list the providers as before, without Nvidia NIM, Cohere and Together.',
     guide: 'models',
   },
   saf: {
@@ -100,7 +100,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   opn: {
     title: 'Open for programs',
-    does: 'Tokens with exact rights for your build server and your scripts, and agents that work with agents of other makers.',
+    does: 'Tokens with exact rights for your build server and your scripts, ready code for each agent and workflow, and agents that work with agents of other makers.',
     parts: ['a2a', 'programs'],
     tried: { with: 'program', on: '2026-12-29', how: 'With programs in four languages, and with agents that were made with the kits of the protocol. No agent of another company was asked yet.' },
     off: 'Your build server and your scripts no longer reach Studio, and nobody makes a token for it.',

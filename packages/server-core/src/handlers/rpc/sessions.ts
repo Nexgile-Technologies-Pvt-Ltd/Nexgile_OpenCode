@@ -555,7 +555,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
           throw new Error(`Invalid permission mode: ${String(command.mode)}. Valid values: ${PERMISSION_MODE_ORDER.join(', ')}`)
         }
         // The app does not offer a level the organization forbids; asked for anyway, it is refused in words
-        const forbidden = permissionModeNotAllowedMessage(getManagedSettings(), command.mode)
+        const forbidden = permissionModeNotAllowedMessage(getManagedSettings(sessionId), command.mode)
         if (forbidden) throw new Error(forbidden)
         return sessionManager.setSessionPermissionMode(sessionId, command.mode)
       }
@@ -727,6 +727,8 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         return sessionManager.updateMessageAnnotation(sessionId, command.messageId, command.annotationId, command.patch)
       case 'toggleReaction':
         return sessionManager.toggleMessageReaction(sessionId, command.messageId, command.emoji, authorOf(ctx.principal))
+      case 'answerSourceSignIn':
+        return sessionManager.answerSourceSignIn?.(sessionId, command.messageId, command.answer, authorOf(ctx.principal)?.id)
       case 'listCheckpoints':
         return sessionManager.listSessionCheckpoints(sessionId)
       case 'previewCheckpointRestore': {
@@ -751,7 +753,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         if (!command.request || typeof command.request.kind !== 'string') {
           throw new Error('editorCommand needs a request')
         }
-        return sessionManager.runEditorCommand(sessionId, command.request)
+        return sessionManager.runEditorCommand(sessionId, command.request, authorOf(ctx.principal)?.id)
       default: {
         const _exhaustive: never = command
         throw new Error(`Unknown session command: ${JSON.stringify(command)}`)

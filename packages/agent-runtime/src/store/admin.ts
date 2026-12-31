@@ -20,6 +20,7 @@ import type { Stop } from '../contracts/stops.ts'
 import type { DoorGrant } from './door.ts'
 import type { GuardGrant } from './guard.ts'
 import type { KeyUseRow } from './encrypted.ts'
+import type { ProgramGrant } from './program-grant.ts'
 import type { KeyMemory } from './program-memory.ts'
 import { type CallError, type FunctionName, NO_WORKER, WORKERS_CHANNEL, type WorkerGrant } from './workers.ts'
 
@@ -373,6 +374,8 @@ export interface FoundKey {
   agent: DoorGrant | null
   /** Only for the role `guard`. */
   guard: GuardGrant | null
+  /** Only for the role `program`. */
+  program: ProgramGrant | null
   /** Only for a program that comes with a token of the sign-in service. */
   clientId: string | null
   createdBy: string
@@ -383,11 +386,11 @@ export interface FoundKey {
 /** The key of a program, while it holds. The key is looked up by its hash, and says itself for which area it is. */
 export async function findAccessKey(tx: AdminTx, keyHash: string, now: Date): Promise<FoundKey | null> {
   const row = one(
-    await sqlOf(tx)<Omit<FoundKey, 'worker' | 'agent' | 'memory' | 'guard'> & { worker: string | null; agent: string | null; memory: string | null; guard: string | null }>`
-      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.agent::text as agent, k.memory::text as memory, k.guard::text as guard, k.client_id as "clientId", k.created_by as "createdBy", k.created_at as "createdAt", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
+    await sqlOf(tx)<Omit<FoundKey, 'worker' | 'agent' | 'memory' | 'guard' | 'program'> & { worker: string | null; agent: string | null; memory: string | null; guard: string | null; program: string | null }>`
+      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.agent::text as agent, k.memory::text as memory, k.guard::text as guard, k.program::text as program, k.client_id as "clientId", k.created_by as "createdBy", k.created_at as "createdAt", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
       where k.key_hash = ${keyHash} and k.revoked_at is null and k.ends_at > ${now} and a.closed_at is null`,
   )
-  return row && { ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), guard: row.guard === null ? null : (JSON.parse(row.guard) as GuardGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant), memory: row.memory === null ? null : (JSON.parse(row.memory) as KeyMemory) }
+  return row && { ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), guard: row.guard === null ? null : (JSON.parse(row.guard) as GuardGrant), program: row.program === null ? null : (JSON.parse(row.program) as ProgramGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant), memory: row.memory === null ? null : (JSON.parse(row.memory) as KeyMemory) }
 }
 
 /** By their hashes, the keys of an area with this name that hold now. A name can stand there twice. */
@@ -734,16 +737,19 @@ export async function deleteOldAgentDays(tx: AdminTx, before: string): Promise<n
   return (await sqlOf(tx)`delete from studio_agent_days where day < ${before}::date returning day`).length
 }
 
-interface RawDay extends Omit<ProofDay, 'counts' | 'facts'> {
+interface RawDay extends Omit<ProofDay, 'counts' | 'facts' | 'requests'> {
   counts: string | null
   facts: string | null
+  requests: string | null
 }
-const dayOf = ({ counts, facts, ...row }: RawDay): ProofDay => ({ ...row, counts: counts === null ? null : (JSON.parse(counts) as ProofCounts), facts: facts === null ? null : (JSON.parse(facts) as FactsOfDay) })
+const dayOf = ({ counts, facts, requests, ...row }: RawDay): ProofDay => ({
+  ...row, counts: counts === null ? null : (JSON.parse(counts) as ProofCounts), facts: facts === null ? null : (JSON.parse(facts) as FactsOfDay), requests: requests === null ? null : (JSON.parse(requests) as ProofDay['requests']),
+})
 
 /** The days that changed since Studio heard of them, the oldest first. */
 export async function listUntoldProofDays(tx: AdminTx, limit: number): Promise<ProofDay[]> {
   return all(await sqlOf(tx)<RawDay>`
-    select area_id as area, to_char(day, 'YYYY-MM-DD') as day, counts::text as counts, facts::text as facts, is_whole as "isWhole", version from proof_days where told < version order by proof_days.day, area_id limit ${limit}`).map(dayOf)
+    select area_id as area, to_char(day, 'YYYY-MM-DD') as day, counts::text as counts, facts::text as facts, requests::text as requests, is_whole as "isWhole", version from proof_days where told < version order by proof_days.day, area_id limit ${limit}`).map(dayOf)
 }
 /** Studio has these. What was counted in the meantime stays to be told. */
 export async function markProofDaysTold(tx: AdminTx, days: ReadonlyArray<Pick<ProofDay, 'area' | 'day' | 'version'>>): Promise<void> {
@@ -912,6 +918,22 @@ export async function putInstallation(tx: AdminTx, { life, known, beat, beatAt, 
 /** The mark of this life is in the object store. From now on it is missed when it is gone. */
 export async function noteMarked(tx: AdminTx, { life, waits }: Pick<InstallationRow, 'life' | 'waits'>): Promise<void> {
   await sqlOf(tx)`update installation set is_marked = true where life = ${life} and waits = ${waits} and not is_marked`
+}
+
+/** The moment to which the database came back, while an area waits since then. Where one goes back further than the others, that one. Null: none waits. */
+export async function waitsSince(tx: AdminTx): Promise<Date | null> {
+  const [row] = await sqlOf(tx)<{ at: Date | null }>`select min(back_to) as at from recoveries where id in (select id from recoveries where opened_at is null)`
+  return row?.at ?? null
+}
+/** The moment to which this restore took the database, for all its areas. */
+export async function wentBackTo(tx: AdminTx, recoveryId: string): Promise<Date | null> {
+  const [row] = await sqlOf(tx)<{ at: Date | null }>`select min(back_to) as at from recoveries where id = ${recoveryId}`
+  return row?.at ?? null
+}
+/** Since when no area waits after a restore. Null: one does, or there was none. */
+export async function allOpenSince(tx: AdminTx): Promise<Date | null> {
+  const [row] = await sqlOf(tx)<{ at: Date | null }>`select case when bool_and(opened_at is not null) then max(opened_at) end as at from recoveries`
+  return row?.at ?? null
 }
 
 const RESTORED_AGAIN = 'server:restored-again'
@@ -1303,4 +1325,48 @@ export async function listConnectionsWaitedFor(tx: AdminTx, tellAgain: Date): Pr
       where (w.told_at is null or w.told_at < ${tellAgain}) and not exists (select 1 from connection_tests t where t.area_id = w.area_id and t.connection = w.connection and t.refused_since is not null)
       order by 1, 2, 3`,
   )
+}
+
+// ── One pace for the whole Runtime (APP-3) ───────────────────────────
+// Some systems know us by our address on the internet and by no account. They see all areas, and all copies of the program, as one. The times are those of
+// the database, so the clocks of several machines do not matter.
+
+/** Null: the call may go now. Else: so many milliseconds until it is worth asking again. */
+export type PaceWait = number | null
+
+/** One call at a time, and `everyMs` between the end of one and the beginning of the next. It counts as open for `openMs` when nobody says that it is over. */
+export async function beginAlone(tx: AdminTx, { name, holder, everyMs, openMs }: { name: string; holder: string; everyMs: number; openMs: number }): Promise<PaceWait> {
+  const [began] = await sqlOf(tx)`
+    insert into shared_paces as p (name, holder, next_at) values (${name}, ${holder}, clock_timestamp() + ${openMs + everyMs}::int * interval '1 millisecond')
+    on conflict (name) do update set holder = excluded.holder, next_at = clock_timestamp() + ${openMs + everyMs}::int * interval '1 millisecond'
+    where p.next_at <= clock_timestamp()
+    returning name`
+  if (began) return null
+  const row = one(await sqlOf(tx)<{ isOpen: boolean; ms: number }>`
+    select holder is not null as "isOpen", greatest(0, extract(epoch from next_at - clock_timestamp()) * 1000)::int as ms from shared_paces where name = ${name}`)
+  // when the open one is over nobody knows, and then the pause begins
+  return !row ? 0 : row.isOpen ? Math.min(row.ms, everyMs) : row.ms
+}
+
+/** The call is over, and the pause begins. One that somebody else has taken over in the meantime stays theirs. */
+export async function endAlone(tx: AdminTx, { name, holder, everyMs }: { name: string; holder: string; everyMs: number }): Promise<void> {
+  await sqlOf(tx)`
+    update shared_paces set holder = null, next_at = clock_timestamp() + ${everyMs}::int * interval '1 millisecond'
+    where name = ${name} and holder = ${holder}`
+}
+
+/** A tenth of an hour's calls may come at once. The others come at an even pace, so that no hour has more than its number, whenever somebody begins to count. */
+const AT_ONCE = 0.1
+
+export async function countInHour(tx: AdminTx, { name, perHour }: { name: string; perHour: number }): Promise<PaceWait> {
+  const [each, ahead] = [3_600_000 / (perHour * (1 - AT_ONCE)), (3_600_000 * AT_ONCE) / (1 - AT_ONCE)]
+  const [counted] = await sqlOf(tx)`
+    insert into shared_paces as p (name, next_at) values (${name}, clock_timestamp() + ${each}::float8 * interval '1 millisecond')
+    on conflict (name) do update set next_at = greatest(p.next_at, clock_timestamp()) + ${each}::float8 * interval '1 millisecond'
+    where p.next_at <= clock_timestamp() + ${ahead - each}::float8 * interval '1 millisecond'
+    returning name`
+  if (counted) return null
+  const row = one(await sqlOf(tx)<{ ms: number }>`
+    select greatest(0, extract(epoch from next_at - clock_timestamp()) * 1000 - ${ahead - each}::float8)::int as ms from shared_paces where name = ${name}`)
+  return row?.ms ?? 0
 }

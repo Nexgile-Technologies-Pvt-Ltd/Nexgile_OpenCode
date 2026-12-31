@@ -11,12 +11,14 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { CoworkThread, CoworkThreadPullRequest, CoworkThreadState } from '@nexgile/platform-client'
+import { requestName, requestNumber } from '@nexgile/shared/threads/pull-requests'
 import { onThreadChange, startThread, type DoorCaller } from '../cowork/threads/service.ts'
 import { hasEnded, linkOf } from '../cowork/threads/store.ts'
 import { ApiError } from '../http/errors.ts'
 import type { ReviewEnv } from './env.ts'
 import { HostTrouble, type PullRequestData } from './host.ts'
 import { hostOf, pullRequestUrl } from './hosts.ts'
+import { productOf, wordsOfHost } from './hosts/words.ts'
 import { enqueueFixShow, readFinding, type FindingRow, type ReviewRepositoryRow } from './store.ts'
 import { fenced, SEVERITY_WORDS } from './texts.ts'
 
@@ -50,16 +52,19 @@ export async function startFix(env: ReviewEnv, orgId: string, repository: Review
   if (finding.status === 'closed') throw no('closed', 'Somebody closed this finding because it is no problem. Open it again first.')
   if (thread && !hasEnded(thread)) return finding
   const pr = await pullRequestOf(env, orgId, repository, finding.prNumber)
+  // in the words of the host, which on GitLab is a merge request
+  const page = pullRequestUrl(repository, finding.prNumber) ?? ''
+  const name = requestName(page, finding.prNumber)
   const url = pullRequestUrl(repository, finding.prNumber, finding.commentId !== null && finding.written !== 'summary' ? { finding: finding.commentId } : null)
   try {
     await startThread(
-      { orgId, userId: asker.userId, door: 'comment', fromName: `${repository.fullName}#${finding.prNumber}`, ...(url ? { fromUrl: url } : {}), ...(asker.request ? { request: asker.request } : {}) },
+      { orgId, userId: asker.userId, door: 'comment', fromName: `${repository.fullName}${requestNumber(page, finding.prNumber)}`, ...(url ? { fromUrl: url } : {}), ...(asker.request ? { request: asker.request } : {}) },
       {
         // who asks at the same moment names the same thread before, and gets one new thread
         key: `review-finding:${finding.id}:${finding.fixThreadId ?? 'first'}`,
         title: `Fix: ${finding.title}`,
-        task: taskOf(finding, asker.note),
-        context: [{ title: 'What the automatic review found', text: findingText(finding) }, { title: `Pull request #${finding.prNumber}`, text: `${pr.title}\n\n${pr.body}`.slice(0, PR_TEXT_MAX) }],
+        task: taskOf(name, asker.note),
+        context: [{ title: 'What the automatic review found', text: findingText(finding) }, { title: `${name[0]!.toUpperCase()}${name.slice(1)}`, text: `${pr.title}\n\n${pr.body}`.slice(0, PR_TEXT_MAX) }],
         repository: repository.id,
         baseBranch: pr.headRef,
         openPullRequest: true,
@@ -83,6 +88,7 @@ export const reasonOf = (err: ApiError): string | null => {
 /** The pull request as it is now, when a repair can go into its branch. */
 async function pullRequestOf(env: ReviewEnv, orgId: string, repository: ReviewRepositoryRow, prNumber: number): Promise<PullRequestData> {
   const host = repository.isRemoved ? null : hostOf(env, orgId, repository)
+  const { request } = wordsOfHost(productOf(repository))
   if (!host) throw no('access_lost', 'Nexgile cannot open this repository any more.')
   let pr: PullRequestData | null
   try {
@@ -92,21 +98,22 @@ async function pullRequestOf(env: ReviewEnv, orgId: string, repository: ReviewRe
     if (err.kind === 'lost') throw no('access_lost', 'Nexgile cannot open this repository any more.')
     throw new ApiError('unavailable', 'The code host does not answer now. Try it again in a minute.')
   }
-  if (!pr || pr.state !== 'open') throw no('pull_request_closed', 'This pull request is closed.')
-  if (pr.fork) throw no('fork', 'The branch of this pull request is in a fork, and Nexgile changes nothing there.')
+  if (!pr || pr.state !== 'open') throw no('pull_request_closed', `This ${request} is closed.`)
+  if (pr.fork) throw no('fork', `The branch of this ${request} is in a fork, and Nexgile changes nothing there.`)
   return pr
 }
 
 /** Nothing that a stranger may have written stands here, not even the name of a file: that is all in the text that comes along. */
-function taskOf(finding: Pick<FindingRow, 'prNumber'>, note: string | undefined): string {
+function taskOf(request: string, note: string | undefined): string {
+  const kind = request.replace(/ \S+$/, '')
   return [
-    `Repair what the automatic review found in pull request #${finding.prNumber}. You start from the branch of that pull request. The finding came along below, with its file and line.`,
+    `Repair what the automatic review found in ${request}. You start from the branch of that ${kind}. The finding came along below, with its file and line.`,
     '',
     '1. Look into the code first, and check whether the finding holds.',
     '2. If it holds, repair it with the smallest change that does, and add a test that fails without the repair, where the repository has tests. The proposed change is only a proposal: take it when it is right.',
     '3. If it does not hold, or a newer commit repaired it already, change nothing, and say so in your report.',
     '',
-    'Change nothing else. Your pull request goes into the branch that you started from, so that the people of that pull request can take the repair over.',
+    `Change nothing else. Your ${kind} goes into the branch that you started from, so that the people of that ${kind} can take the repair over.`,
     ...(note?.trim() ? ['', 'The person who asked for it says:', note.trim().slice(0, FIX_NOTE_MAX)] : []),
   ].join('\n')
 }

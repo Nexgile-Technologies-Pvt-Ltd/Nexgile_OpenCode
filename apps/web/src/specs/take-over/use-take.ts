@@ -8,7 +8,7 @@ import { announceAppliedProposal } from '../agent/chat/applied'
 import { chatTabs } from '../agent/chat/tabs'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
-import { laterTake, takeProblem, type PagesOf } from './model'
+import { laterTake, takeProblem, type PageRef, type PagesOf } from './model'
 
 /** How often it is asked how far the server is, and after how many failures in a row somebody is told that nobody answers. */
 const ASK_MS = 1_000
@@ -21,20 +21,21 @@ export interface ManyPages {
   /** The press that is on its way. */
   busy: TakeAct | null
   problem: SpecsProblem | null
-  begin(pages: readonly PageToTake[]): Promise<void>
+  /** `withFlags`: the person saw that these have flags, and takes them along. */
+  begin(pages: readonly PageRef[], opts?: { withFlags?: boolean }): Promise<void>
   undo(): Promise<void>
   again(): Promise<void>
 }
 
 export const isAtWork = (take: PageTake | null): boolean => take?.state === 'working' || take?.state === 'undoing'
 
-export function useTake(client: SpecsClient, orgId: string, projectId: string, of: PagesOf, list: PagesToTake, reload: () => void): ManyPages {
+export function useTake(client: SpecsClient, orgId: string, projectId: string, of: PagesOf, list: Pick<PagesToTake, 'items' | 'take'>, reload: () => void): ManyPages {
   const [own, setOwn] = useState<PageTake | null>(null)
   const [busy, setBusy] = useState<TakeAct | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const take = laterTake(own, list.take)
   const chatIds = useRef<readonly string[]>([])
-  chatIds.current = [...new Set(list.items.flatMap((p) => (p.of === null && p.chatId !== null ? [p.chatId] : [])))]
+  chatIds.current = [...new Set([...('chat' in of ? [of.chat] : []), ...list.items.flatMap((p) => (p.of === null && p.chatId !== null ? [p.chatId] : []))])]
   const latest = useRef(reload)
   latest.current = reload
 
@@ -94,13 +95,13 @@ export function useTake(client: SpecsClient, orgId: string, projectId: string, o
     take,
     busy,
     problem,
-    begin: (pages) =>
+    begin: (pages, { withFlags = false } = {}) =>
       act('begin', (idempotencyKey) =>
         client.call(
           'specs.pageTakes.create',
           {
             params,
-            body: { of: 'sent' in of ? { sent: true } : 'run' in of ? { runId: of.run } : { chatId: of.chat, ...(of.answer ? { messageId: of.answer } : {}) }, pages: pages.map(({ messageId, proposalId }) => ({ messageId, proposalId })) },
+            body: { of: 'sent' in of ? { sent: true } : 'run' in of ? { runId: of.run } : { chatId: of.chat, ...(of.answer ? { messageId: of.answer } : {}) }, pages: pages.map(({ messageId, proposalId }) => ({ messageId, proposalId })), ...(withFlags ? { withFlags } : {}) },
           },
           { idempotencyKey },
         ),

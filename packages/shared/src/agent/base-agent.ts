@@ -16,6 +16,7 @@
 import type { ArtifactsPromptContext } from '../prompts/artifacts-section.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { isModelAllowed, modelNotAllowedMessage } from '../managed-settings/match.ts';
+import { saidBySets } from '../rule-sets/in-force.ts';
 import { SupervisedReviewGate } from './core/supervised-review.ts';
 import { getDefaultTerminalProfile } from '../terminal/default-profile.ts';
 import type { TerminalProfile } from '../terminal/profiles.ts';
@@ -458,7 +459,7 @@ export abstract class BaseAgent implements AgentBackend {
     this._sessionId = config.session?.id || `agent-${Date.now()}`;
     this._model = config.model || defaultModel;
     // Managed settings (issue #79): never keep a utility model the organization does not allow.
-    const managedSettings = getRuntimeManagedSettings();
+    const managedSettings = getRuntimeManagedSettings(sessionId);
     if (managedSettings.allowedModels && config.miniModel && !isModelAllowed(managedSettings, config.miniModel)) {
       config.miniModel = isModelAllowed(managedSettings, this._model) ? this._model : undefined;
     }
@@ -2139,9 +2140,9 @@ ${formattedMessages}
     options?: ChatOptions
   ): AsyncGenerator<AgentEvent> {
     // Managed settings (issue #79): a model the organization's allow-list excludes is never called.
-    const modelBlocked = modelNotAllowedMessage(getRuntimeManagedSettings(), this._model);
+    const modelBlocked = modelNotAllowedMessage(getRuntimeManagedSettings(this._sessionId), this._model);
     if (modelBlocked) {
-      yield { type: 'error', message: modelBlocked };
+      yield { type: 'error', message: `${modelBlocked}${saidBySets(this._sessionId, 'models')}` };
       yield { type: 'complete' };
       return;
     }
@@ -2201,6 +2202,8 @@ ${formattedMessages}
     if (transferredSessionContext) {
       this.config.markTransferredSessionSummaryApplied?.();
     }
+    const moveNote = this.config.getMoveNote?.() ?? null;
+    if (moveNote) this.config.markMoveNoteTold?.();
 
     // Prepend read directive to the message so the model reads SKILL.md first. Host context goes
     // around it after mention parsing (session context before, this turn's guidance last), so it
@@ -2269,7 +2272,7 @@ ${formattedMessages}
     // /compact takes no extra text (it would become compaction instructions).
     const ignoreChecker = isCompactCommand ? null : this.getAgentIgnoreChecker();
     const ignoreReminder = ignoreChecker ? buildAgentIgnoreReminder(ignoreChecker) : null;
-    const messageParts = [branchSeedContext, transferredSessionContext, options?.sessionContext, steeringContext, skillListContext, skillMcpContext, directive, specContext, modelMessage, hookContext, options?.turnContext, ignoreReminder].filter(Boolean);
+    const messageParts = [branchSeedContext, transferredSessionContext, moveNote, options?.sessionContext, steeringContext, skillListContext, skillMcpContext, directive, specContext, modelMessage, hookContext, options?.turnContext, ignoreReminder].filter(Boolean);
     const effectiveMessage = messageParts.join('\n\n');
 
     // Capture the raw user message for source-activation auto-retry. `cleanMessage`
@@ -3025,7 +3028,7 @@ ${formattedMessages}
    * utility model or the session's model is used when allowed.
    */
   protected applyManagedQueryModel(request: LLMQueryRequest): LLMQueryRequest {
-    const managed = getRuntimeManagedSettings();
+    const managed = getRuntimeManagedSettings(this._sessionId);
     if (!managed.allowedModels) return request;
     if (request.model) {
       if (isModelAllowed(managed, request.model)) return request;
@@ -3038,7 +3041,7 @@ ${formattedMessages}
 
   /** Managed settings (issue #79): false when no allowed model is left for utility completions. */
   protected hasAllowedUtilityModel(): boolean {
-    const managed = getRuntimeManagedSettings();
+    const managed = getRuntimeManagedSettings(this._sessionId);
     if (!managed.allowedModels) return true;
     return [this.config.miniModel, this._model].some(m => !!m && isModelAllowed(managed, m));
   }

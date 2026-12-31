@@ -25,7 +25,7 @@ const OTHER_ROUTE = (Object.values(ROUTES) as AnyRouteDef[]).find((r) => r.auth 
 
 const personal: ApiTokenPrincipal = { kind: 'api_token', tokenId: TOKEN_ID, orgId: ORG, tokenKind: 'personal', userId: USER, scopes: ['specs:read'], serviceRole: null }
 
-function world(answers: Record<string, ApiTokenCheck> = {}) {
+function world(answers: Record<string, ApiTokenCheck> = {}, startsOutside = false) {
   const registry = new MetricsRegistry()
   const metrics = createMcpMetrics(registry)
   const checked: string[] = []
@@ -49,6 +49,7 @@ function world(answers: Record<string, ApiTokenCheck> = {}) {
     publicUrl: PUBLIC_URL,
     sessionCookie: 'nexgile_session',
     metrics,
+    startsOutside: (orgId, userId) => startsOutside && orgId === ORG && userId === USER,
     apiTokenMetrics: createApiTokenMetrics(registry),
   })
   const { logger, entries, lines } = createCapturingLogger()
@@ -138,6 +139,30 @@ describe('withMcpApiTokens', () => {
     for (const [reason] of cases) expect(w.metrics.authFailures.get({ reason })).toBe(1)
     const text = w.lines.join('\n')
     for (const [, token] of cases) expect(text).not.toContain(token)
+  })
+
+  test('threads:read and threads:write of a token count as the scopes of Cowork while it is on (DOR-3), and a token with neither kind hears which it could have', async () => {
+    const scoped = (scopes: ApiTokenPrincipal['scopes'], startsOutside: boolean) => {
+      const token = generateApiToken('personal').token
+      return { token, w: world({ [token]: { ok: true, principal: { ...personal, scopes } } }, startsOutside) }
+    }
+    const scopesOf = async (scopes: ApiTokenPrincipal['scopes'], startsOutside: boolean): Promise<readonly string[]> => {
+      const { token, w } = scoped(scopes, startsOutside)
+      const got = await w.run(`Bearer ${token}`)
+      return got.kind === 'api_token' ? got.scopes : []
+    }
+    expect(await scopesOf(['threads:read'], true)).toEqual(['threads:read', 'cowork:read'] as never)
+    expect(await scopesOf(['specs:read', 'threads:read', 'threads:write'], true)).toEqual(['specs:read', 'threads:read', 'threads:write', 'cowork:read', 'cowork:write'] as never)
+    expect(await scopesOf(['specs:read', 'threads:write'], false)).toEqual(['specs:read', 'threads:write'])
+    const refused = async (scopes: ApiTokenPrincipal['scopes'], startsOutside: boolean) => {
+      const { token, w } = scoped(scopes, startsOutside)
+      const err = await refusal(w.run(`Bearer ${token}`))
+      expect([err.status, err.code]).toEqual([403, 'forbidden'])
+      expect(err.headers['WWW-Authenticate']).toBe(`Bearer error="insufficient_scope", scope="${(err.details as { requiredScopes: string[] }).requiredScopes.join(' ')}"`)
+      return (err.details as { requiredScopes: string[] }).requiredScopes
+    }
+    expect(await refused(['workspaces:read'], true)).toEqual(['specs:read', 'specs:write', 'threads:read', 'threads:write'])
+    expect(await refused(['threads:write'], false)).toEqual(['specs:read', 'specs:write'])
   })
 
   test('a personal-prefixed token that PLT-14 resolves to a service token is refused as one', async () => {

@@ -36,6 +36,7 @@ import { BeginWith } from './BeginWith'
 import { ExamplesCard } from './Examples'
 import { FitCard, TalkCard } from './Fit'
 import { afterTried, fitSaid, isTalk, type Talk } from './fit-words'
+import { triedWords } from './judged-words'
 import { Card, Choice, Refused } from './parts'
 import { ReadCard, readProblem, SentencesCard, withFile } from './Sentences'
 import { FoundCard, ReadsCard } from './TriedText'
@@ -110,7 +111,7 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
     !sentences ? [] : sentences.claims === 0 ? triedLines(t, sentences) : [t('studio.sentences.done', { held: formatNumber(sentences.held), claims: formatNumber(sentences.claims) }), ...triedLines(t, sentences)]
   const resultWords = (tried: Parameters<typeof foundLines>[1], at: ContentPlace): string => {
     const count = foundLines(t, tried, at).length + tried.more
-    return [t('studio.contentRules.try.done', { count, number: formatNumber(count) }), ...endWords(t, tried, at).map((line) => line.text), ...(tried.fit ? [fitSaid(t, tried.fit)] : []), ...sentencesWords(tried)].join(' ')
+    return [t('studio.contentRules.try.done', { count, number: formatNumber(count) }), ...endWords(t, tried, at).map((line) => line.text), ...(tried.judged ? [triedWords(t, tried.judged)] : []), ...(tried.fit ? [fitSaid(t, tried.fit)] : []), ...sentencesWords(tried)].join(' ')
   }
 
   const file = useFile(client, orgId, ({ name, text: taken }) => {

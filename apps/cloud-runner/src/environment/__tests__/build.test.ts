@@ -100,6 +100,24 @@ const text = (s: EnvironmentBuildStatus) => s.lines.map((l) => l.text).join('\n'
 const yaml = (body: string): Repo => ({ fullName: 'acme-dev/shop', files: { '.nexgile/environment.yaml': body, '.gitignore': 'node_modules\n.env\n', 'package.json': '{"name":"shop"}\n' } })
 
 linux('the build of an environment', () => {
+  test('a text that is tried counts in place of the file of the repository, under both of its names, and nothing of it is written there', async () => {
+    const proposed = 'variables:\n  FROM: the text\nsteps:\n  - echo "step of $FROM"\ncheck: test ! -e .nexgile/environment.yaml\n'
+    for (const files of [{}, { '.nexgile/environment.yml': 'steps: [echo of the repository]\n' }]) {
+      const m = machine([{ fullName: 'acme-dev/shop', files: { ...files, '.devcontainer/devcontainer.json': '{ "containerEnv": { "BESIDE": "yes" } }' } }])
+      const s = await build(m, { proposed })
+      expect([s.error, s.phase]).toEqual([null, 'good'])
+      expect(text(s)).toContain('step of the text')
+      expect(text(s)).not.toContain('of the repository')
+      // What else describes it still counts
+      expect(s.reading!.variables.sort()).toEqual(['BESIDE', 'FROM'])
+      expect(s.reading!.files.find((f) => f.path === '.nexgile/environment.yaml')).toEqual({ repository: 'acme-dev/shop', path: '.nexgile/environment.yaml', proposed: true, text: proposed })
+      expect(s.reading!.files.filter((f) => f.proposed)).toHaveLength(1)
+    }
+    const broken = await build(machine([yaml('steps: [echo mine]\n')]), { proposed: 'steps: 7\n' })
+    expect(broken.error).toMatchObject({ code: 'description', message: expect.stringContaining('.nexgile/environment.yaml') as string })
+    expect(text(broken)).not.toContain('mine')
+  })
+
   test('runs the steps in order with the variables, then the check, and marks the disk', async () => {
     const m = machine([yaml(`name: Shop
 variables:
@@ -151,12 +169,221 @@ check: grep hello node_modules/lib/said
     expect(existsSync(join(m.data, ENVIRONMENT_MARKER))).toBe(false)
   })
 
-  test('packages of the system and features that the image does not have say who can help', async () => {
-    const m = machine([yaml('packages: [ffmpeg]\nsteps:\n  - run: touch ran\n')])
+  /** A machine with an `apt-get` that notes what it is asked and that the steps come after it (MCH-5). */
+  const withPackages = (repo: Repo, over: { why?: string | null; noDocker?: string; apt?: string; disk?: string | null } = {}) => {
+    const m = machine([repo])
+    writeFileSync(join(m.data, 'home/.local/bin/apt-get'), `#!/bin/bash\necho "$*" >> ${join(m.data, 'home/.cache/asked')}\n${over.apt ?? ''}`, { mode: 0o755 })
+    const env = m.host.env()
+    m.host.env = () => ({ ...env, PATH: `${join(m.data, 'home/.local/bin')}:${env.PATH}` })
+    let ends = 0
+    m.host.machine = { whyNoPackages: async () => over.why ?? null, whyNoDocker: () => over.noDocker ?? null, endDocker: async () => { ends++; return over.disk ?? null } }
+    return { ...m, asked: () => readFileSync(join(m.data, 'home/.cache/asked'), 'utf8'), ends: () => ends }
+  }
+
+  test('packages of the system are installed before the first step, by the names of all descriptions', async () => {
+    const m = withPackages(yaml('packages: [libvips42, ffmpeg=7:7.1-1, ffmpeg=7:7.1-1]\nsteps:\n  - run: cp ~/.cache/asked ./there\n'))
     const s = await build(m)
-    expect(s.error).toMatchObject({ code: 'needs_admin' })
-    expect(s.error!.message).toContain('ffmpeg')
+    expect(s.error).toBeNull()
+    expect(s.steps.map((x) => [x.kind, x.label, x.state])).toEqual([['step', 'System packages', 'done'], ['step', 'cp ~/.cache/asked ./there', 'done']])
+    expect(m.asked()).toBe('install -y libvips42 ffmpeg=7:7.1-1\n')
+    expect(readFileSync(join(m.checkouts[0]!.path, 'there'), 'utf8')).toBe(m.asked())
+    expect(text(s)).toContain('Step 1: System packages: apt-get install -y libvips42 ffmpeg=7:7.1-1')
+  })
+
+  test('a good build names its packages: those of the lock files that Git keeps, and those of Debian', async () => {
+    const lock = (packages: Record<string, unknown>) => JSON.stringify({ lockfileVersion: 3, packages: { '': { dependencies: { vite: '^6' } }, ...packages } })
+    const m = withPackages({ fullName: 'acme/shop', files: {
+      '.nexgile/environment.yaml': 'packages: [tree]\nsteps:\n  - run: mkdir -p node_modules/x && echo "{}" > node_modules/x/package-lock.json && echo changed > package-lock.json\n',
+      '.gitignore': 'node_modules\n',
+      'package-lock.json': lock({ 'node_modules/vite': { version: '6.0.3' }, 'node_modules/ms': { version: '2.1.3' } }),
+      'api/requirements.txt': 'Django==5.1.1\n',
+      'broken/Cargo.lock': '\0',
+      'broken/package-lock.json': '{',
+    } })
+    m.host.machine!.debianPackages = async () => [{ name: 'tree', version: '2.2-1', isAsked: true }, { name: 'libtree', version: '1', isAsked: false }]
+    const builds = new EnvironmentBuild(m.request, m.host)
+    expect(builds.status().packages).toBeUndefined()
+    await builds.whenEnded()
+    const s = builds.status()
+    expect(s.error).toBeNull()
+    expect(s.packages).toEqual([['PyPI', 'django', '5.1.1', 1], ['Debian', 'tree', '2.2-1', 1], ['npm', 'vite', '6.0.3', 1], ['Debian', 'libtree', '1', 0], ['npm', 'ms', '2.1.3', 0]])
+  })
+
+  test('a list that cannot be made does not cost the build', async () => {
+    const m = withPackages(yaml('packages: [tree]\n'))
+    m.host.machine!.debianPackages = async () => { throw new Error('no list') }
+    const s = await build(m)
+    expect([s.phase, s.packages]).toEqual(['good', []])
+  })
+
+  test('a package that is not there ends the build with the words of apt', async () => {
+    const m = withPackages(yaml('packages: [ffmpg]\nsteps:\n  - run: touch ran\n'), { apt: 'echo "E: Unable to locate package ffmpg" >&2; exit 100\n' })
+    const s = await build(m)
+    expect(s.error).toEqual({ code: 'step_failed', step: 0, message: 'The step "System packages" could not install what it asked for: Unable to locate package ffmpg.' })
     expect(existsSync(join(m.checkouts[0]!.path, 'ran'))).toBe(false)
+  })
+
+  test('packages without the switch, and features that the image does not have, end it before anything runs', async () => {
+    for (const [body, why, says] of [
+      ['packages: [ffmpeg]', 'Your organisation has not turned it on.', 'ffmpeg cannot be installed: Your organisation has not turned it on.'],
+      ['packages: [ffmpeg]', undefined, 'ffmpeg cannot be installed: This runner has no system packages.'],
+    ] as const) {
+      const m = why ? withPackages(yaml(`${body}\nsteps:\n  - run: touch ran\n`), { why }) : machine([yaml(`${body}\nsteps:\n  - run: touch ran\n`)])
+      const s = await build(m)
+      expect(s.error).toEqual({ code: 'needs_admin', message: says })
+      expect([s.steps, existsSync(join(m.checkouts[0]!.path, 'ran'))]).toEqual([[], false])
+    }
+    const both = '"ghcr.io/acme/features/own:1":{},"ghcr.io/devcontainers/features/docker-in-docker:2":{}'
+    for (const [over, says] of [
+      [{ why: 'Your organisation has not turned it on.', noDocker: 'It is off.' }, 'ghcr.io/acme/features/own:1, ghcr.io/devcontainers/features/docker-in-docker:2 cannot be installed: Your organisation has not turned it on.'],
+      [{ noDocker: 'It is off.' }, 'ghcr.io/devcontainers/features/docker-in-docker:2 cannot be installed: It is off.'],
+    ] as const) {
+      const m = withPackages(devcontainer(`{"features":{${both}},"postCreateCommand":"touch ran"}`), over)
+      const s = await build(m)
+      expect([s.error, s.steps]).toEqual([{ code: 'needs_admin', message: says }, []])
+    }
+  })
+
+  const devcontainer = (json: string, files: Record<string, string> = {}): Repo => ({ fullName: 'acme-dev/shop', files: { '.devcontainer/devcontainer.json': json, '.gitignore': 'ran\n', ...files } })
+  /** A machine whose registry has `features`. `ran`: the program, its arguments, and what of the environment it saw. */
+  const withFeatures = (repo: Repo, features: Record<string, { data?: Record<string, unknown>; digest?: string; exitCode?: number; output?: string; install?: string }>, over: Parameters<typeof withPackages>[1] = {}) => {
+    const m = withPackages(repo, over)
+    const ran: Array<{ argv: string[]; env: Record<string, string | undefined> }> = []
+    let one: EnvironmentBuild | null = null
+    m.host.run = (command, o) => {
+      const env: Record<string, string> = { ...o.env, ...one?.secretEnv() }
+      if (!('argv' in command) || !['/opt/nexgile/libexec/feature', '/opt/nexgile/libexec/system', 'rm'].includes(command.argv[0]!)) return runCommand(command, { ...o, env })
+      ran.push({ argv: command.argv, env })
+      const [program, address] = command.argv as [string, string]
+      if (program === 'rm') return runCommand(command, { ...o, env })
+      if (program.endsWith('/system')) return runCommand({ line: `echo installing; echo "\${PATH%%:*} \$GOPATH" >> ${join(m.data, 'home/.cache/installed')}; ${features[command.argv[2]!]?.install ?? ''}` }, { ...o, env })
+      const f = features[address] ?? { exitCode: 1, output: `${address}: there is no such feature.` }
+      const line = f.output ?? JSON.stringify({ digest: f.digest ?? `sha256:${address}`, feature: { id: 'x', ...f.data } })
+      return runCommand({ line: `printf '%s\\n' "\$1"; exit ${f.exitCode ?? 0}`.replace('"$1"', `'${line.replaceAll("'", "'\\''")}'`) }, { ...o, env })
+    }
+    return {
+      ...m, ran,
+      go: async () => {
+        one = new EnvironmentBuild(m.request, m.host)
+        await one.whenEnded()
+        return one.status()
+      },
+    }
+  }
+  const at = (m: { data: string }, i: number) => join(m.data, 'system/var/.nexgile/features', String(i))
+
+  test('features are fetched with what they need, installed before everything else, and their folders and variables stay', async () => {
+    const m = withFeatures(devcontainer(`{
+      "features": { "ghcr.io/acme/f/audit:1": { "level": "high" }, "ghcr.io/acme/f/go:1": "1.24", "ghcr.io/devcontainers/features/node:1": {}, "ghcr.io/devcontainers/features/docker-in-docker:2": {} },
+      "containerEnv": { "GOPATH": "/mine", "SAID": "yes" }, "postCreateCommand": "echo $PATH $GOPATH $GOROOT \${#NPM_TOKEN} > ran"
+    }`, { '.nexgile/environment.yaml': 'secrets: [NPM_TOKEN]\n' }), {
+      'ghcr.io/acme/f/audit:1': { data: { options: { level: { default: 'low' }, report: { default: false } }, dependsOn: { 'ghcr.io/acme/f/go:1': { version: '1.24' }, 'ghcr.io/acme/f/rust:1': {} }, onCreateCommand: 'echo hook of audit' } },
+      'ghcr.io/acme/f/go:1': { data: { options: { version: { default: 'latest' } }, containerEnv: { GOPATH: '/go', GOROOT: '/usr/local/go', PATH: '/usr/local/go/bin:${PATH}' }, mounts: ['x'] } },
+      'ghcr.io/acme/f/rust:1': { data: { containerEnv: { PATH: '/usr/local/cargo/bin:${PATH}' } } },
+    })
+    const s = await m.go()
+    expect(s.error).toBeNull()
+    expect(m.ran.map((r) => r.argv.slice(1))).toEqual([
+      ['ghcr.io/acme/f/audit:1', at(m, 1)], ['ghcr.io/acme/f/go:1', at(m, 2)], ['ghcr.io/acme/f/rust:1', at(m, 3)],
+      ['feature', at(m, 2), 'VERSION=1.24'], ['feature', at(m, 3)], ['feature', at(m, 1), 'LEVEL=high', 'REPORT=false'],
+    ])
+    expect(s.steps.map((x) => [x.label, x.state])).toEqual([
+      ['Feature ghcr.io/acme/f/go:1', 'done'], ['Feature ghcr.io/acme/f/rust:1', 'done'], ['Feature ghcr.io/acme/f/audit:1', 'done'],
+      ['echo hook of audit', 'done'], ['echo $PATH $GOPATH $GOROOT ${#NPM_TOKEN} > ran', 'done'],
+    ])
+    // Neither the variables of the repository nor its secrets
+    for (const { env } of m.ran) expect([env.SAID, env.NPM_TOKEN]).toEqual([undefined, undefined])
+    expect(readFileSync(join(m.data, 'home/.cache/installed'), 'utf8')).toBe('/usr/local/cargo/bin /go\n'.repeat(3))
+    const said = readFileSync(join(m.checkouts[0]!.path, 'ran'), 'utf8')
+    expect(said).toStartWith('/usr/local/cargo/bin:/usr/local/go/bin:')
+    expect(said).toEndWith(` /mine /usr/local/go ${SECRET.length}\n`)
+    expect(readMarker(m.data)).toMatchObject({ variables: { GOPATH: '/mine', GOROOT: '/usr/local/go', SAID: 'yes' }, pathBefore: ['/usr/local/cargo/bin', '/usr/local/go/bin'] })
+    expect(s.reading!.notes.filter((x) => x.field.startsWith('features.')).map((x) => [x.field, x.state, x.code])).toEqual([
+      ['features.ghcr.io/devcontainers/features/node:1', 'used', 'there_already'], ['features.ghcr.io/devcontainers/features/docker-in-docker:2', 'used', 'there_already'],
+      ['features.ghcr.io/acme/f/go:1.mounts', 'not_used', 'our_image'],
+    ])
+    expect(text(s)).toContain('Step 3: Feature ghcr.io/acme/f/audit:1: with LEVEL=high, REPORT=false')
+    expect(text(s)).not.toContain(SECRET)
+  })
+
+  test('the exact version of the lock file, a feature of the repository, and the same one twice', async () => {
+    const digest = `sha256:${'0a'.repeat(32)}`
+    const m = withFeatures(devcontainer('{ "features": { "ghcr.io/acme/f/go:1": {}, "ghcr.io/acme/f/go:1.2": {}, "./own": { "a b": "c d" } } }', {
+      '.devcontainer/devcontainer-lock.json': JSON.stringify({ features: { 'ghcr.io/acme/f/go:1': { resolved: `ghcr.io/acme/f/go@${digest}` } } }),
+      '.devcontainer/own/install.sh': 'true',
+    }), { [`ghcr.io/acme/f/go:1@${digest}`]: { digest }, 'ghcr.io/acme/f/go:1.2': { digest }, './': {} })
+    const s = await m.go()
+    expect(s.error).toBeNull()
+    expect(m.ran.map((r) => r.argv.slice(1))).toEqual([
+      [`ghcr.io/acme/f/go:1@${digest}`, at(m, 1)], ['ghcr.io/acme/f/go:1.2', at(m, 2)], ['-rf', '--', at(m, 2)], ['./', at(m, 3), join(m.checkouts[0]!.path, '.devcontainer/own')],
+      ['feature', at(m, 3), 'A_B=c d'], ['feature', at(m, 1)],
+    ])
+    expect(s.reading!.files.map((f) => f.path)).toEqual(['.devcontainer/devcontainer.json', '.devcontainer/devcontainer-lock.json'])
+  })
+
+  test('the sign-in to a registry goes to the program that fetches, and to no feature', async () => {
+    const m = withFeatures(devcontainer('{ "features": { "a.test/f/go:1": {} } }', { '.nexgile/environment.yaml': 'secrets: [DOCKER_AUTH_CONFIG]\n' }), { 'a.test/f/go:1': {} })
+    m.host.secrets = () => ({ DOCKER_AUTH_CONFIG: SECRET })
+    expect((await m.go()).error).toBeNull()
+    expect(m.ran.map((r) => r.env.DOCKER_AUTH_CONFIG)).toEqual([SECRET, undefined])
+  })
+
+  test('a feature that cannot be fetched, read or installed ends the build with its reason', async () => {
+    const go = (features: Parameters<typeof withFeatures>[1], json = '{ "features": { "a.test/f/go:1": {} }, "postCreateCommand": "touch ran" }') => {
+      const m = withFeatures(devcontainer(json), features)
+      return m.go().then((s) => {
+        expect(existsSync(join(m.checkouts[0]!.path, 'ran'))).toBe(false)
+        return s.error
+      })
+    }
+    expect(await go({})).toEqual({ code: 'description', message: 'The feature a.test/f/go:1 could not be fetched: there is no such feature.' })
+    expect(await go({ 'a.test/f/go:1': { exitCode: 3, output: 'a.test/f/go:1: the address answered 503.' } })).toEqual({ code: 'network', message: 'The feature a.test/f/go:1 could not be fetched: the address answered 503.' })
+    expect(await go({ 'a.test/f/go:1': { output: 'no JSON' } })).toEqual({ code: 'description', message: 'The feature a.test/f/go:1 could not be read.' })
+    expect(await go({ 'a.test/f/go:1': { data: { dependsOn: { 'a.test/f/b': {} } } }, 'a.test/f/b': { data: { dependsOn: { 'a.test/f/go:1': {} } } } })).toEqual({ code: 'description', message: 'The features a.test/f/go:1, a.test/f/b wait for each other.' })
+    expect(await go({ 'a.test/f/go:1': { data: { containerEnv: { 'A B': 'c' } } } })).toMatchObject({ code: 'description', message: expect.stringContaining('The feature a.test/f/go:1: ') })
+    // Each needs one more
+    const endless = new Proxy({}, { get: (_, address: string) => ({ data: { dependsOn: { [`${address}x`]: {} } } }) })
+    expect(await go(endless)).toEqual({ code: 'description', message: 'The features need more than 30 features together.' })
+    const m = withFeatures(devcontainer('{ "features": { "a.test/f/go:1": {} }, "postCreateCommand": "touch ran" }'), { 'a.test/f/go:1': {}, feature: { install: 'echo "No version 9 of go" >&2; exit 1' }, [at({ data: '' }, 1)]: {} })
+    const system = m.host.run!
+    m.host.run = (command, o) => ('argv' in command && command.argv[0]!.endsWith('/system') ? runCommand({ line: 'echo "No version 9 of go" >&2; exit 1' }, o) : system(command, o))
+    const s = await m.go()
+    expect(s.error).toEqual({ code: 'step_failed', step: 0, message: 'The step "Feature a.test/f/go:1" ended with exit code 1.' })
+    expect(text(s)).toContain('No version 9 of go')
+    expect(s.steps.map((x) => x.state)).toEqual(['failed', 'skipped'])
+  })
+
+  test('a build that is stopped while it fetches fetches nothing more', async () => {
+    const m = withFeatures(devcontainer('{ "features": { "a.test/f/a:1": {}, "a.test/f/b:1": {} } }'), { 'a.test/f/a:1': {} })
+    const run = m.host.run!
+    let one: EnvironmentBuild | null = null
+    m.host.run = (command, o) => {
+      setTimeout(() => void one!.stop(), 50)
+      return 'argv' in command && command.argv[0]!.endsWith('/feature') ? (m.ran.push({ argv: command.argv, env: {} }), runCommand({ line: 'sleep 20' }, o)) : run(command, o)
+    }
+    one = new EnvironmentBuild(m.request, m.host)
+    await one.whenEnded()
+    expect([one.status().phase, m.ran.length]).toEqual(['stopped', 1])
+  })
+
+  test('Docker ends before the search, which looks at its disk too', async () => {
+    const disk = join(root, `docker-${n}.img`)
+    for (const [content, phase] of [['only layers', 'good'], [`ARG TOKEN=${SECRET}`, 'failed']] as const) {
+      // More than one piece of the search before it
+      writeFileSync(disk, Buffer.concat([Buffer.alloc(9 * 1024 * 1024), Buffer.from(content)]))
+      const m = withPackages(yaml('secrets: [NPM_TOKEN]\nsteps:\n  - run: "true"\n'), { disk })
+      const s = await withSecrets(m)
+      expect([s.phase, m.ends()]).toEqual([phase, 1])
+      // Its size counts, although no command sees it
+      expect(s.bytes).toBeGreaterThan(9 * 1024 * 1024)
+      if (phase === 'good') continue
+      expect(s.error).toMatchObject({ code: 'secret_on_disk' })
+      expect(s.error!.message).toStartWith('The secret NPM_TOKEN stayed on the disk of Docker')
+      expect(text(s)).not.toContain(SECRET)
+    }
+    rmSync(disk)
+    const m = withPackages(yaml('steps:\n  - run: "true"\n'), { disk })
+    expect((await build(m)).error?.code).toBe('internal')
   })
 
   test('a step that fails stops the build: its last lines are in the log, the rest is skipped', async () => {

@@ -150,6 +150,9 @@ export function turnPersonOf(managed: Persons): TurnPerson {
   return only ? { kind: 'person', id: only } : { kind: 'nobody' }
 }
 
+/** Everybody known for whom the session works now, each once: what it does only with a right needs that right of all of them (CTL-3). */
+export const personsBehind = (managed: Persons): string[] => [...new Set(behindOf(managed).filter((one): one is string => !isNobody(one)).map(personIn))]
+
 /** The person in whose name the session commits now (PRQ-6): one who asked for it themselves. */
 export function gitPersonOf(managed: Persons): GitTurnPerson {
   const behind = behindOf(managed)

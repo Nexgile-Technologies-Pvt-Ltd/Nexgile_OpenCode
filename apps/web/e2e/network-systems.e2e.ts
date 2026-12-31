@@ -164,6 +164,8 @@ test('an Owner opens the systems of the network, for all workspaces and for one 
     expect((await company.asked()).asked.every(({ system }) => system !== 'secret')).toBe(true)
 
     // the switch goes off: the page is as it was
+    // the page is open, and may ask once more before it knows
+    team.owner.consoleGuard.allow(/status of 403/)
     await turnSystemsOn(team, false)
     await gotoReady(page, settings(team), () => expect(allowed(page).locator('textarea')).toBeVisible())
     await expect(card(page)).toHaveCount(0)

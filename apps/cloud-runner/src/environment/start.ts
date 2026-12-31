@@ -77,6 +77,7 @@ export function buildHost(cfg: Dirs & Pick<RunnerConfig, 'timeScale'>, o: {
   github: Pick<GitHubAccessHandle, 'checkouts' | 'broker' | 'hostTokens' | 'onSynced'>
   secrets: () => Readonly<Record<string, string>>
   diskUsed: () => number | null
+  machine: () => BuildHost['machine'] | null
 }): BuildHost {
   return {
     dataDir: cfg.dataDir,
@@ -98,6 +99,7 @@ export function buildHost(cfg: Dirs & Pick<RunnerConfig, 'timeScale'>, o: {
       return [...(access ? [access.token, ...access.installations.map((i) => i.token)] : []), ...o.github.hostTokens.current().map((e) => e.token)]
     },
     diskUsed: o.diskUsed,
+    get machine() { return o.machine() ?? undefined },
     log: (event, fields, level) => logEvent(event, fields, level),
     timeScale: cfg.timeScale,
   }

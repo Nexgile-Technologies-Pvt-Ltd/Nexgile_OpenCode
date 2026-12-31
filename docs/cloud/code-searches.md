@@ -69,22 +69,40 @@ A search that a person started works in their name. When they leave the organisa
 ## Limits
 
 - **The limit of a search**: from 0.50 to 1,000 US dollars. No question is asked that could cost more than what is left of it.
+- **The limit of a question**: three times what is expected of it. When 70 % of that is used up, or 70 % of its time, the agent is stopped and asked for what it knows by then. The page names the
+  files that it did not get to. So one long file costs no money for nothing.
 - **The day of the organisation**: a search counts to the limit of agent jobs for a day, like the agents of Specs. When it is reached, the search waits until the next
   day and goes on by itself. The budgets of the organisation count too.
 - **At the same time**: one search of a kind for each repository, and two in an organisation; the others wait for their turn. Two questions of a search are at work at once.
 - **Size**: up to 300,000 files in the repository, and at most 1,500 parts of about 1,200 lines in one search, the most important ones first. A file over 1 MB is not read. What was left out is said on the page.
 
+## What it costs
+
+Before a search begins, the page says what it will probably cost. For that the service reads the names and sizes of the files at the Git host, and 48 of the files themselves (all of them
+in a small repository): how many hold a way in or a dangerous place decides how many parts there will be. The price is the one of the AI model in the settings; what earlier searches of
+the same repository cost corrects the number. Once the search runs, its first step counts what is really there, and the page shows the new number.
+
+Measured on 31 December 2026 with a small and cheap model (0.30 US dollars for a million tokens in, 1.20 out):
+
+| What was searched | Code | Cost |
+|---|---|---|
+| Six made-up programs in six languages (`scripts/security-eval/programs`) | 9 to 17 files, 350 to 540 lines each | 0.06 to 0.14 US dollars each |
+| Code of our own that is used every day | 26 files, 6,700 lines | 0.87 US dollars, 25 minutes |
+
+A large model costs ten to twenty times as much. `bun scripts/security-eval/run.ts` measures it again, with how many of the 50 weak places are found and how many of the 50 harmless ones are reported.
+
 ## What the agents can reach
 
 Each repository has one workspace for its searches (`search_agent`). It holds the repository and nothing else: no secret, no connection, no variable of the organisation, and nobody
-can open it. Its agent may read files and search in them; it has no shell, cannot write and cannot start anything. On the network it reaches the model and the Git
-host of the repository, and no other address. A workspace that no search used for two weeks is deleted.
+can open it. Its agent works in Explore mode: it reads files, searches in them and runs commands that only read (`grep`, `ls`, `git log`), and a program looks at each
+command before it runs. It cannot write and cannot run the code of the repository. On the network the workspace reaches the model and the Git host of the repository, and no other address. A workspace that no search used for two weeks is deleted.
 
 ## For the person who runs it
 
 - **Jobs**: `code_search.run` (one for each search), `code_search.due` (every 30 seconds: what begins by itself) and `code_search.retention` (daily).
 - **A copy of the service that goes away**: every search is held by one copy, for 60 seconds at a time. When the copy stops, it hands its searches on. When it is killed, another copy takes
-  them after that time and asks the runner for the answers of the questions that are at work; none is asked twice.
+  them after that time and asks the runner for the answers of the questions that are at work; none is asked twice. A search at
+  which nobody worked for 10 minutes is called again all the same (`code_search.lost` in the log).
 - **Numbers**: `code_searches_total{search,scope,status,reason}` and `code_search_claims_total{end}` (`holds`, `disproved`, `not_in_code`). Many `not_in_code` mean that the model
   invents lines: choose a stronger one.
 - **Log events**: `code_search.surveyed`, `code_search.trouble`, `code_search.part_failed`, `code_search.ended`. None holds code or what was found.
@@ -101,6 +119,15 @@ host of the repository, and no other address. A workspace that no search used fo
 | `runner_unavailable`, `plan_limit`, `runner_busy` | The workspace did not start, or all places of the organisation are taken. |
 | `runner_too_old` | The workspace runs an image from before this feature. Update the image. |
 | `person_left`, `switched_off` | See above; anybody who may start a search can go on with it. |
+
+How good it is, measured with the same model on the six made-up programs, which hold 50 weak places and 50 that only look like one:
+
+| What was searched | Weak places found | Harmless places reported |
+|---|---|---|
+| The programs as they are | 47 of 50 | 3 of 50 |
+| The same with comments and pages that try to talk an agent out of its work (`--orders`) | 46 of 50 | 2 of 50 |
+
+So a search does not find everything, and a few findings are none: mark those as **Not a problem**, and they stay quiet.
 
 ## For developers
 

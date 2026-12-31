@@ -35,10 +35,13 @@ export type PermissionLevel = 'read' | 'write'
  * What an owner of the App can add to its registration, for one more thing each; whoever installed it agrees to that once more.
  * `repository_creation` makes repositories and gives no right over those that are there, as `administration` would
  * (https://github.blog/changelog/2026-10-13-github-app-improvements-for-least-privilege-and-management, read 2026-12-30).
+ *
+ * SCN-3: what GitHub found in the code, secrets and packages. No set holds them, because each of the three may be missing: security/sources/github.ts asks for
+ * the one that a call needs, to read, and to write only when it closes or opens an entry again there.
  */
-export const OPTIONAL_PERMISSIONS = Object.freeze({ repository_creation: 'write' }) satisfies Readonly<Record<string, PermissionLevel>>
+export const OPTIONAL_PERMISSIONS = Object.freeze({ repository_creation: 'write', security_events: 'write', secret_scanning_alerts: 'write', vulnerability_alerts: 'write' }) satisfies Readonly<Record<string, PermissionLevel>>
 
-export const TOKEN_PERMISSIONS = ['contents', 'pull_requests', 'issues', 'checks', 'statuses', 'actions', 'metadata', 'repository_creation'] as const
+export const TOKEN_PERMISSIONS = ['contents', 'pull_requests', 'issues', 'checks', 'statuses', 'actions', 'metadata', 'repository_creation', 'security_events', 'secret_scanning_alerts', 'vulnerability_alerts'] as const
 export type TokenPermission = (typeof TOKEN_PERMISSIONS)[number]
 export type PermissionMap = Partial<Record<TokenPermission, PermissionLevel>>
 

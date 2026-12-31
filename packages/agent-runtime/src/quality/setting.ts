@@ -1,6 +1,6 @@
 /** What the settings say about the scores of an agent (QUA-2, #2042): who judges its work, how much of it, for how much money, and from which score on somebody is warned. */
 import { isReadyCheck, judgeOf, READY_KINDS, readyJudge, severityScale, uselessIn } from '@nexgile/agent-spec/judges'
-import { IdSchema, JudgeSeveritySchema, READY_JUDGES } from '@nexgile/agent-spec/schema'
+import { IdSchema, JudgeSeveritySchema, JudgeValuesSchema, READY_JUDGES } from '@nexgile/agent-spec/schema'
 import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
 import { z } from 'zod'
 import { isAmount } from '../ledger/amount.ts'
@@ -23,11 +23,14 @@ export const judgeSchema = z
     version: z.number().int().min(1).optional(),
     /** Up to which result a finding is how bad (EVA-2). Of a judge of the package, its file has a word too, and the worse one of the two counts. */
     severity: JudgeSeveritySchema.optional(),
+    /** The own values of a judge that is a program, for this agent here (EVA-5): `tolerance: "0.05"`. What is left out is as in the file of the package. */
+    values: JudgeValuesSchema.optional(),
   })
   .superRefine((one, ctx) => {
     const wrong = (message: string, ...path: string[]) => ctx.addIssue({ code: 'custom', message, path })
     if ((one.judge === undefined) === (one.ready === undefined)) return wrong('names one judge: "judge" with a file of the package, or "ready" with its "version"')
     if (one.judge !== undefined) return one.version === undefined ? undefined : wrong('belongs only to a ready judge: a file of the package goes with its release', 'version')
+    if (one.values !== undefined) wrong('belong only to a program of the package. A ready judge has none', 'values')
     if (one.version === undefined) return wrong('is missing. An update of the program then changes no score', 'version')
     const how = readyJudge(one.ready!, one.version)
     if (!how) return wrong(`is not a version of "${one.ready}" that this program knows`, 'version')

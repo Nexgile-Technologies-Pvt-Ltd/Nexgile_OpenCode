@@ -154,7 +154,7 @@ describe('as what a run failed', () => {
   })
 
   test('the time of a run or of a step was up', () => {
-    expect([failedAs('overdue', null), failedAs('failed', 'timeout')]).toEqual(['time_up', 'time_up'])
+    expect([failedAs('overdue', null), failedAs('failed', 'timeout'), failedAs('failed', 'still_at_work')]).toEqual(['time_up', 'time_up', 'time_up'])
   })
 
   test('nobody knows whether an action happened, a person has canceled it, and a word that nobody knows', () => {

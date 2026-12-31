@@ -33,7 +33,7 @@ const PING_VERSION = '1.44'
 const SYSTEM_CERTIFICATES = '/etc/ssl/certs/ca-certificates.crt'
 
 export const CONTAINERS_MESSAGES = {
-  notAllowed: 'Docker is turned off for your organisation. An Owner or Admin can turn it on under Settings, Environments.',
+  notAllowed: 'Docker is turned off for your organisation. An Owner or Admin can turn it on under Settings, Workspaces.',
   turnedOff: 'Docker is turned off in this workspace. You can turn it on under Settings, Environment, Docker.',
   processor: 'Docker is not available in this workspace: its machine has an ARM processor, and Docker needs one of the kind x86-64.',
   image: 'Docker is not available in this workspace: its image was made without Docker. A newer version of the image has it.',
@@ -56,8 +56,8 @@ export interface WorkspaceContainersOptions {
   workspaceRoot: string
   /** More folders that containers may write: the worktrees of the threads. */
   writable: readonly string[]
-  /** A file of certificates beside the system's. */
-  extraCertificates?: string | undefined
+  /** Files of certificates beside the system's, looked at when Docker starts. One that is not there counts as none. */
+  extraCertificates?: readonly string[]
   folder?: string
   home?: string
   program?: string
@@ -112,12 +112,19 @@ export class WorkspaceContainers {
     this.changed()
   }
 
-  /** The switch of this workspace. */
-  setTurnedOn(isOn: boolean): void {
-    if (this.isTurnedOff === !isOn) return
+  /** The switch of this workspace; whether that changed it. */
+  setTurnedOn(isOn: boolean): boolean {
+    if (this.isTurnedOff === !isOn) return false
     writeFileSync(this.options.settingsFile, `${JSON.stringify({ isOff: !isOn })}\n`, { mode: 0o600 })
     this.isTurnedOff = !isOn
     this.changed()
+    return true
+  }
+
+  /** Why this machine cannot have Docker, whatever anybody chose; null: it can. */
+  whyNot(): string | null {
+    const { least } = CONTAINERS_LIMITS.memoryMb
+    return this.options.unsupported ?? (this.memoryMb < least ? CONTAINERS_MESSAGES.tooSmall(least) : null)
   }
 
   private get status(): ContainersStatus {
@@ -162,6 +169,11 @@ export class WorkspaceContainers {
       ...(this.engine && this.usage ? { containers: Math.max(0, this.usage.containers), memoryBytes: this.usage.memoryUsed } : {}),
       ports: [...this.ports],
     }
+  }
+
+  /** Null before Docker's first start. */
+  diskFile(): string | null {
+    return existsSync(this.disk) ? this.disk : null
   }
 
   onState(listener: (state: ContainersState) => void): void {
@@ -344,11 +356,11 @@ export class WorkspaceContainers {
 
   /** Docker takes one file with all certificates. */
   private certificates(): { certificates?: string } {
-    const extra = this.options.extraCertificates
-    if (!extra) return {}
+    const extra = (this.options.extraCertificates ?? []).filter(file => existsSync(file))
+    if (extra.length === 0) return {}
     try {
       const all = join(this.files.engine, 'certificates.pem')
-      writeFileSync(all, `${readFileSync(SYSTEM_CERTIFICATES, 'utf8').trimEnd()}\n${readFileSync(extra, 'utf8')}`)
+      writeFileSync(all, [SYSTEM_CERTIFICATES, ...extra].map(file => `${readFileSync(file, 'utf8').trimEnd()}\n`).join(''))
       return { certificates: all }
     } catch (error) {
       logEvent('containers.certificates', { result: 'failed', reason: messageOf(error) }, 'warn')

@@ -82,11 +82,11 @@ import type { IBrowserPaneManager } from '../browser-pane-manager-interface'
 import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager } from '../session-manager-interface'
 import { ProgramPages, type ProgramBrowser } from './program-pages'
-import { SPEC_AGENT_BUDGET_ENDED } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_BUDGET_ENDED, SPEC_AGENT_MISTAKES } from '@nexgile/shared/specs/agent-chat-runner'
 import { personBehind } from '../message-author'
 import { keepSpecAgentSessionApart, SPEC_AGENT_SESSION_NAMES, sweepSpecAgentSessions } from './spec-agent-sessions'
 import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, saveSpecsMcpToken, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
-import { TurnEndedAtBudget, waitForTurnReply } from './tasks'
+import { TurnEndedAtBudget, TurnEndedAtMistakes, waitForTurnReply } from './tasks'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.specs.RUN_TEST_EXECUTION,
@@ -164,6 +164,7 @@ export function specTestExecutionSessions(): { kept: number; running: number; ev
 /** A short code for a failed turn, never the error's text (which may quote the model, a page or a provider). */
 function failureDetail(err: unknown): string {
   if (err instanceof TurnEndedAtBudget) return SPEC_AGENT_BUDGET_ENDED
+  if (err instanceof TurnEndedAtMistakes) return SPEC_AGENT_MISTAKES
   const message = err instanceof Error ? err.message : ''
   if (/stalled/i.test(message)) return 'turn_stalled'
   if (/timed out/i.test(message)) return 'turn_timeout'

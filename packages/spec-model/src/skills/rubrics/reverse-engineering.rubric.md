@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 43
+version: 44
 points: 28
 pass: 23
 ---

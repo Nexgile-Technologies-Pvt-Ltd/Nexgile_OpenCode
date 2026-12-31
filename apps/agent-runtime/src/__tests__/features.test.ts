@@ -1,4 +1,5 @@
 /** The switches of an area (docs/agents/new-parts.md). What a running program says about them is in features.integration.ts. */
+import { SHAPES_BY_CHOICE } from '@nexgile/agent-spec/content'
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -97,6 +98,16 @@ test('an agent of another platform needs its own switch', () => {
   const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.freight.kind`
   for (const features of ['', '\n    features: [connections, mcp]']) expect(problemOf(connection(features))).toBe(`${field} (${LINE}): is an agent of another platform, and those are off in this area. Write "features: [a2a]" beside "connections" to switch them on`)
   expect(read(connection('\n    features: [a2a]')).areas[0]!.connections).toMatchObject([{ name: 'freight', kind: 'a2a' }])
+})
+
+test('a value that never goes to a system, of a kind that an area asks for by name, needs the part that finds it (GRD-7)', () => {
+  const connection = (hide: string, more = '') => `connections: { freight: { kind: a2a, settings: { url: https://freight.acme.test, sign_in: bearer, skills: { find-shipment: reads }, hide: [${hide}] }, secret: { env: NEXGILE_SHOP_PASSWORD } } }\n    features: [a2a${more}]`
+  const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.freight.settings.hide`
+  expect(problemOf(connection('email, card'))).toBe('')
+  for (const kind of SHAPES_BY_CHOICE) {
+    expect(problemOf(connection(`email, ${kind}`))).toBe(`${field}.1 (${LINE}): is found by a part that is off in this area. Write "features: [organization_rules]" beside "connections" to switch it on`)
+    expect(read(connection(`email, ${kind}`, ', organization_rules')).areas[0]!.connections).toMatchObject([{ name: 'freight', settings: { hide: ['email', kind] } }])
+  }
 })
 
 test('a new way to sign in over HTTP needs the switch too, and the ways that were there before need none', () => {

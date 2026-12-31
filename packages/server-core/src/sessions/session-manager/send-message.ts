@@ -73,8 +73,10 @@ import { artifactQuickstartTurnNote } from '@nexgile/shared/artifacts/quickstart
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
 import { personReactionsTurnNote, wantsAgentReactionTo } from './reactions'
 import { beginTurnGit, turnGitNote } from './person-git'
+import { sourceTurnOf, turnSignInsNote } from './own-sign-ins'
 import { noteSteerAuthor, noteTurnAuthors } from './turn-authors'
 import { actsForOf, noteMessagePersons } from './turn-persons'
+import { FAR_SESSION_TAKES_NOTHING } from './far-sessions'
 
 /**
  * A person's reply to an earlier message: the checked reference stored on their message (never on
@@ -253,6 +255,14 @@ export async function sendAdmittedMessage(
   if (!managed) {
     throw new Error(`Session ${sessionId} not found`)
   }
+  // MCH-2: the chat is on the machine of its thread, which gets the message
+  if (managed.farThread) {
+    if (!this.farSender) throw new Error(FAR_SESSION_TAKES_NOTHING)
+    const name = this.farSender(managed.farThread, { sessionId, message, attachments, storedAttachments, options })
+    endAdmission()
+    onAck?.(name, 'queued')
+    return
+  }
   this.setLastMessageClientId(sessionId, rpcContext?.callerClientId)
   await this.recoverMissingSessionConnection(sessionId)
   // ART-49: a message from the person other than an Ask to change ends the hold on a selected part
@@ -328,6 +338,13 @@ export async function sendAdmittedMessage(
 
   // Ensure messages are loaded before we try to add new ones
   await this.ensureMessagesLoaded(managed)
+  const already = options?.sentAs && !existingMessageId && !_isAuthRetry ? managed.messages.find(m => m.sentAs === options.sentAs) : undefined
+  if (already) {
+    sessionLog.info(`sendMessage: ${sessionId} has ${options!.sentAs} already`)
+    endAdmission()
+    onAck?.(already.id, already.isQueued ? 'queued' : 'steered')
+    return
+  }
 
   // If currently processing, behavior depends on the connection's
   // `midStreamBehavior` (resolved via {@link resolveMidStreamBehavior},
@@ -380,6 +397,7 @@ export async function sendAdmittedMessage(
       ...replyToOf(managed, options),
       ...(options?.author ? { author: options.author } : {}),
       ...(options?.outside ? { outside: options.outside } : {}),
+      ...(options?.sentAs ? { sentAs: options.sentAs } : {}),
     }
     managed.messages.push(userMessage)
     noteMessagePersons(managed, userMessage, options)
@@ -478,6 +496,7 @@ export async function sendAdmittedMessage(
       ...replyToOf(managed, options),
       ...(options?.author ? { author: options.author } : {}),
       ...(options?.outside ? { outside: options.outside } : {}),
+      ...(options?.sentAs ? { sentAs: options.sentAs } : {}),
     }
     managed.messages.push(userMessage)
     // With the message: the stop may come right after it is in the file
@@ -636,6 +655,8 @@ export async function sendAdmittedMessage(
   managed.streamingTurnId = undefined
   managed.interruptedText = undefined
   managed.processingGeneration++
+  // A Stop from now on (not a stale stopRequested flag) keeps this turn from starting.
+  const turnStopEpoch = managed.stopEpoch ?? 0
   // The turn has claimed the session: a later send now sees it busy and is queued or steered.
   // Acking only here means a caller resolved by the ack never finds the session idle.
   endAdmission()
@@ -671,8 +692,6 @@ export async function sendAdmittedMessage(
   // Capture the generation to detect if a new request supersedes this one.
   // This prevents the finally block from clobbering state when a follow-up message arrives.
   const myGeneration = managed.processingGeneration
-  // A Stop from now on (not a stale stopRequested flag) keeps this turn from starting.
-  const turnStopEpoch = managed.stopEpoch ?? 0
 
   // Custom slash commands (MSH-10): a command file's `/name` runs its expanded body (after
   // switching to its `mode`); `/mcp__<source>__<prompt>` runs an MCP prompt once the agent and its
@@ -858,6 +877,7 @@ export async function sendAdmittedMessage(
     const turnContext: string[] = []
     // The profile's error limit (PRV-04) counts failed tool calls of this request only
     managed.consecutiveToolErrors = 0
+    managed.turnMistakes = undefined
     // A /compact turn takes no turn context, so the notice waits for the next real turn.
     if (managed.wasInterrupted && !isCompactCommand) {
       turnContext.push('<system-reminder>The previous assistant response was interrupted by the user and may be incomplete. Do not repeat or continue the interrupted response unless asked. Focus on the new message above.</system-reminder>')
@@ -966,6 +986,8 @@ export async function sendAdmittedMessage(
     if (specsNote) turnContext.push(specsNote)
     const gitNote = isCompactCommand ? null : turnGitNote(managed)
     if (gitNote) turnContext.push(gitNote)
+    const signInsNote = isCompactCommand ? null : turnSignInsNote(managed)
+    if (signInsNote) turnContext.push(signInsNote)
     // The first page of the repository's wiki, once in a chat (WIS-3)
     const wikiNote = isCompactCommand ? null : await this.takeRepositoryWikiNote(managed, _isAuthRetry)
     if (wikiNote) turnContext.push(wikiNote)
@@ -1318,7 +1340,7 @@ async function agentOfTurn(this: SessionManager, managed: ManagedSession, sendSp
   // now sees fresh tokens (or correctly-needs_auth failed sources, since
   // ensureFreshToken mirrors the disk write to source.config in-memory).
   // Whether the workspace's repository has a wiki (WIS-3) is known before the agent gets its tools: one of them reads it
-  await this.lookForRepositoryWiki(managed)
+  await Promise.all([this.lookForRepositoryWiki(managed), this.lookForDatabases(managed)])
   const agent = await this.getOrCreateAgent(managed)
   sendSpan.mark('agent.ready')
   return { agent, sources }
@@ -1360,7 +1382,7 @@ export async function setUpTurnAgent(this: SessionManager, managed: ManagedSessi
   if (hasSources) {
     const sessionPath = getSessionStoragePath(workspaceRootPath, sessionId)
     // Single fresh build — tokens already refreshed above.
-    const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, agent.getSummarizeCallback())
+    const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, agent.getSummarizeCallback(), sourceTurnOf.call(this, managed, true))
     if (errors.length > 0) {
       sessionLog.warn(`Source build errors:`, errors)
     }

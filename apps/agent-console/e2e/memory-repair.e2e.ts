@@ -229,6 +229,24 @@ test('an auditor reads all of it and changes nothing, and of a kind for operator
   await expectAccessible(page)
 })
 
+test('the model does not answer: the page says when it is asked again, and whoever does not wait presses once', async ({ context, bench }) => {
+  await listen(context)
+  await bench.tell('lookedAtMemory')
+  const until = Date.now() + 16 * 60_000
+  await bench.tell('lookRests', { until: new Date(until).toISOString() })
+  await known(bench, ['Wants mails.', 'wants mails'])
+  const page = await open(bench, context)
+  // by the clock of the area, not by that of the browser
+  await expect(main(page)).toContainText(`The look rests, because the model does not answer. It is asked again at ${new Date(until).toLocaleTimeString('en-GB', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' })}.`)
+  await expectAccessible(page)
+  await settled(page)
+  await main(page).getByRole('button', { name: 'Look now' }).click()
+  await hears(page, 'The Runtime begins to look.')
+  await expect(lines(page)).toHaveCount(1, { timeout: 15_000 })
+  await hears(page, 'The Runtime has looked at everything.')
+  await expect(main(page)).toContainText('Looked at every night, last on')
+})
+
 test('where nobody looks, the page says how to have it; and what a model has not said yet is told with the reason', async ({ context, bench }) => {
   const page = await open(bench, context, { area: 'bare-shelf' })
   await expect(main(page)).toContainText('Nobody looks at what is remembered here: the settings of this area have switched it off (memory.health).')
@@ -240,6 +258,13 @@ test('where nobody looks, the page says how to have it; and what a model has not
     await page.goto(`${bench.address}/areas/${AREA}/memory/repair`)
     await expect(main(page)).toContainText(`3 more pairs of entries look alike, and nobody has said yet whether they say the same. ${says}`)
     await page.unroute('**/memory-health')
+  }
+  // what the look could not compare yet stands on both pages, so nobody takes "nothing" for the whole truth
+  await page.route('**/memory-health', async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), notRead: 1240, isLooking: false, lookedAt: new Date(Date.now() - 60_000).toISOString() } }))
+  for (const path of ['memory/repair', 'memory']) {
+    await page.goto(`${bench.address}/areas/${AREA}/${path}`)
+    await expect(main(page)).toContainText('1,240 entries were not compared yet, because the model that compares meanings has not read them so far. The next look goes on with them.')
+    await expectAccessible(page)
   }
 })
 

@@ -18,25 +18,27 @@ export interface ReportOfHead {
   early: string | null;
   minutes: number | null;
   costUsd: number | null;
-  written: { features: number; designs: number; taken: number };
+  written: { features: number; designs: number; products: number; taken: number };
 }
 
 /** Why the run ended early, what is written, how long it took and what it cost, and that nothing counts yet. */
 export function reportHead(report: ReportOfHead, { t, number, money }: ReportSay): string[] {
-  const { features, designs, taken } = report.written;
+  const { features, designs, products, taken } = report.written;
+  const all = features + designs + products;
   const pages = [
-    ...(features > 0 || designs === 0 ? [t(`${K}.featurePages`, { count: features, formatted: number(features) })] : []),
+    ...(features > 0 || all === 0 ? [t(`${K}.featurePages`, { count: features, formatted: number(features) })] : []),
     ...(designs > 0 ? [t(`${K}.designPages`, { count: designs, formatted: number(designs) })] : []),
-  ].join(` ${t(`${K}.and`)} `);
+    ...(products > 0 ? [t(`${K}.productPages`, { count: products, formatted: number(products) })] : []),
+  ];
   const how = report.minutes === null ? 'plain' : report.costUsd === null ? 'in' : 'inFor';
   return [
     ...(report.early ? [t(`${K}.early.${report.early}`)] : []),
     t(`${K}.written.${how}`, {
-      pages,
+      pages: [pages.slice(0, -1).join(', '), pages.at(-1)!].filter(Boolean).join(` ${t(`${K}.and`)} `),
       minutes: report.minutes === null ? '' : t(`${K}.minutes`, { count: report.minutes, formatted: number(report.minutes) }),
       cost: report.costUsd === null ? '' : money(report.costUsd),
     }),
-    ...(features + designs === 0 ? [] : [taken === 0 ? t(`${K}.nothingCounts`) : taken >= features + designs ? t(`${K}.allTaken`) : t(`${K}.takenOver`, { count: taken, formatted: number(taken) })]),
+    ...(all === 0 ? [] : [taken === 0 ? t(`${K}.nothingCounts`) : taken >= all ? t(`${K}.allTaken`) : t(`${K}.takenOver`, { count: taken, formatted: number(taken) })]),
   ];
 }
 
@@ -63,9 +65,13 @@ export const leftOutFiles = (files: number, { t, number }: ReportSay): string =>
 /** A kind that a comment, a page and the tree have too is called there and here the same (`specs.pieces.kind`). */
 export const kindWords = (kind: ReportLineKind, { t }: Pick<ReportSay, 't'>): string => t(kind === 'only_on_paper' || kind === 'only_in_code' ? `${K}.kind.${kind}` : `specs.pieces.kind.${kind}`);
 
+type SaidAt = { says?: string | null; places?: readonly { name: string }[] | undefined };
+/** Whether a side only names files: nobody says anything there, it is where to look. */
+export const isOnlyPlaces = ({ says, places }: SaidAt): boolean => places !== undefined && places.length > 0 && says === places.map((p) => p.name).join(', ');
+
 /** Who says something of a line, with the chapter it stands in: "handbook.md, Paying back". */
-export const sideWords = (side: { who: string; name: string | null; headings: readonly string[] }, { t }: Pick<ReportSay, 't'>): string =>
-  [side.name ?? t(`${K}.who.${side.who}`), side.headings.at(-1)].filter(Boolean).join(', ');
+export const sideWords = (side: { who: string; name: string | null; headings: readonly string[] } & SaidAt, { t }: Pick<ReportSay, 't'>): string =>
+  [side.name ?? t(isOnlyPlaces(side) ? `${K}.look` : `${K}.who.${side.who}`), side.headings.at(-1)].filter(Boolean).join(', ');
 
 /** What was decided of a line, in words. Null text: it is not worth a decision, or somebody closed it where it stands and said nothing about the text. */
 export const decidedWords = (d: { choice: string | null; text: string | null }, { t }: Pick<ReportSay, 't'>): string =>

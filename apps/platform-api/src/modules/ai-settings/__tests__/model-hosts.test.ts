@@ -9,6 +9,7 @@ describe('the hosts of a connection', () => {
     expect(of('anthropic', 'anthropic')).toEqual(['api.anthropic.com'])
     expect(of('deepseek', 'pi')).toEqual(['api.deepseek.com'])
     expect(of('openai', 'pi')).toEqual(['api.openai.com'])
+    expect([of('nvidia', 'pi'), of('together', 'pi'), of('cohere', 'pi_compat')]).toEqual([['integrate.api.nvidia.com'], ['api.together.ai'], ['api.cohere.ai']])
   })
   test('the address that an organisation entered, and only that', () => {
     expect(of('custom', 'pi_compat', 'https://models.acme.example/v1')).toEqual(['models.acme.example'])

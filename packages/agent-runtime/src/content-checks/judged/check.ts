@@ -11,7 +11,8 @@ import type { OutsideCheck, OutsideCheckAnswer } from '../outside-checks.ts'
 import type { ContentPolicy } from '../policy.ts'
 import { type AskToJudge, isForGood, judge, type Judgement, type JudgeParts, LONGEST_MS, notJudgedWords } from './judge.ts'
 import { JUDGED_CHECK } from './name.ts'
-import { type FoundSentence, ownKey, ruleOfOwn, ruleOfQuestion, type RuleToJudge } from './question.ts'
+import type { FoundSentence } from './question.ts'
+import { ownKey, ruleOfOwn, ruleOfQuestion, type RuleToJudge } from './rules.ts'
 
 const digest = (of: unknown): string => createHash('sha256').update(JSON.stringify(of)).digest('hex')
 
@@ -100,12 +101,12 @@ export function judgedCheck({ labelsOf, onJudged, isOn = () => true, remembers =
       const texts = ofPackage.size === 0 ? all : all.map((text, index) => (ofPackage.has(index) ? '' : text))
       const rules = rulesAt(policy.judged!, place)
       const labels = [...new Set([...modelLabels, ...((await labelsOf?.(areaId)) ?? [])])]
-      const base = digest([areaId, model, most, rules, labels])
+      const base = digest([areaId, place, model, most, rules, labels])
       const key = digest([base, texts])
       const known = remembers ? kept.get(key) : null
       let judgement = known && { ...known, calls: 0, costUsd: '0', tookMs: 0 }
       if (!judgement) {
-        const asked = { areaId, rules, texts, labels, model, most, signal }
+        const asked = { areaId, place, rules, texts, labels, model, most, signal }
         judgement = await (remembers && place === 'to_model' ? judgeTalk(asked, base) : judge(asked, parts))
         // a model that is away or slow may be there again
         if (judgement.notJudged === null || isForGood(judgement.notJudged)) kept.set(key, judgement)

@@ -201,6 +201,32 @@ describe('a workspace on a machine', () => {
     expect(cloud.calls.create).toBe(before)
   })
 
+  test('two machines: a workspace says on which one it is, and goes back to its own disk, however much room the other one has', async () => {
+    const { editor, admin } = members()
+    const id = await running()
+    there.writeFile(id, 'notes.md', 'here')
+    expect((await call(editor, 'POST', path(id, '/stop'))).status).toBe(200)
+    await settle(id)
+    const its = new FakeRunnerProvider()
+    const roomy = await m.program({ name: 'roomy', runners: its, self: { facts: { ...SELF.facts, processors: 128, memoryMiB: 1_048_576 } } })
+    const next = (await create(editor)).body.workspace.id as string
+    try {
+      const nameOf = async (one: string) => (await call(admin, 'GET', path(one))).body.workspace.runsOn.machine.name
+      expect([await nameOf(id), await nameOf(next)]).toEqual(['press-shop', 'roomy'])
+      expect((await call(editor, 'POST', path(id, '/start'))).status).toBe(200)
+      await settle(id)
+      expect([(await row(id)).state, await nameOf(id), there.readFile(id, 'notes.md'), its.runnersOf(id)]).toEqual(['running', 'press-shop', 'here', []])
+      await settle(next, { registers: false, rounds: 4 })
+      expect([its.runnersOf(next).length, there.runnersOf(next)]).toEqual([1, []])
+    } finally {
+      for (const one of [id, next]) {
+        await drop(editor, one)
+        await settle(one)
+      }
+      await leave(roomy, 'roomy')
+    }
+  })
+
   test('a runner that does not listen yet is tried again until it does, and what it says first arrives', async () => {
     const { editor } = members()
     const { id } = (await create(editor)).body.workspace
@@ -243,7 +269,7 @@ describe('where a new workspace runs', () => {
     try {
       const { owner } = members()
       const at = (method: string, to: string, body?: unknown) => own.app.call(owner, method, to, body)
-      expect((await at('GET', `/api/v1/orgs/${A()}/workspace-places`)).body.items).toEqual([{ kind: 'own_machines', problem: null }])
+      expect((await at('GET', `/api/v1/orgs/${A()}/workspace-places`)).body.items).toEqual([{ kind: 'own_machines', problem: null, isUsual: true, cards: [] }])
       const made = await at('POST', path(), { name: 'nowhere-else', repositoryIds: [await repository()] })
       expect([made.status, made.body.workspace.runsOn]).toEqual([201, { kind: 'own_machines', state: 'works', since: null, machine: { id: program.identity.machineId, name: 'press-shop' } }])
       const asked = await at('POST', path(), { name: 'cloud-please', repositoryIds: [await repository()], runsOn: 'cloud' })

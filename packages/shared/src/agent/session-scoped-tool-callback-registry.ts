@@ -118,6 +118,8 @@ export interface SessionScopedToolCallbacks {
   codeHistoryFn?: (args: Record<string, unknown>) => Promise<string>;
   /** The wiki of that repository (`read_repository_wiki`, WIS-3) */
   repositoryWikiFn?: (args: Record<string, unknown>) => Promise<string>;
+  /** The organisation's databases (`database_*`, WIS-4) */
+  databasesFn?: (tool: string, args: Record<string, unknown>) => Promise<string>;
   /** Fetch a file kept in Git LFS (`fetch_large_file`, RPO-11) */
   fetchLargeFileFn?: (path: string) => Promise<string>;
   /** batch_start_workers (MSH-09): a /batch plan's workers, each in its own worktree */
@@ -304,6 +306,19 @@ export function setSessionForSpecsAgent(sessionId: string, forSpecsAgent: boolea
 /** Whether the session writes answers of the Specs agent (`setSessionForSpecsAgent`). */
 export function isSpecsAgentSession(sessionId: string | undefined): boolean {
   return !!sessionId && specsAgentSessions.has(sessionId);
+}
+
+/**
+ * How many calls of a Specs agent may fail one after another before its turn stops, when its AI connection says nothing about it. Nobody
+ * watches it, and a model that makes the same broken call again and again would go on until its time is over (#2417). A few refused calls in a
+ * row are usual: a page is refused for its sources, or a page that is not there is looked for under other names.
+ */
+export const SPECS_AGENT_MISTAKE_LIMIT = 20;
+
+/** How many tool calls of the session may fail in a row (PRV-04): what its AI connection says, also 0 for no limit, and for a Specs agent 20 without that. */
+export function mistakeLimitOf(sessionId: string | undefined, settings: { consecutiveMistakeLimit?: number } | undefined): number {
+  const limit = settings?.consecutiveMistakeLimit ?? (isSpecsAgentSession(sessionId) ? SPECS_AGENT_MISTAKE_LIMIT : 0);
+  return limit > 0 ? limit : 0;
 }
 
 // LIV-3: how the answer that a session writes now asks its helpers (`ask_helpers`). Set with each turn of a chat whose

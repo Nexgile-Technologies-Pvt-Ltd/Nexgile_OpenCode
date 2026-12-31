@@ -111,6 +111,10 @@ evidence.get GET /api/v1/areas/{area}/evidence
 evidence.exceptions GET /api/v1/areas/{area}/evidence/exceptions
 evidence.changes GET /api/v1/areas/{area}/evidence/changes
 evidence.files GET /api/v1/areas/{area}/evidence/files
+person_requests.list GET /api/v1/areas/{area}/person-requests
+person_requests.days GET /api/v1/areas/{area}/person-request-days
+person_requests.get GET /api/v1/areas/{area}/person-requests/{request}
+person_requests.finds GET /api/v1/areas/{area}/person-requests/{request}/finds
 studio.page GET /api/v1/areas/{area}/studio
 studio.releases GET /api/v1/areas/{area}/studio/releases
 studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
@@ -146,6 +150,8 @@ knowledge_bases.set_settings PATCH /api/v1/areas/{area}/knowledge-bases/{base}/s
 knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
+knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
 knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
 knowledge_groups.list GET /api/v1/areas/{area}/knowledge-groups
 knowledge_groups.search POST /api/v1/areas/{area}/knowledge-groups/search
@@ -184,6 +190,12 @@ knowledge_facts.things GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/thi
 knowledge_facts.around GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/things/{thing}
 knowledge_facts.pairs GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/pairs
 knowledge_facts.ask POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/questions
+knowledge_facts.whole GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole
+knowledge_facts.whole_things GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/things
+knowledge_facts.whole_facts GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/facts
+knowledge_facts.whole_looks GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/looks
+knowledge_facts.whole_way GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/way
+knowledge_facts.whole_file GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/file
 knowledge_bases.sources GET /api/v1/areas/{area}/knowledge-bases/{base}/sources
 knowledge_bases.add_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources
 knowledge_bases.try_page POST /api/v1/areas/{area}/knowledge-bases/{base}/try-page
@@ -196,6 +208,8 @@ knowledge_bases.resume_source POST /api/v1/areas/{area}/knowledge-bases/{base}/s
 knowledge_bases.source_pages GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/pages
 knowledge_bases.take_page_again POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/take-again
 knowledge_bases.source_readings GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/readings
+knowledge_bases.source_news GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/news
+knowledge_bases.ask_for_notices POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/notices
 memory.list GET /api/v1/areas/{area}/memory
 memory.entries GET /api/v1/areas/{area}/memory-list
 memory.kinds GET /api/v1/areas/{area}/memory-kinds
@@ -258,6 +272,9 @@ schedules.history GET /api/v1/areas/{area}/schedules/{schedule}/starts
 schedules.pause POST /api/v1/areas/{area}/schedules/{schedule}/pause
 schedules.go_on POST /api/v1/areas/{area}/schedules/{schedule}/go-on
 schedules.start POST /api/v1/areas/{area}/schedules/{schedule}/start
+schedules.keep_call PUT /api/v1/areas/{area}/schedules/calls/{name}
+schedules.remove_call POST /api/v1/areas/{area}/schedules/calls/{name}/remove
+schedules.try_call POST /api/v1/areas/{area}/schedules/calls/{name}/try
 files.list GET /api/v1/areas/{area}/files
 files.begin POST /api/v1/areas/{area}/files
 files.space GET /api/v1/areas/{area}/files-space
@@ -279,6 +296,7 @@ files.pages GET /api/v1/areas/{area}/files/{file}/pages
 files.page GET /api/v1/areas/{area}/files/{file}/pages/{page}
 files.page_picture GET /api/v1/areas/{area}/files/{file}/pages/{page}/picture
 files.table GET /api/v1/areas/{area}/files/{file}/table
+page_reading.get GET /api/v1/areas/{area}/page-reading
 files.versions GET /api/v1/areas/{area}/files/{file}/versions
 files.lines GET /api/v1/areas/{area}/files/{file}/lines
 files.text GET /api/v1/areas/{area}/files/{file}/text
@@ -321,6 +339,9 @@ worker.file GET /api/v1/worker/calls/{ticket}/files/{file}
 worker.hand_over POST /api/v1/worker/calls/{ticket}/files
 workers.list GET /api/v1/areas/{area}/workers
 door.mcp POST /api/v1/door/mcp
+ready_code.get GET /api/v1/areas/{area}/ready-code
+ready_tool.workflow POST /api/v1/areas/{area}/workflows/{package}/{name}/mcp
+ready_tool.agent POST /api/v1/areas/{area}/agents/{package}/{name}/mcp
 """
 """Each route that a program may call: its name, its method and its address."""
 
@@ -340,7 +361,7 @@ class MeAreasSees(_MeAreasSees):
 
 
 class _MeAreas(TypedDict, total=False):
-    features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "models", "organization_rules", "outside_index", "programs", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
+    features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
     isCheck: Any
 
 
@@ -951,6 +972,23 @@ class FileInfoRecognised(TypedDict):
     unread: int
 
 
+class FileInfoBaseDocument(TypedDict):
+    """Of `files.get`."""
+
+    name: str
+    title: str
+    version: int
+    isNow: bool
+
+
+class FileInfoBase(TypedDict):
+    """Of `files.get`."""
+
+    id: str
+    title: str
+    document: FileInfoBaseDocument
+
+
 class FileInfo(TypedDict):
     """Of `files.get`."""
 
@@ -974,6 +1012,7 @@ class FileInfo(TypedDict):
     read: FileInfoRead | None
     recognised: FileInfoRecognised | None
     hasPictures: bool
+    base: FileInfoBase | None
 
 
 class RunFileMadeByDrawn(TypedDict):
@@ -1268,6 +1307,13 @@ class RunInfoRepeatedBy(TypedDict):
     by: str | None
 
 
+class RunInfoThroughKey(TypedDict):
+    """Of `runs.get`."""
+
+    id: str
+    name: str | None
+
+
 class RunInfoNamesStepsPlanMoney(TypedDict):
     """Of `runs.get`."""
 
@@ -1304,7 +1350,36 @@ class RunInfoNamesSteps(_RunInfoNamesSteps):
     parent: str | None
 
 
-class RunInfoNamesRules(TypedDict):
+class RunInfoNamesRulesVariantsBy(TypedDict):
+    """Of `runs.get`."""
+
+    field: str
+    title: str
+
+
+class _RunInfoNamesRulesVariantsOf(TypedDict, total=False):
+    note: str
+
+
+class RunInfoNamesRulesVariantsOf(_RunInfoNamesRulesVariantsOf):
+    """Of `runs.get`."""
+
+    title: str
+    notes: dict[str, str]
+
+
+class RunInfoNamesRulesVariants(TypedDict):
+    """Of `runs.get`."""
+
+    by: RunInfoNamesRulesVariantsBy
+    of: dict[str, RunInfoNamesRulesVariantsOf]
+
+
+class _RunInfoNamesRules(TypedDict, total=False):
+    variants: RunInfoNamesRulesVariants
+
+
+class RunInfoNamesRules(_RunInfoNamesRules):
     """Of `runs.get`."""
 
     title: str
@@ -1409,6 +1484,7 @@ class RunInfoBudget(_RunInfoBudgetAlways, _RunInfoBudget):
 class _RunInfo(TypedDict, total=False):
     others: RunInfoOthers
     hasTries: bool
+    throughKey: RunInfoThroughKey
     searches: dict[str, str]
     knowledge: list[RunInfoKnowledge]
     facts: RunInfoFacts | None

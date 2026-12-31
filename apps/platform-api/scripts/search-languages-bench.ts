@@ -119,7 +119,7 @@ try {
     at++
     const started = performance.now()
     if (knowledge) await inOrg((tx) => retriever.search(tx, { projectId, viewerId: owner.userId, query: q }))
-    else await inOrg((tx) => searchSpecs(tx, { userId: owner.userId, orgRole: 'owner' }, { q }))
+    else await inOrg((tx) => searchSpecs(tx, { userId: owner.userId, who: 'owner' }, { q }))
     return { ms: performance.now() - started, what: `${knowledge ? 'Knowledge' : 'Specs'}: ${q}` }
   }
   const rounds = async (count: number) => {

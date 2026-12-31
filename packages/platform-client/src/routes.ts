@@ -6,6 +6,7 @@
 import { ACTIVITY_ROUTES } from './schemas/activity.ts'
 import { AGENT_LIMITS_ROUTES } from './schemas/agent-limits.ts'
 import { BUDGET_ROUTES } from './schemas/budgets.ts'
+import { OWN_USE_ROUTES } from './schemas/own-use.ts'
 import { DIRECTORY_ROUTES } from './schemas/directory.ts'
 import { AI_SETTINGS_ROUTES } from './schemas/ai-settings.ts'
 import { DICTATION_ROUTES } from './schemas/dictation.ts'
@@ -18,6 +19,8 @@ import { AUTH_ROUTES } from './schemas/auth.ts'
 import { BILLING_ROUTES } from './schemas/billing.ts'
 import { FILE_TRANSFER_ROUTES } from './schemas/file-transfers.ts'
 import { PREVIEW_ROUTES } from './schemas/previews.ts'
+import { WEB_EDITOR_ROUTES } from './schemas/web-editor.ts'
+import { CHAT_MOVE_ROUTES } from './schemas/chat-moves.ts'
 import { FLAGS_ROUTES } from './schemas/flags.ts'
 import { GIT_ROUTES } from './schemas/git.ts'
 import { GIT_CONNECTION_ROUTES } from './schemas/git-connections.ts'
@@ -45,6 +48,7 @@ import { COMPANY_ROUTES } from './schemas/company.ts'
 import { ROLE_REQUEST_ROUTES } from './schemas/role-requests.ts'
 import { MCP_ROUTES } from './schemas/mcp.ts'
 import { MEMBER_ROUTES } from './schemas/members.ts'
+import { ORG_PEOPLE_ROUTES } from './schemas/org-people.ts'
 import { NOTIFICATION_ROUTES } from './schemas/notifications.ts'
 import { PUSH_ROUTES } from './schemas/push.ts'
 import { USAGE_ROUTES } from './schemas/usage.ts'
@@ -54,11 +58,18 @@ import { ORG_ROUTES } from './schemas/orgs.ts'
 import { PRIVACY_ROUTES } from './schemas/privacy.ts'
 import { OWN_MACHINE_ROUTES } from './schemas/own-machines.ts'
 import { OWN_ROLE_ROUTES } from './schemas/own-roles.ts'
+import { RULE_SET_ROUTES } from './schemas/rule-sets.ts'
 import { NETWORK_ROUTES } from './schemas/private-network.ts'
 import { PERSON_SOURCE_ROUTES } from './schemas/person-sources.ts'
+import { ADDRESS_LIST_ROUTES } from './schemas/address-list.ts'
 import { RELAY_ROUTES } from './schemas/relay.ts'
+import { DATA_CONNECTION_ROUTES } from './schemas/data-connections.ts'
+import { DATA_NOTE_ROUTES } from './schemas/data-notes.ts'
+import { PULL_REQUEST_REVIEW_ROUTES } from './schemas/pull-request-review.ts'
+import { PULL_REQUESTS_ROUTES } from './schemas/pull-requests.ts'
 import { REPOSITORY_WIKI_ROUTES } from './schemas/repository-wiki.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
+import { REVIEW_APPROVAL_ROUTES } from './schemas/review-approvals.ts'
 import { REVIEW_ROUTES } from './schemas/reviews.ts'
 import { SECRET_ROUTES } from './schemas/secrets.ts'
 import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
@@ -87,6 +98,7 @@ import { SPECS_RULE_SAMPLE_ROUTES } from './schemas/specs-rule-samples.ts'
 import { SPECS_OLD_SYSTEM_FILE_ROUTES } from './schemas/specs-old-system-files.ts'
 import { SPECS_WORD_CHANGE_ROUTES } from './schemas/specs-word-changes.ts'
 import { SPECS_VALUE_CHANGE_ROUTES } from './schemas/specs-value-changes.ts'
+import { SPECS_OUTSIDE_ACTION_ROUTES } from './schemas/specs-outside-actions.ts'
 import { SPECS_OLD_SYSTEM_ROUTES } from './schemas/specs-old-system.ts'
 import { SPECS_FORK_ROUTES } from './schemas/specs-forks.ts'
 import { SPECS_COMPARISON_ROUTES } from './schemas/specs-comparisons.ts'
@@ -116,6 +128,7 @@ import { SPECS_TOPIC_ROUTES } from './schemas/specs-topics.ts'
 import { SPECS_ONE_PAGE_ROUTES } from './schemas/specs-one-page.ts'
 import { SPECS_REQUIREMENT_CASE_ROUTES } from './schemas/specs-requirement-cases.ts'
 import { SPECS_DEPTH_ROUTES } from './schemas/specs-depth.ts'
+import { SPECS_SEVERAL_ANSWERS_ROUTES } from './schemas/specs-several-answers.ts'
 import { SPECS_PAGE_DEPTH_ROUTES } from './schemas/specs-page-depth.ts'
 import { SPECS_MAP_FEATURE_ROUTES } from './schemas/specs-map-features.ts'
 import { SPECS_SCOPE_ROUTES } from './schemas/specs-scope.ts'
@@ -192,6 +205,7 @@ import { SPECS_SEARCH_ROUTES } from './schemas/specs-search.ts'
 import { SPECS_SEARCH_EVERYWHERE_ROUTES } from './schemas/specs-search-everywhere.ts'
 import { SPECS_FINDING_ROUTES } from './schemas/specs-findings.ts'
 import { CODE_FINDING_ROUTES } from './schemas/code-findings.ts'
+import { FINDING_SOURCE_ROUTES } from './schemas/finding-sources.ts'
 import { CODE_SEARCH_ROUTES } from './schemas/code-searches.ts'
 import { SPECS_STANDARDS_ROUTES } from './schemas/specs-standards.ts'
 import { SPECS_AREA_ROUTES } from './schemas/specs-areas.ts'
@@ -224,10 +238,15 @@ import { SPECS_THEME_VERDICT_ROUTES } from './schemas/specs-theme-verdicts.ts'
 import { SPECS_THEME_ANSWER_ROUTES } from './schemas/specs-theme-answers.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
 import { TASK_START_ROUTES } from './schemas/task-starts.ts'
+import { TICKET_START_ROUTES } from './schemas/ticket-starts.ts'
+import { CHAT_PROGRAM_ROUTES } from './schemas/chat-programs.ts'
+import { COWORK_THREAD_ROUTES } from './schemas/cowork-threads-api.ts'
 import { WORKSPACE_LINE_ROUTES } from './schemas/workspace-line.ts'
 import { THREAD_MACHINE_ROUTES } from './schemas/thread-machines.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 import { ENVIRONMENT_ROUTES } from './schemas/environments.ts'
+import { ENVIRONMENT_PROPOSAL_ROUTES } from './schemas/environment-proposals.ts'
+import { CONTAINERS_ROUTES } from './schemas/containers.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
 import { RUNNER_ROUTES } from './internal/routes.ts'
 // OPS-10: the operator routes of the internal listener (`/internal/v1/ops/`)
@@ -244,6 +263,7 @@ export const ROUTES = {
   ...SETUP_HANDOVER_ROUTES,
   ...ORG_ROUTES,
   ...MEMBER_ROUTES,
+  ...ORG_PEOPLE_ROUTES,
   ...INVITATION_ROUTES,
   ...SECRET_ROUTES,
   ...KEY_ROUTES,
@@ -259,11 +279,21 @@ export const ROUTES = {
   ...GIT_SIGN_IN_ROUTES,
   ...REPOSITORY_ROUTES,
   ...REVIEW_ROUTES,
+  ...REVIEW_APPROVAL_ROUTES,
+  ...PULL_REQUESTS_ROUTES,
+  ...PULL_REQUEST_REVIEW_ROUTES,
   ...REPOSITORY_WIKI_ROUTES,
+  ...DATA_CONNECTION_ROUTES,
+  ...DATA_NOTE_ROUTES,
   ...WORKSPACE_ROUTES,
   ...WORKSPACE_LINE_ROUTES,
   ...TASK_START_ROUTES,
+  ...TICKET_START_ROUTES,
+  ...CHAT_PROGRAM_ROUTES,
+  ...COWORK_THREAD_ROUTES,
   ...ENVIRONMENT_ROUTES,
+  ...ENVIRONMENT_PROPOSAL_ROUTES,
+  ...CONTAINERS_ROUTES,
   ...THREAD_MACHINE_ROUTES,
   ...CODE_INDEX_ROUTES,
   ...CODE_REPOSITORIES_ROUTES,
@@ -273,6 +303,8 @@ export const ROUTES = {
   ...OBJECT_ROUTES,
   ...FILE_TRANSFER_ROUTES,
   ...PREVIEW_ROUTES,
+  ...WEB_EDITOR_ROUTES,
+  ...CHAT_MOVE_ROUTES,
   ...SOURCE_SIGN_IN_ROUTES,
   ...NOTIFICATION_ROUTES,
   ...PUSH_ROUTES,
@@ -314,6 +346,7 @@ export const ROUTES = {
   ...SPECS_RULE_SAMPLE_ROUTES,
   ...SPECS_WORD_CHANGE_ROUTES,
   ...SPECS_VALUE_CHANGE_ROUTES,
+  ...SPECS_OUTSIDE_ACTION_ROUTES,
   ...SPECS_OLD_SYSTEM_FILE_ROUTES,
   ...SPECS_OLD_SYSTEM_ROUTES,
   ...SPECS_FORK_ROUTES,
@@ -337,6 +370,7 @@ export const ROUTES = {
   ...SPECS_PAGE_DEPTH_ROUTES,
   ...SPECS_MAP_FEATURE_ROUTES,
   ...SPECS_DEPTH_ROUTES,
+  ...SPECS_SEVERAL_ANSWERS_ROUTES,
   ...SPECS_SCOPE_ROUTES,
   ...SPECS_GOALS_ROUTES,
   ...SPECS_VARIANT_ROUTES,
@@ -427,6 +461,8 @@ export const ROUTES = {
   ...OWN_MACHINE_ROUTES,
   ...NETWORK_ROUTES,
   ...PERSON_SOURCE_ROUTES,
+  // CTL-4: from which addresses the organisation is reached
+  ...ADDRESS_LIST_ROUTES,
   ...KNOWLEDGE_PRIVATE_ROUTES,
   ...KNOWLEDGE_TREE_ROUTES,
   ...KNOWLEDGE_REMOVAL_ROUTES,
@@ -446,6 +482,7 @@ export const ROUTES = {
   ...SPECS_THEME_ANSWER_ROUTES,
   ...SPECS_FINDING_ROUTES,
   ...CODE_FINDING_ROUTES,
+  ...FINDING_SOURCE_ROUTES,
   ...CODE_SEARCH_ROUTES,
   ...SPECS_STANDARDS_ROUTES,
   ...SSO_ROUTES,
@@ -458,7 +495,9 @@ export const ROUTES = {
   ...DICTATION_ROUTES,
   ...AGENT_LIMITS_ROUTES,
   ...BUDGET_ROUTES,
+  ...OWN_USE_ROUTES,
   ...OWN_ROLE_ROUTES,
+  ...RULE_SET_ROUTES,
   ...DIRECTORY_ROUTES,
   ...STUDIO_AREA_ROUTES,
 } as const

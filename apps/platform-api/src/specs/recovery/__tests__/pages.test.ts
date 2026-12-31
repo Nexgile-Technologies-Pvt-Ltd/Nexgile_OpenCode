@@ -117,6 +117,12 @@ describe('what the agent is told', () => {
     expect(text).toContain('Its code is in more than one repository')
     expect(text).toContain('- acme/b (call open_repository with this name first')
   })
+  test('a number that a setting has is said, a secret is not, and a message that comes in says what it leads to', () => {
+    const of = (heading: string) => said().split('\n').find((line) => line.startsWith(`- **${heading}**`)) ?? ''
+    expect(of('Settings')).toMatch(/what holds when nobody sets it\. A plain number[^]*with its unit[^]*a password never a value/)
+    expect(of('What it offers')).toMatch(/message or an event that comes in has a row of its own, which says what it leads to/)
+    for (const language of ['en', 'de', 'fr'] as const) expect(designPageTemplateLines('part', language).join('\n')).toMatch(language === 'en' ? /number/i : language === 'de' ? /Zahl/ : /nombre|valeur/i)
+  })
   test('questions only when it may ask', () => {
     expect([said().includes('ask_questions'), said({ questions: true }).includes('ask_questions')]).toEqual([false, true])
   })

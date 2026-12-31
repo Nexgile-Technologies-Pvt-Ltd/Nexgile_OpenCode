@@ -9,7 +9,7 @@ import { buildSchema, graphql, type GraphQLError, type GraphQLSchema } from 'gra
 import type { FixtureRepository } from './fixtures.ts'
 import { mergeIntoBase } from './git-data.ts'
 import { pullCounts, type Bases } from './rest.ts'
-import { isOutdated, threadsOf } from './reviews.ts'
+import { isOutdated, lineNow, threadsOf } from './reviews.ts'
 import { git } from './repos.ts'
 import { FakeGitHubError, type Actor, type CheckRun, type CommitStatus, type FakeState, type Pull } from './state.ts'
 
@@ -141,7 +141,7 @@ export async function handleGraphql(
       __typename: 'Repository', id: `R_fake${r.id}`, databaseId: r.id, name, nameWithOwner: r.fullName, owner: actorNode(owner!),
       description: r.description ?? null, url: `${b.web}/${r.fullName}`, sshUrl: `git@${new URL(b.web).host}:${r.fullName}.git`, homepageUrl: null,
       isPrivate: r.private, isFork: false, isArchived: false, isInOrganization: state.account(owner!)?.type === 'Organization', isTemplate: false,
-      isEmpty: state.branches(r.fullName).length === 0, visibility: r.private ? 'PRIVATE' : 'PUBLIC',
+      isEmpty: () => state.branches(r.fullName).length === 0, visibility: r.private ? 'PRIVATE' : 'PUBLIC',
       hasIssuesEnabled: true, hasWikiEnabled: false, hasProjectsEnabled: false, hasDiscussionsEnabled: false,
       viewerPermission: canPush ? 'WRITE' : 'READ', viewerCanAdminister: false, viewerDefaultMergeMethod: 'MERGE',
       mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: true, autoMergeAllowed: true, deleteBranchOnMerge: false,
@@ -172,6 +172,7 @@ export async function handleGraphql(
     for (const r of p.reviews) if (r.state !== 'COMMENTED') latest.set(r.author, r.state)
     const states = [...latest.values()]
     if (states.includes('CHANGES_REQUESTED')) return 'CHANGES_REQUESTED'
+    if (states.filter((state) => state === 'APPROVED').length < (p.needs ?? 0)) return 'REVIEW_REQUIRED'
     if (states.includes('APPROVED')) return 'APPROVED'
     return null
   }
@@ -179,7 +180,7 @@ export async function handleGraphql(
   const association = (login: string) => (login.toLowerCase() === state.botLogin.toLowerCase() ? 'NONE' : state.user(login) ? 'MEMBER' : 'NONE')
   const threadNode = (p: Pull, { root, comments }: ReturnType<typeof threadsOf>[number]) => {
     const outdated = isOutdated(state, p, root, b)
-    const line = outdated || root.subject === 'file' ? null : root.line
+    const line = lineNow(state, p, root, b)
     return {
       id: `PRRT_fake${root.id}`, isResolved: root.resolved, resolvedBy: root.resolved && root.resolvedBy ? actorNode(root.resolvedBy) : null, isOutdated: outdated,
       path: root.path, line, originalLine: root.subject === 'file' ? null : root.line, startLine: line === null ? null : (root.startLine ?? null), diffSide: root.side ?? 'RIGHT', subjectType: root.subject === 'file' ? 'FILE' : 'LINE',
@@ -217,7 +218,7 @@ export async function handleGraphql(
       mergeCommit: p.mergeCommitSha ? commitNode(p.repo, p.mergeCommitSha) : null, potentialMergeCommit: null,
       commits: (args: Args) => {
         if (!state.canReadCommits(actor, p.repo)) throw new FakeGitHubError(403, 'Resource not accessible by integration')
-        return connection(headCommit ? [{ id: `PRC_fake${p.id}_${headSha}`, commit: headCommit, url: `${b.web}/${p.repo}/pull/${p.number}/commits/${headSha}` }] : [], args)
+        return connection(headCommit ? [{ id: `PRC_fake${p.id}_${headSha}`, commit: headCommit, url: `${b.web}/${p.repo}/pull/${p.number}/commits/${headSha}` }] : [], args, { totalCount: pullCounts(state, p, b).commits })
       },
       comments: (args: Args) => connection(p.comments.map(c => ({
         id: `IC_fake${c.id}`, databaseId: c.id, author: actorNode(c.author), authorAssociation: association(c.author), body: c.body, createdAt: c.createdAt,
@@ -227,7 +228,11 @@ export async function handleGraphql(
       reviews: (args: Args) => connection(reviews.filter(r => !(args.states as string[] | undefined)?.length || (args.states as string[]).includes(r.state as string)), args),
       latestReviews: (args: Args) => connection(latestByAuthor(false), args),
       latestOpinionatedReviews: (args: Args) => connection(latestByAuthor(true), args),
-      reviewRequests: empty, reviewThreads: (args: Args) => connection(threads, args), assignees: empty, labels: empty, milestone: null,
+      reviewRequests: (args: Args) => connection((p.asked ?? []).map((who) => ({
+        id: `RR_fake${p.id}_${who}`, asCodeOwner: false,
+        requestedReviewer: who.startsWith('team/') ? { __typename: 'Team', id: `T_fake${who}`, slug: who.slice(5), name: who.slice(5), organization: actorNode(p.repo.split('/')[0]!) } : actorNode(who),
+      })), args),
+      reviewThreads: (args: Args) => connection(threads, args), assignees: empty, labels: empty, milestone: null,
       projectCards: empty, projectItems: empty, closingIssuesReferences: empty, files: empty, reactionGroups: [],
     }
   }

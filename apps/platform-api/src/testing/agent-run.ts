@@ -836,8 +836,8 @@ export interface TurnRepositories {
 /** The agent workspace a turn runs in: the project's (made when it has none), or the one of only what the person may read. Null: the project has no owner to make it for. */
 export async function turnWorkspace(env: Pick<TestAgentEnv, 'db' | 'logger' | 'runners'>, of: { orgId: string; projectId: string }, turn: TurnRepositories, ids: Record<string, string>): Promise<string | null> {
   if (turn.workspaceId && !turn.accessKey) {
-    await followProjectRepositories(env.runners, env.logger, of.orgId, turn.workspaceId, turn, ids)
-    return turn.workspaceId
+    const workspaceId = await followProjectRepositories(env.runners, env.logger, of.orgId, turn.workspaceId, turn, ids)
+    if (workspaceId) return workspaceId
   }
   if (!turn.ownerUserId) return null
   const made = { orgId: of.orgId, ownerUserId: turn.ownerUserId, specProjectId: of.projectId, repositoryIds: turn.repositoryIds, readingRepositoryIds: turn.readingIds }

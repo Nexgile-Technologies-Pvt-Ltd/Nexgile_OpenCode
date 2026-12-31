@@ -70,7 +70,7 @@ describe('an option that a word does not know', () => {
     const words: [string, (given: never) => unknown][] = [['text', text], ['decimal', decimal], ['integer', integer], ['boolean', boolean], ['date', date], ['dateTime', dateTime], ['time', time], ['email', email], ['uri', uri], ['file', file], ['list', (given) => list('text', given)], ['fields', (given) => fields({}, given)]]
     for (const [word, make] of words) expect(message(() => make(options({ strange: 1 })))).toStartWith(`${word}() has no field "strange". Its fields are: `)
     // a file has no length, and a day no values
-    expect(message(() => file(options({ maxLength: 5 })))).toBe('file() has no field "maxLength". Its fields are: types, maxBytes, title, description, nullable.')
+    expect(message(() => file(options({ maxLength: 5 })))).toBe('file() has no field "maxLength". Its fields are: types, maxBytes, reading, title, description, nullable.')
     expect(message(() => date(options({ oneOf: ['2027-01-01'] })))).toBe('date() has no field "oneOf". Its fields are: title, description, nullable.')
   })
 

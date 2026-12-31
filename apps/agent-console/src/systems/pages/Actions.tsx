@@ -17,11 +17,12 @@ import { Pill } from '../../ui/Pill.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { systemPath } from '../address.ts'
+import { EffectPill } from '../EffectPill.tsx'
 import { linesOf } from '../fields.ts'
 import { Right } from '../parts.tsx'
 import { askedBefore, isAllowed, type PackageUse } from '../state.ts'
 import type { TryItProps } from '../tries/TryIt.tsx'
-import { Leaves, LetIn } from './Facts.tsx'
+import { Leaves, LetIn, NotHere } from './Facts.tsx'
 import { Lacks } from './Lacks.tsx'
 import type { OfSystemProps } from './SystemPage.tsx'
 
@@ -156,6 +157,7 @@ function Listed({ area, app, connections, chosen: connection, uses, known, timeZ
             })}
           />
         )}
+        {found === null && <NotHere app={app} />}
       </div>
       <div className={`w-full min-w-0 space-y-4 xl:shrink-0 ${isTried ? 'xl:w-96 2xl:w-112' : 'xl:w-80 2xl:w-96'}`}>
         {connection?.ready.lacks && <Lacks app={app} connection={connection.name} lacks={connection.ready.lacks} />}
@@ -230,13 +232,14 @@ function partsOf({ parts }: AppDescription, all: ReadonlyArray<[string, ActionDe
 }
 
 /** Whether it only reads, changes something, or asks a person each time, and whether something takes it back. */
-function Does({ one: { changes, undo, asks_first: asks = [] } }: { one: ActionDescription }) {
+function Does({ one }: { one: ActionDescription }) {
+  const { changes, undo, asks_first: asks = [] } = one
   const { t } = useTexts()
-  if (!changes) return <Pill tone="good">{t('connections.actions.reads')}</Pill>
+  if (!changes) return <EffectPill one={one} />
   const isAlways = asks.some(({ when }) => when === undefined)
   return (
     <>
-      <Pill tone={isAlways ? 'bad' : 'info'}>{t(isAlways ? 'connections.actions.first' : 'connections.actions.changes')}</Pill>
+      <EffectPill one={one} />
       {!isAlways && asks.length > 0 && <span className="mt-0.5 block">{t('connections.actions.first.sometimes')}</span>}
       <span className="mt-0.5 block text-secondary">{t(undo ? 'connections.actions.changes.undo' : 'connections.actions.changes.forGood')}</span>
     </>

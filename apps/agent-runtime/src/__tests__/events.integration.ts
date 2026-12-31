@@ -18,7 +18,7 @@ let t: TestInstallation
 let program: Program
 let mia: TestCaller
 beforeAll(async () => {
-  t = await createInstallation((text) => text.replace('  sales:\n', '    events:\n      orders.returns.shop: { secret: { file: ./shop-secret } }\n      orders.returns.lost: { secret: { env: LOST } }\n  sales:\n'))
+  t = await createInstallation((text) => text.replace('  sales:\n', '    events:\n      orders.returns.shop: { secret: { file: ./shop-secret } }\n      orders.returns.lost: { secret: { env: LOST } }\n  sales:\n'), undefined, { off: ['files', 'event_addresses'] })
   // An editor ends the last line of a file
   await writeFile(join(t.folder, 'shop-secret'), `${SECRET}\n`)
   program = await t.start()

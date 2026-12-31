@@ -50,6 +50,11 @@ describe('the tree of a run', () => {
   ]
   const tree = placeFiles(answer, found, repositories, unreadRows(repositories))
 
+  test('a document that only a difference names is a source of the feature, once', () => {
+    const odd = { kind: 'differs' as const, short: 's', text: 't', a: 'd1', b: 'a1' }
+    const { features } = placeFiles({ features: [feature('CART', ['a1'], { differs: [odd, { ...odd, a: null, b: 'd2' }] })], shared: [], leftOut: [] }, found, repositories, [])
+    expect(features[0]!.sources).toEqual([{ kind: 'knowledge', id: 'k1', title: 'Handbook' }])
+  })
   test('one feature in two repositories, with what the document says', () => {
     expect(tree.features[0]).toEqual({
       code: 'CART',

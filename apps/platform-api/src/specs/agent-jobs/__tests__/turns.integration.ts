@@ -39,9 +39,9 @@ let isAway = 0
 
 const usage = (costUsd: number) => ({ model: 'fake-model', inputTokens: 100, outputTokens: 50, costUsd })
 const push = (jobId: string, result: Partial<SpecAgentJobResult>) => agent.runner.push('specs:agentJobFinished', [ENGINE_WS, { jobId, sessionId: `s-${jobId}`, ok: true, usage: usage(0.01), ...result }])
-const until = async (what: () => boolean) => {
+const until = async (what: () => boolean | Promise<boolean>) => {
   for (let i = 0; i < 400; i++) {
-    if (what()) return
+    if (await what()) return
     await Bun.sleep(10)
   }
   throw new Error('it never came')
@@ -363,7 +363,8 @@ describe('an agent job that asks several times (DPH-5)', () => {
       converse = async ({ ask }) => ({ suggestionCount: (await ask('long')).length, skippedCount: 0 })
       const { id } = await job()
       const settled = agent.settle()
-      await until(() => begun.length === 1)
+      // it says so beside the first question, not before it
+      await until(async () => begun.length === 1 && (await watchdogs(id)).length === 1)
       const [before] = await watchdogs(id)
       w.clock.now += 60_000
       await Bun.sleep(150)

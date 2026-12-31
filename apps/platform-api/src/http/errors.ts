@@ -28,6 +28,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   org_suspended: 'This organisation is suspended. Contact support.',
   legal_not_accepted: 'Accept the current terms of service, acceptable use policy and privacy notice first (GET /api/v1/legal/required).',
   sso_required: 'This organisation requires signing in through its single sign-on provider.',
+  address_refused: 'This organisation is reached only from its own addresses, and you are at another one.',
   sign_in_refused: 'This sign-in was refused.',
   workspace_suspended: 'This workspace is suspended. Contact support.',
   not_found: 'Not found.',

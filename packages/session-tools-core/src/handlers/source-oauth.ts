@@ -86,6 +86,9 @@ export async function handleSourceOAuthTrigger(
     return errorResponse(`Source '${sourceSlug}' not found.`);
   }
 
+  const own = await ctx.ownSignIns?.ask(source);
+  if (own) return successResponse(own);
+
   // Validate source uses OAuth — supports MCP OAuth and generic API OAuth (with or without oauth config block)
   const isMcpOAuth = source.type === 'mcp' && source.mcp?.authType === 'oauth';
   const isApiOAuth = source.type === 'api' && source.api?.authType === 'oauth';
@@ -146,6 +149,9 @@ export async function handleGoogleOAuthTrigger(
   if (!source) {
     return errorResponse(`Source '${sourceSlug}' not found.`);
   }
+
+  const own = await ctx.ownSignIns?.ask(source);
+  if (own) return successResponse(own);
 
   // Verify this is a Google source
   if (source.provider !== 'google') {
@@ -240,6 +246,9 @@ export async function handleSlackOAuthTrigger(
     return errorResponse(`Source '${sourceSlug}' not found.`);
   }
 
+  const own = await ctx.ownSignIns?.ask(source);
+  if (own) return successResponse(own);
+
   // Verify this is a Slack source
   if (source.provider !== 'slack') {
     const hint = !source.provider
@@ -316,6 +325,9 @@ export async function handleMicrosoftOAuthTrigger(
   if (!source) {
     return errorResponse(`Source '${sourceSlug}' not found.`);
   }
+
+  const own = await ctx.ownSignIns?.ask(source);
+  if (own) return successResponse(own);
 
   // Verify this is a Microsoft source
   if (source.provider !== 'microsoft') {

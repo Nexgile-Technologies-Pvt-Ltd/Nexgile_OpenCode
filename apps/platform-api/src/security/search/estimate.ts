@@ -1,16 +1,16 @@
 /**
- * What a search will cost, before it begins (SCN-2): from the sizes of the files at the Git host, without a workspace and without reading any of them. Once the
- * search runs, its first step counts what is really there, and the page shows that from then on.
+ * What a search will cost, before it begins (SCN-2): from the names and sizes of the files at the Git host and a sample of them that is read there, without a
+ * workspace. Of a small repository that is all of it. Once the search runs, its first step counts what is really there, and the page shows that from then on.
  */
 import type { CodeSearchKind, CodeSearchScope } from '@nexgile/platform-client'
 import { CODE_SEARCH_LIMITS } from '@nexgile/platform-client'
-import { isSearchedCode } from '@nexgile/shared/security-scan/survey'
+import { isSearchedCode, surveyRepository } from '@nexgile/shared/security-scan/survey'
 import { ApiError } from '../../http/errors.ts'
 import { connected, type Connected, openSource, type Source, SourceError, sourceErrorOf } from '../../wiki/source.ts'
 import type { RepositoryRow } from '../../wiki/store.ts'
 import type { SearchEnv } from './env.ts'
 import { searchModel } from './model.ts'
-import { costOfParts, guessedParts } from './plan.ts'
+import { bytesOf, costOfParts, guessedParts, type PlannedPart, sampleOf } from './plan.ts'
 import { usualRatio } from './run.ts'
 import { lastCompleted, type SearchRow } from './store.ts'
 
@@ -52,6 +52,37 @@ export async function headOfBranch({ host, ref }: Connected, branch: string): Pr
   throw new SourceError('no_branch')
 }
 
+/** What was read of a commit, for as long as somebody chooses a limit: the same question comes again with each choice, and when the search begins. */
+const KEPT = { ms: 15 * 60_000, entries: 100 } as const
+type ProbablePart = Pick<PlannedPart, 'bytes' | 'places'>
+const kept = new Map<string, { until: number; parts: Promise<ProbablePart[]> }>()
+
+function keptParts(env: SearchEnv, key: string, make: () => Promise<ProbablePart[]>): Promise<ProbablePart[]> {
+  const now = env.now()
+  for (const [old, { until }] of kept) if (until <= now || kept.size >= KEPT.entries) kept.delete(old)
+  const known = kept.get(key)
+  if (known) return known.parts
+  const parts = make()
+  kept.set(key, { until: now + KEPT.ms, parts })
+  parts.catch(() => kept.delete(key))
+  return parts
+}
+
+/** The parts that a search of these files will probably have. */
+async function probableParts(source: Source, files: ReadonlyArray<{ path: string; bytes: number }>): Promise<ProbablePart[]> {
+  const sample = sampleOf(files)
+  const texts = new Map<string, string>()
+  // a Git host that shows the names but not the files, or not as many of them at the moment: what is usual counts then
+  await source.readAll(sample.map((file) => file.path)).then(
+    (read) => read.forEach((file) => file && texts.set(file.path, file.lines.join('\n'))),
+    (err: unknown) => {
+      if (!(err instanceof SourceError)) throw err
+    },
+  )
+  const survey = await surveyRepository({ commit: source.commit, files: sample.filter((f) => texts.has(f.path)).map(({ path, bytes: size }) => ({ path, size })), ruleFiles: [], since: null, read: async (path) => texts.get(path) ?? null })
+  return guessedParts(files, new Set(texts.keys()), new Map(survey.files.map((file) => [file.path, file]))).map(({ bytes, places }) => ({ bytes, places }))
+}
+
 export async function estimateSearch(env: SearchEnv, orgId: string, asked: Asked): Promise<Estimate> {
   const { model, ratio, base } = await env.db.withOrg(
     orgId,
@@ -67,8 +98,9 @@ export async function estimateSearch(env: SearchEnv, orgId: string, asked: Asked
   try {
     const at = connected(env.source, orgId, asked.repository)
     const head = await headOfBranch(at, asked.branch)
-    const code = (source: Source) => [...source.files.values()].filter((file) => isSearchedCode(file.path, file.size ?? 0))
-    let files = base?.commitSha === head.commitSha ? [] : code(await openSource(env.source, at, head))
+    const source = base?.commitSha === head.commitSha ? null : await openSource(env.source, at, head)
+    let files = [...(source?.files.values() ?? [])].filter((file) => isSearchedCode(file.path, file.size ?? 0))
+    const inAll = bytesOf(files.map((file) => ({ bytes: file.size ?? 0 })))
     if (base?.commitSha && files.length > 0) {
       const old = await at.host.getCommit(at.ref, base.commitSha).catch((err: unknown) => {
         throw sourceErrorOf(err)
@@ -78,9 +110,9 @@ export async function estimateSearch(env: SearchEnv, orgId: string, asked: Asked
         files = files.filter((file) => before.files.get(file.path)?.sha !== file.sha)
       }
     }
-    const parts = guessedParts(files.map((file) => ({ path: file.path, bytes: file.size ?? 0 })))
+    const parts = source ? await keptParts(env, [orgId, asked.repository.id, head.commitSha, base?.commitSha ?? ''].join(), () => probableParts(source, files.map((file) => ({ path: file.path, bytes: file.size ?? 0 })))) : []
     const times = base ? WITH_USERS : 1
-    const usd = costOfParts(model.price, parts) * ratio * times
+    const usd = costOfParts(model.price, parts, base ? inAll : undefined) * ratio * times
     return { ...about, usd: Math.round(usd * 100) / 100, why: null, files: files.length, parts: parts.length * times, suggestedLimitUsd: limitFor(usd), head: head.commitSha }
   } catch (err) {
     if (!(err instanceof SourceError)) throw err

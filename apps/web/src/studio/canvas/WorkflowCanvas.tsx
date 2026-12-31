@@ -54,6 +54,9 @@ const STOPPED_TYPING_MS = 250
 
 const TOOL = 'inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2 text-label-sm font-medium hover:bg-fill-hover aria-disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
+/** A link in the bar, among its tools. */
+export const BAR_LINK = `${TOOL} shrink-0 text-accent`
+
 function Tool({ label, onClick, disabled = false, children, ...rest }: { label: string; onClick(): void; disabled?: boolean; children: ReactNode; [data: `data-${string}`]: string }) {
   return <button type="button" aria-label={label} title={label} {...notNow(disabled, onClick)} className={`${TOOL} min-w-8`} {...rest}>{children}</button>
 }
@@ -106,6 +109,8 @@ export interface WorkflowCanvasProps {
   marks?: StepMarks
   /** At the beginning of the bar, such as the choice of the workflow. */
   children?: ReactNode
+  /** Before the choice of the form, for what leads away from the picture. */
+  links?: ReactNode
   editing?: CanvasEditing
   /** What people wrote to each other on it (FLW-8), also for who only reads. */
   notes?: CanvasNotes
@@ -113,7 +118,7 @@ export interface WorkflowCanvasProps {
   others?: OtherTitles
 }
 
-export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(function WorkflowCanvas({ files, model, path, findings, step: wanted, onStep, marks, children, editing, notes, others }, handle) {
+export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(function WorkflowCanvas({ files, model, path, findings, step: wanted, onStep, marks, children, links, editing, notes, others }, handle) {
   const { t } = useTranslation()
   const searchId = useId()
   const content = useMemo(() => lookAt(files, path)?.value, [files, path])
@@ -352,6 +357,7 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
             </>
           )}
         </div>
+        {links}
         <div role="group" aria-label={t('studio.canvas.form.label')} className="flex shrink-0 gap-1 rounded-lg border border-border bg-sunken p-0.5">
           {(['picture', 'list'] as const).map((one) => (
             <button key={one} type="button" aria-pressed={form === one} onClick={() => choose(one)} className={`${TOOL} h-7 ${form === one ? 'bg-raised text-accent shadow-lift-1' : ''}`} data-choose-form={one}>

@@ -140,6 +140,8 @@ export const connectionProofRoutes = [
       timeZone: z.string(),
     }),
     async handle({ runtime, area }) {
+      // what there is and what it is called says a setting, and it can have been changed at another copy
+      await runtime.areaSettings.look()
       return { here: await runtime.connectionProofs.all(area), tried: TRIED.filter(({ kind }) => isOn(runtime, area, kind)).map((one) => ({ ...one })), timeZone: zoneOf(runtime, area) }
     },
   }),
@@ -152,6 +154,7 @@ export const connectionProofRoutes = [
     params: Place,
     answer: Look,
     async handle({ runtime, area, params: { kind, name } }) {
+      await runtime.areaSettings.look()
       const { can, last, triedAt } = await orRefused(runtime.connectionProofs.look(area, { kind, name }), NOTHING)
       return { can: canOf(can), last: last && lookOf(last, await namesIn(runtime, area, [last.by])), triedAt, timeZone: zoneOf(runtime, area) }
     },

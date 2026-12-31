@@ -3029,6 +3029,53 @@
       },
       "private": "AAERDSTUxGZV6Qm4JeydyWAoLGn+QuT6LBzdj/BC2Do4iphl6qHae+NRLnDgWZyYX8cfdChvIoD91U7ZjuX+dO8f42kPXOgc/RpwRjhAF8UwuwTsNmH+p+EjPJnG0QA3dW81il8EQuulRLp2AYX7BAmZc8XihbtBtoG+uOQU6ONDC5xogILk/a1vajuj",
       "digest": "2d7ee1e57d9c3d787d2e2ea48a1e896266995cfcfd46f3ce47f10c4a9b626011"
+    },
+    {
+      "number": 114,
+      "key": "example-114",
+      "at": "2026-12-04T10:01:54.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "rule.decided",
+      "v": 3,
+      "previousDigest": "2d7ee1e57d9c3d787d2e2ea48a1e896266995cfcfd46f3ce47f10c4a9b626011",
+      "details": {
+        "type": "rule.decided",
+        "v": 3,
+        "step": "person",
+        "rule": "refund-by-country",
+        "by": "table",
+        "variant": "austria",
+        "row": "medium",
+        "rows": null,
+        "person": null
+      },
+      "private": "AAFBnLW35MD1q+qn1KLRxV+hYHQyUYmzvJCfMcpb/OGpkbTaBu0AxoJ0qzAppfqOAtvABuh+yFI6luu+JUpSujpEK+m/g1JGwRUngcwktu/5C4qV93auBqD6NBXChdOMU2lkACJFPX6IGE5BFeVs9RUtcWb4chTYeWYpeLl3pSSthYepsm06KA8yxoyi6Vt8ALMCf602n3gD4BXqD27nPMk=",
+      "digest": "e7867687623da3a22e19d646e749a60783122c6937600318bc9eb7ae4e1c3234"
+    },
+    {
+      "number": 115,
+      "key": "example-115",
+      "at": "2026-12-04T10:01:55.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.reading_asked",
+      "v": 1,
+      "previousDigest": "e7867687623da3a22e19d646e749a60783122c6937600318bc9eb7ae4e1c3234",
+      "details": {
+        "type": "file.reading_asked",
+        "v": 1,
+        "file": "file-1",
+        "level": "everything",
+        "page": null,
+        "pages": 12
+      },
+      "private": null,
+      "digest": "f191e8dd9963e9b3b14eebc382f72c6f23bc2efaea4e0c9353e0b56f1aaf1330"
     }
   ]
 }

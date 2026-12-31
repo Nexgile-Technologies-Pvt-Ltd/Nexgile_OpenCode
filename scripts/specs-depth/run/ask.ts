@@ -9,7 +9,7 @@ import { answerCard, cardKey, type CardAnswer } from './answers.ts'
 import { untilLookedAt } from './looks.ts'
 import type { RunRequest } from './state.ts'
 import { all } from '../all-pages.ts'
-import { Failed, goOn, modelProblem, Stopped, wordsOf, type World } from './world.ts'
+import { Failed, goOn, maybeOfProvider, modelProblem, Stopped, wordsOf, type World } from './world.ts'
 
 const POLL_MS = 3_000
 /** An answer ends after 15 minutes at the latest, and one that writes over several parts (TIM-1) after an hour. One that is still not over then never ends. */
@@ -75,7 +75,7 @@ async function keep(w: World, chatId: string, answer: AgentChatMessage, what: st
   const isBad = ended === 'stopped' || ended === 'failed'
   const key = answerProblemKey(answer)
   // the reason of the provider stands on the AI settings, and is told a moment after the answer ended
-  const model = isBad && (answer.errorCode === 'turn_failed' || answer.errorCode === null) ? await modelProblem(w, Date.parse(answer.createdAt)) : null
+  const model = isBad && (maybeOfProvider(answer.errorCode) || answer.errorCode === null) ? await modelProblem(w, Date.parse(answer.createdAt)) : null
   const why = [key ? wordsOf(key) : ended === 'nothing' ? wordsOf('specs.agent.chat.noAnswer') : null, model?.what, !isBad && endedEarly(answer) ? `It ended before all was written: ${endedEarly(answer)}` : null].filter(Boolean).join(' ') || null
   const steps = answer.stepCount
     ? await all((cursor) => w.api.call('specs.agentChats.steps', { params: { orgId: w.orgId, chatId, messageId: answer.id }, query: cursor ? { cursor } : {} } as never) as Promise<{ items: Array<{ name: string; kind: string; state: string }>; nextCursor: string | null }>)

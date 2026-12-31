@@ -12,7 +12,7 @@ import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import { usePullRequestReview } from '@/host'
+import { usePullRequestReview, useRightsAllow, useRightsCheck } from '@/host'
 import type { ProjectChatEntry, ThreadPr, ThreadRecord } from '@nexgile/shared/threads/types'
 import { threadState } from '@nexgile/shared/threads/state'
 import { requestHostName, threadPrButtonKeys, threadPrButtons, threadPrLabelKeys, threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
@@ -53,7 +53,10 @@ export function ThreadPrBadgeView({ pr }: { pr: Pick<ThreadPr, 'number' | 'state
 export function ThreadPrButtons({ thread, onAction }: { thread: ThreadRecord; onAction: (action: ThreadPrButton) => void | Promise<void> }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState<ThreadPrButton | null>(null)
+  const allows = useRightsCheck()
   const buttons = threadPrButtons({ state: threadState(thread), pr: thread.pr, branch: thread.branch, pushed: thread.pushed })
+    // CTL-3: "Merge it" is there for whoever may merge
+    .filter(action => allows('threads:prAction', [undefined, undefined, thread.id, action]))
   if (buttons.length === 0) return null
   const run = (action: ThreadPrButton) => {
     setBusy(action)
@@ -87,6 +90,9 @@ export function ThreadPrButtons({ thread, onAction }: { thread: ThreadRecord; on
 export function PrCardSwitches({ workspaceId, projectSlug, thread }: { workspaceId: string; projectSlug: string; thread: ThreadRecord }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
+  const mayWatch = useRightsAllow('threads:setPrSwitch', [undefined, undefined, thread.id, 'watch', true])
+  const mayMerge = useRightsAllow('threads:setPrSwitch', [undefined, undefined, thread.id, 'mergeWhenReady', true])
+  const mayStopMerge = useRightsAllow('threads:setPrSwitch', [undefined, undefined, thread.id, 'mergeWhenReady', false])
   if (!isPrWatched(thread)) return null
   const pr = thread.pr
   const set = async (name: 'watch' | 'mergeWhenReady', on: boolean) => {
@@ -105,22 +111,25 @@ export function PrCardSwitches({ workspaceId, projectSlug, thread }: { workspace
         <span>{t('threads.pr.watch')}</span>
         <Switch
           checked={pr.watch !== false}
-          disabled={busy}
+          disabled={busy || !mayWatch}
           onCheckedChange={(on) => { void set('watch', on) }}
           aria-label={t('threads.pr.watch')}
           data-testid="pr-switch-watch"
         />
       </label>
-      <label className="flex items-center justify-between gap-3 text-label-sm" title={t('threads.pr.mergeWhenReadyHint')}>
-        <span>{t('threads.pr.mergeWhenReady')}</span>
-        <Switch
-          checked={pr.mergeWhenReady === true}
-          disabled={busy}
-          onCheckedChange={(on) => { void set('mergeWhenReady', on) }}
-          aria-label={t('threads.pr.mergeWhenReady')}
-          data-testid="pr-switch-merge-when-ready"
-        />
-      </label>
+      {/* CTL-3: whoever may not merge does not turn this on, but may turn it off again, which merges nothing */}
+      {(mayMerge || pr.mergeWhenReady === true) && (
+        <label className="flex items-center justify-between gap-3 text-label-sm" title={t('threads.pr.mergeWhenReadyHint')}>
+          <span>{t('threads.pr.mergeWhenReady')}</span>
+          <Switch
+            checked={pr.mergeWhenReady === true}
+            disabled={busy || !(mayMerge || mayStopMerge)}
+            onCheckedChange={(on) => { void set('mergeWhenReady', on) }}
+            aria-label={t('threads.pr.mergeWhenReady')}
+            data-testid="pr-switch-merge-when-ready"
+          />
+        </label>
+      )}
     </div>
   )
 }

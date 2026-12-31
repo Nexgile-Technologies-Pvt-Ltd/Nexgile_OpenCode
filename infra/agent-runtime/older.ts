@@ -26,6 +26,8 @@ export interface OlderVersion {
   readsNewer?: boolean
   /** Whether a test report of a team has to say how one agent alone does it. Versions from before 28 December 2026 refuse such a report. */
   comparesTeams?: boolean
+  /** Whether it knows every part that an area of the Monday has (../load/agents/monday.ts). */
+  everyPart?: boolean
   /** The published image, by its digest. */
   image?: string
 }

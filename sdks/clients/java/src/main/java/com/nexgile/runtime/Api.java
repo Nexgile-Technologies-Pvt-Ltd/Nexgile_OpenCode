@@ -120,6 +120,10 @@ public final class Api {
         evidence.exceptions GET /api/v1/areas/{area}/evidence/exceptions
         evidence.changes GET /api/v1/areas/{area}/evidence/changes
         evidence.files GET /api/v1/areas/{area}/evidence/files
+        person_requests.list GET /api/v1/areas/{area}/person-requests
+        person_requests.days GET /api/v1/areas/{area}/person-request-days
+        person_requests.get GET /api/v1/areas/{area}/person-requests/{request}
+        person_requests.finds GET /api/v1/areas/{area}/person-requests/{request}/finds
         studio.page GET /api/v1/areas/{area}/studio
         studio.releases GET /api/v1/areas/{area}/studio/releases
         studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
@@ -155,6 +159,8 @@ public final class Api {
         knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+        knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
+        knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
         knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
         knowledge_groups.list GET /api/v1/areas/{area}/knowledge-groups
         knowledge_groups.search POST /api/v1/areas/{area}/knowledge-groups/search
@@ -193,6 +199,12 @@ public final class Api {
         knowledge_facts.around GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/things/{thing}
         knowledge_facts.pairs GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/pairs
         knowledge_facts.ask POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/questions
+        knowledge_facts.whole GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole
+        knowledge_facts.whole_things GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/things
+        knowledge_facts.whole_facts GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/facts
+        knowledge_facts.whole_looks GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/looks
+        knowledge_facts.whole_way GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/way
+        knowledge_facts.whole_file GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/file
         knowledge_bases.sources GET /api/v1/areas/{area}/knowledge-bases/{base}/sources
         knowledge_bases.add_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources
         knowledge_bases.try_page POST /api/v1/areas/{area}/knowledge-bases/{base}/try-page
@@ -205,6 +217,8 @@ public final class Api {
         knowledge_bases.source_pages GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/pages
         knowledge_bases.take_page_again POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/take-again
         knowledge_bases.source_readings GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/readings
+        knowledge_bases.source_news GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/news
+        knowledge_bases.ask_for_notices POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/notices
         memory.list GET /api/v1/areas/{area}/memory
         memory.entries GET /api/v1/areas/{area}/memory-list
         memory.kinds GET /api/v1/areas/{area}/memory-kinds
@@ -267,6 +281,9 @@ public final class Api {
         schedules.pause POST /api/v1/areas/{area}/schedules/{schedule}/pause
         schedules.go_on POST /api/v1/areas/{area}/schedules/{schedule}/go-on
         schedules.start POST /api/v1/areas/{area}/schedules/{schedule}/start
+        schedules.keep_call PUT /api/v1/areas/{area}/schedules/calls/{name}
+        schedules.remove_call POST /api/v1/areas/{area}/schedules/calls/{name}/remove
+        schedules.try_call POST /api/v1/areas/{area}/schedules/calls/{name}/try
         files.list GET /api/v1/areas/{area}/files
         files.begin POST /api/v1/areas/{area}/files
         files.space GET /api/v1/areas/{area}/files-space
@@ -288,6 +305,7 @@ public final class Api {
         files.page GET /api/v1/areas/{area}/files/{file}/pages/{page}
         files.page_picture GET /api/v1/areas/{area}/files/{file}/pages/{page}/picture
         files.table GET /api/v1/areas/{area}/files/{file}/table
+        page_reading.get GET /api/v1/areas/{area}/page-reading
         files.versions GET /api/v1/areas/{area}/files/{file}/versions
         files.lines GET /api/v1/areas/{area}/files/{file}/lines
         files.text GET /api/v1/areas/{area}/files/{file}/text
@@ -330,6 +348,9 @@ public final class Api {
         worker.hand_over POST /api/v1/worker/calls/{ticket}/files
         workers.list GET /api/v1/areas/{area}/workers
         door.mcp POST /api/v1/door/mcp
+        ready_code.get GET /api/v1/areas/{area}/ready-code
+        ready_tool.workflow POST /api/v1/areas/{area}/workflows/{package}/{name}/mcp
+        ready_tool.agent POST /api/v1/areas/{area}/agents/{package}/{name}/mcp
         """;
 
     /** How a value of an answer is read. */
@@ -367,7 +388,7 @@ public final class Api {
 
     /**
      * Of {@code me.get}.
-     * @param features a2a, alerts, answer_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench; can be null
+     * @param features a2a, alerts, answer_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench; can be null
      * @param isCheck can be null
      */
     public record MeAreas(String id, String name, List<String> roles, MeAreasSees sees, List<String> features, Object isCheck) {
@@ -1100,6 +1121,26 @@ public final class Api {
 
     /**
      * Of {@code files.get}.
+     */
+    public record FileInfoBaseDocument(String name, String title, Long version, Boolean isNow) {
+        static FileInfoBaseDocument of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new FileInfoBaseDocument(As.read(it, "name", As::text), As.read(it, "title", As::text), As.read(it, "version", As::whole), As.read(it, "isNow", As::flag));
+        }
+    }
+
+    /**
+     * Of {@code files.get}.
+     */
+    public record FileInfoBase(String id, String title, FileInfoBaseDocument document) {
+        static FileInfoBase of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new FileInfoBase(As.read(it, "id", As::text), As.read(it, "title", As::text), As.read(it, "document", FileInfoBaseDocument::of));
+        }
+    }
+
+    /**
+     * Of {@code files.get}.
      * @param givenBy can be null
      * @param madeBy can be null
      * @param question can be null
@@ -1112,11 +1153,12 @@ public final class Api {
      * @param written can be null
      * @param read can be null
      * @param recognised can be null
+     * @param base can be null
      */
-    public record FileInfo(String id, String name, String type, Long size, String givenBy, FileInfoMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, FileInfoProblem problem, Boolean hasPassword, String lookedBy, OffsetDateTime until, String run, FileInfoWritten written, FileInfoRead read, FileInfoRecognised recognised, Boolean hasPictures) {
+    public record FileInfo(String id, String name, String type, Long size, String givenBy, FileInfoMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, FileInfoProblem problem, Boolean hasPassword, String lookedBy, OffsetDateTime until, String run, FileInfoWritten written, FileInfoRead read, FileInfoRecognised recognised, Boolean hasPictures, FileInfoBase base) {
         static FileInfo of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new FileInfo(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", FileInfoMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", FileInfoProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "run", As::text), As.read(it, "written", FileInfoWritten::of), As.read(it, "read", FileInfoRead::of), As.read(it, "recognised", FileInfoRecognised::of), As.read(it, "hasPictures", As::flag));
+            return new FileInfo(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", FileInfoMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", FileInfoProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "run", As::text), As.read(it, "written", FileInfoWritten::of), As.read(it, "read", FileInfoRead::of), As.read(it, "recognised", FileInfoRecognised::of), As.read(it, "hasPictures", As::flag), As.read(it, "base", FileInfoBase::of));
         }
     }
 
@@ -1491,6 +1533,17 @@ public final class Api {
 
     /**
      * Of {@code runs.get}.
+     * @param name can be null
+     */
+    public record RunInfoThroughKey(String id, String name) {
+        static RunInfoThroughKey of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoThroughKey(As.read(it, "id", As::text), As.read(it, "name", As::text));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
      */
     public record RunInfoNamesStepsPlanMoney(String amount, String currency) {
         static RunInfoNamesStepsPlanMoney of(Object json) {
@@ -1528,10 +1581,42 @@ public final class Api {
     /**
      * Of {@code runs.get}.
      */
-    public record RunInfoNamesRules(String title, Map<String, String> notes) {
+    public record RunInfoNamesRulesVariantsBy(String field, String title) {
+        static RunInfoNamesRulesVariantsBy of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoNamesRulesVariantsBy(As.read(it, "field", As::text), As.read(it, "title", As::text));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
+     * @param note can be null
+     */
+    public record RunInfoNamesRulesVariantsOf(String title, String note, Map<String, String> notes) {
+        static RunInfoNamesRulesVariantsOf of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoNamesRulesVariantsOf(As.read(it, "title", As::text), As.read(it, "note", As::text), As.read(it, "notes", As.map(As::text)));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
+     */
+    public record RunInfoNamesRulesVariants(RunInfoNamesRulesVariantsBy by, Map<String, RunInfoNamesRulesVariantsOf> of) {
+        static RunInfoNamesRulesVariants of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoNamesRulesVariants(As.read(it, "by", RunInfoNamesRulesVariantsBy::of), As.read(it, "of", As.map(RunInfoNamesRulesVariantsOf::of)));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
+     * @param variants can be null
+     */
+    public record RunInfoNamesRules(String title, Map<String, String> notes, RunInfoNamesRulesVariants variants) {
         static RunInfoNamesRules of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunInfoNamesRules(As.read(it, "title", As::text), As.read(it, "notes", As.map(As::text)));
+            return new RunInfoNamesRules(As.read(it, "title", As::text), As.read(it, "notes", As.map(As::text)), As.read(it, "variants", RunInfoNamesRulesVariants::of));
         }
     }
 
@@ -1650,6 +1735,7 @@ public final class Api {
      * @param goesOnFrom can be null
      * @param repeats can be null
      * @param hasTries can be null
+     * @param throughKey can be null
      * @param lastEventAt can be null
      * @param values shown, own, own_conversation, hidden, conversation, deleted
      * @param conversation can be null
@@ -1658,10 +1744,10 @@ public final class Api {
      * @param facts can be null
      * @param budget can be null
      */
-    public record RunInfo(String id, String caseKey, String subject, String package_, String workflow, String state, RunInfoStartedBy startedBy, Boolean isTest, OffsetDateTime createdAt, OffsetDateTime endedAt, OffsetDateTime deadlineAt, String costUsd, List<RunInfoWaitsFor> waitsFor, RunInfoDoor door, RunInfoRelease release, String parentRunId, List<RunInfoChildren> children, RunInfoOthers others, RunInfoError error, RunInfoGoesOnFrom goesOnFrom, RunInfoRepeats repeats, List<RunInfoRepeatedBy> repeatedBy, Boolean hasTries, Boolean isSettled, Long events, OffsetDateTime lastEventAt, String values, String conversation, Boolean recordDeleted, Boolean hasDecisionRecord, RunInfoNames names, Map<String, String> searches, List<RunInfoKnowledge> knowledge, RunInfoFacts facts, RunInfoBudget budget) {
+    public record RunInfo(String id, String caseKey, String subject, String package_, String workflow, String state, RunInfoStartedBy startedBy, Boolean isTest, OffsetDateTime createdAt, OffsetDateTime endedAt, OffsetDateTime deadlineAt, String costUsd, List<RunInfoWaitsFor> waitsFor, RunInfoDoor door, RunInfoRelease release, String parentRunId, List<RunInfoChildren> children, RunInfoOthers others, RunInfoError error, RunInfoGoesOnFrom goesOnFrom, RunInfoRepeats repeats, List<RunInfoRepeatedBy> repeatedBy, Boolean hasTries, RunInfoThroughKey throughKey, Boolean isSettled, Long events, OffsetDateTime lastEventAt, String values, String conversation, Boolean recordDeleted, Boolean hasDecisionRecord, RunInfoNames names, Map<String, String> searches, List<RunInfoKnowledge> knowledge, RunInfoFacts facts, RunInfoBudget budget) {
         static RunInfo of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunInfo(As.read(it, "id", As::text), As.read(it, "caseKey", As::text), As.read(it, "subject", As::text), As.read(it, "package", As::text), As.read(it, "workflow", As::text), As.read(it, "state", As::text), As.read(it, "startedBy", RunInfoStartedBy::of), As.read(it, "isTest", As::flag), As.read(it, "createdAt", As::time), As.read(it, "endedAt", As::time), As.read(it, "deadlineAt", As::time), As.read(it, "costUsd", As::text), As.read(it, "waitsFor", As.list(RunInfoWaitsFor::of)), As.read(it, "door", RunInfoDoor::of), As.read(it, "release", RunInfoRelease::of), As.read(it, "parentRunId", As::text), As.read(it, "children", As.list(RunInfoChildren::of)), As.read(it, "others", RunInfoOthers::of), As.read(it, "error", RunInfoError::of), As.read(it, "goesOnFrom", RunInfoGoesOnFrom::of), As.read(it, "repeats", RunInfoRepeats::of), As.read(it, "repeatedBy", As.list(RunInfoRepeatedBy::of)), As.read(it, "hasTries", As::flag), As.read(it, "isSettled", As::flag), As.read(it, "events", As::whole), As.read(it, "lastEventAt", As::time), As.read(it, "values", As::text), As.read(it, "conversation", As::text), As.read(it, "recordDeleted", As::flag), As.read(it, "hasDecisionRecord", As::flag), As.read(it, "names", RunInfoNames::of), As.read(it, "searches", As.map(As::text)), As.read(it, "knowledge", As.list(RunInfoKnowledge::of)), As.read(it, "facts", RunInfoFacts::of), As.read(it, "budget", RunInfoBudget::of));
+            return new RunInfo(As.read(it, "id", As::text), As.read(it, "caseKey", As::text), As.read(it, "subject", As::text), As.read(it, "package", As::text), As.read(it, "workflow", As::text), As.read(it, "state", As::text), As.read(it, "startedBy", RunInfoStartedBy::of), As.read(it, "isTest", As::flag), As.read(it, "createdAt", As::time), As.read(it, "endedAt", As::time), As.read(it, "deadlineAt", As::time), As.read(it, "costUsd", As::text), As.read(it, "waitsFor", As.list(RunInfoWaitsFor::of)), As.read(it, "door", RunInfoDoor::of), As.read(it, "release", RunInfoRelease::of), As.read(it, "parentRunId", As::text), As.read(it, "children", As.list(RunInfoChildren::of)), As.read(it, "others", RunInfoOthers::of), As.read(it, "error", RunInfoError::of), As.read(it, "goesOnFrom", RunInfoGoesOnFrom::of), As.read(it, "repeats", RunInfoRepeats::of), As.read(it, "repeatedBy", As.list(RunInfoRepeatedBy::of)), As.read(it, "hasTries", As::flag), As.read(it, "throughKey", RunInfoThroughKey::of), As.read(it, "isSettled", As::flag), As.read(it, "events", As::whole), As.read(it, "lastEventAt", As::time), As.read(it, "values", As::text), As.read(it, "conversation", As::text), As.read(it, "recordDeleted", As::flag), As.read(it, "hasDecisionRecord", As::flag), As.read(it, "names", RunInfoNames::of), As.read(it, "searches", As.map(As::text)), As.read(it, "knowledge", As.list(RunInfoKnowledge::of)), As.read(it, "facts", RunInfoFacts::of), As.read(it, "budget", RunInfoBudget::of));
         }
     }
 

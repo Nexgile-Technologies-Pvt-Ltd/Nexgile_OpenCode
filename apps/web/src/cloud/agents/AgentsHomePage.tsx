@@ -9,8 +9,8 @@
 import { LoadingRows } from '../../shell/LoadingState'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, BookOpen, FolderGit2, Plus, ScanSearch, ShieldCheck } from 'lucide-react'
-import type { OrgRole, Workspace } from '@nexgile/platform-client'
+import { ArrowLeft, BookOpen, FolderGit2, GitPullRequest, Plus, ScanSearch, ShieldCheck } from 'lucide-react'
+import type { MemberStanding, Workspace } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { useFlag, useFlagOffByDefault, useSetFlag } from '../../shell/flags'
@@ -99,13 +99,13 @@ function StateBadge({ ws }: { ws: Workspace }) {
 interface RowProps {
   ws: Workspace
   orgSlug: string
-  orgRole: OrgRole
+  who: MemberStanding
   now: number
   busy: boolean
   onAction(ws: Workspace, action: WorkspaceAction): void
 }
 
-function WorkspaceRow({ ws, orgSlug, orgRole, now, busy, onAction }: RowProps) {
+function WorkspaceRow({ ws, orgSlug, who, now, busy, onAction }: RowProps) {
   const { t, i18n } = useTranslation()
   const nameId = `ws-${ws.id}-name`
   const last = ws.lastActiveAt ? relativeTime(ws.lastActiveAt, now, i18n.language) : null
@@ -145,7 +145,7 @@ function WorkspaceRow({ ws, orgSlug, orgRole, now, busy, onAction }: RowProps) {
       </td>
       <td className={`${cell} max-md:mt-2 max-md:border-t max-md:border-border max-md:pt-3`}>
         <div className="flex flex-wrap gap-1.5 md:justify-end">
-          {workspaceActions(ws, orgRole).map(action => {
+          {workspaceActions(ws, who).map(action => {
             const Button = action === 'open' ? PrimaryButton : SecondaryButton
             return (
               <Button
@@ -184,7 +184,7 @@ function WorkspaceTable({ group, title, items, ...rest }: { group: string; title
           </tr>
         </thead>
         <tbody className="max-md:block">
-          {items.map(ws => <WorkspaceRow key={ws.id} ws={ws} busy={rest.busyId === ws.id} orgSlug={rest.orgSlug} orgRole={rest.orgRole} now={rest.now} onAction={rest.onAction} />)}
+          {items.map(ws => <WorkspaceRow key={ws.id} ws={ws} busy={rest.busyId === ws.id} orgSlug={rest.orgSlug} who={rest.who} now={rest.now} onAction={rest.onAction} />)}
         </tbody>
       </table>
     </section>
@@ -204,6 +204,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
   const hasLine = useSetFlag('specs.full_depth', org.orgId)
   const hasFindings = useFlagOffByDefault('cloud.findings', org.orgId) === 'on'
   const hasSearches = useFlagOffByDefault('cloud.weakness_search', org.orgId) === 'on' && hasFindings
+  const hasPullRequests = useFlagOffByDefault('cloud.pull_request_page', org.orgId) === 'on'
   const hasWikis = useFlagOffByDefault('cloud.repository_wiki', org.orgId) === 'on'
   // `?busy` opens the list: the link of the notification that somebody waits for a workspace
   const search = useShellSearch()
@@ -222,7 +223,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
   const [notice, setNotice] = useState<string | null>(null)
   // WEB-05: the workspace page sends the person here when its workspace was deleted
   const [goneNotice] = useState(() => takeGoneNotice())
-  const mayCreate = canCreateWorkspace(org.role)
+  const mayCreate = canCreateWorkspace(org)
   const groups = groupWorkspaces(items)
   const now = serverNow()
   const listProblem = status === 'error' ? agentsProblem(error) : null
@@ -252,7 +253,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
     }
   }
 
-  const tableProps = { orgSlug: org.slug, orgRole: org.role, now, busyId, onAction: (ws: Workspace, action: WorkspaceAction) => void act(ws, action) }
+  const tableProps = { orgSlug: org.slug, who: org, now, busyId, onAction: (ws: Workspace, action: WorkspaceAction) => void act(ws, action) }
 
   return (
     <div className="min-h-full bg-background font-sans text-foreground">
@@ -270,6 +271,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
               <p className={PAGE_DESCRIPTION}>{t('cloud.agents.description')}</p>
             </div>
             <div className="flex flex-wrap items-start gap-3">
+              {hasPullRequests && <ShellLink href={`/o/${encodeURIComponent(org.slug)}/agents/pull-requests`} className={`${SECONDARY_BUTTON_CLASS} min-h-11 gap-2`} data-open-pull-requests=""><GitPullRequest aria-hidden="true" className="size-4" />{t('cloud.agents.pullRequests')}</ShellLink>}
               {hasFindings && <ShellLink href={`/o/${encodeURIComponent(org.slug)}/agents/security`} className={`${SECONDARY_BUTTON_CLASS} min-h-11 gap-2`} data-open-security=""><ShieldCheck aria-hidden="true" className="size-4" />{t('cloud.agents.security')}</ShellLink>}
               {hasSearches && <ShellLink href={`/o/${encodeURIComponent(org.slug)}/agents/searches`} className={`${SECONDARY_BUTTON_CLASS} min-h-11 gap-2`} data-open-searches=""><ScanSearch aria-hidden="true" className="size-4" />{t('cloud.agents.searches')}</ShellLink>}
               {hasWikis && <ShellLink href={`/o/${encodeURIComponent(org.slug)}/agents/wiki`} className={`${SECONDARY_BUTTON_CLASS} min-h-11 gap-2`} data-open-wikis=""><BookOpen aria-hidden="true" className="size-4" />{t('cloud.agents.wiki')}</ShellLink>}

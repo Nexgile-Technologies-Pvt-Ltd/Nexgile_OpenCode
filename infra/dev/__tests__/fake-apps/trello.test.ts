@@ -59,6 +59,7 @@ describe('signing in', () => {
       ['a token of OAuth 2.0 beside the key', () => ask(`${API()}/members/me`, 'GET', undefined, signed(token)), 401, 'invalid token'],
       ['both in the address', () => ask(`${API()}/members/me?key=${DEV_TRELLO.key}&token=${trelloToken('eddie')}`), 400, 'stand in every log'],
       ['a scope that was not given', () => who(token, `/cards/${menu().id}`), 401, 'unauthorized scope permission requested'],
+      ['who is on a board, with the right to change boards alone', async () => { const { access_token } = await agreed('read:member:trello read:board:trello write:board:trello'); return ask(`${API()}/boards/${boardOf('Website').id}/members/me`, 'PUT', { type: 'normal' }, bearer(access_token)) }, 401, 'unauthorized scope permission requested'],
       ['a page without "prompt"', () => page('read:member:trello', challenge, { prompt: '' }), 400, 'prompt is c'],
       ['a page without PKCE', () => ask(`${AUTH()}/authorize?${new URLSearchParams({ response_type: 'code', client_id: DEV_TRELLO.clientId, redirect_uri: BACK, state: 's-1', scope: 'read:member:trello', prompt: 'consent' })}`), 400, 'Not complete'],
     ])).toEqual([])

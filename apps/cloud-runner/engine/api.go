@@ -23,11 +23,18 @@ import (
 type api struct {
 	socket string
 	room   func() room
+	// The same, asked again: what somebody has just deleted counts
+	newRoom func() room
 	// Returns when the ports that are open now can be reached from the workspace
 	portsTold func()
 }
 
-const maxBody = 4 << 20
+const (
+	maxBody = 4 << 20
+	// How long a request waits for the room that was made a moment ago, before it is refused
+	roomWithin = 2 * time.Second
+	roomEvery  = 100 * time.Millisecond
+)
 
 var (
 	startsContainer = regexp.MustCompile(`^(?:/v[0-9.]+)?/containers/[^/]+/(?:start|restart|unpause)$`)
@@ -60,7 +67,13 @@ func (a *api) handler() http.Handler {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
-			if why := noRoom(r.URL.Path, a.room()); why != "" {
+			why := noRoom(r.URL.Path, a.room())
+			for end := time.Now().Add(roomWithin); why != "" && a.newRoom != nil && time.Now().Before(end); {
+				if why = noRoom(r.URL.Path, a.newRoom()); why != "" {
+					time.Sleep(roomEvery)
+				}
+			}
+			if why != "" {
 				sayNo(w, http.StatusInsufficientStorage, why)
 				return
 			}

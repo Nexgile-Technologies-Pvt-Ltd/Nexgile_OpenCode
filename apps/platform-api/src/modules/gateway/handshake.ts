@@ -13,6 +13,7 @@
  * the desktop app (HND-05) has no page around it that knows them, and needs both to tell the person's own messages,
  * empty chats and returned words from a colleague's.
  */
+import type { PersonPlace } from '@nexgile/platform-client'
 import { PROTOCOL_VERSION, type ConnectionMember } from '@nexgile/shared/protocol'
 import type { CloudRole } from '@nexgile/shared/protocol/cloud-availability'
 import { filterClientCapabilities, filterRegisteredChannels, webCapabilities, type ChannelTable } from './channel-policy.ts'
@@ -81,11 +82,11 @@ export function rewriteHandshake(envelope: Envelope, runnerToken: string, allowe
 }
 
 /** The runner's `handshake_ack` as the browser gets it (see the module comment). */
-export function filterHandshakeAck(ack: Envelope, member: ConnectionMember, gatewayMaxMessageBytes: number, table?: ChannelTable): string {
+export function filterHandshakeAck(ack: Envelope, member: ConnectionMember & PersonPlace, gatewayMaxMessageBytes: number, table?: ChannelTable): string {
   const runnerMax = typeof ack.maxMessageBytes === 'number' && Number.isFinite(ack.maxMessageBytes) && ack.maxMessageBytes > 0 ? ack.maxMessageBytes : gatewayMaxMessageBytes
   return JSON.stringify({
     ...ack,
-    registeredChannels: filterRegisteredChannels(ack.registeredChannels, member.role, table),
+    registeredChannels: filterRegisteredChannels(ack.registeredChannels, member, table),
     maxMessageBytes: Math.min(runnerMax, gatewayMaxMessageBytes),
     member,
   })

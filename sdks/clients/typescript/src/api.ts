@@ -108,6 +108,10 @@ evidence.get GET /api/v1/areas/{area}/evidence
 evidence.exceptions GET /api/v1/areas/{area}/evidence/exceptions
 evidence.changes GET /api/v1/areas/{area}/evidence/changes
 evidence.files GET /api/v1/areas/{area}/evidence/files
+person_requests.list GET /api/v1/areas/{area}/person-requests
+person_requests.days GET /api/v1/areas/{area}/person-request-days
+person_requests.get GET /api/v1/areas/{area}/person-requests/{request}
+person_requests.finds GET /api/v1/areas/{area}/person-requests/{request}/finds
 studio.page GET /api/v1/areas/{area}/studio
 studio.releases GET /api/v1/areas/{area}/studio/releases
 studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
@@ -143,6 +147,8 @@ knowledge_bases.set_settings PATCH /api/v1/areas/{area}/knowledge-bases/{base}/s
 knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
+knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
 knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
 knowledge_groups.list GET /api/v1/areas/{area}/knowledge-groups
 knowledge_groups.search POST /api/v1/areas/{area}/knowledge-groups/search
@@ -181,6 +187,12 @@ knowledge_facts.things GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/thi
 knowledge_facts.around GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/things/{thing}
 knowledge_facts.pairs GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/pairs
 knowledge_facts.ask POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/questions
+knowledge_facts.whole GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole
+knowledge_facts.whole_things GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/things
+knowledge_facts.whole_facts GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/facts
+knowledge_facts.whole_looks GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/looks
+knowledge_facts.whole_way GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/way
+knowledge_facts.whole_file GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/whole/file
 knowledge_bases.sources GET /api/v1/areas/{area}/knowledge-bases/{base}/sources
 knowledge_bases.add_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources
 knowledge_bases.try_page POST /api/v1/areas/{area}/knowledge-bases/{base}/try-page
@@ -193,6 +205,8 @@ knowledge_bases.resume_source POST /api/v1/areas/{area}/knowledge-bases/{base}/s
 knowledge_bases.source_pages GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/pages
 knowledge_bases.take_page_again POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/take-again
 knowledge_bases.source_readings GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/readings
+knowledge_bases.source_news GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/news
+knowledge_bases.ask_for_notices POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/notices
 memory.list GET /api/v1/areas/{area}/memory
 memory.entries GET /api/v1/areas/{area}/memory-list
 memory.kinds GET /api/v1/areas/{area}/memory-kinds
@@ -255,6 +269,9 @@ schedules.history GET /api/v1/areas/{area}/schedules/{schedule}/starts
 schedules.pause POST /api/v1/areas/{area}/schedules/{schedule}/pause
 schedules.go_on POST /api/v1/areas/{area}/schedules/{schedule}/go-on
 schedules.start POST /api/v1/areas/{area}/schedules/{schedule}/start
+schedules.keep_call PUT /api/v1/areas/{area}/schedules/calls/{name}
+schedules.remove_call POST /api/v1/areas/{area}/schedules/calls/{name}/remove
+schedules.try_call POST /api/v1/areas/{area}/schedules/calls/{name}/try
 files.list GET /api/v1/areas/{area}/files
 files.begin POST /api/v1/areas/{area}/files
 files.space GET /api/v1/areas/{area}/files-space
@@ -276,6 +293,7 @@ files.pages GET /api/v1/areas/{area}/files/{file}/pages
 files.page GET /api/v1/areas/{area}/files/{file}/pages/{page}
 files.page_picture GET /api/v1/areas/{area}/files/{file}/pages/{page}/picture
 files.table GET /api/v1/areas/{area}/files/{file}/table
+page_reading.get GET /api/v1/areas/{area}/page-reading
 files.versions GET /api/v1/areas/{area}/files/{file}/versions
 files.lines GET /api/v1/areas/{area}/files/{file}/lines
 files.text GET /api/v1/areas/{area}/files/{file}/text
@@ -318,6 +336,9 @@ worker.file GET /api/v1/worker/calls/{ticket}/files/{file}
 worker.hand_over POST /api/v1/worker/calls/{ticket}/files
 workers.list GET /api/v1/areas/{area}/workers
 door.mcp POST /api/v1/door/mcp
+ready_code.get GET /api/v1/areas/{area}/ready-code
+ready_tool.workflow POST /api/v1/areas/{area}/workflows/{package}/{name}/mcp
+ready_tool.agent POST /api/v1/areas/{area}/agents/{package}/{name}/mcp
 `
 
 /** Of `me.get`. */
@@ -336,7 +357,7 @@ export interface MeAreas {
   name: string
   roles: Array<string>
   sees: MeAreasSees
-  features?: Array<'a2a' | 'alerts' | 'answer_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
+  features?: Array<'a2a' | 'alerts' | 'answer_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
   isCheck?: unknown
 }
 
@@ -855,6 +876,21 @@ export interface FileInfoRecognised {
 }
 
 /** Of `files.get`. */
+export interface FileInfoBaseDocument {
+  name: string
+  title: string
+  version: number
+  isNow: boolean
+}
+
+/** Of `files.get`. */
+export interface FileInfoBase {
+  id: string
+  title: string
+  document: FileInfoBaseDocument
+}
+
+/** Of `files.get`. */
 export interface FileInfo {
   id: string
   name: string
@@ -876,6 +912,7 @@ export interface FileInfo {
   read: FileInfoRead | null
   recognised: FileInfoRecognised | null
   hasPictures: boolean
+  base: FileInfoBase | null
 }
 
 /** Of `runs.files`. */
@@ -1138,6 +1175,12 @@ export interface RunInfoRepeatedBy {
 }
 
 /** Of `runs.get`. */
+export interface RunInfoThroughKey {
+  id: string
+  name: string | null
+}
+
+/** Of `runs.get`. */
 export interface RunInfoNamesStepsPlanMoney {
   amount: string
   currency: string
@@ -1165,9 +1208,29 @@ export interface RunInfoNamesSteps {
 }
 
 /** Of `runs.get`. */
+export interface RunInfoNamesRulesVariantsBy {
+  field: string
+  title: string
+}
+
+/** Of `runs.get`. */
+export interface RunInfoNamesRulesVariantsOf {
+  title: string
+  note?: string
+  notes: Record<string, string>
+}
+
+/** Of `runs.get`. */
+export interface RunInfoNamesRulesVariants {
+  by: RunInfoNamesRulesVariantsBy
+  of: Record<string, RunInfoNamesRulesVariantsOf>
+}
+
+/** Of `runs.get`. */
 export interface RunInfoNamesRules {
   title: string
   notes: Record<string, string>
+  variants?: RunInfoNamesRulesVariants
 }
 
 /** Of `runs.get`. */
@@ -1279,6 +1342,7 @@ export interface RunInfo {
   repeats: RunInfoRepeats | null
   repeatedBy: Array<RunInfoRepeatedBy>
   hasTries?: boolean
+  throughKey?: RunInfoThroughKey
   isSettled: boolean
   events: number
   lastEventAt: string | null

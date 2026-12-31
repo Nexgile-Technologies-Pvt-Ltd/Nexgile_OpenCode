@@ -36,15 +36,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
-import { roleAllows, type PlatformApiError, type Workspace } from '@nexgile/platform-client'
+import { leavePageKeeping, leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
+import { memberAllows, type PlatformApiError, type Workspace } from '@nexgile/platform-client'
 import { CloudRpcClient } from '../../host/connectors/cloud-client'
 import { ConnectionWatch, type WatchDeps, type WatchSnapshot } from '../../host/connectors/connection-watch'
 import { CloudConnectError, connectToCloudWorkspace, type CloudConnectStatus } from '../../host/connectors/platform'
 import { createWebHost, type WebHost } from '../../host/create-web-host'
 import { hostFeatureFlags } from '../../host/feature-flags'
-import { roleChanged, workspaceAccessOf } from '../../host/shared-app-host'
-import type { WorkspaceAccess } from '@/host/types'
+import { roleChanged, standingKey, workspaceAccessOf } from '../../host/shared-app-host'
 import * as storage from '@/lib/local-storage'
 import { webCrashReporter, webLogger } from '../../host/shell-host'
 import WorkspaceAppPage, { pickRunnerWorkspace } from '../../pages/WorkspaceAppPage'
@@ -54,6 +53,7 @@ import { LoadingScreen } from '../../shell/LoadingScreen'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { settingsPath } from '../../settings/registry'
 import { currentReturnTo, returnToFromQuery, signInPathFor } from '../../shell/return-to'
 import { workspaceVisibility } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
@@ -63,9 +63,14 @@ import { ShellHeaderEnd } from '../../shell/ShellHeaderEnd'
 import { useWholeTitle } from '../../shell/titles'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { pullRequestReview } from '../review/PullRequestReview'
+import { hostOwnUse } from '../../budgets/OwnUse'
 import { answerHandoffs } from './answer-handoffs'
 import { threadMachines } from '../threads/ThreadMachine'
+import { hostDatabases } from '../data/host-databases'
+import { hostComputer } from '../chat-moves/host-computer'
 import { workspacePreviews } from '../previews/ShareApp'
+import { BesideEditor } from '../web-editor/BesideEditor'
+import { mayHaveEditor, workspaceWebEditor } from '../web-editor/web-editor'
 import { agentsGonePath, agentsPath, workspacePath } from './agents-model'
 import { firstScreenRoute, hasAppRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
@@ -78,6 +83,7 @@ import { takeChatConnection } from './chat-launch'
 import { forgetTrustReturn, goBackAfterTrust, useTrustReturn } from './trust-return'
 import { WorkspaceStartup } from './WorkspaceStartup'
 import { workspacesStoreFor } from './workspaces-store'
+import { hostSourceSignIns } from '../source-sign-ins/host-source-sign-ins'
 import { hostTaskStarts } from '../tasks/host-task-starts'
 import { keepWorkspaceDictation, workspaceDictation } from '../../dictation/host'
 
@@ -363,39 +369,52 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     }
   }, [visible, wantApp, connected, host, phase, workspace, creation, sessionScope])
 
-  // 5: the role, as the platform last answered it here; a change after the shared app ran loads the page again
+  // 5: the role and the rights, as the platform last answered them here; a change after the shared app ran loads the page again
   const knownWorkspace = workspace ?? watchSnap.workspace
   const access = workspaceAccessOf(knownWorkspace?.myAccess)
-  const mountedAccess = useRef<WorkspaceAccess | undefined | null>(null)
+  const standing = standingKey(knownWorkspace)
+  const mountedAccess = useRef<string | null>(null)
   useEffect(() => {
     if (phase !== 'app') return
     if (mountedAccess.current === null) {
-      mountedAccess.current = access
+      mountedAccess.current = standing
       return
     }
-    if (roleChanged(mountedAccess.current, access, knownWorkspace !== null)) {
-      log(`[cloud-connect] the role changed (${mountedAccess.current ?? 'none'} to ${access ?? knownWorkspace?.myAccess ?? 'none'}): loading the page again`)
-      window.location.reload()
+    if (roleChanged(mountedAccess.current, standing, knownWorkspace !== null)) {
+      log(`[cloud-connect] the role changed (${mountedAccess.current || 'none'} to ${standing || knownWorkspace?.myAccess || 'none'}): loading the page again`)
+      void leavePageKeeping(() => window.location.reload())
     }
-  }, [phase, access, knownWorkspace])
+  }, [phase, standing, knownWorkspace])
 
   // WEB-08: the runner names a cloud browser's holder by the platform user id
   const chat = useHomeChatEntry()
   // WEB-08: the organisation's switches for the terminal and the browser (OPS-16)
   const featureFlags = useMemo(() => hostFeatureFlags(org.orgId), [org.orgId])
   // SAG-03: a skill page publishes to this organisation's Skills Library, for people who may publish
-  const libraryOrganisation = useMemo(() => (roleAllows(org.role, 'skills.publish') ? { id: org.orgId, name: org.name } : undefined), [org.orgId, org.name, org.role])
-  const useAnswerHandoffs = useMemo(() => answerHandoffs({ orgId: org.orgId, slug: org.slug, role: org.role }), [org.orgId, org.slug, org.role])
+  const libraryOrganisation = useMemo(() => (memberAllows(org, 'skills.publish') ? { id: org.orgId, name: org.name } : undefined), [org])
+  const useAnswerHandoffs = useMemo(() => answerHandoffs({ orgId: org.orgId, slug: org.slug, who: org }), [org])
   // PRQ-1: what the automatic review found, on the cards of pull requests
-  const PullRequestReview = useMemo(() => pullRequestReview({ orgId: org.orgId, role: org.role }), [org.orgId, org.role])
+  const PullRequestReview = useMemo(() => pullRequestReview({ orgId: org.orgId, who: org }), [org])
   const taskStarts = useMemo(() => hostTaskStarts({ orgId: org.orgId, workspaceId }), [org.orgId, workspaceId])
+  // CTL-12: how much is left of the person's budget, and what a chat costs of it
+  const ownUse = useMemo(() => hostOwnUse({ orgId: org.orgId, slug: org.slug, workspaceId }), [org.orgId, org.slug, workspaceId])
   // EVR-3: dictation at the workspace's own connections
   const dictation = useMemo(() => workspaceDictation(org.orgId, access), [org.orgId, access])
   useEffect(() => keepWorkspaceDictation(org.orgId, dictation), [org.orgId, dictation])
   // MCH-1: the machines that its threads have for themselves
   const ofThreads = useMemo(() => threadMachines({ client: platform, orgId: org.orgId, workspaceId }), [org.orgId, workspaceId])
+  // CTL-7: signing in to its sources with an account of one's own
+  const sourceSignIns = useMemo(() => hostSourceSignIns({ client: platform, orgId: org.orgId, workspaceId }), [org.orgId, workspaceId])
+  // WIS-4: the databases that its chats ask
+  const mayAsk = memberAllows(org, 'data.ask')
+  const databases = useMemo(() => hostDatabases({ client: platform, orgId: org.orgId, slug: org.slug, workspaceId, mayAsk }), [org.orgId, org.slug, workspaceId, mayAsk])
   // SHW-2: the apps that it shares
   const previews = useMemo(() => workspacePreviews({ client: platform, orgId: org.orgId, orgName: org.name, isPersonal: org.personal, userId: memberId, workspaceId }), [memberId, org.orgId, org.name, org.personal, workspaceId])
+  // CLI-6: its chats go on at the person's computer
+  const computer = useMemo(() => hostComputer({ client: platform, orgId: org.orgId, orgSlug: org.slug, workspaceId }), [org.orgId, org.slug, workspaceId])
+  // SHW-6: the editor in the browser
+  const mayEdit = mayHaveEditor(access, knownWorkspace?.myRights)
+  const webEditor = useMemo(() => workspaceWebEditor({ client: platform, orgId: org.orgId, workspaceId, isAllowed: mayEdit }), [org.orgId, workspaceId, mayEdit])
   const openApp = useCallback(() => {
     // Whoever opens the workspace here stays in it: a reload does not send them back
     if (backTo) forgetTrustReturn()
@@ -414,7 +433,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     const menu = createWorkspaceMenu({
       orgId: org.orgId,
       orgSlug: org.slug,
-      role: org.role,
+      who: org,
       currentId: workspaceId,
       store,
       accountHref: '/account',
@@ -423,7 +442,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     menu.sessionScope = sessionScope
     menu.onSessionShown = sessionId => finishHomeChat(workspacePath(org.slug, workspaceId), sessionId)
     return menu
-  }, [org.orgId, org.slug, org.role, workspaceId, store, sessionScope])
+  }, [org, workspaceId, store, sessionScope])
 
   if (phase === 'notFound' || (screen === 'notFound' && !appRan)) return <NotFoundPage />
 
@@ -465,7 +484,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         return (
           <Overlay kind={screen}>
             <div className="max-h-full w-full max-w-3xl overflow-y-auto py-4">
-              <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} orgRole={org.role} workspaceId={workspaceId} onOpen={retry} onRunning={retry} startProblem={watchSnap.refusedStart && agentsProblem(watchSnap.refusedStart, { onWorkspace: true })} />
+              <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} who={org} workspaceId={workspaceId} onOpen={retry} onRunning={retry} startProblem={watchSnap.refusedStart && agentsProblem(watchSnap.refusedStart, { onWorkspace: true })} />
             </div>
           </Overlay>
         )
@@ -481,6 +500,32 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const current = workspace ?? store.find(workspaceId)
   const openingCowork = !creation && !!current?.cowork && current.repositories.length === 0 && current.state === 'running' && current.desiredState === 'running'
   if (phase === 'app' && host) {
+    const sharedApp = (
+      <WorkspaceAppPage
+        connection={() => { throw new Error('the workspace page passes its host') }}
+        host={host}
+        cowork={openingCowork}
+        connectingFallback={pending ? null : undefined}
+        view={view}
+        workspaceMenu={workspaceMenu}
+        workspaceAccess={access}
+        workspaceRights={knownWorkspace?.myRights}
+        memberId={memberId}
+        featureFlags={featureFlags}
+        libraryOrganisation={libraryOrganisation}
+        PullRequestReview={PullRequestReview}
+        useAnswerHandoffs={useAnswerHandoffs}
+        taskStarts={taskStarts}
+        ownUse={ownUse}
+        dictation={dictation}
+        threadMachines={ofThreads}
+        previews={previews}
+        computer={computer}
+        webEditor={creation ? undefined : webEditor.host}
+        sourceSignIns={sourceSignIns}
+        databases={databases}
+      />
+    )
     return (
       <div className="relative flex h-full w-full flex-col">
         {access === 'viewer' && <ViewOnlyBanner />}
@@ -488,24 +533,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         {mayKeepTimeZone(access) && !creation && <TimeZoneNotice api={host.api} workspaceId={workspaceId} clock={workspace?.timeZone} />}
         <div className="relative flex min-h-0 flex-1 flex-col" data-cowork-host="">
           <AppBox covered={overlay !== null || !!pending}>
-            <WorkspaceAppPage
-              connection={() => { throw new Error('the workspace page passes its host') }}
-              host={host}
-              cowork={openingCowork}
-              connectingFallback={pending ? null : undefined}
-              view={view}
-              workspaceMenu={workspaceMenu}
-              workspaceAccess={access}
-              memberId={memberId}
-              featureFlags={featureFlags}
-              libraryOrganisation={libraryOrganisation}
-              PullRequestReview={PullRequestReview}
-              useAnswerHandoffs={useAnswerHandoffs}
-              taskStarts={taskStarts}
-              dictation={dictation}
-              threadMachines={ofThreads}
-              previews={previews}
-            />
+            {creation ? sharedApp : <BesideEditor editor={webEditor} networkPath={memberAllows(org, 'org.update') ? settingsPath(org.slug, 'network') : null}>{sharedApp}</BesideEditor>}
           </AppBox>
           {!overlay && pending && <div className="absolute inset-0 z-10">{pending}</div>}
         </div>
@@ -523,7 +551,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         {t('cloud.workspace.startup.allWorkspaces')}
       </a>}
       {disabled && <Notice>{t('web.flags.disabled')}</Notice>}
-      <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} orgRole={org.role} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={onReady} goesBack={backTo !== null} startProblem={refusedStartProblem(status?.kind === 'failed' ? status.refusedStart : null)} seen={workspace} />
+      <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} who={org} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={onReady} goesBack={backTo !== null} startProblem={refusedStartProblem(status?.kind === 'failed' ? status.refusedStart : null)} seen={workspace} />
     </div>
   )
   return (

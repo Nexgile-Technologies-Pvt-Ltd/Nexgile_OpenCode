@@ -34,6 +34,8 @@ const ADMINS = [
   'member.role.update',
   // CTL-3: the organisation's own roles: make them, and say who has which
   'role.manage',
+  // CTL-6: the named sets of rules: make them, and say where each one holds
+  'rules.manage',
   // SGN-2: see every guest, end their access, and set the rules for them
   'guest.manage',
   'git.installation.manage',
@@ -48,6 +50,8 @@ const ADMINS = [
   // CTL-1: say what the organisation and its people may spend
   'budget.manage',
   'api_token.service.manage',
+  // CTL-4: from which addresses the organisation is reached
+  'org.addresses.manage',
   // the company's directory over SCIM: its token has this role; a person never calls it
   'directory.sync',
   'workspace.manage',
@@ -62,6 +66,8 @@ const ADMINS = [
   'specs.manage',
   // WIS-3: what the wiki of a repository says, how often and for how much it is written
   'wiki.manage',
+  // WIS-4: the databases that a chat can ask, what of them may be seen, and what a question may take
+  'data.manage',
   // SAG-03: approve, reject and deprecate library skills, For everyone (the settings that weaken review also need an owner)
   'skills.review',
   // STU-1: approve an entry of the business map and a release (never of a version they edited), connect Runtimes
@@ -78,12 +84,12 @@ const ADMINS = [
   'security.manage',
 ] as const
 
-/** Creating a workspace (PLT-07), changing a page of a repository's wiki (WIS-3) and a spec project (SPC-01), publishing a skill (SAG-03), building in Studio (STU-1), saying who sees a project there that they manage (ORG-1), locking it (ORG-4), looking after a unit that they manage (ORG-3) and saying what becomes of a security finding (SCN-1): every role but the view-only one. `specs.work`: the role in a spec project counts as it is, not as a Viewer's at most. `cowork.*`: what somebody does in a workspace that they were let into (CTL-3, rights.ts). */
-const WRITERS = ['workspace.create', 'cowork.approve', 'cowork.browser.sign_ins', 'cowork.browser.use', 'cowork.comment', 'cowork.files.change', 'cowork.merge', 'cowork.settings', 'cowork.sources.use', 'cowork.terminal', 'cowork.threads.start', 'specs.work', 'wiki.edit', 'specs.project.create', 'skills.publish', 'studio.project.create', 'studio.package.edit', 'studio.project.lock', 'studio.project.share', 'studio.unit.manage', 'security.write'] as const
+/** Creating a workspace (PLT-07), changing a page of a repository's wiki (WIS-3), asking a database of the organisation (WIS-4) and a spec project (SPC-01), publishing a skill (SAG-03), building in Studio (STU-1), saying who sees a project there that they manage (ORG-1), locking it (ORG-4), looking after a unit that they manage (ORG-3) and saying what becomes of a security finding (SCN-1): every role but the view-only one. `specs.work`: the role in a spec project counts as it is, not as a Viewer's at most. `cowork.*`: what somebody does in a workspace that they were let into (CTL-3, rights.ts). */
+const WRITERS = ['workspace.create', 'cowork.approve', 'cowork.browser.sign_ins', 'cowork.browser.use', 'cowork.comment', 'cowork.files.change', 'cowork.merge', 'cowork.settings', 'cowork.sources.use', 'cowork.terminal', 'cowork.threads.start', 'specs.work', 'data.ask', 'wiki.edit', 'specs.project.create', 'skills.publish', 'studio.project.create', 'studio.package.edit', 'studio.project.lock', 'studio.project.share', 'studio.unit.manage', 'security.write'] as const
 
 /** The actions each role has on its organisation without a resource grant, sorted. */
 export const ROLE_ACTIONS: Readonly<Record<OrgRole, readonly string[]>> = {
-  owner: [...EVERY_MEMBER, ...ADMINS, ...WRITERS, 'org.delete', 'org.restore', 'org.transfer', 'billing.manage', 'org.sso.manage', 'studio.store.give', 'studio.hosted.order', 'test_data.real'].sort(),
+  owner: [...EVERY_MEMBER, ...ADMINS, ...WRITERS, 'org.delete', 'org.restore', 'org.transfer', 'billing.manage', 'org.sso.manage', 'studio.store.give', 'review.approvals.unlock', 'studio.hosted.order', 'test_data.real'].sort(),
   admin: [...EVERY_MEMBER, ...ADMINS, ...WRITERS].sort(),
   editor: [...EVERY_MEMBER, ...WRITERS].sort(),
   viewer: [...EVERY_MEMBER].sort(),
@@ -152,7 +158,10 @@ export const mayChangeMember = (who: OrgRole | MemberStanding, member: OrgRole |
   BUILT_IN_ONLY_ACTIONS.every((action) => !memberAllows(standingOf(member), action) || memberAllows(standingOf(who), action))
 
 /** An Owner: the only one who can make another, and whose rights no own role holds. */
-export const isOwner = (who: OrgRole | MemberStanding | null | undefined): boolean => !!who && standingOf(who).role === 'owner'
+export const isOwner = (who: OrgRole | MemberStanding | null | undefined): who is 'owner' | (MemberStanding & { role: 'owner' }) => !!who && standingOf(who).role === 'owner'
+
+/** The role that somebody who had `role` gets when they come back by themselves: an Owner comes back as an Admin, and an Owner makes them one again. */
+export const roleToGiveAgain = (role: OrgRole): InvitableRole => (role === 'owner' ? 'admin' : role)
 
 /** Whether they came in with the view-only role, whatever an own role gives them on top. For words and defaults, never for a decision. */
 export const isViewOnly = (who: OrgRole | MemberStanding | null | undefined): boolean => !!who && standingOf(who).role === 'viewer'

@@ -1,0 +1,26 @@
+id: may-go-in
+title: May it go into a sprint?
+description: An issue may go in when its size is known, when it is small enough for one sprint, and when it waits for nothing.
+input:
+  type: object
+  properties:
+    isFlagged: { type: boolean, title: It has a flag }
+    points: { type: string, format: decimal, title: How large it is }
+  required: [isFlagged]
+output:
+  type: object
+  properties:
+    goes: { type: boolean }
+    why: { type: string }
+  required: [goes, why]
+table:
+  fits: first
+  rows:
+    - { id: flagged, when: { isFlagged: true }, then: { goes: false, why: It has a flag and waits for something. } }
+    - { id: no-size, when: { points: { expr: "is_missing(${input.points})" } }, then: { goes: false, why: Nobody has said how large it is. } }
+    - { id: too-large, when: { points: { expr: "not is_missing(${input.points}) and decimal(${input.points}) > 8" } }, then: { goes: false, why: It is too large for one sprint. Cut it into smaller ones. } }
+  otherwise: { goes: true, why: It may go in. }
+state: approved
+source: { kind: document, ref: documents/how-we-plan-sprints.md, place: What may go in, quote: "An issue goes in when somebody has said how large it is" }
+owner: role:product-owner
+valid: { from: 2026-01-01, until: null }

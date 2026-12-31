@@ -1,9 +1,9 @@
 /** The desk of `channels/__tests__/world.ts` with the bot for Microsoft Teams, against the made-up Teams of `infra/dev`, over HTTP in both directions. */
-import { $ } from 'bun'
 import { DEV_ENTRA, entraId, type FakeApps, PEOPLE, startFakeApps, type World } from '../../../../../../infra/dev/fake-apps.ts'
 import { setChannels } from '../../../store/index.ts'
 import { type ChannelWorld, channelWorld } from '../../__tests__/world.ts'
-import { ChannelProblem } from '../../channel.ts'
+import { ChannelProblem } from '../../../chat/index.ts'
+import { certificate, wordsOfCard } from '../../../chat/testing/index.ts'
 import type { ChannelDesk, ChannelDeskDeps, ChannelOfArea } from '../../desk.ts'
 import { type TeamsBot, TeamsChannel } from '../index.ts'
 
@@ -49,17 +49,10 @@ export interface TeamsWorld extends Pick<ChannelWorld, 'sql' | 't' | 'clock' | '
   drop(): Promise<void>
 }
 
-/** A certificate for the bot with its key, as PEM. */
-export const certificate = async (): Promise<string> => $`openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=bot -keyout - -out - 2>/dev/null`.text()
+export { certificate }
 
-const wordsOf = (value: unknown): string[] => {
-  if (Array.isArray(value)) return value.flatMap(wordsOf)
-  if (typeof value !== 'object' || value === null) return []
-  const { text, inlines, ...rest } = value as { text?: unknown; inlines?: Array<{ text: string }> }
-  return [...(typeof text === 'string' ? [text] : []), ...(inlines ? [inlines.map((run) => run.text).join('')] : []), ...['body', 'items', 'columns', 'rows', 'cells'].flatMap((name) => wordsOf((rest as Record<string, unknown>)[name]))]
-}
 /** What a person reads in a message of the bot. */
-export const words = ({ text, attachments = [] }: Shown): string => [text, ...attachments.flatMap(({ contentType, name, content }) => (contentType.includes('card.file') ? [`[${name}]`] : wordsOf(content)))].filter((one) => one !== '').join(' | ')
+export const words = ({ text, attachments = [] }: Shown): string => [text, ...attachments.flatMap(({ contentType, name, content }) => (contentType.includes('card.file') ? [`[${name}]`] : wordsOfCard(content)))].filter((one) => one !== '').join(' | ')
 
 export async function teamsWorld(): Promise<TeamsWorld> {
   const w = await channelWorld()

@@ -130,7 +130,7 @@ async function admitted(route: Route, runtime: Runtime, caller: Caller, area: st
     if (route.who.kind === 'own' && !runtime.settings.areas.some(({ id }) => id === area)) throw noSuchArea()
     return
   }
-  authorize(route.who.kind === 'memory' && caller.kind === 'access_key' ? route : { ...route, who: { kind: 'any_role', ...('costsKey' in route.who && { costsKey: route.who.costsKey }), ...('guardKey' in route.who && { guardKey: route.who.guardKey }) } }, caller, area)
+  authorize(route.who.kind === 'memory' && caller.kind === 'access_key' ? route : { ...route, who: { kind: 'any_role', ...('costsKey' in route.who && { costsKey: route.who.costsKey }), ...('guardKey' in route.who && { guardKey: route.who.guardKey }), ...('programKey' in route.who && { programKey: route.who.programKey }) } }, caller, area)
   throw nothingHere()
 }
 /** For "Worth a look" (SEE-6): how often somebody asked for what they may not do, and never what it was. Without it the answer is the same. */

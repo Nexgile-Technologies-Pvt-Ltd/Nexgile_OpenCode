@@ -41,6 +41,8 @@ export interface InboundSocket {
   socket: string
   /** When its process started (ms since epoch); a restart starts it again. */
   startedAt: number
+  /** Ports of it that are not for the workspace: the router neither lists nor reaches them (SHW-6: a person's own editor). */
+  except?: readonly number[]
 }
 
 /** Where the router finds the sockets (the dev-server host). */
@@ -308,6 +310,7 @@ export function createPortRouter(source: InboundSocketSource, options: PortRoute
     let timedOut = false
     let limited = false
     for (const entry of candidates(preferOwner, connectOptions.onlyOwner)) {
+      if (entry.except?.includes(port)) continue
       if ((open.get(entry.socket) ?? 0) >= maxPerSocket) {
         limited = true
         continue
@@ -338,7 +341,7 @@ export function createPortRouter(source: InboundSocketSource, options: PortRoute
   }
 
   const ports = async (): Promise<ListeningPort[]> => {
-    const found = await Promise.all(candidates(null).map(async entry => (await listPorts(entry.socket, attemptMs)).map(port => ({ owner: entry.owner, terminalId: entry.terminalId, port }))))
+    const found = await Promise.all(candidates(null).map(async entry => (await listPorts(entry.socket, attemptMs)).filter(port => !entry.except?.includes(port)).map(port => ({ owner: entry.owner, terminalId: entry.terminalId, port }))))
     // Two commands of one owner can listen on the same port, each in its own sandbox: the router reaches the newer one
     return [...new Map(found.flat().reverse().map(one => [`${one.owner}:${one.port}`, one])).values()]
   }

@@ -15,7 +15,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { useTranslation } from 'react-i18next'
 import { DndContext, closestCenter, useDraggable, useDroppable, type DragEndEvent } from '@dnd-kit/core'
 import { ArrowDown, ArrowUp, GripVertical, Pencil, Plus, Trash2, Undo2 } from 'lucide-react'
-import { createIdempotencyKey, REQUIREMENT_CASE_LIMITS, type RequirementCase, type RequirementCaseList, type SpecProjectDetail } from '@nexgile/platform-client'
+import { createIdempotencyKey, memberAllows, REQUIREMENT_CASE_LIMITS, type RequirementCase, type RequirementCaseList, type SpecProjectDetail } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -76,7 +76,7 @@ function CasesCard({ org, project, client, scope = 'project', onNotAllowed: tell
   const id = useId()
   const orgId = org.orgId
   const projectId = project.id
-  const orgAdmin = org.role === 'owner' || org.role === 'admin'
+  const orgAdmin = memberAllows(org, 'specs.manage')
   const mayChange = scope === 'org' ? orgAdmin : projectAllows(project, 'project.manage')
   const onNotAllowed = useStable(() => tellNotAllowed?.())
   const [state, setState] = useState<State>({ status: 'loading' })

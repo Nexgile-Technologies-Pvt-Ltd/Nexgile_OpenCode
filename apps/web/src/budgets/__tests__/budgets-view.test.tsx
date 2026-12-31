@@ -1,7 +1,6 @@
-/** CTL-1: what the pages show of the budgets: Settings > Usage and plan for owners and admins, Account > Usage for everybody. */
+/** CTL-1: what Settings > Usage and plan shows of the budgets. What a person sees of their own: `account/usage/__tests__/usage.test.tsx`. */
 import { describe, expect, test } from 'bun:test'
-import type { Budget, BudgetList, OwnBudgets } from '@nexgile/platform-client'
-import { OwnUse } from '../../account/UsageTab'
+import type { Budget, BudgetList } from '@nexgile/platform-client'
 import { render, textOf } from '../../specs/__tests__/fixtures'
 import { BudgetsView } from '../BudgetsCard'
 
@@ -106,34 +105,5 @@ describe('Settings > Usage and plan', () => {
     expect(named('<b>Jörg</b> 🚀')).toContain('&lt;b&gt;Jörg&lt;/b&gt; 🚀')
     expect(textOf(named('مريم'))).toContain('مريم')
     expect(named('n'.repeat(200))).toContain(`title="${'n'.repeat(200)}"`)
-  })
-})
-
-describe('Account > Usage', () => {
-  const own = (of: Partial<OwnBudgets> = {}): OwnBudgets => ({
-    budgets: [{ id: 'b-each', scope: 'each_person', work: 'all', period: 'day', amountUsd: 25, usedUsd: 19.4, state: 'ok', resetsAt: DAY_END }],
-    today: { usedUsd: 19.4, byWork: [{ work: 'transcription', usedUsd: 0.4 }, { work: 'chat', usedUsd: 19 }] },
-    month: { usedUsd: 120.5, byWork: [{ work: 'chat', usedUsd: 120.5 }] },
-    timeZone: 'UTC',
-    ...of,
-  })
-  const text = (of?: Partial<OwnBudgets>) => textOf(render(<OwnUse own={own(of)} />))
-
-  test('how much of what is used, what is left and when it is new; then what it went to, the most expensive first', () => {
-    expect(text()).toContain('Everything together Day 19.40 of 25 US dollars, 5.60 left, new on')
-    expect(text()).toContain('Today 19.40 Chats 19 Dictation 0.40')
-    expect(text()).toContain('This month 120.50 Chats 120.50')
-  })
-
-  test('without a budget there is no limit, and what was used is told', () => {
-    expect(text({ budgets: [] })).toContain('There is no limit for you.')
-    expect(text({ budgets: [{ id: 'b', scope: 'person', work: 'all', period: 'day', amountUsd: null, usedUsd: 3, state: 'ok', resetsAt: DAY_END }] })).toContain('There is no limit for you.')
-    expect(text({ budgets: [], today: { usedUsd: 0, byWork: [] } })).toContain('Today 0 Nothing yet.')
-  })
-
-  test("of the organisation's budget a person learns only that it is used up", () => {
-    const org = (state: 'ok' | 'ended') => ({ id: 'o', scope: 'organization' as const, work: 'automation' as const, period: 'month' as const, amountUsd: null, usedUsd: null, state, resetsAt: DAY_END })
-    expect(text({ budgets: [org('ok')] })).not.toContain('organisation')
-    expect(text({ budgets: [org('ended')] })).toContain("The organisation's budget for this month is used. It is the budget for automations; other work goes on. Nothing that costs starts until then: new on")
   })
 })

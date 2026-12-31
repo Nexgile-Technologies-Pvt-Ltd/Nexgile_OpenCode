@@ -21,17 +21,18 @@ const OUTSIDER = '0193a000-0000-7000-8000-0000000000e2'
 
 const principal = (workspaceId = WS): RunnerPrincipal => ({ kind: 'runner', runnerInstanceId: INSTANCE, orgId: ORG, workspaceId, homeWorkspaceId: workspaceId, credentialId: 'c1', credential: 'session' })
 
-/** A database of one organisation: `runner_events` by (workspace, id), and the access rows `workspaceRoleFor` reads. */
+/** A database of one organisation: `runner_events` by (workspace, id), and the access rows `placeFor` reads. */
 function fakeDb(access: Record<string, 'owner' | 'editor' | 'viewer'> = { [EDITOR]: 'editor' }) {
   const stored = new Map<string, { type: string; userId: string | null; payload: Record<string, unknown> }>()
   let pending: Array<[string, { type: string; userId: string | null; payload: Record<string, unknown> }]> = []
   const tx = {
     orgId: ORG,
+    fragment: () => '',
     named: (name: string) => async (_strings: TemplateStringsArray, ...values: unknown[]) => {
       if (name === 'runners.access_role') {
-        const userId = String(values[0])
+        const userId = String(values.find((v) => typeof v === 'string' && v !== ''))
         const role = access[userId] ?? null
-        return [{ kind: 'interactive', state: 'running', desired_state: 'running', role, org_role: role ? 'editor' : null }]
+        return [{ kind: 'interactive', is_deleted: false, is_going: false, role, who: role ? { role: 'editor' } : null }]
       }
       if (name === 'runners.event_insert') {
         const [id, , workspaceId, , type, , , userId, payload] = values as [string, string, string, string, string, Date, Date, string | null, Record<string, unknown>]
@@ -73,6 +74,23 @@ function intake(options: { access?: Record<string, 'owner' | 'editor' | 'viewer'
 const removers: Array<() => void> = []
 afterEach(() => {
   for (const remove of removers.splice(0)) remove()
+})
+
+describe('what is kept', () => {
+  test('the report and the question of a thread from outside go to the sink, and only what is no text of the chat stays', async () => {
+    const sinks = new RunnerEventSinks()
+    const heard: RunnerEvent[] = []
+    sinks.add(['outside_thread.changed'], async (e) => void heard.push(e))
+    const { take, stored } = intake({ sinks })
+    const data = {
+      outsideId: 'o1', projectId: 'proj_1', projectSlug: 'shop', threadId: 'thr_1', state: 'needs_you', at: '2026-11-29T12:00:00.000Z', spentUsd: 0.62, branch: 'nexgile/thread-1/build',
+      report: 'The test expects the old rounding.', question: { needs: 'question', text: 'Keep the old rounding?', choices: ['Yes', 'No'] },
+    }
+    expect(await take([event('outside_thread.changed', data, { threadId: 'thr_1' })])).toEqual({ accepted: 1, rejected: [] })
+    expect(heard.map((e) => e.data)).toEqual([data] as never)
+    const { report: _report, ...rest } = data
+    expect([...stored.values()].map((row) => row.payload)).toEqual([{ threadId: 'thr_1', data: { ...rest, question: { needs: 'question' } } }])
+  })
 })
 
 describe('validation, one event at a time', () => {

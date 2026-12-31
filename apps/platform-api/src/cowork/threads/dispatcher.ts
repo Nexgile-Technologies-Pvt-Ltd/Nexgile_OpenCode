@@ -19,7 +19,7 @@
  * What a door gets to see of a failure are the codes and sentences here; what the runner said word for word is in the log.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { CoworkThreadError } from '@nexgile/platform-client'
+import type { CoworkThreadDoor, CoworkThreadError } from '@nexgile/platform-client'
 import { OutsideThreadChangedData } from '@nexgile/platform-client/internal'
 import {
   OUTSIDE_THREAD_REFUSALS,
@@ -84,6 +84,8 @@ const CLONING_EVERY_MS = 5_000
 export const SILENT_MS = 30 * 60_000
 /** Messages that one job gives before it lets others work. */
 const STEPS_PER_JOB = 50
+/** Doors that show people the plan of a thread while it works: its runner tells the steps, which others would not read. */
+export const PLAN_DOORS: ReadonlySet<CoworkThreadDoor> = new Set<CoworkThreadDoor>(['ticket', 'slack', 'teams'])
 
 const detailOf = (err: unknown): string => {
   if (err instanceof RunnerCallError) return `${err.reason}${err.detail ? `:${err.detail}` : ''}`.slice(0, 200)
@@ -172,6 +174,7 @@ async function nextStep(env: CoworkThreadsEnv, tx: OrgTx, threadId: string, jobI
       permissionMode: row.permissionMode,
       openPullRequest: row.openPullRequest,
       ...(row.sources ? { sources: row.sources } : {}),
+      ...(PLAN_DOORS.has(row.door) ? { tellPlan: true } : {}),
     },
   }
 }

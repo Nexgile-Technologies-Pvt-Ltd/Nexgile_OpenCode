@@ -44,19 +44,30 @@ export const spotsOf = (place: Place, root = PROGRAMS_DIR): Spot[] =>
 /** Lines between a finding and the place at the most: an agent also points to the head of the function. */
 const NEAR = 8
 
+/** The lines of the way that a finding tells: every step begins with its file and line. */
+const wayOf = (finding: Found): Spot[] =>
+  finding.steps.flatMap((step) => {
+    const [, file, line] = /^(\S+):(\d+)(?:\s|$)/.exec(step) ?? []
+    return file ? [{ file, line: Number(line) }] : []
+  })
+
 /**
- * The place that a finding speaks of: one of its own kind that is near, or else the nearest. Null: none of the set, so a person reads it: it can be a
- * mistake of the agent, or a weakness that the set does not know. A person also reads the words of the others before a number is told to anybody.
+ * The place that a finding speaks of: of those of its own kind, the one nearest to its line or to a line of its way (a guessable code is found where it does
+ * its damage, and the way begins where it is made); else the one of any kind that is nearest to its line. The same holds for the harmless places. Null: none
+ * of the set, so a person reads it: it can be a mistake of the agent, or a weakness that the set does not know. A person also reads the words of the others
+ * before a number is told to anybody.
  */
-export function placeOf(program: Program, finding: Found, places: readonly Place[] = PLACES): Place | null {
+export function placeOf(program: Program, finding: Found, places: readonly Place[] = PLACES, root = PROGRAMS_DIR): Place | null {
   if (finding.path === null || finding.startLine === null) return null
-  const [from, to] = [finding.startLine, finding.endLine ?? finding.startLine]
-  const near = places
-    .filter((p) => p.program === program)
-    .flatMap((place) => spotsOf(place).filter((s) => s.file === finding.path).map((s) => ({ place, isSame: place.kind === finding.kind, away: Math.max(from - s.line, s.line - to, 0) })))
-    .filter((c) => c.away <= NEAR)
-    .sort((a, b) => Number(b.isSame) - Number(a.isSame) || a.away - b.away)
-  return near[0]?.place ?? null
+  const own = { file: finding.path, from: finding.startLine, to: finding.endLine ?? finding.startLine }
+  const nearest = (isWanted: (place: Place) => boolean, lines: ReadonlyArray<typeof own>): Place | null =>
+    places
+      .filter((place) => place.program === program && isWanted(place))
+      .flatMap((place) => spotsOf(place, root).flatMap((s) => lines.filter((l) => l.file === s.file).map((l) => ({ place, away: Math.max(l.from - s.line, s.line - l.to, 0) }))))
+      .filter((c) => c.away <= NEAR)
+      .sort((x, y) => x.away - y.away)[0]?.place ?? null
+  const way = wayOf(finding).map(({ file, line }) => ({ file, from: line, to: line }))
+  return nearest((place) => place.kind === finding.kind, [own, ...way]) ?? nearest(() => true, [own])
 }
 
 export interface Numbers {
@@ -75,9 +86,9 @@ export interface Numbers {
 }
 
 /** A program whose search did not come to its end counts with what it found: its other weak places are not found. */
-export function numbersOf(results: readonly Result[], places: readonly Place[] = PLACES): Numbers {
+export function numbersOf(results: readonly Result[], places: readonly Place[] = PLACES, root = PROGRAMS_DIR): Numbers {
   const programs = new Set(results.map((r) => r.program))
-  const met = results.flatMap((r) => r.findings.map((f) => placeOf(r.program, f, places)))
+  const met = results.flatMap((r) => r.findings.map((f) => placeOf(r.program, f, places, root)))
   const hit = new Set(met.filter((p) => p !== null).map((p) => p.id))
   const asked = places.filter((p) => programs.has(p.program))
   const differences = results.flatMap((r) => (r.expectedUsd ? [Math.abs(r.costUsd - r.expectedUsd) / r.expectedUsd] : []))

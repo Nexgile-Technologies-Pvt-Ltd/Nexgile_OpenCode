@@ -138,7 +138,7 @@ It follows these documents, read on 2026-12-28: [datatracker.ietf.org/doc/html/d
 
 ### Slack: an app with a bot in the workspace Fabrikam
 
-`slack`, at `/slack.com`, `/files.slack.com`, `/hooks.slack.com`, `/fabrikam.slack.com`, `/wss-primary.slack.com`.
+`slack`, at `/slack.com`, `/api.slack.com`, `/files.slack.com`, `/hooks.slack.com`, `/fabrikam.slack.com`, `/wss-primary.slack.com`.
 
 | It refuses | The answer | Document |
 | --- | --- | --- |
@@ -155,9 +155,11 @@ It follows these documents, read on 2026-12-28: [datatracker.ietf.org/doc/html/d
 | A token that ran out after 12 hours, or a refresh token that was used | token_expired, invalid_refresh_token | [docs.slack.dev](https://docs.slack.dev/authentication/using-token-rotation) |
 | A file without a right to it | 302 to the sign-in page, which answers 200 with HTML | [docs.slack.dev](https://docs.slack.dev/reference/objects/file-object) |
 | An address for events that does not give the challenge back | the address is not taken | [docs.slack.dev](https://docs.slack.dev/reference/events/url_verification) |
+| A file of an app with a longer name, an unknown right, or an event without its right | no app is made, and the page names the field | [docs.slack.dev](https://docs.slack.dev/reference/app-manifest) |
+| An installation that leads back to another address than the ones of the app | bad_redirect_uri | [docs.slack.dev](https://docs.slack.dev/authentication/installing-with-oauth) |
 | A trigger_id after 3 seconds or a second time; a response_url after 30 minutes or a sixth time | expired_trigger_id, exchanged_trigger_id; expired_url, used_url | [docs.slack.dev](https://docs.slack.dev/interactivity/handling-user-interaction) |
 
-It does not play: groups of several people (mpim) and Enterprise Grid; of Slack Connect, the invitations and the events when a channel is shared or no longer shared; the search by meaning: a message is found by one of its words; blocks of the types file, video, plan and task_card are taken as they are; the drawing of a message: what a person sees is not checked; more than one app; events that Slack holds back for an hour after three failed attempts (Delayed Events).
+It does not play: groups of several people (mpim); of Enterprise Grid, an installation in the whole company; of Slack Connect, the invitations; the search by meaning: a message is found by one of its words; blocks of the types file, video, plan and task_card are taken as they are; the drawing of a message: what a person sees is not checked; more than one app; events that Slack holds back for an hour after three failed attempts (Delayed Events).
 
 It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api](https://docs.slack.dev/apis/events-api/), [docs.slack.dev/apis/slack-connect](https://docs.slack.dev/apis/slack-connect), [docs.slack.dev/authentication/verifying-requests-from-slack](https://docs.slack.dev/authentication/verifying-requests-from-slack), [docs.slack.dev/apis/web-api/rate-limits](https://docs.slack.dev/apis/web-api/rate-limits), [docs.slack.dev/reference/methods/chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage), [docs.slack.dev/reference/methods/chat.update](https://docs.slack.dev/reference/methods/chat.update), [docs.slack.dev/reference/methods/chat.startStream](https://docs.slack.dev/reference/methods/chat.startStream), [docs.slack.dev/reference/methods/conversations.replies](https://docs.slack.dev/reference/methods/conversations.replies), [docs.slack.dev/reference/methods/files.getUploadURLExternal](https://docs.slack.dev/reference/methods/files.getUploadURLExternal), [docs.slack.dev/reference/methods/files.completeUploadExternal](https://docs.slack.dev/reference/methods/files.completeUploadExternal), [docs.slack.dev/reference/methods/views.publish](https://docs.slack.dev/reference/methods/views.publish), [docs.slack.dev/reference/methods/oauth.v2.access](https://docs.slack.dev/reference/methods/oauth.v2.access), [docs.slack.dev/reference/methods/oauth.v2.user.access](https://docs.slack.dev/reference/methods/oauth.v2.user.access), [docs.slack.dev/reference/methods/assistant.search.context](https://docs.slack.dev/reference/methods/assistant.search.context), [docs.slack.dev/messaging/message-metadata](https://docs.slack.dev/messaging/message-metadata), [docs.slack.dev/authentication/using-token-rotation](https://docs.slack.dev/authentication/using-token-rotation), [docs.slack.dev/interactivity/handling-user-interaction](https://docs.slack.dev/interactivity/handling-user-interaction), [docs.slack.dev/interactivity/implementing-slash-commands](https://docs.slack.dev/interactivity/implementing-slash-commands), [docs.slack.dev/apis/events-api/using-socket-mode](https://docs.slack.dev/apis/events-api/using-socket-mode), [docs.slack.dev/reference/block-kit/blocks](https://docs.slack.dev/reference/block-kit/blocks).
 
@@ -165,13 +167,23 @@ It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api]
 | --- | --- |
 | `POST /_dev/slack/app` | `{ request_url?, interactivity_url?, commands_url?, commands?, scopes?, events?, socket_mode? }` is the page of the app in Slack. request_url has to answer the challenge |
 | `POST /_dev/slack/say` | `{ person, text, channel?, thread_ts?, files?, mention? }` a person writes to the app: directly, or in a channel with a mention (mention: false leaves it out). otto is from another company, which shares the channel with-northwind |
-| `POST /_dev/slack/press` | `{ person, action_id, channel?, ts?, value?, inputs? }` a person presses a button of a message, or of the Home tab when ts is left out. inputs: what stands in the fields, by action_id |
+| `POST /_dev/slack/press` | `{ person, action_id, channel?, ts?, value?, inputs? }` a person presses a button of a message, or of the Home tab when ts is left out. inputs: what stands in the fields, by action_id. before: true presses one that the message had until it was changed, as somebody does whose screen is behind |
 | `POST /_dev/slack/command` | `{ person, command, text?, channel? }` a person writes a slash command |
 | `POST /_dev/slack/edit` | `{ person, ts, text, channel? }` a person changes a message of their own |
 | `POST /_dev/slack/remove` | `{ person, ts, channel? }` a person deletes a message of their own |
 | `POST /_dev/slack/language` | `{ person, locale }` the language in which a person uses Slack, such as de-DE |
 | `POST /_dev/slack/open_home` | `{ person }` a person opens the Home tab of the app |
 | `POST /_dev/slack/invite` | `{ person, channel }` a person invites the app into a channel; { remove: true } takes it out |
+| `POST /_dev/slack/person` | `{ key, name, guest?, bot?, elsewhere?, outside? }` somebody more is in the workspace: a guest, a program of somebody else, somebody of another workspace of the same company, or of another company |
+| `POST /_dev/slack/channel` | `{ name, private?, shared?, people? }` a new channel, in which everybody of the workspace is, or the people that are named by their keys. The app is not in it until somebody invites it |
+| `POST /_dev/slack/join` | `{ person, channel }` a person goes into a channel |
+| `POST /_dev/slack/rename` | `{ channel, name }` a channel gets another name |
+| `POST /_dev/slack/archive` | `{ channel, undo? }` a channel is put away, or comes back |
+| `POST /_dev/slack/share` | `{ channel, undo? }` a channel is shared with another company, or no longer |
+| `POST /_dev/slack/shortcut` | `{ person, ts, callback_id, channel? }` a person chooses an entry of the app in the menu of a message |
+| `POST /_dev/slack/uninstall` | nothing: an administrator of the workspace takes the app out of it |
+| `POST /_dev/slack/grid` | `{ on }` the company has two workspaces (Enterprise Grid), or one |
+| `POST /_dev/slack/file` | `{ manifest }` the page on which an app is made from a file |
 | `POST /_dev/slack/expire_tokens` | nothing: every token that a sign-in with OAuth gave ends now |
 | `POST /_dev/slack/outside_email` | `{ email }` the address that the other company enters for Otto Outside, also one of ours: nobody here checks it |
 | `POST /_dev/slack/refresh_sockets` | `{ cut?, warn_ms? }` Slack asks the app to open its sockets anew, as it does every few hours, with a warning so many milliseconds before when warn_ms is there; with cut: true the sockets break without a word |
@@ -1086,8 +1098,17 @@ It follows these documents, read on 2026-12-29: [userapps.support.sap.com/sap/su
 | More than 20 changes of one issue in two seconds | 429 with Retry-After | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rate-limiting/) |
 | A file without "X-Atlassian-Token: no-check" | 403 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-attachments/#api-rest-api-3-issue-issueidorkey-attachments-post) |
 | An issue that this account may not see | 404, as if it were not there | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-get) |
+| Sprints of a board that has none | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/#api-rest-agile-1-0-board-boardid-sprint-get) |
+| A sprint that starts without both days, or ends before it began | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/#api-rest-agile-1-0-sprint-sprintid-post) |
+| More than 50 issues for a sprint at once, or one for a sprint that is over | 400, and none has moved | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/#api-rest-agile-1-0-sprint-sprintid-issue-post) |
+| The issues of a board or a sprint at /rest/agile/1.0, which ends on 30 January 2027 | 410. They stand at /rest/software/1.0 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/software/rest/api-group-other-operations/) |
+| More than 50 new issues with one call | 400. Of 50, those that cannot be made stand in "errors" with their place | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-bulk-post) |
+| The work log of somebody else | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-worklogs/#api-rest-api-3-issue-issueidorkey-worklog-id-put) |
+| A version by somebody who does not administer the project | 404 for a new one, 400 for a change | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-project-versions/#api-rest-api-3-version-post) |
+| A project by somebody who does not administer Jira | 403 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-projects/#api-rest-api-3-project-post) |
+| A notice to nobody but the sender | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-notify-post) |
 
-It does not play: boards and sprints as such, versions, worklogs, votes and watchers; requests of a customer in their portal, queues and times of a service project; the points that a call costs in an hour; the other scopes, one for each kind of thing; a list of the sites of an app (accessible-resources).
+It does not play: quick filters, swimlanes and reports of a board, its settings, and epics as such; a custom estimate with a work log; parts of a project (components), roles, schemes, and deleting a project; requests of a customer in their portal, queues and times of a service project; the points that a call costs in an hour; the other scopes, one for each kind of thing; a list of the sites of an app (accessible-resources).
 
 It follows these documents, read on 2026-12-28: [developer.atlassian.com/cloud/jira/platform/rest/v3/intro](https://developer.atlassian.com/cloud/jira/platform/rest/v3/intro/), [developer.atlassian.com/cloud/jira/platform/oauth-2-3lo-apps](https://developer.atlassian.com/cloud/jira/platform/oauth-2-3lo-apps/), [developer.atlassian.com/cloud/jira/platform/webhooks](https://developer.atlassian.com/cloud/jira/platform/webhooks/), [developer.atlassian.com/cloud/jira/platform/rate-limiting](https://developer.atlassian.com/cloud/jira/platform/rate-limiting/), [developer.atlassian.com/cloud/jira/platform/apis/document/structure](https://developer.atlassian.com/cloud/jira/platform/apis/document/structure/), [support.atlassian.com/user-management/docs/create-oauth-2-0-credential-for-service-accounts](https://support.atlassian.com/user-management/docs/create-oauth-2-0-credential-for-service-accounts/), [support.atlassian.com/jira-software-cloud/docs/use-advanced-search-with-jira-query-language-jql](https://support.atlassian.com/jira-software-cloud/docs/use-advanced-search-with-jira-query-language-jql/).
 
@@ -1101,8 +1122,13 @@ It follows these documents, read on 2026-12-28: [developer.atlassian.com/cloud/j
 | `POST /_dev/jira/workflow` | `{ "ways": [{ "from"?: "To Do", "to": "In Progress", "resolution"?: "may" or "must", "needs"?: [{ "id", "name" }], "refuses"?: "…" }] }` are the only ways between the states from now on |
 | `POST /_dev/jira/refuse` | { "field": "summary" or "status", "words": "…", "project"?: "PAY" }: a rule of the company refuses each change of this field with these words. No words: it is gone |
 | `POST /_dev/jira/readers` | { "project": "PAY", "people": ["mia"] }: only they see the project from now on. "people": null for everybody |
-| `POST /_dev/jira/role` | { "person": "eddie", "only_reads": true }: this person can only read from now on |
+| `POST /_dev/jira/role` | { "person": "eddie", "only_reads"?: true, "administers"?: true, "without"?: ["ADMINISTER_PROJECTS"] }: this person can only read from now on, administers Jira, or has everything but these permissions |
 | `POST /_dev/jira/webhook` | { "request_url": "http://127.0.0.1:…", "secret"?: "…", "project"?: "PAY" }: an administrator enters a webhook. An empty address: there is none any more |
+| `POST /_dev/jira/board` | `{ "name": "…", "kind"?: "scrum", "kanban" or "simple", "projects": ["PAY"] }` makes a board |
+| `POST /_dev/jira/sprint` | { "sprint": "Sprint 14", "state"?: "active" or "closed", "name"?, "issues"?: ["PAY-3"], "to"?: "Sprint 15" or "" for the backlog, "person"? }: a person begins or ends a sprint, names it anew, or puts issues into it. When it ends, what is open goes to "to". With "board" in place of "sprint" they make one: { "board": "Payments board", "name": "Sprint 16", "starts"?, "ends"? } |
+| `POST /_dev/jira/version` | { "project": "PAY", "name": "2.0", "released"?: true, "archived"?: true, "day"?: "2027-04-30", "issues"?: ["PAY-3"] }: a person makes this version or changes it, and names it at these issues |
+| `POST /_dev/jira/log_work` | { "issue": "PAY-2", "minutes": 90, "text"?: "…", "person"?: "eddie" }: a person logs work, now |
+| `POST /_dev/jira/turned_off` | { "what": ["links", "work", "watching", "voting", "mail"] }: an administrator has turned these off for the whole Jira. An empty list: all is on again |
 | `POST /_dev/jira/revoke` | { "person": "mia" }: the person takes the access of the app away |
 | `POST /_dev/jira/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/jira/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
@@ -1120,8 +1146,16 @@ It follows these documents, read on 2026-12-28: [developer.atlassian.com/cloud/j
 | More than 20 changes of one issue in two seconds | 429 with Retry-After | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rate-limiting/) |
 | A file without "X-Atlassian-Token: no-check" | 403 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-attachments/#api-rest-api-3-issue-issueidorkey-attachments-post) |
 | An issue that this account may not see | 404, as if it were not there | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-get) |
+| Sprints of a board that has none | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/#api-rest-agile-1-0-board-boardid-sprint-get) |
+| A sprint that starts without both days, or ends before it began | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/#api-rest-agile-1-0-sprint-sprintid-post) |
+| More than 50 issues for a sprint at once, or one for a sprint that is over | 400, and none has moved | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/#api-rest-agile-1-0-sprint-sprintid-issue-post) |
+| More than 50 new issues with one call | 400. Of 50, those that cannot be made stand in "errors" with their place | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-bulk-post) |
+| The work log of somebody else | 403 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-worklogs/#api-rest-api-3-issue-issueidorkey-worklog-id-put) |
+| A version by somebody who does not administer the project | 404 for a new one, 403 for a change | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-project-versions/#api-rest-api-3-version-post) |
+| A project by somebody who does not administer Jira | 403 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-projects/#api-rest-api-3-project-post) |
+| A notice to nobody but the sender | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-notify-post) |
 
-It does not play: boards and sprints as such, versions, worklogs, votes and watchers; requests of a customer in their portal, queues and times of a service project; the points that a call costs in an hour; a sign-in with OAuth 2.0 of the data center.
+It does not play: quick filters, swimlanes and reports of a board, its settings, and epics as such; a custom estimate with a work log; parts of a project (components), roles, schemes, and deleting a project; requests of a customer in their portal, queues and times of a service project; the points that a call costs in an hour; a sign-in with OAuth 2.0 of the data center.
 
 It follows these documents, read on 2026-12-28: [docs.atlassian.com/software/jira/docs/api/REST/latest](https://docs.atlassian.com/software/jira/docs/api/REST/latest/), [confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html), [developer.atlassian.com/server/jira/platform/webhooks](https://developer.atlassian.com/server/jira/platform/webhooks/), [jira.atlassian.com/secure/WikiRendererHelpAction.jspa?section=all](https://jira.atlassian.com/secure/WikiRendererHelpAction.jspa?section=all).
 
@@ -1135,8 +1169,13 @@ It follows these documents, read on 2026-12-28: [docs.atlassian.com/software/jir
 | `POST /_dev/jira_data_center/workflow` | `{ "ways": [{ "from"?: "To Do", "to": "In Progress", "resolution"?: "may" or "must", "needs"?: [{ "id", "name" }], "refuses"?: "…" }] }` are the only ways between the states from now on |
 | `POST /_dev/jira_data_center/refuse` | { "field": "summary" or "status", "words": "…", "project"?: "PAY" }: a rule of the company refuses each change of this field with these words. No words: it is gone |
 | `POST /_dev/jira_data_center/readers` | { "project": "PAY", "people": ["mia"] }: only they see the project from now on. "people": null for everybody |
-| `POST /_dev/jira_data_center/role` | { "person": "eddie", "only_reads": true }: this person can only read from now on |
+| `POST /_dev/jira_data_center/role` | { "person": "eddie", "only_reads"?: true, "administers"?: true, "without"?: ["ADMINISTER_PROJECTS"] }: this person can only read from now on, administers Jira, or has everything but these permissions |
 | `POST /_dev/jira_data_center/webhook` | { "request_url": "http://127.0.0.1:…", "secret"?: "…", "project"?: "PAY" }: an administrator enters a webhook. An empty address: there is none any more |
+| `POST /_dev/jira_data_center/board` | `{ "name": "…", "kind"?: "scrum", "kanban" or "simple", "projects": ["PAY"] }` makes a board |
+| `POST /_dev/jira_data_center/sprint` | { "sprint": "Sprint 14", "state"?: "active" or "closed", "name"?, "issues"?: ["PAY-3"], "to"?: "Sprint 15" or "" for the backlog, "person"? }: a person begins or ends a sprint, names it anew, or puts issues into it. When it ends, what is open goes to "to". With "board" in place of "sprint" they make one: { "board": "Payments board", "name": "Sprint 16", "starts"?, "ends"? } |
+| `POST /_dev/jira_data_center/version` | { "project": "PAY", "name": "2.0", "released"?: true, "archived"?: true, "day"?: "2027-04-30", "issues"?: ["PAY-3"] }: a person makes this version or changes it, and names it at these issues |
+| `POST /_dev/jira_data_center/log_work` | { "issue": "PAY-2", "minutes": 90, "text"?: "…", "person"?: "eddie" }: a person logs work, now |
+| `POST /_dev/jira_data_center/turned_off` | { "what": ["links", "work", "watching", "voting", "mail"] }: an administrator has turned these off for the whole Jira. An empty list: all is on again |
 
 ### Confluence (cloud)
 
@@ -1401,21 +1440,39 @@ It follows these documents, read on 2026-12-30: [docs.github.com/en/enterprise-s
 | More than 250 entries on a page | 200 with errors: INVALID_INPUT | [linear.app](https://linear.app/developers/pagination) |
 | A question of more than 10,000 points | 400 | [linear.app](https://linear.app/developers/rate-limiting#maximum-complexity) |
 | More calls in an hour than 2,500 with a personal key, or 5,000 of a program | 429 RATELIMITED with Retry-After | [linear.app](https://linear.app/developers/rate-limiting#api-request-limits) |
+| A webhook made, seen or deleted by somebody who is no administrator, by a key without the scope admin, or by a program | 200 with errors: FORBIDDEN | [linear.app](https://linear.app/developers/webhooks) |
+| A webhook without a team and without allPublicTeams, for something that is not told, with an address that is not https, or a second one with the same address | 200 with errors | [linear.app](https://linear.app/developers/webhooks) |
+| A program that signs in for itself, when that is turned off for it | 400 "Client does not support the client_credentials grant type" | [linear.app](https://linear.app/developers/oauth-2-0-authentication#client-credentials-tokens) |
+| A token of a program after it asked for one with other scopes | 401 | [linear.app](https://linear.app/developers/oauth-2-0-authentication#client-credentials-tokens) |
+| A program as the person who has an issue, or as its agent without the scope app:assignable | 200 with errors: INVALID_INPUT | [linear.app](https://linear.app/developers/agents) |
+| What an agent says without a session of its own, in a form that is none, or with a signal that does not go with it | 200 with errors | [linear.app](https://linear.app/developers/agent-interaction) |
+| A second label with a name that the team or the workspace has | 200 with errors: "duplicate label name" | [github.com](https://github.com/linear/linear/blob/master/packages/sdk/src/schema.graphql) |
 | A file without the sign-in | 401 | [linear.app](https://linear.app/developers/file-storage-authentication) |
 
-It does not play: documents, initiatives, project updates, customers and releases; templates, and what a team does by itself, such as closing an old issue; the upload of a file; agent sessions; changes in the history that are put together; an old refresh token that is taken once more for 30 minutes.
+It does not play: documents, initiatives, project updates, customers and releases; templates, and what a team does by itself, such as closing an old issue; the upload of a file; the webhook of an app itself, with its AgentSessionEvent: an agent finds its sessions by asking; changes in the history that are put together; an old refresh token that is taken once more for 30 minutes.
 
 It follows these documents, read on 2026-12-28: [linear.app/developers/graphql](https://linear.app/developers/graphql), [linear.app/developers/filtering](https://linear.app/developers/filtering), [linear.app/developers/pagination](https://linear.app/developers/pagination), [linear.app/developers/oauth-2-0-authentication](https://linear.app/developers/oauth-2-0-authentication), [linear.app/developers/oauth-actor-authorization](https://linear.app/developers/oauth-actor-authorization), [linear.app/developers/webhooks](https://linear.app/developers/webhooks), [linear.app/developers/file-storage-authentication](https://linear.app/developers/file-storage-authentication), [linear.app/developers/rate-limiting](https://linear.app/developers/rate-limiting).
 
 | Command | What it takes and does |
 | --- | --- |
-| `POST /_dev/linear/issue` | `{ "title": "…", "team"?: "ENG", "person"?: "eddie", "text"?, "state"?: "Todo", "assignee"?: "mia", "labels"?: ["Bug"], "priority"?: 1, "due"?, "estimate"?, "parent"?: "ENG-1", "project"?, "cycle"?: 12 }` makes an issue as a person |
-| `POST /_dev/linear/change` | `{ "issue": "ENG-2", "person"?: "eddie", "team"?: "OPS", "title"?, "text"?, "state"?: "Todo", "assignee"?: "mia", "labels"?: ["Bug"], "priority"?: 1, "due"?, "estimate"?, "parent"?: "ENG-1", "project"?, "cycle"?: 12 }` changes an issue as a person. A change in its first three minutes is not in its history |
+| `POST /_dev/linear/issue` | `{ "title": "…", "team"?: "ENG", "person"?: "eddie", "text"?, "state"?: "Todo", "assignee"?: "mia", "agent"?: "acme-agents", "labels"?: ["Bug"], "priority"?: 1, "due"?, "estimate"?, "parent"?: "ENG-1", "project"?, "cycle"?: 12 }` makes an issue as a person |
+| `POST /_dev/linear/change` | `{ "issue": "ENG-2", "person"?: "eddie", "team"?: "OPS", "title"?, "text"?, "state"?: "Todo", "assignee"?: "mia", "agent"?: "acme-agents", "labels"?: ["Bug"], "priority"?: 1, "due"?, "estimate"?, "parent"?: "ENG-1", "project"?, "cycle"?: 12 }` changes an issue as a person. A change in its first three minutes is not in its history |
 | `POST /_dev/linear/delete` | `{ "issue": "ENG-3", "person"?: "eddie" }` puts an issue into the trash |
+| `POST /_dev/linear/restore` | `{ "issue": "ENG-3", "person"?: "eddie" }` takes it out of the trash again |
+| `POST /_dev/linear/archive` | `{ "issue": "ENG-3", "person"?: "eddie", "in"?: false }` puts an issue away, or brings it back. Linear does that by itself with what was closed long ago |
+| `POST /_dev/linear/new_team` | `{ "key": "WEB", "name": "Web", "private"?: true }` makes a team |
+| `POST /_dev/linear/new_label` | `{ "name": "Vouchers", "team"?: "ENG" }` makes a label, for every team or for one |
+| `POST /_dev/linear/rename_team` | { "team": "ENG", "to": "PLAT", "name"?: "Platform" }: the key of a team, and of all its issues, is another one. The old one still finds them |
+| `POST /_dev/linear/edit_comment` | `{ "comment": "its number", "text"?: "…" }` changes a comment as the person who wrote it. Without a text it is deleted |
+| `POST /_dev/linear/stop` | { "issue": "ENG-2", "person"?: "mia" }: a person presses Stop at the agent of an issue |
+| `POST /_dev/linear/dismiss` | { "issue": "ENG-2", "person"?: "mia" }: a person sends the agent of an issue away |
 | `POST /_dev/linear/comment` | `{ "issue": "ENG-2", "text": "…", "person"?: "mia", "parent"?: "its number" }` comments on an issue as a person |
 | `POST /_dev/linear/member` | `{ "person": "mia", "team"?: "PAY", "in"?: false }` takes a person into a team, or out of it. A private team is seen by its members only. With "has_left": true, the person has left the company |
 | `POST /_dev/linear/state` | `{ "team": "ENG", "name": "Todo", "to": "Ready" }` gives a state of a team another name |
-| `POST /_dev/linear/webhook` | { "request_url": "http://127.0.0.1:…", "secret": "…", "team"?: "ENG" }: an administrator enters a webhook, without a team for all public ones. An empty address: there is none any more |
+| `POST /_dev/linear/webhook` | { "request_url": "http://127.0.0.1:…", "secret"?: "…", "team"?: "ENG" }: an administrator enters a webhook, without a team for all public ones. Linear thinks of the secret, and tells it, where none is given. An empty address: there is none any more |
+| `POST /_dev/linear/webhook_off` | nothing: Linear turns off every webhook, as it does with one whose address never answers |
+| `POST /_dev/linear/key` | `{ "person": "eddie", "scopes": ["read"], "teams"?: ["ENG"], "key"?: "…" }` makes a personal key that may do less than the person, also with a text of your own. The usual one has every scope: `made-up-linear-token-of-<person>` |
+| `POST /_dev/linear/client_credentials` | { "on": false }: whether the program can sign in for itself. That is turned on in its settings |
 | `POST /_dev/linear/revoke` | { "person": "mia" }: the person takes the access of the app away |
 | `POST /_dev/linear/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/linear/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
@@ -1463,6 +1520,7 @@ It follows these documents, read on 2026-12-31: [developers.asana.com/reference/
 | `POST /_dev/asana/jobs` | { "seconds"?: 60, "break"?: 1 }: so long a copy of a project or of a task takes, and so many of the next ones break in the middle |
 | `POST /_dev/asana/organization` | { "is": false }: the workspace is one without teams |
 | `POST /_dev/asana/team` | `{ "name": "…" }` makes a team in which nobody is yet |
+| `POST /_dev/asana/portfolios` | `{ "count": 120 }` makes so many more portfolios of Olivia |
 | `POST /_dev/asana/template` | `{ "name": "Fair", "tasks": 40, "sections": ["Before", "After"], "date"?: "Day of the fair" }` makes a template whose tasks follow each other day by day, or { "name": "…", "gone": true } takes one away |
 | `POST /_dev/asana/state` | `{ "project"?: "Website", "state": "at_risk", "title": "…", "text"?: "…", "person"?: "adam" }` writes as a person how a project stands |
 | `POST /_dev/asana/project` | `{ "name": "…", "person"?: "mia", "sections"?: ["To do"], "private"?: true }` makes a project as a person |
@@ -1491,11 +1549,20 @@ It follows these documents, read on 2026-12-31: [developers.asana.com/reference/
 | A kind of deed that only a webhook tells, such as addLabelToCard | 400, only here: Trello leaves it out | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/rest-api/action-types/) |
 | More than 1,000 entries of a list | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/rest-api/nested-resources/) |
 | More than 100 calls in 10 seconds of a token, 300 of a key, or 100 of /members/ and 100 of /search in 900 seconds | 429 without Retry-After | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/rest-api/rate-limits/) |
+| A change in a workspace that is locked because it holds more than its plan allows | 401 "Unauthorized for read-only workspace" | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/rest-api/status-codes/) |
+| More than 10 open boards in a workspace without a paid plan | 403 "Cannot create board as organization is at its board limit"; the status is only here, no document has it | [trello.com](https://trello.com/pricing) |
+| More open lists, labels or own fields than a board holds | 401 "BOARD_TOO_MANY_OPEN_LISTS", and 403 with a code of the same kind for the other two | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/rest-api/limits/) |
+| An own field in a workspace without a paid plan, and somebody who only observes in one without Premium | 403, only here: no document has the words | [trello.com](https://trello.com/pricing) |
+| A choice for an own field that has none, and a field of a kind that is none | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/rest/api-group-customfields/#api-customfields-id-options-post) |
+| A list, a label, an own field or a person of a board by somebody who may not | 401 "unauthorized … permission requested" | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/rest-api/status-codes/) |
+| Taking the last administrator off a board | 400, only here | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/rest/api-group-boards/#api-boards-id-members-idmember-put) |
+| A vote where the board allows none, and a second vote of the same person | 401 and 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/rest/api-group-cards/#api-cards-id-membersvoted-post) |
+| A change of who is on a board without the scope "write:board:membership:trello" | 401 | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/rest/api-group-boards/#api-boards-id-members-idmember-put) |
 | A link to a file after a minute, or with a sign-in beside it | 403 or 400 of the store | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/rest-api/object-definitions/) |
 
-It does not play: Webhooks, which Trello signs with SHA-1; Workspaces, Power-Ups, Butler and stickers; Making boards, lists, labels and fields; Votes, covers and places; The limits of how many cards a board holds.
+It does not play: Webhooks, which Trello signs with SHA-1; Power-Ups beside own fields and votes, Butler and stickers; Making and changing workspaces, and invitations by mail; Covers and places; The limits of how many cards a board holds.
 
-It follows these documents, read on 2026-12-29: [developer.atlassian.com/cloud/trello/rest](https://developer.atlassian.com/cloud/trello/rest/), [developer.atlassian.com/cloud/trello/guides/rest-api/authorization](https://developer.atlassian.com/cloud/trello/guides/rest-api/authorization/), [developer.atlassian.com/cloud/trello/guides/oauth-2-0/using-oauth-2-with-a-confidential-client](https://developer.atlassian.com/cloud/trello/guides/oauth-2-0/using-oauth-2-with-a-confidential-client/), [developer.atlassian.com/cloud/trello/guides/rest-api/nested-resources](https://developer.atlassian.com/cloud/trello/guides/rest-api/nested-resources/), [developer.atlassian.com/cloud/trello/guides/rest-api/action-types](https://developer.atlassian.com/cloud/trello/guides/rest-api/action-types/), [developer.atlassian.com/cloud/trello/guides/rest-api/getting-started-with-custom-fields](https://developer.atlassian.com/cloud/trello/guides/rest-api/getting-started-with-custom-fields/), [developer.atlassian.com/cloud/trello/guides/rest-api/rate-limits](https://developer.atlassian.com/cloud/trello/guides/rest-api/rate-limits/), [developer.atlassian.com/cloud/trello/guides/rest-api/status-codes](https://developer.atlassian.com/cloud/trello/guides/rest-api/status-codes/), [support.atlassian.com/trello/docs/searching-for-cards-all-boards](https://support.atlassian.com/trello/docs/searching-for-cards-all-boards/).
+It follows these documents, read on 2026-12-31: [developer.atlassian.com/cloud/trello/rest](https://developer.atlassian.com/cloud/trello/rest/), [developer.atlassian.com/cloud/trello/guides/rest-api/authorization](https://developer.atlassian.com/cloud/trello/guides/rest-api/authorization/), [developer.atlassian.com/cloud/trello/guides/oauth-2-0/using-oauth-2-with-a-confidential-client](https://developer.atlassian.com/cloud/trello/guides/oauth-2-0/using-oauth-2-with-a-confidential-client/), [developer.atlassian.com/cloud/trello/guides/rest-api/nested-resources](https://developer.atlassian.com/cloud/trello/guides/rest-api/nested-resources/), [developer.atlassian.com/cloud/trello/guides/rest-api/action-types](https://developer.atlassian.com/cloud/trello/guides/rest-api/action-types/), [developer.atlassian.com/cloud/trello/guides/rest-api/getting-started-with-custom-fields](https://developer.atlassian.com/cloud/trello/guides/rest-api/getting-started-with-custom-fields/), [developer.atlassian.com/cloud/trello/guides/rest-api/rate-limits](https://developer.atlassian.com/cloud/trello/guides/rest-api/rate-limits/), [developer.atlassian.com/cloud/trello/guides/rest-api/status-codes](https://developer.atlassian.com/cloud/trello/guides/rest-api/status-codes/), [developer.atlassian.com/cloud/trello/guides/rest-api/limits](https://developer.atlassian.com/cloud/trello/guides/rest-api/limits/), [support.atlassian.com/trello/docs/searching-for-cards-all-boards](https://support.atlassian.com/trello/docs/searching-for-cards-all-boards/).
 
 | Command | What it takes and does |
 | --- | --- |
@@ -1506,6 +1573,13 @@ It follows these documents, read on 2026-12-29: [developer.atlassian.com/cloud/t
 | `POST /_dev/trello/list` | `{ "list": "Done", "board"?: "Website", "closed": true }` archives a list, with the cards that stand in it |
 | `POST /_dev/trello/board` | `{ "board": "Website", "closed"?: true, "fields"?: false }` closes a board, or switches its own fields off |
 | `POST /_dev/trello/member` | `{ "person": "eddie", "board": "Salaries", "role"?: "normal", "admin", "observer" or "none" }` says who is on a board |
+| `POST /_dev/trello/workspace` | `{ "workspace": "Shops", "plan"?: "free", "standard" or "premium", "read_only"?: true, "person"?: "victor", "role"?: "normal", "admin" or "none" }` says what a workspace has paid for, whether it is locked, and who is in it |
+| `POST /_dev/trello/new_board` | `{ "name": "…", "person"?: "mia", "workspace"?: "Shops", "lists"?: 3, "cards"?: 0, "level"?: "org", "private" or "public", "voting"?: "members" }` makes a board as a person, on which everybody of the workspace is, with so many cards in its first list |
+| `POST /_dev/trello/settings` | `{ "board": "Website", "level"?: "org", "private" or "public", "voting"?: "members", "invitations"?: "admins" }` says who sees a board, who votes there and who invites others |
+| `POST /_dev/trello/new_list` | `{ "name": "Later", "board"?: "Website", "person"?: "mia" }` makes a list at the end of a board |
+| `POST /_dev/trello/vote` | `{ "card": "its number or name", "person"?: "mia" }` votes for a card as a person |
+| `POST /_dev/trello/tick` | `{ "card": "its number or name", "item": "its title", "done"?: true, "person"?: "mia" }` ticks an item of a checklist as a person, or takes the tick away |
+| `POST /_dev/trello/move_list` | `{ "list": "To do", "board"?: "Website", "to": "Done" }` moves all cards of a list into another one of the same board, as Mia |
 | `POST /_dev/trello/revoke` | { "person": "mia" }: the person takes the access of the app away |
 | `POST /_dev/trello/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/trello/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
@@ -1983,6 +2057,128 @@ It follows these documents, read on 2026-12-30: [developer.instantly.ai/quicksta
 | `POST /_dev/instantly/blocks` | `{ "who": "northwind.test", "team"? }` this address or this domain gets no mail of the workspace |
 | `POST /_dev/instantly/status` | `{ "status": -1, "campaign"?, "team"? }` how the campaign stands |
 | `POST /_dev/instantly/people` | `{ "many": 1000, "campaign"?, "team"? }` so many more people are in the campaign |
+
+### arXiv: papers and their text
+
+`arxiv`, at `/export.arxiv.org`, `/oaipmh.arxiv.org`, `/arxiv.org`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A number of a paper that is none | 400 with a paper "Error" that says so | [info.arxiv.org](https://info.arxiv.org/help/api/user-manual.html#33-outline-of-an-atom-feed) |
+| "start" or "max_results" that is no number, or below zero | 400 | [info.arxiv.org](https://info.arxiv.org/help/api/user-manual.html) |
+| More than the first 30,000 papers | 500, and not 400 as the document says | [info.arxiv.org](https://info.arxiv.org/help/api/user-manual.html#3112-start-and-max_results-paging) |
+| Another order than the three | 400 | [info.arxiv.org](https://info.arxiv.org/help/api/user-manual.html#3113-sort-order-for-return-results) |
+| A question without words and without a number | 400 | [info.arxiv.org](https://info.arxiv.org/help/api/user-manual.html) |
+| A second call within three seconds | 429 "Rate exceeded." in plain text | [info.arxiv.org](https://info.arxiv.org/help/api/tou.html) |
+| The PDF of a version that was withdrawn | 404 with a page | [info.arxiv.org](https://info.arxiv.org/help/withdraw.html) |
+
+It does not play: the pages for people, and the sources of a paper; the news of a day as RSS, and the lists of everything over OAI-PMH, other than those of the subjects; how well a paper fits: without another order, the papers come as they lie there; wildcards in words.
+
+It follows these documents, read on 2026-12-31: [info.arxiv.org/help/api/user-manual.html](https://info.arxiv.org/help/api/user-manual.html), [info.arxiv.org/help/api/tou.html](https://info.arxiv.org/help/api/tou.html), [info.arxiv.org/help/oa/index.html](https://info.arxiv.org/help/oa/index.html), [info.arxiv.org/help/arxiv_identifier.html](https://info.arxiv.org/help/arxiv_identifier.html), [arxiv.org/category_taxonomy](https://arxiv.org/category_taxonomy).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/arxiv/add` | `{ title, subject?, author?, summary?, comment?, times? }` somebody has brought a paper this minute. With times: so many of them, each with its number in the title |
+| `POST /_dev/arxiv/put_pdf` | `{ paper, pdf }` this PDF, in base64, takes the place of the one of the newest version |
+| `POST /_dev/arxiv/empty_pages` | `{ times }` the next so many answers say how many papers there are, and have none of them, as arXiv does at times |
+| `POST /_dev/arxiv/begin_to_count` | `{}` the pauses are measured from now on |
+
+### Hacker News: stories, comments and people
+
+`hacker_news`, at `/hacker-news.firebaseio.com`, `/hn.algolia.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A number or a name that is not there | 200 with null | [github.com](https://github.com/HackerNews/API#items) |
+| An address that is not there, and every change | 401 Permission denied | [firebase.google.com](https://firebase.google.com/docs/reference/rest/database#section-error-conditions) |
+| A condition for a number that is wrong | 400 Invalid syntax for numeric condition | [hn.algolia.com](https://hn.algolia.com/api) |
+| A comment that was taken away | 200 with "deleted" and without its words, or not at all in the search | [github.com](https://github.com/HackerNews/API#items) |
+| More than 10,000 questions to the search in an hour from one address | 429 with a page | [hn.algolia.com](https://hn.algolia.com/api) |
+| What lies behind the first 1,000 of a search | 200 with an empty list | [hn.algolia.com](https://hn.algolia.com/api) |
+
+It does not play: the events of Firebase, with which a program hears of changes at once; options of a poll; the search for people, and one thing with everything below it from the search; how well a story fits: what has the most points comes first.
+
+It follows these documents, read on 2026-12-31: [github.com/HackerNews/API](https://github.com/HackerNews/API), [github.com/HackerNews/API#items](https://github.com/HackerNews/API#items), [github.com/HackerNews/API#users](https://github.com/HackerNews/API#users), [github.com/HackerNews/API#live-data](https://github.com/HackerNews/API#live-data), [hn.algolia.com/api](https://hn.algolia.com/api).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/hacker_news/story` | `{ title, by?, url?, text?, points?, times? }` somebody posts a story this minute. With times: so many, each with its number in the title and a minute older than the one before |
+| `POST /_dev/hacker_news/comment` | `{ under, by?, text?, times?, deep? }` somebody answers a story or a comment. With times: so many. With deep: each of them answers the one before |
+| `POST /_dev/hacker_news/count_from` | `{ searches }` so many questions went to the search in this hour already |
+| `POST /_dev/hacker_news/take_away` | `{ item, dead? }` its writer deletes it. With dead: the service hides it |
+
+### n8n: workflows, their runs, and the addresses that start them
+
+`n8n`, at `/fabrikam.app.n8n.cloud`, `/flows.globex.test`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| No key, or a wrong one | 401 'X-N8N-API-KEY' header required, or unauthorized | [docs.n8n.io](https://docs.n8n.io/connect/n8n-api/authentication) |
+| A key without the scope of this call | 403 Forbidden | [docs.n8n.io](https://docs.n8n.io/connect/n8n-api/build-and-run/workflows) |
+| A workflow or a run that is not there | 404 Not Found | [docs.n8n.io](https://docs.n8n.io/connect/n8n-api/build-and-run/executions) |
+| More than 250 entries at once, or a name behind "?" that is not there | 400 with the name | [docs.n8n.io](https://docs.n8n.io/connect/n8n-api/pagination) |
+| A workflow that has to be reviewed first | 409 review_required | [docs.n8n.io](https://docs.n8n.io/connect/n8n-api/build-and-run/workflows#publish-a-workflow) |
+| Another workflow has the address already | 409 with the address | [docs.n8n.io](https://docs.n8n.io/connect/n8n-api/build-and-run/workflows#publish-a-workflow) |
+| A trigger that cannot be turned on | 200, and "failed" at the publication status | [docs.n8n.io](https://docs.n8n.io/connect/n8n-api/build-and-run/workflows#retrieve-the-publication-status-of-a-workflow) |
+| An address of a workflow that is off, or another method | 404 is not registered | [docs.n8n.io](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook#webhook-urls) |
+| No token for a workflow that checks a JWT, a wrong signature, or one that is over | 401 No token provided, 403 invalid signature, 403 jwt expired | [docs.n8n.io](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook) |
+| A workflow that answers at its end and goes wrong | 500 Error in workflow | [docs.n8n.io](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook) |
+| Too many calls | 429 with Retry-After | [docs.n8n.io](https://docs.n8n.io/connect/n8n-api/rate-limits) |
+
+It does not play: what the nodes do: a run gives what is written down for its workflow; making, changing, moving and deleting workflows; tags, variables, credentials, projects, users and the audit; Idempotency-Key; stopping and repeating a run; addresses with a place for a value, and those for a try.
+
+It follows these documents, read on 2026-12-31: [docs.n8n.io/connect/n8n-api](https://docs.n8n.io/connect/n8n-api), [docs.n8n.io/connect/n8n-api/authentication](https://docs.n8n.io/connect/n8n-api/authentication), [docs.n8n.io/connect/n8n-api/pagination](https://docs.n8n.io/connect/n8n-api/pagination), [docs.n8n.io/connect/n8n-api/rate-limits](https://docs.n8n.io/connect/n8n-api/rate-limits), [docs.n8n.io/connect/n8n-api/build-and-run/workflows](https://docs.n8n.io/connect/n8n-api/build-and-run/workflows), [docs.n8n.io/connect/n8n-api/build-and-run/executions](https://docs.n8n.io/connect/n8n-api/build-and-run/executions), [docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook), [docs.n8n.io/integrations/builtin/credentials/jwt](https://docs.n8n.io/integrations/builtin/credentials/jwt), [github.com/n8n-io/n8n/tree/master/packages/cli/src/webhooks](https://github.com/n8n-io/n8n/tree/master/packages/cli/src/webhooks).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/n8n/run` | `{ workflow, body?, mode?, site? }` it starts by itself (mode: trigger), or somebody starts it by hand (manual) |
+| `POST /_dev/n8n/finish` | `{ run, problem?, site? }` the run comes to its end this moment. With problem: it goes wrong with these words |
+| `POST /_dev/n8n/go_on` | `{ run, site? }` somebody answers what the run waits for |
+| `POST /_dev/n8n/stop` | `{ run, site? }` somebody stops the run |
+| `POST /_dev/n8n/takes` | `{ workflow, ms, site? }` from now on a run of it takes so long |
+| `POST /_dev/n8n/busy` | `{ ms, site? }` every new run waits so long for its turn |
+| `POST /_dev/n8n/passphrase` | `{ to?, site? }` somebody writes another passphrase into the credential of n8n |
+| `POST /_dev/n8n/auth` | `{ workflow, auth, site? }` its Webhook node checks this from now on: none, jwtAuth, headerAuth or basicAuth |
+| `POST /_dev/n8n/hide` | `{ workflow, how?, site? }` n8n shows no more what its runs have seen: redacted, too_long, or without "how" all of it again |
+| `POST /_dev/n8n/change` | `{ workflow, name?, address?, site? }` somebody changes it, or the address of its Webhook node, and does not publish that |
+| `POST /_dev/n8n/switch` | `{ workflow, on, site? }` somebody turns it on or off in n8n |
+| `POST /_dev/n8n/turning_on` | `{ ms?, problem?, site? }` turning a workflow on takes so long in the background from now on. With problem: it goes wrong with these words |
+| `POST /_dev/n8n/review` | `{ needed, site? }` whether every version needs a review before it is published |
+| `POST /_dev/n8n/forget` | `{ workflow, site? }` n8n deletes the old runs of it |
+| `POST /_dev/n8n/many` | `{ workflows?, runs?, site? }` so many more workflows, and so many more runs of "Good morning" |
+| `POST /_dev/n8n/start_ours` | `{ address, secret, body?, id? }` a workflow of n8n starts one of the app: its Crypto node signs the time and the body, with the number of the run as "id" in it, and its HTTP Request node sends them |
+
+### Contentful: entries, pictures and what is public of them
+
+`contentful`, at `/api.contentful.com`, `/upload.contentful.com`, `/api.eu.contentful.com`, `/upload.eu.contentful.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| No token, or a wrong one | 401 AccessTokenInvalid | [www.contentful.com](https://www.contentful.com/developers/docs/references/errors/) |
+| A change with a token that only reads | 403 AccessDenied | [www.contentful.com](https://www.contentful.com/developers/docs/references/errors/) |
+| A space, an environment, an entry or an asset that is not there or that the account may not see | 404 NotFound | [www.contentful.com](https://www.contentful.com/developers/docs/references/errors/) |
+| A change without the version of now | 409 VersionMismatch | [www.contentful.com](https://www.contentful.com/developers/docs/references/content-management-api/#updating-and-version-locking) |
+| A value of another kind than the field takes, or a field that is not there | 422 ValidationFailed with the path | [www.contentful.com](https://www.contentful.com/developers/docs/references/errors/) |
+| Publishing an entry in which a needed field is empty, or that breaks a rule of a field | 422 ValidationFailed with the path | [www.contentful.com](https://www.contentful.com/developers/docs/references/errors/) |
+| Publishing an entry that links to one that is not there | 422 UnresolvedLinks | [www.contentful.com](https://www.contentful.com/developers/docs/references/errors/) |
+| Publishing single languages where that is not turned on | 403 AccessDenied | [www.contentful.com](https://www.contentful.com/developers/docs/references/content-management-api/entries/) |
+| A question for a field without its kind of content, or a word behind "?" that nobody knows | 400 InvalidQuery | [www.contentful.com](https://www.contentful.com/developers/docs/references/content-delivery-api/search-parameters) |
+| More than 1,000 entries on a page | 400 BadRequest | [www.contentful.com](https://www.contentful.com/developers/docs/references/content-delivery-api/search-parameters) |
+| Taking back what is not public, and archiving what is | 400 BadRequest | [www.contentful.com](https://www.contentful.com/developers/docs/references/content-management-api/entries/) |
+| More than 7 calls in a second | 429 RateLimitExceeded with X-Contentful-RateLimit-Reset | [www.contentful.com](https://www.contentful.com/developers/docs/references/content-management-api/#api-rate-limits) |
+
+It does not play: making and changing kinds of content, languages, environments and people; releases, scheduled publishing, workflows, tasks, comments and bulk actions; JSON Patch, snapshots and references; pages with a cursor, and orders other than by the time of the change; the delivery of published contents, and the bytes behind the address of an asset; a space that sleeps (502 Hibernated).
+
+It follows these documents, read on 2026-12-31: [www.contentful.com/developers/docs/references/content-management-api](https://www.contentful.com/developers/docs/references/content-management-api/), [www.contentful.com/developers/docs/references/content-management-api/entries](https://www.contentful.com/developers/docs/references/content-management-api/entries/), [www.contentful.com/developers/docs/references/content-management-api/entries/publish-an-entry](https://www.contentful.com/developers/docs/references/content-management-api/entries/publish-an-entry/), [www.contentful.com/developers/docs/references/content-management-api/assets](https://www.contentful.com/developers/docs/references/content-management-api/assets/), [www.contentful.com/developers/docs/references/content-management-api/uploads](https://www.contentful.com/developers/docs/references/content-management-api/uploads/), [www.contentful.com/developers/docs/references/content-management-api/search-parameters](https://www.contentful.com/developers/docs/references/content-management-api/search-parameters), [www.contentful.com/developers/docs/references/content-management-api/access-tokens](https://www.contentful.com/developers/docs/references/content-management-api/access-tokens/), [www.contentful.com/developers/docs/references/content-delivery-api/search-parameters](https://www.contentful.com/developers/docs/references/content-delivery-api/search-parameters), [www.contentful.com/developers/docs/references/errors](https://www.contentful.com/developers/docs/references/errors/), [www.contentful.com/developers/docs/tutorials/general/determine-entry-asset-state](https://www.contentful.com/developers/docs/tutorials/general/determine-entry-asset-state/), [www.contentful.com/help/localization/locale-based-publishing](https://www.contentful.com/help/localization/locale-based-publishing/), [github.com/contentful/contentful-management.js](https://github.com/contentful/contentful-management.js), [github.com/contentful/rich-text](https://github.com/contentful/rich-text).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/contentful/change` | `{ entry, field, language?, value, space?, environment? }` somebody else writes this into the draft |
+| `POST /_dev/contentful/language` | `{ language, mayBeEmpty?, isWritable?, space?, environment? }` an administrator changes the settings of a language |
+| `POST /_dev/contentful/one_by_one` | `{ on, space?, environment? }` whether languages are published one by one |
+| `POST /_dev/contentful/reads_for` | `{ ms }` so long Contentful needs from now on until it has read a file |
+| `POST /_dev/contentful/delete` | `{ entry, space?, environment? }` somebody deletes an entry or an asset |
+| `POST /_dev/contentful/many` | `{ entries, space?, environment? }` so many more pages |
 
 <!-- end of services -->
 

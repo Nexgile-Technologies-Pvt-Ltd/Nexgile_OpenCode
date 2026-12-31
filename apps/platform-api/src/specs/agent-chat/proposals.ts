@@ -85,7 +85,7 @@ export type NewAgentChatProposal = AgentChatProposal extends infer P ? (P extend
  * kept with who said them, for the answers of a chat are read by nobody but the person of the chat.
  * DPH-8: a line of a picture or of notes by its number in the chat.
  */
-export type ProposalSource = ProposalPlace & ({ written: ProposalWritten } | { fileId: string; section?: string; quote: string } | { ticket: string; comment?: number; quote: string } | { point: string } | { cell: CellByName } | { code: ProposalCode } | { concluded: string } | { taken: TakenLineRef })
+export type ProposalSource = ProposalPlace & ({ written: ProposalWritten } | { fileId: string; section?: string; quote: string } | { ticket: string; comment?: number; quote: string } | { point: string; decided?: true } | { cell: CellByName } | { code: ProposalCode } | { concluded: string } | { taken: TakenLineRef })
 
 interface ProposalPlace {
   anchor: string
@@ -685,7 +685,7 @@ export type SourceInUse = (source: ProposalSource) => boolean
  */
 export async function sourcesOfProposals(tx: OrgTx, userId: string, projectId: string, proposals: ReadonlyArray<Pick<DocumentProposal, 'sources'>>, isInUse: SourceInUse = () => true): Promise<Array<{ sources: SourceOfText[]; lost: ProposalSource[] }>> {
   const named = proposals.map((p) => (p.sources ?? []).filter(isInUse))
-  const files: NamedSource[] = named.flat().flatMap((s): NamedSource[] => ('code' in s || 'concluded' in s || 'written' in s ? [] : 'point' in s ? [{ anchor: s.anchor, point: s.point }] : 'cell' in s ? [{ anchor: s.anchor, cell: s.cell }] : 'taken' in s ? [{ anchor: s.anchor, taken: s.taken }] : 'ticket' in s ? [{ anchor: s.anchor, ticket: s.ticket, comment: s.comment, quote: s.quote }] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
+  const files: NamedSource[] = named.flat().flatMap((s): NamedSource[] => ('code' in s || 'concluded' in s || 'written' in s ? [] : 'point' in s ? [{ anchor: s.anchor, point: s.point, decided: s.decided }] : 'cell' in s ? [{ anchor: s.anchor, cell: s.cell }] : 'taken' in s ? [{ anchor: s.anchor, taken: s.taken }] : 'ticket' in s ? [{ anchor: s.anchor, ticket: s.ticket, comment: s.comment, quote: s.quote }] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
   const { checked } = files.length > 0 ? await checkNamedSources(tx, { userId }, projectId, files, takenLinesOf(tx, { userId }, projectId)) : { checked: [] }
   const connected = named.some((list) => list.some((s) => 'code' in s)) ? new Set((await codeRepositories(tx, projectId)).map((r) => r.id)) : new Set<string>()
   let file = 0

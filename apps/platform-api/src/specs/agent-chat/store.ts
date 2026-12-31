@@ -23,12 +23,14 @@ import type {
   AgentChatTurnChange,
   ModelWord,
 } from '@nexgile/platform-client'
-import { AGENT_CHAT_TASKS, AgentChatCodeRead, AgentChatTodo, RepositoryNotRead, type AgentChatTask, type DepthCheck, type KnowledgeRead } from '@nexgile/platform-client'
+import { AGENT_CHAT_TASKS, AgentChatCodeRead, AgentChatTodo, RepositoryNotRead, type AgentChatTask, type DepthCheck, type KnowledgeRead, type SeveralAnswersLine } from '@nexgile/platform-client'
+import type { SeveralResult } from '@nexgile/spec-model/several-answers'
 import { ApiError } from '../../http/errors.ts'
 import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { answerModelJson } from '../agent-jobs/answer-model.ts'
+import type { KeptSource } from '../several-answers/store.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
-import { countFlags, type WithFlags } from '../flags/stored.ts'
+import { countFlags, isOpenFlag, type WithFlags } from '../flags/stored.ts'
 import { shownLists, type StoredList } from '../taken/lists.ts'
 import type { DraftedFrom } from './drafted-from.ts'
 import type { WithUndo } from './take-back.ts'
@@ -154,6 +156,9 @@ export interface AgentChatMessageRow {
   work: StoredWork | null
   /** DPH-5: how the check of the requirements that it wrote stands (specs/depth/check-store.ts); null: none began. */
   depth: DepthCheck | null
+  /** NXT-2: how the question stands that several models answer (specs/several-answers/store.ts), and what came of it beside its recommendation, for the next question; null: one agent answers. */
+  several: SeveralAnswersLine | null
+  severalResult: { said: SeveralResult; sources: KeptSource[] } | null
   pages: StoredPage[]
   /** The long tool that a question's button asked for (workflow-caps.ts); null for an answer. */
   task: AgentChatTask | null
@@ -237,7 +242,9 @@ const messageColumns = (tx: OrgTx) =>
               from spec_documents d
               where d.org_id = spec_agent_chat_messages.org_id and d.kind = 'skill' and d.id = any(spec_agent_chat_messages.skill_ids)), '[]'::jsonb) as skills,
     delivery, steered_into as "steeredInto", queued_at as "queuedAt", plan_only as "planOnly", ${taskColumn(tx)},
-    work, depth_check as "depth", written_pages as "pages", todo, todo_seq as "todoSeq", step_count as "stepCount", steps_seq as "stepsSeq",
+    work, depth_check as "depth", several_answers as "several",
+    case when several_answers is not null then (select jsonb_build_object('said', a.course #> '{result,said}', 'sources', coalesce(a.sources -> 'list', '[]'::jsonb)) from several_answers a
+      where a.org_id = spec_agent_chat_messages.org_id and a.message_id = spec_agent_chat_messages.id and jsonb_typeof(a.course #> '{result,said}') = 'object') end as "severalResult", written_pages as "pages", todo, todo_seq as "todoSeq", step_count as "stepCount", steps_seq as "stepsSeq",
     case when step_count > 0 then (select count(*)::int from spec_agent_chat_steps s
       where s.org_id = spec_agent_chat_messages.org_id and s.message_id = spec_agent_chat_messages.id and s.state = 'failed') else 0 end as "failedSteps",
     case when work is not null and step_count > 0 then (select count(*)::int from spec_agent_chat_steps s
@@ -512,7 +519,8 @@ export function shownProposals(proposals: readonly AgentChatProposal[]): AgentCh
     if (p.kind !== 'document') return p
     // SOU-2: what a flag says of another place is for who may open that place (`specs.flags.proposed`): here is how many there are
     const { sources: _sources, flags, ...rest } = p as typeof p & { sources?: unknown } & WithFlags
-    const shown = flags && flags.length > 0 ? { ...rest, flagCounts: countFlags(flags) } : rest
+    const open = (flags ?? []).filter(isOpenFlag)
+    const shown = open.length > 0 ? { ...rest, flagCounts: countFlags(open) } : rest
     // PGE-7: what a summary was made from is kept for Create
     return shown.onePage ? { ...shown, onePage: { of: shown.onePage.of, words: shown.onePage.words, sources: shown.onePage.sources } } : shown
   })
@@ -565,6 +573,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     ...(m.role === 'agent' && m.helpers.length > 0 ? { helpers: m.helpers.map(helperJson) } : {}),
     ...(m.role === 'agent' && m.work ? { work: workJson(m.work, m) } : {}),
     ...(m.role === 'agent' && m.depth ? { depth: m.depth } : {}),
+    ...(m.role === 'agent' && m.several ? { several: m.several } : {}),
     ...(m.role === 'person' && m.delivery ? { delivery: m.delivery } : {}),
     ...(m.role === 'person' && m.task ? { task: m.task } : {}),
     ...(m.role === 'person' && m.steeredInto ? { steeredInto: m.steeredInto } : {}),

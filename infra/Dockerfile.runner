@@ -58,6 +58,7 @@ COPY packages/document-systems/package.json packages/document-systems/
 COPY packages/file-readers/package.json packages/file-readers/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
+COPY packages/protect/package.json packages/protect/
 COPY packages/protocol/package.json packages/protocol/
 COPY packages/redaction/package.json packages/redaction/
 COPY packages/server/package.json packages/server/
@@ -331,6 +332,7 @@ RUN set -eu; \
 # machine alone; the programs for the commands stay out of PATH too, and `docker` is a link that leads to them while the
 # workspace has Docker (apps/cloud-runner/src/containers). Each package is Docker's own for Debian, checked against the
 # signed index of its archive (infra/runner/README.md, "Docker"). ctr, containerd-stress and docker-proxy are not used.
+# fakeroot is for `sudo` and `apt-get` in a workspace (infra/runner/system/system.sh).
 ARG DOCKER_VERSION=29.10.2-1
 ARG DOCKER_SHA256=65d17c2375af8ad5279245b3aa47ffa353321d4de1c25eabe17f8b1e42519d4c
 ARG DOCKER_CLI_SHA256=30db99b3dd3b948e9c18749307fdcaf55724c26f5b7a6a7a029dc0eb1ec95f67
@@ -342,12 +344,13 @@ ARG COMPOSE_VERSION=5.8.1-1
 ARG COMPOSE_SHA256=94ba7becf78e18a02ce29f1d6d33a9baef0b71de040865130c5a37202387cf31
 RUN --mount=type=secret,id=extra_ca,required=false \
     set -eu; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends e2fsprogs fakeroot; \
+    rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb; \
     engine=/opt/nexgile/engine; \
     mkdir -p "$engine/disk" "$engine/client/cli-plugins"; \
     if [ "$(dpkg --print-architecture)" != amd64 ]; then exit 0; fi; \
     if [ -s /run/secrets/extra_ca ]; then export CURL_CA_BUNDLE=/run/secrets/extra_ca; fi; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends e2fsprogs; \
     mkdir -p /tmp/docker/root; \
     cd /tmp/docker; \
     unpack() { \
@@ -367,7 +370,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     install -D -m 0755 -t "$engine/client/cli-plugins" libexec/docker/cli-plugins/docker-buildx libexec/docker/cli-plugins/docker-compose; \
     "$engine/client/docker" --version; \
     cd /; \
-    rm -rf /tmp/docker /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+    rm -rf /tmp/docker
 
 # RUN-15: sans-serif, serif, monospace and system-ui draw in Liberation, not in WenQuanYi Zen Hei, which the fonts
 # above would otherwise give each of them (the file says why), so posters, PDFs and pictures draw Latin text as the
@@ -457,9 +460,17 @@ COPY --from=notices /licenses/ /usr/share/doc/nexgile/
 COPY --from=containers /out/engine/ /opt/nexgile/engine/
 COPY --from=containers /out/doc/ /usr/share/doc/nexgile/docker/
 COPY --chmod=0644 infra/notices/docker.txt /usr/share/doc/nexgile/docker/PROGRAMS
+# `sudo`, `apt-get` and `dpkg` of a workspace whose /usr, /etc, /var and /opt are on its own disk (README, "System packages")
+COPY --chmod=0755 infra/runner/system/system.sh /opt/nexgile/libexec/system
+COPY --chmod=0755 infra/runner/system/feature.sh /opt/nexgile/libexec/feature
 # What the commands of a workspace find at the usual places: links into the folder that the runner makes at start. Without
-# Docker in the workspace they lead nowhere, and a shell finds no `docker`.
+# Docker in the workspace they lead nowhere, and a shell finds no `docker` and no `sudo`. The commands see the image's own
+# folders in /opt/nexgile/image. /go is where the format of Dev Containers has Go's folder.
 RUN set -eu; \
+    mkdir -p /opt/nexgile/image/usr /opt/nexgile/image/etc /opt/nexgile/image/var; \
+    for name in apt-get apt dpkg sudo su runuser; do ln -s "/data/system/bin/$name" "/usr/local/bin/$name"; done; \
+    ln -s /opt/go /go; \
+    ln -s /data/home /home/nexgile; \
     for name in docker docker-compose; do ln -s "/tmp/.nexgile-docker/shared/bin/$name" "/usr/local/bin/$name"; done; \
     ln -s /tmp/.nexgile-docker/shared/docker.sock /run/docker.sock; \
     test "$(readlink -f /var/run)" = /run; \

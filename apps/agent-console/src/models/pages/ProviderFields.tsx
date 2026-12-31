@@ -71,7 +71,7 @@ export interface FieldsProps {
 
 function OneField({ field: { name, choices, isYes, usual, isRequired }, draft, set, wrong, heal }: FieldsProps & { field: FormField }) {
   const { t } = useTexts()
-  const { label, hint } = fieldWords(draft.kind, name)
+  const { label, hint } = fieldWords(draft, name)
   const error = wrong.get(name) ?? null
   const value = draft.fields[name] ?? ''
   const write = (text: string): void => {
@@ -87,7 +87,7 @@ function OneField({ field: { name, choices, isYes, usual, isRequired }, draft, s
           <select {...shared} value={value === '' ? choices[0] : value} onChange={(event) => write(event.target.value === choices[0] ? '' : event.target.value)}>
             {choices.map((one) => (
               <option key={one} value={one}>
-                {t(choiceWords(draft.kind, one))}
+                {t(choiceWords(draft, one))}
               </option>
             ))}
           </select>
@@ -109,7 +109,7 @@ const list = (fields: readonly FormField[], props: FieldsProps): ReactNode[] =>
   ))
 
 /** Where it leads, and what holds for the texts that go there. */
-export const PlaceFields = (props: FieldsProps) => <Rows>{list([...placeFields(props.draft.kind), { name: 'labels' }], props)}</Rows>
+export const PlaceFields = (props: FieldsProps) => <Rows>{list([...placeFields(props.draft), { name: 'labels' }], props)}</Rows>
 
 /** What the way to sign in asks for. `parts`: the secrets that have to be given now. */
 export function SignInFields({ parts, given, give, area, choose, ...props }: FieldsProps & KeyFieldsProps & Sharing) {
@@ -216,7 +216,7 @@ export function WhyNot({ draft, failure: { error, isHeard }, isKey = false }: { 
     const at = draft ? placeOf(draft, field) : field
     if (at === null) return null
     if (at.startsWith('keys.')) return partWords(at.slice('keys.'.length))?.label ?? null
-    return at === 'way' ? 'models.provider.way' : at === 'kind' ? 'models.provider.kind' : fieldWords(draft!.kind, at as FieldName).label
+    return at === 'way' ? 'models.provider.way' : at === 'kind' ? 'models.provider.kind' : fieldWords(draft!, at as FieldName).label
   }
   return (
     <Notice kind="bad" title={t(words)}>

@@ -17,7 +17,8 @@ import { mayChooseModel, type PriceByWord } from '../model-words/model-words'
 import type { ModelWordsHere } from '../model-words/use-model-words'
 import { Field } from '../parity/parts'
 import { AmountInput } from './dialogs'
-import { costRange, money, readWords, roughly, sourceTitle, timeRoughly, todoKey, todoOf, type FoundDifference, type ModelChoice, type TreePlan } from './product-tree'
+import { TheRest } from './parts'
+import { costRange, money, readInOrder, readWords, roughly, sourceTitle, timeRoughly, todoKey, todoOf, type FoundDifference, type ModelChoice, type TreePlan } from './product-tree'
 import { wordHint } from './work-model'
 import { WeakerTick, WorkWord } from './WorkModel'
 
@@ -36,7 +37,7 @@ export function Card({ title, children, className = '', ...data }: { title: Reac
 }
 
 /** The name of a source with how many files it has. The guides of a repository have its id, beside the row of its code. */
-const sourceName = (r: RecoveryTreeRead, t: TFunction): string => {
+export const sourceName = (r: RecoveryTreeRead, t: TFunction): string => {
   if (r.kind === 'description' || r.kind === 'answers') return sourceTitle({ kind: r.kind, title: r.name }, t)
   if (r.kind === 'page') return t('specs.recovery.tree.read.page', { name: r.name })
   const said = { name: r.name, count: r.files, number: formatNumber(r.files) }
@@ -45,13 +46,13 @@ const sourceName = (r: RecoveryTreeRead, t: TFunction): string => {
   return r.files > (r.kind === 'repository' ? 0 : 1) ? t('specs.recovery.tree.read.withFiles', said) : r.name
 }
 
-const iconOf = ({ kind, amount }: RecoveryTreeRead): LucideIcon => (amount?.unit === 'minutes' ? Mic : { repository: CodeXml, documents: BookOpen, knowledge: FileText, tickets: SquareCheckBig, page: NotebookText, description: Text, answers: MessageSquare }[kind])
+export const sourceIcon = ({ kind, amount }: RecoveryTreeRead): LucideIcon => (amount?.unit === 'minutes' ? Mic : { repository: CodeXml, documents: BookOpen, knowledge: FileText, tickets: SquareCheckBig, page: NotebookText, description: Text, answers: MessageSquare }[kind])
 
 /** Each source, with how much of it is read; `isBefore`: nobody read it yet, so only what will not be read has a word. */
 export function SourceRows({ read, isNew = false, isBefore = false }: { read: readonly RecoveryTreeRead[]; isNew?: boolean; isBefore?: boolean }) {
   const { t } = useTranslation()
   const line = (r: RecoveryTreeRead, i: number) => {
-    const Icon = iconOf(r)
+    const Icon = sourceIcon(r)
     const { much, why } = readWords(r, t, isNew)
     return (
       <li key={i} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5" data-tree-read={r.kind}>
@@ -66,10 +67,9 @@ export function SourceRows({ read, isNew = false, isBefore = false }: { read: re
     <>
       <ul className="flex min-w-0 flex-col divide-y divide-border text-label-sm">{read.slice(0, SHOWN).map(line)}</ul>
       {read.length > SHOWN && (
-        <details className="min-w-0 text-label-sm">
-          <summary className="cursor-pointer py-1.5 font-medium">{t('specs.recovery.tree.read.more', { count: read.length - SHOWN, number: formatNumber(read.length - SHOWN) })}</summary>
+        <TheRest words={t('specs.recovery.tree.read.more', { count: read.length - SHOWN, number: formatNumber(read.length - SHOWN) })}>
           <ul className="flex min-w-0 flex-col divide-y divide-border">{read.slice(SHOWN).map((r, i) => line(r, SHOWN + i))}</ul>
-        </details>
+        </TheRest>
       )}
     </>
   )
@@ -79,7 +79,7 @@ export function WhatWasRead({ read, closed, addHref, isNew = false }: { read: re
   const { t } = useTranslation()
   return (
     <Card title={t('specs.recovery.tree.read.title')} data-tree-card="read">
-      <SourceRows read={read} isNew={isNew} />
+      <SourceRows read={readInOrder(read)} isNew={isNew} />
       {closed > 0 && <p className="text-label-sm text-secondary" data-tree-read-closed={closed}>{t('specs.recovery.tree.read.closed', { count: closed, number: formatNumber(closed) })}</p>}
       {addHref && <ShellLink href={addHref} className="inline-flex min-h-9 w-fit items-center gap-1.5 rounded-md border border-border px-3 text-label-sm font-medium hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none pointer-coarse:min-h-11" data-tree-add-source=""><Plus aria-hidden="true" className="size-4" />{t('specs.recovery.tree.read.add')}</ShellLink>}
     </Card>
@@ -165,6 +165,7 @@ export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, de
       {kept > 0 && <p className="text-label-sm" data-tree-kept={kept}>{t('specs.recovery.tree.built.kept', { count: kept, number: formatNumber(kept) })}</p>}
       {isUnpriced && designsOnly !== 0 && <p className="text-label-sm" data-tree-no-price=""><WithoutPrice of={amount ? 'amount' : 'run'} /></p>}
       {!isUnpriced && designsOnly === null && <p className="text-label-sm text-secondary" data-tree-basis={tree.rates.basis}>{t(tree.rates.basis === 'measured' ? 'specs.recovery.tree.will.measured' : 'specs.recovery.tree.will.assumed')}</p>}
+      {designsOnly === null && e.pages > 0 && <p className="text-label-sm text-secondary" data-tree-proposed="">{t('specs.recovery.tree.will.proposed')}</p>}
       {tree.spentUsd > 0 && <p className="text-label-sm text-secondary" data-tree-spent={tree.spentUsd}>{t('specs.recovery.tree.will.spent', { spent: money(tree.spentUsd) })}</p>}
       {amount && (
         <Field id={amount.id} label={t('specs.recovery.tree.will.most')} hint={t('specs.recovery.tree.will.mostHint')} fault={amount.fault}>

@@ -27,6 +27,8 @@ export function useQuestionMark(isOn: boolean, open: () => void): void {
 export interface ShortcutsDialogProps {
   label: string
   places: readonly Place[]
+  /** `search/search-name.ts` */
+  searchName: string
   /** The keys that are one letter or sign work. */
   lettersOn: boolean
   onLetters(on: boolean): void
@@ -34,7 +36,7 @@ export interface ShortcutsDialogProps {
   onClose(): void
 }
 
-export function ShortcutsDialog({ label, places, lettersOn, onLetters, withAgent, onClose }: ShortcutsDialogProps) {
+export function ShortcutsDialog({ label, places, searchName, lettersOn, onLetters, withAgent, onClose }: ShortcutsDialogProps) {
   const { t } = useTranslation()
   // in the order of the menu
   const inOrder = [...places.filter(place => place.id === 'home'), ...groupsOf(MENU_GROUPS, places).flatMap(group => group.places)]
@@ -44,7 +46,7 @@ export function ShortcutsDialog({ label, places, lettersOn, onLetters, withAgent
     { id: 'previous', words: t('specs.menu.keys.previous'), key: 'K' },
   ]
   const others = [
-    { id: 'search', words: t('specs.search.box.label'), keys: searchShortcutLabel(isMac) },
+    { id: 'search', words: searchName, keys: searchShortcutLabel(isMac) },
     ...(withAgent ? [{ id: 'agent', words: t('specs.menu.keys.agent'), keys: agentShortcutLabel(isMac) }] : []),
   ]
   return (

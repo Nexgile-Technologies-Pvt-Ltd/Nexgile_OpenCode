@@ -80,6 +80,8 @@ export interface EnvironmentsWorld {
   ctx: TwoOrgContext
   app: WorldApp
   env: EnvironmentsEnv
+  /** What the service has, with these machines and switches. */
+  deps: AppDeps
   fake: FakeRunnerProvider
   runners: RunnerServices
   machines: FakeBuilders
@@ -126,7 +128,8 @@ export async function environmentsWorld(tag: string, o: { provider?: FakeRunnerP
   const deps = { runners, runnerCalls: { ...runnerCalls, openConnections: () => 0, close: async () => {} } as AppDeps['runnerCalls'], flags }
   const freshApp = () => w.app({ config: { runners: config.runners }, deps })
   let app = freshApp()
-  const worker: EnvironmentsWorld['worker'] = (changes = {}) => ({ ...environmentsEnvOf({ ...w.deps, ...deps, auditSink, logger: logs.logger } as never), ...changes })
+  const all = { ...w.deps, ...deps, auditSink, logger: logs.logger } as unknown as AppDeps
+  const worker: EnvironmentsWorld['worker'] = (changes = {}) => ({ ...environmentsEnvOf(all), ...changes })
   const env = worker()
   const queue = createJobQueue(w.t.db)
   let n = 0
@@ -161,7 +164,7 @@ export async function environmentsWorld(tag: string, o: { provider?: FakeRunnerP
   }
 
   return {
-    w, ctx, env, fake, runners, machines, logs, worker, pass, path, who, repository, freshApp,
+    w, ctx, env, deps: all, fake, runners, machines, logs, worker, pass, path, who, repository, freshApp,
     get app() { return app },
     async finish(environmentId, max = 60) {
       for (let i = 0; i < max; i++) {

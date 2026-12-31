@@ -1,0 +1,35 @@
+id: bill-reader
+title: Reads bills
+role: You read the bills that suppliers send.
+instructions: |
+  Write down the number, both dates, each line with its amount, and the total, as they stand in the bill.
+  Work out nothing yourself.
+model: main
+mode: read
+tools: []
+input:
+  type: object
+  properties:
+    bill: { type: string, maxLength: 20000 }
+  required: [bill]
+output:
+  type: object
+  properties:
+    number: { type: string, maxLength: 40 }
+    ordered: { type: string, format: date }
+    delivered: { type: string, format: date }
+    lines:
+      type: array
+      maxItems: 200
+      items:
+        type: object
+        properties:
+          text: { type: string, maxLength: 200 }
+          amount: { type: string, format: decimal, currency: EUR }
+        required: [text, amount]
+    total: { type: string, format: decimal, currency: EUR }
+  required: [number, lines, total]
+budget: { money: { amount: "0.10", currency: EUR } }
+max_model_calls: 3
+max_tool_calls: 0
+timeout: 2m

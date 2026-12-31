@@ -12,13 +12,13 @@ import { sayWhat } from '@nexgile/agent-spec/fairness'
 import { allOffersOf, type PackageOffer } from '@nexgile/agent-spec/others'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import { seesPeople } from '@nexgile/agent-spec/judges'
-import { checkReport, comparedGroupsOf, comparedWithOneAgent, judgesBeside, judgesOf, mainPart, readReport, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { checkReport, comparedGroupsOf, comparedWithOneAgent, judgesBeside, judgesOf, mainPart, readReport, variantsOf, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { type TrialOf, trialOf } from '@nexgile/agent-spec/trial'
 import { STUDIO_RELEASE_LIMITS as L, type StudioFinding, type StudioReportRefusal, type StudioTestReport } from '@nexgile/platform-client'
 import { findingJson } from '../reading/finding.ts'
 import { keptOf, type KeptNumbers } from '../trend/numbers.ts'
 import { failuresOf, type Failures } from './failures.ts'
-import { type CasesOfRelease, type RowOfRelease, rowsIn, sayOfRow } from './rows.ts'
+import { cameOf, type CasesOfRelease, type RowOfRelease, rowsIn, sayOfRow } from './rows.ts'
 
 export type Texts = Array<[path: string, content: string]>
 
@@ -62,6 +62,8 @@ export interface Looked {
   report: ShownReport | null
   /** What stays of it for the trend (QUA-6). */
   kept: KeptNumbers | null
+  /** What came out of the open cases of test sets that ran with it (#2412). */
+  came: ReturnType<typeof cameOf>
   /** Why the report proves nothing about these files now. */
   reasons: Array<{ code: StudioReportRefusal; message: string }>
 }
@@ -134,21 +136,22 @@ async function look({ files, digest, report: bytes, locked, rows = [], now }: Ex
     seesPeople: seesPeople({ ...NO_PARTS, ...(read.package.model as Partial<AgentPackage>) }),
     notApproved: errors.filter(({ code }) => WAITS_FOR_AN_APPROVAL.has(code)).slice(0, L.entries).map((one) => ({ file: one.file, finding: findingJson(one) })),
   }
-  if (!bytes) return { ...base, report: null, kept: null, reasons: [] }
+  if (!bytes) return { ...base, report: null, kept: null, came: [], reasons: [] }
   const shown = readReport(bytes)
-  if (!shown.ok) return { ...base, report: null, kept: null, reasons: [{ code: 'not_a_report', message: shown.message }] }
+  if (!shown.ok) return { ...base, report: null, kept: null, came: [], reasons: [{ code: 'not_a_report', message: shown.message }] }
   // a package with files that nobody can read has no tests that somebody could have run
-  if (!read.ok) return { ...base, report: showReport(shown.report, now), kept: null, reasons: [{ code: 'another_package', message: 'Files of this version cannot be read, so no tests ran with it. Repair them, and run the tests again.' }] }
+  if (!read.ok) return { ...base, report: showReport(shown.report, now), kept: null, came: [], reasons: [{ code: 'another_package', message: 'Files of this version cannot be read, so no tests ran with it. Repair them, and run the tests again.' }] }
   const pkg = read.package.model as AgentPackage
   const answer = await checkReport({ report: bytes, package: pkg, digest, locked: locked as PackageTest[], now: new Date(now) })
   const honest = answer.report ?? shown.report
-  return { ...base, report: showReport(honest, now, await rowsIn(honest, pkg, { locked, rows })), kept: keptOf(shown.report), reasons: answer.ok ? [] : answer.reasons.slice(0, 20) }
+  const known = await rowsIn(honest, pkg, { locked, rows })
+  return { ...base, report: showReport(honest, now, known, known.size === 0 && rows.length > 0), kept: keptOf(shown.report), came: cameOf(honest, known), reasons: answer.ok ? [] : answer.reasons.slice(0, 20) }
 }
 
 const DAY_MS = 86_400_000
 
-/** A report as a page shows it. Pure. `rows`: the real runs in it, by their numbers. */
-export function showReport(report: TestReportFile, now: number, rows: ReadonlyMap<string, RowOfRelease> = new Map()): ShownReport {
+/** A report as a page shows it. Pure. `rows`: the open cases of test sets in it, by their numbers. `withOpen`: the project has some, and those of the report are others. */
+export function showReport(report: TestReportFile, now: number, rows: ReadonlyMap<string, RowOfRelease> = new Map(), withOpen = false): ShownReport {
   const main = mainPart(report)
   const bad = main.cases.filter(({ runs }) => runs.length === 0 || runs.some(({ result }) => result !== 'passed'))
   const inOrder = [...bad.filter(({ must }) => must), ...bad.filter(({ must }) => !must)]
@@ -162,10 +165,11 @@ export function showReport(report: TestReportFile, now: number, rows: ReadonlyMa
     reserves: report.parts.flatMap(({ reserve_for: role, models, decision }) => (role === null ? [] : [{ role, name: models[role]?.name ?? '', passed: decision.result === 'passed' }])),
     rules: main.decision.rules.map(({ rule, outcome, message, cases }) => ({ rule, outcome, message, cases: cases.slice(0, 20) })),
     exceptions: report.exceptions.map(({ rule, person, reason, until }) => ({ rule, person, reason, until })),
-    counts: { cases: report.test_set.cases, must: report.test_set.must, locked: report.test_set.locked - rows.size, runs: main.cases.reduce((sum, { runs }) => sum + runs.length, 0), ...(rows.size > 0 && { rows: rows.size }) },
+    counts: { cases: report.test_set.cases, must: report.test_set.must, locked: report.test_set.locked - rows.size, runs: main.cases.reduce((sum, { runs }) => sum + runs.length, 0), ...(rows.size > 0 && { rows: rows.size }), ...(withOpen && report.test_set.locked > 0 && { withOpen }) },
     notPassed: inOrder.slice(0, L.cases).map(({ id, title, must, locked, runs }) => {
       const [row, passed] = [rows.get(id), runs.filter(({ result }) => result === 'passed').length]
-      if (!row) return { id, title, must, locked, passed, runs: runs.length, why: whyOf(runs) }
+      const variants = variantsJson({ runs })
+      if (!row) return { id, title, must, locked, passed, runs: runs.length, why: whyOf(runs), ...(variants && { variants }) }
       return { id, title: row.title, must, locked: false, passed, runs: runs.length, why: runs.map(sayOfRow).find((says) => says !== null) ?? null, row: { setId: row.setId, caseId: row.caseId } }
     }),
     more: inOrder.length > L.cases,
@@ -177,6 +181,11 @@ export function showReport(report: TestReportFile, now: number, rows: ReadonlyMa
     compared: comparedJson(main.cases),
     ranIn: `${report.program.name} ${report.program.version}`,
   }
+}
+
+function variantsJson(one: Pick<ReportCase, 'runs'>): StudioTestReport['notPassed'][number]['variants'] | null {
+  const found = variantsOf(one)
+  return found && { all: found.all, wrong: found.wrong.slice(0, L.variants).map(({ variant, ...more }) => ({ id: variant, ...more })) }
 }
 
 /** What the judges did not find good, with the reason. What nobody could judge comes last. A locked case has none of it in the report. */

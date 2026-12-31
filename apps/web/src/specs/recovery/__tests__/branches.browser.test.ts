@@ -91,6 +91,30 @@ describe.skipIf(fixture.isMissing)('the parts of a run that are written at the s
     })
   }, 60_000)
 
+  test('Pause and Continue take turns by keys alone: whoever pressed one stands on the other; who went on meanwhile stays there', async () => {
+    await open('', async (page) => {
+      const button = (what: 'pause' | 'continue') => page.locator(`[data-recovery-press="${what}"]`)
+      const standsOn = (what: string) => page.waitForFunction((one) => (document.activeElement as HTMLElement | null)?.dataset.recoveryPress === one, what, { timeout: 5_000 })
+      await button('pause').focus()
+      for (const next of ['continue', 'pause', 'continue'] as const) {
+        await page.keyboard.press('Enter')
+        await button(next).waitFor()
+        await standsOn(next)
+      }
+      // the answer takes a while, and the person opens a part meanwhile
+      await page.evaluate(() => {
+        const w = window as unknown as InPage
+        w.service.before = () => new Promise((resolve) => { w.letGo = resolve })
+      })
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => (window as unknown as InPage).letGo !== undefined)
+      await row(page, 1).locator('button[aria-expanded]').first().focus()
+      await page.evaluate(() => (window as unknown as InPage).letGo!())
+      await button('pause').waitFor()
+      expect(await page.evaluate(() => document.activeElement?.closest('[data-recovery-area]') !== null)).toBe(true)
+    })
+  }, 60_000)
+
   test('a part that somebody stopped goes on with another limit, in one step', async () => {
     await open('', async (page) => {
       await more(page, 1)

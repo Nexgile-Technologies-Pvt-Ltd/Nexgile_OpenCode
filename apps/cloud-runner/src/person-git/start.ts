@@ -7,8 +7,9 @@ import type { GitHubAccessHandle } from '../github/access.ts'
 import { credentialHelperValue } from '../github/gitconfig.ts'
 import type { PlatformApi } from '../platform-api.ts'
 import { sessionGitDirOf } from '../sandbox-launcher.ts'
+import { neverApproves } from '../agent-approvals.ts'
 import { ANSWER_MS, createPersonGitConnection } from './connection.ts'
-import { createPersonGit, LOOK_MS, type PersonGitSessions } from './index.ts'
+import { createPersonGit, LOOK_MS, type PersonGitOptions, type PersonGitSessions } from './index.ts'
 
 export const PERSON_COMMITS_FEATURE = 'cloud.person_commits'
 
@@ -18,9 +19,10 @@ export interface PersonGitParts {
   api: (timeoutMs: number, retries: number) => PlatformApi
   token: () => string
   emit: (events: RunnerEventEntry[]) => void
+  mergeRefusal: NonNullable<PersonGitOptions['mergeRefusal']>
 }
 
-export async function startPersonGit({ cfg, github, api, token, emit }: PersonGitParts): Promise<PersonGitSessions & { root: string }> {
+export async function startPersonGit({ cfg, github, api, token, emit, mergeRefusal }: PersonGitParts): Promise<PersonGitSessions & { root: string }> {
   const root = sessionGitDirOf(github.socket.path)
   setPersonInHooks(true)
   let hooks: string | undefined
@@ -39,6 +41,8 @@ export async function startPersonGit({ cfg, github, api, token, emit }: PersonGi
     hooksDir: () => (hooks ??= chatHooks()),
     configDir: cfg.configDir,
     emit,
+    mergeRefusal,
+    neverApproves,
     lookMs: Math.max(1_000, LOOK_MS * cfg.timeScale),
   })
   github.setOpenAsPerson((by, remote, pull) => sessions.openPull(by, remote, pull))

@@ -5,26 +5,26 @@
  */
 import type { CODE_FINDING_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
-import { isServiceToken, memberIdOf } from '../../authz/authorize.ts'
-import { roleAllows } from '../../authz/policy.ts'
-import { auditActor } from '../../audit/route-hook.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
-import { START_OUTSIDE_FLAG } from '../../cowork/threads/service.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { runExportFileName } from '../../testing/run-csv.ts'
+import { startsOutside } from '../batches/env.ts'
 import { mayOpenRepository, type OpenRepositories, openRepositories } from './access.ts'
-import { codeAt, withCode } from './code.ts'
+import { codeAt } from './code.ts'
 import { findingsCsv, titleOfKind } from './csv.ts'
+import { takeRuns } from './file.ts'
 import { findingsEnv } from './index.ts'
 import { readRepair, startRepair } from './repair.ts'
-import { OWN_TOOL, readSarif, sarifFile, type SarifRun } from './sarif.ts'
+import { readSarif, sarifFile } from './sarif.ts'
 import { assign, endAccepted, saySettings, saySeverity, sayState } from './service.ts'
 import { everyFinding, type Filter, listFindings, listGroups, type MayDo, readFinding, readNumbers, readSettings, rowsOf } from './store.ts'
-import { addFindings, assertNotTooMany, byWhom, type FindingsEnv, repositoryOf } from './take.ts'
+import { byWhom, type FindingsEnv, repositoryOf } from './take.ts'
 import { tellAssignee } from './tell.ts'
-import type { FindingActor, TakeIn, TakenIn } from './types.ts'
+import type { FindingActor } from './types.ts'
+import { actorOf, personOf } from './who.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
@@ -39,21 +39,12 @@ const WRITE = { action: 'security.write', orgFrom: 'params.orgId', transaction: 
 const MANAGE = { action: 'security.manage', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
 const OWN_ROWS = { none: 'writes its own security.* audit rows in the transaction of the change (none when nothing changed)' } as const
 
-/** The person who asks, also with a token of theirs; null for a token of the organisation itself, which is nobody, whoever made it. */
-const personOf = ({ principal }: RequestContext): string | null => (isServiceToken(principal) ? null : memberIdOf(principal))
-
-const actorOf = (ctx: RequestContext): FindingActor => {
-  const { actorType, actorId } = auditActor(ctx.principal)
-  return { userId: personOf(ctx), audit: { type: actorType, id: actorId }, meta: { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null } }
-}
-
 export function codeFindingHandlers(deps: AppDeps): Handlers<typeof CODE_FINDING_ROUTES> {
   const env: FindingsEnv = findingsEnv(deps)
-  const mayDo = (ctx: RequestContext): MayDo => ({ mayWrite: roleAllows(ctx.org!.role, 'security.write'), mayManage: roleAllows(ctx.org!.role, 'security.manage'), mayRepair: mayRepair(ctx) })
+  const mayDo = (ctx: RequestContext): MayDo => ({ mayWrite: memberAllows(ctx.org!.standing, 'security.write'), mayManage: memberAllows(ctx.org!.standing, 'security.manage'), mayRepair: mayRepair(ctx) })
   /** The switch of the threads counts for the person. A token starts them at the door of the API. */
   function mayRepair(ctx: RequestContext): boolean {
-    if (ctx.principal.kind !== 'user' || !roleAllows(ctx.org!.role, 'security.write')) return false
-    return ([START_OUTSIDE_FLAG, 'cloud.tasks.start'] as const).every((flag) => deps.flags.isEnabled(flag, { orgId: ctx.org!.orgId, userId: personOf(ctx)! }))
+    return ctx.principal.kind === 'user' && memberAllows(ctx.org!.standing, 'security.write') && startsOutside(deps, ctx.org!.orgId, personOf(ctx)!)
   }
 
   /** A transaction with the repositories that are open to whoever asks. Accepted ones that are over by now are open again before anybody reads. */
@@ -155,7 +146,7 @@ export function codeFindingHandlers(deps: AppDeps): Handlers<typeof CODE_FINDING
         if (!(await mayOpenRepository(deps, { orgId, userId: actor.userId }, query.repositoryId))) throw new ApiError('not_found')
         const repository = await deps.db.withOrg(orgId, (tx) => repositoryOf(tx, query.repositoryId), { name: 'security.file.repository' })
         const runs = readSarif(new Uint8Array(await new Response(bodyStream).arrayBuffer()))
-        return takeFile(orgId, actor, repository, query, runs)
+        return takeRuns({ db: deps.db, findings: env, logger: deps.logger, now: deps.now, codeAt: (id, of, place) => codeAt(deps, id, of, place) }, orgId, actor, repository, { ...query, isWhole: query.whole === 'true' }, runs)
       },
     },
   }
@@ -172,60 +163,4 @@ export function codeFindingHandlers(deps: AppDeps): Handlers<typeof CODE_FINDING
     const [org] = await tx.named('security.file.org')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
     return { rows, slug: org!.slug, day: new Date(deps.now()).toISOString().slice(0, 10) }
   }
-
-  /** What a scanner wrote, taken in for one repository. Each tool in the file is a source of its own, and either all of them come in or none. */
-  async function takeFile(orgId: string, actor: FindingActor, repository: Awaited<ReturnType<typeof repositoryOf>>, query: { branch?: string; commit?: string; whole: 'true' | 'false' }, runs: readonly SarifRun[]) {
-    const { others, known } = await deps.db.withOrg(
-      orgId,
-      async (tx) => ({
-        others: await tx.named('security.file.others')<{ url: string | null; cloneUrl: string | null }>`
-          select html_url as url, clone_url as "cloneUrl" from repositories where org_id = ${tx.orgId} and id <> ${repository.id} and removed_at is null`,
-        // a file that we wrote ourselves: what of it is in the list already
-        known: new Set((await tx.named('security.file.own')<{ id: string }>`
-          select id from security_findings where org_id = ${tx.orgId} and repository_id = ${repository.id} and id = any(array(select value::uuid from jsonb_array_elements_text(${JSON.stringify(runs.flatMap((run) => run.own.map(({ id }) => id)))}::text::jsonb)))`).map(({ id }) => id)),
-      }),
-      { name: 'security.file.about' },
-    )
-    const elsewhere = new Set(others.flatMap(({ url, cloneUrl }) => [url, cloneUrl]).filter((url) => url !== null).map(sameAddress))
-    const mine = runs.filter((run) => !run.repositories.some((uri) => elsewhere.has(sameAddress(uri))))
-    const leftOut = runs.filter((run) => !mine.includes(run)).reduce((n, run) => n + run.findings.length + run.own.length, 0)
-    const own = mine.flatMap((run) => run.own).filter(({ id }) => known.has(id)).length
-    const newOf = (run: SarifRun) => [...run.findings, ...run.own.flatMap(({ id, finding }) => (known.has(id) || !finding ? [] : [finding]))]
-    const now = deps.now()
-    const takes: Array<Pick<TakeIn, 'branch' | 'commit' | 'seenAt' | 'findings'> & { source: string; isWhole: boolean }> = []
-    for (const [name, of] of Map.groupBy(mine, (run) => run.source)) {
-      if (name === OWN_TOOL && of.every((run) => newOf(run).length === 0)) continue
-      const found = of.flatMap(newOf)
-      assertNotTooMany(found.length)
-      const branch = query.branch ?? of.find((run) => run.branch)?.branch ?? repository.defaultBranch ?? 'main'
-      const commit = query.commit ?? of.find((run) => run.commit)?.commit ?? null
-      const code = await codeAt(deps, orgId, repository, { branch, commit }).catch((error: unknown) => {
-        deps.logger.info('The code of a repository was not read for the findings of a file', { event: 'security.file.no_code', org_id: orgId, error: error instanceof Error ? error.name : 'unknown' })
-        return null
-      })
-      const ended = of.map((run) => run.endedAt?.getTime() ?? now)
-      takes.push({
-        source: name, branch, commit: code?.commit ?? commit, seenAt: new Date(Math.min(now, ...ended)), findings: await withCode(found, repository.fullName, code?.read ?? null),
-        // a tool that broke off names only a part, whatever somebody says about the file
-        isWhole: query.whole === 'true' && name !== OWN_TOOL && !of.some((run) => run.isBroken),
-      })
-    }
-    const taken = await deps.db.withOrg(
-      orgId,
-      async (tx) => {
-        const all: TakenIn[] = []
-        for (const { source, branch, commit, seenAt, findings, isWhole } of takes) {
-          all.push(await addFindings(tx, env, actor, { repositoryId: repository.id, branch, commit, seenAt, source: { kind: 'scanner', name: source }, findings, whole: isWhole ? { areas: ['security'] } : null }))
-        }
-        return all
-      },
-      { ...(actor.userId ? { userId: actor.userId } : {}), name: 'security.file.take' },
-    )
-    const sum = (of: (one: TakenIn) => number) => taken.reduce((n, one) => n + of(one), 0)
-    return { sources: [...new Set(mine.map((run) => run.source.slice(0, 100)))].slice(0, 50), found: own + sum((t) => t.found), added: sum((t) => t.added), back: sum((t) => t.back), gone: sum((t) => t.gone), quiet: sum((t) => t.quiet), leftOut }
-  }
 }
-
-/** `https://github.com/acme/shop.git`, `git@github.com:acme/shop` and `https://github.com/Acme/Shop/` are one repository. */
-export const sameAddress = (uri: string): string =>
-  uri.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/^[^@/]*@/, '').replace(/^([^/:]+):(?!\d+\/)/, '$1/').replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/\.git$/, '')

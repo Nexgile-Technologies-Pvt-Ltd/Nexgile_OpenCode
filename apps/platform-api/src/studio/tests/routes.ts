@@ -13,13 +13,14 @@ import { allowsInProject } from '../../authz/studio-project.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
 import { runExportFileName } from '../../testing/run-csv.ts'
 import { studioEnv } from '../env.ts'
 import { actorOf, standingIn } from '../projects/routes.ts'
 import { noProjectRight } from '../rights.ts'
 import { keepSaved, lookSaved, saveSet } from './runs/files.ts'
 import { acceptSet, askForSet, changeOf, declineSet, takeBackAsk } from './runs/service.ts'
-import { casesOf, createSet, decide, keepPast, lock, lookPast, makeAgain, removeSet, testFiles, testsOf, updateSet } from './service.ts'
+import { casesOf, createSet, decide, keepPast, lock, lookPast, makeAgain, removeSet, testFiles, testsOf, updateSet, withRelease } from './service.ts'
 
 /** Each of them reads the whole package. */
 const PAGES: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
@@ -61,7 +62,11 @@ export function studioTestsHandlers(deps: AppDeps): Handlers<typeof STUDIO_TESTS
     },
     'studio.tests.updateSet': {
       authz: DECIDE, rateLimit: CHANGES, audit: OWN_ROWS,
-      handle: (ctx, { params, body }) => updateSet(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.setId, body),
+      handle(ctx, { params, body }) {
+        // what was said while the switch was on goes on, and can be taken back
+        if (body.allWithRelease && !deps.flags.isEnabled('studio.gaps.qua', { orgId: params.orgId })) throw new ApiError('feature_disabled', undefined, { details: { flag: 'studio.gaps.qua' } })
+        return updateSet(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.setId, body)
+      },
     },
     'studio.tests.deleteSet': {
       authz: DECIDE, rateLimit: CHANGES, audit: OWN_ROWS,
@@ -89,6 +94,10 @@ export function studioTestsHandlers(deps: AppDeps): Handlers<typeof STUDIO_TESTS
     'studio.tests.lock': {
       authz: DECIDE, rateLimit: CHANGES, audit: OWN_ROWS,
       handle: (ctx, { params, body }) => lock(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.setId, body),
+    },
+    'studio.tests.withRelease': {
+      authz: VIEW, rateLimit: PAGES, audit: null,
+      handle: (ctx, { params }) => withRelease(orgScope(ctx).tx, params.projectId, params.setId),
     },
     'studio.tests.change': {
       authz: VIEW, rateLimit: PAGES, audit: null,

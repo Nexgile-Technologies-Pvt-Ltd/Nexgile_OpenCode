@@ -5,10 +5,11 @@
  * repository at its Git host gets the same 404 as for one that is not there (access.ts).
  */
 import type { OrgTx } from '@nexgile/db'
-import { roleAllows, WIKI_DEFAULTS, type ROUTES, type Wiki } from '@nexgile/platform-client'
+import {  WIKI_DEFAULTS, type ROUTES, type Wiki } from '@nexgile/platform-client'
 import type { AuditAction } from '../audit/catalogue.ts'
 import type { AuditEventInput } from '../audit/sink.ts'
 import { isServiceToken, memberIdOf, orgScope } from '../authz/authorize.ts'
+import { memberAllows } from '../authz/policy.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -59,8 +60,8 @@ export function wikiHandlers(deps: AppDeps, env: WikiEnv = wikiEnv(deps)): { [Id
   const asker = (ctx: RequestContext) => {
     ctx.responseHeaders.set('Cache-Control', 'no-store')
     const userId = isServiceToken(ctx.principal) ? null : memberIdOf(ctx.principal)
-    const role = ctx.principal.kind === 'user' ? ctx.org?.role : undefined
-    return { userId, may: { manage: role !== undefined && roleAllows(role, 'wiki.manage'), edit: role !== undefined && roleAllows(role, 'wiki.edit') } }
+    const who = ctx.principal.kind === 'user' ? ctx.org?.standing : undefined
+    return { userId, may: { manage: who !== undefined && memberAllows(who, 'wiki.manage'), edit: who !== undefined && memberAllows(who, 'wiki.edit') } }
   }
   const person = (ctx: RequestContext): string => {
     if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
@@ -99,11 +100,11 @@ export function wikiHandlers(deps: AppDeps, env: WikiEnv = wikiEnv(deps)): { [Id
     })
   const orgAnswer = async (ctx: RequestContext, tx: OrgTx) => {
     const settings = await store.orgSettings(tx)
-    const role = ctx.principal.kind === 'user' ? ctx.org?.role : undefined
+    const who = ctx.principal.kind === 'user' ? ctx.org?.standing : undefined
     const usd = (await store.spentIn(tx, null, now())).all
     return {
       settings: { isAutomatic: settings.isAutomatic, monthlyUsd: settings.monthlyUsd }, version: settings.version, monthUsd: Math.round(usd * 10_000) / 10_000,
-      may: { manage: role !== undefined && roleAllows(role, 'org.update') }, problem: (await env.models.names(tx)).length === 0 ? ('no_model' as const) : null,
+      may: { manage: who !== undefined && memberAllows(who, 'org.update') }, problem: (await env.models.names(tx)).length === 0 ? ('no_model' as const) : null,
     }
   }
 

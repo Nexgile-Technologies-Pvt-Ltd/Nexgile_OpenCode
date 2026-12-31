@@ -28,6 +28,10 @@ exports[`every event has a sentence in every language en 1`] = `
     With: customer Ada Example"
 ,
   
+"run.started: The clock started “call:address”.
+    (plain)"
+,
+  
 "file.came: A file came with an answer from “freight”: PDF, 1 kB. ClamAV found no virus in it.
     (plain)
     File: ask-freight.files.1 Papers of Ada Example.pdf"
@@ -1082,6 +1086,30 @@ exports[`every event has a sentence in every language en 1`] = `
     What stands there: May | 42"
 ,
   
+"file.reading_asked: Mia Member chose how much is read on the pages of a file: everything on the page.
+    (plain)
+    Pages to read next: 12"
+,
+  
+"file.reading_asked: Mia Member chose how much is read on the pages of a file: what each page needs.
+    (plain)
+    Pages to read next: 1"
+,
+  
+"file.reading_asked: Mia Member chose how much is read on the pages of a file: the text alone.
+    (plain)
+    Pages to read next: 0"
+,
+  
+"file.reading_asked: Mia Member chose how much is read on the pages of a file: other_level.
+    (plain)
+    Pages to read next: 2"
+,
+  
+"file.reading_asked: Mia Member asked for everything on page 7 of a file.
+    (plain)"
+,
+  
 "file.shown: The model of “Read the letter” saw a page of a file as a picture.
     (plain)
     Pages: 1"
@@ -1307,6 +1335,49 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     With: customer Ada Example · amount 300.00
     Result: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: The rule “refund-by-country”, in its variant “austria”, decided by its row “medium”.
+    (plain)
+    With: amount 450.00 · customer.region AT
+    Result: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: The rule “refund-by-country”, in its basis, decided by its row “medium”.
+    (plain)
+    With: amount 450.00 · customer.region AT
+    Result: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: No row of the rule “refund-by-country”, in its variant “austria”, fitted, so what it says for all other cases holds.
+    (plain)
+    With: amount 450.00 · customer.region AT
+    Result: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: 2 rows of the rule “refund-by-country”, in its variant “austria”, fitted: “small” and “medium”.
+    (plain)
+    What each row gave: small 10 · medium 30
+    With: amount 450.00 · customer.region AT
+    Result: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: No row of the rule “refund-by-country”, in its variant “austria”, fitted.
+    (plain)
+    With: amount 450.00 · customer.region AT
+    Result: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: The rule “refund-by-country”, in its variant “nobody-knows”, decided by its row “medium”.
+    (plain)
+    With: amount 450.00 · customer.region AT
+    Result: decision ask
     Version: refund 1.4.0"
 ,
   
@@ -2881,22 +2952,22 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: on the way to another system"
 ,
   
-"content.checked: The check of the content hid 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, 6 passwords or keys, 7 names, 8 postal addresses, 9 dates of birth, 10 user names, 11 tax numbers, 12 identity card numbers, 13 health insurance numbers, 14 passport numbers, 15 driving licences, 16 number plates, 17 bank codes or account numbers, 18 IP addresses, 19 MAC addresses, 20 places on the map, and 21 × “Customer number”.
+"content.checked: The check of the content hid 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, 6 passwords or keys, 7 names, 8 postal addresses, 9 dates of birth, 10 user names, 11 tax numbers, 12 identity card numbers, 13 health insurance numbers, 14 passport numbers, 15 driving licences, 16 number plates, 17 bank codes or account numbers, 18 IP addresses, 19 MAC addresses, 20 places on the map, 21 × “Customer number”, 22 links, 23 dates, 24 times of day, 25 ages, and 26 numbers of phones or SIM cards.
     (plain)
     Details: in what came back from outside"
 ,
   
-"content.checked: The check of the content counted 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, 6 passwords or keys, 7 names, 8 postal addresses, 9 dates of birth, 10 user names, 11 tax numbers, 12 identity card numbers, 13 health insurance numbers, 14 passport numbers, 15 driving licences, 16 number plates, 17 bank codes or account numbers, 18 IP addresses, 19 MAC addresses, 20 places on the map, and 21 × “Customer number” and let it through.
+"content.checked: The check of the content counted 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, 6 passwords or keys, 7 names, 8 postal addresses, 9 dates of birth, 10 user names, 11 tax numbers, 12 identity card numbers, 13 health insurance numbers, 14 passport numbers, 15 driving licences, 16 number plates, 17 bank codes or account numbers, 18 IP addresses, 19 MAC addresses, 20 places on the map, 21 × “Customer number”, 22 links, 23 dates, 24 times of day, 25 ages, and 26 numbers of phones or SIM cards and let it through.
     (plain)
     Details: in what came back from outside"
 ,
   
-"content.checked: The check of the content hid 1 × “Customer number”, 2 places on the map, 3 MAC addresses, 4 IP addresses, 5 bank codes or account numbers, 6 number plates, 7 driving licences, 8 passport numbers, 9 health insurance numbers, 10 identity card numbers, 11 tax numbers, 12 user names, 13 dates of birth, 14 postal addresses, 15 names, 16 passwords or keys, 17 phone numbers, 18 email addresses, 19 US social security numbers, 20 bank accounts, and 21 card numbers.
+"content.checked: The check of the content hid 1 number of a phone or SIM card, 2 ages, 3 times of day, 4 dates, 5 links, 6 × “Customer number”, 7 places on the map, 8 MAC addresses, 9 IP addresses, 10 bank codes or account numbers, 11 number plates, 12 driving licences, 13 passport numbers, 14 health insurance numbers, 15 identity card numbers, 16 tax numbers, 17 user names, 18 dates of birth, 19 postal addresses, 20 names, 21 passwords or keys, 22 phone numbers, 23 email addresses, 24 US social security numbers, 25 bank accounts, and 26 card numbers.
     (plain)
     Details: in what came back from outside"
 ,
   
-"content.checked: The check of the content hid 1 card number, 1 bank account, 1 US social security number, 1 email address, 1 phone number, 1 password or key, 1 name, 1 postal address, 1 date of birth, 1 user name, 1 tax number, 1 identity card number, 1 health insurance number, 1 passport number, 1 driving licence, 1 number plate, 1 bank code or account number, 1 IP address, 1 MAC address, 1 place on the map, and 1 × “Customer number”.
+"content.checked: The check of the content hid 1 card number, 1 bank account, 1 US social security number, 1 email address, 1 phone number, 1 password or key, 1 name, 1 postal address, 1 date of birth, 1 user name, 1 tax number, 1 identity card number, 1 health insurance number, 1 passport number, 1 driving licence, 1 number plate, 1 bank code or account number, 1 IP address, 1 MAC address, 1 place on the map, 1 × “Customer number”, 1 link, 1 date, 1 time of day, 1 age, and 1 number of a phone or SIM card.
     (plain)
     Details: in what came back from outside"
 ,
@@ -3104,6 +3175,12 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: No answer for 60 seconds."
 ,
   
+"action.failed: “Invoice” waits until the work over there is over.
+    (waiting)
+    With: customer Ada Example · amount 300.00
+    Details: Run 7 of Ada Example is not over yet."
+,
+  
 "step.finished: “Read the letter” failed. (made_up)
     (bad)
     Details: Ada Example asked twice."
@@ -3289,6 +3366,10 @@ exports[`every event has a sentence in every language de 1`] = `
 "run.started: Ein anderer Lauf hat „Refund a customer“ gestartet (workflow-1).
     (plain)
     Mit: customer Ada Example"
+,
+  
+"run.started: Die Uhr hat „call:address“ gestartet.
+    (plain)"
 ,
   
 "file.came: Mit einer Antwort von „freight“ ist eine Datei gekommen: PDF, 1 kB. ClamAV hat keinen Virus darin gefunden.
@@ -4345,6 +4426,30 @@ exports[`every event has a sentence in every language de 1`] = `
     Was dort steht: May | 42"
 ,
   
+"file.reading_asked: Mia Member hat gewählt, wie viel auf den Seiten einer Datei gelesen wird: alles auf der Seite.
+    (plain)
+    Seiten, die jetzt gelesen werden: 12"
+,
+  
+"file.reading_asked: Mia Member hat gewählt, wie viel auf den Seiten einer Datei gelesen wird: was jede Seite braucht.
+    (plain)
+    Seiten, die jetzt gelesen werden: 1"
+,
+  
+"file.reading_asked: Mia Member hat gewählt, wie viel auf den Seiten einer Datei gelesen wird: nur der Text.
+    (plain)
+    Seiten, die jetzt gelesen werden: 0"
+,
+  
+"file.reading_asked: Mia Member hat gewählt, wie viel auf den Seiten einer Datei gelesen wird: other_level.
+    (plain)
+    Seiten, die jetzt gelesen werden: 2"
+,
+  
+"file.reading_asked: Mia Member wollte alles auf Seite 7 einer Datei gelesen haben.
+    (plain)"
+,
+  
 "file.shown: Das Modell von „Read the letter“ hat eine Seite einer Datei als Bild gesehen.
     (plain)
     Seiten: 1"
@@ -4570,6 +4675,49 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example · amount 300.00
     Ergebnis: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Die Regel „refund-by-country“, in ihrer Variante „austria“, hat mit ihrer Zeile „medium“ entschieden.
+    (plain)
+    Mit: amount 450.00 · customer.region AT
+    Ergebnis: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Die Regel „refund-by-country“, in ihrer Basis, hat mit ihrer Zeile „medium“ entschieden.
+    (plain)
+    Mit: amount 450.00 · customer.region AT
+    Ergebnis: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Keine Zeile der Regel „refund-by-country“, in ihrer Variante „austria“, passte. Deshalb gilt, was sie für alle anderen Fälle sagt.
+    (plain)
+    Mit: amount 450.00 · customer.region AT
+    Ergebnis: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: 2 Zeilen der Regel „refund-by-country“, in ihrer Variante „austria“, passten: „small“ und „medium“.
+    (plain)
+    Was jede Zeile ergab: small 10 · medium 30
+    Mit: amount 450.00 · customer.region AT
+    Ergebnis: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Keine Zeile der Regel „refund-by-country“, in ihrer Variante „austria“, passte.
+    (plain)
+    Mit: amount 450.00 · customer.region AT
+    Ergebnis: decision ask
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Die Regel „refund-by-country“, in ihrer Variante „nobody-knows“, hat mit ihrer Zeile „medium“ entschieden.
+    (plain)
+    Mit: amount 450.00 · customer.region AT
+    Ergebnis: decision ask
     Version: refund 1.4.0"
 ,
   
@@ -6144,22 +6292,22 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: auf dem Weg zu einem anderen System"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerscheinnummern, 16 Kennzeichen, 17 Bankleitzahlen oder Kontonummern, 18 IP-Adressen, 19 MAC-Adressen, 20 Orte auf der Karte und 21 × „Customer number“ verdeckt.
+"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerscheinnummern, 16 Kennzeichen, 17 Bankleitzahlen oder Kontonummern, 18 IP-Adressen, 19 MAC-Adressen, 20 Orte auf der Karte, 21 × „Customer number“, 22 Links, 23 Datumsangaben, 24 Uhrzeiten, 25 Altersangaben und 26 Nummern von Telefonen oder SIM-Karten verdeckt.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerscheinnummern, 16 Kennzeichen, 17 Bankleitzahlen oder Kontonummern, 18 IP-Adressen, 19 MAC-Adressen, 20 Orte auf der Karte und 21 × „Customer number“ gezählt und durchgelassen.
+"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerscheinnummern, 16 Kennzeichen, 17 Bankleitzahlen oder Kontonummern, 18 IP-Adressen, 19 MAC-Adressen, 20 Orte auf der Karte, 21 × „Customer number“, 22 Links, 23 Datumsangaben, 24 Uhrzeiten, 25 Altersangaben und 26 Nummern von Telefonen oder SIM-Karten gezählt und durchgelassen.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat 1 × „Customer number“, 2 Orte auf der Karte, 3 MAC-Adressen, 4 IP-Adressen, 5 Bankleitzahlen oder Kontonummern, 6 Kennzeichen, 7 Führerscheinnummern, 8 Passnummern, 9 Nummern der Krankenversicherung, 10 Ausweisnummern, 11 Steuernummern, 12 Benutzernamen, 13 Geburtsdaten, 14 Postanschriften, 15 Namen, 16 Passwörter oder Schlüssel, 17 Telefonnummern, 18 E-Mail-Adressen, 19 US-Sozialversicherungsnummern, 20 Bankverbindungen und 21 Kartennummern verdeckt.
+"content.checked: Die Prüfung des Inhalts hat 1 Nummer eines Telefons oder einer SIM-Karte, 2 Altersangaben, 3 Uhrzeiten, 4 Datumsangaben, 5 Links, 6 × „Customer number“, 7 Orte auf der Karte, 8 MAC-Adressen, 9 IP-Adressen, 10 Bankleitzahlen oder Kontonummern, 11 Kennzeichen, 12 Führerscheinnummern, 13 Passnummern, 14 Nummern der Krankenversicherung, 15 Ausweisnummern, 16 Steuernummern, 17 Benutzernamen, 18 Geburtsdaten, 19 Postanschriften, 20 Namen, 21 Passwörter oder Schlüssel, 22 Telefonnummern, 23 E-Mail-Adressen, 24 US-Sozialversicherungsnummern, 25 Bankverbindungen und 26 Kartennummern verdeckt.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 1 Bankverbindung, 1 US-Sozialversicherungsnummer, 1 E-Mail-Adresse, 1 Telefonnummer, 1 Passwort oder Schlüssel, 1 Name, 1 Postanschrift, 1 Geburtsdatum, 1 Benutzername, 1 Steuernummer, 1 Ausweisnummer, 1 Nummer der Krankenversicherung, 1 Passnummer, 1 Führerscheinnummer, 1 Kennzeichen, 1 Bankleitzahl oder Kontonummer, 1 IP-Adresse, 1 MAC-Adresse, 1 Ort auf der Karte und 1 × „Customer number“ verdeckt.
+"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 1 Bankverbindung, 1 US-Sozialversicherungsnummer, 1 E-Mail-Adresse, 1 Telefonnummer, 1 Passwort oder Schlüssel, 1 Name, 1 Postanschrift, 1 Geburtsdatum, 1 Benutzername, 1 Steuernummer, 1 Ausweisnummer, 1 Nummer der Krankenversicherung, 1 Passnummer, 1 Führerscheinnummer, 1 Kennzeichen, 1 Bankleitzahl oder Kontonummer, 1 IP-Adresse, 1 MAC-Adresse, 1 Ort auf der Karte, 1 × „Customer number“, 1 Link, 1 Datum, 1 Uhrzeit, 1 Altersangabe und 1 Nummer eines Telefons oder einer SIM-Karte verdeckt.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,
@@ -6365,6 +6513,12 @@ exports[`every event has a sentence in every language de 1`] = `
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: No answer for 60 seconds."
+,
+  
+"action.failed: „Invoice“ wartet, bis die Arbeit dort vorbei ist.
+    (waiting)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: Run 7 of Ada Example is not over yet."
 ,
   
 "step.finished: „Read the letter“ ist fehlgeschlagen. (made_up)

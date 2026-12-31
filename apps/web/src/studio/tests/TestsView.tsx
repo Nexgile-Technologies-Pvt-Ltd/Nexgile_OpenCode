@@ -113,12 +113,12 @@ export default function TestsView({ project, version, files, read, findings, may
         {tests && place.set === null && place.page === null && <Overview {...shared} checkHref={checkHref} tests={tests} mayEdit={mayEdit} hasQuality={hasQuality} classSteps={hasScores ? classSteps : 0} place={place} version={version} onChanged={again} onReload={onReload} />}
         {place.page === 'judges' && (
           <Suspense fallback={<LoadingRows label={t('studio.judges.reading')} />}>
-            <JudgesPage {...shared} onShown={settle} place={place} model={read.package.model} version={version} mayEdit={mayEdit} onReload={onReload} />
+            <JudgesPage {...{ ...shared, project, files, findings }} onShown={settle} place={place} model={read.package.model} version={version} mayEdit={mayEdit} onReload={onReload} />
           </Suspense>
         )}
         {place.page === 'report' && (
           <Suspense fallback={<LoadingRows label={t('studio.trend.reading')} />}>
-            <ReportPage {...shared} key={place.report} onShown={settle} id={place.report} />
+            <ReportPage key={place.report} {...shared} onShown={settle} id={place.report} />
           </Suspense>
         )}
         {place.page === 'scores' && (
@@ -146,9 +146,9 @@ export default function TestsView({ project, version, files, read, findings, may
           : <p>{t('studio.errors.notAllowed')}</p>)}
         {tests && place.set !== null && !set && <p data-set-gone="">{t('studio.tests.set.gone')}</p>}
         {tests && set && ((place.page === 'edit' && !tests.mayDecide) || (place.page === 'file' && !mayEdit)) && <p>{t('studio.errors.notAllowed')}</p>}
-        {tests && set && place.page === 'edit' && tests.mayDecide && <SetForm {...shared} key={set.id} tests={tests} set={set} onDone={(changed, focus) => { again(); go({ set: changed.id }, t('studio.tests.done.changed'), focus) }} />}
+        {tests && set && place.page === 'edit' && tests.mayDecide && <SetForm key={set.id} {...shared} tests={tests} set={set} onDone={(changed, focus) => { again(); go({ set: changed.id }, t('studio.tests.done.changed'), focus) }} />}
         {tests && set && !set.runs && place.page === 'file' && mayEdit && (
-          <FilePage {...shared} key={set.id} set={set} testedTitle={testedTitle!} model={read.package.model} onKept={again}
+          <FilePage key={set.id} {...shared} set={set} testedTitle={testedTitle!} model={read.package.model} onKept={again}
             onSaved={hasQuality ? (file) => { setSaved(file); onMove(); navigateShell(hrefOf({ set: set.id, page: SAVED })) } : undefined}
           />
         )}
@@ -156,7 +156,7 @@ export default function TestsView({ project, version, files, read, findings, may
         {tests && place.page === SAVED && mayEdit && (set || place.set === null) && (
           <Suspense fallback={<LoadingRows label={t('studio.tests.reading')} />}>
             <SavedPage
-              {...shared} key={place.set} tests={tests} set={set ?? null} first={saved} onShown={() => { setSaved(null); settle() }}
+              key={place.set} {...shared} tests={tests} set={set ?? null} first={saved} onShown={() => { setSaved(null); settle() }}
               onKept={(id, words, focus) => { again(); go({ set: id }, words, focus) }}
             />
           </Suspense>
@@ -164,14 +164,14 @@ export default function TestsView({ project, version, files, read, findings, may
         {tests && set?.runs && place.page === null && (
           <Suspense fallback={<LoadingRows label={t('studio.tests.reading')} />}>
             <RunsPage
-              {...shared} key={set.id} set={set} list={place.list} search={place.search} onSearch={(words) => navigateShell(hrefOf({ ...place, search: words }), { replace: true })} mayEdit={mayEdit} mayDecide={tests.mayDecide} version={tests.version}
+              key={set.id} {...shared} set={set} list={place.list} search={place.search} onSearch={(words) => navigateShell(hrefOf({ ...place, search: words }), { replace: true })} mayEdit={mayEdit} mayDecide={tests.mayDecide} version={tests.version}
               onShown={settle} onChanged={again} onReload={onReload} onSay={onSay} onDeleted={(focus) => { again(); go({}, t('studio.tests.done.deleted', { title: set.title }), focus) }}
             />
           </Suspense>
         )}
         {tests && set && !set.runs && place.page === null && (
           <SetPage
-            {...shared} key={set.id} set={set} testedTitle={testedTitle!} fields={fields} list={place.list} search={place.search} onSearch={(words) => navigateShell(hrefOf({ ...place, search: words }), { replace: true })} mayEdit={mayEdit} mayDecide={tests.mayDecide} hasQuality={hasQuality} version={tests.version}
+            key={set.id} {...shared} set={set} testedTitle={testedTitle!} fields={fields} list={place.list} search={place.search} onSearch={(words) => navigateShell(hrefOf({ ...place, search: words }), { replace: true })} mayEdit={mayEdit} mayDecide={tests.mayDecide} hasQuality={hasQuality} version={tests.version}
             onChanged={again} onSay={onSay} onDeleted={(focus) => { again(); go({}, t('studio.tests.done.deleted', { title: set.title }), focus) }}
           />
         )}

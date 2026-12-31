@@ -35,6 +35,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'member.role.update': ADMINS,
   // CTL-3
   'role.manage': ADMINS,
+  // CTL-6
+  'rules.manage': ADMINS,
   'guest.manage': ADMINS,
   'git.installation.manage': ADMINS,
   'knowledge.connect': ADMINS,
@@ -48,6 +50,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'api_token.service.manage': ADMINS,
   'billing.manage': OWNER,
   'org.sso.manage': OWNER,
+  // CTL-4: from which addresses the organisation is reached
+  'org.addresses.manage': ADMINS,
   'test_data.real': OWNER,
   'directory.sync': ADMINS,
   'workspace.create': WRITERS,
@@ -68,6 +72,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'automations.pause': ADMINS,
   'wiki.manage': ADMINS,
   'wiki.edit': WRITERS,
+  'data.manage': ADMINS,
+  'data.ask': WRITERS,
   // SAG-03: installing in a cloud workspace also needs access to the workspace (src/skills-library/routes.ts).
   'skills.read': ALL,
   'skills.publish': WRITERS,
@@ -83,6 +89,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'studio.store.approve': ADMINS,
   // LIB-4: whether projects of the organisation go to other organisations at all
   'studio.store.give': OWNER,
+  // PRQ-9: whether a rule of the organisation may approve a pull request at all; whoever may change the rules closes it
+  'review.approvals.unlock': OWNER,
   // RDY-6: what costs money each month, ends a Runtime with everything in it, or takes everything along
   'studio.hosted.order': OWNER,
   // LIB-2: never of a version of a skill that they wrote something in (studio/skills/service.ts)

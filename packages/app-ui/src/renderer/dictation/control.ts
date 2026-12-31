@@ -43,9 +43,12 @@ export interface ControlDeps {
 
 const OFF: ControlState = { phase: 'off', session: null, ways: null, way: null, models: [], fetching: null, modelProblem: null, problem: null }
 
+const SILENT: readonly number[] = []
+
 export class DictationControl {
   private state: ControlState = OFF
   private readonly listeners = new Set<() => void>()
+  private readonly loudnessListeners = new Set<() => void>()
   private session: DictationSession | null = null
   private turn = 0
   private hasGpu = false
@@ -59,6 +62,12 @@ export class DictationControl {
     return () => this.listeners.delete(listener)
   }
   readonly snapshot = (): ControlState => this.state
+
+  readonly onLoudness = (listener: () => void): (() => void) => {
+    this.loudnessListeners.add(listener)
+    return () => this.loudnessListeners.delete(listener)
+  }
+  readonly loudness = (): readonly number[] => this.session?.loudness() ?? SILENT
 
   /** Opens the microphone, or asks which model is to be fetched where no connection listens. */
   async start(): Promise<void> {
@@ -164,6 +173,7 @@ export class DictationControl {
       language,
       repair: (text, spoken) => this.names?.write(text, spoken ?? 'en') ?? text,
       onWords,
+      onLoudness: () => { for (const listener of this.loudnessListeners) listener() },
     })
     this.session = session
     this.set({ phase: 'on', way, session: session.snapshot(), problem: null, modelProblem: null })

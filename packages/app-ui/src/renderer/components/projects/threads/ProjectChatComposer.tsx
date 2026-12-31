@@ -46,6 +46,8 @@ import { PROJECT_COMMAND_TEXT, projectChatMenu, type ProjectChatMenuItem } from 
 import { DRAFTS_LOADED_EVENT } from '@/lib/drafts'
 import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
 import type { LoadedSkill, LoadedSource } from '../../../../shared/types'
+import { ownUseOfHost, useRightsAllow } from '@/host'
+import { NoStartRight } from '@/components/NoStartRight'
 
 const NO_SKILLS: LoadedSkill[] = []
 
@@ -95,6 +97,8 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   isFirst?: boolean
 }) {
   const { t } = useTranslation()
+  const OwnUseSign = ownUseOfHost()?.Sign
+  const mayWrite = useRightsAllow('threads:sendMessage')
   const locked = !!paused || !!runningElsewhere
   const { showEscapeOverlay, handleEscapePress } = useEscapeInterrupt()
   const app = useOptionalAppShellContext()
@@ -375,6 +379,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
     }
   }
 
+  if (!mayWrite) return <NoStartRight />
   return (
     <form
       ref={formRef}
@@ -445,7 +450,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
           />
         )}
         toolbarStart={leading}
-        toolbarEnd={toolbar}
+        toolbarEnd={OwnUseSign ? <><OwnUseSign work="thread" isWorking={working} />{toolbar}</> : toolbar}
         toolbarOverlay={working && showEscapeOverlay && (
           // The chat's "Press Esc again to interrupt", over the row (ToolbarStatusSlot's look)
           <div className="absolute inset-0 z-10 flex items-center justify-center overflow-hidden rounded-b-xl bg-raised" data-testid="project-chat-escape-hint">

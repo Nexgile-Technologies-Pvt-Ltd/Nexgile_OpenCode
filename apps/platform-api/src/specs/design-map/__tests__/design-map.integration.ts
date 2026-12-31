@@ -51,7 +51,7 @@ beforeAll(async () => {
   fixtures.repositories = NAMES.map((name, i) => ({ fullName: full(name), id: 53_000 + i, private: true, defaultBranch: 'main' }))
   fixtures.installations = [{ id: 42, account: 'octo-org', repositorySelection: 'selected', repositories: NAMES.map(full), users: ['octo-owner'] }]
   gh = await startFakeGitHub({ port: 0, fixtures, lazyRepos: true })
-  x = await connectionsWorld('dmap', { config: { github: githubConfigOf(gh) } })
+  x = await connectionsWorld('dmap', { config: { github: githubConfigOf(gh) }, closed: ['specs.full_depth'] })
   P = x.P
   const now = new Date()
   const installation = Bun.randomUUIDv7()

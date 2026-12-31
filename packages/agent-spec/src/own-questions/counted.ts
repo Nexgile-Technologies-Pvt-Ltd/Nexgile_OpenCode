@@ -29,6 +29,11 @@ export const SHAPE_WORDS: Readonly<Record<Language, Readonly<Record<ContentShape
     ip_address: ['IP address', 'IP addresses'],
     mac_address: ['MAC address', 'MAC addresses'],
     location: ['place on the map', 'places on the map'],
+    link: ['link', 'links'],
+    date: ['date', 'dates'],
+    time: ['time of day', 'times of day'],
+    age: ['age', 'ages'],
+    device_number: ['number of a phone or SIM card', 'numbers of phones or SIM cards'],
   },
   de: {
     card: ['Kartennummer', 'Kartennummern'],
@@ -51,6 +56,11 @@ export const SHAPE_WORDS: Readonly<Record<Language, Readonly<Record<ContentShape
     ip_address: ['IP-Adresse', 'IP-Adressen'],
     mac_address: ['MAC-Adresse', 'MAC-Adressen'],
     location: ['Ort auf der Karte', 'Orte auf der Karte'],
+    link: ['Link', 'Links'],
+    date: ['Datum', 'Datumsangaben'],
+    time: ['Uhrzeit', 'Uhrzeiten'],
+    age: ['Altersangabe', 'Altersangaben'],
+    device_number: ['Nummer eines Telefons oder einer SIM-Karte', 'Nummern von Telefonen oder SIM-Karten'],
   },
 }
 /** The English words of questions from before. */

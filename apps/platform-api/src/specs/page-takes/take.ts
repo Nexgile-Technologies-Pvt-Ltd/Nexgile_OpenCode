@@ -3,7 +3,7 @@
  * pressed. The row of the page says so in the same transaction, so that a server that stops in the middle, or a second one that goes on
  * for it, makes none twice and leaves none out.
  *
- * Before each page is made it is looked at once more: a flag that somebody set a moment ago keeps it back.
+ * Before each page is made it is looked at once more: a flag that somebody set a moment ago keeps it back, unless the person takes the flags along.
  */
 import { isDbUnavailable, type OrgTx } from '@nexgile/db'
 import type { PageTakePage } from '@nexgile/platform-client'
@@ -109,9 +109,11 @@ async function takeOne(env: PageTakesEnv, orgId: string, take: TakeRow & { taken
       if (!(await holdPage(tx, page.id, 'waiting'))) throw new DoneMeanwhile()
       if (chat.projectId !== take.projectId) throw new ApiError('not_found')
       await keepOneByOne(tx, proposal.documentType)
-      const { flag, checking, isLookedAt } = await pageNow({ flagEnabled: env.chat.flagEnabled, specs: env.specs }, tx, userId, chat.projectId, { chatId: chat.id, messageId: message.id, proposal })
-      if (flag) throw new HasFlag(flag)
-      if (checking > 0 || isLookedAt) throw new ApiError('conflict', 'An agent still looks at this page.', { details: { reason: 'looked_at' } })
+      if (!take.withFlags) {
+        const { flag, checking, isLookedAt } = await pageNow({ flagEnabled: env.chat.flagEnabled, specs: env.specs }, tx, userId, chat.projectId, { chatId: chat.id, messageId: message.id, proposal })
+        if (flag) throw new HasFlag(flag)
+        if (checking > 0 || isLookedAt) throw new ApiError('conflict', 'An agent still looks at this page.', { details: { reason: 'looked_at' } })
+      }
       if (proposal.folder) folders = await foldersOf(tx, take.projectId)
       const under = proposal.documentType === 'feature' && proposal.name ? message.proposals.flatMap((p) => (p.kind === 'document' && p.documentType === 'feature' && p.parent === proposal.name ? (p.applied?.created?.id ?? []) : [])) : []
       stood = proposal.documentType === 'feature' && proposal.name ? await topPlaces(tx, { messageId: message.id, proposalId: proposal.id, name: proposal.name, under }) : new Map()

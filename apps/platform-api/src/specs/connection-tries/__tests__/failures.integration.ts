@@ -69,6 +69,7 @@ const FAILURES: readonly Failure[] = [
   { name: 'a rule of the company keeps programs out', kinds: ['teams_meetings', 'google_meet'], wrong: 'policy_blocked', async play(kind) { placeOf(kind).keepsOut = true; held(placeOf(kind), 'Weekly'); await pass(12) } },
   { name: 'who chose the meeting may not add files any more', wrong: 'may_not_add', async play(kind) { await role('viewer'); held(placeOf(kind), 'Weekly'); await pass(12) } },
   { name: 'the connection was paused', wrong: 'connection_paused', step: 'connect', async play() { ok(await call(P.admin, 'POST', `/knowledge-connections/${connection}/pause`)) } },
+  { name: 'the connection was paused before the meeting', wrong: 'connection_paused', async play(kind) { ok(await call(P.admin, 'POST', `/knowledge-connections/${connection}/pause`)); held(placeOf(kind), 'Weekly'); await pass(12) } },
   { name: 'the secret of the app is another one now', wrong: 'credential_refused', step: 'connect', async play(kind) { placeOf(kind).app({ id: CLIENT.id, secret: 'another-made-up-secret', redirect: REDIRECT }) } },
   { name: 'the app is not there any more', kinds: ['teams_meetings'], wrong: 'app_unknown', step: 'connect', async play(kind) { placeOf(kind).signIn.clients.delete(CLIENT.id) } },
   // Zoom and Google say the same for a wrong number and a wrong secret, and so do our words
@@ -77,6 +78,12 @@ const FAILURES: readonly Failure[] = [
   { name: 'the interface is not turned on in the project of the app', kinds: ['google_meet'], wrong: 'api_disabled', async play() { server.fail({ host: 'www.googleapis.com', times: 1000 }, google(403, 'SERVICE_DISABLED')); await pass(12) } },
   { name: 'a right is missing', kinds: ['google_meet'], wrong: 'rights_missing', async play() { server.fail({ host: 'www.googleapis.com', times: 1000 }, google(403, 'ACCESS_TOKEN_SCOPE_INSUFFICIENT')); await pass(12) } },
 ]
+
+test('google_meet: nobody signed in yet, so no sign-in has ended', async () => {
+  await begin('google_meet')
+  connection = ok(await call(P.admin, 'POST', '/knowledge-connections', bodyFor('google_meet')), 201).connection.id
+  for (const step of ['sign_in', 'arrive', 'take_away']) expect(await check('google_meet', step)).toMatchObject({ state: 'waiting', wrong: 'nobody_signed_in' })
+})
 
 describe('what goes wrong with an account of the place is said in its own words', () => {
   for (const { name, kinds = KINDS, play, step = 'arrive', wrong, state = 'failed' } of FAILURES) {

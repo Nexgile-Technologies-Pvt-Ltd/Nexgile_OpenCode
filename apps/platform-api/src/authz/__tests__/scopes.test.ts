@@ -1,7 +1,7 @@
 /** The API token scopes (PLT-14 step 4): registry rules, the export of packages/platform-client, the intersection. */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { API_TOKEN_SCOPES, API_TOKEN_SCOPE_NAMES, AUDITOR_ACTIONS, DEFAULT_OAUTH_SCOPES, FIRST_PARTY_ONLY_OAUTH_SCOPES, OAUTH_SCOPES, ORG_ROLES, type OrgRole, ROUTES } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPES, API_TOKEN_SCOPE_NAMES, DEFAULT_OAUTH_SCOPES, FIRST_PARTY_ONLY_OAUTH_SCOPES, OAUTH_SCOPES, ORG_ROLES, type OrgRole, rightOf, ROUTES, scopeFits } from '@nexgile/platform-client'
 import { isAction } from '../actions.ts'
 import { POLICY, roleAllows } from '../policy.ts'
 import { actionsOfScopes, isOAuthScope, isScope, OAUTH_SCOPE_ACTIONS, SCOPE_NAME, SCOPES, scopeRegistryProblems, scopesCover } from '../scopes.ts'
@@ -18,12 +18,12 @@ describe('scope registry', () => {
     expect(API_TOKEN_SCOPES.map((s) => s.scope as string).sort()).toEqual(Object.keys(SCOPES).sort())
   })
 
-  test('the OAuth scopes (HND-06): specs:read and specs:write, also API token scopes (HND-04) with the same spec actions; SAG-03 skills:read and skills:write', () => {
+  test('the OAuth scopes (HND-06): specs:read and specs:write, also API token scopes (HND-04) with the same spec actions; SAG-03 skills:read and skills:write; DOR-3 cowork:read and cowork:write', () => {
     expect(Object.keys(OAUTH_SCOPE_ACTIONS)).toEqual([...OAUTH_SCOPES])
-    expect(OAUTH_SCOPES).toEqual(['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write'])
+    expect(OAUTH_SCOPES).toEqual(['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write', 'cowork:read', 'cowork:write'])
     for (const [name, actions] of Object.entries(OAUTH_SCOPE_ACTIONS)) {
       expect(name).toMatch(SCOPE_NAME)
-      if (name === 'workspaces:connect') continue
+      if (name === 'workspaces:connect' || name.startsWith('cowork:')) continue
       expect(isScope(name)).toBe(true)
       expect([...actions] as string[]).toEqual([...SCOPES[name as keyof typeof SCOPES]])
       // TST-1: the specs scopes also reach the Tests module's own actions (tests.read, tests.write, tests.comment); SCP-4: releases.read
@@ -40,6 +40,22 @@ describe('scope registry', () => {
     expect(OAUTH_SCOPE_ACTIONS['specs:read']).not.toContain('tests.write')
     expect([...OAUTH_SCOPE_ACTIONS['specs:write']]).toEqual(expect.arrayContaining(['tests.write', 'tests.comment']))
     expect(Object.values(SCOPES).flat()).not.toContain('tests.manage')
+  })
+
+  test('cowork:read and cowork:write (DOR-3) open what threads:read and threads:write of an API token do, and any client may ask for them, but gets them only then', () => {
+    expect(OAUTH_SCOPE_ACTIONS['cowork:read']).toEqual(SCOPES['threads:read'])
+    expect(OAUTH_SCOPE_ACTIONS['cowork:write']).toEqual(SCOPES['threads:write'])
+    for (const scope of ['cowork:read', 'cowork:write'] as const) {
+      expect(isScope(scope)).toBe(false)
+      expect(isOAuthScope(scope)).toBe(true)
+      expect(FIRST_PARTY_ONLY_OAUTH_SCOPES as readonly string[]).not.toContain(scope)
+      expect(DEFAULT_OAUTH_SCOPES as readonly string[]).not.toContain(scope)
+    }
+    expect(scopesCover(['cowork:read'], 'cowork.threads.start')).toBe(false)
+    expect(scopesCover(['cowork:write'], 'cowork.threads.start')).toBe(true)
+    expect(scopesCover(['specs:read', 'specs:write', 'workspaces:connect'], 'cowork.threads.start')).toBe(false)
+    // None of them approves, merges or touches limits, members, secrets or specs
+    for (const action of actionsOfScopes(['cowork:read', 'cowork:write'])) expect(['workspace.list', 'cowork.threads.start']).toContain(action)
   })
 
   test('workspaces:connect (HND-05) is an OAuth-only, first-party-only scope that lists and connects workspaces and nothing else', () => {
@@ -63,8 +79,16 @@ describe('scope registry', () => {
       const lowest = restricted.length === 0 ? 'viewer' : order.find((role) => restricted.some((a) => roleAllows(role, a)))
       expect([info.scope, info.minRole]).toEqual([info.scope, lowest as OrgRole])
       expect(info.descriptionKey).toMatch(/^web\.apiTokens\.scopes\.[a-zA-Z]+$/)
-      // an auditor has it with any role when every action of it is an auditor's
-      expect([info.scope, info.auditor === true]).toEqual([info.scope, SCOPES[info.scope].every((a) => AUDITOR_ACTIONS.includes(a))])
+      // CTL-3: what somebody needs one of to choose it, whichever role gives it to them
+      expect([info.scope, info.opens]).toEqual([info.scope, restricted.length === 0 ? undefined : restricted])
+      expect([info.scope, scopeFits(info, { role: lowest as OrgRole })]).toEqual([info.scope, true])
+      for (const action of restricted) {
+        const right = rightOf(action)
+        if (right !== null) expect([info.scope, scopeFits(info, { role: 'viewer', rights: [right] })]).toEqual([info.scope, true])
+      }
+      if (restricted.length > 0) expect([info.scope, scopeFits(info, { role: 'viewer', rights: [] })]).toEqual([info.scope, false])
+      // an auditor has the audit log's with any role
+      expect([info.scope, scopeFits(info, { role: 'viewer', auditor: true })]).toEqual([info.scope, restricted.length === 0 || info.scope === 'audit:read'])
     }
   })
 

@@ -36,14 +36,16 @@ const Answer = z.object({
     by: z.object({ id: z.string(), name: z.string() }),
     begunAt: Time, endedAt: Time.nullable(),
   }).nullable(),
+  /** Somebody has stopped the area: the work waits while that holds. */
+  isStopped: z.boolean(),
   /** Of the area. All times of the page stand in it. */
   timeZone: z.string(),
 })
 
-async function shown(runtime: Runtime, area: string, { entries, mostUsd, why, job }: OldKinds): Promise<z.input<typeof Answer>> {
+async function shown(runtime: Runtime, area: string, { entries, mostUsd, why, job, isStopped }: OldKinds): Promise<z.input<typeof Answer>> {
   const names = job && (await namesIn(runtime, area, [job.begunBy]))
   return {
-    entries, mostUsd: mostUsd === null ? null : mostUsd.toFixed(2), why, timeZone: zoneOf(runtime, area),
+    entries, mostUsd: mostUsd === null ? null : mostUsd.toFixed(2), why, isStopped, timeZone: zoneOf(runtime, area),
     job: job && {
       number: job.number, state: job.state, why: job.why, restsUntil: job.restsUntil, entries: job.entries, byWords: job.byWords, byModel: job.byModel, without: job.without, mostUsd: job.mostUsd, usd: job.usd,
       by: { id: job.begunBy, name: names!.get(job.begunBy) ?? job.begunBy }, begunAt: job.begunAt, endedAt: job.endedAt,
@@ -67,7 +69,11 @@ export const memoryOldKindsRoutes = [
     feature: FEATURE,
     summary: 'How many entries of the memory have no kind and were looked at by nobody, what a model costs at the most to say it, and how far the work is.',
     answer: Answer,
-    handle: async ({ runtime, area }) => shown(runtime, area, await runtime.memoryKinds.now(area)),
+    async handle({ runtime, area }) {
+      // which model it is and what it costs says a setting, and it can have been changed at another copy
+      await runtime.areaSettings.look()
+      return shown(runtime, area, await runtime.memoryKinds.now(area))
+    },
   }),
   route({
     id: 'memory.give_old_kinds',

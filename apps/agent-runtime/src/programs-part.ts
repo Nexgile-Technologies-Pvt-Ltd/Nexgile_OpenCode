@@ -44,7 +44,7 @@ export interface ProgramsBase {
 }
 
 /** A program with a key of this area reads as much: what belongs to one person alone goes to nobody. */
-const readerIn = (area: string): KeyCaller => ({ kind: 'access_key', id: 'webhook', name: 'webhook', area, role: 'operator', worker: null, agent: null, memory: null, guard: null, madeBy: 'webhook' })
+const readerIn = (area: string): KeyCaller => ({ kind: 'access_key', id: 'webhook', name: 'webhook', area, role: 'operator', worker: null, agent: null, memory: null, guard: null, program: null, madeBy: 'webhook' })
 
 export function createPrograms({ settings, areaSettings, newParts, store, record, secrets, network, clock, log, runtime }: ProgramsBase): { part: Part; programs: Programs } {
   const areasWhere = (isIt: (area: string, feature: AreaFeature) => boolean, ...features: AreaFeature[]) => settings.areas.map(({ id }) => id).filter((id) => features.some((feature) => isIt(id, feature)))

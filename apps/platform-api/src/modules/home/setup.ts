@@ -1,11 +1,12 @@
 /**
  * What is ready to use in an organisation (docs/cloud/home.md): in short for everybody on the first page, and step by step
- * for its owners and administrators. Everything is read from what the settings pages change, so a step is done when it is
+ * for whoever looks after it. Everything is read from what the settings pages change, so a step is done when it is
  * done there, whoever did it.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { ModelWord, OrgHome, OrgSetup } from '@nexgile/platform-client'
 import { handoffConfigOf } from '../../agent-limits/limits.ts'
+import { isOwnerRow, memberMay } from '../../authz/own-roles.ts'
 import { budgetBounds } from '../../handoff/service.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { hostedModelGate, hostedModelState } from '../ai-settings/hosted-model.ts'
@@ -39,8 +40,8 @@ const isWithoutPrice = async (tx: OrgTx, deps: SetupDeps, userId: string): Promi
 export async function factsFor(tx: OrgTx, deps: SetupDeps, userId: string): Promise<OrgHome['facts']> {
   const [helper] = await tx.named('home.helper')<{ name: string }>`
     select left(u.display_name, 200) as name from memberships m join users u on u.id = m.user_id
-    where m.org_id = ${tx.orgId} and m.role in ('owner', 'admin') and m.user_id <> ${userId} and u.display_name <> ''
-    order by m.role <> 'owner', m.created_at, m.user_id limit 1`
+    where m.org_id = ${tx.orgId} and ${memberMay(tx, 'org.update')} and m.user_id <> ${userId} and u.display_name <> ''
+    order by ${isOwnerRow(tx)} desc, m.created_at, m.user_id limit 1`
   return {
     aiModel: await aiModelOf(tx, deps),
     repositories: (await repositoriesOf(tx)).repositories,

@@ -33,6 +33,16 @@ export const connectStep = (place: TryPlace & KnowledgeConnectionKind): TryStep 
   },
 })
 
+/**
+ * What is still missing may never come, because the other system lets the connection in no more or somebody paused it: then the step says that,
+ * and not that one has to wait.
+ */
+export async function orNotLetIn(at: TryAt, place: TryPlace & KnowledgeConnectionKind, look: Look): Promise<Look> {
+  if (look.state !== 'waiting') return look
+  const connection = await connectStep(place).check!(at)
+  return connection.state === 'failed' ? connection : look
+}
+
 async function lookAt(at: TryAt, id: string): Promise<Look> {
   try {
     const c = await checkNow(at.deps.knowledgeConnections, at.caller, id)
@@ -133,13 +143,12 @@ const readers = (at: TryAt, place: FolderPlace): Promise<Look> =>
     return named + everybody > 0 ? passed({ readers_named: named, readers_everybody: everybody, readers_unknown: closed }) : failed('nobody_may_read', { readers_unknown: closed })
   })
 
-const changed = async (at: TryAt, place: FolderPlace): Promise<Look> => {
+/** What a later copy has to show. When the newest one did not work, it says why it did not. */
+const later = async (at: TryAt, place: FolderPlace, what: 'changed' | 'gone'): Promise<Look> => {
   const runs = await runsOf(at, place)
-  return runs.changed > 0 ? passed({ files: runs.changed }) : runs.copied === 0 ? waiting('not_copied_yet') : waiting('nothing_changed_yet')
-}
-const gone = async (at: TryAt, place: FolderPlace): Promise<Look> => {
-  const runs = await runsOf(at, place)
-  return runs.gone > 0 ? passed({ files: runs.gone }) : runs.copied === 0 ? waiting('not_copied_yet') : waiting('nothing_gone_yet')
+  if (runs[what] > 0) return passed({ files: runs[what] })
+  if (runs.copied === 0) return waiting('not_copied_yet')
+  return runs.problem ? failed(wrongOfRun(runs.problem, runs.connectionProblem)) : orNotLetIn(at, place, waiting(what === 'changed' ? 'nothing_changed_yet' : 'nothing_gone_yet'))
 }
 
 const plan = (place: FolderPlace, minutes: number, cost: TryPlan['cost'], needs: TryPlan['needs']): TryPlan => ({
@@ -150,8 +159,8 @@ const plan = (place: FolderPlace, minutes: number, cost: TryPlan['cost'], needs:
     { id: 'copy', check: (at) => copied(at, place) },
     { id: 'readers', check: (at) => readers(at, place) },
     { id: 'same_people' },
-    { id: 'change', check: (at) => changed(at, place) },
-    { id: 'delete', check: (at) => gone(at, place) },
+    { id: 'change', check: (at) => later(at, place, 'changed') },
+    { id: 'delete', check: (at) => later(at, place, 'gone') },
   ],
   numbers: async (tx, orgId, since) => {
     const [row] = await tx.named('specs.connection_tries.folder_numbers')`
@@ -166,7 +175,7 @@ const plan = (place: FolderPlace, minutes: number, cost: TryPlan['cost'], needs:
 export const FOLDER_TRIES: readonly TryPlan[] = [
   plan('sharepoint', 45, 'paid_plan', ['microsoft_tenant', 'microsoft_admin', 'made_up_files', 'second_person']),
   plan('google_drive', 45, 'paid_plan', ['google_workspace', 'google_admin', 'made_up_files', 'second_person']),
-  plan('notion', 25, 'nothing', ['notion_workspace', 'made_up_files']),
+  plan('notion', 25, 'nothing', ['notion_workspace', 'made_up_files', 'other_member']),
   plan('confluence_cloud', 30, 'nothing', ['confluence_site', 'made_up_files', 'second_person']),
   plan('confluence_datacenter', 40, 'paid_plan', ['confluence_server', 'made_up_files', 'second_person']),
 ]

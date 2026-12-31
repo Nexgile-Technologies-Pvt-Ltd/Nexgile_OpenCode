@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
-import { roleAllows, type ReviewOverview, type ReviewOverviewRepository, type ReviewSettings } from '@nexgile/platform-client'
+import { memberAllows, type ReviewOverview, type ReviewOverviewRepository, type ReviewSettings } from '@nexgile/platform-client'
 import { formatMonth, formatNumber } from '../../../format'
 import { Notice } from '../../../pages/page-parts'
 import { useCurrentOrg } from '../../../shell/OrgRoute'
@@ -48,8 +48,8 @@ export default function ReviewPage() {
   const last = useRef<ReviewOverview | null>(null)
   if (state.status === 'ready') last.current = state.data
   const shown = last.current
-  const canEdit = roleAllows(org.role, 'git.installation.manage')
-  const canDecide = roleAllows(org.role, 'workspace.create')
+  const canEdit = memberAllows(org, 'git.installation.manage')
+  const canDecide = memberAllows(org, 'workspace.create')
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const running = useRef(new Set<string>())
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
@@ -151,7 +151,7 @@ export default function ReviewPage() {
       )}
       {shown && (
         <>
-          <RepositoriesCard repositories={shown.repositories} canEdit={canEdit} busy={busy} problem={problem} onPut={put} onChange={setChanging} onRules={showRules} />
+          <RepositoriesCard repositories={shown.repositories} canEdit={canEdit} gitPath={settingsPath(org.slug, 'git')} busy={busy} problem={problem} onPut={put} onChange={setChanging} onRules={showRules} />
           {rulesOf && (
             <div ref={rulesPlace} tabIndex={-1} className="min-w-0 scroll-mt-4 outline-none">
               <RulesCard key={rulesOf.repositoryId} orgId={orgId} repository={rulesOf} choices={withRules} canDecide={canDecide} onChoose={(repository) => choose((c) => ({ ...c, repository }))} onDecided={refresh} />

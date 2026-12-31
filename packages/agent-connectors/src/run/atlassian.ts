@@ -3,9 +3,10 @@ import { BadInput } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { isText, squeezed } from './common.ts'
 import type { FunctionParts } from './index.ts'
-import { readAdf, writeAdf } from './texts/adf.ts'
-import { readStorage, writeStorage } from './texts/storage.ts'
-import { type TextWay, wayOf } from './texts/way.ts'
+import { adfFormat, readAdf, writeAdf } from './texts/adf.ts'
+import { changedText } from './texts/kept.ts'
+import { lastTask, piecesOf, readStorage, storageFormat, writeStorage } from './texts/storage.ts'
+import { signOf, type TextWay, wayOf } from './texts/way.ts'
 import { readWiki, writeWiki } from './texts/wiki.ts'
 
 export type { TextWay }
@@ -15,13 +16,41 @@ export const ADF = wayOf<Json>({
   parsed: readAdf, write: writeAdf,
   joined: (before, added) => (isObject(before) && Array.isArray(before.content) ? { ...before, content: [...before.content, ...((added as JsonObject).content as Json[])] } : added),
 })
+/** A page has coloured boxes, parts that open and pictures. */
+const PAGE = { boxes: true, pictures: true } as const
+/** No two things to do of a page have the same number, and the same text gets the same ones again. */
+const tasksOf = (blocks: unknown): string => `${signOf(JSON.stringify(blocks))}-`
+type Doc = JsonObject & { content?: Json[] }
+/** The same for a page of Confluence. */
+export const PAGE_ADF = wayOf<Json>({
+  has: PAGE,
+  parsed: (value) => readAdf(value, PAGE),
+  write: (blocks, parts, files) => writeAdf(blocks, parts, { files, tasks: tasksOf(blocks) }),
+  joined: (before, added) => (isObject(before) && Array.isArray(before.content) ? { ...before, content: [...before.content, ...((added as JsonObject).content as Json[])] } : added),
+  changed(before, blocks, { parts }, files) {
+    const doc: Doc = isObject(before) && Array.isArray(before.content) ? before : { type: 'doc', version: 1, content: [] }
+    const { nodes, lost } = changedText(adfFormat(parts, PAGE, { files, tasks: tasksOf(blocks) }), doc.content as never[], blocks, PAGE)
+    return { value: { ...doc, content: nodes as Json[] }, lost }
+  },
+})
 /** The markup of a Jira on own servers. */
 export const WIKI = wayOf<string>({
   parsed: (value) => readWiki(value as string | null), write: writeWiki,
   joined: (before, added) => (isText(before) ? `${before.trimEnd()}\n\n${String(added)}` : added),
 })
 /** The XHTML in which a Confluence on own servers keeps its pages. */
-export const STORAGE = wayOf<string>({ parsed: (value) => readStorage(value as string | null), write: writeStorage, joined: (before, added) => (isText(before) ? `${before}${String(added)}` : added) })
+const joinedStorage = (before: Json | undefined, added: Json): Json => (isText(before) ? `${before}${String(added).replace(/<ac:task-id>(\d+)/g, (_, number: string) => `<ac:task-id>${Number(number) + lastTask(before)}`)}` : added)
+export const STORAGE = wayOf<string>({ parsed: (value) => readStorage(value as string | null), write: writeStorage, joined: joinedStorage })
+/** The same for a page. */
+export const PAGE_STORAGE = wayOf<string>({
+  has: PAGE,
+  parsed: (value) => readStorage(value as string | null, PAGE), write: writeStorage,
+  changed(before, blocks, { parts }) {
+    const { nodes, lost } = changedText(storageFormat(parts, PAGE, lastTask(isText(before) ? before : '')), piecesOf(isText(before) ? before : ''), blocks, PAGE)
+    return { value: nodes.join(''), lost }
+  },
+  joined: joinedStorage,
+})
 
 // ── A question ────────────────────────────────────────────────────────────────
 

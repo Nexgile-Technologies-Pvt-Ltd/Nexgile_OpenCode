@@ -372,7 +372,8 @@ describe('several decisions, and other people', () => {
       },
       { userId: P.editor.userId },
     )
-    await look()
+    // the look that every change starts by itself may have it in its hands just now: then this one passes over it as well, and it turns a moment later
+    for (let i = 0; i < 50 && (await look(), (await statuses(doc))[id] !== 'outdated'); i++) await Bun.sleep(100)
     expect(await statuses(doc)).toEqual({ [id]: 'outdated' })
   })
 

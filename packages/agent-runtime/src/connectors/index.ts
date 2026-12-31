@@ -10,7 +10,7 @@ import type { SecretsToTry } from '../secrets/index.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { type A2aConnector, type A2aConnectorOptions, type A2aSettings, createA2aConnector, notAllowed as skillNotAllowed, skillsSeen, StoredTalks, type TalkBook } from './a2a/index.ts'
 import { confirmedToolDigests, getPersonInArea, type ConnectionRow, type Store } from '../store/index.ts'
-import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFile, headersOfSite, type HeadersOfSite, type HttpConnector, isBelow } from './http/index.ts'
+import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFile, headersOfSite, type HeadersOfSite, type HttpConnector, isBelow, storedPaces } from './http/index.ts'
 import { type AppConnector, type AppConnectorOptions, asksNobodyIn, createAppConnector, type DayLimitsHeard, timed } from './app/index.ts'
 import type { AreaAccess } from './area/index.ts'
 import type { PersonAccess } from './person/index.ts'
@@ -253,7 +253,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     now,
   })
   // a check goes beside the other calls to the same system, and all of them together keep its limits
-  const ofApps = { gates: new Map(), now, dayLimits }
+  const ofApps = { gates: new Map(), now, dayLimits, paces: storedPaces(store) }
   const app = createAppConnector({ ...ofApps, connectionOf: connectionsOf('app'), fetch, eventsOf })
   const ofCheck = ({ app: description, hears, took, of, takesAway }: ConnectorOfCheck): AppConnector => {
     const theSame = connectionsOf('app', (row) => {

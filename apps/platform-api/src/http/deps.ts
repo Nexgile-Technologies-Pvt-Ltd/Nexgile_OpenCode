@@ -12,6 +12,7 @@ import { notConnectedDb } from '../database.ts'
 import { FlagService } from '../flags/flags.ts'
 import { hostedModelGate } from '../modules/ai-settings/hosted-model.ts'
 import { dbFlagSource } from '../flags/store.ts'
+import { ThreadFollowers } from '../cowork/threads/api/follow.ts'
 import { Lifecycle } from '../lifecycle.ts'
 import { ReadinessRegistry } from '../modules/health/readiness.ts'
 import type { Logger } from '../observability/logger.ts'
@@ -32,12 +33,16 @@ import { createSsoServices, type SsoServices } from '../modules/sso/service.ts'
 import { withOAuthTokens } from '../modules/oauth/auth.ts'
 import { withMcpApiTokens } from '../mcp/auth.ts'
 import { createMcpMetrics } from '../mcp/metrics.ts'
+import { scopesOf } from '../modules/oauth/metadata.ts'
 import { createOAuthMetrics, type OAuthMetrics } from '../modules/oauth/metrics.ts'
 import { createOAuthVerifier, type OAuthVerifier } from '../modules/oauth/verify.ts'
 import { createRunnerControl, type RunnerControl } from '../modules/runners/control.ts'
 import { createRunnerServices, type RunnerServices } from '../modules/runners/index.ts'
 import { useAreasSwitch } from '../specs/areas/reach.ts'
 import { guestVisits } from '../specs/guests/visits.ts'
+import { memberDays, type MemberDays } from '../modules/orgs/people/days.ts'
+import { ADDRESS_LISTS_FLAG, AddressLists, createAddressListMetrics } from '../modules/address-lists/address-lists.ts'
+import { withAddresses } from '../modules/address-lists/came-from.ts'
 import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
 import { ThreadCopies } from '../modules/runners/threads/copies.ts'
 import { ThreadMachines } from '../modules/runners/threads/machines.ts'
@@ -60,9 +65,13 @@ import { createPackagePlaces, type PackagePlaces } from '../studio/reading/place
 import { RELEASES } from '../studio/releases/list.ts'
 import { classesKeeper } from '../studio/classes/measure.ts'
 import { hostedHeard } from '../studio/hosted/real/heard.ts'
+import type { JudgeEnv } from '../studio/judges/answers.ts'
 import { measurementKeeper } from '../studio/judges/measure.ts'
+import { judgesPrograms } from '../studio/judges/on.ts'
+import { tryKeeper } from '../studio/judges/tries.ts'
 import { newsTeller } from '../studio/improve/all/news.ts'
 import { groupsKeeper, improveKeeper } from '../studio/improve/told.ts'
+import { keepersWithTries } from '../studio/pick-model/keeper.ts'
 import { roundKeeper } from '../studio/rounds/told.ts'
 import { systemsKeeper } from '../studio/systems/service.ts'
 import { tablesKeeper } from '../studio/tables/service.ts'
@@ -109,6 +118,7 @@ import { createNotificationMetrics, type NotificationMetrics } from '../notifica
 import { Inbox } from '../notifications/inbox.ts'
 import { OBJECT_CLASSES } from '../modules/storage/classes.ts'
 import { olderFilesOff, withKnowledgeLimits } from '../knowledge/object-class.ts'
+import { RULE_SETS_FLAG, useRuleSetsSwitch } from '../modules/rule-sets/switch.ts'
 import { useBudgets } from '../modules/usage/budget-gate.ts'
 import { BUDGETS_FLAG } from '../modules/usage/budgets.ts'
 import { withBudgets } from '../modules/usage/runner-spending.ts'
@@ -124,8 +134,10 @@ import { cookieNames } from '../modules/identity/cookie.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
 import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idempotency.ts'
 import { MemoryRateLimitStore, scaledRateLimitStore, type RateLimitStore } from './middleware/rate-limit.ts'
+import { CHAT_PROGRAM_KINDS, type ChatProgramKind } from '../cowork/chat/kinds.ts'
 import { DEV_RECOMMENDED_DIR, devRecommendedCatalogue } from '../automations/dev-recommended.ts'
 import { SHIPPED_CATALOGUE, type RecommendedCatalogue } from '../automations/recommended-catalogue.ts'
+import { containersOffer } from '../containers/index.ts'
 import { diskChooser } from '../environments/choose.ts'
 import { ENVIRONMENTS_FLAG } from '../environments/env.ts'
 
@@ -158,6 +170,10 @@ export interface AppDeps {
    * `authz_decisions_total`. Unit tests without PostgreSQL pass one over an in-memory membership set.
    */
   authorizer: Authorizer
+  /** SEE-5: on which days a member was here last (docs/agents/members.md). */
+  memberDays: MemberDays
+  /** CTL-4: from which addresses each organisation is reached. The authorizer asks it; whatever stays open asks it again (modules/address-lists). */
+  addressLists: AddressLists
   /**
    * Secrets and keys (PLT-09): the key provider, organisation data keys, the secrets service, runner protector keys
    * and the platform's signing keys, over `db` and `now`.
@@ -201,6 +217,8 @@ export interface AppDeps {
   ownMachines: OwnMachineServices
   /** SRC-10: the relays in the customers' networks. */
   relays: RelayService
+  /** DOR-2: the calls that wait for the next change of a thread. */
+  threadFollowers: ThreadFollowers
   /** Studio's requests that read whole packages wait here, so that they never hold every connection to the database (#1544). */
   packagePlaces: PackagePlaces
   /** STU-12: the Runtimes in the customers' networks that are connected with Studio. */
@@ -283,6 +301,8 @@ export interface AppDeps {
    * `infra/.data/dev-recommended-automations/` are offered too (automations/dev-recommended.ts).
    */
   recommendedAutomations: RecommendedCatalogue
+  /** DOR-4: the chat programs that can be connected; tests pass a made-up one. */
+  chatProgramKinds: readonly ChatProgramKind[]
 }
 
 /** The error reporter SENTRY_DSN asks for; a DSN that cannot be used is logged, and nothing is reported then. */
@@ -329,6 +349,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useLeftOutSwitch((orgId) => flags.isEnabled('specs.knowledge_left_out', { orgId }))
   useOutlineSwitch({ outlines: (orgId) => flags.isEnabled('specs.knowledge_outline', { orgId }), chapters: (orgId) => flags.isEnabled('specs.knowledge_chapters', { orgId }) })
   useOwnRolesSwitch((orgId) => flags.isEnabled(OWN_ROLES_FLAG, { orgId }))
+  useRuleSetsSwitch((orgId) => flags.isEnabled(RULE_SETS_FLAG, { orgId }))
   useAreasSwitch((orgId, userId) => flags.isEnabled('specs.areas', { orgId, userId }))
   usePassagesSwitch((orgId) => flags.isEnabled('specs.knowledge_passages', { orgId }))
   useWithdrawalsSwitch((orgId) => flags.isEnabled('specs.knowledge_withdrawals', { orgId }))
@@ -347,6 +368,12 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     shared: flags.isEnabled('specs.shared_requirements', { orgId }),
     differences: flags.isEnabled('specs.drift_differences', { orgId }),
   }))
+  // SEE-5: on which days a member was here last
+  const days = overrides.memberDays ?? memberDays({ db, now, logger, isOn: (orgId, userId) => flags.isEnabled('studio.gaps.org', { orgId, userId }) })
+  // CTL-4: from which addresses an organisation is reached. A list counts while an organisation that turned the part off itself has one
+  const addressLists =
+    overrides.addressLists ??
+    new AddressLists({ db: ownDb, now, logger, isOn: (orgId) => flags.holds(ADDRESS_LISTS_FLAG, { orgId }), isSure: () => flags.state.loadedAt !== null, refusals: createAddressListMetrics(metrics.registry) })
   const authorizer =
     overrides.authorizer ??
     dbAuthorizer(db, {
@@ -357,10 +384,12 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       // SGN-10: and with a role on a whole project
       projectGuestsOn: (orgId, userId) => flags.isEnabled('specs.project_guests', { orgId, userId }),
       onGuest: guestVisits({ db, now, audit: auditSink }),
+      onMember: days.see,
+      addresses: addressLists,
     })
   // PLT-12: every product notifies through this, in the transaction of its event.
   const notificationMetrics = overrides.notificationMetrics ?? createNotificationMetrics(metrics.registry)
-  const push = overrides.push ?? createPushServices({ config, db, keys: keys.provider, authorizer, flags, logger, registry: metrics.registry, now })
+  const push = overrides.push ?? createPushServices({ config, db, keys: keys.provider, authorizer, flags, addressLists, logger, registry: metrics.registry, now })
   const notifier =
     overrides.notifier ?? createNotifier({ authorizer, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), now, created: notificationMetrics.created, push: push.queue })
   const rateLimitStore = scaledRateLimitStore(overrides.rateLimitStore ?? new MemoryRateLimitStore(), config.rateLimitFactor ?? 1)
@@ -411,6 +440,10 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     })
   const packagePlaces = overrides.packagePlaces ?? createPackagePlaces({ connections: config.database.poolMax })
   const rulesOfUnits = rulesForRuntimes(orgRulesHold(flags))
+  const judgeEnv: JudgeEnv = {
+    ...studioEnv({ auditSink, db: ownDb, flags, now }),
+    encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
+  }
   const studioLink =
     overrides.studioLink ??
     new StudioLinkService({
@@ -423,7 +456,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       enabled: (orgId) => flags.isEnabled(STUDIO_FLAG, { orgId }),
       testsWanted: (orgId) => 
         flags.isEnabled('studio.gaps.cnx', { orgId })
-          ? (tx, runtimeId, wanted) => runTestsFor({ audit: auditSink, now, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value) }, tx, runtimeId, wanted)
+          ? (tx, runtimeId, wanted) => runTestsFor({ audit: auditSink, now, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), triesPrograms: (org) => judgesPrograms(flags, { orgId: org }) }, tx, runtimeId, wanted)
           : null,
       takesCases: (orgId) => flags.isEnabled('studio.gaps.qua', { orgId }),
       releases: RELEASES,
@@ -434,10 +467,9 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       places: packagePlaces,
       objects: () => objects,
       keepers: {
-        tests: reportKeeper(studioEnv({ auditSink, db: ownDb, flags, now })),
-        judge: measurementKeeper({
-          ...studioEnv({ auditSink, db: ownDb, flags, now }),
-          encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
+        ...keepersWithTries({ now }, {
+          tests: reportKeeper(judgeEnv),
+          judge: tryKeeper(judgeEnv, measurementKeeper(judgeEnv)),
         }),
         simulate: roundKeeper,
         groups: groupsKeeper({
@@ -468,6 +500,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     now,
     enabled: (orgId) => flags.isEnabled('specs.knowledge_connections', { orgId }),
     systems: (orgId) => flags.isEnabled('specs.connected_systems', { orgId }),
+    linear: (orgId) => flags.isEnabled('cloud.ticket_agents', { orgId }),
     meetings: (orgId, kind) => (kind ? flags.isPlaceOn('specs.arriving_meetings', kind, { orgId }) : flags.isEnabled('specs.arriving_meetings', { orgId })),
     signIn: { redirect: `${config.publicUrl}${SYSTEM_CALLBACK_PATH}`, development: config.knowledge.connectionsFakeUrl ?? undefined },
     ...(config.knowledge.connectionsFakeUrl ? { fetchRules: developmentRules(config.knowledge.connectionsFakeUrl) } : {}),
@@ -506,7 +539,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       onWorkspaceFailed: (tx, ws, reason, at) => notifyWorkspaceFailed(notifier, tx, ws, reason, at).then(() => undefined),
       chooseDisk: diskChooser((orgId) => flags.isEnabled(ENVIRONMENTS_FLAG, { orgId })),
     })
-  ownMachines.hasCloud = () => runners.provider !== null
+  ownMachines.cloudFor = async (tx) => (runners.provider ? { card: (await runners.quota.classes(tx)).includes('gpu') ? runners.cardOfCloud(tx.orgId) : null } : null)
   const git = overrides.git ?? createGitServices({ config, db, logger, metrics, auditSink, now: overrides.now ?? Date.now })
   // Unit tests in development and test get an in-memory store; elsewhere the process passes the real one. Every call
   // is timed and failures counted (storage_operation_seconds, storage_errors_total).
@@ -537,6 +570,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       defaultBytesMax: config.storage.defaultBytesMax,
       // PLT-11: the plan's storage.bytes.max
       quota: usage.quotas.storagePolicy(OBJECT_CLASSES),
+      mostLinkSeconds: (orgId) => addressLists.mostLinkSeconds(orgId),
       auditSink,
       now,
       log: logger,
@@ -572,6 +606,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now }),
     { db: ownDb, budgets: usage.budgets },
   )
+  const lifecycle = overrides.lifecycle ?? new Lifecycle()
+  const threadFollowers = overrides.threadFollowers ?? new ThreadFollowers({ db, logger, isDraining: () => lifecycle.draining })
   const threadCopies = overrides.threadCopies ?? new ThreadCopies({ db, queue: runners.queue, runners, callRunner: runnerCalls.callRunner, logger, metrics, now })
   return {
     knowledgeConnectors,
@@ -591,12 +627,14 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     rateLimitStore,
     idempotency: overrides.idempotency ?? new MemoryIdempotencyStore(),
     // HND-04: on /mcp, personal API tokens are checked before HND-06's OAuth tokens (src/mcp/auth.ts)
-    authenticator: withMcpApiTokens(
+    // CTL-4: whoever is recognised, from where they came stands beside them
+    authenticator: withAddresses(withMcpApiTokens(
       withOAuthTokens(withApiTokens(overrides.authenticator ?? anonymousAuthenticator, apiTokens, apiTokenDeps), oauth.verifier, {
         rateLimitStore,
         now,
         publicUrl: config.publicUrl,
         sessionCookie: apiTokenDeps.sessionCookie,
+        scopesToAskFor: () => (flags.isOpenForAnybody('cloud.start_outside') ? scopesOf(true) : null),
       }),
       apiTokens,
       {
@@ -605,19 +643,22 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
         publicUrl: config.publicUrl,
         sessionCookie: apiTokenDeps.sessionCookie,
         metrics: createMcpMetrics(metrics.registry),
+        startsOutside: (orgId, userId) => flags.isEnabled('cloud.start_outside', { orgId, userId }),
         apiTokenMetrics: apiTokenDeps.metrics,
       },
-    ),
+    ), config.trustProxyHops),
+    addressLists,
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,
     audit: overrides.audit ?? logAuditHook(logger),
     auditSink,
     readiness: overrides.readiness ?? new ReadinessRegistry(),
-    lifecycle: overrides.lifecycle ?? new Lifecycle(),
+    lifecycle,
     ...(overrides.knowledgeExtractor ? { knowledgeExtractor: overrides.knowledgeExtractor } : {}),
     db,
     now: overrides.now ?? Date.now,
     identityProvider: overrides.identityProvider !== undefined ? overrides.identityProvider : identityProviderFor(config.identity, { now: overrides.now ?? Date.now }),
     authorizer,
+    memberDays: days,
     notifier,
     push,
     emailProvider: overrides.emailProvider ?? createEmailProvider(config.email, logger),
@@ -630,7 +671,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     personSources,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
-    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, systems: () => relays.systems, personSources: () => personSources, providerOf: (ws) => runners.providerOf(ws), keys, git: () => git, gitTokens: () => gitTokens, now, notifier, push: push.queue, usageSink: usage.runnerEventSink, budgets: usage.budgets, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, systems: () => relays.systems, personSources: () => personSources, containers: containersOffer(flags), providerOf: (ws) => runners.providerOf(ws), keys, git: () => git, gitTokens: () => gitTokens, now, notifier, push: push.queue, usageSink: usage.runnerEventSink, budgets: usage.budgets, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
     runnerCalls,
     threadMachines: overrides.threadMachines ?? new ThreadMachines({ db, queue: runners.queue, runners, copies: threadCopies, callRunner: runnerCalls.callRunner, auditSink, logger, now }),
     threadCopies,
@@ -648,11 +689,13 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     knowledgeConnections,
     serviceFiles: overrides.serviceFiles ?? (config.knowledge.connectionsFakeUrl ? developmentRules([{ url: config.knowledge.connectionsFakeUrl, hosts: FAKE_SERVICE_FILE_HOSTS }]) : {}),
     relays,
+    threadFollowers,
     ownMachines,
     packagePlaces,
     studioLink,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),
     // AUTO-2.2: in development, also the entries of infra/.data/dev-recommended-automations/ (browser tests, trying an entry)
+    chatProgramKinds: overrides.chatProgramKinds ?? CHAT_PROGRAM_KINDS,
     recommendedAutomations: overrides.recommendedAutomations ?? (config.env === 'development' ? devRecommendedCatalogue(DEV_RECOMMENDED_DIR, logger) : SHIPPED_CATALOGUE),
     oauth,
     legal: overrides.legal ?? createLegalGate({ db, now }),

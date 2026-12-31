@@ -238,7 +238,8 @@ describe.skipIf(!ENABLED)(`cases that are open while the version or the database
   // What an update does to a database that is not empty: how long the tables take, whether somebody has to wait meanwhile, and whether what the older
   // version wrote can still be found, read and counted, by both versions
   test(`${MANY.toLocaleString('en-US')} cases of the older version: the update goes on beside the work, every old case can be read, and both versions go on`, async () => {
-    const older = olderVersions().at(-1)!
+    // the first one whose packages are those of today: from it the way is the longest
+    const older = olderVersions().find(({ comparesTeams }) => comparesTeams)!
     const said = (line: string): void => console.log(`upgrade with ${MANY} cases: ${line}`)
     await open({ from: imageOf(older), company: { modelMs: 0 } })
     const [open100, letters] = [forPerson(100), alone(MANY - 100)]

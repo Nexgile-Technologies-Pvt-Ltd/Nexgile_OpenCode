@@ -16,7 +16,7 @@ import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { cataloguePath, systemPath } from '../address.ts'
 import { Mark, StatePill } from '../parts.tsx'
-import { type Card, Catalogue, connectedIn, type Connected, systemState } from '../state.ts'
+import { type Card, Catalogue, connectedIn, type Connected, isFree, systemState } from '../state.ts'
 import { isWebFound, placeOfWeb, websIn, webState } from '../web.ts'
 import { AskForSystem } from './AskForSystem.tsx'
 import { SystemPanel } from './SystemPanel.tsx'
@@ -179,7 +179,7 @@ const SystemCard = memo(function SystemCard({ area, catalogue, card: { app, foun
         <span className="min-w-0">
           <span className="block font-semibold break-words">{app.name}</span>
           <span className="mb-1.5 block text-label break-words text-secondary">{app.short[language]}</span>
-          <StatePill state={systemState(connections)} />
+          <StatePill state={systemState(connections)} isFree={isFree(app)} />
         </span>
       </button>
       {found.length > 0 && (

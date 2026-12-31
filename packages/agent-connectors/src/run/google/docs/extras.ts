@@ -7,7 +7,7 @@ import type { Show, ShownPart } from '../../shown.ts'
 import { allRead, keptOf } from './blocks.ts'
 import { Draft, pieceOf, replaceIn, turnsAfter, unitsOf, whereOf } from './edit.ts'
 import { changeDocument, type Plan, type Seen } from './engine.ts'
-import { Compared, showing } from './goes.ts'
+import { cellAround, Compared, showing } from './goes.ts'
 import { blockShown, shownOf } from './markdown.ts'
 import { Marks } from './marks.ts'
 import { isOurMark, type NamedPlace, type Paragraph, paragraphsIn, type Part, partsIn, type Tab, THING, wordsOf } from './model.ts'
@@ -27,7 +27,7 @@ export function writeEdge(seen: Seen, tab: Tab, kind: Edge, blocks: readonly New
   const id = tab.id
   const all = kind === 'header' ? tab.headers : tab.footers
   if (part === undefined) {
-    if (blocks.length === 0) return { requests: [], output: beforeOf([]) }
+    if (blocks.length === 0) return { requests: [], output: { blocks: [], ...beforeOf([]) } }
     const made: Part = { kind, id: '', tab: id, blocks: allRead(blocks, 'into'), end: 0 }
     all.push(made)
     tab.usual[kind] = made.id
@@ -176,7 +176,7 @@ const otherPlaces = (seen: Seen, parts: Pick<FunctionParts, 'input' | 'note'>): 
     const to = units.findLastIndex(({ at }) => at < range.to) + 1
     if (from === -1 || to <= from) continue
     const holder = holderOf(seen, first)
-    compared.add(first, tab)
+    compared.add(first, tab, cellAround(part.blocks, first))
     const turn = replaceIn(draft, { tab, part }, first, from, to, text)
     holders.push({ of: (marks) => marks.of(holder), paragraph: first })
     if (turn) done.push((marks) => ({ do: 'words', at: placeOf(marks, holder, first), turns: turnsAfter([turn]) }))
@@ -193,7 +193,6 @@ const fillNamedPlace: AppFunction = (parts) => changeDocument(parts, (seen) => a
 /** The block or the row that has a mark, for a paragraph that may stand in a cell. */
 export function holderOf(seen: Pick<Seen, 'doc'>, paragraph: Paragraph) {
   for (const tab of seen.doc.tabs) for (const part of partsIn(tab)) for (const block of part.blocks) {
-    if (block === paragraph) return block
     if (block.kind === 'table') for (const row of block.rows) if (row.cells.some(({ blocks }) => paragraphsIn(blocks).includes(paragraph))) return row
   }
   return paragraph

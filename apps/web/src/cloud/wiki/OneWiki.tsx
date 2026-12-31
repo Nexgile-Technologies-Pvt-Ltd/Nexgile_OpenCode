@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, BadgeCheck, BookOpen } from 'lucide-react'
 import type { WikiSection } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDateTime, formatRelative } from '../../format'
 import { PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -18,13 +19,14 @@ import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { useMedia } from '../../specs/hooks/use-media'
 import { CARD, LINK } from '../looks'
+import { useHash } from '../use-hash'
 import { useStep } from '../use-step'
 import { anchorOf, wikiPath } from './address'
 import { LookAtBoth } from './LookAtBoth'
 import { NotRead, Refused } from './parts'
 import { FOR_GOOD, wikiRefusal } from './problems'
 import { piecesOf, shortCommit } from './shape'
-import { useHash, useWiki, useWikiHits, useWikiPage, type WikiClient } from './use-wiki'
+import { useWiki, useWikiHits, useWikiPage, type WikiClient } from './use-wiki'
 import { WikiEdit } from './WikiEdit'
 import { WikiSettingsDialog } from './WikiSettingsDialogs'
 import { isWriting, problemOf, ProblemWords, Progress, WikiSide, type SideStep } from './WikiSide'
@@ -110,7 +112,7 @@ export function OneWiki({ client, repositoryId, page: named, isWrongAddress, onO
 
   /** The button that was pressed went with its form or its question: the focus goes to the page, not to nowhere. */
   const keepFocus = () => requestAnimationFrame(() => requestAnimationFrame(() => {
-    if (document.activeElement === null || document.activeElement === document.body) heading.current?.focus({ preventScroll: true })
+    if (isFocusLost()) heading.current?.focus({ preventScroll: true })
   }))
 
   const hrefOf = (to: string, anchor: string | null = null) => wikiPath(slug, repositoryId, to, anchor)

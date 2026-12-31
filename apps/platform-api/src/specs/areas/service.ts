@@ -12,8 +12,10 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { SPECS_AREA_LIMITS, type PutSpecAreaMemberBody, type SpecAreaMember } from '@nexgile/platform-client'
+import { type Standing, standingOfRow } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
+import { managesProjects } from '../authz.ts'
 import { refuseChangedSince } from '../changed-since.ts'
 import { notifyRightsChanged } from '../collab/rights.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
@@ -41,11 +43,11 @@ export async function areaMembers(tx: OrgTx, projectId: string): Promise<{ items
 export async function putAreaMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, userId: string, input: PutSpecAreaMemberBody): Promise<SpecAreaMember> {
   const project = await requireAreaProject(tx, projectId, true)
   if (project.isOpen) throw new ApiError('project_open')
-  const [person] = await tx.named('specs.areas.person')<{ orgRole: string; isMember: boolean }>`
-    select m.role as "orgRole", exists (select 1 from spec_project_members pm where pm.org_id = m.org_id and pm.project_id = ${projectId} and pm.user_id = m.user_id) as "isMember"
+  const [person] = await tx.named('specs.areas.person')<{ who: Standing; isMember: boolean }>`
+    select ${standingOfRow(tx)} as who, exists (select 1 from spec_project_members pm where pm.org_id = m.org_id and pm.project_id = ${projectId} and pm.user_id = m.user_id) as "isMember"
     from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId}`
   if (!person) throw new ApiError('not_org_member')
-  if (person.isMember || person.orgRole === 'owner' || person.orgRole === 'admin') throw new ApiError('project_member')
+  if (person.isMember || managesProjects(person.who)) throw new ApiError('project_member')
   const live = await liveFeatures(tx, projectId, input.documentIds)
   const missing = input.documentIds.flatMap((id, i) => (live.has(id) ? [] : [{ path: `body.documentIds.${i}`, message: 'is not a feature of this project' }]))
   if (missing.length > 0) throw new ApiError('validation_failed', undefined, { details: missing })

@@ -88,10 +88,10 @@
  * Imported by `routes.tsx` (the Specs area) and by `notifications/runtime.ts` (every alert and inbox row goes through
  * its `itemLink`), never by `shell/routes.tsx` or `notifications/links.ts`, which would make an import cycle.
  */
-import { PAGE_ALERT_KINDS, THEME_KEY_PATTERN } from '@nexgile/platform-client'
+import { FEEDBACK_KEY_PATTERN, PAGE_ALERT_KINDS, THEME_KEY_PATTERN } from '@nexgile/platform-client'
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { alertHref, askPath, automationPath, automationRunPath, automationsPath, arrivingMeetingsPath, changePath, changesPath, closingPath, demandsPath, differencePath, differencesPath, documentFilePath, expertInterviewPath, featurePath, givenItemsPath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, runReportPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, sharedDocumentPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, suggestionHref, takeOverPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, workItemsPath } from './paths'
+import { alertHref, askPath, automationPath, automationRunPath, automationsPath, arrivingMeetingsPath, changePath, changesPath, closingPath, demandsPath, differencePath, differencesPath, documentFilePath, expertInterviewPath, featurePath, feedbackItemPath, givenItemsPath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, runReportPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, sharedDocumentPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, suggestionHref, takeOverPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, workItemsPath } from './paths'
 import { memberQuestionsPath } from '../guest/paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
@@ -144,6 +144,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     // FDB-2, DFT-4: asked to start Cowork on it: the item opens with what that costs
     const isToStart = item.type === 'specs.theme_answer.asked' || item.type === 'specs.work_item.start_asked'
     return `${workItemPath(org.slug, key, itemKey)}${isToStart ? '?runInCloud=1' : ''}`
+  }
+  // NXT-1: a message of theirs that somebody answered
+  if (item.type === 'specs.feedback.answered') {
+    const itemKey = payloadString(item, 'itemKey')
+    return itemKey && FEEDBACK_KEY_PATTERN.test(itemKey) ? feedbackItemPath(org.slug, key, itemKey) : home
   }
   // FDB-2: a theme whose Not now is over; FDB-3: one that is live, or came back
   if (item.type === 'specs.theme_answer.returned' || item.type === 'specs.feedback.live' || item.type.startsWith('specs.theme_live.')) {

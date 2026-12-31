@@ -311,7 +311,8 @@ export async function valueWorld(prefix: string) {
   const item = async (s: Scene, body: object) => (await post(`/spec-projects/${s.projectId}/work-items`, body)) as unknown as { id: string; key: string }
   const term = async (s: Scene, body: object) => post(`/spec-projects/${s.projectId}/terms`, body)
   const thread = async (documentId: string, body: object, who = P.commenter) => post(`/documents/${documentId}/comment-threads`, body, who)
-  const suggestion = async (documentId: string, exact: string, text: string, who = P.commenter) => post(`/documents/${documentId}/suggestions`, text === '' ? { kind: 'delete', anchor: { quote: { exact } } } : { kind: 'replace', anchor: { quote: { exact } }, text }, who)
+  const suggestion = async (documentId: string, exact: string, text: string, who = P.commenter, prefix?: string) =>
+    post(`/documents/${documentId}/suggestions`, { ...(text === '' ? { kind: 'delete' } : { kind: 'replace', text }), anchor: { quote: { exact, prefix } } }, who)
 
   interface MeetingPoint {
     kind?: 'change' | 'add' | 'remove' | 'against'

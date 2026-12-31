@@ -66,9 +66,10 @@ export async function madeUpBoxes(): Promise<{ settings: string; env: Record<str
     }, way)
     Object.assign(maker, { hole, tried: TRIED, startMs: 400 })
     const keeper = new BoxKeeper({ maker, clock: { now: () => new Date() }, limits: LIMITS, most: 10, warm: 0, waitMs: 60_000, againMs: 50, log: { info: () => {}, warn: () => {} } })
-    // what an agent has written runs for real, as a process of this machine: the browser shows what came out of it
+    // what an agent has written runs for real, as a process of this machine: the browser shows what came out of it. So does a judge that is a program
     const programs = new ProcessBoxes()
-    const withPrograms = { get state() { return keeper.state }, run: (call: BoxCall, signal?: AbortSignal) => (call.writtenBy === 'agent' ? programs.run(call) : keeper.run(call, signal)), stop: () => keeper.stop() }
+    const isReal = ({ writtenBy, files }: BoxCall): boolean => writtenBy === 'agent' || files.some(({ name, bytes }) => name === 'input.json' && new TextDecoder().decode(bytes).includes('"seen":'))
+    const withPrograms = { get state() { return keeper.state }, run: (call: BoxCall, signal?: AbortSignal) => (isReal(call) ? programs.run(call) : keeper.run(call, signal)), stop: () => keeper.stop() }
     // it says that it has a browser too, so that the pages show what is for one. Only a source of a knowledge base opens pages here
     const service = serveBoxes({ keeper: withPrograms, browser: keeper, ...(!hasNoReaders && readersHere()), key: KEY, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })
     keeper.start()

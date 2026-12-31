@@ -64,9 +64,9 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     const found = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.read')
     if (found === null) return null
     const { ofRun, ofAnswer } = found
-    const { name, type, told, runId, caseId: owner } = (ofRun ?? ofAnswer)!
+    const { name, type, told, runId, caseId: owner, reading } = (ofRun ?? ofAnswer)!
     const isRead = pictures?.isOn(areaId) === true
-    if (isRead && told === null) return { name, ...(await this.whole(found, { areaId, caseId: owner!, runId: runId! }, { areaId, caseId, ...(releaseDigest && { release: releaseDigest }) }, signal)) }
+    if (isRead && told === null) return { name, ...(await this.whole(found, { areaId, caseId: owner!, runId: runId!, reading }, { areaId, caseId, ...(releaseDigest && { release: releaseDigest }) }, signal)) }
     if (!isRead && (/\.doc$/i.test(name) || type === TYPES.doc)) return { name, kind: 'no_text', why: 'old_word' }
     // somebody has looked into the one, and the other is what its name says
     const known = ofRun && told === null ? FORM_BY_TYPE[type] : (formOf(name) ?? FORM_BY_TYPE[type])

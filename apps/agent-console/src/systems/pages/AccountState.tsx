@@ -44,7 +44,8 @@ export function AccountState({ area, app, connection, isAdministrator, known, ti
       </p>
       {isMadeUp && <p className="text-label">{t('connections.account.madeUp', { system: app.name })}</p>}
       {actsFor && <ActsFor addresses={actsFor} words={way === 'service_account' ? 'connections.account.actsFor' : hasOwn ? 'connections.account.mailboxes.beside' : 'connections.account.mailboxes'} />}
-      {look?.account && (!actsFor || hasOwn) && <p className="text-label break-words">{t('connections.account.name', { name: visible(look.account.name) })}</p>}
+      {way === 'none' && <p className="text-label break-words">{t('connections.account.none', { system: app.name })}</p>}
+      {look?.account && way !== 'none' && (!actsFor || hasOwn) && <p className="text-label break-words">{t('connections.account.name', { name: visible(look.account.name) })}</p>}
       {account?.state === 'ready' && at !== null && (
         <p className="text-label break-words">{account.agreedBy?.name ? t('connections.account.agreed', { name: visible(account.agreedBy.name), at }) : t('connections.account.agreed.unknown', { at })}</p>
       )}

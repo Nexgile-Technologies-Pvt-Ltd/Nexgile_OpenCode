@@ -7,11 +7,12 @@ import { listOf } from '../together.ts'
 
 type SignIn = keyof AppDescription['sign_in']
 const SIGN_IN: Record<SignIn, TextKey> = {
+  none: 'connections.facts.signIn.none',
   consent: 'connections.facts.signIn.person', key: 'connections.facts.signIn.key', channel: 'connections.facts.signIn.key', program: 'connections.facts.signIn.program', certificate: 'connections.facts.signIn.program',
   service_account: 'connections.facts.signIn.program',
 }
 /** Of what a person decides, the order in which it matters. */
-const FIRST = ['public', 'many', 'deletes', 'rights', 'costs', 'starts'] as const
+const FIRST = ['public', 'many', 'deletes', 'rights', 'costs', 'starts', 'team'] as const
 
 /** The keys of the texts, each once: how one signs in, and why something waits for a person. */
 export function factsOf({ sign_in: signIn, actions }: Pick<AppDescription, 'sign_in' | 'actions'>): { signIn: TextKey[]; first: Array<(typeof FIRST)[number]> } {
@@ -69,6 +70,24 @@ export function Leaves({ app }: { app: AppDescription }) {
         {t('connections.actions.leaves.terms', { system: app.name })}
       </a>
     </p>
+  )
+}
+
+/** What a sister system does for a program and this one does not: nobody has to look for it. */
+export function NotHere({ app }: { app: AppDescription }) {
+  const { t, language } = useTexts()
+  if (!app.not_here) return null
+  return (
+    <section aria-labelledby="not-here">
+      <h2 id="not-here" className="mb-2 text-title">
+        {t('connections.actions.notHere', { system: app.name })}
+      </h2>
+      <ul className="list-disc space-y-1 ps-5">
+        {Object.entries(app.not_here).map(([id, why]) => (
+          <li key={id}>{why[language]}</li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

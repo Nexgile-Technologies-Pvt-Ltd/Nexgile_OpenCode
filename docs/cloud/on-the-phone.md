@@ -4,8 +4,8 @@ Agents work for minutes or hours, and stop to ask. With this you hear of it with
 phone or your computer, a tap opens the right thread, and a question with two short answers is answered in the message
 itself. The web app can also be put on the phone as an app. There is nothing to get from an app store.
 
-This is the switch `cloud.push` (EVR-1). It is off until somebody who runs the product opens it for your organisation
-([kill-switches.md](../runbooks/kill-switches.md#cloudpush)). The first part of this page is for everybody, the second one for
+The messages are the switch `cloud.push` (EVR-1). It is off until somebody who runs the product opens it for your organisation
+([kill-switches.md](../runbooks/kill-switches.md#cloudpush)). [Working in Cowork on a phone](#work-in-cowork-on-a-phone) needs no switch. The first part of this page is for everybody, the second one for
 [whoever runs or develops the product](#how-it-works).
 
 ## Put the app on your phone
@@ -76,6 +76,28 @@ that device, and it counts once: when a colleague or another device of yours was
 A command, a file, a folder, a budget or a secret is never allowed in a message. A tap opens the page, where you see all of it. Browsers show
 the buttons on Android, Windows, ChromeOS, Linux and in Chrome and Edge on macOS; Safari, an iPhone and Firefox show none, and a tap opens the
 question.
+
+## Work in Cowork on a phone
+
+Every screen of Cowork fits a window of 360 pixels, in the browser and in the app from the Home Screen. This is there without a
+switch, in every organisation.
+
+| You want to | Do this |
+| --- | --- |
+| Go to another place: workstreams, creations, search, skills, automations, the board | The sign at the top left of the workspace opens the menu. It holds what stands in the sidebar of a wide window. |
+| Answer a question, or allow or refuse a step | Its card stands in the workstream and in the thread. When a card is too low for all of it (the phone lies on its side, the keyboard is open, the letters are large), the card scrolls: first what is asked, then the buttons. |
+| Stop a thread | The square on its card, or in the thread. |
+| Look at the changes | Open the thread, tap **Review changes**. Tap a line to write a comment to it. How the pull request stands, **Merge it** and **Ask for a change** are at the bottom, under the thumb. |
+| Choose something from a menu | Menus come from below. A tap beside a menu closes it. |
+| See the Browser panel or the terminal of a chat | **⋯** at the top of the chat, then **Browser** or **Terminal**. Each fills the page; its cross leads back to the chat. |
+| Change the settings of a workstream | **⋯** in the workstream, then **Settings**. The sections stand in a row at the top that moves sideways. |
+
+Two things can only be read on a phone, and say so:
+
+- **The terminal** shows what was printed. A phone's keyboard has no Ctrl, no Tab and no arrows, so nothing is typed there.
+- **Files** open in a preview and not in the editor. Markdown can be changed there; for every other file open Nexgile on a wider screen.
+
+What a finger presses is at least 44 pixels high and wide. With a mouse nothing is larger than before, however narrow the window is.
 
 ## How it works
 

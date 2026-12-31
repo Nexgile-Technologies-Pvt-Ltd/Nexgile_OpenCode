@@ -6,18 +6,19 @@ import { nameProps } from '../../../shell/display'
 import { hostNameKey } from '../../../shell/git-host-name'
 import type { PagedListSnapshot } from '../../components/paged-list'
 import { safeExternalUrl } from '../git-model'
-import { folderOfRepository, isMatch, nameOfRepository } from './review-model'
+import { folderOfRepository, isMatch, isOwnServer, nameOfRepository } from './review-model'
 
 export const LINK = 'font-medium text-accent underline underline-offset-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-/** "shop-demo", and below it "GitHub · acme". */
-export function RepositoryName({ repository }: { repository: { fullName: string; provider: string } }) {
+/** "shop-demo", and below it "GitHub · acme" or "GitLab, own server · acme". */
+export function RepositoryName({ repository }: { repository: { fullName: string; provider: string; url?: string | null } }) {
   const { t } = useTranslation()
   const folder = folderOfRepository(repository.fullName)
+  const host = t(hostNameKey(repository.provider as SpecsRepositoryProvider))
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
       <span className="font-medium wrap-anywhere" title={repository.fullName}>{nameOfRepository(repository.fullName)}</span>
-      <span className="text-secondary wrap-anywhere">{t(hostNameKey(repository.provider as SpecsRepositoryProvider))}{folder && <> · <span {...nameProps(folder, 100)} /></>}</span>
+      <span className="text-secondary wrap-anywhere">{isOwnServer(repository) ? t('web.settings.review.ownServer', { host }) : host}{folder && <> · <span {...nameProps(folder, 100)} /></>}</span>
     </span>
   )
 }

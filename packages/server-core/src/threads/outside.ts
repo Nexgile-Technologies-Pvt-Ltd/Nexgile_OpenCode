@@ -6,11 +6,16 @@
  *   thread, also after a restart, so that a call whose answer was lost starts nothing twice.
  * - `send`: a later message goes to the thread as the words of its person, marked as from outside (`takePersonWords`). The same message
  *   again changes nothing.
+ * - `read` (DOR-2): its chat in pages and the files that it changed, for whoever follows it outside. It changes nothing, and works also
+ *   while the switch is off.
+ * - `read` with `now` and `answer` (DOR-4): its whole report, what it asks a person to approve, and their answer from a chat program.
  * - Refusals are codes (`OUTSIDE_THREAD_REFUSALS`), never thrown. Every answer says how the thread stands, as an event would.
  *
  * Its changes go to the platform with `outside-events.ts`. docs/cloud/threads-from-outside.md says how the whole works.
  */
+import { collectShellCommands } from '@nexgile/shared/agent/core/shell-commands'
 import { readThreadsIndex } from '@nexgile/shared/threads'
+import { threadCommandNeverCovered } from '@nexgile/shared/threads/approvals'
 import {
   outsideThreadChange,
   outsideThreadTask,
@@ -27,6 +32,17 @@ import {
   type StartOutsideThreadRequest,
   type StartOutsideThreadResult,
 } from '@nexgile/shared/threads/outside'
+import { answerOutsideAskRequest, outsideAsks, type AnswerOutsideAskResult } from '@nexgile/shared/threads/outside-asks'
+import {
+  OUTSIDE_READ_FILES_MAX,
+  outsideMessagePage,
+  outsideReport,
+  outsideThreadMessages,
+  readReadOutside,
+  type ChatMessage,
+  type ReadOutsideThreadRequest,
+  type ReadOutsideThreadResult,
+} from '@nexgile/shared/threads/outside-read'
 import { getProjectThreadsPath } from '@nexgile/shared/threads/storage'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { MAX_BUDGET_USD, parseBudget } from '@nexgile/shared/threads/waits'
@@ -34,6 +50,7 @@ import { loadWorkspaceProjects, type LoadedProject } from '@nexgile/shared/proje
 import { savePastedFile } from './attached-files'
 import type { ProjectCoordinator } from './coordinator'
 import { ThreadStartRefusal } from './coordinator'
+import type { ThreadReviewGit } from './review'
 import { ThreadTakesNoWords, type ThreadRunner } from './runner'
 
 /** Why no thread starts in a workstream now, as a refusal of the calls that start one for the platform. */
@@ -53,7 +70,11 @@ export interface OutsideThreadsDeps {
   startRefusal(workspaceId: string, project: LoadedProject): Promise<StartRefusal | null>
   dailyCapRefusal(): string | null
   coordinator(): Pick<ProjectCoordinator, 'startOutsideThread'>
-  runner(): Pick<ThreadRunner, 'schedule' | 'sendFromPerson'>
+  runner(): Pick<ThreadRunner, 'schedule' | 'sendFromPerson' | 'answerAsk'> & { review: Pick<ThreadReviewGit, 'changedSinceBase'> }
+  /** The messages of a thread's chat. */
+  chat(sessionId: string): Promise<ChatMessage[]>
+  /** The folder of the repository that a thread works in. */
+  folderOf(project: LoadedProject, thread: ThreadRecord): string
   log?: { info(message: string): void; warn(message: string): void }
 }
 
@@ -70,6 +91,13 @@ function once<T>(running: Map<string, Promise<T>>, key: string, run: () => Promi
   running.set(key, mine)
   return mine
 }
+
+/** Answers from outside that are remembered, for whoever did not hear that one was taken. */
+const PRESSES_KEPT = 200
+
+/** Whether a part of a command does what no standing approval covers: a merge, a push by force, the end of a branch. Words that sound like it in a call of Git or its hosts count too. */
+const isNeverCovered = (command: string): boolean =>
+  collectShellCommands(command).some(({ argv }) => threadCommandNeverCovered(argv)) || (/\b(?:git|gh|glab|hub|curl|wget)\b/i.test(command) && /merge|force|mirror|delete|prune|\bpull\b/i.test(command))
 
 const cut = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`)
 
@@ -91,6 +119,63 @@ export class OutsideThreads {
     const read = readSendToOutside(raw)
     if ('problem' in read) return this.refuse('invalid_input', `The thread cannot take this message. ${read.problem}`)
     return once(this.sending, `${workspaceId}/${read.request.id}/${read.request.messageId}`, () => this.sendOnce(workspaceId, read.request))
+  }
+
+  async read(workspaceId: string, raw: unknown): Promise<ReadOutsideThreadResult> {
+    const read = readReadOutside(raw)
+    if ('problem' in read) return this.refuse('invalid_input', `The thread cannot be read with this. ${read.problem}`)
+    const { request } = read
+    const found = this.find(this.deps.root(workspaceId), request.id)
+    if (!found) return this.refuse('thread_gone', 'The thread is no longer in the workspace.')
+    if (request.what === 'now') return { ok: true, what: 'now', report: outsideReport(found.thread), asks: outsideAsks(found.thread.asks ?? [], isNeverCovered) }
+    return request.what === 'messages' ? this.messages(found, request) : this.changes(found)
+  }
+
+  /** The last answers from outside, by thread and ask: whoever did not hear that one was taken asks with the same key. */
+  private readonly pressed = new Map<string, string>()
+
+  /** DOR-4: a person pressed an answer in a chat program. Nothing that only the app shows whole is approved here, whoever asks for it. */
+  answer(workspaceId: string, raw: unknown): AnswerOutsideAskResult {
+    const read = answerOutsideAskRequest.safeParse(raw)
+    if (!read.success) throw new Error('An answer needs the thread, what it asks, and approve, allow_thread or deny.')
+    const { id, askId, answer, key } = read.data
+    const press = `${workspaceId} ${id} ${askId}`
+    if (key !== undefined && this.pressed.get(press) === key) return { result: 'taken' }
+    const found = this.find(this.deps.root(workspaceId), id)
+    const ask = found && outsideAsks(found.thread.asks ?? [], isNeverCovered).find((one) => one.id === askId)
+    if (!ask) return { result: 'over' }
+    // whoever says no needs to see less than whoever says yes
+    if (ask.inApp && answer !== 'deny') return { result: 'in_app' }
+    try {
+      this.deps.runner().answerAsk(workspaceId, found.project.config.id, found.thread.id, askId, answer)
+    } catch {
+      return { result: 'over' }
+    }
+    if (key !== undefined) {
+      if (this.pressed.size >= PRESSES_KEPT) this.pressed.delete(this.pressed.keys().next().value!)
+      this.pressed.set(press, key)
+    }
+    this.deps.log?.info(`[threads] ${found.project.config.slug}: thread ${found.thread.id} has an answer from outside: ${answer}`)
+    return { result: 'taken' }
+  }
+
+  private async messages({ thread }: Found, { after, limit }: Extract<ReadOutsideThreadRequest, { what: 'messages' }>): Promise<ReadOutsideThreadResult> {
+    const page = outsideMessagePage(outsideThreadMessages(thread, thread.sessionId ? await this.deps.chat(thread.sessionId) : []), after, limit)
+    return page ? { ok: true, what: 'messages', ...page } : { ok: false, code: 'unknown_message', message: 'The thread has no such message.' }
+  }
+
+  private async changes({ project, thread }: Found): Promise<ReadOutsideThreadResult> {
+    const changed = await this.deps.runner().review.changedSinceBase(thread, this.deps.folderOf(project, thread))
+    if (changed === null) return { ok: true, what: 'changes', files: [], more: false }
+    if (changed === 'gone') return { ok: true, what: 'changes', files: [], more: false, gone: true }
+    const { files, base } = changed
+    return {
+      ok: true,
+      what: 'changes',
+      files: files.slice(0, OUTSIDE_READ_FILES_MAX).map(({ path, status, added, removed, binary }) => ({ path, status, added, removed, ...(binary ? { binary } : {}) })),
+      more: files.length > OUTSIDE_READ_FILES_MAX,
+      base,
+    }
   }
 
   private async sendOnce(workspaceId: string, request: SendToOutsideThreadRequest): Promise<SendToOutsideThreadResult> {
@@ -147,6 +232,7 @@ export class OutsideThreads {
           ...(request.service ? { service: true } : {}),
           text: cut(request.task.trim(), OUTSIDE_SHOWN_MAX),
           ...(request.permissionMode ? { permissionMode: request.permissionMode } : {}),
+          ...(request.tellPlan ? { tellsPlan: true } : {}),
         },
         budgetUsd,
         ...(readOnly ? { mode: 'chat' as const } : {}),

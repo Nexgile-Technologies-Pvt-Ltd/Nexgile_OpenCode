@@ -471,7 +471,7 @@ export function FeatureTree(props: FeatureTreeProps) {
     <div className="flex flex-col gap-2" data-feature-tree={view}>
       <p
         role="status"
-        className={announcement.text === '' ? 'sr-only' : `${compact ? 'text-label-sm' : 'text-label-sm'} ${announcement.tone === 'refused' ? 'text-destructive' : 'text-foreground/70'}`}
+        className={announcement.text === '' ? 'sr-only' : `text-label-sm ${announcement.tone === 'refused' ? 'text-destructive' : 'text-foreground/70'}${inDepth ? ' in-depth-said' : ''}`}
         data-feature-tree-announcement={announcement.tone}
       >
         {announcement.text}

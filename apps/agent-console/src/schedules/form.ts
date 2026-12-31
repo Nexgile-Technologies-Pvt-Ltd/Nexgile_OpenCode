@@ -3,6 +3,7 @@ import type { ObjectData } from '@nexgile/agent-spec/schema'
 import type { Answer } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { type Draft, inputOf, missingIn, needs, takesFiles } from '../starts/input.ts'
+import { type AroundCall, type CallDraft, callDraftOf, type CallValue, callValueOf, emptyCall, placeOfCall, readCall, wholeCall } from './call.ts'
 import { readTries, type SafeAgain, type TriesDraft, triesDraft, type TryAgain, wholeTries } from './tries.ts'
 import { linesOf, USUAL_WHEN, type When, whenOf, type WhenProblem } from './when.ts'
 
@@ -24,6 +25,8 @@ export interface FieldDraft {
 export interface ScheduleDraft {
   /** `package/workflow`, for a new one. */
   workflow: string
+  /** What it calls, in place of a workflow. Null: it starts one. */
+  call: CallDraft | null
   title: string
   when: When
   timeZone: string
@@ -53,13 +56,20 @@ export interface ScheduleValue {
   tryAgain?: TryAgain
   input?: Record<string, { value: unknown } | { time: TimeValue }>
   case?: 'each_time'
+  call?: CallValue
 }
 
 export const MOST_CAUGHT_UP = 100
 /** With the values that the page has drawn (`docs/gaps/FLW-1.webp`): a new one makes up for one start, and does not begin while the last one works. */
 export const emptyDraft = (timeZone: string, workflow = ''): ScheduleDraft => ({
-  workflow, title: '', when: USUAL_WHEN, timeZone, isHolidays: false, place: '', isDays: false, days: [], catchUp: 'last', most: '10', whileRunning: 'leave_out', tries: triesDraft(null), fields: {}, eachTime: false,
+  workflow, call: null, title: '', when: USUAL_WHEN, timeZone, isHolidays: false, place: '', isDays: false, days: [], catchUp: 'last', most: '10', whileRunning: 'leave_out', tries: triesDraft(null), fields: {}, eachTime: false,
 })
+/** One that calls a web address. With only one connection, it is that one. */
+export const emptyCallDraft = ({ timeZone, connections, mayChangeOutside }: Pick<Choices, 'timeZone' | 'connections' | 'mayChangeOutside'>): ScheduleDraft => {
+  const usable = connections.filter(({ trouble }) => trouble === null)
+  const call = emptyCall(usable.length === 1 ? usable[0]!.name : '')
+  return { ...emptyDraft(timeZone), call: mayChangeOutside ? call : { ...call, method: 'GET' } }
+}
 
 /** What is saved, as a form. `input`: the fields of the workflow. */
 export function draftOf({ schedule, ofPackage, setting }: Pick<OneSchedule, 'schedule' | 'ofPackage' | 'setting'>, input: ObjectData): ScheduleDraft {
@@ -67,7 +77,7 @@ export function draftOf({ schedule, ofPackage, setting }: Pick<OneSchedule, 'sch
   const value = (setting?.value ?? {}) as ScheduleValue
   const days = leaveOut?.days ?? []
   return {
-    workflow: `${name}/${workflow}`, title: title ?? '', when: whenOf(at), timeZone, isHolidays: leaveOut?.holidays !== undefined, place: leaveOut?.holidays ?? '', isDays: days.length > 0, days,
+    workflow: `${name}/${workflow}`, call: schedule.call ? callDraftOf(callValueOf(value, schedule.call)) : null, title: title ?? '', when: whenOf(at), timeZone, isHolidays: leaveOut?.holidays !== undefined, place: leaveOut?.holidays ?? '', isDays: days.length > 0, days,
     catchUp: typeof catchUp === 'object' ? 'all' : catchUp, most: typeof catchUp === 'object' ? String(catchUp.all) : '10', whileRunning, tries: triesDraft(tryAgain), eachTime: value.case === 'each_time',
     fields: Object.fromEntries(Object.entries(value.input ?? {}).map(([field, given]) => [field, 'time' in given ? { from: 'time' as const, value: undefined, time: given.time } : { time: 'day' as const, from: 'value' as const, value: writtenOf(input.properties[field], given.value) }])),
   }
@@ -104,12 +114,13 @@ export interface Read {
   lines: string[]
 }
 
-/** `ofPackage`: null for one of the area. `safe`: what the package says about doing its workflow again. A field with a problem is left out of `value`, so the next starts can be shown while somebody still writes. */
-export function read(draft: ScheduleDraft, input: ObjectData, ofPackage: OneSchedule['ofPackage'], safe: SafeAgain = null): Read {
+const NO_CALLS: AroundCall = { connections: [], times: [], mayChangeOutside: false }
+/** `ofPackage`: null for one of the area. `safe`: what the package says about doing its workflow again. `around`: for one that calls an address. A field with a problem is left out of `value`, so the next starts can be shown while somebody still writes. */
+export function read(draft: ScheduleDraft, input: ObjectData, ofPackage: OneSchedule['ofPackage'], safe: SafeAgain = null, around: AroundCall = NO_CALLS): Read {
   const problems = new Map<string, TextKey>()
   const isOwn = ofPackage === null
   const title = draft.title.trim()
-  if (isOwn && draft.workflow === '') problems.set('workflow', 'schedules.form.workflow.missing')
+  if (isOwn && !draft.call && draft.workflow === '') problems.set('workflow', 'schedules.form.workflow.missing')
   if (isOwn && title === '') problems.set('title', 'schedules.form.title.missing')
   const when = linesOf(draft.when)
   if ('problem' in when) problems.set('when', OF_WHEN[when.problem])
@@ -124,6 +135,8 @@ export function read(draft: ScheduleDraft, input: ObjectData, ofPackage: OneSche
   for (const [place, text] of ofTries) problems.set(place, text)
   const { fields, problems: ofFields } = fieldsOf(draft, input, ofPackage)
   for (const [place, text] of ofFields) problems.set(`input.${place}`, text)
+  const call = draft.call && readCall(draft.call, around)
+  for (const [place, text] of call?.problems ?? []) problems.set(place, text)
 
   const catchUp = draft.catchUp === 'all' ? { all: isMost ? most : 1 } : draft.catchUp
   const leaveOut = { ...(draft.isHolidays && draft.place !== '' && { holidays: draft.place }), ...(draft.isDays && draft.days.length > 0 && { days: draft.days.toSorted() }) }
@@ -136,7 +149,8 @@ export function read(draft: ScheduleDraft, input: ObjectData, ofPackage: OneSche
     ...((isOwn || draft.whileRunning !== 'start') && { whileRunning: draft.whileRunning }),
     ...(tryAgain && { tryAgain }),
     ...(Object.keys(fields).length > 0 && { input: fields }),
-    ...(isOwn && draft.eachTime && { case: 'each_time' as const }),
+    ...(isOwn && !call && draft.eachTime && { case: 'each_time' as const }),
+    ...(call && { call: call.value }),
   }
   return { value: Object.keys(value).length === 0 ? null : value, problems, lines }
 }
@@ -172,6 +186,7 @@ function fieldsOf({ fields }: ScheduleDraft, input: ObjectData, ofPackage: OneSc
 export function placeOf(field: string): string {
   const [first = '', ...rest] = field.replace(/^value\.?/, '').split('.')
   if (first === 'at') return 'when'
+  if (first === 'call') return placeOfCall(rest)
   // one that failed at `errors.0` is said at the group
   if (first === 'tryAgain') return ['tryAgain', rest[0] ?? 'times'].join('.')
   if (first === 'leaveOut') return rest[0] === 'days' ? 'days' : 'leaveOut'
@@ -180,23 +195,12 @@ export function placeOf(field: string): string {
   return first === '' ? 'workflow' : first
 }
 
-const LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789'
-/** For a new one: `refunds_refund__k3f9a2xy`. Nobody reads it, and no other one has it. */
-export function newName(workflow: string, random: Uint8Array = crypto.getRandomValues(new Uint8Array(8))): string {
-  return `${workflow.replace('/', '_')}__${[...random].map((byte) => LETTERS[byte % LETTERS.length]).join('')}`
-}
-/** `refunds.refund._k3f9a2xy`, as the lists have it. */
-export const idOf = (name: string): string => {
-  const [pkg, workflow, ...rest] = name.split('_')
-  return `${pkg}.${workflow}.${rest.join('_')}`
-}
-
 /** Whether both drafts would keep the same. */
 export const isSame = (a: ScheduleDraft, b: ScheduleDraft): boolean => JSON.stringify(whole(a)) === JSON.stringify(whole(b))
-const whole = ({ when, tries, fields, place, days, isHolidays, isDays, most, ...draft }: ScheduleDraft): unknown => {
+const whole = ({ when, tries, fields, call, place, days, isHolidays, isDays, most, ...draft }: ScheduleDraft): unknown => {
   const lines = linesOf(when)
   return {
-    ...draft, title: draft.title.trim(), when: 'lines' in lines ? lines.lines : when, tries: wholeTries(tries), place: isHolidays && place, days: isDays && days.toSorted(), most: draft.catchUp === 'all' && most.trim(),
+    ...draft, call: call && wholeCall(call), title: draft.title.trim(), when: 'lines' in lines ? lines.lines : when, tries: wholeTries(tries), place: isHolidays && place, days: isDays && days.toSorted(), most: draft.catchUp === 'all' && most.trim(),
     fields: Object.entries(fields).filter(([, { from }]) => from === 'value' || from === 'time').map(([name, { from, value, time }]) => [name, from === 'time' ? time : (value ?? '')]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
   }
 }

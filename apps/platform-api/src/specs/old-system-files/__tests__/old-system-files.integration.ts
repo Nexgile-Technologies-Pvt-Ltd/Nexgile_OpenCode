@@ -1108,7 +1108,8 @@ describe('what is asked for', () => {
     const over = await ask(s, { forms: ['json'] }, P.viewer)
     expect([over.status, over.body.error.code]).toEqual([429, 'rate_limited'])
     expect((await ask(s, { forms: ['json'] })).status).toBe(202)
-    w.clock.now += 3_600_000
+    // the window slides: in the first two minutes of an hour all thirty of the hour before still count
+    w.clock.now += 3_600_000 + 120_000
     expect((await ask(s, { forms: ['json'] }, P.viewer)).status).toBe(202)
   })
 

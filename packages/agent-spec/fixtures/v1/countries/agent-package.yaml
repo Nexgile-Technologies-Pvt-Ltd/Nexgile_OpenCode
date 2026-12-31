@@ -1,0 +1,7 @@
+# One decision table for refunds in every country, and what is different in some of them. A second one by the plan of the customer.
+format: nexgile.agents/v1
+name: countries
+version: "1.0.0"
+title: Refunds in several countries
+description: One table says which refund needs a person. Austria, Switzerland and France differ from it in a few cells and rows.
+owner: role:finance-head

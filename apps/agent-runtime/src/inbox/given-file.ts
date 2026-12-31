@@ -68,7 +68,9 @@ export const GivenFile = z.object({
 type GivenFile = z.input<typeof GivenFile>
 
 type QuestionFile = NonNullable<Awaited<ReturnType<typeof getQuestionFile>>>
-export type Found = { kind: 'start'; file: FileRow } | { kind: 'answer'; file: QuestionFile }
+/** `ofBase`: a document of a knowledge base is made of it, and this one may read that (`readable-file.ts`). */
+export type Found = { kind: 'start'; file: FileRow; ofBase?: OfBase } | { kind: 'answer'; file: QuestionFile }
+type OfBase = Omit<NonNullable<Awaited<ReturnType<Runtime['bases']['ofFile']>>>, 'file'>
 
 /** Null: there is no such file, or it is not this caller's business. */
 export async function givenFile(runtime: Runtime, area: string, caller: Caller, id: string): Promise<Found | null> {

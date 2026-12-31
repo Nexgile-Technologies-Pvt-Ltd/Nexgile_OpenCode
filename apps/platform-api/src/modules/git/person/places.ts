@@ -4,6 +4,7 @@
  */
 import type { Db, OrgTx, Tx } from '@nexgile/db'
 import { PULL_REQUEST_HOSTS, type CommitIdentity, type PersonGitOrganisation, type PersonGitPlace, type PullRequestHost } from '@nexgile/platform-client'
+import { acrossOrganisations, memberMayAcross } from '../../../authz/own-roles.ts'
 import type { Notifier } from '../../../notifications/notify.ts'
 import { GIT_ACCOUNTS_PATH } from '../github/identity-link.ts'
 import { serverName } from './hosts.ts'
@@ -78,6 +79,9 @@ const isLinked = (tx: Tx, identity: CommitIdentity, at: string | null = null) =>
   exists (select 1 from person_git_accounts a where a.org_id = m.org_id and a.user_id = m.user_id and (a.state = 'valid' or ${identity !== 'person'}) and (${at}::text is null or a.base_url = ${at}::text))
   or (${identity !== 'person' && at === null} and exists (select 1 from user_git_identities i where i.user_id = m.user_id)))`
 
+/** `m` works with code in a workspace: what they do there becomes commits. */
+const worksWithCode = (tx: Tx) => memberMayAcross(tx, ['cowork.threads.start', 'cowork.approve', 'cowork.files.change', 'cowork.terminal'])
+
 /**
  * How many of those who may work in a workspace have linked an account. Whom a person linked for BRN-4 is theirs alone to see, so
  * this counts across people, and says no name.
@@ -85,8 +89,11 @@ const isLinked = (tx: Tx, identity: CommitIdentity, at: string | null = null) =>
 export async function peopleLinked(db: Db, orgId: string, identity: CommitIdentity): Promise<{ linked: number; total: number }> {
   const [row] = await db.system(
     'git.person_accounts',
-    (tx) => tx.named('git.person.count')<{ linked: number; total: number }>`
-      select count(*)::int as total, count(*) filter (where ${isLinked(tx, identity)})::int as linked from memberships m where m.org_id = ${orgId} and m.role <> 'viewer'`,
+    async (tx) => {
+      await acrossOrganisations(tx, [orgId])
+      return tx.named('git.person.count')<{ linked: number; total: number }>`
+        select count(*)::int as total, count(*) filter (where ${isLinked(tx, identity)})::int as linked from memberships m where m.org_id = ${orgId} and ${worksWithCode(tx)}`
+    },
     { name: 'git.person.count' },
   )
   return row ?? { linked: 0, total: 0 }
@@ -112,8 +119,11 @@ export async function askTheOthers(deps: { db: Db; notifier: Notifier; now(): nu
   if (servers.length === 0) return 0
   const others = await db.system(
     'git.person_accounts',
-    (tx) => tx.named('git.person.others')<{ userId: string }>`
-      select m.user_id as "userId" from memberships m where m.org_id = ${who.orgId} and m.role <> 'viewer' and not ${isLinked(tx, identity, at)} order by m.user_id`,
+    async (tx) => {
+      await acrossOrganisations(tx, [who.orgId])
+      return tx.named('git.person.others')<{ userId: string }>`
+        select m.user_id as "userId" from memberships m where m.org_id = ${who.orgId} and ${worksWithCode(tx)} and not ${isLinked(tx, identity, at)} order by m.user_id`
+    },
     { name: 'git.person.others' },
   )
   const day = new Date(now()).toISOString().slice(0, 10)

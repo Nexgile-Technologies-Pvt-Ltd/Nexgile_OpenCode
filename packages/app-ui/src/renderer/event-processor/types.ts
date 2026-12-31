@@ -225,7 +225,7 @@ export interface SessionStatusChangedEvent {
 export interface SessionMetadataChangedEvent {
   type: 'session_metadata_changed'
   sessionId: string
-  changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'costLimitUsd' | 'additionalDirectories' | 'modeLocked'>>
+  changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'costLimitUsd' | 'moves' | 'additionalDirectories' | 'modeLocked'>>
 }
 
 /**
@@ -282,6 +282,13 @@ export interface SkillProposalEvent {
 /** An account at a Git server that something waits for (PRQ-6): added, then replaced once it is there */
 export interface GitAccountEvent {
   type: 'git_account'
+  sessionId: string
+  message: Message
+}
+
+/** A sign-in at a source that the chat waits for (CTL-7): added, then replaced once it is there or not needed */
+export interface SourceSignInEvent {
+  type: 'source_sign_in'
   sessionId: string
   message: Message
 }
@@ -673,6 +680,7 @@ export type AgentEvent =
   | HookConfirmEvent
   | SkillProposalEvent
   | GitAccountEvent
+  | SourceSignInEvent
   | SkillCommandsRanEvent
   | StatusEvent
   | InfoEvent

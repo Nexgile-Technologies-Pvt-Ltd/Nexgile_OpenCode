@@ -3,19 +3,24 @@
  * https://developer.atlassian.com/cloud/jira/platform/apis/document/structure/, with the schema at http://go.atlassian.com/adf-json-schema
  */
 import { inlineOf, joined, type Look } from '@nexgile/agent-spec/text-tree'
+import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { type Block, inBold, type Inline, inRuns, type ListItem, type Parts, rawOf, There } from './there.ts'
+import { type Format, type Holder, type Inner, NotInLine } from './kept.ts'
+import { type Block, type Box, type Has, inBold, type Inline, inRuns, type ListItem, type Parts, rawOf, There, type Tone } from './there.ts'
 
 type Node = { type?: string; text?: string; attrs?: Record<string, Json>; content?: Node[]; marks?: Array<{ type: string; attrs?: Record<string, Json> }> }
 type AdfNode = JsonObject & { type: string }
+/** The coloured boxes of Atlassian, by what they say. */
+const PANELS: Readonly<Record<Tone, string>> = { note: 'info', tip: 'success', important: 'note', warning: 'warning', caution: 'error' }
+const TONE_OF: Readonly<Record<string, Tone>> = { ...Object.fromEntries(Object.entries(PANELS).map(([tone, panel]) => [panel, tone as Tone])), tip: 'tip' }
 
 const said = (value: Json | undefined): string => (typeof value === 'string' || typeof value === 'number' ? String(value) : '')
 const named = (kind: string, name: string): string => (name === '' ? kind : `${kind} "${name}"`)
 
 // ── From Atlassian ─────────────────────────────────────────────────────────────
 
-export function readAdf(doc: Json | undefined): { blocks: Block[]; there: There<Json> } {
-  const there = new There<Json>()
+export function readAdf(doc: Json | undefined, has: Has = {}): { blocks: Block[]; there: There<Json> } {
+  const there = new There<Json>(has)
   const node = doc as Node | null | undefined
   return { blocks: node?.content ? blocksIn(node.content, there) : [], there }
 }
@@ -43,11 +48,14 @@ function blockIn(node: Node, there: There<Json>): Block[] {
     }
     case 'table': return [tableIn(content ?? [], there)]
     case 'panel': {
-      there.lost.add('coloured boxes')
+      const tone = TONE_OF[said(attrs.panelType)]
+      if (tone === undefined || !there.has.boxes) there.lost.add('coloured boxes')
+      if (there.has.boxes) return [{ kind: 'quote', box: { kind: 'notice', tone: tone ?? 'note', title: null }, blocks: blocksIn(content, there) }]
       return [{ kind: 'quote', blocks: blocksIn(content, there) }]
     }
     case 'expand':
     case 'nestedExpand': {
+      if (there.has.boxes) return [{ kind: 'quote', box: { kind: 'fold', title: said(attrs.title) }, blocks: blocksIn(content, there) }]
       there.lost.add('parts that open and close')
       const title = said(attrs.title)
       return [...(title === '' ? [] : [{ kind: 'paragraph' as const, inside: [{ kind: 'text' as const, text: title, strong: true as const }] }]), ...blocksIn(content, there)]
@@ -136,23 +144,39 @@ function dayOf(timestamp: string): string {
 
 // ── To Atlassian ─────────────────────────────────────────────────────────────
 
-type Place = 'page' | 'list' | 'quote'
-/** What a list and a quote can hold. What cannot stand there is written as paragraphs. */
+/** `nested`: in a part that opens and stands in another one, or in a cell. */
+type Place = Holder | 'nested'
+const LISTS = ['bulletList', 'orderedList', 'taskList']
+const MOST = ['paragraph', ...LISTS, 'heading', 'codeBlock', 'rule', 'mediaSingle', 'mediaGroup', 'decisionList', 'extension']
+/** What a place can hold, as Atlassian's schema says it. What cannot stand there is written as paragraphs. */
 const FITS: Readonly<Record<Exclude<Place, 'page'>, readonly string[]>> = {
-  list: ['paragraph', 'bulletList', 'orderedList', 'taskList', 'codeBlock', 'mediaSingle', 'extension'],
+  list: ['paragraph', ...LISTS, 'codeBlock', 'mediaSingle', 'extension'],
   quote: ['paragraph', 'bulletList', 'orderedList', 'codeBlock', 'mediaSingle', 'mediaGroup', 'extension'],
+  notice: [...MOST, 'blockCard'],
+  nested: [...MOST, 'panel', 'blockquote'],
+  cell: [...MOST, 'panel', 'blockquote', 'blockCard', 'embedCard', 'nestedExpand'],
+  fold: [...MOST, 'panel', 'blockquote', 'blockCard', 'embedCard', 'table', 'nestedExpand'],
 }
+const fits = (place: Place, type: string): boolean => place === 'page' || FITS[place].includes(type)
+
+/** A file that lies at the page, as a document shows it. */
+export interface PictureFile { id: string; collection: string }
+interface WriteHow { parts?: Parts<Json> | undefined; /** The files of the page, by their names. */ files?: ReadonlyMap<string, PictureFile> | undefined; /** In front of the numbers of things to do, so that no two of a page are the same. */ tasks?: string | undefined }
 
 /** `parts`: those of the text that this one takes the place of. */
-export function writeAdf(blocks: readonly Block[], parts?: Parts<Json>): JsonObject {
-  return { type: 'doc', version: 1, content: new Writer(parts).blocks(blocks, 'page') }
+export function writeAdf(blocks: readonly Block[], parts?: Parts<Json>, { files, tasks }: Pick<WriteHow, 'files' | 'tasks'> = {}): JsonObject {
+  return { type: 'doc', version: 1, content: new Writer({ parts, files, tasks }).blocks(blocks, 'page') }
 }
 
 class Writer {
   private readonly parts: Parts<Json> | undefined
+  private readonly files: WriteHow['files']
+  private readonly of: string
   private tasks = 0
-  constructor(parts: Parts<Json> | undefined) {
+  constructor({ parts, files, tasks = '' }: WriteHow) {
     this.parts = parts
+    this.files = files
+    this.of = tasks
   }
 
   blocks(blocks: readonly Block[], place: Place): AdfNode[] {
@@ -163,19 +187,20 @@ class Writer {
     switch (block.kind) {
       case 'paragraph': return this.paragraph(block.inside)
       case 'heading': {
-        if (place !== 'page') return this.paragraph(inBold(block.inside))
+        if (!fits(place, 'heading')) return this.paragraph(inBold(block.inside))
         const content = this.inlines(block.inside)
         return content.length === 0 ? [] : [{ type: 'heading', attrs: { level: block.level }, content }]
       }
       case 'code': return [{ type: 'codeBlock', ...(block.language !== null && { attrs: { language: block.language } }), ...(block.text !== '' && { content: [{ type: 'text', text: block.text }] }) }]
       case 'quote': {
-        const content = this.blocks(block.blocks, 'quote')
-        if (place !== 'page') return content
+        if (block.box) return this.box(block.box, block.blocks, place)
+        const content = this.blocks(block.blocks, fits(place, 'blockquote') ? 'quote' : place)
+        if (!fits(place, 'blockquote')) return content
         return content.length === 0 ? [] : [{ type: 'blockquote', content }]
       }
       case 'list': return inRuns(block.items).flatMap(({ from, isTasks, items }) => {
         // a quote holds no things to do
-        if (isTasks && place !== 'quote') return [this.taskList(items)]
+        if (isTasks && fits(place, 'taskList')) return [this.taskList(items)]
         const content = items.map(({ blocks: some, done }): AdfNode => {
           const inner = this.blocks(done === null ? some : [{ kind: 'paragraph', inside: [{ kind: 'text', text: done ? '☑ ' : '☐ ' }, ...inlineOf(some)] }], 'list')
           return { type: 'listItem', content: inner.length === 0 ? [{ type: 'paragraph', content: [] }] : inner }
@@ -183,18 +208,39 @@ class Writer {
         const first = block.from + from
         return [block.isNumbered ? { type: 'orderedList', ...(first !== 1 && { attrs: { order: first } }), content } : { type: 'bulletList', content }]
       })
-      case 'table': return place === 'page' ? [this.table(block)] : this.paragraph(inlineOf([block]))
-      case 'line': return place === 'page' ? [{ type: 'rule' }] : []
+      case 'table': return fits(place, 'table') ? [this.table(block)] : this.paragraph(inlineOf([block]))
+      case 'line': return fits(place, 'rule') ? [{ type: 'rule' }] : []
       case 'part': {
         const { raw, isLine } = rawOf(this.parts, block)
         const node = raw as AdfNode
         if (isLine) return [{ type: 'paragraph', content: [node] }]
-        return place === 'page' || FITS[place].includes(node.type) ? [node] : this.paragraph([{ kind: 'text', text: rawOf(this.parts, block).what }])
+        return fits(place, node.type) ? [node] : this.paragraph([{ kind: 'text', text: rawOf(this.parts, block).what }])
       }
     }
   }
 
-  private paragraph(inside: readonly Inline[]): AdfNode[] {
+  /** Where no box can stand, its title is a line in bold letters, and what is in it stands below. */
+  private box(box: Box, blocks: readonly Block[], place: Place): AdfNode[] {
+    const isNotice = box.kind === 'notice'
+    const type = isNotice ? 'panel' : place === 'page' ? 'expand' : 'nestedExpand'
+    const isFit = fits(place, type)
+    const title: Inline[] = box.title ? [{ kind: 'text', text: box.title, strong: true }] : []
+    const content = this.blocks(blocks, !isFit ? place : isNotice ? 'notice' : type === 'expand' ? 'fold' : 'nested')
+    if (!isFit) return [...this.paragraph(title), ...content]
+    const all = isNotice ? [...this.paragraph(title), ...content] : content
+    return [{ type, attrs: isNotice ? { panelType: PANELS[box.tone] } : { title: box.title }, content: all.length === 0 ? [{ type: 'paragraph', content: [] }] : all }]
+  }
+
+  /** A picture stands between two halves of a paragraph, like a macro that is a block. */
+  private picture(picture: string, words: string): AdfNode {
+    const alt = words === '' ? {} : { alt: words }
+    if (/^https?:\/\//i.test(picture)) return { type: 'mediaSingle', attrs: { layout: 'center' }, content: [{ type: 'media', attrs: { type: 'external', url: picture, ...alt } }] }
+    const file = this.files?.get(picture)
+    if (!file) throw noFile(picture)
+    return { type: 'mediaSingle', attrs: { layout: 'center' }, content: [{ type: 'media', attrs: { type: 'file', id: file.id, collection: file.collection, ...alt } }] }
+  }
+
+  paragraph(inside: readonly Inline[]): AdfNode[] {
     // a macro that is a block can stand between two halves of a paragraph, and not in it
     const nodes: AdfNode[] = []
     let line: Inline[] = []
@@ -207,6 +253,9 @@ class Writer {
       if (piece.kind === 'part' && !rawOf(this.parts, piece).isLine) {
         end()
         nodes.push(rawOf(this.parts, piece).raw as AdfNode)
+      } else if (piece.kind === 'text' && piece.picture !== undefined) {
+        end()
+        nodes.push(this.picture(piece.picture, piece.text))
       } else line.push(piece)
     }
     end()
@@ -216,13 +265,13 @@ class Writer {
   private taskList(items: readonly ListItem[]): AdfNode {
     const content = items.flatMap(({ blocks, done }): AdfNode[] => {
       const isInner = (block: Block): boolean => block.kind === 'list' && block.items.every((item) => item.done !== null)
-      const localId = `task-${++this.tasks}`
+      const localId = `task-${this.of}${++this.tasks}`
       return [
         { type: 'taskItem', attrs: { localId, state: done ? 'DONE' : 'TODO' }, content: this.inlines(inlineOf(blocks.filter((block) => !isInner(block)))) },
         ...blocks.filter(isInner).map((block) => this.taskList((block as Extract<Block, { kind: 'list' }>).items)),
       ]
     })
-    return { type: 'taskList', attrs: { localId: `tasks-${++this.tasks}` }, content }
+    return { type: 'taskList', attrs: { localId: `tasks-${this.of}${++this.tasks}` }, content }
   }
 
   private table({ head, rows }: Extract<Block, { kind: 'table' }>): AdfNode {
@@ -238,7 +287,7 @@ class Writer {
     return { type: 'table', content }
   }
 
-  private inlines(inside: readonly Inline[]): AdfNode[] {
+  inlines(inside: readonly Inline[]): AdfNode[] {
     // beside code only a link may stand, and nothing is higher and lower at once
     const simple = inside.map((piece): Inline => (piece.kind !== 'text' ? piece : piece.code ? { kind: 'text', text: piece.text, code: true, ...(piece.link !== undefined && { link: piece.link }) } : piece.sup ? { ...piece, sub: undefined } : piece))
     return joined(simple).map((piece): AdfNode => {
@@ -257,5 +306,58 @@ class Writer {
         }
       }
     })
+  }
+}
+
+export const noFile = (name: string) => new BadInput(`The page has no file "${name}". Add the file to the page first, and then show it.`)
+
+// ── A change that leaves the rest as it is ───────────────────────────────────────────
+
+const EMPTY: AdfNode = { type: 'paragraph', content: [] }
+/** `least`: whether something has to stand in it. */
+const within = (node: Node, least = true): Inner<Node> => ({
+  nodes: node.content ?? [],
+  put: (places) => { const content = places.flat(); return { ...node, content: content.length === 0 && least ? [EMPTY as Node] : content } },
+})
+const HOLDERS = new Set(['listItem', 'blockTaskItem', 'tableCell', 'tableHeader'])
+
+/** The document of a page, node by node. `tasks`: in front of the numbers of new things to do. */
+export function adfFormat(parts: Parts<Json>, has: Has, how: Pick<WriteHow, 'files' | 'tasks'>): Format<Node> {
+  const writer = new Writer({ parts, ...how })
+  return {
+    read(nodes) {
+      const there = new There<Json>(has)
+      return { blocks: blocksIn(nodes, there), there }
+    },
+    write: (blocks, holder) => writer.blocks(blocks, holder) as Node[],
+    columns: (node) => (node.type === 'layoutSection' ? within(node, false) : node.type === 'layoutColumn' ? within(node) : null),
+    boxed(node, { box }) {
+      if (node.type === 'blockquote') return box ? null : within(node)
+      if (box?.kind === 'notice' && node.type === 'panel') {
+        const isSame = (TONE_OF[said(node.attrs?.panelType)] ?? 'note') === box.tone
+        // a title is nothing that such a box has
+        return box.title !== null ? null : within(isSame ? node : { ...node, attrs: { panelType: PANELS[box.tone], ...(node.attrs?.localId === undefined ? {} : { localId: node.attrs.localId }) } })
+      }
+      return box?.kind === 'fold' && (node.type === 'expand' || node.type === 'nestedExpand') ? within(said(node.attrs?.title) === box.title ? node : { ...node, attrs: { ...node.attrs, title: box.title } }) : null
+    },
+    // things to do below another one stand beside it here
+    entries: (node) => (node.type === 'bulletList' || node.type === 'orderedList' || node.type === 'table' || (node.type === 'taskList' && !node.content?.some(({ type }) => type === 'taskList')) ? within(node) : null),
+    held: (node) => (HOLDERS.has(node.type ?? '') ? within(node) : null),
+    cells: (row) => within(row),
+    words: (node) => (node.type === 'paragraph' || node.type === 'heading' || node.type === 'taskItem' ? within(node, false) : null),
+    readWords(node) {
+      const there = new There<Json>(has)
+      return { inside: inlineIn(node, there), there }
+    },
+    // what cannot stand between words would end the paragraph
+    writeWords(inside) {
+      if (inside.some((piece) => (piece.kind === 'part' && !rawOf(parts, piece).isLine) || (piece.kind === 'text' && piece.picture !== undefined))) throw new NotInLine()
+      return writer.inlines(joined(inside)) as Node[]
+    },
+    code: (node, { text, language }) => {
+      const { language: _, ...attrs } = node.attrs ?? {}
+      return { ...node, attrs: { ...attrs, ...(language !== null && { language }) }, content: text === '' ? [] : [{ type: 'text', text }] }
+    },
+    done: (node, isDone) => (node.type === 'taskItem' || node.type === 'blockTaskItem' ? { ...node, attrs: { ...node.attrs, state: isDone ? 'DONE' : 'TODO' } } : null),
   }
 }

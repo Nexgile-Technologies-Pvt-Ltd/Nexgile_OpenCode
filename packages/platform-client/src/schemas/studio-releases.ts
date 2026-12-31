@@ -51,6 +51,8 @@ export const STUDIO_RELEASE_LIMITS = {
   findings: 20,
   entries: 100,
   cases: 200,
+  /** Of one decision table, with its basis. */
+  variants: 201,
   judges: 100,
   notGood: 100,
   /** Of one judge, the cases in which it found something. All of them are counted. */
@@ -199,11 +201,17 @@ export const StudioTestReport = z.strictObject({
   reserves: z.array(z.strictObject({ role: z.string(), name: z.string(), passed: z.boolean() })).max(100),
   rules: z.array(z.strictObject({ rule: z.enum(STUDIO_TEST_RULES), outcome: z.enum(STUDIO_TEST_OUTCOMES), message: z.string(), cases: z.array(z.string()).max(20) })).max(STUDIO_TEST_RULES.length),
   exceptions: z.array(z.strictObject({ rule: z.enum(STUDIO_TEST_RULES), person: z.string(), reason: z.string(), until: z.iso.date() })).max(1_000),
-  /** `rows`: real runs of a test set (EVA-6), which the project has beside its files. The report has only their numbers, as of the locked cases. */
-  counts: z.strictObject({ cases: Count, must: Count, locked: Count, runs: Count, rows: Count.optional() }),
-  /** Those that did not pass in every run, the ones that have to pass first. A locked case has a number and no title. `row`: where the case stands that is a real run. */
+  /** `rows`: open cases of test sets (EVA-6, #2412), which the project has beside its files. The report has only their numbers, as of the locked cases. */
+  counts: z.strictObject({
+    cases: Count, must: Count, locked: Count, runs: Count, rows: Count.optional(),
+    /** Some of `locked` are open ones of test sets, and nobody can say which: the cases of the project were changed after the tests. */
+    withOpen: z.literal(true).optional(),
+  }),
+  /** Those that did not pass in every run, the ones that have to pass first. A locked case has a number and no title. `row`: where the case stands that is an open one of a test set. */
   notPassed: z.array(z.strictObject({
     id: z.string(), title: z.string().nullable(), must: z.boolean(), locked: z.boolean(), passed: Count, runs: Count, why: z.string().nullable(), row: z.strictObject({ setId: z.string(), caseId: z.string() }).optional(),
+    /** Of a case that runs over the variants of a decision table (STP-2): how many they are, and those in which it did not pass every time. `title`: null for the basis. */
+    variants: z.strictObject({ all: Count, wrong: z.array(z.strictObject({ id: z.string(), title: z.string().nullable(), passed: Count, runs: Count, why: z.string().nullable() })).max(L.variants) }).optional(),
   })).max(L.cases),
   /** There are more of them than fit. */
   more: z.boolean(),
@@ -418,7 +426,11 @@ export const StudioReleasePage = z.strictObject({
   /** The newest report about exactly these files. */
   report: StudioTestReport.nullable(),
   /** Where the tests can run, and the last run of them in a connected Runtime, of whatever version. */
-  tests: z.strictObject({ places: z.array(StudioTestPlace).max(L.testPlaces), last: StudioTestRun.nullable() }),
+  tests: z.strictObject({
+    places: z.array(StudioTestPlace).max(L.testPlaces), last: StudioTestRun.nullable(),
+    /** Open cases of test sets that should run with a release (#2412), and for which one run of the tests has no room: they do not run. Left out: there are none. */
+    noRoom: Count.optional(),
+  }),
   /** The requests that wait for somebody, also one that is outdated: one for the real work, one to sign something again and one that is only for tests at most, in this order. */
   open: z.array(StudioRelease).max(3),
   /** What the caller may do. */

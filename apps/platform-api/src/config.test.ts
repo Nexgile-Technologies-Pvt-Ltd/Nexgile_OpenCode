@@ -594,6 +594,8 @@ describe('runner settings (PLT-07)', () => {
       volumeRetentionDays: 7,
       hourPrices: null,
       otlpEndpoint: null,
+      layersUrl: null,
+      extensionStoreUrl: null,
       tlsCaFile: null,
       dialProxy: null,
       runtimeClass: null,
@@ -704,6 +706,16 @@ describe('runner settings (PLT-07)', () => {
     for (const region of ['EU-WEST-1', 'eu_west_1', 'x', '-eu', `eu-${'x'.repeat(40)}`]) expect(problems({ BACKUP_REGION: region }).join('\n')).toContain('BACKUP_REGION: must be a region name')
     expect(problems({ ...prod, BACKUP_VOLUME_SNAPSHOTS: 'on' }).join('\n')).toContain('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots')
     expect(loadConfig({ ...prod, BACKUP_VOLUME_SNAPSHOTS: 'off' }).backups.volumeSnapshots).toBe(false)
+  })
+
+  test('RUNNER_LAYERS_URL and RUNNER_EXTENSION_STORE_URL: an https address without credentials; unset by default', () => {
+    for (const [key, name] of [['RUNNER_LAYERS_URL', 'layersUrl'], ['RUNNER_EXTENSION_STORE_URL', 'extensionStoreUrl']] as const) {
+      const read = (value: string) => loadConfig({ [key]: value }).runners[name]
+      expect(read('https://mirror.example.com/layers/')).toBe('https://mirror.example.com/layers')
+      expect(read('http://127.0.0.1:9000')).toBe('http://127.0.0.1:9000')
+      expect(read(' ')).toBeNull()
+      for (const wrong of ['mirror.example.com', 'ftp://mirror.example.com', 'https://mirror.example.com/?a=1', 'https://user:pw@mirror.example.com']) expect(problems({ [key]: wrong }).join('\n')).toContain(`${key}: must`)
+    }
   })
 
   test('RUNNER_OTLP_ENDPOINT: an http(s) URL without credentials; unset by default', () => {
@@ -893,6 +905,7 @@ describe('kubernetes runner settings (OPS-11 M2)', () => {
       nodeProfiles: 'runtime-default',
       guestUserNamespaces: false,
       hostPool: { key: 'nexgile.com/host-pool', value: 'runners' },
+      graphics: null,
       caCertFile: caCert,
       caKeyFile: caKey,
       runnerDomain: 'nexgile-runners.nexgile-runners.svc.cluster.local',
@@ -978,6 +991,14 @@ describe('kubernetes runner settings (OPS-11 M2)', () => {
       [{ RUNNER_K8S_GUEST_USER_NAMESPACES: 'on', RUNNER_K8S_USER_NAMESPACES: 'off', RUNNER_K8S_RUNTIME_CLASS: 'isolated-sandbox', RUNNER_K8S_NODE_PROFILES: 'localhost' }, 'RUNNER_K8S_GUEST_USER_NAMESPACES: not with RUNNER_K8S_NODE_PROFILES=localhost'],
       [{ RUNNER_K8S_HOST_POOL: 'runners' }, 'RUNNER_K8S_HOST_POOL: must be key=value'],
       [{ RUNNER_K8S_HOST_POOL: 'pool=bad value' }, 'RUNNER_K8S_HOST_POOL: must be key=value'],
+      [{ RUNNER_K8S_GPU_RESOURCE: 'nvidia.com/gpu', RUNNER_K8S_GPU_POOL: 'none' }, 'RUNNER_K8S_GPU_RESOURCE, RUNNER_K8S_GPU_POOL: only with RUNNER_K8S_GPU_CARD'],
+      [{ RUNNER_K8S_GPU_CARD: 'NVIDIA L4' }, 'RUNNER_K8S_GPU_CARD: must be the name of the card and its memory in GiB'],
+      [{ RUNNER_K8S_GPU_CARD: 'NVIDIA L4, 0' }, 'RUNNER_K8S_GPU_CARD: must be'],
+      [{ RUNNER_K8S_GPU_CARD: 'X, 8', RUNNER_K8S_GPU_RESOURCE: 'gpu' }, 'RUNNER_K8S_GPU_RESOURCE: must be the name of a resource'],
+      [{ RUNNER_K8S_GPU_CARD: 'X, 8', RUNNER_K8S_GPU_POOL: 'gpu' }, 'RUNNER_K8S_GPU_POOL: must be key=value'],
+      [{ RUNNER_K8S_GPU_CARD: 'X, 8', RUNNER_K8S_GPU_RUNTIME_CLASS: 'G Visor' }, 'RUNNER_K8S_GPU_RUNTIME_CLASS: is not'],
+      [{ RUNNER_K8S_GPU_CARD: 'X, 8', RUNNER_K8S_GPU_LIBRARIES_IMAGE: 'acme/cuda:13' }, 'RUNNER_K8S_GPU_LIBRARIES_IMAGE: must be an image by its digest'],
+      [{ RUNNER_K8S_GPU_CARD: 'X, 8', RUNNER_K8S_GPU_LIBRARIES_FOLDER: '/usr/local/cuda' }, 'RUNNER_K8S_GPU_LIBRARIES_FOLDER: must be a folder of'],
       [{ RUNNER_K8S_REGION: 'US East' }, 'RUNNER_K8S_REGION: must be a region name'],
       [{ RUNNER_K8S_VOLUME_KEY_ID: 'key with spaces' }, 'RUNNER_K8S_VOLUME_KEY_ID: must be printable ASCII without spaces'],
       [{ RUNNER_K8S_PLATFORM_URL: 'ftp://platform-api:8081' }, 'RUNNER_K8S_PLATFORM_URL: must be an http or https URL'],
@@ -988,6 +1009,22 @@ describe('kubernetes runner settings (OPS-11 M2)', () => {
       [{ RUNNER_K8S_RUNTIME_CLASS: 'Kata' }, 'RUNNER_K8S_RUNTIME_CLASS: "Kata" is not a Kubernetes runtime class name'],
     ]
     for (const [env, message] of refused) expect(problems({ ...local, ...env }).join('\n')).toContain(message)
+  })
+
+  test('nodes with graphics cards (MCH-10): none unless one is named', () => {
+    const graphics = (env: Record<string, string>) => loadConfig({ ...local, ...env }).runners.kubernetes?.graphics
+    expect(graphics({})).toBeNull()
+    expect(graphics({ RUNNER_K8S_GPU_CARD: 'NVIDIA RTX PRO 6000, Server Edition , 96' })).toEqual({
+      card: { name: 'NVIDIA RTX PRO 6000, Server Edition', memoryMiB: 98_304 }, resource: 'nvidia.com/gpu', pool: { key: 'nexgile.com/host-pool', value: 'runners-gpu' }, runtimeClass: null, libraries: null,
+    })
+    const image = `registry.example/acme/cuda@sha256:${'ab'.repeat(32)}`
+    expect(graphics({ RUNNER_K8S_GPU_CARD: 'AMD Instinct MI300X, 192', RUNNER_K8S_GPU_RESOURCE: 'amd.com/gpu', RUNNER_K8S_GPU_POOL: 'none', RUNNER_K8S_GPU_RUNTIME_CLASS: 'gvisor', RUNNER_K8S_GPU_LIBRARIES_IMAGE: image, RUNNER_K8S_GPU_LIBRARIES_FOLDER: '/opt/rocm/' })).toEqual({
+      card: { name: 'AMD Instinct MI300X', memoryMiB: 196_608 }, resource: 'amd.com/gpu', pool: null, runtimeClass: 'gvisor', libraries: { image, folder: 'opt/rocm' },
+    })
+    expect(redactedConfig(loadConfig({ ...local, RUNNER_K8S_GPU_CARD: 'NVIDIA L4, 24' }))).toMatchObject({ runner_k8s_gpu_card: 'NVIDIA L4' })
+    // the runners' own runtime is no other one
+    const own = loadConfig(local).runners.runtimeClass!
+    expect(graphics({ RUNNER_K8S_GPU_CARD: 'NVIDIA L4, 24', RUNNER_K8S_GPU_RUNTIME_CLASS: own })?.runtimeClass).toBeNull()
   })
 
   test('what the provider needs is required, each named: the runtime class, the API, the platform URL, a digest, the CA', () => {
@@ -1070,6 +1107,7 @@ describe('kubernetes runner settings (OPS-11 M2)', () => {
       expect(p).toContain(`RUNNER_K8S_VOLUME_KEY_ID: required with RUNNER_PROVIDER=kubernetes in ${env}`)
       expect(problems({ ...base, RUNNER_K8S_VOLUME_KEY_ID: 'alias/runner-volumes' }).join('\n')).toContain('RUNNER_K8S_VOLUME_KEY_ID: not a aws-kms key id')
       expect(problems({ ...base, RUNNER_K8S_HOST_POOL: 'none' }).join('\n')).toContain(`RUNNER_K8S_HOST_POOL: none is for development and test only; in ${env}`)
+      expect(problems({ ...base, RUNNER_K8S_GPU_CARD: 'X, 8', RUNNER_K8S_GPU_POOL: 'none', RUNNER_K8S_GPU_RUNTIME_CLASS: 'runc' }).filter((line) => line.startsWith('RUNNER_K8S_GPU'))).toHaveLength(2)
       expect(problems({ ...base, RUNNER_K8S_PLATFORM_URL: 'http://platform-api:8081' }).join('\n')).toContain(`RUNNER_K8S_PLATFORM_URL: must be https in ${env}`)
       expect(problems({ ...base, RUNNER_IMAGE: '123456789012.dkr.ecr.us-east-2.amazonaws.com/nexgile/cloud-runner:v1' }).join('\n')).toContain(`RUNNER_IMAGE: must be pinned by digest (…@sha256:<64 hex>) in ${env}`)
     }
@@ -1647,6 +1685,11 @@ describe('private Git hosts (PLT-06)', () => {
       expect(problems({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: bad }).join('\n')).toContain(`PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: "${bad}" is not a CIDR`)
     }
     expect(redactedConfig(loadConfig({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '10.0.0.0/8' })).git_allow_private_addresses).toEqual(['10.0.0.0/8'])
+    // WIS-4: the same for the databases that a chat can ask
+    expect(loadConfig({}).dataHosts.allowPrivateAddresses).toEqual([])
+    const both = loadConfig({ PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: '10.1.0.0/16, ::1/128' })
+    expect([both.dataHosts.allowPrivateAddresses, both.gitHosts.allowPrivateAddresses, redactedConfig(both).data_allow_private_addresses]).toEqual([['10.1.0.0/16', '::1/128'], [], ['10.1.0.0/16', '::1/128']])
+    expect(problems({ PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: 'db.internal' }).join('\n')).toContain('PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: "db.internal" is not a CIDR')
   })
 
   test('the made-up Azure DevOps (RPO-3), Bitbucket (RPO-4) and open Git hosts (BLD-7) are for development and tests: refused in staging and production, and only an http address', () => {
@@ -1661,6 +1704,15 @@ describe('private Git hosts (PLT-06)', () => {
       for (const bad of ['https://127.0.0.1:4141', 'http://a:b@127.0.0.1:4141', 'http://127.0.0.1:4141/path', 'nonsense']) {
         expect(problems({ [name]: bad }).join('\n')).toContain(`${name}: must be an http address without a path, such as ${address}`)
       }
+    }
+  })
+
+  test('the made-up sources (CTL-7) and chat programs (DOR-5) are for development and tests: refused in staging and production, and only an http address', () => {
+    for (const [name, field, address] of [['SOURCES_FAKE_URL', 'sourcesFakeUrl', 'http://127.0.0.1:4130'], ['CHAT_PROGRAMS_FAKE_URL', 'chatProgramsFakeUrl', 'http://127.0.0.1:4145']] as const) {
+      expect(['development', 'test'].map((env) => loadConfig({ NEXGILE_ENV: env, [name]: ` ${address} ` })[field])).toEqual([address, address])
+      expect([loadConfig({}), loadConfig({ [name]: ' ' })].map((one) => one[field])).toEqual([null, null])
+      for (const env of ['staging', 'production']) expect(problems({ NEXGILE_ENV: env, [name]: address }).join('\n')).toContain(`${name}: refused in ${env}`)
+      for (const bad of ['https://127.0.0.1:4145', 'http://a:b@127.0.0.1:4145', `${address}/path`, 'nonsense']) expect(problems({ [name]: bad }).join('\n')).toContain(`${name}: must be an http address without a path, such as ${address}`)
     }
   })
 })

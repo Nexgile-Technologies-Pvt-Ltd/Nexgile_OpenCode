@@ -369,6 +369,8 @@ export interface HttpMetrics {
   pullRequestReviews: Counter
   pullRequestReviewSeconds: Histogram
   pullRequestReviewFindings: Counter
+  /** PRQ-9: approvals by a rule. */
+  pullRequestApprovals: Counter
   /** SCN-2: searches of whole repositories whose work ended or stands still, and what became of what the agents claimed. */
   codeSearches: Counter
   codeSearchClaims: Counter
@@ -402,6 +404,7 @@ export interface HttpMetrics {
   handoffBudgetRefusals: Counter
   coworkThreads: Counter
   coworkThreadStartSeconds: Histogram
+  coworkThreadCalls: Counter
   coworkThreadEvents: Counter
   /** SPC-05: comments created by source, threads orphaned, comments refused by reason. */
   specsCommentsCreated: Counter
@@ -516,6 +519,10 @@ export interface HttpMetrics {
   trackerChanges: Counter
   trackerSends: Counter
   trackerWebhooks: Counter
+  ticketAgentNews: Counter
+  ticketAgentComments: Counter
+  coworkChatEvents: Counter
+  coworkChatMessages: Counter
   knowledgeMails: Counter
   knowledgeThreads: Counter
   trackerWebhookChecks: Counter
@@ -572,8 +579,8 @@ export const AGENT_JOB_COST_BUCKETS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.2
 export const AUTOMATION_SCHEDULER_LAG_BUCKETS = [1, 5, 10, 30, 60, 120, 300, 600, 1800, 3600] as const
 /** HND-02: from Run in cloud to the thread running, in seconds (a running runner answers in a few; waking one takes up to its start timeout). */
 export const HANDOFF_START_BUCKETS = [0.5, 1, 2, 5, 10, 20, 30, 60, 90, 120, 180, 300] as const
-/** AUT-1: from a message to its run: at once in a workspace that is up, a minute or two to wake one, up to a day where it cannot run. */
-export const TASK_START_BUCKETS = [0.5, 1, 2, 5, 10, 30, 60, 120, 300, 900, 3600, 21_600, 86_400] as const
+/** AUT-1: from a message to its run: at once in a workspace that is up, a minute or two to wake one. What waited longer than an hour, where no workspace can run, is above the last one. */
+export const TASK_START_BUCKETS = [0.5, 1, 2, 5, 10, 30, 60, 120, 300, 900, 3600] as const
 export const COLLAB_LATENCY_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
 /** `specs_collab_propagation_seconds` (SPC-02, OPS-04's "Specs edit propagation" SLO): the buckets the issue names, 10 ms to 5 s. */
 export const COLLAB_PROPAGATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
@@ -686,6 +693,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     pullRequestReviews: registry.counter('pull_request_reviews_total', 'Automatic reviews of pull requests that ended, by status (completed, failed, canceled, skipped) and reason (PRQ-1).', ['status', 'reason']),
     pullRequestReviewSeconds: registry.histogram('pull_request_review_seconds', 'Seconds from the event of a pull request to the end of its automatic review (PRQ-1).', [], DRIFT_CHECK_BUCKETS),
     pullRequestReviewFindings: registry.counter('pull_request_review_findings_total', 'Findings of automatic reviews, by severity (must, should, note) of those that were written, and dropped for those that the second look did not confirm (PRQ-1).', ['severity']),
+    pullRequestApprovals: registry.counter('pull_request_approvals_total', 'Approvals of pull requests by a rule, by end (approved, refused, withdrawn) and why (PRQ-9).', ['end', 'why']),
     codeSearches: registry.counter('code_searches_total', 'Searches of whole repositories whose work ended or stands still, by search, scope (all, changed), status (completed, stopped, failed) and reason (SCN-2).', ['search', 'scope', 'status', 'reason']),
     codeSearchClaims: registry.counter('code_search_claims_total', 'What agents claimed in searches of whole repositories, by end: holds, disproved, or not_in_code for lines that are not there (SCN-2).', ['end']),
     feedbackItems: registry.counter('feedback_items_total', 'Feedback items stored, by source (web_form, api, mcp, member, application, alarm; SAG-05).', ['source']),
@@ -715,6 +723,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     handoffBudgetRefusals: registry.counter('handoff_budget_refusals_total', 'Cloud run requests and threads from outside refused at a limit (person_rate, active_runs, daily_budget, waiting_runs; HND-02, DOR-1).', ['limit']),
     coworkThreads: registry.counter('cowork_threads_total', 'Threads started from outside the app that ended, by door (api, mcp, slack, teams, comment, cli), outcome (finished, failed, stopped) and error code (none for one that finished; DOR-1).', ['door', 'outcome', 'error_code']),
     coworkThreadStartSeconds: registry.histogram('cowork_thread_start_seconds', 'Seconds from the call of a door to the thread working on its runner (DOR-1).', [], HANDOFF_START_BUCKETS),
+    coworkThreadCalls: registry.counter('cowork_thread_calls_total', "Changes of threads from outside sent to the address of their caller, by result (taken, again, given_up; DOR-2).", ['result']),
     coworkThreadEvents: registry.counter('cowork_thread_events_total', 'Changes of threads from outside (outside_thread.changed events), by result (applied, older, not_followed, stopped_here, unknown_thread, wrong_workspace; DOR-1).', ['result']),
     specsCommentsCreated: registry.counter('specs_comments_created_total', 'Comments written (new threads and replies), by source (person, agent, automation, mcp, api; SPC-05).', ['source']),
     specsCommentThreadsOrphaned: registry.counter('specs_comment_threads_orphaned_total', 'Comment threads whose anchored text was removed from the document (SPC-05).'),
@@ -806,6 +815,10 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     knowledgeMails: registry.counter('knowledge_mails_total', 'Emails sent to the addresses of projects, by what became of them (stored, known, or why it was refused; SRC-13).', ['result']),
     knowledgeThreads: registry.counter('knowledge_thread_messages_total', 'Messages of the action Save to Specs in a chat, by what became of them (asked for the project, saved, or why not; SRC-13).', ['result']),
     trackerWebhooks: registry.counter('tracker_webhooks_total', 'Messages of Jira webhooks, by what became of them (heard, ignored, dropped, refused, not_json; JSY-2.1).', ['result']),
+    ticketAgentNews: registry.counter('ticket_agent_news_total', 'What webhooks said of tickets that an agent may have to hear of, by what became of it (started, went_on, told, stopped, refused, own, …; DOR-7).', ['result']),
+    ticketAgentComments: registry.counter('ticket_agent_comments_total', 'Comments that agents write into tickets, by kind (status, question, report, refusal) and result (written, changed, refused, gone; DOR-7).', ['kind', 'result']),
+    coworkChatEvents: registry.counter('cowork_chat_events_total', 'What chat programs said of messages and buttons, by kind of program and what became of it (started, passed_on, answered, known, not_linked, …; DOR-4).', ['kind', 'result']),
+    coworkChatMessages: registry.counter('cowork_chat_messages_total', 'Messages of the bot in chat programs, by kind of program and result (written, changed, put_off, refused, given_up, …; DOR-4).', ['kind', 'result']),
     trackerWebhookChecks: registry.counter('tracker_webhook_checks_total', 'Looks at the Jira webhooks that Nexgile made, by result (there, made_again, turned_off, not_allowed, failed; JSY-2.1).', ['result']),
     figmaReads: registry.counter('figma_reads_total', 'Times a file in Figma was asked for, by what came of it (read, unchanged, waiting: Figma asked for time, closed: the account does not see it, failed; DSI-5).', ['result']),
     figmaFrames: registry.counter('figma_frames_total', 'Frames read from Figma, by what became of them (same, changed, gone, too_large; DSI-5).', ['result']),

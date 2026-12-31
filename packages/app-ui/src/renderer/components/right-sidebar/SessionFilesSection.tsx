@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next'
 import { useState, useEffect, useCallback, useRef, memo } from 'react'
 import { AnimatePresence, motion, type Variants } from 'motion/react'
 import { File, Folder, FolderOpen, FileText, Image, FileCode, ChevronRight, ExternalLink } from 'lucide-react'
+import { OpenInVsCodeItem } from '@/components/files/OpenInVsCode'
 import {
   ContextMenu,
   ContextMenuTrigger,
@@ -344,6 +345,7 @@ function FileTreeItem({
               {t("workbench.openInEditor")}
             </StyledContextMenuItem>
           )}
+          <OpenInVsCodeItem item={StyledContextMenuItem} place={file.type === 'directory' ? { folder: file.path } : { file: file.path }} />
           {/* Show in file manager */}
           <StyledContextMenuItem
             onSelect={() => onRevealInFileManager(file.path)}

@@ -12,7 +12,7 @@ import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { sampleRows, shareText } from '../kinds.ts'
-import { type AgentScore, agentName, howBad, keyOf, scoreIn } from '../words.ts'
+import { type AgentScore, agentName, howBad, keyOf, sayValue, scoreIn } from '../words.ts'
 import { ChangeEntry, type EntryScore, type EntrySettings, NewEntry, settingOf, TakeAway } from './EntryDialogs.tsx'
 import { kindText } from './SampleCard.tsx'
 
@@ -155,6 +155,7 @@ function Samples({ one }: { one: EntryScore }) {
                 {sample.judges.map((judge) => (
                   <li key={judge.id}>
                     {visible(judge.title)} <span className="text-secondary">· {t('quality.severity', { what: howBad(texts, judge) })}</span>
+                    {judge.values && <span className="block text-secondary wrap-anywhere">{t('quality.values.here', { what: visible(Object.entries(judge.values).map(([name, value]) => `${name} ${sayValue(texts, value)}`).join(', ')) })}</span>}
                   </li>
                 ))}
               </ul>

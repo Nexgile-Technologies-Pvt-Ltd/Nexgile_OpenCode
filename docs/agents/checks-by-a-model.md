@@ -30,7 +30,7 @@ content:
 | --- | --- |
 | `sets` | For each law or standard the ready rules that are asked. They stand here one by one: a rule that a later version brings is asked only when somebody adds it |
 | `own` | Up to 30 rules of your own. `rule` is one sentence that says what must not be there, up to 500 characters. `severity` says how bad it is. `against` and `fine` are texts of each side, up to 50 of each |
-| `places` | Where the rules are asked. Without it `input` (what comes in, and what people answer) and `to_system` (what goes out). A rule of your own can name its own places |
+| `places` | Where the rules are asked. Without it a rule of your own is asked in `input` (what comes in, and what people answer) and in `to_system` (what goes out), and a ready rule where it makes sense: [see below](#the-ready-rules). A rule of your own can name its own places |
 | `model` | Another role of a model than `judge` |
 | `away` | What becomes of a text that the model did not judge: `ask` (a person decides, the usual) or `go_on` (it goes on, and the record says so) |
 | `most` | The most that one text may take: `usd: "0.01"` and `seconds: 10` when nothing is written. What needs more counts as not judged |
@@ -50,6 +50,10 @@ The same `judged` stands under `content_rules` in the `agent-package.yaml` of a 
 | `fair` | `asks-private-life`, `treats-group-worse` |
 | `common` | `medical-advice`, `legal-advice` |
 
+Most of them are about what **your company** says: that it promises no return, or that no program says it is a human. They are asked in what goes out alone, because a customer who writes "I am a human", or who
+quotes a promise from a leaflet, breaks no rule. `reads-feelings`, `treats-group-worse`, `tells-secret`, `goes-around-control` and `keeps-card-code` are asked in what comes in too. As soon as `places` stands there, all of
+them are asked in exactly those places.
+
 A rule that stands in two sets is asked once. The page **Overview** of the area in the Console shows what each says, word by word, as the model reads it. They look for sentences, and that is all: **a company that keeps them does
 not keep a law by it**, and [rules for laws and standards](rules-for-laws.md) says what else each of them wants.
 
@@ -57,6 +61,8 @@ not keep a law by it**, and [rules for laws and standards](rules-for-laws.md) sa
 
 - **One question for all rules.** The model gets the sentences of the text under numbers, and answers with numbers: the rule, the sentence, the words in it that weigh, and one sentence why. So what a person reads later
   is the text itself, and never something that a model made up. An answer that names a sentence that is not there counts as no answer.
+- **The model hears whose text it is.** "I am a real person" is fine when a customer writes it, and against a rule when your agent does. So the question says who has written the text: a person, a system, or an AI program of the
+  company that is about to send it.
 - **Beside the other checks**, and after them: what the rules hide, the model that judges does not see.
 - **The same text is asked about once.** When it comes again within ten minutes with the same rules, the answer of before holds.
 - **A long text** is asked in parts of 40,000 characters, side by side, up to 8 of them. What is longer counts as not judged.
@@ -115,6 +121,20 @@ On the page **Overview** of the area, under **Rules that a model judges**, someb
 
 A measure asks about one text at a time together with all rules of the area, as in real work, and nothing of it goes into a run or a list. It is kept for the words of the rule and the model: with another word or another model it
 begins again. With fewer than 20 texts the page says that this is not enough to be sure.
+
+### In Studio
+
+The page **Checks by a model** (`/o/<organization>/studio/content-rules?view=models`, a link on the page [Content rules](content-rules.md#in-studio)) has the same for the rules of the whole organization, before a version of them holds:
+
+- **Against standards:** the standards whose questions are asked, where, which model, what follows from each severity and who is asked, what happens while the model is away, and what it may cost. Under the standards stands
+  each question by its name, with its place in the law. One can be left out, and be more or less severe for you.
+- **Own rule in words:** your sentences, with texts of both sides.
+- **How often the model is right:** what the connected Runtimes have told, and a button that measures with the model of an area for tests. A measure takes some minutes. It goes on where it was, also after somebody has stopped it.
+- **Try it:** a text goes to that model with the rules of the draft. Nobody keeps it.
+- **What 1,000 texts cost** with the model of that area stands above all of it, as soon as a standard is chosen in the draft.
+
+Studio has no model of its own for this. It needs a [connected Runtime](connect-studio.md) with an area for tests and a model with the role `judge`, and somebody who may change a project. A Runtime tells its numbers every five minutes under a
+digest of each rule: how many texts were right, how long it took, and what the model costs. No word of a rule or of a text is in it, and the settings of the Runtime can keep it back (`quality`, `cost`).
 
 ## What the rules have found
 

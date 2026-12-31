@@ -20,10 +20,11 @@ import type { AuditSink } from '../../audit/sink.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { registerRepositoriesRemovedHook } from '../git/hooks.ts'
 import { auditActorOf, registerOnMemberRemoved, registerOnOrgDeleted } from '../orgs/hooks.ts'
-import { accessOfUser, deleteAccess, notifyAccess } from './access.ts'
+import { accessOfUser, deleteAccess, notifyAccess, isOwnersRole } from './access.ts'
 import type { RunnerServices } from './index.ts'
 import { RECONCILE_JOB } from './reconciler.ts'
 import { getWorkspace, lockWorkspace, setDesiredState, type WorkspaceRow } from './store.ts'
+import { ownsIt } from '@nexgile/platform-client'
 
 /** The actor of the rows these hooks write when no person did it. */
 export const RUNNER_HOOKS_ACTOR = { type: 'system' as const, id: 'runners.hooks' }
@@ -108,11 +109,12 @@ export function registerRunnerHooks(deps: RunnerHookDeps): () => void {
     )
     // MCH-9: nor are they trusted with a machine of the organisation any more
     await tx.named('runners.member_machines')`delete from own_machine_people where org_id = ${tx.orgId} and user_id = ${event.userId}`
+    await tx.named('runners.member_machine_pools')`delete from own_machine_pool_people where org_id = ${tx.orgId} and user_id = ${event.userId}`
     const access = await accessOfUser(tx, event.userId)
     for (const row of access) {
       await deleteAccess(tx, row.workspaceId, event.userId)
       await notifyAccess(tx, row.workspaceId, event.userId, null)
-      if (row.role !== 'owner') {
+      if (!isOwnersRole(row.role)) {
         await event.audit.record({ ...base(row.workspaceId), action: 'workspace.access_revoked', details: { user_id: event.userId, role: row.role, reason: 'left_organization' } }, tx)
       }
     }

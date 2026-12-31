@@ -78,11 +78,4 @@ export async function sentInParts(parts: Asks, at: string, link: string, file: P
 
 /** Microsoft has taken an order and done nothing of it yet. */
 export const ORDERED = { hasDone: () => false } as const
-/** An order is on its way, so whatever goes wrong with a question about it, nobody knows how it ends. */
-export async function afterAnOrder<Of>(question: () => Promise<Of>, notSeen: string): Promise<Of> {
-  try {
-    return await question()
-  } catch {
-    throw new NotYet(notSeen)
-  }
-}
+export { afterAnOrder } from '../common.ts'

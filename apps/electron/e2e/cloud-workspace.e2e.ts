@@ -28,19 +28,17 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { chromium, request as playwrightRequest, type APIRequestContext, type Page } from '@playwright/test'
+import { chromium, type Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { setUpFakeModel, transcriptMessage } from './support/chat'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { DEEPSEEK_MODEL, startRealModelProxy, type RealModelProxy } from './support/real-model-proxy'
 import { scanAccessibility, formatViolations } from './support/axe'
 import { stagingBrowser } from './support/staging-browser'
+import { hasCloudStack, OWNER_EMAIL as EMAIL, ownerSession, runnerCall, STACK, trustedCheckout } from './support/cloud-stack'
 
-const enabled = process.env.NEXGILE_DEV_STACK_TESTS === '1'
-const STACK = (process.env.NEXGILE_E2E_STAGING_URL ?? 'http://localhost:5180').replace(/\/+$/, '')
 const FAKE_LLM = `http://127.0.0.1:${process.env.NEXGILE_DEV_LLM_PORT ?? '4120'}`
 const FAKE_LLM_FOR_RUNNER = `http://host.docker.internal:${process.env.NEXGILE_DEV_LLM_PORT ?? '4120'}/v1`
-const EMAIL = 'owner@acme.test'
 const apiKey = process.env.DEEPSEEK_API_KEY
 const LOCAL_REPLY = 'Reply from the model on this computer.'
 const CLOUD_FAKE_REPLY = 'Reply from the cloud workspace model.'
@@ -49,42 +47,6 @@ const REPO_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../.
 async function screenshot(window: Page, name: string): Promise<void> {
   const dir = process.env.E2E_SCREENSHOT_DIR
   if (dir) await window.screenshot({ path: join(dir, `${name}.png`) })
-}
-
-/** The owner's web session on the stack (the development identity provider signs `EMAIL` in at once). */
-async function ownerSession(): Promise<{ api: APIRequestContext; orgId: string; csrf: string }> {
-  const api = await playwrightRequest.newContext({ baseURL: STACK })
-  await api.get(`/api/v1/auth/sign-in?loginHint=${encodeURIComponent(EMAIL)}&returnTo=%2F`)
-  let me = await api.get('/api/v1/me')
-  if (me.status() === 403) {
-    const legal = (await (await api.get('/api/v1/legal/required')).json()) as { csrfToken: string; required: Array<{ document: string; version: string }> }
-    await api.post('/api/v1/legal/accept', { headers: { origin: STACK, 'x-csrf-token': legal.csrfToken }, data: legal.required.map(d => ({ document: d.document, version: d.version })) })
-    me = await api.get('/api/v1/me')
-  }
-  expect(me.status(), 'the owner signs in on the stack').toBe(200)
-  const body = (await me.json()) as { csrfToken: string; memberships: Array<{ orgId: string; slug: string }> }
-  const org = body.memberships.find(m => m.slug === 'acme-dev')
-  if (!org) throw new Error(`${EMAIL} is not a member of acme-dev: is the stack seeded?`)
-  return { api, orgId: org.orgId, csrf: body.csrfToken }
-}
-
-/** One runner call over the gateway from a signed-in page of the web app (as WEB-05's tests do). */
-async function runnerCall(page: Page, orgId: string, workspaceId: string, channel: string, args: unknown[] = []): Promise<any> {
-  const outcome = await page.evaluate(({ orgId, workspaceId, channel, args }) => new Promise<{ ok: boolean; result?: unknown; error?: string }>((done) => {
-    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/v1/orgs/${orgId}/workspaces/${workspaceId}/rpc`)
-    const id = crypto.randomUUID()
-    const timer = setTimeout(() => done({ ok: false, error: 'no answer within 30 s' }), 30_000)
-    const finish = (value: { ok: boolean; result?: unknown; error?: string }) => { clearTimeout(timer); try { ws.close(1000) } catch {} done(value) }
-    ws.onopen = () => ws.send(JSON.stringify({ id: crypto.randomUUID(), type: 'handshake', protocolVersion: '1.0' }))
-    ws.onmessage = (event) => {
-      const message = JSON.parse(String(event.data)) as { id?: string; type?: string; result?: unknown; error?: { code?: string; message?: string } }
-      if (message.type === 'handshake_ack') ws.send(JSON.stringify({ id, type: 'request', channel, args }))
-      else if (message.id === id) finish(message.type === 'response' && !message.error ? { ok: true, result: message.result } : { ok: false, error: `${message.error?.code}: ${message.error?.message}` })
-    }
-    ws.onclose = event => finish({ ok: false, error: `closed ${event.code} ${event.reason}` })
-  }), { orgId, workspaceId, channel, args })
-  if (!outcome.ok) throw new Error(`${channel}: ${outcome.error}`)
-  return outcome.result
 }
 
 /** Every file under `dir` (logs), for the token check. */
@@ -97,7 +59,7 @@ function filesUnder(dir: string): string[] {
 }
 
 test.describe('HND-05: a cloud workspace opened from the desktop', () => {
-  test.skip(!enabled, 'needs the local cloud stack in provider mode and NEXGILE_DEV_STACK_TESTS=1 (NEXGILE_DEV_RUNNERS=provider bun run cloud:dev)')
+  test.skip(!hasCloudStack, 'needs the local cloud stack in provider mode and NEXGILE_DEV_STACK_TESTS=1 (NEXGILE_DEV_RUNNERS=provider bun run cloud:dev)')
 
   test('Open a cloud workspace, chat in it through the gateway, switch to this computer and back, chat again; no token in the logs', async ({ launch, profile }) => {
     test.setTimeout(900_000)
@@ -131,19 +93,7 @@ test.describe('HND-05: a cloud workspace opened from the desktop', () => {
       }).toBe('running')
       const webPage = await (await web.newContext()).newPage()
       await webPage.goto(`${STACK}/api/v1/auth/sign-in?loginHint=${encodeURIComponent(EMAIL)}&returnTo=%2F`)
-      let checkout = ''
-      await expect.poll(async () => {
-        const status = await runnerCall(webPage, owner.orgId, workspaceId!, 'cloud-workspace:get-status').catch(() => null) as { repositories?: Array<{ path: string; state: string; trusted?: unknown }> } | null
-        const repo = status?.repositories?.[0]
-        if (!repo || repo.state !== 'ready') return repo?.state ?? 'no status'
-        checkout = repo.path
-        if (!repo.trusted) {
-          const summary = await runnerCall(webPage, owner.orgId, workspaceId!, 'cloud-workspace:get-trust-summary', [repo.path]) as { headSha: string }
-          await runnerCall(webPage, owner.orgId, workspaceId!, 'cloud-workspace:trust-repository', [repo.path, summary.headSha]).catch(() => null)
-          return 'trusting'
-        }
-        return 'trusted'
-      }, { timeout: 180_000, intervals: [2_000], message: 'the repository is ready and trusted' }).toBe('trusted')
+      const checkout = await trustedCheckout(webPage, owner.orgId, workspaceId)
 
       // The desktop app, its own workspace on the fake model of this computer
       const browser = stagingBrowser(profile.home, EMAIL)

@@ -203,7 +203,7 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
             const next = sessions.find(s => s.key === e.target.value)
             if (next) onSelect(next)
           }}
-          className="h-7 max-w-[45%] shrink-0 truncate rounded-md border border-subtle bg-background px-1.5 text-[0.8125rem] text-foreground"
+          className="h-7 max-w-[45%] shrink-0 truncate pointer-coarse:h-11 items-center rounded-md border border-subtle bg-background px-1.5 text-[0.8125rem] text-foreground"
         >
           {sessions.map(session => (
             <option key={session.key} value={session.key}>{label(session)}</option>

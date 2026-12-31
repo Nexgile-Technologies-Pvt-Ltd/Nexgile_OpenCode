@@ -9,9 +9,9 @@
  */
 import type { TFunction } from 'i18next'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
-import type { ValueChange, ValueChangePlace, ValueChangeSummary } from '@nexgile/platform-client'
+import { VALUE_CHANGE_LIMITS, type ValueChange, type ValueChangePlace, type ValueChangeSummary } from '@nexgile/platform-client'
 import { formatDateTime, formatDay, formatNumber } from '../../format'
-import { drawingsPath, drawingPath, ownDocPath, projectSettingsPath, releasePath, specPartPath, specPath, suggestionHref, testCasePath, testDataSetPath, threadHref, workItemPath } from '../paths'
+import { drawingsPath, drawingPath, knowledgeFilePath, ownDocPath, projectSettingsPath, releasePath, specPartPath, specPath, suggestionHref, testCasePath, testDataSetPath, threadHref, workItemPath } from '../paths'
 
 /** Beside every page the address says which change is open, so that the list goes with the person from place to place. */
 export const VALUE_PARAM = 'value'
@@ -57,19 +57,21 @@ export function decidedWords(c: Pick<ValueChangeSummary, 'how' | 'meeting' | 'de
   return t(c.how === 'typed' ? 'specs.valueChange.decided.typed' : c.how === 'flag' ? 'specs.valueChange.decided.flag' : 'specs.valueChange.decided.suggestion', values)
 }
 
-const isText = (p: Pick<ValueChangePlace, 'foundOn'>): boolean => p.foundOn !== 'code'
+const isText = (p: Pick<ValueChangePlace, 'foundOn'>): boolean => p.foundOn !== 'code' && p.foundOn !== 'file'
 export const textPlaces = (c: Pick<ValueChange, 'places'>): ValueChangePlace[] => c.places.filter(isText)
-export const codePlaces = (c: Pick<ValueChange, 'places'>): ValueChangePlace[] => c.places.filter((p) => !isText(p) && p.means !== 'other')
+export const codePlaces = (c: Pick<ValueChange, 'places'>): ValueChangePlace[] => c.places.filter((p) => p.foundOn === 'code' && p.means !== 'other')
+/** The files of Knowledge that still say it: those that mean the same, or that nobody could judge. */
+export const filePlaces = (c: Pick<ValueChange, 'places'>): ValueChangePlace[] => c.places.filter((p) => p.foundOn === 'file' && (p.means === 'same' || p.means === 'unsure'))
 
 /** An agent still reads the sentences. */
 export const isAsking = (c: Pick<ValueChange, 'state' | 'meaning'>): boolean => c.state === 'open' && (c.meaning === 'waiting' || c.meaning === 'asked')
 export const isBusy = (c: Pick<ValueChange, 'state'>): boolean => c.state === 'changing' || c.state === 'going_back'
 /** Something waits for a person there, or is being written: the page has the tab and the chip. */
 export const isWaiting = (c: Pick<ValueChangeSummary, 'state' | 'counts'>): boolean => isBusy(c) || (c.state === 'open' && c.counts.open + c.counts.code > 0)
-/** For a day after everything was written it can still be taken back from the page, without a chip. */
-export const RECENT_MS = 24 * 3_600_000
+/** For some days after everything was written it can still be taken back from the page, without a chip, also while an agent still looks for more; later from the line of the project's history. */
+export const RECENT_MS = VALUE_CHANGE_LIMITS.days * 24 * 3_600_000
 export const isRecent = (c: Pick<ValueChangeSummary, 'state' | 'counts' | 'createdAt'>, now: number): boolean =>
-  (c.state === 'changed' || c.state === 'flagged') && c.counts.changed + c.counts.suggested + c.counts.flagged > 0 && now - Date.parse(c.createdAt) < RECENT_MS
+  (c.state === 'open' || c.state === 'changed' || c.state === 'flagged') && c.counts.changed + c.counts.suggested + c.counts.flagged > 0 && now - Date.parse(c.createdAt) < RECENT_MS
 /** Something is still coming, so it is read again. */
 export const isComing = (c: Pick<ValueChange, 'state' | 'meaning' | 'isWhole'>): boolean => isBusy(c) || isAsking(c) || (c.state === 'open' && !c.isWhole)
 
@@ -83,6 +85,8 @@ export function countWords(c: ValueChange, t: TFunction): string[] {
   const places = textPlaces(c)
   const n = (count: number) => ({ count, number: formatNumber(count) })
   const isDecided = c.kind === 'rule' && c.now !== null
+  // written everywhere it should be: what it said stands there no longer, and each place says what became of it
+  if (c.state === 'changed' && places.length > 0) return [t(isDecided ? 'specs.valueChange.count.wereRuleOther' : c.kind === 'rule' ? 'specs.valueChange.count.wereRule' : 'specs.valueChange.count.were', n(places.length))]
   const out = [places.length === 0 ? t(c.kind === 'rule' ? 'specs.valueChange.count.noneRule' : 'specs.valueChange.count.none') : t(isDecided ? 'specs.valueChange.count.placesRuleOther' : c.kind === 'rule' ? 'specs.valueChange.count.placesRule' : 'specs.valueChange.count.places', n(places.length))]
   if (places.length === 0) return out
   if (isAsking(c)) return [...out, t('specs.valueChange.count.asking')]
@@ -201,7 +205,7 @@ export function wayWords(places: readonly ValueChangePlace[], ticked: ReadonlySe
   return words.length > 0 ? words.join(' ') : null
 }
 
-const STAYS_KEYS = { finished: 'specs.valueChange.stays.finished', approved: 'specs.valueChange.stays.approved', signed: 'specs.valueChange.stays.signed', released: 'specs.valueChange.stays.released' } as const
+const STAYS_KEYS = { finished: 'specs.valueChange.stays.finished', approved: 'specs.valueChange.stays.approved', signed: 'specs.valueChange.stays.signed', released: 'specs.valueChange.stays.released', file: 'specs.valueChange.stays.file' } as const
 const REASON_KEYS = {
   changed_meanwhile: 'specs.valueChange.reason.changedMeanwhile',
   gone: 'specs.valueChange.reason.gone',
@@ -275,6 +279,8 @@ export function placeHref(p: ValueChangePlace, changeId: string, at: ProjectAt):
       return id ? drawingPath(orgSlug, projectKey, id) : drawingsPath(orgSlug, projectKey)
     case 'code':
       return null
+    case 'file':
+      return id && knowledgeFilePath(orgSlug, projectKey, id, { passage: p.field })
   }
   const page = pageHref(p, at)
   if (!page) return null

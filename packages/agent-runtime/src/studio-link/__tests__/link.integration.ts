@@ -912,6 +912,20 @@ test('what each agent did and whether it answers is told when it changes, and al
   expect(one.errors).toEqual([])
 }, 60_000)
 
+test('how people reach an agent is told as the program knows it, again when it changes, and left out by one that does not know it', async () => {
+  await pair()
+  const told = () => studio.agents.get('finance') as Array<{ agent: string; doors?: string[] }>
+  let doors: Array<'channel' | 'public'> = ['channel']
+  const agentsOf = async (area: string) => (area === 'finance' ? [{ package: 'refunds', agent: 'reader', doors }, { package: 'refunds', agent: 'writer' }] : [])
+  const one = program({ agentsOf })
+  await pass(MINUTE)
+  expect(told().map(({ agent, ...more }) => [agent, more.doors, 'doors' in more])).toEqual([['reader', ['channel'], true], ['writer', undefined, false]])
+  doors = []
+  await pass(5 * MINUTE)
+  expect(told()[0]!.doors).toEqual([])
+  expect(one.errors).toEqual([])
+}, 60_000)
+
 test('how many low marks wait for a look is told of an area whose work Studio may look at, and only of runs that a look would read', async () => {
   await pair()
   const owner = new SQL(t.ownerUrl, { max: 1 })

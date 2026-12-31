@@ -17,6 +17,7 @@
 import type { Context, Hono } from 'hono'
 import { ROUTES, addressBelow } from '@nexgile/platform-client'
 import {
+  PERSON_SOURCE_ANSWER_HEADER,
   PERSON_SOURCE_ANSWER_SECONDS,
   PERSON_SOURCE_BODY_BYTES,
   PERSON_SOURCE_CALL_PATH,
@@ -27,6 +28,7 @@ import {
   type PersonSourceNo,
 } from '@nexgile/platform-client/internal'
 import { isDbUnavailable } from '@nexgile/db'
+import { OUTSIDE_THREAD_HEADER } from '@nexgile/shared/threads/outside'
 import { LATEST_PROTOCOL_VERSION } from '@modelcontextprotocol/sdk/types.js'
 import type { AppEnv } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -68,6 +70,16 @@ const NOT_ON = new Set([
   'authorization', 'cookie', 'host', 'content-length', 'connection', 'keep-alive', 'proxy-authorization', 'proxy-authenticate', 'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'expect',
   'accept-encoding', 'forwarded', 'via', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip',
 ])
+/** What goes on to the source. Our own MCP server hears from which thread it is called (DOR-3); nobody else hears a word of ours. */
+export function headersOn(given: Readonly<Record<string, string>>, own: ReadonlySet<string>, toOurselves: boolean): Headers {
+  const headers = new Headers()
+  for (const [name, value] of Object.entries(given)) {
+    const low = name.toLowerCase()
+    const isForUs = low.startsWith('x-nexgile-')
+    if (!NOT_ON.has(low) && !own.has(low) && (!isForUs || (toOurselves && low === OUTSIDE_THREAD_HEADER))) headers.set(low, value)
+  }
+  return headers
+}
 const NOT_BACK = new Set([
   'set-cookie', 'www-authenticate', 'authorization', 'proxy-authenticate', 'connection', 'keep-alive', 'trailer', 'transfer-encoding', 'upgrade', 'content-encoding', 'content-length', 'alt-svc',
   'strict-transport-security', 'nel', 'report-to', 'server-timing',
@@ -215,7 +227,7 @@ function sessionAt(given: string, signIn: string): string | null {
   const [of, ...rest] = given.split('~')
   return of === signIn && rest.length > 0 ? rest.join('~') : null
 }
-const sessionOver = () => Response.json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Session not found' } }, { status: 404, headers: { 'Cache-Control': 'no-store' } })
+const sessionOver = () => Response.json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Session not found' } }, { status: 404, headers: { [PERSON_SOURCE_ANSWER_HEADER]: '1', 'Cache-Control': 'no-store' } })
 
 async function answered(deps: AppDeps, c: Context<AppEnv>, told: { outcome: string; ids: Record<string, string | number> }): Promise<Response> {
   const sources = deps.personSources
@@ -243,11 +255,7 @@ async function answered(deps: AppDeps, c: Context<AppEnv>, told: { outcome: stri
   const address = addressBelow(source.kind, source.address, call.path)
   if (!address || (isMcp && call.method !== 'POST' && call.method !== 'DELETE')) throw new No('not_below', `This is no address of ${source.name}.`)
   const own = new Set(ownHeaders(source.way))
-  const headers = new Headers()
-  for (const [name, value] of Object.entries(call.headers)) {
-    const low = name.toLowerCase()
-    if (!NOT_ON.has(low) && !own.has(low) && !low.startsWith('x-nexgile-')) headers.set(low, value)
-  }
+  const headers = headersOn(call.headers, own, new URL(address).origin === deps.config.publicOrigin)
   headers.set('accept-encoding', 'identity')
   if (!headers.has('user-agent')) headers.set('user-agent', 'Nexgile')
 
@@ -286,7 +294,7 @@ async function answered(deps: AppDeps, c: Context<AppEnv>, told: { outcome: stri
   told.ids.status = res.status
 
   const words = hiddenWords(access.secret)
-  const back = new Headers({ 'Cache-Control': 'no-store' })
+  const back = new Headers({ [PERSON_SOURCE_ANSWER_HEADER]: '1', 'Cache-Control': 'no-store' })
   for (const [name, value] of res.headers) {
     if (NOT_BACK.has(name) || name.startsWith('x-nexgile-') || name === 'cache-control') continue
     if (name === SESSION) back.set(name, `${access.signIn}~${value}`)

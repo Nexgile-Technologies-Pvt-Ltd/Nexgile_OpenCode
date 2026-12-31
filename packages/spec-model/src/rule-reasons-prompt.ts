@@ -9,6 +9,8 @@
  * - a quote and words that do not stand in the wish are none;
  * - 80 and more ("this is the reason") needs a quote, and something besides the agent's opinion that speaks for it: words or
  *   numbers that both have, or lines of the rule that its commits wrote. Without that it is at most 79 ("may be");
+ * - a change of the code that says no more than what was built ("A basket") shows when a rule came and not why: at most 79 too, unless
+ *   its few words say what the rule says;
  * - names of people and customers that the agent met are given back, so that they can be taken out of what is shown.
  *
  * Every rule and every wish is untrusted data. Pure string building and parsing.
@@ -130,6 +132,7 @@ export function buildRuleFitsPrompt(asked: AskedFits): string {
     '',
     '- What a ticket says counts more than its title. A comment in it can change or decide what was asked for.',
     '- That its work wrote lines of the rule says much, but not all: one change often touches lines of other rules too. That it changed the same file says little.',
+    `- A change of the code often says no more than what was built ("A basket", "Cards and payments"). That shows when the rule came, not why it is so: at most ${RULE_FIT.reason - 1}, unless its words say what the rule says (the same value, the same condition).`,
     '- When a value was changed later (from 40 to 50), the reason of the rule is the ticket that asked for the value which the rule has now. A ticket that another one took back or replaced gets at most 40, and the other one gets its number.',
     '- One that somebody decided against is no reason for a rule. Give it a number all the same when it asked for the opposite or for a change of just this rule: people want to see that it was asked before.',
     '- One that was asked for after the lines of the rule were written cannot be its reason, unless it only confirmed the rule.',
@@ -203,9 +206,15 @@ function placeOf(v: unknown, letter: string, count: number): number | null {
 }
 const plain = (s: string): string => oneLine(s).toLowerCase();
 
+/** A change that says no more than its title, such as "A basket". */
+const isNameOnly = (wish: AskedWish): boolean => wish.kind === 'change' && ['', plain(wish.title)].includes(plain(wish.text));
+/** With so many words of a rule, or a number of it, such a title says what the rule says: "Up to 20 pieces of one product instead of 10". */
+const TITLE_WORDS = 3;
+
 /** What a pair may have at most, from what speaks for it besides the agent. */
 function mostFor(c: Candidate, wish: AskedWish, quote: string | null): number {
   if (quote === null) return RULE_FIT.reason - 1;
+  if (isNameOnly(wish) && c.words.length < TITLE_WORDS && !c.words.some((w) => /\p{N}/u.test(w))) return RULE_FIT.reason - 1;
   if (c.lines) return 100;
   // where the lines are older than the wish, it has to say more of the rule than two words: a line can stay as it was when what is around it changes
   const isLater = c.days !== null && c.days < -31 && wish.outcome !== 'dropped';

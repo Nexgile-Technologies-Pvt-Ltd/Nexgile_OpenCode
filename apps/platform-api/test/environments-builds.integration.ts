@@ -8,6 +8,7 @@ import { advanceBuilds, ATTEMPTS_MAX, CLAIM_MS, COPY_TRIES_MAX, SILENT_MS } from
 import { cleanEnvironments } from '../src/environments/clean.ts'
 import { beginDueBuilds } from '../src/environments/due.ts'
 import type { EnvironmentsEnv } from '../src/environments/env.ts'
+import { ApiError } from '../src/http/errors.ts'
 import { changed, CHANGED_JOB, noteChange, pushed } from '../src/environments/pushes.ts'
 import { VolumeCopyError } from '../src/modules/runners/volume-copies.ts'
 import { COMMIT, environmentsWorld, goesWell, GOOD, lineOf, refuses, silent, stepsOf, type EnvironmentsWorld } from './helpers/environments-world.ts'
@@ -272,11 +273,14 @@ describe('the copy of the disk', () => {
 
   test('no room at the host: not tried again, and the page says why', async () => {
     const copies = e.env.machines!.copies
-    const full = e.worker({ machines: { ...e.env.machines!, copies: { ...copies, begin: async () => { throw new VolumeCopyError('no_space', 'disk quota exceeded') } } } })
+    const asked: unknown[] = []
+    const full = e.worker({ machines: { ...e.env.machines!, copies: { ...copies, begin: async (_ref, source) => { asked.push(source); throw new VolumeCopyError('no_space', 'disk quota exceeded') } } } })
     const { id } = await e.environment(A())
     for (let i = 0; i < 30 && (await builds(id))[0]!.is_active; i++) await e.pass(full)
     expect((await builds(id))[0]).toMatchObject({ state: 'failed', error_code: 'copy', copy_tries: COPY_TRIES_MAX })
     expect((await builds(id))[0]!.error_message).toContain('no room')
+    // The host leaves nothing out that new workspaces want, as it does in the copy for a thread
+    expect(asked).toEqual([{ orgId: A(), workspaceId: expect.any(String), isEnvironment: true }])
   })
 
   test('a job that died in the middle of the copy: the next one makes it, once', async () => {
@@ -474,6 +478,40 @@ describe('an end that somebody asks for', () => {
     expect((await builds(id)).length).toBe(1)
     const shown = (await e.freshApp().call(e.who(A()), 'GET', e.path(A(), `/${id}`))).body.environment
     expect(shown.repositories).toMatchObject([{ id: repositoryId, removed: true }])
+  })
+
+  test('a rule keeps its code on machines of the organisation (MCH-10): told once, not each night, and built again once the rule is gone', async () => {
+    const { id } = await e.environment(A())
+    expect(await e.finish(id)).toMatchObject({ state: 'good' })
+    let hasRule = true
+    const { machines } = e.env
+    const ruled = e.worker({
+      machines: {
+        ...machines!,
+        create: (tx, machine) => {
+          if (hasRule) throw new ApiError('conflict', 'This runs only on machines of the organisation: Data centre.', { details: { reason: 'only_on_machines' } })
+          return machines!.create(tx, machine)
+        },
+        mayLieInCloud: async () => !hasRule,
+      },
+    })
+    const night = async () => {
+      await e.w.t.admin`update environments set next_night_at = ${new Date(e.w.clock.now)} where id = ${id}`
+      for (let i = 0; i < 4; i++) await e.pass(ruled)
+    }
+    await night()
+    await night()
+    const told = await builds(id)
+    expect(told.map((b) => [b.state, b.error_code])).toEqual([['good', null], ['failed', 'own_machines_only']])
+    expect(told[1]!.error_message).toContain('Data centre')
+    // Somebody who presses the button is told again
+    expect((await e.freshApp().call(e.who(A()), 'POST', e.path(A(), `/${id}/builds`))).status).toBe(201)
+    for (let i = 0; i < 3; i++) await e.pass(ruled)
+    expect((await builds(id)).at(-1)).toMatchObject({ number: 3, state: 'failed', error_code: 'own_machines_only' })
+    hasRule = false
+    await night()
+    expect((await builds(id)).length).toBe(4)
+    expect(await e.finish(id)).toMatchObject({ number: 4, state: 'good' })
   })
 })
 

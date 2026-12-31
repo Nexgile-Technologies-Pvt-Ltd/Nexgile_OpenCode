@@ -42,6 +42,12 @@ const personOf = (ctx: RequestContext): string => {
   return ctx.principal.userId
 }
 const whoOf = (ctx: RequestContext, orgId: string): Who => ({ orgId, userId: personOf(ctx), meta: metaOf(ctx) })
+/** The person in one of their organisations, which may ask for one of its addresses (CTL-4). Of one that is not theirs, `sources` says that there is nothing. */
+const hereOf = async (deps: Pick<AppDeps, 'addressLists' | 'personSources'>, ctx: RequestContext, orgId: string): Promise<Who> => {
+  const who = whoOf(ctx, orgId)
+  if (deps.addressLists.outside(ctx.principal, orgId) && (await deps.personSources.orgsOf(who.userId)).includes(orgId)) deps.addressLists.require(ctx.principal, orgId)
+  return who
+}
 const anybody = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? ('allow' as const) : ('deny' as const))
 
 export function personSourceHandlers(deps: AppDeps): Handlers<typeof PERSON_SOURCE_ROUTES> & {
@@ -88,7 +94,7 @@ export function personSourceHandlers(deps: AppDeps): Handlers<typeof PERSON_SOUR
       audit: null,
       async handle(ctx, { query }) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return sources().mine(personOf(ctx), query)
+        return sources().mine(personOf(ctx), query, (orgId) => deps.addressLists.outside(ctx.principal, orgId))
       },
     },
     'me.sourceSignIns.begin': {
@@ -97,14 +103,14 @@ export function personSourceHandlers(deps: AppDeps): Handlers<typeof PERSON_SOUR
       audit: OWN_AUDIT,
       async handle(ctx, { params, body }) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return sources().beginFor(whoOf(ctx, params.orgId), params.sourceId, body.key, (source, secret) => takesKey(sources(), source, secret))
+        return sources().beginFor(await hereOf(deps, ctx, params.orgId), params.sourceId, body.key, (source, secret) => takesKey(sources(), source, secret))
       },
     },
     'me.sourceSignIns.end': {
       authz: anybody,
       rateLimit: WRITES,
       audit: OWN_AUDIT,
-      handle: async (ctx, { params }) => ({ source: await sources().endMine(whoOf(ctx, params.orgId), params.sourceId) }),
+      handle: async (ctx, { params }) => ({ source: await sources().endMine(await hereOf(deps, ctx, params.orgId), params.sourceId) }),
     },
     'runner.personSources': {
       authz: runnerRoute,

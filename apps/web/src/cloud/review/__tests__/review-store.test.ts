@@ -1,7 +1,8 @@
 /** PRQ-1: what a card of a pull request knows of its review: when it asks, and what a press does. */
 import { describe, expect, test } from 'bun:test'
 import { createReviewStore, REVIEW_BEGINS_MS, REVIEW_FAILED_MAX_MS, REVIEW_RESTS_MS, REVIEW_WORKS_MS, reviewStoreFor, type ReviewStore } from '../review-store'
-import { answerOf, findingOf, fixOf, ORG, refusal, REPOSITORY, reviewClient, reviewOf } from './fixtures'
+import { pullRequestAt } from '../review-words'
+import { answerOf, findingOf, fixOf, ORG, PR_URL, refusal, REPOSITORY, reviewClient, reviewOf } from './fixtures'
 
 const settle = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve()
@@ -14,7 +15,7 @@ function world(answers: Record<string, unknown[]>) {
   let now = 1_000
   let onVisible = () => {}
   const store: ReviewStore = createReviewStore({
-    client, orgId: ORG, repository: 'acme/shop', number: 214,
+    client, orgId: ORG, url: PR_URL, number: 214,
     setTimer: (fn, ms) => {
       const timer = { fn, ms }
       timers.push(timer)
@@ -44,11 +45,11 @@ function world(answers: Record<string, unknown[]>) {
 }
 
 describe('when it asks', () => {
-  test('the pull request by its name and number; every five seconds while a review runs, then once a minute', async () => {
+  test('the pull request by its page and number; every five seconds while a review runs, then once a minute', async () => {
     const w = world({ 'reviews.get': [answerOf({ review: reviewOf({ status: 'running', step: 'look' }), findings: [] }), answerOf()] })
     const end = w.store.watch(true)
     await settle()
-    expect(w.calls[0]).toEqual({ route: 'reviews.get', input: { params: { orgId: ORG }, query: { repository: 'acme/shop', number: 214 } } })
+    expect(w.calls[0]).toEqual({ route: 'reviews.get', input: { params: { orgId: ORG }, query: { url: PR_URL, number: 214 } } })
     expect(w.timers.map((t) => t.ms)).toEqual([REVIEW_WORKS_MS])
     await w.tick()
     expect(w.store.snapshot().answer?.review?.status).toBe('completed')
@@ -107,8 +108,11 @@ describe('when it asks', () => {
     second()
     expect(w.timers.length).toBe(0)
     const { client } = reviewClient({})
-    expect(reviewStoreFor(client, ORG, 'Acme/Shop', 214)).toBe(reviewStoreFor(client, ORG, 'acme/shop', 214))
-    expect(reviewStoreFor(client, ORG, 'acme/shop', 215)).not.toBe(reviewStoreFor(client, ORG, 'acme/shop', 214))
+    const store = (url: string) => reviewStoreFor(client, ORG, pullRequestAt(url)!)
+    expect(store('https://github.com/Acme/Shop/pull/214/files')).toBe(store(PR_URL))
+    expect(store('https://github.com/acme/shop/pull/215')).not.toBe(store(PR_URL))
+    // the same name and number on another host is another pull request
+    expect(store('https://git.example.test/acme/shop/-/merge_requests/214')).not.toBe(store('https://gitlab.com/acme/shop/-/merge_requests/214'))
   })
 
   test('a read that fails is tried again more and more seldom, and what is known stays', async () => {

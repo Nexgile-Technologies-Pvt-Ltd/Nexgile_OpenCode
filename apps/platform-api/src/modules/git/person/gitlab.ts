@@ -45,14 +45,22 @@ export function gitLabPeople(parts: SignInParts): RegisteredHost {
   }
 }
 
+/** What GitLab says about an error: a sentence, a list of them, or one for each field. */
+export function gitLabWords({ message, error }: Record<string, unknown>): string | null {
+  const words = [message, error].flat(3).flatMap((v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flat() : [])).filter((v) => typeof v === 'string')
+  return words.length > 0 ? words.join(' ').slice(0, 1_000) : null
+}
+
 /** Whether `name` fits a rule's name, in which `*` stands for any letters (https://docs.gitlab.com/user/project/repository/branches/protected/#use-wildcard-rules). */
 export const fitsRule = (rule: string, name: string): boolean => new RegExp(`^${rule.split('*').map((text) => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(name)
 
+/** A project's own part of the API. */
+export const gitLabProjectApi = ({ baseUrl, fullName }: { baseUrl: string; fullName: string }): string => `${baseUrl}/api/v4/projects/${encodeURIComponent(fullName)}`
+
 export function gitLabWork(rules: FetchRules): PersonWork {
-  const projectOf = ({ baseUrl, fullName }: { baseUrl: string; fullName: string }) => `${baseUrl}/api/v4/projects/${encodeURIComponent(fullName)}`
   return {
     async guard({ repository, token, signal }, { branches, tags }) {
-      const project = projectOf(repository)
+      const project = gitLabProjectApi(repository)
       const read = (path: string) => askAs(rules, `${project}${path}`, { name: NAME, token, signal })
       // only who manages the project may read the rules; whoever may not is held by GitLab itself where a new branch fits one
       const rulesFor = async (path: string): Promise<string[]> => {
@@ -75,14 +83,11 @@ export function gitLabWork(rules: FetchRules): PersonWork {
       return tags.some((tag) => tagRules.some((rule) => fitsRule(rule, tag))) ? 'This project has rules for tags at GitLab that this person can pass by. An agent does not, so nothing was pushed.' : null
     },
     async openPull({ repository, token, login, signal }, { title, body, head, base, draft }) {
-      const res = await askAs(rules, `${projectOf(repository)}/merge_requests`, {
+      const res = await askAs(rules, `${gitLabProjectApi(repository)}/merge_requests`, {
         name: NAME, token, signal, method: 'POST',
         json: { source_branch: head, target_branch: base, title: draft ? `Draft: ${title}`.slice(0, 255) : title.slice(0, 255), description: body, remove_source_branch: false },
       })
-      const made = openedOr(res, NAME, ({ message, error }) => {
-        const words = [message, error].flat(3).flatMap((v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flat() : [])).filter((v) => typeof v === 'string')
-        return words.length > 0 ? words.join(' ').slice(0, 1_000) : null
-      })
+      const made = openedOr(res, NAME, gitLabWords)
       const url = textOf(made.web_url, 2_048)
       if (typeof made.iid !== 'number' || !url) throw new HostAway('GitLab did not say which merge request it opened.')
       return { number: made.iid, url, nodeId: null, draft: made.draft === true, author: textOf((made.author as { username?: unknown } | null)?.username, 255) ?? login }

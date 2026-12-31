@@ -104,9 +104,9 @@ export async function continueSearch(env: SearchEnv, tx: OrgTx, actor: FindingAc
   await tx.named('code_search.waits_again')`update code_search_parts set status = 'waits', reason = null, ended_at = null, tries = 0 where org_id = ${tx.orgId} and search_id = ${row.id} and status = 'not_read'`
   await tx.named('code_search.go_on')`
     update code_searches set status = 'queued', reason = null, finished_at = null, waits_until = null, tries = 0, taken_over = 0, limit_usd = ${limitUsd}, requested_by = ${actor.userId}, trigger = ${trigger}, updated_at = ${at},
-      step = case when step in ('survey', 'targets') then step else 'follow' end, not_read = coalesce((select jsonb_agg(e) from jsonb_array_elements(not_read) e where e->>'why' = 'too_much'), '[]')
+      step = case when step in ('survey', 'targets') then step else 'follow' end, not_read = coalesce((select jsonb_agg(e) from jsonb_array_elements(not_read) e where e->>'why' in ('too_much', 'too_many_files')), '[]')
     where org_id = ${tx.orgId} and id = ${row.id}`
-  await enqueueRun(tx, row.id, `go:${at.getTime()}`)
+  await enqueueRun(tx, row.id, `go:${Bun.randomUUIDv7()}`)
   await env.audit.record(
     { action: 'code_search.continued', orgId: tx.orgId, ...byWhom(actor), target: { type: 'code_search', id: row.id }, outcome: 'success', details: { repository_id: row.repositoryId, search: row.search, limit_usd: limitUsd, before_limit_usd: row.limitUsd } },
     tx,

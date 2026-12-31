@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Lightbulb, ListPlus, LoaderCircle, NotebookText, Pencil, Send, Undo2 } from 'lucide-react'
-import { createIdempotencyKey, RECOVERY_TREE_LIMITS, type AutomationOfferId, type RecoveryFeature, type RecoveryRun, type RecoveryTree, type RecoveryTreeAsk, type RecoveryTreeChange, type SpecProjectDetail } from '@nexgile/platform-client'
+import { createIdempotencyKey, RECOVERY_TREE_LIMITS, type AutomationOfferId, type RecoveryFeature, type RecoveryRun, type RecoveryTree, type RecoveryTreeAsk, type RecoveryTreeFeatureChange, type SpecProjectDetail } from '@nexgile/platform-client'
 import { familiesWithin } from '@nexgile/spec-model/product-tree'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatList, formatNumber } from '../../format'
@@ -33,12 +33,13 @@ import { knowledgePath } from '../paths'
 import type { RunParams } from './dialogs'
 import { useAmountFault } from './dialogs'
 import { amountOf } from './model'
-import { arrowMove, builtCount, builtOf, budgetEnough, budgetFirst, differencesOf, doneWords, dropOn, ideasOf, isUnsent, isWaiting, leftKey, leftName, leftOutOf, localProblem, middleOf, money, newOf, planOf, refusedBefore, releasesOf, ticked, ticks, treeProblem, treeRows, treeSize, wantedWords, type BuiltState, type Chosen, type DropZone, type ModelChoice } from './product-tree'
+import { arrowMove, builtCount, builtOf, budgetEnough, budgetFirst, differencesOf, doneWords, dropOn, ideasOf, isUnsent, isWaiting, leftKey, leftName, leftOutOf, localProblem, middleOf, money, newOf, oddProducts, planOf, refusedBefore, releasesOf, ticked, ticks, treeProblem, treeRows, treeSize, wantedWords, type BuiltState, type Chosen, type DropZone, type ModelChoice } from './product-tree'
 import { ProductTreeStore, type Stuck } from './product-tree-store'
 import { HowItWorks, ToDo, TREE_CARD, useWillWords, WhatItWillBe, WhatNobodyWrote, WhatWasRead, WhereTheyDiffer } from './ProductTreeCards'
 import { TreeDialog, type TreeAsk } from './ProductTreeDialogs'
 import { ProductTreeRows, type FeatureAct } from './ProductTreeRows'
 import { FEATURE_SHEET, featureSheet, FeatureSheet } from './ProductTreeSheet'
+import { SomethingOdd } from './SomethingOdd'
 import { TreeQuestions } from './TreeQuestions'
 
 /** How often the tree is read again while the agent changes it, and otherwise. */
@@ -293,6 +294,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
             {mayApprove && <div className="flex min-w-0 flex-col pointer-coarse:[&>button]:min-h-11 gap-2 @3xl:hidden">{whyNot !== null && <p aria-hidden="true" className="text-label-sm text-secondary wrap-anywhere">{whyNot}</p>}{approveButton('below')}</div>}
           </WhatItWillBe>
           {!isFree && <HowItWorks helpers={tree.rates.helpers} words={words} prices={prices} model={word} onModel={may('approve') ? setModel : null} weaker={weaker ?? tree.mayBeWeaker} onWeaker={may('approve') ? setWeaker : null} />}
+          <SomethingOdd products={oddProducts(tree)} orders={tree.orders ?? []} place={{ orgSlug: org.slug, projectKey: project.key }} onUse={may('change') ? (fileId, use) => store.useDocument(fileId, use) : null} onRead={readAgain} />
           <WhereTheyDiffer found={found} isKept={isFree} onShow={(one) => openSheet(featureSheet(one))} />
           <WhatNobodyWrote needs={tree.needs ?? []} />
           <FirstWeek lines={firstWeek} chosen={automations} busy={approval.busy} onChoose={setAutomations} />
@@ -347,7 +349,7 @@ function TreeCard({ org, project, client, params, tree, features, store, isReadi
   const say = useCallback((text: string, isRefused = false) => setSaid((was) => ({ text: was?.text === text ? `${text}\u00a0` : text, isRefused })), [])
 
   const change = useCallback(
-    (one: RecoveryTreeChange) => {
+    (one: RecoveryTreeFeatureChange) => {
       const before = latest.current
       const reason = store.change(one)
       if (reason !== null) return localProblem(reason)
@@ -356,12 +358,12 @@ function TreeCard({ org, project, client, params, tree, features, store, isReadi
     },
     [store, say, t],
   )
-  const move = (one: RecoveryTreeChange) => {
+  const move = (one: RecoveryTreeFeatureChange) => {
     const why = change(one)
     if (why) say(t(why.key, why.values), true)
   }
   const leaveIdeas = () => {
-    const reason = store.change(...ideas.map((f): RecoveryTreeChange => ({ do: 'leave_out', id: f.id, version: f.version })))
+    const reason = store.change(...ideas.map((f): RecoveryTreeFeatureChange => ({ do: 'leave_out', id: f.id, version: f.version })))
     if (reason !== null) {
       const why = localProblem(reason)
       return say(t(why.key, why.values), true)

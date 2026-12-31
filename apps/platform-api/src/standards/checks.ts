@@ -17,13 +17,14 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import { STANDARDS_API_LIMITS } from '@nexgile/platform-client'
 import { buildStandardsCheckPrompt, parseStandardsCheckReply, STANDARDS_LIMITS, standardRuleKey, type StandardsCheckResult, type StandardVerdict } from '@nexgile/spec-model/standards'
+import { isOwnerRow } from '../authz/own-roles.ts'
 import { ApiError } from '../http/errors.ts'
 import { firstFoundForm, quoteForms } from '../mcp/tools/quote-forms.ts'
 import { AgentJobTargetGone } from '../specs/agent-jobs/document-kinds.ts'
 import { refuseOtherFields } from '../specs/agent-jobs/kinds/report.ts'
 import { DAY_MS, lockOrgAgentJobs, utcDay } from '../specs/agent-jobs/limits.ts'
 import { createAgentJobWith, registerAgentJobKind, type AgentJobKind, type AgentJobsEnv } from '../specs/agent-jobs/service.ts'
-import { allowedSpecsActions, authorizeSpecs, findLiveProject } from '../specs/authz.ts'
+import { allowedSpecsActions, authorizeSpecs, findLiveProject, runsProjectRow } from '../specs/authz.ts'
 import { createThread, reopenAnsweredThread, resolveAnsweredThread, type CommentActor, type CommentsEnv } from '../specs/comments.ts'
 import { COVERS, utcDayOf } from './exceptions.ts'
 import { FOR_PROJECT, FROM_RULES, RULE_COLUMNS, RULE_ORDER, standardsSettings, type RuleColumns } from './rules.ts'
@@ -120,9 +121,9 @@ export async function personFor(tx: OrgTx, design: DesignRow): Promise<string | 
       union all
       select p.created_by, 4, 0 from spec_projects p where p.org_id = ${tx.orgId} and p.id = ${design.projectId}
       union all
-      select m.user_id, 5, 0 from spec_project_members m where m.org_id = ${tx.orgId} and m.project_id = ${design.projectId} and m.role in ('owner', 'admin')
+      select m.user_id, 5, 0 from spec_project_members m where m.org_id = ${tx.orgId} and m.project_id = ${design.projectId} and ${runsProjectRow(tx, tx.fragment`m`)}
       union all
-      select m.user_id, 6, 0 from memberships m where m.org_id = ${tx.orgId} and m.role = 'owner'
+      select m.user_id, 6, 0 from memberships m where m.org_id = ${tx.orgId} and ${isOwnerRow(tx)}
     ) c where user_id is not null order by rank, pos limit 40`
   for (const { userId } of new Map(rows.map((r) => [r.userId, r])).values()) {
     if ((await allowedSpecsActions(tx, { userId }, project)).allowed.includes('document.comment')) return userId

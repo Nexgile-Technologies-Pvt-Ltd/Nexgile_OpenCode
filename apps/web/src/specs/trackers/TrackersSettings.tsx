@@ -18,7 +18,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useShellSearch } from '../../shell/router'
 import { useNow } from '../../shell/use-now'
@@ -55,6 +55,7 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
   const locale = i18n.language || 'en'
   const { orgId } = org
   const commentsOn = useFlag('specs.tracker_comments', orgId)
+  const linear = useSetFlag('cloud.ticket_agents', orgId)
   const [list, setList] = useState<TrackerList | null>(null)
   const [loadProblem, setLoadProblem] = useState<SpecsProblem | null>(null)
   const [cards, setCards] = useState<Readonly<Record<string, CardState>>>({})
@@ -205,7 +206,7 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
 
   return (
     <div className="flex min-w-0 flex-col gap-5" data-trackers={list ? (list.enabled ? 'on' : 'off') : ''}>
-      <ProjectSettingsHeading title={t('specs.project.settings.tickets')} description={t('specs.trackers.intro')} />
+      <ProjectSettingsHeading title={t('specs.project.settings.tickets')} description={t(linear ? 'specs.trackers.introLinear' : 'specs.trackers.intro')} />
       {list && !list.enabled && <Notice tone="info">{t('specs.trackers.off')}</Notice>}
       {notice && <div ref={told} tabIndex={-1} className="outline-none"><Notice tone="info">{notice}</Notice></div>}
       <p role="status" className="sr-only" data-trackers-announcement="">{announcement}</p>

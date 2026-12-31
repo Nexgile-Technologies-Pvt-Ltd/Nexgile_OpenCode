@@ -57,7 +57,7 @@ interface Systems {
   todoist: { url: string; key: string }
   google: { url: string; key: string }
   messages: { url: string; discord: string; channel: string; calendly: string }
-  work: { url: string; atlassian: string; jiraHost: string; confluenceHost: string; asana: string; clickup: string; trello: string; keys: Record<string, string>; apps: Record<string, [client: string, secret: string]> }
+  work: { url: string; atlassian: string; jiraHost: string; confluenceHost: string; asana: string; clickup: string; trello: string; contentful: string; keys: Record<string, string>; apps: Record<string, [client: string, secret: string]> }
   microsoft: { url: string; client: string; key: string; tenant: string }
   docusign: { url: string; host: string; signIn: string; account: string; client: string; user: string }
   parts: { url: string; key: string; digest: string }
@@ -1090,7 +1090,7 @@ test('Docusign as a program: it makes the key itself, and the connection works a
 })
 
 /** The systems for issues, pages and tasks, and those for a visit: what the form of each asks for beside its key, and what an agent reads there. */
-const WORK: Array<{ app: string; key: string; fields?(systems: Systems['work']): Record<string, string>; read: [action: string, input: object] }> = [
+const WORK: Array<{ app: string; key: string; /** What else the secret has, and how it is called in `keys`. */ also?: [label: string, name: string]; fields?(systems: Systems['work']): Record<string, string>; read: [action: string, input: object] }> = [
   { app: 'jira', key: 'API token of a service account', fields: ({ atlassian }) => ({ 'Cloud ID of your site': atlassian, 'Name in the address of your Jira': 'acme' }), read: ['find-issues', { project: ['PAY'] }] },
   { app: 'jira-data-center', key: 'Personal access token', fields: ({ jiraHost }) => ({ 'Address of your Jira': jiraHost }), read: ['find-issues', { project: ['PAY'] }] },
   { app: 'confluence', key: 'API token of a service account', fields: ({ atlassian }) => ({ 'Cloud ID of your site': atlassian, 'Name in the address of your Confluence': 'acme' }), read: ['find-pages', { space: 'OPS' }] },
@@ -1104,8 +1104,13 @@ const WORK: Array<{ app: string; key: string; fields?(systems: Systems['work']):
   { app: 'google-maps', key: 'API key', fields: () => ({ 'Google Cloud project': 'acme-maps-2027' }), read: ['find-address', { address: 'Domkloster 4, 50667 Köln' }] },
   { app: 'apollo', key: 'API key', read: ['find-saved-companies', { name: 'Northwind' }] },
   { app: 'instantly', key: 'API key', read: ['find-campaigns', { name: 'Spring' }] },
+  {
+    app: 'contentful', key: 'Personal access token of a service account', fields: ({ contentful }) => ({ 'What stands behind "app."': 'contentful.com', 'Number of the space': contentful, 'The environments that it may use': 'master' }),
+    read: ['find-entries', { words: 'opening' }],
+  },
+  { app: 'n8n', key: 'API key', also: ['Passphrase that signs the start of a workflow', 'n8n-passphrase'], fields: () => ({ 'Address of your n8n': 'fabrikam.app.n8n.cloud' }), read: ['list-workflows', { words: 'order' }] },
 ]
-for (const { app, key, fields, read: [action, input] } of WORK) {
+for (const { app, key, also, fields, read: [action, input] } of WORK) {
   test(`${app}: the form asks for what the system needs, the test names the account, and an agent reads there`, async ({ context, bench }) => {
     const { page, systems: { work }, reads, get } = await open(bench, context, 'tinworks', `connections/new-connection?kind=app&app=${app}`)
     const form = main(page)
@@ -1119,6 +1124,7 @@ for (const { app, key, fields, read: [action, input] } of WORK) {
     await expect(form.locator('[aria-invalid="true"]').first()).toBeFocused()
     for (const [label, value] of Object.entries(fields?.(work) ?? {})) await form.getByLabel(new RegExp(`^${label}`)).fill(value)
     await form.getByLabel(new RegExp(`^${key}`)).first().fill(work.keys[app]!)
+    if (also) await form.getByLabel(new RegExp(`^${also[0]}`)).fill(work.keys[also[1]]!)
     await form.getByText('More, which few need').click()
     await field(page, 'Address of a made-up copy').fill(work.url)
     // nobody takes a copy for the real system
@@ -1149,7 +1155,8 @@ for (const { app, key, fields, read: [action, input] } of WORK) {
     await expect(card(page, 'Test')).toContainText(`“work-${app}” works.`)
     await expectAccessible(page)
     expect(((await reads(`work-${app}`, { app, action, version: '1', limit: 5 }, input)) as unknown[]).length).toBeGreaterThan(0)
-    expect(JSON.stringify(await get(`connections/work-${app}`)) + (await page.content())).not.toContain(work.keys[app]!)
+    const told = JSON.stringify(await get(`connections/work-${app}`)) + (await page.content())
+    for (const secret of [work.keys[app]!, ...(also ? [work.keys[also[1]]!] : [])]) expect(told).not.toContain(secret)
     await remove(page, `work-${app}`)
   })
 }

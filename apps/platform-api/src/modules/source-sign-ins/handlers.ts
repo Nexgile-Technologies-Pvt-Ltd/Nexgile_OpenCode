@@ -30,7 +30,7 @@ import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
-import { workspaceRoleFor } from '../runners/access.ts'
+import { placeFor } from '../runners/access.ts'
 import { RunnerCallError } from '../runners/call-runner.ts'
 import { runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
 import { metaOf } from '../person-sources/handlers.ts'
@@ -73,10 +73,10 @@ export function callbackPorts(deps: AppDeps, options: SourceSignInHandlerOptions
         { kind: 'user', userId, sessionId: '' },
         'workspace.connect',
         { orgId: row.orgId, resource: { type: 'workspace', id: row.workspaceId, orgId: row.orgId } },
-        ({ tx }) => workspaceRoleFor(tx, row.workspaceId, userId),
+        ({ tx }) => placeFor(tx, row.workspaceId, userId),
         { name: 'source_sign_ins.authorize' },
       )
-      return decided.allowed ? { allowed: true, role: decided.value } : { allowed: false, reason: decided.decision.reason, member: decided.decision.reason !== 'not_member' }
+      return decided.allowed ? { allowed: true, place: decided.value } : { allowed: false, reason: decided.decision.reason, member: decided.decision.reason !== 'not_member' }
     },
     ensureRunning: (row, userId) => deps.runners.ensureRunning(row.orgId, row.workspaceId, 'platform_call', { actor: { type: 'user', id: userId } }),
     callRunner: deps.runnerCalls.callRunner,
@@ -190,7 +190,7 @@ export function sourceSignInHandlers(
         const outcome = await deps.db.withOrg(
           p.orgId,
           async (tx) => {
-            if (!(await workspaceRoleFor(tx, p.workspaceId, body.userId))) return 'not_on_workspace' as const
+            if (!(await placeFor(tx, p.workspaceId, body.userId))) return 'not_on_workspace' as const
             await lockWorkspaceSignIns(tx, p.workspaceId)
             if ((await pendingSignIns(tx, p.workspaceId, at)) >= SOURCE_SIGN_INS_PENDING_PER_WORKSPACE) return 'too_many_pending' as const
             const inserted = await insertSignIn(tx, {

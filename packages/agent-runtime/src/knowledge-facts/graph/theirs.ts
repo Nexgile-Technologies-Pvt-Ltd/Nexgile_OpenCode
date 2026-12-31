@@ -229,7 +229,7 @@ export class JoinedWalk extends Asks implements Walk {
     for (const [at, row] of found.entries()) {
       const thing = (kind: string, name: string, its: string) => ({ id: its, kind, name, main: name })
       const fact: AnyFact = {
-        id: RELATION + String(row.id), link: id, from: thing(from, ones[at]!.name, idsA[at]!), to: thing(to, others[at]!.name, idsB[at]!), words: '', part: 0, place: '', state: 'approved', byRule: false, decidedBy: null, decidedAt: null, document: null,
+        id: RELATION + String(row.id), link: id, from: thing(from, ones[at]!.name, idsA[at]!), to: thing(to, others[at]!.name, idsB[at]!), words: '', part: 0, place: '', state: 'approved', byRule: false, decidedBy: null, decidedAt: null, sure: null, foundAt: null, document: null,
         graph: { title: place.named, from: shown(a.shows, row.showsA), to: shown(b.shows, row.showsB), link: shown(shows, row.shows) },
       }
       this.facts_.set(fact.id, fact)

@@ -204,7 +204,7 @@ export function trackerItemsAnswer({ project, trackers, url, chosen }: TrackerIt
   const named = (g: TicketGroup) => ({ id: g.id, title: titles.get(g.id) ?? null, parent: above.get(g.id) ?? null, numbers: g.numbers })
   const line = (g: ReturnType<typeof named>, says = '') => `- ${g.id === UNGROUPED ? `${UNGROUPED}: tickets ${by === 'epic' ? `in no ${word}` : 'without a component'}` : `${JSON.stringify(g.id)}${g.title ? ` ${oneLine(g.title)}` : ''}`}${says}: ${said(g.numbers)}`
   const head = [
-    `${trackerName(tracker.kind)} project ${oneLine(tracker.key)}, all its tickets that the connected account sees: ${said(numbers)}.`,
+    `${trackerName(tracker.kind)} ${tracker.kind === 'linear' ? 'team' : 'project'} ${oneLine(tracker.key)}, all its tickets that the connected account sees: ${said(numbers)}.`,
     ...(ready ? [`What each type and state becomes begins with the ready mapping ${ready.name}, version ${ready.version}. Say its name and version once.`] : []),
     ...(tracker.reading ? ['It is being read just now, so these numbers may still change. Say so.'] : tracker.readAt === null ? ['It was not read to its end yet, so tickets are missing. Say so.'] : [`Last read ${tracker.readAt.slice(0, 16).replace('T', ' ')} UTC.`]),
   ]

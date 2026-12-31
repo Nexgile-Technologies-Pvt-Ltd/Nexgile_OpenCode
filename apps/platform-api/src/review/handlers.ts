@@ -4,7 +4,7 @@
  * What was found quotes the code of a repository. So where an organisation says that people see only the repositories that they can open on the Git host
  * (BRN-4), a person gets the reviews of those only, and 404 for the others; a service token, behind which there is no person, those of public ones.
  */
-import type { REVIEW_ROUTES, ReviewFinding, PullRequestReview } from '@nexgile/platform-client'
+import type { REVIEW_APPROVAL_ROUTES, REVIEW_ROUTES, ReviewFinding, PullRequestReview } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import type { z } from 'zod'
 import { orgScope } from '../authz/authorize.ts'
@@ -14,9 +14,11 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { requireBudget } from '../modules/usage/budget-gate.ts'
+import { reviewApprovalHandlers } from './approvals/handlers.ts'
 import { reviewEnv, type ReviewEnv } from './env.ts'
 import { fixesOf, fixOnCard, startFix, type FixThread } from './fix.ts'
 import { pullRequestUrl, REVIEW_PROVIDERS } from './hosts.ts'
+import { productOf, wordsOfHost } from './hosts/words.ts'
 import { enqueuePullRequestJob } from './pull-request-job.ts'
 import { readableRepository, signedIn, sourceOf } from './readable.ts'
 import { pullRequestLimit } from './room.ts'
@@ -31,7 +33,7 @@ const AGAIN: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
 const OWN_AUDIT = 'the review module writes its own audit rows in the same transaction as the change'
 const NOT_READ_SHOWN = 300
 
-export function reviewHandlers(deps: AppDeps): Handlers<typeof REVIEW_ROUTES> {
+export function reviewHandlers(deps: AppDeps): Handlers<typeof REVIEW_ROUTES & typeof REVIEW_APPROVAL_ROUTES> {
   let made: ReviewEnv | null = null
   const env = () => (made ??= reviewEnv(deps))
 
@@ -53,13 +55,14 @@ export function reviewHandlers(deps: AppDeps): Handlers<typeof REVIEW_ROUTES> {
     },
 
     ...reviewTeamHandlers(deps, env),
+    ...reviewApprovalHandlers(deps, env),
 
     'reviews.get': {
       authz: { action: 'repo.list', orgFrom: 'params.orgId', transaction: 'authz-only' },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        const repository = await readable(ctx, params.orgId, query.repositoryId !== undefined ? { repositoryId: query.repositoryId } : { fullName: query.repository! })
+        const repository = await readable(ctx, params.orgId, query.repositoryId !== undefined ? { repositoryId: query.repositoryId } : query.url !== undefined ? { url: query.url } : { fullName: query.repository! })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return deps.db.withOrg(
           params.orgId,
@@ -148,7 +151,7 @@ export function reviewHandlers(deps: AppDeps): Handlers<typeof REVIEW_ROUTES> {
 const isShown = (f: FindingRow, newest: ReviewRow | null): boolean => f.written !== null || f.status !== 'open' || (newest?.finishedAt != null && newest.status === 'failed')
 
 function reviewJson(r: ReviewRow, findings: readonly FindingRow[]): z.input<typeof PullRequestReview> {
-  const { moreFiles: _, ...counts } = countsNow(r, findings)
+  const { moreFiles: _, partly: __, ...counts } = countsNow(r, findings)
   return {
     id: r.id, prNumber: r.prNumber, headSha: r.headSha, status: r.status, step: r.step, reason: r.reason, summary: r.summary, counts: r.counts && counts, notRead: (r.notRead ?? []).slice(0, NOT_READ_SHOWN).map((f) => ({ path: f.path.slice(0, 1_000), why: f.why })),
     model: r.model, costUsd: r.costUsd, maxCostUsd: r.maxCostUsd, rules: r.rules && { branch: r.rules.branch, files: r.rules.files }, hostError: r.hostError, createdAt: r.createdAt.toISOString(), finishedAt: r.finishedAt?.toISOString() ?? null,
@@ -159,11 +162,15 @@ async function withFix(tx: OrgTx, f: FindingRow, repository: ReviewRepositoryRow
   return findingJson(f, repository, await fixesOf(tx, f.fixThreadId ? [f.fixThreadId] : []), publicUrl)
 }
 
+/** Whether its comment has the proposed change in a form that the host commits with one press: not every host does for several lines, and none for a comment at the whole file. */
+const canTake = (f: FindingRow, repository: Pick<ReviewRepositoryRow, 'provider' | 'htmlUrl'>): boolean =>
+  f.suggestion !== null && f.line !== null && f.written === 'line' && wordsOfHost(productOf(repository)).suggestion({ line: f.line, startLine: f.startLine, text: f.suggestion }) !== null
+
 function findingJson(f: FindingRow, repository: Pick<ReviewRepositoryRow, 'provider' | 'htmlUrl'>, fixes: ReadonlyMap<string, FixThread>, publicUrl: string): z.input<typeof ReviewFinding> {
   const fix = f.fixThreadId ? fixes.get(f.fixThreadId) : undefined
   return {
     id: f.id, path: f.path, side: f.side, line: f.line ?? f.saidLine, startLine: f.startLine, code: f.code, severity: f.severity, category: f.category, certainty: f.certainty, title: f.title, reason: f.reason, failure: f.failure,
-    suggestion: f.suggestion, status: f.status, statusAt: f.statusAt.toISOString(), solvedSha: f.solvedSha, url: f.commentId !== null && f.written !== 'summary' ? pullRequestUrl(repository, f.prNumber, { finding: f.commentId }) : null, fix: fix ? fixOnCard(fix, publicUrl) : null,
+    suggestion: f.suggestion, canTake: canTake(f, repository), status: f.status, statusAt: f.statusAt.toISOString(), solvedSha: f.solvedSha, url: f.commentId !== null && f.written !== 'summary' ? pullRequestUrl(repository, f.prNumber, { finding: f.commentId }) : null, fix: fix ? fixOnCard(fix, publicUrl) : null,
     rule: f.rule !== null && f.rulePath !== null ? { text: f.rule, path: f.rulePath } : null,
   }
 }

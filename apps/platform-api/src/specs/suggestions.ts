@@ -119,6 +119,7 @@ import {
 import { proposeBlocksChange } from '@nexgile/spec-editor/block-changes'
 import { applySuggestionSteps, type SuggestionStepsRefusal } from '@nexgile/spec-editor/suggestion-steps'
 import { sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model'
+import { misplacedRequirements } from '@nexgile/spec-model/feature-rule-ids'
 import { countedCriteria } from '@nexgile/spec-model/requirement-form'
 import { plainTaskMetaLines } from '@nexgile/spec-model/tasks-md'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
@@ -509,7 +510,13 @@ function notApplied(env: SuggestionsEnv, documentId: string, ids: readonly strin
 }
 
 /** RUL-1: a look at the text without a new suggestion and with it accepted, in the change that writes its marks: throwing refuses it. */
-export type AcceptedTextCheck = (before: string, after: string) => void
+export type AcceptedTextCheck = ((before: string, after: string) => void) & {
+  /**
+   * DPH-4: a feature's page that an agent writes in parts waits as several suggestions, and the heading that a new requirement stands under may be in an
+   * earlier one. When the requirement has no place without them, both texts are read with everything that waits accepted.
+   */
+  withWaiting?: true
+}
 
 type PlacedSource = { anchor: SourceAnchor; checked: CheckedSource }
 /** What the change that wrote a new suggestion's marks found. */
@@ -519,14 +526,22 @@ type WrittenMarks = { anchor: SpecAnchor; s: SuggestionInDoc; sources: PlacedSou
 function placeNew(sources: SuggestedSources | undefined, doc: Parameters<CollabDocAdapter['read']>[0], adapter: CollabDocAdapter, kind: SpecDocumentKind, id: string, check?: AcceptedTextCheck): PlacedSource[] {
   const named = sources !== undefined && (sources.items.length > 0 || sources.unnamed !== undefined)
   if (!named && !check) return []
-  let text = ''
-  try {
-    text = textWithAccepted(doc, adapter, kind, [id])
-  } catch (err) {
-    // text that cannot be accepted has no places
-    if (!(err instanceof SpecSerializeError)) throw err
+  const accepted = (ids: readonly string[]): string => {
+    try {
+      return textWithAccepted(doc, adapter, kind, ids)
+    } catch (err) {
+      // text that cannot be accepted has no places
+      if (!(err instanceof SpecSerializeError)) throw err
+      return ''
+    }
   }
-  const before = adapter.toMarkdown(doc, kind)
+  let text = accepted([id])
+  let before = adapter.toMarkdown(doc, kind)
+  if (check?.withWaiting && kind === 'feature' && misplacedRequirements(before, text).length > 0) {
+    const waiting = [...suggestionsIn(adapter.read(doc, kind)).keys()].filter((other) => other !== id)
+    const [so, then] = waiting.length > 0 ? [accepted(waiting), accepted([...waiting, id])] : ['', '']
+    if (then !== '' && misplacedRequirements(so, then).length === 0) [before, text] = [so, then]
+  }
   check?.(before, text)
   return named ? placeSources(sources, before, text, kind) : []
 }

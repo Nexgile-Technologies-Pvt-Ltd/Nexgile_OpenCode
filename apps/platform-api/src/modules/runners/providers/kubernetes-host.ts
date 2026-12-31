@@ -101,6 +101,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { isIP } from 'node:net'
 import { join } from 'node:path'
+import type { GraphicsCardKind } from '@nexgile/platform-client/schemas/own-machines'
+import { GRAPHICS_LIBRARIES_FOLDER } from '@nexgile/shared/sandbox/graphics'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { checkPodSecurity, type RunnerPodSecurity } from './hosted-security.ts'
 import { RunnerHostError, type HostCall, type HostCopy, type HostSandbox, type HostSandboxRequest, type HostSecretFiles, type HostSnapshot, type HostVolume, type RunnerHost, type RunnerHostErrorCode } from './runner-host.ts'
@@ -284,6 +286,8 @@ export interface KubernetesRunnerHostOptions {
   guestUserNamespaces?: boolean
   /** The runner node pool's label and NoSchedule taint (runner-hosts' `host_pool_label`), or null for any node. */
   hostPool: { key: string; value: string } | null
+  /** MCH-10: the nodes with graphics cards, for sandboxes with `hasCard`; null: there are none. */
+  graphics?: KubernetesGraphics | null
   /** `retain`: the classes retain, and the binding switches a claim's volume or a snapshot's content to Delete first. */
   reclaim: 'retain' | 'delete'
   /** RUN-09's egress gateway of every sandbox. */
@@ -412,6 +416,22 @@ function tmpfsVolumeName(path: string): string {
 
 // ── The pod ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * MCH-10: a node pool whose nodes have graphics cards. A pod gets one for itself by the name under which the device plugin of the card's maker counts them; the
+ * plugin puts its devices and the libraries of its driver into the container (the runner finds them: cloud-runner's graphics.ts).
+ */
+export interface KubernetesGraphics {
+  card: GraphicsCardKind
+  /** `nvidia.com/gpu`, or the name of a part of a card. */
+  resource: string
+  /** The pool's label and NoSchedule taint, or null for any node. */
+  pool: { key: string; value: string } | null
+  /** Null: the runners' own. A runtime that passes no card on needs another beside it. */
+  runtimeClass: string | null
+  /** More libraries than the driver's, such as those of CUDA, from an image; read-only in each pod. The cluster has volumes of the kind `image` (Kubernetes 1.35, containerd 2.1). */
+  libraries: { image: string; folder: string | null } | null
+}
+
 export interface PodSettings {
   namespace: string
   service: string
@@ -421,7 +441,20 @@ export interface PodSettings {
   /** The guest kernel's init container and what goes with it (`GUEST_KERNEL_CONTAINER`). */
   guestUserNamespaces?: boolean
   hostPool: { key: string; value: string } | null
+  graphics?: KubernetesGraphics | null
   terminationGraceSeconds: number
+}
+
+const LIBRARIES_VOLUME = 'graphics-libraries'
+
+/** On which nodes a pod runs: a pool is for its own pods alone. */
+function nodesOf(pool: { key: string; value: string } | null, resource?: string): Record<string, unknown> {
+  const tolerations = [
+    ...(pool ? [{ key: pool.key, operator: 'Equal', value: pool.value, effect: 'NoSchedule' }] : []),
+    // clouds taint nodes with cards by the name of the resource
+    ...(resource ? [{ key: resource, operator: 'Exists', effect: 'NoSchedule' }] : []),
+  ]
+  return { ...(pool && { nodeSelector: { [pool.key]: pool.value } }), ...(tolerations.length > 0 && { tolerations }) }
 }
 
 /** The cluster DNS name of a sandbox pod (its hostname under the headless Service). */
@@ -437,6 +470,7 @@ export function checkSandboxRequest(r: HostSandboxRequest, s: PodSettings): void
   }
   if (typeof r.image !== 'string' || !IMAGE.test(r.image)) invalid('the image must be <repository>@sha256:<64 hex>, by digest only')
   if (typeof r.runtimeClass !== 'string' || !DNS_SUBDOMAIN.test(r.runtimeClass)) invalid('runtimeClass must be a RuntimeClass name')
+  if (r.hasCard && !s.graphics) invalid('this cluster has no nodes with graphics cards (RUNNER_K8S_GPU_CARD)')
   const { cpus, memoryMiB, pids, ephemeralGiB } = r.resources ?? ({} as HostSandboxRequest['resources'])
   if (typeof cpus !== 'number' || !(cpus > 0) || cpus > 64 || Math.round(cpus * 1000) !== cpus * 1000) invalid('cpus must be from 0.001 to 64')
   if (!Number.isInteger(memoryMiB) || memoryMiB < 64 || memoryMiB > 1024 * 1024) invalid('memoryMiB must be a whole number from 64')
@@ -490,7 +524,8 @@ export function podManifest(r: HostSandboxRequest, s: PodSettings, owner?: { nam
   // In a guest kernel the init container opened, the runtime's default profile still refuses what bubblewrap does next
   // (`unshare`, then `pivot_root`, even with SYS_ADMIN in the bounding set): the runner's container goes without a
   // profile there. The pod's level keeps the runtime's default, which the egress gateway's pod runs under as before.
-  const guest = s.guestUserNamespaces === true
+  const graphics = r.hasCard ? (s.graphics ?? null) : null
+  const guest = s.guestUserNamespaces === true && !graphics?.runtimeClass
   const runnerSeccomp = guest ? { type: 'Unconfined' } : seccompProfile
   const env = Object.entries(r.env).map(([name, value]) => ({ name, value }))
   // The runner trusts platform-api's internal listener through the CA file the adapter mounts with the secrets.
@@ -498,7 +533,7 @@ export function podManifest(r: HostSandboxRequest, s: PodSettings, owner?: { nam
   if (typeof ca === 'string' && ca.startsWith(`${r.secrets.mountPath}/`)) env.push({ name: 'NODE_EXTRA_CA_CERTS', value: ca })
   env.push({ name: PIDS_LIMIT_ENV, value: String(r.resources.pids) })
   for (const [name, value] of Object.entries(bindingEnv)) env.push({ name, value })
-  const quantities = { cpu: cpuQuantity(r.resources.cpus), memory: `${r.resources.memoryMiB}Mi`, 'ephemeral-storage': `${r.resources.ephemeralGiB}Gi` }
+  const quantities = { cpu: cpuQuantity(r.resources.cpus), memory: `${r.resources.memoryMiB}Mi`, 'ephemeral-storage': `${r.resources.ephemeralGiB}Gi`, ...(graphics && { [graphics.resource]: '1' }) }
   const tmpfs = sec.tmpfs.map((t) => ({ name: tmpfsVolumeName(t.path), path: t.path, sizeLimit: sizeQuantity(t.sizeBytes) }))
   return {
     apiVersion: 'v1',
@@ -511,7 +546,7 @@ export function podManifest(r: HostSandboxRequest, s: PodSettings, owner?: { nam
       ...(owner ? { ownerReferences: [ownerReference('ConfigMap', owner)] } : {}),
     },
     spec: {
-      runtimeClassName: r.runtimeClass,
+      runtimeClassName: graphics?.runtimeClass ?? r.runtimeClass,
       hostname: r.name,
       subdomain: s.service,
       restartPolicy: 'Never',
@@ -525,7 +560,7 @@ export function podManifest(r: HostSandboxRequest, s: PodSettings, owner?: { nam
       hostIPC: sec.hostIPC,
       automountServiceAccountToken: sec.automountServiceAccountToken,
       enableServiceLinks: sec.enableServiceLinks,
-      ...(s.hostPool ? { nodeSelector: { [s.hostPool.key]: s.hostPool.value }, tolerations: [{ key: s.hostPool.key, operator: 'Equal', value: s.hostPool.value, effect: 'NoSchedule' }] } : {}),
+      ...(graphics ? nodesOf(graphics.pool, graphics.resource) : nodesOf(s.hostPool)),
       securityContext: {
         runAsUser: sec.runAsUser,
         runAsGroup: sec.runAsGroup,
@@ -565,6 +600,7 @@ export function podManifest(r: HostSandboxRequest, s: PodSettings, owner?: { nam
             { name: 'data', mountPath: r.volume.mountPath },
             { name: 'bootstrap', mountPath: r.secrets.mountPath, readOnly: true },
             ...(guest ? [{ name: GUEST_PROC_VOLUME, mountPath: GUEST_PROC_MOUNT, readOnly: true, mountPropagation: 'HostToContainer' }] : []),
+            ...(graphics?.libraries ? [{ name: LIBRARIES_VOLUME, mountPath: GRAPHICS_LIBRARIES_FOLDER, readOnly: true, ...(graphics.libraries.folder && { subPath: graphics.libraries.folder }) }] : []),
           ],
           terminationMessagePolicy: 'File',
         },
@@ -574,6 +610,7 @@ export function podManifest(r: HostSandboxRequest, s: PodSettings, owner?: { nam
         { name: 'data', persistentVolumeClaim: { claimName: r.volume.name } },
         { name: 'bootstrap', projected: { defaultMode: 0o440, sources: r.secrets.names.map((name) => ({ secret: { name, optional: true } })) } },
         ...(guest ? [{ name: GUEST_PROC_VOLUME, emptyDir: { medium: 'Memory', sizeLimit: '1Mi' } }] : []),
+        ...(graphics?.libraries ? [{ name: LIBRARIES_VOLUME, image: { reference: graphics.libraries.image, pullPolicy: 'IfNotPresent' } }] : []),
       ],
     },
   }
@@ -745,7 +782,7 @@ export function gatewayPodManifest(r: HostSandboxRequest, s: PodSettings, egress
       hostIPC: false,
       automountServiceAccountToken: false,
       enableServiceLinks: false,
-      ...(s.hostPool ? { nodeSelector: { [s.hostPool.key]: s.hostPool.value }, tolerations: [{ key: s.hostPool.key, operator: 'Equal', value: s.hostPool.value, effect: 'NoSchedule' }] } : {}),
+      ...nodesOf(s.hostPool),
       securityContext: { runAsUser: sec.runAsUser, runAsGroup: sec.runAsGroup, runAsNonRoot: true, seccompProfile },
       containers: [
         {
@@ -1179,6 +1216,7 @@ export class KubernetesRunnerHost implements RunnerHost {
   readonly region: string
   readonly api: KubernetesApi
   private readonly ns: string
+  readonly card: GraphicsCardKind | null
   private readonly settings: PodSettings
   private readonly accessMode: 'ReadWriteOncePod' | 'ReadWriteOnce'
   private readonly restartWaitMs: number
@@ -1194,6 +1232,11 @@ export class KubernetesRunnerHost implements RunnerHost {
     if (!DNS_SUBDOMAIN.test(o.snapshotClass)) throw new Error('kubernetes: snapshotClass must be a VolumeSnapshotClass name')
     const clusterDomain = o.clusterDomain ?? 'cluster.local'
     if (!DNS_SUBDOMAIN.test(clusterDomain)) throw new Error('kubernetes: clusterDomain must be a DNS name')
+    const g = o.graphics
+    if (g && (!isLabelKey(g.resource) || !g.resource.includes('/'))) throw new Error('kubernetes: graphics.resource must be the name of a resource such as nvidia.com/gpu')
+    if (g?.pool && (!isLabelKey(g.pool.key) || !LABEL_NAME.test(g.pool.value))) throw new Error('kubernetes: graphics.pool must be a label key and value')
+    if (g?.runtimeClass && !DNS_SUBDOMAIN.test(g.runtimeClass)) throw new Error('kubernetes: graphics.runtimeClass must be a RuntimeClass name')
+    this.card = g?.card ?? null
     if (o.hostPool && (!isLabelKey(o.hostPool.key) || !LABEL_NAME.test(o.hostPool.value))) throw new Error('kubernetes: hostPool must be a label key and value')
     const grace = o.terminationGraceSeconds ?? 30
     if (!Number.isInteger(grace) || grace < 1 || grace > 3600) throw new Error('kubernetes: terminationGraceSeconds must be from 1 to 3600')
@@ -1211,7 +1254,7 @@ export class KubernetesRunnerHost implements RunnerHost {
     this.accessMode = o.volumeAccessMode ?? 'ReadWriteOncePod'
     this.restartWaitMs = o.restartWaitMs ?? 10_000
     this.stopMarginMs = o.stopMarginMs ?? 10_000
-    this.settings = { namespace: o.namespace, service: o.service, clusterDomain, userNamespaces: o.userNamespaces, nodeProfiles: o.nodeProfiles, guestUserNamespaces: o.guestUserNamespaces === true, hostPool: o.hostPool, terminationGraceSeconds: grace }
+    this.settings = { namespace: o.namespace, service: o.service, clusterDomain, userNamespaces: o.userNamespaces, nodeProfiles: o.nodeProfiles, guestUserNamespaces: o.guestUserNamespaces === true, hostPool: o.hostPool, graphics: g ?? null, terminationGraceSeconds: grace }
   }
 
   /** The DNS suffix the adapter's runner domain must be: `<service>.<namespace>.svc.<cluster domain>`. */
@@ -1270,22 +1313,28 @@ export class KubernetesRunnerHost implements RunnerHost {
    * node's own kernel. With `guestUserNamespaces`, on every environment, also one whose handler is not known to keep a
    * privileged container inside the pod's own guest kernel (`GUEST_KERNEL_HANDLERS`): the pod is about to carry one. A
    * class found good is remembered (a RuntimeClass's handler cannot change); the others are read again next time. A 403
-   * (no `get` on the class) is `unauthorized`, as for any call.
+   * (no `get` on the class) is `unauthorized`, as for any call. A sandbox with a graphics card may have a class of its own, whose pods carry no such container.
    */
-  private async checkRuntimeClass(runtimeClass: string, what: string, c: HostCall): Promise<void> {
-    const guest = this.settings.guestUserNamespaces === true
-    if ((!this.o.sandboxedRuntimeOnly && !guest) || this.sandboxedClasses.has(runtimeClass)) return
+  private async checkRuntimeClass(request: HostSandboxRequest, what: string, c: HostCall): Promise<void> {
+    const ofCard = request.hasCard ? this.settings.graphics?.runtimeClass : null
+    // its gateway runs in the runners' class
+    if (ofCard) await this.checkClass(ofCard, false, 'RUNNER_K8S_GPU_RUNTIME_CLASS', what, c)
+    await this.checkClass(request.runtimeClass, this.settings.guestUserNamespaces === true, 'RUNNER_K8S_RUNTIME_CLASS', what, c)
+  }
+
+  private async checkClass(runtimeClass: string, guest: boolean, setting: string, what: string, c: HostCall): Promise<void> {
+    if ((!this.o.sandboxedRuntimeOnly && !guest) || this.sandboxedClasses.has(`${runtimeClass} ${guest}`)) return
     const rc = await this.find<{ handler?: unknown }>(`${what}: read runtime class ${runtimeClass}`, `${NODE_API}/runtimeclasses/${encodeURIComponent(runtimeClass)}`, c)
     if (!rc) invalid(`${what}: runtime class ${runtimeClass} does not exist on the cluster (runner-hosts creates it with the runner node pool)`)
     const handler = typeof rc.handler === 'string' ? rc.handler : ''
     if (!DNS_LABEL.test(handler)) invalid(`${what}: runtime class ${runtimeClass} names no valid handler`)
     if (HOST_KERNEL_HANDLERS.includes(handler)) {
-      invalid(`${what}: runtime class ${runtimeClass} runs pods with the ${handler} handler, on the node's own kernel, which staging and production do not allow; point RUNNER_K8S_RUNTIME_CLASS at the cloud's sandboxed class (runner-hosts' runtime_class_name)`)
+      invalid(`${what}: runtime class ${runtimeClass} runs pods with the ${handler} handler, on the node's own kernel, which staging and production do not allow; point ${setting} at the cloud's sandboxed class (runner-hosts' runtime_class_name)`)
     }
     if (guest && !GUEST_KERNEL_HANDLERS.includes(handler)) {
       invalid(`${what}: runtime class ${runtimeClass} runs pods with the ${handler} handler, which is not known to keep a privileged container inside the pod's own guest kernel; RUNNER_K8S_GUEST_USER_NAMESPACES is for ${GUEST_KERNEL_HANDLERS.join(', ')} only`)
     }
-    this.sandboxedClasses.add(runtimeClass)
+    this.sandboxedClasses.add(`${runtimeClass} ${guest}`)
   }
 
   // ── volumes ──
@@ -1541,7 +1590,7 @@ export class KubernetesRunnerHost implements RunnerHost {
     gatewayEnvOf(request, this.egress)
     runnerEgressEnv(request, this.settings, this.egress)
     const what = `create sandbox ${request.name}`
-    await this.checkRuntimeClass(request.runtimeClass, what, c)
+    await this.checkRuntimeClass(request, what, c)
     const pvc = await this.claimOf(request.volume.name, what, c)
     const direct = await this.resolveDirectHosts(request, what, c)
     const spec = await this.api.send<Obj>(what, 'POST', this.core('configmaps'), { signal: c.signal, body: this.specObject(request) })
@@ -1617,7 +1666,7 @@ export class KubernetesRunnerHost implements RunnerHost {
       }
       const request = this.requestOf(spec)
       if (gatewayIp === null) {
-        await this.checkRuntimeClass(request.runtimeClass, what, c)
+        await this.checkRuntimeClass(request, what, c)
         // The workspace's policy and the gateway's Service on every start: one someone removed comes back.
         await this.ensureEgressPolicy(request.volume.name, await this.claimOf(request.volume.name, what, c), c)
         gatewayIp = await this.ensureGatewayService(request, spec, c)

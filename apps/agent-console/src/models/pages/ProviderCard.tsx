@@ -15,7 +15,7 @@ import { Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Icon } from '../../ui/Icon.tsx'
-import { Link } from '../../ui/Link.tsx'
+import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
@@ -65,6 +65,8 @@ export function ProviderCard({ area, me, connection, tests, roles, canAdd, timeZ
   const isOpen = isAdministrator && canAdd && connection.from === 'page' && waits === null && isProvider(kind)
   const mayGive = isAdministrator && connection.secrets.some(({ named }) => named === null)
   const mayTest = maySee({ needs: 'models.test' }, area.roles) && connection.key !== 'missing'
+  /** Its maker can be asked for the list of its models (BLD-1). A cloud has deployments, and they have the names that somebody gave them. */
+  const hasList = maySee({ needs: 'models.look_again' }, area.roles) && connection.key !== 'missing' && (kind === 'openai-compatible' || kind === 'google-gemini')
   const used = new Set(tests.map(({ model }) => model))
   // only an administrator asks a model that no role has
   const all = [...tests, ...(isAdministrator ? tested.filter(({ model }) => !used.has(model)).map(({ model }) => plain(name, model)) : [])]
@@ -148,12 +150,17 @@ export function ProviderCard({ area, me, connection, tests, roles, canAdd, timeZ
               )}
             </Notice>
           )}
-          {(mayTest || mayGive || isOpen) && (
+          {(mayTest || mayGive || isOpen || hasList) && (
             <div className="flex flex-wrap gap-2">
               {mayTest && all.length > 0 && (
                 <Button aria-label={`${testsAll}: ${visible(name)}`} disabled={running > 0} onClick={() => void run(all)}>
                   {testsAll}
                 </Button>
+              )}
+              {hasList && (
+                <LinkButton to={areaPath(area.id, 'models', 'of', name)} aria-label={t('models.provider.models.of', { name: visible(name) })}>
+                  {t('models.provider.models')}
+                </LinkButton>
               )}
               {isOpen && (
                 <Button aria-label={t('models.provider.change.of', { name: visible(name) })} onClick={() => begin({ showsAll: true })}>

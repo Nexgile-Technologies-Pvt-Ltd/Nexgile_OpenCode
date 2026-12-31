@@ -7,6 +7,7 @@ import {
   looksForAnyHarm, NO_HARM_PLACES, PERSONAL_SHAPES, writtenSays,
 } from '@nexgile/agent-spec/content'
 import { allowsMemoryService, findLawSet, isSameWritten, KNOWN_MEMORY_SERVICES, type LawSetId, type SetAnswer, type SetInUse, type SetLawyer, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
+import { DATA_PLACES, MAKERS_OF_RULES } from '@nexgile/agent-spec/model-makers'
 import type { StudioContentRulesAt } from '@nexgile/platform-client'
 import type { FitChange, FitRules } from './fit-rules'
 
@@ -178,9 +179,17 @@ export const withWords = (all: readonly string[] = [], { added, gone }: { added:
 export const linesOf = (text: string): string[] => [...new Set(text.split('\n').map((line) => line.trim()).filter(Boolean))]
 export const differenceOf = (was: readonly string[], is: readonly string[]): { added: string[]; gone: string[] } => ({ added: is.filter((one) => !was.includes(one)), gone: was.filter((one) => !is.includes(one)) })
 
-/** Models: a list that is empty allows each name, so it is left out. */
-export const withModels = (change: { names: { added: string[]; gone: string[] }; labels: { added: string[]; gone: string[] } }): Change => (rules) =>
-  said({ ...rules, models: said({ names: withWords(rules.models?.names, change.names), labels: withWords(rules.models?.labels, change.labels) }) })
+type Came = { added: readonly string[]; gone: readonly string[] }
+const NOTHING_CAME: Came = { added: [], gone: [] }
+/** Models: a list that is empty says nothing, so it is left out. */
+export const withModels = ({ names, labels, notFrom = NOTHING_CAME, notIn = NOTHING_CAME }: { names: Came; labels: Came; notFrom?: Came; notIn?: Came }): Change => ({ models, ...rules }) =>
+  said({
+    ...rules,
+    models: said({
+      names: withWords(models?.names, names), labels: withWords(models?.labels, labels),
+      notFrom: MAKERS_OF_RULES.filter((one) => withWords(models?.notFrom, notFrom).includes(one)), notIn: DATA_PLACES.filter((one) => withWords(models?.notIn, notIn).includes(one)),
+    }),
+  })
 
 // ── where agents remember ────────────────────────────────────────────────────
 

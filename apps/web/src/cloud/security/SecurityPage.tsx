@@ -5,12 +5,12 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Download, FileUp, ScanSearch, Search, Settings } from 'lucide-react'
+import { ArrowLeft, Download, FileUp, Radar, ScanSearch, Search, Settings } from 'lucide-react'
 import { CODE_FINDING_LIMITS as L, CODE_FINDING_SEVERITIES, CODE_FINDING_SOURCE_KINDS, CODE_FINDING_STATES, isEndedCoworkThread, type CodeFindingGroup, type CodeFindingNumbers, type CodeFindingRow, type CodeFindingState } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
-import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
 import { flagsStore, useFlagOffByDefault } from '../../shell/flags'
@@ -25,7 +25,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { useMedia } from '../../specs/hooks/use-media'
 import { searchesPath } from '../searches/address'
-import { askedOf, isFiltered, isId, securityPath, type Asked, type GroupsBy } from './asked'
+import { askedOf, isFiltered, isId, SCANNERS, scannersPath, securityPath, type Asked, type GroupsBy } from './asked'
 import { TakeFile, WriteFile } from './FileDialogs'
 import { FindingDetail, type DetailStep } from './FindingDetail'
 import { COLUMNS, FindingList } from './FindingList'
@@ -34,9 +34,12 @@ import { Groups } from './Groups'
 import { CARD, FIELD, FOCUS, LABEL, LINK, NotRead, Refused } from './parts'
 import { securityProblem } from './problems'
 import { canRepair, RepairDialog } from './RepairDialog'
+import { RepairInGroups } from './RepairInGroups'
 import { SayAccepted, SayAssignee, SayNoProblem, SaySeverity, type Said } from './SayDialogs'
+import { ScannersPage } from './ScannersPage'
 import { useStep } from '../use-step'
 import { useFinding, useFindingList, useGroups, useNumbers, type SecurityClient } from './use-findings'
+import { isAnyOpen, useRepairGroups } from './use-groups'
 import { areaWord, foundByWord, kindWord, severityWord, stateWord, untilRepairedWords, weekWords } from './words'
 
 const REFRESH_MS = 60_000
@@ -134,6 +137,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
   const numbers = useNumbers(client, orgId)
   const read = useFindingList(client, orgId, asked.by || isAlone ? null : asked)
   const groups = useGroups(client, orgId, isAlone ? { ...asked, by: null } : asked)
+  const repairs = useRepairGroups(client, orgId, !isAlone)
   const { list } = read
   const rows = asked.by ? undefined : list?.items
   const shownId = openId ?? (isWide ? rows?.[0]?.id ?? null : null)
@@ -160,14 +164,16 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
 
   const { put, again: listAgain } = read
   const [numbersAgain, detailAgain, groupsAgain] = [numbers.again, detail.again, groups.again]
-  const refresh = useCallback(() => { listAgain(); numbersAgain(); detailAgain(); groupsAgain() }, [listAgain, numbersAgain, detailAgain, groupsAgain])
+  const [offerAgain, batchesAgain] = [repairs.offer.again, repairs.batches.again]
+  const refresh = useCallback(() => { listAgain(); numbersAgain(); detailAgain(); groupsAgain(); offerAgain(); batchesAgain() }, [listAgain, numbersAgain, detailAgain, groupsAgain, offerAgain, batchesAgain])
   const works = detail.value?.repair
-  usePeriodicRefresh(refresh, works?.ended === null && works.thread && (!works.pullRequest || !isEndedCoworkThread(works.thread.state)) ? REFRESH_WORKS_MS : REFRESH_MS)
+  const isAtWork = isAnyOpen(repairs.batches.value) || (works?.ended === null && works.thread && (!works.pullRequest || !isEndedCoworkThread(works.thread.state)))
+  usePeriodicRefresh(refresh, isAtWork ? REFRESH_WORKS_MS : REFRESH_MS)
   // what is chosen belongs to what is searched
   useEffect(() => setChosen(new Set()), [search])
   const chosenRows = (rows ?? []).filter((row) => chosen.has(row.id))
 
-  const anyError = [read.error, numbers.error, detail.error, groups.error].find((error) => error !== null && securityProblem(error).isOff)
+  const anyError = [read.error, numbers.error, detail.error, groups.error, repairs.offer.error].find((error) => error !== null && securityProblem(error).isOff)
   useEffect(() => {
     if (anyError) void flagsStore.load(orgId)
   }, [anyError, orgId])
@@ -185,6 +191,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
     if (shown && row && row.version >= shown.version) putDetail({ ...shown, ...row })
     numbersAgain()
     detailAgain()
+    offerAgain()
     setSaid(words)
   }
   /** What the platform refused because it is old is read again, so that the next press is about what is there. */
@@ -262,6 +269,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
             {scan && <ShellLink href={scan} className={`${PRIMARY_BUTTON_CLASS} min-h-10 gap-2`} data-scan-now=""><ScanSearch aria-hidden="true" className="size-4" />{t('web.security.scan')}</ShellLink>}
             {mayWrite && <SecondaryButton onClick={() => setDialog({ kind: 'take' })} className="min-h-10 gap-2" data-take-in=""><FileUp aria-hidden="true" className="size-4" />{t('web.security.take.button')}</SecondaryButton>}
             {list !== null && list.total > 0 && !asked.by && <SecondaryButton onClick={() => setDialog({ kind: 'write' })} className="min-h-10 gap-2" data-write-out=""><Download aria-hidden="true" className="size-4" />{t('web.security.write.button')}</SecondaryButton>}
+            <ShellLink href={scannersPath(slug)} className={`${SECONDARY_BUTTON_CLASS} min-h-10 gap-2`} data-open-scanners=""><Radar aria-hidden="true" className="size-4" />{t('web.security.scanners.title')}</ShellLink>
             {numbers.value?.mayManage && <SecondaryButton onClick={() => setDialog({ kind: 'settings' })} className="min-h-10 gap-2" data-finding-settings=""><Settings aria-hidden="true" className="size-4" />{t('web.security.settings.button')}</SecondaryButton>}
           </div>
         </header>
@@ -285,10 +293,12 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
               <div className="flex flex-wrap gap-2 empty:hidden">
                 {scan && <ShellLink href={scan} className={`${PRIMARY_BUTTON_CLASS} min-h-10`} data-scan-first="">{t('web.security.never.scan')}</ShellLink>}
                 {mayWrite && <SecondaryButton onClick={() => setDialog({ kind: 'take' })} className="min-h-10">{t('web.security.take.button')}</SecondaryButton>}
+                {numbers.value?.mayManage && <ShellLink href={scannersPath(slug)} className={`${SECONDARY_BUTTON_CLASS} min-h-10`} data-first-scanner="">{t('web.security.scanners.add.button')}</ShellLink>}
               </div>
             </div>
           ) : (
             <div className={isWide && shownId !== null ? 'grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,28rem)] items-start gap-3' : 'flex min-w-0 flex-col gap-3'}>
+              <div className="flex min-w-0 flex-col gap-3">
               <section aria-label={t('web.security.list.title')} className={`${CARD} flex flex-col`}>
                 <div className="flex min-w-0 flex-col gap-3 p-3 sm:p-4">
                   <Filters asked={asked} numbers={numbers.value} onAsked={onAsked} />
@@ -335,6 +345,8 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
                   </>
                 )}
               </section>
+              <RepairInGroups client={client} orgId={orgId} read={repairs} onSaid={setSaid} onChanged={refresh} />
+              </div>
               {isWide && shownId !== null && <aside aria-label={t('web.security.detail.label')} className="sticky top-3 flex max-h-[calc(100dvh-5rem)] min-w-0 flex-col gap-3 overflow-y-auto rounded-xl">{side}</aside>}
             </div>
           )}
@@ -380,5 +392,7 @@ function Nothing({ isFiltered: isSome, orgSlug }: { isFiltered: boolean; orgSlug
 export default function SecurityPage({ params, client = platform }: ShellPageProps & { client?: SecurityClient }) {
   const rest = params['*'] ?? ''
   const openId = isId(rest) ? rest.toLowerCase() : null
-  return <OpenSecurity key={useCurrentOrg().orgId} client={client} openId={openId} isWrongAddress={rest !== '' && openId === null} />
+  const { orgId, slug } = useCurrentOrg()
+  if (rest.replace(/\/+$/, '') === SCANNERS) return <ScannersPage key={orgId} client={client} orgId={orgId} slug={slug} />
+  return <OpenSecurity key={orgId} client={client} openId={openId} isWrongAddress={rest !== '' && openId === null} />
 }

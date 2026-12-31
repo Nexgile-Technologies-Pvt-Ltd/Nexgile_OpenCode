@@ -22,6 +22,10 @@ describe('names written right', () => {
     ['hi', 'मुझे बताओ कि सर्वर डॉट गो में गलती कहाँ है', 'मुझे बताओ कि server.go में गलती कहाँ है'],
     ['en', 'Open read me dot markdown please.', 'Open README.md please.'],
     ['en', 'Look at total dot t s, then stop.', 'Look at total.ts, then stop.'],
+    ['de', 'Bitte ändere in total Punkt.ts, die Rundung.', 'Bitte ändere in total.ts, die Rundung.'],
+    ['ja', 'パッケージロット.jsonを開いて', 'package.jsonを開いて'],
+    ['es', 'Mira el archivo con fake.json y dime.', 'Mira el archivo config.json y dime.'],
+    ['fr', 'Ouvre invoice.p.y, explique-moi.', 'Ouvre invoice.py, explique-moi.'],
     // Names without an ending
     ['de', 'Die Funktion apply Voucher rundet falsch.', 'Die Funktion applyVoucher rundet falsch.'],
     ['en', 'The function apply voucher is wrong.', 'The function applyVoucher is wrong.'],
@@ -40,6 +44,12 @@ describe('names written right', () => {
     ['en', 'Look at server.js please.'],
     ['en', 'It costs 3.50 euros at example.com.'],
     ['ja', 'お客様の一覧が開くまで時間がかかります。'],
+    ['ja', 'このロットを確認してください。'],
+    // Files that are yet to be made, though they sound like one that is there
+    ['en', 'Write a new readers.sql please.'],
+    ['en', 'Write a readers.sql please.'],
+    ['en', 'Put the users.sql beside it.'],
+    ['es', 'Escribe un corto.ts nuevo.'],
     ['en', ''],
   ])('%s, left as it is: %s', (language, text) => {
     expect(write(text, language)).toBe(text)

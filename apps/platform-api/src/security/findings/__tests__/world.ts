@@ -30,8 +30,8 @@ export interface FindingsWorld {
 
 let count = 0
 
-export async function findingsWorld(tag: string): Promise<FindingsWorld> {
-  const w = await orgsWorld()
+export async function findingsWorld(tag: string, options: Parameters<typeof orgsWorld>[0] = {}): Promise<FindingsWorld> {
+  const w = await orgsWorld(options)
   const ctx = await twoOrgs(w, tag)
   const admin: SQL = w.t.admin
   const org = ctx.orgA.id

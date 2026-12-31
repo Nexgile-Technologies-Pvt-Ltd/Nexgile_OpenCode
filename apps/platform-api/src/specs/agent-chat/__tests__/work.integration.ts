@@ -633,6 +633,24 @@ describe('where it ends, and what it says then', () => {
     expect(m.work!.pages[0]!.written).toBeGreaterThanOrEqual(2)
   })
 
+  test('#2417: calls that fail again and again: once more from a new beginning after a part that wrote something, and then it says so', async () => {
+    const parts: number[] = []
+    const mistakes = (t: Turn) => t.push({ kind: 'error', error: 'turn_failed', detail: 'mistakes', usage: { inputTokens: 1000, outputTokens: 100, costUsd: 0.05, model: 'deepseek-chat', toolCalls: 20 } })
+    const m = await ended(P.editor, await asked(P.editor, async (t) => {
+      parts.push(t.part)
+      if (t.part === 1) await t.call('propose_document', page('Twenty mistakes', pieceOf(0, 2), { outline: TITLES.slice(0, 5) }))
+      mistakes(t)
+    }))
+    expect(parts).toEqual([1, 2])
+    expect(m).toMatchObject({ status: 'failed', errorCode: 'mistakes', work: { part: 2, endedWhy: 'mistakes', pages: [{ written: 2, planned: 5 }] } })
+    // what it wrote stays, to go on with
+    expect(titlesOf(cards(m)[0]!.markdown)).toEqual(TITLES.slice(0, 2))
+
+    const nothing = await ended(P.editor, await asked(P.editor, (t) => (parts.push(t.part), mistakes(t))))
+    expect(parts).toEqual([1, 2, 1])
+    expect(nothing).toMatchObject({ status: 'failed', errorCode: 'mistakes', work: { part: 1, endedWhy: 'mistakes', pages: [] } })
+  })
+
   test('nothing new in two parts one after the other', async () => {
     const a = await asked(P.editor, async (t) => {
       if (t.part === 1) await t.call('propose_document', page('Stuck', pieceOf(0, 1), { outline: TITLES.slice(0, 5) }))
@@ -693,6 +711,59 @@ describe('where it ends, and what it says then', () => {
     expect((await row(a.messageId)).work?.part).toBe(3)
     // whoever stops the writing wants nothing more to be spent on it
     expect(await looksAt(a)).toBe(0)
+  })
+
+  test('the first draft of a new change has the time of longer work, also after the questions before it, and its card does not', async () => {
+    const TITLE = 'Send an invoice back'
+    const LONG = DEFAULTS.chatWorkflowTimeoutMs
+    let goes: Model = async (t) => {
+      const made = await t.call('propose_document', { type: 'spec', title: TITLE, markdown: '', summary: 'An invoice goes back to its supplier', change: { why: 'No page is about it.' } })
+      expect(made.isError, made.text).toBe(false)
+      t.done('Here is the card.', 0.01)
+    }
+    const chatId = await newChat(P.editor, (t) => goes(t))
+    const send = async (body: Record<string, unknown>) => {
+      const res = await front.call(P.editor, 'POST', `${chatPath(chatId)}/messages`, body)
+      expect([res.status, res.body?.error ?? null]).toEqual([202, null])
+      const { messageId } = SentAgentChatMessage.parse(res.body)
+      return { messageId, m: await ended(P.editor, { chatId, messageId }), part: partsOf(messageId)[0]! }
+    }
+    const card = await send({ task: 'new_change', text: 'Write how a clerk sends an invoice back to its supplier.' })
+    expect(card.part.timeoutMs).toBeLessThan(LONG)
+    const agreed = await front.call(P.editor, 'POST', `${chatPath(chatId)}/messages/${card.messageId}/apply`, { proposalId: cards(card.m)[0]!.id })
+    expect([agreed.status, agreed.body?.error ?? null]).toEqual([200, null])
+    const { id } = agreed.body.proposal.applied.created as { id: string }
+
+    // it reads and thinks, and asks before it writes a line: nothing of this turn says that a page is written
+    goes = async (t) => {
+      const q = await t.call('ask_questions', { questions: [{ question: 'Who may send an invoice back?', options: ['The clerk', 'The head of finance'] }] })
+      expect(q.isError, q.text).toBe(false)
+      t.done('I need one answer from you.', 0.01)
+    }
+    const first = await send({ task: 'new_change', text: 'Yes. Please write the first draft of this page from what I said. Ask me first what you need to know.', context: { kind: 'document', documentId: id } })
+    expect(first.part.timeoutMs).toBe(LONG)
+    expect(first.m).toMatchObject({ status: 'done', work: { part: 1, endedWhy: 'done' } })
+    // the lines of a new change say when to ask; those of another request to write say to ask at the end
+    expect(first.part.prompt).toContain('## A new change')
+    expect(first.part.prompt).not.toContain('## The person asks you to write')
+
+    goes = async (t) => {
+      if (t.part === 1) return t.over(0.02)
+      const written = await t.call('suggest_spec_change', { document: id, kind: 'insert', quote: { exact: TITLE }, text: `\n\n${pieceOf(0, 1)}`, note: 'The first draft' })
+      expect(written.isError, written.text).toBe(false)
+      t.done('The first draft is there.', 0.02)
+    }
+    const draft = await send({ answers: { messageId: first.messageId, answers: [{ questionId: 'q1', optionId: 'a' }] } })
+    expect(draft.part.timeoutMs).toBe(LONG)
+    expect(draft.m).toMatchObject({ status: 'done', work: { part: 2, endedWhy: 'done' }, text: expect.stringContaining('The first draft is there.') })
+
+    await flip(false)
+    try {
+      goes = async (t) => t.done('Nothing more.', 0.01)
+      expect((await send({ task: 'new_change', text: 'Please write the first draft of this page.', context: { kind: 'document', documentId: id } })).part.timeoutMs).toBeLessThan(LONG)
+    } finally {
+      await flip(true)
+    }
   })
 
   test('questions to the person end it: they answer, and it is no part that waits', async () => {
@@ -974,6 +1045,156 @@ describe('requirements that say too little (DPH-4)', () => {
     await ended(P.editor, a)
   })
 
+  const emptyPage = async (name: string, title: string): Promise<{ id: string; markdown: string }> => {
+    const made = await front.call(P.editor, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/documents`, { kind: 'feature', name, title })
+    expect([made.status, made.body?.error ?? null]).toEqual([201, null])
+    const [row] = await w.t.admin<Array<{ markdown: string }>>`select markdown from spec_documents where id = ${made.body.id}`
+    return { id: made.body.id, markdown: row!.markdown }
+  }
+  const idOf = (text: string) => /suggestion=([0-9a-f-]{36})/.exec(text)![1]!
+  const accepted = async (documentId: string): Promise<string> => {
+    const waiting = await w.t.admin<Array<{ id: string }>>`select id from spec_suggestions where document_id = ${documentId} and status = 'pending' order by created_at, id`
+    for (const { id } of waiting) expect((await front.call(P.editor, 'POST', `/api/v1/orgs/${A}/suggestions/${id}/accept`)).status).toBe(200)
+    const [row] = await w.t.admin<Array<{ markdown: string }>>`select markdown from spec_documents where id = ${documentId}`
+    return row!.markdown
+  }
+
+  test('beside an open page that has only its template: the number that the template shows is free, its parts count as written, and a new requirement that is too short is named', async () => {
+    const page = await emptyPage('sort-invoices-by-day', 'Sort invoices by day')
+    const { cases } = await w.t.db.withOrg(A, (tx) => casesFor(tx, projectId), { userId: P.owner.userId })
+    const answered = { Sort: Object.fromEntries(cases.map((c, i) => [c.id, i === 0 ? '1' : '?'])) }
+    const id = /REQ-[A-Z0-9]+-001/.exec(page.markdown)![0]
+    const a = await asked(P.editor, async (t) => {
+      const change = (args: Record<string, unknown>) => t.call('suggest_spec_change', { document: page.id, note: 'The page', ...args })
+      const overview = await change({ kind: 'replace', quote: { exact: '_Who uses it, what for, and where it starts._' }, text: 'Clerks sort the invoices of a day.', outline: ['Overview', 'Words', `${id}: Sort`] })
+      expect(overview.text).toContain(`Still to write of your outline: "Words", "${id}: Sort".`)
+      // a text that begins with a heading stands on lines of its own, and its first requirement has the number of the example
+      const thin = await change({ kind: 'insert', quote: { exact: '## Requirements' }, text: block(id, 'Sort', 3) })
+      expect(thin.isError, thin.text).toBe(false)
+      expect(thin.text).toContain('Still to write of your outline: "Words".')
+      expect(thin.text).toContain(`${NOT_DEEP} "Sort" has 3 criteria; 8 to 15 are usual.`)
+      // the same requirement once more: the one that waits is named, and with it given the requirement keeps its number
+      const twice = await change({ kind: 'insert', quote: { exact: '## Requirements' }, text: block(id, 'Sort', 9) })
+      expect([twice.isError, twice.text]).toEqual([true, expect.stringContaining(`${id} waits in your suggestion ${idOf(thin.text)} already.`)])
+      const deeper = await change({ kind: 'insert', quote: { exact: '## Requirements' }, text: block(id, 'Sort', 9), cases: answered, insteadOf: [idOf(thin.text)] })
+      expect(deeper.isError, deeper.text).toBe(false)
+      expect(deeper.text).not.toContain(NOT_DEEP)
+      const words = await change({ kind: 'replace', quote: { exact: '_Terms that a reader could take another way._' }, text: '- **Day**: the day on which an invoice arrived.' })
+      expect(words.isError, words.text).toBe(false)
+      expect(words.text).not.toContain('Still to write')
+      t.done('The page waits for you.')
+    }, 'Write the page for sorting invoices by day')
+    await ended(P.editor, a)
+    const text = await accepted(page.id)
+    expect(text).toContain('## Overview\n\nClerks sort the invoices of a day.')
+    expect(text.split(`### ${id}: Sort`)).toHaveLength(2)
+    expect(text.match(/of Sort ends/g)).toHaveLength(9)
+    // the number was given now, so a further page of the same letters goes on after it
+    expect((await emptyPage('sort-invoices-by-date', 'Sort invoices by date')).markdown).not.toContain(`### ${id}: `)
+  })
+
+  test('beside an open page the agent says of the cases what it says for a new page, and hears of the same gaps', async () => {
+    const { cases } = await w.t.db.withOrg(A, (tx) => casesFor(tx, projectId), { userId: P.owner.userId })
+    const all = Object.fromEntries(cases.map((c, i) => [c.id, i === 0 ? '1' : '?']))
+    const nameOf = (id: string) => cases.find((c) => c.id === id)!.name
+    const page = await emptyPage('refuse-an-invoice', 'Refuse an invoice')
+    const a = await asked(P.editor, async (t) => {
+      const suggested = async (title: string, n: number, more: Record<string, unknown>) => {
+        const made = await t.call('suggest_spec_change', { document: page.id, kind: 'insert', at: 'end', text: `## Requirements\n\n${block('REQ-RFS-001', title, n)}`, note: 'The first draft', ...more })
+        expect(made.isError, made.text).toBe(false)
+        return made.text
+      }
+      const some = await suggested('Refuse', 4, { cases: { Refuse: { ...all, taken_back: '9', no_right: null } } })
+      expect(some).toContain(`${NOT_DEEP} Nothing answers these cases: of "Refuse" "${nameOf('no_right')}" and "${nameOf('taken_back')}".`)
+      expect(some).toContain('say in cases why it cannot happen')
+      expect(some).toContain('name this suggestion in insteadOf')
+      // each is named once, also when it is suggested again and still leaves a case out; another one that comes with it is named
+      const again = await suggested('Refuse', 4, { cases: { Refuse: { ...all, no_right: null } }, insteadOf: [idOf(some)] })
+      expect(again).not.toContain(NOT_DEEP)
+      const excuses = Object.fromEntries(cases.map((c, i) => [c.id, i === 0 ? '1' : 'it cannot come up here']))
+      const two = `## Requirements\n\n${block('REQ-RFS-001', 'Refuse', 4)}\n\n${block('REQ-RFS-002', 'Take back a refusal', 3)}`
+      const more = await suggested('Refuse', 4, { text: two, cases: { 'REQ-RFS-001': all, 'REQ-RFS-002': excuses }, insteadOf: [idOf(again)] })
+      expect(more).toContain(`${NOT_DEEP} You left out as not needed: of "Take back a refusal", which has 3 criteria`)
+      expect(more).not.toContain('"Refuse"')
+      // whoever says at once what answers each case hears nothing
+      const third = await suggested('Refuse', 4, { text: block('REQ-RFS-003', 'Tell the supplier', 3), cases: { 'REQ-RFS-003': all } })
+      expect(third).not.toContain(NOT_DEEP)
+      t.done('One requirement waits for you.')
+    }, 'Write the requirements of the page Refuse an invoice')
+    await ended(P.editor, a)
+    // what it said of the cases is kept nowhere
+    const kept = await w.t.admin`select 1 from spec_suggestions where document_id = ${page.id} and spec_suggestions::text like '%it cannot come up here%'`
+    expect(kept).toHaveLength(0)
+  })
+
+  test('beside an open page: new requirements behind further criteria of the first one are looked at as well, and one that stands in the place of the example', async () => {
+    const page = await emptyPage('print-invoices', 'Print invoices')
+    const id = /REQ-[A-Z0-9]+-001/.exec(page.markdown)![0]
+    const next = (n: number) => id.replace(/1$/, String(n))
+    const a = await asked(P.editor, async (t) => {
+      const change = (args: Record<string, unknown>) => t.call('suggest_spec_change', { document: page.id, note: 'The page', ...args })
+      const two = await change({ kind: 'insert', quote: { exact: '#### Acceptance Criteria' }, text: `\n2. WHEN a page is full THEN THE product SHALL begin another.\n\n${block(next(2), 'Print', 4)}\n\n${block(next(3), 'Send', 9)}` })
+      expect(two.isError, two.text).toBe(false)
+      expect(two.text).toContain(`${NOT_DEEP} "Print" has 4 criteria; 8 to 15 are usual.`)
+      expect(two.text).not.toContain('"Send" has')
+      const example = await change({ kind: 'replace', quote: { exact: /^### .*$/m.exec(page.markdown)![0] }, text: block(id, 'Choose', 3) })
+      expect(example.isError, example.text).toBe(false)
+      expect(example.text).toContain(`${NOT_DEEP} "Choose" has 3 criteria;`)
+      t.done('The page waits for you.')
+    }, 'Write the page for printing invoices')
+    await ended(P.editor, a)
+  })
+
+  test('a page without any heading is written in parts, though nobody has accepted the first yet; what is taken back and then refused is said to be gone', async () => {
+    const page = await emptyPage('match-by-hand', 'Match by hand')
+    // as a page that a card made: its title alone
+    const a = await asked(P.editor, async (t) => {
+      const change = (args: Record<string, unknown>) => t.call('suggest_spec_change', { document: page.id, note: 'The page', ...args })
+      const all = page.markdown.slice(page.markdown.indexOf('## Overview')).trim()
+      const gone = await change({ kind: 'delete', quote: { exact: all } })
+      expect(gone.isError, gone.text).toBe(false)
+      t.done('The template goes.')
+    }, 'Take the template away')
+    await ended(P.editor, a)
+    expect((await accepted(page.id)).trim()).toBe('# Match by hand')
+    const b = await asked(P.editor, async (t) => {
+      const change = (args: Record<string, unknown>) => t.call('suggest_spec_change', { document: page.id, note: 'The page', kind: 'insert', at: 'end', ...args })
+      const first = await change({ text: `## Overview\n\nA clerk matches by hand.\n\n## Requirements\n\n${block('REQ-MBH-001', 'Match', 9)}` })
+      expect(first.isError, first.text).toBe(false)
+      const next = await change({ text: block('REQ-MBH-002', 'Undo', 2) })
+      expect(next.isError, next.text).toBe(false)
+      expect(next.text).toContain(`${NOT_DEEP} "Undo" has 2 criteria;`)
+      // refused after the earlier one was taken back: it says so, and the number is still the requirement's
+      const refused = await change({ text: `${block('REQ-MBH-002', 'Undo', 9)}\n\n${block('REQ-MBH-002', 'Undo again', 9)}`, insteadOf: [idOf(next.text)] })
+      expect([refused.isError, refused.text]).toEqual([true, expect.stringContaining('is withdrawn already: call again with the same ids')])
+      const again = await change({ text: block('REQ-MBH-002', 'Undo', 9) })
+      expect(again.isError, again.text).toBe(false)
+      t.done('Two requirements wait for you.')
+    }, 'Write the page for matching by hand')
+    await ended(P.editor, b)
+    const text = await accepted(page.id)
+    expect(text.match(/^#{1,3} .*$/gm)).toEqual(['# Match by hand', '## Overview', '## Requirements', '### REQ-MBH-001: Match', '### REQ-MBH-002: Undo'])
+    expect(text.match(/of Undo ends/g)).toHaveLength(9)
+  })
+
+  test('with the switch off the number of a replaced suggestion is not free, as before', async () => {
+    const page = await emptyPage('pay-by-hand', 'Pay by hand')
+    await flip(false)
+    try {
+      const a = await asked(P.editor, async (t) => {
+        const change = (args: Record<string, unknown>) => t.call('suggest_spec_change', { document: page.id, note: 'The page', kind: 'insert', at: 'end', ...args })
+        const first = await change({ text: '## Behaviour and rules\n\n- REQ-PBH-001: The clerk pays.' })
+        expect(first.isError, first.text).toBe(false)
+        const again = await change({ text: '## Behaviour and rules\n\n- REQ-PBH-001: A clerk pays.', insteadOf: [idOf(first.text)] })
+        expect([again.isError, again.text]).toEqual([true, expect.stringContaining('was given to another rule before')])
+        t.done('One rule waits for you.')
+      }, 'Write the rule for paying by hand')
+      await ended(P.editor, a)
+    } finally {
+      await flip(true)
+    }
+  })
+
   test('nothing is said where the project asks for no case, nor with the switch off', async () => {
     const says = async () => {
       let said = ''
@@ -1096,6 +1317,30 @@ describe('without it', () => {
     } finally {
       await flip(true)
     }
+  })
+
+  test('a question to the strong model has more time, and when its agent begins to write it goes on over several parts like any other (TIM-2)', async () => {
+    runner.onCall('specs:agentChatLimits', () => ({ set: true }))
+    const write: Model = async (t) => {
+      const [from, to] = t.part === 1 ? [0, 2] : [2, 3]
+      if (t.part === 1) {
+        t.push({ kind: 'step', step: { id: 's1', state: 'running', tool: 'propose_document' } })
+        await until(() => row(t.req.messageId), (r) => r.work !== null, 'the time of longer work')
+      }
+      const made = await t.call('propose_document', page('From a question', pieceOf(from, to), t.part === 1 ? { outline: TITLES.slice(0, 3) } : { goesOn: true }))
+      expect(made.isError, made.text).toBe(false)
+      if (t.part === 1) return t.over(0.2)
+      t.done('All three are on the card.', 0.1)
+    }
+    const chatId = await newChat(P.editor, write)
+    await w.t.admin`update spec_agent_chats set model_word = 'strong' where id = ${chatId}`
+    const messageId = await sent(P.editor, chatId, 'What does the matching of invoices do?')
+    const m = await ended(P.editor, { chatId, messageId })
+    expect(m).toMatchObject({ status: 'done', text: expect.stringContaining('All three are on the card.'), costUsd: 0.3 })
+    expect(m.work).toMatchObject({ part: 2, endedWhy: 'done' })
+    expect(titlesOf(cards(m)[0]!.markdown)).toEqual(TITLES.slice(0, 3))
+    // it began as a question with twice the time of one, and the second part has the time of longer work
+    expect(partsOf(messageId).map((r) => r.timeoutMs)).toEqual([2 * DEFAULTS.chatTimeoutMs, DEFAULTS.chatWorkflowTimeoutMs])
   })
 
   test('a question, a person who may not write, and the switch off: one turn, as before', async () => {

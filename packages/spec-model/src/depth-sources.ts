@@ -8,7 +8,7 @@
  *
  * Pure and browser-safe.
  */
-import { answerNow, cut, DATA, isAlike, isSameFinding, keyOf, listOf, NO_FINDING, oneLine, placesOf, sourceLines, string, type Places, type QuotedWords, type ShownSource } from './depth-shown.ts';
+import { answerNow, cut, DATA, isAlike, isSameFinding, isTakenBack, keyOf, listOf, NO_FINDING, oneLine, placesOf, sourceLines, string, type Places, type QuotedWords, type ShownSource } from './depth-shown.ts';
 import { ruleKey } from './feature-rules.ts';
 import { escapeUntrustedData } from './untrusted.ts';
 
@@ -166,6 +166,8 @@ export interface PageToPlace {
   title: string;
   /** `P2.R1` */
   requirements: ReadonlyArray<{ key: string; title: string }>;
+  /** What it says that is not part of it. */
+  leavesOut?: readonly string[];
 }
 
 /** The prompt of an agent that says which requirement has to settle each note, over all pages at once: a page alone leaves to the others what the others leave to it. `isPart`: the others are not there yet, so a note about them waits for them. */
@@ -181,14 +183,16 @@ export function buildDepthPlacePrompt(input: { notes: readonly SourceNote[]; pag
     '## The pages',
     '',
     '<untrusted_pages>',
-    ...pages.flatMap((p) => [escapeUntrustedData(`${p.key} ${cut(oneLine(p.title), 200)}`), ...p.requirements.map((r) => escapeUntrustedData(`${r.key} ${cut(oneLine(r.title), 200)}`))]),
+    ...pages.flatMap((p) => [
+      escapeUntrustedData(`${p.key} ${cut(oneLine(p.title), 200)}`),
+      ...p.requirements.map((r) => escapeUntrustedData(`${r.key} ${cut(oneLine(r.title), 200)}`)),
+      ...(p.leavesOut ?? []).map((text) => escapeUntrustedData(`${p.key} is not about: ${cut(oneLine(text), 200)}`)),
+    ]),
     '</untrusted_pages>',
     '',
     '## The notes',
     '',
-    '<untrusted_notes>',
-    ...notes.map((n, i) => escapeUntrustedData(`N${i + 1} ${NOTE_SAYS[n.kind]} ${n.where}: "${oneLine(n.words)}"${n.other ? ` ${n.other.where}: "${oneLine(n.other.words)}"` : ''} ${oneLine(n.why)}`)),
-    '</untrusted_notes>',
+    ...notesShown(notes),
     '',
     '## Task',
     '',
@@ -198,10 +202,10 @@ export function buildDepthPlacePrompt(input: { notes: readonly SourceNote[]; pag
       ? [
           '- These pages are only a part of the product: the other pages are written later, and the notes about them have their turn then.',
           '- `about` says in two to six words which part of the product the note is about, for example "approving large invoices", "the nightly export", "who may sign in".',
-          '- `at` is the key of a requirement when this part is what the title of the requirement says. Otherwise `at` is `later`, also when a requirement comes near to it: a step before or after it, a list, an export or a rule for everybody that no title names.',
+          '- `at` is the key of a requirement when this part is what the title of the requirement says. Otherwise `at` is `later`, also when a requirement comes near to it: a step before or after it, a list, an export or a rule for everybody that no title names. What a page is not about is `later` for that page.',
         ]
       : ['- `at` is the key of the requirement that it is about, or that comes nearest to it. A label, a number or a tab on a screen belongs to the requirement that shows this screen or this list.']),
-    '- `same` is the key of an earlier note, only when one answer settles both completely: the same value, the same person, the same moment. Two limits are two decisions, and so are a limit and the person who approves above it.',
+    SAME_ROW,
     `- \`at\` is \`none\` only for a note that has nothing to do with the product.${isPart ? '' : ' Something that is left for later, or a word that nobody explains, has a requirement too: the one where somebody would stumble over it.'}`,
     '',
     '## Answer',
@@ -215,6 +219,72 @@ export function buildDepthPlacePrompt(input: { notes: readonly SourceNote[]; pag
   ].join('\n')}\n`;
 }
 
+export const DEPTH_SHARE_LANGUAGE = 'depth-share';
+
+/** A page of a whole product that is written now or later, as the tree names it. */
+export interface FeatureToShare {
+  /** `F3` */
+  key: string;
+  title: string;
+  sentence: string | null;
+}
+
+/**
+ * The prompt of an agent that says which page of a whole product has to settle each note. Several agents write and check these pages at the same time;
+ * without it each of them takes every note for its own, and a person decides the same thing on ten pages.
+ */
+export function buildDepthSharePrompt(input: { notes: readonly SourceNote[]; features: readonly FeatureToShare[] }): string {
+  const { notes, features } = input;
+  return `${[
+    '# Specs agent job: which page settles each note?',
+    '',
+    'You are the Specs agent of Nexgile. A whole product is being written, one page for each feature. Somebody read its sources and noted what does not fit together and what nobody decided. Say for each note which page has to settle it.',
+    '',
+    DATA,
+    '',
+    '## The pages',
+    '',
+    '<untrusted_pages>',
+    ...features.map((f) => escapeUntrustedData(`${f.key} ${cut(oneLine(f.title), 200)}${f.sentence ? `: ${cut(oneLine(f.sentence), 300)}` : ''}`)),
+    '</untrusted_pages>',
+    '',
+    '## The notes',
+    '',
+    ...notesShown(notes),
+    '',
+    '## Task',
+    '',
+    'Write one row for every note:',
+    '',
+    '- `at` is the key of the one page whose work changes with the answer: the page of what somebody does there, not a page that only shows or lists the result. Where two come near, take the more exact one.',
+    SAME_ROW,
+    '- `at` is `none` only for a note that has nothing to do with the product.',
+    '',
+    '## Answer',
+    '',
+    `Answer with one fenced code block tagged \`${DEPTH_SHARE_LANGUAGE}\` that holds one JSON object, and nothing after it. Every note from N1 to N${notes.length} is in it once:`,
+    '```json',
+    '{"notes":[{"note":"N1","at":"F2"},{"note":"N2","at":"F2","same":"N1"},{"note":"N3","at":"none"}]}',
+    '```',
+  ].join('\n')}\n`;
+}
+
+/** By the number of the note from 0 on: the key of its page, or null when it is said with another note or belongs to nothing. A note that the reply leaves out is not in it. Null: no answer. */
+export function parseDepthShare(reply: string, input: { notes: readonly SourceNote[]; features: readonly FeatureToShare[] }): Map<number, string | null> | null {
+  const list = listOf(reply, DEPTH_SHARE_LANGUAGE, 'notes');
+  if (!list) return null;
+  const known = new Set(input.features.map((f) => f.key));
+  const out = new Map<number, string | null>();
+  for (const row of list) {
+    const n = numberOf(row.note);
+    const at = keyOf(row.at);
+    if (!input.notes[n] || out.has(n)) continue;
+    if (at.toLowerCase() === 'none' || isSaidWith(input.notes, n, row.same)) out.set(n, null);
+    else if (known.has(at)) out.set(n, at);
+  }
+  return out;
+}
+
 const haveSameSide = (a: SourceNote, b: SourceNote): boolean => [a.words, a.other?.words ?? ''].some((x) => [b.words, b.other?.words ?? ''].some((y) => x !== '' && isAlike(x, y)));
 
 /** The requirement of each note, by the number of the note from 0 on. A note without a place is not in it. Null: the reply holds no answer. */
@@ -225,16 +295,30 @@ export function parseDepthPlace(reply: string, input: { notes: readonly SourceNo
   const out = new Map<number, string>();
   for (const row of list) {
     const at = keyOf(row.at);
-    const n = Number(/^N(\d+)$/.exec(keyOf(row.note))?.[1] ?? 0) - 1;
-    const note = input.notes[n];
-    if (!note || out.has(n) || !known.has(at)) continue;
-    const same = input.notes[Number(/^N(\d+)$/.exec(keyOf(row.same))?.[1] ?? 0) - 1];
-    // two pairs that differ are one only when they share a side: 40,000 or 50,000 is not who approves above it
-    if (same && same !== note && same.kind === note.kind && (note.kind !== 'sources_differ' || haveSameSide(note, same))) continue;
+    const n = numberOf(row.note);
+    if (!input.notes[n] || out.has(n) || !known.has(at) || isSaidWith(input.notes, n, row.same)) continue;
     out.set(n, at);
   }
   return out;
 }
+
+/** The number of a note from 0 on; -1: it names none. */
+const numberOf = (key: unknown): number => Number(/^N(\d+)$/.exec(keyOf(key))?.[1] ?? 0) - 1;
+
+/** Whether an earlier note says it already: two that name each other must not both go. Two pairs that differ are one only when they share a side: 40,000 or 50,000 is not who approves above it. */
+function isSaidWith(notes: readonly SourceNote[], n: number, key: unknown): boolean {
+  const [note, same, at] = [notes[n]!, notes[numberOf(key)], numberOf(key)];
+  return same !== undefined && at < n && same.kind === note.kind && (note.kind !== 'sources_differ' || haveSameSide(note, same));
+}
+
+const SAME_ROW =
+  '- `same` is the key of an earlier note, only when one answer settles both completely: the same value, the same person, the same moment. Two limits are two decisions, and so are a limit and the person who approves above it.';
+
+const notesShown = (notes: readonly SourceNote[]): string[] => [
+  '<untrusted_notes>',
+  ...notes.map((n, i) => escapeUntrustedData(`N${i + 1} ${NOTE_SAYS[n.kind]} ${n.where}: "${oneLine(n.words)}"${n.other ? ` ${n.other.where}: "${oneLine(n.other.words)}"` : ''} ${oneLine(n.why)}`)),
+  '</untrusted_notes>',
+];
 
 const NOTE_SAYS: Record<DepthNoteKind, string> = { sources_differ: '(two places differ)', open: '(nobody says)', twice: '(said twice)' };
 
@@ -242,7 +326,8 @@ const NOTE_SAYS: Record<DepthNoteKind, string> = { sources_differ: '(two places 
 export function readNote(said: Record<string, unknown>, places: Places): SourceNote | null {
   const kind = string(said.kind).toLowerCase().replace(/[\s-]+/g, '_') as DepthNoteKind;
   if (!DEPTH_NOTE_KINDS.includes(kind)) return null;
-  const why = string(said.why);
+  const why = places.say(said.why);
+  if (isTakenBack(kind, why)) return null;
   const at = places.find('sources', keyOf(said.where), string(said.words, 2_000));
   const other = kind === 'open' ? null : places.find('sources', keyOf(said.other), string(said.other_words, 2_000));
   if (!at || (kind !== 'open' && (!other || (other.where === at.where && ruleKey(other.words) === ruleKey(at.words))))) return null;

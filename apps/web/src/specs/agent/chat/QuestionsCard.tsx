@@ -10,16 +10,24 @@
  * DPH-8: the card also shows what the agent took from pictures and notes (`taken/TakenLists.tsx`), above its questions: a person leaves lines
  * out and adds others, and **Write the criteria** sends both with the answers. A question that nobody answers stays open then.
  *
+ * EAS-2: with `course` (Specs in full depth) the open card shows one question at a time (`OneQuestion.tsx`). A card whose defaults are all
+ * chosen stays one form, because there is nothing to go through.
+ * A card with the lists of what was taken from pictures stays one form too: its questions are about its lines.
+ *
  * Every control has its label (a question's legend names its group), so the card works by keyboard and with a screen
  * reader; the logic is in `questions.ts`.
  */
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { AGENT_CHAT_LIMITS, type AgentChatMessage, type AgentChatQuestion } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { holdsTooLong, linesLeft, newTakenDraft, picturesToKeep, takenAnswer, withTyped, type TakenDraft } from '../../taken/model'
 import { TakenLists, type TakenListsProps } from '../../taken/TakenLists'
+import { InsteadLine, type PointHref } from './AnswerWords'
+import type { wentOnWith } from './course'
+import { OneQuestion, type OneQuestionProps } from './OneQuestion'
 import { answeredLine, checkDraft, initialDraft, isPreselected, OTHER, pickOf, skippedAnswers, submittedAnswers, type CardAnswers, type CardDraft, type CardStanding, type QuestionPick } from './questions'
 
 export interface QuestionsCardProps {
@@ -32,6 +40,14 @@ export interface QuestionsCardProps {
   onAnswer(answers: CardAnswers): void
   /** DPH-8: what the agent took, and whether the person may keep its pictures in Knowledge. */
   taken?: (Pick<TakenListsProps, 'lists' | 'orgId' | 'chatId'> & { mayKeep: boolean }) | undefined
+  /** EAS-2: one question at a time; absent in the chats that show a card at once. */
+  course?: CardCourse | undefined
+}
+
+export interface CardCourse extends Pick<OneQuestionProps, 'stand' | 'isPlan' | 'ask'> {
+  pointHref: PointHref
+  /** What the person sent instead of answers. */
+  closedBy: ReturnType<typeof wentOnWith>
 }
 
 const BOX_BASE = 'min-h-12 rounded-md border bg-background px-2 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
@@ -46,16 +62,34 @@ export function QuestionsCard(props: QuestionsCardProps) {
   const titleId = `${id}-title`
   const count = props.questions.length
   const state = props.standing.kind
-  const { taken } = props
+  const { course, taken } = props
+  const card = useRef<HTMLElement>(null)
+  /** One question that is behind the person: the question and the answer say what it is. */
+  const isAlone = course !== undefined && taken === undefined && state === 'answered' && count === 1
+  const isOneByOne = course !== undefined && taken === undefined && state === 'open' && !props.questions.every(isPreselected)
+  // the buttons go with the answer: the focus stays in the card, from where the next question takes it
+  const wasOneByOne = useRef(isOneByOne)
+  useEffect(() => {
+    if (wasOneByOne.current && !isOneByOne && isFocusLost()) card.current?.focus({ preventScroll: true })
+    wasOneByOne.current = isOneByOne
+  }, [isOneByOne])
+  if (isOneByOne)
+    return (
+      <section ref={card} className="@container flex min-w-0 flex-col rounded-xl border border-border bg-raised p-3.5" aria-label={t('specs.agent.chat.questions.title', { count })} data-chat-questions={props.message.id} data-questions-state={state}>
+        <OneQuestion messageId={props.message.id} questions={props.questions} stand={course.stand} isPlan={course.isPlan} ask={course.ask} busy={props.busy} locale={props.locale} onAnswer={props.onAnswer} />
+      </section>
+    )
   return (
     <section
-      className={`flex min-w-0 flex-col gap-2 rounded-md border p-2 ${state === 'open' ? 'border-info' : 'border-border'}`}
+      ref={card}
+      {...(course ? { tabIndex: -1 } : {})}
+      className={`flex min-w-0 flex-col gap-2 rounded-md border p-2 outline-none ${state === 'open' ? 'border-info' : 'border-border'}`}
       aria-labelledby={titleId}
       data-chat-questions={props.message.id}
       data-questions-state={state}
       data-questions-taken={taken ? '' : undefined}
     >
-      <h3 id={titleId} className="text-label-sm font-semibold">
+      <h3 id={titleId} className={isAlone ? 'sr-only' : 'text-label-sm font-semibold'}>
         {taken ? t(state === 'open' ? 'specs.taken.card.open' : 'specs.taken.card.closed') : state === 'answered' ? t('specs.agent.chat.questions.answeredTitle') : t('specs.agent.chat.questions.title', { count })}
       </h3>
       {props.standing.kind === 'open' ? (
@@ -63,12 +97,12 @@ export function QuestionsCard(props: QuestionsCardProps) {
       ) : props.standing.kind === 'answered' ? (
         <>
           {taken && <TakenLists {...taken} draft={null} answer={props.standing.answers.skipped ? null : (props.standing.answers.taken ?? null)} />}
-          <AnsweredCard questions={props.questions} answers={props.standing.answers} hasLists={taken !== undefined} />
+          <AnsweredCard questions={props.questions} answers={props.standing.answers} isChanged={props.standing.changed === true} isAlone={isAlone} hasLists={taken !== undefined} pointHref={course?.pointHref} />
         </>
       ) : (
         <>
           {taken && <TakenLists {...taken} draft={null} />}
-          <ClosedCard questions={props.questions} hasLists={taken !== undefined} />
+          <ClosedCard questions={props.questions} hasLists={taken !== undefined} by={course?.closedBy} />
         </>
       )}
     </section>
@@ -225,7 +259,7 @@ function OpenCard({ questions, busy, locale, onAnswer, message, ids, taken }: Qu
   )
 }
 
-function AnsweredCard({ questions, answers, hasLists }: { questions: readonly AgentChatQuestion[]; answers: Extract<CardStanding, { kind: 'answered' }>['answers']; hasLists: boolean }) {
+function AnsweredCard({ questions, answers, isChanged, isAlone, hasLists, pointHref }: { questions: readonly AgentChatQuestion[]; answers: Extract<CardStanding, { kind: 'answered' }>['answers']; isChanged: boolean; isAlone: boolean; hasLists: boolean; pointHref: PointHref | undefined }) {
   const { t } = useTranslation()
   return (
     <>
@@ -239,7 +273,7 @@ function AnsweredCard({ questions, answers, hasLists }: { questions: readonly Ag
           const line = answeredLine(q, answers)
           return (
             <li key={q.id} className="flex min-w-0 flex-col" data-question={q.id} data-question-answer={line.kind}>
-              <span className="break-words text-label-sm font-medium">{numbered(i, q)}</span>
+              <span className="break-words text-label-sm font-medium">{isAlone ? q.text : numbered(i, q)}</span>
               <span className={`whitespace-pre-wrap break-words text-label-sm ${line.kind === 'none' ? 'text-foreground/65' : ''}`}>
                 {line.kind === 'option' ? (
                   <>
@@ -251,14 +285,21 @@ function AnsweredCard({ questions, answers, hasLists }: { questions: readonly Ag
                   t('specs.agent.chat.questions.yourOtherAnswer', { answer: line.text })
                 ) : line.kind === 'text' ? (
                   t('specs.agent.chat.questions.yourAnswer', { answer: line.text })
-                ) : (
+                ) : line.kind === 'none' ? (
                   t('specs.agent.chat.questions.notAnswered')
+                ) : (
+                  <InsteadLine line={line} pointHref={pointHref} />
                 )}
               </span>
             </li>
           )
         })}
       </ol>
+      {isChanged && (
+        <p className="text-label-sm text-foreground/70" data-questions-changed="">
+          {t('specs.agent.chat.course.changed')}
+        </p>
+      )}
       {answers.note && (
         <p className="whitespace-pre-wrap break-words text-label-sm" data-questions-sent-note="">
           {t('specs.agent.chat.questions.yourNote', { note: answers.note })}
@@ -268,12 +309,12 @@ function AnsweredCard({ questions, answers, hasLists }: { questions: readonly Ag
   )
 }
 
-function ClosedCard({ questions, hasLists }: { questions: readonly AgentChatQuestion[]; hasLists: boolean }) {
+function ClosedCard({ questions, hasLists, by }: { questions: readonly AgentChatQuestion[]; hasLists: boolean; by: ReturnType<typeof wentOnWith> }) {
   const { t } = useTranslation()
   return (
     <>
       <p className="text-label-sm text-foreground/70" data-questions-closed="">
-        {t(hasLists ? 'specs.taken.card.notAnswered' : 'specs.agent.chat.questions.closed')}
+        {t(by === 'message' ? 'specs.agent.chat.course.closedByMessage' : by === 'change' ? 'specs.agent.chat.course.closedByChange' : hasLists ? 'specs.taken.card.notAnswered' : 'specs.agent.chat.questions.closed')}
       </p>
       <ol className="flex min-w-0 flex-col gap-1.5">
         {questions.map((q, i) => (

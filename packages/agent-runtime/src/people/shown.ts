@@ -2,7 +2,7 @@
  * What an approver reads, as plain text. The page of the inbox shows the same content with a better look; this text is what is kept word for
  * word with the decision, so that an auditor sees in two years what the person saw.
  */
-import { isMay, type May, shownBefore } from '@nexgile/agent-spec/shown-before'
+import { isMay, type May, shownBefore, type StandsFor } from '@nexgile/agent-spec/shown-before'
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
 import type { ApprovalRequest, AskReason, Json, JsonObject, ShownBefore } from '../contracts/index.ts'
 import { fileIdsIn } from '../files/in-input.ts'
@@ -50,16 +50,18 @@ export const FIRST_WORDS: Record<AskReason, string> = {
   rights: 'This changes who may do what.',
   costs: 'This costs money.',
   starts: 'This starts a program over there, which can do more.',
+  team: 'This changes what a whole team works with.',
 }
 
 /** Beside the text of what would go out (`ShownBefore`). */
 const FACT_WORDS: Record<NonNullable<ShownBefore['facts']>[number]['kind'], string> = {
-  belongs_to: 'Belongs to', written_down_at: 'Is written down at', from_template: 'From the template', with_files: 'With the files', keeps: 'Stays in the history', takes: 'Takes what is there', makes: 'Makes', goes_to: 'Belongs afterwards to', stands_in: 'Stands in', seen_by: 'Seen by', at: 'Goes out at', until: 'Possible until', costs: 'Costs', left: 'Left before this', into: 'Goes to', lacks: 'Without a value',
+  belongs_to: 'Belongs to', written_down_at: 'Is written down at', from_template: 'From the template', with_files: 'With the files', keeps: 'Stays in the history', takes: 'Takes what is there', makes: 'Makes', goes_to: 'Belongs afterwards to', stands_in: 'Stands in', seen_by: 'Seen by', at: 'Goes out at', until: 'Possible until', costs: 'Costs', left: 'Left before this', into: 'Goes to', lacks: 'Without a value', begins: 'Begins', ends: 'Ends', runs_already: 'Runs already', not_public: 'Leads to, and is not public', closed_above: 'Stays closed to others by',
 }
 const LEFT_OUT_WORDS: Record<NonNullable<ShownBefore['leftOut']>[number]['why'], string> = {
   wants_none: 'wants no mail', no_address: 'has no address', bounced: 'mail to them comes back', not_there: 'is not there', twice: 'stands there twice', not_allowed: 'the account may not', closed: 'is closed', is_so_already: 'is so already', not_checked: 'nobody has checked the address', in_another: 'is or was in another one',
 }
 
+const STANDS_FOR_WORDS: Record<StandsFor, (who: string) => string> = { everybody: (who) => `Everybody who may open ${who}`, us: (who) => `${who}, the account of this connection`, group: (who) => `The group ${who}` }
 const MAY_WORDS: Record<May, string> = { read: 'may read', change: 'may change', own: 'may do everything' }
 const mayLine = (right: string | null): string => (right === null ? 'nothing' : isMay(right) ? MAY_WORDS[right] : line(right))
 
@@ -97,7 +99,7 @@ function comesOfIt(shows: ShownBefore, digest: string): string[] {
   if (people !== null) lines.push(`  Goes to ${people} ${people === 1 ? 'person' : 'people'}`)
   if (records !== null) lines.push(`  Changes ${records} ${records === 1 ? 'record' : 'records'}`)
   for (const { version, by, at, comment, isNow } of versions) lines.push(`  Version ${line(version)}${isNow ? ', the one of now' : ''}${by === null ? '' : `, by ${line(by)}`}${at === null ? '' : `, ${line(at)}`}${comment === null ? '' : `: ${line(comment)}`}`)
-  for (const { who, about, before, after } of rights?.rows ?? []) lines.push(`  ${line(who)}${about === null ? '' : ` (${line(about)})`}: ${mayLine(before)}${before === after ? ', as before' : `, afterwards ${mayLine(after)}`}`)
+  for (const { who, about, standsFor, before, after } of rights?.rows ?? []) lines.push(`  ${standsFor === undefined ? line(who) : STANDS_FOR_WORDS[standsFor](line(who))}${about === null ? '' : ` (${line(about)})`}: ${mayLine(before)}${before === after ? ', as before' : `, afterwards ${mayLine(after)}`}`)
   if (rights && rights.more > 0) lines.push(`  And ${rights.more} more, with a change for ${rights.moreChanges}`)
   lines.push(...leftOut.map(({ name, why }) => `  Left out: ${line(name)}, ${LEFT_OUT_WORDS[why]}`), ...facts.map(({ kind, value }) => `  ${FACT_WORDS[kind]}: ${line(value)}`), `  SHA-256 of all of it: ${digest}`)
   return lines

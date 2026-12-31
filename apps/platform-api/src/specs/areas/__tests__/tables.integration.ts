@@ -45,6 +45,8 @@ const WITHOUT: Record<string, string> = {
   studio_files: 'a project of Studio, which is no project of Specs and has no parts: whoever may see the project sees all of it (studio/access/)',
   studio_project_people: 'who may see a project of Studio, which each of them sees',
   studio_judge_measurements: 'which project of Studio measured a judge of the organisation (QUA-1): whoever does not see the project gets no number of it (studio/judges/store.ts)',
+  studio_judge_tries: 'on which runs of a project of Studio somebody tried a judge that is a program, and what it said (EVA-5): the same as the project',
+  studio_judged_runs: 'what judges could look at in the last tests of the project (EVA-5): the same',
   studio_project_locks: 'what is locked in a project of Studio, by whom and why (ORG-4): the same as the project',
   studio_unlock_asks: 'who asks to unlock it: whoever may unlock sees all of them, and the others their own (studio/locks/service.ts)',
   studio_runtime_orders: 'a try or the tests of a project of Studio (STU-12): the same',
@@ -53,6 +55,7 @@ const WITHOUT: Record<string, string> = {
   studio_wrong_looks: 'the same: what goes wrong most in the work of its agents (QUA-5)',
   studio_improvements: 'the same: a change for it that a Runtime tries (QUA-5)',
   studio_improve_decisions: 'the same: what people said to these changes (QUA-5)',
+  studio_model_tries: 'the same: which models its agents were tried with, and what the tests said of them (BLD-2)',
   studio_agent_watches: 'the same: how often the work of its agents is looked at by itself (EVA-7)',
   studio_watch_months: 'the same: what that has cost in a month (EVA-7)',
   studio_try_days: 'the same: how many tries and tests a person had on a day, and what they cost (SEE-4)',
@@ -77,6 +80,7 @@ const WITHOUT: Record<string, string> = {
   studio_maps: 'the same',
   studio_map_entries: 'the same; the words of a document in it are left out for who cannot open the document (studio/ontology/view.ts)',
   studio_map_decisions: 'the same',
+  studio_tool_text_rounds: 'the same: a round of better texts for the calls of one service in its map (TOL-3)',
   studio_test_sets: 'the same',
   studio_test_cases: 'the same; a locked case is read by Owners and Admins only (studio/tests/service.ts)',
   studio_test_reports: 'the same; a report names no locked case (docs/agents/test-report.md)',
@@ -87,8 +91,17 @@ const WITHOUT: Record<string, string> = {
   studio_text_uses: 'the same',
   studio_text_shares: 'the same',
   studio_registry_notes: 'the same',
+  studio_registry_values: 'the same',
+  studio_registry_value_history: 'the same',
+  chat_moves: 'a chat that one person brings into a workspace or takes to their own computer (CLI-5): only this person reads and moves it (modules/chat-moves/service.ts)',
   cowork_tasks: 'a scheduled task of a Cowork workspace (AUT-1); its project is a folder of the workspace and no project of Specs, and only the people of the workspace see it',
   cowork_task_messages: 'the same: what came in for such a task',
+  ticket_agent_projects: 'which tickets of a tracker start work (DOR-7), without a word of a ticket; its page is no route in AREA_ROUTES',
+  ticket_agent_news: 'what a webhook said of a ticket, by ids (DOR-7): read by the job that looks at the ticket',
+  ticket_agent_runs: 'which thread of Cowork works on a ticket (DOR-7): read by the jobs that start it and write into the ticket, and by the question whether a proposal may be taken back',
+  ticket_agent_comments: 'what the agent wrote into a ticket (DOR-7): read by the same jobs, and by the page of a ticket only to leave these comments out',
+  security_source_pages: 'what another scanner answered, until it is read (SCN-3); its project is one of that scanner and no project of Specs, and no route of the findings is in AREA_ROUTES',
+  security_source_entries: 'which finding each entry of the scanner became: the same',
   workspace_line: 'which work waits for a workspace or runs in one, by ids (TIM-4): the line shows the name of a project only to whoever may open it (modules/runners/line/)',
   spec_work_item_statuses: 'the names of the project\'s statuses, which every item of theirs has',
 }
@@ -122,7 +135,9 @@ const AS_OWNER: Record<string, string> = {
   knowledge_search: 'an older form of the search, called by no code',
   knowledge_search_languages: 'asks `hidden_knowledge_files()`',
   knowledge_search_meaning: 'asks `hidden_knowledge_files()`',
+  knowledge_search_places: 'the same with a tab for each kind (EAS-5): asks `hidden_knowledge_files()`',
   spec_search: 'an older form of the search, called by no code',
+  spec_search_everywhere: 'the same with a tab for each kind (EAS-5): asks the functions above for each hit',
   spec_search_languages: 'asks the functions above for each hit',
   // called only from routes and jobs that are not for people with a part
   demand_list_heads: 'lists of demands: no route of them is in AREA_ROUTES',
@@ -236,10 +251,10 @@ describe('the filter for people with a role on a part of a project', () => {
   test('the newest form of each search asks what the person may see', async () => {
     const rows = (await w.t.admin`
       select p.proname as name, p.pronargs as args, pg_get_functiondef(p.oid) as text from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
-      where p.proname in ('knowledge_search_languages', 'knowledge_search_meaning', 'spec_search_languages')`) as Array<{ name: string; args: number; text: string }>
+      where p.proname in ('knowledge_search_languages', 'knowledge_search_meaning', 'knowledge_search_places', 'spec_search_everywhere', 'spec_search_languages')`) as Array<{ name: string; args: number; text: string }>
     const newest = (name: string) => rows.filter((r) => r.name === name).sort((a, b) => b.args - a.args)[0]!.text
-    for (const name of ['knowledge_search_languages', 'knowledge_search_meaning']) expect({ name, asks: newest(name).includes('hidden_knowledge_files()') }).toEqual({ name, asks: true })
-    expect(newest('spec_search_languages')).toContain('area_')
+    for (const name of ['knowledge_search_languages', 'knowledge_search_meaning', 'knowledge_search_places']) expect({ name, asks: newest(name).includes('hidden_knowledge_files()') }).toEqual({ name, asks: true })
+    for (const name of ['spec_search_languages', 'spec_search_everywhere']) expect({ name, asks: newest(name).includes('area_') }).toEqual({ name, asks: true })
     expect(((await w.t.admin`select pg_get_functiondef('hidden_knowledge_files()'::regprocedure) as text`) as [{ text: string }])[0].text).toContain('area_hidden_files_of(')
   })
 })

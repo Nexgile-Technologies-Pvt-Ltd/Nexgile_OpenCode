@@ -148,7 +148,7 @@ describe('who finds what', () => {
   test('with the switch off the route is not there, and a place that is switched off has no tab', async () => {
     const p = await s.project('Switches')
     await inThree(p, 'cadmium')
-    const off = await s.withFlags({})
+    const off = await s.withFlags({ 'specs.full_depth': false })
     expect((await off.call(s.owner, 'GET', `/api/v1/orgs/${s.A}/specs-search/everywhere?q=cadmium`)).status).toBe(403)
     expect((await off.call(s.owner, 'GET', `/api/v1/orgs/${s.A}/spec-projects/${p.projectId}/code-search?q=cadmium`)).status).toBe(403)
   })

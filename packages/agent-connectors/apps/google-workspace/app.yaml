@@ -2,7 +2,7 @@
 id: google-workspace
 name: Google Workspace
 group: office
-short: { en: "Gmail, Calendar, Drive, Docs", de: "Gmail, Kalender, Drive, Docs" }
+short: { en: "Gmail, Calendar, Drive, Docs, Sheets", de: "Gmail, Kalender, Drive, Docs, Sheets" }
 words:
   en: [google, gmail, google calendar, google drive, google docs, google sheets, google slides, google contacts, google tasks, to-dos, mail, appointments, spreadsheet, shared drive]
   de: [Google, Gmail, Google Kalender, Google Drive, Google Docs, Google Tabellen, Google Präsentationen, Google Kontakte, Google Tasks, To-dos, E-Mail, Termine, Tabelle, geteilte Ablage]
@@ -788,8 +788,8 @@ actions:
     title: { en: Move a file to the bin, de: Eine Datei in den Papierkorb legen }
     about: { en: "Drive deletes it for good after 30 days.", de: "Nach 30 Tagen löscht Drive sie endgültig." }
     words:
-      en: [delete a file, remove a document, throw away a folder]
-      de: [Datei löschen, Dokument entfernen, Ordner wegwerfen]
+      en: [delete a file, remove a document, throw away a folder, delete a document]
+      de: [Datei löschen, Dokument entfernen, Ordner wegwerfen, Dokument löschen]
     docs: &bin https://developers.google.com/workspace/drive/api/guides/delete
     changes: true
     undo: restore-file
@@ -1592,7 +1592,7 @@ actions:
     when_named: true
     title: { en: Put a picture back, de: Ein Bild zurücksetzen }
     about: { en: "The picture that stood there before.", de: "Das Bild, das vorher dort stand." }
-    words: { en: [undo the change of a picture], de: [Austausch eines Bildes zurücknehmen] }
+    words: { en: [undo the change of a picture, bring the old picture back], de: [Austausch eines Bildes zurücknehmen, altes Bild zurückholen] }
     docs: https://developers.google.com/workspace/docs/api/how-tos/images
     changes: true
     undo: null
@@ -1788,7 +1788,7 @@ actions:
     added: 2026-12-31
     when_named: true
     title: { en: Open a comment again, de: Einen Kommentar wieder öffnen }
-    words: { en: [reopen a settled comment], de: [erledigten Kommentar wieder aufmachen] }
+    words: { en: [reopen a settled comment, reopen a resolved comment], de: [erledigten Kommentar wieder aufmachen, gelösten Kommentar wieder öffnen] }
     docs: *docs_comments
     changes: true
     undo: settle-comment
@@ -2130,7 +2130,7 @@ actions:
     added: 2026-12-31
     when_named: true
     title: { en: Bring a task back, de: Eine Aufgabe zurückholen }
-    words: { en: [undelete a to-do], de: [gelöschtes To-do zurückholen] }
+    words: { en: [undelete a to-do, restore a deleted task], de: [gelöschtes To-do zurückholen, gelöschte Aufgabe wiederherstellen] }
     docs: *task_patch
     changes: true
     undo: delete-task

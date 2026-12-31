@@ -3,16 +3,22 @@
  * environment, the rows of a build with their times, what was understood of its files, and the words of a refusal.
  */
 import {
-  ENVIRONMENT_BUILD_PHASES, isActiveBuild,
-  type EnvironmentBuildCause, type EnvironmentBuildDetails, type EnvironmentBuildFailure, type EnvironmentBuildView, type EnvironmentReading, type EnvironmentView,
+  ENVIRONMENT_BUILD_PHASES, environmentName, isActiveBuild,
+  type EnvironmentComparison, type EnvironmentBuildCause, type EnvironmentBuildDetails, type EnvironmentBuildFailure, type EnvironmentBuildView, type EnvironmentReading, type EnvironmentView,
 } from '@nexgile/platform-client'
 import { dateTimeFormat, formatList, numberFormat, relativeTimeFormat, relativeTimeTo, startSentence } from '../../format'
 import { codeOf, detailNumber, detailsOf, detailString, reasonOf } from '../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import { formatDuration } from '../usage-format'
 
+export { environmentName }
+
 /** The environment that the address names. */
 export const SHOW_ENVIRONMENT = 'environment'
+/** And which of its versions; without it the newest one is shown. */
+export const SHOW_VERSION = 'version'
+
+export const versionIn = (text: string | null): number | null => (text !== null && /^[1-9]\d{0,8}$/.test(text) ? Number(text) : null)
 
 /** How often the page reads again: a build that runs moves on every few seconds. */
 export const ACTIVE_REFRESH_MS = 3_000
@@ -22,15 +28,6 @@ type Said = { key: string; values?: Record<string, string | number> }
 
 /** The last part of `owner/name`, which is what people call it. */
 const shortRepository = (fullName: string): string => fullName.split('/').at(-1) || fullName
-
-/** What an environment is called: its own name, or its repositories ("shop-demo + warehouse"), with the folder when one is described. */
-export function environmentName(e: Pick<EnvironmentView, 'name' | 'repositories' | 'folder'>): string {
-  if (e.name) return e.name
-  const names = e.repositories.map(r => shortRepository(r.fullName))
-  // two of the same name, from two owners: then the whole names say which is which
-  const shown = new Set(names).size === names.length ? names : e.repositories.map(r => r.fullName)
-  return shown.join(' + ') + (e.folder ? `/${e.folder}` : '')
-}
 
 /** The whole names below it, unless they say the same. */
 export const repositoriesLine = (e: Pick<EnvironmentView, 'repositories' | 'folder'>): string => e.repositories.map(r => r.fullName).join(', ') + (e.folder ? ` · ${e.folder}` : '')
@@ -132,7 +129,7 @@ export interface BuildRow {
 
 /** Which of the rows a failure belongs to. The steps say theirs themselves. */
 const FAILED_AT: Partial<Record<EnvironmentBuildFailure, RowKind>> = {
-  machine: 'machine', limit: 'machine', old_image: 'machine', repository: 'clone', description: 'read', secret_missing: 'read', secret_too_short: 'read',
+  machine: 'machine', limit: 'machine', own_machines_only: 'machine', old_image: 'machine', repository: 'clone', description: 'read', secret_missing: 'read', secret_too_short: 'read',
   secret_on_disk: 'search', search_failed: 'search', copy: 'copy',
 }
 type Phase = (typeof ENVIRONMENT_BUILD_PHASES)[number]
@@ -236,14 +233,19 @@ const REASONS: Readonly<Record<string, string>> = {
   already_building: 'web.settings.environments.problem.alreadyBuilding',
   not_building: 'web.settings.environments.problem.notBuilding',
   described_by_repository: 'web.settings.environments.problem.describedByRepository',
+  not_good: 'web.settings.environments.problem.notGood',
+  copy_gone: 'web.settings.environments.problem.copyGone',
+  no_build: 'web.settings.environments.problem.noBuild',
+  still_building: 'web.settings.environments.problem.stillBuilding',
 }
+const NUMBERED: ReadonlySet<string> = new Set(['not_good', 'copy_gone', 'no_build', 'still_building'])
 
 /** The words of a refusal of the routes of environments. */
 export function environmentProblem(error: unknown): EnvironmentProblemWords {
   const reason = reasonOf(error)
   if (reason && Object.hasOwn(REASONS, reason)) {
     const there = detailString(error, 'environmentId')
-    return { key: REASONS[reason]!, ...(reason === 'too_many' ? { values: { count: detailNumber(error, 'max') ?? 0 } } : {}), ...(there ? { there } : {}) }
+    return { key: REASONS[reason]!, ...(reason === 'too_many' ? { values: { count: detailNumber(error, 'max') ?? 0 } } : {}), ...(NUMBERED.has(reason) ? { values: { number: detailNumber(error, 'number') ?? 0 } } : {}), ...(there ? { there } : {}) }
   }
   if (codeOf(error) === 'version_conflict') return { key: 'web.settings.environments.problem.changedMeanwhile' }
   const problem = settingsProblem(error)
@@ -293,3 +295,34 @@ steps:
 check: npm test
 secrets: []
 `
+
+// ---- one version against another (MCH-4) ----
+
+/** The version to compare one with: the good one before it, as far as the list is read. */
+export const goodBefore = (builds: readonly Pick<EnvironmentBuildView, 'number' | 'state'>[], number: number): number | null =>
+  builds.reduce<number | null>((found, b) => (b.state === 'good' && b.number < number && (found === null || b.number > found) ? b.number : found), null)
+
+/** "6.0.1 → 6.0.3"; one that came or went beside others has only one side. */
+export const versionsText = ({ from, to }: { from: readonly string[]; to: readonly string[] }): string => [from.join(', '), to.join(', ')].filter(Boolean).join(' → ')
+
+const FIRST_NAMED = 3
+
+/** The parts of "vite 6.0.1 → 6.0.3, 12 packages more, +18 MB": what the project itself asks for by its name, the rest by its number. */
+export function comparisonParts({ from, to, files, packages }: EnvironmentComparison, bytesText: (bytes: number) => string): Said[] {
+  const parts: Said[] = files.length > 0 ? [{ key: 'web.settings.environments.compare.descriptionChanged' }] : []
+  if (packages) {
+    const { changed, counts } = packages
+    const named = changed.filter(p => p.isDirect && p.from.length > 0 && p.to.length > 0).slice(0, FIRST_NAMED)
+    for (const p of named) parts.push({ key: 'web.settings.environments.compare.package', values: { name: p.name, from: p.from.join(', '), to: p.to.join(', ') } })
+    const rest = counts.changed - named.length
+    if (rest > 0) parts.push({ key: named.length > 0 ? 'web.settings.environments.compare.othersChanged' : 'web.settings.environments.compare.changed', values: { count: rest } })
+    if (counts.added > 0) parts.push({ key: 'web.settings.environments.compare.more', values: { count: counts.added } })
+    if (counts.removed > 0) parts.push({ key: 'web.settings.environments.compare.fewer', values: { count: counts.removed } })
+    if (counts.changed + counts.added + counts.removed === 0) parts.push({ key: 'web.settings.environments.compare.samePackages' })
+  }
+  if (from.bytes !== null && to.bytes !== null && from.bytes !== to.bytes) {
+    const size = to.bytes - from.bytes
+    parts.push({ key: size > 0 ? 'web.settings.environments.compare.larger' : 'web.settings.environments.compare.smaller', values: { size: bytesText(Math.abs(size)) } })
+  }
+  return parts
+}

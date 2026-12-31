@@ -80,6 +80,9 @@ export function recorderMoney(o: { dataDir: string; budgetUsd: number; spentBefo
 /** A runner tells the same mistake of a connection once in this time (`CONNECTION_ERROR_REPORT_GAP_MS`): from the second one on, look back. */
 const SAID_ONCE_IN_MS = 10 * 60_000
 
+/** The ends of an answer that a provider may be the reason of: what it said stands on the AI settings. */
+export const maybeOfProvider = (code: string | null | undefined): boolean => code === 'turn_failed' || code === 'model_away'
+
 /** What an owner reads in the AI settings about a provider that did not do what it should since `begun`: `billing_error` and its sentence. */
 export async function modelProblem(w: Pick<World, 'api' | 'orgId'>, begun: number): Promise<{ code: string; what: string } | null> {
   const { items } = await w.api.call('ai.connections.list', { params: { orgId: w.orgId } })

@@ -23,7 +23,7 @@ export const waitsOf = (line: WorkspaceLine, entry: WaitingWork): Waits => ({
   running: line.running,
   max: line.max,
 })
-export const waitsAt = (place: WorkspacePlace): Waits => ({ place: place.place, waiting: place.waiting, aboutSeconds: place.aboutSeconds, reason: null, running: null, max: null })
+export const waitsAt = (place: WorkspacePlace): Waits => ({ place: place.place, waiting: place.waiting, aboutSeconds: place.aboutSeconds, reason: place.aboutSeconds === null ? 'machine' : null, running: null, max: null })
 
 /** `request`: a question of the person. `other`: something that they asked for elsewhere. `work`: what the page is about. `workspace`: a workspace in Cowork. */
 export type WaitingOf = 'request' | 'other' | 'work' | 'workspace'
@@ -43,6 +43,7 @@ export function titleWords(of: WaitingOf, waits: Waits | null, t: Translate, loc
 export function whyWords(waits: Waits | null, t: Translate, locale: string): string {
   if (waits?.reason === 'capacity') return t('cloud.line.why.machines')
   if (waits?.reason === 'turn') return t('cloud.line.why.turn')
+  if (waits?.reason === 'machine') return t('cloud.line.why.ownMachine')
   if (waits === null || waits.running === null || waits.max === null) return t('cloud.line.why.all')
   const n = { running: formatNumber(waits.running, { locale }), max: formatNumber(waits.max, { locale }) }
   // the plan was lowered while they ran

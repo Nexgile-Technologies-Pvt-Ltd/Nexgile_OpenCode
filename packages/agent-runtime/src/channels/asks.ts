@@ -2,7 +2,7 @@
  * The approvals and questions that people answer on a card (CHN-5). They are those of the inbox: the same people, values, checks and record. A channel
  * only shows one of them to the person who is asked, and carries back what they press and type.
  */
-import type { AskCard, ChannelKind, Language } from './channel.ts'
+import type { AskCard, ChannelKind, Language } from '../chat/index.ts'
 
 /** One thing that waits, for one person who has shown who they are. */
 export interface AskedHere {

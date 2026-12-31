@@ -12,6 +12,7 @@ import type { RunnerSystem, RunnerSystems } from '@nexgile/platform-client/inter
 import { BRIDGE_SCRIPT_SOURCE } from '@nexgile/shared/sandbox/bridge-script'
 import { DOCKER_PORTS_SOCKET, SANDBOX_DOCKER_PORTS_ENV } from '@nexgile/shared/sandbox/settings'
 import { SYSTEMS_OVERLAYS, systemsFiles, type SystemsBridge, type SystemsList } from '@nexgile/shared/sandbox/systems'
+import { describeSystemTree, SANDBOX_APART_ENV, SYSTEM_READY_FILE, systemTreeArgs } from '@nexgile/shared/sandbox/system-tree'
 import { certificatesOf, JAVA_STORE_PASSWORD, javaTrustStore } from './trust-store.ts'
 
 /** The port of the bridge in front of the Claude CLI's proxy, and that proxy's (it is the CLI's own choice). */
@@ -74,6 +75,10 @@ export interface SystemsFolderOptions {
   bwrap?: string
   /** The folder of the open ports of containers (MCH-5, containers/folder.ts). */
   dockerPorts?: string | undefined
+  /** The workspace's own system folders (MCH-5, system/). */
+  system?: string | undefined
+  /** The devices of the workspace's graphics card (MCH-10, graphics.ts). */
+  card?: readonly string[] | undefined
 }
 
 export class SystemsFolder {
@@ -141,27 +146,46 @@ export class SystemsFolder {
 
   /**
    * `bwrap` for the Claude CLI, which makes the sandbox of its commands itself and finds this one first on its PATH: the same files, our bridge
-   * in front of the CLI's own proxy, and the open ports of containers (MCH-5). Without systems and without such a port, or for a sandbox that
-   * keeps the network, it is bubblewrap and nothing else.
+   * in front of the CLI's own proxy, the open ports of containers and the workspace's own system folders (MCH-5), and its graphics card (MCH-10).
+   * While there is none of them it is bubblewrap and nothing else. A session that is kept apart gets the systems alone.
    */
   private wrapper(): void {
     const q = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
     const { shared, list, bridge, bridgeScript, bundle, hosts } = this.files
     const ports = this.o.dockerPorts ?? ''
+    const devices = (this.o.card ?? []).flatMap((path) => ['--dev-bind-try', path, path])
+    const tree = this.o.system ? describeSystemTree(this.o.system) : null
     mkdirSync(this.files.bin, { recursive: true, mode: 0o755 })
     this.replace(this.files.bwrap, `#!/bin/bash
 real=${q(this.o.bwrap ?? '/usr/bin/bwrap')}
-systems= ports=
+systems= ports= system= card=
 [ -f ${q(list)} ] && systems=1
-[ -S ${q(join(ports || '/', DOCKER_PORTS_SOCKET))} ] && ports=1
-[ -n "$systems$ports" ] || exec "$real" "$@"
+if [ -z "\${${SANDBOX_APART_ENV}:-}" ]; then
+  [ -S ${q(join(ports || '/', DOCKER_PORTS_SOCKET))} ] && ports=1
+  [ -f ${q(join(tree?.folder ?? '/', SYSTEM_READY_FILE))} ] && system=1
+  card=${devices.length > 0 ? 1 : ''}
+fi
+[ -n "$systems$ports$system$card" ] || exec "$real" "$@"
 options=()
 net=
 while [ $# -gt 0 ] && [ "$1" != -- ]; do
   [ "$1" = --unshare-net ] && net=1
+  if [ -n "$system" ] && [ "$1 \${2:-} \${3:-}" = '--ro-bind / /' ]; then
+    options+=(--ro-bind / / ${tree ? systemTreeArgs(tree).map(q).join(' ') : ''})
+    system=
+    shift 3
+    continue
+  fi
+  if [ -n "$card" ] && [ "$1 \${2:-}" = '--dev /dev' ]; then
+    options+=(--dev /dev ${devices.map(q).join(' ')})
+    card=
+    shift 2
+    continue
+  fi
   options+=("$1")
   shift
 done
+[ -n "$systems$ports" ] || exec "$real" "\${options[@]}" "$@"
 [ -n "$net" ] && [ $# -gt 1 ] || exec "$real" "\${options[@]}" "$@"
 shift
 options+=(--ro-bind ${q(shared)} ${q(shared)})

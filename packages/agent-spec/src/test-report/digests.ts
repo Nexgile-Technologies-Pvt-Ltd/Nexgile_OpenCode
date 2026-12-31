@@ -1,11 +1,11 @@
 /** What a report names by a digest: the test set, and what the tools say. */
 import { sha256 } from '../release/index.ts'
 import { rolesOfSteps } from '../scores/index.ts'
-import type { AgentPackage, PackageTest } from '../schema/index.ts'
+import type { AgentPackage, PackageJudge, PackageTest, ScriptLanguage } from '../schema/index.ts'
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 /** One text for one value, in whatever order its fields were written. */
-const steady = (value: unknown): string =>
+export const steady = (value: unknown): string =>
   JSON.stringify(value, (_, inner: unknown) => (typeof inner === 'object' && inner !== null && !Array.isArray(inner) ? Object.fromEntries(Object.entries(inner).sort(([a], [b]) => byText(a, b))) : inner))
 const digestOf = (text: string): Promise<string> => sha256(new TextEncoder().encode(text))
 
@@ -26,9 +26,11 @@ export const numbersOutside = (ids: Iterable<string>): Map<string, string> => ne
  * Stands for every word of every case, for which of them are locked, and for what the judges of the package ask. The order of the cases
  * does not matter. Without judges it is the same as before there were any.
  */
-export async function testSetDigest(cases: readonly SetCase[], judges: AgentPackage['judges'] = {}): Promise<string> {
+export async function testSetDigest(cases: readonly SetCase[], { judges = {}, ...programs }: Partial<Pick<AgentPackage, 'judges' | ScriptLanguage>> = {}): Promise<string> {
   const lines = await Promise.all(cases.map(async ({ test, locked }) => `${await digestOf(steady(test))} ${locked ? 'locked' : 'open'} ${test.id}\n`))
-  const asked = await Promise.all(Object.values(judges).map(async (judge) => `${await digestOf(steady(judge))} judge ${judge.id}\n`))
+  // of a judge that is a program (EVA-5), the program is what it asks
+  const programOf = ({ code }: PackageJudge): string | undefined => code && programs[code.language]?.[code.script]
+  const asked = await Promise.all(Object.values(judges).map(async (judge) => `${await digestOf(steady({ ...judge, program: programOf(judge) }))} judge ${judge.id}\n`))
   return digestOf([...lines, ...asked].sort(byText).join(''))
 }
 

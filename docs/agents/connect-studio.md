@@ -21,11 +21,14 @@ as before, and tells its numbers when the line is back.
 | for each area: how many runs wait for a person and since when, and what is left of its budget | |
 | which of these numbers its settings [keep back](all-runtimes.md#what-a-runtime-tells-and-what-it-keeps-back) | |
 | the address of its Console, only when its settings say [`studio.tellsConsole`](#what-the-administrator-of-the-runtime-decides) | |
+| with that address, for each area in which [programs](programs.md) can do something: whether they can talk, send files and ask over A2A there, and the ids and addresses of the workflows and agents that are [open for them](asked-by-others.md) | |
 | for each area, when a [ready set of rules for a law or a standard](rules-for-laws.md#what-proves-a-rule) is on: how many events of each kind its record holds, in all and for each day, how many were an exception, the newest signed list, and as numbers the settings for which a rule of that set asks, each with the day of its last change | |
-| for each agent of a package that is active: when it worked last and [whether it answers](#whether-an-agent-answers) | |
+| for each area that has [rules in words](checks-by-a-model.md#how-often-the-model-is-right), the models that judge by them: what they cost, and how often each was right about a rule that somebody measured. The rule itself is a digest there, and no word of it goes | |
+| for each agent of a package that is active: when it worked last, [whether it answers](#whether-an-agent-answers), and whether people reach it in a [chat program](channels.md) | |
 | which version of the [rules of the organisation](content-rules.md) holds there, whether it takes new ones, and which kinds of rules do not hold | the number of the newest version, and its signed file |
 | each step of a [try](try-a-draft.md) with its values, and the result of a try or of tests, because somebody in Studio asked for it | what this person says to the try: yes or no, an answer, "go on now" |
 | the models of an area for tests, by their names, and which of them cannot answer a try | |
+| where an administrator turned on the part `model_choice` of an area for tests: of each of its models the price, how much it reads and writes, whether it calls tools and looks at pictures, the labels of its connection, the day on which it ends, and the time until the first word | "run these tests with this one model", and the question [how hard the work of an agent of a draft is](models.md#studio-proposes-one) |
 | "run the tests of this package again in this area for tests", because [the models of another area have changed](models.md#whose-tests-have-to-run-again). It names the package and its active release, and neither that area nor its models | |
 | for each group of [what went wrong](improve.md): its name, its kind, how many cases it had on each day and in each release, and the numbers of its newest runs; and how many runs the agent had on each day. When somebody in Studio asks for it, or has said [how often](improve.md#it-begins-by-itself), and an administrator of the area allows it. No piece of a sentence, no number and no name out of a case is in it | "look at what went wrong in the last days", with the names of the groups that Studio knows |
 | how many low marks of an agent no look has read yet, from an area that allows it: a number | |
@@ -194,7 +197,7 @@ areas:
 | `studio.address` | The one address that the Runtime calls. It follows no redirect to another one. Without it the program calls no Studio |
 | `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `tests` it also runs [rounds of simulated users](simulated-users.md) with an agent of a draft, up to the limit of money that whoever starts one gives, and [puts together what went wrong and tries a change for it](improve.md), when an administrator of the area allows that. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do) and [cases for the scores of a step](scores.md#are-the-scores-right), which only ask a model of an area for tests, and [texts that somebody tries with the content rules](#a-text-that-somebody-tries). `tables`: [look at the tables of a database for tests](#the-tables-of-a-database). `fields`: [say which fields, projects, states and lists the company has in its systems](#the-fields-of-the-company). `rules`: hold [the rules and budgets of units](units.md#in-a-runtime) beside the own settings. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
 | `studio.keepsBack` | Which numbers do not go to Studio: `runs`, `failed`, `cost`, `waiting`, `quality`, `budget`, `agents`, `proofs`. Without it all of them go. [What each word means](all-runtimes.md#what-a-runtime-tells-and-what-it-keeps-back) |
-| `studio.tellsConsole` | `true`: Studio learns the address of this Runtime's Console, so a number on its page over [all Runtimes](all-runtimes.md#from-a-number-to-its-runs) opens the runs behind it. Without it Studio does not know the address |
+| `studio.tellsConsole` | `true`: Studio learns the address of this Runtime's Console, so a number on its page over [all Runtimes](all-runtimes.md#from-a-number-to-its-runs) opens the runs behind it, and [ready code](ready-code.md#in-studio) has the real address and what programs can use there. Without it Studio does not know the address |
 | `studio.onPages` | `true`: the Console has [the page **Studio**](#the-page-studio), where administrators of every area connect this Runtime and trust a key of releases. Without it, both need somebody at the server: `studio pair`, and `releases.keys` in this file |
 | `studio.contentRules` | Whether new versions of the [content rules of the organisation](content-rules.md) come in by themselves. Without it, an administrator of every area decides on the page "Overview" of the Console. Until then none comes in |
 | `areas.<id>.forTests` | Drafts run only in such an area. A draft is not signed and nobody approved it. So a [try](try-a-draft.md#what-a-try-can-reach) reaches only the connections that have `test: true`. Give the area no connection to a system with real work all the same: its releases may use every one |
@@ -224,15 +227,18 @@ has nothing of the real work:
   as often with the release before and with the reserve, and [one agent alone](teams.md) runs them too in the place of a team.
   Give the area a [budget](budgets.md) for the day, and a key of its own with a limit at the provider.
   When somebody of an area with real work asked for the tests [on its page](models.md#whose-tests-have-to-run-again), the models, values and keys of that area take the place of these.
+  When somebody [tries models for an agent](models.md#studio-proposes-one), each run has the first model of each role alone: neither the reserve nor one agent alone runs the tests too.
 - **One run after the other** in each program of the Runtime, and each needs as much memory as a second Runtime: with the tests of the example
   `refund`, a Runtime that had little else to do needed 512 MiB. The Helm chart allows 1 GiB for a pod (`resources`). Give it more when the real
   work needs most of that, because a pod that needs more than it may have is killed, with its real work.
 - **A temporary folder** for the draft, the locked cases and what the tests store. The Helm chart gives one to each pod. A container that is
   started by hand with `--read-only` needs `--tmpfs /tmp` too. Without it the page says so, and no test runs.
+- **What a judge could look at** goes to Studio beside the report when `studio.orders` has `try` too: the answer, the input, the calls and the sources of the first run of each test, for the last 20 tests, so that
+  somebody can [try a judge](judges.md#write-one-in-studio-and-try-it) that is a program on them. Never of a locked case, and nothing longer than 200 KB. Without `try` only the report goes.
 - **When the program ends, so do the tests.** The next program begins them again.
 
 What goes wrong is said on the page. The log of the Runtime has the errors of the process with the tests too, with the id of the order, and
-one line `studio_tests_ended` for each run. To see more, run it by hand: `test --settings <file> --area <id> --package <archive> --release`.
+one line `studio_tests_ended` for each run. To see more, run it by hand: `test --settings <file> --area <id> --package <archive> --release`, with `--first-models` for the first model of each role alone, and with `--judged` for a line of JSON for each test with what a judge could look at.
 
 ### The tables of a database
 

@@ -220,7 +220,7 @@ export class PostgresQuestions implements Questions {
       if (!may.may && may.why !== 'late') return refused(may.why, MAY_NOT[may.why])
       if (row.state !== 'open' || !may.may) return { kind: 'late' as const }
       if (!isFileField(form as unknown as ObjectData, input.field)) return refused('unknown_field', 'The question has no such field for a file.')
-      const { maxBytes, ...kinds } = detailsOf(details, input.field)
+      const { maxBytes, reading: _, ...kinds } = detailsOf(details, input.field)
       if (type !== null && !(lookInto ? takesType(kinds.types, type) : takesKind(kinds, type))) {
         return refused('file_kind', kinds.types ? `This question does not take such a file, only ${kinds.types.join(', ')}.` : 'This file holds a program, and none is taken here.')
       }
@@ -250,7 +250,7 @@ export class PostgresQuestions implements Questions {
       if (now.kind !== 'open') return now
       const file: QuestionFile = {
         id, questionId, personId: nameOf(who), field: input.field, name, type: /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type.toLowerCase() : 'application/octet-stream',
-        digest, size: input.bytes.length, told, addedAt: this.deps.clock.now(),
+        digest, size: input.bytes.length, told, reading: detailsOf(details, input.field).reading ?? null, addedAt: this.deps.clock.now(),
       }
       await addQuestionFile(tx, file)
       return { kind: 'taken', file }

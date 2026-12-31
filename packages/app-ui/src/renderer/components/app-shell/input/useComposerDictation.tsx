@@ -98,7 +98,9 @@ export function useComposerDictation({ host, chatId, folder, box, text, textRef,
 
   const pending = isOn ? state.session?.pending ?? '' : ''
   const isAtEnd = !place.current || place.current.at >= text.length || !text
-  const pendingText = pending && isAtEnd ? t('dictation.pending', { words: wordsAt(text, '', { end: '', text: pending }, '') }) : ''
+  // Somebody slow turns it into text: three dots after what is written, until its words are there
+  const isWorking = isOn && !!state.session?.isWorking
+  const pendingText = isAtEnd && (pending || (isWorking && text)) ? t('dictation.pending', { words: pending && wordsAt(text, '', { end: '', text: pending }, '') }) : ''
 
   React.useEffect(() => {
     if (!isListening) return
@@ -135,7 +137,7 @@ export function useComposerDictation({ host, chatId, folder, box, text, textRef,
   return {
     isOn,
     pending: pendingText,
-    placeholder: isOn && isListening ? t('dictation.speakNow') : null,
+    placeholder: isWorking ? t('dictation.working') : isOn && isListening ? t('dictation.speakNow') : null,
     mic: host && <DictationMic control={control} state={state} disabled={disabled} onStart={start} keys={DICTATION_KEYS} />,
     bar: host && (isOn || state.problem) && (
       <DictationBar

@@ -264,7 +264,6 @@ const taskDue: AppFunction = async (parts) => {
     return all.flatMap((one): JsonObject[] => {
       if (!isText(one.due) || one.status === 'completed') return []
       const day = dayOf(one.due.slice(0, 10))
-      if (day < first || day > last) return []
       const begins = momentAt(day, morning, zone)
       const changedAt = Date.parse(one.updated ?? '') || 0
       const at = begins >= since ? begins : day === last ? changedAt : 0

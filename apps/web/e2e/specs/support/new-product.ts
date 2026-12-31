@@ -45,7 +45,8 @@ function featurePage(title: string, code: string | null): Record<string, unknown
   return { type: 'feature', title, summary: title, markdown, states: [1, 2].map((n) => ({ rule: `AC-${code}-001.${n}`, state: 'concluded', reason })) }
 }
 
-export async function newProductModel(scriptedModel: StartScriptedModel, key: string, script: NewProductScript): Promise<ScriptedModel> {
+/** `others` answers for the agent of a chat, before what stands here for it. */
+export async function newProductModel(scriptedModel: StartScriptedModel, key: string, script: NewProductScript, others?: (body: Body) => FakeTurn | undefined): Promise<ScriptedModel> {
   const call = (body: Body, calls: Array<[tool: string, args: Record<string, unknown>]>): FakeTurn => {
     const named = calls.map(([tool, args]) => ({ name: offeredToolName(body, new RegExp(`${tool}$`)), arguments: args }))
     const missing = calls.filter((_, i) => named[i]!.name === undefined).map(([tool]) => tool)
@@ -88,6 +89,8 @@ export async function newProductModel(scriptedModel: StartScriptedModel, key: st
     const design = designsTurn(body, key)
     if (design !== null) return step > 1 ? over(body, answered) : design
 
+    const other = others?.(body)
+    if (other) return other
     const text = JSON.stringify(body.messages ?? [])
     // the agents of the run read what was answered in Get started, and none of them is asked for its card
     if (!text.includes('Get started') || offeredToolName(body, /set_workflow_state$/) === undefined) return undefined
@@ -97,7 +100,7 @@ export async function newProductModel(scriptedModel: StartScriptedModel, key: st
       if (step === 0) return call(body, [['set_workflow_state', { ...state, state: { step: 'requirements', product: 'new', scope: 'all' } }]])
       const url = /(https?:\/\/[^"\\\s]+\/recovery\?plan=new)/.exec(answered)?.[1]
       if (!url) script.refused.push(answered.slice(0, 1_500))
-      return { content: `One agent makes the tree of all features, and you approve it once. [Make the tree of the product](${url ?? ''}) begins it. "continue Get started" goes on with the design afterwards.` }
+      return { content: `One agent makes the tree of all features, and you approve it once. [Write down what the product does](${url ?? ''}) begins it. "continue Get started" goes on with the design afterwards.` }
     }
     if (step === 0) return call(body, [['set_workflow_state', { ...state, state: { step: 'features', product: 'new' } }]])
     if (step === 1) return call(body, [['ask_questions', { questions: [{ question: 'Which features should I write first?', options: [IN_ONE_GO, 'One feature first: Receiving an invoice'], recommended: 0, other: true }] }]])

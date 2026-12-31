@@ -12,6 +12,11 @@ export interface Times {
   p99: number
   max: number
 }
+/** The kinds of things that a program keeps more of at the end than at the start, those that grew by most first: what a growth of its memory is made of. */
+export function moreOf(first: Readonly<Record<string, number>> = {}, last: Readonly<Record<string, number>> = {}, rows = 12): Array<{ kind: string; first: number; last: number }> {
+  return Object.entries(last).map(([kind, n]) => ({ kind, first: first[kind] ?? 0, last: n })).filter((one) => one.last > one.first).sort((a, b) => b.last - b.first - (a.last - a.first)).slice(0, rows)
+}
+
 export function timesOf(values: readonly number[]): Times {
   const sorted = [...values].sort((a, b) => a - b)
   const at = (p: number) => Math.round(percentile(sorted, p))
@@ -19,7 +24,8 @@ export function timesOf(values: readonly number[]): Times {
 }
 
 /** Who asked: the people of the large product, those of the other organisation, or the one who may not. */
-export type Side = 'product' | 'neighbour' | 'stranger'
+/** `all at once`: the one moment in which everybody opens the same page. It has a limit of its own, and says nothing about the pages of an hour. */
+export type Side = 'product' | 'neighbour' | 'stranger' | 'all at once'
 
 /** The times and answers of all requests, without those while a part was killed on purpose. */
 export class Book {
@@ -32,8 +38,13 @@ export class Book {
   /** Answers that a person got who had no right to them. */
   readonly leaks: string[] = []
   private away: Array<{ from: number; to: number }> = []
+  /** Of the pages of the large product: when each one was there, and after how long. */
+  private times: Array<{ at: number; ms: number }> = []
+  startedAt: number
 
-  constructor(private readonly now: () => number = () => performance.now()) {}
+  constructor(private readonly now: () => number = () => performance.now()) {
+    this.startedAt = now()
+  }
 
   /** A part is away from now on, until the answer of `until` and `graceMs` more: the connections come back one after the other. */
   async during(until: () => Promise<unknown>, graceMs = 10_000): Promise<void> {
@@ -64,7 +75,16 @@ export class Book {
 
   opened(side: Side, page: string, from: number, isWhole: boolean): void {
     const to = this.now()
-    if (isWhole && !this.wasAway(from, to)) keep(this.pages, side === 'product' ? page : `${side}: ${page}`, to - from)
+    if (!isWhole || this.wasAway(from, to)) return
+    keep(this.pages, side === 'product' ? page : `${side}: ${page}`, to - from)
+    if (side === 'product') this.times.push({ at: to, ms: to - from })
+  }
+
+  /** The pages of the large product, minute by minute: whether a slow hour is slow all the time, or at one moment. */
+  minutes(): Array<Times & { minute: number }> {
+    const all = new Map<string, number[]>()
+    for (const { at, ms } of this.times) keep(all, String(Math.floor((at - this.startedAt) / 60_000)), ms)
+    return [...all].map(([minute, values]) => ({ minute: Number(minute) + 1, ...timesOf(values) })).sort((a, b) => a.minute - b.minute)
   }
 
   /** Forgets what was measured until now: that was the coming in. */
@@ -74,6 +94,8 @@ export class Book {
     this.failures.counts.clear()
     this.failures.examples.clear()
     this.requests = 0
+    this.times = []
+    this.startedAt = this.now()
   }
 
   failed(): number {
@@ -161,6 +183,11 @@ export class Watch {
 
   stop(): void {
     if (this.timer) clearInterval(this.timer)
+  }
+
+  /** The memory of a program at the end of each minute after `from`, in bytes. */
+  memoryByMinute(program: string, from: number): Map<number, number> {
+    return new Map(this.samples.flatMap((s) => (s.at >= from && s.programs[program] ? [[Math.floor((s.at - from) / 60_000) + 1, s.programs[program].memoryBytes] as const] : [])))
   }
 
   /** How much more memory a program had at the end than at `from`, as a share; null: not measured. */

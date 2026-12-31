@@ -15,7 +15,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import type { SpecDocumentContext } from '../editor/registries'
 import { workItemPath } from '../paths'
 import {
-  canTick, codeFiles, codePlaces, countWords, decidedWords, firstTicks, flagIds, goesOut, inOrder, isAsking, isBusy, otherIds, otherWriting, placeHref, placeName, ruleIs, sentenceParts, stateOf, textPlaces, ticksAfter,
+  canTick, codeFiles, codePlaces, countWords, decidedWords, filePlaces, firstTicks, flagIds, goesOut, inOrder, isAsking, isBusy, otherIds, otherWriting, placeHref, placeName, ruleIs, sentenceParts, stateOf, textPlaces, ticksAfter,
   titleOf, wayWords, withValueChange, type ProjectAt,
 } from './model'
 import { useValueChange, type OpenValueChange, type ValuesClient } from './use-value-changes'
@@ -90,6 +90,7 @@ function Change({ open, change, ctx, at, missed, onUse, onGo }: { open: OpenValu
   const { t } = useTranslation()
   const places = useMemo(() => inOrder(textPlaces(change), ctx.documentId), [change, ctx.documentId])
   const code = codePlaces(change)
+  const files = filePlaces(change)
   /** What the person ticked or cleared stays so; what an agent says meanwhile ticks the others. */
   const [own, setOwn] = useState<{ ticked: ReadonlySet<string>; touched: ReadonlySet<string> }>({ ticked: NOTHING, touched: NOTHING })
   const ticked = useMemo(() => ticksAfter(places, own.ticked, own.touched), [places, own])
@@ -173,6 +174,7 @@ function Change({ open, change, ctx, at, missed, onUse, onGo }: { open: OpenValu
         )}
       </div>
       {way && allowed.includes('change') && <p className="value-change-note" data-value-way>{way}</p>}
+      {files.length > 0 && <Files change={change} places={files} at={at} />}
       {code.length > 0 && <Code change={change} places={code} at={at} isLocked={isLocked} isMaking={open.busy === 'item'} onMake={() => act('item')} />}
     </>
   )
@@ -262,6 +264,31 @@ function Place({ place, change, ctx, at, isTicked, isLocked, isMissed, onTick, o
 }
 
 /** The code is changed by whoever builds: here is where it stands, and the work item for it. */
+/** The files of Knowledge that say what was true before. Nobody changes them: whoever reads the list knows which ones a later reader has to doubt. */
+function Files({ change, places, at }: { change: ValueChange; places: readonly ValueChangePlace[]; at: ProjectAt }) {
+  const { t } = useTranslation()
+  const count = new Set(places.map((p) => p.objectId)).size
+  return (
+    <div className="value-change-code" data-value-files={count}>
+      <p>{t('specs.valueChange.files.still', { count, number: formatNumber(count), value: change.was })}</p>
+      <ul className="value-change-files">
+        {places.map((p) => {
+          const { before, written, after } = sentenceParts(p)
+          const href = placeHref(p, change.id, at)
+          const name = placeName(p, t)
+          return (
+            <li key={p.id}>
+              {href ? <ShellLink href={href} className="text-accent underline"><bdi>{name}</bdi></ShellLink> : <bdi>{name}</bdi>}
+              <p dir="auto">{before}<b>{written}</b>{after}</p>
+              {p.means === 'unsure' && change.meaning !== 'silent' && <p>{t('specs.valueChange.state.unsure')}</p>}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
 function Code({ change, places, at, isLocked, isMaking, onMake }: { change: ValueChange; places: readonly ValueChangePlace[]; at: ProjectAt; isLocked: boolean; isMaking: boolean; onMake(): void }) {
   const { t } = useTranslation()
   const files = codeFiles(places)

@@ -5,6 +5,7 @@
  */
 import { forNobody, type OrgTx } from '@nexgile/db'
 import type { PageStaysReason } from '@nexgile/platform-client'
+import { isTextButNumbers } from '@nexgile/spec-model/feature-rule-ids'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 
 /**
@@ -23,7 +24,6 @@ export const DOCUMENT_PLACES: Readonly<Record<string, PlaceMeans>> = {
   'design_standard_exceptions.document_id': 'any',
   'document_mark_removals.document_id': 'any',
   'document_summaries.document_id': 'any',
-  'drift_difference_places.document_id': 'any',
   'drift_differences.ended_document_id': 'any',
   'expert_questions.document_id': 'any',
   'expert_statements.document_id': 'any',
@@ -48,7 +48,6 @@ export const DOCUMENT_PLACES: Readonly<Record<string, PlaceMeans>> = {
   'parity_plans.new_feature_id': 'any',
   'parity_plans.old_feature_id': 'any',
   'parity_targets.feature_id': 'any',
-  'past_work_items.feature_id': 'any',
   'product_merge_rows.feature_id': 'any',
   'project_goals.document_id': 'any',
   'published_pages.document_id': 'any',
@@ -76,7 +75,6 @@ export const DOCUMENT_PLACES: Readonly<Record<string, PlaceMeans>> = {
   'spec_project_area_features.document_id': 'any',
   'spec_review_walks.document_id': 'any',
   'spec_sync_states.document_id': 'any',
-  'value_change_places.document_id': 'any',
   'value_changes.document_id': 'any',
   'word_change_texts.document_id': 'any',
   'spec_suggestions.document_id': 'any',
@@ -97,6 +95,8 @@ export const DOCUMENT_PLACES: Readonly<Record<string, PlaceMeans>> = {
   'feature_look_pairs.feature_b': 'with',
   'feature_recheck_items.document_id': 'with',
   'feature_rule_prefixes.document_id': 'with',
+  // it differs from the code: a program found that, and somebody asked, decided or planned work
+  'drift_difference_places.document_id': 'other',
   // somebody confirmed a rule of it, or retired it
   'feature_rules.document_id': 'other',
   'feature_vectors.document_id': 'with',
@@ -108,6 +108,8 @@ export const DOCUMENT_PLACES: Readonly<Record<string, PlaceMeans>> = {
   'requirement_case_states.document_id': 'other',
   // a source that was added since, or that somebody confirmed or took away
   'requirement_sources.document_id': 'other',
+  // finished work that has the name of the feature goes to its page by itself (past-work/link-feature.ts): only who put it there by hand meant this page
+  'past_work_items.feature_id': 'other',
   // which tickets may be the reason of its rules: what a person said of one stays theirs
   'rule_reason_pairs.document_id': 'other',
   'rule_reason_rules.document_id': 'with',
@@ -141,6 +143,8 @@ export const DOCUMENT_PLACES: Readonly<Record<string, PlaceMeans>> = {
   'spec_review_questions.document_id': 'with',
   'spec_search_chunks.document_id': 'with',
   'value_change_looks.document_id': 'with',
+  // it holds a value that another page changed: a program found that, and somebody said what is to happen with it
+  'value_change_places.document_id': 'other',
 }
 
 /** Every column that refers to a spec. Its documents are looked at like any other. */
@@ -191,6 +195,7 @@ export const SPEC_PLACES: Readonly<Record<string, PlaceMeans>> = {
 }
 
 export interface MadePage {
+  projectId: string
   documentId: string
   specId: string | null
   /** The revision of its text when it was made. */
@@ -200,30 +205,41 @@ export interface MadePage {
   drawn: readonly string[]
 }
 
+/** What the platform writes on a page by itself a moment after it was made (rule-numbers.ts) is nobody's work. */
+const byHand = (tx: OrgTx) => tx.fragment`coalesce(x.source_ref ->> 'ref', '') <> 'rule_numbers'`
+
 /**
  * Why somebody works with this page, or with any document of its spec, since it was made; none: nobody does. Read as nobody: what the person
  * may not see keeps the page, too.
  */
 export async function pageInUse(tx: OrgTx, page: MadePage): Promise<PageStaysReason[]> {
-  const { documentId, specId, revision, takenAt: since } = page
+  const { projectId, documentId, specId, revision, takenAt: since } = page
   const drawn = uuidArray(page.drawn)
   const rows = await forNobody(
     tx,
-    () => tx.named('specs.page_takes.in_use')<Record<'text' | 'comment' | 'work' | 'under' | 'used', boolean>>`
+    () => tx.named('specs.page_takes.in_use')<Record<'text' | 'comment' | 'work' | 'under' | 'used', boolean> & { made: string | null; now: string | null }>`
       with mine as (
-        select d.id, d.spec_id, d.revision, d.id = ${documentId}::uuid as is_page from spec_documents d
+        select d.id, d.spec_id, d.revision > ${revision} as is_newer, d.id = ${documentId}::uuid as is_page from spec_documents d
         where d.org_id = ${tx.orgId} and (d.id = ${documentId}::uuid or d.spec_id = ${specId}::uuid)
+      ),
+      -- what somebody did in the project since: read from its end, for years of it may stand there. Where it begins is asked once, and not for each row
+      did as materialized (
+        select x.document_id, x.spec_id, x.verb from spec_activity x where x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.at > ${since} and x.source not in ('system', 'agent')
+          and x.id > coalesce((select a.id from spec_activity a where a.org_id = ${tx.orgId} and a.project_id = ${projectId} and a.at <= ${since} order by a.id desc limit 1), 0)
       )
       select
-        bool_or((m.is_page and m.revision > ${revision})
-          or exists (select 1 from spec_document_updates x where x.org_id = ${tx.orgId} and x.document_id = m.id and x.created_at > ${since})
+        (select v.markdown from mine n join spec_document_versions v on v.org_id = ${tx.orgId} and v.document_id = n.id where n.is_page and n.is_newer order by v.created_at, v.id limit 1) as made,
+        (select d.markdown from mine n join spec_documents d on d.org_id = ${tx.orgId} and d.id = n.id where n.is_page and n.is_newer) as now,
+        bool_or(exists (select 1 from spec_document_updates x where x.org_id = ${tx.orgId} and x.document_id = m.id and x.created_at > ${since} and ${byHand(tx)})
           or exists (select 1 from spec_document_versions x where x.org_id = ${tx.orgId} and x.document_id = m.id and x.created_at > ${since} and x.kind <> 'auto')
-          or exists (select 1 from spec_activity x where x.org_id = ${tx.orgId} and (x.document_id = m.id or x.spec_id = m.spec_id) and x.at > ${since} and x.source not in ('system', 'agent')
+          or exists (select 1 from did x where (x.document_id = m.id or x.spec_id = m.spec_id)
             and x.verb not like 'specs.comment.%' and x.verb not like 'specs.agent_job.%' and x.verb not like 'specs.work_item.%')
           or exists (select 1 from spec_suggestions x where x.org_id = ${tx.orgId} and x.document_id = m.id)) as text,
         bool_or(exists (select 1 from spec_comment_threads t where t.org_id = ${tx.orgId} and t.document_id = m.id and (t.resolved_by is not null or t.settled_by is not null or t.asked_by is not null or t.rated_by is not null
             or exists (select 1 from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id and c.source <> 'agent')))) as comment,
-        bool_or(exists (select 1 from work_item_context_links x where x.org_id = ${tx.orgId} and x.document_id = m.id)
+        bool_or(exists (select 1 from work_item_context_links x where x.org_id = ${tx.orgId} and x.document_id = m.id
+            -- the finished items of the past come and go with the page; one that somebody works on again is work of today
+            and not exists (select 1 from past_work_items i join work_items w on w.org_id = i.org_id and w.id = i.work_item_id and w.from_past where i.org_id = x.org_id and i.work_item_id = x.item_id and i.feature_id = m.id))
           or exists (select 1 from ai_target_cases x where x.org_id = ${tx.orgId} and x.spec_id = m.spec_id)
           or exists (select 1 from plan_ticket_runs x where x.org_id = ${tx.orgId} and x.spec_id = m.spec_id)
           or exists (select 1 from plan_tickets x where x.org_id = ${tx.orgId} and x.spec_id = m.spec_id)
@@ -232,7 +248,9 @@ export async function pageInUse(tx: OrgTx, page: MadePage): Promise<PageStaysRea
         bool_or(exists (select 1 from spec_documents x where x.org_id = ${tx.orgId} and x.deleted_at is null and x.parent_id = m.id and x.id <> all(${drawn}::uuid[]))) as under,
         bool_or(exists (select 1 from spec_documents x where x.org_id = ${tx.orgId} and x.deleted_at is null and x.design_feature_id = m.id and x.id <> all(${drawn}::uuid[]))
           or exists (select 1 from spec_document_links x join spec_documents o on o.org_id = x.org_id and o.id = x.document_id and o.deleted_at is null where x.org_id = ${tx.orgId} and x.target_document_id = m.id and o.text_changed_at > ${since}
-            and not exists (select 1 from mine own where own.id = o.id))
+            and not exists (select 1 from mine own where own.id = o.id)
+            and (o.created_at > ${since} or exists (select 1 from did x where x.document_id = o.id and x.verb = 'specs.document.changed')
+              or exists (select 1 from spec_document_updates x where x.org_id = ${tx.orgId} and x.document_id = o.id and x.created_at > ${since} and ${byHand(tx)})))
           or exists (select 1 from spec_feature_links x where x.org_id = ${tx.orgId} and (x.document_id = m.id or x.spec_id = m.spec_id) and x.created_at > ${since})
           or exists (select 1 from feature_rules x where x.org_id = ${tx.orgId} and x.document_id = m.id and (x.confirmed_at is not null or x.unconfirmed_at is not null or x.retired_at is not null))
           or exists (select 1 from requirement_case_states x where x.org_id = ${tx.orgId} and x.document_id = m.id and x.source <> 'agent')
@@ -247,7 +265,8 @@ export async function pageInUse(tx: OrgTx, page: MadePage): Promise<PageStaysRea
           or exists (select 1 from design_standard_exceptions x where x.org_id = ${tx.orgId} and x.document_id = m.id)
           or exists (select 1 from document_mark_removals x where x.org_id = ${tx.orgId} and x.document_id = m.id)
           or exists (select 1 from document_summaries x where x.org_id = ${tx.orgId} and x.document_id = m.id)
-          or exists (select 1 from drift_difference_places x where x.org_id = ${tx.orgId} and x.document_id = m.id)
+          or exists (select 1 from drift_difference_places x join drift_differences f on f.org_id = x.org_id and f.id = x.difference_id
+            where x.org_id = ${tx.orgId} and x.document_id = m.id and (f.asked_at is not null or f.decided_at is not null or f.responsible_by is not null or f.work_item_id is not null))
           or exists (select 1 from drift_differences x where x.org_id = ${tx.orgId} and x.ended_document_id = m.id)
           or exists (select 1 from expert_questions x where x.org_id = ${tx.orgId} and x.document_id = m.id)
           or exists (select 1 from expert_statements x where x.org_id = ${tx.orgId} and x.document_id = m.id)
@@ -275,7 +294,7 @@ export async function pageInUse(tx: OrgTx, page: MadePage): Promise<PageStaysRea
           or exists (select 1 from parity_plans x where x.org_id = ${tx.orgId} and x.new_feature_id = m.id)
           or exists (select 1 from parity_plans x where x.org_id = ${tx.orgId} and x.old_feature_id = m.id)
           or exists (select 1 from parity_targets x where x.org_id = ${tx.orgId} and x.feature_id = m.id)
-          or exists (select 1 from past_work_items x where x.org_id = ${tx.orgId} and x.feature_id = m.id)
+          or exists (select 1 from past_work_items x where x.org_id = ${tx.orgId} and x.feature_id = m.id and x.corrected_at > ${since})
           or exists (select 1 from product_merge_rows x where x.org_id = ${tx.orgId} and x.feature_id = m.id)
           or exists (select 1 from project_goals x where x.org_id = ${tx.orgId} and x.document_id = m.id)
           or exists (select 1 from published_pages x where x.org_id = ${tx.orgId} and x.document_id = m.id)
@@ -303,7 +322,7 @@ export async function pageInUse(tx: OrgTx, page: MadePage): Promise<PageStaysRea
           or exists (select 1 from spec_project_area_features x where x.org_id = ${tx.orgId} and x.document_id = m.id)
           or exists (select 1 from spec_review_walks x where x.org_id = ${tx.orgId} and x.document_id = m.id)
           or exists (select 1 from spec_sync_states x where x.org_id = ${tx.orgId} and x.document_id = m.id)
-          or exists (select 1 from value_change_places x where x.org_id = ${tx.orgId} and x.document_id = m.id)
+          or exists (select 1 from value_change_places x where x.org_id = ${tx.orgId} and x.document_id = m.id and (x.state <> 'open' or x.wanted is not null or x.judged_by = 'person'))
           or exists (select 1 from value_changes x where x.org_id = ${tx.orgId} and x.document_id = m.id)
           or exists (select 1 from word_change_texts x where x.org_id = ${tx.orgId} and x.document_id = m.id)
           or exists (select 1 from approval_signatures x where x.org_id = ${tx.orgId} and x.spec_id = m.spec_id)
@@ -331,5 +350,8 @@ export async function pageInUse(tx: OrgTx, page: MadePage): Promise<PageStaysRea
       from mine m`,
   )
   const found = rows[0]
-  return (['text', 'comment', 'work', 'under', 'used'] as const).filter((reason) => found?.[reason])
+  if (!found) return []
+  // whatever wrote it: the text is another one, and not by its numbers alone
+  found.text ||= found.now !== null && (found.made === null || !isTextButNumbers(found.made, found.now))
+  return (['text', 'comment', 'work', 'under', 'used'] as const).filter((reason) => found[reason])
 }

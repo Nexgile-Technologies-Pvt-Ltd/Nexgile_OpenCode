@@ -39,7 +39,7 @@ describe('the settings file', () => {
     const pages = Object.keys(SETTINGS_OF_PAGES)
     // the models of an area, and its own connections to them, stand beside `areas`; its parts stand there as "features"; what programs have looked at is
     // a policy with versions, which only pages have
-    expect([...pages, ...SETTINGS_OF_THE_FILE].toSorted()).toEqual([...Object.keys(area), 'guards', 'memoryServices', 'models', 'modelConnections', 'parts'].toSorted())
+    expect([...pages, ...SETTINGS_OF_THE_FILE].toSorted()).toEqual([...Object.keys(area), 'guards', 'memoryServices', 'models', 'modelConnections', 'pageServices', 'parts'].toSorted())
     expect(Object.keys(kinds())).toEqual(pages)
     expect([id, written]).toEqual(['finance', ['name', 'timeZone', 'roles', 'models.main', 'models.reserve']])
   })
@@ -105,7 +105,13 @@ describe('the kinds', () => {
     models: [{ connection: 'house', model: 'small' }, { connection: 'other', model: 'x', price: undefined }].map((one) => JSON.parse(JSON.stringify(one)) as Json),
     modelFacts: [{ connection: 'house', model: 'small', prices: { input: '2.40', output: '12.00' }, ends: '2027-06-30', instead: 'larger' }, { connection: 'house', model: 'own', contextTokens: 131_072, tools: true }],
     observationDays: [1, 36_500],
+    callMakers: [[], ['administrator', 'finance-lead']],
     pageOwners: [[], ['finance-lead', 'it']],
+    pageReading: [{}, { level: 'itself', by: 'main', moneyOfDay: '5.00', moneyOfFile: '1.00', pagesOfFile: 50, atOnce: 2, sends: 'checked' }],
+    pageServices: [
+      { address: 'https://pages.cognitiveservices.azure.com', key: { named: 'pages-key' }, extras: ['formulas'], priceOf1000: '16.00', pagesLeaveTheNetwork: true },
+      { address: 'https://pages.internal.example', key: { vault: 'agents/pages#key' }, extras: [], priceOf1000: '10', pagesLeaveTheNetwork: true },
+    ],
     parts: [true, false],
     reports: [{ what: { time: 'last_week', beside: 'before', by: 'cost_centre', then: 'agent' }, each: 'monday', at: '07:00', to: { by: 'email', roles: ['administrator'], as: 'xlsx', language: 'en' } }, { title: 'For finance', what: { time: 'last_month', by: 'cost_centre' }, each: 'month', at: '06:30', to: { by: 'webhook', address: 'https://erp.example.com/agents', secret: { named: 'erp' } }, on: false }],
     quality: [{ package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }, { ready: 'tone', version: 1 }], percent: 5, atLeast: 20, atMost: 200, money: '1.00', warnUnder: 4 }, { package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }], percent: 100, atMost: 1, money: '0.01' }],
@@ -123,7 +129,7 @@ describe('the kinds', () => {
   }
   test('what is written is read again as the same, for each of them', () => {
     const all = kinds()
-    const keyOf = (name: string) => ({ channels: 'teams', memoryServices: 'mem0', schedules: 'orders_returns__k3f9a2xy', eventAddresses: 'orders_returns__k3f9a2xy', parts: 'chat' })[name] ?? 'main'
+    const keyOf = (name: string) => ({ channels: 'teams', memoryServices: 'mem0', pageServices: 'azure-document-intelligence', schedules: 'orders_returns__k3f9a2xy', eventAddresses: 'orders_returns__k3f9a2xy', parts: 'chat' })[name] ?? 'main'
     for (const [name, values] of Object.entries(samples) as Array<[keyof typeof samples, Json[]]>) {
       const { read: take, write } = all[name] as { read(area: string, value: Json, key: string | null): { ok: true; value: any } | { ok: false }; write(value: any): Json }
       for (const value of values) {

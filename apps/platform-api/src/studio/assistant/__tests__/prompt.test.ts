@@ -3,6 +3,7 @@ import { STUDIO_ASSISTANT_LIMITS as L, STUDIO_FORMAT_PARTS, STUDIO_GAPS_GROUPS, 
 import { SPECS_MCP_STUDIO_ONLY_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-chat-runner'
 import { SPECS_STUDIO_TOOLS } from '../../../mcp/client-tools.ts'
+import { formatHelp } from '../format-help.ts'
 import { assistantPrompt, nextMessage, noteText, type PromptMessage, type PromptProject } from '../prompt.ts'
 
 const PROJECT: PromptProject = { title: 'Refunds', description: 'Money back', version: 3, files: ['agent-package.yaml', 'workflows/refund.yaml'], draft: null, documents: [], found: null, on: new Set(STUDIO_GAPS_GROUPS) }
@@ -46,6 +47,15 @@ describe('what a new session of the assistant is told', () => {
     for (const part of ['computers', 'workbenches']) expect([part, on.includes(`  - ${part}: `), off.includes(`  - ${part}: `)]).toEqual([part, true, false])
     for (const words of ['is a step of the kind "computer"', 'write "ask" as soon as something is sent, ordered, deleted or accepted', 'Never write a password into a file, an instruction or an input.', 'is a step of the kind "workbench"', 'What changes something in another system is an action behind this step, with its approval, and never a command.']) expect([on.includes(words), off.includes(words)]).toEqual([true, false])
     expect(off).toContain('- Do not write a step of the kind "computer" or "workbench", or the field "workbench" of an agent, into a package that has none: this organisation cannot use them yet.\n')
+  })
+
+  test('what is different for a country is a variant of one table, where Studio offers it', () => {
+    const [on, off] = [PROJECT, without('flw')].map((project) => assistantPrompt(project, [person('In Austria a person decides from 300 euros on.')])) as [string, string]
+    expect(on).toContain('stays one decision table: what holds for all is its rows, and what is different somewhere is an entry of its "variants"')
+    expect(off).not.toContain('Never write a table for each country')
+    expect(off).toContain('"variants" of a table and of a test')
+    // the part of the format that the assistant reads for it has every field
+    for (const field of ['by', 'when_none', 'of[].values', 'of[].cells', 'of[].rows', 'of[].without', 'of[].otherwise', 'of[].owner']) expect(formatHelp('reads')).toContain(`| \`table.variants.${field}`)
   })
 
   test('it writes steps with a score only where Studio offers them', () => {
@@ -94,10 +104,12 @@ describe('what a new session of the assistant is told', () => {
     expect(on).toContain('gets the field "sources" with "every_sentence: true"')
     expect(on).toContain('what the agent reads has to say it.\n- A decision about people')
     expect(on).toContain('Never ask for the group of a real person, and never let an agent guess it.\n- When agents shall speak about their work alone')
-    expect(on).toContain('so they are no topics.\n- Each action')
+    expect(on).toContain('so they are no topics.\n- What no text of the agents may say or promise')
+    expect(on).toContain('is a rule in words: "content_rules.judged.own"')
+    expect(on).toContain('gives it away.\n- Each action')
     expect(on).toContain('  - groups: a test that compares groups of people')
     expect(on).toContain('  - content: what the texts of a package may hold')
-    for (const words of ['every_sentence', 'expect.alike', '  - groups: ', '  - content: ', '"only_topics"']) expect([words, off.includes(words)]).toEqual([words, false])
+    for (const words of ['every_sentence', 'expect.alike', '  - groups: ', '  - content: ', '"only_topics"', 'judged.own']) expect([words, off.includes(words)]).toEqual([words, false])
     expect(off).toContain('- Do not write the fields "sources" and "content_rules", or "alike" of a test, into a package that has none of them: this organisation cannot use them yet.\n- This organisation cannot use some parts of the format yet.')
   })
 

@@ -23,10 +23,10 @@ import {
   type MeetingsDisconnected,
   type MeetingSeriesList,
   type MeetingsDisconnectQuery,
-  type OrgRole,
 } from '@nexgile/platform-client'
+import type { Who } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
-import { allowedSpecsActions, findLiveProject, mayChooseFromConnections, privateAreaIn } from '../../specs/authz.ts'
+import { allowedSpecsActions, findLiveProject, mayChooseFromConnections, privateAreaIn, worksInSpecs } from '../../specs/authz.ts'
 import { knowledgeActionsAt } from '../authz.ts'
 import { ConnectionProblem } from '../connections/kinds.ts'
 import type { ConnectionCaller, ConnectionDeps } from '../connections/service.ts'
@@ -139,10 +139,10 @@ function problemOf(code: string | null): ArrivingPlaceProblem | null {
   return PROBLEMS.has(code) ? (code as ArrivingPlaceProblem) : 'unreachable'
 }
 
-export async function arrivingMeetings(tx: OrgTx, deps: ConnectionDeps, { caller, projectId }: Asked, role: OrgRole): Promise<ArrivingMeetings> {
+export async function arrivingMeetings(tx: OrgTx, deps: ConnectionDeps, { caller, projectId }: Asked, who: Who): Promise<ArrivingMeetings> {
   const may = await mayIn(tx, caller, projectId)
   const { userId, orgId } = caller
-  const base = { enabled: isOn(deps, orgId), mayAdd: may.add, mayKeep: may.keep, mayConnect: mayChooseFromConnections(role) }
+  const base = { enabled: isOn(deps, orgId), mayAdd: may.add, mayKeep: may.keep, mayConnect: mayChooseFromConnections(who) }
   const canBring = may.add || may.keep
   const now = deps.now()
   const connections = (await listConnections(tx)).filter((c) => isMeetingKind(c.kind))
@@ -313,10 +313,10 @@ export async function answerMeeting(tx: OrgTx, deps: ConnectionDeps, asked: Aske
 
 // ── the account there ────────────────────────────────────────────────────────
 
-export async function signInForMeetings(tx: OrgTx, deps: ConnectionDeps, caller: ConnectionCaller, role: OrgRole, connectionId: string): Promise<string> {
+export async function signInForMeetings(tx: OrgTx, deps: ConnectionDeps, caller: ConnectionCaller, who: Who, connectionId: string): Promise<string> {
   await placeOf(tx, connectionId)
-  // a Viewer has no place where a meeting could go
-  if (role === 'viewer') throw new ApiError('forbidden')
+  // whoever may only look has no place where a meeting could go
+  if (!worksInSpecs(who)) throw new ApiError('forbidden')
   return startSignIn(tx, deps, caller, connectionId)
 }
 

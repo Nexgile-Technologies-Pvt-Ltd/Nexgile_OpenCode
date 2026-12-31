@@ -4,12 +4,12 @@
  */
 
 import {
-  AllowedTopicSchema, BY_SEVERITY, FIT_AWAY, FIT_RULES, type FitWords, FOLLOWS, isTableInOrder, joinJudged, JUDGED_AWAY, JudgedMostSchema, type JudgedRules, judgedRulesOf, LanguageKey, MARK_RULES, type MarkRule, ModelRole, type OnlyTopics,
+  AllowedTopicSchema, BY_SEVERITY, FIT_AWAY, FIT_RULES, type FitWords, FOLLOWS, HIDDEN_DATES, HIDDEN_LINKS, type HiddenAs, isTableInOrder, joinJudged, JUDGED_AWAY, JudgedMostSchema, type JudgedRules, judgedRulesOf, LanguageKey, MARK_RULES, type MarkRule, ModelRole, type OnlyTopics,
   onlyTopicsOf, OUTSIDE_FAILS, type OutsideFails, OwnJudgedSchema, QUESTION_SETS, questionOf, isQuestionId, SenseLeastSchema, type SenseRule, senseRuleOf, SEVERAL_TOPICS, SEVERITIES, type Severity, type SeverityRules, severityRulesOf, SHAPES_FOR_PEOPLE,
-  type SourcesRule, sourcesRuleOf, SURENESS, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES,
+  type SourcesRule, sourcesRuleOf, SURENESS, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES, WHOLLY_HIDDEN,
 } from '@nexgile/agent-spec/content-rules'
 import { BELOW, LeastSchema } from '@nexgile/agent-spec/schema'
-import { CONTENT_MEANINGS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS, type ContentPlace, type ContentRule, type ContentShape, type HarmRule, type OrderMark } from '../contracts/index.ts'
+import { CONTENT_MEANINGS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS, SHAPES_BY_CHOICE, type ContentPlace, type ContentRule, type ContentShape, type HarmRule, type OrderMark } from '../contracts/index.ts'
 import { type HarmPolicy, looksForHarm, parseHarmPolicy } from './harm/rules.ts'
 import { withTable } from './follows.ts'
 import type { OwnRule } from './own-rules.ts'
@@ -41,6 +41,8 @@ export interface ContentPolicy {
   shownToPeople: readonly ContentShape[]
   /** What a rule hides of these kinds is kept nowhere, not encrypted either: the sign stays, and nobody can put the value back. */
   notKept: readonly ContentShape[]
+  /** What is left to read of a hidden date and of a hidden link (GRD-7). */
+  hiddenAs: HiddenAs
   /** Hate, threats, sexual content and self-harm. Null: nobody looks for them. */
   harm: HarmPolicy | null
   /** What follows when an outside check cannot be reached or takes too long. */
@@ -75,6 +77,7 @@ export const DEFAULT_CONTENT_POLICY: ContentPolicy = {
   harm: null,
   shownToPeople: SHOWN_AT_FIRST,
   notKept: [],
+  hiddenAs: WHOLLY_HIDDEN,
   outsideCheckFails: 'approval',
   sources: null,
   onlyTopics: [],
@@ -95,6 +98,32 @@ export const NOTHING_ASKED: ContentPolicy = {
 /** The kinds of which the area keeps only the sign. One that it does nothing with, anywhere, stands in its texts as it came. */
 export const kindsNotKept = ({ notKept, places }: ContentPolicy): ContentShape[] => notKept.filter((kind) => CONTENT_PLACES.some((place) => places[place][kind] !== 'let_through' && places[place][kind] !== 'note'))
 
+/** Where a rule stands for a kind that an area asks for by its name (GRD-7), and what else belongs to that: `hiddenAs`. */
+export function chosenIn({ places, hiddenAs, notKept }: Pick<ContentPolicy, 'places' | 'hiddenAs' | 'notKept'>): Array<Array<string>> {
+  return [
+    ...CONTENT_PLACES.flatMap((place) => SHAPES_BY_CHOICE.filter((kind) => places[place][kind] !== 'let_through').map((kind) => ['places', place, kind])),
+    ...(['date', 'link'] as const).filter((kind) => hiddenAs[kind] !== WHOLLY_HIDDEN[kind]).map((kind) => ['hiddenAs', kind]),
+    ...notKept.flatMap((kind, index) => (SHAPES_BY_CHOICE.some((one) => one === kind) ? [['notKept', String(index)]] : [])),
+  ]
+}
+/** The same as the lines of the rules that nobody holds without this part: `content.places.input.date`, `content.hiddenAs`. */
+export const chosenLines = (policy: Pick<ContentPolicy, 'places' | 'hiddenAs' | 'notKept'>): string[] =>
+  [...new Set(chosenIn(policy).map(([part, place, kind]) => (part === 'places' ? `content.places.${place}.${kind}` : `content.${part}`)))]
+const LEFT_OUT = Object.fromEntries(SHAPES_BY_CHOICE.map((kind) => [kind, 'let_through'])) as Record<(typeof SHAPES_BY_CHOICE)[number], ContentRule>
+const without = new WeakMap<ContentPolicy, ContentPolicy>()
+/** The rules without these kinds, for an area that does not have the part that finds them (`organization_rules`). The same object each time. */
+export function withoutChosen(policy: ContentPolicy): ContentPolicy {
+  if (chosenIn(policy).length === 0) return policy
+  const known = without.get(policy)
+  if (known) return known
+  const made: ContentPolicy = { ...policy, hiddenAs: WHOLLY_HIDDEN, places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, { ...policy.places[place], ...LEFT_OUT }])) as ContentPolicy['places'], notKept: policy.notKept.filter((kind) => !Object.hasOwn(LEFT_OUT, kind)) }
+  without.set(policy, made)
+  return made
+}
+
+/** Whether a model reads other days than those of the case (`days/kept.ts`). A day that nobody keeps can be put back nowhere, so its sign says nothing. */
+export const movesDays = ({ places, hiddenAs, notKept }: ContentPolicy): boolean => hiddenAs.date === 'moved' && changes(places.to_model.date) && !notKept.includes('date')
+
 /** Whether a text of the area is looked at for what can hurt people, somewhere. */
 export const asksForHarm = ({ harm }: ContentPolicy): boolean => CONTENT_PLACES.some((place) => looksForHarm(harm, place))
 
@@ -102,12 +131,13 @@ export const asksForHarm = ({ harm }: ContentPolicy): boolean => CONTENT_PLACES.
 export const asksForMeanings = ({ places }: ContentPolicy): boolean => CONTENT_PLACES.some((place) => CONTENT_MEANINGS.some((kind) => places[place][kind] !== 'let_through'))
 
 /**
- * Whether the area keeps something from its models. Then a picture that nobody can read is kept from them too: a number of an account could stand
- * in it.
+ * Whether the area keeps something from its models, or from the systems outside. Then a picture that nobody can read is kept from them too: a number of an
+ * account could stand in it.
  */
-export const keepsFromModels = ({ places, own, topics, harm, judged }: ContentPolicy): boolean =>
-  CONTENT_SHAPES.some((kind) => changes(places.to_model[kind])) || own.some((rule) => changes(rule.places.to_model)) || topics.some((topic) => topic.places.includes('to_model')) || judgedIn('to_model', judged) ||
-  (harm !== null && Object.values(harm.places.to_model).some((levels) => Object.values(levels).some(changes)))
+export const keepsFrom = ({ places, own, topics, harm, judged }: ContentPolicy, place: 'to_model' | 'to_system'): boolean =>
+  CONTENT_SHAPES.some((kind) => changes(places[place][kind])) || own.some((rule) => changes(rule.places[place])) || topics.some((topic) => topic.places.includes(place)) || judgedIn(place, judged) ||
+  (harm !== null && Object.values(harm.places[place]).some((levels) => Object.values(levels).some(changes)))
+export const keepsFromModels = (policy: ContentPolicy): boolean => keepsFrom(policy, 'to_model')
 /**
  * What the rules of an area do to a file that goes to a system. `holds_back`: one refuses something there, or lets a person decide about it, so a file
  * that nobody can read needs a person too. `hides`: a value in the input of a call goes as it is and stands as a sign in the record. In a file no sign
@@ -167,6 +197,7 @@ export function parseContentPolicy(stored: unknown, otherwise: Pick<ContentPolic
     harm: parseHarmPolicy(own(stored, 'harm')),
     shownToPeople: own(stored, 'shownToPeople') === undefined ? SHOWN_AT_FIRST : SHAPES_FOR_PEOPLE.filter((kind) => list(own(stored, 'shownToPeople')).includes(kind)),
     notKept: CONTENT_SHAPES.filter((kind) => list(own(stored, 'notKept')).includes(kind)),
+    hiddenAs: { date: pick(own(own(stored, 'hiddenAs'), 'date'), HIDDEN_DATES, WHOLLY_HIDDEN.date), link: pick(own(own(stored, 'hiddenAs'), 'link'), HIDDEN_LINKS, WHOLLY_HIDDEN.link) },
     outsideCheckFails: pick(own(stored, 'outsideCheckFails'), OUTSIDE_FAILS, otherwise.outsideCheckFails),
     sources: sourcesIn(own(stored, 'sources')),
     onlyTopics: (Array.isArray(own(stored, 'onlyTopics')) ? list(own(stored, 'onlyTopics')) : [own(stored, 'onlyTopics')]).flatMap(onlyTopicsIn),

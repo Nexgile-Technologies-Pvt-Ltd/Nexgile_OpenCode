@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { StudioChangedSince, StudioProject, type StudioFileInput } from '@nexgile/platform-client'
-import { REFUND } from '../../ontology/__tests__/map-world.ts'
+import { example, REFUND } from '../../ontology/__tests__/map-world.ts'
 import { ENTRIES, HEAD } from '../../releases/__tests__/releases-world.ts'
 import { pipelineWorld, type PipelineWorld } from './pipeline-world.ts'
 
@@ -136,4 +136,27 @@ test('a package that was made from an older version keeps the approvals too', as
   await p.r.m.save(id, [{ path: 'tests/by-hand.yaml', content: text('tests/small-refund.yaml').replaceAll('small-refund', 'by-hand') }])
   const sent = await p.send(id, numbered('6.0.0'), { base: '2', tests: 'no' })
   expect([sent.joined !== null, sent.map]).toEqual([true, { approved: ALL, notApproved: 0 }])
+})
+
+test('of a decision table with variants, the approval of each part stays with its words (STP-2)', async () => {
+  const FILE = 'ontology/rules/refund-by-country.yaml'
+  const table = example('countries').map(({ path, content }) => ({ path, content: `${content.replaceAll(/^( *)state: approved$/gm, '$1state: draft').replaceAll(/^ *approved: \{.*\}\n/gm, '')}# kept by the build\n` }))
+  const id = StudioProject.parse((await p.call(p.build, 'POST', '/projects', { title: 'Countries' })).body).id
+  const sent = (await p.send(id, table, { tests: 'no' })).map
+  expect(sent.approved).toBe(0)
+  await approve(id, ['rule/refund-by-country', 'variant/refund-by-country.austria', 'variant/refund-by-country.france'])
+  const approved = (await p.files(id))[FILE]!
+  // the same package once more goes on, and the approvals are there
+  expect(await p.send(id, table, { tests: 'no' })).toMatchObject({ saved: false, map: { approved: 3, notApproved: sent.notApproved - 3 } })
+  const next = (from: string, to: string, version: string) => table.map((file) => ({ ...file, content: file.path === FILE ? file.content.replace(from, to) : file.path === HEAD ? file.content.replace(/^version: .*$/m, `version: "${version}"`) : file.content }))
+  expect(await p.send(id, next('', '', '2.0.0'), { tests: 'no' })).toMatchObject({ saved: true, map: { approved: 3 } })
+  expect((await p.files(id))[FILE]).toBe(approved)
+  // another value for Austria: only Austria waits again
+  expect(await p.send(id, next('at_most: "300.00"', 'at_most: "350.00"', '2.1.0'), { tests: 'no' })).toMatchObject({ saved: true, map: { approved: 2, notApproved: sent.notApproved - 2 } })
+  const says = Bun.YAML.parse((await p.files(id))[FILE]!) as { state: string; table: { variants: { of: { id: string; state: string }[] } } }
+  expect([says.state, ...says.table.variants.of.map((one) => `${one.id} ${one.state}`)]).toEqual(['approved', 'austria draft', 'switzerland draft', 'france approved'])
+  // a change of a person in one variant stops the next build, as any change does
+  const austria = await p.r.m.entry(id, 'variant/refund-by-country.austria')
+  await p.r.m.decide(id, 'variant/refund-by-country.austria', { decision: 'change', revision: austria.revision, content: { ...austria.content, note: 'Said by a person.' } }, p.A.admin)
+  expect(await ofOthers(id, next('at_most: "300.00"', 'at_most: "350.00"', '2.2.0'))).toEqual([409, expect.any(String)])
 })

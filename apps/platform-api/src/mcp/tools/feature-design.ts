@@ -11,7 +11,7 @@ import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
 import { designPageProblems } from '@nexgile/spec-model/design-pages'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { sectionHeadings } from '@nexgile/spec-model/feature-template'
-import { isUnsettledHeading, restsOnMarkdown, unsettledHeading, unsettledMarkdown } from '@nexgile/spec-model/unsettled'
+import { isUnsettledHeading, restsOnMarkdown, unsettledHeading, unsettledMarkdown, withoutFlagKeys } from '@nexgile/spec-model/unsettled'
 import { featuresToDesign, headingsOfDesign, type FeatureToDesign } from '../../specs/recovery/feature-designs.ts'
 import { readJobs } from '../../specs/recovery/work-store.ts'
 import { projectWritingStandard } from '../../specs/templates.ts'
@@ -75,11 +75,12 @@ export async function asFeatureDesign(deps: McpToolDeps, orgId: string, userId: 
       const what = [...(missing.length > 0 ? [`these sections are missing: ${quoted(missing)}`] : []), ...(empty.length > 0 ? [`these hold nothing: ${quoted(empty)}`] : [])].join(', and ')
       if (what !== '') throw new McpToolFailure('invalid_input', `markdown: ${what}. Nothing was proposed. A design has all of its sections with these words as second-level headings; where there is nothing to say, one sentence says so. Propose the whole design in one call.`)
       const page = { title: feature.title, address: feature.address }
-      const unsettled = unsettledMarkdown(openFlagsOf(feature, given.open ?? []).map(({ flag, said }) => ({ question: flag.question, page, number: flag.number, today: said.today, otherwise: said.otherwise, isNew: work.isNew })), language)
+      const read = (text: string) => withoutFlagKeys(text, feature.flags)
+      const unsettled = unsettledMarkdown(openFlagsOf(feature, given.open ?? []).map(({ flag, said }) => ({ question: flag.question, page, number: flag.number, today: read(said.today), otherwise: read(said.otherwise), isNew: work.isNew })), language)
       const began = feature.documentId === null ? feature.proposedAt : ((await readJobs(tx, work.runId, { id: work.jobId }))[0]?.startedAt ?? feature.proposedAt)
-      const markdown = [...(unsettled === '' ? [] : [unsettled]), given.markdown.trim(), restsOnMarkdown(page, minuteOf(began, language), feature.documentId === null, language)].join('\n\n')
+      const markdown = [...(unsettled === '' ? [] : [unsettled]), read(given.markdown.trim()), restsOnMarkdown(page, minuteOf(began, language), feature.documentId === null, language)].join('\n\n')
       const { open: _open, parent: _parent, folder: _folder, ...rest } = given
-      return { ...rest, markdown, title: feature.design.title, name: feature.design.name, scope: 'module' as const }
+      return { ...rest, summary: read(rest.summary), markdown, title: feature.design.title, name: feature.design.name, scope: 'module' as const }
     },
     { userId, name: 'mcp.feature_design.asked' },
   )
@@ -98,9 +99,11 @@ export async function saidOfDesign(tx: OrgTx, work: PageWork, userId: string, ma
   return `${withoutLines(made.markdown)}${left.length === 0 ? ' Every feature of this answer has its design now.' : ` Still without a design: ${left.map((f) => `\`${f.design.name}\``).join(', ')}.`}`
 }
 
-/** Refuses a suggestion in any other document than the design of one of the features. */
-export async function onlyInDesigns(deps: McpToolDeps, orgId: string, userId: string, work: PageWork, documentId: string): Promise<void> {
-  const docs = (await deps.app.db.withOrg(orgId, (tx) => featuresOf(tx, work, userId), { userId, name: 'mcp.feature_design.documents' })).flatMap((f) => f.design.doc ?? [])
-  if (docs.some((d) => d.id === documentId)) return
+/** Refuses a suggestion in any other document than the design of one of the features. Answers what makes its text one for people. */
+export async function onlyInDesigns(deps: McpToolDeps, orgId: string, userId: string, work: PageWork, documentId: string): Promise<(text: string) => string> {
+  const features = await deps.app.db.withOrg(orgId, (tx) => featuresOf(tx, work, userId), { userId, name: 'mcp.feature_design.documents' })
+  const found = features.find((f) => f.design.doc?.id === documentId)
+  if (found) return (text) => withoutFlagKeys(text, found.flags)
+  const docs = features.flatMap((f) => f.design.doc ?? [])
   throw new McpToolFailure('forbidden', `This answer writes the designs of its features and changes no other document. ${docs.length === 0 ? 'None of them has one yet: propose it with propose_document.' : `Suggest in ${docs.map((d) => `"${d.id}"`).join(', ')}.`}`)
 }

@@ -16,7 +16,7 @@ import { answerQuestions, ask, endedAs, goOnBody, lastAnswer, newChat, orGiveUp,
 import { untilPagesLookedAt } from './looks.ts'
 import type { RunRequest, STEPS } from './state.ts'
 import { acceptAll, changeEverywhere, note, takeProposals } from './take.ts'
-import { Failed, goOn, modelProblem, refusalOf, Stopped, wordsOf, type World } from './world.ts'
+import { Failed, goOn, maybeOfProvider, modelProblem, refusalOf, Stopped, wordsOf, type World } from './world.ts'
 
 /** The meeting that the product `new` is written without, and that `change` brings. */
 export const MEETING = 'meeting-10-december.vtt'
@@ -185,11 +185,12 @@ async function plan({ w, budgetLeft }: StepsOf): Promise<void> {
 /** Its files are being counted, or a run with a tree reads the product. */
 const isPlanned = (run: RecoveryRun): boolean => run.state === 'planning' || run.state === 'reading'
 
-/** Has a paused run go on, with what this program may still spend when it had no money left. */
+/** Has a paused run go on, with what this program may still spend: what was at work when it paused was paid too, so its own limit may be reached. */
 async function goOnWith(w: World, leftUsd: number): Promise<void> {
   const run = await runOf(w)
   const params = { orgId: w.orgId, projectId: projectOf(w), runId: run.id }
-  if (run.pause === 'budget') await w.api.call('specs.recovery.setBudget', { params, body: { budgetUsd: cents(leftUsd + run.spentUsd) } })
+  const budgetUsd = cents(leftUsd + run.spentUsd)
+  if (run.pause === 'budget' || (run.budgetUsd !== null && run.budgetUsd < budgetUsd)) await w.api.call('specs.recovery.setBudget', { params, body: { budgetUsd } })
   if ((await runOf(w)).state === 'paused') await w.api.call('specs.recovery.continue', { params })
 }
 
@@ -250,11 +251,13 @@ async function keepAreas(w: World, seen: Map<string, SeenArea>): Promise<void> {
     const earlier = w.part.requests.filter((r) => r.id.startsWith(`${area.id}:`))
     const cost = area.costUsd - earlier.reduce((sum, r) => sum + r.usd, 0)
     const from = earlier.length === 0 && area.startedAt ? Date.parse(area.startedAt) : begun
-    const model = !isDone && area.lastError === 'turn_failed' ? await modelProblem(w, from ?? w.now()) : null
+    const model = !isDone && maybeOfProvider(area.lastError) ? await modelProblem(w, from ?? w.now()) : null
+    // the overview is there since the map was drawn, and gets its text as suggestions
+    const suggested = area.page?.suggested ?? 0
     const request: RunRequest = {
       id,
       what: `Write the pages of ${area.name}`,
-      ended: isDone ? (area.documents > 0 ? 'written' : 'nothing') : AREA_LIMITS.has(area.lastError!) ? 'stopped' : 'failed',
+      ended: isDone ? (area.documents + suggested > 0 ? 'written' : 'nothing') : AREA_LIMITS.has(area.lastError!) ? 'stopped' : 'failed',
       why: isDone ? null : [wordsOf(areaErrorKey(area.lastError!)), model?.what].filter(Boolean).join(' '),
       code: isDone ? null : (model?.code ?? area.lastError),
       seconds: from === null ? 0 : Math.max(0, Math.round(((area.finishedAt ? Date.parse(area.finishedAt) : w.now()) - from) / 1_000)),
@@ -263,7 +266,7 @@ async function keepAreas(w: World, seen: Map<string, SeenArea>): Promise<void> {
     }
     w.part.requests.push(request)
     w.save()
-    w.say(`${request.what}: ${request.ended}${request.why ? ` (${request.why})` : `, ${area.documents} pages`}, ${(request.seconds / 60).toFixed(1)} min, $${request.usd.toFixed(2)}`)
+    w.say(`${request.what}: ${request.ended}${request.why ? ` (${request.why})` : `, ${area.documents} pages${suggested > 0 ? ` and ${suggested} suggestions` : ''}`}, ${(request.seconds / 60).toFixed(1)} min, $${request.usd.toFixed(2)}`)
   }
 }
 

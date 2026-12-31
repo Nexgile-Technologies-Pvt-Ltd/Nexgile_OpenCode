@@ -2,6 +2,7 @@
  * Files that somebody hands in to begin a run with (FIL-1), those that a program of an agent writes (SBX-3), and those that the Runtime writes from data
  * (FIL-4). The bytes lie in the object store, encrypted, in the parts in which they came (`../files`). Here are the rows: who gave a file, how much of it has arrived, what a look into it found, and the run that began with it.
  */
+import type { ReadingLevel } from '@nexgile/agent-spec/schema'
 import { all, one, pageSize, partOf, rowsOfEach, sqlOf, type AreaTx } from './internal.ts'
 import { runFamily } from './run-family.ts'
 
@@ -23,6 +24,13 @@ export type ToldFile = 'text' | 'nothing'
 export interface FilePart {
   name: string
   size: number
+}
+
+/** A file and the field of the input in which it stands, with what the field says of its pages that are pictures (BLD-4). */
+export interface FileOfField {
+  id: string
+  field: string
+  reading?: ReadingLevel | undefined
 }
 
 export interface FileRow {
@@ -51,6 +59,8 @@ export interface FileRow {
   caseId: string | null
   /** Of the input of its run, such as `invoice` or `papers.2`. */
   field: string | null
+  /** What the field or the knowledge base of the file says about it. Null: nothing, so the setting of the area counts. */
+  reading: ReadingLevel | null
   /** Of one that an agent made: the step, and the program (`code.asked`). */
   step: string | null
   requestKey: string | null
@@ -102,7 +112,7 @@ const fromRow = ({ parts, holds, drawn, dataKey, keyId, givenAs, giver, ...row }
 
 const columnsOf = (tx: AreaTx) => partOf(tx)`
   id, state, name, type, size::float8 as size, received::float8 as received, digest, has_password as "hasPassword", told, parts::text as parts, data_key as "dataKey", key_id as "keyId",
-  given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field, step, request_key as "requestKey", newer, version, template, made_from as "madeFrom", holds::text as holds, drawn::text as drawn`
+  given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field, coalesce(reading, (select b.reading from knowledge_bases b where b.area_id = ${tx.area} and b.id = base_id)) as reading, step, request_key as "requestKey", newer, version, template, made_from as "madeFrom", holds::text as holds, drawn::text as drawn`
 
 export interface NewFile extends Pick<FileRow, 'id' | 'name' | 'type' | 'size' | 'digest' | 'givenBy' | 'addedAt'> {
   told?: ToldFile | null
@@ -186,12 +196,26 @@ export async function endLook(tx: AreaTx, id: string, found: FileFound): Promise
   return row && fromRow(row)
 }
 
+/** Whichever of the two tables has the file: how much is read on its pages that are pictures. False: it does not say `was` any more, or it is gone. */
+export async function setFileReading(tx: AreaTx, { fileId, was, level }: { fileId: string; was: ReadingLevel | null; level: ReadingLevel }): Promise<boolean> {
+  const sql = sqlOf(tx)
+  const of = await sql`update files set reading = ${level} where area_id = ${tx.area} and id = ${fileId} and state = 'ready' and base_id is null and reading is not distinct from ${was} and ${level} is distinct from ${was} returning id`
+  if (of.length > 0) return true
+  return (await sql`update question_files set reading = ${level} where area_id = ${tx.area} and id = ${fileId} and state <> 'gone' and reading is not distinct from ${was} and ${level} is distinct from ${was} returning id`).length > 0
+}
+/** What somebody has said for the file. Null: nobody has. Undefined: there is no such file. */
+export async function readingOfFile(tx: AreaTx, fileId: string): Promise<ReadingLevel | null | undefined> {
+  return one(await sqlOf(tx)<{ reading: ReadingLevel | null }>`
+    select reading from files where area_id = ${tx.area} and id = ${fileId} and state = 'ready' and base_id is null
+    union all select reading from question_files where area_id = ${tx.area} and id = ${fileId} and state <> 'gone'`)?.reading
+}
+
 /** From now on the files belong to this run and to its case. False: one of them is not there any more, or another run has begun with it. */
-export async function giveFilesToRun(tx: AreaTx, files: ReadonlyArray<{ id: string; field: string }>, { runId, caseId }: { runId: string; caseId: string }): Promise<boolean> {
+export async function giveFilesToRun(tx: AreaTx, files: readonly FileOfField[], { runId, caseId }: { runId: string; caseId: string }): Promise<boolean> {
   if (files.length === 0) return true
   const rows = await sqlOf(tx)`
-    update files f set run_id = ${runId}, case_id = ${caseId}, field = n.field, until = null
-    from jsonb_to_recordset(${JSON.stringify(files)}::text::jsonb) as n (id text, field text)
+    update files f set run_id = ${runId}, case_id = ${caseId}, field = n.field, reading = n.reading, until = null
+    from jsonb_to_recordset(${JSON.stringify(files)}::text::jsonb) as n (id text, field text, reading text)
     where f.area_id = ${tx.area} and f.id = n.id and f.state = 'ready' and f.run_id is null and f.base_id is null returning f.id`
   return rows.length === files.length
 }

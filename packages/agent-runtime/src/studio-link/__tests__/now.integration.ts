@@ -41,11 +41,12 @@ beforeEach(async () => {
   })
   await owner`delete from questions`
 })
-afterEach(async () => {
+const stopAll = async () => {
   const ending = Promise.all(programs.map((program) => program.stop(clock.now())))
   programs = []
   await ending
-})
+}
+afterEach(stopAll)
 
 const counted = async <T>(work: () => Promise<T>): Promise<T> => {
   busy++
@@ -200,6 +201,48 @@ test('what waits, the budget and the agents kept back: none of them leaves, and 
   expect(requests('/agents')).toEqual([])
   expect(studio.seen.some(({ body }) => body.includes('12.5'))).toBe(false)
   expect(day()).toMatchObject({ started: 1, costUsd: '0.5' })
+  expect(one.errors).toEqual([])
+}, 60_000)
+
+test('the models that judge by rules in words, with what they cost and how often they were right: each kept back by its own word, and only from an area that has such rules', async () => {
+  await pair()
+  const measured = { digest: 'a'.repeat(64), of: 50, right: 48, missed: 1, wrongAlarms: 1, notJudged: 0, p95Ms: 900, costUsd: '0.012', at: `${DAY}T05:00:00.000Z` }
+  const judgesOf: StudioLinkOptions['judgesOf'] = async (area, { withCost }) => (area === 'finance' ? [{ role: 'judge', prices: withCost ? { input: '1', output: '5' } : null, measured: [{ ...measured, costUsd: withCost ? '0.012' : null }] }] : null)
+  const told = async (...keepsBack: StudioLinkNumber[]) => {
+    const one = program(keepsBack, { judgesOf })
+    await pass(6 * MINUTE)
+    expect(one.errors).toEqual([])
+    await stopAll()
+    return now()!.areas.map(({ id, judges }) => [id, judges])
+  }
+  expect(await told()).toEqual([['finance', [{ role: 'judge', prices: { input: '1', output: '5' }, measured: [measured] }]], ['sales', undefined]])
+  expect(await told('cost')).toEqual([['finance', [{ role: 'judge', prices: null, measured: [{ ...measured, costUsd: null }] }]], ['sales', undefined]])
+  expect(await told('quality')).toEqual([['finance', undefined], ['sales', undefined]])
+}, 60_000)
+
+test('what programs can use goes to Studio only with the address of this Runtime, only from an area that has it, and at once when an administrator opens something more', async () => {
+  await pair()
+  const open = [{ kind: 'workflow' as const, package: 'refunds', name: 'refund', address: 'refunds-refund' }]
+  let asked = 0
+  const programsOf: StudioLinkOptions['programsOf'] = async (area) => {
+    asked++
+    return area === 'finance' ? { has: ['files', 'a2a'], open: [...open] } : null
+  }
+  const programsNow = () => now()!.areas.map(({ id, programs }) => [id, programs])
+  program([], { programsOf })
+  await pass(MINUTE)
+  expect([programsNow(), asked]).toEqual([[['finance', undefined], ['sales', undefined]], 0])
+  await stopAll()
+  const one = program([], { programsOf, console: 'https://agents.example.com' })
+  await pass(MINUTE)
+  expect(programsNow()).toEqual([['finance', { has: ['files', 'a2a'], open }], ['sales', undefined]])
+  // somebody who has the page open in Studio waits for it, so it does not wait for the next round of five minutes
+  const before = asked
+  await pass(MINUTE)
+  expect(asked).toBeGreaterThan(before)
+  open.push({ ...open[0]!, name: 'close', address: 'refunds-close' })
+  await pass(20_000)
+  expect(programsNow()).toEqual([['finance', { has: ['files', 'a2a'], open }], ['sales', undefined]])
   expect(one.errors).toEqual([])
 }, 60_000)
 

@@ -3,8 +3,9 @@
  * same request twice sets the same once. Whoever may not change a project, or an area that does not let its work be used, is left out and named: the others are set.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgRole, StudioAgentInPlace, StudioLookAtMany, StudioLooksSet } from '@nexgile/platform-client'
+import type {  StudioAgentInPlace, StudioLookAtMany, StudioLooksSet } from '@nexgile/platform-client'
 import type { AuditSink } from '../../../audit/sink.ts'
+import { type Standing } from '../../../authz/policy.ts'
 import { ApiError } from '../../../http/errors.ts'
 import type { StudioActor } from '../../projects/service.ts'
 import { rightsInProjects } from '../../rights.ts'
@@ -25,7 +26,7 @@ interface Chosen {
 }
 
 /** Which of them can be set, and why the others cannot. To turn a look off is always possible where the person may change the project. */
-async function sortOut(tx: OrgTx, by: { userId: string; role: OrgRole }, places: readonly StudioAgentInPlace[], isOn: boolean, isSet: (place: StudioAgentInPlace) => boolean): Promise<{ chosen: Chosen[]; left: Left[] }> {
+async function sortOut(tx: OrgTx, by: Standing & { userId: string }, places: readonly StudioAgentInPlace[], isOn: boolean, isSet: (place: StudioAgentInPlace) => boolean): Promise<{ chosen: Chosen[]; left: Left[] }> {
   const rights = await rightsInProjects(tx, 'studio.package.edit', places.map(({ projectId }) => projectId), by)
   // projects of others, or that are shut to this person: not even that they are there
   if (rights.size === 0) throw new ApiError('not_found')
@@ -44,7 +45,7 @@ async function sortOut(tx: OrgTx, by: { userId: string; role: OrgRole }, places:
   return { chosen, left }
 }
 
-export async function lookAtMany(env: ManyEnv, tx: OrgTx, actor: StudioActor & { userId: string }, role: OrgRole, limitId: string, { agents, monthUsd, version, ...rhythm }: StudioLookAtMany): Promise<StudioLooksSet> {
+export async function lookAtMany(env: ManyEnv, tx: OrgTx, actor: StudioActor & { userId: string }, standing: Standing, limitId: string, { agents, monthUsd, version, ...rhythm }: StudioLookAtMany): Promise<StudioLooksSet> {
   await checkTimeZone(tx, rhythm.timeZone)
   const now = new Date(env.now())
   const places = [...new Map(agents.map((place) => [placeKey(place), place])).values()]
@@ -52,7 +53,7 @@ export async function lookAtMany(env: ManyEnv, tx: OrgTx, actor: StudioActor & {
   await tx.named('studio.limits.turns')`select pg_advisory_xact_lock(hashtextextended(${`studio-look-at-many:${tx.orgId}`}, 0))`
   // first what is set for each of them, then the limit: a look that begins now does it in the same order
   const before = await holdWatches(tx, places, now)
-  const { chosen, left } = await sortOut(tx, { userId: actor.userId, role }, places, rhythm.isOn, (place) => before.has(placeKey(place)))
+  const { chosen, left } = await sortOut(tx, { ...standing, userId: actor.userId }, places, rhythm.isOn, (place) => before.has(placeKey(place)))
   if (chosen.length === 0) {
     throw new ApiError('conflict', 'Nothing was set: none of these agents can be looked at.', { details: { reason: 'nobody_left', left: left.slice(0, 20) } })
   }

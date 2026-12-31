@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { generateKeys, keySigner, signRelease } from '@nexgile/agent-spec/release'
 import { openFiles } from '../folder.ts'
 import { CHECK_SECRET, type CompanyDouble, startCompany, startExample } from './company-double.ts'
+import { changed, EXAMPLE_IN_TYPESCRIPT, MEMORY_KEY, MISTAKES, startMemory } from './memory-double.ts'
 import { RUN, STOP, type Mode } from './runtime-double.ts'
 
 export interface ExitCase {
@@ -202,6 +203,10 @@ export const EXIT_CASES: ExitCase[] = [
   { command: 'check-server', exit: 1, says: 'a server that looks at no signature', args: ['check-server'], company: () => startCompany(() => ({ decision: 'go_on' })), env: () => ({ NEXGILE_CHECK_SECRET: CHECK_SECRET }), reads: /^WRONG {2}a request without a signature .*\n[\s\S]*\n4 of 14 answers are wrong\.$/m },
   { command: 'check-server', exit: 2, says: 'no secret', args: ['check-server', 'http://127.0.0.1:9/'], reads: 'Give the secret with which the Runtime signs' },
   { command: 'check-server', exit: 4, says: 'nobody there', args: ['check-server', 'http://127.0.0.1:9/'], env: () => ({ NEXGILE_CHECK_SECRET: CHECK_SECRET }), reads: 'Cannot reach the server' },
+  { command: 'check-memory', exit: 0, says: 'the example of the guide', args: ['check-memory'], company: () => startMemory(EXAMPLE_IN_TYPESCRIPT), env: () => ({ NEXGILE_MEMORY_KEY: MEMORY_KEY }), reads: 'The service does what it should. Its slowest answer took ' },
+  { command: 'check-memory', exit: 1, says: 'a service that takes any key', args: ['check-memory'], company: () => startMemory(changed(EXAMPLE_IN_TYPESCRIPT, ...MISTAKES[0]!.changes)), env: () => ({ NEXGILE_MEMORY_KEY: MEMORY_KEY }), reads: /^wrong key +WRONG: answers 200 to "read", must be 401\n[\s\S]*\n2 things are wrong\. No area can use the service like this\.$/m },
+  { command: 'check-memory', exit: 2, says: 'no key', args: ['check-memory', 'http://127.0.0.1:9/'], reads: 'Give the key with which the Runtime signs in' },
+  { command: 'check-memory', exit: 4, says: 'nobody there', args: ['check-memory', 'http://127.0.0.1:9/'], env: () => ({ NEXGILE_MEMORY_KEY: MEMORY_KEY }), reads: 'Cannot reach the service' },
   { command: 'version', exit: 0, says: 'the version', args: ['version'], reads: 'nexgile.agents/v1' },
   { command: 'version', exit: 2, says: 'a word too many', args: ['version', 'x'], reads: '"version" takes nothing after its name' },
 ]

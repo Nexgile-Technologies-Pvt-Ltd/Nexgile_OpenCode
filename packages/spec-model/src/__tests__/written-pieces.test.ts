@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { builtInFeatureTemplate, featurePageHeadings, fitToFeatureTemplate } from '../feature-template.ts';
-import { joinPieces, sameTitle, titleKeyOf, writtenTitles } from '../written-pieces.ts';
+import { headingOver, joinPieces, sameTitle, titleKeyOf, writtenTitles } from '../written-pieces.ts';
 
 const requirement = (n: number, title: string, words = 'the system shall pay the invoice') => `### Requirement ${n}: ${title}\n\nAs a clerk, I want ${title.toLowerCase()}, so that I am quick.\n\n#### Acceptance criteria\n\n${n}.1 WHEN an invoice arrives, ${words}.`;
 
@@ -98,6 +98,18 @@ describe('titles', () => {
     const page = '# Steering\n\n## Goals\n\nBe quick.\n\n### For clerks\n\nLess typing.\n\n## Risks\n';
     expect(writtenTitles(page, 'steering')).toEqual({ unit: 'parts', titles: ['Goals'], parts: [] });
     expect(writtenTitles(page, 'steering', ['For clerks', 'Risks']).titles).toEqual(['Goals', 'For clerks']);
+  });
+
+  test('the heading that words stand under, whatever marks they are quoted without; none where they stand twice, nowhere or above the first heading', () => {
+    const page = '# Match\n\nA lead.\n\n## Overview\n\n_Who uses it, and **where** it starts._\n\n## Requirements\n\n_One part for each thing._\n\n### REQ-MAT-001: <title>\n\n1. WHEN <trigger> THEN THE <system> SHALL <response>\n\n## Rules\n\nTwice.\n\n## Not part of this\n\nTwice.\n';
+    expect(headingOver(page, '_Who uses it, and **where** it starts._')).toBe('## Overview');
+    expect(headingOver(page, 'Who uses it, and where it starts.')).toBe('## Overview');
+    expect(headingOver(page, '## Requirements')).toBe('## Requirements');
+    // of several lines the last one counts: a text that is inserted goes after it
+    expect(headingOver(page, '_One part for each thing._\n\n### REQ-MAT-001: <title>\n')).toBe('### REQ-MAT-001: <title>');
+    expect(headingOver(page, 'A lead.')).toBe('# Match');
+    for (const none of ['Twice.', 'Nowhere.', '', ' \n ', '**']) expect(headingOver(page, none)).toBe('');
+    expect(headingOver('Words alone.', 'Words alone.')).toBe('');
   });
 
   test('an empty page has none', () => {

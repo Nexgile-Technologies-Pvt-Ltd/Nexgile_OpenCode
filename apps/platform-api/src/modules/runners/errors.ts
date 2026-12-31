@@ -28,6 +28,11 @@ export function runnerProviderNotConfigured(): ApiError {
 }
 
 /** 402 `quota_exceeded` for the organisation's workspace or concurrent-runner limit (until PLT-11's plans). */
+/** 409: MCH-10, the size `gpu` where our cloud has no card for the organisation. */
+export function noCardInCloud(): ApiError {
+  return new ApiError('conflict', 'Our cloud has no machine with a graphics card for this organisation. Choose another size, or a machine of your own that has one.', { details: { reason: 'no_machine', problem: 'no_card' } })
+}
+
 export function quotaExceeded(limit: 'workspaces' | 'running', max: number): ApiError {
   const message =
     limit === 'workspaces'

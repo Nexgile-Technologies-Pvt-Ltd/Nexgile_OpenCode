@@ -3,101 +3,43 @@
  * MCH-5's end-to-end check of Docker in a workspace against the runner image in `platform` mode:
  *
  *   bun run runner:image && docker pull postgres:17-alpine
- *   bun infra/runner/docker-smoke.ts [--kills <number>] [--json <file>] [--keep]
+ *   bun infra/runner/docker-smoke.ts [--kills <number>] [--json <file>] [--keep] [--small-disk: only part 8]
  *
  * It starts, on this host, RUN-01's fake platform and the image (`RUNNER_IMAGE`, default nexgile/cloud-runner:dev) with
  * RUN-09's security profile on the host network. The one container image that it uses comes out of this host's Docker as a
- * file, so nothing is fetched. Then, over the runner's WebSocket RPC, as a terminal and the settings do it:
+ * file, and a company's own registry is a server of the test, so nothing is fetched from outside. Then, over the runner's WebSocket RPC, as a terminal and the settings do it:
  *
  * 1. While the platform offers no Docker there is no `docker`; when an Admin turned it off, `docker` says so.
- * 2. The first command starts the engine. A PostgreSQL container answers in less than 5 seconds.
+ * 2. The first command starts the engine. A PostgreSQL container answers in less than 5 seconds. A company's own registry
+ *    with its own certificate and a sign-in: `docker pull` and a build take images from it.
  * 3. A Compose project with a web page and a database: the page is reached as `localhost` in another terminal and in the
  *    Browser panel; its files are the project's.
  * 4. Nobody gets out: privileged containers, the host's folders and processes, the runner's own files and ports, other
- *    networks, the engine's socket used from inside a container.
+ *    networks, the engine's socket used from inside a container. Of the company's own network a container reaches what an Admin opened.
  * 5. A container that takes too much memory ends, and the workspace goes on; memory is never two programs' at once.
  * 6. The runner stops and starts: images, volumes and the project are there. The engine is killed, and so is the runner
  *    (`--kills`, usually 3 times): the next command says it, or works, and nothing that was written is lost.
  * 7. The workspace's own switch, "delete everything", and the organisation's switch.
+ * 8. In a workspace with a small disk, a container writes until nothing is left for it: the workspace goes on, and so does Docker.
  *
  * One PASS or FAIL line per check; exit 1 on any FAIL.
  */
-import { spawnSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { CliRpcClient } from '../../apps/cli/src/client.ts'
-import { startFakePlatform, type FakePlatform } from '../../apps/cloud-runner/src/__tests__/helpers/fake-platform.ts'
+import { chmodSync, cpSync } from 'node:fs'
+import { join } from 'node:path'
+import { createServer } from 'node:http'
+import { connect as connectTo } from 'node:net'
 import type { WorkspaceMachineState } from '../../packages/protocol/src/index.ts'
-import { startFixtureGateway } from './browser-live-smoke.ts'
-import { commandOutput } from './breakout/driver.ts'
+import { TunnelFailed } from '../../packages/tunnel/src/index.ts'
+import { REGISTRY, startCompanyRegistry } from './smoke-registry.ts'
+import { Checks, docker, FILES, haveImages, IMAGE, now, option, sleep, startWorkspace, waitFor, type Workspace } from './workspace-container.ts'
 
-const ROOT = resolve(import.meta.dir, '../..')
-const IMAGE = process.env.RUNNER_IMAGE || 'nexgile/cloud-runner:dev'
 const POSTGRES = 'postgres:17-alpine'
-const FILES = '/opt/docker-smoke'
-const [RPC, HEALTH] = [9150, 9151]
+const PORTS = { rpc: 9150, health: 9151 }
+const HEALTH = PORTS.health
 const OFFER = { isOn: true, memoryMb: 1024, diskGb: 4 }
 
-const option = (name: string) => { const at = process.argv.indexOf(name); return at < 0 ? undefined : process.argv[at + 1] }
-const json = option('--json')
 const kills = Number(option('--kills') ?? 3)
 const keep = process.argv.includes('--keep')
-
-const checks: Array<{ ok: boolean; what: string; detail?: string }> = []
-function check(ok: boolean, what: string, detail = ''): boolean {
-  checks.push({ ok, what, ...(detail ? { detail } : {}) })
-  console.log(`${ok ? 'PASS' : 'FAIL'} ${what}${detail ? `: ${detail.replace(/\s+/g, ' ').slice(0, 300)}` : ''}`)
-  return ok
-}
-const sleep = (ms: number) => new Promise(done => setTimeout(done, ms))
-async function waitFor<T>(what: string, probe: () => T | null | undefined | false | Promise<T | null | undefined | false>, ms = 15_000, every = 25): Promise<T> {
-  for (const until = Date.now() + ms; ;await sleep(every)) {
-    const value = await probe()
-    if (value) return value
-    if (Date.now() > until) throw new Error(`timed out after ${ms / 1000} s waiting for ${what}`)
-  }
-}
-function docker(...args: string[]): { code: number; out: string; err: string } {
-  const result = spawnSync('docker', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-  return { code: result.status ?? 1, out: result.stdout ?? '', err: result.stderr ?? '' }
-}
-const now = () => performance.now()
-
-class Member {
-  state: WorkspaceMachineState | null = null
-  private printed = new Map<string, string>()
-  private typed = 0
-
-  constructor(readonly client: CliRpcClient, private readonly workspaceId: string) {
-    client.on('containers:state-changed', (state: unknown) => { this.state = state as WorkspaceMachineState })
-    client.on('terminal:data', (id: unknown, data: unknown) => { this.printed.set(String(id), (this.printed.get(String(id)) ?? '') + String(data)) })
-  }
-
-  call<T = unknown>(channel: string, ...args: unknown[]): Promise<T> {
-    return this.client.invoke(channel, ...args) as Promise<T>
-  }
-
-  refusal(channel: string, ...args: unknown[]): Promise<string> {
-    return this.call(channel, ...args).then(() => 'was allowed', (error: Error) => error.message)
-  }
-
-  async terminal(name: string): Promise<string> {
-    const { id } = await this.call<{ id: string }>('sessions:create', this.workspaceId, { name, permissionMode: 'allow-all' })
-    await this.call('terminal:open', id, { cols: 400, rows: 48 })
-    return id
-  }
-
-  /** What `command` prints in the terminal, and how it ended. */
-  async run(terminal: string, command: string, ms = 60_000): Promise<{ text: string; code: number; ms: number }> {
-    const [from, n, at] = [(this.printed.get(terminal) ?? '').length, ++this.typed, now()]
-    const file = `/tmp/smoke-${n}.sh`
-    await this.call('terminal:write', terminal, `echo ${Buffer.from(command).toString('base64')} | base64 -d > ${file}; echo smoke-${n}-start-$((40+1)); . ${file}; echo; echo smoke-${n}-$?-code; echo smoke-${n}-end-$((40+2))\r`)
-    const text = await waitFor(`"${command.slice(0, 80)}"`, () => commandOutput((this.printed.get(terminal) ?? '').slice(from), `smoke-${n}-start-41`, `smoke-${n}-end-42`), ms, 5)
-    return { text: text.replace(new RegExp(`\\s*smoke-${n}-\\d+-code\\s*$`), '').trim(), code: 0, ms: Math.round(now() - at) }
-  }
-}
 
 const COMPOSE = `services:
   web:
@@ -136,71 +78,38 @@ const WAYS_OUT: Array<[what: string, args: string, says: RegExp]> = [
 ]
 
 async function main(): Promise<number> {
-  for (const [image, how] of [[IMAGE, 'bun run runner:image'], [POSTGRES, `docker pull ${POSTGRES}`]] as const) {
-    if (docker('image', 'inspect', image).code === 0) continue
-    console.log(`FAIL the image ${image} is not here: ${how}`)
-    return 1
-  }
-  const work = mkdtempSync(join(tmpdir(), 'docker-smoke-'))
-  chmodSync(work, 0o755)
-  const credDir = join(work, 'cred')
-  mkdirSync(credDir)
-  chmodSync(credDir, 0o777)
-  const credFile = join(credDir, 'runner-credential')
-  mkdirSync(join(work, 'files'))
-  if (docker('save', '-o', join(work, 'files/postgres.tar'), POSTGRES).code !== 0) throw new Error('the image could not be saved')
-  chmodSync(join(work, 'files/postgres.tar'), 0o644)
-  cpSync(join(import.meta.dir, 'engine/memory-test.c'), join(work, 'files/memory-test.c'))
-  const container = `nexgile-docker-smoke-${process.pid}`
-  const measured: Record<string, unknown> = {}
-  let platform: FakePlatform | null = null
-  let gateway: Awaited<ReturnType<typeof startFixtureGateway>> | null = null
-  let eddie: Member | null = null
-  const log = () => { const said = docker('logs', container); return `${said.out}\n${said.err}` }
+  if (!haveImages([IMAGE, 'bun run runner:image'], [POSTGRES, `docker pull ${POSTGRES}`])) return 1
+  const checks = new Checks()
+  const { check, measured } = checks
+  let workspace: Workspace | null = null
+  const registry = await startCompanyRegistry()
+  const stock = createServer((_, res) => { res.end('42 lamps\n') })
+  await new Promise<void>(done => stock.listen(0, '127.0.0.1', done))
 
   try {
-    gateway = await startFixtureGateway([], null)
-    platform = await startFakePlatform({
-      heartbeatSeconds: 5,
-      onBootstrapReissued: (token) => {
-        writeFileSync(credFile, `${token}\n`)
-        chmodSync(credFile, 0o644)
+    workspace = await startWorkspace({
+      name: 'docker-smoke', ports: PORTS, offer: null, here: { [REGISTRY]: registry.port },
+      dockerArgs: ['-v', `${registry.authority}:/run/company-ca.pem:ro`, '-e', 'NODE_EXTRA_CA_CERTS=/run/company-ca.pem', ...(process.env.DOCKER_SMOKE_DOCKER_ARGS?.split(' ').filter(Boolean) ?? [])],
+      files(folder) {
+        if (docker('save', '-o', join(folder, 'postgres.tar'), POSTGRES).code !== 0) throw new Error('the image could not be saved')
+        chmodSync(join(folder, 'postgres.tar'), 0o644)
+        cpSync(join(import.meta.dir, 'engine/memory-test.c'), join(folder, 'memory-test.c'))
       },
     })
-    platform.writeCredentialFile(credFile)
-    chmodSync(credFile, 0o644)
-    const offer = (containers: typeof OFFER | null) => platform!.setHeartbeatAnswer(containers ? { enabledFeatures: ['cloud.containers'], containers } : { enabledFeatures: [] })
-    offer(null)
-    docker('volume', 'create', `${container}-data`)
-    const env = {
-      NEXGILE_RUNNER_MODE: 'platform', NEXGILE_ENV: 'development', NEXGILE_RPC_HOST: '127.0.0.1', NEXGILE_RPC_PORT: String(RPC), NEXGILE_HEALTH_HOST: '127.0.0.1', NEXGILE_HEALTH_PORT: String(HEALTH),
-      NEXGILE_PLATFORM_URL: platform.url, NEXGILE_RUNNER_TOKEN_ISSUER: platform.issuer, NEXGILE_RUNNER_JWKS_URL: platform.jwksUrl, NEXGILE_WORKSPACE_ID: platform.workspaceId, NEXGILE_RUNNER_ID: platform.runnerId,
-      NEXGILE_RUNNER_CREDENTIAL_FILE: '/run/nexgile-cred/runner-credential', NO_PROXY: '127.0.0.1,localhost', HTTPS_PROXY: `http://127.0.0.1:${gateway.port}`, NEXGILE_EGRESS_ALLOWED_DOMAINS: 'registry.npmjs.org',
-    }
-    const started = docker('run', '-d', '--name', container, '--network', 'host', '--user', '10001:10001', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
-      '--security-opt', `seccomp=${join(ROOT, 'infra/runner/security/seccomp-runner.json')}`, '--security-opt', 'systempaths=unconfined',
-      '--tmpfs', '/tmp:rw,exec,nosuid,nodev,size=1g', '--tmpfs', '/run/nexgile:rw,noexec,nosuid,nodev,size=1m,uid=10001,gid=10001',
-      '--ipc', 'private', '--cpus', '2', '--memory', '4096m', '--memory-swap', '4096m', '--pids-limit', '2048',
-      '-v', `${container}-data:/data`, '-v', `${credDir}:/run/nexgile-cred`, '-v', `${join(work, 'files')}:${FILES}:ro`, ...(process.env.DOCKER_SMOKE_DOCKER_ARGS?.split(' ').filter(Boolean) ?? []),
-      ...Object.entries(env).flatMap(([name, value]) => ['-e', `${name}=${value}`]), IMAGE)
-    if (started.code !== 0) throw new Error(started.err.trim())
-
-    const ready = () => waitFor('the runner', () => {
-      if (docker('inspect', '-f', '{{.State.Status}}', container).out.trim() === 'exited') throw new Error(`the runner ended: ${log().trim().split('\n').at(-1)}`)
-      return fetch(`http://127.0.0.1:${HEALTH}/ready`).then(answer => answer.ok, () => false)
-    }, 150_000, 200)
-    const connect = async (role: 'editor' | 'viewer'): Promise<Member> => {
-      const client = new CliRpcClient(`ws://127.0.0.1:${RPC}`, { token: await platform!.mintClientToken({ sub: randomUUID(), role, name: role }), requestTimeout: 180_000, connectTimeout: 15_000 })
-      await client.connect()
-      const [workspace] = await client.invoke('workspaces:get') as Array<{ id: string }>
-      await client.invoke('window:switchWorkspace', workspace!.id)
-      const member = new Member(client, workspace!.id)
-      member.state = await member.call<WorkspaceMachineState>('containers:state')
-      return member
-    }
+    const { container, connect, log, offer, ready } = workspace
+    // A system in the company's own network that an Admin opened for this workspace, and one that nobody opened
+    const persons: Array<string | null> = []
+    const port = (stock.address() as { port: number }).port
+    workspace.platform.setSystems({
+      version: 'one', open: [{ hosts: ['stock.company.test'], port: 80, kind: 'http' }], closed: [{ hosts: ['wiki.company.test'], port: 80, kind: 'http' }], authorities: [], openers: ['Adam Admin'],
+    }, async ({ host, person }) => {
+      persons.push(person)
+      if (host !== 'stock.company.test') throw new TunnelFailed('not_open', `${host} is not open for this workspace. Ask Adam Admin.`)
+      return connectTo(port, '127.0.0.1')
+    })
+    workspace.run()
     await ready()
-    eddie = await connect('editor')
-    let me = eddie
+    let me = await connect('editor')
     let one = await me.terminal('one')
     const state = () => me.state!.docker
     const status = (wanted: string, ms = 20_000) => waitFor(`the state ${wanted}`, () => state().status === wanted, ms)
@@ -241,6 +150,13 @@ async function main(): Promise<number> {
     measured.postgresMs = starts
     check(starts.toSorted((a, b) => a - b)[1]! < 5_000, 'a PostgreSQL container answers in less than 5 seconds', `${starts.join(', ')} ms`)
     await me.run(one, 'docker rm -fv first')
+    const stranger = await me.run(one, `docker pull -q ${registry.image} 2>&1`)
+    check(/no basic auth credentials/.test(stranger.text), 'a company\'s registry wants a sign-in', stranger.text)
+    const signIn = await me.run(one, `echo ${registry.password} | docker login -u ${registry.user} --password-stdin ${REGISTRY} 2>&1 | grep -c Succeeded`)
+    const built = await me.run(one, `printf 'FROM ${registry.image}\\nCOPY --from=${POSTGRES} /lib/ld-musl-* /lib/\\nCOPY --from=${POSTGRES} /bin/busybox /bin/busybox\\nRUN ["/bin/busybox", "cat", "/from-the-company"]\\n' | docker buildx build --progress plain -t from-the-company - 2>&1 | grep -E 'hello|ERROR' | head -n 2`)
+    check(signIn.text === '1' && /^#\d+ [\d.]+ hello$/.test(built.text), 'after it a build takes an image from there, whose certificate is the company\'s own', built.text)
+    const pulled = await me.run(one, `docker pull -q ${registry.image} 2>&1; docker logout ${REGISTRY} > /dev/null; docker image rm ${registry.image} from-the-company 2>&1 | grep -c Untagged`)
+    check(pulled.text.startsWith(`${registry.image}\n`), 'and so does `docker pull`', pulled.text)
 
     console.log('3. a project of two containers')
     await me.run(one, `mkdir -p smoke/site && cd smoke && echo ${Buffer.from(COMPOSE).toString('base64')} | base64 -d > compose.yaml && echo '<title>Tea shop</title><h1>Open</h1>' > site/page.html`)
@@ -267,6 +183,9 @@ async function main(): Promise<number> {
       const answer = await me.run(one, `docker run --rm ${args.replace('IMAGE', POSTGRES)} 2>&1`)
       check(says.test(answer.text), `no container gets ${what}`, answer.text)
     }
+    const company = await me.run(one, `curl -sS http://stock.company.test/; for name in stock wiki; do docker run --rm ${POSTGRES} wget -T 10 -qO- http://$name.company.test/; done 2>&1`)
+    check((company.text.match(/42 lamps/g)?.length ?? 0) === 2 && /wiki\.company\.test is not open for this workspace\. Ask Adam Admin\./.test(company.text), 'a container reaches what an Admin opened of the company\'s own network, and hears who can open the rest', company.text)
+    check(persons.length === 3 && persons.slice(1).every(person => person === null), 'in nobody\'s name', JSON.stringify(persons))
     const asks = JSON.stringify({ Image: POSTGRES, HostConfig: { Privileged: true } })
     const request = Buffer.from(`POST /containers/create HTTP/1.0\r\nContent-Type: application/json\r\nContent-Length: ${asks.length}\r\n\r\n${asks}`).toString('base64')
     const inner = await me.run(one, `docker run --rm -v /var/run/docker.sock:/var/run/docker.sock ${POSTGRES} sh -c 'echo ${request} | base64 -d | nc local:/var/run/docker.sock 2>&1 | tail -n 1'`)
@@ -290,7 +209,7 @@ async function main(): Promise<number> {
     const again = async () => {
       await ready()
       me.client.destroy()
-      me = eddie = await connect('editor')
+      me = await connect('editor')
       ;[one, two] = [await me.terminal('one again'), await me.terminal('two again')]
     }
     const kept = async (what: string) => {
@@ -342,22 +261,52 @@ async function main(): Promise<number> {
     check(!/smoke_data|smoke-db|POSTGRES_PASSWORD/.test(log()), 'its log names no container, no volume and no variable')
   } catch (error) {
     check(false, 'docker-smoke', (error as Error).message)
-    console.log(log().split('\n').filter(line => /containers\.|"level":"(error|fatal)"/.test(line)).slice(-15).map(line => line.replace(/^.*?"event":/, '').slice(0, 300)).join('\n'))
+    if (workspace) console.log(workspace.tail(/containers\./))
   } finally {
-    eddie?.client.destroy()
-    if (keep) console.log(`kept: ${container}`)
-    else {
-      docker('rm', '-f', container)
-      docker('volume', 'rm', '-f', `${container}-data`)
-    }
-    await platform?.stop().catch(() => {})
-    await gateway?.close().catch(() => {})
-    rmSync(work, { recursive: true, force: true })
+    await workspace?.close(keep)
+    registry.close()
+    stock.close()
   }
-  const failed = checks.filter(one => !one.ok).length
-  if (json) writeFileSync(json, `${JSON.stringify({ image: IMAGE, at: new Date().toISOString(), failed, checks, measured }, null, 2)}\n`)
-  console.log(`docker-smoke: ${checks.length - failed} passed, ${failed} failed ${JSON.stringify(measured)}`)
-  return failed === 0 ? 0 : 1
+  await smallDisk(checks)
+  return checks.end('docker-smoke', option('--json'))
 }
 
-if (import.meta.main) process.exit(await main())
+/** An image of the workspace's own programs, and a container that writes more than there is. Docker may have 4 GB here, and the disk has 1.6. */
+async function smallDisk({ check }: Checks): Promise<void> {
+  console.log('8. a small disk')
+  const small = await startWorkspace({ name: 'docker-smoke-disk', ports: PORTS, offer: OFFER, disk: '1600m' })
+  try {
+    small.run()
+    await small.ready()
+    const me = await small.connect('editor')
+    const one = await me.terminal('one')
+    await waitFor('Docker', () => me.state!.docker.status === 'ready')
+    const free = async () => Number((await me.run(one, 'df --output=avail -BM ~ | tail -1')).text.replace('M', ''))
+    const made = await me.run(one, 'P="/usr/bin/dd /usr/bin/echo"; tar -chf - $P $(ldd $P | grep -oE "/[^ ]+\\.so[^ ]*" | sort -u) 2> /dev/null | docker import - small:1; docker volume create keep; docker run --rm -v keep:/k small:1 /usr/bin/dd if=/dev/zero of=/k/kept bs=1M count=1 status=none; echo code $?')
+    check(made.text.endsWith('code 0'), 'a container of the workspace\'s own programs', made.text.slice(-300))
+    const wrote = await me.run(one, 'docker run --name writer small:1 /usr/bin/dd if=/dev/urandom of=/c bs=1M count=3000', 120_000)
+    await sleep(3_000)
+    const left = await free()
+    check(/No space left on device/.test(wrote.text) && left > 400 && left < 700, 'it writes until the workspace\'s disk has half a gigabyte left', `${left} MB; ${wrote.text.split('\n').at(-1)}`)
+    const refused = await me.run(one, 'docker run --rm small:1 /usr/bin/echo ran')
+    check(/The disk of the workspace is almost full: \d+ MB are left/.test(refused.text), 'the next container is refused with the reason', refused.text.split('\n')[0])
+    const goesOn = await me.run(one, 'dd if=/dev/zero of=$HOME/.cache/mine bs=1M count=100 status=none && rm ~/.cache/mine && echo written')
+    check(goesOn.text === 'written', 'the workspace\'s own programs write on', goesOn.text)
+    const room = await me.run(one, 'docker rm -f writer && docker run --rm -v keep:/k small:1 /usr/bin/dd if=/k/kept of=/dev/null bs=1M && docker run --rm small:1 /usr/bin/echo ran')
+    check(room.text.endsWith('ran') && /1\+0 records in/.test(room.text), 'what is deleted makes room for the command right after it, and nothing is broken', room.text.slice(-300))
+  } catch (error) {
+    check(false, 'a small disk', (error as Error).message)
+    console.log(small.tail(/containers\./))
+  } finally {
+    await small.close(keep)
+  }
+}
+
+if (import.meta.main) {
+  if (process.argv.includes('--small-disk')) {
+    const checks = new Checks()
+    await smallDisk(checks)
+    process.exit(checks.end('docker-smoke', option('--json')))
+  }
+  process.exit(await main())
+}

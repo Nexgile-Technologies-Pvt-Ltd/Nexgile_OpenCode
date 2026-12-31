@@ -180,12 +180,12 @@ export class Conversations {
       if (release.kind === 'none' || release.release.id !== answering.releaseId || release.kind === 'revoked') throw new Again()
       await takeCase(tx, { package: name, workflow, key: conversation, caseId, runId, until: at, at })
       await setCaseKey(tx, caseId, wrapCaseKey(keys, { areaId, caseId }, caseKey))
-      await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: kept, passOn, note: checked.note, at, isInLine: false })
+      await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, accessKey: request.throughKey, input: kept, passOn, note: checked.note, at, isInLine: false })
       if (!(await giveFilesToRun(tx, placesOf(handed), { runId, caseId }))) throw new Again()
       if (!(await addConversation(tx, { id: conversation, personId: person.id, package: name, agent, caseId, firstRunId: runId, releaseId: answering.releaseId, title, beginKey: names[0]!, keepMs: answering.keepMs, at }))) throw new Again()
       await addTurn(tx, { conversationId: conversation, number: 1, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer: false, channel: request.channel, language: languageOf(text) })
       await request.alsoWrite?.(tx, { conversation, turn: 1, runId })
-      return this.mayBegin(tx, { runId, answering, workflow, person: person.id, at }, false)
+      return this.mayBegin(tx, { runId, answering, workflow, person: person.id, accessKey: request.throughKey, at }, false)
     }, 'conversations.begin').catch(async (error: unknown) => {
       await forget(said, title)
       if (error instanceof OverBudget) return error
@@ -250,12 +250,12 @@ export class Conversations {
       const turn = held.turns + 1
       const input = inputOfTurn({ conversation, turn, first: row.firstRunId, said: sha256(said), ...filesOf(handed) })
       const isInLine = await isAnswering(tx, conversation)
-      await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: await store.keep(areaId, `runs/${runId}`, input), passOn, note: checked.note, at, isInLine })
+      await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, accessKey: request.throughKey, input: await store.keep(areaId, `runs/${runId}`, input), passOn, note: checked.note, at, isInLine })
       if (!(await giveFilesToRun(tx, placesOf(handed), { runId, caseId }))) throw new Again()
       await addTurn(tx, { conversationId: conversation, number: turn, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer, channel: request.channel, language: languageOf(text), sign }, isNewer ? { id: answering.releaseId, keepMs: answering.keepMs } : undefined)
       if (!(await takeHeard(tx, conversation, heard.ids, turn))) throw new Again()
       await request.alsoWrite?.(tx, { conversation, turn, runId })
-      return { turn, input, begins: await this.mayBegin(tx, { runId, answering, workflow, person: person.id, at }, isInLine) }
+      return { turn, input, begins: await this.mayBegin(tx, { runId, answering, workflow, person: person.id, accessKey: request.throughKey, at }, isInLine) }
     }, 'conversations.send').catch(async (error: unknown) => {
       if (isElsewhere(said)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
       if (error instanceof OverBudget) return error
@@ -285,16 +285,16 @@ export class Conversations {
   }
 
   private async addRunOf(
-    tx: AreaTx, { runId, caseId, answering: { releaseId, pkg, deadlineMs }, workflow, person, forPerson, input, passOn, note, at, isInLine }:
-    { runId: string; caseId: string; answering: Answering; workflow: string; person: string; forPerson: string | null; input: Parameters<typeof addRun>[1]['input']; passOn?: PassedOn; note: ContentNote | null; at: Date; isInLine: boolean },
+    tx: AreaTx, { runId, caseId, answering: { releaseId, pkg, deadlineMs }, workflow, person, forPerson, accessKey, input, passOn, note, at, isInLine }:
+    { runId: string; caseId: string; answering: Answering; workflow: string; person: string; forPerson: string | null; accessKey?: string; input: Parameters<typeof addRun>[1]['input']; passOn?: PassedOn; note: ContentNote | null; at: Date; isInLine: boolean },
   ): Promise<void> {
     await addRun(tx, { id: runId, caseId, releaseId, package: pkg.manifest.name, workflow, state: 'queued', startedBy: { kind: 'person', id: person }, isTest: this.options.isTest ?? false, input, passOn, at, deadlineAt: new Date(at.getTime() + deadlineMs) })
-    await addStart(tx, { runId, triggerId: null, forPerson, accessKey: null, content: note as unknown as Json, at, waits: isInLine || (this.options.budgets?.stops(tx.area) ?? false) })
+    await addStart(tx, { runId, triggerId: null, forPerson, accessKey: accessKey ?? null, content: note as unknown as Json, at, waits: isInLine || (this.options.budgets?.stops(tx.area) ?? false) })
   }
 
   /** The last thing in the transaction, after everything else is written: the budgets of the area let it begin, or it waits. */
-  private async mayBegin(tx: AreaTx, { runId, answering: { pkg, deadlineMs }, workflow, person, at }: { runId: string; answering: Answering; workflow: string; person: string; at: Date }, isInLine: boolean): Promise<boolean> {
-    const may = await this.options.budgets?.enter(tx, { runId, pkg, workflow, personId: person, accessKey: null, at, until: new Date(at.getTime() + deadlineMs) }, { isInLine })
+  private async mayBegin(tx: AreaTx, { runId, answering: { pkg, deadlineMs }, workflow, person, accessKey, at }: { runId: string; answering: Answering; workflow: string; person: string; accessKey?: string; at: Date }, isInLine: boolean): Promise<boolean> {
+    const may = await this.options.budgets?.enter(tx, { runId, pkg, workflow, personId: person, accessKey: accessKey ?? null, at, until: new Date(at.getTime() + deadlineMs) }, { isInLine })
     if (may?.kind === 'refused') throw new OverBudget(may.stop)
     return may ? may.kind === 'begins' : !isInLine
   }

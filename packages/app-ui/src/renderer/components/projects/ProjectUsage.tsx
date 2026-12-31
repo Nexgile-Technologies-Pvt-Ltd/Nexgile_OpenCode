@@ -28,6 +28,7 @@ import {
 import { Info_Alert, Info_Section } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ownUseOfHost } from '@/host'
 import { navigate, routes } from '@/lib/navigate'
 
 /** Rows a breakdown shows before "Show all". */
@@ -46,6 +47,7 @@ function cleanError(err: unknown): string {
 
 export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectionProps) {
   const { t, i18n } = useTranslation()
+  const OwnUsePart = ownUseOfHost()?.Part
   const [usage, setUsage] = React.useState<ProjectUsageSummary | null>(null)
   const [loading, setLoading] = React.useState(true)
   const savedLimit = typeof project.config.costLimitUsd === 'number' ? project.config.costLimitUsd : undefined
@@ -175,6 +177,7 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
                   ? t('projectUsage.spentOfLimit', { cost: usd(usage.spentUsd), limit: usd(usage.limitUsd) })
                   : usd(usage.spentUsd)}
               </div>
+              {OwnUsePart && usage.spentUsd > 0 && <OwnUsePart of={{ runnerProjectId: project.config.slug }} cost={usage.spentUsd} />}
               {usage.turns > 0 && (
                 <div className="text-label-sm text-tertiary tabular-nums">
                   {t('projectUsage.tokens', { count: usage.turns, in: count(usage.inputTokens), out: count(usage.outputTokens) })}

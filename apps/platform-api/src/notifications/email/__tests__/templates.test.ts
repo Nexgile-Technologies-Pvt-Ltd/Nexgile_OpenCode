@@ -52,6 +52,10 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const some of [{ differences: 1, pages: 0 }, { differences: 0, pages: 1 }]) one('specs.drift.person_left', { ...SAMPLE_PAYLOADS['specs.drift.person_left'], personName: null, ...some }, ctx)
   // QAL-2: both reasons, of one and of many, for who may give the access again and for who asks
   for (const some of [{ why: 'suspended', repositories: 3, mayRepair: false }, { why: 'removed', repositories: 2, elsewhere: 1 }, { why: 'suspended', elsewhere: 4 }] as const) one('specs.repositories.unread', { ...SAMPLE_PAYLOADS['specs.repositories.unread'], ...some }, ctx)
+  // MCH-10: one machine and several
+  for (const type of ['machine.away', 'machine.disk_full', 'machine.outdated'] as const) for (const more of [undefined, 1, 3]) one(type, { ...SAMPLE_PAYLOADS[type], more }, ctx)
+  one('environment.proposal_ended', { ...SAMPLE_PAYLOADS['environment.proposal_ended'], pullRequest: null }, ctx)
+  one('environment.builds_failing', { ...SAMPLE_PAYLOADS['environment.builds_failing'], used: null }, ctx)
   for (const type of TYPES.filter((x) => x.startsWith('thread.'))) one(type, { ...SAMPLE_PAYLOADS['thread.needs_you'], title: null }, ctx)
   one('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], inviterName: null }, ctx)
   // docs/cloud/setup.md: each step that can be handed over, with and without the name of whoever did
@@ -728,6 +732,12 @@ describe('organisation detail', () => {
     expect(renderEmail('specs.feedback.live', told, ctxRecording({ detail: 'minimal' }).ctx).html).not.toContain(told.subject)
   })
 
+  test('NXT-1: a message that was answered: which one, and a link to it, never a word of the answer', () => {
+    const mail = renderEmail('specs.feedback.answered', SAMPLE_PAYLOADS['specs.feedback.answered'], ctxRecording().ctx)
+    expect(mail.subject).toBe('Your message FB-7 was answered')
+    expect(mail.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/feedback/FB-7`)
+  })
+
   test('SPC-12: a change that was taken back: which pull request did it with full detail, and whether the item still says Done', () => {
     const sample = SAMPLE_PAYLOADS['specs.work_item.taken_back']
     const said = (payload: Partial<typeof sample> & { more?: number }, detail: 'full' | 'minimal' = 'full') => renderEmail('specs.work_item.taken_back', { ...sample, ...payload }, ctxRecording({ detail }).ctx)
@@ -887,7 +897,7 @@ describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () =
   /** Emails that say what an agent did or asks, or what its connection or budget does: none of it happens there, so none of them is written. */
   const OF_AGENTS = (type: string) =>
     ['thread.', 'studio.', 'automations.', 'specs.recovery_run.', 'specs.agent_work.'].some((group) => type.startsWith(group)) ||
-    ['ai.connection_failing', 'git.account_needed', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
+    ['ai.connection_failing', 'environment.proposal_ended', 'git.account_needed', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
   /** What the others may say, and why. */
   const STAYS: Readonly<Record<string, RegExp>> = {
     'privacy.breach_notice': /files or chats\.$/, // chats of before are kept, so they can be affected

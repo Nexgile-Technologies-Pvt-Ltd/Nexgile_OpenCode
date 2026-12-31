@@ -29,7 +29,6 @@ import {
   parseSpecsSearchQuery,
   SPECS_SEARCH_LIMITS,
   SPECS_SEARCH_OBJECT_TYPES,
-  type OrgRole,
   type SpecsSearchAnchor,
   type SpecsSearchCursor,
   type SpecsSearchDocumentKind,
@@ -42,6 +41,7 @@ import {
 import { NOT_YET } from '@nexgile/spec-model/places'
 import { parseStableCriterionId } from '@nexgile/spec-model/requirement-ids'
 import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
+import type { Who } from '../../authz/own-roles.ts'
 import { viewableProjectCondition, wholeProjectCondition } from '../authz.ts'
 import { placeProject, statesInPlace } from '../places/store.ts'
 import { findMarks, markedSnippet } from '../../text-search/highlight.ts'
@@ -55,7 +55,7 @@ import { canBeName, mayHold, namesSpec, plainName } from './names.ts'
 /** Who searches: a person (their project roles count), or a service token (`userId` null: its organisation role only). */
 export interface SpecsSearchViewer {
   userId: string | null
-  orgRole: OrgRole
+  who: Who
 }
 
 /** The object types whose own switch is off for the caller: the search answers none of them. */
@@ -264,10 +264,10 @@ export async function searchedProjects(
   filters: SpecsSearchFilters,
 ): Promise<{ projects: ProjectRow[]; scope: ProjectRow[] }> {
   const projects = await tx.named('specs.search.projects')<ProjectRow>`
-    select p.id, p.key, p.name, p.kind, p.updated_at as "updatedAt", ${wholeProjectCondition(tx, viewer.orgRole)} as whole
+    select p.id, p.key, p.name, p.kind, p.updated_at as "updatedAt", ${wholeProjectCondition(tx, viewer.who)} as whole
     from spec_projects p
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${viewer.userId}::uuid
-    where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, viewer.orgRole)}`
+    where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, viewer.who)}`
   let scope = projects
   if (input.projectId !== undefined) {
     scope = projects.filter((p) => p.id === input.projectId)

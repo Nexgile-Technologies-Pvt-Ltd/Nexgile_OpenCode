@@ -136,9 +136,12 @@ const SAYS: Record<ProjectWaitKind, { title: string | null; asked: string; fact:
   chat_question: { title: 'A basket on every device', asked: 'answer', fact: /questions of the agent in another chat of theirs[^\n]*\n(?:- [^\n]*\n)*- 2 questions$/m, link: /\/ask\?chat=[0-9a-f-]{36}$/ },
   page_alert: { title: null, asked: 'have test cases drafted, or write them', fact: /- The page: "Count the stock: [^"]+"\n- What is open: 2 criteria have no test$/m, link: /\/s\/[^/]+\/requirements\?alert=untested$/ },
   status_proposal: { title: 'Keep the basket', asked: 'review it and say yes or no', fact: /the check says that the code does it/i, link: /\/items\?check=[0-9a-f-]{36}&proposal=[0-9a-f-]{36}$/ },
+  long_run: { title: null, asked: 'read it', fact: /- 1 page$/m, link: /\/take-over\?run=[0-9a-f-]{36}$/ },
   old_system: { title: 'The old till', asked: 'open it, and do the step that is next', fact: /The step that is next: read$/im, link: /\/old-system\?system=[0-9a-f-]{36}&step=read$/ },
   suggestion: { title: 'The basket', asked: 'review it and say yes or no', fact: /- 1 suggestion$/m, link: /\/s\/[^/]+\/design\?suggestion=[0-9a-f-]{36}$/ },
   proposed_point: { title: 'Who may empty a basket?', asked: 'review it and say yes or no', fact: /- 1 point\n- Its number: OP-\d+$/m, link: /\/open-points\/OP-\d+$/ },
+  written_page: { title: 'The shelves of the shop', asked: 'read it', fact: /- 1 page$/m, link: /\/take-over\?chat=[0-9a-f-]{36}$/ },
+  past_work: { title: null, asked: 'read it', fact: /- Nothing of it is a work item before a person takes it over$/m, link: /\/items\/past$/ },
   meeting: { title: 'Weekly', asked: 'review it and say yes or no', fact: /- 1 decision$/m, link: /\/knowledge\/[0-9a-f-]{36}\?panel=meeting$/ },
   skill_proposal: { title: 'Write requirements', asked: 'read it', fact: /The proposal: change this skill\n- What was seen: "People asked for the case that it fails\."\n- Seen in 10 places$/m, link: /\/automations\?sheet=proposal:[0-9a-f-]{36}$/ },
 }

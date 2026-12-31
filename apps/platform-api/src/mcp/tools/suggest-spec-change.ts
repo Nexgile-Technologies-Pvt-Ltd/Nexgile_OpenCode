@@ -10,6 +10,7 @@
  * read the current version of every skill tied to that kind (mcp/turn-rules.ts). KB-4: `at: 'end'` (an insert, no
  * quote) adds the text as whole blocks after the document's last one, through SPC-15's `createBlockSuggestion` (the
  * same checks, limits and record): an entry appended to a knowledge note's log, a row of a list, a new section.
+ * DPH-4: `cases` says for each requirement that it brings what answers each case of the project, as `propose_document` does (page-depth.ts).
  * TIM-1: `outline` names all parts that the answer will suggest to the document: the person sees how many are there, and the next part of a long
  * answer goes on with what is left.
  * KB-5: an addition at the end that would take the document past its kind's size (`documentByteLimit`: 200 KB for a
@@ -40,7 +41,9 @@
  * RPO-1: text whose code links name a repository the project does not connect answers `invalid_input` with the
  * connected names, before anything is written.
  */
+import type { OrgTx } from '@nexgile/db'
 import { SUGGESTION_LIMITS } from '@nexgile/platform-client'
+import { headingOver } from '@nexgile/spec-model/written-pieces'
 import { ApiError } from '../../http/errors.ts'
 import { documentByteLimit, suggestionsIn } from '@nexgile/spec-editor'
 import { secretIn } from '../../knowledge/hide-secrets.ts'
@@ -77,6 +80,8 @@ const isTaskField = (text: string | undefined): boolean => {
   return lines.length > 0 && lines.every((line) => TASK_FIELD.test(line))
 }
 
+const STARTS_WITH_HEADING = /^#{1,6}[ \t]+\S/
+
 /** Makes the suggestion of a call, through `env`: the real one, or one that only tries it (`trialEnv`). */
 async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec_change'>, ctx: McpToolContext, env: SuggestionsEnv) {
   const orgs = await organisationsOf(deps, ctx, given.organisation)
@@ -84,12 +89,17 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   const kind: string = found.hit.kind
   // DGN-2: an answer that writes a page of the system's design suggests in that page alone
   const page = pageWorkOf(agentTurnOf(ctx))
-  if (page) await (isSystemPage(page) ? onlyOnPage(deps, found.org.id, page, found.hit.id) : onlyInDesigns(deps, found.org.id, ctx.principal.userId, page, found.hit.id))
+  let read = (text: string) => text
+  if (page && isSystemPage(page)) await onlyOnPage(deps, found.org.id, page, found.hit.id)
+  else if (page) read = await onlyInDesigns(deps, found.org.id, ctx.principal.userId, page, found.hit.id)
   // WHL-7: and one that writes the pages of a new product, in those pages
   const product = agentTurnOf(ctx)?.recovery?.area?.branch?.product
   if (product) await onlyInProduct(deps, ctx, found.org.id, product, found.hit.id)
-  const { text, said: markers } = await documentText(deps, ctx, 'suggest_spec_change', { org: found.org, projectId: found.hit.projectId }, given.text ?? '', kind === 'knowledge')
-  const input = given.text === undefined ? given : { ...given, text }
+  const { text, said: markers } = await documentText(deps, ctx, 'suggest_spec_change', { org: found.org, projectId: found.hit.projectId }, read(given.text ?? ''), kind === 'knowledge')
+  const isDeep = fullDepthOn(deps.app.flags, found.org.id, ctx.principal.userId)
+  // DPH-4: a heading is never the rest of the quoted line, so a text that begins with one stands on lines of its own
+  const isOwnLines = isDeep && given.kind === 'insert' && given.quote !== undefined && STARTS_WITH_HEADING.test(text)
+  const input = given.text === undefined ? given : { ...given, text: isOwnLines ? `\n${text}` : text }
   // every other refusal sends the agent to another quote, and no quote leads there
   if (kind === 'tasks' && input.quote !== undefined && (isTaskField(input.quote.exact) || isTaskField(input.text)))
     throw new McpToolFailure('invalid_input', 'quote: the _Requirements:_ and _Depends:_ lines of a task are its fields and no text, so no suggestion can add or change one. Nothing was suggested. Say in your answer which task has to say what, so that a person writes it into the document. When you propose the work items of these tasks, name there what each one waits for.')
@@ -128,22 +138,23 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   // DPH-4: a rule that it adds without a source says so on the page
   const unnamed = found.hit.kind === 'feature' && input.text !== undefined ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', (tx) => reasonWithoutSource(deps, ctx, tx, found.hit.projectId)) : null
   const sources: SuggestedSources | undefined = items.length > 0 || unnamed !== null ? { strict: true, items, ...(unnamed === null ? {} : { unnamed }) } : undefined
-  const ids = await suggestedRuleIds(deps, ctx, found.org.id, found.hit, input.text)
+  const ids = await suggestedRuleIds(deps, ctx, found.org.id, found.hit, input.text, input.insteadOf)
   let gone: string[] = []
   const chatId = agentTurnOf(ctx)?.chatId
   // a replacement that is made anew takes the place of the one before (`supersedeOwn`)
   const same = chatId && input.kind === 'insert' ? ['chat-insert', chatId, found.hit.id, input.quote ?? null, (input.text ?? '').trim(), answers ?? null, kept] : null
-  const make = (run: (id?: string) => Promise<MadeSuggestion>) =>
-    refusingRuleIds(deps, found.org.id, found.hit.projectId, ids, () =>
-      withTurnWrite(deps, ctx, write, async () => {
-        gone = input.insteadOf ? await takeBack(env, ctx, found.org.id, found.hit.id, input.insteadOf) : []
-        try {
-          return await refusingSources(kept, () => answeringThread(answers, () => (same ? madeOnce(env, ctx, found.org.id, found.hit.id, same, run) : run())))
-        } catch (err) {
-          throw gone.length > 0 && err instanceof McpToolFailure ? new McpToolFailure(err.code, `${err.message} ${GONE}`, err.details) : err
-        }
-      }, (out) => !('there' in out)),
-    )
+  const make = async (run: (id?: string) => Promise<MadeSuggestion>) => {
+    try {
+      return await refusingRuleIds(deps, found.org.id, found.hit.projectId, ids, () =>
+        withTurnWrite(deps, ctx, write, async () => {
+          gone = input.insteadOf ? await takeBack(env, ctx, found.org.id, found.hit.id, input.insteadOf) : []
+          return refusingSources(kept, () => answeringThread(answers, () => (same ? madeOnce(env, ctx, found.org.id, found.hit.id, same, run) : run())))
+        }, (out) => !('there' in out)),
+      )
+    } catch (err) {
+      throw gone.length > 0 && err instanceof McpToolFailure ? new McpToolFailure(err.code, `${err.message} ${GONE}`, err.details) : err
+    }
+  }
   let ownLines = false
   const made =
     input.quote === undefined
@@ -184,11 +195,11 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   // each spec has a document "Requirements": the page is known by the name of its spec
   const pageTitle = where.specTitle === null ? where.title : kind === 'requirements' || kind === 'bugfix' ? where.specTitle : `${where.specTitle}: ${where.title}`
   const { written, shallow } =
-    turn && input.text !== undefined && kind !== 'knowledge' && fullDepthOn(deps.app.flags, found.org.id, ctx.principal.userId)
+    turn && input.text !== undefined && kind !== 'knowledge' && isDeep
       ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', async (tx) => ({
-          written: await notePiece(tx, turn, { page: { documentId: found.hit.id }, title: pageTitle, kind, text: input.text!, whole: false, outline: input.outline }),
-          // DPH-4: a requirement that is new; one that is replaced has the length that the change asks for
-          shallow: input.kind === 'insert' ? await depthOfSuggested(tx, found.hit.projectId, input.text!, kind) : '',
+          written: await notePiece(tx, turn, { page: { documentId: found.hit.id }, title: pageTitle, kind, text: await withItsHeading(tx, found.hit.id, input.quote?.exact, input.text!), whole: false, outline: input.outline }),
+          // DPH-4: what the requirements that it brings do not say yet
+          shallow: await depthOfSuggested(tx, found.hit.projectId, { text: input.text!, kind, replaced: input.kind === 'insert' ? null : (input.quote?.exact ?? ''), said: input.cases, insteadOf: input.insteadOf }),
         }))
       : { written: null, shallow: '' }
   const left = (written ? leftNote(titlesLeft(written)) : '') + shallow + (page && input.text ? await linesNote(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId }, input.text) : '')
@@ -218,6 +229,14 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   ].join('')
   const elsewhere = input.kind === 'replace' && input.quote && input.text !== undefined && kind !== 'knowledge' ? await placesOfOldValue(deps, ctx, found, { documentId: found.hit.id, before: input.quote.exact, after: input.text }) : ''
   return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested ${what} to the ${found.hit.kind} document; it waits for a person to accept it${resolves}: ${url}${said ? `.${said}` : ''}${elsewhere && `\n\n${elsewhere}`}` }
+}
+
+/** The text with the heading that it goes under, when it begins without one: words that take the place of a line below "Overview" are its overview. */
+async function withItsHeading(tx: OrgTx, documentId: string, quote: string | undefined, text: string): Promise<string> {
+  if (quote === undefined || STARTS_WITH_HEADING.test(text.trimStart())) return text
+  const [row] = await tx.named('mcp.suggest.heading')<{ markdown: string }>`select markdown from spec_documents where org_id = ${tx.orgId} and id = ${documentId}`
+  const heading = row ? headingOver(row.markdown, quote) : ''
+  return /^#{1,2} /.test(heading) ? `${heading}\n\n${text}` : text
 }
 
 /** SOU-3: where else the value stands that this suggestion takes away. The suggestion is made by now, so nothing here refuses the call. */

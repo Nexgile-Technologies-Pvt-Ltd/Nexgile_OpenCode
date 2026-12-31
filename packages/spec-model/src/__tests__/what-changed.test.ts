@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { turnedFacts, changeKeyOf, whatChanged } from '../what-changed.ts'
+import { changedInMore, changeKeyOf, turnedFacts, whatChanged } from '../what-changed.ts'
 
 const PAGE = `# Approve an invoice
 
@@ -73,5 +73,31 @@ describe('what changed in a page (SOU-3)', () => {
     const many = (n: number) => Array.from({ length: 12 }, (_, i) => `- **REQ-X-${100 + i}** THE SYSTEM SHALL keep the file number ${i} of kind ${String.fromCharCode(97 + i)}${i}x for ${n + i} days.`).join('\n')
     expect(says(many(10), '# Empty\n')).toEqual([])
     expect(whatChanged(many(10), many(300), { kind: 'feature' }).length).toBeLessThanOrEqual(8)
+  })
+})
+
+describe('changedInMore: whether a page says more than other values and names', () => {
+  const more = (after: string, before = PAGE) => changedInMore(before, after, { kind: 'feature' })
+  const rule = '- **REQ-APR-003** A manager can skip the approval of an invoice that a customer has paid twice.\n'
+
+  test('no: the same text, other values, another name, a rule that is gone, one that moved', () => {
+    expect(more(PAGE)).toBe(false)
+    expect(more(PAGE.replaceAll('14 days', '3 weeks'))).toBe(false)
+    expect(more(PAGE.replaceAll('Finance Lead', 'Head of Finance'))).toBe(false)
+    expect(more(PAGE.replaceAll('Finance Lead', 'Head of Finance').replaceAll('14 days', '21 days'))).toBe(false)
+    expect(more(PAGE.replace(rule, ''))).toBe(false)
+    expect(more(PAGE.replace(rule, '').replace('## Behaviour and rules\n\n', `## Behaviour and rules\n\n${rule}`))).toBe(false)
+  })
+
+  test('yes: a new rule, another wording beside the value, a value that went, and a page that was written anew', () => {
+    expect(more(`${PAGE}\nAn invoice above 20,000 euros needs three people.\n`)).toBe(true)
+    expect(more(PAGE.replace('need a second approval', 'have to be approved twice'))).toBe(true)
+    expect(more(PAGE.replace(' within 14 days', ' within 3 weeks, and says why'))).toBe(true)
+    expect(more(PAGE.replace(' within 14 days', ''))).toBe(true)
+    // a paragraph that is gone is told by nobody: it has no number
+    expect(more(PAGE, `${PAGE}\nThe service also looks at the invoices of the last month, every night.\n`)).toBe(true)
+    expect(more(PAGE.replaceAll('14 days', '3 weeks').replace(rule, `${rule}- **REQ-APR-009** THE SYSTEM SHALL keep who skipped it.\n`))).toBe(true)
+    const long = (word: string) => Array.from({ length: 450 }, (_, i) => `- **REQ-X-${100 + i}** THE SYSTEM SHALL ${word} the file of kind k${i}x.`).join('\n')
+    expect(more(long('keep'), long('delete'))).toBe(true)
   })
 })

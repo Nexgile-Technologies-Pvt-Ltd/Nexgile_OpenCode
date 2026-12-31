@@ -429,6 +429,66 @@ describe('limits', () => {
   })
 })
 
+describe("a person's own editor (SHW-6)", () => {
+  const [EDDIE, MIA] = [randomUUID(), randomUUID()]
+  /** The sandbox of an editor: its bridge, and behind it something that says who asked. */
+  const editor = async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'editor-way-'))
+    const path = join(folder, 'in.sock')
+    const bridge = net.createServer((socket) => {
+      socket.on('error', () => undefined)
+      socket.once('data', () => {
+        socket.write('OK\n')
+        const inner = net.connect(app.port!, '127.0.0.1')
+        inner.on('error', () => undefined)
+        socket.pipe(inner).pipe(socket)
+      })
+    })
+    await new Promise<void>(resolve => bridge.listen(path, resolve))
+    close.push(() => { bridge.close(); rmSync(folder, { recursive: true, force: true }) })
+    return { socket: path, port: 8765, key: 'the-key-of-this-start' }
+  }
+  const claims = (person: string | undefined, owner = `editor:${EDDIE}`, port = 8765) => ({ claims: { port, owner, chat: undefined, person } })
+
+  it('is reached by that person only, with the key of its start, and never through the port router', async () => {
+    const way = await editor()
+    const w = await start({ editorOf: person => (person === EDDIE ? way : null) })
+    const res = await call(w, '/?folder=/w', { token: await token(claims(EDDIE)), headers: { 'X-Nexgile-Editor-Key': 'guessed' } })
+    expect(res.status).toBe(200)
+    expect(seen.at(-1)!.headers['x-nexgile-editor-key']).toBe('the-key-of-this-start')
+    seen = []
+    expect(await problemOf(await call(w, '/', { token: await token(claims(MIA)) }))).toBe('refused')
+    expect(await problemOf(await call(w, '/', { token: await token(claims(undefined)) }))).toBe('refused')
+    expect(await problemOf(await call(w, '/', { token: await token(claims(MIA, `editor:${MIA}`)) }))).toBe('no_listener')
+    // What the person runs in a terminal of the editor is an app like others
+    expect(await problemOf(await call(w, '/', { token: await token(claims(undefined, `editor:${EDDIE}`, 3000)) }))).toBe('no_listener')
+    expect(w.asked.map(({ port, onlyOwner }) => [port, onlyOwner])).toEqual([[3000, `editor:${EDDIE}`]])
+    expect(seen).toEqual([])
+    const talk = await socket(w, '/socket', { [PREVIEW_CALL_TOKEN_HEADER]: await token(claims(EDDIE)) })
+    if (talk === 'refused') throw new Error('refused')
+    talk.ws.send('hi')
+    expect(await talk.next()).toBe('hi')
+    talk.ws.close()
+    expect(await socket(w, '/socket', { [PREVIEW_CALL_TOKEN_HEADER]: await token(claims(MIA)) })).toBe('refused')
+  })
+
+  it('has a switch of its own', async () => {
+    const way = await editor()
+    const w = await start({ editorOf: () => way })
+    const good = await token(claims(EDDIE))
+    setDisabledFeatures(['cloud.previews'])
+    expect((await call(w, '/', { token: good })).status).toBe(200)
+    setDisabledFeatures(['cloud.web_editor'])
+    expect(await problemOf(await call(w, '/', { token: good }))).toBe('off')
+    expect((await call(w, '/')).status).toBe(200)
+  })
+
+  it('that is gone says so', async () => {
+    const w = await start({ editorOf: () => ({ socket: join(tmpdir(), 'not-there.sock'), port: 8765, key: 'k' }) })
+    expect(await problemOf(await call(w, '/', { token: await token(claims(EDDIE)) }))).toBe('no_listener')
+  })
+})
+
 describe('previews:describe and the end of a chat', () => {
   const THREAD_APP = 'thread-app-t1'
 
@@ -444,6 +504,33 @@ describe('previews:describe and the end of a chat', () => {
     expect(await w.previews.describe({ port: 5173 })).toMatchObject({ state: 'app', owner: CHAT })
     expect(await w.previews.describe({ port: 9100 })).toEqual({ state: 'no_listener' })
     expect(await w.previews.describe({ port: 5173, sessionId: 'never' })).toEqual({ state: 'unknown_chat' })
+  })
+
+  it('asks the machine of the thread, when it has one of its own (MCH-2), and tells the end of its chat from here', async () => {
+    const asked: unknown[] = []
+    let there: unknown = { state: 'app', owner: THREAD_APP, chat: OTHER_CHAT, title: 'Order page', command: 'npm run dev', branch: 'nexgile/order-page' }
+    const w = await start({
+      threadOfChat: id => (id === OTHER_CHAT ? { threadId: 't1' } : undefined),
+      // The same port of this machine is another app: it is not what the person means
+      served: [{ owner: CHAT, port: 5173, at: app.port! }],
+      appElsewhere: async (...args) => { asked.push(args); return there },
+    })
+    expect(await w.previews.describe({ port: 5173, sessionId: OTHER_CHAT })).toEqual(there as never)
+    expect(asked).toEqual([['t1', 5173]])
+    w.previews.chatDeleted(OTHER_CHAT)
+    expect(w.events).toHaveLength(1)
+    // Its machine sleeps
+    there = null
+    expect(await w.previews.describe({ port: 5173, sessionId: OTHER_CHAT })).toEqual({ state: 'no_listener' })
+    // It works here
+    there = undefined
+    expect(await w.previews.describe({ port: 5173, sessionId: OTHER_CHAT })).toMatchObject({ owner: CHAT })
+    // Nonsense from there is no answer
+    there = { state: 'app', owner: 7 }
+    await expect(w.previews.describe({ port: 5173, sessionId: OTHER_CHAT })).rejects.toThrow()
+    // A chat of this machine asks nobody
+    await w.previews.describe({ port: 5173, sessionId: CHAT })
+    expect(asked).toHaveLength(4)
   })
 
   it('a chat whose app was shared is told of once when it is deleted, also after a restart', async () => {
@@ -492,6 +579,15 @@ describe('sharing an app (SHW-2)', () => {
     ])
   })
 
+  it('names the apps on the machines of threads too (MCH-2)', async () => {
+    const w = await start({ threadOfChat, chatOfThread, served: [{ owner: CHAT, port: 5173, at: app.port! }], appsElsewhere: () => [{ threadId: 't1', port: 5173, command: 'bun dev' }, { threadId: 'new', port: 3000, command: '' }] })
+    expect((await w.previews.running()).apps).toEqual([
+      { port: 3000, owner: 'thread-app-new', chat: null, title: null, command: null },
+      { port: 5173, owner: CHAT, chat: CHAT, title: 'Order page', command: null },
+      { port: 5173, owner: THREAD_APP, chat: OTHER_CHAT, title: null, command: 'bun dev' },
+    ])
+  })
+
   it('says the branch and the commit of the app\'s folder with every answer, and never what the app says of itself', async () => {
     let code: { branch: string | null; commit: string } | null = { branch: 'grün/total', commit: COMMIT }
     const folders: string[] = []
@@ -535,6 +631,18 @@ describe('sharing an app (SHW-2)', () => {
     expect(await w.previews.comment(comment({ chat: 'chat-gone' }))).toEqual({ state: 'gone' })
     await expect(w.previews.comment(comment({ picture: Buffer.from('<svg onload=x>'.repeat(9)).toString('base64') }))).rejects.toThrow('PNG')
     expect(taken).toHaveLength(2)
+  })
+
+  it('keeps how long others may open the app of a thread on its own machine, also when no text says the address (MCH-2)', async () => {
+    const kept: unknown[] = []
+    const w = await start({ threadOfChat, chatOfThread, link: async (...args) => { kept.push(args); return true } })
+    const at = { port: 5174, owner: THREAD_APP, chat: OTHER_CHAT, url: null, until: null }
+    await w.previews.link({ ...at, sharedUntil: 1_800_000_000_000 })
+    await w.previews.link({ ...at, sharedUntil: null })
+    expect(kept).toEqual([['t1', null, '2027-01-15T08:00:00.000Z'], ['t1', null, null]])
+    // Its machine shared it, so nobody here described it: the end of its chat ends the address all the same
+    w.previews.chatDeleted(OTHER_CHAT)
+    expect(w.events).toHaveLength(1)
   })
 
   it('keeps the address for the thread of the app, and has nowhere to keep it for a chat of its own', async () => {

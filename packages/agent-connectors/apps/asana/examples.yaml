@@ -2256,6 +2256,22 @@ actions:
         - request: { method: DELETE, path: /status_updates/1209000000004921 }
           answer: { data: {} }
       look: { request: { method: GET, path: /status_updates/1209000000004921, query: { opt_fields: created_at } }, status: 404, answer: { errors: [ { message: "status_update: Unknown object: 1209000000004921", help: "For more information on API status codes and how to handle them, read the docs on errors: https://developers.asana.com/docs/errors" } ] }, output: {} }
+  read-people-of-project:
+    - input: { project: Salaries }
+      request: { method: GET, path: /typeahead, query: { resource_type: project, query: Salaries, count: "100", opt_fields: name } }
+      answer: { data: [ { gid: "1209000000000925", resource_type: project, name: Salaries } ] }
+      output: [ { person: "669802514", name: Olivia Owner, isTeam: false, may: own }, { person: "185791449", name: Adam Admin, isTeam: false, may: change } ]
+      then:
+        - request: { method: GET, path: /memberships, query: { parent: "1209000000000925", opt_fields: "member.name,member.resource_type,access_level", limit: "100" } }
+          answer: { data: [ { gid: "373982896", resource_type: membership, member: { gid: "669802514", resource_type: user, name: Olivia Owner }, access_level: admin }, { gid: "104635997", resource_type: membership, member: { gid: "185791449", resource_type: user, name: Adam Admin }, access_level: editor } ], next_page: null }
+    - title: Nobody may only comment there
+      input: { project: Salaries, may: comment }
+      request: { method: GET, path: /typeahead, query: { resource_type: project, query: Salaries, count: "100", opt_fields: name } }
+      answer: { data: [ { gid: "1209000000000925", resource_type: project, name: Salaries } ] }
+      output: []
+      then:
+        - request: { method: GET, path: /memberships, query: { parent: "1209000000000925", opt_fields: "member.name,member.resource_type,access_level", limit: "100" } }
+          answer: { data: [ { gid: "373982896", resource_type: membership, member: { gid: "669802514", resource_type: user, name: Olivia Owner }, access_level: admin }, { gid: "104635997", resource_type: membership, member: { gid: "185791449", resource_type: user, name: Adam Admin }, access_level: editor } ], next_page: null }
   add-people-to-project:
     - input: { project: Salaries, people: [ Mia Member, editor@acme.test ], may: comment }
       agreed: { parts: [ { title: Salaries } ], people: 2, facts: [ { kind: belongs_to, value: https://app.asana.com/1/480327510/project/1209000000000925 } ], rights: [ { who: Mia Member, before: null, after: comment }, { who: editor@acme.test, before: null, after: comment }, { who: Olivia Owner, before: own, after: own }, { who: Adam Admin, before: change, after: change } ] }
@@ -3113,6 +3129,8 @@ tasks:
   - { language: en, text: How far are our goals for this year?, finds: find-goals }
   - { language: en, text: Who changed the due date of this task and when?, finds: read-history-of-task }
   - { language: en, text: Give two colleagues access to the project, finds: add-people-to-project }
+  - { language: en, text: Who is in this project?, finds: read-people-of-project }
+  - { language: de, text: Wer hat Zugriff auf das Projekt?, finds: read-people-of-project }
   - { language: en, text: "When a project gets off track, tell me", finds: project-state-changed }
   - { language: de, text: Lege aus unserer Vorlage ein Projekt für den neuen Laden an, finds: make-project }
   - { language: de, text: Welche Ziele haben wir dieses Jahr?, finds: find-goals }

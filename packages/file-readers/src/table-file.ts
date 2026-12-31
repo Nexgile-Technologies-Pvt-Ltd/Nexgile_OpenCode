@@ -166,7 +166,7 @@ export function readTableSheets(bytes: Uint8Array, limits: TableFileLimits, { li
 export const foldTitle = (name: string): string => name.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim()
 
 /** Gives each cell of an area over several rows the value of its first. */
-function fillMerged(sheet: RawSheet, cells: number): void {
+export function fillMerged(sheet: RawSheet, cells: number): void {
   const at = new Map(sheet.rows.map((row, i) => [row.number, i]))
   // areas of a sheet never overlap; a file that says so must not cost more than its cells
   let left = cells

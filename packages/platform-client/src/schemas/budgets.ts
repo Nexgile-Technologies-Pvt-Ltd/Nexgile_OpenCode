@@ -137,6 +137,10 @@ export const OwnBudgets = z.strictObject({
     .max(BUDGETS_MAX),
   today: z.strictObject({ usedUsd: Usd, byWork: z.array(z.strictObject({ work: SpendWork, usedUsd: Usd })).max(SPEND_WORKS.length) }),
   month: z.strictObject({ usedUsd: Usd, byWork: z.array(z.strictObject({ work: SpendWork, usedUsd: Usd })).max(SPEND_WORKS.length) }),
+  /** CTL-12: part of both sums, what workspaces say was used by work that goes on. Older servers omit it, and the next. */
+  onTheWayUsd: Usd.optional(),
+  /** When these numbers were true. */
+  asOf: Timestamp.optional(),
   timeZone: z.string().max(100),
 })
 export type OwnBudgets = z.infer<typeof OwnBudgets>

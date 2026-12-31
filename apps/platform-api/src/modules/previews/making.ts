@@ -1,13 +1,14 @@
 /** A new preview address (SHW-2): asked for by a person, or by the workspace's runner for a thread whose pull request is open. */
 import type { OrgTx } from '@nexgile/db'
-import { audiencesWithin, PREVIEW_MAX_DAYS, PREVIEWS_PER_WORKSPACE, type PreviewAudience, type ROUTES, withoutBidiControls } from '@nexgile/platform-client'
-import type { RunnerPreviewResponse } from '@nexgile/platform-client/internal'
+import { audiencesWithin, placeIn, PREVIEW_MAX_DAYS, type PreviewAudience, PREVIEWS_PER_WORKSPACE, type ROUTES, withoutBidiControls } from '@nexgile/platform-client'
+import { personOfEditor, type RunnerPreviewResponse } from '@nexgile/platform-client/internal'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { getWorkspace } from '../runners/store.ts'
 import { runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
+import { PREVIEWS_LINKS_JOB } from './links.ts'
 import { newPreviewName } from './names.ts'
 import { endPreview, type EndedBy, PREVIEWS_FLAG } from './service.ts'
 import { previewOrigin, type PreviewsConfig } from './settings.ts'
@@ -81,9 +82,12 @@ export function runnerPreviewHandlers(deps: AppDeps): { 'runner.previews.create'
       rateLimit: ASKS,
       audit: { none: 'the previews module writes its own audit row (preview.created) in the transaction of the change' },
       async handle(ctx, { body }): Promise<RunnerPreviewResponse> {
-        const { orgId, workspaceId } = runnerPrincipal(ctx)
+        // The app of a thread on a machine of its own is shared for its workspace, which hears of it: the address ends there, and stands in its texts
+        const { orgId, homeWorkspaceId: workspaceId, workspaceId: from } = runnerPrincipal(ctx)
+        const isTold = from === workspaceId
         const config = deps.config.previews
-        if (!config || !deps.flags.isEnabled(PREVIEWS_FLAG, { orgId })) return { preview: null }
+        // A person's editor is nobody's app, whatever a runner says
+        if (!config || !deps.flags.isEnabled(PREVIEWS_FLAG, { orgId }) || personOfEditor(body.owner) !== null) return { preview: null }
         const made = await deps.db.withOrg(orgId, async (tx) => {
           const app: AppToShare = { owner: body.owner, port: body.port, chat: body.sessionId, title: body.title, command: body.command, branch: body.branch ?? null }
           const there = await lookBeforeMaking(tx, workspaceId, app)
@@ -93,12 +97,14 @@ export function runnerPreviewHandlers(deps: AppDeps): { 'runner.previews.create'
           const workspace = await getWorkspace(tx, workspaceId)
           const rules = await readRules(tx)
           // For the workspace's owner, whose workstream says so, and with their right
-          const audiences = audiencesWithin(reachOf(rules.rules, 'owner'))
+          const audiences = audiencesWithin(reachOf(rules.rules, placeIn('owner', { role: 'editor' })))
           if (!workspace || workspace.state === 'deleted' || audiences.length === 0) return null
-          return makePreview(deps, tx, {
-            workspaceId, app, there, audience: audiences.includes('org') ? 'org' : 'workspace', people: [], passwordHash: null, namesVisitors: false, inPullRequest: true, isTold: true, days: mostDays(rules, config), at,
+          const made = await makePreview(deps, tx, {
+            workspaceId, app, there, audience: audiences.includes('org') ? 'org' : 'workspace', people: [], passwordHash: null, namesVisitors: false, inPullRequest: true, isTold, days: mostDays(rules, config), at,
             maker: workspace.ownerUserId, by: { actor: { type: 'system', id: 'previews.runner' }, requestId: ctx.requestId },
           })
+          if (!isTold) await deps.runners.queue.enqueue({ kind: PREVIEWS_LINKS_JOB, orgId, payload: {} }, tx)
+          return made
         }, { name: 'previews.runner_create' })
         return { preview: made && { url: `${previewOrigin(config, made.name)}/`, until: made.expiresAt.toISOString() } }
       },

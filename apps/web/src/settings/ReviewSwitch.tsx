@@ -9,8 +9,10 @@ import { apart } from '../shell/display'
 import { SettingsSwitch } from './components/SettingsSwitch'
 import type { ReviewChoice } from './review-repositories'
 
-export function ReviewSwitch({ repository, choice, canEdit, isBusy, onChange }: {
+export function ReviewSwitch({ repository, hasForks = true, choice, canEdit, isBusy, onChange }: {
   repository: { fullName: string; archived: boolean }
+  /** Whether the code host lets the commits of a fork be read. */
+  hasForks?: boolean
   /** Null: not known yet. */
   choice: ReviewChoice | null
   canEdit: boolean
@@ -27,7 +29,7 @@ export function ReviewSwitch({ repository, choice, canEdit, isBusy, onChange }: 
   return (
     <div className="flex flex-col gap-2" data-review={choice.isOn ? 'on' : 'off'}>
       <SettingsSwitch checked={choice.isOn} aria-disabled={isBusy} aria-label={t('web.settings.git.review.switchOf', { name })} onChange={event => onChange({ ...choice, isOn: event.target.checked })} data-review-switch={repository.fullName} />
-      {choice.isOn && (
+      {choice.isOn && hasForks && (
         <label htmlFor={`${id}-forks`} className="flex min-h-6 cursor-pointer items-center gap-2 text-caption text-secondary">
           <input id={`${id}-forks`} type="checkbox" className="size-4 shrink-0 accent-accent" checked={choice.forks} aria-disabled={isBusy} aria-label={t('web.settings.git.review.forksOf', { name })} onChange={event => onChange({ ...choice, forks: event.target.checked })} data-review-forks={repository.fullName} />
           {t('web.settings.git.review.forks')}

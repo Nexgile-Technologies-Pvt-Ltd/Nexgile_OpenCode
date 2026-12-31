@@ -283,8 +283,12 @@ describe('the whole product in one go (WHL-7)', () => {
       await w.t.admin`update recovery_runs set state = 'stopped' where id = ${id}`
       expect((await whole()).at).toEqual({ url: page, state: 'stopped' })
 
-      // a product that exists, or a part of it, has other ways
-      for (const product of ['existing', 'mixed']) expect((await saved({ step: 'features', product, ...(product === 'mixed' ? { areas: [{ name: 'Billing', answer: 'stays' }] } : {}) })).structuredContent.wholeProduct).toBeUndefined()
+      // one that is partly built is asked about area by area
+      expect((await saved({ step: 'features', product: 'mixed', areas: [{ name: 'Billing', answer: 'stays' }] })).structuredContent.wholeProduct).toBeUndefined()
+      // WHL-6: one that exists is read from its code
+      const existing = await saved({ step: 'knowledge', product: 'existing' })
+      expect(existing.structuredContent.wholeProduct).toEqual({ url: page, state: 'stopped' })
+      expect(textOf(existing)).toContain('from the code and the documents')
       await saved({ step: 'features', product: 'new' })
       await setFlag('specs.recovery_runs', { enabled: true, denyOrgs: [A] })
       try {
@@ -292,6 +296,19 @@ describe('the whole product in one go (WHL-7)', () => {
       } finally {
         await setFlag('specs.recovery_runs', null)
       }
+    })
+    // WHL-6: Reverse engineering writes a part, and says where the whole is written while it is at none
+    const other = await turnOf(f.people.editor)
+    await withToken(other.token, async (c) => {
+      const of = { ...at(), workflow: 'reverse_engineering' }
+      const whole = async () => (await call(c, GET, of)).structuredContent.wholeProduct as { url: string; state: string | null } | undefined
+      expect(await whole()).toMatchObject({ state: 'stopped' })
+      expect(textOf(await call(c, GET, of))).toContain('from the code and the documents')
+      expect(codeOf(await call(c, SET, { ...of, state: { step: 'scope', mode: 'cooperative' } }))).toBeNull()
+      expect(await whole()).toBeUndefined()
+      // two that write the same pages at once would only be in each other's way
+      await w.t.admin`update recovery_runs set state = 'running', ended_at = null where project_id = ${f.project.id}`
+      expect(await whole()).toMatchObject({ state: 'running' })
     })
     // who may suggest and not write is not sent to a page on which they can press nothing
     const commenter = await turnOf(f.people.commenter)

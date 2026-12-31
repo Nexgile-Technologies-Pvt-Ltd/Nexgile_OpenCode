@@ -23,6 +23,7 @@ import { INTERNAL, type DbWithInternals } from './internal.ts'
 import { letGoPart, staySilent } from './let-go.ts'
 import { createListener } from './listen.ts'
 import { inTransaction } from './open.ts'
+import { asPatientAsAsked } from './outage.ts'
 import { ownRolesSetting } from './own-roles.ts'
 import { PoolGate } from './pool-gate.ts'
 import { ANSWER_GRACE_MS, askWhetherThere, orSilent, ReplaceablePool, type SilenceWatch } from './pool.ts'
@@ -255,7 +256,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     silentMs?: number
   }
 
-  async function run<T>(pool: ReplaceablePool, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', model = null, leftOut = [], privateAreas = 'nobody', guest, isServiceToken, silentMs }: RunAs, fn: (raw: SQL, watch: SilenceWatch) => Promise<T>): Promise<T> {
+  async function runOnce<T>(pool: ReplaceablePool, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', model = null, leftOut = [], privateAreas = 'nobody', guest, isServiceToken, silentMs }: RunAs, fn: (raw: SQL, watch: SilenceWatch) => Promise<T>): Promise<T> {
     if (closed) throw new DbClosedError(name)
     if (!QUERY_NAME.test(name)) throw new TypeError(`db: transaction name must match ${QUERY_NAME}`)
     const release = await gate.acquire(name)
@@ -291,6 +292,8 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       release()
     }
   }
+
+  const run = <T>(pool: ReplaceablePool, gate: PoolGate, name: string, as: RunAs, fn: (raw: SQL, watch: SilenceWatch) => Promise<T>): Promise<T> => asPatientAsAsked(() => runOnce(pool, gate, name, as, fn))
 
   const db: DbWithInternals = {
     withOrg(orgId, fn, opts = {}) {

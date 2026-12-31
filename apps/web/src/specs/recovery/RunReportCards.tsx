@@ -12,6 +12,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
+import { useKnownSession } from '../../shell/session'
 import { GET_STARTED_SOURCE } from '../agent/chat/get-started'
 import { FirstWeek, FirstWeekSaid, switchOnFirstWeek, useFirstWeek, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { about as aboutMoney } from '../automations/offers-model'
@@ -19,6 +20,7 @@ import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_LINK } from '../components/specs-styles'
 import { useSendOf } from '../hooks/use-send'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { usePastNext } from '../items/past/use-past-next'
 import { designPath, featuresPath, knowledgePath, pastWorkPath, projectSettingsPath, recoveryPath, ruleReasonsPath, takeOverPath } from '../paths'
 import { mayChangeFeatures, projectAllows } from '../permissions'
 import { useProjectMembers } from '../project-people'
@@ -47,6 +49,7 @@ export function WhatWasWritten({ report, place }: { report: RecoveryReport; plac
     { name: 'features', words: [n('row.pages', w.features), n('row.requirements', w.requirements)].join(', '), href: pages },
     { name: 'criteria', words: w.edges > 0 ? t(`${K}.row.criteria`, { criteria: formatNumber(w.criteria), edges: formatNumber(w.edges) }) : formatNumber(w.criteria), href: pages },
     ...(w.designs > 0 ? [{ name: 'designs', words: n('row.pages', w.designs), href: pages }] : []),
+    ...(w.products > 0 ? [{ name: 'products', words: n('row.pages', w.products), href: pages }] : []),
     ...(w.parts !== null ? [{ name: 'map', words: n('row.parts', w.parts), href: designPath(place.orgSlug, place.projectKey) }] : []),
     ...(checked && checked.all > 0 ? [{ name: 'checked', words: t(`${K}.numbers.agree`, { agree: formatNumber(checked.agree + checked.decided), all: formatNumber(checked.all) }), href: run }] : []),
     ...(minutes !== null || costUsd !== null ? [{ name: 'cost', words: [minutes === null ? null : t(`${K}.minutes`, { count: minutes, formatted: formatNumber(minutes) }), costUsd === null ? null : say.money(costUsd)].filter(Boolean).join(', '), href: run }] : []),
@@ -79,6 +82,7 @@ export function WhatIsMissing({ report, place }: { report: RecoveryReport; place
     repositories: projectSettingsPath(place.orgSlug, place.projectKey, 'repositories'),
     files: knowledgePath(place.orgSlug, place.projectKey),
     rules: run,
+    cases: pagesHref(report, place),
     sections: pagesHref(report, place),
   }
   return (
@@ -99,8 +103,9 @@ export function WhatWasLeftOut({ report, place }: { report: RecoveryReport; plac
       <ul role="list" className="flex min-w-0 flex-col gap-1.5 text-label-sm text-foreground/80">
         {report.leftOut.map((l, i) => (
           <li key={i} className="min-w-0 wrap-anywhere" data-report-left={l.why}>
-            <bdi>{leftOutWords(l, say)}</bdi>
-            {!report.newProduct && <>. <ShellLink href={recoveryPath(place.orgSlug, place.projectKey, report.runId)} className={`${SPECS_LINK} decoration-border`}>{leftOutFiles(l.files, say)}</ShellLink></>}
+            <bdi>{leftOutWords(l, say)}</bdi>{!report.newProduct && '.'}
+            {/* a product without code has none, nor a plan that stands only in a document */}
+            {!report.newProduct && l.files > 0 && <> <ShellLink href={recoveryPath(place.orgSlug, place.projectKey, report.runId)} className={`${SPECS_LINK} decoration-border`}>{leftOutFiles(l.files, say)}</ShellLink></>}
             {l.names.length > 0 && <span className="text-foreground/70"> (<bdi>{l.names.join(', ')}</bdi>)</span>}
           </li>
         ))}
@@ -125,7 +130,7 @@ interface NextProps {
   onSaid(words: string): void
 }
 
-function NextRow({ icon: Icon, name, words, price, busy = false, note, onStart }: { icon: LucideIcon; name: string; words: string; price: string | null; busy?: boolean; note?: ReactNode; onStart(button: HTMLElement): void }) {
+function NextRow({ icon: Icon, name, words, price, busy = false, start, note, onStart }: { icon: LucideIcon; name: string; words: string; price: string | null; busy?: boolean; start?: string; note?: ReactNode; onStart(button: HTMLElement): void }) {
   const { t } = useTranslation()
   return (
     <li className="flex min-w-0 flex-col gap-1.5 py-2.5" data-report-next-step={name}>
@@ -133,7 +138,7 @@ function NextRow({ icon: Icon, name, words, price, busy = false, note, onStart }
         <Icon aria-hidden="true" className="size-4 shrink-0 text-secondary" />
         <span className="min-w-0 flex-1 basis-40 wrap-anywhere">{words}</span>
         {price && <span className="text-foreground/70" data-report-price="">{price}</span>}
-        <SecondaryButton className="min-h-8 px-2.5 py-1 text-label-sm pointer-coarse:min-h-11" disabled={busy} onClick={(e) => onStart(e.currentTarget)} aria-label={t(`${K}.actionOf`, { action: t(`${K}.next.start`), title: words })} data-report-start={name}>{t(`${K}.next.start`)}</SecondaryButton>
+        <SecondaryButton className="min-h-8 px-2.5 py-1 text-label-sm pointer-coarse:min-h-11" disabled={busy} onClick={(e) => onStart(e.currentTarget)} aria-label={t(`${K}.actionOf`, { action: start ?? t(`${K}.next.start`), title: words })} data-report-start={name}>{start ?? t(`${K}.next.start`)}</SecondaryButton>
       </div>
       {note}
     </li>
@@ -170,26 +175,31 @@ function DraftTests({ report, org, project, pages, pagesProblem, readPages }: Ne
 function SendQuestions({ report, org, project, client, store, onSaid }: NextProps) {
   const { t } = useTranslation()
   const [isOpen, setOpen] = useState(false)
+  const { session } = useKnownSession()
+  const me = session?.user.id
   const lines = useMemo(() => askable(report.lines), [report.lines])
   if (lines.length === 0 || !report.allowed.includes('ask')) return null
-  const names = [...new Set(lines.flatMap((l) => l.mayKnow?.name ?? []))]
-  const n = { count: lines.length, formatted: formatNumber(lines.length) }
+  // nobody sends a question to themselves: what the reader may know waits for their answer, unless it is all there is
+  const others = lines.filter((l) => l.mayKnow?.id !== me)
+  const sent = others.length > 0 ? others : lines
+  const names = [...new Set(others.flatMap((l) => l.mayKnow?.name ?? []))]
+  const n = { count: sent.length, formatted: formatNumber(sent.length) }
   return (
     <>
       <NextRow icon={Users} name="questions" words={names.length > 0 && names.length <= 3 ? t(`${K}.next.questionsTo`, { ...n, people: formatList(names) }) : t(`${K}.next.questions`, n)} price={t(`${K}.next.free`)} onStart={() => setOpen(true)} />
-      {isOpen && <QuestionsDialog {...{ lines, org, project, client, store, onSaid }} onClose={() => setOpen(false)} />}
+      {isOpen && <QuestionsDialog {...{ lines: sent, me, org, project, client, store, onSaid }} onClose={() => setOpen(false)} />}
     </>
   )
 }
 
 /** Who gets which question, before any is sent. */
-function QuestionsDialog({ lines, org, project, client, store, onSaid, onClose }: Pick<NextProps, 'org' | 'project' | 'client' | 'store' | 'onSaid'> & { lines: ReturnType<typeof askable>; onClose(): void }) {
+function QuestionsDialog({ lines, me, org, project, client, store, onSaid, onClose }: Pick<NextProps, 'org' | 'project' | 'client' | 'store' | 'onSaid'> & { lines: ReturnType<typeof askable>; me: string | undefined; onClose(): void }) {
   const { t } = useTranslation()
   const send = useSendOf(reportProblem, () => void store.read())
   const members = useProjectMembers(client, org.orgId, project.id)
   // as they were when the dialog opened: one that somebody else decides meanwhile does not change what is read here
   const [own] = useState(lines)
-  const [to, setTo] = useState<ReadonlyMap<string, string>>(() => new Map(own.map((l) => [l.id, l.mayKnow?.id ?? ''])))
+  const [to, setTo] = useState<ReadonlyMap<string, string>>(() => new Map(own.map((l) => [l.id, l.mayKnow && l.mayKnow.id !== me ? l.mayKnow.id : ''])))
   const unnamed = t('specs.members.unnamed')
   const people = new Map([...own.flatMap((l) => (l.mayKnow ? [[l.mayKnow.id, l.mayKnow.name ?? unnamed] as const] : [])), ...members.filter((m) => !m.accountDeleted).map((m) => [m.userId, m.displayName ?? unnamed] as const)])
   const asks = own.flatMap((l) => (to.get(l.id) ? [{ line: l.id, seen: l.seen, personId: to.get(l.id)! }] : []))
@@ -261,23 +271,18 @@ function OffersRow({ org, project, client, onDone }: Pick<NextProps, 'report' | 
   )
 }
 
-/** PAS-2: the documents say what the product does; its history also says what was built, and when. Offered until somebody lets it be read. */
+/**
+ * PAS-2: the documents say what the product does; its history also says what was built, and when. Offered until somebody lets it be read; then it
+ * says that it goes on, that it waits, or how many finished items wait to be taken over.
+ */
 function ListPastWork({ org, project, client }: NextProps) {
   const { t } = useTranslation()
-  const [isOffered, setOffered] = useState(false)
-  const mayAsk = mayChangeFeatures(project)
-  const [orgId, projectId] = [org.orgId, project.id]
-  useEffect(() => {
-    if (!mayAsk) return
-    let isCurrent = true
-    // unread it is not offered here: the page of the finished work has its own button
-    client.call('specs.pastWork.get', { params: { orgId, projectId } }).then((past) => isCurrent && setOffered(past.reading === null && past.allowed.includes('start')), () => {})
-    return () => {
-      isCurrent = false
-    }
-  }, [mayAsk, client, orgId, projectId])
-  if (!isOffered) return null
-  return <NextRow icon={History} name="past-work" words={t('specs.pastWork.offer')} price={t(`${K}.next.atMost`, { cost: aboutMoney(PAST_WORK_LIMITS.budgetUsd) })} onStart={() => navigateShell(pastWorkPath(org.slug, project.key, { start: true }))} />
+  const next = usePastNext(mayChangeFeatures(project), client, org.orgId, project.id)
+  if (next === null || next.is === 'read') return null
+  const open = (start: boolean) => navigateShell(pastWorkPath(org.slug, project.key, { start }))
+  if (next.is === 'offer') return <NextRow icon={History} name="past-work" words={t('specs.pastWork.offer')} price={t(`${K}.next.atMost`, { cost: aboutMoney(PAST_WORK_LIMITS.budgetUsd) })} onStart={() => open(true)} />
+  const words = next.is === 'items' ? t('specs.pastWork.next.items', { count: next.count, number: formatNumber(next.count) }) : t(next.is === 'paused' ? 'specs.project.waits.pastWork.goOn' : 'specs.pastWork.next.reading')
+  return <NextRow icon={History} name="past-work" words={words} price={null} start={t('common.open')} onStart={() => open(false)} />
 }
 
 /** SOU-5: the pages say what holds; the tickets and change requests say why. Offered once pages of the run are pages of the project, while a requirement was not compared. */

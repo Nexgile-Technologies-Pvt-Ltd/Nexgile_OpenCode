@@ -58,7 +58,7 @@ export function pictureHandlers(deps: AppDeps): Routes {
       rateLimit: LISTS,
       audit: null,
       async handle(ctx, { params }) {
-        const { tx, role } = orgScope(ctx)
+        const { tx, standing } = orgScope(ctx)
         const { userId } = actorOf(ctx)
         const file = await pictureFile(tx, params.fileId)
         if (!file) throw new ApiError('not_found')
@@ -76,7 +76,7 @@ export function pictureHandlers(deps: AppDeps): Routes {
             enabled: switchedOff(env, who) === null,
             readiness: await agentReadiness(tx, file.projectId ?? (await findOrgKnowledgeProject(tx))?.id ?? NO_PROJECT, {
               flagOn: env.flagEnabled('specs.agent_drafting', who),
-              canFix: mayManageOrgAi(role),
+              canFix: mayManageOrgAi(standing),
               hosted: env.hostedModel ?? null,
             }),
             job: job && jobJson(job),

@@ -3,7 +3,7 @@ import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { ReviewCategory, ReviewCertainty, ReviewRuleFile, ReviewSeverity } from '@nexgile/spec-model/agent-jobs-review'
 import type { Usage } from './ask.ts'
 import type { SettledFinding } from './findings.ts'
-import type { WrittenHow } from './host.ts'
+import type { HostCheckout, WrittenHow } from './host.ts'
 import { learn } from './learning.ts'
 import type { Marks, NotReadWhy } from './reading.ts'
 import type { LimitedBy } from './room.ts'
@@ -24,6 +24,8 @@ export interface FindingCounts {
   lines: number
   /** The host does not list all files of the pull request. */
   moreFiles?: boolean
+  /** Files of which only a part was read. Left out of reviews from before it was counted. */
+  partly?: number
 }
 
 /** What the first look leaves for the second one, and the second for the writing. */
@@ -36,6 +38,8 @@ export interface ReviewWork {
   /** The rules that the first look had, and their branch: the second one is held to the same. */
   rules?: ReviewRuleFile[]
   branch?: string
+  /** Where the agents find the commit. */
+  checkout?: HostCheckout
 }
 
 /** Which files with rules a review was given, and from where. */
@@ -253,6 +257,9 @@ export interface ReviewRepositoryRow {
   limitMonthUsd: number | null
   /** Goes up with each change; 0: nobody set anything. */
   version: number
+  /** PRQ-3: the right that the connection lacks, and for what (missing-right.ts). */
+  missingRight: string | null
+  missingFor: string | null
 }
 
 /** The settings of `review_repositories s`, as somebody who set nothing has them. */
@@ -264,7 +271,7 @@ export const settingColumns = (tx: OrgTx) => tx.fragment`
 export async function reviewRepository(tx: OrgTx, repositoryId: string): Promise<ReviewRepositoryRow | null> {
   const rows = await tx.named('review.repository')<ReviewRepositoryRow>`
     select r.id, r.full_name as "fullName", r.provider, r.installation_id as "installationId", r.html_url as "htmlUrl", r.removed_at is not null as "isRemoved", r.private as "isPrivate",
-      ${settingColumns(tx)}
+      ${settingColumns(tx)}, s.missing_right as "missingRight", s.missing_for as "missingFor"
     from repositories r left join review_repositories s on s.org_id = r.org_id and s.repository_id = r.id where r.org_id = ${tx.orgId} and r.id = ${repositoryId}`
   return rows[0] ?? null
 }

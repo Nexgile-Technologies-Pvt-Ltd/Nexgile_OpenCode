@@ -30,10 +30,16 @@ import { Id, Timestamp } from './common.ts'
 /**
  * What a client may ask for: `specs:read` (the read tools), `specs:write` (status, links, comments, suggestions) and,
  * for the first-party desktop client only, `workspaces:connect` (HND-05: open a cloud workspace through the runner
- * gateway with a `/gateway` token) and `skills:read` / `skills:write` (SAG-03: the Skills Library over `/api`).
+ * gateway with a `/gateway` token) and `skills:read` / `skills:write` (SAG-03: the Skills Library over `/api`). `cowork:read` and
+ * `cowork:write` (DOR-3): see the workspaces and threads of Cowork at `/mcp`, and start threads, write to them and stop them.
  */
-export const OAUTH_SCOPES = ['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write'] as const
+export const OAUTH_SCOPES = ['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write', 'cowork:read', 'cowork:write'] as const
 export type OAuthScope = (typeof OAUTH_SCOPES)[number]
+
+/** Threads of Cowork for other AI tools (DOR-3). They exist for a person while `cloud.start_outside` is on in an organisation of theirs. */
+export const COWORK_OAUTH_SCOPES = ['cowork:read', 'cowork:write'] as const satisfies readonly OAuthScope[]
+export type CoworkOAuthScope = (typeof COWORK_OAUTH_SCOPES)[number]
+export const isCoworkOAuthScope = (scope: string): scope is CoworkOAuthScope => (COWORK_OAUTH_SCOPES as readonly string[]).includes(scope)
 
 /** The scope of a gateway token (HND-05). Only first-party clients may ask for it, and only by name. */
 export const GATEWAY_OAUTH_SCOPE = 'workspaces:connect' satisfies OAuthScope
@@ -44,8 +50,8 @@ export const GATEWAY_OAUTH_SCOPE = 'workspaces:connect' satisfies OAuthScope
  */
 export const FIRST_PARTY_ONLY_OAUTH_SCOPES: readonly OAuthScope[] = [GATEWAY_OAUTH_SCOPE, 'skills:read', 'skills:write']
 
-/** What a request that names no scope gets: every scope but the first-party-only ones. */
-export const DEFAULT_OAUTH_SCOPES: readonly OAuthScope[] = OAUTH_SCOPES.filter((s) => !FIRST_PARTY_ONLY_OAUTH_SCOPES.includes(s))
+/** What a request that names no scope gets: every scope but the first-party-only ones and those of Cowork, which a client asks for by name. */
+export const DEFAULT_OAUTH_SCOPES: readonly OAuthScope[] = OAUTH_SCOPES.filter((s) => !FIRST_PARTY_ONLY_OAUTH_SCOPES.includes(s) && !isCoworkOAuthScope(s))
 
 /** `first_party`: seeded by the migration; `registered`: RFC 7591; `metadata_document`: an `https` client id. */
 export const OAUTH_CLIENT_KINDS = ['first_party', 'registered', 'metadata_document'] as const
@@ -164,6 +170,9 @@ export type OAuthTokenResponse = z.infer<typeof OAuthTokenResponse>
 
 const RequestParams = z.strictObject({ requestId: Id })
 
+/** Organisations that the consent page names. */
+export const COWORK_IN_MAX = 20
+
 /** What the consent page shows: who asks, where the answer goes, and what for. */
 export const OAuthConsentRequest = z.strictObject({
   id: Id,
@@ -182,6 +191,11 @@ export const OAuthConsentRequest = z.strictObject({
   loopbackOnly: z.boolean(),
   /** Each requested scope, and whether the person's grant already covers it. */
   scopes: z.array(z.strictObject({ scope: z.enum(OAUTH_SCOPES), granted: z.boolean() })).min(1).max(OAUTH_SCOPES.length),
+  /**
+   * Where the scopes of Cowork count: the names of the person's organisations that have it on. Absent: none of these scopes is asked for,
+   * or they were left out for a person without such an organisation. Empty: they are all that is asked for, so there is nothing to allow.
+   */
+  coworkIn: z.array(z.string().max(200)).max(COWORK_IN_MAX).optional(),
   resources: z.array(z.enum(OAUTH_RESOURCE_PATHS)).min(1).max(OAUTH_RESOURCE_PATHS.length),
   /** A first-party client whose live grant covers the request: the page allows it without asking. */
   covered: z.boolean(),

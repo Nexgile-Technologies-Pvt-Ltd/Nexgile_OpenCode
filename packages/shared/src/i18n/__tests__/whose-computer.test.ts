@@ -20,6 +20,8 @@ const MAY_SAY_IT: Readonly<Record<string, string>> = {
   "apiSetup.provider.lmStudioDescription": "LM Studio is a program of the person's computer",
   "browser.pageCard.browseTitle": "the system's file dialog",
   "browser.popOutHint": "a window of the desktop app",
+  "chat.toCloud.": "the panel of the desktop app that sends a chat, and the card of a chat that came back",
+  "chat.toComputer.": "the question of the desktop app that brings a chat of the cloud (the web app asks its own, cloud.toComputer)",
   "chat.codingMode.repos.workspace": "a folder of the person's computer beside repositories of GitHub",
   "chat.codingMode.setup.existingHint": "a folder of the person's computer",
   "chat.computerUseCommand.": "computer use, which a cloud workspace does not offer",

@@ -501,6 +501,11 @@ export class Check {
     const began = this.clock()
     for (let time = 0; ; time++) {
       const outcome = await this.patiently(() => this.doors.read(this.callOf(action, input, limit)))
+      // a question for the end of something that is not over yet: it is asked again, as in a run
+      if (outcome.kind !== 'done' && outcome.code === 'still_at_work' && this.asked - began < patience) {
+        await this.waitsForIt(time)
+        continue
+      }
       if (outcome.kind !== 'done') return this.judge(outcome, action)
       this.sees(outcome.output)
       const wrong = unlike(outcome.output, wanted) ?? (holds === undefined || (await holdsWords(outcome, holds)) ? null : 'file')
@@ -874,9 +879,11 @@ export class Check {
         await this.waitsForIt(time)
         found = await this.lookedFor(call, 0)
       }
+      // a part of it may be there, and only who has made the rest knows all that has to go
+      const isPart = found?.kind === 'not_found' && found.goesOn === true && made.memory !== null
       // whoever knows our key gives the same answer once more
-      const again = repeat === 'key' ? await this.patiently(() => this.doors.write(call)) : null
-      if (found?.kind === 'not_found') return 'never'
+      const again = repeat === 'key' || isPart ? await this.patiently(() => this.doors.write(call)) : null
+      if (found?.kind === 'not_found' && !isPart) return 'never'
       const output = found?.kind === 'found' ? found.output : again?.kind === 'done' ? again.output : null
       if (output === null) return 'left'
       Object.assign(made, { output, isDone: true, at: addressIn(output), agreed: undefined })

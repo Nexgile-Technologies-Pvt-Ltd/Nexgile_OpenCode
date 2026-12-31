@@ -22,6 +22,7 @@ import { SPECS_MCP_TOOLS, type SpecsMcpToolInput, type SpecsMcpToolName, type Sp
 import { asReader, forModel, isDbUnavailable, UNKNOWN_MODEL, withoutFiles, withoutPrivateArea, withPrivateArea, type ModelReader } from '@nexgile/db'
 import type { z } from 'zod'
 import type { CoworkCall } from '../../cowork/access.ts'
+import type { CoworkCaller } from '../cowork/access.ts'
 import { COWORK_CLIENT_ID } from '../../modules/oauth/cowork-client.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -37,6 +38,7 @@ import { SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
 import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit.ts'
 import { toolError, toolErrorOf } from '../errors.ts'
 import { withRealLineBreaks } from '../line-breaks.ts'
+import { withQuestionsInPlace } from '../questions-in-place.ts'
 import { withRequestId } from '../idempotency.ts'
 import { keptByLabel, noteGiven, saidPrivate } from '../kept-files.ts'
 import type { McpStore } from '../store.ts'
@@ -80,6 +82,8 @@ export interface McpToolContext {
   agentJob?: AgentJobRef | null
   /** CWK-1: the Cowork workspace of a `nexgile-cowork` token (cowork/access.ts); absent otherwise. */
   cowork?: CoworkCall | null
+  /** DOR-3: what the endpoint knows of a caller whose sign-in has a scope of Cowork (mcp/cowork/access.ts); absent for every other one. */
+  codeThreads?: CoworkCaller
   /** WIS-3: whether the tool for the wikis of repositories is there for the caller (read-repository-wiki.ts `hasWikis`). */
   hasWikis?: boolean
   /** Records each finished call (audit event, metrics, log); absent in tests that need none. */
@@ -339,7 +343,8 @@ export async function runTool(
     return finish('forbidden', toolError('forbidden', refusal))
   }
   // #1112: a line break that the model wrote as two signs is read as one, before a person is shown the text or it is written
-  const given = withWholeCharacters(args ?? {})
+  const whole = withWholeCharacters(args ?? {})
+  const given = name === 'ask_questions' ? withQuestionsInPlace(whole) : whole
   const parsed = def.input.safeParse(def.access === 'write' ? withRealLineBreaks(given) : given)
   if (!parsed.success) {
     const issues = issuesOf(parsed.error)
@@ -416,7 +421,7 @@ export async function callRegisteredTool(server: McpServer, name: string, args: 
 /**
  * Answer `tools/call` through the tools registered with `registerSpecsTool`. `known` are the names of every tool
  * module, so a tool the client's allow-list left out answers `forbidden` rather than "unknown tool". Call it after the
- * tools are registered; a server with no tool registered has no `tools/call`. `switchedOff` names a tool the caller
+ * tools are registered; a server without any tool has no `tools/call`. `switchedOff` names a tool the caller
  * would have but for a kill switch: it answers `feature_disabled` with that sentence (GRN-1.1).
  */
 export function installToolCalls(
@@ -427,7 +432,7 @@ export function installToolCalls(
   readsOnly?: (name: string) => Promise<string | null>,
 ): void {
   const calls = callsOf(server)
-  if (calls.size === 0) return
+  if (calls.size === 0 && known.length === 0) return
   server.server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const name = request.params.name
     const call = calls.get(name)
@@ -485,6 +490,9 @@ const NAMES_OF_THINGS: ReadonlySet<string> = new Set(['project', 'spec', 'item',
 /** `false` is what every argument has, `{}` is any value, and a name of a key is a string. */
 const saysNothing = (k: string, v: unknown): boolean => (k === 'additionalProperties' ? v === false || JSON.stringify(v) === '{}' : k === 'propertyNames' && JSON.stringify(v) === '{"type":"string"}')
 
+/** What the pattern of an argument has that takes an ID, or a key in its place. */
+const FORM_OF_AN_ID = '[0-9a-fA-F]{12}'
+
 /** From here on the largest length of a text tells a model nothing: it does not count so far, and a text that is too long is refused with the number. */
 const LONG_TEXT = 500
 
@@ -494,6 +502,7 @@ const LONG_TEXT = 500
  * length of a name (350): both are copied from an answer, never made up. And without a smallest number of 0 or 1 (150), which says
  * that a line, a version or a page is not below the first one, and without the largest length of a long text (400).
  * And an object with any keys (SOU-2: an argument told in words) is an object, whatever its keys are.
+ * And without the form of a key or an ID (NXT-1: 45 tokens each time) and of a cursor, which are copied as well.
  */
 function withoutKnown<T>(value: T, name?: string): T {
   if (Array.isArray(value)) return value.map((v) => withoutKnown(v, name)) as T
@@ -501,7 +510,7 @@ function withoutKnown<T>(value: T, name?: string): T {
   const isCopied = name !== undefined && NAMES_OF_THINGS.has(name)
   return Object.fromEntries(
     Object.entries(value).flatMap(([k, v]) => {
-      if (saysNothing(k, v) || (k === 'format' && v === 'uuid') || (k === 'maxLength' && (isCopied || Number(v) >= LONG_TEXT)) || (k === 'minimum' && (v === 0 || v === 1))) return []
+      if (saysNothing(k, v) || (k === 'format' && v === 'uuid') || (k === 'pattern' && typeof v === 'string' && (v.includes(FORM_OF_AN_ID) || name === 'cursor')) || (k === 'maxLength' && (isCopied || Number(v) >= LONG_TEXT)) || (k === 'minimum' && (v === 0 || v === 1))) return []
       // under `properties` a key is an argument's own name
       if (k === 'properties' && v !== null && typeof v === 'object') return [[k, Object.fromEntries(Object.entries(v).map(([n, p]) => [n, withoutKnown(p, n)]))]]
       return [[k, withoutKnown(v, k === 'items' ? name : undefined)]]
@@ -623,4 +632,6 @@ export function installToolList(server: McpServer, oneOrganisation = false, hide
   // the SDK has no public way to its own list; without it the list stays as the SDK answers it
   const list = (server.server as unknown as { _requestHandlers?: Map<string, Listing> })._requestHandlers?.get('tools/list')
   if (list) server.server.setRequestHandler(ListToolsRequestSchema, async (request, extra) => shortList(await list(request, extra), oneOrganisation, hides))
+  // a caller whose only tools are switched off hears of none, not that there is no such request
+  else if (callsOf(server).size === 0) server.server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [] }))
 }

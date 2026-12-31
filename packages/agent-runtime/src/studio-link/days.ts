@@ -2,6 +2,7 @@
 import { addAgentCounts, addStudioCounts, noteUseDays, type AgentCall, type AgentRunEnd, type RunEventRow, type StudioCount } from '../store/index.ts'
 import type { Receiver } from '../telemetry/index.ts'
 import { byRun } from '../telemetry/past.ts'
+import { CALL_PACKAGE } from '../schedules/call.ts'
 
 /** The fields without personal data. What came out of a run is not among them, so they are never so many that they lie elsewhere. */
 const saidOf = ({ details }: RunEventRow) => (details && 'inline' in details ? details.inline : {}) as { result?: StudioCount['ended']; costUsd?: string | null }
@@ -15,8 +16,8 @@ export function dayCounter(): Receiver {
       const calls: AgentCall[] = []
       const ends: AgentRunEnd[] = []
       for (const { run, events: ofRun } of byRun(events)) {
-        // what people try out is no work
-        if (run.isTest) continue
+        // what people try out is no work, and a schedule that calls a web address by itself is none of an agent (STP-6). Studio knows no such package
+        if (run.isTest || run.package === CALL_PACKAGE) continue
         // a run that a run started is a part of it: its models cost something, and it is no other piece of work
         const isWork = run.parentRunId === null
         for (const event of ofRun) {
@@ -37,7 +38,7 @@ export function dayCounter(): Receiver {
         await addStudioCounts(tx, counts)
         await addAgentCounts(tx, { calls, ends })
         // the reports of the use have what people try out too, because it costs money
-        const runs = byRun(events)
+        const runs = byRun(events).filter(({ run }) => run.package !== CALL_PACKAGE)
         await noteUseDays(tx, { runs: runs.map(({ run }) => run.runId), times: runs.flatMap(({ events: ofRun }) => ofRun.map(({ at }) => at)) })
       })
     },

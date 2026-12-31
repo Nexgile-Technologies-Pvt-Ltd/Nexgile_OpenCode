@@ -55,6 +55,8 @@ export interface ServicePageProps {
   thingHref: ReadySystemsProps['thingHref']
   /** The entries of one service in the list. */
   listHref(ref: string): string
+  /** Better texts for the calls of one service (TOL-3). */
+  textsHref(ref: string): string
   onReload(): Promise<void>
   /** Drafts came in. */
   onDone(): void
@@ -76,7 +78,7 @@ export function ServicePage(props: ServicePageProps) {
 
 const NEW = '\n'
 
-function TakeIn({ client, params, files, read, version, roles, services, hrefOf, readyHref, thingHref, listHref, onReload, onDone }: ServicePageProps) {
+function TakeIn({ client, params, files, read, version, roles, services, hrefOf, readyHref, thingHref, listHref, textsHref, onReload, onDone }: ServicePageProps) {
   const { t } = useTranslation()
   const id = useId()
   const [worker] = useState(startWorker)
@@ -270,6 +272,7 @@ function TakeIn({ client, params, files, read, version, roles, services, hrefOf,
               <Drafted said={report} />
               <p className="flex min-w-0 flex-wrap items-center gap-3">
                 <ShellLink href={listHref(ref.trim())} className={LINK} data-service-look="">{t('studio.map.service.draft.look')}</ShellLink>
+                <ShellLink href={textsHref(ref.trim())} className={LINK} data-service-texts="">{t('studio.map.texts.open')}</ShellLink>
                 {!isKnown || compared === null ? <SecondaryButton onClick={again} data-service-next="">{t('studio.map.service.draft.another')}</SecondaryButton> : null}
               </p>
             </div>

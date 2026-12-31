@@ -8,7 +8,7 @@ const STATE: WorkspaceMachineState = {
   docker: { status: 'ready', memoryMb: 2048, diskGb: 8, diskBytes: 0, ports: [] },
   packages: { status: 'ready', names: ['jq'], bytes: 10 },
 }
-const CONTEXT = {} as RequestContext
+const CONTEXT = { principal: { sub: 'u-1' } } as unknown as RequestContext
 
 function serve() {
   const handlers = new Map<string, HandlerFn>()
@@ -18,8 +18,8 @@ function serve() {
   const did = (...what: unknown[]) => { asked.push(what); return Promise.resolve(STATE) }
   const host: IContainersHost = {
     state: () => STATE,
-    setOn: isOn => did('setOn', isOn), reset: () => did('reset'),
-    addPackages: names => did('add', names), removePackages: names => did('remove', names),
+    setOn: (...a) => did('setOn', ...a), reset: (...a) => did('reset', ...a),
+    addPackages: (...a) => did('add', ...a), removePackages: (...a) => did('remove', ...a), resetPackages: (...a) => did('resetPackages', ...a),
     onState: listener => { listeners.push(listener) },
   }
   registerContainersHandlers({
@@ -39,13 +39,14 @@ describe('the channels of Docker and the system packages of a workspace', () => 
     expect(pushed).toEqual([[RPC_CHANNELS.containers.STATE_CHANGED, { to: 'all' }, STATE]])
   })
 
-  it('passes on what was asked for, and each package once', async () => {
+  it('passes on what was asked for and by whom, and each package once', async () => {
     const { call, asked } = serve()
     expect(await call(RPC_CHANNELS.containers.SET_ON, false)).toEqual(STATE)
     await call(RPC_CHANNELS.containers.RESET)
     await call(RPC_CHANNELS.containers.ADD_PACKAGES, ['libvips', 'postgresql-client', 'libvips'])
     await call(RPC_CHANNELS.containers.REMOVE_PACKAGES, ['g++'])
-    expect(asked).toEqual([['setOn', false], ['reset'], ['add', ['libvips', 'postgresql-client']], ['remove', ['g++']]])
+    await call(RPC_CHANNELS.containers.RESET_PACKAGES)
+    expect(asked).toEqual([['setOn', false, 'u-1'], ['reset', 'u-1'], ['add', ['libvips', 'postgresql-client'], 'u-1'], ['remove', ['g++'], 'u-1'], ['resetPackages', 'u-1']])
   })
 
   it('refuses what is no switch and no name of a package before the host hears of it', async () => {

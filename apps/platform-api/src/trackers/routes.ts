@@ -9,7 +9,7 @@
  */
 import type { SPECS_TRACKER_ROUTES } from '@nexgile/platform-client'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
-import { roleAllows } from '../authz/policy.ts'
+import { memberAllows } from '../authz/policy.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -59,7 +59,7 @@ export function trackerHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKER_RO
     ctx.log.info('Tracker limit reached', { event: 'specs.limit_reached', limit })
   }
   const mappingDeps = (ctx: RequestContext) => ({ auditSink: deps.auditSink, now: deps.now, onLimit: onLimitOf(ctx) })
-  const isAdmin = (ctx: RequestContext) => roleAllows(orgScope(ctx).role, 'knowledge.connect')
+  const isAdmin = (ctx: RequestContext) => memberAllows(orgScope(ctx).standing, 'knowledge.connect')
   const mapping = async (ctx: RequestContext, orgId: string, trackerId: string, setId?: string) => {
     const { tx } = orgScope(ctx)
     const row = await findTracker(tx, trackerId)
@@ -90,9 +90,9 @@ export function trackerHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKER_RO
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        const { tx, role } = orgScope(ctx)
+        const { tx, standing } = orgScope(ctx)
         const enabled = deps.flags.isEnabled(TRACKERS_FLAG, { orgId: params.orgId, userId: actorOf(ctx).userId })
-        return { trackers: await getTrackers(tx, params.projectId), canManage: enabled && roleAllows(role, 'knowledge.connect'), enabled }
+        return { trackers: await getTrackers(tx, params.projectId), canManage: enabled && memberAllows(standing, 'knowledge.connect'), enabled }
       },
     },
 

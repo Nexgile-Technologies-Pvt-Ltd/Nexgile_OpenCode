@@ -73,6 +73,8 @@ export interface KeyInHeader {
   around: readonly [before: string, after: string]
   /** Below these addresses the system takes no header: the key stands behind the "?" there, under this name. */
   in_address?: { name: string; below: readonly string[] }
+  /** Below these addresses the key goes nowhere: a second word of the secret signs a token for each request there. */
+  signs?: { below: readonly string[] }
 }
 /** And one that is a part of the address, right behind this. */
 export interface KeyInAddress { path: string }

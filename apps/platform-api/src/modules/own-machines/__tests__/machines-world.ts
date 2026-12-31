@@ -22,6 +22,11 @@ import { createHttpMetrics } from '../../../observability/metrics.ts'
 import { createRunnerServices, type RunnerServices } from '../../runners/index.ts'
 import { runnerLabels, volumeSpec, type RunnerProvider } from '../../runners/provider.ts'
 import { FakeRunnerProvider } from '../../runners/providers/fake.ts'
+import { OBJECT_CLASSES } from '../../storage/classes.ts'
+import { deploymentDefaults } from '../../usage/index.ts'
+import { createUsageMetrics } from '../../usage/metrics.ts'
+import { createQuotaService } from '../../usage/quotas.ts'
+import { planRunnerQuota } from '../../usage/runner-quota.ts'
 import { newestFirst, SnapshotError, type SnapshotRef, type VolumeSnapshots } from '../../runners/volume-snapshots.ts'
 import { runnerTunnelRoute } from '../../../relay/systems/sockets.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
@@ -60,7 +65,8 @@ export interface MachinesWorld {
   ctx: TwoOrgContext
   network: TestNetwork
   copies: Copy[]
-  flip(enabled: boolean): Promise<void>
+  /** The switch of the machines, or another one. */
+  flip(enabled: boolean, flag?: string): Promise<void>
   /** Another copy of platform-api on the same database and clock, not yet behind the address. */
   copy(options?: { config?: Partial<PlatformConfig>; deps?: Partial<AppDeps>; timing?: DoorsDeps['timing']; cloud?: null }): Promise<Copy>
   key(who?: Person, body?: unknown, orgId?: string): Promise<CreatedMachineKey>
@@ -146,6 +152,8 @@ export interface WorldOptions {
   /** Runners of our cloud beside the machines (default: none, as in a test everywhere else). */
   cloud?: RunnerProvider
   runners?: Partial<PlatformConfig['runners']>
+  /** The limits are those of the organisation's plan (`org_plans`), as in the product, and not the settings of the installation. */
+  hasPlans?: boolean
 }
 
 export async function machinesWorld(tag: string, world_: WorldOptions = {}): Promise<MachinesWorld> {
@@ -176,6 +184,7 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
       enabled: (orgId) => flags.isEnabled(OWN_MACHINES_FLAG, { orgId }),
       timing: options.timing ?? FAST,
     })
+    const quotas = () => createQuotaService({ defaults: deploymentDefaults({ ...w.config, ...config }), classes: OBJECT_CLASSES, auditSink: w.deps.auditSink, rateLimitStore, log: log.logger, metrics: createUsageMetrics(metrics.registry), now: () => new Date(w.clock.now) })
     const runners = createRunnerServices({
       config: { ...w.config, ...config },
       db: w.t.db,
@@ -186,6 +195,8 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
       now: () => w.clock.now,
       provider: options.cloud === null ? null : (world_.cloud ?? null),
       machines: machines.runners,
+      flags,
+      ...(world_.hasPlans && { quota: planRunnerQuota(quotas()) }),
       inProcess: false,
     })
     const app = w.app({ config, deps: { flags, logger: log.logger, metrics, rateLimitStore, ownMachines: machines, runners, ...options.deps } })
@@ -222,8 +233,8 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
     ctx,
     network,
     copies,
-    async flip(enabled) {
-      switches.rows.set(OWN_MACHINES_FLAG, { enabled, percent: 100 })
+    async flip(enabled, flag = OWN_MACHINES_FLAG) {
+      switches.rows.set(flag, { enabled, percent: 100 })
       await flags.refresh()
     },
     copy,

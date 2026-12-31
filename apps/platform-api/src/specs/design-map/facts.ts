@@ -9,6 +9,7 @@
  *
  * Pure, and nothing in it is refused: what a text does not say is not on the map.
  */
+import { CODE_REFERENCE_PATTERN, codeReferenceTarget } from '@nexgile/spec-model/code-reference'
 import { plainHeading } from '@nexgile/spec-model/plain-heading'
 import { designTemplateSections } from '@nexgile/spec-model/project-docs'
 
@@ -54,6 +55,13 @@ const LINK = /\[((?:\\.|[^[\]\\])*)\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g
 /** A line that is all in italics: a template's hint. */
 const isHint = (text: string): boolean => /^_[^_].*_$/s.test(text) || /^\*[^*].*[^*]\*$/s.test(text)
 
+/** A place in the code as a word of the text: `#[[folder:acme/shop//services/ordering-api]]` is `ordering-api`. */
+const withNamedCode = (text: string): string =>
+  text.replace(CODE_REFERENCE_PATTERN, (whole, _kind: string, target: string) => {
+    const { repository, path } = codeReferenceTarget(target)
+    return (path || (repository ?? '')).split('/').filter(Boolean).at(-1) ?? whole
+  })
+
 /** `text` at most `max` characters, cut after a word. */
 export function shortened(text: string, max: number): string {
   const chars = [...text]
@@ -90,7 +98,7 @@ function cells(line: string): string[] | null {
 }
 
 export function designFactsOf(markdown: string): DesignFacts {
-  const text = markdown.slice(0, TEXT_CHARS)
+  const text = withNamedCode(markdown.slice(0, TEXT_CHARS))
   const lines = text.split(/\r?\n/)
   let start = 0
   if (lines[0]?.replace(/^\uFEFF/, '') === '---') {

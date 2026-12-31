@@ -89,6 +89,7 @@ export function reportDocument(report: RecoveryReport, words: ReportWords): JSON
         ['criteria', number(w.criteria)],
         ['edges', number(w.edges)],
         ['designs', number(w.designs)],
+        ...(w.products === 0 ? [] : [['products', number(w.products)]]),
         ...(w.parts === null ? [] : [['parts', number(w.parts)]]),
         ...(checked ? [['checked', t('specs.recovery.report.numbers.agree', { agree: number(checked.agree + checked.decided), all: number(checked.all) })]] : []),
         ...(report.costUsd === null ? [] : [['cost', money(report.costUsd)]]),
@@ -97,6 +98,18 @@ export function reportDocument(report: RecoveryReport, words: ReportWords): JSON
   )
   if (report.models) content.push(heading(1, t('specs.recovery.models.didTitle')), bullets(modelLines(report.models, words, report.newProduct)))
   if (!report.early) content.push(...missingPart)
-  if (report.leftOut.length > 0) content.push(heading(1, t('specs.recovery.report.leftOut.title')), bullets(report.leftOut.map((l) => `${leftOutWords(l, words)}${report.newProduct ? '' : `. ${leftOutFiles(l.files, words)}`}${l.names.length > 0 ? ` (${l.names.join(', ')})` : ''}`)))
+  const leftOutLine = (l: RecoveryReport['leftOut'][number]): string => {
+    const names = l.names.length > 0 ? ` (${l.names.join(', ')})` : ''
+    if (report.newProduct) return leftOutWords(l, words) + names
+    return l.files > 0 ? `${leftOutWords(l, words)}. ${leftOutFiles(l.files, words)}${names}` : `${leftOutWords(l, words)}${names}.`
+  }
+  if (report.leftOut.length > 0) content.push(heading(1, t('specs.recovery.report.leftOut.title')), bullets(report.leftOut.map(leftOutLine)))
+  if (report.odd) {
+    const { products, orders } = report.odd
+    const about = products.map((p) => t(p.isUsed ? 'specs.recovery.odd.line.used' : 'specs.recovery.odd.line.product', { file: p.file, name: p.name, why: p.why }).replace(/ {2,}/g, ' '))
+    content.push(heading(1, t('specs.recovery.odd.title')))
+    if (about.length > 0) content.push(bullets(about))
+    if (orders.length > 0) content.push(paragraph(text(t('specs.recovery.odd.orders', { count: orders.length, formatted: number(orders.length) }))), bullets(orders.map((o) => t('specs.recovery.odd.line.order', { place: o.name, words: o.words.replace(/\s+/g, ' ') }))))
+  }
   return { type: N.doc, content }
 }

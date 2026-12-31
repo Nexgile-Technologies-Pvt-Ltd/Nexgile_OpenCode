@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { ENVIRONMENT_FILE, ENVIRONMENT_LIMITS } from '../types.ts'
-import { commandText, fillVariables, folderInside, isEmptyDescription, isEnvironmentFile, readEnvironment, readOrganisationEnvironment, sameRepository } from '../read.ts'
+import { commandText, fillVariables, folderInside, isEmptyDescription, isEnvironmentFile, isFeatureAddress, readEnvironment, readOrganisationEnvironment, sameRepository } from '../read.ts'
 
 const DEV = '.devcontainer/devcontainer.json'
 const own = (text: string, more: Record<string, string> = {}) => readEnvironment({ [ENVIRONMENT_FILE]: text, ...more }, { path: '/workspaces/shop-demo' })
@@ -50,6 +50,7 @@ ports: [5173, "6006"]
       name: 'Shop demo',
       packages: ['libpq-dev', 'imagemagick'],
       features: [],
+      featureOrder: [],
       steps: [
         { label: 'npm ci', command: { line: 'npm ci', strict: true }, folder: '', minutes: 30 },
         { label: 'Python tools', command: { line: 'pip install --user -r requirements.txt', strict: true }, folder: 'tools', minutes: 10 },
@@ -208,16 +209,43 @@ describe('devcontainer.json', () => {
     expect(r.description.ports).toEqual([{ port: 3000, label: 'Web' }, { port: 8080 }, { port: 5432 }, { port: 4001 }])
   })
 
-  test('features in the order that is asked for', () => {
+  test('features, and the order that is asked for', () => {
     const r = dev({
       features: { 'ghcr.io/devcontainers/features/node:1': { version: '20', extra: { a: 1 } }, 'ghcr.io/devcontainers/features/go:1': '1.24', '$(curl x)': {} },
       overrideFeatureInstallOrder: ['ghcr.io/devcontainers/features/go'],
     })
     expect(r.description.features).toEqual([
-      { id: 'ghcr.io/devcontainers/features/go:1', options: { version: '1.24' } },
       { id: 'ghcr.io/devcontainers/features/node:1', options: { version: '20' } },
+      { id: 'ghcr.io/devcontainers/features/go:1', options: { version: '1.24' } },
     ])
+    expect(r.description.featureOrder).toEqual(['ghcr.io/devcontainers/features/go'])
     expect(r.problems.map((p) => p.message)).toEqual(['This is not the address of a feature'])
+  })
+
+  test('the addresses that a feature can have', () => {
+    const digest = `sha256:${'a'.repeat(64)}`
+    for (const id of ['ghcr.io/a/b/c', 'ghcr.io/a/b/c:1.2.3', 'localhost:5000/a/b:1', `ghcr.io/a/b@${digest}`, 'https://acme.test/x/devcontainer-feature-y.tgz']) expect([id, isFeatureAddress(id)]).toEqual([id, true])
+    for (const id of ['node', 'node:1', 'http://acme.test/x.tgz', 'https://acme.test/x.tgz?a=$(id)', 'ghcr.io/a/b c', '-o/x', 'https://a@acme.test/x', 'ghcr.io/a/b@sha256:abc', '/etc/x', `a/${'b'.repeat(300)}`]) expect([id, isFeatureAddress(id)]).toEqual([id, false])
+  })
+
+  test('a feature of the repository: its folder is watched, and it stays in the described folder', () => {
+    const r = dev({ features: { './tools': { shout: true }, '../ci/setup': {}, './../..': {} } })
+    expect(r.description.features).toEqual([{ id: './tools', options: { shout: true }, folder: '.devcontainer/tools' }])
+    expect(r.description.watch).toEqual(['.devcontainer/tools/**'])
+    expect(r.problems.map((p) => p.message)).toEqual(['The folder of a feature has to be beside this file', 'The folder of a feature has to be beside this file'])
+  })
+
+  test('the lock file names the exact version', () => {
+    const digest = `sha256:${'0a'.repeat(32)}`
+    const features = { 'ghcr.io/devcontainers/features/go:1': {}, 'ghcr.io/devcontainers/features/node:1': {} }
+    const lock = { features: { 'ghcr.io/devcontainers/features/go:1': { version: '1.3.2', resolved: `ghcr.io/devcontainers/features/go@${digest}`, integrity: digest }, 'ghcr.io/devcontainers/features/node:1': { resolved: 'nothing' } } }
+    const r = dev({ features }, { '.devcontainer/devcontainer-lock.json': JSON.stringify(lock) })
+    expect(r.description.features.map((f) => f.digest)).toEqual([digest, undefined])
+    expect(r.files).toEqual([DEV, '.devcontainer/devcontainer-lock.json'])
+    expect(readEnvironment({ '.devcontainer.json': JSON.stringify({ features }), '.devcontainer-lock.json': JSON.stringify(lock) }).description.features[0]!.digest).toBe(digest)
+    expect(dev({ features }, { '.devcontainer/devcontainer-lock.json': '{' }).problems[0]!.file).toBe('.devcontainer/devcontainer-lock.json')
+    // Without features it says nothing
+    expect(dev({}, { '.devcontainer/devcontainer-lock.json': '{' })).toMatchObject({ problems: [], files: [DEV] })
   })
 
   test('what is not understood is listed', () => {
@@ -273,8 +301,8 @@ describe('both files, and several of the open format', () => {
   })
 
   test('which files are asked for', () => {
-    for (const p of [ENVIRONMENT_FILE, '.nexgile/environment.yml', DEV, '.devcontainer.json', '.devcontainer/web/devcontainer.json']) expect(isEnvironmentFile(p)).toBe(true)
-    for (const p of ['environment.yaml', 'web/.devcontainer.json', '.devcontainer/a/b/devcontainer.json', '.devcontainer/Dockerfile']) expect(isEnvironmentFile(p)).toBe(false)
+    for (const p of [ENVIRONMENT_FILE, '.nexgile/environment.yml', DEV, '.devcontainer.json', '.devcontainer/web/devcontainer.json', '.devcontainer-lock.json', '.devcontainer/devcontainer-lock.json', '.devcontainer/web/devcontainer-lock.json']) expect(isEnvironmentFile(p)).toBe(true)
+    for (const p of ['environment.yaml', 'devcontainer-lock.json', 'web/.devcontainer.json', '.devcontainer/a/b/devcontainer.json', '.devcontainer/Dockerfile']) expect(isEnvironmentFile(p)).toBe(false)
   })
 })
 

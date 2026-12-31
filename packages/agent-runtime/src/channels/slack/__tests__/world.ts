@@ -2,7 +2,8 @@
 import { DEV_SLACK_APP, type FakeApps, PEOPLE, slackUser, startFakeApps, type World } from '../../../../../../infra/dev/fake-apps.ts'
 import { setChannels } from '../../../store/index.ts'
 import { type ChannelWorld, channelWorld } from '../../__tests__/world.ts'
-import { ChannelProblem } from '../../channel.ts'
+import { ChannelProblem } from '../../../chat/index.ts'
+import { buttonsIn, wordsIn } from '../../../chat/testing/index.ts'
 import type { ChannelDesk, ChannelDeskDeps, ChannelOfArea } from '../../desk.ts'
 import { greets, RIGHTS, type SlackBot, SlackChannel } from '../index.ts'
 
@@ -57,17 +58,8 @@ export interface SlackWorld extends Pick<ChannelWorld, 'sql' | 't' | 'clock' | '
   drop(): Promise<void>
 }
 
-/** What a person reads in blocks, one text for each. Buttons are no words. */
-export const wordsIn = (blocks: ReadonlyArray<Record<string, any>>): string[] =>
-  blocks.flatMap(({ type, text, elements }) => {
-    if (type === 'markdown') return [text as string]
-    if (type === 'header') return [text.text as string]
-    if (type === 'context') return [elements.map((one: { text: string }) => one.text).join('')]
-    if (type === 'rich_text') return [elements.flatMap((section: { elements: Array<{ text: string; url?: string }> }) => section.elements.map((one) => (one.url === undefined ? one.text : `${one.text}<${one.url}>`))).join('')]
-    return []
-  })
+export { buttonsIn }
 export const words = ({ text, blocks, files }: Shown): string => [...(blocks && blocks.length > 0 ? wordsIn(blocks) : [text]), ...files.map((name) => `[${name}]`)].filter((one) => one !== '' && one !== '…').join(' | ')
-export const buttonsIn = (blocks: ReadonlyArray<Record<string, any>> | null): Array<{ action_id: string; text: { text: string }; url?: string; value?: string }> => (blocks ?? []).flatMap(({ type, elements }) => (type === 'actions' ? elements : []))
 
 export async function slackWorld(): Promise<SlackWorld> {
   const w = await channelWorld()

@@ -17,11 +17,11 @@ import { navigateShell } from '../../shell/router'
 import { copyText } from '../components/copy-text'
 import { KIND_LOOK, KindChip } from '../components/KindChip'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { SPECS_LINK_ACTION, SPECS_PANEL } from '../components/specs-styles'
+import { SPECS_LINK, SPECS_LINK_ACTION, SPECS_PANEL } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsavedInTab } from '../hooks/useUnsaved'
 import { goToPlace } from '../sources/useRequirementSources'
-import { takeOverPath } from '../paths'
+import { runReportPath, takeOverPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { changeWords, flagWords, isSamePage, isSentHere, madePath, mayReadPage, maySend, nextWaiting, pageKey, textMark, typeWords, waits, type OwnWords, type PageRef, type PagesOf } from './model'
 import { ChangeText } from './ChangeText'
@@ -105,7 +105,7 @@ export function PageReader(props: ReaderProps) {
           </ShellLink>
           <SaidLine said={props.pages.said} place={place} />
           <SentLine said={props.sending.said} />
-          {page ? <OnePage key={pageKey(page)} {...props} page={page} /> : <p className="text-label-sm" data-take-over-missing="">{t('specs.takeOver.missing')}</p>}
+          {page ? <OnePage key={pageKey(page)} {...props} page={page} /> : <p className="text-label-sm" data-take-over-missing="">{'sent' in props.of ? t('specs.takeOver.send.notHere') : t('specs.takeOver.missing')}</p>}
         </div>
       </div>
     </div>
@@ -250,10 +250,10 @@ function Foot({ of, place, before, after, children, words }: FootProps) {
   return (
     <div className="@container sticky bottom-0 z-10 -mx-1 flex min-w-0 flex-col gap-2 border-t border-border bg-background px-1 py-3" data-page-foot="">
       {words}
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-end gap-2">
         {step(before, t('specs.takeOver.before'), t('specs.takeOver.beforeOf', { title: before?.title ?? '' }), <ChevronLeft aria-hidden="true" className="size-4 rtl:rotate-180" />, 'before')}
         {step(after, t('specs.takeOver.after'), t('specs.takeOver.afterOf', { title: after?.title ?? '' }), <ChevronRight aria-hidden="true" className="size-4 rtl:rotate-180" />, 'after')}
-        <div className="ms-auto flex min-w-0 items-center gap-2">{children}</div>
+        <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">{children}</div>
       </div>
     </div>
   )
@@ -386,6 +386,11 @@ function PageText({ client, orgId, projectId, list, of, page, place, owner, page
               </li>
             ))}
           </ul>
+          {'run' in of && list.mayTake && waits(page) && !page.change && flags.some((f) => f.reason === 'said') && (
+            <p className="border-t border-border py-2.5 text-label-sm" data-page-decide="">
+              {t('specs.takeOver.decideFirst')} <ShellLink href={runReportPath(place.orgSlug, place.projectKey, of.run)} className={SPECS_LINK}>{t('specs.takeOver.toReport')}</ShellLink>
+            </p>
+          )}
         </section>
       )}
       {page.checking > 0 && <p className="text-label-sm text-foreground/70" data-page-checking={page.checking}>{t('specs.takeOver.checkingLong', { count: page.checking, n: formatNumber(page.checking) })}</p>}

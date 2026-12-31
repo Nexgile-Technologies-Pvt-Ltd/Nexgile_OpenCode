@@ -1,8 +1,9 @@
 /** Puts together what the judges look at, from the steps of a run and from its record. Each kind of room reads both in its own way. */
+import type { PartsOfPackage } from '@nexgile/agent-spec/judges'
 import { type CaseFiles, type InputFile, MOST_FILES, MOST_OF_ALL_FILES, mostOf, textOfFile } from '../agent-step/input-files.ts'
 import type { Json, RunEvent } from '../contracts/index.ts'
 import type { Evidence, GivenFiles } from './types.ts'
-import { callsOf, costOf, type Lines, type PartsOfPackage, tookOf } from './work.ts'
+import { callsOf, costOf, type Lines, tookOf } from './work.ts'
 
 /** A step as it stands in the store, with its values. */
 export interface SeenStep {
@@ -23,14 +24,6 @@ export interface SeenRun {
   lines?: Lines
   /** Of a conversation: the number of the message that this run answers. The first one is 1, the answer to it 2, the next message 3. */
   message?: number
-}
-
-/** What the agent of a step has answered, by the kind of the step. Null: no agent works in it. */
-export function answerIn(kind: string, output: Json): { answer: Json } | null {
-  if (kind === 'agent') return { answer: output }
-  // beside the answer, these say how they came to it
-  const field = kind === 'improve' ? 'best' : kind === 'plan' || kind === 'computer' || kind === 'workbench' ? 'result' : null
-  return field && { answer: typeof output === 'object' && output !== null && !Array.isArray(output) ? (output[field] ?? null) : null }
 }
 
 /** An agent that begins anew after an error writes under a key of its own: `assess/attempt-2`. */

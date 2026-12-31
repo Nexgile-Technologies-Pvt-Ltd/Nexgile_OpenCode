@@ -86,9 +86,13 @@ export async function waitingRows(tx: OrgTx): Promise<LineRow[]> {
   return tx.named('runners.line_waiting')<LineRow>`select ${COLUMNS(tx)} from workspace_line l where l.org_id = ${tx.orgId} and l.state = 'waiting' order by l.asked_at, l.id`
 }
 
-/** Whether anybody waits in this organisation. Cheap: most of the time nobody does. */
-export async function somebodyWaits(tx: OrgTx): Promise<boolean> {
-  const rows = await tx.named('runners.line_somebody')`select 1 from workspace_line where org_id = ${tx.orgId} and state = 'waiting' limit 1`
+/**
+ * Whether anybody waits in this organisation. Cheap: most of the time nobody does. `forUs`: for the plan or for our environment, so that a new one has to wait
+ * behind them. Who waits for a machine of a pool (MCH-10) holds up nobody else.
+ */
+export async function somebodyWaits(tx: OrgTx, opts: { forUs?: boolean } = {}): Promise<boolean> {
+  const rows = await tx.named('runners.line_somebody')`
+    select 1 from workspace_line where org_id = ${tx.orgId} and state = 'waiting' and (${opts.forUs !== true} or blocked_by is distinct from 'machine') limit 1`
   return rows.length > 0
 }
 

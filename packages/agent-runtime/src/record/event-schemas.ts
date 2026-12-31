@@ -40,6 +40,7 @@ const time = z.iso.datetime({ offset: true })
 const count = z.int().min(0)
 const v1 = z.literal(1)
 const v2 = z.literal(2)
+const v3 = z.literal(3)
 
 const tool = z.strictObject({ kind: z.enum(['read', 'action']), id: name })
 const problem = z.strictObject({ code: name, message: words, details: json.optional() })
@@ -231,6 +232,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'file.rows': { 1: z.strictObject({ type: z.literal('file.rows'), v: v1, step: name, file: name, result: name, sheet: name.nullable(), rows: count }) },
   'file.corrected': { 1: z.strictObject({ type: z.literal('file.corrected'), v: v1, file: name, page: count, word: count, was: personal(words), now: personal(words) }) },
   'file.page_read': { 1: z.strictObject({ type: z.literal('file.page_read'), v: v1, file: name, page: count, reader: name, model: name.nullable(), pieces: count, unsure: count, why: name.nullable(), costUsd: decimal }) },
+  'file.reading_asked': { 1: z.strictObject({ type: z.literal('file.reading_asked'), v: v1, file: name, level: name.nullable(), page: count.nullable(), pages: count }) },
   'file.piece_corrected': { 1: z.strictObject({ type: z.literal('file.piece_corrected'), v: v1, file: name, page: count, piece: count, kind: name, was: personal(jsonObject), now: personal(jsonObject.nullable()) }) },
   'file.shown': { 1: z.strictObject({ type: z.literal('file.shown'), v: v1, step: name, file: name, pages: z.array(count).max(100), unread: z.array(count).max(100), covered: count }) },
   'step.started': { 1: z.strictObject({ type: z.literal('step.started'), v: v1, step: name, kind: name }) },
@@ -297,6 +299,21 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       row: name.nullable(),
       rows: z.array(name).max(PACKAGE_LIMITS.rows),
       gives: personal(z.array(jsonObject).max(PACKAGE_LIMITS.rows).nullable()),
+      person: z.null(),
+      input: personal(jsonObject),
+      output: personal(jsonObject),
+    }),
+    3: z.strictObject({
+      type: z.literal('rule.decided'),
+      v: v3,
+      step: name,
+      rule: name,
+      by: z.literal('table'),
+      variant: name.nullable(),
+      row: name.nullable(),
+      // a variant can have rows of its own beside those of the basis
+      rows: z.array(name).max(2 * PACKAGE_LIMITS.rows).nullable(),
+      gives: personal(z.array(jsonObject).max(2 * PACKAGE_LIMITS.rows).nullable()),
       person: z.null(),
       input: personal(jsonObject),
       output: personal(jsonObject),

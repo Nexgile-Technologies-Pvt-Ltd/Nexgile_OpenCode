@@ -11,18 +11,22 @@
  * places, so that the recording fits every product. Then it goes to each page from another one, as a link inside the app does, and
  * keeps the fewer things that are asked for then. At last a colleague changes something on each open page, and what the page asks for
  * again is kept too. The colleague writes comments and turns the priority of an item. It refuses a stack that is
- * not on this machine.
+ * not on this machine. `--only /design` records the pages whose name begins so, and keeps the others as they are.
  */
 import { chromium, type Page } from '@playwright/test'
 import { ROUTES } from '@nexgile/platform-client'
 import { writeFileSync } from 'node:fs'
 import { commit } from '../../../apps/platform-api/scripts/collab-harness.ts'
 import { authHeaders, signIn, type SignedIn } from '../../../apps/platform-api/test/helpers/sign-in.ts'
-import { inTurn, longestRow, nameOf, PAGES_FILE, withPlaces, type Place, type RecordedPage, type Seen } from './pages.ts'
+import { inTurn, longestRow, nameOf, PAGES_FILE, readPages, withPlaces, type Place, type RecordedPage, type Seen } from './pages.ts'
 
 /** A page is there when nothing was asked for this long. */
 const QUIET_MS = 1_200
 const MOST_MS = 15_000
+/** A server that builds each page when somebody opens it for the first time (vite) takes this long for the largest ones. */
+const FIRST_TIME_MS = 60_000
+/** What a page shows when it is there. */
+const CONTENT = '#main :is(h1, h2, h3, table, [role=grid], [role=treegrid])'
 /** So long after a change a page has asked for what it wants to know again: some keep what they show for four seconds after they have asked. */
 const SETTLE_MS = 5_000
 const LANES = 3
@@ -62,6 +66,7 @@ async function opened(page: Page, address: string, then?: { do: () => Promise<un
   page.on('requestfailed', onEnd)
   try {
     await page.goto(address, { timeout: 90_000 })
+    await page.locator(CONTENT).first().waitFor({ state: 'attached', timeout: FIRST_TIME_MS }).catch(() => undefined)
     const quiet = async (quietMs: number) => {
       const until = Date.now() + MOST_MS
       while (Date.now() < until && (open.size > 0 || Date.now() - last < quietMs)) await page.waitForTimeout(100)
@@ -75,7 +80,7 @@ async function opened(page: Page, address: string, then?: { do: () => Promise<un
     }
     const links = (await page.locator('a[href]').evaluateAll((all) => all.map((one) => (one as unknown as { href: string }).href)))
       .map((href) => new URL(href)).filter(({ origin }) => origin === new URL(page.url()).origin).map(({ pathname, search }) => pathname + search)
-    return { seen, links, isThere: (await page.locator('#main :is(h1, h2, h3, table, [role=grid], [role=treegrid])').count()) > 0, document }
+    return { seen, links, isThere: (await page.locator(CONTENT).count()) > 0, document }
   } finally {
     page.off('request', onRequest)
     page.off('requestfinished', onEnd)
@@ -126,7 +131,10 @@ async function main(argv: readonly string[]): Promise<number> {
   const root = `/o/${slug}/specs/${key}`
   const wanted = new Map<string, string>([['/', ''], ...['/requirements', '/design', '/items', '/items/board', '/knowledge', '/ask', '/tools', '/settings/general'].map((at) => [nameOf(at), at] as [string, string])])
   for (const at of [`/features/${features.items[5]?.name}`, `/design/${designs.items[5]?.name}`, ...['requirements', 'design', 'tasks', 'impact', 'plan'].map((tab) => `/s/${contents.specs[0]?.slug}/${tab}`)]) wanted.set(nameOf(at), at)
+  const only = value('only', '')
+  for (const name of wanted.keys()) if (!name.startsWith(only)) wanted.delete(name)
   const left = [...wanted.keys()]
+  const empty: string[] = []
   const pages: RecordedPage[] = []
   const strange = new Set<string>()
   const browser = await chromium.launch()
@@ -150,7 +158,7 @@ async function main(argv: readonly string[]): Promise<number> {
         for (const link of links) {
           if (!link.startsWith(`${root}/`)) continue
           const to = link.slice(root.length)
-          if (wanted.has(nameOf(to))) continue
+          if (wanted.has(nameOf(to)) || !nameOf(to).startsWith(only)) continue
           wanted.set(nameOf(to), to)
           left.push(nameOf(to))
         }
@@ -159,6 +167,7 @@ async function main(argv: readonly string[]): Promise<number> {
         // what belongs to no project (who I am, which organisations) and an id that no place stands for
         const usable = requests.filter(({ path }) => !/[0-9a-f]{8}-[0-9a-f]{4}-/.test(path))
         if (isThere && usable.length > 0) pages.push({ name, at: withPlaces(at, known), requests: inTurn(usable), inside: [], again: [], document: placeOf(document) })
+        if (!isThere) empty.push(name)
         console.log(`${name}: ${usable.length} requests, up to ${longestRow(inTurn(usable))} in a row${isThere ? '' : ', no heading: left out'}`)
       } finally {
         await page.close()
@@ -213,11 +222,13 @@ async function main(argv: readonly string[]): Promise<number> {
     await context.close()
   }))
   await browser.close()
+  if (only !== '') pages.push(...readPages().pages.filter(({ name }) => !name.startsWith(only)))
   pages.sort((a, b) => a.name.localeCompare(b.name))
   writeFileSync(PAGES_FILE, `${JSON.stringify({ commit: commit(), pages }, null, 1)}\n`)
   console.log(`${pages.length} pages, ${pages.flatMap((one) => one.requests).length} requests of ${new Set(pages.flatMap((one) => one.requests.map((r) => r.route))).size} routes`)
   if (strange.size > 0) console.log(`Left out, their id is no thing of the product:\n${[...strange].join('\n')}`)
-  return 0
+  if (empty.length > 0) console.error(`These pages showed nothing and are missing in the recording. Open them by hand, or record them again with --only: ${empty.join(', ')}`)
+  return empty.length > 0 ? 1 : 0
 }
 
 if (import.meta.main) process.exit(await main(process.argv.slice(2)))

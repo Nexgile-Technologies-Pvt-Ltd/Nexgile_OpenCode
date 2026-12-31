@@ -4,7 +4,7 @@
  */
 import { sayFormula } from '@nexgile/text-recognition/pieces/latex'
 import { type Piece, textOfPiece } from '@nexgile/text-recognition/pieces/piece'
-import type { KeptPage, KeptWord } from '../words.ts'
+import { certaintyOf, countOf, isUnclear, type KeptPage, type KeptWord } from '../words.ts'
 import { isSurePiece, type KeptPiece, type KeptPieces, piecesOn } from './kept.ts'
 
 /** A line for an agent and for the search. `words`: those of the first reading that stand in it, with the cells of a table. */
@@ -55,7 +55,10 @@ export function joined(page: Pick<KeptPage, 'lines' | 'width' | 'height' | 'angl
   const level = levelOf(found)
   const placed = pieces.map((piece) => ({ piece, ...level(piece.place) }))
   const used = new Set<KeptPiece>()
-  const lines = (page?.lines ?? []).map((cells) => cells.map((cell) => cell.map((word) => {
+  // of a page of handwriting, what the first reading was not sure of is worth nothing, and the second one has read all of it
+  const isWorthless = page !== null && isUnclear({ ...countOf(page), certainty: certaintyOf(page) })
+  const words = (cell: KeptWord[]): KeptWord[] => (isWorthless ? cell.filter(({ isSure }) => isSure) : cell)
+  const lines = (page?.lines ?? []).map((cells) => cells.map((cell) => words(cell).map((word) => {
     const at = level({ x: word.x * scale, y: word.y * scale })
     const on = placed.filter(({ piece, u, v }) => Math.abs(at.u - u) <= piece.place.w / 2 && Math.abs(at.v - v) <= piece.place.h / 2)
     return { word, on: on.map(({ piece }) => piece) }
@@ -70,7 +73,9 @@ export function joined(page: Pick<KeptPage, 'lines' | 'width' | 'height' | 'angl
   }
   for (const { piece } of placed) if (piece.kind !== 'print' && piece.kind !== 'table') used.add(piece)
 
-  const kept = lines.map((cells) => cells.map((cell) => cell.filter(({ word, on }) => word.corrected !== undefined || !on.some((piece) => used.has(piece) && isSaidBy(piece, word))).map(({ word }) => word)))
+  const labels = new Set<KeptWord>(placed.filter(({ piece }) => used.has(piece)).flatMap((one) => labelOf(one, lines.map((cells) => cells.flat().map(({ word }) => ({ word, ...level({ x: word.x * scale, y: word.y * scale }), h: word.h * scale }))))))
+  const isGone = ({ word, on }: { word: KeptWord; on: readonly KeptPiece[] }): boolean => word.corrected === undefined && (labels.has(word) || on.some((piece) => used.has(piece) && isSaidBy(piece, word)))
+  const kept = lines.map((cells) => cells.map((cell) => cell.filter((one) => !isGone(one)).map(({ word }) => word)))
   const out: Array<{ line: JoinedLine; u: number; v: number; from: number; to: number }> = kept.flatMap((cells) => {
     const words = cells.flat()
     if (words.length === 0) return []
@@ -89,6 +94,12 @@ export function joined(page: Pick<KeptPage, 'lines' | 'width' | 'height' | 'angl
     out.splice(at + 1, 0, { line: { piece, lines: saidOf(piece) }, u, v, from, to })
   }
   return out.map(({ line }) => line)
+}
+
+/** What of the two readings an agent gets: the other words are said by a piece, and the other pieces by the words. */
+export function usedOf(page: Pick<KeptPage, 'lines' | 'width' | 'height' | 'angle'> | null, found: KeptPieces): { words: ReadonlySet<KeptWord>; pieces: ReadonlySet<KeptPiece> } {
+  const lines = joined(page, found)
+  return { words: new Set(lines.flatMap((line) => ('cells' in line ? line.cells.flat() : []))), pieces: new Set(lines.flatMap((line) => ('piece' in line ? [line.piece] : []))) }
 }
 
 /**
@@ -114,9 +125,27 @@ export function countOfJoined(lines: readonly JoinedLine[]): { words: number; un
   return { words, unsure, certainty: letters === 0 ? 0 : certain / letters }
 }
 
+/** What is printed beside a box to tick, or above a chart, is said by the box and by the chart: the words of the line that say exactly this. */
+function labelOf({ piece, v }: { piece: KeptPiece; v: number }, lines: ReadonlyArray<ReadonlyArray<{ word: KeptWord; v: number; h: number }>>): KeptWord[] {
+  const label = piece.kind === 'tick' ? plain(piece.text) : piece.kind === 'chart' ? plain(piece.chart.title) : ''
+  if (label === '') return []
+  const isBeside = (at: number, h: number): boolean => (piece.kind === 'tick' ? Math.abs(at - v) <= Math.max(piece.place.h, h) : at < v && v - at <= piece.place.h / 2 + 4 * h)
+  for (const words of lines)
+    for (const [first, { v: at, h }] of words.entries()) {
+      if (!isBeside(at, h)) continue
+      let said = ''
+      for (let last = first; last < words.length && said.length < label.length; last++) {
+        said += plain(words[last]!.word.text)
+        if (said === label) return words.slice(first, last + 1).map(({ word }) => word)
+      }
+    }
+  return []
+}
+
 /** Whether the piece says this word already, or the word is what the first reading made of the piece. */
 function isSaidBy(piece: KeptPiece, word: KeptWord): boolean {
-  if (WHOLE.includes(piece.kind) || !word.isSure) return true
+  // a box to tick is no letter either
+  if (WHOLE.includes(piece.kind) || piece.kind === 'tick' || !word.isSure) return true
   if (piece.kind === 'signature') return false
   const own = plain(word.text)
   return own === '' || plain(saidOf(piece).join(' ')).includes(own)
@@ -126,7 +155,7 @@ const lengthOf = (words: ReadonlyArray<{ word: KeptWord }>): number => words.red
 const averageOf = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length
 
 /** Where a place lies on the page when its lines are level. */
-function levelOf({ width, height, angle }: Pick<KeptPieces, 'width' | 'height' | 'angle'>): (place: { x: number; y: number }) => { u: number; v: number } {
+export function levelOf({ width, height, angle }: Pick<KeptPieces, 'width' | 'height' | 'angle'>): (place: { x: number; y: number }) => { u: number; v: number } {
   const turn = (angle * Math.PI) / 180
   const [cos, sin] = [Math.cos(turn), Math.sin(turn)]
   return ({ x, y }) => {

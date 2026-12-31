@@ -102,6 +102,8 @@ said ([apps/platform-api/README.md](../../apps/platform-api/README.md)).
 | Change status and theme, mark duplicates, add and remove links | no | yes |
 | Read quotes on items and themes | yes | yes |
 | Quote words of an item in a theme, remove a quote | no | yes |
+| Read what the team answered to a message | yes | yes |
+| Answer a message of somebody of your organisation, from [the list of what to do](outside-actions.md#an-answer-to-a-message-in-feedback) | no | yes |
 | Make and edit themes, create a work item or spec from a theme | no | yes |
 | Decide [what should happen](#what-should-happen) with a theme | no (they read it) | yes |
 | See that a theme [is live](#when-it-is-live), that it came back, and how many people were told | yes, without the message | yes |

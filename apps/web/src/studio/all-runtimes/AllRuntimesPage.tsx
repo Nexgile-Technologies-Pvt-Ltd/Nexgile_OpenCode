@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ChartColumn, Download, Search, Server } from 'lucide-react'
-import { roleAllows, STUDIO_ALL_RUNTIMES_DAYS, STUDIO_ALL_RUNTIMES_LIMITS as L, type PlatformClient, type StudioAllRuntimes } from '@nexgile/platform-client'
+import { memberAllows, type PlatformClient, STUDIO_ALL_RUNTIMES_DAYS, STUDIO_ALL_RUNTIMES_LIMITS as L, type StudioAllRuntimes } from '@nexgile/platform-client'
 import { formatDay, formatNumber } from '../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -173,7 +173,8 @@ export function AllRuntimesView({ client, orgId, orgSlug, seesAll, asked, onAske
 }
 
 function OpenAllRuntimes({ client }: { client: AllRuntimesClient }) {
-  const { orgId, slug, role } = useCurrentOrg()
+  const org = useCurrentOrg()
+  const { orgId, slug } = org
   const query = useShellSearch()
   const asked = useMemo(() => askedOf(query), [query])
   const { days } = asked
@@ -191,7 +192,7 @@ function OpenAllRuntimes({ client }: { client: AllRuntimesClient }) {
   if (off) return off
   return (
     <AllRuntimesView
-      client={client} orgId={orgId} orgSlug={slug} seesAll={roleAllows(role, 'studio.runtime.manage')} asked={asked} onAsked={(next) => navigateShell(askedPath(slug, next), { replace: true })} page={kept.page} isOther={kept.days !== days}
+      client={client} orgId={orgId} orgSlug={slug} seesAll={memberAllows(org, 'studio.runtime.manage')} asked={asked} onAsked={(next) => navigateShell(askedPath(slug, next), { replace: true })} page={kept.page} isOther={kept.days !== days}
       error={kept.tried === days ? kept.error : null} reading={reading} now={kept.at} onRetry={again}
     />
   )

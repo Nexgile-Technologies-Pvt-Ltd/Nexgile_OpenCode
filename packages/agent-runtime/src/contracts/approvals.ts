@@ -266,6 +266,8 @@ export interface QuestionFieldDetails {
   /** Which kinds of files are taken, such as "application/pdf" or "image/*", and how large one may be. */
   types?: string[]
   maxBytes?: number
+  /** How much is read on the pages of a file that are pictures. */
+  reading?: 'text' | 'everything' | 'itself'
 }
 
 export interface QuestionRequest {

@@ -18,7 +18,9 @@ import { applyServerChange, startCollab, type CollabService } from '../../collab
 import { setSpecFeatures } from '../../features.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { recordFoundCases, type FoundCase } from '../../requirement-cases/states.ts'
-import { draftFeatures, roundsOf, workOf } from '../../one-page/work.ts'
+import { featureNext } from '../../one-page/next.ts'
+import { pageSteps } from '../../one-page/steps.ts'
+import { draftFeatures, roundsOf, stagesOfPages, workOf } from '../../one-page/work.ts'
 import { countFresh } from '../fresh.ts'
 import { featureNumbers, featuresTotal, pageDepths } from '../numbers.ts'
 
@@ -320,6 +322,41 @@ describe('what is open on a feature, and how far its work is', () => {
     expect(await work()).toEqual(['planned', true, false])
     await move(third, 'in_progress')
     expect(await work()).toEqual(['doing', true, false])
+  })
+
+  test('PAS: a feature that finished work from the past made is shown as built, stays a draft, and nobody is offered to split it; without that work it is as before', async () => {
+    const projectId = await aProject()
+    // the first steps offer the page that changed last
+    const other = await aFeature(projectId, 'other', page('OTH', [VAT]))
+    const id = await aFeature(projectId, 'tax', page('TAX', [VAT]))
+    await w.t.admin`update spec_documents set updated_at = updated_at - interval '1 hour' where id = ${other}`
+    const work = async () => {
+      const { by } = await numbers(projectId)
+      const stages = await inA((tx) => stagesOfPages(tx, projectId, [id, other]))
+      const steps = await inA((tx) => pageSteps(tx, projectId))
+      const { next } = await inA((tx) => featureNext(tx, id))
+      expect([by.other!.work, by.other!.isBuilt, stages.get(other)]).toEqual(['not_built', false, { isDraft: true, hasWork: false }])
+      // its page and the list of features say the same
+      expect([next.work, next.isDraft]).toEqual([by.tax!.work, stages.get(id)!.isDraft])
+      return [by.tax!.work, by.tax!.isBuilt, next.isDraft, next.counts.items, steps.toSplit?.slug]
+    }
+    const item = async (status: string, n: number, isPast: boolean) => {
+      const itemId = Bun.randomUUIDv7()
+      await w.t.admin`insert into work_items (id, org_id, project_id, number, title, status, from_past) values (${itemId}, ${A}, ${projectId}, ${900 + n}, 'Do it', ${status}, ${isPast})`
+      await w.t.admin`insert into work_item_context_links (id, org_id, project_id, item_id, kind, document_id) values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${itemId}, 'document', ${id})`
+      return itemId
+    }
+    expect(await work()).toEqual(['not_built', false, true, 0, 'tax'])
+    const [first, second] = [await item('done', 1, true), await item('done', 2, true)]
+    // it is there, and none of it is an item of today
+    expect(await work()).toEqual(['built', true, true, 0, 'other'])
+    const today = await item('ready', 3, false)
+    expect(await work()).toEqual(['planned', true, true, 1, 'other'])
+    await w.t.admin`delete from work_items where id in (${today}, ${first})`
+    expect(await work()).toEqual(['built', true, true, 0, 'other'])
+    // taken back
+    await w.t.admin`delete from work_items where id = ${second}`
+    expect(await work()).toEqual(['not_built', false, true, 0, 'tax'])
   })
 
   test('DPH-7: a feature is no draft once somebody approved its page, or code is named for it', async () => {

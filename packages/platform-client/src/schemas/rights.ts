@@ -51,9 +51,11 @@ export const RIGHTS = {
   'specs.projects.create': { group: 'specs', actions: ['specs.project.create'], takes: ['specs.work'] },
   'specs.manage': { group: 'specs', actions: ['specs.manage'], takes: ['specs.work'] },
   'automations.pause': { group: 'specs', actions: ['automations.pause'] },
-  // knowledge and skills
+  // knowledge, data and skills
   'knowledge.connect': { group: 'knowledge', actions: ['knowledge.connect'] },
   'knowledge.erase': { group: 'knowledge', actions: ['knowledge.erase'] },
+  'data.ask': { group: 'knowledge', actions: ['data.ask'] },
+  'data.manage': { group: 'knowledge', actions: ['data.manage'], takes: ['data.ask'] },
   'skills.publish': { group: 'knowledge', actions: ['skills.publish'] },
   'skills.review': { group: 'knowledge', actions: ['skills.review'] },
   // Studio
@@ -79,6 +81,7 @@ export const RIGHTS = {
   'audit.read': { group: 'security', actions: ['audit.read'] },
   'findings.work': { group: 'security', actions: ['security.write'] },
   'findings.manage': { group: 'security', actions: ['security.manage'], takes: ['findings.work'] },
+  'rules.manage': { group: 'security', actions: ['rules.manage'] },
   // money
   'usage.read': { group: 'money', actions: ['usage.read'] },
   'budgets.manage': { group: 'money', actions: ['budget.manage'], takes: ['usage.read'] },
@@ -93,9 +96,9 @@ export const COWORK_RIGHTS = RIGHT_IDS.filter((id): id is CoworkRight => RIGHTS[
 
 /**
  * What stays with the built-in roles, and no own role can hold: closing, handing over and paying for the organisation, how its people sign
- * in, and what an Owner alone decides; and the sync of the company's directory, whose token puts people into groups and so gives them roles.
+ * in and from where, and what an Owner alone decides; and the sync of the company's directory, whose token puts people into groups and so gives them roles.
  */
-export const BUILT_IN_ONLY_ACTIONS: readonly string[] = ['billing.manage', 'directory.sync', 'org.delete', 'org.restore', 'org.sso.manage', 'org.transfer', 'studio.hosted.order', 'studio.store.give', 'test_data.real']
+export const BUILT_IN_ONLY_ACTIONS: readonly string[] = ['billing.manage', 'directory.sync', 'org.addresses.manage', 'org.delete', 'org.restore', 'org.sso.manage', 'org.transfer', 'review.approvals.unlock', 'studio.hosted.order', 'studio.store.give', 'test_data.real']
 
 const entryOf = (id: RightId): RightEntry => RIGHTS[id]
 const RIGHT_OF_ACTION: ReadonlyMap<string, RightId> = new Map(RIGHT_IDS.flatMap((id) => entryOf(id).actions.map((action) => [action, id] as const)))

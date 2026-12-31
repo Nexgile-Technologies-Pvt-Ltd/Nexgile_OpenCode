@@ -103,6 +103,16 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { connectionId: crypto.randomUUID(), name: 'Company handbook', system: 'sharepoint', kind: 'ends', on: at(14 * day), closesOn: at(21 * day) }
     case 'knowledge.relay_away':
       return { connectionId: crypto.randomUUID(), name: 'Company network', since: at(-3_600_000) }
+    case 'machine.away':
+      return { machineId: crypto.randomUUID(), name: 'build-02', since: at(-720_000) }
+    case 'machine.disk_full':
+      return { machineId: crypto.randomUUID(), name: 'build-01', percent: 88, more: 1 }
+    case 'machine.outdated':
+      return { machineId: crypto.randomUUID(), name: 'gpu-01', version: '1.0.0' }
+    case 'environment.proposal_ended':
+      return { proposalId: crypto.randomUUID(), name: 'shop-demo', pullRequest: 41 }
+    case 'environment.builds_failing':
+      return { environmentId: crypto.randomUUID(), name: 'shop-demo', number: 9, used: 8 }
     case 'git.token_invalid':
       return { installationId: crypto.randomUUID(), host: 'gitlab.example.test', label: 'development', expiresAt: null }
     case 'git.account_needed':
@@ -238,6 +248,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1', version: '4.13', fixedIn: '4.12' }
     case 'specs.feedback.live':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1', subject: 'The basket no longer goes empty' }
+    case 'specs.feedback.answered':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'FB-7', itemId: crypto.randomUUID() }
     // the email itself needs the row of a message that was sent (feedback/told.ts)
     case 'feedback.live':
       return { toldId: crypto.randomUUID(), subject: 'The basket no longer goes empty', words: 'You told us that your basket was empty. It is fixed since today.', wroteAt: '2026-12-02T09:30:00.000Z' }

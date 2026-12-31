@@ -2,7 +2,7 @@
  * People come and go while something waits: they leave the company, change their job, or get a role because the operators have looked for
  * somebody. Who can answer now hears that it waits, and the operators hear when too few are left. Nobody hears the same twice.
  */
-import { addManyNotices, giveQuestionTo, listEverybody, listOpenAsked, rolesMark, touchAllCards, type AreaTx, type NewNotice, type PersonInArea, type OpenAsked } from '../store/index.ts'
+import { addManyNotices, giveQuestionTo, listEverybody, listOpenAsked, rolesMark, touchAllCards, whoHasNotHeard, type AreaTx, type InboxKind, type NewNotice, type PersonInArea, type OpenAsked } from '../store/index.ts'
 import { askedOf, askedOfQuestion, insideNeeded } from './change.ts'
 import { OPERATOR_ROLE } from './deps.ts'
 import { TESTER_ROLE } from './testers.ts'
@@ -27,39 +27,56 @@ export async function lookAtRoles(tx: AreaTx, before: RolesSeen | undefined, now
   return { mark, isSure: isAsBefore }
 }
 
+/** What the same people can answer. */
+interface Alike {
+  kind: InboxKind
+  can: ReturnType<typeof whoCan>
+  ids: string[]
+}
+
 async function tellWhoCan(tx: AreaTx, now: Date): Promise<void> {
   const byName = new Map<string, PersonInArea[]>()
-  const everybody = new Map<string, PersonInArea>()
+  const everybody = new Set<string>()
   for (const person of await listEverybody(tx)) {
-    everybody.set(person.id, person)
+    everybody.add(person.id)
     for (const name of namesOf(person)) byName.set(name, [...(byName.get(name) ?? []), person])
   }
-  const operators = byName.get(OPERATOR_ROLE) ?? []
+  const operators = (byName.get(OPERATOR_ROLE) ?? []).map(({ id }) => id)
+  const holders = new Map([...byName].map(([name, people]) => [name, new Set(people.map(({ id }) => id))]))
   const news: NewNotice[] = []
+  // with thousands that wait there are few of these, so everybody is looked at a few times and not for each one
+  const alike = new Map<string, Alike>()
+  const alikeOf = new Map<string, Alike>()
+  const withTooFew: string[] = []
   for (const row of await listOpenAsked(tx, TESTER_ROLE)) {
-    const on = { about: row.kind, id: row.id }
-    if (row.toPeople) {
+    const { kind, id, toPeople, role, standIn } = row
+    if (toPeople) {
       // an approver asked back, and nobody of those who started the run is here any more
-      if (row.toPeople.every((id) => !everybody.has(id)) && (await giveQuestionTo(tx, row.id, OPERATOR_ROLE))) news.push(...operators.map((one) => ({ ...on, kind: 'asked' as const, person: one.id })))
+      if (toPeople.every((one) => !everybody.has(one)) && (await giveQuestionTo(tx, id, OPERATOR_ROLE))) news.push(...operators.map((person) => ({ about: kind, id, kind: 'asked' as const, person })))
       continue
     }
-    const can = whoCan(row, byName)
-    const wereAsked = new Set(row.heard.filter(({ kind }) => kind === 'asked' || kind === 'stand_in' || kind === 'remind').map(({ person }) => person))
-    for (const { id, isFirst } of can) if (!wereAsked.has(id)) news.push({ ...on, kind: isFirst ? 'asked' : 'stand_in', person: id })
-    if (can.length < insideNeeded(row)) {
-      const know = new Set(row.heard.filter(({ kind }) => kind === 'nobody' || kind === 'nobody_else').map(({ person }) => person))
-      for (const { id } of operators) if (!know.has(id)) news.push({ ...on, kind: 'nobody', person: id })
-    }
+    const ofThem = (people: readonly string[]): string[] => people.filter((one) => holders.get(role!)?.has(one) || (standIn !== null && holders.get(standIn)?.has(one))).sort()
+    const key = JSON.stringify([kind, role, standIn, row.standInAskedAt !== null, row.ownAllowed !== null, ofThem(row.notBy), ofThem(row.wantedBy), ofThem(row.saidYes)])
+    const same = alike.get(key) ?? { kind, can: whoCan(row, byName), ids: [] }
+    alike.set(key, same)
+    alikeOf.set(id, same)
+    same.ids.push(id)
+    if (same.can.size < insideNeeded(row)) withTooFew.push(id)
   }
+  for (const { id, person } of await whoHasNotHeard(tx, [...alike.values()].map(({ can, ids }) => ({ ids, people: [...can.keys()] })), ['asked', 'stand_in', 'remind'])) {
+    const { kind, can } = alikeOf.get(id)!
+    news.push({ about: kind, id, kind: can.get(person)! === 'first' ? 'asked' : 'stand_in', person })
+  }
+  for (const { id, person } of await whoHasNotHeard(tx, [{ ids: withTooFew, people: operators }], ['nobody', 'nobody_else'])) news.push({ about: alikeOf.get(id)!.kind, id, kind: 'nobody', person })
   await addManyNotices(tx, news, now)
 }
 
-function whoCan(row: OpenAsked, byName: ReadonlyMap<string, PersonInArea[]>): Array<{ id: string; isFirst: boolean }> {
+/** Each of them, and whether they are asked first or stand in. */
+function whoCan(row: OpenAsked, byName: ReadonlyMap<string, PersonInArea[]>): ReadonlyMap<string, 'first' | 'stands in'> {
   const asked = row.kind === 'approval' ? askedOf({ ...row, role: row.role! }) : askedOfQuestion(row)
   const first = byName.get(asked.role) ?? []
   const second = asked.standInRole === null || !asked.standInAsked ? [] : (byName.get(asked.standInRole) ?? [])
-  const isFirst = new Set(first.map(({ id }) => id))
-  return [...first, ...second.filter(({ id }) => !isFirst.has(id))]
-    .filter((person) => !row.saidYes.includes(person.id) && mayDecide(asked, person).may)
-    .map(({ id }) => ({ id, isFirst: isFirst.has(id) }))
+  // whoever is both is asked first
+  const all = new Map([...second.map((person) => [person, 'stands in'] as const), ...first.map((person) => [person, 'first'] as const)])
+  return new Map([...all].filter(([person]) => !row.saidYes.includes(person.id) && mayDecide(asked, person).may).map(([{ id }, as]) => [id, as]))
 }

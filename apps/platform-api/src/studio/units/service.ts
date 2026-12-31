@@ -10,12 +10,11 @@
  * - Every change has its row in the audit log, with ids alone.
  */
 import { forNobody, type OrgTx } from '@nexgile/db'
-import {
-  roleAllows, STUDIO_UNIT_COMPANY, STUDIO_UNIT_LIMITS as L, studioUnitRuns, type OrgRole, type StudioUnitClose, type StudioUnitCloseLook, type StudioUnitDetail, type StudioUnitList, type StudioUnitMove,
+import { STUDIO_UNIT_COMPANY, STUDIO_UNIT_LIMITS as L, studioUnitRuns,  type StudioUnitClose, type StudioUnitCloseLook, type StudioUnitDetail, type StudioUnitList, type StudioUnitMove,
   type StudioUnitMoveLook, type StudioUnitNew, type StudioUnitPlace, type StudioUnitPlaced, type StudioUnitRename, type StudioUnitRuns, type StudioUnitSight,
 } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
-import type { Standing } from '../../authz/policy.ts'
+import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { allowsInProject, studioProjectGrant } from '../../authz/studio-project.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Notifier } from '../../notifications/notify.ts'
@@ -36,7 +35,7 @@ import { noUnit, noUnitRight, requireIn } from './rights.ts'
 export interface UnitsEnv extends StudioEnv {
   notifier: Notifier
 }
-export type UnitsActor = StudioActor & Standing & { userId: string; role: OrgRole }
+export type UnitsActor = StudioActor & Standing & { userId: string }
 
 export const conflict = (reason: string, message: string, more: Record<string, unknown> = {}): ApiError => new ApiError('conflict', message, { details: { reason, ...more } })
 export const meanwhile = (): ApiError => conflict('changed_meanwhile', 'Somebody else changed this meanwhile. Look at it again.')
@@ -47,7 +46,7 @@ export function record<A extends AuditAction>(env: Pick<StudioEnv, 'audit'>, tx:
 }
 
 /** Whether the person runs the organisation: all of its units, and what belongs to the whole of it. */
-export const runsAll = (by: UnitsActor): boolean => roleAllows(by.role, 'studio.people.manage')
+export const runsAll = (by: UnitsActor): boolean => memberAllows(by, 'studio.people.manage')
 
 /** The unit when the person sees it: 404 else. */
 export async function openUnit(tx: OrgTx, by: UnitsActor, id: string): Promise<UnitRow> {
@@ -144,8 +143,8 @@ export async function move(env: UnitsEnv, tx: OrgTx, by: UnitsActor, id: string,
 async function toDelete(env: UnitsEnv, tx: OrgTx, by: UnitsActor, id: string): Promise<{ go: string[]; stay: string[] }> {
   const [go, stay]: [string[], string[]] = [[], []]
   for (const { id: projectId, title } of await projectsIn(tx, id)) {
-    const studioProject = await studioProjectGrant(tx, projectId, by.userId, by.role)
-    const may = allowsInProject({ role: by.role, studioProject }, 'studio.project.create')
+    const studioProject = await studioProjectGrant(tx, projectId, by.userId, by)
+    const may = allowsInProject({ ...by, studioProject }, 'studio.project.create')
     if (may && !(await isInUse(tx, projectId)) && (await locksNow(env, tx, projectId)).length === 0) go.push(projectId)
     else stay.push(title)
   }
@@ -221,9 +220,9 @@ export async function place(env: UnitsEnv, tx: OrgTx, by: UnitsActor, thing: Thi
   const action = ACTIONS[thing]
   // somebody may have taken the right away while this waited
   if (thing === 'project') {
-    const studioProject = await studioProjectGrant(tx, id, by.userId, by.role)
+    const studioProject = await studioProjectGrant(tx, id, by.userId, by)
     if (!studioProject) throw new ApiError('not_found')
-    if (!allowsInProject({ role: by.role, studioProject }, action)) throw noProjectRight(action, id)
+    if (!allowsInProject({ ...by, studioProject }, action)) throw noProjectRight(action, id)
   } else await requireIn(tx, by, now, TO_TAKE[thing], action)
   const to = await requireIn(tx, by, unitId, 'change', action)
   if (now !== unitId) {

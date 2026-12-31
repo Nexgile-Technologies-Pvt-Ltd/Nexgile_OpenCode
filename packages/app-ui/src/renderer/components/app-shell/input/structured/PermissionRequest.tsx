@@ -65,7 +65,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
   // Always-ask class (issue #12): permanent deletion or a protected path. Asks in every mode, never remembered.
   const alwaysAsk = request.alwaysAsk
   const canRemember = request.canRemember !== false && !alwaysAsk
-  const tone: DecisionTone = risks.length > 0 || alwaysAsk ? 'danger' : 'info'
+  const tone: DecisionTone = risks.length > 0 || (alwaysAsk && alwaysAsk !== 'rules') ? 'danger' : 'info'
   // Computer use asks per app: "Allow" lasts for the session, "Always Allow" saves the app in Settings.
   const isComputerUse = request.type === COMPUTER_USE_PERMISSION_TYPE
   const onWorkspaceScreen = useAtomValue(workspaceScreenAtom) !== null
@@ -148,8 +148,8 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
 
           {alwaysAsk && (
             <div className="mt-2 flex flex-wrap gap-1">
-              <span className="inline-flex h-5 items-center rounded-full bg-destructive-tint px-2 text-label-sm font-medium text-destructive">
-                {alwaysAsk === 'deletion' ? t('chat.alwaysAskDeletion') : t('chat.alwaysAskProtectedPath')}
+              <span className={cn('inline-flex h-5 items-center rounded-full px-2 text-label-sm font-medium', alwaysAsk === 'rules' ? 'bg-foreground-5 text-foreground' : 'bg-destructive-tint text-destructive')}>
+                {alwaysAsk === 'rules' ? t('chat.alwaysAskRules') : alwaysAsk === 'deletion' ? t('chat.alwaysAskDeletion') : t('chat.alwaysAskProtectedPath')}
               </span>
             </div>
           )}
@@ -243,7 +243,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
 
       {/* Why this asks in every mode */}
       {alwaysAsk && (
-        <DecisionFoot icon={<Lock />}>{t('chat.alwaysAskTip')}</DecisionFoot>
+        <DecisionFoot icon={<Lock />}>{t(alwaysAsk === 'rules' ? 'chat.alwaysAskRulesTip' : 'chat.alwaysAskTip')}</DecisionFoot>
       )}
 
       {/* What "Always Allow" does */}

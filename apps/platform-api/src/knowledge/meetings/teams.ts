@@ -22,7 +22,7 @@ import { ConnectionProblem } from '../connections/kinds.ts'
 import type { ConnectionSession } from '../connections/session.ts'
 import { beside, DAY_MS, digestOf, EARLY_MS, isJson, isOfMeeting, LATE_MS, type Json, jsonOf, lineOf, listOf, type MeetingsOfPerson, type MeetingThere, nameOf, pagesOf, type Participant, refusedWith, seriesAmong, stringOf, timeOf, type TranscriptPart, webAddressOf } from './place.ts'
 
-const FIELDS = 'subject,start,end,type,sensitivity,seriesMasterId,isOnlineMeeting,isCancelled,onlineMeeting,onlineMeetingUrl,organizer,attendees'
+const FIELDS = 'subject,start,end,type,sensitivity,seriesMasterId,isOnlineMeeting,isCancelled,onlineMeeting,onlineMeetingUrl,organizer,isOrganizer,attendees'
 const IN_UTC = { headers: { prefer: 'outlook.timezone="UTC"' } }
 /** A meeting of 24 hours with much to say. */
 const TRANSCRIPT_BYTES = 20 * 1024 * 1024
@@ -57,6 +57,8 @@ function meetingOf(event: Json): TeamsMeeting | null {
   if (!join || !startedAt || !endedAt || event.isOnlineMeeting === false || event.isCancelled === true) return null
   const master = stringOf(event.seriesMasterId, 600)
   const name = nameOf(event.subject)
+  // the person themselves is not from outside, whatever address they have at Microsoft; of a meeting that somebody else made it is not told which guest they are
+  const own = event.isOrganizer === true ? (personOf(event.organizer)?.address ?? null) : null
   return {
     externalId: `${digestOf(meetingIn(join))}/${startedAt.toISOString()}`,
     ref: join,
@@ -67,7 +69,7 @@ function meetingOf(event: Json): TeamsMeeting | null {
     endedAt,
     // personal, private or confidential
     isPrivate: typeof event.sensitivity === 'string' && event.sensitivity !== 'normal',
-    people: [event.organizer, ...listOf(event.attendees)].flatMap((p) => personOf(p) ?? []),
+    people: [event.organizer, ...listOf(event.attendees)].flatMap((p) => personOf(p) ?? []).map((p) => (own !== null && p.address === own ? { ...p, inside: true } : p)),
   }
 }
 

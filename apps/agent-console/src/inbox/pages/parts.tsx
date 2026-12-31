@@ -4,6 +4,7 @@ import { areaPath } from '../../state/address.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { isHeard } from '../../state/lost.ts'
 import { caseInWords } from '../../runs/name.ts'
+import { isOfCall } from '../../runs/of-call.ts'
 import { PartOf } from '../../runs/pages/PartOf.tsx'
 import type { Times } from '../../runs/times.ts'
 import { API_ROUTES } from '../../api/routes.ts'
@@ -62,7 +63,8 @@ export function CaseLine({ area, run }: Pick<InboxPlace, 'area'> & { run: Approv
       ) : (
         key
       )}
-      <PartOf run={run} /> · {run.package}
+      <PartOf run={run} />
+      {!isOfCall(run) && ` · ${run.package}`}
       {run.isTest && ` · ${t('runs.test')}`}
     </p>
   )

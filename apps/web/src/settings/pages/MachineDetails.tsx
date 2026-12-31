@@ -5,7 +5,7 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Server } from 'lucide-react'
-import type { Machine, WorkspaceState } from '@nexgile/platform-client'
+import type { Machine, MachineGraphicsCard, MachinePool, WorkspaceState } from '@nexgile/platform-client'
 import { WORKSPACE_STATE_KEYS } from '../../cloud/agents/state-labels'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useOrgPeople } from '../../specs/hooks/useOrgPeople'
@@ -14,6 +14,7 @@ import { nameProps } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ConfirmByTyping } from '../components/ConfirmByTyping'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { LoadFailed } from '../components/LoadFailed'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsCard } from '../components/SettingsCard'
@@ -37,6 +38,22 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
       <dt className="text-caption text-tertiary">{name}</dt>
       <dd className="text-label-sm wrap-anywhere">{children}</dd>
     </div>
+  )
+}
+
+/** Each card, and why no workspace gets it where that is so. The reason comes from the program on the machine, in English. */
+export function GraphicsCards({ cards, locale }: { cards: readonly MachineGraphicsCard[]; locale: string }) {
+  const { t } = useTranslation()
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {cards.map((card, at) => (
+        <li key={at} data-machine-card={card.problem === null ? 'ready' : 'problem'}>
+          {card.name}{card.memoryMiB > 0 && ` (${memoryText(card.memoryMiB, locale)})`}
+          {card.problem !== null && <span className="block text-caption text-secondary">{t(card.problem ? 'web.settings.machines.fact.cardProblem' : 'web.settings.machines.fact.cardUnknown')}</span>}
+          {card.problem && <span className="block font-mono text-caption wrap-anywhere text-secondary" lang="en" dir="ltr">{card.problem}</span>}
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -147,12 +164,37 @@ export function RemoveMachineDialog({ machine, onRemoved, onClose }: { machine: 
   )
 }
 
-export function MachineDetails({ machine, newestVersion, onChange, onPairAgain, onRemove, onClose }: {
+/** Before a machine is repaired or switched off. */
+export function EmptyMachineDialog({ machine, onEmptied, onClose }: { machine: Machine; onEmptied(machine: Machine): void; onClose(): void }) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  return (
+    <ConfirmDialog
+      name="empty-machine"
+      title={t('web.settings.machines.empty.title', { name: machine.name })}
+      description={
+        <>
+          <p data-machine-empty-running={machine.running}>{machine.running > 0 ? t('web.settings.machines.empty.runs', { count: machine.running }) : t('web.settings.machines.empty.nothingRuns')}</p>
+          <p>{t('web.settings.machines.empty.text')}</p>
+        </>
+      }
+      confirmLabel={t('web.settings.machines.empty.button')}
+      busyLabel={t('web.settings.machines.empty.busy')}
+      describe={machineProblem}
+      onClose={onClose}
+      onConfirm={async () => onEmptied((await platform.call('machines.empty', { params: { orgId: org.orgId, machineId: machine.id } })).machine)}
+    />
+  )
+}
+
+export function MachineDetails({ machine, pools, newestVersion, onChange, onPairAgain, onEmpty, onRemove, onClose }: {
   machine: Machine
+  pools: readonly MachinePool[]
   newestVersion: string | null
   /** Changes it; rejects with the refusal. */
-  onChange(change: { name?: string; paused?: boolean; trustedOnly?: boolean }): Promise<void>
+  onChange(change: { name?: string; paused?: boolean; trustedOnly?: boolean; poolId?: string | null }): Promise<void>
   onPairAgain(): void
+  onEmpty(): void
   onRemove(): void
   onClose(): void
 }) {
@@ -169,11 +211,11 @@ export function MachineDetails({ machine, newestVersion, onChange, onPairAgain, 
   const more = details.state.status === 'ready' ? details.state.data : null
   const load = machine.awaySince ? null : machine.load
 
-  const setTrusted = async (trustedOnly: boolean) => {
+  const set = async (change: { trustedOnly: boolean } | { poolId: string | null }) => {
     setBusy(true)
     setProblem(null)
     try {
-      await onChange({ trustedOnly })
+      await onChange(change)
     } catch (error) {
       setProblem(machineProblem(error))
     } finally {
@@ -185,12 +227,13 @@ export function MachineDetails({ machine, newestVersion, onChange, onPairAgain, 
     <SettingsCard
       id="settings-machine"
       icon={Server}
-      title={<span {...nameProps(machine.name)} />}
+      title={<span {...nameProps(machine.name, Number.POSITIVE_INFINITY)} />}
       subtitle={[t(SYSTEM_KEYS[machine.system]), machine.systemVersion].filter(Boolean).join(' · ')}
       toolbar={
         <div className="flex flex-wrap justify-end gap-2">
           <SecondaryButton className={SMALL} onClick={() => setRenaming(true)} data-machine-rename="">{t('web.settings.machines.rename.button')}</SecondaryButton>
           <SecondaryButton className={SMALL} onClick={onPairAgain} data-machine-pair-again="">{t('web.settings.machines.pairAgain')}</SecondaryButton>
+          {!machine.emptiedAt && <SecondaryButton className={SMALL} onClick={onEmpty} aria-haspopup="dialog" data-machine-empty="">{t('web.settings.machines.empty.short')}</SecondaryButton>}
           <DangerButton className={SMALL} onClick={onRemove} aria-haspopup="dialog" data-machine-remove="">{t('web.settings.machines.remove.button')}</DangerButton>
           <SecondaryButton className={SMALL} onClick={onClose} data-machine-close="">{t('web.settings.machines.closeDetails')}</SecondaryButton>
         </div>
@@ -204,13 +247,14 @@ export function MachineDetails({ machine, newestVersion, onChange, onPairAgain, 
           </Notice>
         </div>
       ))}
+      <ProblemNotice problem={problem} />
       <dl className="grid grid-cols-2 gap-x-6 gap-y-4 @2xl:grid-cols-4">
         {facts && (
           <>
             <Fact name={t('web.settings.machines.fact.processors')}>{facts.processors} · {facts.architecture === 'arm64' ? 'ARM64' : 'x86-64'}</Fact>
             <Fact name={t('web.settings.machines.fact.memory')}>{memoryText(facts.memoryMiB, locale)}</Fact>
             <Fact name={t('web.settings.machines.fact.disk')}>{diskText(facts.diskGiB, locale)}{load && <> · {t('web.settings.machines.fact.free', { size: diskText(load.diskFreeGiB, locale) })}</>}</Fact>
-            <Fact name={t('web.settings.machines.fact.graphicsCards')}>{facts.graphicsCards.length === 0 ? t('web.settings.machines.fact.none') : facts.graphicsCards.map((card) => `${card.name}${card.memoryMiB > 0 ? ` (${memoryText(card.memoryMiB, locale)})` : ''}`).join(', ')}</Fact>
+            <Fact name={t('web.settings.machines.fact.graphicsCards')}>{facts.graphicsCards.length === 0 ? t('web.settings.machines.fact.none') : <GraphicsCards cards={facts.graphicsCards} locale={locale} />}</Fact>
           </>
         )}
         <Fact name={t('web.settings.machines.fact.isolation')}>{t(ISOLATION_KEYS[machine.isolation])}</Fact>
@@ -226,6 +270,24 @@ export function MachineDetails({ machine, newestVersion, onChange, onPairAgain, 
               <LoadBar label={t('web.settings.machines.columnLoad')} text={t(LOAD_KEYS[part], { percent: load[part] })} percent={load[part]} wide />
             </div>
           ))}
+        </div>
+      )}
+      {pools.length > 0 && (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <label htmlFor={`${id}-pool`} className="text-label-sm font-semibold">{t('web.settings.machines.pools.columnPool')}</label>
+          <select
+            id={`${id}-pool`}
+            value={machine.poolId ?? ''}
+            disabled={isBusy}
+            aria-describedby={`${id}-pool-hint`}
+            className="min-h-9 w-full max-w-sm rounded-md border border-control bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11"
+            onChange={(event) => void set({ poolId: event.target.value || null })}
+            data-machine-pool-choice=""
+          >
+            <option value="">{t('web.settings.machines.pools.noPool')}</option>
+            {pools.map((pool) => <option key={pool.id} value={pool.id}>{pool.name}</option>)}
+          </select>
+          <p id={`${id}-pool-hint`} className="text-label-sm text-secondary">{t('web.settings.machines.pools.machineHint')}</p>
         </div>
       )}
       <section aria-labelledby={`${id}-workspaces`} className="flex min-w-0 flex-col gap-2">
@@ -248,13 +310,12 @@ export function MachineDetails({ machine, newestVersion, onChange, onPairAgain, 
       {!org.personal && (
         <section aria-labelledby={`${id}-people`} className="flex min-w-0 flex-col gap-3">
           <div className="flex min-w-0 items-start gap-3">
-            <SettingsSwitch id={`${id}-trusted`} checked={machine.trustedOnly} disabled={isBusy} aria-describedby={`${id}-trusted-hint`} onChange={(event) => void setTrusted(event.target.checked)} data-machine-trusted="" />
+            <SettingsSwitch id={`${id}-trusted`} checked={machine.trustedOnly} disabled={isBusy} aria-describedby={`${id}-trusted-hint`} onChange={(event) => void set({ trustedOnly: event.target.checked })} data-machine-trusted="" />
             <div className="flex min-w-0 flex-col gap-0.5">
               <h3 id={`${id}-people`} className="text-label-sm font-semibold"><label htmlFor={`${id}-trusted`}>{t('web.settings.machines.people.title')}</label></h3>
               <p id={`${id}-trusted-hint`} className="text-label-sm text-secondary">{t('web.settings.machines.people.hint')}</p>
             </div>
           </div>
-          <ProblemNotice problem={problem} inline />
           {machine.trustedOnly && more && <TrustedPeople machineId={machine.id} people={more.people} onChanged={details.refresh} />}
         </section>
       )}

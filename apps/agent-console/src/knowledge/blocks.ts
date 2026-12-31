@@ -1,6 +1,6 @@
 /** The text of a document as its reader has written it, taken apart for a page: tables become tables, and all the rest stays the lines that an agent gets. */
 
-export type Shown = { kind: 'text'; text: string } | { kind: 'table'; head: string[]; rows: string[][] }
+export type Shown = { kind: 'text'; text: string } | { kind: 'table'; /** Null: the table has none. */ head: string[] | null; rows: string[][] }
 
 /** Below the first line of a table in Markdown: `| --- | :-: |`. */
 const isRule = (line: string): boolean => line.length < 2_000 && line.includes('|') && /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/.test(line.trim())
@@ -14,10 +14,13 @@ const cellsOf = (line: string, hasBars: boolean): string[] => {
   const cells = line.trim().split(/(?<!\\)\|/).map((cell) => cell.replaceAll('\\|', '|').trim())
   return hasBars ? cells.slice(1, -1) : cells
 }
-const tableOf = ([head = [], ...rows]: string[][]): Shown => {
-  const columns = Math.max(head.length, ...rows.map((row) => row.length))
+/** The values of a chart (`saidOf` of the Runtime) have no line that says what they are. */
+const OF_CHART = /\| .*\[read from a picture\]$/
+const tableOf = (all: string[][], hasHead = true): Shown => {
+  const [head, rows] = hasHead ? [all[0] ?? [], all.slice(1)] : [null, all]
+  const columns = Math.max(head?.length ?? 0, ...rows.map((row) => row.length))
   const filled = (row: string[]): string[] => [...row, ...Array.from({ length: columns - row.length }, () => '')]
-  return { kind: 'table', head: filled(head), rows: rows.map(filled) }
+  return { kind: 'table', head: head && filled(head), rows: rows.map(filled) }
 }
 
 /** `isRows`: the file is a table itself, so each line is a row of it, as in a CSV file. */
@@ -47,7 +50,7 @@ export function shownIn(text: string, isRows = false): Shown[] {
       continue
     }
     flush()
-    all.push(tableOf(cells))
+    all.push(tableOf(cells, !OF_CHART.test(rows[0]!)))
     at = end
   }
   flush()

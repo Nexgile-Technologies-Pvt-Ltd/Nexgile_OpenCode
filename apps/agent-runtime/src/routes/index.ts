@@ -28,7 +28,9 @@ import { conversationRoutes } from './conversations.ts'
 import { sheetRoutes } from './sheets.ts'
 import { decisionRoutes } from './decision.ts'
 import { doorRoutes } from './door.ts'
+import { readyCodeRoutes } from './ready-code.ts'
 import { filePageRoutes } from './file-pages.ts'
+import { pageReadingRoutes } from './page-reading.ts'
 import { fileVersionRoutes } from './file-versions.ts'
 import { areaFileRoutes } from './area-files.ts'
 import { fileLinkRoutes } from './file-links.ts'
@@ -44,8 +46,10 @@ import { knowledgeBaseRoutes } from './knowledge-bases.ts'
 import { knowledgeGraphRoutes } from './knowledge-graph.ts'
 import { knowledgeIndexRoutes } from './knowledge-index.ts'
 import { knowledgeFactRoutes } from './knowledge-facts.ts'
+import { wholeFactRoutes } from './knowledge-facts-whole.ts'
 import { knowledgeGroupRoutes } from './knowledge-groups.ts'
 import { knowledgeQuestionRoutes } from './knowledge-questions.ts'
+import { knowledgeScanRoutes } from './knowledge-scans.ts'
 import { knowledgeSourceRoutes } from './knowledge-sources.ts'
 import { keptValueRoutes } from './kept-values.ts'
 import { libraryRoutes } from './libraries.ts'
@@ -57,8 +61,10 @@ import { memoryOldKindsRoutes } from './memory-old-kinds.ts'
 import { memoryProposalRoutes } from './memory-proposals.ts'
 import { memoryServiceRoutes } from './memory-services.ts'
 import { modelConnectionRoutes } from './model-connections.ts'
+import { modelMakerRoutes } from './model-makers.ts'
 import { modelRoutes } from './models.ts'
 import { newPartRoutes } from './new-parts.ts'
+import { noticeRoutes } from './notices.ts'
 import { myConnectionRoutes } from './my-connections.ts'
 import { mailDesignRoutes } from './mail-designs.ts'
 import { outsideRoutes } from './outside.ts'
@@ -84,6 +90,7 @@ import { runWorkbenchRoutes } from './run-workbenches.ts'
 import { runPlanRoutes } from './run-plans.ts'
 import { runRoutes } from './runs.ts'
 import { eventAddressRoutes } from './event-addresses.ts'
+import { scheduleCallRoutes } from './schedule-calls.ts'
 import { scheduleRoutes } from './schedules.ts'
 import { signInRoutes } from './sign-in.ts'
 import { sourceRoutes } from './sources.ts'
@@ -92,6 +99,7 @@ import { helpDoorRoutes } from './help-doors.ts'
 import { stopRoutes } from './stops.ts'
 import { evidenceRoutes } from './evidence.ts'
 import { organizationRulesRoutes } from './organization-rules.ts'
+import { personRequestRoutes } from './person-requests.ts'
 import { studioRoutes } from './studio.ts'
 import { studioPageRoutes } from './studio-page.ts'
 import { telemetryRoutes } from './telemetry.ts'
@@ -154,17 +162,21 @@ export const ROUTES: readonly Route[] = [
   ...recoveryRoutes,
   ...organizationRulesRoutes,
   ...evidenceRoutes,
+  ...personRequestRoutes,
   ...studioPageRoutes,
   ...studioRoutes,
   ...sourceRoutes,
   ...pageRoutes,
   ...knowledgeBaseRoutes,
+  ...knowledgeScanRoutes,
   ...knowledgeIndexRoutes,
   ...knowledgeGraphRoutes,
   ...knowledgeGroupRoutes,
   ...knowledgeQuestionRoutes,
   ...knowledgeFactRoutes,
+  ...wholeFactRoutes,
   ...knowledgeSourceRoutes,
+  ...noticeRoutes,
   ...memoryRoutes,
   ...memoryActivityRoutes,
   ...memoryHealthRoutes,
@@ -180,15 +192,17 @@ export const ROUTES: readonly Route[] = [
   ...newPartRoutes,
   ...modelRoutes,
   ...modelConnectionRoutes,
+  ...modelMakerRoutes,
   ...checkRoutes,
   ...toolRoutes,
   ...startRoutes,
-  ...scheduleRoutes,
+  ...scheduleRoutes, ...scheduleCallRoutes,
   ...areaFileRoutes,
   ...eventAddressRoutes,
   ...fileRoutes,
   ...fileLinkRoutes,
   ...filePageRoutes,
+  ...pageReadingRoutes,
   ...fileVersionRoutes,
   ...conversationRoutes,
   ...sheetRoutes,
@@ -211,4 +225,5 @@ export const ROUTES: readonly Route[] = [
   ...telemetryRoutes,
   ...workerRoutes,
   ...doorRoutes,
+  ...readyCodeRoutes,
 ]

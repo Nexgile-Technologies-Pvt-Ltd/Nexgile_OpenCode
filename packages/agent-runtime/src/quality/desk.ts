@@ -5,6 +5,7 @@
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
+import { type CodeDesk, judgesInBox } from '../code/index.ts'
 import { type Clock, type ContentChecks, type ModelClient, NotNow, type Stops } from '../contracts/index.ts'
 import { dayAfter, dayOf, endOfDay } from '../ledger/window.ts'
 import { addAreaEvent, readCaseKey } from '../record/index.ts'
@@ -25,7 +26,7 @@ import { workOfTalk } from './work-of-talk.ts'
 const AFTER_MIDNIGHT_MS = 10 * 60_000
 /** For so long a run belongs to the program that judges it. After each judge the time begins anew. */
 const LEASE_MS = 15 * 60_000
-/** When the model that judges is away, or nobody has set one up. */
+/** When the model that judges is away, or nobody has set one up, and when a program finds no box. */
 const PAUSES_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000] as const
 /** So often something may break with one run. Then it has no result. */
 const MOST_TRIES = 5
@@ -41,6 +42,8 @@ export interface QualityDeskOptions extends WorkOptions {
   releases: { load(areaId: string, digest: string): Promise<AgentPackage | null> }
   stops: Pick<Stops, 'covering'>
   content: Pick<ContentChecks, 'check' | 'reveal'>
+  /** The boxes, for the judges that are programs. */
+  code: CodeDesk
   models: Pick<ModelClient, 'call' | 'highestCost'>
   modelOf(areaId: string, role: string): string | null
   /** The number of this program, so that another one does not take what it judges. */
@@ -290,7 +293,7 @@ export class QualityDesk {
 
   /** Null: it is judged, or nobody can ever judge it. Else why it has to wait. */
   private async judge(areaId: string, work: WorkToJudge, { setting, lot, today }: { setting: Quality; lot: LotOfSetting; today: string }, signal: AbortSignal): Promise<string | null> {
-    const { store, clock, keys, content, releases, models, modelOf, program, leaseMs = LEASE_MS } = this.options
+    const { store, clock, keys, content, releases, models, modelOf, code, program, leaseMs = LEASE_MS } = this.options
     const { runId, caseId, agent, workflow, kind, piece } = work
     const pkg = await releases.load(areaId, work.releaseDigest)
     const seen = pkg && (await (kind === 'talk' ? workOfTalk(pkg, work, areaId, this.options, signal) : workOfAgent(pkg, work, areaId, this.options, signal)))
@@ -309,7 +312,7 @@ export class QualityDesk {
         hold: (most) => store.inArea(areaId, (tx) => holdJudgingMoney(tx, work, { program, today, most, limit: setting.money, limitOfKind: lot.money }), 'quality.hold'),
       })
       const role = how?.kind === 'model' ? how.role : null
-      const found = await judgeWork(pkg, judge, seen, { areaId, caseId, runId, agent, workflow, kind, models: purse, modelOf: (asked) => modelOf(areaId, asked), content }, signal).catch((error: unknown) => {
+      const found = await judgeWork(pkg, judge, seen, { areaId, caseId, runId, agent, workflow, kind, models: purse, modelOf: (asked) => modelOf(areaId, asked), content, judgeByProgram: judgesInBox(code, { areaId, runId, caseId, releaseDigest: work.releaseDigest }, { workflowId: workflow, key: `quality:${id}` }) }, signal).catch((error: unknown) => {
         if (error instanceof NoMoneyLeft) return 'no_money' as const
         if (error instanceof PriceUnknown) return 'no_price' as const
         return { error }

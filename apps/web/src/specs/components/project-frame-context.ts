@@ -22,13 +22,4 @@ export interface DocumentLoadingProps {
 export const documentLoading: { Page: ComponentType<DocumentLoadingProps> | null } = { Page: null }
 /** `undefined`: no page of the project has answered yet; null: the person has no such project, or not this page of it. */
 export const PublishFrame = createContext<Dispatch<SetStateAction<LoadingFrame | null | undefined>> | null>(null)
-/** The place of the menu that is marked, where the address does not say it: a long run of a product that nobody built is no old system (WHL-7). */
-export const PublishPlace = createContext<Dispatch<SetStateAction<PlaceId | null>> | null>(null)
-export function useMenuPlace(place: PlaceId | null): void {
-  const publish = useContext(PublishPlace)
-  useEffect(() => {
-    publish?.(place)
-    return () => publish?.(null)
-  }, [publish, place])
-}
 export const ProjectPlaceholder = createContext<ReactElement | null>(null)

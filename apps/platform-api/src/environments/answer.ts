@@ -5,7 +5,8 @@
  * an answer without its frame is no answer.
  */
 import { ENVIRONMENT_BUILD_PHASES } from '@nexgile/platform-client'
-import { ENVIRONMENT_BUILD_ERRORS, type EnvironmentBuildErrorCode, type EnvironmentBuildPhase } from '@nexgile/shared/protocol'
+import { ENVIRONMENT_BUILD_ERRORS, ENVIRONMENT_BUILD_LIMITS, type EnvironmentBuildErrorCode, type EnvironmentBuildPhase } from '@nexgile/shared/protocol'
+import { PACKAGE_ECOSYSTEMS } from '@nexgile/shared/lock-packages'
 import { z } from 'zod'
 
 /** Cut at a whole character, without NUL and half surrogate pairs. */
@@ -46,7 +47,7 @@ export type StoredStep = z.output<typeof StoredStep>
 
 export const StoredReading = z.object({
   name: text(200).optional().catch(undefined),
-  files: some(z.object({ repository: text(500), path: text(1_024), text: text(70_000).optional().catch(undefined) }), 50),
+  files: some(z.object({ repository: text(500), path: text(1_024), text: text(70_000).optional().catch(undefined), proposed: z.literal(true).optional().catch(undefined) }), 50),
   notes: some(z.object({ file: text(1_024), field: text(200), state: z.enum(['used', 'not_used', 'not_understood']), code: text(40).optional().catch(undefined), detail: text(1_000).optional().catch(undefined) }), 400),
   problems: some(z.object({ file: text(1_024), field: text(200).optional().catch(undefined), line: z.number().int().optional().catch(undefined), message: text(1_000) }), 100),
   packages: some(text(200), 200),
@@ -61,6 +62,10 @@ export type StoredReading = z.output<typeof StoredReading>
 
 export const StoredLine = z.object({ seq: z.number().int().min(1).max(2_147_483_647), step: z.number().int().min(0).max(1_000).nullable().catch(null), at: z.iso.datetime({ offset: true }), text: text(4_200) })
 export type StoredLine = z.output<typeof StoredLine>
+
+/** As it goes and as it is stored: its ecosystem, its name, its version, and 1 when the project itself asks for it. */
+export const StoredPackage = z.tuple([z.enum(PACKAGE_ECOSYSTEMS), text(300).refine((name) => name !== ''), text(200).refine((version) => version !== ''), z.union([z.literal(0), z.literal(1)])])
+export type StoredPackage = z.output<typeof StoredPackage>
 
 /** The most of a reading that is kept: beyond it the texts of the files go, the longest first. */
 const READING_BYTES = 1_500_000
@@ -86,6 +91,7 @@ const Status = z.object({
   bytes: whole(Number.MAX_SAFE_INTEGER).nullable().catch(null),
   lines: some(StoredLine, 20_000),
   more: z.boolean().catch(false),
+  packages: some(StoredPackage, ENVIRONMENT_BUILD_LIMITS.packages).optional(),
 })
 export type BuildAnswer = z.output<typeof Status>
 
@@ -96,8 +102,8 @@ function fitting(reading: StoredReading | null): StoredReading | null {
   while (bytes > READING_BYTES) {
     const [at] = files.map((file, i) => [i, file.text?.length ?? 0] as const).sort((a, b) => b[1] - a[1])[0] ?? [-1]
     const file = files[at]
-    if (!file?.text) return { ...reading, files: [], notes: [], problems: [] }
-    files[at] = { repository: file.repository, path: file.path }
+    if (!file?.text) return { ...reading, files: files.filter((f) => f.proposed), notes: [], problems: [] }
+    files[at] = { ...file, text: undefined }
     bytes = Buffer.byteLength(JSON.stringify({ ...reading, files }))
   }
   return { ...reading, files }

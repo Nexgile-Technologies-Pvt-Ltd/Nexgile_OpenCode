@@ -296,6 +296,7 @@ test('what keeps two pages apart stands at them, the others are joined; two peop
 test('who is offered it: people who edit the whole project; not a Viewer, not with a part, not without the switch', async ({ page, browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }, { email: SUPPLIER, orgRole: 'editor' }])
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   const { project, pairs } = await projectWithPairs(team, 'INV', ['Inbox', 'Matching'])
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')

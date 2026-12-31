@@ -82,13 +82,13 @@ export function HomeChat({ chat, slug, orgId, userId, embedded }: ChatIdentity &
   const session = useKnownSession().session
   const member = session?.memberships.find(m => m.orgId === orgId)
   function retry() {
-    if (!member || session?.user.id !== userId || member.suspended || !canCreateWorkspace(member.role)) return
+    if (!member || session?.user.id !== userId || member.suspended || !canCreateWorkspace(member)) return
     const next = editing ? { ...request, text, key: createIdempotencyKey() } : request
     if (starter.begin(next, chatDeps(orgId, slug, userId, flagsStore.isOn(orgId, 'cloud.workspace.create')))) setEditing(false)
   }
   return (
     <HomeChatFrame chat={chat} embedded={embedded} editing={editing}>
-      {noModel && !problem && <NoModelNote orgSlug={slug} mayConnect={!!member && canInstallApp(member.role)} {...noModel}>{t('cloud.start.noModel.waits')}</NoModelNote>}
+      {noModel && !problem && <NoModelNote orgSlug={slug} mayConnect={!!member && canInstallApp(member)} {...noModel}>{t('cloud.start.noModel.waits')}</NoModelNote>}
       {slow && chat.href && <a href={chat.href} className="text-label text-accent underline">{t('cloud.start.open')}</a>}
       {chat.line && !problem && <MessageInLine orgId={orgId} line={chat.line} onOut={() => starter.takeOut()} />}
       {problem && !problem.silent && (

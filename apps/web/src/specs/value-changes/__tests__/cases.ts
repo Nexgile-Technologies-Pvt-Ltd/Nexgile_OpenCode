@@ -18,7 +18,7 @@ export function place(over: Partial<ValueChangePlace> = {}): ValueChangePlace {
 }
 
 export function change(places: ValueChangePlace[], over: Partial<ValueChange> = {}): ValueChange {
-  const texts = places.filter((p) => p.foundOn !== 'code')
+  const texts = places.filter((p) => p.foundOn !== 'code' && p.foundOn !== 'file')
   const n = (state: ValueChangePlace['state']) => texts.filter((p) => p.state === state).length
   return {
     id: CHANGE_ID, kind: 'value', was: '5,000 euros', now: '10,000 euros', state: 'open', documentId: PAGE_ID, documentTitle: 'Approve an invoice',

@@ -214,9 +214,9 @@ it costs. Names of models are seen only under **Details**, of the picker and of 
 - **The word is stored, never the name.** An admin who puts another model behind Strong changes the next answer of every chat that says Strong.
   The answer says it under its Details: which model wrote it, which one it was before, and which one it stood in for.
 - **What it costs** comes from the connection: the price that somebody entered for a model of
-  [a server of your own](#the-models-of-a-server-of-your-own), or the one that its provider publishes. Once three answers of the same kind were
-  written with a model, the middle of what they did cost is said instead. Without a price it says "no price known", never $0. Guests see no
-  prices.
+  [a server of your own](#the-models-of-a-server-of-your-own), or the one that its provider publishes. Once three chats began with an answer of
+  the same kind by the same model, the middle of what those did cost is said instead. A further answer in a chat costs less when it comes soon after:
+  the model still knows what it read. Without a price it says "no price known", never $0. Guests see no prices.
 - **A chat with a named model keeps it**, and one can still be named, under Details. When that model is no longer allowed, Recommended answers.
 - **One model only**: there is no picker, and all three words mean that model.
 
@@ -267,6 +267,34 @@ without the ends of the keys.
   changed these settings. Reload to see their change; your edits are kept below." with **Reload**, which shows what
   they saved and keeps what you changed: a field that one of you changed has that change, a list has the changes of both, and
   where you both changed one other field, yours is kept.
+
+### The makers that are ready to choose
+
+This part shows when the switch `studio.gaps.mdl` is on for the organisation ([switches of Studio](../agents/new-parts.md)). The dialog
+then puts the makers of models that a Runtime knows too at the top of the list, under **Ready to choose**: Google AI Studio, DeepSeek,
+Groq, Hugging Face, Nvidia NIM, xAI, OpenAI, Mistral, Cohere, OpenRouter and Together. Every other provider stands below, as before.
+Nvidia NIM, Cohere and Together are new in this list.
+
+With one of them chosen, the dialog says before anybody enters a key:
+
+- **where you find the key**, as a link to the maker's own page;
+- **what the maker can**: tools, pictures, text in pieces, an answer in a fixed shape, thinking, a cache of prompts and its limits;
+- **where the texts go**, how long the maker keeps them, and whether it learns from them. Each has a link to the page of the maker that says it, and the day on which we read
+  that page. Where a maker names no place or no time, the dialog says so;
+- for Nvidia NIM, that its keys are for trying things out, not for work with customers.
+
+The same facts stand in the Console of a Runtime ([Add a provider](../agents/models.md#add-a-provider)): both read
+`packages/agent-spec/src/model-makers/`. With an address of your own (**More options**) nothing is said about the texts, because then
+your own server gets them and not the maker.
+
+Cohere lists no models that every key can use, so you name one: the models that we know are a click away. The key of Cohere
+is not tried, like that of an address of your own: the first answer of an agent shows whether it works.
+
+Nobody has tried Nvidia NIM, Cohere and Together here with a real account yet. The steps for it stand in
+[#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
+
+When the switch is turned off, the list is as it was before, and the API refuses a new connection to one of the three
+(`cloud.ai.unknownProvider` at `body.presetId`). A connection that is there stays and works, and can be edited and deleted.
 
 ### Whether a key works
 

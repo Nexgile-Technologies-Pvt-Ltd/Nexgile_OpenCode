@@ -112,7 +112,7 @@ describe('one workspace for the whole organisation', () => {
     const seen = await look(server)
     expect(seen.waiting.map((r) => [r.row.subject, r.place])).toEqual([['q2', 1], ['run', 2]])
     expect(seen.waiting[0]!.aboutSeconds).toBeGreaterThan(60)
-    expect(seen.waiting[1]!.aboutSeconds).toBeGreaterThan(seen.waiting[0]!.aboutSeconds)
+    expect(seen.waiting[1]!.aboutSeconds).toBeGreaterThan(seen.waiting[0]!.aboutSeconds!)
     expect([seen.machines.length, seen.max]).toEqual([1, 1])
     expect(seen.work.map((r) => r.subject)).toEqual(['q1'])
   })

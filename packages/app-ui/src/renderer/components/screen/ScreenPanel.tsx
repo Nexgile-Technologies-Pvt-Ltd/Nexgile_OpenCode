@@ -40,7 +40,7 @@ const ENDED: Record<NonNullable<ScreenState['ended']>, string> = {
 }
 const tell = (error: unknown) => { toast.error(error instanceof Error ? error.message : String(error), { id: TOAST_ID }) }
 
-function PanelButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+export function PanelButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>

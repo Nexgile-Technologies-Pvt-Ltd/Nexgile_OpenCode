@@ -17,11 +17,11 @@ import type { OrgTx } from '@nexgile/db'
 import { auditActor } from '../../audit/route-hook.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { memberIdOf, type BreakGlass } from '../../authz/authorize.ts'
+import { orgOwners } from '../../authz/own-roles.ts'
 import type { Principal } from '../../http/context.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SsoMetrics } from './metrics.ts'
-import { ownersOf } from './store.ts'
 
 /** Break-glass uses of one organisation within 24 hours above which each further one is a signal (OPS-04). */
 export const BREAK_GLASS_DAILY_THRESHOLD = 3
@@ -68,7 +68,7 @@ export async function recordBreakGlass(deps: BreakGlassDeps, tx: OrgTx, principa
     tx,
   )
   // the other owners: the notifier never tells the actor
-  const owners = await ownersOf(tx)
+  const owners = await orgOwners(tx, tx.orgId)
   if (owners.some((id) => id !== userId) && deps.notifier) {
     const [names] = await tx.named('sso.break_glass_names')<{ provider_name: string | null; owner_name: string | null }>`
       select (select display_name from org_identity_providers where org_id = ${tx.orgId} and id = ${use.providerId}) as provider_name,

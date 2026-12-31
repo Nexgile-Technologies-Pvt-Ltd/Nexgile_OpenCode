@@ -28,7 +28,7 @@ import { WithProject } from '../../pages/ProjectHomePage'
 import { workItemsPath } from '../../paths'
 import { KindsNav } from '../../views/KindsNav'
 import { DivideDialog, FeatureDialog, JoinDialog, JoinPhasesDialog, MakeItemsDialog, MoveDialog, RenameDialog, StartDialog, TakeBackDialog } from './dialogs'
-import { isAtWork, ITEM_SHEET, LEFT_OUT_SHEET, mayCorrect, PAST_SHOWS, pastWorkProblem, seenOf, SHOW_KEYS, toTakeOver, type PastProblem, type PastShow } from './model'
+import { isAtWork, ITEM_SHEET, LEFT_OUT_SHEET, mayCorrect, mayStartFirst, PAST_SHOWS, pastWorkProblem, seenOf, SHOW_KEYS, toTakeOver, type PastProblem, type PastShow } from './model'
 import { PastItems, type ItemsPlace, type ItemTask } from './PastItems'
 import { LeftOutSheet, PastItemSheet } from './PastSheets'
 import { PhaseSection } from './PhaseSection'
@@ -61,7 +61,9 @@ function PastWorkView({ org, project, client }: ViewProps) {
   const past = state.status === 'ready' ? state.data : null
   const may = (action: PastWork['allowed'][number]) => past?.allowed.includes(action) ?? false
   const left = useLoaded(`past-left:${project.id}`, () => client.call('specs.pastWork.leftToBuild', { params }))
-  const years = useLoaded(`past-years:${project.id}`, () => client.call('specs.pastWork.years', { params, query: { tz: browserTimeZone() ?? 'UTC' } }))
+  const hasItems = past !== null && past.items.all + past.items.takenOut > 0
+  // Before the first reading there are no years, and the service would answer that the past work is not there
+  const years = useLoaded(`past-years:${project.id}:${hasItems}`, async () => (hasItems ? client.call('specs.pastWork.years', { params, query: { tz: browserTimeZone() ?? 'UTC' } }) : { years: [] }))
   const { features, ask } = useFeatureChoices(client, params)
   const [{ show, start }, setAddress] = useInAddress(readAddress, (value, search) => keepSheet(writeChoices(search, NO_CHOICE, value)))
   const setShow = (next: PastShow) => setAddress({ show: next, start: '' })
@@ -80,7 +82,7 @@ function PastWorkView({ org, project, client }: ViewProps) {
   useEffect(() => {
     if (start !== '1' || !past) return
     setAddress((now) => ({ ...now, start: '' }))
-    if (past.allowed.includes('start')) setOpen({ kind: 'start' })
+    if (past.reading === null ? mayStartFirst(past) : past.allowed.includes('start')) setOpen({ kind: 'start' })
   }, [start, past, setAddress])
 
   // ── the phases that are open ────────────────────────────────────────────────
@@ -186,7 +188,6 @@ function PastWorkView({ org, project, client }: ViewProps) {
 
   const waiting = past ? toTakeOver(past) : 0
   const hasRead = past !== null && past.reading !== null
-  const hasItems = past !== null && past.items.all + past.items.takenOut > 0
   const own: OwnInBar = {
     fact: hasRead && past.works.all > 0 ? t('specs.pastWork.fact', { count: past.works.all, number: formatNumber(past.works.all, { locale }) }) : null,
     action: waiting > 0 && may('takeOver') && {

@@ -5,7 +5,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { ORG_HOME_LIMITS, workItemKey, type OrgHomeWaitingEntry, type WORK_ITEM_PR_CHECKS, type WORK_ITEM_PR_REVIEWS } from '@nexgile/platform-client'
-import { memberAllows, roleAllows, type Standing } from '../../authz/policy.ts'
+import { memberAllows,  type Standing } from '../../authz/policy.ts'
 import { allowsInProject, studioProjectGrant } from '../../authz/studio-project.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { effectiveRole, findLiveProject, readOnlyRow, viewableProjectCondition } from '../../specs/authz.ts'
@@ -44,8 +44,8 @@ export async function waitingFor(tx: OrgTx, deps: HomeDeps, person: HomePerson):
   const now = new Date(deps.now())
   const lists = [await inProjects(tx, deps, person, now), await runsAndPullRequests(tx, person, now), await chats(tx, person, now)]
   if (deps.flags.isEnabled('studio.enabled', { orgId: tx.orgId, userId: person.userId })) lists.push(await releases(tx, deps, person))
-  if (roleAllows(person.role, 'member.invite')) lists.push(await joinRequests(tx, now))
-  if (roleAllows(person.role, 'member.role.update')) lists.push(await roleRequests(tx, now))
+  if (memberAllows(person, 'member.invite')) lists.push(await joinRequests(tx, now))
+  if (memberAllows(person, 'member.role.update')) lists.push(await roleRequests(tx, now))
   const entries = lists.flatMap(({ items }) => items).sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || (a.at < b.at ? 1 : -1))
   return { total: lists.reduce((sum, { total }) => sum + total, 0), items: entries.slice(0, ORG_HOME_LIMITS.waiting) }
 }
@@ -97,7 +97,7 @@ async function inProjects(tx: OrgTx, deps: HomeDeps, person: HomePerson, now: Da
           select 1 from automation_pending_calls c join automation_runs r on r.org_id = c.org_id and r.id = c.run_id join automations a on a.org_id = r.org_id and a.id = r.automation_id
           where c.org_id = p.org_id and a.project_id = p.id and c.status = 'pending' and c.expires_at > ${now}) as calls
       from spec_projects p left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${person.userId}
-      where p.org_id = ${tx.orgId} and p.archived_at is null and not ${readOnlyRow(tx)} and ${viewableProjectCondition(tx, person.role)}
+      where p.org_id = ${tx.orgId} and p.archived_at is null and not ${readOnlyRow(tx)} and ${viewableProjectCondition(tx, person)}
     ) found
     where approvals or comments or questions or calls
     order by updated_at desc, id
@@ -185,7 +185,7 @@ async function runsAndPullRequests(tx: OrgTx, person: HomePerson, now: Date) {
       order by (k.ref ->> 'url' = r.pr_url) desc
       limit 1
     ) l on true
-    where r.org_id = ${tx.orgId} and r.requested_by = ${person.userId} and ${viewableProjectCondition(tx, person.role)}
+    where r.org_id = ${tx.orgId} and r.requested_by = ${person.userId} and ${viewableProjectCondition(tx, person)}
       and (r.status = 'needs_you' or (
         r.status = 'finished' and r.pr_url is not null and coalesce(l.ref ->> 'state', 'open') in ('open', 'draft')
         and r.finished_at > (case when l.ref is null then ${new Date(+now - LOOSE_PULL_REQUEST_DAYS * DAY)}::timestamptz else ${new Date(+now - PULL_REQUEST_DAYS * DAY)}::timestamptz end)))
@@ -236,7 +236,7 @@ interface ReleaseWaits {
 
 /** Studio releases: those the person may approve as the second person, and approved ones that they may sign. */
 async function releases(tx: OrgTx, { flags }: Pick<HomeDeps, 'flags'>, person: HomePerson) {
-  const maySign = roleAllows(person.role, 'studio.runtime.manage')
+  const maySign = memberAllows(person, 'studio.runtime.manage')
   if (!memberAllows(person, 'studio.release.approve') && !maySign) return { total: 0, items: [] as Entry[] }
   const rows = await tx.named('home.releases')<ReleaseWaits>`
     select r.id, r.project_id as "projectId", r.project_version as "projectVersion", r.asked_by as "askedBy", r.again_of as "againOf", r.state, left(p.title, 200) as name, r.version,
@@ -251,7 +251,7 @@ async function releases(tx: OrgTx, { flags }: Pick<HomeDeps, 'flags'>, person: H
   const items: Entry[] = []
   for (const { id, projectId, askedByName, state, name, version, at, ...row } of rows) {
     // the role allows it, and in a project of some people their right on it has to as well
-    const here = { ...person, studioProject: await studioProjectGrant(tx, projectId, person.userId, person.role) }
+    const here = { ...person, studioProject: await studioProjectGrant(tx, projectId, person.userId, person) }
     if (!(state === 'asked' ? await mayApproveVersion({ orgRulesHold: orgRulesHold(flags) }, tx, here, projectId, row) : allowsInProject(here, 'studio.runtime.manage'))) continue
     items.push({ kind: 'release', at: iso(at), step: state === 'asked' ? 'approve' : 'sign', studioProjectId: projectId, releaseId: id, name, version, askedBy: askedByName })
   }

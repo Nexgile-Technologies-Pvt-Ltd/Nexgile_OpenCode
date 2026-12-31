@@ -13,7 +13,7 @@
  *   known, and the role stays.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgRole, SsoAttributeMap, SsoGroupRole } from '@nexgile/platform-client'
+import { isOwner, type OrgRole, type SsoAttributeMap, type SsoGroupRole } from '@nexgile/platform-client'
 import { SSO_GROUP_NAME_MAX, SSO_GROUPS_ATTRIBUTE } from '@nexgile/platform-client'
 import { cutTitle } from '../../audit/activity.ts'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -62,7 +62,7 @@ export async function followGroups(
   member: { userId: string; role: OrgRole; roleGroup: string | null },
   opts: { auditSink: AuditSink; at: Date; request?: { requestId: string; ip: string; userAgent: string | null } },
 ): Promise<void> {
-  if (provider.groupRoles.length === 0 || groups === null || member.role === 'owner') return
+  if (provider.groupRoles.length === 0 || groups === null || isOwner(member.role)) return
   const given = roleOfGroups(provider.groupRoles, groups)
   if (!given && member.roleGroup === null) return
   const role = given?.role ?? provider.defaultRole

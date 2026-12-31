@@ -5,11 +5,12 @@
  * changing, building and stopping need `environment.manage`. What a build printed, what the files say and why a step failed is code of the
  * repositories: it needs `environment.manage` too, and, where the Git host decides who may read a repository, that all of the environment's are
  * open to the person. So these two routes ask before they open their transaction.
+ * What changed between two builds is the same: `environments.compare` asks both too. The proposals (propose/) are code of a repository from their first word.
  *
  * Each change writes its audit row in its own transaction (service.ts). A running build is looked after by the jobs (jobs.ts), never by a request.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { ROUTES } from '@nexgile/platform-client'
+import { ENVIRONMENT_PROPOSAL_LIMITS, type ROUTES } from '@nexgile/platform-client'
 import { auditActor } from '../audit/route-hook.ts'
 import { memberIdOf, isServiceToken } from '../authz/authorize.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
@@ -17,16 +18,20 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
-import { mayOpenRepositories } from '../security/findings/access.ts'
+import { mayOpenRepositories, openOf } from '../security/findings/access.ts'
+import { compareBuilds } from './compare.ts'
 import { environmentsEnvOf } from './env.ts'
-import { buildNow, createEnvironment, deleteEnvironment, stopBuild, updateEnvironment, type EnvironmentActor } from './service.ts'
+import { proposalsEnvOf } from './propose/env.ts'
+import { createProposal, deleteProposal, proposalsJson, stopProposal } from './propose/service.ts'
+import { listProposals, readProposal, type ProposalRow } from './propose/store.ts'
+import { buildNow, createEnvironment, deleteEnvironment, pinBuild, stopBuild, unpinBuild, updateEnvironment, type EnvironmentActor } from './service.ts'
 import { listBuildRows, listEnvironmentRows, readBuildOfNumber, readEnvironmentRow, readLog, repositoriesOfEnvironments, type BuildRow, type EnvironmentRow } from './store.ts'
 import { buildJson, detailsJson, environmentsJson, namesOf } from './view.ts'
 
 type Routes = typeof ROUTES
 type EnvironmentRouteId = Extract<keyof Routes, `environments.${string}`>
 
-const OWN_AUDIT = 'environments/service.ts writes environment.created, .updated, .deleted, .build_started and .build_stopped in the transaction of the change'
+const OWN_AUDIT = 'environments/service.ts writes environment.created, .updated, .deleted, .build_started, .build_stopped, .version_pinned and .version_unpinned in the transaction of the change'
 
 /** The page asks again every few seconds while something is built. */
 const READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
@@ -34,6 +39,9 @@ const LOG_READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 /** A build takes a machine for minutes. */
 const BUILDS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3_600 }
+/** Each asks a model and takes machines. */
+const PROPOSALS: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3_600 }
+const PROPOSAL_AUDIT = 'environments/propose/service.ts writes environment.proposal_started, .proposal_stopped and .proposal_deleted in the transaction of the change'
 
 function byOf(ctx: RequestContext): EnvironmentActor {
   const userId = memberIdOf(ctx.principal)
@@ -46,6 +54,10 @@ function txOf(ctx: RequestContext): OrgTx {
   if (!ctx.org?.tx) throw new Error(`route ${ctx.route.id} has no transaction`)
   return ctx.org.tx
 }
+
+const whoReads = (ctx: RequestContext, orgId: string) => ({ orgId, userId: isServiceToken(ctx.principal) ? null : memberIdOf(ctx.principal) })
+
+const notOpen = (message: string) => new ApiError('forbidden', message, { details: { reason: 'repository_not_open' } })
 
 /** The position of a list of builds: the number of the last one that was shown. */
 const cursorOf = (number: number): string => Buffer.from(`b${number}`, 'utf8').toString('base64url')
@@ -64,16 +76,25 @@ export function environmentHandlers(deps: AppDeps): { [K in EnvironmentRouteId]:
   const answer = async (tx: OrgTx, row: EnvironmentRow) => ({ environment: (await environmentsJson(tx, [row], true))[0]!, mayManage: true })
   const buildAnswer = async (tx: OrgTx, build: BuildRow, details: boolean) => ({ build: buildJson(build, await namesOf(tx, [build])), details: details ? detailsJson(build) : null })
 
-  const environmentOf = async (tx: OrgTx, id: string): Promise<EnvironmentRow> => {
+  /** `trials`: the hidden one of a proposal too, whose builds the page shows with the proposal. */
+  const environmentOf = async (tx: OrgTx, id: string, trials = false): Promise<EnvironmentRow> => {
     const row = await readEnvironmentRow(tx, id)
-    if (!row) throw new ApiError('not_found')
+    if (!row || (row.isTrial && !trials)) throw new ApiError('not_found')
     return row
   }
 
   /** Whether everything that the environment is made of is open to the caller. A service token is the organisation's own. */
   const mayReadCode = async (ctx: RequestContext, orgId: string, environmentId: string): Promise<boolean> => {
     const repositories = await deps.db.withOrg(orgId, async (tx) => (await repositoriesOfEnvironments(tx, [environmentId])).get(environmentId) ?? [], { name: 'environments.access' })
-    return mayOpenRepositories(access, { orgId, userId: isServiceToken(ctx.principal) ? null : memberIdOf(ctx.principal) }, repositories.map(({ id }) => id))
+    return mayOpenRepositories(access, whoReads(ctx, orgId), repositories.map(({ id }) => id))
+  }
+
+  const proposals = proposalsEnvOf(deps, env)
+  const proposalJson = async (tx: OrgTx, row: ProposalRow) => ({ proposal: (await proposalsJson(tx, [row], deps.now()))[0]! })
+  /** What stands in it is code of the repository: for somebody who may not open that, it is not there. */
+  const openProposal = async (ctx: RequestContext, orgId: string, proposalId: string): Promise<void> => {
+    const row = await deps.db.withOrg(orgId, (tx) => readProposal(tx, proposalId), { name: 'environments.proposal_access' })
+    if (!row || !(await mayOpenRepositories(access, whoReads(ctx, orgId), [row.repositoryId]))) throw new ApiError('not_found')
   }
 
   return {
@@ -158,7 +179,7 @@ export function environmentHandlers(deps: AppDeps): { [K in EnvironmentRouteId]:
         return deps.db.withOrg(
           params.orgId,
           async (tx) => {
-            const row = await environmentOf(tx, params.environmentId)
+            const row = await environmentOf(tx, params.environmentId, manages)
             const build = await readBuildOfNumber(tx, row.id, params.number, { whole: true })
             if (!build) throw new ApiError('not_found')
             return buildAnswer(tx, build, details)
@@ -176,7 +197,25 @@ export function environmentHandlers(deps: AppDeps): { [K in EnvironmentRouteId]:
         return buildAnswer(tx, await stopBuild(env, tx, byOf(ctx), params.environmentId, params.number), false)
       },
     },
-    'environments.builds.log': {
+    'environments.pin': {
+      authz: { action: 'environment.manage', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const tx = txOf(ctx)
+        return answer(tx, await pinBuild(env, tx, byOf(ctx), params.environmentId, body.number))
+      },
+    },
+    'environments.unpin': {
+      authz: { action: 'environment.manage', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const tx = txOf(ctx)
+        return answer(tx, await unpinBuild(env, tx, byOf(ctx), params.environmentId))
+      },
+    },
+    'environments.compare': {
       authz: { action: 'environment.manage', orgFrom: 'params.orgId', transaction: 'authz-only' },
       rateLimit: LOG_READS,
       audit: null,
@@ -186,15 +225,99 @@ export function environmentHandlers(deps: AppDeps): { [K in EnvironmentRouteId]:
           params.orgId,
           async (tx) => {
             const row = await environmentOf(tx, params.environmentId)
+            if (!open) throw notOpen('What changed between two versions is for people who may read the repositories.')
+            return compareBuilds(tx, row.id, query)
+          },
+          { name: 'environments.compare' },
+        )
+      },
+    },
+    'environments.builds.log': {
+      authz: { action: 'environment.manage', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: LOG_READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const open = await mayReadCode(ctx, params.orgId, params.environmentId)
+        return deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const row = await environmentOf(tx, params.environmentId, true)
             const build = await readBuildOfNumber(tx, row.id, params.number)
             if (!build) throw new ApiError('not_found')
-            if (!open) throw new ApiError('forbidden', 'What this build printed is for people who may read its repositories.', { details: { reason: 'repository_not_open' } })
+            if (!open) throw notOpen('What this build printed is for people who may read its repositories.')
             const lines = await readLog(tx, build.id, query.after, query.limit)
             const after = lines.at(-1)?.seq ?? query.after
             return { lines, after, more: after < build.logSeq, ended: build.endedAt !== null }
           },
           { name: 'environments.log' },
         )
+      },
+    },
+    'environments.proposals.create': {
+      authz: { action: 'environment.manage', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: PROPOSALS,
+      audit: { none: PROPOSAL_AUDIT },
+      async handle(ctx, { params, body }) {
+        const open = await mayOpenRepositories(access, whoReads(ctx, params.orgId), [body.repositoryId.toLowerCase()])
+        return deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            if (!open) throw notOpen('An agent may only read for you what you may read yourself.')
+            return proposalJson(tx, await createProposal(proposals, tx, byOf(ctx), body))
+          },
+          { name: 'environments.proposal_create' },
+        )
+      },
+    },
+    'environments.proposals.list': {
+      authz: { action: 'environment.manage', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { rows, hasModel } = await deps.db.withOrg(
+          params.orgId,
+          async (tx) => ({ rows: await listProposals(tx, ENVIRONMENT_PROPOSAL_LIMITS.listed), hasModel: (await proposals.models.names(tx)).length > 0 }),
+          { name: 'environments.proposals' },
+        )
+        const { ids } = await openOf(access, whoReads(ctx, params.orgId), [...new Set(rows.map((p) => p.repositoryId))])
+        const open = rows.filter((p) => ids === null || ids.includes(p.repositoryId))
+        return { items: await deps.db.withOrg(params.orgId, (tx) => proposalsJson(tx, open, deps.now()), { name: 'environments.proposals_json' }), hasModel }
+      },
+    },
+    'environments.proposals.get': {
+      authz: { action: 'environment.manage', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        await openProposal(ctx, params.orgId, params.proposalId)
+        return deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const row = await readProposal(tx, params.proposalId)
+            if (!row) throw new ApiError('not_found')
+            return proposalJson(tx, row)
+          },
+          { name: 'environments.proposal_get' },
+        )
+      },
+    },
+    'environments.proposals.stop': {
+      authz: { action: 'environment.manage', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: PROPOSAL_AUDIT },
+      async handle(ctx, { params }) {
+        await openProposal(ctx, params.orgId, params.proposalId)
+        return deps.db.withOrg(params.orgId, async (tx) => proposalJson(tx, await stopProposal(proposals, tx, byOf(ctx), params.proposalId)), { name: 'environments.proposal_stop' })
+      },
+    },
+    'environments.proposals.delete': {
+      authz: { action: 'environment.manage', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: PROPOSAL_AUDIT },
+      async handle(ctx, { params }) {
+        await openProposal(ctx, params.orgId, params.proposalId)
+        await deps.db.withOrg(params.orgId, (tx) => deleteProposal(proposals, tx, byOf(ctx), params.proposalId), { name: 'environments.proposal_delete' })
+        return undefined
       },
     },
   }

@@ -8,9 +8,8 @@
 import { BadInput } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { isText } from '../common.ts'
-import { isDay } from '../days.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
-import type { AppShows } from '../shown.ts'
+import { type AppShows, beforeItGoes } from '../shown.ts'
 import { teamIn } from './projects.ts'
 import { type Asks, get, gidOf, gone, isWithin, keptTo, list, nameIn, numberIn, numbersIn, OF_COMMENT, one, onlyOpen, oneOf, ownNumber, pagesOf, paidFor, PAID, partOf, personIn, projectIn, suggested, within, WORKSPACE } from './shared.ts'
 
@@ -102,7 +101,6 @@ const readGoal: AppFunction = async (parts) => {
 function changesOf({ input }: Pick<FunctionParts, 'input'>, goal: JsonObject): { reached: number | null; data: JsonObject } {
   const [reached, metric] = [input.reached === undefined ? null : Number(input.reached), isObject(goal.metric) ? goal.metric : null]
   const data: JsonObject = { ...(isText(input.status) && { status: input.status }), ...(isText(input.name) && { name: input.name.trim() }), ...(input.due !== undefined && { due_on: input.due }) }
-  if (input.due !== undefined && input.due !== null && !isDay(input.due)) throw new BadInput('"due" is no day. Write it as 2027-05-01.')
   if (reached === null && Object.keys(data).length === 0) throw new BadInput('Say what should change: "reached", "status", "name" or "due".')
   if (metric === null && (reached !== null || data.status !== undefined)) throw new BadInput('This goal has no number, so nothing can be reached and it has no status. Somebody gives it a number in Asana first.')
   if (reached !== null && !['manual', 'external', null].includes(metric!.progress_source as string | null)) throw new BadInput('Asana works out the number of this goal itself, from the goals, projects or tasks below it. Nobody can write it.')
@@ -139,7 +137,6 @@ const showGoal: AppShows[string][string] = async (parts) => {
   ]
   return { parts: [{ title: nameIn(found) ?? '', text: lines.join('\n') }], records: 1, facts: [{ kind: 'seen_by', value: found.is_workspace_level === true ? 'Everybody in Asana' : (nameIn(found.team) ?? 'Everybody who sees the goal') }] }
 }
-export const ABOVE_SHOWS: AppShows[string] = { 'goal-after': showGoal }
 
 // ── Periods ───────────────────────────────────────────────────────────────────
 
@@ -177,8 +174,7 @@ function effortOf({ effort: said, effortIn }: JsonObject): JsonObject | null | u
   return { type: isHours ? 'hours' : 'percent', value: effort }
 }
 const spanOf = (input: JsonObject): { start: string; end: string } => {
-  const { start, end } = input
-  if (!isDay(start) || !isDay(end)) throw new BadInput('"start" and "end" have to be days such as 2027-05-01.')
+  const { start, end } = input as { start: string; end: string }
   if (end < start) throw new BadInput('The end is before the beginning.')
   return { start, end }
 }
@@ -221,12 +217,17 @@ const changeAllocation = (isLook: boolean): AppFunction => async (parts): Promis
   await parts.ask({ method: 'PUT', path: '/allocations/{allocation}', body: { data: '${input.data}' } }, { allocation, data }, { mayRepeat: true })
   return { allocation, before: was }
 }
+const allocationThatGoes = beforeItGoes(async (parts) => {
+  const { personName, projectName, start, end } = allocationFrom(await allocationIn(parts, parts.input))
+  return { parts: [{ title: String(personName ?? ''), to: String(projectName ?? ''), text: `${String(start)} – ${String(end)}` }] }
+})
 const deleteAllocation: AppFunction = async (parts) => {
   const found = await allocationIn(parts, parts.input)
   await parts.ask({ method: 'DELETE', path: '/allocations/{allocation}' }, { allocation: gidOf(found)! })
   return {}
 }
 
+export const ABOVE_SHOWS: AppShows[string] = { 'goal-after': showGoal, 'allocation-that-goes': allocationThatGoes }
 export const ABOVE: Readonly<Record<string, AppFunction>> = {
   'find-portfolios': findPortfolios, 'read-portfolio': readPortfolio, 'add-to-portfolio': listing(true), 'in-portfolio': isListed(true), 'take-out-of-portfolio': listing(false), 'out-of-portfolio': isListed(false),
   'find-goals': findGoals, 'read-goal': readGoal, 'change-goal': changeGoal, 'changed-goal': changedGoal, 'list-periods': listPeriods,

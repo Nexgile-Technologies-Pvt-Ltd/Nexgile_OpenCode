@@ -261,6 +261,10 @@ With the switch `specs.full_depth` (DGN-1, off by default) the same press finds 
   `STOCK_SERVICE_HOST` has an arrow to the one service that is called "stock". When a file has the address, that counts, and when two are called so, there is no arrow.
 - **What a container starts counts,** when all are made from one image: the folder of the program in its command is the part, pages in it make it an
   application, and a line for that folder in the README at the root is its line. A Redis that is called a queue is one.
+- **Code that parts share without a build file of its own is a piece** (DGN-2, `design-map/from-code/shared.ts`): a folder outside every part that two or more parts that run import by
+  its path (`../../../packages/common/src/clock.ts`). Its name is that of the outermost folder that holds no part: `packages/common`, not `packages` and not `packages/common/src`.
+  JavaScript, TypeScript, Python, Ruby and PHP are read for it. An import counts when it leads to a file that is there. Tests, tools, scripts and migrations are none, and of one
+  repository at most ten count, those that most parts use. One that is called like a part is "Shared orders".
 - **A program that only plays a system of others** while one develops (`tools/fake-bank.ts`) is that system, when a part reaches it, and else nothing.
 - **What may be missing is said:** `hidden` counts the connected repositories that the person may not open at the Git host (while
   "Agents read only repositories the person can open" is on), without their names; `broken` names build and start files that do not read as what they are.
@@ -291,6 +295,8 @@ A file that is nobody's own and that some pages only cite (`packages/common/src/
 
 **What only designs name.** The requirements of a feature and its lasting design both say how it is now. So where its requirements or its page name code, the code that its lasting design links puts it on no further box: such a design
 also says what the feature does not touch. The code that the design of a change links counts beside them, for it says what will be; but a box of which it names code less than a tenth as often as the most named box is named in passing.
+
+![The map of a made-up shop with its features: "Cancelling or changing an order" is pressed, so Shop, Orders and the arrow between them stay strong and the other parts step back; the panel below says that it lives on Orders with 13 files of its code and on Shop with 2, and has the buttons Flags, Work, Tests, Design and Code](assets/features-on-the-map.webp)
 
 So a feature moves with its code: after a push that takes a file to another part it stands there. One without boxes stands nowhere yet; a feature whose
 sub-features stand somewhere needs no place of its own.
@@ -481,6 +487,11 @@ what each document points at:
   The desktop app shows such a reference in a steering file as text ("file in the repository acme/api: …"), never as a
   missing file, unless the file is there: the project folder is a checkout of that repository (one of its Git remotes),
   or holds a checkout of it under its full name.
+  **How a reference reads.** On the page and in the cards beside it a reference is its file and its lines,
+  `cancel-order.ts:7-14`, a folder with a slash behind it. Two files of one name say as much of their folders as tells
+  them apart (`desk/src/main.ts`, `shop-web/src/main.ts`), one path in two repositories the repository too. The title has
+  the whole path. The document itself is not changed: copying, exporting and searching use the reference as it is
+  written, and while you edit, a caret inside it shows it so.
 - **Outside links**: an address with a scheme (`https://…`, `mailto:`) or starting `//`. They are listed but never
   opened by the service.
 - A path that climbs above the repository root is `outside_repo`, and so is a reference that starts with `/`

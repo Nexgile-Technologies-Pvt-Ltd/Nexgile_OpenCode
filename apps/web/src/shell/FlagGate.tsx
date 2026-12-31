@@ -41,7 +41,7 @@ function DisabledForNow({ flag }: { flag: FlagKey }) {
       {org && flag.startsWith(NEW_PARTS) && (
         <>
           <p className="text-label">{t('web.flags.newPart')}</p>
-          <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/new-parts`} className="text-label font-medium text-accent underline underline-offset-2">{t('web.flags.newPartLook')}</ShellLink>
+          <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/new-parts`} className="inline-flex items-center text-label pointer-coarse:min-h-11 font-medium text-accent underline underline-offset-2">{t('web.flags.newPartLook')}</ShellLink>
         </>
       )}
     </div>

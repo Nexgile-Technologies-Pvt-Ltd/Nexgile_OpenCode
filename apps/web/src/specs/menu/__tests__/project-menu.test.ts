@@ -70,7 +70,8 @@ describe('All tools', () => {
     expect(find('Demand lists')).toEqual(['demands'])
     expect(find('  dEMAND   lists ')).toEqual(['demands'])
     expect(find('Drift')).toEqual(['differences'])
-    expect(find('Code and documents')).toEqual(['differences'])
+    // WHL-6: the start over the whole product reads "from your code and documents"
+    expect(find('Code and documents')).toEqual(['differences', 'wholeProduct'])
     expect(find('parity')).toEqual(['parity'])
     expect(find('chats')).toContain('ask')
     expect(find('zzz')).toEqual([])
@@ -104,6 +105,9 @@ describe('the place of a page', () => {
     expect(of('NEX/parity')).toBe('parity')
     expect(['requirements', 'designs', 'tests'].map(list => of(`NEX/progress/${list}`))).toEqual(['specs', 'design', 'tests'])
     expect(of('new')).toBeNull()
+    // WHL-6: who writes down the whole product did not open "What the old system does", which the menu would keep
+    const inDepth = (rest: string) => menuPlaceOf(placeOf(matchSpecsRoute(rest), true))
+    expect([of('NEX/recovery'), inDepth('NEX/recovery'), inDepth('NEX/old-system'), inDepth('NEX/parity')]).toEqual(['recovery', 'specs', 'recovery', 'parity'])
   })
 
   test('is one of the places, for the page that each place leads to', () => {
@@ -112,6 +116,10 @@ describe('the place of a page', () => {
       const isTool = (FEATURE_TOOLS as readonly PlaceId[]).includes(place.id)
       // to compare two systems is a page of the organisation, without the project's menu
       if (place.id === 'compareSystems') expect([route.page, placeOf(route), featureToolOf(route)]).toEqual(['compareSystems', null, null])
+      // WHL-6: the one start writes requirements, and is marked there
+      else if (place.id === 'wholeProduct') expect([route.page, placeOf(route, true)]).toEqual(['recovery', 'specs'])
+      // NXT-1: what is to be done in connected systems comes from the work, and is marked there
+      else if (place.id === 'outsideActions') expect([route.page, placeOf(route)]).toEqual(['outsideActions', 'items'])
       else expect([place.id, isTool ? featureToolOf(route) : placeOf(route)]).toEqual([place.id, place.id])
       // EAS-1: without `specs.full_depth` those pages belong to the features, as before
       if (isTool && place.id !== 'compareSystems') expect(placeOf(route)).toBe('features')

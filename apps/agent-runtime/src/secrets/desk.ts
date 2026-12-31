@@ -357,7 +357,7 @@ export class SecretDesk {
         const problem = connection && problemOfKey(connection, part!, { [part!]: value }, clock.now())
         return problem ? `It ${problem}.` : null
       }
-      case 'memory': return null
+      case 'memory': case 'page_service': return null
       case 'report': return keyOfSecret(value) === null ? 'Whoever sees one call could find it out by trying: it needs at least 24 bytes.' : null
       default: {
         const connection = now.of(areaId).all.find((one) => one.name === name)

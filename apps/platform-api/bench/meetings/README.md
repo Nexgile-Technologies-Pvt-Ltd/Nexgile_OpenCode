@@ -72,6 +72,9 @@ What we learned:
 - **Notes as text in front of the answer are worse than notes in it.** They grew to 20,000 tokens, and once the answer itself never came.
 - **Hundreds of short texts have a slip now and then**, such as a quote that is missing. The notes are cut out before the answer is read, and what is
   broken elsewhere costs its own entry. One answer in twenty had only the first of its decisions: the product asks for the others by itself.
+- **A yes or no is a weak answer.** Asked whether the meeting knew of the old rule (`knew: true`), one answer in five said no about every page, although
+  "in my brief version it gets one file each night" stood a line above. Asked for the words that prove it (`knewBy`), 8 answers of 8 found them. 31 December 2026.
+- **Two answers in ten stopped after their notes**: ten decisions in `talked`, none or one in `points`. The product compares the two and asks once more.
 - The 129 statements of six runs (90 different ones) were read by hand beside the meeting. One of them says what nobody said: it has the five seconds
   before the answer of the ledger and not after it. None has a number, a name or a reason of its own.
 

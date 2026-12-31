@@ -391,12 +391,12 @@ export async function stopHearing(tx: OrgTx, trackerId: string): Promise<void> {
 
 // ── the webhook ──────────────────────────────────────────────────────────────
 
-export async function storeHook(tx: OrgTx, trackerId: string, hook: { id: string; secret: Uint8Array; externalId: string | null; checkAt: Date | null } | null, now: Date): Promise<void> {
+export async function storeHook(tx: OrgTx, trackerId: string, hook: { id: string; secret: Uint8Array; externalId: string | null; checkAt: Date | null; problem?: TrackerWebhookProblem | null } | null, now: Date): Promise<void> {
   await tx.named('trackers.hook.store')`
     insert into tracker_sync (org_id, tracker_id, updated_at) values (${tx.orgId}, ${trackerId}, ${now}) on conflict do nothing`
   await tx.named('trackers.hook.set')`
     update tracker_sync set hook_id = ${hook?.id ?? null}::uuid, hook_secret = ${hook?.secret ?? null}::bytea, hook_external_id = ${hook?.externalId ?? null}, hook_made_at = ${hook ? now : null},
-      hook_heard_at = null, hook_check_at = ${hook?.checkAt ?? null}, hook_failures = 0, hook_problem = null
+      hook_heard_at = null, hook_check_at = ${hook?.checkAt ?? null}, hook_failures = 0, hook_problem = ${hook?.problem ?? null}
     where org_id = ${tx.orgId} and tracker_id = ${trackerId}`
 }
 

@@ -141,6 +141,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
   judges(judge: Model['judges'][string], add) {
     add('models', judge.model, ['model'])
     if (judge.check) toolsOfCheck(judge.check, (id, path) => TOOL_PARTS.forEach((part) => add(part, id, ['check', ...path])))
+    if (judge.code) add(judge.code.language, judge.code.script, ['code', 'script'])
   },
   personas() {
     // it names nothing

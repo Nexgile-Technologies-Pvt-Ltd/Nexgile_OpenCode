@@ -1,6 +1,7 @@
 /** How a knowledge base is searched: each setting with what it helps and what it costs. A change is a new version of the base, and another length of the parts reads all documents again. */
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { TextKey, Texts } from '../../i18n/index.ts'
+import { isHere } from '../../pages/index.ts'
 import { useAnswer, useConsole, useTexts, type Shown } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -19,6 +20,7 @@ import { makerName, type OneBase, standsOutside } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
 import { AsMeasured } from './AsMeasured.tsx'
 import { Refused } from './Refused.tsx'
+import { ScansOfBase } from './ScansOfBase.tsx'
 
 export function HowSearched({ area, base, known: ofBase }: OfBase) {
   const { t } = useTexts()
@@ -58,6 +60,7 @@ export function HowSearched({ area, base, known: ofBase }: OfBase) {
           </div>
         )}
       </KnownPart>
+      {isHere({ feature: 'files' }, area) && !standsOutside(base) && <ScansOfBase area={area.id} base={base.id} refresh={ofBase.refresh} />}
     </section>
   )
 }

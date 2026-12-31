@@ -6,6 +6,7 @@ import { needsEventSecret } from '@nexgile/agent-connectors/all'
 import { mirrorSecret, siteSecretName, sitesWithSignIn } from '@nexgile/agent-connectors/secrets'
 import { z } from 'zod'
 import { machineNow } from '@nexgile/agent-runtime/clock'
+import { SHAPES_BY_CHOICE } from '@nexgile/agent-spec/content'
 import type { PackagesFrom } from '@nexgile/agent-spec/schema'
 import { connectorsOf, type Connectors, type ConnectorsParts, needsNoSecret } from '@nexgile/agent-runtime/connectors'
 import { A2aSettingsSchema } from '@nexgile/agent-runtime/connectors/a2a'
@@ -28,6 +29,7 @@ import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime
 import type { Network, OpenNetwork } from '@nexgile/agent-runtime/http'
 import { connectionsIn, partsToGive } from '@nexgile/agent-runtime/models'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
+import { type CallTrouble, whyNoCall } from '@nexgile/agent-runtime/schedules'
 import { AreaSecrets, connectionOfModelKey, EVENT_SECRET, eventSecretName, isMemoryServiceKey, keyServices, localSecrets, namedOfRow, nextOfRow, referenceOf, rowOfNamed, SECRET_PLACES, secretPlace, type SecretSettings, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { deleteConnection, deleteSecret, getSecretRow, holdSettings, listConnectionRows, listConnections, listSecrets, putConnection, putSecret, type AreaTx, type SetConnection, type SetConnections, type SetPlace, type Store } from '@nexgile/agent-runtime/store'
 import { WORKER_SECRET, workerSecretName, WorkerSettingsSchema } from '@nexgile/agent-runtime/workers'
@@ -170,6 +172,8 @@ export function checkSwitches({ connections, features }: { connections: readonly
     if (place) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', ...place], message: 'is a new part of MCP servers, which is off in this area. Write "features: [mcp]" beside "connections" to switch it on', input: undefined })
     const files = features.includes('files') ? null : kind === 'sftp' ? 'kind' : kind === 'sharepoint' && settings.files !== undefined ? 'files' : null
     if (files) ctx.addIssue({ code: 'custom', path: ['connections', name, ...(files === 'kind' ? ['kind'] : ['settings', 'files'])], message: `is about files${files === 'kind' ? ' on a server' : ' in SharePoint'}, and those are off in this area. Write "features: [files]" beside "connections" to switch them on`, input: undefined })
+    const chosen = features.includes('organization_rules') || !Array.isArray(settings.hide) ? -1 : settings.hide.findIndex((one: unknown) => (SHAPES_BY_CHOICE as readonly unknown[]).includes(one))
+    if (chosen !== -1) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', 'hide', String(chosen)], message: 'is found by a part that is off in this area. Write "features: [organization_rules]" beside "connections" to switch it on', input: undefined })
     if (features.includes('connections')) continue
     if (kind === 'git') ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a server of Git repositories, and those are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
     if (kind === 'app') ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a ready connection, and those are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
@@ -347,6 +351,9 @@ const placeOf = (place: SecretPlace, folder: string): SetPlace => (place === 'st
 
 /** The headers that the MCP servers of an area get from the start of a run: `pass_on` of their settings. */
 export const headersPassedOn = (now: ConnectionsNow) => (areaId: string): readonly string[] => now.of(areaId).passOn
+
+/** Why a schedule cannot call over a connection of the area by itself now. Null: it can. */
+export const whyNoCallIn = (now: ConnectionsNow) => (areaId: string, connection: string): CallTrouble | null => whyNoCall(now.of(areaId).all.find(({ name }) => name === connection))
 
 /** With which account an agent signs in on a site, as the settings of the connection say, and its password from the vault of the area. Null: there is none. */
 export const signInsOfSites = (now: ConnectionsNow, secrets: Pick<AreaSecrets, 'read'>) => async (areaId: string, connection: string, site: string): Promise<{ name: string; password: string } | null> => {

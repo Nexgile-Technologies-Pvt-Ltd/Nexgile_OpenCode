@@ -87,8 +87,8 @@ export function usageOf(pid: number): Usage | null {
     try {
       const after = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)!.split(' ')
       const memory = /VmRSS:\s+(\d+) kB/.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))
-      // the fields 14 and 15 of the page proc(5), in ticks of 10 ms
-      return { memoryBytes: Number(memory?.[1] ?? 0) * 1024, processorSeconds: (Number(after[11]) + Number(after[12])) / 100 }
+      // the fields 14 to 17 of the page proc(5), in ticks of 10 ms: its own, and those of the processes that it started and that have ended
+      return { memoryBytes: Number(memory?.[1] ?? 0) * 1024, processorSeconds: after.slice(11, 15).reduce((sum, ticks) => sum + Number(ticks), 0) / 100 }
     } catch {
       return null
     }
@@ -98,10 +98,10 @@ export function usageOf(pid: number): Usage | null {
   return status === 0 && memory ? { memoryBytes: Number(memory) * 1024, processorSeconds: Number(minutes) * 60 + Number(seconds) } : null
 }
 
-/** The processes of PostgreSQL that work for one database, on Linux: each connection is one, and names its database. */
-export function postgresUsage(database: string): Usage | null {
+/** The processes of PostgreSQL that work for one database, on Linux, by their numbers: each connection is one, and names its database. */
+export function postgresUsage(database: string): Map<number, Usage> | null {
   if (process.platform !== 'linux') return null
-  let [memoryBytes, processorSeconds] = [0, 0]
+  const processes = new Map<number, Usage>()
   for (const pid of readdirSync('/proc').filter((name) => /^\d+$/.test(name))) {
     try {
       if (!readFileSync(`/proc/${pid}/cmdline`, 'utf8').startsWith('postgres: ') || !readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(` ${database} `)) continue
@@ -109,15 +109,41 @@ export function postgresUsage(database: string): Usage | null {
       continue
     }
     const usage = usageOf(Number(pid))
-    memoryBytes += usage?.memoryBytes ?? 0
-    processorSeconds += usage?.processorSeconds ?? 0
+    if (usage) processes.set(Number(pid), usage)
   }
-  return { memoryBytes, processorSeconds }
+  return processes
+}
+
+/** The seconds of processors that some processes used between the first look and the last one, also those that came or went in between. */
+export class ProcessorSeconds {
+  private readonly from = new Map<number, number>()
+  private readonly to = new Map<number, number>()
+  private looks = 0
+
+  look(processes: Iterable<readonly [number, Usage | null]>): void {
+    for (const [pid, usage] of processes) {
+      if (!usage) continue
+      // what it did before the first look was not asked for, and one that came later did all of it since
+      if (!this.from.has(pid)) this.from.set(pid, this.looks === 0 ? usage.processorSeconds : 0)
+      this.to.set(pid, usage.processorSeconds)
+    }
+    this.looks++
+  }
+
+  each(): number[] {
+    return [...this.to].map(([pid, seconds]) => seconds - this.from.get(pid)!)
+  }
+  sum(): number {
+    return this.each().reduce((sum, seconds) => sum + seconds, 0)
+  }
 }
 
 /** Looks at the programs again and again, and says at the end what they used on average and at most. */
 export class Watch {
-  private readonly samples: Array<{ at: number; programs: Array<Usage | null>; postgres: Usage | null }> = []
+  private readonly samples: Array<{ at: number; programs: Array<Usage | null> }> = []
+  private readonly programs = new ProcessorSeconds()
+  private readonly postgres = new ProcessorSeconds()
+  private hasPostgres = false
   private timer: ReturnType<typeof setInterval> | null = null
 
   constructor(
@@ -132,7 +158,13 @@ export class Watch {
   }
 
   look(): void {
-    this.samples.push({ at: performance.now(), programs: this.pids().map(usageOf), postgres: postgresUsage(this.database) })
+    const pids = this.pids()
+    const programs = pids.map(usageOf)
+    this.samples.push({ at: performance.now(), programs })
+    this.programs.look(programs.map((usage, at) => [pids[at]!, usage] as const))
+    const postgres = postgresUsage(this.database)
+    if (postgres) this.postgres.look(postgres)
+    this.hasPostgres = postgres !== null
   }
 
   /** The memory of the largest program at each look. */
@@ -140,17 +172,16 @@ export class Watch {
     return this.samples.map(({ at, programs }) => ({ at, bytes: Math.max(...programs.map((one) => one?.memoryBytes ?? 0)) }))
   }
 
+  /** `processors`: of all programs, with the processes that they started. A program that was ended counts, and so does the one in its place. */
   stop(): { memoryBytes: number; processors: number; busiestProcessors: number; postgresProcessors: number | null } {
     if (this.timer) clearInterval(this.timer)
     this.look()
-    const [first, last] = [this.samples[0]!, this.samples.at(-1)!]
-    const seconds = Math.max(0.001, (last.at - first.at) / 1000)
-    const used = last.programs.map((one, at) => ((one?.processorSeconds ?? 0) - (first.programs[at]?.processorSeconds ?? 0)) / seconds)
+    const seconds = Math.max(0.001, (this.samples.at(-1)!.at - this.samples[0]!.at) / 1000)
     return {
       memoryBytes: Math.max(...this.memory().map(({ bytes }) => bytes)),
-      processors: used.reduce((sum, one) => sum + one, 0),
-      busiestProcessors: Math.max(...used),
-      postgresProcessors: first.postgres && last.postgres ? Math.max(0, last.postgres.processorSeconds - first.postgres.processorSeconds) / seconds : null,
+      processors: this.programs.sum() / seconds,
+      busiestProcessors: Math.max(...this.programs.each()) / seconds,
+      postgresProcessors: this.hasPostgres ? this.postgres.sum() / seconds : null,
     }
   }
 }

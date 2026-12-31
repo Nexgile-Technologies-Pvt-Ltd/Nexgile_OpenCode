@@ -23,10 +23,14 @@ export interface Line {
   reads: number | null
   /** Nobody can say yet whether the list that comes with the Runtime has a price: it is new, and no test has shown it. */
   isPriceOpen: boolean
+  /** Who says what the list has. Null: the list that comes with the Runtime. */
+  source: ModelOfRole['source']
+  /** Its maker says that it is there for tries. */
+  onlyTries: boolean
 }
 
 /** What the catalogue says of a model that the role itself says nothing about: its price with what the area has written down, and how much it reads. */
-export type Elsewhere = ReadonlyMap<string, Pick<ModelOfCatalogue, 'knownAs' | 'price' | 'reads' | 'usedIn' | 'facts' | 'tools'>>
+export type Elsewhere = ReadonlyMap<string, Pick<ModelOfCatalogue, 'knownAs' | 'price' | 'reads' | 'usedIn' | 'facts' | 'tools' | 'source' | 'onlyTries'>>
 const NOWHERE: Elsewhere = new Map()
 
 /** `tests`: those that this person has made on this page, by `testKey`. */
@@ -71,8 +75,9 @@ export function linesOf(draft: Draft, role: Role, tests: ReadonlyMap<string, Tes
     const isAsSaved = saved !== null && savedOf(one) !== null && key === testKey({ ...one, thinking: role.thinking, temperature: role.temperature, topP: role.topP })
     const test = newest(tests.get(key) ?? null, isAsSaved ? saved.test : null)
     const price = priceOf(one)
+    const listed = savedOf(one) ?? elsewhereOf(one)
     return {
-      one, known: saved, test, price,
+      one, known: saved, test, price, source: listed?.source ?? null, onlyTries: listed?.onlyTries === true,
       reads: readsOf(one),
       isPriceOpen: role.writes && hasPrice(one) === null,
       wasTested: test === null && elsewhereOf(one)?.tools?.from === 'test',

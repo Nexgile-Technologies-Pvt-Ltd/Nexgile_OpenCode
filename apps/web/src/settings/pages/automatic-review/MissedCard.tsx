@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert } from 'lucide-react'
 import type { ReviewMissed, ReviewOverviewRepository } from '@nexgile/platform-client'
+import { requestNumber } from '@nexgile/shared/threads/pull-requests'
 import { formatNumber, formatRelative } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { platform } from '../../../shell/platform'
@@ -55,7 +56,7 @@ export function MissedCard({ orgId, missed, more, repositories, onQueued }: { or
       <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border text-label-sm">
         {(isAll ? missed : missed.slice(0, SHOWN)).map((m) => {
           const name = nameOfRepository(names.get(m.repositoryId) ?? '')
-          const words = t('web.settings.review.missed.pullRequest', { name, number: m.prNumber })
+          const words = t('web.settings.review.missed.pullRequest', { name, number: requestNumber(m.url ?? '', m.prNumber) })
           return (
             <li key={`${m.repositoryId}:${m.prNumber}`} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 px-3 py-2" data-review-missed={m.reason} data-may-begin={String(m.mayBegin)}>
               <HostLink url={m.url} label={words}>{words}</HostLink>

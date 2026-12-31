@@ -14,7 +14,7 @@ const known = (count: number, from = 1): number => guests(count, from).filter((_
 
 describe('Apollo', () => {
   const world = madeUpWorld({ app: 'apollo', service: 'apollo', secretOf: () => apolloKey('fabrikam'), person: 'mia' })
-  const { done, good, write, call, notRead, notDone, lost, later } = world
+  const { done, good, write, call, notRead, notDone, lost, later, inOneRun } = world
   const read: (action: string, input: JsonObject, more?: JsonObject & { limit?: number }) => Promise<any> = world.read
   const does = (command: string, input: JsonObject = {}) => world.apps.do('apollo', command, input) as Promise<any>
   const team = (): any => (world.state() as any)[0]
@@ -27,15 +27,6 @@ describe('Apollo', () => {
     return outcome.output
   }
   const fact = (of: any, kind: string) => of.facts.find((one: any) => one.kind === kind)?.value
-  /** Several changes of one run: each sees what the others have written down, and has a memory of its own. */
-  function inOneRun() {
-    const written: Array<JsonObject | null> = []
-    return (action: string, input: JsonObject, again?: number) => {
-      const place = again ?? written.push(null) - 1
-      const memory = { get known() { return written[place] ?? null }, write: async (value: JsonObject) => void (written[place] = JSON.parse(JSON.stringify(value))), inRun: async () => ({ turn: { isOurs: () => true, end: async () => {} }, written: written.filter((one, index): one is JsonObject => one !== null && index !== place) }) }
-      return write(action, input, { memory: memory as unknown as JsonObject })
-    }
-  }
   const outputOf = (outcome: ToolOutcome): any => { if (outcome.kind !== 'done') throw new Error(JSON.stringify(outcome)); return outcome.output }
 
   describe('what credits are paid for', () => {

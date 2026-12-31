@@ -6,7 +6,7 @@ import { en, render, textOf } from '../../specs/__tests__/fixtures'
 import { RepositoriesCard, type RepositoriesCardProps } from '../pages/automatic-review/RepositoriesCard'
 import { Sums } from '../pages/automatic-review/NumbersCard'
 import {
-  bodyOf, closedPercent, fileMonths, fileName, formOf, formProblems, isMatch, languageChoices, linesOf, monthsSince, monthSums, nameOfRepository, rebasedForm, reviewSettingsProblem, whenWords, type ReviewForm,
+  bodyOf, closedPercent, fileMonths, fileName, formOf, formProblems, hasForks, holdsKey, isMatch, isOwnServer, languageChoices, linesOf, monthsSince, monthSums, nameOfRepository, rebasedForm, reviewSettingsProblem, whenWords, type ReviewForm,
 } from '../pages/automatic-review/review-model'
 
 const t = en as unknown as TFunction
@@ -17,7 +17,7 @@ const settingOf = (over: Partial<ReviewSettings> = {}): ReviewSettings => ({
 })
 const NONE = { pullRequests: 0, must: 0, should: 0, note: 0, solved: 0, closed: 0, mustSolved: 0, costUsd: 0 }
 const repositoryOf = ({ settings, numbers, ...over }: Partial<Omit<ReviewOverviewRepository, 'settings' | 'numbers'>> & { settings?: Partial<ReviewSettings>; numbers?: Partial<typeof NONE> } = {}): ReviewOverviewRepository => ({
-  repositoryId: ID, fullName: 'acme/shop-demo', provider: 'github', url: null, defaultBranch: 'main', settings: settingOf(settings), numbers: { ...NONE, ...numbers }, spentDayUsd: 0, spentMonthUsd: 0, limitReached: null, proposed: 0, ...over,
+  repositoryId: ID, fullName: 'acme/shop-demo', provider: 'github', url: null, defaultBranch: 'main', settings: settingOf(settings), numbers: { ...NONE, ...numbers }, spentDayUsd: 0, spentMonthUsd: 0, limitReached: null, proposed: 0, start: { by: 'webhook', heardAt: null, lookedAt: null, everyMinutes: null }, missingRight: null, ...over,
 })
 const refusal = (details: Record<string, unknown>) => new PlatformApiError({ status: 409, code: 'conflict' as never, message: 'conflict', details } as never)
 
@@ -116,7 +116,7 @@ describe('the numbers', () => {
 
 describe('the table', () => {
   const card = (over: Partial<RepositoriesCardProps> = {}) =>
-    render(<RepositoriesCard repositories={[repositoryOf({ spentMonthUsd: 12.3, proposed: 1, settings: { limitMonthUsd: 40, holdsMerge: true } }), repositoryOf({ repositoryId: ID.replace('b1', 'b2'), fullName: 'acme/website', settings: { isOn: false } })]} canEdit busy={new Set()} problem={null} onPut={() => {}} onChange={() => {}} onRules={() => {}} {...over} />)
+    render(<RepositoriesCard repositories={[repositoryOf({ spentMonthUsd: 12.3, proposed: 1, settings: { limitMonthUsd: 40, holdsMerge: true } }), repositoryOf({ repositoryId: ID.replace('b1', 'b2'), fullName: 'acme/website', settings: { isOn: false } })]} canEdit gitPath="/o/acme/settings/git" busy={new Set()} problem={null} onPut={() => {}} onChange={() => {}} onRules={() => {}} {...over} />)
 
   test('has the settings of each repository, a switch and one button', () => {
     const html = card()
@@ -140,6 +140,60 @@ describe('the table', () => {
     const at = (limitReached: 'day' | 'month') => textOf(card({ repositories: [repositoryOf({ limitReached, spentMonthUsd: 40, settings: { limitMonthUsd: 40, limitDayUsd: 5 } })] }))
     expect(at('month')).toContain('$40 $5 a day $40.00 used The limit is reached')
     expect(at('day')).toContain('The limit of today is reached')
+  })
+  describe('PRQ-3: other code hosts', () => {
+    const start = (by: 'webhook' | 'look', everyMinutes: number | null) => ({ by, heardAt: null, lookedAt: null, everyMinutes })
+    const row = (over: Parameters<typeof repositoryOf>[0], props: Partial<RepositoriesCardProps> = {}) => card({ repositories: [repositoryOf({ provider: 'gitlab', url: 'https://gitlab.com/acme/shop', ...over })], ...props })
+
+    test('a server of the company is told from the host of everybody, and forks are asked for where they can be read', () => {
+      const at = (provider: 'github' | 'gitlab' | 'azure_devops' | 'bitbucket', url: string | null) => [isOwnServer({ provider, url }), hasForks({ provider, url })]
+      expect(at('gitlab', 'https://gitlab.com/acme/shop')).toEqual([false, true])
+      expect(at('gitlab', 'https://git.acme.test/code/acme/shop')).toEqual([true, true])
+      expect(at('gitlab', null)).toEqual([false, true])
+      expect(at('bitbucket', 'https://bitbucket.org/acme/shop')).toEqual([false, false])
+      expect(at('bitbucket', 'https://git.acme.test/projects/ACME/repos/shop')).toEqual([true, true])
+      expect(at('github', 'https://github.com/acme/shop')).toEqual([false, true])
+      expect(textOf(row({ url: 'https://git.acme.test/acme/shop' }))).toContain('GitLab, own server · acme')
+      expect(textOf(row({}))).toContain('GitLab · acme')
+      expect(textOf(row({ provider: 'azure_devops', url: 'https://dev.azure.com/acme/web/_git/shop' }))).toContain('Azure DevOps · acme')
+    })
+
+    test('how a review begins: at once by the webhook, or by a look, with the way to the webhook', () => {
+      const webhook = row({ start: start('webhook', 5) })
+      expect(textOf(webhook)).toContain('At once: a webhook tells of new commits.')
+      expect(webhook).not.toContain('href="/o/acme/settings/git"')
+      const look = row({ start: start('look', 5) })
+      expect(textOf(look)).toContain('Every 5 minutes Nexgile looks for new commits, because no webhook tells of them. Set up the webhook')
+      expect(look).toContain('href="/o/acme/settings/git"')
+      // who cannot set one up reads it without the way there
+      const reader = row({ start: start('look', 5) }, { canEdit: false })
+      expect(textOf(reader)).toContain('Every 5 minutes Nexgile looks')
+      expect(reader).not.toContain('Set up the webhook')
+      // GitHub's app always tells: nothing to say
+      expect(row({ provider: 'github', start: start('webhook', null) })).not.toContain('data-review-start')
+      // nor where the review is off
+      expect(row({ start: start('look', 5), settings: { isOn: false } })).not.toContain('data-review-start')
+    })
+
+    test('a right that the connection lacks is named as its host calls it, and what the relay refuses says where to change it', () => {
+      type Missing = NonNullable<ReviewOverviewRepository['missingRight']>
+      const says = (missing: Omit<Missing, 'since'>, provider: ReviewOverviewRepository['provider'] = 'gitlab') => textOf(row({ provider, missingRight: { ...missing, since: '2026-12-31T00:00:00.000Z' } }))
+      expect(says({ right: 'api', for: 'comments' })).toContain('GitLab did not take the comments. The connection needs: api. Open Git')
+      expect(says({ right: 'Code (status)', for: 'status' }, 'azure_devops')).toContain('Azure DevOps did not take the check. The connection needs: Code (status). Open Git')
+      expect(says({ right: 'read_api', for: 'read' })).toContain('GitLab does not let Nexgile read this repository. The connection needs: read_api.')
+      expect(says({ right: 'relay:repository_not_listed', for: 'read' })).toContain('The file of the relay does not list this repository.')
+      expect(says({ right: 'relay:push_not_allowed', for: 'comments' })).toContain('To write comments, it needs “push”.')
+      expect(says({ right: 'relay:request_not_allowed', for: 'comments' })).toContain('Install its newest version.')
+      // what the platform may name one day stays words, and no list's own property is read
+      expect(says({ right: 'constructor', for: 'comments' })).toContain('The connection needs: constructor.')
+      expect(row({ missingRight: { right: 'api', for: 'comments', since: '2026-12-31T00:00:00.000Z' } }, { canEdit: false })).not.toContain('href="/o/acme/settings/git"')
+    })
+
+    test('what stops a merge is said in the words of the host', () => {
+      expect(['github', 'gitlab', 'azure_devops', 'bitbucket', 'constructor'].map(holdsKey).map((key) => en(key, { host: 'GitHub' }))).toEqual([
+        expect.stringContaining('rule of the branch'), expect.stringContaining('Pipelines must succeed'), expect.stringContaining('policy of the branch'), expect.stringContaining('successful builds'), expect.stringContaining('rule of the branch'),
+      ])
+    })
   })
   test('says what to do first when there is none', () => {
     expect(textOf(card({ repositories: [] }))).toContain('No repository yet Connect one under Git first.')

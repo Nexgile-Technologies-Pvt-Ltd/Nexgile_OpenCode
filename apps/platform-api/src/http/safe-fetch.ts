@@ -20,7 +20,8 @@
  *
  * A refusal is `SafeFetchError` with a `reason` (and the refused `range` for an address), never the response. The gap
  * between the lookup and the connection (DNS rebinding) is closed in production by the egress policy of OPS-02, which
- * blocks private ranges from platform-api (docs/cloud/git-hosts.md).
+ * blocks private ranges from platform-api (docs/cloud/git-hosts.md). With `pinned: true` (DOR-2) it is closed here too: the
+ * connection goes to the addresses that were checked, and the certificate still has to be that of the name.
  */
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
@@ -58,6 +59,11 @@ export interface SafeFetchOptions {
   stream?: boolean
   /** Redirects followed, each checked like the first URL: 0 (the default) refuses every redirect; at most 5. */
   maxRedirects?: number
+  /**
+   * true: connects to the addresses that were checked, not to what the name says a moment later. Behind a proxy (`HTTPS_PROXY`) the proxy looks
+   * the name up, so there the call is made by its name.
+   */
+  pinned?: boolean
   /** true: a redirect is the answer itself, with its `Location`, and nothing is followed (BLD-7: whether a repository has another name now). */
   answerRedirect?: boolean
   /** A further check of the host name (lower case, no port). */
@@ -174,8 +180,12 @@ async function systemResolve(host: string): Promise<readonly string[]> {
   return found.map((f) => f.address)
 }
 
+type TargetOptions = Pick<SafeFetchOptions, 'allowHost' | 'resolve' | 'allowAddresses'>
+
 /** Checks the URL and every address of its host; throws `SafeFetchError`. Returns the parsed URL. */
-export async function checkTarget(input: string | URL, opts: Pick<SafeFetchOptions, 'allowHost' | 'resolve' | 'allowAddresses'> = {}): Promise<URL> {
+export const checkTarget = async (input: string | URL, opts: TargetOptions = {}): Promise<URL> => (await checkedTarget(input, opts)).url
+
+async function checkedTarget(input: string | URL, opts: TargetOptions): Promise<{ url: URL; addresses: readonly string[] }> {
   let url: URL
   try {
     url = new URL(String(input))
@@ -201,8 +211,32 @@ export async function checkTarget(input: string | URL, opts: Pick<SafeFetchOptio
     const range = blockedRange(a, opts.allowAddresses)
     if (range) throw new SafeFetchError('address_blocked', 'the host resolves to an address that may not be called', range)
   }
-  return url
+  return { url, addresses }
 }
+
+/** The connection was never made, so nothing was sent: the next address may be tried. */
+const NOT_CONNECTED = new Set(['ConnectionRefused', 'FailedToOpenSocket', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'EADDRNOTAVAIL'])
+const ADDRESSES_TRIED = 4
+
+/** The call to a name, at the addresses that were looked up for it. The name stays in `Host` and in the TLS handshake. */
+async function fetchAt(addresses: readonly string[], url: URL, init: RequestInit, doFetch: (input: string, init: RequestInit) => Promise<Response>): Promise<Response> {
+  const name = url.hostname
+  if (isIP(name.replace(/^\[|\]$/g, '')) !== 0) return doFetch(url.href, init)
+  // IPv4 first: many machines have an address of IPv6 and no way out with it
+  const inOrder = [...addresses].sort((a, b) => isIP(a) - isIP(b)).slice(0, ADDRESSES_TRIED)
+  for (const [i, address] of inOrder.entries()) {
+    const at = new URL(url)
+    at.hostname = isIP(address) === 6 ? `[${address}]` : address
+    try {
+      return await doFetch(at.href, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), Host: url.host }, tls: { serverName: name } } as RequestInit)
+    } catch (err) {
+      if (i === inOrder.length - 1 || !NOT_CONNECTED.has(String((err as { code?: unknown }).code))) throw err
+    }
+  }
+  throw new SafeFetchError('dns_failed', 'the host name does not resolve')
+}
+
+const hasProxy = (): boolean => Boolean(process.env.HTTPS_PROXY || process.env.https_proxy)
 
 /** Reads a body with a cap; a larger one aborts the read (`too_large`). */
 async function readCapped(res: Response, maxBytes: number): Promise<Uint8Array> {
@@ -241,7 +275,7 @@ export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}
     throw new TypeError(`safeFetch follows 0 to ${SAFE_FETCH_MAX_REDIRECTS} redirects`)
   }
   const { via } = opts
-  let url = via ? new URL(String(input)) : await checkTarget(input, opts)
+  let { url, addresses } = via ? { url: new URL(String(input)), addresses: [] } : await checkedTarget(input, opts)
   const timeoutMs = opts.timeoutMs ?? SAFE_FETCH_TIMEOUT_MS
   // a streamed body has as long as its caller gives it: this ends with the headers
   const waited = opts.stream ? new AbortController() : null
@@ -249,7 +283,9 @@ export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}
   timer?.unref()
   const timeout = waited ? waited.signal : AbortSignal.timeout(timeoutMs)
   const signal = opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout
-  const doFetch = via ? (u: string, init: RequestInit) => via(new URL(u), init) : (opts.fetch ?? ((u: string, init: RequestInit) => fetch(u, init)))
+  const plain = opts.fetch ?? ((u: string, init: RequestInit) => fetch(u, init))
+  const isPinned = opts.pinned === true && !via && !hasProxy()
+  const doFetch = via ? (u: string, init: RequestInit) => via(new URL(u), init) : isPinned ? (u: string, init: RequestInit) => fetchAt(addresses, new URL(u), init, plain) : plain
   const timedOut = () => new SafeFetchError('timeout', `the host did not answer within ${Math.round(timeoutMs / 1000)} s`)
   let method = opts.method ?? 'GET'
   let body = opts.body
@@ -279,23 +315,23 @@ export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}
         String(res.status),
       )
     }
-    let next: URL
+    let to: URL
     try {
-      next = new URL(location, url)
+      to = new URL(location, url)
     } catch {
       throw new SafeFetchError('invalid_url', 'the redirect target is not a URL')
     }
     // The next hop is checked as the first one was: https, no user name, every address of its host.
-    next = await checkTarget(next, opts)
+    const next = await checkedTarget(to, opts)
     if (res.status === 303 || ((res.status === 301 || res.status === 302) && method === 'POST')) {
       method = 'GET'
       body = undefined
     }
-    if (headers && next.origin !== url.origin) {
+    if (headers && next.url.origin !== url.origin) {
       const dropped = new Set(['authorization', 'cookie', ...(opts.sensitiveHeaders ?? []).map((n) => n.toLowerCase())])
       headers = Object.fromEntries(Object.entries(headers).filter(([name]) => !dropped.has(name.toLowerCase())))
     }
-    url = next
+    ;({ url, addresses } = next)
   }
   if (opts.readBody === false) {
     await res.body?.cancel().catch(() => {})

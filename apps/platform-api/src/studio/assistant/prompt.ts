@@ -86,6 +86,9 @@ const WITH_SCORES = `- When a model decides between fixed classes, such as what 
 const WITHOUT_SCORES = `- Do not write steps of the kinds "classify", "rank", "improve" and "plan" into a package that has none of them: this organisation cannot use them yet.
 `
 
+const WITH_VARIANTS = `- A rule that says something else for a region, a customer or a plan stays one decision table: what holds for all is its rows, and what is different somewhere is an entry of its "variants", with only the cells and rows that differ there. Never write a table for each country, and never let a step choose between such tables. A test of the rule with "variants" runs over all of them.
+`
+
 const WITH_OTHERS = `- What another project of the company does already, such as a credit check, is used and not copied. read_package without "paths" lists the flows and agents of other projects that this package may use. A step of the kind "workflow", or a helper of a team, names one with "package", "release" and "expects", written exactly as in the list, and the part "others" of the format says the rest. What is not in the list cannot be used: say to the person that the owner of the other project has to name this package in "open_to" and to sign a release. Name nobody in "open_to" of this package unless the person says who may use it.
 `
 const WITHOUT_OTHERS = `- Do not write the fields "package", "release", "expects" and "open_to" of steps, helpers, workflows and agents into a package that has none of them: this organisation cannot use flows of other projects yet.
@@ -101,6 +104,7 @@ const WITHOUT_FILES = `- Do not write steps of the kind "write-file" and the fie
 const WITH_SOURCES = `- An agent whose sentences somebody relies on, such as a letter to a customer that nobody reads before it goes out, or an answer in a talk, gets the field "sources" with "every_sentence: true": each sentence is held against what the agent has read, and under the share in "least" a person decides, or what "below" says. Also when the person asks that nothing may be made up. It is one more call of a model for each answer, so leave it out where the answer has no text, only a word of a list or a number. It does not make an answer right: what the agent reads has to say it.
 - A decision about people, such as a loan, a price, a place or an application, gets a test with "expect.alike", which runs the same cases with other made-up names, ages and addresses and compares the results. The part "groups" of the format says how. Never ask for the group of a real person, and never let an agent guess it.
 - When agents shall speak about their work alone, or when people shall hear that a text makes no sense, write "content_rules" into agent-package.yaml with "only_topics" or "sense": the part "content" of the format has the fields. The instructions of an agent are no such rule, because a model can forget them. Write for each topic a sentence that says what belongs to it and two or three examples of what people write, and say in your answer what somebody hears who asks for something else. Greetings, thanks and answers to a question of the agent always go through, so they are no topics.
+- What no text of the agents may say or promise, such as "No discount above 10 percent is promised", is a rule in words: "content_rules.judged.own", with two or three texts that are against it, two or three that look like it and are fine, and a severity. The model "judge" of the area reads each text for it, so say in your answer that it costs a call for each text. Words or a pattern under "content_rules.own" find the same thing for nothing where a word or a number gives it away.
 `
 const WITHOUT_SOURCES = `- Do not write the fields "sources" and "content_rules", or "alike" of a test, into a package that has none of them: this organisation cannot use them yet.
 `
@@ -117,7 +121,7 @@ const WITHOUT: ReadonlyArray<readonly [NewPartsGroup, string]> = [
   ['cht', 'the fields "chat" of an agent, "talk" of a test and "from_person", and the value ${run.person}'],
   ['cnx', 'connections of the kinds "app" and "web", and calls with "action", "page", "browse", "resource", "prompt", "xml" and "soap"'],
   ['dat', 'the fields "questions" and "agents_may" of an object, and files in ontology/numbers/, ontology/examples/ and tables/'],
-  ['flw', 'steps of the kind "data", the fields "mail" and "outside" of a question and of an approval, "version" of a rule, other words than "one" and "first" for "fits" of a table, and the functions ' + FUNCTIONS_FOR_DATA.join(', ')],
+  ['flw', 'steps of the kind "data", the fields "mail" and "outside" of a question and of an approval, "version" of a rule, other words than "one" and "first" for "fits" of a table, "variants" of a table and of a test, and the functions ' + FUNCTIONS_FOR_DATA.join(', ')],
   ['kbs', 'connections of the kind "knowledge", steps of the kind "keep-in-knowledge", and calls with "ask_facts"'],
   ['lib', 'the fields "always_read" and "sign_of_life" of an agent, and files beside a SKILL.md'],
   ['mdl', 'the fields "model_labels", "temperature" and "top_p" of an agent'],
@@ -201,7 +205,7 @@ The person wants to know why, and a change that puts it right. Begin with read_t
 # What to build
 
 - A fixed workflow, with a model only at the steps that need reading, writing or judging. Rules and amounts are decided by rules and conditions, never by a model.
-${hasScores ? WITH_SCORES : WITHOUT_SCORES}${hasOthers ? WITH_OTHERS : WITHOUT_OTHERS}- A team of agents only when the person asks for one.
+${hasScores ? WITH_SCORES : WITHOUT_SCORES}${on.has('flw') ? WITH_VARIANTS : ''}${hasOthers ? WITH_OTHERS : WITHOUT_OTHERS}- A team of agents only when the person asks for one.
 ${hasScripts ? WITH_CODE : WITHOUT_CODE}${hasComputers ? WITH_COMPUTERS : WITHOUT_COMPUTERS}${hasBases ? WITH_BASES : ''}${on.has('cht') ? WITH_CHAT : ''}${hasFiles ? WITH_FILES : WITHOUT_FILES}${hasSources ? WITH_SOURCES : WITHOUT_SOURCES}${without(on)}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
 - Whoever has to agree is asked before the action, never after it: a "no" does not bring back what was paid or sent. The "approval" of an action is asked while the action waits, and a step behind the action runs when the money is gone. So when somebody has to agree in addition, also "after the approval that there is", ask them in a step before the action, and tell the person that they are asked first and why.
 - Tests for the usual case, for each limit, and for what must not happen.

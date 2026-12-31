@@ -14,9 +14,9 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
-import type { OrgRole } from './roles.ts'
+import { memberAllows, type MemberStanding, type OrgRole } from './roles.ts'
 
-export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write', 'knowledge:read', 'knowledge:write', 'studio:read', 'studio:write', 'studio:release', 'security:read', 'security:write', 'directory:sync', 'machines:read', 'machines:write', 'wiki:read', 'roles:write'] as const
+export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write', 'knowledge:read', 'knowledge:write', 'studio:read', 'studio:write', 'studio:release', 'security:read', 'security:write', 'directory:sync', 'machines:read', 'machines:write', 'wiki:read', 'data:read', 'roles:write', 'rules:write', 'pull_requests:read', 'threads:read', 'threads:write'] as const
 export type ApiTokenScope = (typeof API_TOKEN_SCOPE_NAMES)[number]
 
 export interface ApiTokenScopeInfo {
@@ -27,8 +27,8 @@ export interface ApiTokenScopeInfo {
   descriptionKey: string
   /** The lowest role the scope is for (an editor's `members:write` token gets 403 on every members route). */
   minRole: OrgRole
-  /** An auditor (`AUDITOR_ACTIONS`) has it with any role. */
-  auditor?: true
+  /** What it is for, where not every member may do it: the actions of which somebody needs one, whichever role gives it (CTL-3). */
+  opens?: readonly string[]
   /** Only for a token of a person: what it does counts as theirs, so a token that belongs to nobody has no use for it. */
   personalOnly?: true
   /** Made on a page of its own and never offered with the others: a token with it can end the membership of an owner. */
@@ -37,38 +37,51 @@ export interface ApiTokenScopeInfo {
 
 export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
   { scope: 'org:read', area: 'organization', descriptionKey: 'web.apiTokens.scopes.orgRead', minRole: 'viewer' },
-  { scope: 'members:write', area: 'members', descriptionKey: 'web.apiTokens.scopes.membersWrite', minRole: 'admin' },
+  { scope: 'members:write', area: 'members', descriptionKey: 'web.apiTokens.scopes.membersWrite', minRole: 'admin', opens: ['member.invite', 'member.remove', 'member.role.update'] },
   { scope: 'repos:read', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.reposRead', minRole: 'viewer' },
   { scope: 'workspaces:read', area: 'workspaces', descriptionKey: 'web.apiTokens.scopes.workspacesRead', minRole: 'viewer' },
-  { scope: 'workspaces:write', area: 'workspaces', descriptionKey: 'web.apiTokens.scopes.workspacesWrite', minRole: 'editor' },
-  { scope: 'audit:read', area: 'audit', descriptionKey: 'web.apiTokens.scopes.auditRead', minRole: 'admin', auditor: true },
-  { scope: 'usage:read', area: 'usage', descriptionKey: 'web.apiTokens.scopes.usageRead', minRole: 'admin' },
+  { scope: 'workspaces:write', area: 'workspaces', descriptionKey: 'web.apiTokens.scopes.workspacesWrite', minRole: 'editor', opens: ['workspace.create', 'workspace.manage', 'environment.manage'] },
+  { scope: 'audit:read', area: 'audit', descriptionKey: 'web.apiTokens.scopes.auditRead', minRole: 'admin', opens: ['audit.read'] },
+  { scope: 'usage:read', area: 'usage', descriptionKey: 'web.apiTokens.scopes.usageRead', minRole: 'admin', opens: ['usage.read'] },
   { scope: 'specs:read', area: 'specs', descriptionKey: 'web.apiTokens.scopes.specsRead', minRole: 'viewer' },
   { scope: 'specs:write', area: 'specs', descriptionKey: 'web.apiTokens.scopes.specsWrite', minRole: 'viewer' },
   { scope: 'feedback:write', area: 'specs', descriptionKey: 'web.apiTokens.scopes.feedbackWrite', minRole: 'viewer' },
   // SAG-03: the Skills Library (publishing is for Editors and above; every member reads and installs for themselves)
   { scope: 'skills:read', area: 'specs', descriptionKey: 'web.apiTokens.scopes.skillsRead', minRole: 'viewer' },
-  { scope: 'skills:write', area: 'specs', descriptionKey: 'web.apiTokens.scopes.skillsWrite', minRole: 'editor' },
+  { scope: 'skills:write', area: 'specs', descriptionKey: 'web.apiTokens.scopes.skillsWrite', minRole: 'editor', opens: ['skills.publish'] },
   // SRC-1: knowledge files (the spec project's role decides, as for `specs:*`; the organisation's own files: owners and admins write)
   { scope: 'knowledge:read', area: 'specs', descriptionKey: 'web.apiTokens.scopes.knowledgeRead', minRole: 'viewer' },
   { scope: 'knowledge:write', area: 'specs', descriptionKey: 'web.apiTokens.scopes.knowledgeWrite', minRole: 'viewer' },
   // OPN-1: Studio for programs (studio-rights.ts). The person's right on each project decides besides
   { scope: 'studio:read', area: 'studio', descriptionKey: 'web.apiTokens.scopes.studioRead', minRole: 'viewer', personalOnly: true },
-  { scope: 'studio:write', area: 'studio', descriptionKey: 'web.apiTokens.scopes.studioWrite', minRole: 'editor', personalOnly: true },
-  { scope: 'studio:release', area: 'studio', descriptionKey: 'web.apiTokens.scopes.studioRelease', minRole: 'editor', personalOnly: true },
+  { scope: 'studio:write', area: 'studio', descriptionKey: 'web.apiTokens.scopes.studioWrite', minRole: 'editor', opens: ['studio.project.create', 'studio.package.edit'], personalOnly: true },
+  { scope: 'studio:release', area: 'studio', descriptionKey: 'web.apiTokens.scopes.studioRelease', minRole: 'editor', opens: ['studio.package.edit'], personalOnly: true },
   // SCN-1: the security findings of the repositories that the token's person may open; a service token reads all of the organisation
   { scope: 'security:read', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.securityRead', minRole: 'viewer' },
-  { scope: 'security:write', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.securityWrite', minRole: 'editor' },
+  { scope: 'security:write', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.securityWrite', minRole: 'editor', opens: ['security.write'] },
   // the company's directory over SCIM (directory.ts): the owners make its token under Single sign-on
-  { scope: 'directory:sync', area: 'members', descriptionKey: 'web.apiTokens.scopes.directorySync', minRole: 'admin', madeElsewhere: true },
+  { scope: 'directory:sync', area: 'members', descriptionKey: 'web.apiTokens.scopes.directorySync', minRole: 'admin', opens: ['directory.sync'], madeElsewhere: true },
   // MCH-9: the organisation's own machines (own-machines.ts). Not part of `workspaces:write`: whoever pairs a machine decides where code runs
-  { scope: 'machines:read', area: 'machines', descriptionKey: 'web.apiTokens.scopes.machinesRead', minRole: 'admin' },
-  { scope: 'machines:write', area: 'machines', descriptionKey: 'web.apiTokens.scopes.machinesWrite', minRole: 'admin' },
+  { scope: 'machines:read', area: 'machines', descriptionKey: 'web.apiTokens.scopes.machinesRead', minRole: 'admin', opens: ['machine.read'] },
+  { scope: 'machines:write', area: 'machines', descriptionKey: 'web.apiTokens.scopes.machinesWrite', minRole: 'admin', opens: ['machine.read', 'machine.manage'] },
   // WIS-3: a scope of its own, because a wiki says what is in the code; `repos:read` gives the names of the repositories only
   { scope: 'wiki:read', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.wikiRead', minRole: 'viewer' },
+  // WIS-4: what a chat can ask, and the record of the questions. No scope asks one: whoever asks is a person in front of their chat, or in the app
+  { scope: 'data:read', area: 'organization', descriptionKey: 'web.apiTokens.scopes.dataRead', minRole: 'editor', opens: ['data.ask'] },
+  // PRQ-4: a scope of its own, because a difference is code
+  { scope: 'pull_requests:read', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.pullRequestsRead', minRole: 'viewer' },
   // CTL-3: the organisation's own roles. Not part of `members:write`: whoever gives a role decides what others may do
-  { scope: 'roles:write', area: 'members', descriptionKey: 'web.apiTokens.scopes.rolesWrite', minRole: 'admin' },
+  { scope: 'roles:write', area: 'members', descriptionKey: 'web.apiTokens.scopes.rolesWrite', minRole: 'admin', opens: ['role.manage'] },
+  // CTL-6: the named sets of rules, and where each one holds
+  { scope: 'rules:write', area: 'organization', descriptionKey: 'web.apiTokens.scopes.rulesWrite', minRole: 'admin', opens: ['rules.manage'] },
+  // DOR-2: the threads of the workspaces that the token's person may open (cowork-threads-api.ts). A service token has them only in the workspaces that an
+  // administrator named for it. Not part of `workspaces:write`: whoever starts a thread spends money and writes code
+  { scope: 'threads:read', area: 'workspaces', descriptionKey: 'web.apiTokens.scopes.threadsRead', minRole: 'viewer' },
+  { scope: 'threads:write', area: 'workspaces', descriptionKey: 'web.apiTokens.scopes.threadsWrite', minRole: 'editor', opens: ['cowork.threads.start'] },
 ]
+
+/** Whether a scope would open anything for them that it is for. A token never has more than its person (or, a service token, its role). */
+export const scopeFits = (info: Pick<ApiTokenScopeInfo, 'opens'>, who: MemberStanding): boolean => !info.opens || info.opens.some((action) => memberAllows(who, action))
 
 /** The scopes somebody may choose for a token. */
 export const ApiTokenScopeSchema = z.enum(API_TOKEN_SCOPE_NAMES).refine((s) => !API_TOKEN_SCOPES.some((info) => info.scope === s && info.madeElsewhere), { message: 'is made under Single sign-on' })

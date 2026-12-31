@@ -4,7 +4,7 @@
  * middle. The played agent (agent.ts) writes a page after the other. At the end a person takes the pages over, and each is there once.
  */
 import type { SQL } from 'bun'
-import type { RecoveryAreaPage, RecoveryRun, RecoveryTree } from '@nexgile/platform-client'
+import type { PagesToTake, PageTake, PageToTake, RecoveryAreaPage, RecoveryRun, RecoveryTree } from '@nexgile/platform-client'
 import { createAuditSink } from '../../../apps/platform-api/src/audit/sink.ts'
 import { assignPlan } from '../../../apps/platform-api/src/modules/usage/plans.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../../apps/platform-api/src/specs/store.ts'
@@ -17,6 +17,9 @@ import type { Product } from './product.ts'
 const BRANCHES = 6
 /** How often somebody who waits for a run looks at its page. */
 const LOOK_MS = 10_000
+/** The same while the pages that they took over are made, and how long that may take. */
+const TAKE_LOOK_MS = 1_000
+const MOST_TAKE_MS = 300_000
 
 export interface LongRun {
   name: string
@@ -127,23 +130,46 @@ export class RunWatcher {
     for (const run of open) this.problems.push(`${run.name} did not end`)
   }
 
-  private async pages(run: LongRun): Promise<Array<{ chatId: string | null; messageId: string; proposalId: string; title: string; state: string }>> {
-    const answer = await this.walker.ask('specs.pagesToTake.ofRun', 'GET', addressOf('specs.pagesToTake.ofRun', this.at(run)))
+  private async pages(run: LongRun): Promise<PageToTake[]> {
+    const answer = await this.walker.ask<PagesToTake>('specs.pagesToTake.ofRun', 'GET', addressOf('specs.pagesToTake.ofRun', this.at(run)))
     return answer?.status === 200 ? answer.body.items : []
   }
 
-  /** Takes over every page that waits, in the order of the list: a feature after the one that it goes below. */
+  /**
+   * Takes over every page that waits: those without a flag with one press (BIG-3), and then one by one the ones that somebody reads first, in the
+   * order of the list, a feature after the one that it goes below.
+   */
   async takeOver(): Promise<number> {
     let taken = 0
     for (const run of this.runs) {
-      const waiting = (await this.pages(run)).filter((one) => one.state === 'waits')
-      for (const page of waiting) {
+      const clean = (await this.pages(run)).filter((one) => one.state === 'waits' && one.flag === null && !one.oneByOne)
+      if (clean.length > 0) taken += await this.press(run, clean)
+      for (const page of (await this.pages(run)).filter((one) => one.state === 'waits')) {
         const answer = await this.walker.ask('specs.agentChats.apply', 'POST', addressOf('specs.agentChats.apply', { orgId: run.orgId, chatId: page.chatId!, messageId: page.messageId }), { body: { proposalId: page.proposalId } })
         if (answer?.status === 200) taken++
         else this.problems.push(`${page.title} of ${run.name} was not taken over: ${answer?.status} ${JSON.stringify(answer?.body).slice(0, 200)}`)
       }
     }
     return taken
+  }
+
+  private async press(run: LongRun, pages: readonly PageToTake[]): Promise<number> {
+    const at = { orgId: run.orgId, projectId: run.projectId }
+    const pressed = await this.walker.ask<PageTake>('specs.pageTakes.create', 'POST', addressOf('specs.pageTakes.create', at), { body: { of: { runId: run.runId }, pages: pages.map(({ messageId, proposalId }) => ({ messageId, proposalId })) } })
+    if (!pressed || pressed.status >= 300) {
+      this.problems.push(`the pages of ${run.name} were not taken over: ${pressed?.status} ${JSON.stringify(pressed?.body).slice(0, 200)}`)
+      return 0
+    }
+    let take = pressed.body
+    const until = performance.now() + MOST_TAKE_MS
+    while (take.state === 'working' && performance.now() < until) {
+      await Bun.sleep(TAKE_LOOK_MS)
+      const now = await this.walker.ask<PageTake>('specs.pageTakes.get', 'GET', addressOf('specs.pageTakes.get', { ...at, takeId: take.id }))
+      if (now?.status === 200) take = now.body
+    }
+    if (take.state !== 'done') this.problems.push(`the pages of ${run.name} are still ${take.state} after ${MOST_TAKE_MS / 1_000} s`)
+    for (const one of take.pages) if (one.state === 'failed') this.problems.push(`${one.title} of ${run.name} was not taken over: ${JSON.stringify(one.problem)}`)
+    return take.counts.taken
   }
 }
 

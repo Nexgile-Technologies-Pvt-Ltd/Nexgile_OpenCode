@@ -17,6 +17,7 @@ const asOwner = (bench: Bench, context: BrowserContext, name = 'Ada Admin') => b
 const isRead = (page: Page): Promise<void> => expect(card(page)).toContainText(/Read today, \d\d:\d\d/, { timeout: 30_000 })
 
 test('a site is named, read at once, and answers; what changes there comes with the next reading, page by page', async ({ page, context, bench }) => {
+  await bench.asWritten(SITE_AREA)
   const site = await madeSite(bench)
   const base = await madeBase(bench, { area: SITE_AREA, title: 'Customer help' })
   await asOwner(bench, context)
@@ -76,8 +77,8 @@ test('a site is named, read at once, and answers; what changes there comes with 
   await expect(pagesOf(page)).toContainText('Its text of before stays for now. It was not reached 1 time.')
   await page.goBack()
   await main(page).getByRole('link', { name: 'What is different' }).click()
-  await expect(main(page).locator('del').first()).toHaveText('4')
-  await expect(main(page).locator('ins').first()).toHaveText('5')
+  await expect(main(page).locator('del').first()).toHaveText('4.90')
+  await expect(main(page).locator('ins').first()).toHaveText('5.90')
 
   // and whoever searches finds the new text, with a way to the page itself
   await page.goto(`${bench.address}/areas/${SITE_AREA}/knowledge-bases/${base}/test`)

@@ -8,6 +8,7 @@ import type { IncomingFinding } from '../findings/types.ts'
 import type { SearchEnv } from './env.ts'
 import { kindOfAnswer } from './kinds.ts'
 import { AREA, openFindings, SOURCE, stepText } from './known.ts'
+import { titleOf } from './plan.ts'
 import { enqueueRun, partsOfStep, type PartRow, type SearchRow } from './store.ts'
 
 export const SEARCH_ACTOR = { type: 'system' as const, id: 'code-search' }
@@ -57,7 +58,11 @@ export async function completeSearch(env: SearchEnv, tx: OrgTx, row: SearchRow, 
     whole: { areas: [AREA], only: out.lookedFor }, stands,
   })
   const unread = follow.filter((part) => part.status === 'not_read')
-  const notRead = [...row.notRead, ...unread.map((part) => ({ title: part.title.slice(0, TITLE_CHARS).toWellFormed(), files: part.files.length, why: part.reason ?? ('no_answer' as const) }))]
+  const notRead = [
+    ...row.notRead,
+    ...unread.map((part) => ({ title: part.title.slice(0, TITLE_CHARS).toWellFormed(), files: part.files.length, why: part.reason ?? ('no_answer' as const) })),
+    ...follow.flatMap(unfinished),
+  ]
   // one that went on after its end says what it brought in all
   const before = row.counts
   const counts: KeptCounts = {
@@ -70,6 +75,13 @@ export async function completeSearch(env: SearchEnv, tx: OrgTx, row: SearchRow, 
       counts = ${counts}::jsonb, not_read = (${{ v: notRead.slice(0, NOT_READ_KEPT) }}::jsonb) -> 'v', expected_usd = cost_usd, updated_at = ${at}, finished_at = ${at}
     where org_id = ${tx.orgId} and id = ${row.id}`
   await ended(env, tx, row, 'completed', reason, at, { holds: counts.holds, added: counts.added, gone: counts.gone, not_read: counts.notRead })
+}
+
+/** What an agent says that it did not get to, of the files that it was given. */
+function unfinished({ status, files, answer }: PartRow): SearchRow['notRead'] {
+  const named = new Set(status === 'done' && answer && 'notRead' in answer ? answer.notRead.map(({ file }) => file) : [])
+  const left = files.filter(({ path }) => named.has(path))
+  return left.length === 0 ? [] : [{ title: titleOf(left), files: left.length, why: 'not_finished' }]
 }
 
 export interface Outcome {

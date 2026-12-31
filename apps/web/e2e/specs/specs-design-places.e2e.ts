@@ -48,7 +48,7 @@ interface Shop {
   designOf(featureId: string): Promise<FeatureDesign>
 }
 async function shopOf(team: SpecsTeam, key: string, isOn = true): Promise<Shop> {
-  if (isOn) await setFlag('specs.full_depth', '--allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', isOn ? '--allow-org' : '--deny-org', team.orgSlug)
   const project = await createProject(team, { name: 'Harbour shop', key })
   for (const email of Object.keys(team.people)) await addProjectMember(team, project.id, email, email === VICTOR ? 'viewer' : 'editor')
   const at = { orgId: team.orgId, projectId: project.id }
@@ -127,8 +127,9 @@ test('from a new feature to the first word of its design in two presses, and the
   // deleted with its feature, and there again with it
   const owner = clientOf(team)
   await openShown(page, team, shop.url('/design/vouchers'), text(page))
-  // the page asks for its comments, and for a place of that name, and there is neither
-  team.people[EDDIE]!.consoleGuard.allow(/\/comment-threads|\/feature-designs\/places\/vouchers/)
+  // the page asks once more for what stands beside it, and for a place of that name, and there is none of it
+  team.people[EDDIE]!.consoleGuard.allow(/\/feature-designs\/places\/vouchers/)
+  team.people[EDDIE]!.consoleGuard.allow(new RegExp(`/documents/${design!.id}/`))
   await owner.call('specs.projectDocs.delete', { params: { orgId: team.orgId, documentId: gift.id } })
   await expect(page.locator('main')).toContainText(en('web.shell.notFound.title'), { timeout: 30_000 })
   await owner.call('specs.projectDocs.restore', { params: { orgId: team.orgId, projectId: shop.id, documentId: gift.id } })
@@ -293,7 +294,7 @@ test('who may not write sees the place without buttons; the map has it; every si
   }
 
   // without the switch there is no place, and a new design is made with its window
-  await setFlag('specs.full_depth', '--remove-allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   await expect.poll(async () => (await shop.designOf(refunds.id)).place, { timeout: 30_000 }).toBeUndefined()
   await openShown(page, team, shop.url('/design/refunds'), page.locator('main', { hasText: en('web.shell.notFound.title') }))
   await openShown(page, team, shop.url('/features/refunds'), text(page))

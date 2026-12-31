@@ -100,10 +100,11 @@ function Price({ written, change, wrong, listed, saved, connection }: PartProps 
 }
 
 /** `listed`: what the list that comes with the Runtime says about this model. */
-function Limits({ written, change, wrong, listed }: PartProps & { listed: { reads: number; writes: number } | null }) {
+function Limits({ written, change, wrong, listed }: PartProps & { listed: { reads: number | null; writes: number | null } | null }) {
   const { t, language } = useTexts()
+  const size = (tokens: number | null): string => (tokens === null ? t('models.limits.notKnown') : numberIn(language, tokens))
   return (
-    <Choices field="limits" label={t('models.limits')} hint={listed ? t('models.limits.listed', { reads: numberIn(language, listed.reads), writes: numberIn(language, listed.writes) }) : t('models.limits.hint')} error={wrong.limits ?? null}>
+    <Choices field="limits" label={t('models.limits')} hint={listed && (listed.reads !== null || listed.writes !== null) ? t('models.limits.listed', { reads: size(listed.reads), writes: size(listed.writes) }) : t('models.limits.hint')} error={wrong.limits ?? null}>
       <div className="flex flex-wrap gap-3">
         {(['reads', 'writes'] as const).map((name) => (
           <label key={name} className="min-w-0 flex-1 basis-32 text-label">

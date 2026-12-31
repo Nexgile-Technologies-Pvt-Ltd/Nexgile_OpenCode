@@ -14,6 +14,7 @@ import { FIELD, LABEL, Refused, SUMMARY, useStep, WordsField } from './parts'
 import { useUnsentText } from '../unsent'
 import { Beside, FoundList } from './Beside'
 import { ReportGroups } from './ReportGroups'
+import { ReportVariants } from './ReportVariants'
 import { ReportJudges } from './ReportJudges'
 import { nameOr, percentWords, timeWords } from './words'
 
@@ -74,7 +75,7 @@ export function Report({ orgId, report, version, wish, onAllow, fix, rowHref }: 
       <ReportJudges orgId={orgId} report={report} />
       <ReportGroups report={report} />
       {comparedWith && <p dir="auto" className="text-label-sm text-secondary">{t('studio.releases.report.comparedWith', { version: comparedWith.version })}</p>}
-      {counts.locked > 0 && <p className="text-label-sm text-secondary" data-report-locked={counts.locked}>{t('studio.releases.report.locked', { count: counts.locked, number: formatNumber(counts.locked) })}</p>}
+      {counts.locked > 0 && <p className="text-label-sm text-secondary" data-report-locked={counts.locked}>{t(counts.withOpen ? 'studio.releases.report.withOpen' : 'studio.releases.report.locked', { count: counts.locked, number: formatNumber(counts.locked) })}</p>}
       {(counts.rows ?? 0) > 0 && <p className="text-label-sm text-secondary" data-report-rows={counts.rows}>{t('studio.releases.report.rows', { count: counts.rows!, number: formatNumber(counts.rows!) })}</p>}
       {reserves.length > 0 && <p dir="auto" className="text-label-sm wrap-anywhere">{formatList(reserves.map(({ name, passed }) => t(passed ? 'studio.releases.report.reservePassed' : 'studio.releases.report.reserveFailed', { name })))}</p>}
       {exceptions.length > 0 && (
@@ -86,11 +87,11 @@ export function Report({ orgId, report, version, wish, onAllow, fix, rowHref }: 
         <details open={notPassed.length <= 5 || undefined} data-not-passed={notPassed.length}>
           <summary className={SUMMARY}>{t('studio.releases.report.notPassed', { count: notPassed.length, number: formatNumber(notPassed.length) })}</summary>
           <ul role="list" className="mt-1 flex min-w-0 flex-col gap-1.5">
-            {notPassed.map(({ id, title, must, passed, runs, why, row }) => (
+            {notPassed.map(({ id, title, must, passed, runs, why, row, variants }) => (
               <li key={id} dir="auto" className="min-w-0 wrap-anywhere" data-not-passed-one={id}>
-                <span className="font-medium">{title ?? t('studio.releases.report.lockedCase', { number: id })}</span> {t('studio.releases.report.passedRuns', { passed: formatNumber(passed), runs: formatNumber(runs) })}{must && ` ${t('studio.releases.report.must')}`}
+                <span className="font-medium">{title ?? t(counts.withOpen ? 'studio.releases.report.caseOfSet' : 'studio.releases.report.lockedCase', { number: id })}</span> {t('studio.releases.report.passedRuns', { passed: formatNumber(passed), runs: formatNumber(runs) })}{must && ` ${t('studio.releases.report.must')}`}
                 {row && rowHref && <> <ShellLink href={rowHref(row)} className={LINK} data-to-run={row.caseId}>{t('studio.releases.report.toRun')}<span className="sr-only">: {title}</span></ShellLink></>}
-                {why && <span className="block text-label-sm text-secondary">{why}</span>}
+                {variants ? <ReportVariants name={title ?? id} {...variants} /> : why && <span className="block text-label-sm text-secondary">{why}</span>}
               </li>
             ))}
             {report.more && <li>{t('studio.releases.report.more')}</li>}

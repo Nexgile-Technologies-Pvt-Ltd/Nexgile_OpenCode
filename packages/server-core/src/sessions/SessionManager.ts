@@ -15,7 +15,7 @@ import { resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { PrivilegedExecutionBroker } from '@nexgile/server-core/services'
 import { InitGate } from '@nexgile/server-core/domain'
 import type { LlmConnection, Workspace, WorkspaceInfo } from '@nexgile/shared/config'
-import type { ActiveSessionInfo } from '@nexgile/core/types'
+import type { ActiveSessionInfo, ChatMoveMark } from '@nexgile/core/types'
 import type {
   SessionBundle,
   DispatchMode,
@@ -46,7 +46,7 @@ import type {
 } from '@nexgile/shared/protocol'
 import type { CheckpointFileEntry, TurnBaseline } from '@nexgile/shared/checkpoints'
 
-import type { BudgetEndNotice, HookConfirmState, Message, MessageAuthor, SkillProposalCard, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
+import type { BudgetEndNotice, HookConfirmState, Message, MessageAuthor, SkillProposalCard, SourceSignInCard, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import type { SkillProposalAction, SkillProposalReview, SkillProposalScope } from '@nexgile/shared/skills/proposals/types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { AutoLabelMatch } from '@nexgile/shared/labels/auto'
@@ -68,6 +68,9 @@ import * as miniCompletion from './session-manager/mini-completion'
 import * as reactions from './session-manager/reactions'
 import * as coworkSpecs from './session-manager/cowork-specs'
 import * as personGit from './session-manager/person-git'
+import * as ownSignIns from './session-manager/own-sign-ins'
+import { setOwnSignInAsker, setOwnSignIns, type OwnSignInsHost } from '@nexgile/shared/sources/own-sign-ins'
+import { lookForDatabases, type DatabasesHost } from './session-manager/databases'
 import { lookForRepositoryWiki, takeRepositoryWikiNote, type RepositoryWikiHost } from './session-manager/repository-wiki'
 import { goOnAfterBudget, goOnWith, leaveBudgetWait, type WentOn, nextBudgetWait, stopTurnAtBudget } from './session-manager/budget-end'
 import { actsForOf, setWorksFor, spendingOf, type SessionWork, type SessionWorkKind } from './session-manager/turn-persons'
@@ -114,6 +117,9 @@ import * as eventStream from './session-manager/event-stream'
 import { costWithSubtasks, modelsUsedBy, subtasksOf, tryOutInChild, waitedSubtasksOf } from './session-manager/delegation'
 import type { PendingPermissionAsk } from '../handlers/session-manager-interface'
 import * as transfer from './session-manager/transfer'
+import * as moves from './session-manager/moves'
+import type { MoreOfChat, NewChat, Partner } from '../chat-moves/take'
+import * as farSessions from './session-manager/far-sessions'
 import * as computerUse from './session-manager/computer-use'
 import * as mcpElicitation from './session-manager/mcp-elicitation'
 import * as userQuestions from './session-manager/user-questions'
@@ -217,7 +223,7 @@ export class SessionManager implements ISessionManager {
     description?: string
     arguments?: import('@nexgile/core/types').PermissionArgument[]
     change?: import('@nexgile/core/types').PermissionFileChange
-    alwaysAsk?: 'deletion' | 'protected_path'
+    alwaysAsk?: 'deletion' | 'protected_path' | 'rules'
     at?: string
   }> = new Map()
   // Privileged approval binding + audit logger
@@ -287,8 +293,14 @@ export class SessionManager implements ISessionManager {
   /** Whose name stands on commits and pull requests here (PRQ-6): the cloud runner sets it. */
   personGitHost: PersonGitHost | null = null
   private stopPersonGit: (() => void) | null = null
+  /** The sources that each person signs in to with their own account (CTL-7): the cloud runner sets it. */
+  ownSignInsHost: OwnSignInsHost | null = null
+  private stopOwnSignIns: (() => void) | null = null
+  readonly noticeTakers = new Set<ownSignIns.NoticeTaker>()
   /** Where the wikis of a Cowork workspace's repositories come from (WIS-3): the cloud runner sets it. */
   repositoryWikiHost: RepositoryWikiHost | null = null
+  /** Where the databases of the organisation are asked (WIS-4): the cloud runner sets it. */
+  databasesHost: DatabasesHost | null = null
   /** Per-session computer use controllers (they hold the session's per-app answers). */
   computerUseControllers = new Map<string, ComputerUseController>()
   private stopRevokingComputerUseGrants: (() => void) | null = null
@@ -504,6 +516,28 @@ export class SessionManager implements ISessionManager {
     this.stopPersonGit = host?.onAsk((ask, state) => personGit.onGitAccount.call(this, ask, state)) ?? null
   }
 
+  setOwnSignInsHost(host: OwnSignInsHost | null): void {
+    this.stopOwnSignIns?.()
+    this.ownSignInsHost = host
+    setOwnSignIns(host)
+    setOwnSignInAsker(host && ((sessionId, rule) => ownSignIns.askInSession.call(this, sessionId, rule)))
+    const stops = host && [
+      host.onThere((wait, how) => ownSignIns.onSignedIn.call(this, wait, how)),
+      host.onChanged(slugs => void ownSignIns.ownSignInsChanged.call(this, slugs)),
+    ]
+    this.stopOwnSignIns = stops && (() => stops.forEach(stop => stop()))
+  }
+
+  /** Whoever takes up the work of a chat that waited, in place of the chat itself. */
+  onNotice(taker: ownSignIns.NoticeTaker): () => void {
+    this.noticeTakers.add(taker)
+    return () => this.noticeTakers.delete(taker)
+  }
+
+  answerSourceSignIn(sessionId: string, messageId: string, answer: 'signed_in' | 'without', by: string | undefined): Promise<SourceSignInCard> {
+    return ownSignIns.answerSourceSignIn.call(this, sessionId, messageId, answer, by)
+  }
+
   mayHaveCoworkSpecs(sessionId: string): boolean {
     const managed = this.sessions.get(sessionId)
     return !managed || coworkSpecs.mayHaveCoworkSpecs(managed)
@@ -569,6 +603,15 @@ export class SessionManager implements ISessionManager {
 
   lookForRepositoryWiki(managed: ManagedSession): Promise<void> {
     return lookForRepositoryWiki(this.repositoryWikiHost, managed)
+  }
+
+  /** The databases that the people of this Cowork workspace may ask (WIS-4). */
+  setDatabasesHost(host: DatabasesHost | null): void {
+    this.databasesHost = host
+  }
+
+  lookForDatabases(managed: ManagedSession): Promise<void> {
+    return lookForDatabases(this.databasesHost, managed)
   }
 
   takeRepositoryWikiNote(managed: ManagedSession, authRetry?: boolean): Promise<string | null> {
@@ -986,7 +1029,7 @@ export class SessionManager implements ISessionManager {
     // pass `{ emitCreatedEvent: false }`: the `sessions:create` RPC tells every client but the
     // caller, which adds the session from the return value. `startedBy` is the RPC caller's
     // token `sub` on a cloud runner (RUN-06), never taken from the client's options.
-    internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: ManagedSession['triggeredBy']; permissionModeAtMost?: PermissionMode; work?: SessionWork },
+    internal?: { id?: string; emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: ManagedSession['triggeredBy']; permissionModeAtMost?: PermissionMode; work?: SessionWork },
   ): Promise<Session> {
     return createSessionModule.createSession.call(this, workspaceId, options, internal)
   }
@@ -1703,8 +1746,9 @@ export class SessionManager implements ISessionManager {
   runEditorCommand<K extends import('@nexgile/shared/protocol').EditorCommandRequest['kind']>(
     sessionId: string,
     request: Extract<import('@nexgile/shared/protocol').EditorCommandRequest, { kind: K }>,
+    by?: string,
   ): Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]> {
-    return editorCommands.runEditorCommand.call(this, sessionId, request) as Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
+    return editorCommands.runEditorCommand.call(this, sessionId, request, by) as Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
   }
 
   /** `/goal` set from outside the chat (a goal thread, or /goal typed in a thread's pane) */
@@ -1891,8 +1935,83 @@ export class SessionManager implements ISessionManager {
     return transfer.importRemoteSessionTransfer.call(this, workspaceId, payload)
   }
 
+  chatToMove(sessionId: string, workspaceId: string, options?: { isLook?: boolean }): Promise<moves.ChatToMove | null> {
+    return moves.chatToMove.call(this, sessionId, workspaceId, options)
+  }
+
+  endStep(sessionId: string, how: 'after_step' | 'now' | null): Promise<boolean> {
+    return moves.endStep.call(this, sessionId, how)
+  }
+
+  foldersOfChat(sessionId: string, workspaceId: string): string[] | null {
+    return moves.foldersOfChat.call(this, sessionId, workspaceId)
+  }
+
+  makeMovedChat(workspaceId: string, chat: NewChat, personId?: string): Promise<void> {
+    return moves.makeMovedChat.call(this, workspaceId, chat, personId)
+  }
+
+  hasMovedChat(sessionId: string, moveId: string): boolean {
+    return moves.hasMovedChat.call(this, sessionId, moveId)
+  }
+
+  partnerOfMoves(workspaceId: string, of: Parameters<typeof moves.partnerOfMoves>[1]): Promise<Partner | null> {
+    return moves.partnerOfMoves.call(this, workspaceId, of)
+  }
+
+  joinMovedChat(workspaceId: string, chat: MoreOfChat): Promise<void> {
+    return moves.joinMovedChat.call(this, workspaceId, chat)
+  }
+
+  forgetMove(sessionId: string, moveId: string): Promise<void> {
+    return moves.forgetMove.call(this, sessionId, moveId)
+  }
+
+  tellBeside(sessionId: string, mark: ChatMoveMark): Promise<void> {
+    return moves.tellBeside.call(this, sessionId, mark)
+  }
+
+  markChatMoved(sessionId: string, moveId: string, mark: ChatMoveMark | null): Promise<void> {
+    return moves.markChatMoved.call(this, sessionId, moveId, mark)
+  }
+
   exportSession(sessionId: string, workspaceId: string): Promise<SessionBundle | null> {
     return transfer.exportSession.call(this, sessionId, workspaceId)
+  }
+
+  sessionIdsOf(workspaceId: string): string[] {
+    return farSessions.sessionIdsOf.call(this, workspaceId)
+  }
+
+  sessionPicture(sessionId: string): ReturnType<typeof farSessions.sessionPicture> {
+    return farSessions.sessionPicture.call(this, sessionId)
+  }
+
+  takeFarSession(workspaceId: string, news: farSessions.FarSessionNews): boolean {
+    return farSessions.takeFarSession.call(this, workspaceId, news)
+  }
+
+  /** MCH-2: who hands on what is sent to a chat on the machine of its thread. */
+  farSender: farSessions.FarSender | null = null
+
+  showWaitingInFarSession(sessionId: string, messages: readonly Message[]): void {
+    farSessions.showWaitingInFarSession.call(this, sessionId, messages)
+  }
+
+  restFarSession(sessionId: string): void {
+    return farSessions.restFarSession.call(this, sessionId)
+  }
+
+  keepFarSession(sessionId: string): Promise<void> {
+    return farSessions.keepFarSession.call(this, sessionId)
+  }
+
+  farThreadOf(sessionId: string): string | undefined {
+    return farSessions.farThreadOf.call(this, sessionId)
+  }
+
+  pendingSessionInputs(sessionId: string): ReturnType<typeof queries.pendingSessionInputs> {
+    return queries.pendingSessionInputs.call(this, sessionId)
   }
 
   importSession(

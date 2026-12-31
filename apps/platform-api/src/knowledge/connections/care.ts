@@ -18,6 +18,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { isOwnerRow } from '../../authz/own-roles.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import { CONNECTION_CHECK_JOB, CONNECTIONS_DUE_JOB, enqueueConnectionCheck } from '../queue.ts'
@@ -52,7 +53,7 @@ export function warningDue(end: Date, now: Date): (typeof WARN_DAYS)[number] | n
 /** The person who looks after the connection, and the Owners. */
 export async function recipientsOf(tx: OrgTx, connection: Pick<ConnectionRow, 'responsibleId'>): Promise<string[]> {
   const rows = await tx.named('knowledge.connections.owners')<{ userId: string }>`
-    select user_id::text as "userId" from memberships where org_id = ${tx.orgId} and (role = 'owner' or user_id = ${connection.responsibleId}::uuid) order by user_id`
+    select m.user_id::text as "userId" from memberships m where m.org_id = ${tx.orgId} and (${isOwnerRow(tx)} or m.user_id = ${connection.responsibleId}::uuid) order by m.user_id`
   return rows.map((r) => r.userId)
 }
 

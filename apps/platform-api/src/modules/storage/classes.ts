@@ -25,6 +25,7 @@ import { KNOWLEDGE_RECORDING_OBJECT_CLASS } from '../../knowledge/recordings/obj
 import { FEEDBACK_ATTACHMENT_OBJECT_CLASS } from '../../feedback/object-class.ts'
 import { SKILL_BUNDLE_OBJECT_CLASS } from '../../skills-library/object-class.ts'
 import { AGENT_CHAT_ATTACHMENT_OBJECT_CLASS } from '../../specs/agent-chat/attachment-class.ts'
+import { CHAT_MOVE_OBJECT_CLASS } from '../chat-moves/object-class.ts'
 import { CODE_IMPORT_PACK_OBJECT_CLASS, CODE_IMPORT_UPLOAD_OBJECT_CLASS, CODE_UPLOAD_OBJECT_CLASS } from '../../specs/code-imports/object-class.ts'
 import { FIGMA_PICTURE_OBJECT_CLASS } from '../../specs/frames/object-class.ts'
 import { SPEC_DOCUMENT_FILE_OBJECT_CLASS, WORD_TEMPLATE_OBJECT_CLASS } from '../../specs/doc-files/object-classes.ts'
@@ -67,6 +68,7 @@ export const OBJECT_CLASS_NAMES = [
   'code_import_upload',
   'code_upload',
   'code_import_pack',
+  'chat_move',
   'figma_picture',
   'relay_file',
   'studio_try_file',
@@ -285,6 +287,7 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   code_import_upload: CODE_IMPORT_UPLOAD_OBJECT_CLASS,
   // RPO-17: the same for a folder of code, and the files that came out of one, which only the server reads.
   code_upload: CODE_UPLOAD_OBJECT_CLASS,
+  chat_move: CHAT_MOVE_OBJECT_CLASS,
   code_import_pack: CODE_IMPORT_PACK_OBJECT_CLASS,
   // DSI-5: the picture of a frame in Figma that a requirement shows, stored by the job that reads it and shown to who has
   // a role on the project (src/specs/frames/object-class.ts); kept as long as the version of the frame.

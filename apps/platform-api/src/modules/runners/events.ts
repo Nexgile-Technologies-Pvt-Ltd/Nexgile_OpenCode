@@ -13,6 +13,7 @@
  * - Its `userId` is kept only when that person has `workspace.connect` on the workspace (the owner, an editor or a
  *   viewer of an interactive workspace, still a member); otherwise the event is stored with `userId` null and
  *   `runner_event_user_dropped` is logged, so a runner cannot attribute usage or audit rows to someone else.
+ * - The words of a chat are not kept with it (`withoutWords`): a sink puts them where they belong, with a retention of their own.
  * - A sink that throws rolls the event back: `rejected` with `invalid_data`, logged `runner_event_rejected` with
  *   `sink_failed`. A database failure outside the sinks fails the whole call (5xx), and the runner resends it.
  *
@@ -25,7 +26,7 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { RunnerPrincipal } from '../../http/context.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
-import { workspaceRoleFor } from './access.ts'
+import { placeFor } from './access.ts'
 import type { RunnerEventSinks } from './event-sinks.ts'
 
 /** Rejections logged one by one per call; the rest are counted in one line. */
@@ -58,6 +59,14 @@ function idOf(raw: unknown): string {
 function typeLabel(raw: unknown): string {
   const type = raw && typeof raw === 'object' ? (raw as { type?: unknown }).type : undefined
   return typeof type === 'string' && isRunnerEventType(type) ? type : 'unknown'
+}
+
+/** The data that `runner_events` keeps: titles and ids, never what a person or an agent wrote (docs/privacy/data-inventory.md). */
+function withoutWords({ type, data }: Pick<RunnerEvent, 'type' | 'data'>): unknown {
+  if (type !== 'outside_thread.changed') return data
+  // DOR-1: `cowork_threads` has the report and the question, until the thread ended and its text is taken away
+  const { report: _report, question, ...kept } = data as { report?: string; question?: { needs: string } }
+  return { ...kept, ...(question ? { question: { needs: question.needs } } : {}) }
 }
 
 export function createRunnerEventIntake(o: RunnerEventIntakeOptions) {
@@ -93,7 +102,7 @@ export function createRunnerEventIntake(o: RunnerEventIntakeOptions) {
           async (tx) => {
             let userId = ev.userId ?? null
             let dropped = false
-            if (userId !== null && !(UUID.test(userId) && (await workspaceRoleFor(tx, p.homeWorkspaceId, userId)))) {
+            if (userId !== null && !(UUID.test(userId) && (await placeFor(tx, p.homeWorkspaceId, userId)))) {
               userId = null
               dropped = true
             }
@@ -102,7 +111,7 @@ export function createRunnerEventIntake(o: RunnerEventIntakeOptions) {
               ...(ev.threadId !== undefined ? { threadId: ev.threadId } : {}),
               ...(ev.projectSlug !== undefined ? { projectSlug: ev.projectSlug } : {}),
               ...(ev.title !== undefined ? { title: ev.title } : {}),
-              data: ev.data,
+              data: withoutWords(ev),
             }
             const rows = await tx.named('runners.event_insert')<{ id: string }>`
               insert into runner_events (id, org_id, workspace_id, runner_instance_id, type, at, received_at, user_id, payload)

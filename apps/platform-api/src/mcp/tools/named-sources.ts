@@ -88,10 +88,11 @@ function conclusionsOn(deps: McpToolDeps, ctx: McpToolContext, orgId: string): b
 
 /**
  * DPH-4: what stands beside a rule of a feature for which the agent named nothing, or null where nothing is said of it: in full depth no
- * sentence of an agent reads like something that somebody asked for when nobody is named for it.
+ * sentence of an agent reads like something that somebody asked for when nobody is named for it. While evidence is turned off nothing is said
+ * either: the lines that the agent did name are not kept then.
  */
 export const reasonWithoutSource = async (deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, projectId: string): Promise<string | null> =>
-  fullDepthOn(deps.app.flags, tx.orgId, ctx.principal.userId) && conclusionsOn(deps, ctx, tx.orgId) ? NO_SOURCE_NAMED[(await projectWritingStandard(tx, projectId)).language] : null
+  fullDepthOn(deps.app.flags, tx.orgId, ctx.principal.userId) && conclusionsOn(deps, ctx, tx.orgId) && evidenceOn(deps, ctx, tx.orgId) ? NO_SOURCE_NAMED[(await projectWritingStandard(tx, projectId)).language] : null
 
 /**
  * The rules a call says it concluded (`states`); `kept`: whether they are kept, which is never a reason to refuse the

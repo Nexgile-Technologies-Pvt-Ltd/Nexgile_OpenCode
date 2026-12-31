@@ -31,9 +31,9 @@ import type { Workspace } from "../../../shared/types"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { CompactWorkspaceSwitcher } from "./CompactWorkspaceSwitcher"
 import { getDocUrl, getDocsIndexUrl } from "@nexgile/shared/docs/doc-links"
-import { AppMenu } from "../AppMenu"
+import { AppMenu, type AppMenuProps } from "../AppMenu"
 import { peekAppHost } from "@/host"
-import { HOST_TOP } from "./TitleBar"
+import { HOST_TOP, hostRight } from "./TitleBar"
 
 const RIGHT_SLOT_FULL_BADGES_THRESHOLD = 420
 const RIGHT_SLOT_TWO_BADGES_THRESHOLD = 300
@@ -62,6 +62,8 @@ interface TopBarProps {
   onAddBrowserPanel: () => void
   /** When true, hides controls that don't apply in compact/mobile layout */
   isCompact?: boolean
+  /** Where the sidebar leads, for the menu of a phone, which has no sidebar */
+  places?: AppMenuProps['places']
 }
 
 export function TopBar({
@@ -87,6 +89,7 @@ export function TopBar({
   onAddSessionPanel,
   onAddBrowserPanel,
   isCompact,
+  places,
 }: TopBarProps) {
   const { t } = useTranslation()
   const [maxVisibleBrowserBadges, setMaxVisibleBrowserBadges] = useState(3)
@@ -143,8 +146,9 @@ export function TopBar({
     // At the window's top, or below a host's own band above the app (HOST_TOP); compact keeps the connection banner
     // under it
     <div
-      className="fixed left-0 right-0 z-panel titlebar-drag-region"
-      style={{ top: HOST_TOP, height: 'var(--topbar-height)' }}
+      data-compact-topbar={isCompact ? '' : undefined}
+      className="fixed left-0 z-panel titlebar-drag-region"
+      style={{ top: HOST_TOP, right: hostRight(0), height: 'var(--topbar-height)' }}
     >
       <div className="flex h-full w-full items-center justify-between gap-2">
       {/* === LEFT: Sidebar + Menu + Navigation + Workspace === */}
@@ -176,6 +180,7 @@ export function TopBar({
           onOpenStoredUserPreferences={onOpenStoredUserPreferences}
           onToggleSidebar={onToggleSidebar}
           onToggleFocusMode={onToggleFocusMode}
+          places={places}
         />
         </div>
 

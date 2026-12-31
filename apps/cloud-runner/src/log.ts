@@ -19,11 +19,13 @@ export { clearSecretValues, MIN_REDACTED_SECRET_LENGTH, registerSecretValue } fr
 export type RunnerLogEvent =
   | 'runner.start'
   | 'runner.config_warning'
+  | 'runner.graphics_card'
   | 'runner.handshake'
   | 'runner.ready_changed'
   | 'runner.jwks_fetch'
   | 'runner.shutdown_step'
   | 'runner.platform_call'
+  | 'runner.database_asked'
   | 'runner.platform_request'
   | 'runner.platform_skipped'
   | 'runner.credential'
@@ -38,6 +40,7 @@ export type RunnerLogEvent =
   | 'runner.engine_workspace'
   | 'runner.register'
   | 'runner.heartbeat'
+  | 'runner.people'
   | 'volume.claim'
   | 'volume.copy'
   | 'volume.hold'
@@ -50,6 +53,9 @@ export type RunnerLogEvent =
   // MCH-12: the systems of the company's network
   | 'systems.list'
   | 'systems.connection'
+  | 'person_sources.rules'
+  | 'person_sources.for_all'
+  | 'person_sources.file'
   | 'secrets.name_skipped'
   | 'secrets.env_too_large'
   | 'rpc.refused'
@@ -60,6 +66,9 @@ export type RunnerLogEvent =
   | 'runner.disk'
   // WEB-14: one line per large file transfer (direction, outcome, transfer id, bytes, reason; never a name or path)
   | 'runner.file_transfer'
+  | 'runner.chat_moved'
+  | 'runner.chat_given'
+  | 'runner.chat_moves_tidied'
   // CWK-5: how a film of a cloud run went to the platform (outcome, run id, round, bytes, reason; never a word of it, a name or a path)
   | 'runner.run_film'
   | 'runner.session_reaped'
@@ -115,6 +124,7 @@ export type RunnerLogEvent =
   | 'trust.record_mismatch'
   | 'trust.reconcile'
   | 'trust.threads'
+  | 'threads.far'
   // The agent's browser (browser.ts, RUN-06): never a URL path, a page's content or a secret
   | 'runner.browser'
   | 'runner.browser_no_gateway'
@@ -178,7 +188,12 @@ export type RunnerLogEvent =
   | 'containers.reset'
   | 'containers.socket'
   | 'containers.certificates'
-  | 'containers.offer'
+  | 'containers.use'
+  // MCH-5: the system packages of the workspace (system/packages.ts)
+  | 'system_packages.start'
+  | 'system_packages.changed'
+  | 'system_packages.again'
+  | 'system_packages.reset'
   | 'containers.host_refused'
   // A recording that ended (browser.ts, RUN-18): its format, who stopped it, the result, its length and size, never a
   // file name or a page
@@ -213,6 +228,12 @@ export type RunnerLogEvent =
   | 'port_router.refused'
   // Preview addresses (previews.ts, SHW-1): preview ids, ports, results, statuses and times, never a path or a header
   | 'preview.call'
+  // The editor in the browser (web-editor/, layers/, SHW-6): persons' ids, results, times and sizes, never a path, a setting or an extension's name
+  | 'layer.fetch'
+  | 'web_editor.start'
+  | 'web_editor.end'
+  | 'web_editor.extensions'
+  | 'web_editor.settings'
   | 'pty_host.started'
   | 'pty_host.exited'
   | 'pty_host.error'

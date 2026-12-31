@@ -6,10 +6,11 @@
  * - What a person typed into a try, and what came of it, is deleted after 30 days. How many tries there were on a day stays (`studio_try_days`, SEE-4).
  *   A text that somebody tried with the content rules is deleted with the request that waits for it (SAF-2), and here when that server ended before.
  * - A pinned answer that no try had for 90 days is deleted (FLW-10).
+ * - What the last tests of a project gave, and the tries of a judge that is a program (EVA-5), are deleted after 30 days.
  * - The words of old requests, and the numbers of days that no page shows any more, are deleted.
  */
 import type { Db } from '@nexgile/db'
-import { STUDIO_ANSWER_LIMITS, STUDIO_RUNTIME_LIMITS, STUDIO_TRY_PIN_LIMITS } from '@nexgile/platform-client'
+import { STUDIO_ANSWER_LIMITS, STUDIO_JUDGE_PROGRAM_LIMITS, STUDIO_RUNTIME_LIMITS, STUDIO_TRY_PIN_LIMITS } from '@nexgile/platform-client'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { endLent } from './ours.ts'
 import { ORDER_DAYS, STUDIO_ORDERS_CHANNEL, TRIES } from './orders.ts'
@@ -47,6 +48,10 @@ export async function watchRuntimes(db: Db, now: number): Promise<{ ended: numbe
       await tx.named('studio.runtimes.old_pins')`delete from studio_try_pins where used_at < ${new Date(now - STUDIO_TRY_PIN_LIMITS.days * DAY_MS)}`
       const [looked, open] = [STUDIO_ANSWER_LIMITS.days, STUDIO_ANSWER_LIMITS.openDays].map((days) => new Date(now - days * DAY_MS))
       await tx.named('studio.runtimes.old_answer_marks')`delete from studio_answer_marks where at < ${looked!} and (is_right or done_at < ${looked!} or at < ${open!})`
+      // what judges could look at, and what a program said to it (EVA-5)
+      const judged = new Date(now - STUDIO_JUDGE_PROGRAM_LIMITS.days * DAY_MS)
+      await tx.named('studio.runtimes.old_judge_tries')`delete from studio_judge_tries where created_at < ${judged}`
+      await tx.named('studio.runtimes.old_judged_runs')`delete from studio_judged_runs where at < ${judged}`
       await tx.named('studio.runtimes.old_words')`delete from studio_runtime_nonces where until < ${at}`
       const [oldest, oldestProof] = [STUDIO_RUNTIME_LIMITS.numberDays, STUDIO_RUNTIME_LIMITS.proofDays].map((days) => new Date(now - days * DAY_MS).toISOString().slice(0, 10))
       await tx.named('studio.runtimes.old_numbers')`delete from studio_runtime_numbers where day < ${oldest!}::date`

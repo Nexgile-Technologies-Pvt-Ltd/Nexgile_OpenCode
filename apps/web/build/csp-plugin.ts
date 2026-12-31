@@ -18,6 +18,7 @@
  *                                             upgrade-insecure-requests)
  *   NEXGILE_WEB_PUBLIC_SENTRY_DSN             adds its origin to connect-src, only when set
  *   NEXGILE_WEB_PUBLIC_OBJECT_STORAGE_ORIGIN  adds object storage to img-src and connect-src (WEB-14)
+ *   NEXGILE_WEB_PUBLIC_PREVIEWS_ADDRESS       lets the names below it be shown in a frame: the editor of a workspace (SHW-6)
  */
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -46,6 +47,7 @@ export function webSecurityOptionsFromEnv(env: Env, mode: { dev: boolean }): Web
     inlineScriptHashes: [],
     sentryOrigin: sentryOriginOf(env.NEXGILE_WEB_PUBLIC_SENTRY_DSN),
     objectStorageOrigin,
+    previewsAddress: env.NEXGILE_WEB_PUBLIC_PREVIEWS_ADDRESS?.trim().replace(/\/+$/, '') || undefined,
     production: framesOrigin.startsWith('https:'),
     dev: mode.dev,
   }

@@ -22,12 +22,17 @@ export const ROLE_ACTION_NAMES = [
   'member.role.update',
   // CTL-3: the organisation's own roles (owners and admins): make and change them, and say who has which.
   'role.manage',
+  // CTL-6: the named sets of rules (owners and admins): make and change them, and say where each one holds.
+  'rules.manage',
   // SGN-2: every guest of the organisation, and its rules for them (owners and admins); inviting one is `specs.members.manage` of the project.
   'guest.manage',
   'repo.list',
   // WIS-3: the wiki of a repository: what is written, how often and for how much (owners and admins), and changing its pages (editors and above).
   'wiki.manage',
   'wiki.edit',
+  // WIS-4: the databases and warehouses that a chat can ask: connecting them (owners and admins), and asking the ones that are open for a person (editors and above).
+  'data.manage',
+  'data.ask',
   'git.installation.manage',
   // SRC-2: the organisation's connections to its document systems (owners and admins).
   'knowledge.connect',
@@ -42,6 +47,8 @@ export const ROLE_ACTION_NAMES = [
   'billing.manage',
   // Single sign-on: verified domains, identity providers and enforcement (PLT-18).
   'org.sso.manage',
+  // From which addresses the organisation is reached (CTL-4, owners and admins).
+  'org.addresses.manage',
   // The people and groups of the company's directory over SCIM (src/modules/directory/): a service token of the scope `directory:sync` only.
   'directory.sync',
   'workspace.list',
@@ -82,6 +89,7 @@ export const ROLE_ACTION_NAMES = [
   'studio.git.manage',
   'studio.store.approve',
   'studio.store.give',
+  'review.approvals.unlock',
   'studio.hosted.order',
   'studio.skill.approve',
   'studio.project.share',
@@ -92,8 +100,9 @@ export const ROLE_ACTION_NAMES = [
   'security.read',
   'security.write',
   'security.manage',
-  // CTL-3: what somebody does in a workspace that they were let into (editors and above). These are never the action of a route: they
-  // count together with the person's place in the workspace (modules/runners/access.ts).
+  // CTL-3: what somebody does in a workspace that they were let into (editors and above). They count together
+  // with the person's place in the workspace (modules/runners/access.ts), so none is the action of a route, but for starting threads from outside (DOR-2): its
+  // routes look at that place themselves (cowork/threads/service.ts).
   'cowork.threads.start',
   'cowork.comment',
   'cowork.approve',

@@ -19,6 +19,7 @@ import type {
   AutomationTrigger,
 } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
+import { runsProjectRow } from '../specs/authz.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -383,6 +384,13 @@ export async function lockRun(tx: OrgTx, id: string): Promise<RunRow | null> {
   return rows[0] ?? null
 }
 
+/** Whether another run of the automation does its work now (one that waits for a person does not). */
+export async function otherRunGoes(tx: OrgTx, automationId: string, runId: string): Promise<boolean> {
+  const rows = await tx.named('automations.other_run_goes')<{ id: string }>`
+    select id from automation_runs where org_id = ${tx.orgId} and automation_id = ${automationId} and status = 'running' and id <> ${runId} limit 1`
+  return rows.length > 0
+}
+
 /** What a run that began its work keeps: the start time, and the agent job or the cloud run it started. */
 export async function markRunStarted(tx: OrgTx, id: string, at: Date, work: { agentJobId?: string; threadRef?: RunRow['threadRef'] } = {}): Promise<RunRow> {
   const rows = await tx.named('automations.run_start')<RunRow>`
@@ -553,9 +561,9 @@ export async function skippedForLimitSince(tx: OrgTx, run: Pick<RunRow, 'id' | '
 /** The project's Owners and Admins (members with those roles), for notices. */
 export async function projectAdmins(tx: OrgTx, projectId: string): Promise<string[]> {
   const rows = await tx.named('automations.project_admins')<{ userId: string }>`
-    select user_id as "userId" from spec_project_members
-    where org_id = ${tx.orgId} and project_id = ${projectId} and role in ('owner', 'admin')
-    order by user_id limit 50`
+    select pm.user_id as "userId" from spec_project_members pm
+    where pm.org_id = ${tx.orgId} and pm.project_id = ${projectId} and ${runsProjectRow(tx)}
+    order by pm.user_id limit 50`
   return rows.map((r) => r.userId)
 }
 

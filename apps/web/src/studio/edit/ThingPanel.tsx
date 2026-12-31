@@ -5,6 +5,7 @@ import { ArrowRight, Info, ListPlus, Trash2 } from 'lucide-react'
 import { isScriptLanguage, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import { isError } from '@nexgile/agent-picture'
 import { ShellLink } from '../../shell/ShellLink'
+import { UseItLink } from '../programs/UseItLink'
 import { ShowInCode } from '../canvas/in-code'
 import { FindingLine } from '../canvas/Findings'
 import { Repairs } from '../canvas/StepDetails'
@@ -17,6 +18,7 @@ import { type OnNew, ThingForm } from './ThingForm'
 import { partWord, placeOfThing, titleOfThing, valueOfThing, type Thing } from './things'
 import type { Editing } from './use-editing'
 
+const ProposeModel = lazy(() => import('../pick-model/ProposeModel'))
 const TemplateOfFile = lazy(() => import('./TemplateOfFile').then(({ TemplateOfFile: template }) => ({ default: template })))
 
 export interface ThingPanelProps {
@@ -71,12 +73,16 @@ export const ThingPanel = forwardRef<HTMLHeadingElement, ThingPanelProps>(functi
       {thing.part !== 'manifest' && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {!isEntry && <ShowInCode file={file} line={1} buttonClass={PANEL_BUTTON} />}
+          {thing.part === 'agents' && <UseItLink projectId={editing.project.id} kind="agent" id={thing.id} className={PANEL_BUTTON} />}
           {onOwnFields && <button type="button" disabled={isLocked} onClick={onOwnFields} className={PANEL_BUTTON} data-own-open=""><ListPlus aria-hidden="true" className="size-4 shrink-0" />{t('studio.ready.own.title')}</button>}
           <button type="button" disabled={isLocked} onClick={() => onRemove(thing)} className={`${PANEL_BUTTON} ms-auto text-destructive enabled:hover:bg-destructive/10`} data-remove-thing=""><Trash2 aria-hidden="true" className="size-4 shrink-0" />{t('studio.edit.step.remove')}</button>
         </div>
       )}
       {own.length > 0 && <Repairs count={own.length} data-thing-findings={own.length}>{own.map((finding, index) => <li key={index} className="min-w-0"><FindingLine finding={finding} leadsToCode /></li>)}</Repairs>}
       {thing.part === 'agents' && <AllowIt editing={editing} who={{ part: 'agents', id: thing.id }} tools={toolsOfAgent(files, thing.id)} />}
+      {thing.part === 'agents' && editing.groupsOn.has('mdl') && (
+        <Suspense fallback={null}><ProposeModel client={editing.client} projectId={editing.project.id} agent={thing.id} version={editing.project.version} /></Suspense>
+      )}
       {mapHref && (
         <div className="flex min-w-0 items-start gap-2 rounded-lg border border-border bg-sunken p-3 text-label-sm" data-approval="">
           <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />

@@ -9,12 +9,14 @@
  *   of the job's money and time; without any, the question is not asked (`TurnNotAnswered`).
  * - When the job is over (stopped, the switch went off) or another instance goes on with it, the turns that run are stopped and every question
  *   ends in `TurnsOver`. What is finished by then must be stored already: the next instance begins `converse` anew.
+ * - NXT-2: a question may name its own model and its own time (`askOne`). One that is silent past its time is given up alone; the others go on.
  * - The instance that works on the job has a watchdog of its own, which it puts off again and again ({@link signOfLife}). When it is gone
  *   without a word (killed, no memory left), that comes after `STILL_THERE_MS` and gives the job to the next instance, `LOST_AT_MOST` times.
  */
 import { createJobQueue } from '@nexgile/db'
-import type { SpecAgentJobResult, SpecAgentJobStop } from '@nexgile/spec-model'
+import type { SpecAgentJobResult, SpecAgentJobStop, SpecAgentThinking } from '@nexgile/spec-model'
 import { RunnerCallError } from '../../modules/runners/call-runner.ts'
+import type { NamedModel } from '../agent-chat/models.ts'
 import { turnUsage, WATCHDOG_JOB, type AgentJobOutcome, type AgentJobsEnv, type FinishInput } from './service.ts'
 import type { AgentJobRow } from './store.ts'
 import { jobWatch } from './watch.ts'
@@ -32,6 +34,8 @@ export const STILL_THERE_MS = 120_000
 export const LOST_AT_MOST = 3
 /** The runner ends a turn at its time; one that says nothing this long after that is given up. */
 const LATE_MS = 30_000
+/** The same for a question with a time of its own. */
+const SILENT_MS = 5_000
 
 export type TurnProblem = 'cost_limit' | 'timeout' | 'turn_failed' | 'runner_unavailable'
 
@@ -40,6 +44,8 @@ export class TurnNotAnswered extends Error {
   constructor(
     readonly problem: TurnProblem,
     readonly detail: string | null = null,
+    /** What it cost all the same. */
+    readonly costUsd = 0,
   ) {
     super(`turn not answered: ${problem}`)
     this.name = 'TurnNotAnswered'
@@ -54,15 +60,35 @@ export class TurnsOver extends Error {
   }
 }
 
+export interface OneQuestion {
+  prompt: string
+  /** Absent: the job's own. */
+  model?: NamedModel | undefined
+  thinking?: SpecAgentThinking | undefined
+  /** At most what is left of the job's time. */
+  timeoutMs?: number | undefined
+  /** Nobody waits for this answer any more: it is stopped, and ends like one that took too long. */
+  signal?: AbortSignal | undefined
+}
+
+export interface OneReply {
+  reply: string
+  costUsd: number
+  /** As the runner names it. */
+  model: string | null
+}
+
 export interface JobTurns {
   /** The agent's answer. Rejects with {@link TurnNotAnswered} or {@link TurnsOver}. */
   ask(prompt: string): Promise<string>
+  /** The same with what it took. */
+  askOne(question: OneQuestion): Promise<OneReply>
 }
 
 /** The runner, for the turns of one job. */
 export interface TurnRunner {
   /** `specs:runAgentJob` for this turn; the session. */
-  begin(turn: { jobId: string; prompt: string; maxCostUsd: number; timeoutMs: number }): Promise<unknown>
+  begin(turn: { jobId: string; prompt: string; maxCostUsd: number; timeoutMs: number; thinking?: SpecAgentThinking } & Partial<NamedModel>): Promise<unknown>
   /** `specs:cancelAgentJob`. */
   stop(turnId: string): Promise<Partial<SpecAgentJobStop> | null>
   /** The pushes of the runner, as results. */
@@ -101,18 +127,22 @@ export async function addJobUsage(env: Pick<AgentJobsEnv, 'db' | 'logger'>, job:
   }
 }
 
-/** Says at once and then every quarter of the time that this instance is still there, until it is told to end. `lost`: how often the job was lost before. */
-export function signOfLife(env: Pick<AgentJobsEnv, 'db' | 'logger' | 'now' | 'stillThereMs'>, job: Pick<AgentJobRow, 'id' | 'orgId'>, { turns, lost }: { turns: string; lost: number }): () => void {
+/**
+ * Says at once and then every quarter of the time that this instance is still there, until it is told to end. `lost`: how often the job was
+ * lost before. `mark` tells this wait from the ones before and after it: the session of a job that asks several times, and the start of any
+ * other one, whose next instance joins the same session.
+ */
+export function signOfLife(env: Pick<AgentJobsEnv, 'db' | 'logger' | 'now' | 'stillThereMs'>, job: Pick<AgentJobRow, 'id' | 'orgId'>, { mark, lost }: { mark: { turns: string } | { since: string }; lost: number }): () => void {
   const ms = env.stillThereMs ?? STILL_THERE_MS
   const queue = createJobQueue(env.db)
-  const dedupeKey = `agent-job-watchdog:${job.id}:${turns}`
+  const dedupeKey = `agent-job-watchdog:${job.id}:${'turns' in mark ? mark.turns : mark.since}`
   let isWatched = false
   let isOver = false
   let timer: ReturnType<typeof setTimeout> | undefined
   const say = async () => {
     try {
       const runAt = new Date(env.now() + ms)
-      await env.db.withOrg(job.orgId, async (tx) => void (isWatched ? await queue.putOff(dedupeKey, runAt, tx) : await queue.enqueue({ kind: WATCHDOG_JOB, payload: { jobId: job.id, turns, lost }, dedupeKey, maxAttempts: 3, runAt }, tx)), { name: 'specs.agent_jobs.sign_of_life' })
+      await env.db.withOrg(job.orgId, async (tx) => void (isWatched ? await queue.putOff(dedupeKey, runAt, tx) : await queue.enqueue({ kind: WATCHDOG_JOB, payload: { jobId: job.id, ...mark, lost }, dedupeKey, maxAttempts: 3, runAt }, tx)), { name: 'specs.agent_jobs.sign_of_life' })
       isWatched = true
     } catch (err) {
       // the next one is soon; when the database stays away, another instance goes on, and this one hears of it (`jobWatch`)
@@ -175,27 +205,36 @@ export async function runTurns(env: AgentJobsEnv, job: AgentJobRow, runner: Turn
     state.spentUsd += usage.costUsd
     await addJobUsage(env, job, usage)
   }
-  const ask = async (prompt: string): Promise<string> => {
+  const askOne = async ({ prompt, model, thinking, timeoutMs: ownMs, signal }: OneQuestion): Promise<OneReply> => {
     await place()
     let turnId: string | null = null
+    let late: ReturnType<typeof setTimeout> | undefined
+    const giveUp = () => running.get(turnId ?? '')?.fail(new TurnNotAnswered('timeout', 'not_waited_for'))
     try {
       if (state.over) throw state.over
+      if (signal?.aborted) throw new TurnNotAnswered('timeout', 'not_waited_for')
       const mostUsd = shareUsd()
       if (mostUsd < LEAST_USD) throw new TurnNotAnswered('cost_limit')
-      const timeoutMs = deadline - Date.now()
-      if (timeoutMs < LEAST_MS) throw new TurnNotAnswered('timeout')
+      const leftMs = deadline - Date.now()
+      if (leftMs < LEAST_MS) throw new TurnNotAnswered('timeout')
+      const timeoutMs = Math.min(leftMs, ownMs ?? leftMs)
       const id = `${job.id}-${attempt}-${++state.asked}`
       turnId = id
       const answered = new Promise<SpecAgentJobResult>((answer, fail) => running.set(id, { answer, fail, mostUsd }))
       answered.catch(() => {})
-      const [result] = await Promise.all([answered, Promise.race([begin({ jobId: id, prompt, maxCostUsd: mostUsd, timeoutMs }), answered])])
+      signal?.addEventListener('abort', giveUp)
+      if (ownMs !== undefined) late = setTimeout(() => running.get(id)?.fail(new TurnNotAnswered('timeout', 'no_answer')), timeoutMs + (env.waitPollMs ?? SILENT_MS))
+      const [result] = await Promise.all([answered, Promise.race([begin({ jobId: id, prompt, maxCostUsd: mostUsd, timeoutMs, ...model, ...(thinking ? { thinking } : {}) }), answered])])
       turnId = null
       running.delete(id)
-      await spend(turnUsage(result.usage))
+      const usage = turnUsage(result.usage)
+      await spend(usage)
       if (state.over) throw state.over
-      if (!result.ok || typeof result.reply !== 'string') throw new TurnNotAnswered((result.error && PROBLEMS[result.error]) || 'turn_failed', result.detail ?? null)
-      return result.reply
+      if (!result.ok || typeof result.reply !== 'string') throw new TurnNotAnswered((result.error && PROBLEMS[result.error]) || 'turn_failed', result.detail ?? null, usage.costUsd)
+      return { reply: result.reply, costUsd: usage.costUsd, model: usage.model ?? null }
     } finally {
+      clearTimeout(late)
+      signal?.removeEventListener('abort', giveUp)
       if (turnId !== null) {
         running.delete(turnId)
         const stopped = await runner.stop(turnId).catch(() => null)
@@ -227,7 +266,7 @@ export async function runTurns(env: AgentJobsEnv, job: AgentJobRow, runner: Turn
   })().catch((err: unknown) => leave(err instanceof Error ? err : new Error('watch')))
 
   try {
-    const outcome = await converse({ ask })
+    const outcome = await converse({ ask: async (prompt) => (await askOne({ prompt })).reply, askOne })
     if (state.end) return { end: state.end }
     return hold.handedOn ? null : { outcome }
   } catch (err) {

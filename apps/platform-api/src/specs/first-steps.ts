@@ -18,7 +18,7 @@ import { FIRST_STEPS_CONNECTORS, PROJECT_FIRST_STEPS, type ProjectFirstStep, typ
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
-import { allowedSpecsActions, findLiveProject, projectPeople, type SpecsProjectRef } from './authz.ts'
+import { allowedSpecsActions, findLiveProject, ownsProject, projectPeople, type SpecsProjectRef } from './authz.ts'
 import { databaseCopySql } from './code-imports/kinds.ts'
 import { CATCH_UP_IN_REQUEST, catchUpDocumentFacts, factsBehind } from './document-facts.ts'
 import { fullDepthOn } from './full-depth.ts'
@@ -128,7 +128,7 @@ const withPages = (specs: StepsRow, pages: PageSteps): StepsRow => ({
 async function connectorsOf(tx: OrgTx, project: SpecsProjectRef): Promise<string[]> {
   const people = [...(await projectPeople(tx, project)).values()].filter((p) => p.name && p.actions.has('repositories.manage'))
   return people
-    .sort((a, b) => Number(b.role === 'owner') - Number(a.role === 'owner') || a.name!.localeCompare(b.name!) || (a.id < b.id ? -1 : 1))
+    .sort((a, b) => Number(ownsProject(b.role)) - Number(ownsProject(a.role)) || a.name!.localeCompare(b.name!) || (a.id < b.id ? -1 : 1))
     .slice(0, FIRST_STEPS_CONNECTORS)
     .map((p) => p.name!)
 }

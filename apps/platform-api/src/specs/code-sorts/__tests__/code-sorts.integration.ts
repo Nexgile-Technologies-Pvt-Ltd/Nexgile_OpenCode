@@ -28,10 +28,10 @@ import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/he
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { useFullDepthSwitch } from '../../full-depth.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import type { AppDeps } from '../../../http/deps.ts'
-import { useFullDepthSwitch } from '../../full-depth.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../../jobs/registry.ts'
 import type { GitEvent } from '../../../modules/git/event-bus.ts'
 import { clearPersonAccessCache } from '../../../modules/git/person-access.ts'
@@ -488,6 +488,7 @@ describe('an insurer in COBOL and Java', () => {
     await only(POLICY, demo())
     await offerModels(w.t.admin, A, aiSlug, ['deepseek-v4-pro', 'deepseek-flash'], { strong: 'deepseek-v4-pro', recommended: 'deepseek-v4-pro', quick: 'deepseek-flash' })
     try {
+      useFullDepthSwitch(() => false)
       const made = await create(s)
       await settle()
       const before = (await get(s, made.id)).estimate!
@@ -501,7 +502,7 @@ describe('an insurer in COBOL and Java', () => {
       expect((await get(s, made.id)).state).toBe('done')
       expect([requests.length > asked, ...new Set(requests.slice(asked).map((r) => r.model))]).toEqual([true, HAIKU])
     } finally {
-      useFullDepthSwitch(() => false)
+      useFullDepthSwitch((orgId) => w.deps.flags.isEnabled('specs.full_depth', { orgId }))
       await offerModels(w.t.admin, A, aiSlug, ['deepseek-chat'], null)
     }
   })

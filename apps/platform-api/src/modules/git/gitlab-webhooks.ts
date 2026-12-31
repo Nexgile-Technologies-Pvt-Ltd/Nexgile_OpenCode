@@ -14,7 +14,8 @@
  *
  * The job (`gitlab.webhook`, payload `{ provider: 'gitlab', deliveryId }`) publishes `Push Hook`, `Tag Push Hook` and
  * `Merge Request Hook` events of the connection's repositories on the Git event bus with `provider: 'gitlab'`; other
- * events, and events of projects that are not the connection's, end `ignored`. The body is dropped when the job ends.
+ * events, and events of projects that are not the connection's, end `ignored`. The body is dropped when the job ends. Of the comments
+ * (`Note Hook`, PRQ-3) those on a merge request that ask something of us (`/nexgile fix`) are published.
  *
  * RPO-2.2: a push is kept as reported (`repositories.push_reported_at`), so the 15-minute look (push-look.ts) leaves
  * the repository out for a day. One to the default branch is published only when nothing reported the same commit before
@@ -28,6 +29,7 @@ import type { GitTokenDeps } from './connections.ts'
 import type { GitEventBus } from './event-bus.ts'
 import { finishDelivery, installationForWebhook, recordDelivery, startDelivery } from './github/store.ts'
 import type { GitServices } from './index.ts'
+import { askingNoteOf } from './gitlab-note.ts'
 import { checkSecretToken, checkSignature } from './gitlab-webhook-signature.ts'
 import { defaultBranchCommit, pushOf } from './push.ts'
 import { keepPushReported, reportHead } from './repository-heads.ts'
@@ -156,7 +158,7 @@ export async function runGitLabWebhookJob(deps: GitLabWebhookJobDeps, bus: GitEv
     const project = objectOf(body?.project)
     const projectId = project?.id
     const fullName = project?.path_with_namespace
-    if (inst && body && (PUBLISHED_EVENTS as readonly string[]).includes(row.event) && typeof projectId === 'number' && Number.isSafeInteger(projectId)) {
+    if (inst && body && ((PUBLISHED_EVENTS as readonly string[]).includes(row.event) || askingNoteOf(row.event, body)) && typeof projectId === 'number' && Number.isSafeInteger(projectId)) {
       const push = pushOf({ provider: 'gitlab', event: row.event, payload: body })
       const repositoryId = await deps.db.withOrg(
         inst.orgId,

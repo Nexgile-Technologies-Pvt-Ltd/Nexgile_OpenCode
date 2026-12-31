@@ -46,8 +46,8 @@ beforeEach(() => {
 const at = (path: string) => `/api/v1/areas/finance/${path}`
 const ask = async (method: string, path: string, body?: unknown, who = otto) => call(program, who, method, at(path), body)
 /** A package whose one workflow waits for the word of a bank, with these rules in its head. A new version each time. */
-async function active(name: string, rules: string | null, { waits = false }: { waits?: boolean } = {}): Promise<string> {
-  const files = workflow({ id: name, triggers: '- { id: desk, kind: manual }\n  - { id: from-shop, kind: api }' })
+async function active(name: string, rules: string | null, { waits = false, more = '' }: { waits?: boolean; more?: string } = {}): Promise<string> {
+  const files = workflow({ id: name, more, triggers: '- { id: desk, kind: manual }\n  - { id: from-shop, kind: api }' })
   const path = `workflows/${name}.yaml`
   if (waits) files[path] = files[path]!.replace('steps:\n', 'steps:\n  - { id: told, title: The bank says it, kind: wait, event: bank-told, key: "${input.order}", deadline: 5h, output: { type: object, properties: { words: { type: string } }, required: [words] } }\n')
   const releaseId = await installedRelease(program, { files: packageOf(files, name, rules === null ? '' : `content_rules: ${rules}\n`) })
@@ -93,6 +93,21 @@ describe('a start', () => {
   test('nobody finds what it hides in the name of a case', async () => {
     const [strict, plain] = [(await start('strict', 'x', { order: PHONE })).body.runId, (await start('plain', 'x', { order: PHONE })).body.runId]
     expect([(await look(strict)).caseKey === PHONE, (await look(plain)).caseKey]).toEqual([false, PHONE])
+  })
+
+  test('a name that one field gives away stands in no other field, no list and no line of the record (#2410)', async () => {
+    for (const [name, rules] of [['named', '{ data: [{ kinds: [name], places: [input], then: hide }] }'], ['unnamed', null]] as const) await active(name, rules, { more: '    about: { type: string }\n' })
+    const input = { about: 'Summer Rain, 4 pieces', note: 'My name is Summer Rain.' }
+    const [named, unnamed] = await Promise.all(['named', 'unnamed'].map(async (name) => (await ask('POST', `workflows/${name}/runs`, { input: { ...input, order: 'O-NAME' } })).body.runId as string))
+    const run = await isOver(named!)
+    const { order, about, note } = await begunWith(named!)
+    const [sign] = /\[person 1 \w+\]/.exec(note)!
+    expect({ order, about, note }).toEqual({ order: 'O-NAME', about: `${sign}, 4 pieces`, note: `My name is ${sign}.` })
+    expect(JSON.stringify([run, await events(named!), await t.owner`select e::text from run_events e where run_id = ${named!}`])).not.toContain('Summer Rain')
+    expect(await begunWith(unnamed!)).toMatchObject(input)
+    // as the key of a case it would stand in every list
+    expect((await start('named', input.note, { order: input.about })).body.error).toMatchObject({ reason: 'case_key_hidden' })
+    expect((await start('named', 'Nothing special.', { order: input.about })).status).toBe(201)
   })
 
   test('a package loosens nothing: what the area refuses is refused, whatever the package says of it', async () => {
@@ -232,6 +247,7 @@ describe('whoever reads the rules of the area', () => {
       data: [{ kinds: ['iban'], places: ['from_outside', 'to_model', 'to_system'], then: 'refuse' }, { kinds: ['email'], places: ['input', 'from_outside', 'to_model', 'to_system'], then: 'refuse' }],
       own: [{ name: 'Project names', places: ['to_system'], then: 'ask' }],
       topics: [], harm: [], ordersWait: false, onlyTopics: [], sense: null, waits: null,
+      judged: { questions: [], own: [] }, severity: { of: [], then: [] },
     })
     // the words that it looks for are for whoever writes the package
     expect(JSON.stringify(await packages())).not.toContain('Falkenhorst')

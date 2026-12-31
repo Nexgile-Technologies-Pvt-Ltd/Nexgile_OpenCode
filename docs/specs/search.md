@@ -297,7 +297,8 @@ link to these lines** and **Ask the agent**, which puts the passage into the que
 screen a result opens at once. With the keyboard: the arrow keys in the tabs; Down in the field, then Up and Down between the results; Enter
 opens one; Tab leads on to the panel.
 
-**The quick field** shows the first result of three kinds, then "See all results".
+**The quick field** shows the first result of three kinds, then "See all results". It and the button in the bar of a page are called "Search
+everything". In a project, a result says its project's key only when it comes from another project.
 
 **Code** is searched on the machine of the project's agent alone, in one project at a time, as `search_code_all` does it. A search does not start the
 machine: the tab says that it sleeps, and an Owner or Admin starts it there. The tab is there while `specs.search_all_code` and
@@ -371,8 +372,10 @@ Rows live in `spec_search_chunks` (migration `0075_specs_search.sql`, [../cloud/
 - **Restores**: a restored spec is indexed again by its `specs.spec.restored` activity, and in any case by its next
   revision.
 - **Catch-up**: `specs.search.verify` runs every 10 minutes. It indexes again whatever changed in the last hour, one
-  organisation at a time, and writes only chunks that differ from their source. A handler or job that failed is
-  repaired within 10 minutes once the cause is gone. API contracts without any chunk, and the comments on them, are
+  organisation at a time, and writes only chunks that differ from their source. When it did not come through for longer
+  than that, it looks back to its last run that did, at most a week: an index that is a day behind catches up within 10
+  minutes once the cause is gone. After a longer stop than a week, run the reindex below. One thing that cannot be
+  indexed holds up no other; the job then ends as failed and looks at it again the next time. API contracts without any chunk, and the comments on them, are
   indexed too: those of before contracts were searched.
 
 Timings measured on the platform's test database (Intel Xeon @ 2.10 GHz, 4 cores):

@@ -41,7 +41,8 @@ export const NetworkRelay = z.strictObject({
 })
 export type NetworkRelay = z.infer<typeof NetworkRelay>
 
-const Person = z.strictObject({ id: Id, name: z.string().max(200) })
+const Named = z.strictObject({ id: Id, name: z.string().max(200) })
+const Person = Named
 
 export const OPEN_FOR = ['nobody', 'all', 'some'] as const
 export type OpenFor = (typeof OPEN_FOR)[number]
@@ -73,6 +74,8 @@ export const NetworkSystem = z.strictObject({
   /** What the relay found when it looked at it last (relay.ts), or `gone`: its file does not name it any more, or `name_taken`: a name of it is one that a workspace needs for Nexgile itself or for its AI model. */
   problem: z.string().max(60).nullable(),
   access: NetworkSystemAccess,
+  /** Connections to a database that chats ask through it (data-connections.ts). Whoever connected one opened the system for it, whatever `access` says. */
+  databases: z.array(Named).max(1000),
   /** In the last `NETWORK_LIMITS.usedDays` days. */
   used: z.strictObject({ connections: z.number().int(), requests: z.number().int(), bytes: z.number().int() }),
   /** Goes up with each change, here and in the relay's file. */
@@ -109,13 +112,15 @@ export const SetSystemAccessBody = z
   })
 export type SetSystemAccessBody = z.infer<typeof SetSystemAccessBody>
 
-/** What one person, or a workspace by itself, did with a system in one hour. */
+/** What one person, a workspace by itself, or a database that chats ask, did with a system in one hour. */
 export const NetworkSystemUse = z.strictObject({
   /** The begin of the hour. */
   hour: Timestamp,
   firstAt: Timestamp,
   lastAt: Timestamp,
-  workspace: z.strictObject({ id: Id, name: z.string().max(200) }),
+  /** One of the two: a program in this workspace, or Nexgile itself, which asked this database for the chats. */
+  workspace: Named.nullable(),
+  database: Named.nullable(),
   /** Null: nobody, such as a task on a schedule; or a person whose account is gone. */
   person: Person.nullable(),
   connections: z.number().int(),

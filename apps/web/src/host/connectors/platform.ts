@@ -145,7 +145,7 @@ export async function connectToCloudWorkspace(args: ConnectArgs): Promise<CloudR
       args.onWorkspace?.(ws)
       if (ws.state === 'running') {
         tell({ kind: 'ready' })
-        return { url: workspaceRpcUrl(args.origin ?? window.location.origin, orgId, workspaceId), label: ws.name, kind: 'cloud-runner', workspace: ws, platform: { orgId, workspaceId }, role: workspaceAccessOf(ws.myAccess) }
+        return { url: workspaceRpcUrl(args.origin ?? window.location.origin, orgId, workspaceId), label: ws.name, kind: 'cloud-runner', workspace: ws, platform: { orgId, workspaceId }, role: workspaceAccessOf(ws.myAccess), ...(ws.myRights && { rights: ws.myRights }) }
       }
       if (isInLine(ws)) {
         // It is started already, and waits for a free workspace (TIM-4). Whoever takes it out of the line does not want it started again

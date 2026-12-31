@@ -1,7 +1,7 @@
 /** The page "Studio" (FIN-6, #2101): an administrator connects this Runtime, two of them trust the key that signs there, and one takes it back. No command, and no start of a program. */
 import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { type Bench, expect, test } from './support/bench.ts'
+import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
@@ -258,13 +258,15 @@ test('without an answer the page finds out by itself what holds, and a page of o
   const { page: alone, context: ofAlone } = await openAs(browser, bench, 'Alma', { [AREA]: ['administrator'] }, { viewport: { width: 390, height: 800 } })
   await expect(alone.getByRole('main')).toContainText('Only somebody who administers every area of this Runtime can change this.')
   await expect(card(alone, name)).toBeVisible()
-  await expect(alone.getByRole('main').getByRole('button')).toHaveCount(0)
+  // what Studio gets to know of the use is a matter of the area itself, where it has that part
+  await expect(alone.getByRole('main').getByRole('button')).toHaveText(ALL_ON ? ['Change'] : [])
   await expectAccessible(alone)
   await fits(alone)
   await ofAlone.close()
 })
 
 test('an administrator of the area says what Studio gets to know of the use, a second one agrees, and less needs nobody else', async ({ browser, bench }) => {
+  await bench.asWritten(AREA)
   const [code, area] = ['CDEF-GHJK-MNPQ-RSTV', WITH_REPORTS]
   const { areas } = await bench.tell('studio', { keys: [unique('use')] })
   const { page: olivia, context: ofOlivia } = await openAs(browser, bench, 'Olivia', everywhere(areas), { area })

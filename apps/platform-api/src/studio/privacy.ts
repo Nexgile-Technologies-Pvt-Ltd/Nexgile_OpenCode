@@ -6,9 +6,9 @@
  * `studio-store.json` (#1775); what they allowed, sent, took back or reported of projects for other organisations, `studio-given.json` (LIB-4); and the versions of shared texts and skills that they wrote, approved or refused, `studio-texts.json` (#1771), each with their words about it; and
  * the versions of decision tables in the library that they wrote, approved or refused, `studio-decision-tables.json` (FLW-4), without the tables;
  * the designs for emails that they took into use, and the pages before ours that they allowed, `studio-mail-designs.json` (STP-3), without the designs;
- * the versions of judges that they wrote and the answers that they marked for one, `studio-judges.json` (QUA-1); for which cases of a step they said
+ * the versions of judges that they wrote or decided about and the answers that they marked for one, `studio-judges.json` (QUA-1, EVA-5); for which cases of a step they said
  * which class is right, `studio-class-cases.json` (FLW-6), without the cases; what they did with the content rules of the organisation, `studio-content-rules.json` (SAF-1), without the rules, and which examples for them they wrote (SAF-2), without the texts; the agents that they answer for
- * with the lists of agents that they keep, `studio-agents.json` (LIB-1); and what they locked, unlocked and asked to unlock in projects,
+ * with the lists of agents that they keep and the notes about agents that name them, `studio-agents.json` (LIB-1, BLD-3); and what they locked, unlocked and asked to unlock in projects,
  * `studio-locks.json` (ORG-4). The files, the entries, the cases and the
  * reports belong to the organisation, whose export has them (privacy/export-studio-tables.ts).
  *
@@ -114,6 +114,7 @@ interface AgentsRow {
   org_id: string
   answers_for: Array<{ projectId: string; agent: string } | { outsideId: string; name: string }>
   views: Array<{ name: string; filters: unknown; createdAt: string }>
+  named_in: Array<{ projectId?: string; agent?: string; outsideId?: string; note: string; isNow: boolean; at: string }>
 }
 
 interface GivenStepRow {
@@ -144,6 +145,8 @@ interface JudgeRow {
   judge: string
   title: string | null
   version: number | null
+  /** What the person decided about this version: `open` or `refused` (EVA-5). */
+  state: string | null
   answer_id: string | null
   mark: number | null
   at: Date
@@ -322,9 +325,11 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
       ...(await ctx.db.withOrg(
         org_id,
         (tx) => tx.named('studio.export_judges')<JudgeRow>`
-          select v.org_id, v.judge_id::text as judge, v.title, v.version, null as answer_id, null::int as mark, v.written_at as at, v.note from studio_judge_versions v where v.org_id = ${tx.orgId} and v.written_by = ${ctx.userId}
+          select v.org_id, v.judge_id::text as judge, v.title, v.version, null as state, null as answer_id, null::int as mark, v.written_at as at, v.note from studio_judge_versions v where v.org_id = ${tx.orgId} and v.written_by = ${ctx.userId}
           union all
-          select a.org_id, coalesce(a.ready, a.judge_id::text), v.title, null, a.id::text, a.mark, a.marked_at, '' from studio_judge_answers a
+          select v.org_id, v.judge_id::text, v.title, v.version, v.state, null, null, v.decided_at, v.reason from studio_judge_versions v where v.org_id = ${tx.orgId} and v.decided_by = ${ctx.userId}
+          union all
+          select a.org_id, coalesce(a.ready, a.judge_id::text), v.title, null, null, a.id::text, a.mark, a.marked_at, '' from studio_judge_answers a
             left join studio_judges j on j.org_id = a.org_id and j.id = a.judge_id left join studio_judge_versions v on v.org_id = j.org_id and v.judge_id = j.id and v.version = j.version
           where a.org_id = ${tx.orgId} and a.marked_by = ${ctx.userId} order by at`,
         { name: 'studio.export', userId: ctx.userId },
@@ -365,8 +370,10 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
           select * from (select ${tx.orgId}::uuid as org_id,
             coalesce((select jsonb_agg(jsonb_build_object('projectId', project_id, 'agent', agent) order by project_id, agent) from studio_registry_notes where org_id = ${tx.orgId} and owner_id = ${ctx.userId}), '[]')
               || coalesce((select jsonb_agg(jsonb_build_object('outsideId', id, 'name', name) order by id) from studio_registry_outside where org_id = ${tx.orgId} and owner_id = ${ctx.userId}), '[]') as answers_for,
-            coalesce((select jsonb_agg(jsonb_build_object('name', name, 'filters', query, 'createdAt', created_at) order by created_at, id) from studio_registry_views where org_id = ${tx.orgId} and user_id = ${ctx.userId}), '[]') as views) a
-          where answers_for <> '[]' or views <> '[]'`,
+            coalesce((select jsonb_agg(jsonb_build_object('name', name, 'filters', query, 'createdAt', created_at) order by created_at, id) from studio_registry_views where org_id = ${tx.orgId} and user_id = ${ctx.userId}), '[]') as views,
+            coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('projectId', v.project_id, 'agent', v.agent, 'outsideId', v.outside_id, 'note', h.name, 'isNow', h.revision = v.revision, 'at', h.changed_at)) order by h.changed_at, h.value_id)
+              from studio_registry_value_history h join studio_registry_values v on v.org_id = h.org_id and v.id = h.value_id where h.org_id = ${tx.orgId} and h.person_id = ${ctx.userId}), '[]') as named_in) a
+          where answers_for <> '[]' or views <> '[]' or named_in <> '[]'`,
         { name: 'studio.export', userId: ctx.userId },
       )),
     )
@@ -460,7 +467,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   ctx.count('studioMailDesigns', mailDesigns.length)
   ctx.archive.addRedactedJson(
     'studio-judges.json',
-    judges.map((r) => ({ orgId: r.org_id, judge: r.judge, title: r.title, at: new Date(r.at).toISOString(), ...(r.answer_id === null ? { version: r.version, words: r.note } : { answerId: r.answer_id, mark: r.mark }) })),
+    judges.map((r) => ({ orgId: r.org_id, judge: r.judge, title: r.title, at: new Date(r.at).toISOString(), ...(r.state !== null && { decided: r.state }), ...(r.answer_id === null ? { version: r.version, words: r.note } : { answerId: r.answer_id, mark: r.mark }) })),
   )
   ctx.count('studioJudges', judges.length)
   ctx.archive.addRedactedJson(
@@ -475,9 +482,12 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   ctx.count('studioContentRules', rules.length)
   ctx.archive.addRedactedJson(
     'studio-agents.json',
-    agents.map((r) => ({ orgId: r.org_id, answersFor: r.answers_for, views: r.views.map((view) => ({ ...view, createdAt: new Date(view.createdAt).toISOString() })) })),
+    agents.map((r) => ({
+      orgId: r.org_id, answersFor: r.answers_for, views: r.views.map((view) => ({ ...view, createdAt: new Date(view.createdAt).toISOString() })),
+      namedIn: r.named_in.map((note) => ({ ...note, at: new Date(note.at).toISOString() })),
+    })),
   )
-  ctx.count('studioAgents', agents.reduce((sum, r) => sum + r.answers_for.length + r.views.length, 0))
+  ctx.count('studioAgents', agents.reduce((sum, r) => sum + r.answers_for.length + r.views.length + r.named_in.length, 0))
   ctx.archive.addRedactedJson(
     'studio-locks.json',
     locks.map((r) => ({ orgId: r.org_id, projectId: r.project_id, project: r.title, path: r.path, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),

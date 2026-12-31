@@ -102,8 +102,8 @@ describe('what somebody chooses', () => {
     ])
   })
   test('a new one begins with what is usual for its system', () => {
-    expect(newPlace({ connection: 'company', system: 'sharepoint' })).toEqual({ connection: 'company', place: null, rights: 'there', title: '', repeats: '0 * * * *' })
-    expect(newPlace({ connection: 'notes', system: 'notion' })).toEqual({ connection: 'notes', place: null, rights: 'base', title: '', repeats: '0 2 * * *' })
+    expect(newPlace({ connection: 'company', system: 'sharepoint' })).toEqual({ connection: 'company', place: null, rights: 'there', title: '', repeats: '0 * * * *', atOnce: true })
+    expect(newPlace({ connection: 'notes', system: 'notion' })).toEqual({ connection: 'notes', place: null, rights: 'base', title: '', repeats: '0 2 * * *', atOnce: true })
   })
   test('a place has to be chosen, and one that is there needs a name', () => {
     const one = newPlace({ connection: 'company', system: 'sharepoint' })

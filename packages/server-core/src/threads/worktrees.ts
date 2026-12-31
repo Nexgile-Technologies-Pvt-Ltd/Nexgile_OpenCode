@@ -31,6 +31,7 @@
  */
 
 import { execFile, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
@@ -146,10 +147,18 @@ export function git(dir: string, args: string[], options: { timeoutMs?: number; 
  * without a limit. Not git's own `--output`: in the cloud each call runs in a sandbox where that path is read-only.
  */
 export function gitToFile(dir: string, args: string[], file: string, options: { timeoutMs?: number } = {}): Promise<Omit<GitRun, 'stdout'>> {
+  return gitWithFile(dir, args, openSync(file, 'w', 0o600), 'out', options)
+}
+
+/** Runs git with `file` as what it reads from its standard input, for the same reason: in its sandbox there is no such path. */
+export function gitFromFile(dir: string, args: string[], file: string, options: { timeoutMs?: number } = {}): Promise<Omit<GitRun, 'stdout'>> {
+  return gitWithFile(dir, args, openSync(file, 'r'), 'in', options)
+}
+
+function gitWithFile(dir: string, args: string[], fd: number, way: 'in' | 'out', options: { timeoutMs?: number }): Promise<Omit<GitRun, 'stdout'>> {
   return new Promise((done) => {
-    const out = openSync(file, 'w', 0o600)
     const child = spawn('git', ['-C', dir, ...args], {
-      stdio: ['ignore', out, 'pipe'],
+      stdio: way === 'in' ? [fd, 'ignore', 'pipe'] : ['ignore', fd, 'pipe'],
       timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
       windowsHide: true,
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
@@ -159,7 +168,7 @@ export function gitToFile(dir: string, args: string[], file: string, options: { 
     const finish = (code: number | null, problem = '') => {
       if (ended) return
       ended = true
-      closeSync(out)
+      closeSync(fd)
       done({ ok: code === 0, code, stderr: stderr.trim() || problem })
     }
     child.stderr?.on('data', (chunk: Buffer) => { if (stderr.length < 64 * 1024) stderr += chunk })
@@ -214,6 +223,11 @@ export interface ThreadWorktreesOptions {
   hooksBase?: string
   /** Max Worktrees per repository (20). */
   maxPerRepo?: number
+  /**
+   * MCH-2: the end of each branch name that is made here, for a machine that only one thread has: it cannot see which names the threads
+   * on other machines took.
+   */
+  branchEnd?: string
   log?: (line: string) => void
 }
 
@@ -349,7 +363,7 @@ export class ThreadWorktrees {
   /** The thread's branch: `nexgile/thread-<project8>/<slug>`, `-2`… when that name is taken. */
   private async freeBranch(repoRoot: string, projectId: string, title: string): Promise<string> {
     for (let n = 1; n <= MAX_BRANCH_ORDINAL; n++) {
-      const branch = threadBranch(projectId, title, n)
+      const branch = threadBranch(projectId, title, n) + (this.options.branchEnd ? `-${this.options.branchEnd}` : '')
       const exists = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
       if (!exists.ok) return branch
     }
@@ -703,7 +717,7 @@ export class ThreadWorktrees {
    */
   async snapshot(worktree: string, threadId: string): Promise<string | undefined> {
     mkdirSync(this.base, { recursive: true })
-    const indexFile = join(this.base, `.snapshot-${threadIdKey(threadId)}.index`)
+    const indexFile = join(this.base, `.snapshot-${threadIdKey(threadId)}-${randomUUID()}.index`)
     const env = { GIT_INDEX_FILE: indexFile }
     try {
       await gitText(worktree, ['read-tree', 'HEAD'], { env })

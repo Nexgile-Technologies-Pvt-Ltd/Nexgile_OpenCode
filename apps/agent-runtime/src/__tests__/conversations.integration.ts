@@ -9,6 +9,7 @@ import { takeRole } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { asksFor, decide, helpdeskIn, HelpdeskWorld, type Says, Talker, wordsOf } from './helpdesk.ts'
+import { ALL_ON } from './all-parts.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
@@ -90,8 +91,8 @@ describe('a conversation', () => {
     const { body: messages } = await mia.ask('GET', `/conversations/${first.conversation}/messages`)
     expect(messages.messages.map(({ number, role }: { number: number; role: string }) => [number, role])).toEqual([[1, 'person'], [2, 'agent'], [3, 'person'], [4, 'agent']])
     expect(messages).toMatchObject({ hasEarlier: false, hasLater: false })
-    // this area asks nobody what they think of an answer
-    expect(messages.messages.filter((one: object) => 'mark' in one)).toEqual([])
+    // this area asks nobody what they think of an answer, unless every part is on
+    expect(messages.messages.filter((one: object) => 'mark' in one)).toHaveLength(ALL_ON ? 2 : 0)
   })
 
   test('what the agent reads twice stands in the answer once', async () => {

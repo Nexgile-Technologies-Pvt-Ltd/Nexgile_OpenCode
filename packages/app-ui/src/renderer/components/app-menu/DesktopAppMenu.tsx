@@ -40,7 +40,7 @@ import type { MenuItem, MenuSection } from "../../../shared/menu-schema"
 import type { ElectronAPI } from "../../../shared/types"
 import type { AppMenuProps } from "./types"
 import { useSettingsMenuItems } from "@/host/settings-pages"
-import { useHostCapabilities } from "@/host"
+import { useHostCapabilities, useRightsAllow } from "@/host"
 import { availableMenuItems } from "./available-items"
 
 type MenuActionHandlers = {
@@ -187,6 +187,7 @@ export function DesktopAppMenu({
   const canQuit = isMethodAvailable('menuQuit')
 
   const newChatHotkey = useActionLabel('app.newChat').hotkey
+  const mayStart = useRightsAllow('sessions:create')
   const newWindowHotkey = useActionLabel('app.newWindow').hotkey
   const settingsHotkey = useActionLabel('app.settings').hotkey
   const keyboardShortcutsHotkey = useActionLabel('app.keyboardShortcuts').hotkey
@@ -239,11 +240,13 @@ export function DesktopAppMenu({
         </TopBarButton>
       </DropdownMenuTrigger>
       <StyledDropdownMenuContent align="start" minWidth="min-w-48">
-        <StyledDropdownMenuItem onClick={onNewChat}>
-          <SquarePenRounded className="h-3.5 w-3.5" />
-          {t(ROOT_MENU.newChat.labelKey)}
-          {newChatHotkey && <DropdownMenuShortcut className="pl-6">{newChatHotkey}</DropdownMenuShortcut>}
-        </StyledDropdownMenuItem>
+        {mayStart && (
+          <StyledDropdownMenuItem onClick={onNewChat}>
+            <SquarePenRounded className="h-3.5 w-3.5" />
+            {t(ROOT_MENU.newChat.labelKey)}
+            {newChatHotkey && <DropdownMenuShortcut className="pl-6">{newChatHotkey}</DropdownMenuShortcut>}
+          </StyledDropdownMenuItem>
+        )}
         {onNewWindow && (
           <StyledDropdownMenuItem onClick={onNewWindow}>
             <AppWindow className="h-3.5 w-3.5" />

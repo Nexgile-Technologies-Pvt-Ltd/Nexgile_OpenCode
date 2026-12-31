@@ -341,6 +341,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.containers.RESET,
   RPC_CHANNELS.containers.ADD_PACKAGES,
   RPC_CHANNELS.containers.REMOVE_PACKAGES,
+  RPC_CHANNELS.containers.RESET_PACKAGES,
   RPC_CHANNELS.containers.STATE_CHANGED,
 
   // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
@@ -485,6 +486,25 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.cloudAccount.SIGN_IN,
   RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
   RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
+
+  // chatToCloud — a chat of this computer, its folder and this computer's Nexgile Cloud account (CLI-5)
+  RPC_CHANNELS.chatToCloud.GET_OVERVIEW,
+  RPC_CHANNELS.chatToCloud.LOOK,
+  RPC_CHANNELS.chatToCloud.GET_TARGETS,
+  RPC_CHANNELS.chatToCloud.SEND,
+  RPC_CHANNELS.chatToCloud.GO_ON,
+  RPC_CHANNELS.chatToCloud.STOP,
+  RPC_CHANNELS.chatToCloud.CHANGED,
+
+  // chatToComputer — a chat of a cloud workspace comes into a folder of this computer, with this computer's Nexgile Cloud account (CLI-6)
+  RPC_CHANNELS.chatToComputer.GET_OVERVIEW,
+  RPC_CHANNELS.chatToComputer.LOOK,
+  RPC_CHANNELS.chatToComputer.FOLDER,
+  RPC_CHANNELS.chatToComputer.BRING,
+  RPC_CHANNELS.chatToComputer.GO_ON,
+  RPC_CHANNELS.chatToComputer.STOP_STEP,
+  RPC_CHANNELS.chatToComputer.STOP,
+  RPC_CHANNELS.chatToComputer.CHANGED,
 
   // workItems — Nexgile Cloud's work items on this computer, run in its local projects (HND-03)
   RPC_CHANNELS.workItems.LIST,
@@ -1026,6 +1046,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.threads.GET_THREAD_STEP,
   RPC_CHANNELS.threads.SEND_TO_THREAD,
   RPC_CHANNELS.threads.SET_THREAD_PROFILE,
+  RPC_CHANNELS.threads.SET_THREAD_MACHINE,
+  RPC_CHANNELS.threads.ANSWER_MEMORY_NOTE,
   RPC_CHANNELS.threads.RUN_INSIGHTS,
   RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE,
   RPC_CHANNELS.threads.REMEMBER_INSIGHTS,
@@ -1061,6 +1083,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.threads.ANSWER_WAIT,
   RPC_CHANNELS.threads.START_OUTSIDE_THREAD,
   RPC_CHANNELS.threads.SEND_TO_OUTSIDE_THREAD,
+  RPC_CHANNELS.threads.READ_OUTSIDE_THREAD,
+  RPC_CHANNELS.threads.ANSWER_OUTSIDE_ASK,
 
   // pages — workspace pages (mini dashboards)
   RPC_CHANNELS.pages.GET,
@@ -1198,6 +1222,18 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.previews.START,
   RPC_CHANNELS.previews.COMMENT,
   RPC_CHANNELS.previews.LINK,
+  // webEditor — SHW-6: a person's editor in the browser, on the cloud runner, for platform-api's web-editor service
+  RPC_CHANNELS.webEditor.OPEN,
+  RPC_CHANNELS.webEditor.STATE,
+  RPC_CHANNELS.webEditor.CLOSE,
+
+  // chatMoves — CLI-5: a chat that comes from a person's computer, on the cloud runner, for platform-api's chat-moves service
+  RPC_CHANNELS.chatMoves.PREPARE,
+  RPC_CHANNELS.chatMoves.TAKE,
+  RPC_CHANNELS.chatMoves.DROP,
+  RPC_CHANNELS.chatMoves.LOOK,
+  RPC_CHANNELS.chatMoves.GIVE,
+  RPC_CHANNELS.chatMoves.GONE,
 
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live

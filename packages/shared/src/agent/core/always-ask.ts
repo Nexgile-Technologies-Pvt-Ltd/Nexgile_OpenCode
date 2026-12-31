@@ -29,7 +29,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { resolveConfigDir } from '../../config/paths.ts';
 import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand, type ShellCommand } from './shell-commands.ts';
 
-export type AlwaysAskKind = 'deletion' | 'protected_path';
+/** `rules`: a set of rules of the chat asks (CTL-6, `rule-checks.ts`). */
+export type AlwaysAskKind = 'deletion' | 'protected_path' | 'rules';
 
 export interface AlwaysAskMatch {
   kind: AlwaysAskKind;

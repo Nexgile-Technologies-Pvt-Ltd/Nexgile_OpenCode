@@ -6,10 +6,11 @@ import { useId } from 'react'
 import type { Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { oftenIn } from '../../inbox/often.ts'
+import { Others } from '../../inbox/pages/Others.tsx'
 import { Until } from '../../inbox/pages/parts.tsx'
 import { nameOfEntry } from '../../inbox/own-question.ts'
 import { Inbox } from '../../pages/Inbox.tsx'
-import type { AreaOfMe } from '../../pages/index.ts'
+import { type AreaOfMe, beginsAtWork } from '../../pages/index.ts'
 import { caseInWords, nameOfRun } from '../../runs/name.ts'
 import { StateMark } from '../../runs/pages/StateMark.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
@@ -63,7 +64,10 @@ function AllCases({ area }: { area: AreaOfMe }) {
   return (
     <Page title={t('work.cases')}>
       <div className="max-w-4xl space-y-8">
-        <ForYou area={area} />
+        <div>
+          {beginsAtWork(area) && <Others area={area.id} unknown={0} />}
+          <ForYou area={area} />
+        </div>
         <section aria-labelledby={id}>
           <h2 id={id} className="mb-2 text-label-lg font-semibold">
             {t('work.cases.own')}

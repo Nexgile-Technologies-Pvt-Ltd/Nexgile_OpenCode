@@ -5,6 +5,7 @@
 import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_UNIT_RULE_LIMITS as L, type StudioUnitContent, type StudioUnitHolds, type StudioUnitLimit, type StudioUnitRef, type StudioUnitRuleLayer, type StudioUnitRuleSet } from '@nexgile/platform-client'
 import { isStricter } from '@nexgile/agent-spec/content'
+import { runsStudio } from '../access/store.ts'
 import { textList, uuidList } from '../lists.ts'
 import { approves } from '../rights.ts'
 import { peopleOf } from './people-store.ts'
@@ -94,7 +95,7 @@ export async function insertRules(tx: OrgTx, s: { unitId: UnitId; layer: StudioU
 export async function approversIn(tx: OrgTx, unitId: UnitId, of: UnitId): Promise<number> {
   const [row] = await forNobody(tx, () => tx.named('studio.units.approvers')<{ n: number }>`
     select count(*)::int as n from memberships m where m.org_id = ${tx.orgId} and (m.ends_at is null or m.ends_at > now()) and ${approves(tx, 'studio.release.approve')}
-      ${unitId ? tx.fragment`and (m.role in ('owner', 'admin') or m.user_id in (select org_unit_reached_by(${tx.orgId}, ${unitId}, 3::smallint)))` : tx.fragment``}
+      ${unitId ? tx.fragment`and (${runsStudio(tx)} or m.user_id in (select org_unit_reached_by(${tx.orgId}, ${unitId}, 3::smallint)))` : tx.fragment``}
       ${of ? tx.fragment`and m.user_id in ${peopleOf(tx, of)}` : tx.fragment``}`)
   return row!.n
 }

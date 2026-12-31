@@ -71,12 +71,14 @@ const MAIN = 'main'
 const FAST = 'fast'
 const PICKED = 'picked'
 const ELSEWHERE = 'elsewhere'
+/** Whether an answer may have helpers now. */
+let helpersOn = false
 
 /** Shares this app's flags store, so a flag changed here is seen by the routes and the chat environment at once. */
 const sharedApp = () => w.app({ deps: { flags: w.deps.flags } })
 
 beforeAll(async () => {
-  w = await orgsWorld()
+  w = await orgsWorld({ closed: ['specs.full_depth'] })
   c = await twoOrgs(w, 'agm')
   A = c.orgA.id
   B = c.orgB.id
@@ -152,7 +154,7 @@ beforeAll(async () => {
         return { added: [], removed: [] }
       },
     },
-    toolFlag: () => false,
+    toolFlag: (key) => helpersOn && (key === 'specs.mcp' || key === 'specs.agent_helpers'),
     mcpUrl: cfg.mcpUrl,
     flushMs: 50,
     statusPollMs: 200,
@@ -707,6 +709,34 @@ describe('a word in place of a name (TIM-2)', () => {
     }
   })
 
+  test('a question to the strong model may take twice as long, for the same money; it stays a question, and nothing else gets that time', async () => {
+    const limits = async (chatId: string, text: string) => {
+      const { answer } = await turn(P.editor, chatId, text)
+      const { timeoutMs, maxCostUsd } = requests.at(-1)!
+      const [job] = await w.t.admin`select payload ->> 'timeoutMs' as ms from jobs where kind = 'agent_chat.watchdog' and payload ->> 'messageId' = ${answer.id}`
+      return [timeoutMs, maxCostUsd, job ? Number(job.ms) : null]
+    }
+    const [short, long] = [[60_000, 0.5, 60_000], [120_000, 0.5, 120_000]]
+    const strong = await chatWith(P.editor, 'strong')
+    expect([await limits(strong.id, FIND), await limits(strong.id, ASK)]).toEqual([long, long])
+    const quick = await chatWith(P.editor, 'quick')
+    expect([await limits(quick.id, FIND), await limits(quick.id, 'Check this page for contradictions')]).toEqual([short, short])
+    // Recommended takes the strong model to check, also where the chat has no word at all
+    for (const chat of [await chatWith(P.editor, 'recommended'), await chatWith(P.editor)]) {
+      expect([await limits(chat.id, FIND), await limits(chat.id, ASK), await limits(chat.id, 'Check this page for contradictions')]).toEqual([short, short, long])
+    }
+    // what it writes has the time of longer work, as with every model
+    expect((await limits(strong.id, WRITE))[0]).toBe(cfg.chatWorkflowTimeoutMs)
+    // a name is no word
+    expect(await limits((await newChat(P.editor, STRONG)).id, FIND)).toEqual(short)
+    await deep(false)
+    try {
+      expect(await limits(strong.id, FIND)).toEqual(short)
+    } finally {
+      await deep(true)
+    }
+  })
+
   test('nobody said what stands behind the words: what fits does the work', async () => {
     await setWords(null)
     const now = await words(P.editor, 'agent')
@@ -775,15 +805,26 @@ describe('a word in place of a name (TIM-2)', () => {
     expect<unknown[]>([[null, 'strong'], [QUICK, null], [null, 'quick']]).toContainEqual([model, modelWord])
   })
 
-  test('a helper reads with the quick model while Recommended writes', async () => {
+  test('a helper reads with the quick model while Recommended writes; the answer says so only where it may have helpers', async () => {
     // both words have models of one connection, which may have the same sources
     await setWords({ strong: MIDDLE, recommended: MIDDLE, quick: QUICK })
-    const before = requests.length
-    const { answer } = await turn(P.editor, (await chatWith(P.editor)).id, WRITE)
-    const { helpers } = requests[before]!
-    if (helpers) expect([helpers.llmConnection, helpers.model, answer.answerModel?.helpers]).toEqual([`org-${FAST}`, 'deepseek-chat', 'deepseek-chat'])
-    const strong = await turn(P.editor, (await chatWith(P.editor, 'strong')).id, WRITE)
-    expect(strong.answer.answerModel?.helpers).toBeUndefined()
+    const asked = async (word?: 'strong') => {
+      const { answer } = await turn(P.editor, (await chatWith(P.editor, word)).id, WRITE)
+      const { helpers } = requests.at(-1)!
+      return [helpers ? [helpers.llmConnection, helpers.model] : null, answer.answerModel?.helpers]
+    }
+    expect(await asked()).toEqual([null, undefined])
+    helpersOn = true
+    try {
+      expect(await asked()).toEqual([[`org-${FAST}`, 'deepseek-chat'], 'deepseek-chat'])
+      // Strong is strong for all of it
+      expect(await asked('strong')).toEqual([[undefined, undefined], undefined])
+      // another connection may have other rules about who reads what: the helpers stay with the answer's own
+      await setWords({ strong: STRONG, recommended: MIDDLE, quick: QUICK })
+      expect(await asked()).toEqual([[undefined, undefined], undefined])
+    } finally {
+      helpersOn = false
+    }
   })
 
   test('what each word costs is said by the work, never as 0, and as not known where nobody knows a price', async () => {
@@ -809,16 +850,24 @@ describe('a word in place of a name (TIM-2)', () => {
     expect((await api.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/ai-connections/${connections.get('priced')!.id}`)).status).toBeLessThan(300)
   })
 
-  test('what such answers did cost says it better, from the third on', async () => {
-    const chat = await chatWith(P.editor, 'quick')
-    for (let i = 0; i < 3; i++) await turn(P.editor, chat.id, WRITE)
-    await w.t.admin`update spec_agent_chat_messages set cost_usd = 0.42 where chat_id = ${chat.id} and role = 'agent'`
-    const { prices } = await words(P.editor, 'agent')
-    // the middle of all that wrote with this model: the ones of the tests above cost next to nothing, so it is told by this chat alone
-    const [{ usd }] = await w.t.admin`
-      select percentile_cont(0.5) within group (order by cost_usd)::float8 as usd from spec_agent_chat_messages
-      where org_id = ${A} and answer_model ->> 'model' = 'deepseek-chat' and answer_model ->> 'work' = 'build' and status = 'done' and cost_usd > 0 and answer_model ->> 'helpers' is null`
-    expect(prices!.build!.quick).toBeCloseTo(usd as number, 4)
+  test('what the first answers of such chats did cost says it better, from the third chat on', async () => {
+    await connection('learned', 'Learned', ['deepseek-v4-pro'], 'deepseek-v4-pro')
+    await setWords({ strong: STRONG, recommended: MIDDLE, quick: choice('learned', 'deepseek-v4-pro') })
+    const named = async () => (await words(P.editor, 'agent')).prices!.build!.quick!
+    const before = await named()
+    for (let i = 0; i < 3; i++) {
+      expect(await named()).toBe(before)
+      const chat = await chatWith(P.editor, 'quick')
+      for (let n = 0; n < 3; n++) await turn(P.editor, chat.id, WRITE)
+      // the further ones know what the first one read: they say nothing about the next chat
+      await w.t.admin`
+        update spec_agent_chat_messages m set cost_usd = case when exists (select 1 from spec_agent_chat_messages b where b.chat_id = m.chat_id and b.role = 'agent' and (b.created_at, b.id) < (m.created_at, m.id)) then 0.001 else 0.42 end
+        where chat_id = ${chat.id} and role = 'agent'`
+    }
+    expect(before).not.toBeCloseTo(0.42, 2)
+    expect(await named()).toBeCloseTo(0.42, 4)
+    await setWords(null)
+    expect((await api.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/ai-connections/${connections.get('learned')!.id}`)).status).toBeLessThan(300)
   })
 
   test('a guest is told what the words stand for in no other way than before, and no price', async () => {

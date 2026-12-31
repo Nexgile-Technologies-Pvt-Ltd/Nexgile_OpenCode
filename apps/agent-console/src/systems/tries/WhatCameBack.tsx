@@ -22,6 +22,8 @@ import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { sizeOf } from '../../ui/size.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { HowItLooks } from './HowItLooks.tsx'
+import { LineByLine } from './LineByLine.tsx'
+import { besideIn } from './lines.ts'
 import { messageIn } from './message.ts'
 import { RecordTable } from './RecordTable.tsx'
 import { tablesIn } from './records.ts'
@@ -188,7 +190,9 @@ function Row({ area, app, one, isNewest, timeZone, takeBack }: Omit<WhatCameBack
 function Outside({ system, schema, input, shown, times }: { system: string; schema: DataSchema; input: Tried['input']; shown: Shown; times: Times }) {
   const { t, language } = useTexts()
   const message = 'cut' in shown ? null : messageIn(schema, shown.value, input)
-  const { tables, rest } = 'cut' in shown ? { tables: [], rest: null } : tablesIn(schema, inOrder(schema, shown.value as Json))
+  const beside = 'cut' in shown ? null : besideIn(schema, shown.value as Json)
+  const { schema: shape, rest: value } = beside ?? { schema, rest: 'cut' in shown ? null : (shown.value as Json) }
+  const { tables, rest } = 'cut' in shown ? { tables: [], rest: null } : tablesIn(shape, inOrder(shape, value))
   return (
     <OutsideBox source={t('connections.try.from', { system })}>
       {'cut' in shown ? (
@@ -206,7 +210,8 @@ function Outside({ system, schema, input, shown, times }: { system: string; sche
               <HowItLooks message={message} times={times} />
             </>
           )}
-          {(rest !== null || tables.length === 0) && <Values value={rest} fields={fieldsOf(schema)} times={times} />}
+          {beside && <LineByLine {...beside} />}
+          {(rest !== null || tables.length === 0) && <Values value={rest} fields={fieldsOf(shape)} times={times} />}
           {tables.map((records, index) => (
             <RecordTable key={index} records={records} times={times} />
           ))}
@@ -237,6 +242,7 @@ function Asked({ area, one, asks, times, at, refresh }: { area: string; one: Tri
       ))}
       <ComesOfIt area={area} view={{ shows: asks.shows, files: [], asksFirst: one.asksFirst }} times={times} />
       {asks.shows === null && ('cut' in asks.input ? <p className="break-words">{visible(asks.input.cut)}</p> : <Values value={inOrder(one.schema, asks.input.value as Json)} fields={fieldsOf(one.schema)} times={times} />)}
+      {one.undo === null && <p>{t('connections.try.final')}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <Button look="main" disabled={isOff} onClick={say('yes')}>
           {t('connections.try.yes')}

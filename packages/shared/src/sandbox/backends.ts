@@ -19,6 +19,7 @@ import { posix } from 'path';
 import { bunStartFlags } from '../utils/bun-start-flags.ts';
 import { SANDBOX_DOCKER_PORTS_ENV } from './settings.ts';
 import { SANDBOX_SYSTEMS_BRIDGE_ENV } from './systems.ts';
+import { systemTreeArgs, type SystemTree } from './system-tree.ts';
 
 export type SandboxBackendKind = 'bwrap' | 'sandbox-exec' | 'wsl';
 
@@ -105,8 +106,14 @@ export interface SandboxPlanInput {
    * (`systems.ts`). Only with `limited` network through the Unix-socket bridge.
    */
   systems?: { overlays: { source: string; target: string }[]; bridge: string };
+  /** SHW-6: folders that stand in place of others (`target` exists), writable: a person's own state for a program that keeps it in the home folder. */
+  mounts?: readonly { source: string; target: string }[];
   /** MCH-5: the folder with the open ports of the workspace's containers, for the bridge; with the same network only. */
   dockerPorts?: string;
+  /** MCH-5: the workspace's own system folders in place of the image's (`system-tree.ts`). */
+  system?: SystemTree;
+  /** MCH-10: the devices of the workspace's graphics card (`graphics.ts`), as they are. */
+  devices?: readonly string[];
 }
 
 export interface SandboxPlan {
@@ -189,7 +196,9 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
     ...(input.interactive ? [] : ['--new-session']),
     '--unshare-pid',
     '--ro-bind', '/', '/',
+    ...(input.system ? systemTreeArgs(input.system) : []),
     '--dev', '/dev',
+    ...(input.devices ?? []).flatMap(path => ['--dev-bind-try', path, path]),
     '--proc', '/proc',
     '--bind', mapPath(input.tmpDir), '/tmp',
   ];
@@ -210,6 +219,7 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
   for (const p of new Set(input.writable.map(mapPath))) mounts.push({ path: p, rank: 2, args: ['--bind', p, p] });
   mounts.sort((a, b) => depth(a.path) - depth(b.path) || a.rank - b.rank || a.path.localeCompare(b.path));
   for (const mount of mounts) args.push(...mount.args);
+  for (const { source, target } of input.mounts ?? []) args.push('--bind', mapPath(source), mapPath(target));
   for (const { source, target } of input.systems?.overlays ?? []) args.push('--ro-bind', mapPath(source), target);
 
   const env: Record<string, string> = { TMPDIR: '/tmp', NEXGILE_SANDBOX: 'bwrap', NEXGILE_SANDBOX_NETWORK: input.network };

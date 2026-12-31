@@ -297,15 +297,25 @@ describe('the program with a real container', () => {
       const kept = await early.run('remove', '--yes')
       expect([kept.code, kept.text]).toEqual([78, expect.stringContaining('It runs. Stop it first')])
 
-      const pair = async () => {
-        const paired = await early.run('pair', (await r.m.key()).key)
+      // another name for the same servers: it says which one is right, and the key was not used up
+      const { key } = await r.m.key()
+      const named = new URL(r.m.network.url)
+      const settings = JSON.parse(readFileSync(early.settings, 'utf8')) as object
+      early.set({ ...settings, server: `http://localhost:${named.port}` })
+      const elsewhere = await early.run('pair', key)
+      early.set(settings)
+      expect([elsewhere.code, elsewhere.text]).toEqual([1, expect.stringContaining(`This Nexgile has the address ${named.origin}`)])
+      expect(elsewhere.text).not.toContain('Make a new one')
+
+      const pair = async (its = key) => {
+        const paired = await early.run('pair', its)
         expect([paired.code, paired.text]).toEqual([0, expect.stringContaining('✓ Connected outwards')])
         return JSON.parse(readFileSync(join(early.folder, 'machine.json'), 'utf8')) as { machineId: string; certificate: { id: string } }
       }
       const first = await pair()
       expect((await r.m.shown(first.machineId)).state).toBe('works')
       expect((await early.run('status')).text).toContain('"early" of ')
-      const second = await pair()
+      const second = await pair((await r.m.key()).key)
       expect(second.certificate.id).not.toBe(first.certificate.id)
       expect((await r.m.shown(second.machineId)).state).toBe('works')
       // one start each time: it did not end and begin again and again until somebody had paired it

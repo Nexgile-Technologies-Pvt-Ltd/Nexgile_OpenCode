@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SearchWorld, page } from '../../../security/search/__tests__/search-world.ts'
 import { registerSearchHosts, searchHosts } from '../search-workspace.ts'
-import { workspaceRoleFor } from '../access.ts'
+import { placeFor } from '../access.ts'
 import { getWorkspace } from '../store.ts'
 import { runnerEnvContext, runnerEnv } from '../env.ts'
 
@@ -59,7 +59,7 @@ describe('the workspace of a search', () => {
     for (const who of [owner, editor]) {
       expect((await s.w.call(who, 'PUT', `${base()}/access/${editor.userId}`, { role: 'editor' })).status).toBeGreaterThanOrEqual(400)
       // what the gateway asks before it opens a connection
-      expect(await s.w.t.db.withOrg(s.A, (tx) => workspaceRoleFor(tx, workspaceId, who.userId), { name: 'test' })).toBeNull()
+      expect(await s.w.t.db.withOrg(s.A, (tx) => placeFor(tx, workspaceId, who.userId), { name: 'test' })).toBeNull()
     }
     const repositories = await s.w.call(owner, 'PUT', `${base()}/repositories`, { repositoryIds: [] })
     expect(repositories.status).toBeGreaterThanOrEqual(400)

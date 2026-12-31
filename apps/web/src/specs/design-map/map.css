@@ -361,7 +361,7 @@
 }
 /* Over a list the card stays at the top while the rows go by, and no row that gets the focus is behind it */
 .map-rows > .map-card, .part-map[data-view=list] > .map-card { position: sticky; z-index: 2; top: 0; max-height: 45dvh; overflow-y: auto; }
-:is(.map-rows, .part-map[data-view=list]):has(> .map-card) > :not(.map-card) :is(a, button) { scroll-margin-top: 45dvh; }
+:is(.map-rows, .part-map[data-view=list])[data-under-card] > :not(.map-card) :is(a, button) { scroll-margin-top: 45dvh; }
 /* How a request goes: at most a few lines of the room, the rest is scrolled to */
 .map-way {
   max-height: 7.5rem;
@@ -387,6 +387,7 @@
   font-size: var(--fs-caption);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  forced-color-adjust: none;
 }
 
 .map-feature-chip {

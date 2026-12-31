@@ -12,11 +12,14 @@
  *   again in a minute (the answer's `Retry-After` is 60 s). `ProblemNotice` is an alert, so it is announced.
  * - 400 `confirm_mismatch` on delete: `cloud.workspace.delete.mismatch`.
  * - 409 `conflict` with `machine_<problem>` or `no_machine` (MCH-9): the machine of the organisation on which the workspace lies, or would, cannot run it now.
+ *   With `only_on_machines` and its kind (MCH-10): the rule of a pool says where the workspace may run, and names it.
  * - 429: the wait.
  */
 import type { PlaceProblem } from '@nexgile/platform-client'
-import { codeOf, detailNumber, detailString, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
-import { PLACE_PROBLEM_KEYS } from './state-labels'
+import { formatList } from '../../format'
+import { apart } from '../../shell/display'
+import { codeOf, detailNumber, detailString, detailStrings, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { PLACE_PROBLEM_KEYS, POOL_PROBLEM_KEYS } from './state-labels'
 
 export interface AgentsProblem {
   key: string
@@ -58,15 +61,35 @@ export const MACHINE_REFUSAL_KEYS: Readonly<Record<string, string>> = {
   machine_clock: 'cloud.workspace.machine.refused.clock',
   machine_not_ready: 'cloud.workspace.machine.refused.notReady',
   machine_not_trusted: 'cloud.workspace.machine.refused.notTrusted',
+  machine_no_card: 'cloud.workspace.machine.refused.noCard',
   machine_full: 'cloud.workspace.machine.refused.full',
+  machine_emptied: 'cloud.workspace.machine.refused.emptied',
 }
+
+/** What the rules of the pools refuse (MCH-10); `pools` in the details names them. */
+export const POOL_REFUSAL_KEYS: Readonly<Record<string, string>> = {
+  only_on_machines: 'cloud.workspace.rule.some',
+  pools_conflict: 'cloud.workspace.rule.conflict',
+  pool_removed: 'cloud.workspace.rule.poolRemoved',
+  pool_not_offered: 'cloud.workspace.rule.notOffered',
+  waits_for_machine: 'cloud.workspace.rule.waits',
+}
+/** Whose rule it is, where the answer says so. */
+const RULE_KEYS: Readonly<Record<string, string>> = { repository: 'cloud.workspace.rule.repository', person: 'cloud.workspace.rule.person', everyone: 'cloud.workspace.rule.everyone' }
 
 function machineRefusal(error: unknown): AgentsProblem | null {
   const reason = reasonOf(error) ?? ''
   if (Object.hasOwn(MACHINE_REFUSAL_KEYS, reason)) return { key: MACHINE_REFUSAL_KEYS[reason]! }
+  if (Object.hasOwn(POOL_REFUSAL_KEYS, reason)) {
+    const rule = detailString(error, 'rule') ?? ''
+    const key = reason === 'only_on_machines' && Object.hasOwn(RULE_KEYS, rule) ? RULE_KEYS[rule]! : POOL_REFUSAL_KEYS[reason]!
+    const pools = detailStrings(error, 'pools')
+    return { key, ...(pools.length > 0 ? { values: { pools: formatList(pools.map((name) => apart(name))) } } : {}) }
+  }
   if (reason !== 'no_machine') return null
+  const keys = detailString(error, 'pool') === undefined ? PLACE_PROBLEM_KEYS : POOL_PROBLEM_KEYS
   const problem = detailString(error, 'problem') ?? ''
-  return { key: PLACE_PROBLEM_KEYS[Object.hasOwn(PLACE_PROBLEM_KEYS, problem) ? (problem as PlaceProblem) : 'none'] }
+  return { key: keys[Object.hasOwn(keys, problem) ? (problem as PlaceProblem) : 'none'] }
 }
 
 /** The words for any failed call of these pages. */

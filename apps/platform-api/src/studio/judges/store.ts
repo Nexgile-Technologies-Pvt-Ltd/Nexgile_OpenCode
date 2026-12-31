@@ -1,7 +1,7 @@
 /** The library of judges in the database (QUA-1; migration 0451_studio_judges.sql says what the rows mean). Rules are in the files beside this one. Every function runs in the caller's organisation transaction. */
 import type { JudgeSeverity } from '@nexgile/agent-spec/schema'
 import { forNobody, type OrgTx } from '@nexgile/db'
-import type { StudioJudgeAgreement, StudioJudgeCounts, StudioJudgeUse, StudioJudgeVersion } from '@nexgile/platform-client'
+import type { StudioJudgeAgreement, StudioJudgeCounts, StudioJudgeLanguage, StudioJudgeUse, StudioJudgeVersion, StudioJudgeVersionState } from '@nexgile/platform-client'
 import { person } from '../projects/store.ts'
 
 /** Whose answers and measurements they are: those of a judge that the organisation wrote, or of one that comes with the program. */
@@ -16,7 +16,15 @@ export const scaleKey = ({ kind, most }: Pick<StudioJudgeCounts, 'kind' | 'most'
 export interface JudgeRow {
   id: string
   name: string
+  /** The newest version that is open. Of a judge that is a program, as long as nobody has approved one, the newest one of all. */
   version: number
+  /** The newest version of all: of a judge that is a program it can wait for somebody who reads it, or be refused. */
+  newest: number
+  /** Of `version`. */
+  state: StudioJudgeVersionState
+  /** Of `newest`. */
+  newestState: StudioJudgeVersionState
+  language: StudioJudgeLanguage | null
   title: string
   about: string
   kind: StudioJudgeCounts['kind']
@@ -33,8 +41,9 @@ export interface JudgeRow {
 
 const COLUMNS = (tx: OrgTx) => tx.fragment`
   j.id, j.name, j.version, v.title, v.about, v.counts_as as kind, v.least, v.most, v.good_from as "goodFrom", v.looks_at as "looksAt", case when v.looks_at is null then v.file end as file, v.written_by as "writtenBy", w.display_name as "writtenByName",
-  v.written_at as "writtenAt"
-  from studio_judges j join studio_judge_versions v on v.org_id = j.org_id and v.judge_id = j.id and v.version = j.version left join users w on w.id = v.written_by`
+  v.written_at as "writtenAt", v.state, v.language, n.version as newest, n.state as "newestState"
+  from studio_judges j join studio_judge_versions v on v.org_id = j.org_id and v.judge_id = j.id and v.version = j.version left join users w on w.id = v.written_by
+  cross join lateral (select version, state from studio_judge_versions where org_id = j.org_id and judge_id = j.id order by version desc limit 1) n`
 
 export const listJudges = (tx: OrgTx): Promise<JudgeRow[]> =>
   tx.named('studio.judges.list')<JudgeRow>`select ${COLUMNS(tx)} where j.org_id = ${tx.orgId} order by lower(v.title), j.id`
@@ -69,6 +78,8 @@ export interface NewVersion extends StudioJudgeCounts {
   about: string
   file: string
   looksAt: readonly string[]
+  /** The program that is the judge. A version with one waits until somebody else has read it. */
+  code: { language: StudioJudgeLanguage; text: string } | null
   note: string
   userId: string
   at: Date
@@ -81,19 +92,29 @@ export async function insertJudge(tx: OrgTx, id: string, name: string, v: NewVer
 
 async function insertVersion(tx: OrgTx, id: string, v: NewVersion): Promise<void> {
   await tx.named('studio.judges.insert_version')`
-    insert into studio_judge_versions (org_id, judge_id, version, title, about, file, looks_at, counts_as, least, most, good_from, note, written_by, written_at)
-    values (${tx.orgId}, ${id}, ${v.version}, ${v.title}, ${v.about}, ${v.file}, ${`{${v.looksAt.join(',')}}`}::text[], ${v.kind}, ${v.least}, ${v.most}, ${v.goodFrom}, ${v.note}, ${v.userId}, ${v.at})`
+    insert into studio_judge_versions (org_id, judge_id, version, title, about, file, language, code, state, looks_at, counts_as, least, most, good_from, note, written_by, written_at)
+    values (${tx.orgId}, ${id}, ${v.version}, ${v.title}, ${v.about}, ${v.file}, ${v.code?.language ?? null}, ${v.code?.text ?? null}, ${v.code ? 'waits' : 'open'}, ${`{${v.looksAt.join(',')}}`}::text[], ${v.kind}, ${v.least}, ${v.most}, ${v.goodFrom}, ${v.note}, ${v.userId}, ${v.at})`
 }
 
-/** Writes the next version, and leaves the newest `keep` ones and those that a project has. */
+/** Writes the next version, and leaves the newest `keep` ones, the one that projects take, and those that a project has. One that waits takes the place of the open one only when it is approved. */
 export async function addVersion(tx: OrgTx, id: string, name: string, v: NewVersion, keep: number): Promise<void> {
   await insertVersion(tx, id, v)
-  await tx.named('studio.judges.advance')`update studio_judges set version = ${v.version} where org_id = ${tx.orgId} and id = ${id}`
+  await tx.named('studio.judges.advance')`
+    update studio_judges j set version = ${v.version} where j.org_id = ${tx.orgId} and j.id = ${id}
+      and (${v.code === null} or not exists (select 1 from studio_judge_versions o where o.org_id = j.org_id and o.judge_id = j.id and o.state = 'open'))`
   if (v.version <= keep) return
   // a project that is shut to the person has its version too
   const used = (await forNobody(tx, () => inProjects(tx, name))).map(({ version }) => version)
   await tx.named('studio.judges.forget')`
-    delete from studio_judge_versions where org_id = ${tx.orgId} and judge_id = ${id} and version <= ${v.version - keep} and version <> all(${`{${used.join(',')}}`}::int[])`
+    delete from studio_judge_versions where org_id = ${tx.orgId} and judge_id = ${id} and version <= ${v.version - keep} and version <> all(${`{${used.join(',')}}`}::int[])
+      and version <> (select version from studio_judges where org_id = ${tx.orgId} and id = ${id})`
+}
+
+/** Somebody has read the program of a version. An approved one is the one that projects take from now on. */
+export async function setDecided(tx: OrgTx, id: string, version: number, { state, userId, at, reason }: { state: 'open' | 'refused'; userId: string; at: Date; reason: string }): Promise<void> {
+  await tx.named('studio.judges.decided')`
+    update studio_judge_versions set state = ${state}, decided_by = ${userId}, decided_at = ${at}, reason = ${reason} where org_id = ${tx.orgId} and judge_id = ${id} and version = ${version}`
+  if (state === 'open') await tx.named('studio.judges.opened')`update studio_judges set version = ${version} where org_id = ${tx.orgId} and id = ${id}`
 }
 
 export async function deleteJudge(tx: OrgTx, id: string): Promise<void> {
@@ -101,17 +122,37 @@ export async function deleteJudge(tx: OrgTx, id: string): Promise<void> {
 }
 
 export async function versionsOf(tx: OrgTx, id: string): Promise<StudioJudgeVersion[]> {
-  const rows = await tx.named('studio.judges.versions')<{ version: number; note: string; writtenBy: string | null; writtenByName: string | null; writtenAt: Date }>`
-    select v.version, v.note, v.written_by as "writtenBy", w.display_name as "writtenByName", v.written_at as "writtenAt"
-    from studio_judge_versions v left join users w on w.id = v.written_by where v.org_id = ${tx.orgId} and v.judge_id = ${id} order by v.version desc`
+  const rows = await tx.named('studio.judges.versions')<{
+    version: number; note: string; writtenBy: string | null; writtenByName: string | null; writtenAt: Date
+    state: StudioJudgeVersionState; decidedBy: string | null; decidedByName: string | null; decidedAt: Date | null; reason: string
+  }>`
+    select v.version, v.note, v.written_by as "writtenBy", w.display_name as "writtenByName", v.written_at as "writtenAt", v.state, v.decided_by as "decidedBy", d.display_name as "decidedByName",
+      v.decided_at as "decidedAt", v.reason
+    from studio_judge_versions v left join users w on w.id = v.written_by left join users d on d.id = v.decided_by where v.org_id = ${tx.orgId} and v.judge_id = ${id} order by v.version desc`
   const measured = await agreements(tx, id)
-  return rows.map(({ version, note, writtenBy, writtenByName, writtenAt }) => ({ version, note, writtenBy: person(writtenBy, writtenByName), writtenAt: writtenAt.toISOString(), agreement: measured.get(`${id}:${version}`) ?? null }))
+  return rows.map(({ version, note, writtenBy, writtenByName, writtenAt, state, decidedBy, decidedByName, decidedAt, reason }) => ({
+    version, note, writtenBy: person(writtenBy, writtenByName), writtenAt: writtenAt.toISOString(), agreement: measured.get(`${id}:${version}`) ?? null,
+    state, decidedBy: person(decidedBy, decidedByName), decidedAt: decidedAt?.toISOString() ?? null, reason,
+  }))
 }
 
-/** One version with its whole file. */
-export async function findVersion(tx: OrgTx, id: string, version: number): Promise<{ file: string; note: string } | null> {
-  const [row] = await tx.named('studio.judges.version')<{ file: string; note: string }>`select file, note from studio_judge_versions where org_id = ${tx.orgId} and judge_id = ${id} and version = ${version}`
-  return row ?? null
+export interface VersionRow {
+  file: string
+  note: string
+  state: StudioJudgeVersionState
+  code: { language: StudioJudgeLanguage; text: string } | null
+  writtenBy: string | null
+  writtenByName: string | null
+  writtenAt: Date
+}
+/** One version with its whole file, and the text of its program. */
+export async function findVersion(tx: OrgTx, id: string, version: number): Promise<VersionRow | null> {
+  const [row] = await tx.named('studio.judges.version')<Omit<VersionRow, 'code'> & { language: StudioJudgeLanguage | null; code: string | null }>`
+    select v.file, v.note, v.state, v.language, v.code, v.written_by as "writtenBy", w.display_name as "writtenByName", v.written_at as "writtenAt"
+    from studio_judge_versions v left join users w on w.id = v.written_by where v.org_id = ${tx.orgId} and v.judge_id = ${id} and v.version = ${version}`
+  if (!row) return null
+  const { language, code, ...rest } = row
+  return { ...rest, code: language === null || code === null ? null : { language, text: code } }
 }
 
 /** Everybody who wrote a version after `after`, up to `version`. */

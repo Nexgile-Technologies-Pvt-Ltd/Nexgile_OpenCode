@@ -63,6 +63,37 @@ describe('what comes next for a feature', () => {
     expect(await nextOf(checkout)).toMatchObject({ counts: { items: 3, done: 1 }, toBuild: empty.key })
     for (const item of [empty, blocked]) await setStatus(item, 'done')
     expect(await nextOf(checkout)).toMatchObject({ isDraft: false, work: 'built', counts: { items: 3, done: 3 }, toBuild: null })
+
+    // what is planned after that is a round of its own: what was built stays built
+    o.nextHour()
+    const wallet = await anItem(projectId, checkout, 'Take a wallet')
+    expect(await nextOf(checkout)).toMatchObject({ isDraft: false, work: 'planned', counts: { items: 4, done: 3 }, toBuild: wallet.key })
+    await setStatus(wallet, 'in_progress')
+    expect(await nextOf(checkout)).toMatchObject({ isDraft: false, work: 'doing' })
+    await setStatus(wallet, 'canceled')
+    expect(await nextOf(checkout)).toMatchObject({ isDraft: false, work: 'built', counts: { items: 3, done: 3 }, toBuild: null })
+  })
+
+  test('the items of another feature are not those of the page', async () => {
+    const projectId = await o.project()
+    const [checkout, accounts] = [await o.feature(projectId, 'Checkout', pageOf('Checkout', 'CHK', [PAY]), 'checkout'), await o.feature(projectId, 'Accounts', pageOf('Accounts', 'ACC', [SHIP]), 'accounts')]
+    const mine = await anItem(projectId, checkout, 'Take a card')
+    const theirs = await anItem(projectId, accounts, 'Sign in')
+    for (const [page, item] of [[checkout, mine], [accounts, theirs]] as const) expect(await nextOf(page)).toMatchObject({ items: [{ key: item.key }], counts: { items: 1, done: 0 }, toBuild: item.key })
+  })
+
+  test('code at a rule of the page: the feature is built, without a work item; a place that turned out wrong says nothing', async () => {
+    const projectId = await o.project()
+    const checkout = await o.feature(projectId, 'Checkout', pageOf('Checkout', 'CHK', [PAY]), 'checkout')
+    expect(await nextOf(checkout)).toMatchObject({ isDraft: true, work: 'not_built' })
+    const [source, at] = [Bun.randomUUIDv7(), new Date(o.w.clock.now)]
+    await o.w.t.admin`insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, label, source, created_at, activated_at)
+      values (${source}, ${o.A}, ${projectId}, ${checkout}, 'AC-CHK-001.1', 'x', 'code', 'pay', 'person', ${at}, ${at})`
+    await o.w.t.admin`insert into requirement_source_code (source_id, org_id, project_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at)
+      values (${source}, ${o.A}, ${projectId}, 'acme/shop', 'src/pay.ts', 1, 1, ${'a'.repeat(40)}, 'charge()', 'checked', ${at})`
+    expect(await nextOf(checkout)).toMatchObject({ isDraft: false, work: 'built' })
+    await o.w.t.admin`update requirement_source_code set state = 'wrong' where source_id = ${source}`
+    expect(await nextOf(checkout)).toMatchObject({ isDraft: true, work: 'not_built' })
   })
 
   test('an item of a change is not one of the page; a page that was approved is no draft', async () => {
@@ -82,6 +113,16 @@ describe('what comes next for a feature', () => {
     expect((await nextOf(checkout)).pair).toEqual({ specId: spec.id, slug: spec.slug, title: 'checkout' })
     good(await o.call(o.P.owner, 'DELETE', `/specs/${spec.id}`))
     expect((await nextOf(checkout)).pair).toBeNull()
+
+    // one that is finished is a change that was made: its words stand on the page already
+    const accounts = await o.feature(projectId, 'Accounts', undefined, 'accounts')
+    const done = await o.spec(projectId, 'accounts', requirementsOf('Accounts', [SHIP]), [accounts])
+    const item = good(await o.call(o.P.editor, 'POST', `/spec-projects/${projectId}/work-items`, { title: 'Ask for the address', specId: done.id }), 201).body as WorkItemDetail
+    const at = new Date(o.w.clock.now).toISOString()
+    await o.w.t.admin`update specs set workflow = jsonb_set(workflow, '{approvals}', ${{ requirements: { at }, design: { at }, tasks: { at } }}::jsonb) where id = ${done.id}`
+    expect((await nextOf(accounts)).pair).toMatchObject({ specId: done.id })
+    await setStatus(item, 'done')
+    expect(await nextOf(accounts)).toMatchObject({ pair: null, work: 'built' })
   })
 
   test('more items than a page lists: all of them are counted, and the first to build is among them', async () => {
@@ -140,6 +181,28 @@ describe('the rest of the project counts a page as it counts a spec', () => {
     await o.flip(true)
     good(await o.call(o.P.owner, 'DELETE', `/documents/${checkout}`))
     expect(await asked()).toEqual({ firstSpec: true, offer: true })
+  })
+
+  test('nor is one whose pages a run writes, or wrote to its end: they wait to be taken over (WHL-6)', async () => {
+    const projectId = await o.project()
+    const asked = async () => [
+      ProjectHome.parse(good(await o.call(o.P.editor, 'GET', `/spec-projects/${projectId}/home`)).body).prompts.includes('first_spec'),
+      (good(await o.call(o.P.editor, 'GET', `/spec-projects/${projectId}/workflows/get_started`)).body as { offer: boolean }).offer,
+    ]
+    const id = Bun.randomUUIDv7()
+    await o.w.t.admin`insert into recovery_runs (id, org_id, project_id, state, files_per_area, kind, tree_version) values (${id}, ${o.A}, ${projectId}, 'running', 10, 'write', 1)`
+    const is = (state: string, treeVersion = 1) => o.w.t.admin`update recovery_runs set state = ${state}, tree_version = ${treeVersion}, ended_at = case when ${state} in ('done', 'stopped', 'failed') then now() end where id = ${id}`
+    expect(await asked()).toEqual([false, false])
+    await is('done')
+    expect(await asked()).toEqual([false, false])
+    // one that somebody stopped wrote nothing for certain, and one that went by folders is none of the whole product
+    await is('stopped')
+    expect(await asked()).toEqual([true, true])
+    await is('done', 0)
+    expect(await asked()).toEqual([true, true])
+    await is('done')
+    await o.flip(false)
+    expect(await asked()).toEqual([true, true])
   })
 
   test('the first steps of a new product lead from page to page', async () => {

@@ -18,10 +18,10 @@
 import { createJobQueue, sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
-import { AUDITOR_ACTIONS, isOwner, isRight, mayChangeMember, mayGiveRole, memberAllows, PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, standingOf, STUDIO_APPROVER_ACTIONS, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, type OrgRole, type PersonalDataPolicy, type RightId } from '@nexgile/platform-client'
+import { AUDITOR_ACTIONS, DomainJoinRole, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, isOwner, isRight, mayChangeMember, mayGiveRole, memberAllows, type OrgRole, PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type PersonalDataPolicy, type RightId, standingOf, STUDIO_APPROVER_ACTIONS } from '@nexgile/platform-client'
 import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
-import { acrossTheirOrganisations, standingAcross, type Who } from '../../authz/own-roles.ts'
+import { acrossTheirOrganisations, isOwnerRow, standingAcross, type Who } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import { requireUnchanged } from '../../http/unchanged.ts'
@@ -197,7 +197,11 @@ const mustDo = (caller: Who, actions: readonly string[], targetId: string): void
 const membersFull = (max: number) => new ApiError('quota_exceeded', 'This organisation has no free seat.', { details: { limit: 'members', max } })
 
 /** The marks that people and keyboards write for an apostrophe. */
-const APOSTROPHES = "['’‘ʼʹʻ`´′]"
+/** Whoever acts, as the audit log names them. */
+export const auditedAs = (actor: Actor): Pick<AuditEventInput<AuditAction>, 'actor' | 'requestId' | 'ip' | 'userAgent'> => ({
+  actor: actor.auditActor ?? (actor.tokenId ? { type: 'api_token', id: actor.tokenId } : { type: 'user', id: actor.userId }), requestId: actor.requestId, ip: actor.ip, userAgent: actor.userAgent,
+})
+export const APOSTROPHES = "['’‘ʼʹʻ`´′]"
 
 /** Text as the member search compares it: without accents, apostrophes and case ("Élodie" is "elodie", "O’Connor" is "oconnor"), as `listMembers` does in SQL. */
 export function foldedName(text: string): string {
@@ -234,13 +238,10 @@ export class OrgStore {
     return this.audit.record(
       {
         orgId: tx.orgId,
-        actor: actor.auditActor ?? (actor.tokenId ? { type: 'api_token', id: actor.tokenId } : { type: 'user', id: actor.userId }),
+        ...auditedAs(actor),
         action,
         target,
         outcome: 'success',
-        requestId: actor.requestId,
-        ip: actor.ip,
-        userAgent: actor.userAgent,
         details,
       },
       tx,
@@ -712,7 +713,7 @@ export class OrgStore {
   async domainJoinRole(tx: OrgTx): Promise<DomainJoinRoleName | null> {
     const rows = await tx.named('orgs.domain_join')<{ role: string | null }>`select settings->>'joinByDomain' as role from organizations where id = ${tx.orgId} and deleted_at is null`
     const role = rows[0]?.role
-    return role === 'editor' || role === 'viewer' ? role : null
+    return DomainJoinRole.safeParse(role).data ?? null
   }
 
   /** Let people of the confirmed domains join by themselves with this role, or nobody (null). `org.domain_join_changed` when it changed. */
@@ -815,8 +816,21 @@ export class OrgStore {
   private async lockOwners(tx: OrgTx): Promise<string[]> {
     const owners = await tx.named('orgs.owners_lock')<{ user_id: string; gone: boolean }>`
       select m.user_id, exists (select 1 from users u where u.id = m.user_id and u.deleted_at is not null) as gone
-      from memberships m where m.org_id = ${tx.orgId} and m.role = 'owner' order by m.user_id for update of m`
+      from memberships m where m.org_id = ${tx.orgId} and ${isOwnerRow(tx)} order by m.user_id for update of m`
     return owners.filter((o) => !o.gone).map((o) => o.user_id)
+  }
+
+  /** The owners who can come. */
+  async ownersNow(tx: OrgTx): Promise<string[]> {
+    return (await tx.named('orgs.owners_now')<{ id: string }>`
+      select m.user_id::text as id from memberships m join users u on u.id = m.user_id and u.deleted_at is null where m.org_id = ${tx.orgId} and ${isOwnerRow(tx)}`).map(({ id }) => id)
+  }
+
+  /** These members stay as they are until the end of the transaction, and so do the owners, who come first as everywhere (`lockOwners`). */
+  async holdMembers(tx: OrgTx, ids: readonly string[]): Promise<void> {
+    await this.lockOwners(tx)
+    await tx.named('orgs.members_lock')`
+      select 1 from memberships where org_id = ${tx.orgId} and user_id = any(array(select jsonb_array_elements_text((${{ ids }}::jsonb)->'ids')::uuid)) order by user_id for update`
   }
 
   /** `gone`: they deleted their account. */
@@ -993,7 +1007,7 @@ export class OrgStore {
     if (target.gone) throw accountDeleted()
     // The caller's own row, locked: a transfer racing a change of the caller's role runs after it.
     const caller = await this.memberForUpdate(tx, actor.userId)
-    if (caller?.role !== 'owner') throw new AuthzRefusal('org.transfer', 'role', 'forbidden')
+    if (!isOwner(caller)) throw new AuthzRefusal('org.transfer', 'role', 'forbidden')
     await tx.named('orgs.transfer_to')`update memberships set role = 'owner', role_group = null where org_id = ${tx.orgId} and user_id = ${toUserId}`
     await tx.named('orgs.transfer_from')`update memberships set role = 'admin', role_group = null where org_id = ${tx.orgId} and user_id = ${actor.userId}`
     await this.record(tx, actor, 'org.transferred', { type: 'user', id: toUserId }, { from_user_id: actor.userId, previous_role: target.role })

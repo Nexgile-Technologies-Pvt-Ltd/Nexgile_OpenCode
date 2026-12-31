@@ -97,6 +97,8 @@ const APP_MESSAGE_STARTS = [
   ...Object.values(RESUME_TEXT_STARTS),
   // THR-09: a failed request, or one that met the provider's limit, is tried again.
   ...Object.values(RETRY_TEXT_STARTS),
+  // CTL-7: a person signed in to what the thread waited for, while its project was paused (`labelSystemNotice`).
+  '<system-notification>',
 ]
 
 /** What a tool was asked to do, in the words it was given: the command, the file, or what was searched for and where. */

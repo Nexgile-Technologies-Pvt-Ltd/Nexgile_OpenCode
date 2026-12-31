@@ -162,7 +162,7 @@ describe('each thing that is done stands there once', () => {
     const [first, second] = one.memory < other.memory ? [one, other] : [other, one]
     await w.sql`insert into agent_memory_findings (area_id, id, what, memory_id, number, version, other_memory_id, other_number, other_version, likeness, state, by_model, look, found_at)
       values ('finance', 'pair', 'same', ${first.memory}, ${first.number}, 1, ${second.memory}, ${second.number}, 1, 0.9, 'open', false, 1, ${w.clock.now()})`
-    const repairs = new MemoryRepairs({ ...optionsWith(), healthOf: () => null, timeZoneOf: () => 'UTC', ring: () => {} })
+    const repairs = new MemoryRepairs({ ...optionsWith(), healthOf: () => null, timeZoneOf: () => 'UTC', modelOf: () => null, isStopped: async () => false, ring: () => {} })
     expect(await repairs.repair('finance', 'pair', { does: 'join', stays: { memory: one.memory, number: one.number } }, OLGA, OPERATOR)).toBe('done')
     expect((await done()).at(-1)).toEqual(['person', 'olga', 'refunds/helper', 'deleted', 'same', 1])
   })

@@ -127,12 +127,38 @@ works with the files of the package, and they are in none.
 **The cases of a rule run here,** in every look at the page, against the newest version: a rule is a table or an expression, and needs no
 Runtime. 1,000 cases take less than a second. They work in [processes of their own](projects.md), so that nobody else waits.
 
-**The cases of a workflow or an agent run in a Runtime.** `casesAsTests` in `service.ts` gives the cases that are ready in the form of
-`tests/<id>.yaml`, the open and the locked ones apart. `testRelease` of [the test report](test-report.md) takes both, and its report has only
-a number for each locked one.
+**The cases of a workflow or an agent run in a Runtime,** with the tests of a release. `casesOfRelease` in `service.ts` gives those that run, in
+the form of `tests/<id>.yaml`. `testRelease` of [the test report](test-report.md) takes them beside the files of the package, and its report
+has only a number for each. Which cases they are depends on the set, and the page of the set says it in one sentence, **With the tests of a release**:
+
+| Set | What runs with a release |
+| --- | --- |
+| of a rule, an agent or a workflow | the locked cases. The open ones do not, until somebody says so |
+| the same with **Let all its cases run** | all cases that are ready |
+| of real runs | all runs that somebody has taken into the project as rows |
+
+Cases that wait for an answer or that are left out never run. A set of which nobody has said anything, and every set from before
+this choice, runs only its locked cases.
+
+**Let all its cases run** is for whoever may lock cases. The page says before how many more cases that are, and how often each of
+them runs: three times with every model, and as often in the active version when there is one. A case of an agent or a workflow asks the models each time, and that
+costs money. The choice changes the tests of a release, so tests that ran before do not count for the next one. It stands in the
+[audit log](../cloud/audit-log.md) as `studio.tests.set_changed`, and **Let only the locked ones run** takes it back.
+
+One run of the tests has room for 2,000 cases of test sets, with 6 MB together, because a report has at most 10 MB. The locked cases and the real runs
+always run and take their room first. Of the sets of which all cases run, the open ones come in turn, one of each set, so a large set leaves room for
+a small one. The cases of a set stand in the order of their ids, which are made from what is in a case, so a part of them is a sample, and the same part each time.
+What has no room does not run, and it is counted: on the page of the set, on the page **Releases**, and in the field `noRoom` of the cases that a program reads.
+
+After the tests the page of the set shows what came out of each open case: in how many of its runs it passed, and what kind of thing went wrong. This stays until
+somebody changes or locks the case. Of a locked case it says nothing.
+
+**A program gets the same cases.** `GET …/tests/files?part=release` gives exactly what an order for a Runtime takes, for a program that
+runs the tests of a release itself, with `testRelease`. It needs the right to read locked cases.
 
 **A set of real runs runs with a release too,** from the moment in which somebody has accepted its rows. An order for a Runtime takes them along with the locked cases. The file of the report has only a number
-for each, as for a locked one, because it goes to many people and the package does not have the case. But they are no secret here: the page of the report shows their names, what kind of thing went wrong, and a link to the run.
+for each, as for a locked one, because it goes to many people and the package does not have the case. But they are no secret here: the page of the report shows their names, what kind of thing went wrong, and a link to the run. The same holds for
+the open cases of other sets of which all run. When somebody changes a case after the tests, nobody can say any more which number was which case, and the page says so until the tests have run again.
 
 ## The page
 
@@ -170,6 +196,6 @@ something else now, and makes them again as a new version of the package. A test
 "Approved" is here what the file of the rule says. Whether somebody approved it in this project is a question of
 [the map](map-review.md): a made test approves nothing, and a release waits for the map all the same.
 
-The sets of real runs and the saved files stand behind the switch `studio.gaps.qua`. While it is off, a Runtime keeps its sets and sends them later, and the page shows no set of runs. Runs that are in the project already go on running with a release: a test does not go away by itself.
+The sets of real runs and the saved files stand behind the switch `studio.gaps.qua`. While it is off, a Runtime keeps its sets and sends them later, and the page shows no set of runs. Runs that are in the project already go on running with a release: a test does not go away by itself. For the same reason a set of which all cases run goes on so. Nobody can turn that on while the switch is off, and whoever may lock cases can turn it off.
 
 The limits are in [limits.md](../cloud/limits.md).

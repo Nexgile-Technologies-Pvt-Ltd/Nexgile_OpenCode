@@ -22,6 +22,7 @@ describe('a thread from outside', () => {
     expect(started({ door: 'api', from: 'build', service: true })).toBe('Started through the API with the service token “build” for Mia Member')
     expect(started({ door: 'mcp', from: 'Desk assistant' })).toBe('Started from another AI tool, “Desk assistant”, by Mia Member')
     expect(started({ door: 'comment', from: 'acme/shop#7' })).toBe('Started with a comment on acme/shop#7 by Mia Member')
+    expect(started({ door: 'ticket', from: 'Jira SHOP-412' })).toBe('Started from the ticket Jira SHOP-412 by Mia Member')
     expect(started({ door: 'security' })).toBe('Started from the security findings by Mia Member')
   })
 

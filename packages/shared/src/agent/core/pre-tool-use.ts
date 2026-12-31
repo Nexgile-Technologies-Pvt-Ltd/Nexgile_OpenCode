@@ -113,6 +113,8 @@ import { getSessionPath } from '../../sessions/storage.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
 import { CLOUD_PATH_REFUSAL, cloudFileToolRefusal } from './cloud-path-guard.ts';
 import { ownerSettingsRefusal } from './owner-settings-guard.ts';
+import { personToolRefusal } from './person-rights.ts';
+import { approvalByRules, approvalWords, refusedByRules, type RuledCall } from './rule-checks.ts';
 
 // ============================================================
 // TYPES
@@ -865,11 +867,37 @@ export function projectSkillOffReason(slug: string): string {
 export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (isDevServerToolName(ctx.toolName)) return checkDevServerCall(ctx);
   if (isRunJourneysToolName(ctx.toolName)) return checkRunJourneysCall(ctx);
-  const result = runChecks(ctx);
+  const result = askedByRules(ctx, runChecks(ctx));
   // #342: a thread in auto mode asks the person what it would ask in a chat (Needs you, Approve or
   // Deny); it is no longer refused at once.
   if (result.type !== 'prompt' || result.promptType === 'admin_approval') return result;
   return withPromptOptions(result, ctx);
+}
+
+function ruledCall({ toolName, input, sessionId, workspaceRootPath }: PreToolUseInput): RuledCall {
+  const [, slug = '', ...tool] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
+  return { toolName, input, sessionId, workspaceRootPath, ...(tool.length > 0 && !BUILT_IN_MCP_SERVERS.has(slug) ? { source: { slug, tool: tool.join('__') } } : {}) };
+}
+
+/** A folder without a permissions.json. */
+const NO_WORKSPACE = '/nonexistent/workspace';
+/** Nothing was allowed before: what a set of rules asks for, it asks for each time. */
+const NOTHING_ALLOWED: PermissionManagerLike = { isCommandWhitelisted: () => false, getBaseCommand: command => command, isDomainWhitelisted: () => false };
+
+/**
+ * CTL-6: a call that a person says yes to each time, because a set of rules of this chat says so. Every mode and every earlier "always allow" ends here; what is
+ * refused stays refused, and a question that is asked anyway is asked for this one time.
+ */
+function askedByRules(ctx: PreToolUseInput, result: PreToolUseCheckResult): PreToolUseCheckResult {
+  if (result.type !== 'allow' && result.type !== 'modify' && (result.type !== 'prompt' || result.alwaysAsk || result.promptType === 'admin_approval')) return result;
+  // Judged without the workspace's own permissions.json, which an editor of the workspace can write
+  const approval = approvalByRules(ruledCall(ctx), () => shouldPromptInAskMode(ctx.toolName, ctx.input, NOTHING_ALLOWED, { workspaceRootPath: NO_WORKSPACE }, ctx.plansFolderPath) !== null);
+  if (!approval) return result;
+  const why = approvalWords(ctx.sessionId, approval);
+  if (!canAskPerson(ctx)) return { type: 'block', reason: `${why}, and nobody watches this session to answer. Leave this step to a person.` };
+  if (result.type === 'prompt') return { ...result, description: `${why} · ${result.description}`, alwaysAsk: 'rules', remember: undefined, denyRule: undefined };
+  const asked = forceHookPermissionPrompt(result, ctx.toolName, ctx.input, why) as Extract<PreToolUseCheckResult, { type: 'prompt' }>;
+  return { ...asked, description: `${why} · ${asked.command}`, alwaysAsk: 'rules' };
 }
 
 /**
@@ -1055,7 +1083,7 @@ function checkDevServerCall(ctx: PreToolUseInput): PreToolUseCheckResult {
       // A rewrite of the Bash input (timeouts, rtk) does not apply to the tool's input
       return shell.byRule ? { type: 'allow', byRule: shell.byRule } : { type: 'allow' };
     case 'prompt':
-      return { ...shell, description: `Start a dev server: ${command}`, modifiedInput: undefined };
+      return { ...shell, description: shell.alwaysAsk === 'rules' ? shell.description : `Start a dev server: ${command}`, modifiedInput: undefined };
     default:
       return { type: 'allow' };
   }
@@ -1171,6 +1199,20 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   // when somebody else asks the agent for it (#1116)
   const ownersOnly = ownerSettingsRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, workspaceRootPath, sessionId });
   if (ownersOnly) return { type: 'block', reason: ownersOnly };
+  // CTL-3: what whoever the turn works for may not do themselves, in every mode
+  const [, server = '', ...tool] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
+  const isSource = tool.length > 0 && !BUILT_IN_MCP_SERVERS.has(server);
+  const notTheirs = personToolRefusal(sessionId, isSource ? { source: server, tool: tool.join('__'), input } : { command: input.command });
+  if (notTheirs) {
+    onDebug?.(`Person's rights: blocking ${toolName}`);
+    return { type: 'block', reason: notTheirs };
+  }
+  // CTL-6: what the sets of rules of this chat leave out, in every mode
+  const ruledOut = refusedByRules(ruledCall(ctx));
+  if (ruledOut) {
+    onDebug?.(`Sets of rules: blocking ${toolName}`);
+    return { type: 'block', reason: ruledOut };
+  }
 
   // ============================================================
   // 0. PERMISSION RULES: deny (issue #13)

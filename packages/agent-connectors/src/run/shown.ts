@@ -7,7 +7,7 @@
  * function that does the work gets it as `agreed`, and sends what stands there. So the same question has to give the same answer: no time of
  * now stands in it, and no number that is made anew each time. (docs/agents/ready-connections.md)
  */
-import type { LeftOut, ShownFact } from '@nexgile/agent-spec/shown-before'
+import type { LeftOut, ShownFact, StandsFor } from '@nexgile/agent-spec/shown-before'
 import type { JsonObject } from '../json.ts'
 import type { FunctionParts, PrepareParts } from './index.ts'
 
@@ -35,6 +35,8 @@ export interface ShownRight {
   who: string
   /** What tells them from another one with this name, or who is in a group. */
   about?: string
+  /** One that is not simply a person, and a page says so in the language of whoever reads. `everybody`: all who may open the thing that `who` names, such as a space. `us`: the account of the connection. */
+  standsFor?: StandsFor
   /** What they may do: `read`, `change`, `own`, or the name that the system has for it. Null: nothing. */
   before: string | null
   after: string | null
@@ -69,6 +71,8 @@ export interface ShownBefore {
 export type Show = (parts: ShowParts) => Promise<ShownBefore>
 /** `known`: nobody was asked, and the action is tried again. What it has written down may say that it was done, and then nothing can be shown any more. */
 export type ShowParts = PrepareParts & Pick<FunctionParts, 'file' | 'known'>
+/** What a person sees of something before it goes. When nobody was asked and the action is tried again, it may be gone already. */
+export const beforeItGoes = (see: Show): Show => async (parts) => (parts.known === null ? see(parts) : { parts: [] })
 /** By the id of the system and the name in `shows`. */
 export type AppShows = Readonly<Record<string, Readonly<Record<string, Show>>>>
 

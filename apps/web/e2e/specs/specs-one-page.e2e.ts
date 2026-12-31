@@ -89,7 +89,7 @@ test('every kind of document has the bar, the tree, the four tabs and its first 
   const team = await specsTeam(browser, TEAM)
   const { paths } = await shop(team)
   const landmarks = () => page.locator('main, nav, aside, [role="tablist"], [role="tree"], [role="region"]').filter({ visible: true }).evaluateAll((all) => [...new Set(all.map((one) => one.getAttribute('role') ?? one.tagName.toLowerCase()))].toSorted())
-  for (const width of [1440, 1280]) {
+  for (const width of [1920, 1440, 1280]) {
     await page.setViewportSize({ ...DESK, width })
     const seen: Record<string, unknown> = {}
     const roles: Record<string, string[]> = {}
@@ -100,6 +100,8 @@ test('every kind of document has the bar, the tree, the four tabs and its first 
       expect(places.heading, `the heading of the ${kind} at ${width}`).not.toBeNull()
       expect(places.heading![1], `the first line of the ${kind} at ${width}`).toBeLessThan(160)
       await expect(page.locator('[data-frame-tab]')).toHaveCount(4)
+      // the list of pages is one of the landmarks and comes after the text on a slow machine. At 1280 it is folded away
+      if (width > 1280) await expect(page.getByRole('tree').filter({ visible: true })).not.toHaveCount(0)
       seen[kind] = places
       roles[kind] = await landmarks()
     }

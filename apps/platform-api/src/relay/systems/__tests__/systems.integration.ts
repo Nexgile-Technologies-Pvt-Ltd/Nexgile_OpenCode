@@ -318,7 +318,7 @@ describe('the record', () => {
     await offering(PACKAGES)
     const s = await shown('Package server')
     const { id } = await workspace()
-    const by = { systemId: s.id, systemName: 'Package server', relayName: 'Plant', workspaceId: id, workspaceName: 'Payments', person: P.editor.userId }
+    const by = { systemId: s.id, systemName: 'Package server', relayName: 'Plant', program: { orgId: A, workspaceId: id, runnerInstanceId: id }, programName: 'Payments', person: P.editor.userId }
     const write = (hoursAgo: number, used: object, over: object = {}) => w.t.db.withOrg(A, (tx) => addUse(tx, { ...by, ...over }, used, new Date(w.clock.now - hoursAgo * 3_600_000)))
     await write(0, { connections: 1, bytesDown: 5_000_000_000 })
     await write(0, { connections: 2, requests: 7, bytesUp: 10 })

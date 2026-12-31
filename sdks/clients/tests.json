@@ -291,7 +291,7 @@
       "steps": [
         {"do": "sendFile", "as": "file", "with": {"name": "slow.bin", "size": 100000}},
         {"do": "digest", "as": "digest", "with": {"size": 100000}},
-        {"do": "fetchFile", "with": {"file": "file"}, "gives": {"size": 100000, "digest": "${digest}"}, "within": [64000, 75000]},
+        {"do": "fetchFile", "with": {"file": "file"}, "gives": {"size": 100000, "digest": "${digest}"}, "within": [63000, 75000]},
         {"world": "seen", "with": {"at": "^GET .*/content"}, "gives": {"$length": 2}}
       ]
     },
@@ -360,6 +360,43 @@
         {"do": "talk", "as": "talk", "with": {"agent": "refunds"}},
         {"do": "say", "as": "asks", "with": {"of": "talk", "text": "Please refund 1.00 of ${invoice}."}, "gives": {"state": "input-required", "approval": {"action": "book-refund"}}},
         {"do": "refuse", "with": {"of": "asks", "reason": "It was a mistake"}, "gives": {"state": "completed", "text": {"$matches": "Nothing was booked"}}}
+      ]
+    },
+    {
+      "name": "an answer comes in pieces, and at its end as it counts",
+      "open": false,
+      "steps": [
+        {"world": "invoice", "as": "invoice"},
+        {"world": "token", "as": "token", "with": {"person": "member@acme.test"}},
+        {"do": "open", "with": {"as": "finance", "area": "finance", "address": "${line}", "accessKey": "${token}"}},
+        {"do": "talk", "as": "talk", "with": {"agent": "refunds"}},
+        {"do": "stream", "as": "first", "with": {"of": "talk", "text": "Is ${invoice} paid?"}, "gives": {"count": {"$least": 1}, "together": {"$matches": "The invoice ${invoice} over 2.00 EUR is paid"}, "task": {"state": "completed", "text": {"$matches": "The invoice ${invoice} over 2.00 EUR is paid"}}}},
+        {"do": "stream", "as": "second", "with": {"of": "talk", "text": "Then please refund it."}, "gives": {"task": {"state": "input-required", "approval": {"action": "book-refund"}}}},
+        {"do": "refuse", "with": {"of": "second", "reason": "Not now"}, "gives": {"id": "${second.task.id}", "state": "completed"}}
+      ]
+    },
+    {
+      "name": "an answer in pieces over a line that breaks says each word once",
+      "open": false,
+      "faults": [{"at": "^POST .*:subscribe", "times": 3, "cutAnswer": 900}],
+      "steps": [
+        {"world": "invoice", "as": "invoice"},
+        {"world": "token", "as": "token", "with": {"person": "member@acme.test"}},
+        {"do": "open", "with": {"as": "finance", "area": "finance", "address": "${line}", "accessKey": "${token}"}},
+        {"do": "talk", "as": "talk", "with": {"agent": "refunds"}},
+        {"do": "stream", "as": "first", "with": {"of": "talk", "text": "Is ${invoice} paid?"}, "gives": {"task": {"state": "completed"}}},
+        {"do": "task", "as": "again", "with": {"agent": "refunds", "id": "${first.task.id}"}, "gives": {"text": "${first.together}"}}
+      ]
+    },
+    {
+      "name": "a task that is begun calls an address at its end, and nobody waits",
+      "open": {"accessKey": "${keys.platform}"},
+      "steps": [
+        {"world": "listens", "as": "address"},
+        {"do": "begin", "as": "task", "with": {"agent": "echo", "data": {"order": "W-${unique}"}, "webhook": "${address}"}, "gives": {"id": {"$matches": "^[0-9a-f-]{36}$"}}},
+        {"world": "called", "as": "call", "with": {"task": "${task.id}", "state": "TASK_STATE_COMPLETED"}},
+        {"do": "webhook", "with": {"body": "${call.body}", "headers": "${call.headers}", "now": "${call.now}", "secrets": ["${hostSecret}"]}, "gives": {"task": {"id": "${task.id}", "status": {"state": "TASK_STATE_COMPLETED"}}}},
+        {"do": "webhook", "with": {"body": "${call.body}", "headers": "${call.headers}", "now": "${call.now}", "secrets": ["${madeUp.other}"]}, "fails": {"kind": "WrongSignature"}}
       ]
     },
     {

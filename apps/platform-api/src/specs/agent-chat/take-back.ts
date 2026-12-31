@@ -69,6 +69,8 @@ export const ITEM_PLACES: Readonly<Record<string, 'any' | 'other' | 'with'>> = {
   'spec_rule_holds.item_id': 'any',
   'spec_work_item_shared_chats.item_id': 'any',
   'test_case_work_items.work_item_id': 'any',
+  // an agent at work on the ticket that the item is of (DOR-7)
+  'ticket_agent_runs.item_id': 'any',
   'tracker_links.item_id': 'any',
   'urgent_fixes.work_item_id': 'any',
   'work_item_comments.item_id': 'any',
@@ -178,6 +180,7 @@ export async function itemsInUse(tx: OrgTx, ids: readonly string[], since: Date,
         or exists (select 1 from spec_rule_holds x where x.org_id = ${tx.orgId} and x.item_id = m.id)
         or exists (select 1 from spec_work_item_shared_chats x where x.org_id = ${tx.orgId} and x.item_id = m.id)
         or exists (select 1 from test_case_work_items x join test_cases tc on tc.org_id = x.org_id and tc.id = x.case_id and tc.deleted_at is null where x.org_id = ${tx.orgId} and x.work_item_id = m.id)
+        or exists (select 1 from ticket_agent_runs x where x.org_id = ${tx.orgId} and x.item_id = m.id)
         or exists (select 1 from tracker_links x where x.org_id = ${tx.orgId} and x.item_id = m.id)
         or exists (select 1 from urgent_fixes x where x.org_id = ${tx.orgId} and x.work_item_id = m.id)
         or exists (select 1 from test_bug_work_items x where x.org_id = ${tx.orgId} and x.work_item_id = m.id)

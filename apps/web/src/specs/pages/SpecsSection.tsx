@@ -42,6 +42,7 @@ import { useContents } from '../contents/useContents'
 import { useViewState, type SpecsView } from '../contents/view-state'
 import { ViewSwitcher } from '../contents/ViewSwitcher'
 import { NothingFound } from '../help/NothingFound'
+import { useProjectPlaces } from '../components/use-project-places'
 import { PlaceEmpty } from '../help/PlaceEmpty'
 import { useAgentDrafts } from '../help/useAskAgent'
 import type { SpecsClient, useProjectSpecs } from '../hooks/useSpecsProject'
@@ -52,6 +53,8 @@ import { BegunSays, useBegunChange } from '../new-change/BegunSays'
 import { useFeaturePairs } from '../one-page/useFeaturePairs'
 import { featuresPath, specPath, startChangePath } from '../paths'
 import { canCreateProject, projectAllows, seesLess } from '../permissions'
+import { START_SAYS, START_TITLE } from '../recovery/start-words'
+import { useWholeWay } from '../recovery/WholeProductLink'
 import { flowWords, PHASE_FILTERS, phaseChoices, phaseFilterWords, phaseOf, phaseWords, TYPE_KEYS, type PhaseFilter } from '../phase'
 import { SpecsCombinedDownload } from '../repo/CombinedDownload'
 import { useRepoEntries } from '../repo/repo-entries'
@@ -262,7 +265,7 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   const [settingUp, setSettingUp] = useState(false)
   const mayCreate = projectAllows(project, 'spec.create')
   // SPJ-1: the server also checks that the person can view this project, which they do here
-  const mayCopy = canCreateProject(org.role) && !part
+  const mayCopy = canCreateProject(org) && !part
   const mayFolders = !part && contents.status === 'ready' && contents.contents.enabled && contents.contents.mayEdit
   const [isMakingFolder, setMakingFolder] = useState(false)
   const isAgentOn = useContentsAgentOn(org.orgId)
@@ -430,22 +433,31 @@ function NoRequirements({ org, project, client, onWrite }: OfProject & { onWrite
   const agentDrafts = useAgentDrafts(org.orgId, project)
   const features = useFeatureCount(client, org.orgId, project.id)
   const withAgent = onWrite !== null && agentDrafts
+  // WHL-6: the one start over the whole product, beside the ways to a single page
+  const { places } = useProjectPlaces(project)
+  const whole = onWrite !== null && projectAllows(project, 'document.edit') ? (places.find((place) => place.id === 'wholeProduct')?.path(org.slug, project) ?? null) : null
+  // a product that is built has something to write down first; the ways to a single page speak of one that is to be built
+  const wholeWay = useWholeWay(client, { orgId: org.orgId, projectId: project.id }, whole !== null && features === 0, true)
   // "Draft it with me" alone would read as beginning again, while what they wrote and what the agent proposed is there
   const kept = useBegunChange({ project })
   const begun = onWrite === null ? null : kept
-  if (features === null) return <SkeletonRows rows={4} label={t('specs.project.specs.loading')} />
+  if (features === null || wholeWay === undefined) return <SkeletonRows rows={4} label={t('specs.project.specs.loading')} />
+  const wholeAction = whole !== null && features === 0 && { label: t(wholeWay?.way === 'see' ? 'specs.wholeProduct.underWay' : START_TITLE), href: whole, data: { 'data-whole-product': '' } }
+  const isBuilt = !begun && features === 0 && wholeWay?.hasCode === true
   return (
     <PlaceEmpty
       place="specs"
       mayMake={onWrite !== null}
-      heading={begun ? t('specs.help.empty.requirements.begun.heading') : features > 0 ? featuresSay(t, features, isOnePage) : undefined}
-      sentence={begun ? (begun.words === null ? t('specs.help.empty.requirements.begun.sentence') : t('specs.help.empty.requirements.begun.words', { words: begun.words })) : features > 0 ? (isOnePage ? t('specs.onePage.changesHere') : t('specs.help.empty.requirements.sentenceFeatures')) : withAgent ? undefined : t('specs.help.empty.requirements.sentenceAlone')}
+      heading={begun ? t('specs.help.empty.requirements.begun.heading') : isBuilt ? t('specs.wholeProduct.home') : features > 0 ? featuresSay(t, features, isOnePage) : undefined}
+      sentence={begun ? (begun.words === null ? t('specs.help.empty.requirements.begun.sentence') : t('specs.help.empty.requirements.begun.words', { words: begun.words })) : isBuilt ? t(START_SAYS) : features > 0 ? (isOnePage ? t('specs.onePage.changesHere') : t('specs.help.empty.requirements.sentenceFeatures')) : withAgent ? undefined : t('specs.help.empty.requirements.sentenceAlone')}
       ways={[
         begun && { label: t('specs.help.empty.requirements.begun.goOn'), href: startChangePath(org.slug, project.key), data: { 'data-begun-change': '' } },
         features > 0 && { label: t('specs.project.rules.open'), href: featuresPath(org.slug, project.key), data: { 'data-open-features': '' } },
+        isBuilt && wholeAction,
         withAgent && !begun && { label: t('specs.help.empty.requirements.draft'), href: startChangePath(org.slug, project.key) },
         onWrite && { label: t('specs.help.empty.requirements.write'), onPress: onWrite, data: { 'data-new-spec': '' } },
-        withAgent && features === 0 && { label: t('specs.help.empty.requirements.fromCode'), href: startChangePath(org.slug, project.key, { isFromCode: true }) },
+        !isBuilt && wholeAction,
+        !whole && withAgent && features === 0 && { label: t('specs.help.empty.requirements.fromCode'), href: startChangePath(org.slug, project.key, { isFromCode: true }) },
       ]}
     />
   )

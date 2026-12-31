@@ -20,7 +20,7 @@ import type { Environment, ModelsBase } from '../models-part.ts'
 import type { SearchInProgram } from '../search-part.ts'
 import { machineNow } from '@nexgile/agent-runtime/clock'
 import { SecretDesk, type SecretDeskOptions } from './desk.ts'
-import { SecretTests } from './tests.ts'
+import { SecretTests, type SecretTestsOptions } from './tests.ts'
 
 interface Base extends Omit<SecretDeskOptions, 'isInFile' | 'named' | 'tests' | 'testsAsIf' | 'secrets' | 'store' | 'now' | 'keys' | 'memory' | 'areaSettings'>, Pick<ModelsBase, 'settings' | 'areaSettings' | 'store' | 'whyNot' | 'machineClock' | 'log'> {
   secrets: AreaSecrets
@@ -30,6 +30,7 @@ interface Base extends Omit<SecretDeskOptions, 'isInFile' | 'named' | 'tests' | 
   env: Environment
   now: ConnectorsBase['now']
   memory: SecretDeskOptions['memory']
+  pages: SecretTestsOptions['pages']
   clock: Clock
   office: ConnectorsBase['office']
   documentsFetch?: ConnectorsBase['documentsFetch']
@@ -38,13 +39,13 @@ interface Base extends Omit<SecretDeskOptions, 'isInFile' | 'named' | 'tests' | 
   channelsMadeUp?: ChannelsOf['madeUp']
 }
 
-export function createSecretDesk({ settings, areaSettings, store, stops, search, network, env, secrets, now, memory, clock, machineClock, whyNot, office, documentsFetch, web, channelsMadeUp, log, ...more }: Base): SecretDesk {
+export function createSecretDesk({ settings, areaSettings, store, stops, search, network, env, secrets, now, memory, pages, clock, machineClock, whyNot, office, documentsFetch, web, channelsMadeUp, log, ...more }: Base): SecretDesk {
   const byId = new Map(settings.areas.map((area) => [area.id, area]))
   const named = new NamedSecrets({ store, clock, keys: settings.encryptionKeys, secrets, services: servicesOf({ settings, network, env, clock: machineClock }) })
   const own = localSecrets(env, settings.folder)
   const noOne = async (): Promise<void> => {}
   const testsOn = (areaSettings: Pick<Base['areaSettings'], 'look' | 'of'>, trying: Pick<AreaSecrets, 'trying'>): SecretTests => new SecretTests({
-    areaSettings, now, memory, clock, log,
+    areaSettings, now, memory, pages, clock, log,
     secrets: trying,
     connectorsWith(trying) {
       const parts = { settings, now, store, network, secrets: trying, stops, clock, log }

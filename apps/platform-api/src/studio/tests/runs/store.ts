@@ -94,7 +94,7 @@ export async function runsWithTests(tx: OrgTx, setId: string, ids: readonly stri
 /** They are tests of the project from now on: as rows of their set, or as these files of the package. */
 export async function takeRuns(tx: OrgTx, setId: string, cases: ReadonlyArray<{ id: string; path: string | null }>): Promise<void> {
   await tx.named('studio.set_runs.take')`
-    update studio_test_cases c set waits = false, path = r.path, revision = c.revision + 1 from jsonb_to_recordset((${{ rows: cases.map(({ id, path }) => ({ id, path })) }}::jsonb)->'rows') as r(id text, path text)
+    update studio_test_cases c set waits = false, path = r.path, last_tests = null, revision = c.revision + 1 from jsonb_to_recordset((${{ rows: cases.map(({ id, path }) => ({ id, path })) }}::jsonb)->'rows') as r(id text, path text)
     where c.org_id = ${tx.orgId} and c.set_id = ${setId} and c.case_id = r.id and c.state = 'ready' and c.waits`
 }
 
@@ -134,7 +134,7 @@ export async function changeCases(tx: OrgTx, setId: string, cases: ReadonlyArray
   for (const { one, revision, isMark, shown } of cases) {
     const rows = await tx.named('studio.set_runs.change')`
       update studio_test_cases set state = ${one.state}, because = ${one.because}, locked = ${one.locked}, input = ${JSON.stringify(shown.input)}::text::json, run = ${shown.run && JSON.stringify(shown.run)}::text::json,
-        right_answer = ${one.right && JSON.stringify(one.right)}::text::json, who_was_right = ${one.who}, note = ${one.note}, revision = revision + 1,
+        right_answer = ${one.right && JSON.stringify(one.right)}::text::json, who_was_right = ${one.who}, note = ${one.note}, last_tests = null, revision = revision + 1,
         decided_by = case when ${isMark} then ${by.userId}::uuid else decided_by end, decided_at = case when ${isMark} then ${by.at}::timestamptz else decided_at end
       where org_id = ${tx.orgId} and set_id = ${setId} and case_id = ${one.id} and revision = ${revision} returning case_id`
     changed += rows.length

@@ -96,6 +96,7 @@ import { THINKING_LEVEL_IDS, type ThinkingLevel } from '@nexgile/shared/agent/th
 import type { ModelPricing } from '@nexgile/shared/config/models'
 import { THREADS_MAX_ATTEMPTS, THREADS_MIN_ATTEMPTS, type PlannedAttempt, type PlannedThread } from '@nexgile/shared/threads/types'
 import { attemptRunsOn, attemptTaskNote, attemptThreads, attemptTitle, attemptsTotal, costSamples, expectedCost, type AttemptsCard, type UsageSample } from '@nexgile/shared/threads/attempts'
+import { threadWorksOnSchema, type ThreadMachinesOffer, type ThreadWorksOn } from '@nexgile/shared/threads/machines'
 import { projectThreadSettings, projectThreadsAtOnce, type ProjectModelChoice } from '@nexgile/shared/threads/project-settings'
 import { projectLanding } from '@nexgile/shared/threads/pull-requests'
 import { MAX_BUDGET_USD, newBudget, parseBudget, usd, waitRefusal } from '@nexgile/shared/threads/waits'
@@ -117,7 +118,7 @@ import {
 import type { SetupItem } from '@nexgile/shared/threads/types'
 import { isSandboxForced } from '@nexgile/shared/sandbox/settings'
 import { translated } from '../sessions/session-manager/project-usage'
-import { processIsGone } from '../sessions/session-manager/unfinished-turn'
+import { processIsGone, thisProcess } from '../sessions/session-manager/process-mark'
 import type {
   AskPersonToolInput,
   RecommendSetupToolInput,
@@ -136,6 +137,7 @@ import type {
   ResolveThreadToolInput,
   ThreadActionToolResult,
   ThreadListToolRow,
+  ThreadMachineChoice,
   ThreadsToolCallbacks,
 } from '@nexgile/session-tools-core'
 import { coordinatorFollowUpText, followUpDeliveredMessage, REPEAT_WINDOW_MS, repeatedFollowUp, repeatedThread, repeatedThreadMessage, type FollowUpDelivery, type SentFollowUp } from '@nexgile/shared/threads/coordinator-actions'
@@ -168,7 +170,7 @@ import { hiddenStatusBoardId, shownStatusBoard } from './status-board-id'
 import { coordinatorTurnArtifacts } from './coordinator-artifacts'
 import { newWorkRefusal } from '@nexgile/shared/utils/new-work-guard'
 import { OWNER_SETTINGS_REFUSAL } from '@nexgile/shared/agent/owner-settings-guard'
-import { isWorkspaceOwner } from '../handlers/message-author'
+import { mayChangeWorkspace } from '../handlers/message-author'
 
 /** THR-20: a thread the Daily cap refused to start: a scheduled run is skipped with the reason, not failed. */
 export class ThreadStartRefusal extends Error {}
@@ -218,6 +220,8 @@ export interface CoordinatorHost {
   reopenThread?(workspaceId: string, project: LoadedProject, threadId: string): Promise<ThreadRecord>
   /** THR-24: why no new thread may start now (the daily cap is reached), or null. */
   dailyCapRefusal?(): string | null
+  /** MCH-2: what the platform has for threads on machines of their own, as it is known now; null: nothing. */
+  machinesOffer?(): ThreadMachinesOffer | null
   /** THR-17/THR-24: how many more threads the daily cap lets start today, and the cap. */
   dailyCapRoom?(): { left: number; cap: number }
   log?: { info(message: string): void; warn(message: string): void }
@@ -805,7 +809,7 @@ export class ProjectCoordinator {
     const messages = [...new Set([...ids(turn?.events), ...ids(this.pending.get(key))])]
     try {
       const before = readThreadsIndex(root, config.slug).coordinatorOwes
-      const next = messages.length > 0 ? { messages, ...(turn ? { answering: true } : {}), pid: process.pid } : undefined
+      const next = messages.length > 0 ? { messages, ...(turn ? { answering: true } : {}), ...thisProcess() } : undefined
       if (JSON.stringify(before) === JSON.stringify(next)) return
       updateThreadsIndex(root, config.slug, index => { index.coordinatorOwes = next })
     } catch (error) {
@@ -830,7 +834,7 @@ export class ProjectCoordinator {
       return
     }
     // Another process that still runs answers them
-    if (owed && owed.pid !== process.pid && !processIsGone(owed.pid)) return
+    if (owed && !processIsGone(owed)) return
     this.takenUp.add(key)
     if (!owed) return
     const ids = new Set(owed.messages)
@@ -1079,7 +1083,7 @@ export class ProjectCoordinator {
       turn.sessionId = sessionId
       if (turn.restarted || turn.stopped) throw new Error('restarted')
       const authors = persons.map(event => event.entry.author?.id)
-      const fromOwner = authors.length > 0 && authors.every(id => !!id && isWorkspaceOwner(id))
+      const fromOwner = authors.length > 0 && authors.every(id => !!id && mayChangeWorkspace(id))
       const actsFor = this.personsBehind(project, events)
       this.bindings.set(sessionId, { workspaceId, projectId: config.id, replyTo, fromOwner, actsFor })
       // What it costs counts for the first of those whom it answers (CTL-1)
@@ -1088,6 +1092,7 @@ export class ProjectCoordinator {
       const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
       const settings = this.host.settings()
       const chat = readProjectChat(root, config.slug)
+      const machines = this.host.machinesOffer?.() ?? null
       const wake = buildCoordinatorWake({
         project: {
           name: config.name,
@@ -1100,6 +1105,7 @@ export class ProjectCoordinator {
           landing: projectLanding(config).landing,
           maxAtOnce: projectThreadsAtOnce(config, settings.maxAtOnce),
           startPolicy: projectThreadSettings(config).startPolicy,
+          ...(machines?.sizes.length ? { machines: { ...projectThreadSettings(config).worksOn, sizes: machines.sizes.map(({ size }) => size) } } : {}),
           // ART-47: its status board, whose rows it writes when a thread reports
           statusBoard: shownStatusBoard(root, config) ?? undefined,
         },
@@ -1381,6 +1387,7 @@ export class ProjectCoordinator {
       doneWhen: input.done_when,
       waitsFor: input.waits_for,
       budgetUsd: input.budget,
+      ...this.machineField(input.machine),
       repositories: input.repositories,
       ...(asking ? { askedBy: { threadId: asking.id, ...(personWords ? { personWords } : {}) } } : {}),
     }, fromEntryId)
@@ -1601,6 +1608,17 @@ export class ProjectCoordinator {
     return this.createThread(workspaceId, project, { ...fields, isolation: 'worktree' })
   }
 
+  /** MCH-2: the machine that a tool names for a thread. A size that is not there is refused, so that the person hears it before the thread starts. */
+  private machineField(choice: ThreadMachineChoice | undefined): { worksOn?: ThreadWorksOn } {
+    if (!choice) return {}
+    const offer = this.host.machinesOffer?.() ?? null
+    // Everything works there anyway
+    if (choice === 'workspace') return offer ? { worksOn: { own: false } } : {}
+    if (!offer) throw new Error('Threads work on the machine of the workspace here: leave "machine" out.')
+    if (offer.sizes.length && !offer.sizes.some(({ size }) => size === choice)) throw new Error(`There is no "${choice}" machine: ${offer.sizes.map(({ size }) => size).join(', ')}.`)
+    return { worksOn: { own: true, size: choice } }
+  }
+
   /** A new Queued thread and its card under `fromEntryId`; it runs as soon as it has a place. */
   private createThread(
     workspaceId: string,
@@ -1625,6 +1643,8 @@ export class ProjectCoordinator {
       runSteps?: ThreadRecord['runSteps']
       /** CWK-7: the models of its agents. */
       runModels?: ThreadRecord['runModels']
+      /** MCH-2: where it works, when somebody chose that for it. */
+      worksOn?: ThreadWorksOn
     },
     fromEntryId?: string,
   ): StartThreadToolResult {
@@ -1687,6 +1707,7 @@ export class ProjectCoordinator {
       ...(fields.sources ? { sources: [...fields.sources] } : {}),
       ...(fields.runSteps ? { runSteps: fields.runSteps } : {}),
       ...(fields.runModels ? { runModels: fields.runModels } : {}),
+      ...(fields.worksOn ? { worksOn: threadWorksOnSchema.parse(fields.worksOn) } : {}),
     }
     const refused = waitRefusal(record, waitsFor, readThreadsIndex(root, config.slug).threads)
     if (refused) throw new Error(refused)
@@ -1746,8 +1767,8 @@ export class ProjectCoordinator {
     const card = this.cardOf(project, cardId)
     switch (card.kind) {
       case 'suggested_threads':
-        if (action.action === 'start') return this.startSuggestions(workspaceId, project, card, [action.key])
-        if (action.action === 'start_all') return this.startSuggestions(workspaceId, project, card, undefined)
+        if (action.action === 'start') return this.startSuggestions(workspaceId, project, card, [action.key], undefined, action.worksOn ? { [action.key]: action.worksOn } : undefined)
+        if (action.action === 'start_all') return this.startSuggestions(workspaceId, project, card, undefined, undefined, action.worksOn)
         if (action.action === 'dismiss') {
           if (suggestionsStatus(card, this.decisionsOf(project, card.id)).left.length === 0) throw new Error('Every suggestion on this card was started or dismissed already.')
           this.recordDecision(workspaceId, project, { cardId, action: 'dismiss' })
@@ -1837,7 +1858,7 @@ export class ProjectCoordinator {
   }
 
   /** Starts suggestions (all that are left when `keys` is undefined), each recorded as started once its thread exists. */
-  private startSuggestions(workspaceId: string, project: LoadedProject, card: SuggestedThreadsCard, keys: readonly string[] | undefined, text?: string): StartedThread[] {
+  private startSuggestions(workspaceId: string, project: LoadedProject, card: SuggestedThreadsCard, keys: readonly string[] | undefined, text?: string, worksOn?: Readonly<Record<string, ThreadWorksOn>>): StartedThread[] {
     const status = suggestionsStatus(card, this.decisionsOf(project, card.id))
     if (status.dismissed) throw new Error('The person dismissed these suggestions.')
     const unknown = (keys ?? []).filter(key => !card.threads.some(th => th.key === key))
@@ -1849,7 +1870,7 @@ export class ProjectCoordinator {
     for (const key of wanted) {
       const suggestion = card.threads.find(th => th.key === key)!
       try {
-        const one = this.createThread(workspaceId, project, suggestion, card.replyTo ?? card.id)
+        const one = this.createThread(workspaceId, project, { ...suggestion, ...(worksOn?.[key] ? { worksOn: worksOn[key] } : {}) }, card.replyTo ?? card.id)
         this.recordDecision(workspaceId, project, { cardId: card.id, action: 'start', itemKey: key, threadIds: [one.threadId], ...(text ? { text } : {}) })
         started.push({ threadId: one.threadId, title: suggestion.title, state: one.state })
       } catch (error) {
@@ -1945,6 +1966,7 @@ export class ProjectCoordinator {
     if (!plan && input?.some(th => th.waits_for?.length)) throw new Error('A suggested thread cannot wait for another. Post these threads with plan_threads instead: its card starts each once the ones it waits for have finished.')
     const threads = (input ?? []).map((th): PlannedThread => ({
       ...budgetField(th.budget),
+      ...this.machineField(th.machine),
       key: String(th.key ?? '').trim(),
       title: String(th.title ?? '').replace(/\s+/g, ' ').trim().slice(0, THREADS_TITLE_MAX),
       task: String(th.task ?? '').trim(),

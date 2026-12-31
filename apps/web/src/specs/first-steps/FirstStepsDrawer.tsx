@@ -19,12 +19,14 @@ import { useShellPath } from '../../shell/router'
 import { CodeReadList, CodeReadLoading } from '../code/CodeReadState'
 import { useCodeReads } from '../code/use-code-reads'
 import { ShellLink } from '../components/parts'
+import type { PlaceId } from '../components/project-places'
 import { useProjectPlaces } from '../components/use-project-places'
 import { NewChecksOffer } from '../differences/ChecksOffer'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { KNOWLEDGE_RECORDINGS_FLAG } from '../knowledge/recordings-model'
 import { projectPath, projectSettingsPath } from '../paths'
 import { projectAllows } from '../permissions'
+import { START_SAYS, START_TITLE } from '../recovery/start-words'
 import { doneOf, FIRST_STEP_GROUPS, FIRST_STEP_WORDS, firstStepTitle, isAllDone, newlyDone, nextOf, waysOn } from './first-steps'
 import { FIRST_STEPS_ID, type FirstSteps } from './use-first-steps'
 import './first-steps.css'
@@ -42,7 +44,10 @@ export function FirstStepsDrawer({ org, project, steps, client = platform }: Fir
   // the home and the page that connects it ask themselves (DFT-6)
   const hasOffer = [projectPath(org.slug, project.key), projectSettingsPath(org.slug, project.key, 'repositories')].includes(path)
   const isCodeThere = steps.now?.steps.some((one) => one.step === 'code' && one.done) ?? false
-  const oldSystem = places.find((place) => place.id === 'recovery')?.path(org.slug, project) ?? null
+  const pathOf = (id: PlaceId) => places.find((place) => place.id === id)?.path(org.slug, project) ?? null
+  // WHL-6: a product that exists is written down in one go; what an old system does is asked on that page too
+  const whole = isCodeThere && projectAllows(project, 'document.edit') ? pathOf('wholeProduct') : null
+  const oldSystem = pathOf('recovery')
   const takesRecordings = useFlagOffByDefault(KNOWLEDGE_RECORDINGS_FLAG, org.orgId) === 'on'
   const usesAi = useFlag('cloud.ai', org.orgId)
   const code = useCodeReads(isCodeThere ? { client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key } : null)
@@ -52,6 +57,7 @@ export function FirstStepsDrawer({ org, project, steps, client = platform }: Fir
       mayConnect={projectAllows(project, 'repositories.manage')}
       takesRecordings={takesRecordings}
       ways={waysOn({ orgSlug: org.slug, projectKey: project.key, mayAddPeople: !org.personal && projectAllows(project, 'members.manage'), usesAi })}
+      wholeHref={whole && !path.startsWith(whole) ? whole : null}
       oldSystemHref={usesAi && oldSystem && !path.startsWith(oldSystem) ? oldSystem : null}
       code={
         <>
@@ -69,13 +75,15 @@ export interface FirstStepsViewProps {
   /** The organisation takes recordings of meetings as knowledge. */
   takesRecordings: boolean
   ways: ReturnType<typeof waysOn>
+  /** WHL-6: where the whole product is written down; null: there is no code to read yet, or the person is there. */
+  wholeHref?: string | null
   /** Null: the person has no way for old systems here, or is on it. */
   oldSystemHref: string | null
   /** How much of the connected code is read. */
   code: ReactNode
 }
 
-export function FirstStepsView({ steps, mayConnect, takesRecordings, ways, oldSystemHref, code }: FirstStepsViewProps) {
+export function FirstStepsView({ steps, mayConnect, takesRecordings, ways, wholeHref = null, oldSystemHref, code }: FirstStepsViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const { now, isFailed } = steps
@@ -99,6 +107,12 @@ export function FirstStepsView({ steps, mayConnect, takesRecordings, ways, oldSy
           </p>
         )}
         {now === null ? !isFailed && <Waiting /> : isAllDone(now.steps) ? <Built ways={ways} /> : <Steps now={now} mayConnect={mayConnect} takesRecordings={takesRecordings} code={code} onGo={steps.goOn} />}
+        {wholeHref && now !== null && !isAllDone(now.steps) && (
+          <ShellLink href={wholeHref} className="first-steps-old" data-first-steps-whole="">
+            <strong>{t(START_TITLE)}</strong>
+            <span>{t(START_SAYS)}</span>
+          </ShellLink>
+        )}
         {oldSystemHref && now !== null && !isAllDone(now.steps) && (
           // whoever goes this way has another first step: two lists of what is next would stand side by side
           <ShellLink href={oldSystemHref} className="first-steps-old" onClick={steps.leave} data-first-steps-old="">

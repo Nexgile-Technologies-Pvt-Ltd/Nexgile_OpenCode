@@ -1,7 +1,7 @@
 /** GRD-6: what a program with a model of its own hears about a prompt, a call of a tool, the answer of a tool and a reply. */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { MadeUpHarms } from '../../testing/made-up-harms.ts'
-import { MemoryHiddenValues, NOTHING_ASKED, processMeaningFinder, type OutsideCheck } from '../../content-checks/index.ts'
+import { type MeaningFinder, MemoryHiddenValues, NOTHING_ASKED, processMeaningFinder, type OutsideCheck } from '../../content-checks/index.ts'
 import { rulesForText, tryText } from '../../content-checks/alone/index.ts'
 import type { Json } from '../../contracts/index.ts'
 import { guard, type GuardAnswer, type GuardCall, type GuardOptions, guardPolicySchema, type NamedPolicy, restoreValue } from '../index.ts'
@@ -67,7 +67,7 @@ describe('a prompt', () => {
     const talk = values()
     const both = await ask({ kind: 'prompt', messages: ['Summer Rain, 4 pieces', 'My name is Summer Rain.'].map((text) => ({ role: 'user' as const, text })) }, { values: talk })
     expect(both.given!.messages!.map(({ text }) => text)).toEqual(['[person 1 kfzqt], 4 pieces', 'My name is [person 1 kfzqt].'])
-    expect(found(both)).toEqual([['value', 'name', 'hide', 'medium', 2, '/messages/1/text', '/messages/0/text']])
+    expect(found(both)).toEqual([['value', 'name', 'hide', 'medium', 2, '/messages/0/text', '/messages/1/text']])
     expect((await ask({ kind: 'tool_answer', tool: { name: 'log', answer: ['Summer Rain, 5 pieces'] } }, { values: talk })).given!.tool!.answer).toEqual(['[person 1 kfzqt], 5 pieces'])
     // also where only one of the two looks at a prompt hides names
     const input = policy('input', { rules: { data: [{ kinds: ['name'], places: ['input'], then: 'hide' }] } })
@@ -76,6 +76,20 @@ describe('a prompt', () => {
     // where names go on as they are, nobody looks for one
     const open = policy('open', { rules: { data: [{ kinds: ['iban'], places: ['input'], then: 'hide' }] } })
     expect((await ask({ kind: 'prompt', policies: [open], text: 'Zoltan Qworpek' }, { values: kept })).result).toBe('go_on')
+  })
+  test('looks once more only for a name that stands on the other side of the talk, where no rule looks at both sides', async () => {
+    const sides = policy('sides', { rules: { data: [{ kinds: ['name'], places: ['input', 'from_outside'], then: 'hide' }] } })
+    const looks = async (...said: Array<readonly [role: 'user' | 'tool', text: string]>) => {
+      let asked = 0
+      const counts: MeaningFinder = { ...meanings, find: (texts, signal) => (asked++, meanings.find(texts, signal)), harms: (texts, signal) => meanings.harms(texts, signal) }
+      const answer = await ask({ kind: 'prompt', policies: [sides], messages: said.map(([role, text]) => ({ role, text })) }, { meanings: counts })
+      return { asked, texts: answer.given!.messages!.map(({ text }) => text) }
+    }
+    const [gives, hidden] = ['My name is Summer Rain.', 'My name is [person 1 kfzqt].']
+    const [plain, same, other] = [await looks(['user', 'Good morning.'], ['user', gives]), await looks(['user', 'Summer Rain, 4 pieces'], ['user', gives]), await looks(['user', 'Summer Rain, 4 pieces'], ['tool', gives])]
+    expect([same.texts, other.texts]).toEqual([['[person 1 kfzqt], 4 pieces', hidden], ['[person 1 kfzqt], 4 pieces', hidden]])
+    expect(same.asked).toBe(plain.asked)
+    expect(other.asked).toBeGreaterThan((await looks(['user', 'Good morning.'], ['tool', gives])).asked)
   })
   test('a rule for what comes from outside holds for what a tool gave, and not for the user', async () => {
     const outside = policy('outside', { rules: { data: [{ kinds: ['iban'], places: ['from_outside'], then: 'refuse' }] } })

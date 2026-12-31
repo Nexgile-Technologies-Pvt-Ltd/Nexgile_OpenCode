@@ -7,7 +7,7 @@
  *
  * Plain functions on plain data, which are kept as JSON between two answers. Pure and browser-safe.
  */
-import type { DepthQuestion, Filled, Look, LookedFinding } from './depth-check.ts';
+import type { DepthQuestion, Filled, FirstSaid, Look, LookedFinding } from './depth-check.ts';
 import { cut, DEPTH_CHARS, isAlike, isSameFinding, type QuotedWords } from './depth-shown.ts';
 
 /** How often a requirement is looked at before what is left becomes a question. */
@@ -34,6 +34,8 @@ export interface CaseCourse {
   claim?: QuotedWords | null;
   /** The reader finds it not needed (`why`), and the words of the requirement bring it up: it counts when the writer says so too. */
   doubt: boolean;
+  /** What a reader said and another one refused (`why`): the writer decides between them. */
+  first?: FirstSaid | null;
   /** What a person is asked. */
   question: AskedQuestion | null;
 }
@@ -120,13 +122,13 @@ export function afterLook(c: RequirementCourse, look: Look | null, o: CourseOpti
     const said = look?.get(id);
     if (!said) continue;
     const before = cases[id]!;
-    // one agent alone does not talk away what the words bring up: the writer has to see it so too
-    const isDoubt = said.is === 'not_needed' && o.isLikely(id) && before.said === '' && c.rounds + 1 < DEPTH_ROUNDS;
-    if (said.is === 'not_needed') cases[id] = { ...before, is: isDoubt ? 'gap' : 'not_needed', at: null, why: said.why, source: null, doubt: isDoubt };
+    // one agent alone does not talk away what the words bring up: another reader has to see it so too, or else the writer
+    const isDoubt = said.is === 'not_needed' && !said.isProven && o.isLikely(id) && before.said === '' && c.rounds + 1 < DEPTH_ROUNDS;
+    if (said.is === 'not_needed') cases[id] = { ...before, is: isDoubt ? 'gap' : 'not_needed', at: null, why: said.why, source: null, doubt: isDoubt, first: null };
     // the writer gave a reason, and the reader has nothing against it but what it said before
     else if (said.is === 'missing' && before.said !== '' && !saysMore(said, before)) cases[id] = before.claim ? { ...before, is: 'answered', at: before.claim, why: '' } : { ...before, is: 'not_needed', at: null, why: before.said };
-    else if (said.is === 'missing') cases[id] = { ...before, is: 'gap', at: null, why: said.why, source: said.source, doubt: false };
-    else cases[id] = { ...before, is: said.is === 'answered' ? 'answered' : 'question', at: { where: said.where, words: said.words }, why: '' };
+    else if (said.is === 'missing') cases[id] = { ...before, is: 'gap', at: null, why: said.why, source: said.source, doubt: false, first: said.first ?? null };
+    else cases[id] = { ...before, first: null, is: said.is === 'answered' ? 'answered' : 'question', at: { where: said.where, words: said.words }, why: '' };
   }
   let next: RequirementCourse = { ...c, cases };
   if (casesWith(next, 'look').length > 0) {
@@ -170,12 +172,15 @@ export function afterFill(c: RequirementCourse, fill: RequirementFill | null, o:
   for (const id of casesWith(c, 'gap')) {
     const said = fill?.cases.get(id);
     if (!said) continue;
-    const before = cases[id]!;
+    const { first = null, ...before } = cases[id]!;
     const { filled } = said;
     if (filled.do === 'criteria') cases[id] = { ...before, is: 'look', wrote: filled.criteria.map((w) => w.text), said: '', claim: null, doubt: false };
-    else if (filled.do === 'not_needed') cases[id] = before.doubt ? { ...before, is: 'not_needed', why: before.why || filled.why, said: filled.why, doubt: false } : { ...before, is: 'look', said: filled.why, claim: null, wrote: [] };
+    // two of three say that nothing is open: nobody is asked a fourth time
+    else if (filled.do === 'not_needed') cases[id] = before.doubt || first ? { ...before, is: 'not_needed', why: (before.doubt && before.why) || filled.why, said: filled.why, doubt: false } : { ...before, is: 'look', said: filled.why, claim: null, wrote: [] };
     // one agent says so, with words that stand there: the reader has the last word, but where it had only found the case not needed
-    else if (filled.do === 'answered') cases[id] = before.doubt ? { ...before, is: 'answered', at: { where: filled.where, words: filled.words }, why: '', doubt: false } : { ...before, is: 'look', said: `"${cut(filled.words, DEPTH_CHARS.why - 2)}"`, claim: { where: filled.where, words: filled.words }, wrote: [] };
+    else if (filled.do === 'answered') cases[id] = before.doubt || first ? { ...before, is: 'answered', at: { where: filled.where, words: filled.words }, why: '', doubt: false } : { ...before, is: 'look', said: `"${cut(filled.words, DEPTH_CHARS.why - 2)}"`, claim: { where: filled.where, words: filled.words }, wrote: [] };
+    // whoever has the answer to the question that stands there answers this too
+    else if (filled.do === 'asked') cases[id] = { ...before, is: 'question', at: { where: filled.where, words: filled.words }, why: '', doubt: false };
     else if (filled.do === 'question') cases[id] = { ...before, is: 'question', question: asked({ ...said, filled }) };
   }
   const changed = new Set<string>();
@@ -199,6 +204,10 @@ export function afterFill(c: RequirementCourse, fill: RequirementFill | null, o:
       }
       case 'nothing':
         return { ...f, is: isTold ? 'told' : 'none', said: filled.why };
+      // the page says it, or asks somebody already
+      case 'answered':
+      case 'asked':
+        return { ...f, is: isTold ? 'told' : 'none', said: `"${cut(filled.words, DEPTH_CHARS.why - 2)}"` };
       default:
         return f;
     }

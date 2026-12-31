@@ -274,10 +274,11 @@ export function redactSecretsInMarkup(text: string): string {
 }
 
 /**
- * The small words with which a sentence goes on after a colon: "Signed in with a wrong password: the lamp is still in the basket." Only a
+ * The small words with which a sentence goes on after a colon: "Signed in with a wrong password: the lamp is still in the basket.", "No
+ * accounts with a password: everybody gets a link by email." (a brief that the agent then read with a hole in its rule, #2225). Only a
  * bare one after `: `, with another word behind it, is no value; in quotes, after `=`, or alone it stays one.
  */
-const SMALL_WORD = 'the|an?|its?|this|that|these|those|he|she|they|we|you|i|no|not|nothing|nobody|there|then|still|der|die|das|den|ein|eine|es|er|sie|wir|man|nichts|kein|keine|le|la|les|une?|il|elle|on|rien|el|los|las|una|se|nada';
+const SMALL_WORD = 'the|an?|its?|this|that|these|those|he|she|they|we|you|i|no|not|nothing|nobody|everybody|everyone|each|every|all|somebody|someone|anybody|anyone|instead|there|then|still|jeder|jede|alle|jemand|der|die|das|den|ein|eine|es|er|sie|wir|man|nichts|kein|keine|le|la|les|une?|il|elle|on|rien|chacun|chaque|tous|el|los|las|una|se|nada|todos|cada|alguien';
 /** The words with which a rule goes on: "Password: must have a digit", "never write a secret: write where it is found". */
 const WORD_OF_A_RULE = 'must|may|should|shall|can|is|are|has|have|if|when|only|at|for|with|who|which|how|what|where|write|say|ask|use|see|muss|darf|soll|kann|ist|hat|nur|wenn|bei|mit|doit|peut|est|si|pour|avec|debe|puede|es|para|con';
 /** How much: "Password: at least 12 characters", "Passwort: mindestens 12 Zeichen". */

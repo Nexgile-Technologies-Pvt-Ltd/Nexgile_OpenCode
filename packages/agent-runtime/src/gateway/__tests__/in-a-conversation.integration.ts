@@ -17,6 +17,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   helpers: () => import('./helpers.integration.ts'),
   'knowledge-bases': () => import('./knowledge-bases.integration.ts'),
   'knowledge-facts': () => import('./knowledge-facts.integration.ts'),
+  'knowledge-groups': () => import('./knowledge-groups.integration.ts'),
   'large-answer': () => import('./large-answer.integration.ts'),
   'look-again': () => import('./look-again.integration.ts'),
   'made-tests': () => import('./made-tests.integration.ts'),

@@ -30,7 +30,8 @@ export const keyPlace = z.union(
 
 const isLoopback = (host: string): boolean => host === 'localhost' || host === '[::1]' || /^127(\.\d{1,3}){3}$/.test(host)
 /** Where a token or a secret of the installation goes. */
-export const secretAddress = (example: string) =>
+/** `keepsSlash`: one that is more than the beginning of an address, so that a slash at its end can mean something. */
+export const secretAddress = (example: string, { keepsSlash = false } = {}) =>
   z
     .string()
     .max(2000)
@@ -39,7 +40,7 @@ export const secretAddress = (example: string) =>
       if (!url || url.username !== '' || url.password !== '' || /[?#]/.test(text)) return false
       return url.protocol === 'https:' || (url.protocol === 'http:' && isLoopback(url.hostname))
     }, `use an address such as ${example}, without a name, a password, "?" or "#" (http:// only for this machine)`)
-    .transform((text) => text.replace(/\/+$/, ''))
+    .transform((text) => (keepsSlash ? text : text.replace(/\/+$/, '')))
 const line = z.string().min(1).max(500).regex(/^\S+$/, 'use one word without spaces')
 /** Where a sign-in method of Vault is mounted, such as `approle` or `clusters/west`. */
 const mount = z.string().max(200).regex(/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/, 'use a path without "auth/" and without a slash at its ends')

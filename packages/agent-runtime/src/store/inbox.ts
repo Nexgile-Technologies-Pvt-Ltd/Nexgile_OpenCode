@@ -5,6 +5,7 @@
  *
  * A list of ids is `= any(array(select …))`: with `in (select …)` PostgreSQL reads every row of the area and compares.
  */
+import type { ReadingLevel } from '@nexgile/agent-spec/schema'
 import type { Json } from '../contracts/json.ts'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { ToldFile } from './files.ts'
@@ -94,16 +95,24 @@ export async function findPersonOfDirectory(tx: AreaTx, directoryId: string): Pr
   return rows.length === 1 ? toPerson(rows[0]!) : null
 }
 
-/** Everybody with one of these roles in the area, and those of `people` (ids or email addresses) who have any role here. */
+/**
+ * Everybody with one of these roles in the area, and those of `people` (ids or email addresses) who have any role here. Each approval asks this: so it
+ * goes from the role and the names to the people, by the indexes of both, and does not read everybody of an area with thousands of people. `offset 0`
+ * keeps that order: the database does not know how few names stand in a list, and would read whole tables.
+ */
 export async function listPeopleFor(tx: AreaTx, who: { roles: readonly string[]; people: readonly string[] }): Promise<PersonInArea[]> {
   const rows = await sqlOf(tx)<RawPerson>`
-    select p.id, p.name, p.email, true as active, array_agg(distinct r.role) as roles
-    from area_roles r join people p on p.id = r.person_id
-    where r.area_id = ${tx.area} and p.deactivated_at is null
-    group by p.id
-    having bool_or(r.role = any(array(select jsonb_array_elements_text(${JSON.stringify(who.roles)}::text::jsonb))))
-      or p.id = any(array(select jsonb_array_elements_text(${JSON.stringify(who.people)}::text::jsonb)))
-      or lower(p.email) = any(array(select lower(jsonb_array_elements_text(${JSON.stringify(who.people)}::text::jsonb))))
+    with named as (select distinct value from jsonb_array_elements_text(${JSON.stringify(who.people)}::text::jsonb) value),
+      found as (
+        select h.id from (select distinct value from jsonb_array_elements_text(${JSON.stringify(who.roles)}::text::jsonb) value) n
+          cross join lateral (select r.person_id as id from area_roles r where r.area_id = ${tx.area} and r.role = n.value offset 0) h
+        union select h.id from named n cross join lateral (select p.id from people p where p.id = n.value offset 0) h
+        union select h.id from named n cross join lateral (select p.id from people p where lower(p.email) = lower(n.value) offset 0) h)
+    select p.id, p.name, p.email, true as active, r.roles
+    from found f
+      cross join lateral (select * from people one where one.id = f.id and one.deactivated_at is null offset 0) p
+      cross join lateral (select array_agg(distinct a.role) as roles from area_roles a where a.area_id = ${tx.area} and a.person_id = p.id) r
+    where r.roles is not null
     order by p.id`
   return rows.map(toPerson)
 }
@@ -516,19 +525,21 @@ export interface QuestionFile {
   size: number
   /** As of `FileRow`. */
   told: ToldFile | null
+  /** As of `FileRow`. */
+  reading: ReadingLevel | null
   addedAt: Date
 }
 
-export async function addQuestionFile(tx: AreaTx, f: Omit<QuestionFile, 'told'> & Partial<Pick<QuestionFile, 'told'>>): Promise<void> {
+export async function addQuestionFile(tx: AreaTx, f: Omit<QuestionFile, 'told' | 'reading'> & Partial<Pick<QuestionFile, 'told' | 'reading'>>): Promise<void> {
   const outsideId = outsideIdOf(f.personId)
   await sqlOf(tx)`
-    insert into question_files (area_id, id, question_id, person_id, outside_id, field, name, type, digest, size, told, added_at)
-    values (${tx.area}, ${f.id}, ${f.questionId}, ${outsideId === null ? f.personId : OUTSIDE}, ${outsideId}, ${f.field}, ${f.name}, ${f.type}, ${f.digest}, ${f.size}, ${f.told ?? null}, ${f.addedAt})`
+    insert into question_files (area_id, id, question_id, person_id, outside_id, field, name, type, digest, size, told, reading, added_at)
+    values (${tx.area}, ${f.id}, ${f.questionId}, ${outsideId === null ? f.personId : OUTSIDE}, ${outsideId}, ${f.field}, ${f.name}, ${f.type}, ${f.digest}, ${f.size}, ${f.told ?? null}, ${f.reading ?? null}, ${f.addedAt})`
 }
 
 export async function listQuestionFiles(tx: AreaTx, questionId: string): Promise<QuestionFile[]> {
   const rows = await sqlOf(tx)<Omit<QuestionFile, 'size'> & { size: string | number }>`
-    select id, question_id as "questionId", coalesce('outside:' || outside_id, person_id) as "personId", field, name, type, digest, size, told, added_at as "addedAt"
+    select id, question_id as "questionId", coalesce('outside:' || outside_id, person_id) as "personId", field, name, type, digest, size, told, reading, added_at as "addedAt"
     from question_files where area_id = ${tx.area} and question_id = ${questionId} and state <> 'gone' order by added_at, id`
   return rows.map(row => ({ ...row, size: Number(row.size) }))
 }
@@ -545,7 +556,7 @@ export const listQuestionFilesOfCase = (tx: AreaTx, caseId: string): Promise<Ans
 
 async function answerFiles(tx: AreaTx, which: ReturnType<ReturnType<typeof partOf>>): Promise<AnswerFile[]> {
   return all(await sqlOf(tx)<AnswerFile>`
-    select f.id, f.question_id as "questionId", coalesce('outside:' || f.outside_id, f.person_id) as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.told, f.added_at as "addedAt",
+    select f.id, f.question_id as "questionId", coalesce('outside:' || f.outside_id, f.person_id) as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.told, f.reading, f.added_at as "addedAt",
       q.run_id as "runId", q.state <> 'open' as "isAnswered", r.case_id as "caseId", (select p.name from people p where p.id = f.person_id) as "givenBy"
     from question_files f join questions q on q.area_id = f.area_id and q.id = f.question_id join runs r on r.area_id = q.area_id and r.id = q.run_id
     where f.area_id = ${tx.area} and f.state <> 'gone' and ${which} order by f.added_at, f.id`)

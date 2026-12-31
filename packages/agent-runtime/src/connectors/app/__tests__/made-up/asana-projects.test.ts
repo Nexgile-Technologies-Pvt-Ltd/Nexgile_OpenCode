@@ -17,32 +17,7 @@ function asanaWorld(projects?: string) {
   const tasksOf = (name: string): any[] => state().tasks.filter((one: any) => one.places.some((place: any) => place.project === name))
   const sectionsOf = async (name: string): Promise<string[]> => (await world.read('read-project', { project: name })).sections.map((one: any) => one.name)
   const inSection = (name: string, section: string): string[] => tasksOf(name).filter((one) => one.places.some((place: any) => place.section === section)).map((one) => one.name)
-  const shown = async (action: string, input: JsonObject): Promise<any> => {
-    const outcome: any = await world.connector.shows!(world.call(action, input))
-    if (outcome.kind !== 'done') throw new Error(JSON.stringify(outcome))
-    return outcome.output
-  }
-  /** As a run does it: after an end that nobody knows, it looks, and sends again only when it was not done. */
-  const untilDone = async (wants: ReturnType<typeof world.call>, step = 20 * SECOND): Promise<{ outcome: any; sent: number; looks: string[] }> => {
-    const looks: string[] = []
-    let sent = 0
-    for (let count = 0; count < 30; count++) {
-      const outcome: any = await world.connector.write(wants)
-      sent++
-      if (outcome.kind === 'done') return { outcome, sent, looks }
-      if (outcome.kind !== 'not_known') throw new Error(JSON.stringify(outcome))
-      for (;;) {
-        const found: any = await world.connector.findWrite!(wants).catch((error: Error) => ({ kind: error.constructor.name }))
-        looks.push(found.kind)
-        if (found.kind === 'found' || found.kind === 'done') return { outcome: { ...found, kind: 'done' }, sent, looks }
-        if (found.kind === 'not_found' || looks.length > 60) break
-        later(step)
-      }
-    }
-    throw new Error('It never ended')
-  }
-  const { later } = world
-  return { ...world, get apps() { return world.apps }, get connector() { return world.connector }, get time() { return world.time }, does, fault, project, task, tasksOf, sectionsOf, inSection, shown, untilDone }
+  return { ...world, get apps() { return world.apps }, get connector() { return world.connector }, get time() { return world.time }, does, fault, project, task, tasksOf, sectionsOf, inSection }
 }
 
 describe('a project from a template', () => {
@@ -105,6 +80,14 @@ describe('a project from a template', () => {
     expect(outcome.output.sections.at(-1).name).toBe('After')
     expect(outcome.notes).toEqual([expect.stringMatching(/first answer of Asana was lost/)])
   })
+  test('another new project whose name only begins the same is not taken for it', async () => {
+    fault({ fault: 'error_500', method: 'POST', path: '/instantiateProject', times: 1 })
+    const wants = world.call('make-project', OPENING)
+    expect((await world.connector.write(wants)).kind).toBe('not_known')
+    await done('make-project', { ...OPENING, name: 'Shop Vienna North' })
+    const { outcome } = await untilDone(wants)
+    expect(outcome.output.project).toBe(project('Shop Vienna').gid)
+  })
   test('a request that never arrived goes out again after a minute, and the project is there once', async () => {
     fault({ fault: 'error_500', method: 'POST', path: '/instantiateProject', times: 1 })
     await untilDone(world.call('make-project', OPENING))
@@ -125,9 +108,37 @@ describe('a project from a template', () => {
     const wants = world.call('make-project', OPENING)
     expect(await world.connector.write(wants)).toMatchObject({ kind: 'not_known' })
     expect(await world.connector.findWrite!(wants)).toMatchObject({ kind: 'not_known', cannotTell: true, message: expect.stringMatching(/still making the project/) })
+    expect(await world.connector.write(wants)).toMatchObject({ kind: 'not_known', message: expect.stringMatching(/still making the project/) })
     later(16 * MINUTE)
-    expect(await world.connector.findWrite!(wants)).toMatchObject({ kind: 'not_known' })
+    expect(await world.connector.findWrite!(wants)).toMatchObject({ kind: 'not_known', message: expect.stringMatching(/for more than 15 minutes. Look there/) })
+    expect(world.apps.log.filter(({ what }) => what.includes('/instantiateProject'))).toHaveLength(1)
+  }, 20_000)
+  test('the same call once more sends nothing while an answer can still come, and gives the same project when it is made', async () => {
+    fault({ fault: 'lost_answer', method: 'POST', path: '/instantiateProject', times: 1 })
+    const wants = world.call('make-project', OPENING)
+    const orders = (): number => world.apps.log.filter(({ what }) => !what.startsWith('GET')).length
+    expect((await world.connector.write(wants)).kind).toBe('not_known')
+    expect(await world.connector.write(wants)).toMatchObject({ kind: 'not_known', message: expect.stringMatching(/nobody knows yet whether it makes the project/) })
+    expect(orders()).toBe(1)
+    later(2 * MINUTE)
+    const made = await world.connector.write(wants)
+    expect(made).toMatchObject({ kind: 'done', output: { name: 'Shop Vienna' } })
+    const [sent, asked] = [orders(), world.apps.log.length]
+    expect(await world.connector.write(wants)).toMatchObject({ kind: 'done', output: (made as unknown as { output: JsonObject }).output })
+    expect(orders()).toBe(sent)
+    // it does not even look at the project again
+    expect(world.apps.log.slice(asked).filter(({ what }) => /\/(projects|jobs)\//.test(what))).toEqual([])
   })
+  test('is made once in a hundred lost answers, also when the line breaks while its sections are made', async () => {
+    for (let count = 0; count < 100; count++) {
+      fault({ fault: 'lost_answer', method: 'POST', path: count % 3 === 0 ? '/sections' : '/instantiateProject', times: 1 })
+      await untilDone(world.call('make-project', { name: `Meeting ${count}`, template: 'Team meeting', sections: ['Only'] }), 40_000)
+      later(20 * SECOND)
+    }
+    const names = state().projects.map((one: any) => one.name).filter((name: string) => name.startsWith('Meeting '))
+    expect([names.length, new Set(names).size]).toEqual([100, 100])
+    expect(state().sections.filter((one: any) => one.name === 'Only')).toHaveLength(100)
+  }, 60_000)
   test('forty tasks need fewer than sixty requests and seconds', async () => {
     await does('template', { name: 'Fair', tasks: 40, sections: ['Before', 'At the fair', 'After'] })
     const [begun, before] = [Date.now(), world.apps.log.length]
@@ -147,7 +158,11 @@ describe('a new project without a template', () => {
     const made = await done('make-project', { name: 'Fair', team: 'shops', sections: ['Before', 'At the fair', 'After'], start: '2027-04-01', due: '2027-04-30', about: 'All about it' })
     expect(made.sections.map((one: any) => one.name)).toEqual(['Before', 'At the fair', 'After'])
     expect(await sectionsOf('Fair')).toEqual(['Before', 'At the fair', 'After'])
+    const before = world.apps.log.length
     expect(await done('make-project', { name: 'Bare', team: 'Shops' })).toMatchObject({ sections: [{ name: 'Untitled section' }], movedTasks: 0 })
+    // nobody named a free day, so nobody has to look at the tasks
+    expect(world.apps.log.slice(before).filter(({ what }) => what.includes('/tasks'))).toEqual([])
+    await notDone('make-project', { name: '   ', team: 'Shops' }, /"name" needs between 1 and 1024 characters/)
   })
   test('an organisation wants a team, and a workspace knows none', async () => {
     await notDone('make-project', { name: 'Fair' }, /every project belongs to a team/)
@@ -205,6 +220,17 @@ describe('a copy of a project', () => {
     await notDone('copy-project', { project: gid, name: 'E' }, /do not have access/, 'not_allowed')
     await notDone('copy-project', { project: 'Salaries', name: 'E' }, /shows no project "Salaries"/)
   })
+  test('a task with a time keeps it by the clock of the place, also over the night in which the clocks change, and its day is the day there', async () => {
+    for (const [title, dueAt] of [['Before Easter', '2027-03-26T10:00:00+01:00'], ['At midnight', '2027-03-30T00:30:00+02:00']]) await done('make-task', { project: 'Website', title: title!, dueAt: dueAt! })
+    const freeDays = ['2027-03-26', '2027-03-29', '2027-03-30']
+    const due = (project: string): string[] => ['Before Easter', 'At midnight'].map((title) => new Date(task(title, project).due).toISOString())
+    await done('copy-project', { project: 'Website', name: 'By our clock', takes: ['dates'], freeDays, zone: 'Europe/Vienna' })
+    expect(due('By our clock')).toEqual(['2027-03-31T08:00:00.000Z', '2027-03-30T22:30:00.000Z'])
+    // without a zone it is the clock of UTC, by which "At midnight" is on the 29th
+    await done('copy-project', { project: 'Website', name: 'By UTC', takes: ['dates'], freeDays })
+    expect(due('By UTC')).toEqual(['2027-03-31T09:00:00.000Z', '2027-03-31T22:30:00.000Z'])
+    await notDone('copy-project', { project: 'Website', name: 'Nowhere', freeDays, zone: 'Vienna' }, /"Vienna" is no time zone/)
+  })
   test('an answer that is lost, and a copy that takes its time', async () => {
     await does('jobs', { seconds: 45 })
     fault({ fault: 'lost_answer', method: 'POST', path: '/duplicate', times: 1 })
@@ -251,7 +277,7 @@ describe('a project itself', () => {
 
 describe('sections', () => {
   const world = asanaWorld()
-  const { done, notDone, lost, does, project, sectionsOf, inSection, state, fault, untilDone } = world
+  const { done, notDone, lost, shown, does, project, sectionsOf, inSection, state, fault, untilDone } = world
   const twice = async (): Promise<string[]> => {
     await does('project', { name: 'Twice', person: 'olivia', sections: ['Open', 'Open', 'Done'] })
     return (await world.read('read-project', { project: 'Twice' })).sections.map((one: any) => one.section)
@@ -281,6 +307,7 @@ describe('sections', () => {
     await does('project', { name: 'Small', person: 'olivia', sections: ['Only'] })
     await notDone('delete-section', { project: 'Small', section: 'Only' }, /last remaining section/, 'server_refused')
     await done('make-section', { project: 'Small', name: 'More' })
+    expect(await shown('delete-section', { project: 'Small', section: 'more' })).toEqual({ parts: [{ title: 'More', to: 'Small' }] })
     expect(await done('delete-section', { project: 'Small', section: 'More' })).toEqual({ project: project('Small').gid, name: 'More' })
   })
   test('lost answers: each is there once, or gone', async () => {
@@ -316,6 +343,9 @@ describe('sections', () => {
     expect(await done('move-to-section', { project: 'Office move', from: 'Before', section: 'After' })).toMatchObject({ moved: 100, areMore: true })
     const wants = world.call('move-to-section', { project: 'Office move', from: 'Before', section: 'After' })
     fault({ fault: 'lost_answer', method: 'POST', path: '/addTask', times: 6 })
+    expect((await world.connector.write(wants)).kind).toBe('not_known')
+    // most of them are not there yet, so it is not done
+    expect((await world.connector.findWrite!(wants))!.kind).toBe('not_found')
     const { outcome } = await untilDone(wants)
     expect(outcome.output).toMatchObject({ moved: 31, areMore: false })
     expect(inSection('Office move', 'After').slice(-2)).toEqual(['Task 129', 'Task 130'])
@@ -334,6 +364,7 @@ describe('how a project stands, and who works in it', () => {
     expect(found.kind).toBe('found')
     // the same words once more are a second state
     expect((await lost('write-state-of-project', { project: 'Website', state: 'on_track', title: 'Good again' }, { fault: 'error_500', method: 'POST' })).found.kind).toBe('not_found')
+    expect(await shown('delete-state-of-project', { update: wrote.update })).toEqual({ parts: [{ title: 'Late by a week', to: 'Website' }] })
     await done('delete-state-of-project', { update: wrote.update })
     expect(state().updates.some((one: any) => one.gid === wrote.update)).toBe(false)
     expect((await lost('delete-state-of-project', { update: state().updates.at(-1).gid }, { method: 'DELETE' })).found.kind).toBe('found')
@@ -371,12 +402,19 @@ describe('how a project stands, and who works in it', () => {
     expect(rights).toEqual([{ who: 'Mia Member', before: null, after: 'comment' }, { who: 'editor@acme.test', before: null, after: 'comment' }, { who: 'Olivia Owner', before: 'own', after: 'own' }, { who: 'Adam Admin', before: 'change', after: 'change' }])
     const added = await done('add-people-to-project', input)
     expect(project('Salaries').members).toEqual(['olivia', 'adam', 'mia', 'eddie'])
+    expect((await read<JsonObject[]>('read-people-of-project', { project: 'Salaries' })).map(({ name, isTeam, may }) => [name, isTeam, may])).toEqual([['Olivia Owner', false, 'own'], ['Adam Admin', false, 'change'], ['Mia Member', false, 'comment'], ['Eddie Editor', false, 'comment']])
+    expect((await read<JsonObject[]>('read-people-of-project', { project: 'Salaries', may: 'comment' })).map(({ person }) => person)).toEqual(added.people)
     // whoever was there before stays when it is taken back
     const again = await done('add-people-to-project', { project: 'Salaries', people: ['mia member', 'adam admin'], may: 'read' })
     expect(again).toMatchObject({ people: [], changed: [{ before: 'comment' }, { before: 'change' }] })
     expect((await shown('remove-people-from-project', { project: 'Salaries', people: added.people })).rights.slice(0, 2)).toMatchObject([{ before: 'read', after: null }, { before: 'comment', after: null }])
     expect(await done('remove-people-from-project', { project: 'Salaries', people: added.people })).toMatchObject({ people: added.people })
     expect(project('Salaries').members).toEqual(['olivia', 'adam'])
+    // who was not in it stands not in the answer, and everybody else stays as they are
+    const both = { project: 'Salaries', people: ['mia member', 'adam admin'] }
+    expect((await shown('remove-people-from-project', both)).rights).toEqual([{ who: 'mia member', before: null, after: null }, { who: 'Adam Admin', before: 'read', after: null }, { who: 'Olivia Owner', before: 'own', after: 'own' }])
+    expect((await done('remove-people-from-project', both)).people).toHaveLength(1)
+    await notDone('add-people-to-project', { project: 'Salaries', people: ['  '] }, /Name at least one person in "people"/)
   })
   test('a break between two people brings nobody in twice and forgets nobody', async () => {
     world.fault({ fault: 'lost_answer', method: 'POST', path: '/memberships', times: 1 })
@@ -414,7 +452,7 @@ describe('a connection that is kept to some projects', () => {
       // what belongs to the whole company
       ['make-field', { name: 'No', kind: 'text' }], ['make-tag', { name: 'No' }], ['delete-tag', { tag: 'urgent' }], ['add-choice-to-field', { field: 'Priority', name: 'No' }],
     ] as Array<[string, JsonObject]>) await notDone(action, input, /works only in the projects that its setting "projects" names/, 'not_allowed')
-    for (const [action, input] of [['read-project', { project: 'Theirs' }], ['find-tasks', { project: 'Theirs' }], ['read-task', { task: task('Order boxes').gid }], ['read-comments', { task: task('Order boxes').gid }], ['read-history-of-task', { task: task('Order boxes').gid }], ['read-brief', { project: 'Website' }]] as Array<[string, JsonObject]>) await notRead(action, input, /works only in the projects/, 'not_allowed')
+    for (const [action, input] of [['read-project', { project: 'Theirs' }], ['read-people-of-project', { project: 'Theirs' }], ['find-tasks', { project: 'Theirs' }], ['read-task', { task: task('Order boxes').gid }], ['read-comments', { task: task('Order boxes').gid }], ['read-history-of-task', { task: task('Order boxes').gid }], ['read-brief', { project: 'Website' }]] as Array<[string, JsonObject]>) await notRead(action, input, /works only in the projects/, 'not_allowed')
     expect((await read('find-projects', {})).map((one: any) => one.name).toSorted()).toEqual(['Mine', 'New one'])
     await does('change', { task: 'Order boxes', assignee: 'mia' })
     await does('change', { task: 'First', assignee: 'mia' })
@@ -440,5 +478,21 @@ describe('a connection that is kept to some projects', () => {
     const menu = task('The menu is broken on phones')
     await notDone('delete-comment', { comment: menu.comments[0].gid }, /works only in the projects/, 'not_allowed')
     await notDone('remove-file', { file: menu.files[0].gid }, /works only in the projects/, 'not_allowed')
+  })
+})
+
+describe('names as people type them', () => {
+  const { read, done, project } = asanaWorld()
+  test('with 200 letters, umlauts, emoji, letters from right to left and signs of a page: they stand there as they were typed', async () => {
+    for (const name of ['Ä'.repeat(200), 'Eröffnung 🏪👩‍👩‍👧 Käsegasse', 'متجر جديد في فيينا', '<b>Shop</b> & "Co" \'x\'', 'null', '0', '2027']) {
+      const { project: number } = await done('make-project', { name, sections: [`In ${name}`.slice(0, 200)], team: 'Shops' })
+      await done('make-section', { project: number, name })
+      await done('make-task', { project: number, section: name, title: name })
+      await done('make-tag', { name })
+      expect(project(name).gid).toBe(number)
+      expect((await read('read-project', { project: name })).sections.map((one: any) => one.name)).toEqual([`In ${name}`.slice(0, 200), name])
+      expect(await read('find-tasks', { project: name })).toMatchObject([{ title: name, places: [{ name }] }])
+      expect((await read('find-tags', { words: name })).map((one: any) => one.name)).toContain(name)
+    }
   })
 })

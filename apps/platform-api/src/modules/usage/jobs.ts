@@ -56,6 +56,6 @@ export function registerUsageJobs(registry: JobRegistry, usage: UsageServices, r
   })
   reg('usage.retention', async (_p, ctx) => {
     const r = await runUsageRetention(ctx.db, ctx.now())
-    ctx.log.info('Usage retention done', { event: 'usage_retention', usage_events_deleted: r.events, usage_daily_deleted: r.daily, quota_notices_deleted: r.notices, spend_deleted: r.spend })
+    ctx.log.info('Usage retention done', { event: 'usage_retention', usage_events_deleted: r.events, usage_daily_deleted: r.daily, container_days_deleted: r.containers, quota_notices_deleted: r.notices, spend_deleted: r.spend })
   })
 }

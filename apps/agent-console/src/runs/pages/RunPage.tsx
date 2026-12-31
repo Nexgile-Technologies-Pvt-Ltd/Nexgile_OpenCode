@@ -25,6 +25,7 @@ import { nameOfRun } from '../name.ts'
 import { hasComputer } from '../has-computer.ts'
 import { hasPlan } from '../has-plan.ts'
 import { hasWorkbench } from '../has-workbench.ts'
+import { isOfCall, scheduleOfRun } from '../of-call.ts'
 import type { RunPictureProps } from '../picture/RunPicture.tsx'
 import { indexRun } from '../run-index.ts'
 import type { StepLine } from '../steps.ts'
@@ -72,7 +73,7 @@ const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(i
 /** Only for a run that is tried again as a whole when it fails. */
 const TRIES = { path: 'runs/tries', load: async () => (await withLateTexts(import('../../tries/pages/TriesOfRun.tsx'), 'tries', 'tries.why')).TriesOfRun }
 /** Drawn only for whoever asks for it. */
-const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.steps', 'runs.story', 'severity')).RunPicture }
+const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'picture', 'runs.fact', 'runs.problem', 'runs.steps')).RunPicture }
 const EVERY_MS = 3000
 /** After so long without a new event, a run that should be at work says so. */
 const QUIET_MS = 10 * 60_000
@@ -162,7 +163,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
             </section>
           )}
           <Said>{byOthers && <Notice>{t('runs.byOthers')}</Notice>}</Said>
-          <Head area={area.id} me={me.id} run={run} times={times} isShort={isPicture} />
+          <Head area={area.id} me={me.id} run={run} schedule={scheduleOfRun(area, run)} times={times} isShort={isPicture} />
           {!isPicture && run.hasTries && <OpenPage<TriesOfRunProps> page={TRIES} area={area} run={run.id} timeZone={times.timeZone} state={run.state} onChanged={changed} />}
           {!isPrint && !isPicture && <RunTags area={area} known={known} />}
           {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : !isPicture && <Depths area={area} run={id} depth={depth} plans={hasPlan(run.names.steps, followed.events)} computers={computers} workbenches={workbenches} />}
@@ -184,7 +185,7 @@ function targetsOf(texts: Texts, { id, workflow }: Run, names: ReadonlyMap<strin
 const titleOfStep = ({ names }: Run, key: string): string => names.steps[placeOf(key).id]?.title ?? key
 
 /** What it is, how it stands and whom it waits for. */
-function Head({ area, me, run, times, isShort }: { area: string; /** Of the person who reads it. */ me: string; run: Run; times: Times; /** One line: the picture below says the rest. */ isShort: boolean }) {
+function Head({ area, me, run, schedule, times, isShort }: { area: string; /** Of the person who reads it. */ me: string; run: Run; /** The way to it, for a call that a schedule makes by itself. */ schedule: string | null; times: Times; /** One line: the picture below says the rest. */ isShort: boolean }) {
   const texts = useTexts()
   const { t, language } = texts
   const { address } = useConsole()
@@ -195,7 +196,7 @@ function Head({ area, me, run, times, isShort }: { area: string; /** Of the pers
   const titleOf = (name: string): string => visible(nameIn(names.others ?? {}, name)?.title ?? name)
   const starter =
     parentRunId === null ? (
-      (startedBy.name ?? startedBy.id)
+      `${startedBy.name ?? (isOfCall(run) && startedBy.kind === 'schedule' ? t('runs.head.clock') : startedBy.id)}${run.throughKey ? ` ${t('runs.head.throughKey', { key: visible(run.throughKey.name ?? run.throughKey.id) })}` : ''}`
     ) : (
       <>
         <Link to={areaPath(area, 'runs', parentRunId)} className="underline underline-offset-2">{t('runs.head.otherRun')}</Link>
@@ -213,7 +214,7 @@ function Head({ area, me, run, times, isShort }: { area: string; /** Of the pers
   const facts: Array<[TextKey, React.ReactNode] | null> = [
     ['runs.head.state', <StateMark state={run.state} />],
     run.subject === null ? null : ['runs.head.case', <bdi>{visible(run.caseKey)}</bdi>],
-    ['runs.head.workflow', `${names.workflows[run.workflow] ?? run.workflow} (${run.package} ${release.version})`],
+    ['runs.head.workflow', isOfCall(run) ? <>{names.workflows[run.workflow]}{schedule !== null && <> · <Link to={schedule} className="underline underline-offset-2">{t('runs.head.schedule')}</Link></>}</> : `${names.workflows[run.workflow] ?? run.workflow} (${run.package} ${release.version})`],
     ['runs.head.startedBy', starter],
     uses.length === 0
       ? null
@@ -318,7 +319,7 @@ function Head({ area, me, run, times, isShort }: { area: string; /** Of the pers
 /** `Refund a customer · refund 1.8.0 · Failed after 31 s`. The time is the one on the clock, also while it waited for a person, as at each step below it. */
 function shortly({ t, language }: Texts, { names, workflow, package: name, release, state, createdAt, endedAt }: Run): string {
   const stands = t(`runs.state.${state}`)
-  return [names.workflows[workflow] ?? workflow, `${name} ${release.version}`, endedAt === null ? stands : t('runs.show.after', { state: stands, time: lengthIn(language, Date.parse(endedAt) - Date.parse(createdAt)) })].join(' · ')
+  return [names.workflows[workflow] ?? workflow, ...(isOfCall({ package: name }) ? [] : [`${name} ${release.version}`]), endedAt === null ? stands : t('runs.show.after', { state: stands, time: lengthIn(language, Date.parse(endedAt) - Date.parse(createdAt)) })].join(' · ')
 }
 
 /** The same run in words and tables, or on the picture of its workflow. */

@@ -8,6 +8,7 @@
 
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { canonicalJson } from '../ledger/key.ts'
+import { giveBack } from '../bytes/index.ts'
 
 const KEY_BYTES = 32
 const NONCE_BYTES = 12
@@ -111,3 +112,33 @@ export function decrypt(key: Uint8Array, place: string, bytes: Uint8Array): Uint
     throw new CannotDecrypt('These bytes were changed, or belong to another place or another key')
   }
 }
+
+/**
+ * The same bytes as `encrypt` and `decrypt`, made and opened beside the program: for a part of a file. While 1 MB is encrypted, nobody else gets an
+ * answer, and with many files at once that is what everybody waits for. For a few bytes the way there and back takes longer than the work.
+ */
+export async function encryptLarge(key: Uint8Array, place: string, clear: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
+  const nonce = new Uint8Array(randomBytes(NONCE_BYTES))
+  // the tag stands at its end
+  const sealed = await crypto.subtle.encrypt(aboutLarge(place, nonce), await keyForLarge(key, 'encrypt'), clear as Uint8Array<ArrayBuffer>)
+  const all = new Uint8Array(1 + NONCE_BYTES + sealed.byteLength)
+  all[0] = FORM
+  all.set(nonce, 1)
+  const there = new Uint8Array(sealed)
+  all.set(there, 1 + NONCE_BYTES)
+  giveBack(there)
+  return all
+}
+
+export async function decryptLarge(key: Uint8Array, place: string, bytes: Uint8Array): Promise<Uint8Array> {
+  if (bytes.length < 1 + NONCE_BYTES + TAG_BYTES || bytes[0] !== FORM) throw new CannotDecrypt('These bytes are not in a form that this version can open')
+  const opening = await keyForLarge(key, 'decrypt')
+  try {
+    return new Uint8Array(await crypto.subtle.decrypt(aboutLarge(place, bytes.slice(1, 1 + NONCE_BYTES)), opening, bytes.subarray(1 + NONCE_BYTES) as Uint8Array<ArrayBuffer>))
+  } catch {
+    throw new CannotDecrypt('These bytes were changed, or belong to another place or another key')
+  }
+}
+
+const keyForLarge = (key: Uint8Array, use: 'encrypt' | 'decrypt') => crypto.subtle.importKey('raw', new Uint8Array(key), 'AES-GCM', false, [use])
+const aboutLarge = (place: string, iv: Uint8Array<ArrayBuffer>) => ({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(place), tagLength: TAG_BYTES * 8 })

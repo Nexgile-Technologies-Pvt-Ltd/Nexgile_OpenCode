@@ -187,6 +187,7 @@ type room struct{ workspace, docker int64 }
 
 const (
 	workspaceKept = 1 << 30
+	workspaceLeft = 512 << 20 // what programs in containers leave of the workspace's disk (keepBack)
 	dockerKept    = 200 << 20
 )
 

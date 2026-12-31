@@ -29,6 +29,7 @@ import { sessionLog } from './runtime'
 import { applyModeProfile, rememberModeProfile, type ModeProfileOutcome } from './mode-profiles'
 import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-settings'
 import { buildServersFromSources, sourcesForSession } from './source-servers'
+import { sourceTurnOf } from './own-sign-ins'
 import { hasConversationStarted, resolveSupportsBranching, type ManagedSession } from './managed-session'
 import { connectionModelWindow, connectionSwitchRefusal } from './connection-switch'
 import { validCostLimit } from './chat-cost-limit'
@@ -42,6 +43,7 @@ import { getManagedSettings, isModelAllowed, modelNotAllowedMessage } from '@nex
 import { normalizeAdditionalDirectories } from '@nexgile/shared/protocol'
 import { sourcesOnForSession, sourceSlugsOnForSession } from './project-tools'
 import { forgetTurnPersons } from './turn-persons'
+import { stopDatabaseQuestions } from './databases'
 import { setTurnFromOwner } from '@nexgile/shared/agent/owner-settings-guard'
 
 export async function flagSession(this: SessionManager, sessionId: string): Promise<void> {
@@ -324,7 +326,7 @@ export async function setSessionSources(this: SessionManager, sessionId: string,
     const sources = sourcesForSession(managed, getSourcesBySlugs(workspaceRootPath, sourceSlugs))
     // Pass session path so large API responses can be saved to session folder
     const sessionPath = getSessionStoragePath(workspaceRootPath, sessionId)
-    const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, managed.agent.getSummarizeCallback())
+    const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, managed.agent.getSummarizeCallback(), managed.isProcessing ? sourceTurnOf.call(this, managed) : undefined)
     if (errors.length > 0) {
       sessionLog.warn(`Source build errors:`, errors)
     }
@@ -474,7 +476,7 @@ export function setSessionAdditionalDirectories(this: SessionManager, sessionId:
 export async function updateSessionModel(this: SessionManager, sessionId: string, workspaceId: string, model: string | null, connection?: string, { remember = true }: { remember?: boolean } = {}): Promise<void> {
   sessionLog.info(`[updateSessionModel] sessionId=${sessionId}, model=${model}, connection=${connection}`)
   // Managed settings (issue #79): a model the organization's allow-list excludes cannot be picked.
-  const managedSettings = getManagedSettings()
+  const managedSettings = getManagedSettings(sessionId)
   if (model && !isAutoModel(model) && !isModelAllowed(managedSettings, model)) {
     throw new Error(modelNotAllowedMessage(managedSettings, model)!)
   }
@@ -654,6 +656,7 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
   // Get workspace slug before deleting
   const workspaceRootPath = managed.workspace.rootPath
 
+  stopDatabaseQuestions(sessionId)
   // If processing is in progress, force-abort via Query.close() and wait for cleanup
   if (managed.isProcessing && managed.agent) {
     managed.agent.forceAbort(AbortReason.UserStop)
@@ -712,6 +715,7 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
   this.sessions.delete(sessionId)
   forgetTurnPersons(sessionId)
   this.personGitHost?.forget(sessionId)
+  this.ownSignInsHost?.stopWaiting(sessionId)
 
   // Clean up session metadata in AutomationSystem (prevents memory leak)
   const automationSystem = this.automationSystems.get(workspaceRootPath)

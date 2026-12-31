@@ -6,7 +6,7 @@
 import { useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search } from 'lucide-react'
-import { ENVIRONMENTS_LIMITS, type EnvironmentView, type ResourceClassName } from '@nexgile/platform-client'
+import { ENVIRONMENTS_LIMITS, plainSizeOf, type EnvironmentView, type PlainResourceClassName } from '@nexgile/platform-client'
 import { gitSettingsPath } from '../../cloud/agents/agents-model'
 import { timeZoneChoices } from '../../cloud/agents/new-workspace'
 import { choicesOf, RepositorySearch } from '../../cloud/agents/repository-search'
@@ -26,7 +26,7 @@ import { environmentName, environmentProblem, EXAMPLE_DESCRIPTION, folderFault, 
 const FIELD = 'rounded-md border border-border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** The size of its machine and whose night it is built in. */
-function MachineFields({ size, timeZone, busy, onSize, onTimeZone }: { size: ResourceClassName; timeZone: string; busy: boolean; onSize(size: ResourceClassName): void; onTimeZone(zone: string): void }) {
+function MachineFields({ size, timeZone, busy, onSize, onTimeZone }: { size: PlainResourceClassName; timeZone: string; busy: boolean; onSize(size: PlainResourceClassName): void; onTimeZone(zone: string): void }) {
   const { t } = useTranslation()
   const id = useId()
   // the first render's zone stays among the choices, also when another one is chosen
@@ -34,7 +34,7 @@ function MachineFields({ size, timeZone, busy, onSize, onTimeZone }: { size: Res
   const zones = useMemo(() => timeZoneChoices(preset).map(zone => ({ value: zone, label: zoneName(zone) })), [preset])
   return (
     <fieldset className="contents" disabled={busy}>
-      <Select id={`${id}-size`} label={t('cloud.workspace.size.label')} hint={t('web.settings.environments.sizeHint')} value={size} options={sizeOptions(t, { disk: true })} onChange={onSize} />
+      <Select id={`${id}-size`} label={t('cloud.workspace.size.label')} hint={t('web.settings.environments.sizeHint')} value={size} options={sizeOptions(t, { disk: true })} onChange={(next) => onSize(plainSizeOf(next))} />
       <Select id={`${id}-zone`} label={t('cloud.newWorkspace.timeZone.label')} hint={t('web.settings.environments.zoneHint')} value={timeZone} options={zones} onChange={onTimeZone} />
     </fieldset>
   )
@@ -160,7 +160,7 @@ export function AddEnvironmentDialog({ orgId, orgSlug, onClose, onAdded, onShow 
   const [folder, setFolder] = useState('')
   const [description, setDescription] = useState(EXAMPLE_DESCRIPTION)
   const [name, setName] = useState('')
-  const [size, setSize] = useState<ResourceClassName>('medium')
+  const [size, setSize] = useState<PlainResourceClassName>('medium')
   const [timeZone, setTimeZone] = useState(() => browserTimeZone() ?? 'UTC')
   const { busy, problem, send, forget } = useSend()
   const fault = kind === 'repository' ? folderFault(folder) : null

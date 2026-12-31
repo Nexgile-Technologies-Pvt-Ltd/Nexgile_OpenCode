@@ -52,7 +52,7 @@ const jsonOf = (res: SafeResponse): Json => {
 }
 
 /** `sent`: the fields of a new ticket, so that those it did not have and was refused for are known. */
-function refusedOf(res: SafeResponse, sent?: readonly string[]): Refused {
+export function refusedOf(res: SafeResponse, sent?: readonly string[]): Refused {
   if (res.status === 409) throw new BusyProblem('too_many_requests', 'The ticket is being changed.', null)
   const { errorMessages, errors, message } = jsonOf(res)
   const all = (Array.isArray(errorMessages) ? errorMessages : [message]).flatMap((m) => lineOf(m, WORDS_CHARS) ?? [])

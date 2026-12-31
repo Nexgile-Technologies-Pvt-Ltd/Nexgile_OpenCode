@@ -46,8 +46,8 @@ import { TREE_LIMITS } from '../recovery/tree-service.ts'
 import { writeTree } from '../recovery/tree-store.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { startRun } from '../recovery/service.ts'
-import { LEASE_MS, recoverySpendToday, RECOVERY_WORK_JOB } from '../recovery/work-store.ts'
-import { AREA_TIMEOUT_MS, FAILED_WAIT_MS, workRun, type RecoveryWorkEnv } from '../recovery/work.ts'
+import { FAILED_WAIT_MS, LEASE_MS, recoverySpendToday, RECOVERY_WORK_JOB } from '../recovery/work-store.ts'
+import { AREA_TIMEOUT_MS, workRun, type RecoveryWorkEnv } from '../recovery/work.ts'
 import { saysSorted } from '../code-sorts/__tests__/known.ts'
 import { saysUnused } from '../unused-code/__tests__/known.ts'
 import { archiveProject, connectRepository, createProject, DEFAULT_SPECS_LIMITS, disconnectRepository, putMember, type SpecsContext } from '../store.ts'
@@ -452,7 +452,7 @@ const sum = (list: readonly number[]) => Math.round(list.reduce((a, b) => a + b,
 
 describe('the branches of a tree (WHL-1)', () => {
   const change = async (on: boolean) => {
-    await changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, allowOrgs: on ? [A] : [] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'WHL-1 test' })
+    await changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, allowOrgs: on ? [A] : [], denyOrgs: on ? [] : [A] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'WHL-1 test' })
     await w.deps.flags.refresh()
   }
   beforeAll(() => change(true))
@@ -738,6 +738,38 @@ describe('the branches of a tree (WHL-1)', () => {
       expect((await areas(ids)).map((a) => [a.tries, a.lastError])).toEqual(Array.from({ length: 12 }, (_, i) => [i < 6 ? 0 : 1, null]))
     })
 
+    test('silent while a feature is written, while its design is, and while the features are compared: it is asked again and again, and nothing of it counts as a try', async () => {
+      const silent = new Map<string, number>()
+      const kindOf = (t: AgentTurn) => (t.place === 'designs' || t.place === 'merge' ? t.place : 'feature')
+      const silentFor = (minutes: number, kind: string) => void silent.set(kind, w.clock.now + minutes * MINUTE)
+      const talks = (then: Script): Script => (t) => (w.clock.now < (silent.get(kindOf(t)) ?? 0) ? NO_ANSWER : then(t))
+      const ids = await worded(FOUR.slice(0, 1))
+      ok(await approve(ids))
+      script = talks(writes)
+      silentFor(20, 'feature')
+      silentFor(50, 'designs')
+      for (const [minutes, kind, rows] of [[17, 'feature', 1], [30, 'designs', 2]] as const) {
+        await pass(ids, minutes)
+        // more often than a row may be tried
+        expect(turns.filter((t) => kindOf(t) === kind).length).toBeGreaterThan(3)
+        const list = await areas(ids)
+        expect([list.length, list.at(-1)!.tries, list.at(-1)!.lastError, list.at(-1)!.state]).toEqual([rows, 0, 'model_away', 'waiting'])
+      }
+      await pass(ids, 60, isOver(ids))
+      expect(await run(ids)).toMatchObject({ state: 'done', areas: { failed: 0 } })
+
+      const areasAlone = await started([{ place: 'src/one/' }, { place: 'src/two/' }])
+      await w.t.admin`update recovery_runs set model_word = 'recommended' where id = ${areasAlone.runId}`
+      script = talks(usual)
+      silentFor(40, 'merge')
+      await pass(areasAlone, 90, isOver(areasAlone))
+      expect((await run(areasAlone)).state).toBe('done')
+      const compared = (await jobs(areasAlone)).filter((j) => j.kind === 'merge')
+      expect(compared.length).toBeGreaterThan(3)
+      expect([compared.at(-1)!.state, compared.at(-2)!.error]).toEqual(['done', 'model_away'])
+      expect(problems).toEqual([])
+    })
+
     test('with a weaker one allowed at the start it begins after five minutes of silence, and the strong one takes over again', async () => {
       const ids = await worded(FOUR)
       ok(await approve(ids, { mayBeWeaker: true }))
@@ -786,9 +818,23 @@ describe('the branches of a tree (WHL-1)', () => {
         expect(asked()).toEqual(['CAT default'])
         const shown = await run(ids)
         expect([shown.model, shown.allowed.includes('model')]).toEqual([undefined, false])
-        expect((await setModel(ids, { word: 'quick', was: { word: 'strong', mayBeWeaker: false } })).status).toBe(403)
+        const closed = await setModel(ids, { word: 'quick', was: { word: 'strong', mayBeWeaker: false } })
+        expect([closed.status, JSON.stringify(closed.body)]).toEqual([403, expect.stringContaining('feature_disabled')])
       } finally {
         await change(true)
+      }
+      // the words alone can be switched off too
+      const words = async (on: boolean) => {
+        await changeFlag(w.t.db, 'specs.model_words', () => ({ enabled: on }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'TIM-3 test' })
+        await w.deps.flags.refresh()
+      }
+      await words(false)
+      try {
+        expect((await run(ids)).model).toBeUndefined()
+        const alone = await setModel(ids, { word: 'quick', was: { word: 'strong', mayBeWeaker: false } })
+        expect([alone.status, JSON.stringify(alone.body)]).toEqual([403, expect.stringContaining('specs.model_words')])
+      } finally {
+        await words(true)
       }
     })
 
@@ -1251,7 +1297,7 @@ describe('the page of a feature (DPH-2)', () => {
   test("an area is told the project's template, and what it proposes has its headings in their order; nothing of it while the switch is off", async () => {
     const words = '## What the page of a new feature starts with'
     const template = '# {{title}}\n\n## Owner\n\n_Who answers questions._\n\n## Overview\n\n_What it is for._\n\n## Rules\n\n_Limits._\n'
-    const change = (on: boolean) => changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, allowOrgs: on ? [A] : [] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DPH-2 test' })
+    const change = (on: boolean) => changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, allowOrgs: on ? [A] : [], denyOrgs: on ? [] : [A] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DPH-2 test' })
     const texts = async (ids: Ids) => ((await w.t.admin`
       select p.value ->> 'markdown' as markdown from spec_agent_chat_messages m join spec_agent_chats c on c.id = m.chat_id cross join lateral jsonb_array_elements(m.proposals) p(value)
       where c.project_id = ${ids.projectId} and p.value ->> 'documentType' = 'feature'`) as Array<{ markdown: string }>).map((r) => r.markdown)

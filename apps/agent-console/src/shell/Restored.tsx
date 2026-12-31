@@ -10,6 +10,7 @@ import { FIELD } from '../ui/field.ts'
 import { Link } from '../ui/Link.tsx'
 import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { Notice } from '../ui/Notice.tsx'
+import { visible } from '../ui/outside.ts'
 import { Cell, Row, RowName, Table } from '../ui/Table.tsx'
 import { momentIn } from '../ui/time.ts'
 import { Said } from '../ui/Voice.tsx'
@@ -27,7 +28,7 @@ interface RestoredProps {
   onSend(): void
 }
 
-export function Restored({ area, known: { recovery, waiting, otherRuns, since }, at, isWaiting, refresh, onSend }: RestoredProps) {
+export function Restored({ area, known: { recovery, waiting, otherRuns, since, timeZone }, at, isWaiting, refresh, onSend }: RestoredProps) {
   const { t, language } = useTexts()
   return (
     <>
@@ -40,7 +41,7 @@ export function Restored({ area, known: { recovery, waiting, otherRuns, since },
             </h2>
             <div className="max-w-prose space-y-1">
               <p>
-                {t(`restore.why.${recovery.why}`)} {recovery.backTo !== null && t('restore.backTo', { at: momentIn(language, Date.parse(recovery.backTo)) })}
+                {t(`restore.why.${recovery.why}`)} {recovery.backTo !== null && t('restore.backTo', { at: momentIn(language, Date.parse(recovery.backTo), timeZone) })}
               </p>
               <p>{t('restore.more')}</p>
               {waiting !== null && waiting.notThere > 0 && <p>{t('restore.notThere', { count: waiting.notThere })}</p>}
@@ -53,7 +54,7 @@ export function Restored({ area, known: { recovery, waiting, otherRuns, since },
                 </p>
               )}
             </div>
-            {since !== null && <Since since={since} />}
+            {since !== null && <Since since={since} timeZone={timeZone} />}
             {area.roles.includes(OPEN) &&
               (otherRuns === 'no' ? (
                 <OpenForm areaId={area.id} at={at} refresh={refresh} onSend={onSend} />
@@ -67,14 +68,17 @@ export function Restored({ area, known: { recovery, waiting, otherRuns, since },
   )
 }
 
-const COLUMNS = ['action', 'key', 'at', 'was'] as const
+const COLUMNS = ['action', 'about', 'key', 'at', 'was'] as const
 /** So many rows are added at a time. */
 const STEP = 50
 
 /** What the Runtime did outside after the moment to which it went back: what an operator looks for in the business systems. */
-function Since({ since: { count, actions } }: { since: NonNullable<Answer<'recovery.get'>['since']> }) {
+function Since({ since: { count, actions }, timeZone }: { since: NonNullable<Answer<'recovery.get'>['since']>; timeZone: string }) {
   const { t, language } = useTexts()
   const [shown, setShown] = useState(STEP)
+  const [words, setWords] = useState('')
+  const wanted = words.trim().toLocaleLowerCase(language)
+  const found = useMemo(() => (wanted === '' ? actions : actions.filter(({ action, about, key }) => [action, about.join(', '), key ?? ''].some((one) => one.toLocaleLowerCase(language).includes(wanted)))), [actions, wanted, language])
   const columns = useMemo(() => COLUMNS.map((id) => ({ id, name: t(`restore.since.${id}`) })), [t])
   if (count === 0) return <p className="mt-2 max-w-prose">{t('restore.since.none')}</p>
   return (
@@ -82,17 +86,43 @@ function Since({ since: { count, actions } }: { since: NonNullable<Answer<'recov
       <summary className="min-h-8 cursor-pointer font-medium">{t('restore.since', { count })}</summary>
       <div className="mt-2 space-y-2 text-foreground">
         <p className="max-w-prose">{t('restore.since.more')}</p>
-        <Table label={t('restore.since', { count })} columns={columns}>
-          {actions.slice(0, shown).map(({ at, action, key, runId, isSure }) => (
-            <Row key={`${runId} ${action} ${key}`}>
-              <RowName className="font-medium">{action}</RowName>
-              <Cell of="key">{key}</Cell>
-              <Cell of="at">{momentIn(language, Date.parse(at))}</Cell>
-              <Cell>{t(isSure ? 'restore.since.done' : 'restore.since.unclear')}</Cell>
-            </Row>
-          ))}
-        </Table>
-        {shown < actions.length ? <Button onClick={() => setShown(shown + STEP)}>{t('restore.since.further')}</Button> : count > actions.length && <p>{t('restore.since.cut', { count: actions.length })}</p>}
+        {actions.length > STEP && (
+          <label className="block w-full text-label sm:w-80">
+            <span className="mb-1 block">{t('restore.since.find')}</span>
+            <input
+              type="search"
+              autoComplete="off"
+              maxLength={200}
+              value={words}
+              onChange={(event) => {
+                setWords(event.target.value)
+                setShown(STEP)
+              }}
+              className={FIELD}
+            />
+          </label>
+        )}
+        <Said when={wanted} className="empty:hidden">
+          {wanted === '' ? null : t('restore.since.found', { count: found.length })}
+        </Said>
+        {found.length > 0 && (
+          <Table label={t('restore.since', { count })} columns={columns}>
+            {found.slice(0, shown).map(({ at, action, about, key, runId, isSure }) => (
+              <Row key={`${runId} ${action} ${about.join(' ')}`}>
+                <RowName className="font-medium wrap-anywhere">{visible(action)}</RowName>
+                <Cell of="about">
+                  <span className="wrap-anywhere">{visible(about.join(', '))}</span>
+                </Cell>
+                <Cell of="key">
+                  <span className="wrap-anywhere">{key === null ? t('restore.since.no_key') : visible(key)}</span>
+                </Cell>
+                <Cell of="at">{momentIn(language, Date.parse(at), timeZone)}</Cell>
+                <Cell>{t(isSure ? 'restore.since.done' : 'restore.since.unclear')}</Cell>
+              </Row>
+            ))}
+          </Table>
+        )}
+        {shown < found.length ? <Button onClick={() => setShown(shown + STEP)}>{t('restore.since.further')}</Button> : count > actions.length && <p>{t('restore.since.cut', { count: actions.length })}</p>}
       </div>
     </details>
   )

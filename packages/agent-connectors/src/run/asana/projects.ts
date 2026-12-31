@@ -7,12 +7,13 @@
  */
 import { BadInput, NotDone, NotReady, NotYet } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { attemptAt, CLOCKS_MS, isText, stillComing } from '../common.ts'
-import { freeFrom, isDay, offFree } from '../days.ts'
+import { attemptAt, CLOCKS_MS, isText, NOTHING_BEGUN, stillComing } from '../common.ts'
+import { dateOf, dayAt, dayOf, minuteAt, momentAt, zoneIn } from '../clock.ts'
+import { freeFrom, offFree } from '../days.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
-import type { AppShows, ShownBefore, ShowParts } from '../shown.ts'
+import { type AppShows, beforeItGoes, type ShownBefore, type ShowParts } from '../shown.ts'
 import {
-  type Asks, get, gidOf, gone, isLike, isOurs, isWithin, lettersOf, list, named, nameIn, numberIn, numbersIn, OF_COMMENT, OF_TASK, one, onlyOpen, oneOf, ownNumber, PAGE, pagesOf, paidFor, PAID, partOf, personIn, PLACES, projectIn, remove, sectionIn, sectionsOf, send,
+  type Asks, get, GID, gidOf, gone, isLike, isOurs, isWithin, lettersOf, list, named, nameIn, numberIn, numbersIn, OF_COMMENT, OF_TASK, one, onlyOpen, oneOf, ownNumber, PAGE, pagesOf, paidFor, PAID, partOf, personIn, PLACES, projectIn, remove, sectionIn, sectionsOf, send,
   suggested, textsIn, theOne, type Values, withPeople, within, WORKSPACE, WRITTEN,
 } from './shared.ts'
 
@@ -30,12 +31,7 @@ function nameOf(value: Json | undefined, field = 'name'): string {
   if (name === '' || name.length > MOST_NAME) throw new BadInput(`"${field}" needs between 1 and ${MOST_NAME} characters.`)
   return name
 }
-const dayIn = (input: JsonObject, field: string): string | null => {
-  const day = input[field]
-  if (day === undefined || day === null) return null
-  if (!isDay(day)) throw new BadInput(`"${field}" is no day. Write it as 2027-05-01.`)
-  return day
-}
+const dayIn = (input: JsonObject, field: string): string | null => (input[field] ?? null) as string | null
 export const teamIn = async (parts: Asks, value: Json | undefined): Promise<string> => oneOf(parts, 'team', value, 'The action that lists the teams shows their names.')
 const whoSees = (input: JsonObject): JsonObject => (typeof input.isPrivate === 'boolean' ? { privacy_setting: input.isPrivate ? 'private' : 'public_to_workspace' } : {})
 
@@ -54,7 +50,7 @@ const findTemplates: AppFunction = async (parts) => {
 interface Template { gid: string; name: string; dates: JsonObject[]; roles: JsonObject[]; team: Json; about: Json }
 async function templateIn(parts: Asks, value: Json | undefined): Promise<Template> {
   const name = String(value).trim()
-  const template = /^\d+$/.test(name) ? name : theOne(await suggested(parts, 'project_template', name), name, { what: 'template', see: 'The action that finds templates shows their names.' })
+  const template = GID.test(name) ? name : theOne(await suggested(parts, 'project_template', name), name, { what: 'template', see: 'The action that finds templates shows their names.' })
   const answer = await get(parts, { path: '/project_templates/{template}', values: { template } }, { opt_fields: 'name,description,team.name,requested_dates,requested_roles' }, { takes: [402, 404] })
   if (answer.status === 404) throw new BadInput(`There is no template ${template} any more, or this account does not see it. The action that finds templates shows which ones there are.`)
   const found = one(paidFor(answer, TEMPLATES))
@@ -161,10 +157,10 @@ export async function madeOnce(parts: FunctionParts, kind: Made, name: string, o
   await write({ made })
   return made
 }
-/** Whether it is there with everything that belongs to it. Nothing found: the call goes on where the one before it ended. */
+/** Whether it is there with everything that belongs to it. When it is not, and Asana is not at it any more, the call goes on at once where the one before it ended. */
 export const isMade = (kind: Made): AppFunction => async (parts) => {
   const { known, now } = parts
-  if (known === null) return { found: [] }
+  if (known === null) return NOTHING_BEGUN
   if (isObject(known.made)) {
     // whoever has deleted it meanwhile does not want a second one, so a person has to say what goes on when it is not there
     const { permalink_url: link } = one(await get(parts, { path: `/${kind}s/{number}`, values: { number: known.there! } }, { opt_fields: 'permalink_url' }))
@@ -175,26 +171,27 @@ export const isMade = (kind: Made): AppFunction => async (parts) => {
     throw new NotReady(`Asana is still making the ${kind}.`)
   }
   if (!isText(known.there) && !isText(known.job) && stillComing(now(), known.begunAt) > 0) throw new NotReady(`No answer came from Asana, and it may still make the ${kind}.`)
-  return { found: [] }
+  return { found: [], goesOn: true }
 }
 
 // ── What belongs to a new project ─────────────────────────────────────────────
 
 const WITH_DATES = 'name,start_on,due_on,due_at,num_subtasks'
-/** Every task on one of the free days goes on to the next day of work, also the tasks below another one. Each keeps its time. */
+/** Every task on one of the free days goes on to the next day of work, also the tasks below another one. Each keeps its time, as the clock of `zone` shows it, also when the clocks change in between. */
 async function offFreeDays(parts: Asks, project: string, input: JsonObject): Promise<number> {
   const days = list<Json>(input.freeDays)
   if (days.length === 0) return 0
-  const free = freeFrom(days, input.alsoWeekends === true)
+  const [free, zone] = [freeFrom(days, input.alsoWeekends === true), zoneIn(input.zone) ?? 'UTC']
   const all = await pagesOf(parts, { path: '/tasks' }, { project, opt_fields: WITH_DATES })
   for (const { gid, num_subtasks: count } of [...all]) if (Number(count) > 0) all.push(...(await pagesOf(parts, { path: '/tasks/{task}/subtasks', values: { task: gid! } }, { opt_fields: WITH_DATES })))
   let moved = 0
   for (const task of all) {
-    const due = (task.due_on ?? null) as string | null
+    const at = isText(task.due_at) ? Date.parse(task.due_at) : null
+    const due = at !== null ? dateOf(dayAt(at, zone)) : (task.due_on ?? null) as string | null
     const to = offFree({ start: (task.start_on ?? null) as string | null, due }, free)
     if (to === null) continue
     // a start goes only together with the day on which the task is due
-    const when: JsonObject = isText(task.due_at) ? { due_at: `${to.due}${task.due_at.slice(10)}` } : { due_on: to.due }
+    const when: JsonObject = at !== null ? { due_at: new Date(momentAt(dayOf(to.due!), minuteAt(at, zone), zone)).toISOString() } : { due_on: to.due }
     await parts.ask({ method: 'PUT', path: '/tasks/{task}', body: { data: '${input.data}' } }, { task: gidOf(task)!, data: { ...when, ...(to.start !== null && { start_on: to.start }) } }, { mayRepeat: true })
     moved++
   }
@@ -233,6 +230,8 @@ const makeProject: AppFunction = async (parts) => {
   const { input } = parts
   onlyOpen(parts, 'a new project is none of them. Add "own" to it, and the connection may also work in the projects that it makes', true)
   const [name, sections] = [nameOf(input.name), sectionsWanted(input)]
+  // before anything is there
+  zoneIn(input.zone)
   if (list(input.freeDays).length > 0) freeFrom(list(input.freeDays))
   const team = isText(input.team) ? await teamIn(parts, input.team) : null
   const about = isText(input.about) ? await textOf(parts, input.about) : null
@@ -263,6 +262,8 @@ const copyProject: AppFunction = async (parts) => {
   const { input } = parts
   onlyOpen(parts, 'a copy is none of them. Add "own" to it, and the connection may also work in the projects that it makes', true)
   const [name, sections] = [nameOf(input.name), sectionsWanted(input)]
+  // before anything is there
+  zoneIn(input.zone)
   if (list(input.freeDays).length > 0) freeFrom(list(input.freeDays))
   const [start, due] = [dayIn(input, 'start'), dayIn(input, 'due')]
   if (start !== null && due !== null) throw new BadInput('Give the new beginning in "start" or the new end in "due", and not both: Asana moves every date by the same number of days.')
@@ -315,7 +316,7 @@ const changeProject: AppFunction = async (parts) => {
 const isSaid = (field: string, wanted: Json, there: Json | undefined): boolean =>
   field === 'html_notes' ? lettersOf(wanted) === lettersOf(there) : field === 'owner' ? gidOf(there) === wanted : (there ?? null) === wanted
 const changedProject: AppFunction = async (parts) => {
-  if (!isObject(parts.known?.was)) return { found: [] }
+  if (!isObject(parts.known?.was)) return NOTHING_BEGUN
   const project = await sameProject(parts)
   const { data, before: there } = await changesOf(parts, parts.input, project)
   return { found: Object.entries(data).every(([field, wanted]) => isSaid(field, wanted, there[field])) ? [{ project, link: there.permalink_url!, before: parts.known.was }] : [] }
@@ -384,11 +385,20 @@ const changeSection = (isLook: boolean): AppFunction => async (parts): Promise<J
   return output
 }
 const tasksIn = (parts: Asks, section: string, most: number): Promise<JsonObject[]> => pagesOf(parts, { path: '/tasks' }, { section, opt_fields: 'name' }, { most })
-const deleteSection: AppFunction = async (parts) => {
+/** Asana deletes only an empty section, so nobody is asked about another one. */
+async function emptySection(parts: Asks & { input: JsonObject }): Promise<{ project: string; section: { gid: string; name: string } }> {
   const project = await projectIn(parts, parts.input.project)
   const section = await sectionIn(parts, parts.input.section, project, { isStrict: true })
   const inside = await tasksIn(parts, section.gid, PAGE)
   if (inside.length > 0) throw new BadInput(`There ${inside.length === 1 ? 'is a task' : `are ${inside.length >= PAGE ? 'at least ' : ''}${inside.length} tasks`} in the section "${section.name}". Asana deletes only an empty one: move them first.`)
+  return { project, section }
+}
+const sectionThatGoes = beforeItGoes(async (parts) => {
+  const { project, section } = await emptySection(parts)
+  return { parts: [{ title: section.name, to: nameIn(one(await get(parts, { path: '/projects/{project}', values: { project } }, { opt_fields: 'name' }))) ?? '' }] }
+})
+const deleteSection: AppFunction = async (parts) => {
+  const { project, section } = await emptySection(parts)
   await parts.writeDown({ section: section.gid })
   await remove(parts, '/sections/{section}', { section: section.gid })
   return { project, name: section.name }
@@ -463,11 +473,19 @@ const readStates: AppFunction = async (parts) => {
   const project = await projectIn(parts, input.project)
   return { states: (await updatesOf(parts, project, isText(input.since) ? input.since : null, limit + 1)).slice(0, limit + 1).map(stateFrom) }
 }
-const deleteState: AppFunction = async (parts) => {
+async function stateIn(parts: Asks & { input: JsonObject }, more = ''): Promise<{ update: string; found: JsonObject }> {
   const update = numberIn(parts.input, 'update', 'the number of a state, as the states of the project show it')
-  const { parent } = one(await get(parts, { path: '/status_updates/{update}', values: { update } }, { opt_fields: 'parent.name,parent.resource_type' }))
-  if (partOf(parent, 'resource_type') !== 'project') throw new BadInput('This is the state of a goal or of a portfolio, and not of a project.')
-  await within(parts, gidOf(parent)!)
+  const found = one(await get(parts, { path: '/status_updates/{update}', values: { update } }, { opt_fields: `${more}parent.name,parent.resource_type` }))
+  if (partOf(found.parent, 'resource_type') !== 'project') throw new BadInput('This is the state of a goal or of a portfolio, and not of a project.')
+  await within(parts, gidOf(found.parent)!)
+  return { update, found }
+}
+const stateThatGoes = beforeItGoes(async (parts) => {
+  const { found } = await stateIn(parts, 'title,created_at,')
+  return { parts: [{ title: isText(found.title) && found.title.trim() !== '' ? found.title : String(found.created_at).slice(0, 10), to: nameIn(found.parent) ?? '' }] }
+})
+const deleteState: AppFunction = async (parts) => {
+  const { update } = await stateIn(parts)
   await remove(parts, '/status_updates/{update}', { update })
   return {}
 }
@@ -478,7 +496,8 @@ const goneState = gone('/status_updates/{number}', 'update', 'the number of a st
 /** Our words for how much somebody may do, and those of Asana. */
 export const LEVELS: Readonly<Record<string, string>> = { own: 'admin', change: 'editor', comment: 'commenter', read: 'viewer' }
 const OUR_LEVEL = Object.fromEntries(Object.entries(LEVELS).map(([ours, theirs]) => [theirs, ours]))
-const membersOf = (parts: Asks, project: string): Promise<JsonObject[]> => pagesOf(parts, { path: '/memberships' }, { parent: project, opt_fields: 'member.name,member.resource_type,access_level' })
+const membersOf = (parts: Asks, project: string, most?: number): Promise<JsonObject[]> =>
+  pagesOf(parts, { path: '/memberships' }, { parent: project, opt_fields: 'member.name,member.resource_type,access_level' }, most === undefined ? {} : { most })
 interface Joins { person: string; name: string; there: JsonObject | undefined }
 async function joining(parts: Asks, input: JsonObject, project: string): Promise<{ all: Joins[]; members: JsonObject[] }> {
   const members = await membersOf(parts, project)
@@ -490,6 +509,13 @@ async function joining(parts: Asks, input: JsonObject, project: string): Promise
   }
   if (all.size === 0) throw new BadInput('Name at least one person in "people".')
   return { all: [...all.values()], members }
+}
+const readPeople: AppFunction = async (parts) => {
+  const { input, limit } = parts
+  // who may do something else is left out here, so then all of them are read
+  const members = await membersOf(parts, await projectIn(parts, input.project), input.may === undefined ? limit + 1 : undefined)
+  const people = members.map((each) => ({ person: gidOf(each.member)!, name: nameIn(each.member) ?? '', isTeam: partOf(each.member, 'resource_type') === 'team', may: OUR_LEVEL[String(each.access_level)] ?? null }))
+  return { people: input.may === undefined ? people : people.filter(({ may }) => may === input.may) }
 }
 const addPeople: AppFunction = async (parts) => {
   const { input, known, writeDown } = parts
@@ -507,7 +533,7 @@ const addPeople: AppFunction = async (parts) => {
   return { project, people, changed }
 }
 const peopleAdded: AppFunction = async (parts) => {
-  if (parts.known === null) return { found: [] }
+  if (parts.known === null) return NOTHING_BEGUN
   const project = await projectIn(parts, parts.input.project)
   const level = isText(parts.input.may) ? LEVELS[parts.input.may]! : null
   const { all } = await joining(parts, parts.input, project)
@@ -544,7 +570,7 @@ const rightsAfter = (isJoining: boolean) => async (parts: ShowParts): Promise<Sh
     ],
   }
 }
-export const PROJECT_SHOWS: AppShows[string] = { 'people-added': rightsAfter(true), 'people-removed': rightsAfter(false) }
+export const PROJECT_SHOWS: AppShows[string] = { 'people-added': rightsAfter(true), 'people-removed': rightsAfter(false), 'section-that-goes': sectionThatGoes, 'state-that-goes': stateThatGoes }
 
 // ── What is new ───────────────────────────────────────────────────────────────
 
@@ -586,5 +612,5 @@ export const PROJECTS: Readonly<Record<string, AppFunction>> = {
   'archive-project': archiving(true), 'archived-project': isArchived(true), 'open-project-again': archiving(false), 'opened-project': isArchived(false), 'read-brief': readBrief,
   'make-section': makeSection, 'made-section': madeSection, 'change-section': changeSection(false), 'changed-section': changeSection(true), 'delete-section': deleteSection, 'gone-section': goneSection, 'move-to-section': moveToSection(false), 'moved-to-section': moveToSection(true),
   'write-state-of-project': writeState, 'state-written': stateWritten, 'read-states-of-project': readStates, 'delete-state-of-project': deleteState, 'gone-state': goneState,
-  'add-people-to-project': addPeople, 'people-added': peopleAdded, 'remove-people-from-project': removePeople, 'people-removed': peopleRemoved, 'new-states': newStates, 'new-projects': newProjects,
+  'read-people-of-project': readPeople, 'add-people-to-project': addPeople, 'people-added': peopleAdded, 'remove-people-from-project': removePeople, 'people-removed': peopleRemoved, 'new-states': newStates, 'new-projects': newProjects,
 }

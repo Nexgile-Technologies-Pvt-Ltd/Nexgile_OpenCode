@@ -35,7 +35,7 @@ type Team = (browser: Browser, members: ReadonlyArray<{ email: string; orgRole: 
 /** A shop whose newest run ended; Mia put the handbook there. */
 async function aReport(browser: Browser, build: Team, left: Left | null = SHOP, isOn = true): Promise<ReportShop & { runId: string; documents: Record<string, string>; pageOf(email: string): Page }> {
   const team = await build(browser, [{ email: EDDIE, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }, { email: VICTOR, orgRole: 'viewer' }, { email: SUPPLIER, orgRole: 'editor' }])
-  if (isOn) await setFlag('specs.full_depth', '--allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', isOn ? '--allow-org' : '--deny-org', team.orgSlug)
   const shop = await reportShop(team, { [EDDIE]: 'editor', [MIA]: 'editor', [VICTOR]: 'viewer' })
   const run = left ? await putFinishedRun(shop, left) : { runId: '', documents: {} }
   return { ...shop, ...run, pageOf: (email) => team.people[email]!.page }

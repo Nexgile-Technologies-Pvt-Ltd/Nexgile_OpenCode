@@ -47,6 +47,10 @@ const model = (how: 'away' | 'refused' | 'yes'): Deed => async (at) => {
   else if (how === 'away') await states.failed('finance', MODEL, { ...call, reason: 'away', retryAfterMs: null, isTry: true })
   else await states.refused('finance', MODEL, { ...call, reason: 'refused' })
 }
+const [EXPORT, QUICK, SLOW] = ['call._export01', 'call._quick001', { failed: 0, slowerThan: 10 }]
+/** A schedule calls a web address by itself. */
+const call = (more: Parameters<AlertsWorld['callOf']>[2] = {}): Deed => (at) => w.callOf(EXPORT, at, more)
+const wrong = call({ status: 503 })
 const queued = new Set<string>()
 const queue = (more: number): Deed => async (at) => {
   for (; more > 0; more--) queued.add(await w.begun(at, 'queued', 'queue'))
@@ -216,6 +220,22 @@ const MONTH: Record<AlertKind, Month> = {
       ['21 02:00', (at) => w.triesOf('booked', at, { state: 'asks' })], ['21 09:00', () => w.sql`update run_series set state = 'done', why = null where id = 'booked'`],
     ],
     told: [[{ run: 'night' }, '7 02:00', '8 02:00'], [{ run: 'booked' }, '21 02:00', '21 09:00']],
+  },
+  calls_wrong: {
+    when: {},
+    does: [
+      // two of them went wrong, and the third one was good again
+      ...['2 01:00', '2 01:10'].map((time): [string, Deed] => [time, wrong]), ['2 01:20', call()],
+      // three in a row, and a service that is away for a day is told once
+      ...Array.from({ length: 24 }, (_, hour): [string, Deed] => [`12 ${String(hour).padStart(2, '0')}:30`, wrong]), ['13 00:30', call()],
+      // somebody has paused it: that is known
+      ...['17 01:00', '17 01:10'].map((time): [string, Deed] => [time, wrong]), ['17 01:15', (at) => w.sql`update triggers set paused_at = ${at} where id = ${EXPORT}`], ['17 01:20', wrong], ['17 03:00', call()],
+      ['17 03:01', () => w.sql`update triggers set paused_at = null where id = ${EXPORT}`],
+      // it wants to hear of slow ones, and of no failure
+      ['25 01:00', (at) => w.callOf(QUICK, at, { tookMs: 9_999, tell: SLOW })], ['25 02:00', (at) => w.callOf(QUICK, at, { tookMs: 10_500, tell: SLOW })], ['25 03:00', (at) => w.callOf(QUICK, at, { tookMs: 40, tell: SLOW })],
+      ...['26 01:00', '26 02:00', '26 03:00', '26 04:00'].map((time): [string, Deed] => [time, (at) => w.callOf(QUICK, at, { status: 500, tell: SLOW })]), ['26 05:00', (at) => w.callOf(QUICK, at, { tell: SLOW })],
+    ],
+    told: [[{ schedule: EXPORT, what: 'failed' }, '12 02:30', '13 00:30'], [{ schedule: QUICK, what: 'slow' }, '25 02:00', '25 03:00']],
   },
 }
 let late = ''

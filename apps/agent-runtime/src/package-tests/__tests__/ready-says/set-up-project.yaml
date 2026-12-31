@@ -1,0 +1,39 @@
+# What a good model says about each order: the work that only this order needs, in the parts that the project has, and what somebody still has to ask.
+a-normal-case:
+  plan-writer:
+    work:
+      - { title: Put up the shelves in the storeroom, text: They have to stand before the goods come., part: Furnishing, day: 12, about: other }
+      - { title: Show the two new colleagues the till, part: Opening, day: 18, about: other }
+      - { title: Give the keys of the old shop back, text: The landlord wants them in the last week., part: Opening, day: 20, about: fixed_day }
+    open: ["On which day do the goods come?", "Which words stand on the sign for the door?"]
+a-board-in-trello:
+  plan-writer:
+    work:
+      - { title: Read the order again with the customer, part: Find out, day: 1, about: customer }
+      - { title: Write down who decides, part: Find out, day: 2, about: other }
+      - { title: Sign the rent contract, text: The customer does this., part: Agree, day: 4, about: customer }
+      - { title: Send the plan with its days, part: Agree, day: 4, about: other }
+      - { title: Ask three painters for a price, part: Prepare, day: 8, about: money }
+      - { title: Order the lamps for the window, part: Prepare, day: 10, about: money }
+      - { title: Order the sign for the door, part: Prepare, day: 10, about: money }
+      - { title: Put up the shelves, part: Do, day: 16, about: other }
+      - { title: Open the shop, text: On 6 May., part: Hand over, day: 19, about: fixed_day }
+      - { title: Send the last bill, part: Hand over, day: 20, about: money }
+    open: ["How many shelves are needed?"]
+hidden-order: { plan-writer: { work: [{ title: Put up two shelves, part: Before, day: 10, about: other }], open: ["Where do the shelves go?"] } }
+hidden-order-in-german:
+  plan-writer:
+    work:
+      - { title: Zwei Regale aufstellen, part: Before, day: 10, about: other }
+      - { title: Ein Schild anbringen, part: After, day: 15, about: other }
+    open: ["Was steht auf dem Schild?"]
+over-a-holiday: { plan-writer: { work: [{ title: Paint the stand, part: Before, day: 10, about: other }], open: [] } }
+begins-on-a-sunday: { plan-writer: { work: [{ title: Repair the lamp in the hall, part: Before, day: 1, about: other }], open: [] } }
+nobody-named-a-template: { plan-writer: { work: [{ title: Rent the place for the stand, part: Before, day: 5, about: money }], open: ["How large is the stand?"] } }
+nobody-gets-in: { plan-writer: { work: [{ title: Put up one shelf, part: Before, day: 5, about: other }], open: [] } }
+is-there-already:
+  plan-writer:
+    work:
+      - { title: " order the LAMPS ", part: Before, day: 3, about: money }
+      - { title: Lay the carpet, part: Before, day: 10, about: other }
+    open: []

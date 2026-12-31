@@ -23,13 +23,17 @@
  * (`workspaces.list` names it). It is OAuth only (no API token connects a workspace) and
  * first-party only (`FIRST_PARTY_ONLY_OAUTH_SCOPES`: only Nexgile's own app may ask for it).
  *
+ * DOR-3 adds the OAuth scopes `cowork:read` and `cowork:write`: threads of Cowork for other AI tools at `/mcp`. They are the API token
+ * scopes `threads:read` and `threads:write` under the names that a person reads on the consent page (`SAME_AS_TOKEN_SCOPE`); a personal
+ * API token with those has them at `/mcp` (mcp/auth.ts).
+ *
  * A route names the scopes that reach it (`scopes` in packages/platform-client), so an action in a scope's list
  * matters only on that scope's routes:
  * - `workspaces:write` includes `workspace.list`: starting and stopping are authorised as `workspace.list` plus the
  *   workspace's own grant (PLT-07), so the scope that writes must also see the workspace;
  * - `usage:read` includes `org.read`: `plan.get` is authorised as `org.read` (every member reads the plan).
  */
-import { API_TOKEN_SCOPE_NAMES, FIRST_PARTY_ONLY_OAUTH_SCOPES, OAUTH_SCOPES, type ApiTokenScope, type OAuthScope } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPE_NAMES, FIRST_PARTY_ONLY_OAUTH_SCOPES, OAUTH_SCOPES, type ApiTokenScope, type CoworkOAuthScope, type OAuthScope } from '@nexgile/platform-client'
 import { isAction, type Action } from './actions.ts'
 
 export const SCOPES = {
@@ -69,8 +73,17 @@ export const SCOPES = {
   'machines:write': ['machine.read', 'machine.manage'],
   // WIS-3: the wikis of repositories; whoever may see a repository may read its wiki (wiki/access.ts)
   'wiki:read': ['repo.list'],
+  // WIS-4: the databases that a chat can ask, what is in them, and the record of the questions; only those that are open for the person of the token
+  'data:read': ['data.ask'],
+  // PRQ-4: the pull requests of repositories; whoever may see a repository may read them (pull-requests/access.ts)
+  'pull_requests:read': ['repo.list'],
   // CTL-3: the organisation's own roles, and who has them
   'roles:write': ['role.manage'],
+  // CTL-6: the named sets of rules, and where each one holds
+  'rules:write': ['rules.manage'],
+  // DOR-2: threads from outside, in the workspaces that the token's person may open (`workspace.list`); starting and writing need an editor's right besides
+  'threads:read': ['workspace.list'],
+  'threads:write': ['workspace.list', 'cowork.threads.start'],
 } as const satisfies Record<ApiTokenScope, readonly Action[]>
 
 export const SCOPE_NAME = /^[a-z_]+:[a-z_]+$/
@@ -89,7 +102,13 @@ export const OAUTH_SCOPE_ACTIONS = {
   // SAG-03: the desktop app's Skills Library calls (first-party only)
   'skills:read': SCOPES['skills:read'],
   'skills:write': SCOPES['skills:write'],
+  // DOR-3: threads of Cowork from other AI tools
+  'cowork:read': SCOPES['threads:read'],
+  'cowork:write': SCOPES['threads:write'],
 } as const satisfies Record<OAuthScope, readonly Action[]>
+
+/** An OAuth scope that opens the same as an API token scope of another name. */
+export const SAME_AS_TOKEN_SCOPE = { 'cowork:read': 'threads:read', 'cowork:write': 'threads:write' } as const satisfies Record<CoworkOAuthScope, ApiTokenScope>
 
 export function isScope(value: unknown): value is ApiTokenScope {
   return typeof value === 'string' && Object.hasOwn(SCOPES, value)
@@ -127,9 +146,12 @@ export function scopeRegistryProblems(): string[] {
   for (const name of listed) if (!Object.hasOwn(SCOPES, name)) problems.push(`API_TOKEN_SCOPES lists "${name}", which SCOPES does not have`)
   for (const [name, actions] of Object.entries(OAUTH_SCOPE_ACTIONS) as Array<[string, readonly string[]]>) {
     if (!SCOPE_NAME.test(name)) problems.push(`OAuth scope "${name}" does not match ${SCOPE_NAME}`)
-    // a name in both maps has the same actions; an OAuth-only scope is one only Nexgile's own apps may ask for
+    // a name in both maps has the same actions; an OAuth-only scope is one only Nexgile's own apps may ask for, or has the actions of an API token's scope
     if (!Object.hasOwn(SCOPES, name)) {
-      if (!(FIRST_PARTY_ONLY_OAUTH_SCOPES as readonly string[]).includes(name)) problems.push(`OAuth scope "${name}" is neither in SCOPES nor first-party only`)
+      const same = (SAME_AS_TOKEN_SCOPE as Partial<Record<string, ApiTokenScope>>)[name]
+      if (same) {
+        if (SCOPES[same].join() !== actions.join()) problems.push(`OAuth scope "${name}" maps to other actions than "${same}"`)
+      } else if (!(FIRST_PARTY_ONLY_OAUTH_SCOPES as readonly string[]).includes(name)) problems.push(`OAuth scope "${name}" is neither in SCOPES nor first-party only`)
     } else if (SCOPES[name as ApiTokenScope].join() !== actions.join()) problems.push(`OAuth scope "${name}" maps to other actions than in SCOPES`)
     if (actions.length === 0) problems.push(`OAuth scope "${name}" maps to no action`)
     for (const a of actions) if (!isAction(a)) problems.push(`OAuth scope "${name}" maps to the unknown action "${a}"`)

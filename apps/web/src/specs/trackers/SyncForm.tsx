@@ -35,13 +35,14 @@ const SENT_HINTS: typeof FIELD_HINTS = {
   purpose: 'specs.trackers.sync.hint.purpose',
   priority: 'specs.trackers.sync.hint.prioritySent',
 }
-/** What becomes of a label differs in each tracker. */
+/** What becomes of a label differs in each tracker. Linear alone has a priority for none, which is sent as every other. */
 const LABELS_SENT: Readonly<Record<TrackerSync['tracker']['kind'], string>> = {
   jira_cloud: 'specs.trackers.sync.hint.labelsSent',
   jira_datacenter: 'specs.trackers.sync.hint.labelsSent',
   azure_devops: 'specs.trackers.sync.hint.labelsSentAzure',
   github_issues: 'specs.trackers.sync.hint.labelsSentGithub',
   gitlab_issues: 'specs.trackers.sync.hint.labelsSentGitlab',
+  linear: 'specs.trackers.sync.hint.labelsSentLinear',
 }
 
 export interface SyncFormProps {
@@ -59,7 +60,8 @@ const isEditable = (view: TrackerSync): boolean => view.canManage && view.enable
 /** Who decides: one side for each field, so that the two never overwrite each other. */
 export function SyncOwners({ view, draft, busy, onChange }: Pick<SyncFormProps, 'view' | 'draft' | 'busy' | 'onChange'>) {
   const { t } = useTrackerWords(view.tracker.kind)
-  const sentHints = { ...SENT_HINTS, labels: LABELS_SENT[view.tracker.kind] }
+  const { kind } = view.tracker
+  const sentHints = { ...SENT_HINTS, labels: LABELS_SENT[kind], ...(kind === 'linear' ? { priority: undefined } : {}) }
   const editable = isEditable(view)
   return (
     <Section name="owners" title={t('specs.trackers.sync.owners')} help={t('specs.trackers.sync.ownersHelp')}>

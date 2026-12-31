@@ -53,7 +53,7 @@ export function hasContainers(status: ContainersStatus): boolean {
  * - `off`: this workspace's organisation has none yet; `apt-get` is refused by the read-only system, as before.
  * - `unsupported`: the machine cannot have them; `reason` says why.
  */
-export type SystemPackagesStatus = 'off' | 'not-allowed' | 'unsupported' | 'ready' | 'working'
+export type SystemPackagesStatus = 'off' | 'unsupported' | 'ready' | 'working'
 
 export interface SystemPackagesState {
   status: SystemPackagesStatus

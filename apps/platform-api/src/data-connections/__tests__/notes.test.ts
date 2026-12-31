@@ -1,0 +1,59 @@
+/** WIS-5 (#2367): which notes fit a question. */
+import { describe, expect, test } from 'bun:test'
+import { fits, notesFor, wordsOf } from '../notes.ts'
+
+const term = (word: string) => ({ schema: null, table: null, term: word })
+const table = (name: string, schema = 'sales') => ({ schema, table: name, term: null })
+const asked = (question: string, tables: Array<{ schema: string; name: string }> = []) => ({ words: wordsOf(question), tables })
+
+describe('the words of a text', () => {
+  test('are small, without accents, and a name of a column is taken apart', () => {
+    expect(wordsOf('How many ORDERS did Zürich have in `orders_old`, by customerId?')).toEqual(['how', 'many', 'orders', 'did', 'zurich', 'have', 'in', 'orders', 'old', 'by', 'customer', 'id'])
+    expect(wordsOf('先週の売上はいくらですか').length).toBeGreaterThan(2)
+    expect(wordsOf('  ?! — ')).toEqual([])
+  })
+})
+
+describe('a note fits', () => {
+  test.each([
+    ['active customer', 'How many active customers do we have?'],
+    ['active customer', 'How many customers are active?'],
+    ['aktiver Kunde', 'Wie viele aktive Kunden haben wir?'],
+    ['country', 'Orders by countries'],
+    ['MRR', 'what is our mrr'],
+    ['売上', '先週の売上はいくらですか'],
+    ['café', 'Which cafe sold most?'],
+  ])('the word "%s" to "%s"', (word, question) => {
+    expect(fits(term(word), asked(question))).toBe(true)
+  })
+
+  test.each([
+    ['active customer', 'How many customers do we have?'],
+    ['net', 'Which network is slow?'],
+    ['order', 'What is on the border?'],
+    ['MRR', 'How many Mr. Rossi are there?'],
+    ['?!', 'What?!'],
+  ])('the word "%s" not to "%s"', (word, question) => {
+    expect(fits(term(word), asked(question))).toBe(false)
+  })
+
+  test('a table, when it is asked, and when a word of its name is in the question', () => {
+    expect(fits(table('t_4711'), asked('Anything', [{ schema: 'sales', name: 't_4711' }]))).toBe(true)
+    expect(fits(table('t_4711'), asked('Anything', [{ schema: 'other', name: 't_4711' }]))).toBe(false)
+    expect(fits(table('orders_old'), asked('How many orders last week?'))).toBe(true)
+    expect(fits(table('CustomerAddresses'), asked('the address of each customer'))).toBe(true)
+    // a short word that many names have is no sign
+    expect(fits(table('dim_day'), asked('sales of the day'))).toBe(false)
+    expect(fits(table('day'), asked('sales of the day'))).toBe(true)
+  })
+})
+
+test('those that fit come first, and the others as long as there is room', () => {
+  const notes = [term('margin'), table('orders_old'), term('active customer'), table('people', 'hr')]
+  const about = (most: number, question = 'orders of active customers') => notesFor(notes, { question, most }).map(({ term: word, table: name, fits: isFit }) => [word ?? name, isFit])
+  expect(about(10)).toEqual([['orders_old', true], ['active customer', true], ['margin', false], ['people', false]])
+  expect(about(3)).toEqual([['orders_old', true], ['active customer', true], ['margin', false]])
+  expect(about(1)).toEqual([['orders_old', true]])
+  expect(about(10, '').map(([, isFit]) => isFit)).toEqual([false, false, false, false])
+  expect(notesFor([], { question: 'x', most: 5 })).toEqual([])
+})

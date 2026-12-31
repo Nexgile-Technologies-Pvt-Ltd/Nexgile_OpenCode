@@ -156,9 +156,3 @@ export async function deleteDomain(tx: OrgTx, id: string): Promise<boolean> {
 export async function deleteOrgDomains(tx: OrgTx): Promise<Array<Pick<DomainRow, 'id' | 'domain' | 'state'>>> {
   return tx.named('sso.domains.delete_org')<Pick<DomainRow, 'id' | 'domain' | 'state'>>`delete from org_domains where org_id = ${tx.orgId} returning id, domain::text as domain, state`
 }
-
-/** The organisation's owners, who are told when a domain lapses. */
-export async function ownersOf(tx: OrgTx): Promise<string[]> {
-  const rows = await tx.named('sso.owners')<{ user_id: string }>`select user_id from memberships where org_id = ${tx.orgId} and role = 'owner' order by user_id`
-  return rows.map((r) => r.user_id)
-}

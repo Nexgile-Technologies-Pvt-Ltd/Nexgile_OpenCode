@@ -1,0 +1,19 @@
+id: somebody-says-no
+title: The product owner says no, and the sprint stays planned
+workflow: plan-sprint
+input: { board: Shop team, name: Sprint 8, goal: "Shops get an invoice for each order", points: 10, begins: 2030-04-08, weeks: 2 }
+recorded:
+  - { read: boards-in-jira, gave: [{ board: "7", name: Shop team, kind: scrum }, { board: "8", name: Shop team two, kind: scrum }] }
+  - { read: sprints-in-jira, gave: [] }
+  - { read: backlog-in-jira, gave: [{ issue: SHOP-1, title: "Pay with an invoice", kind: Story, points: "5", isFlagged: false, priority: High, link: "https://jira.test/browse/SHOP-1" }, { issue: SHOP-2, title: "An invoice as a PDF", kind: Story, points: "3", isFlagged: false, link: "https://jira.test/browse/SHOP-2" }] }
+  - { action: make-sprint-in-jira, with: { board: "7", name: Sprint 8, goal: "Shops get an invoice for each order" }, gave: { sprint: "21" } }
+  - { read: sprints-in-jira, gave: [{ sprint: "21", name: Sprint 8, state: planned }] }
+  - { action: put-in-sprint, with: { sprint: "21", issues: [SHOP-1, SHOP-2] }, gave: {} }
+  - { read: issues-of-sprint, gave: [{ issue: SHOP-1 }, { issue: SHOP-2 }] }
+  - { read: sprints-in-jira, gave: [{ sprint: "21", name: Sprint 8, state: planned }] }
+answers:
+  - { step: start, by: role:product-owner, answer: no }
+expect:
+  result: planned
+  output: ["not is_missing(${output.page})", "not is_missing(${output.issues}) and len(${output.issues}) == 2"]
+  actions: [{ action: make-sprint-in-jira, times: 1 }, { action: put-in-sprint, times: 1 }, { action: start-sprint-in-jira, times: 0 }]

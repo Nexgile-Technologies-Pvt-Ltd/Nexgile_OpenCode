@@ -1,6 +1,7 @@
 /** What each entry of a package needs of its sources: which columns, which operation with which fields, which sentence. */
 import { checkNumber } from '@nexgile/agent-spec/meanings'
 import { answerOf, pathFields, sourcesOf, type AgentPackage, type DataSchema, type Source } from '@nexgile/agent-spec/schema'
+import { partId } from '@nexgile/agent-spec/tables'
 import { elementsIn, fieldOfName, readTemplate, referenceOf, type TemplateElement } from '@nexgile/agent-spec/xml'
 import { routeOf } from '../from-openapi/operations.ts'
 
@@ -76,6 +77,8 @@ export interface EntryNeeds {
   /** Of the approved content; empty for an entry that nobody has approved. */
   digest: string
   needs: Need[]
+  /** Of a variant of a decision table that has a source of its own: the id of its rule. Its own id is `refund-by-country.austria`. */
+  of?: string
 }
 
 /** Every entry of a package that rests on a database, a service or a document. The tools of MCP servers have a watch of their own. */
@@ -91,6 +94,14 @@ export function needsOf(pkg: AgentPackage): EntryNeeds[] {
       if (part === 'actions') needs.ofAction(pkg.actions[id]!)
       for (const source of sourcesOf(entry)) needs.ofSource(source)
       if (needs.all.length > 0) found.push({ part, id, title: entry.title, owner: entry.owner, digest: entry.approved?.digest ?? '', needs: needs.all })
+    }
+  }
+  for (const [id, rule] of Object.entries(pkg.rules)) {
+    for (const { id: variant, title, source, owner = rule.owner, approved } of rule.table?.variants?.of ?? []) {
+      if (!source) continue
+      const needs = new Needs(pkg)
+      needs.ofSource(source)
+      if (needs.all.length > 0) found.push({ part: 'rules', id: partId(id, variant), title: `${rule.title}: ${title}`, owner, digest: approved?.digest ?? '', needs: needs.all, of: id })
     }
   }
   return found

@@ -364,6 +364,7 @@ test('who sees what: operators and auditors read, others and other areas find no
 })
 
 test('where pages change no settings, the page says who can, and shows what the settings file has', async ({ context, bench }) => {
+  await bench.asWritten('papermill')
   const { page } = await open(bench, context, 'papermill', 'connections')
   await listed(page, 'orders').click()
   await expect(main(page).getByRole('link', { name: 'Add a connection' })).toHaveCount(0)

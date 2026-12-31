@@ -43,7 +43,7 @@ import { freeName } from '../sources.ts'
 import { limitedAmong, pagesAbove } from '../tree/limited.ts'
 import { leaveFolder } from '../tree/page-folder.ts'
 import { placeTree } from '../tree/store.ts'
-import { forgetDecided, forgetTexts, sourcesDue } from '../version-texts.ts'
+import { forgetActions, forgetDecided, forgetTexts, sourcesDue } from '../version-texts.ts'
 import { asRequirement, titleOfPage } from './requirement-text.ts'
 import { liveText, openSuggestions } from './text.ts'
 
@@ -153,7 +153,10 @@ async function moveFile(tx: OrgTx, env: PrivateEnv, actor: KnowledgeActor, file:
   for (const f of [file, ...along]) {
     if (to.published) await forgetVersions(tx, env.objects, f.id, f.currentVersion)
     // those are rows of the project
-    else await forgetDecided(tx, f.id)
+    else {
+      await forgetDecided(tx, f.id)
+      await forgetActions(tx, f.id)
+    }
     // a name that is taken there is no reason to leave an attachment behind
     const name = f.id === file.id ? to.name : await freeName(tx, to.projectId, f.name, null)
     await place(tx, f.id, { projectId: to.projectId, folderId: to.folderId, name }, now)
@@ -360,6 +363,8 @@ async function isInUse(tx: OrgTx, file: FileRow): Promise<boolean> {
       or exists (select 1 from vendor_upgrade_notes x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from vendor_upgrade_findings x where x.org_id = ${tx.orgId} and x.said_file = ${file.id})
       or exists (select 1 from recovery_promises x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
+      or exists (select 1 from recovery_orders x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
+      or exists (select 1 from rule_wishes x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from old_spec_files x where x.org_id = ${tx.orgId} and (x.file_id = ${file.id} or x.copy_of = ${file.id}))
       or exists (select 1 from knowledge_files x where x.org_id = ${tx.orgId} and x.superseded_by = ${file.id} and x.status <> 'deleted')
       or exists (select 1 from spec_comment_threads x where x.org_id = ${tx.orgId} and x.document_id = ${file.documentId}::uuid) as used`

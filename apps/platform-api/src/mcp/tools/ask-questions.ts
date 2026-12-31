@@ -15,11 +15,17 @@
  * DPH-8: `taken` shows what the agent took from pictures and notes, before it writes (specs/taken): a list for each picture, page and
  * file with a line for each part or fact. The person strikes lines and adds others with their answers. It is refused where a picture, a
  * file or its words are not there, where the model cannot look at pictures, and where something unclear is not asked about.
+ *
+ * EAS-2: while Specs in full depth is on (`specs.full_depth`) the agent asks one question at a time: its card keeps what the question is about,
+ * why it is asked and what speaks for and against each answer, and the tool refuses the card after `QUESTIONS_IN_A_ROW` of them in a row
+ * before the agent has written anything (`limit_reached`), and any card in the answer to "Enough, write now" (`forbidden`). The first
+ * question of a chat waits until the agent has searched what it did not read of Knowledge (agent-chat/not-looked-at.ts; `invalid_input`).
  */
-import type { AgentChatQuestion } from '@nexgile/platform-client'
-import { questionsCardOf } from '../../specs/agent-chat/questions.ts'
+import { QUESTIONS_IN_A_ROW, type AgentChatQuestion } from '@nexgile/platform-client'
+import { lookFirst, notLookedAt } from '../../specs/agent-chat/not-looked-at.ts'
+import { askedInARow, hasWrittenSoFar, questionsCardOf } from '../../specs/agent-chat/questions.ts'
 import { sightOfTurn } from '../../specs/agent-chat/sight.ts'
-import { readMessage } from '../../specs/agent-chat/store.ts'
+import { readMessage, readMessages } from '../../specs/agent-chat/store.ts'
 import { fullDepthOn } from '../../specs/full-depth.ts'
 import { cardOf, type StoredList } from '../../specs/taken/lists.ts'
 import { framesOfLists, lookUpLists, withFrameBoxes } from '../../specs/taken/look-up.ts'
@@ -42,10 +48,11 @@ export const askQuestionsTool = defineSpecsTool('ask_questions', async (deps, in
     throw new McpToolFailure('feature_disabled', 'Questions cards are turned off for this organisation. Ask your questions at the end of your answer instead.')
   }
   const refuse = (problem: string) => new McpToolFailure('invalid_input', `${problem} Fix it and call ask_questions again.`)
-  const made = questionsCardOf(input)
+  const oneByOne = fullDepthOn(deps.app.flags, turn.orgId, ctx.principal.userId)
+  const made = questionsCardOf(input, { oneByOne })
   if ('problem' in made) throw refuse(made.problem)
   const wanted = input.taken ?? []
-  if (wanted.length > 0 && !fullDepthOn(deps.app.flags, turn.orgId, ctx.principal.userId)) throw new McpToolFailure('feature_disabled', 'taken: lists of what you took are turned off for this organisation. Say in your answer what you took.')
+  if (wanted.length > 0 && !oneByOne) throw new McpToolFailure('feature_disabled', 'taken: lists of what you took are turned off for this organisation. Say in your answer what you took.')
   const org = (await organisationsOf(deps, ctx)).find((o) => o.id === turn.orgId)
   if (!org) throw new McpToolFailure('forbidden', ENDED)
   const project = await inOrg(deps, ctx, org, 'ask_questions', async (tx) => {
@@ -62,6 +69,23 @@ export const askQuestionsTool = defineSpecsTool('ask_questions', async (deps, in
     const message = await readMessage(tx, turn.messageId, { lock: true })
     if (!message || message.role !== 'agent' || message.status !== 'streaming' || message.chatId !== turn.chatId) throw new McpToolFailure('forbidden', ENDED)
     if (message.questions || message.taken) throw new McpToolFailure('forbidden', 'You asked your questions in this answer already: a turn asks once. Stop here and wait for the person\'s answers.')
+    if (oneByOne) {
+      const all = (await readMessages(tx, message.chatId)).filter((m) => m.id !== message.id)
+      if (all.findLast((m) => m.role === 'person' && m.steeredInto === null && m.status === 'done')?.answers?.enough) {
+        throw new McpToolFailure('forbidden', 'The person was asked enough. Ask nothing in this answer: write with what you have, mark what nobody decided, and end your answer with the questions that are still open.')
+      }
+      // what was taken from a picture is no question: the lists come once, before the agent writes. An answer that wrote may end with a card
+      // about how to go on, which begins the next course
+      if (wanted.length === 0 && (await askedInARow(tx, message.chatId, all)) >= QUESTIONS_IN_A_ROW && !(await hasWrittenSoFar(tx, message))) {
+        throw new McpToolFailure('limit_reached', `You asked ${QUESTIONS_IN_A_ROW} questions in a row, which is the most. Go on with what you asked for, and mark what nobody decided. Once you have written something in this answer you may ask how to go on.`, { limit: QUESTIONS_IN_A_ROW })
+      }
+      // the first question of the chat; one about going on has no topic, and there is nothing to look up for it
+      const mayLook = deps.app.flags.isEnabled('specs.knowledge', { orgId: turn.orgId, userId: ctx.principal.userId })
+      if (mayLook && wanted.length === 0 && made.card.some((q) => q.topic) && !all.some((m) => m.questions)) {
+        const left = await notLookedAt(tx, { messageId: message.id, projectId, userId: ctx.principal.userId })
+        if (left) throw new McpToolFailure('invalid_input', lookFirst(left))
+      }
+    }
     let taken: StoredList[] | null = null
     if (wanted.length > 0) {
       const { sees } = await sightOfTurn(tx, { chatId: turn.chatId, messageId: turn.messageId, projectId, reader: turn.model })

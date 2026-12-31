@@ -221,7 +221,7 @@ export const STEP_PLACES: readonly Place[] = [
     file: `${RUNTIME}/releases/check.ts`,
     what: 'In `NEEDS_FEATURE`, for a kind behind a switch: which part of the Runtime an area must have on before the release can work there.',
     knows: compared,
-    nothing: { for: ['read', 'rule', 'action', 'choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'script', 'code', 'remember', 'keep-in-knowledge', 'workflow', 'classify', 'rank', 'improve', 'end'], because: 'they have no switch of their own, or what they name has it, such as the script of a step' },
+    nothing: { for: ['read', 'rule', 'action', 'choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'script', 'code', 'remember', 'workflow', 'classify', 'rank', 'improve', 'end'], because: 'they have no switch of their own, or what they name has it, such as the script of a step' },
   },
   {
     file: `${RUNTIME}/interpreter/workflow-run.ts`,

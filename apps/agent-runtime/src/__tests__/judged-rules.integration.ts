@@ -18,6 +18,8 @@ setDefaultTimeout(60_000)
 const AREA = '/api/v1/areas/finance'
 const KNOWS = { 'Promises a return': /guaranteed/i, 'Plays down a risk or a cost': /costs you nothing/i, 'Discounts, large ones': /\b[2-9]\d percent off/i, 'Secret projects': /atlantis/i }
 const JUDGED = {
+  // named, for a ready question is asked in what goes out alone when nobody names the places
+  places: ['input', 'to_system'],
   sets: { finance: ['promises-return', 'plays-down-risk'] },
   own: [
     { name: 'Discounts, large ones', rule: 'Nobody names a discount of more than 20 percent.', severity: 'high', against: ['You get 40 percent off.'], fine: ['You get 5 percent off.'] },

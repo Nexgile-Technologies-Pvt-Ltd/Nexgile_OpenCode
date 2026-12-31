@@ -47,7 +47,7 @@ import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { platformClient } from './support/platform.ts'
 import { onDevelopmentServer } from './support/perf.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
-import { CONNECTION_LOST, en } from './support/session-checks.ts'
+import { CONNECTION_LOST, CUT_OFF_CHAT_READ, en } from './support/session-checks.ts'
 import { askedBy, cardState, gate, hasTools, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { holds } from './support/waits.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
@@ -117,12 +117,6 @@ function recordWorkspaceCalls(page: Page, workspaceId: string) {
     starts: () => calls.filter(r => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/start')).length,
   }
 }
-
-/**
- * The shared app's log of its read of a new chat that a close cut off (App.tsx's session_created handler). Chromium's
- * text goes on with the error's stack, one line per frame; Firefox's names only the error's class.
- */
-const CUT_OFF_CHAT_READ = new RegExp(`^Failed to handle session_created event: Error(: ${CONNECTION_LOST})?(\\n|$)`)
 
 /**
  * The shared app's top bar (the button of its menu stands first in it) starts right below `above`: a banner of the page's

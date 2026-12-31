@@ -29,6 +29,7 @@ Each call of a model and each use of a tool is added to the day on which it was,
 
 - **A run counts once in a month**, with its first call of a model. A run over the end of a month is in both, each with what it used there. A run that asked no model costs nothing and is not in the count of runs.
 - **For whom:** the person in whose name the run works, who started it by hand, or who writes in the [conversation](conversations.md); else the access key of the program that started it. What a time, an event or a test began belongs to nobody. A helper and a run that a step starts belong to whoever the run at the top is for.
+- **The overview and the page of the agents** say from these numbers what each agent did and cost today, and so does the route `costs.list`. So they are there at once, however many runs a day has, and what a day has cost stays when its runs are deleted.
 - **A month that is over does not change any more.** The cost of a call is written down with the price of its day. A new price, another cost centre and another group count from then on.
 - **Test runs count too**, because they cost money. They stand under "Times, events and tests".
 - **A call without a price** adds nothing to the cost, and the report says how many there are. Put the price into the [settings](models.md).

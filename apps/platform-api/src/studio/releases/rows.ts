@@ -1,12 +1,12 @@
 /**
- * The real runs of a project in its test reports (EVA-6, docs/agents/test-sets.md). A run that somebody took in as a row of a test set is open to everybody
- * here, and it is no file of the package. So a report has only its number and the kinds of what went wrong, as of a locked case, and the project knows who
- * that is. Pure.
+ * The open cases of test sets in the test reports of a project: real runs that somebody took in as rows (EVA-6), and the cases of a set of which all run
+ * (#2412, docs/agents/test-sets.md). They are open to everybody here, and no files of the package. So a report has only the number of each and the kinds of
+ * what went wrong, as of a locked case, and the project knows which case that is. Pure.
  */
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
-import { casesOf, numbersOutside, type ReportRun, testSetDigest, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { casesOf, mainPart, numbersOutside, type ReportRun, testSetDigest, type TestReportFile } from '@nexgile/agent-spec/test-report'
 
-/** A real run that is a row of a test set: an open case of the project that is no file of its package. */
+/** An open case of a test set that runs with a release: no file of the package has it. */
 export interface RowOfRelease {
   /** The id of its test. */
   test: string
@@ -36,6 +36,15 @@ const SAYS: Record<string, string> = {
   other_change: 'Something was changed that the case does not expect.',
   judge: 'A judge did not find it right.',
 }
+/** What came out of each row in this report, all of its runs with the models of the package. */
+export function cameOf(report: TestReportFile, rows: ReadonlyMap<string, RowOfRelease>): Array<Pick<RowOfRelease, 'setId' | 'caseId'> & { runs: number; passed: number; why: string | null }> {
+  return mainPart(report).cases.flatMap(({ id, runs }) => {
+    const row = rows.get(id)
+    if (!row || runs.length === 0) return []
+    return [{ setId: row.setId, caseId: row.caseId, runs: runs.length, passed: runs.filter(({ result }) => result === 'passed').length, why: runs.map(sayOfRow).find((says) => says !== null) ?? null }]
+  })
+}
+
 /** What went wrong in a run of a row, as far as its report knows it. */
 export const sayOfRow = ({ failures, problem }: Pick<ReportRun, 'failures' | 'problem'>): string | null =>
   failures?.[0] ? (SAYS[failures[0].check] ?? 'Something came out that the case does not expect.') : problem ? 'It could not run to its end.' : null

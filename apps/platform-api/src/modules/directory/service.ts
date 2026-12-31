@@ -16,7 +16,7 @@
  * sends a new surname; somebody whose membership was ended here by hand is not brought back until the directory switches them off and on.
  */
 import { ownRolesOn, type Db, type OrgTx } from '@nexgile/db'
-import type { OrgRole } from '@nexgile/platform-client'
+import { type InvitableRole, type OrgRole, roleToGiveAgain } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { cutTitle } from '../../audit/activity.ts'
 import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
@@ -141,7 +141,7 @@ async function admit(env: DirectoryEnv, tx: OrgTx, caller: Caller, person: Perso
 }
 
 /** The role somebody comes back with: no list kept elsewhere makes an owner. */
-export const roleBefore = (role: OrgRole | null): 'admin' | 'editor' | 'viewer' | null => (role === 'owner' ? 'admin' : role)
+export const roleBefore = (role: OrgRole | null): InvitableRole | null => role && roleToGiveAgain(role)
 
 async function switchOff(env: DirectoryEnv, tx: OrgTx, caller: Caller, person: PersonRow, userId: string | null): Promise<Settled> {
   const { actor, ...request } = directory(caller)
@@ -175,7 +175,7 @@ export async function signOutOf(env: DirectoryEnv, orgId: string, caller: Caller
 export async function followDirectory(env: Pick<DirectoryEnv, 'auditSink' | 'now'>, tx: OrgTx, personIds: readonly string[] | null, gone: readonly string[] = []): Promise<void> {
   if (personIds?.length === 0) return
   // a group can have own roles of the organisation: whoever came in or went out has other rights now
-  if (personIds && ownRolesOn(tx.orgId)) await rightsChanged(tx, await accountsOf(tx, personIds))
+  if (personIds && ownRolesOn(tx.orgId)) await rightsChanged(tx, await accountsOf(tx, personIds), new Date(env.now()))
   const provider = await activeProvider(tx)
   if (!provider || provider.groupRoles.length === 0) return
   const known = new Set([...(await allGroupNames(tx)), ...gone])

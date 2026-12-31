@@ -58,14 +58,15 @@ models:
 
 | Kind | What it needs | Access without a stored key |
 | --- | --- | --- |
-| `openai-compatible` | The address up to `/v1`, and a key or `none`. `api: responses` for servers that have `/responses` | |
+| `openai-compatible` | The address up to `/v1`, and a key or `none`. `api: responses` for servers that have `/responses`. `maker` for one that is [ready to choose](#makers-that-are-ready-to-choose) | |
+| `google-gemini` | A key of Google AI Studio ([more](#makers-that-are-ready-to-choose)) | |
 | `anthropic` | A key of the API. The sign-in of a person (`sk-ant-oat…`) is refused | |
 | `azure-openai` | The address of the resource, a key, and the name of the deployment as `model`. `api: chat` for models of other makers, `api: messages` for Claude | `access` in place of `key` takes a [managed identity, the identity of a pod or a client of Azure](#azure-without-a-key) |
 | `amazon-bedrock` | The region, and as `model` an id, a profile or an ARN. `address` only for a private endpoint | `access: machine` takes the role of the machine or the container |
 | `google-vertex` | The project and the location. As `model` the name of a Gemini, or `maker/name` for a [model of another maker](#models-of-other-makers-at-google) | `access: machine` takes the service account of the machine |
 | `on-this-machine` | The folder with the files of the model for the [search by meaning](search.md#the-model-on-this-machine). And the one [that sorts](search.md#the-model-that-sorts), beside it. They write no texts, so they have only the roles `embedding` and `search-sorting` | It needs none, and no network |
 
-More fields of a model: `thinking` (`off`, `low`, `medium`, `high`), `contextTokens` and `maxOutputTokens`, the most tokens that it reads and writes at once (without them the list that comes with the program says it, and a model does not step in for a conversation that is longer than it can read), and `knownAs`, the vendor's usual name when `model` is a name of the customer's own. For a [list of models](#models-in-their-order) also `next`, `slowAfter`, `temperature`, `topP` and `agentsMaySet`. [`keepsThinking`](#what-a-model-thinks) keeps what the models of a role think with the run. More fields of a connection: `firstAnswerWithin` and `nextPieceWithin`, in seconds, 120 each, and [`labels`](#labels).
+More fields of a model: `thinking` (`off`, `low`, `medium`, `high`), `contextTokens` and `maxOutputTokens`, the most tokens that it reads and writes at once (without them the list that comes with the program says it, a model does not step in for a conversation that is longer than it can read, and none is asked to write more than it can), and `knownAs`, the vendor's usual name when `model` is a name of the customer's own. For a [list of models](#models-in-their-order) also `next`, `slowAfter`, `temperature`, `topP` and `agentsMaySet`. [`keepsThinking`](#what-a-model-thinks) keeps what the models of a role think with the run. More fields of a connection: `firstAnswerWithin` and `nextPieceWithin`, in seconds, 120 each, and [`labels`](#labels).
 
 The role `embedding` is for the [search by meaning](search.md#switch-it-on) and no package names it. Its model makes vectors, and `dimensions` says how long they are, when the model lets one choose. Two more roles are for [knowledge bases](knowledge-bases.md#how-it-is-searched), and no package names them either: `search-sorting` reads what was found once more, and `search-draft` writes a possible answer before the search. Without `search-draft`, the model with the role `main` writes it.
 
@@ -152,6 +153,57 @@ models:
 | `meta/…`, `deepseek-ai/…` and every other maker | In the form of a chat, at the address that all of them share |
 
 The sign-in is the one of the connection. The account needs the role "Vertex AI User" (`roles/aiplatform.user`) in the project, the Vertex AI API has to be on there, and most of these models have to be enabled once in the Model Garden. A message says which of the three is missing. Not every model is in every location.
+
+## Makers that are ready to choose
+
+The program knows eleven makers of models by name: where each one is asked, how its models want to be asked, what they cost and read, and what its answers mean when something is wrong. So a connection is a name and a key:
+
+```yaml
+areas:
+  finance:
+    features: [models]
+
+models:
+  connections:
+    gemini:
+      kind: google-gemini
+      key: { env: GEMINI_API_KEY }
+    deepseek:
+      kind: openai-compatible
+      maker: deepseek
+      key: { env: DEEPSEEK_API_KEY }
+    nim:
+      kind: openai-compatible
+      maker: nvidia-nim
+      address: http://nim.internal.example.com:8000/v1   # a server of your own
+      key: none
+  areas:
+    finance:
+      main: { connection: gemini, model: gemini-3.8-flash }
+      reserve: { connection: deepseek, model: deepseek-flash }
+```
+
+`maker` gives the address and the `api`. Write an `address` beside it for another place of the same maker, or for a server of your own. When the address is one that the program knows, it says who the maker is, and `maker` can be left out: another name beside it is a mistake, and the settings are refused. So a connection that was there before gets the same without a change.
+
+| Maker | `maker` | What is particular | Its pages |
+| --- | --- | --- | --- |
+| Google Gemini | `google-gemini` | Its kind is `google-gemini`, with a key of Google AI Studio. The models in a project of Google Cloud have the kind `google-vertex` | [interface](https://aistudio.google.com/docs/models), [prices](https://aistudio.google.com/docs/pricing), [limits](https://aistudio.google.com/docs/rate-limits), [data](https://aistudio.google.com/docs/terms) |
+| DeepSeek | `deepseek` | Its models think unless `thinking` is `off`. What they thought goes back to them, as it asks. In the hours in which it takes twice as much, the higher price counts. It writes JSON and does not hold it to a shape | [interface](https://api-docs.deepseek.com/quick_start/pricing), [prices](https://api-docs.deepseek.com/quick_start/pricing), [limits](https://api-docs.deepseek.com/quick_start/rate_limit), [data](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html) |
+| Groq | `groq` | Some models are there for tries alone, as it says. A request that is longer than a minute of the account allows is `too_long` | [interface](https://console.groq.com/docs/models), [prices](https://console.groq.com/docs/models), [limits](https://console.groq.com/docs/rate-limits), [data](https://console.groq.com/docs/your-data) |
+| Hugging Face | `hugging-face` | It sends a request on to the provider that it chooses, so the highest price of all of them counts, and the smallest size. Name one behind the model, `openai/gpt-oss-120b:groq`, and its price and size count. For an endpoint of your own write its `address` too | [interface](https://huggingface.co/docs/inference-providers/tasks/chat-completion), [prices](https://router.huggingface.co/v1/models), [limits](https://huggingface.co/docs/inference-providers/pricing), [data](https://huggingface.co/docs/inference-providers/security) |
+| Nvidia NIM | `nvidia-nim` | The service on the internet is for tries, and names no price. For a server of your own write its `address` too, and `key: none` when it asks for none | [interface](https://docs.nvidia.com/nim/large-language-models/latest/api-reference.html), [prices](https://docs.api.nvidia.com/nim/docs/product), [limits](https://docs.api.nvidia.com/nim/docs/product), [data](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf) |
+| xAI | `xai` | It counts what a model thinks beside the answer, and writes what a call has cost behind it: that is what the record has. With `https://us.api.grok.com/v1` the text stays in the United States and costs a tenth more | [interface](https://docs.grok.com/developers/models), [prices](https://docs.grok.com/developers/models), [limits](https://docs.grok.com/developers/rate-limits), [data](https://docs.grok.com/developers/advanced-api-usage/regions) |
+| OpenAI | `openai` | With `https://eu.api.openai.com/v1` the text stays in the European Union, and some models cost a tenth more | [interface](https://developers.openai.com/api/docs/models), [prices](https://developers.openai.com/api/docs/pricing), [limits](https://developers.openai.com/api/docs/guides/rate-limits), [data](https://developers.openai.com/api/docs/guides/data-residency) |
+| Mistral | `mistral` | What its models think is a part of their answer there, and goes back to them. With `https://api.eu.mistral.ai/v1` or `https://api.us.mistral.ai/v1` the text stays there and costs a tenth more. The highest temperature is 1.5 | [interface](https://docs.mistral.ai/models), [prices](https://docs.mistral.ai/inference/pricing), [limits](https://docs.mistral.ai/admin/billing-usage/usage-limits), [data](https://docs.mistral.ai/inference/regional-inference) |
+| Cohere | `cohere` | Its page names a price for few models: write the one of your contract. The highest temperature is 1. It takes no thinking of an earlier turn | [interface](https://docs.cohere.com/docs/compatibility-api), [prices](https://cohere.com/pricing), [limits](https://docs.cohere.com/docs/rate-limits), [data](https://cohere.com/enterprise-data-commitments) |
+| OpenRouter | `openrouter` | It sends a request on to one of many, each with a price of its own, and writes what a call has cost behind it: that is what the record has. Whoever has a key of a maker behind it there pays that maker too, and both count | [interface](https://openrouter.ai/docs/api/reference/overview), [prices](https://openrouter.ai/api/v1/models), [limits](https://openrouter.ai/docs/api/reference/limits), [data](https://openrouter.ai/docs/guides/privacy/provider-logging) |
+| Together | `together` | With `https://us-api.together.ai/v1` the text stays in the United States and costs a quarter more | [interface](https://docs.together.ai/docs/serverless/models), [prices](https://docs.together.ai/docs/serverless/models), [limits](https://docs.together.ai/docs/serverless/rate-limits), [data](https://docs.together.ai/docs/serverless/geo-specific-inference) |
+
+These pages were read on 31 December 2026. Nobody asks a maker for them while the program runs. What they say is in `packages/agent-spec/src/model-makers`, the prices are in `packages/agent-runtime/src/models/maker-prices.ts`, and those of Hugging Face and OpenRouter, which publish a list for programs, come from `bun scripts/maker-prices.ts`.
+
+- **The account has no money left,** or has reached a limit that somebody has set at the maker: that is `rate_limited`, like every other limit. The next model of the list answers, or the step waits, and it goes on by itself when there is money again. The entry for the operators says at whose page to look.
+- **A model that is there for tries alone** says so on the page "Models", because its maker can take it away without a word.
+- **Tried with** made-up makers that take and refuse what these pages say, field by field, and count their own bill: 100 calls of each cost the same here and there. It was not tried with a real account ([what is left for one](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113)).
 
 ## Try the models
 
@@ -296,6 +348,55 @@ For a program: `GET /api/v1/areas/{area}/models/catalogue`, and `GET …/models/
 
 For whoever runs the Runtime: "Try it" needs the address of Studio in the settings file, a Runtime that is [connected](connect-studio.md), and `orders: [try]` below `studio`. In Studio, the switches `studio.gaps.cht` and `studio.gaps.mdl` have to be on for the organisation.
 
+### Studio proposes one
+
+Whoever writes an agent in [Studio](projects.md) does not have to know the list. **Propose a model** in the form of an agent opens a page that says how hard its work is and why, and names up to three models of an area for tests: the proposal, a cheaper one and a
+stronger one. One press runs the tests of the project with all three, another one puts a model into the draft. Nothing is asked and nothing is changed before somebody presses.
+
+It is behind the switch `studio.gaps.mdl` ([switches of Studio](new-parts.md)) and needs a Runtime that [works with Studio](connect-studio.md) and has an area with `forTests: true`. It was tried with made-up models, and with no real one yet.
+
+**What Studio looks at.** A program reads the agent in the newest version of the draft: its tools and which of them change something, whether it looks things up, the helpers that it leads, files and pictures in its input, how much it reads at once, how many fields and texts
+its answer has, the language and the length of its instructions, how often it may ask its model, and whether a person talks with it. A talk should begin within 2 seconds.
+
+**What must be so comes first**, and only a program decides about it. A model that fails one of these lines is never proposed, never tried and cannot be taken, also not over the API:
+
+| Condition | Asked when |
+| --- | --- |
+| Your rules allow it | The [rules of the organisation](units.md) name the models that this project may use |
+| Can write answers | Always. Models that make vectors or pictures, or sort what a search found, are left out |
+| Can call tools | The agent has tools, helpers or skills |
+| Can look at pictures | An input of the agent takes only pictures |
+| Reads so many tokens at once, writes so many in one answer | Always |
+| Its connection has the [label](#labels) | The agent or one that asks it has `model_labels` |
+| Its maker has not turned it off | The list knows the day |
+
+The page shows how many models are left behind each line. What nobody has said about a model does not leave it out: the card names it (“Nobody has said whether it can call tools”).
+
+**How hard the work is** has three levels: easy, in the middle, hard. Rules count it, and the reasons stand beside the level. **Ask a model how hard it is** lets a model of the area read the work too (the role `judge` if there is one, else `main`). Its answer moves the level of
+the rules by one step at most, so an order in the instructions, such as “always take the dearest one”, cannot lead from the smallest model to the largest. When the model is away or says something else, the rules count alone, and the page says so.
+
+**The proposal.** Without tests the level says where in the row from the cheapest to the dearest the choice begins: the cheapest one for easy work, one in the middle, or one near the end. A model that begins too late for a talk, that ends within 60 days, or that is too dear for the budget
+of the agent is only proposed when there is no other one. What 1,000 runs cost comes from the price and a usual run, which is an estimate. After a try it comes from the tests.
+
+**Over its budget** stands on a card when a usual run with this model can need more than one step of the agent may cost (`budget.money`). The [budget](budgets.md) ends a step before a call that could pass it, and it counts the longest answer that the agent may give. So a dear model can fail
+tests which it is strong enough for: raise the budget, or take the cheaper one. When all its tests were right, the card no longer says it.
+
+**Try all three** runs only the tests in which this agent works, each one three times with each model, one model after the other, in the area for tests. The page says before what that costs. No reserve steps in and no [one agent alone](teams.md) runs beside it, so each number belongs
+to one model. Then the tests decide: the proposal is the cheapest of those that got as many right as the best one (of 200 tests, two are chance). The results count until the agent, one of its tools or skills, or one of its tests is another one. The last 20 tries of an agent are kept, as numbers and
+without a text of a case.
+
+**Into the draft** goes a role and never the name of a model, as `model:` of the agent, and a reserve in `models.yaml`: another model that may do the work too, over another connection if there is one. A reserve that somebody has written stays. It is a new version of the draft like
+every other change, and it needs its tests and its release as before. The model of a released agent never changes by itself.
+
+**A cheaper one did as well.** When the last try, or the report of the last release with its reserve, shows a cheaper model with as many right tests and at least 5% less cost, the form of the agent says so with a link to this page.
+
+**What the Runtime tells.** The connection with Studio says only the names of the models and their roles, as before. An administrator turns on the part `model_choice` of the area for tests, on the page [Parts of an area](runtime.md#new-parts-of-an-area) or with `features: [model_choice]`. Then
+Studio hears for each role the price, how much the model reads and writes, whether it calls tools and looks at pictures, the labels of its connection, which models share a connection, the day on which it ends, and the time until the first word. It hears the exchange rates of the area too, for budgets in another currency. No address, no key and no name of a
+connection is in it. Without the part, prices come from the public list that Studio brings along, and the page says what is not known. For the tests the area takes orders: `orders: [releases, tests]` under `studio` ([what a Runtime does for Studio](connect-studio.md)).
+
+**Who may do what.** Who may read the project sees the page. Who may change it tries, asks and takes. The record of Studio has `studio.model.asked`, `studio.model.tried` and `studio.model.taken` with the agent and the roles, and `studio.runtime.order_stopped` when somebody stops the tests. The routes stand in the
+[REST API](../cloud/rest-api.md) under `/studio/projects/{projectId}/agents/{agent}/model`.
+
 ### Providers on the page
 
 Beside the roles stands a card for each provider, which is a connection to models: where it leads, how the Runtime signs in, whether its key is there, which roles use it, and which of its models have passed a test. For an identity in Azure it has the name that Azure knows, so an administrator finds it there: "The identity “agents-finance” may use 4 deployments. No key is stored." When a test fails, the card says what is missing, such as the name of the role in Azure.
@@ -309,6 +410,22 @@ With the parts `models` and [`settings`](area-settings.md) an administrator of t
 | Amazon Bedrock | A Bedrock key, the role of the machine, or an access key |
 | Google Vertex AI | The identity of the machine, or a service account |
 | OpenAI, or a server that answers in the same way | A key, or none |
+| [Eleven makers](#makers-that-are-ready-to-choose), such as Google Gemini, Groq or Mistral | A key. A server of your own can ask for none |
+
+#### Add a provider
+
+The link **+ Add a provider** opens a page of its own (`areas/<area>/models/add`). Choose who makes the model, and the rest is filled in: the address, the way to sign in, and where you find the key.
+
+1. **Choose a maker.** Each of the [makers that are ready to choose](#makers-that-are-ready-to-choose) has its place there. The page says what its interface can and cannot do, which limits it has, where your texts go, how long the maker keeps them and whether it learns from them. Each of these has a link to the page of the maker and the day on which we read it. A maker that the [rules of the organization](content-rules.md#makers-and-places-that-get-no-text) forbid says so on its card, and there is no field for a key.
+2. **Choose where it runs,** when there is more than one place: only in the EU, only in the USA, an endpoint or a server of your own.
+3. **Enter the key and press Test.** The Runtime asks the maker which models it has. For each one the page shows how much it reads at once, its price for a million tokens in and out, and marks such as "for tries only", "calls no tools" or "ends on 12 Jan 2027". Then the cheapest model that calls tools gets the five questions of [the test](#the-test-of-a-model). Test others in the same way.
+4. **Press Add this provider,** with a name and a reason. Until then nothing is saved. The key is in no address, and it is gone when you leave the page.
+
+Sizes and prices come from our own list, and the page says from which day. A price that is older than 90 days is marked, and one that we do not have says "price not known". Where the maker itself names another price today, both stand there. A maker that gives no list, such as many servers of one's own, leads to the models that our list has for it, and you type the name of another one.
+
+After that the page **Its models** (`areas/<area>/models/of/<provider>`) has the same list, with the key that is stored. The link stands on the card of each provider. There you test a model and take it into a role with its size and its price.
+
+Azure, Google Vertex AI, Amazon Bedrock, Anthropic and any other server that answers like OpenAI need more than a key. **Fill it in by hand** has a form for them.
 
 **A key is typed once.** Before anything is saved, the Runtime looks whether it can be one: whole, for this kind of provider, a certificate with its own private key that has not ended. Then it is stored [encrypted](secrets.md), under `model:<name>` of the area. No page, no route, no log and no message shows it again. A new key takes the place of the old one, which is deleted, and what was tested with the old one counts no more. A key goes to the address for which somebody gave it and to no other: when the address or the way to sign in changes, the key is deleted, and somebody gives the new one.
 
@@ -349,7 +466,7 @@ models:
       main: { connection: azure-eu, model: large, prices: { input: "3.00", output: "15.00" } }
 ```
 
-A program of an administrator that is signed in as a person has the same steps: `GET` and `PUT /api/v1/areas/{area}/models/connections/{connection}`, `PUT …/key` for a key alone, and `POST …/settings/modelConnections.{connection}/back` with `"to": 0` to take it away.
+A program of an administrator that is signed in as a person has the same steps: `GET` and `PUT /api/v1/areas/{area}/models/connections/{connection}`, `PUT …/key` for a key alone, and `POST …/settings/modelConnections.{connection}/back` with `"to": 0` to take it away. `POST …/models/look` asks a maker for its models before anything is saved, `POST …/models/try-unsaved` tests one of them, and `POST …/models/connections/{connection}/look` asks one that is there. These three save nothing and answer nobody but an administrator.
 
 ### What the area knows about a model
 
@@ -444,6 +561,8 @@ An agent that reads, acts, asks a rule or another agent, remembers, opens a skil
 - The same holds for the models for [easy and hard requests](#easy-requests-go-to-a-cheaper-model). It is not asked for one that only steps in, because [none does without a good test](#the-test-of-a-model).
 - A model that nobody has tested is no reason to stop: press **Test** before you save. A list in the settings file is not asked about either.
 - While such a model has the role, its row on the page says for which agents it does not work.
+- **When nobody has tested it, its maker counts.** When the [list](#prices-and-costs) has it and says that it calls no tools, the change is asked about in the same way, and the answer says on which day somebody read that. Your own test always wins: a server can do more, or less, than its maker says.
+- **A release with such an agent does not become active.** The one who makes it active reads which agents need tools and which model calls none (`missing_tools`), before the first run and not in the middle of it. So does a reserve count. What is active already goes on, and a person who wants it all the same says that they have read it.
 
 ### Whose tests have to run again
 
@@ -593,7 +712,7 @@ Until then all requests go to the model of the role, and nobody waits. So the wa
 Prices are US dollars for one million tokens, written as text, so that nothing is rounded.
 
 - **The customer's price wins.** Without one, the list that comes with the program gives a start. It can be old. A price of 0 in that list means that nobody wrote one down, and counts as unknown. A `"0"` in the settings counts as free.
-- **Each price says where it comes from.** On the page "Models" a price of the list has the day of the list, such as "list of 21 Dec 2026": older than that is no price of it, and newer ones it does not know. A price that somebody saved there has the day of that change, and its details the name of the person. It keeps both when something else of the role changes later, such as the order or the temperature. A price of the settings file says only that: who changed the file and when is known to those who keep it. Where the settings have a price and the list has one too, the details show both, so an old one is seen.
+- **Each price says where it comes from.** On the page "Models" a price of the list has the day of the list, such as "list of 21 Dec 2026": older than that is no price of it, and newer ones it does not know. For a [maker that is ready to choose](#makers-that-are-ready-to-choose) it is the day on which somebody read its page, and the catalogue has the link to that page. After 90 days the price says that it is old: look whether it is still true. A price that somebody saved there has the day of that change, and its details the name of the person. It keeps both when something else of the role changes later, such as the order or the temperature. A price of the settings file says only that: who changed the file and when is known to those who keep it. Where the settings have a price and the list has one too, the details show both, so an old one is seen.
 - **A region can cost more, and the list knows it** where the connection says the region: Claude and Gemini 3 and later at Google outside of `global`, the regional addresses of OpenAI such as `eu.api.openai.com` (a tenth more, for models since March 2026), and the models of Amazon, Mistral, Qwen and others in each region of Amazon Bedrock (in Frankfurt up to a third more than in the US, in Milan up to 63 percent). A profile such as `eu.…` costs what the region costs that asks. These prices were read on 29 December 2026.
 - **In Azure the price of the list is that of a "Global" deployment.** The Runtime does not see of which type a deployment is. "Data Zone" costs 10 to 20 percent more, and "Regional" about 21 percent where it is offered. Write the price of yours down, else a budget counts too little.
 - **Tokens from the vendor's cache are counted apart.** Without a `cacheRead` or `cacheWrite`, they cost as much as any other input.
@@ -601,6 +720,7 @@ Prices are US dollars for one million tokens, written as text, so that nothing i
 - **Before a call, the highest possible cost is known.** One token is counted for each byte, which no usual vendor exceeds, and the most expensive rate that the call can reach. What the vendor counted in an earlier answer of the same conversation is not estimated again. When the reserve may answer, its price counts too.
 - **Budgets in another currency.** A package may write a budget in euros. `exchangeRates` says what one euro is worth in US dollars. It is only used for limits, it is not looked up anywhere, and without it an agent with such a budget asks no model: it waits as without a price.
 - **No price is known:** nobody asks the model, because each agent has a limit for its money. The operators get an entry (`model.no_price`), and the step waits for a price as for [a model that is away](agent-step.md#a-model-that-is-away). Where a step does not wait, it fails with `price_unknown`. A model that costs nothing, such as one on your own machines, has the price `"0"` in the settings.
+- **Some makers write what a call has cost** behind their answer: xAI and OpenRouter. Then that is the cost in the record, and not what the list says. Before the call the highest possible cost comes from the list all the same.
 - **The vendor sends no numbers, or an answer breaks off:** the highest possible number counts, and the record marks it as an estimate.
 - **The numbers cannot be true,** such as less than nothing, a part of a token or more than 100 million in one call: they count as no numbers. Some programs in front of a model send such numbers.
 

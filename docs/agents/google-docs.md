@@ -80,6 +80,8 @@ Without `depends_on`, one more word anywhere in the document is a reason to read
 
 **What is not named stays as it is**, letter by letter and look by look. In a replaced sentence only the words that are different change, so a comment beside the others stays where it is.
 
+**Before a yes.** When a person is asked, the page shows each place as it is now and as it will be then. A place in a table has the row and the column above it, such as "Nut, Price". When the document would become another one by the time of the yes, the person is asked again.
+
 **Taking it back.** `put-text-back` puts back what stood there, with its looks. When somebody has changed the same words since, it puts nothing back. A picture, a chip or a chart that was deleted cannot come back, because Google takes them from nobody. The answer says so in `lost`. Text that was put between a list and a table leaves an empty line there when it is taken back: Google cannot delete that line without changing the list. The answer counts it in `emptyLines`.
 
 **A picture on its way.** Google takes a picture only from an address that everybody can open, and a file of a case has none. So it goes to Drive in a small document, from which Google itself takes it. This document is deleted at once.

@@ -53,9 +53,6 @@ import type { FlagKey, SpecProjectDetail } from '@nexgile/platform-client'
 import { Archive, BadgeCheck, BookA, BookUp, Building2, FileText, FlaskConical, FolderGit2, FolderTree, Forward, Frame, GitPullRequest, History, House, Link, ListChecks, Lock, MessageSquareText, Network, Palette, Scale, ScanLine, Settings2, Share2, ShieldAlert, Siren, Split, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
 import { toast } from '@/lib/host-toast'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
-import { serverNow } from '../../server-clock'
-import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
-import { formatDate } from '../../settings/format'
 import { apart } from '../../shell/display'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
 import NotFoundPage from '../../shell/NotFoundPage'
@@ -101,12 +98,12 @@ import { UrgentFixSettings } from '../urgent/UrgentFixSettings'
 import { VARIANTS_FLAG } from '../variants/flag'
 import { VariantsSettings } from '../variants/VariantsSettings'
 import { useFlag } from '../../shell/flags'
+import { ArchiveProjectDialog } from '../components/ArchiveProjectDialog'
 import { copyText } from '../components/copy-text'
 import { useSearchAndAgent } from '../components/useSearchAndAgent'
-import { archivedProjectsStore, projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
+import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsavedSettings } from '../hooks/useUnsaved'
-import { setHomeNotice } from '../home-notice'
-import { feedbackConnectPath, projectHistoryPath, projectPath, projectSettingsPath, specsHomePath, type SettingsTab } from '../paths'
+import { feedbackConnectPath, projectHistoryPath, projectPath, projectSettingsPath, type SettingsTab } from '../paths'
 import { projectAllows, settingsOpenedBy, visibleSettingsTabs } from '../permissions'
 import { checkProject, projectChanges, projectValues, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type GeneralValues, type ProjectFault } from '../project-form'
 import { useProjectPeople } from '../project-people'
@@ -114,9 +111,6 @@ import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { ProjectLoading, WithProject, type ProjectControls } from './ProjectHomePage'
 import { VisibilityField } from './NewProjectPage'
 import { groupsOf, SETTINGS_TAB_KEYS } from './settings-groups'
-
-/** SPJ-2: an archived project is deleted for good this many days after it was archived (SPC-01's `SPECS_RETENTION_DAYS`). */
-export const ARCHIVE_RETENTION_DAYS = 30
 
 const SETTINGS_TAB_ICONS: Record<SettingsTab, LucideIcon> = {
   general: Settings2,
@@ -485,39 +479,8 @@ function ArchiveProject({ org, project, client, controls }: { org: CurrentOrg; p
         <p className="text-label-sm text-muted-foreground">{t(project.staysStored ? 'specs.project.archive.descriptionSigned' : 'specs.project.archive.description')}</p>
       </div>
       <DangerButton className="shrink-0" onClick={() => setConfirming(true)} data-archive-project-button="">{t('specs.project.archive.button')}</DangerButton>
-      {confirming && <ArchiveDialog org={org} project={project} client={client} controls={controls} onClose={() => setConfirming(false)} />}
+      {confirming && <ArchiveProjectDialog org={org} project={project} client={client} reload={controls.reload} onClose={() => setConfirming(false)} />}
     </section>
-  )
-}
-
-function ArchiveDialog({ org, project, client, controls, onClose }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; controls: ProjectControls; onClose(): void }) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language || 'en'
-  // The date the server will set (archived now, deleted 30 days later); the answer's own date is what the home shows
-  const purgeDate = formatDate(new Date(serverNow() + ARCHIVE_RETENTION_DAYS * 86_400_000).toISOString(), locale) ?? ''
-  return (
-    <ConfirmDialog
-      name="archive-project"
-      danger
-      title={t('specs.project.archive.confirmTitle', { name: project.name })}
-      description={<p>{t(project.staysStored ? 'specs.project.archive.confirmDescriptionSigned' : 'specs.project.archive.confirmDescription', { name: project.name, date: purgeDate })}</p>}
-      confirmLabel={t('specs.project.archive.button')}
-      busyLabel={t('specs.project.archive.archiving')}
-      describe={error => {
-        const found = specsProblem(error)
-        // 403: the person may no longer archive it (the page reads the project again); 404: it is gone already
-        if (found.notAllowed || found.gone) void controls.reload()
-        return found
-      }}
-      onClose={onClose}
-      onConfirm={async () => {
-        const archived = await client.call('specs.projects.delete', { params: { orgId: org.orgId, projectId: project.id } })
-        projectsStore(org.orgId, client).update(items => items.filter(item => item.id !== project.id))
-        void archivedProjectsStore(org.orgId, client).refresh()
-        setHomeNotice(org.orgId, t('specs.project.archive.done', { name: project.name, date: formatDate(archived.purgeAfter, locale) ?? archived.purgeAfter }))
-        navigateShell(specsHomePath(org.slug), { isGone: true })
-      }}
-    />
   )
 }
 
@@ -557,7 +520,7 @@ function SettingsBar({ org, project, client, controls }: { org: CurrentOrg; proj
           },
         ]}
       />
-      {archiving && <ArchiveDialog org={org} project={project} client={client} controls={controls} onClose={() => setArchiving(false)} />}
+      {archiving && <ArchiveProjectDialog org={org} project={project} client={client} reload={controls.reload} onClose={() => setArchiving(false)} />}
     </>
   )
 }

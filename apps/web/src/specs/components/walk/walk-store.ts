@@ -95,6 +95,8 @@ export class Walk<Thing> {
   private isOver = false
   private round = 0
   private current: WalkRef | null = null
+  /** Where the walk led and the page has not said yet that it is there. */
+  private led: string[] = []
 
   constructor(private readonly source: WalkSource<Thing>, key: string, private readonly now: () => number = Date.now) {
     this.state = { key, place: null, going: null, failed: null, isDone: false }
@@ -113,6 +115,13 @@ export class Walk<Thing> {
   /** The page shows this one: it was opened by its address, or the walk led there itself. */
   stand(key: string): void {
     this.isOver = false
+    const at = this.led.indexOf(key)
+    if (key !== this.state.key && at >= 0) {
+      // The page is behind: it shows a step of a moment ago, and what was pressed since then counts
+      this.led = this.led.slice(at + 1)
+      return
+    }
+    this.led = []
     if (key !== this.state.key) {
       this.steps = 0
       this.current = null
@@ -123,6 +132,7 @@ export class Walk<Thing> {
   stop(): void {
     this.isOver = true
     this.steps = 0
+    this.led = []
   }
 
   /** The thing that is open as it is now: its title is what Previous says after the next step. */
@@ -225,6 +235,7 @@ export class Walk<Thing> {
         this.current = ref
         this.round++
         this.set({ key: ref.key, place: next, isDone: false, ...(this.steps === 0 ? { going: null } : {}) })
+        this.led.push(ref.key)
         this.source.open(ref.key)
         void this.look()
       }

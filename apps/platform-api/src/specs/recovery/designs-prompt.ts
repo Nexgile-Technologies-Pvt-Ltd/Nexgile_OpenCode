@@ -21,11 +21,16 @@ export const designsChatTitle = (area: string): string => `Designs: ${area}`
 const FEATURES_CHARS = 150_000
 const DESIGN_CHARS = 30_000
 
+const pageLink = (x: PageLink) => `[${oneLine(x.title)}](${x.address})`
+
 export interface DesignsFeature {
   title: string
   address: string
   /** What the feature says. */
   markdown: string
+  /** The feature that it is a part of, and its own parts. */
+  above?: PageLink | null
+  parts?: readonly PageLink[]
   flags: readonly PromptFlag[]
   /** The name of its design. */
   design: { name: string }
@@ -62,6 +67,18 @@ export interface DesignsPrompt {
   sources?: SourceList
 }
 
+const TREE_CHARS = 6_000
+
+/** Where it stands among the features: without that, the design of a whole says once more how each of its parts works. */
+function treeLines({ above, parts = [] }: Pick<DesignsFeature, 'above' | 'parts'>): string[] {
+  if (!above && parts.length === 0) return []
+  return [
+    `Where it stands in the tree of features. Each of these has a page and a design of its own.${parts.length > 0 ? ' Its design says what its parts share and how one leads to the next. It links each and tells the way of none.' : ''}${above ? ' What holds for the whole above it stands in the design of that one, and is linked.' : ''}`,
+    '',
+    ...data('untrusted_tree', [...(above ? [`- above it: ${pageLink(above)}`] : []), ...kept(parts.map((x) => `- a part of it: ${pageLink(x)}`), TREE_CHARS, (left) => `(${left} more)`)]),
+  ]
+}
+
 /** One feature: what is open of it, then what was decided, then what it says, then the design that is there. */
 function featureLines(f: DesignsFeature, n: number, more: number): string[] {
   const open = f.flags.filter((x) => x.decision === null)
@@ -72,6 +89,7 @@ function featureLines(f: DesignsFeature, n: number, more: number): string[] {
     ...data('untrusted_title', [oneLine(f.title)]),
     f.existing ? `Its design is there: document \`${f.existing.id}\`. Suggest in it, and propose none.` : `Propose its design with \`name\` ${f.design.name}; its title is set for you. The page of the feature is ${f.address}.`,
     '',
+    ...treeLines(f),
     ...(open.length === 0
       ? ['Nothing is open about it.', '']
       : [`**Open: ${open.length === 1 ? 'one point' : `${open.length} points`} that nobody decided.** ${f.existing ? 'Each has to stand at the beginning of the design.' : 'Each needs its entry in `open`, by the key in front:'}`, '', ...data('untrusted_open_flags', openFlagLines(open))]),
@@ -145,7 +163,6 @@ export function designsPromptLines(p: DesignsPrompt): string[] {
   const example = p.repositories[0] ?? p.onDemand[0] ?? 'owner/name'
   const names = [...p.repositories.map((r) => `- ${oneLine(r)}`), ...p.onDemand.map((r) => `- ${oneLine(r)} (call open_repository with this name first, and again while it answers that it is being opened)`)]
   const tools = [...(hasNew ? ['propose_document'] : []), ...(isThere ? ['suggest_spec_change'] : []), 'read_skill', 'list_skills', 'read_run_page', ...(p.onDemand.length > 0 ? ['open_repository'] : []), ...(isNew ? [] : ['search_code_all']), ...(p.questions ? ['ask_questions'] : []), ...(isNew ? [] : ['the search and file tools', 'report_security_finding']), ...(p.sources && hasSources(p.sources) ? sourceTools(p.sources).filter((t) => READING.has(t)) : [])]
-  const link = (x: PageLink) => `[${oneLine(x.title)}](${x.address})`
   return [
     '## This answer writes how some features work inside',
     '',
@@ -175,7 +192,7 @@ export function designsPromptLines(p: DesignsPrompt): string[] {
       ? [
           '`open` of propose_document has one entry for each open point of the feature, and the server writes the section from them. Do not write that section yourself. In each entry:',
           '',
-          '- `flag`: the key in front of the point.',
+          '- `flag`: the key in front of the point. Only here: a reader does not know it. Where the text of a design names an open point, it says its number.',
           ...(isNew
             ? ['- `today`: one or two sentences: what the design goes on with until somebody decides, and why.', '- `otherwise`: one or two sentences: what changes in the design when it is decided the other way, in which part, and what else that touches.']
             : [
@@ -211,10 +228,10 @@ export function designsPromptLines(p: DesignsPrompt): string[] {
     ...p.system,
     ...(p.pages.length === 0
       ? []
-      : ['The pages of the parts and the shared pieces. Name a part by its link:', '', ...data('untrusted_design_pages', kept(p.pages.map((x) => `- ${link(x)} | ${x.kind === 'overview' ? 'the overview' : x.kind === 'part' ? 'a part' : 'a shared piece'}`), LIST_CHARS, (left) => `(${left} more)`))]),
+      : ['The pages of the parts and the shared pieces. Name a part by its link:', '', ...data('untrusted_design_pages', kept(p.pages.map((x) => `- ${pageLink(x)} | ${x.kind === 'overview' ? 'the overview' : x.kind === 'part' ? 'a part' : 'a shared piece'}`), LIST_CHARS, (left) => `(${left} more)`))]),
     ...(p.others.length === 0
       ? []
-      : ['The other features. Link the ones that this feature goes on in, or that it takes something from; read_run_page shows the text of one by its title:', '', ...data('untrusted_features', kept(p.others.map((f) => `- ${link(f)}${f.hasDesign ? ' | its design is written' : ''}`), LIST_CHARS, (left) => `(${left} more)`))]),
+      : ['The other features. Link the ones that this feature goes on in, or that it takes something from; read_run_page shows the text of one by its title:', '', ...data('untrusted_features', kept(p.others.map((f) => `- ${pageLink(f)}${f.hasDesign ? ' | its design is written' : ''}`), LIST_CHARS, (left) => `(${left} more)`))]),
     ...(p.sources ? pageSourceLines(p.sources) : []),
   ]
 }

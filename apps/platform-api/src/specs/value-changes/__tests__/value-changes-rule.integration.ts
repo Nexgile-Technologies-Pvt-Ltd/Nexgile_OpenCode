@@ -36,6 +36,16 @@ async function set(): Promise<Set> {
   const journeys = await x.page(s, 'product', 'Journeys', `# Journeys\n\n${JOURNEY}\n\nThe ledger has a page of its own.\n`)
   return { s, ledger, goals, journeys }
 }
+/** `count` sentences that have a word of the old rule, half of them "nightly" and half of them "file", among so many others that both words still say something. */
+async function crowd({ s }: Set, count: number): Promise<string[]> {
+  const nights = Array.from({ length: count }, (_, i) => (i % 2 === 0 ? `Team ${i} waits for the nightly ledger.` : `Team ${i} waits for the ledger file.`))
+  const others = Array.from({ length: count * 22 }, (_, i) => `Ledger ${i} has approved invoices.`)
+  const pages = [nights, ...Array.from({ length: Math.ceil(others.length / 1000) }, (_, i) => others.slice(i * 1000, (i + 1) * 1000))].map((lines, i) => ({ id: Bun.randomUUIDv7(), title: `Crowd ${i}`, markdown: `# Crowd ${i}\n\n${lines.join('\n\n')}\n` }))
+  await x.w.t.admin`
+    insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes)
+    select p.id, ${x.A}, ${s.projectId}, 'product', 'crowd-' || p.id, p.title, p.markdown, ${'0'.repeat(64)}, 0 from jsonb_to_recordset((${{ v: pages }}::jsonb) -> 'v') as p(id uuid, title text, markdown text)`
+  return nights
+}
 const accept = async (id: string) => expect((await x.app.call(x.P.editor, 'POST', `${x.org()}/suggestions/${id}/accept`, {})).status).toBe(200)
 type Point = NonNullable<Parameters<World['meeting']>[3]>
 /** Somebody accepts what the meeting decided. */
@@ -48,15 +58,25 @@ async function decide(s: Scene, page: Page, exact: string, text: string, point: 
 }
 const changeRule = (e: Set, was = WAS, now = NOW) => decide(e.s, e.ledger, was, now, { kind: 'change', was, text: now })
 
-/** The agent names these sentences: with new words, with none (''), or for a person (null). */
-function answers(says: Record<string, string | null>): void {
-  x.agent.script = ({ prompt }) => {
-    if (!prompt.includes('old-rule')) return undefined
-    const places = asksOf(prompt).flatMap((p) => (p.sentence in says ? [{ place: p.key, why: 'still the file of each night', now: says[p.sentence]! }] : []))
-    return `\`\`\`old-rule\n${JSON.stringify({ places })}\n\`\`\``
-  }
+interface Named {
+  place: string | undefined
+  change?: string
+  why: string
+  now: string | null
 }
-const SAYS = { [GOAL]: 'Finance finds each invoice in the ledger as soon as it was approved.', [JOURNEY]: 'Karin finds the invoice in the ledger at once and compares it.', [WAS]: NOW }
+/** What an agent answers that names these places and says of each other one with an old word that it fits, but for the sentences in `silentAbout`. */
+const oldRule = (prompt: string, places: Named[], silentAbout: readonly string[] = []): string => {
+  const rest = markedOf(prompt).filter((p) => !places.some((n) => n.place === p.key) && !silentAbout.includes(p.sentence))
+  return `\`\`\`old-rule\n${JSON.stringify({ looked: 'P1', places, fits: Object.fromEntries(rest.map((p) => [p.key, 'about something else'])) })}\n\`\`\``
+}
+/** The places that need an answer: they have a word that only an old rule has. */
+const markedOf = (prompt: string) => asksOf(prompt).filter((p) => new RegExp(`place="${p.key}" on="[^"]*" old-words="`).test(prompt))
+/** The agent names these sentences: with new words, with none (''), or for a person (null). */
+function answers(says: Record<string, string | null>, silentAbout: readonly string[] = []): void {
+  x.agent.script = ({ prompt }) =>
+    prompt.includes('old-rule') ? oldRule(prompt, asksOf(prompt).flatMap((p) => (p.sentence in says ? [{ place: p.key, why: 'still the file of each night', now: says[p.sentence]! }] : [])), silentAbout) : undefined
+}
+const SAYS: Record<string, string> = { [GOAL]: 'Finance finds each invoice in the ledger as soon as it was approved.', [JOURNEY]: 'Karin finds the invoice in the ledger at once and compares it.', [WAS]: NOW }
 const ruleOf = async (s: Scene): Promise<ValueChange> => {
   const all = await x.list(s)
   expect(all.map((c) => c.kind)).toEqual(['rule'])
@@ -112,7 +132,7 @@ describe('a rule that a meeting decided anew', () => {
       'The ledger has one file with the invoices.': 'The ledger has the invoice.',
       'Write the nightly ledger file': 'Write each invoice to the ledger',
     }
-    x.agent.script = ({ prompt }) => `\`\`\`old-rule\n${JSON.stringify({ places: asksOf(prompt).flatMap((p) => { const text = p.sentence; return text in SAYS_ALL ? [{ place: p.key, why: 'the file of the night', now: SAYS_ALL[text]! }] : [] }) })}\n\`\`\``
+    answers(SAYS_ALL)
     await changeRule(e)
     await x.settle()
     const c = await ruleOf(e.s)
@@ -143,6 +163,94 @@ describe('a rule that a meeting decided anew', () => {
     await x.settle()
     expect([await x.list(e.s), x.agent.requests.length]).toEqual([[], 1])
     expect(await x.eventsOf(e.s)).toEqual(['found', 'over'])
+  })
+
+  test('a sentence with a word of the old rule needs an answer: one that the agent leaves out waits, and is asked about again alone', async () => {
+    const e = await set()
+    let asked = 0
+    x.agent.script = ({ prompt }) => {
+      const named = asksOf(prompt).flatMap((p) => (p.sentence in SAYS ? [{ place: p.key, why: 'the night', now: SAYS[p.sentence]! }] : []))
+      return ++asked === 1 ? oldRule(prompt, [], [JOURNEY]) : oldRule(prompt, named)
+    }
+    await changeRule(e)
+    await x.settle()
+    const [first, second] = x.agent.requests.map((r) => r.prompt)
+    expect(first).toContain('old-words="nightly, file">')
+    expect(markedOf(first!).map((p) => p.sentence)).toEqual(expect.arrayContaining([GOAL, JOURNEY]))
+    expect(asksOf(second!).map((p) => p.sentence)).toEqual([JOURNEY])
+    expect(markedOf(second!)).toHaveLength(1)
+    expect(x.agent.requests).toHaveLength(2)
+    const c = await ruleOf(e.s)
+    expect([c.meaning, c.isWhole, told(c).filter((p) => p[3] === 'same')]).toEqual(['said', true, [['Journeys', JOURNEY, SAYS[JOURNEY]!, 'same', 'suggest']]])
+  })
+
+  test('the agent never says a word about it: then a person reads the sentence, and nothing waits', async () => {
+    const e = await set()
+    answers({ [WAS]: NOW }, [JOURNEY])
+    await changeRule(e)
+    await x.settle()
+    // it was asked about beside the others, and twice alone
+    expect(x.agent.requests.map((r) => asksOf(r.prompt).some((p) => p.sentence === JOURNEY))).toEqual([true, true, true])
+    const c = await ruleOf(e.s)
+    // without new words nothing can be pressed: a person writes there
+    expect([c.state, c.meaning, told(c).toSorted()]).toEqual(['open', 'said', [['Goals', WAS, NOW, 'same', 'suggest'], ['Journeys', JOURNEY, null, 'unsure', null]]])
+    expect(x.failed).toEqual([])
+  })
+
+  test('more sentences with an old word than one question holds: the next questions have the others, and none is asked about twice', async () => {
+    const e = await set()
+    const nights = await crowd(e, 150)
+    const now = (sentence: string) => SAYS[sentence] ?? (sentence.includes('nightly') ? sentence.replace('nightly ', '') : null)
+    x.agent.script = ({ prompt }) => oldRule(prompt, asksOf(prompt).flatMap((p) => (now(p.sentence) === null ? [] : [{ place: p.key, why: 'still each night', now: now(p.sentence) }])))
+    await changeRule(e)
+    await x.settle()
+    const asked = x.agent.requests.map((r) => asksOf(r.prompt).map((p) => p.sentence))
+    expect(asked).toHaveLength(2)
+    const teams = asked.map((a) => a.filter((text) => nights.includes(text)))
+    expect(teams.flat().toSorted()).toEqual(nights.toSorted())
+    expect(Math.min(...teams.map((t) => t.length))).toBeGreaterThan(20)
+    const c = await ruleOf(e.s)
+    expect([c.meaning, c.isWhole, c.state]).toEqual(['said', true, 'open'])
+    // the others fit: they are in no list, and nobody is asked about them again
+    expect(c.places.filter((p) => p.sentence.startsWith('Team ')).map((p) => [p.means, p.nowText !== null])).toEqual(Array.from({ length: 75 }, () => ['same', true]))
+    expect(told(c).map((p) => p[1])).toEqual(expect.arrayContaining([GOAL, JOURNEY, WAS]))
+    expect(x.failed).toEqual([])
+  })
+
+  test('an agent has read so many that the rest is left: it stops, and the list is whole', async () => {
+    const e = await set()
+    await crowd(e, 600)
+    answers(SAYS)
+    await changeRule(e)
+    await x.settle()
+    expect(x.agent.requests.length).toBeLessThanOrEqual(5)
+    expect(new Set(x.agent.requests.flatMap((r) => asksOf(r.prompt).map((p) => p.sentence))).size).toBeGreaterThan(400)
+    const c = await ruleOf(e.s)
+    expect([c.meaning, c.isWhole, c.state]).toEqual(['said', true, 'open'])
+  })
+
+  test('somebody presses while the agent still reads the others: they are found all the same, and nothing is lost', async () => {
+    const e = await set()
+    await crowd(e, 150)
+    let pressed = 0
+    const says = (prompt: string) => oldRule(prompt, asksOf(prompt).flatMap((p) => (p.sentence in SAYS ? [{ place: p.key, why: 'the night', now: SAYS[p.sentence]! }] : p.sentence.startsWith('Team ') ? [{ place: p.key, why: 'the night', now: p.sentence.replace('nightly ', '').replace(' file', '') }] : [])))
+    x.agent.script = async ({ prompt }) => {
+      if (x.agent.requests.length === 2 && pressed === 0) {
+        const [c] = await x.list(e.s)
+        const open = (await x.get(e.s, c!.id)).places.filter((p) => p.state === 'open' && p.isWritable)
+        pressed = open.length
+        expect((await x.act(e.s, c!.id, 'change', open)).status).toBe(202)
+        await x.run('specs.value_changes.put')
+      }
+      return says(prompt)
+    }
+    await changeRule(e)
+    await x.settle()
+    const c = await ruleOf(e.s)
+    expect(pressed).toBeGreaterThan(50)
+    expect(c.places).toHaveLength(153)
+    expect([c.meaning, c.state, c.counts.suggested, c.counts.open]).toEqual(['said', 'open', pressed, 153 - pressed])
+    expect(x.failed).toEqual([])
   })
 
   test('while the agent reads there is no list yet but for the same sentence; without an answer that one is left, and nothing else', async () => {
@@ -231,7 +339,7 @@ describe('several rules of one meeting', () => {
     x.agent.script = ({ prompt }) => {
       const key = (text: string) => asksOf(prompt).find((p) => p.sentence === text)?.key
       const keyOf = (rule: string) => new RegExp(`change="(C\\d)"[^>]*>\\nBefore: ${rule.slice(0, 20)}`).exec(prompt)![1]
-      return `\`\`\`old-rule\n${JSON.stringify({ looked: 'P1', places: [{ place: key(GOAL), change: keyOf(WAS), why: 'nightly', now: SAYS[GOAL] }, { place: key(valid), change: keyOf(KEPT), why: 'stays', now: 'Whoever approved first is asked again.' }, { place: key(WAS), change: keyOf(WAS), why: 'nightly', now: NOW }] })}\n\`\`\``
+      return oldRule(prompt, [{ place: key(GOAL), change: keyOf(WAS), why: 'nightly', now: SAYS[GOAL]! }, { place: key(valid), change: keyOf(KEPT), why: 'stays', now: 'Whoever approved first is asked again.' }, { place: key(WAS), change: keyOf(WAS), why: 'nightly', now: NOW }])
     }
     await two(e)
     await x.settle()
@@ -246,6 +354,26 @@ describe('several rules of one meeting', () => {
     // what one question cost is counted once
     const [cost] = (await x.w.t.admin`select sum(cost_usd)::float8 as usd from value_changes where project_id = ${e.s.projectId} and kind = 'rule'`) as Array<{ usd: number }>
     expect(cost!.usd).toBeCloseTo(x.agent.costUsd, 6)
+  })
+
+  test('a sentence in which the meeting changed the value alone, and which still tells the old rule, is asked about and is no decision', async () => {
+    const e = await set()
+    const [before, after] = ['5,000', '10,000'].map((n) => `An invoice of up to ${n} euros keeps its approval valid when it changes.`) as [string, string]
+    const [place, right] = [`REQ-LED-003: ${after}`, 'REQ-LED-003: An invoice of up to 10,000 euros is approved again when it changes.']
+    await x.edit(e.ledger.id, 'The ledger is a system of another company.', `${KEPT}\n- REQ-LED-003: ${before}`)
+    await x.settle()
+    answers({ [place]: right })
+    const [a, b] = [await x.suggestion(e.ledger.id, KEPT, AGAIN), await x.suggestion(e.ledger.id, before, after)]
+    const file = await x.meeting(e.s, a.id, 692, { kind: 'change', was: KEPT, text: AGAIN, documentId: e.ledger.id })
+    await x.point(e.s, file, b.id, { kind: 'change', was: before, text: after, documentId: e.ledger.id })
+    expect((await x.app.call(x.P.editor, 'POST', `${x.org()}/documents/${e.ledger.id}/suggestions/decide`, { decision: 'accept' })).status).toBe(200)
+    await x.saved(e.ledger.id, (md) => md.includes(AGAIN) && md.includes(after))
+    await x.settle()
+    const { prompt } = x.agent.requests.find((q) => q.prompt.includes('old-rule'))!
+    expect(prompt).not.toContain(`<untrusted_decision>${after}`)
+    expect(markedOf(prompt).map((p) => p.sentence)).toContain(place)
+    const rule = (await x.list(e.s)).find((c) => c.kind === 'rule' && c.was === KEPT)!
+    expect((await x.get(e.s, rule.id)).places.map((p) => [p.sentence, p.nowText, p.means])).toEqual([[place, right, 'same']])
   })
 
   test('no answer about them: each is left to people', async () => {

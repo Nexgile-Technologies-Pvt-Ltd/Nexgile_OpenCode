@@ -1,7 +1,10 @@
 /** What the functions of more than one system need. */
 import { BadInput } from '../calls/fill.ts'
-import type { Json } from '../json.ts'
+import type { Json, JsonObject } from '../json.ts'
 import type { FieldType } from './fields.ts'
+
+/** So many entries of a list: as many as somebody asks for with "most", without it so many as are of use to one who reads them, and never more than the package takes. */
+export const mostOf = ({ input, limit }: { input: JsonObject; limit: number }, usual: number): number => Math.min(limit, typeof input.most === 'number' ? input.most : usual)
 
 export const isText = (value: Json | undefined): value is string => typeof value === 'string' && value.trim() !== ''
 
@@ -44,4 +47,16 @@ export const isNotThere = (error: unknown): boolean => error instanceof Error &&
 export async function versionOf(what: Json): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(what)))
   return [...new Uint8Array(digest)].slice(0, 16).map((one) => one.toString(16).padStart(2, '0')).join('')
+}
+
+/** What a look says when the function has written nothing down before its first change: nothing was sent, so the call can go out at once. */
+export const NOTHING_BEGUN = { found: [], goesOn: true } satisfies JsonObject
+
+/** An order is on its way, so whatever goes wrong with a question about it, nobody knows how it ends. */
+export async function afterAnOrder<Of>(question: () => Promise<Of>, notSeen: string): Promise<Of> {
+  try {
+    return await question()
+  } catch {
+    throw new NotYet(notSeen)
+  }
 }

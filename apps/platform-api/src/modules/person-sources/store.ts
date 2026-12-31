@@ -8,6 +8,7 @@ import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { PersonSourceSignIn } from '@nexgile/platform-client'
 import type { SourceWay } from '@nexgile/platform-client/internal'
 import { like } from '../../specs/demands/store.ts'
+import { mayThereRow } from '../runners/access.ts'
 import type { KeptWay } from './ways.ts'
 
 export type SourceKind = 'mcp' | 'api'
@@ -187,7 +188,7 @@ export async function mySources(tx: OrgTx, userId: string, { q, id }: { q?: stri
       and (p.id is not null or exists (
         select 1 from person_source_places l join workspaces w on w.org_id = l.org_id and w.id = l.workspace_id and w.kind = 'interactive' and w.state not in ('deleting', 'deleted')
           join workspace_access a on a.workspace_id = w.id and a.user_id = ${userId}
-        where l.org_id = s.org_id and l.kind = s.kind and l.address = s.address and a.role <> 'viewer' and m.role <> 'viewer'))
+        where l.org_id = s.org_id and l.kind = s.kind and l.address = s.address and ${mayThereRow(tx, 'cowork.sources.use')}))
     order by lower(s.name), s.id`
   return rows.map(({ account, signedInAt, expiresAt, renews, endedAt, usedAt, ...row }) => ({ ...row, signIn: signedInAt ? { account, signedInAt, expiresAt, renews, endedAt, usedAt } : null }))
 }
@@ -245,4 +246,9 @@ export async function sourcesHere(tx: OrgTx, workspaceId: string): Promise<Sourc
 /** Another one whenever a runner has to look again. Of who is signed in it says nothing: that is asked for each turn. */
 export function versionOf(sources: readonly SourceHere[]): string {
   return `ps_${createHash('sha256').update(JSON.stringify(sources.map((s) => [s.slug, s.id, s.version, s.address, s.name]))).digest('base64url').slice(0, 24)}`
+}
+
+export async function nameOf(tx: OrgTx, userId: string): Promise<string | null> {
+  const [user] = await tx.named('person_sources.name')<{ name: string | null }>`select display_name as name from users where id = ${userId}`
+  return user?.name?.trim().slice(0, 320) || null
 }

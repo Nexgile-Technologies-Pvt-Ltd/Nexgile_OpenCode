@@ -53,7 +53,7 @@ export async function createReadingWorkspace(deps: AgentWorkspaceDeps, kind: Rea
       const id = await insertNew(deps, provider, tx, {
         name: `${KINDS[kind].name}: ${repository.fullName.split('/').at(-1)!.slice(0, NAME_ROOM)}`, ownerUserId, kind, specProjectId: null,
         resourceClass: 'small', idleStopMinutes: IDLE_STOP_MINUTES, timeZone: 'UTC', repositoryIds: [repositoryId],
-      }, 1)
+      }, [repositoryId])
       return { ws: (await getWorkspace(tx, id)) as WorkspaceRow, created: true, ownerLeft: null }
     },
     { name: 'runners.reading_workspace_create' },

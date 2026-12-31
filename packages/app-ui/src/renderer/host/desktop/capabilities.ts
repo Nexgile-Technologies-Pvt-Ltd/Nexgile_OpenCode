@@ -44,6 +44,7 @@ export const CLOUD_LIVE_VIEW_METHODS: ReadonlySet<HostMethodName> = new Set<Host
   'containers.reset',
   'containers.addPackages',
   'containers.removePackages',
+  'containers.resetPackages',
   'containers.onStateChanged',
 ])
 

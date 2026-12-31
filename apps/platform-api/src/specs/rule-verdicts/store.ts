@@ -260,10 +260,11 @@ export async function endVerdictJob(tx: OrgTx, id: string, end: { costUsd: numbe
 }
 
 /** What the checks of a run cost until now, and how many rules they were about. */
-export async function verdictCosts(tx: OrgTx, runId: string): Promise<{ jobs: number; rules: number; costUsd: number; /** TIM-3: the same by the word of the models. */ words: Array<{ word: ModelWord | null; count: number; costUsd: number }> }> {
-  const rows = await tx.named('specs.rule_verdicts.costs')<{ word: ModelWord | null; jobs: number; rules: number; costUsd: number }>`
-    select model ->> 'word' as word, count(*)::int as jobs, coalesce(sum(cardinality(verdict_ids)), 0)::int as rules, coalesce(sum(cost_usd), 0)::float8 as "costUsd" from rule_verdict_jobs
+export async function verdictCosts(tx: OrgTx, runId: string): Promise<{ jobs: number; rules: number; costUsd: number; /** How long the answers worked. */ ms: number; /** TIM-3: the same by the word of the models. */ words: Array<{ word: ModelWord | null; count: number; costUsd: number }> }> {
+  const rows = await tx.named('specs.rule_verdicts.costs')<{ word: ModelWord | null; jobs: number; rules: number; costUsd: number; ms: number }>`
+    select model ->> 'word' as word, count(*)::int as jobs, coalesce(sum(cardinality(verdict_ids)), 0)::int as rules, coalesce(sum(cost_usd), 0)::float8 as "costUsd",
+      coalesce(sum(extract(epoch from ended_at - created_at) * 1000), 0)::float8 as ms from rule_verdict_jobs
     where org_id = ${tx.orgId} and run_id = ${runId} and ended_at is not null and answered > 0 group by 1`
   const sum = (of: (row: (typeof rows)[number]) => number) => rows.reduce((n, row) => n + of(row), 0)
-  return { jobs: sum((r) => r.jobs), rules: sum((r) => r.rules), costUsd: sum((r) => r.costUsd), words: rows.map(({ word, rules, costUsd }) => ({ word, count: rules, costUsd })) }
+  return { jobs: sum((r) => r.jobs), rules: sum((r) => r.rules), costUsd: sum((r) => r.costUsd), ms: sum((r) => r.ms), words: rows.map(({ word, rules, costUsd }) => ({ word, count: rules, costUsd })) }
 }

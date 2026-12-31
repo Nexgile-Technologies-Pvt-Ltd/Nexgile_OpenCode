@@ -48,8 +48,8 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe('the desktop and the live view channels (RUN-14)', () => {
-  it('names six channels, the screen\'s twelve and the containers\' six, all local-only', () => {
-    expect(new Set(LIVE_VIEW_CHANNELS).size).toBe(24)
+  it('names six channels, the screen\'s twelve and the containers\' seven, all local-only', () => {
+    expect(new Set(LIVE_VIEW_CHANNELS).size).toBe(25)
     for (const channel of LIVE_VIEW_CHANNELS) expect(LOCAL_ONLY_CHANNELS.has(channel)).toBe(true)
   })
 
@@ -58,7 +58,7 @@ describe('the desktop and the live view channels (RUN-14)', () => {
       .filter(([, entry]) => LIVE_VIEW_CHANNELS.includes(entry.channel))
       .map(([method]) => method)
       .sort()
-    expect(mapped).toEqual(['browserPane.frameAck', 'browserPane.input', 'browserPane.onFrame', 'browserPane.setViewSize', 'browserPane.unwatch', 'browserPane.watch', 'containers.addPackages', 'containers.onStateChanged', 'containers.removePackages', 'containers.reset', 'containers.setOn', 'containers.state', 'screen.copy', 'screen.frameAck', 'screen.input', 'screen.onFrame', 'screen.onStateChanged', 'screen.setSize', 'screen.start', 'screen.state', 'screen.stop', 'screen.takeover', 'screen.unwatch', 'screen.watch'])
+    expect(mapped).toEqual(['browserPane.frameAck', 'browserPane.input', 'browserPane.onFrame', 'browserPane.setViewSize', 'browserPane.unwatch', 'browserPane.watch', 'containers.addPackages', 'containers.onStateChanged', 'containers.removePackages', 'containers.reset', 'containers.resetPackages', 'containers.setOn', 'containers.state', 'screen.copy', 'screen.frameAck', 'screen.input', 'screen.onFrame', 'screen.onStateChanged', 'screen.setSize', 'screen.start', 'screen.state', 'screen.stop', 'screen.takeover', 'screen.unwatch', 'screen.watch'])
     expect([...CLOUD_LIVE_VIEW_METHODS].sort() as string[]).toEqual(mapped)
     for (const method of mapped) expect(DESKTOP_CAPABILITIES.isMethodAvailable(method as never)).toBe(false)
     expect(DESKTOP_CAPABILITIES.browserPageView).toBe('native')

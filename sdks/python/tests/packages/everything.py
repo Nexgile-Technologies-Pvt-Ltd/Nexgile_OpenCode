@@ -112,7 +112,7 @@ order = business_object(
             data.list(data.text(), min=0, max=5, title="Tags", description="Words.", nullable=True), column="TAGS", personal=False, ignore_changes=True
         ),
         "scan": data.field(
-            data.file(types=["application/pdf", "image/*"], max_bytes=5_000_000, title="Scan", description="On paper.", nullable=True),
+            data.file(types=["application/pdf", "image/*"], max_bytes=5_000_000, title="Scan", description="On paper.", nullable=True, reading="text"),
             column="SCAN", personal=True, ignore_changes=False,
         ),
         "buyer": data.field(
@@ -320,7 +320,7 @@ by_function = action(
             "open": data.boolean(title="Open", description="Still open.", nullable=False, optional=True),
             "asked": data.sql("postgres", optional=True),
             "tags": data.list(data.text(), min=0, max=5, title="Tags", description="Words.", nullable=True, optional=True),
-            "scan": data.file(types=["application/pdf"], max_bytes=5_000_000, optional=True),
+            "scan": data.file(types=["application/pdf"], max_bytes=5_000_000, optional=True, reading="everything"),
             "buyer": data.object({"name": data.text()}, title="Buyer", description="Who ordered.", nullable=True, optional=True),
         },
         title="Order", description="Which one.", nullable=False,
@@ -418,6 +418,7 @@ helper = agent(
             "photo": data.file(
                 types=["application/pdf", "image/*"],
                 max_bytes=5_000_000,
+                reading="itself",
                 title="Photo",
                 description="Of the order.",
                 nullable=True,
@@ -521,7 +522,9 @@ def everything(w: Steps) -> Mapping[str, Value]:
             form.number("number", help="Write one.", required=False, min=0, max="9.5"),
             form.date("day", help="Take one.", required=False, min="2027-01-01", max=date(2027, 12, 31)),
             form.text("words", help="Write some.", required=False, max_length=100),
-            form.file("file", help="Take one.", required=False, max_bytes=1_000_000, types=["application/pdf", "image/*"]),
+            form.file(
+                "file", help="Take one.", required=False, max_bytes=1_000_000, types=["application/pdf", "image/*"], reading="everything"
+            ),
         ],
         deadline="1h",
         stand_in=HEAD,
@@ -692,7 +695,12 @@ package = agent_package(
     description="Every field of the format at least once.\nIt is no sensible process.\n",
     owner=MIA,
     content_rules=content.rules(
-        data=[content.data("name", "birth_date", places=["from_outside", "to_model"], then="hide"), content.data("iban", then="refuse")],
+        data=[
+            content.data("name", "birth_date", places=["from_outside", "to_model"], then="hide"),
+            content.data("iban", then="refuse"),
+            content.data("date", "link", places=["to_model"], then="hide"),
+        ],
+        hidden_as=content.hidden_as(date="moved", link="person"),
         own=[content.own("Price list", words=["Preisliste 2027", "price list 2027"], pattern="K-[0-9]{6}", places=["to_system"], then="ask", severity="critical")],
         topics=[
             content.topic(

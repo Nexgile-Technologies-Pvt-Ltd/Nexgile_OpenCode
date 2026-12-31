@@ -351,11 +351,12 @@ test('EAS-3: what cannot be loaded leaves the person where they are, with a sent
   const said = (await d.say(numbered(5))).toReversed()
   const page = team.owner.page
   let answers: 'as they are' | 'none' | 'late' = 'none'
-  let lets = () => {}
+  const waiting: (() => void)[] = []
+  const lets = () => waiting.splice(0).forEach((go) => go())
   await page.route(/\/feedback\/[0-9a-f-]{36}$/, async (route) => {
     if (route.request().method() !== 'GET' || route.request().url().includes(said[0]!.id) || answers === 'as they are') return route.fallback()
     if (answers === 'none') return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'No.' } }) })
-    await new Promise<void>((go) => (lets = go))
+    await new Promise<void>((go) => waiting.push(go))
     await route.fallback()
   })
   await openFrom(page, d, '?status=new', said[0]!)
@@ -387,12 +388,37 @@ test('EAS-3: what cannot be loaded leaves the person where they are, with a sent
   await expect(count(page)).toHaveText(place(2, 5))
   await expect(note(page)).toHaveText('')
 
+  // what is pressed before the themes of the project are there counts too
+  answers = 'late'
+  const themes: (() => void)[] = []
+  await page.route(/\/themes(\?|$)/, async (route) => {
+    await new Promise<void>((go) => themes.push(go))
+    await route.fallback()
+  })
+  // what is open itself is read at once
+  await page.route(new RegExp(`/feedback/${said[1]!.id}$`), (route) => route.continue())
+  await reloadShown(page, team, title(page))
+  await expect(count(page)).toHaveText(place(2, 5))
+  await page.keyboard.press('j')
+  await page.keyboard.press('j')
+  await expect(step(page, 'after')).toHaveAttribute('aria-busy', 'true')
+  await expect.poll(() => themes.length).toBeGreaterThan(0)
+  const read = page.waitForResponse(/\/themes(\?|$)/)
+  themes.splice(0).forEach((go) => go())
+  await (await read).finished()
+  await holds(() => step(page, 'after').getAttribute('aria-busy'), 'true', 500, 'the arrow that turns')
+  answers = 'as they are'
+  lets()
+  await expect(title(page)).toHaveText(said[3]!.title)
+  await expect(count(page)).toHaveText(place(4, 5))
+  await page.unroute(/\/themes(\?|$)/)
+
   // without a line
   await page.context().setOffline(true)
   await page.keyboard.press('k')
   await page.keyboard.press('j')
   await page.context().setOffline(false)
-  await expect(title(page)).toHaveText(/^Message 0[45]$/)
+  await expect(title(page)).toHaveText(/^Message 0[23]$/)
 })
 
 test('EAS-3: a Viewer goes through and decides nothing; another organisation has no such list', async ({ browser, specsTeam }) => {

@@ -189,6 +189,8 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   review_questions: 'specs.agent.panel.kindReviewQuestions',
   meeting_points: 'specs.agent.panel.kindMeetingPoints',
   meeting_cases: 'specs.agent.panel.kindMeetingCases',
+  // NXT-1: the agent looks what follows from a meeting, a run, a decision or a question
+  outside_actions: 'specs.agent.panel.kindOutsideActions',
   comment_checks: 'specs.agent.panel.kindCommentChecks',
   // WHL-2: a person said in words what the tree of the product should be
   change_feature_tree: 'specs.agent.panel.kindFeatureTree',
@@ -197,6 +199,8 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   report_change: 'specs.agent.panel.kindPageChange',
   // MAP-4: the design of a feature follows a finished spec
   design_update: 'specs.agent.panel.kindDesignUpdate',
+  // NXT-2: several models answer a question of a chat, and judge each other
+  several_answers: 'specs.agent.panel.kindSeveralAnswers',
 }
 
 export function isActive(job: Pick<AgentJob, 'status'> | null): boolean {
@@ -261,7 +265,7 @@ export interface AgentProblem {
 export const NOT_READY_PROBLEMS: ReadonlySet<string> = new Set(['specs.agent.errors.agentNotReady', 'specs.agent.errors.agentNotShared', 'specs.agent.errors.agentConnectionFailing', 'specs.agent.errors.guestsOff'])
 
 /** ACC-2: the sentence of each reason of 409 `agent_not_ready` (`no_default_connection` is ERROR_CODES' own). */
-const NOT_READY_KEYS: Readonly<Record<string, string>> = {
+export const NOT_READY_KEYS: Readonly<Record<string, string>> = {
   connection_not_shared: 'specs.agent.errors.agentNotShared',
   connection_failing: 'specs.agent.errors.agentConnectionFailing',
   // SGN-10: the organisation lets no guest ask

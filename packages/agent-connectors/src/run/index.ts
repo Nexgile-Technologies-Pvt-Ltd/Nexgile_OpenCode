@@ -11,11 +11,13 @@ import type { Json, JsonObject } from '../json.ts'
 import type { AppRequest, RunName } from '../schema/index.ts'
 import type { KindName, RecordKind } from './fields.ts'
 import * as apollo from './apollo.ts'
+import * as arxiv from './arxiv.ts'
 import * as asana from './asana.ts'
 import * as box from './box.ts'
 import * as calendly from './calendly.ts'
 import * as clickup from './clickup.ts'
 import * as confluence from './confluence.ts'
+import * as contentful from './contentful.ts'
 import * as discord from './discord.ts'
 import * as docusign from './docusign.ts'
 import * as dropbox from './dropbox.ts'
@@ -24,12 +26,14 @@ import * as freshdesk from './freshdesk.ts'
 import * as github from './github.ts'
 import * as googleMaps from './google-maps.ts'
 import * as google from './google-workspace.ts'
+import * as hackerNews from './hacker-news.ts'
 import * as hubspot from './hubspot.ts'
 import * as intercom from './intercom.ts'
 import * as jira from './jira.ts'
 import * as linear from './linear.ts'
 import * as linkedin from './linkedin.ts'
 import * as microsoft from './microsoft-365.ts'
+import * as n8n from './n8n.ts'
 import * as notion from './notion.ts'
 import * as salesforce from './salesforce.ts'
 import * as sap from './sap.ts'
@@ -51,7 +55,7 @@ export { fieldNameOf } from '../names.ts'
 export { signsOf } from './x.ts'
 export * from './fields.ts'
 
-export { BadInput, ChangedThere, KeptClosed, NotAllowed, NotDone, NotReady, NotYet } from '../calls/fill.ts'
+export { BadInput, ChangedThere, KeptClosed, NotAllowed, NotDone, NotReady, NotYet, StillAtWork, TookLonger } from '../calls/fill.ts'
 export { inParts, wholeOf } from './files.ts'
 export { type AppShows, MOST_SHOWN, type Show, type ShownBefore, type ShownPart, type ShowParts } from './shown.ts'
 
@@ -91,6 +95,8 @@ export interface AskHow {
   only?: readonly string[]
   /** The answer is a file, of at most so many bytes. */
   asFile?: number
+  /** The answer is XML. An element that comes more than once is a list, an attribute has "_" before its name, and every value is a text. */
+  asXml?: true
   /**
    * The system takes one such request in so many milliseconds, whoever asks, such as Teams for the messages of one channel. `of`: what it counts. All calls of the connection keep
    * this distance to each other, also those that run at the same time.
@@ -105,6 +111,8 @@ export interface AskHow {
   prepares?: true
   /** The system takes money for the answer, and would take it again. So a GET goes once too, and when no answer comes, nobody knows. Not for a read. */
   costs?: true
+  /** So many milliseconds the answer is waited for, and then the request ends with `TookLonger`: for a system that can answer when the whole work is over, and where another question tells sooner how far it is. */
+  within?: number
   /** For a system that does many parts with one request and says inside what became of each, whatever the status is: whether this answer has changed anything at all. */
   hasDone?(answer: Json | undefined): boolean
 }
@@ -182,7 +190,8 @@ export interface FunctionParts {
  * Gives the answer as if one request had given it: `answer` of the description says what becomes of it. For a list, all its entries. Beside the list, it
  * can say `more: true`, and in `fields` which fields of the company there are, when it has seen that in the answer and nobody has to ask for them. A
  * start with `remembers` gives in `remember` what the next look has to know. It is kept only when every entry beside it has its run, so with `more: true`
- * it leaves out what it has not told yet.
+ * it leaves out what it has not told yet. A function that looks for what a call has done can say `goesOn: true` beside a list with nothing in it: a part is there, nothing is on its
+ * way, and the same call does the rest from what is written down.
  */
 export type AppFunction = (parts: FunctionParts) => Promise<Json>
 
@@ -191,7 +200,7 @@ export type AppFunction = (parts: FunctionParts) => Promise<Json>
  * only to read.
  */
 export type Prepare = (parts: PrepareParts) => JsonObject | Promise<JsonObject>
-export type PrepareParts = Pick<FunctionParts, 'input' | 'run' | 'settings' | 'now' | 'isProgram' | 'own' | 'fields' | 'me' | 'note'> & { ask(request: AppRequest, values?: JsonObject, how?: Pick<AskHow, 'takes' | 'asFile'>): Promise<AskedAnswer> }
+export type PrepareParts = Pick<FunctionParts, 'input' | 'run' | 'settings' | 'now' | 'isProgram' | 'own' | 'fields' | 'me' | 'note'> & { ask(request: AppRequest, values?: JsonObject, how?: Pick<AskHow, 'takes' | 'asFile' | 'prepares' | 'mayRepeat'>): Promise<AskedAnswer> }
 
 /** How a system says which fields its records have in this company. */
 export interface FieldReader {
@@ -220,12 +229,12 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 /** By the id of the system, for those with `fields_of`. */
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = { apollo: apollo.RUN, asana: asana.RUN, box: box.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, docusign: docusign.RUN, dropbox: dropbox.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-maps': googleMaps.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, linkedin: linkedin.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, successfactors: successfactors.RUN, trello: trello.RUN, workday: workday.RUN, x: x.RUN, youtube: youtube.RUN, instagram: instagram.RUN, instantly: instantly.RUN }
+export const FUNCTIONS: AppFunctions = { apollo: apollo.RUN, arxiv: arxiv.RUN, asana: asana.RUN, box: box.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, contentful: contentful.RUN, discord: discord.RUN, docusign: docusign.RUN, dropbox: dropbox.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-maps': googleMaps.RUN, 'google-workspace': google.RUN, 'hacker-news': hackerNews.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, linkedin: linkedin.RUN, 'microsoft-365': microsoft.RUN, n8n: n8n.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, successfactors: successfactors.RUN, trello: trello.RUN, workday: workday.RUN, x: x.RUN, youtube: youtube.RUN, instagram: instagram.RUN, instantly: instantly.RUN }
 export const PREPARES: AppPrepares = { calendly: calendly.PREPARE, confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, discord: discord.PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, 'google-maps': googleMaps.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, telegram: telegram.PREPARE, zendesk: zendesk.PREPARE }
 /** By the id of the system and the name in `shows`. */
-export const SHOWS: AppShows = { apollo: apollo.SHOW, asana: asana.SHOW, github: github.SHOW, 'google-workspace': google.SHOW, linkedin: linkedin.SHOW, 'microsoft-365': microsoft.SHOW, salesforce: salesforce.SHOW, x: x.SHOW, youtube: youtube.SHOW, instagram: instagram.SHOW, instantly: instantly.SHOW }
+export const SHOWS: AppShows = { apollo: apollo.SHOW, asana: asana.SHOW, confluence: confluence.SHOWS, 'confluence-data-center': confluence.OWN_SHOWS, contentful: contentful.SHOW, github: github.SHOW, jira: jira.SHOWS, 'jira-data-center': jira.OWN_SHOWS, 'google-workspace': google.SHOW, linkedin: linkedin.SHOW, 'microsoft-365': microsoft.SHOW, n8n: n8n.SHOW, salesforce: salesforce.SHOW, trello: trello.SHOW, x: x.SHOW, youtube: youtube.SHOW, instagram: instagram.SHOW, instantly: instantly.SHOW }
 /** By the id of the system and the name in `choices`. */
 export type ChoiceReaders = Readonly<Record<string, Readonly<Record<string, ChoiceReader>>>>
 
-export const CHOICE_READERS: ChoiceReaders = { apollo: apollo.CHOICES, asana: asana.CHOICES, clickup: clickup.CHOICES, confluence: confluence.CHOICES, 'confluence-data-center': confluence.OWN_CHOICES, docusign: docusign.CHOICES, github: github.CHOICES, instantly: instantly.CHOICES, jira: jira.CHOICES, 'jira-data-center': jira.OWN_CHOICES, linear: linear.CHOICES, notion: notion.CHOICES, shopify: shopify.CHOICES, successfactors: successfactors.CHOICES, trello: trello.CHOICES, workday: workday.CHOICES }
+export const CHOICE_READERS: ChoiceReaders = { apollo: apollo.CHOICES, arxiv: arxiv.CHOICES, asana: asana.CHOICES, clickup: clickup.CHOICES, confluence: confluence.CHOICES, 'confluence-data-center': confluence.OWN_CHOICES, contentful: contentful.CHOICES, docusign: docusign.CHOICES, github: github.CHOICES, instantly: instantly.CHOICES, jira: jira.CHOICES, 'jira-data-center': jira.OWN_CHOICES, linear: linear.CHOICES, n8n: n8n.CHOICES, notion: notion.CHOICES, shopify: shopify.CHOICES, successfactors: successfactors.CHOICES, trello: trello.CHOICES, workday: workday.CHOICES }
 export const FIELD_READERS: FieldReaders = { asana: asana.FIELDS, clickup: clickup.FIELDS, dynamics: dynamics.FIELDS, freshdesk: freshdesk.FIELDS, github: github.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, jira: jira.FIELDS, 'jira-data-center': jira.OWN_FIELDS, 'microsoft-365': microsoft.FIELDS, notion: notion.FIELDS, salesforce: salesforce.FIELDS, trello: trello.FIELDS, workday: workday.FIELDS, zendesk: zendesk.FIELDS }

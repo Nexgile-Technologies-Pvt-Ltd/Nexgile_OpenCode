@@ -1,7 +1,7 @@
 /** The small company of the inbox (`people/__tests__/world.ts`) with a chat program in which its people write, and agents that answer. */
 import { peopleWorld, type PeopleWorld } from '../../people/__tests__/world.ts'
 import { setChannels } from '../../store/index.ts'
-import type { ChannelEvent } from '../channel.ts'
+import type { ChannelEvent } from '../../chat/index.ts'
 import { ChannelDesk, type ChannelDeskDeps, type TakenEvent } from '../desk.ts'
 import { MadeUpChannel, MadeUpTalks } from '../testing/index.ts'
 

@@ -36,18 +36,21 @@ export function startingLabels(trigger: Pick<LabelTrigger, 'labels'>, names: rea
 
 export const mayStartWith = (trigger: Pick<LabelTrigger, 'startedBy'>): AutomationStartedBy => trigger.startedBy ?? LABEL_STARTED_BY_DEFAULT
 
-/** Whether this person may start the automation on the item with its label, by their role in the project as it is now, or by name. */
-export async function mayStart(tx: OrgTx, trigger: Pick<LabelTrigger, 'startedBy'>, item: Pick<WorkItemRow, 'id' | 'projectId'>, userId: string): Promise<boolean> {
-  const project = await findLiveProject(tx, item.projectId)
+/** Whether this person may start the agent in a project, or on one of its items, by their role there as it is now, or by name. */
+export async function mayStartIn(tx: OrgTx, { roles, people }: AutomationStartedBy, at: { projectId: string; itemId: string | null }, userId: string): Promise<boolean> {
+  const project = await findLiveProject(tx, at.projectId)
   if (!project) return false
   const access = await effectiveAccess(tx, { userId }, project)
-  const role = access.role ?? (await partRoleOn(tx, userId, { itemId: item.id }))
+  const role = access.role ?? (at.itemId ? await partRoleOn(tx, userId, { itemId: at.itemId }) : null)
   if (!role) return false
-  const { roles, people } = mayStartWith(trigger)
   if (people.includes(userId)) return true
   // a guest works for somebody else: only the project's own people start what costs money, unless it names them
   return !access.guest && (AUTOMATION_LABEL_STARTER_ROLES as readonly string[]).includes(role) && (roles as readonly string[]).includes(role)
 }
+
+/** Whether this person may start the automation on the item with its label. */
+export const mayStart = (tx: OrgTx, trigger: Pick<LabelTrigger, 'startedBy'>, item: Pick<WorkItemRow, 'id' | 'projectId'>, userId: string): Promise<boolean> =>
+  mayStartIn(tx, mayStartWith(trigger), { projectId: item.projectId, itemId: item.id }, userId)
 
 // ── what is missing ───────────────────────────────────────────────────────────
 

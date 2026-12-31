@@ -6,15 +6,16 @@ import { expect, test } from 'bun:test'
 import { connect, createServer, type Socket } from 'node:net'
 import { type RecordWorld, recordWorld } from '../../../record/__tests__/db.ts'
 import { countMemoryOutside, getMemoryService } from '../../../store/index.ts'
+import type { Json } from '../../../contracts/index.ts'
 import { fillMemory, putServiceKey } from '../../index.ts'
 import { fastClock, type ServiceWorld, serviceWorld } from './world.ts'
 
-const [SUBJECTS, OF_EACH] = [120, 4]
+const OF_EACH = 4
 /** How often. The numbers of the plan are for 50 (`KILLS=50`). */
-const KILLS = Number(process.env.KILLS ?? 16)
-/** So many of them on the way there. The others are on the way back. */
-const THERE = Math.round(KILLS * 0.7)
+const kills = (usual: number): number => Number(process.env.KILLS ?? usual)
 const DAY_MS = 86_400_000
+/** What was written at a kill is deleted so many kills later. */
+const LATER = 5
 const OLGA = { kind: 'person', id: 'olga' } as const
 /** What a program had in its hands is free after three minutes, and what was lost on the way is looked for after two: here after two seconds. */
 const TIMES = 100
@@ -22,8 +23,8 @@ const TIMES = 100
 const AWAY_MS = Number(process.env.AWAY_MS ?? 3_000)
 
 /** A program that carries, with the clock of the test. */
-async function carrierProgram(w: RecordWorld, clock: { from: number; times: number }, url = w.t.ownerUrl) {
-  const started = Bun.spawn([process.execPath, '--no-env-file', `${import.meta.dir}/carrier-program.ts`], { env: { ...process.env, CARRIER: JSON.stringify({ url, folder: w.t.folder, clock }) }, stdout: 'pipe', stderr: 'ignore' })
+async function carrierProgram(w: RecordWorld, clock: { from: number; times: number }, { url = w.t.ownerUrl, key = 'm0-first' } = {}) {
+  const started = Bun.spawn([process.execPath, '--no-env-file', `${import.meta.dir}/carrier-program.ts`], { env: { ...process.env, CARRIER: JSON.stringify({ url, folder: w.t.folder, clock, key }) }, stdout: 'pipe', stderr: 'ignore' })
   await started.stdout.getReader().read()
   return started
 }
@@ -41,14 +42,17 @@ const settled = (w: RecordWorld) => w.t.store.inArea('finance', async (tx) => {
 const here = async (w: RecordWorld) => ((await w.sql`select e.text from agent_memory_state s join agent_memory_entries e using (area_id, memory_id, number, version) where s.deletion_id is null`) as Array<{ text: string }>).map(({ text }) => text).toSorted()
 const fill = (one: ServiceWorld, texts: ReadonlyArray<readonly [string, string]>) => fillMemory(one.options, 'finance', texts.map(([value, text]) => ({ package: 'refunds', agent: 'helper', about: { field: 'customer', value }, text, keepMs: 90 * DAY_MS })))
 
-test(`${SUBJECTS * OF_EACH} entries and ${KILLS} kills: nothing is lost, and nothing stands there twice`, async () => {
+test.each([['mem0', 120, kills(16)], ['supermemory', 60, kills(8)], ['own', 60, kills(8)], ['mcp', 60, kills(8)]] as const)(`%s, %d times ${OF_EACH} entries and %d kills: nothing is lost, and nothing stands there twice`, async (kind, SUBJECTS, KILLS) => {
+  /** So many of them on the way there. The others are on the way back. */
+  const THERE = Math.round(KILLS * 0.7)
   const w = await recordWorld({ connections: 20 })
   const fast = { from: Date.now(), times: TIMES }
-  const one = await serviceWorld(w, { clock: fastClock(fast) })
-  const { made, desk } = one
-  made.service.answersAfterMs = 4
-  made.does.showsLateMs = 5_000
-  const program = () => carrierProgram(w, fast)
+  const one = await serviceWorld(w, { kind, clock: fastClock(fast) })
+  const { made, cloud, desk } = one
+  const key = one.key.now!
+  ;(cloud ?? made).service.answersAfterMs = 4
+  one.does.showsLateMs = 5_000
+  const program = () => carrierProgram(w, fast, { key })
   let programs: Array<Awaited<ReturnType<typeof program>>> = []
   const kill = async () => {
     await Bun.sleep(Math.random() * 60)
@@ -59,8 +63,9 @@ test(`${SUBJECTS * OF_EACH} entries and ${KILLS} kills: nothing is lost, and not
   }
   try {
     await fill(one, Array.from({ length: SUBJECTS * OF_EACH }, (_one, at) => [`C-${at % SUBJECTS}`, `Fact ${at}.`]))
-    await w.t.store.inArea('finance', (tx) => putServiceKey(tx, { keys: w.keys, clock: one.clock }, { kind: 'mem0', value: 'm0-first', actor: OLGA }))
-    await one.connect()
+    await w.t.store.inArea('finance', (tx) => putServiceKey(tx, { keys: w.keys, clock: one.clock }, { kind, value: key, actor: OLGA }))
+    // the programs reach nobody outside, so they have the address of this machine
+    await one.connect(cloud ? (cloud.setting({ isDirect: true }) as Json) : undefined)
     programs = await Promise.all([program(), program()])
     const memories = (await desk.list('finance', { text: null, package: null, agent: null, after: null, limit: THERE + 1 })).memories
     const entriesOf = async (at: number) => (await desk.get('finance', memories[at]!.id))!.entries.map(({ number, versions }) => ({ number, version: Math.max(...versions.map(({ version }) => version)) }))
@@ -69,7 +74,7 @@ test(`${SUBJECTS * OF_EACH} entries and ${KILLS} kills: nothing is lost, and not
     for (; kills < THERE; kills++) {
       await fill(one, [[`C-${kills}`, `Late ${kills}.`]])
       expect(await desk.correct('finance', memories[kills]!.id, (await entriesOf(kills))[0]!, { text: `Corrected ${kills}.`, reason: 'It was wrong.' }, OLGA)).toBe('done')
-      if (kills >= 5) expect(await desk.delete('finance', memories[kills - 5]!.id, (await entriesOf(kills - 5)).at(-1)!, 'It was wrong.', OLGA)).toBe('done')
+      if (kills >= LATER) expect(await desk.delete('finance', memories[kills - LATER]!.id, (await entriesOf(kills - LATER)).at(-1)!, 'It was wrong.', OLGA)).toBe('done')
       await kill()
       if (kills !== Math.floor(THERE / 2)) continue
       all = (await entriesOf(THERE)).length
@@ -77,7 +82,7 @@ test(`${SUBJECTS * OF_EACH} entries and ${KILLS} kills: nothing is lost, and not
     }
     expect(await until(async () => (await settled(w)).state === 'used' && (await settled(w)).open === 0, 60_000)).toBe(true)
     const kept = await here(w)
-    expect(kept).toHaveLength(SUBJECTS * OF_EACH + THERE - (THERE - 5) - all)
+    expect(kept).toHaveLength(SUBJECTS * OF_EACH + THERE - (THERE - LATER) - all)
     expect(one.there()).toEqual(kept)
     expect(await settled(w)).toEqual({ state: 'used', there: kept.length, open: 0 })
 
@@ -88,7 +93,7 @@ test(`${SUBJECTS * OF_EACH} entries and ${KILLS} kills: nothing is lost, and not
       await kill()
     }
     expect(await until(async () => (await settled(w)).state === 'over', 40_000)).toBe(true)
-    expect([made.memories.size, (await here(w)).length]).toEqual([0, kept.length + KILLS - THERE])
+    expect([cloud ? one.there().length : made.memories.size, (await here(w)).length]).toEqual([0, kept.length + KILLS - THERE])
     const events = (await w.sql`select type, count(*)::int as count from area_events where type in ('memory.moved', 'memory.moved_back', 'memory.service_key_removed') group by type order by type`) as object[]
     expect(events).toEqual([{ type: 'memory.moved', count: 1 }, { type: 'memory.moved_back', count: 1 }, { type: 'memory.service_key_removed', count: 1 }])
     expect((await w.sql`select count(*)::int as count from memory_outside`) as object[]).toEqual([{ count: 0 }])
@@ -97,7 +102,7 @@ test(`${SUBJECTS * OF_EACH} entries and ${KILLS} kills: nothing is lost, and not
     await one.close()
     await w.drop()
   }
-}, 150_000 + KILLS * 3_000)
+}, 150_000 + kills(16) * 3_000)
 
 test('the database is away for a while in the middle of the way there: the rest goes when it is back, and what was sent meanwhile is not sent again', async () => {
   const w = await recordWorld({ connections: 20 })
@@ -123,7 +128,7 @@ test('the database is away for a while in the middle of the way there: the rest 
   try {
     await fill(one, Array.from({ length: 300 }, (_one, at) => [`C-${at % 50}`, `Fact ${at}.`]))
     await one.connect()
-    program = await carrierProgram(w, fast, through.href)
+    program = await carrierProgram(w, fast, { url: through.href })
     expect(await until(async () => one.made.memories.size >= 60, 20_000)).toBe(true)
     isOpen = false
     for (const line of lines) line.destroy()

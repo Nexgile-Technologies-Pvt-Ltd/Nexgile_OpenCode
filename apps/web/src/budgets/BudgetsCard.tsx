@@ -4,6 +4,7 @@
  * - the organisation's month: what is used, of how much, and what it will have cost at its end, with the kinds of work it went to;
  * - each budget in one line: of each person, of the people with an exception (by name, page by page), of the kinds of work;
  * - who is warned or at the end now, and what a person reads at the end;
+ * - what each person used this month (`EachPerson.tsx`, CTL-12);
  * - models that nobody knows a price for, and use that a workspace never reported.
  *
  * Whoever may manage them adds, changes and removes them in `BudgetDialog.tsx`. What others do meanwhile shows within half a minute.
@@ -11,7 +12,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Pencil, Trash2, Wallet } from 'lucide-react'
-import { BUDGET_PEOPLE_PAGE, roleAllows, type Budget, type BudgetList, type PersonBudget } from '@nexgile/platform-client'
+import { BUDGET_PEOPLE_PAGE, memberAllows, type Budget, type BudgetList, type PersonBudget } from '@nexgile/platform-client'
 import { budgetEndWords } from '@nexgile/shared/budgets'
 import { formatList, formatNumber, zoneName } from '../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
@@ -30,6 +31,7 @@ import { useSetFlag } from '../shell/flags'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
 import { BudgetDialog } from './BudgetDialog'
+import { EachPerson } from './EachPerson'
 import { Bar, StateChip } from './parts'
 import { amountWords, BUDGETS_FLAG, budgetProblem, budgetRows, forWords, monthOf, newBudgetForm, renewWords, usd, WORK_KEYS, type BudgetForm } from './model'
 
@@ -46,7 +48,7 @@ function Loaded() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
-  const mayManage = roleAllows(org.role, 'budget.manage')
+  const mayManage = memberAllows(org, 'budget.manage')
   const params = { orgId: org.orgId }
   const [search, setSearch] = useState('')
   const asked = useSettled(search.trim(), 250)
@@ -77,6 +79,7 @@ function Loaded() {
       {state.status === 'ready' && (
         <BudgetsView
           list={state.data}
+          each={org.personal ? null : <EachPerson orgId={org.orgId} />}
           exceptions={exceptions.items}
           people={{ search, onSearch: setSearch, isLoading: exceptions.status === 'loading', failed: exceptions.status === 'error' ? () => void people.load() : null, more: exceptions.hasMore ? () => void people.loadMore() : null, isLoadingMore: exceptions.loadingMore }}
           onChange={mayManage ? budget => setOpen({ kind: 'form', budget }) : null}
@@ -132,7 +135,7 @@ interface PeopleView { search: string; onSearch(text: string): void; isLoading: 
 
 const BOX = 'min-w-0 rounded-lg border border-border bg-background p-4'
 
-export function BudgetsView({ list, exceptions, people, onChange, onRemove, onAddMonth }: { list: BudgetList; exceptions: readonly Budget[]; people: PeopleView; onChange: ((budget: Budget) => void) | null; onRemove: ((budget: Budget) => void) | null; onAddMonth: (() => void) | null }) {
+export function BudgetsView({ list, exceptions, people, each = null, onChange, onRemove, onAddMonth }: { list: BudgetList; /** What each person used; nothing in a space of one person. */ each?: ReactNode; exceptions: readonly Budget[]; people: PeopleView; onChange: ((budget: Budget) => void) | null; onRemove: ((budget: Budget) => void) | null; onAddMonth: (() => void) | null }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   return (
@@ -146,6 +149,7 @@ export function BudgetsView({ list, exceptions, people, onChange, onRemove, onAd
           <Notice tone="info"><span data-budgets-no-price="">{t('web.budgets.withoutPrice', { count: list.withoutPrice.length, models: formatList(list.withoutPrice, { locale }) })}</span></Notice>
         )}
         {list.unreportedUsd >= 0.005 && <Notice tone="info"><span data-budgets-unreported="">{t('web.budgets.unreported', { amount: usd(list.unreportedUsd, locale, t) })}</span></Notice>}
+        {each}
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <Near near={list.near} timeZone={list.timeZone} />

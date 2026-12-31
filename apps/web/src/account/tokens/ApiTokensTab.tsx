@@ -212,7 +212,7 @@ export default function ApiTokensTab() {
 
       </SettingsCard>
 
-      {creating && org && <CreateTokenDialog orgId={org.orgId} role={org} scopes={org.scopes} space={org} onCreated={created} onClose={() => setCreating(false)} />}
+      {creating && org && <CreateTokenDialog orgId={org.orgId} who={org} scopes={org.scopes} space={org} onCreated={created} onClose={() => setCreating(false)} />}
       {revealed && <TokenRevealDialog token={revealed.token} name={revealed.apiToken.name} onClose={closeReveal} />}
       {revoking && (
         <SettingsDialog

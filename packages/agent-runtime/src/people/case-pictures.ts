@@ -4,17 +4,15 @@
  * too, because nobody can say whether it belongs to a number that is to be hidden. So the picture never tells more words than the text.
  */
 import type { CasePictures, ShownFile } from '../agent-step/index.ts'
-import { SIGN } from '../content-checks/index.ts'
 import type { Clock, ContentAbout, ContentAllowed, ContentChecks, ContentOf, ModelPicture, RunScope } from '../contracts/index.ts'
 import { FileParts } from '../files/index.ts'
 import { paperOf } from '../documents/index.ts'
-import { isUnclear, type KeptPage, linesOf, type PageOfFile, type PageShower, type PapersOfFiles, type ReadPages, wordsOf } from '../recognition/index.ts'
+import { isUnclear, type KeptPage, linesOf, type PageOfFile, type PageShower, type PapersOfFiles, type ReadPages } from '../recognition/index.ts'
+import { coversOf, MOST_SIDE, takenOut } from '../recognition/for-models.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import type { Store } from '../store/index.ts'
 import { bytesOf, fileOfCase, type FileFound, type ShownToModels } from './case-files.ts'
 
-/** The longer side in dots. Vendors make a larger one smaller, or count more for it: an A4 page has 135 dots an inch then, and small print can be read. */
-export const MOST_SIDE = 1_568
 /** An agent asks its model many times, each time with all pictures. So many characters of them are kept, for so long. */
 const MOST_KEPT = 64 * 1024 * 1024
 const KEPT_MS = 10 * 60_000
@@ -55,9 +53,9 @@ export class StoredCasePictures implements CasePictures {
     // the text of these pages has just been let through, so a check that now says no has another reason: nothing of them is shown
     if (hidden === null) return { pictures: [], shown: [] }
     const pictures = await Promise.all(ready.map(async ({ picture, found, page, isUnread }, index) => {
-      const words = page.content ? wordsOf(page.content).filter(({ text, isSure }) => text !== '' && ((!isSure && !may.unread) || isHidden(text, hidden[index]!))) : []
-      const jpeg = await this.drawn(areaId, { picture, found, page, isUnread, covers: words.map(({ x, y, w, h }) => ({ x, y, w, h })) }, signal)
-      return jpeg === null ? null : { picture: { ...picture, jpeg }, covered: words.length, isUnread }
+      const covers = page.content ? coversOf(page.content, hidden[index]!, { unsure: !may.unread }) : []
+      const jpeg = await this.drawn(areaId, { picture, found, page, isUnread, covers }, signal)
+      return jpeg === null ? null : { picture: { ...picture, jpeg }, covered: covers.length, isUnread }
     }))
     const given = pictures.filter((one) => one !== null)
     const shown = new Map<string, ShownFile>()
@@ -124,15 +122,4 @@ export class StoredCasePictures implements CasePictures {
       size -= one.jpeg.length
     }
   }
-}
-
-const wordsIn = (text: string): string[] => text.split(/\s+/).filter((word) => word !== '')
-const isHidden = (text: string, hidden: ReadonlySet<string>): boolean => wordsIn(text).some((word) => hidden.has(word))
-
-/** The words that stand less often in a text after a check. Which one of two equal words it took, nobody can say, so both are hidden. */
-export function takenOut(before: string, after: string): ReadonlySet<string> {
-  const left = new Map<string, number>()
-  for (const word of wordsIn(before)) left.set(word, (left.get(word) ?? 0) + 1)
-  for (const word of wordsIn(after.replaceAll(SIGN, ' '))) left.set(word, (left.get(word) ?? 0) - 1)
-  return new Set([...left].filter(([, count]) => count > 0).map(([word]) => word))
 }

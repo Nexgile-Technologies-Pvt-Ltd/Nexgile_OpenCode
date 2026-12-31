@@ -828,7 +828,7 @@ describe('the reason in the other places', () => {
   test('what was compared proves nothing: a file of evidence is without it; nor is it there while the switch is off, or from a file that is closed to somebody', async () => {
     const s = await scene()
     const who = readerOf({ kind: 'user', userId: r.P.viewer.userId } as never)
-    const of = (more: object) => connectionsOf({ ...r.deps }, { orgId: r.A, projectId: s.projectId, of: place(s, 1), depth: 3, offset: 0, who, orgRole: 'viewer', ...more }, r.deps.logger)
+    const of = (more: object) => connectionsOf({ ...r.deps }, { orgId: r.A, projectId: s.projectId, of: place(s, 1), depth: 3, offset: 0, who, member: 'viewer', ...more }, r.deps.logger)
     expect(askedBy(await of({}))).toHaveLength(1)
     expect(askedBy(await of({ isProof: true }))).toEqual([])
     r.on['specs.full_depth'] = false

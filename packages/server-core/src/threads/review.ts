@@ -15,6 +15,7 @@
 
 import { existsSync, mkdirSync, lstatSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { realpathSync } from 'node:fs'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
@@ -137,7 +138,9 @@ export class ThreadReviewGit {
    */
   async stateTree(top: string, key: string): Promise<string> {
     mkdirSync(this.scratch, { recursive: true })
-    const indexFile = join(this.scratch, `.review-${key}-${process.pid}-${Date.now()}.index`)
+    // A name of its own for each read. With a shared one, the read that ends first removes the file, and git writes an empty tree
+    // for the other: every file of the repository as deleted, in Review changes and in what Apply to my folder brings over
+    const indexFile = join(this.scratch, `.review-${key}-${randomUUID()}.index`)
     const env = { GIT_INDEX_FILE: indexFile }
     try {
       await gitText(top, ['read-tree', 'HEAD'], { env })
@@ -248,9 +251,12 @@ export class ThreadReviewGit {
   async changes(input: { thread: ThreadRecord; folder: string; show: ThreadChangesShow; compareWith?: string }): Promise<ThreadChanges> {
     const { thread, show } = input
     const readAt = new Date().toISOString()
-    const ownWorktree = !!thread.worktree && !thread.worktreeRemovedAt && existsSync(thread.worktree)
+    // MCH-2: the work of a thread on a machine of its own, as it was handed over to the project's repository
+    const handed = thread.machine?.handedOver
+    const ownWorktree = !!handed || (!!thread.worktree && !thread.worktreeRemovedAt && existsSync(thread.worktree))
     const kind: ThreadChanges['kind'] = ownWorktree ? 'worktree' : 'folder'
-    const top = ownWorktree ? await this.topOf(thread.worktree!) : await this.topOf(input.folder)
+    const top = ownWorktree && !handed ? await this.topOf(thread.worktree!) : await this.topOf(input.folder)
+    const head = handed?.commit ?? 'HEAD'
     const turn = thread.turnStart
     const lastTurn = turn?.commit
       ? { lastTurnAt: turn.at }
@@ -279,14 +285,15 @@ export class ThreadReviewGit {
         }
       }
       result.comparedWith = target
-      const met = await git(top, ['merge-base', 'HEAD', target])
-      if (!met.ok || !met.stdout.trim()) return { ...result, noCommonHistory: true }
-      from = met.stdout.trim()
+      const left = handed && target === thread.base ? handed.base : undefined
+      const met = left ? undefined : await git(top, ['merge-base', head, target])
+      if (met && (!met.ok || !met.stdout.trim())) return { ...result, noCommonHistory: true }
+      from = left ?? met!.stdout.trim()
     } else {
-      from = 'HEAD'
+      from = head
     }
 
-    const now = await this.stateTree(top, `review-${threadIdKey(thread.id)}`)
+    const now = handed ? await gitText(top, ['rev-parse', `${handed.changes ?? handed.commit}^{tree}`]) : await this.stateTree(top, `review-${threadIdKey(thread.id)}`)
     const changed = await this.changedFiles(top, from, now)
     result.more = changed.length > REVIEW_MAX_FILES
     const listed = changed.slice(0, REVIEW_MAX_FILES)
@@ -314,6 +321,29 @@ export class ThreadReviewGit {
       return { ...base, before: before ? before.toString('utf8') : null, after: after ? after.toString('utf8') : null }
     })
     return result
+  }
+
+  /**
+   * DOR-2: which files a thread changed since its branch left its base, without their text. Only its own work counts: null for a thread
+   * that never had a worktree, and `gone` when its branch is no longer there.
+   */
+  async changedSinceBase(thread: ThreadRecord, folder: string): Promise<{ files: Awaited<ReturnType<ThreadReviewGit['changedFiles']>>; base: string } | 'gone' | null> {
+    const { base, branch } = thread
+    if (!base) return null
+    // MCH-2: of one on a machine of its own, what it handed over
+    const handed = thread.machine?.handedOver
+    if (thread.machine) {
+      const repository = handed && await this.topOf(folder)
+      return repository ? { files: await this.changedFiles(repository, handed.base ?? handed.commit, handed.changes ?? handed.commit), base } : null
+    }
+    const inWorktree = !!thread.worktree && !thread.worktreeRemovedAt && existsSync(thread.worktree)
+    const top = await this.topOf(inWorktree ? thread.worktree! : folder)
+    if (!top || (!inWorktree && !branch)) return 'gone'
+    const head = inWorktree ? 'HEAD' : `refs/heads/${branch}`
+    const met = await git(top, ['merge-base', head, base])
+    if (!met.ok || !met.stdout.trim()) return 'gone'
+    const now = inWorktree ? await this.stateTree(top, `outside-${threadIdKey(thread.id)}`) : head
+    return { files: await this.changedFiles(top, met.stdout.trim(), now), base }
   }
 
   private async objectSizes(top: string, specs: readonly string[]): Promise<number[]> {
@@ -359,17 +389,18 @@ export class ThreadReviewGit {
   async applyToFolder(input: { thread: ThreadRecord; folder: string; unsavedPaths?: readonly string[] }): Promise<ApplyResult> {
     const { thread } = input
     if (thread.running) return { outcome: 'refused', reason: 'working' }
-    if (!thread.worktree || thread.worktreeRemovedAt || !existsSync(thread.worktree)) return { outcome: 'refused', reason: 'no_worktree' }
-    const worktree = (await this.topOf(thread.worktree)) ?? thread.worktree
+    const handed = thread.machine?.handedOver
+    if (!handed && (!thread.worktree || thread.worktreeRemovedAt || !existsSync(thread.worktree))) return { outcome: 'refused', reason: 'no_worktree' }
     const top = await this.topOf(input.folder)
     if (!top) return { outcome: 'refused', reason: 'failed', detail: `${input.folder} is not a git repository` }
-    if (normPath(top) === normPath(worktree)) return { outcome: 'refused', reason: 'no_worktree' }
-    let from = await gitText(worktree, ['rev-parse', 'HEAD'])
-    if (thread.base) {
-      const met = await git(worktree, ['merge-base', 'HEAD', thread.base])
+    const worktree = handed ? top : (await this.topOf(thread.worktree!)) ?? thread.worktree!
+    if (!handed && normPath(top) === normPath(worktree)) return { outcome: 'refused', reason: 'no_worktree' }
+    let from = handed?.base ?? handed?.commit ?? await gitText(worktree, ['rev-parse', 'HEAD'])
+    if (thread.base && !handed?.base) {
+      const met = await git(worktree, ['merge-base', from, thread.base])
       if (met.ok && met.stdout.trim()) from = met.stdout.trim()
     }
-    const now = await this.stateTree(worktree, `apply-${threadIdKey(thread.id)}`)
+    const now = handed ? await gitText(top, ['rev-parse', `${handed.changes ?? handed.commit}^{tree}`]) : await this.stateTree(worktree, `apply-${threadIdKey(thread.id)}`)
     const work = (await this.changedFiles(worktree, from, now)).map(f => f.path)
     const dirty = await this.dirtyPaths(top)
     const last = await this.lastApplied(top, thread.id)
@@ -474,7 +505,7 @@ export class ThreadReviewGit {
   private async treeWith(top: string, tree: string, entries: ReadonlyMap<string, TreeEntry>, key: string): Promise<string> {
     if (entries.size === 0) return tree
     mkdirSync(this.scratch, { recursive: true })
-    const indexFile = join(this.scratch, `.apply-${key}-${process.pid}-${Date.now()}.index`)
+    const indexFile = join(this.scratch, `.apply-${key}-${randomUUID()}.index`)
     const env = { GIT_INDEX_FILE: indexFile }
     try {
       await gitText(top, ['read-tree', tree], { env })
@@ -488,7 +519,7 @@ export class ThreadReviewGit {
   /** Applies `from..to` (read in `source`) to the checkout at `target`, as uncommitted changes. */
   private async applyDiff(source: string, from: string, to: string, target: string): Promise<{ ok: true } | { ok: false; detail: string }> {
     mkdirSync(this.scratch, { recursive: true })
-    const file = join(this.scratch, `.apply-${process.pid}-${Date.now()}.patch`)
+    const file = join(this.scratch, `.apply-${randomUUID()}.patch`)
     try {
       // The patch goes to its file as git writes it: read as text here, it would lose the bytes that are not UTF-8 (a
       // Latin-1 source file) and end at the buffer's limit. `diff-tree` also ignores the person's diff settings (noprefix, textconv),
@@ -552,7 +583,7 @@ export class ThreadReviewGit {
     const files = saved.files.filter(f => !since.has(f.path) && !(f.status === 'added' && isFolder(join(top, f.path))))
     if (files.length === 0) return all
     mkdirSync(this.scratch, { recursive: true })
-    const list = join(this.scratch, `.move-${process.pid}-${Date.now()}.paths`)
+    const list = join(this.scratch, `.move-${randomUUID()}.paths`)
     const inHead = files.filter(f => f.status !== 'added').map(f => f.path)
     try {
       writeFileSync(list, files.map(f => f.path).join('\0') + '\0')

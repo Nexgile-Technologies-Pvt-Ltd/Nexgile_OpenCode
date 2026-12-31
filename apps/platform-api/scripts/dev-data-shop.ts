@@ -1,0 +1,78 @@
+/**
+ * WIS-4 (#2366): a made-up shop in the PostgreSQL of this machine, to connect under Settings, Databases. For work by hand and for the browser tests; never for a server.
+ *
+ *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts make [name] [--tables <n>]   prints how it is reached: host, port, database, and an account that can only read
+ *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts drop <name>
+ *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts questions <id of a connection> <n>    writes so many made-up questions into its record
+ *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts sql <name> <statement>                 changes something in the shop, as its owner
+ *
+ * The people, their addresses and what they bought are made up. A second `make` with the same name starts anew.
+ */
+import { randomBytes } from 'node:crypto'
+import pg from 'pg'
+
+const [command, given, ...options] = Bun.argv.slice(2)
+const name = `shop_${(given ?? 'demo').toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 40)}`
+const [reader, writer] = [`${name}_read`, `${name}_write`]
+const adminUrl = process.env.TEST_DATABASE_URL
+if (!adminUrl || !['127.0.0.1', 'localhost'].includes(new URL(adminUrl).hostname)) throw new Error('TEST_DATABASE_URL has to be a PostgreSQL on this machine')
+
+async function withClient<T>(url: string, run: (client: pg.Client) => Promise<T>): Promise<T> {
+  const client = new pg.Client({ connectionString: url })
+  await client.connect()
+  try {
+    return await run(client)
+  } finally {
+    await client.end()
+  }
+}
+const drop = () => withClient(adminUrl, async (client) => {
+  await client.query(`drop database if exists ${name} with (force)`)
+  await client.query(`drop role if exists ${reader}`)
+  await client.query(`drop role if exists ${writer}`)
+})
+
+if (command === 'drop') await drop()
+else if (command === 'make') {
+  const more = Number(options[options.indexOf('--tables') + 1] ?? 0) || 0
+  const password = randomBytes(18).toString('base64url')
+  await drop()
+  await withClient(adminUrl, async (client) => {
+    await client.query(`create database ${name}`)
+    await client.query(`create role ${reader} login password '${password}'`)
+    await client.query(`create role ${writer} login password '${password}'`)
+  })
+  const url = new URL(adminUrl)
+  url.pathname = `/${name}`
+  await withClient(url.toString(), (client) => client.query(`
+    create schema sales; create schema stock; create schema hr;
+    create table sales.customers (id int primary key, name text not null, email text, phone text, city text, since date);
+    insert into sales.customers select n, 'Customer ' || n, 'customer-' || n || '@acme.test', '+49 30 5550' || lpad(n::text, 4, '0'), (array['Berlin', 'Köln', 'Hamburg', 'Leipzig'])[1 + n % 4], date '2024-01-01' + n from generate_series(1, 400) n;
+    create table sales.orders (id int primary key, customer_id int, total numeric(38, 2), paid_at timestamptz, is_test boolean not null default false, tags text[]);
+    insert into sales.orders select n, 1 + (n * 7) % 400, (n % 90) * 1.5 + 4, timestamptz '2026-11-01 00:00Z' + n * interval '10 minutes', n % 50 = 0, array['web', 'shop'] from generate_series(1, 9000) n;
+    comment on table sales.orders is 'One row for each order. Paid ones have a date.'; comment on column sales.orders.total is 'In euros, with tax.';
+    create view sales.contact_list as select id, email as contact, city from sales.customers;
+    create view sales.totals as select customer_id, sum(total) as total from sales.orders where not is_test group by customer_id;
+    create table stock.articles (id int primary key, title text, pieces int);
+    insert into stock.articles select n, 'Article ' || n, n % 30 from generate_series(1, 300) n;
+    create table hr.people (id int primary key, name text, salary int);
+    insert into hr.people values (1, 'Made Up', 4711);
+    ${Array.from({ length: more }, (_, n) => `create table stock.part_${String(n + 1).padStart(5, '0')} (id int, title text);`).join('\n')}
+    grant usage on schema sales, stock, hr to ${reader}, ${writer};
+    grant select on all tables in schema sales, stock, hr to ${reader}, ${writer};
+    grant insert, update, delete on sales.orders to ${writer};
+    analyze;`))
+  console.log(JSON.stringify({ host: '127.0.0.1', port: Number(url.port || 5432), database: name, user: reader, writer, password }))
+} else if (command === 'questions') {
+  const platform = new URL(adminUrl)
+  platform.pathname = new URL(process.env.DATABASE_URL!).pathname
+  await withClient(platform.toString(), (client) => client.query(`
+    insert into data_questions (id, org_id, connection_id, connection_name, user_id, title, statement, state, reason, tables, row_count, stated_bytes, read_bytes, ms, asked_at, seen_at)
+    select gen_random_uuid(), c.org_id, c.id, c.name, c.created_by, 'Question ' || n, 'SELECT ' || n || ' FROM sales.orders', case when n % 5 = 0 then 'refused' else 'ok' end, case when n % 5 = 0 then 'writes' end, '["sales.orders"]'::jsonb,
+      case when n % 5 = 0 then null else n end, 1000 * n, 1000 * n, 20, now() - n * interval '7 minutes', now() - n * interval '7 minutes'
+    from data_connections c, generate_series(1, $2::int) n where c.id = $1`, [given, Number(options[0])]))
+} else if (command === 'sql') {
+  const url = new URL(adminUrl)
+  url.pathname = `/${name}`
+  await withClient(url.toString(), (client) => client.query(options.join(' ')))
+} else throw new Error('Say make, drop, questions or sql.')

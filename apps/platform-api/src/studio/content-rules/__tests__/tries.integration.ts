@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { type MeaningFinder, MeaningsAway, processMeaningFinder, rulesForText, tryText } from '@nexgile/agent-runtime/content-checks/alone'
 import { madeUpMeaning } from '@nexgile/agent-runtime/testing'
 import { type OrganizationRules, readRulesFile } from '@nexgile/agent-spec/content-rules'
-import { ORG_ROLES, STUDIO_RULE_TRY_LIMITS as L, STUDIO_RULE_TRY_ROUTES } from '@nexgile/platform-client'
+import { ORG_ROLES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_TRY_LIMITS as L, STUDIO_RULE_TRY_ROUTES } from '@nexgile/platform-client'
 import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
 import { EmbedUnavailable, type KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
 import { callWith, mintToken } from '../../../../test/helpers/api-tokens.ts'
@@ -241,8 +241,9 @@ describe('who may, and what nobody finds afterwards', () => {
   })
 
   const NOBODY = crypto.randomUUID()
+  const ROUTES = { ...STUDIO_RULE_TRY_ROUTES, ...STUDIO_RULE_MEASURE_ROUTES }
   const example = { place: 'input', text: 'Hello', then: 'pass', waits: false, hidden: [], note: '' }
-  const CALLS: Record<keyof typeof STUDIO_RULE_TRY_ROUTES, [rest: string, body?: object]> = {
+  const CALLS: Record<keyof typeof ROUTES, [rest: string, body?: object]> = {
     'studio.contentRules.try': ['/try', { rules: 'newest', place: 'input', projectId: null, text: 'Hello' }],
     'studio.contentRules.tryFile': ['/try/file?name=a.txt'],
     'studio.contentRules.tryInRuntime': ['/try/runtime', { rules: 'newest', place: 'input', projectId: NOBODY, runtimeId: NOBODY, area: 'try-out', text: 'Hello' }],
@@ -251,6 +252,8 @@ describe('who may, and what nobody finds afterwards', () => {
     'studio.contentRules.changeExample': [`/examples/${NOBODY}`, { revision: 1, example }],
     'studio.contentRules.deleteExample': [`/examples/${NOBODY}`],
     'studio.contentRules.runExamples': ['/examples/run', { rules: 'newest', after: null }],
+    'studio.contentRules.measures': ['/measures?rules=newest'],
+    'studio.contentRules.measure': ['/measures', { rules: 'newest', projectId: NOBODY, runtimeId: NOBODY, area: 'try-out', rule: 'promises-return' }],
     'studio.contentRules.begin': ['/beginnings/bank', { draft: null, newest: null }],
   }
   test('every route: signed out 401, another organisation 404, and nothing at all while the switch is off', async () => {
@@ -260,7 +263,7 @@ describe('who may, and what nobody finds afterwards', () => {
     await flags.start()
     const off = s.r.m.w.app({ deps: { flags } })
     for (const [route, [rest, body]] of Object.entries(CALLS) as Array<[keyof typeof CALLS, [string, object?]]>) {
-      const { method } = STUDIO_RULE_TRY_ROUTES[route]
+      const { method } = ROUTES[route]
       expect([route, (await s.call(null, method, rest, body)).status]).toEqual([route, 401])
       expect([route, (await s.call(grace(), method, rest, body)).status]).toEqual([route, 404])
       const { status, body: answer } = await off.call(A.owner, method, `/api/v1/orgs/${orgA()}/studio/content-rules${rest}`, body)

@@ -159,9 +159,10 @@ describe('secrets', () => {
 })
 
 describe('the routes', () => {
-  test("the runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's, WEB-17's, CIX-5's, SAG-03's two, CWK-1's, CWK-5's four and PRQ-6's three, CTL-1's and MCH-12's and AUT-1's and CTL-7's two, MCH-2's five and SHW-2's), auth runner, scope none, in ROUTES", () => {
+  test("the runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's, WEB-17's, CIX-5's, SAG-03's two, CWK-1's, CWK-5's four and PRQ-6's three, CTL-1's and MCH-12's and AUT-1's and CTL-7's two, MCH-2's five, SHW-2's, CLI-5's and SHW-6's), auth runner, scope none, in ROUTES", () => {
     expect(Object.fromEntries(Object.values(RUNNER_ROUTES).map((r) => [r.id, `${r.method} ${r.path}`]))).toEqual({
       'runner.register': 'POST /internal/v1/runner/register',
+      'runner.webEditor.settings': 'POST /internal/v1/runner/editor-settings',
       'runner.workspace': 'GET /internal/v1/runner/workspace',
       'runner.refresh': 'POST /internal/v1/runner/refresh',
       'runner.heartbeat': 'POST /internal/v1/runner/heartbeat',
@@ -174,6 +175,10 @@ describe('the routes', () => {
       'runner.fileTransfers.create': 'POST /internal/v1/runner/file-transfers',
       'runner.fileTransfers.upload': 'PUT /internal/v1/runner/file-transfers/:transferId/parts/:partNumber',
       'runner.fileTransfers.complete': 'POST /internal/v1/runner/file-transfers/:transferId/complete',
+      'runner.chatMoves.content': 'GET /internal/v1/runner/chat-moves/:moveId/content',
+      'runner.chatMoves.begin': 'POST /internal/v1/runner/chat-moves/:moveId/begin',
+      'runner.chatMoves.part': 'PUT /internal/v1/runner/chat-moves/:moveId/parts/:part',
+      'runner.chatMoves.finish': 'POST /internal/v1/runner/chat-moves/:moveId/finish',
       'runner.sourceSignIns.create': 'POST /internal/v1/runner/source-sign-ins',
       'runner.aiSettings': 'GET /internal/v1/runner/ai-settings',
       'runner.codeIndex.report': 'POST /internal/v1/runner/code-index',
@@ -192,9 +197,14 @@ describe('the routes', () => {
       'runner.threadMachineCall': 'POST /internal/v1/runner/thread-machines/call',
       'runner.threadHome': 'POST /internal/v1/runner/thread-home',
       'runner.systems': 'GET /internal/v1/runner/systems',
+      'runner.rules': 'GET /internal/v1/runner/rules',
+      'runner.rulesHeld': 'POST /internal/v1/runner/rules/held',
       'runner.personSources': 'POST /internal/v1/runner/person-sources',
       'runner.personSourceStates': 'POST /internal/v1/runner/person-sources/states',
       'runner.repositoryWiki': 'POST /internal/v1/runner/repository-wiki',
+      'runner.data': 'POST /internal/v1/runner/data',
+      'runner.dataAsk': 'POST /internal/v1/runner/data/ask',
+      'runner.dataNote': 'POST /internal/v1/runner/data/note',
       'runner.runFilms.begin': 'POST /internal/v1/runner/run-films',
       'runner.runFilms.picture': 'PUT /internal/v1/runner/run-films/:filmId/pictures/:place',
       'runner.runFilms.part': 'PUT /internal/v1/runner/run-films/:filmId/parts/:partNumber',
@@ -206,7 +216,9 @@ describe('the routes', () => {
       expect(ROUTES[r.id as keyof typeof ROUTES]).toBe(r as never)
       // What a workspace and the machine of a thread say to each other holds files and pieces of a chat (MCH-2)
       const isLine = r.id === 'runner.threadMachineCall' || r.id === 'runner.threadHome'
-      if (r.method === 'POST') expect([r.id, (r as { maxBodyBytes?: number }).maxBodyBytes]).toEqual([r.id, isLine ? THREAD_LINE_MAX_BYTES : RUNNER_MAX_BODY_BYTES])
+      // All settings files of a person at once, each character written as \\u0001 (SHW-6)
+      const isSettings = r.id === 'runner.webEditor.settings'
+      if (r.method === 'POST') expect([r.id, (r as { maxBodyBytes?: number }).maxBodyBytes]).toEqual([r.id, isLine ? THREAD_LINE_MAX_BYTES : isSettings ? 4 * 1024 * 1024 : RUNNER_MAX_BODY_BYTES])
     }
     expect(RUNNER_MAX_BODY_BYTES).toBe(1024 * 1024)
     expect(RUNNER_ROUTES['runner.heartbeat'].body).toBe(RunnerHeartbeat)

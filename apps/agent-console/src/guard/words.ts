@@ -1,10 +1,10 @@
 /** Guardrails as a service in words (GRD-6, docs/agents/checks-for-programs.md): what can come back, what was found, and what a policy asks for. */
-import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES } from '@nexgile/agent-spec/content'
+import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, HIDDEN_DATES, HIDDEN_LINKS } from '@nexgile/agent-spec/content'
 import type { Answer, CallInput } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { kindsInWords, type Place } from '../pages/kinds.ts'
 import { nameOfRule } from '../rules/names.ts'
-import { SET_NAMES, SETS } from '../rules/sets.ts'
+import { ASKED_COMING_IN, SET_NAMES, SETS } from '../rules/sets.ts'
 import { visible } from '../ui/outside.ts'
 import type { PillTone } from '../ui/Pill.tsx'
 import { CONDITIONS, type Condition, MAPS, TOOL_RULES, UNITS } from './form.ts'
@@ -78,8 +78,12 @@ export function linesOf(texts: Texts, policy: unknown): PolicyLine[] {
   const only = isObject(rules.only_topics) ? rules.only_topics : null
   const judged = isObject(rules.judged) ? rules.judged : {}
   const judgedAt = placesOf(judged.places, ['input', 'to_system'])
+  const given = isObject(rules.hidden_as) ? rules.hidden_as : {}
+  const as = { date: HIDDEN_DATES.find((one) => one === given.date), link: HIDDEN_LINKS.find((one) => one === given.link) }
   return [
     ...objects(rules.data).map((rule): PolicyLine => ({ what: kindsInWords(texts, known(CONTENT_SHAPES, rule.kinds), true), places: placesOf(rule.places), ...thenOf(rule.then, 'hide') })),
+    ...(as.date ? [{ what: t('content.hiddenAs.date'), places: ['to_model'], then: `content.hiddenAs.date.${as.date}`, look: 'hide' } as const] : []),
+    ...(as.link ? [{ what: t('content.hiddenAs.link'), places: ['to_model'], then: `content.hiddenAs.link.${as.link}`, look: 'hide' } as const] : []),
     ...objects(rules.own).map((rule): PolicyLine => ({ what: text(rule.name), about: t('guard.rule.own'), places: placesOf(rule.places), ...thenOf(rule.then, 'hide') })),
     ...objects(rules.topics).map((rule): PolicyLine => ({ what: text(rule.name), about: text(rule.about), places: placesOf(rule.places, ['to_system']), ...thenOf(rule.then, 'refuse') })),
     ...objects(rules.harm).map((rule): PolicyLine => {
@@ -92,7 +96,11 @@ export function linesOf(texts: Texts, policy: unknown): PolicyLine[] {
     ...(isObject(rules.sense) ? [{ what: t('content.sense'), places: null, ...thenOf(rules.sense.then, 'ask_again') }] : []),
     ...SETS.flatMap((set): PolicyLine[] => {
       const ids = isObject(judged.sets) ? strings(judged.sets[set]) : []
-      return ids.length === 0 ? [] : [{ what: t('guard.rule.set', { set: t(SET_NAMES[set]) }), about: inList(ids.map((rule) => nameOfRule(texts, { what: 'rule', rule }))), places: judgedAt, ...thenOf('by_severity', 'by_severity') }]
+      const line = (some: readonly string[], places: readonly Place[]): PolicyLine[] =>
+        some.length === 0 ? [] : [{ what: t('guard.rule.set', { set: t(SET_NAMES[set]) }), about: inList(some.map((rule) => nameOfRule(texts, { what: 'rule', rule }))), places, ...thenOf('by_severity', 'by_severity') }]
+      if (judged.places !== undefined) return line(ids, judgedAt)
+      const comingIn = (id: string): boolean => ASKED_COMING_IN.some((one) => one === id)
+      return [...line(ids.filter(comingIn), judgedAt), ...line(ids.filter((id) => !comingIn(id)), ['to_system'])]
     }),
     ...objects(judged.own).map((rule): PolicyLine => ({
       what: t('guard.rule.worded', { name: text(rule.name), severity: t(`severity.${oneOf(['low', 'medium', 'high', 'critical'] as const, rule.severity, 'high')}`) }), about: text(rule.rule), places: placesOf(rule.places, judgedAt), ...thenOf('by_severity', 'by_severity'),

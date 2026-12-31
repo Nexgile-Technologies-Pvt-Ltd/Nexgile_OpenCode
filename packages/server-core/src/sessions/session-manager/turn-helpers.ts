@@ -143,6 +143,10 @@ export interface SessionCompletionEvent {
   budgetEnd?: BudgetEndNotice
   /** With `budgetEnd`: it goes on by itself then, with another turn. Its work is not over. */
   goesOn?: boolean
+  /** The error limit stopped it (PRV-04): so many tool calls had failed one after another. */
+  mistakes?: number
+  /** It waits for somebody to sign in at a source (CTL-7), in one sentence. It goes on by itself then. */
+  waitsFor?: string
   /** With `reason` `error`: what kind of error it was, as its row names it. */
   errorCode?: string
   /**
@@ -235,7 +239,7 @@ export function canSteerTextPayload(
 ): boolean {
   if (attachments?.length || storedAttachments?.length) return false
   return !Object.entries(options ?? {}).some(([key, value]) => {
-    if (value === undefined || key === 'optimisticMessageId') return false
+    if (value === undefined || key === 'optimisticMessageId' || key === 'sentAs') return false
     if ((key === 'skillSlugs' || key === 'badges') && Array.isArray(value) && !value.length) return false
     if (key === 'hidden' && value === false) return false
     // Only how the chat shows the message: the model reads the same words

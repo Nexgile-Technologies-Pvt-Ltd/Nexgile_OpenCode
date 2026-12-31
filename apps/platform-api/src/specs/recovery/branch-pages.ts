@@ -180,8 +180,8 @@ export function branchState(area: Pick<AreaRow, 'branch'>, tree: readonly TreePa
   return { pages, written: own, left: pagesLeft(pages, own).filter((p) => p.kind !== 'product' || !said.has(p.featureId)) }
 }
 
-/** How long the answers of each branch of a run worked until `at`. */
-async function workedOf(tx: OrgTx, runId: string, at: Date): Promise<Map<string, number>> {
+/** How long the answers of each area of a run worked until `at`: not while the run was paused, nor while a try that failed rested. */
+export async function workedOf(tx: OrgTx, runId: string, at: Date): Promise<Map<string, number>> {
   const rows = await tx.named('specs.recovery.branch_worked')<{ areaId: string; ms: number }>`
     select area_id as "areaId", greatest(0, sum(extract(epoch from coalesce(finished_at, ${at}) - started_at)) * 1000)::float8 as ms from recovery_jobs
     where org_id = ${tx.orgId} and run_id = ${runId} and area_id is not null group by area_id`
@@ -299,7 +299,7 @@ export async function findPages(tx: OrgTx, run: RunRef, origin: string): Promise
   return pageFinder(all.map((p) => ({ name: p.name, title: p.title, address: pagePath(project, p.kind, p.name) })))
 }
 
-export type FoundPage = { title: string; kind: RecoveryDocumentKind } & ({ state: 'project'; markdown: string } | { state: 'draft'; markdown: string; /** What its answer got words of (TRC-9). */ givenFiles: string[] } | { state: 'coming' })
+export type FoundPage = { title: string; kind: RecoveryDocumentKind } & ({ state: 'project'; markdown: string } | { state: 'draft'; markdown: string; /** What its answer got words of (TRC-9). */ givenFiles: string[] } | { state: 'coming'; /** The person approved it: a branch of this round writes it. */ isAskedFor: boolean })
 
 /** A page as an answer of the run may read it (`read_run_page`), by its title or its name: of the project, the draft of a branch, or one that is still to come; null: there is no such page. */
 export async function pageOfRun(tx: OrgTx, run: RunRef, named: string): Promise<FoundPage | null> {
@@ -314,8 +314,9 @@ export async function pageOfRun(tx: OrgTx, run: RunRef, named: string): Promise<
     from recovery_documents d join spec_agent_chat_messages m on m.org_id = d.org_id and m.id = d.message_id
     where d.org_id = ${tx.orgId} and d.run_id = ${run.id} and d.document_id is null and (d.name = ${name} or d.title_key = ${key}) order by d.name = ${name}, d.kind limit 1`
   if (draft?.markdown) return { title: draft.title, kind: draft.kind, state: 'draft', markdown: draft.markdown, givenFiles: draft.givenFiles }
-  const coming = (await treePages(tx, run)).find((p) => p.name !== null && (titleKey(p.title) === key || p.name === name))
-  return coming ? { title: coming.title, kind: 'feature', state: 'coming' } : null
+  // (a feature without a name of its page yet is one that the person did not have written so far)
+  const coming = (await treePages(tx, run)).find((p) => titleKey(p.title) === key || (p.name !== null && p.name === name))
+  return coming ? { title: coming.title, kind: 'feature', state: 'coming', isAskedFor: coming.name !== null } : null
 }
 
 // ---- when a branch, or the run, is over ----

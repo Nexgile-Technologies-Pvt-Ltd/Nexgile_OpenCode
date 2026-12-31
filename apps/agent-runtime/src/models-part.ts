@@ -4,13 +4,13 @@ import { resolve } from 'node:path'
 import type { Clock, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
 import { NetworkProblem, openNetwork, type Network, type OpenNetwork } from '@nexgile/agent-runtime/http'
 import { askOne, type AzureTokens, connectionsIn, type ConnectionSettings, createModelClient, localSecrets, type ModelClientParts, ModelTests, SecretMissing, tellOperators, statesInStore, type KeyPlace, type ModelStates, type SecretSource } from '@nexgile/agent-runtime/models'
-import { type HeldRules, nameNotAllowed, notAllowed } from '@nexgile/agent-runtime/organization-rules'
+import { connectionNotAllowed, type HeldRules, nameNotAllowed, notAllowed } from '@nexgile/agent-runtime/organization-rules'
 import { createPictureModels, type PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
-import type { ModelRules } from './area-settings/not-allowed.ts'
+import type { ModelRules, PlaceRules } from './area-settings/not-allowed.ts'
 import { hasFeature } from './features.ts'
 import type { Log } from './log.ts'
 import { SettingsError, type Settings } from './settings.ts'
@@ -89,6 +89,9 @@ export const modelRulesOf = (settings: Pick<Settings, 'models'>, held: () => Hel
   return why && { ...why, name: nameNotAllowed(held(), one) }
 }
 
+/** The same of a connection that somebody saves, whatever its models are called. */
+export const placeRulesOf = (settings: Pick<Settings, 'models'>, held: () => HeldRules['models']): PlaceRules => (area, name, connection) => connectionNotAllowed(held(), asPromised(settings, area, name, connection))
+
 /** It is of one area, whose administrator has saved it on a page, now or before somebody has put it into the settings file. */
 const isOfArea = ({ models }: Settings) => (_area: string, connection: string): boolean => !Object.hasOwn(models.connections, connection)
 
@@ -132,10 +135,19 @@ export async function createModels(base: ModelsBase): Promise<ModelClient> {
 export const createPictures = (base: ModelsBase): PictureModels => createPictureModels({ ...ofEveryCall(base), states: statesOf(base), isOn: (area) => hasFeature(base.settings, area, 'files') })
 
 type OfOneModel = Omit<ModelsBase, 'releases' | 'rules'>
-/** Asks one model of an area alone, for a test of it. `line`: another way there, on which a check sees what comes back (RDY-4). */
-export const asksOneModel = ({ settings, areaSettings, secrets, network, azure, store, stops, whyNot, clock, machineClock }: OfOneModel) => ({ fetch = network.fetch, hears }: { fetch?: Network['fetch']; hears?: ModelClientParts['hears'] } = {}): ReturnType<typeof askOne> =>
+interface HowToAsk {
+  /** Another way there, on which a check sees what comes back (RDY-4). */
+  fetch?: Network['fetch']
+  hears?: ModelClientParts['hears']
+  /** A connection that nobody has saved yet, with the key that somebody has typed (BLD-1). */
+  unsaved?: { name: string; connection: ConnectionSettings; secrets: SecretSource }
+}
+/** Asks one model of an area alone, for a test of it. */
+export const asksOneModel = ({ settings, areaSettings, secrets, network, azure, store, stops, whyNot, clock, machineClock }: OfOneModel) => ({ fetch = network.fetch, hears, unsaved }: HowToAsk = {}): ReturnType<typeof askOne> =>
   askOne({
-    connectionsOf: (area) => areaSettings.of(area, 'modelConnections'), secrets, network: { ...network, fetch }, azure, stops, whyNot, tell: tellOperators({ store, clock }), clock: machineClock,
+    connectionsOf: (area) => (unsaved ? { [unsaved.name]: unsaved.connection } : areaSettings.of(area, 'modelConnections')), secrets: unsaved?.secrets ?? secrets, network: { ...network, fetch }, azure, stops, whyNot,
+    // whoever tries what is not saved sees at once what is wrong with it
+    tell: unsaved ? () => Promise.resolve() : tellOperators({ store, clock }), clock: machineClock,
     hasNewWays: (area) => hasFeature(settings, area, 'models'), staysAtItsAddress: isOfArea(settings), ...(hears && { hears }),
   })
 

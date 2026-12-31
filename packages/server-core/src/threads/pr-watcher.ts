@@ -32,6 +32,7 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { stillMay } from '@nexgile/shared/agent/person-rights'
 import { projectPrPollMinutes } from '@nexgile/shared/threads/project-settings'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { appendProjectChatEntry, getProjectThreadsPath, newThreadsId, readThreadsIndex, updateThreads } from '@nexgile/shared/threads'
@@ -183,10 +184,10 @@ export class ThreadPrWatcher {
    * The card's **Merge when ready**: never a default, and off is no field at all. Turning it on
    * forgets the merges `gh` refused, so the next read tries again, and reads the PR now.
    */
-  async setMergeWhenReady(workspaceId: string, projectIdOrSlug: string, threadId: string, on: boolean): Promise<ThreadRecord> {
+  async setMergeWhenReady(workspaceId: string, projectIdOrSlug: string, threadId: string, on: boolean, personId?: string): Promise<ThreadRecord> {
     const saved = await this.setSwitch(workspaceId, projectIdOrSlug, threadId, (pr) => {
-      const next: ThreadPr = { ...pr, mergeWhenReady: true }
-      if (!on) delete next.mergeWhenReady
+      const { mergeWhenReady: _was, mergeWhenReadyBy: _by, ...rest } = pr
+      const next: ThreadPr = on ? { ...rest, mergeWhenReady: true, ...(personId ? { mergeWhenReadyBy: personId } : {}) } : rest
       return next
     }, (entry) => {
       if (on) entry.seen = entry.seen.filter(key => !key.startsWith('merge-failed:'))
@@ -455,8 +456,12 @@ export class ThreadPrWatcher {
     const asked = `merge-asked:${head}`
     const failed = `merge-failed:${head}:${entry.changedAt ?? ''}`
     if (seen.has(asked) || seen.has(failed)) return false
+    // CTL-3: whoever turned it on may merge at the moment it merges; while nobody knows, the next read asks again
+    const may = stillMay(thread.pr?.mergeWhenReadyBy, 'merge')
+    if (may === 'later') return false
     let method: ThreadMergeMethod
     try {
+      if (may === 'no') throw new Error('Whoever turned on Merge when ready does not have the right to merge here.')
       method = await this.github.mergeMethod(cwd, target.pr)
       await this.github.prMerge(cwd, target.pr, { method, head })
     } catch (error) {
@@ -530,12 +535,14 @@ export class ThreadPrWatcher {
       const repo = target.folder ? th.repos?.find(r => r.folder === target.folder) : undefined
       const current = target.folder ? repo?.pr : th.pr
       if (!current || current.number !== summary.number) return
-      const { watch, mergeWhenReady } = current
+      const { watch, mergeWhenReady, mergeWhenReadyBy } = current
       const next: ThreadPr = { ...summary }
       delete next.watch
       delete next.mergeWhenReady
+      delete next.mergeWhenReadyBy
       if (watch === false) next.watch = false
       if (mergeWhenReady) next.mergeWhenReady = true
+      if (mergeWhenReady && mergeWhenReadyBy) next.mergeWhenReadyBy = mergeWhenReadyBy
       const { at: _was, ...before } = current
       const { at: _now, ...after } = next
       changed = JSON.stringify(before) !== JSON.stringify(after)

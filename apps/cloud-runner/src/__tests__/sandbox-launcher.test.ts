@@ -10,7 +10,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import http from 'node:http'
 import net from 'node:net'
 import { join } from 'node:path'
-import { detectSandboxBackend, OTHER_COMMANDS, SandboxUnavailableError, SESSION_GIT_ENV, sessionGitName, shellOf } from '@nexgile/shared/sandbox'
+import { detectSandboxBackend, OTHER_COMMANDS, SANDBOX_DOCKER_ENV, SANDBOX_SYSTEM_ENV, SandboxUnavailableError, SESSION_GIT_ENV, sessionGitName, shellOf } from '@nexgile/shared/sandbox'
 import { setSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { systemsFiles } from '@nexgile/shared/sandbox/systems'
@@ -44,14 +44,18 @@ describe('commandEnv', () => {
 
   it('names the runner\'s files and puts them in the environment for every session sandbox', () => {
     const paths = { dataDir: '/data', configDir: '/data/config', homeDir: '/data/home', workspaceRoot: '/data/workspace', gitCredentialSocket: '/run/nexgile/git-credentials.sock', tokenFiles: ['/srv/dev-token'] }
-    expect(runnerHiddenPaths(paths)).toEqual(['/run/nexgile', '/run/nexgile-bootstrap', '/run/nexgile-dev', '/tmp/nexgile-screen', '/tmp/.nexgile-systems', '/tmp/.nexgile-docker', '/opt/nexgile/git-sandbox', '/data/.nexgile-volume.json', '/data/.lease', '/data/containers', '/data/home/.claude', '/data/home/.nexgile', '/srv/dev-token'])
+    expect(runnerHiddenPaths(paths)).toEqual(['/run/nexgile', '/run/nexgile-bootstrap', '/run/nexgile-dev', '/tmp/nexgile-screen', '/tmp/.nexgile-systems', '/tmp/.nexgile-docker', '/opt/nexgile/git-sandbox', '/data/.nexgile-volume.json', '/data/.lease', '/data/containers', '/data/.nexgile-editor', '/data/home/.claude', '/data/home/.nexgile', '/srv/dev-token'])
     expect(sandboxEnv(paths)).toEqual({
-      NEXGILE_SANDBOX_EXTRA_HIDDEN: '/run/nexgile:/run/nexgile-bootstrap:/run/nexgile-dev:/tmp/nexgile-screen:/tmp/.nexgile-systems:/tmp/.nexgile-docker:/opt/nexgile/git-sandbox:/data/.nexgile-volume.json:/data/.lease:/data/containers:/data/home/.claude:/data/home/.nexgile:/srv/dev-token',
+      NEXGILE_SANDBOX_EXTRA_HIDDEN: '/run/nexgile:/run/nexgile-bootstrap:/run/nexgile-dev:/tmp/nexgile-screen:/tmp/.nexgile-systems:/tmp/.nexgile-docker:/opt/nexgile/git-sandbox:/data/.nexgile-volume.json:/data/.lease:/data/containers:/data/.nexgile-editor:/data/home/.claude:/data/home/.nexgile:/srv/dev-token',
       NEXGILE_SANDBOX_EXTRA_BINDS: '/run/nexgile/git-credentials.sock',
     })
     expect(sandboxEnv({ ...paths, sessionGitDir: '/run/nexgile/git' }).NEXGILE_SANDBOX_SESSION_GIT).toBe('/run/nexgile/git:/run/nexgile/git-credentials.sock')
     expect(sandboxEnv({ ...paths, screenSocketDir: '/tmp/.X11-unix' }).NEXGILE_SANDBOX_SCREEN).toBe('/tmp/.X11-unix')
     expect(sandboxEnv({ ...paths, dockerFolder: '/tmp/.nexgile-docker/shared' }).NEXGILE_SANDBOX_DOCKER).toBe('/tmp/.nexgile-docker/shared')
+    // Certificates that a machine brings are for the workspace's own system folders, and none from a folder that is hidden
+    const certificates = ['/etc/ssl/certs/ca-certificates.crt', '/run/nexgile-bootstrap/rpc-ca.crt']
+    expect(sandboxEnv({ ...paths, systemFolder: '/data/system' }, certificates)).toMatchObject({ NEXGILE_SANDBOX_SYSTEM: '/data/system', NEXGILE_SANDBOX_TRUSTED: certificates[0] })
+    expect(sandboxEnv(paths, certificates).NEXGILE_SANDBOX_TRUSTED).toBeUndefined()
   })
 
   it('lets commands write the tool folders of the home folder, not the home folder, and names the file their bash reads first', () => {
@@ -110,17 +114,24 @@ describe('makeToolFolders', () => {
     }
   })
 
-  it.skipIf(process.platform === 'win32')('puts the folders of the workspace\'s environment on the PATH, behind the workspace\'s own helpers (MCH-3)', () => {
+  it.skipIf(process.platform === 'win32')('puts the folders of the workspace\'s environment on the PATH, behind the workspace\'s own helpers and before the image\'s Node.js (MCH-3)', () => {
     const run = (env: Record<string, string>, command = 'echo "$PATH"') =>
       Bun.spawnSync(['bash', '-c', command], { env: { PATH: '/usr/bin:/bin', HOME: '/data/home', BASH_ENV: join(import.meta.dir, '../../../../infra/runner/etc/commands.sh'), ...env } }).stdout.toString().trim().split(':')
     const plain = run({})
     const path = run({ NEXGILE_ENV_PATH_BEFORE: '/data/a:/data/b', NEXGILE_ENV_PATH_AFTER: '/data/z' })
     expect(path.filter(p => !['/data/a', '/data/b', '/data/z'].includes(p))).toEqual(plain)
-    expect(path.slice(path.indexOf('/data/a'), path.indexOf('/data/a') + 3)).toEqual(['/data/a', '/data/b', '/usr/bin'])
-    expect(path.slice(0, 3)).toEqual(['/opt/nexgile/node', '/opt/nexgile/bin', '/app/apps/electron/dist/resources/bin'])
+    expect(path.slice(path.indexOf('/data/a'), path.indexOf('/data/a') + 3)).toEqual(['/data/a', '/data/b', '/opt/nexgile/node'])
+    expect(path.slice(0, 2)).toEqual(['/opt/nexgile/bin', '/app/apps/electron/dist/resources/bin'])
     expect(path.at(-1)).toBe('/data/z')
     // A shell inside a shell reads the file again and adds nothing
     expect(run({ NEXGILE_ENV_PATH_BEFORE: '/data/a:/data/b', NEXGILE_ENV_PATH_AFTER: '/data/z' }, `bash -c 'echo "$PATH"'`)).toEqual(path)
+  })
+
+  it.skipIf(process.platform === 'win32')('lets the programs of the clouds and of Kubernetes keep their settings where a command may write (MCH-5)', () => {
+    const run = (env: Record<string, string> = {}) =>
+      Bun.spawnSync(['bash', '-c', 'echo "$AZURE_CONFIG_DIR $CLOUDSDK_CONFIG $KUBECONFIG $AWS_CONFIG_FILE $AWS_SHARED_CREDENTIALS_FILE"'], { env: { PATH: '/usr/bin:/bin', HOME: '/data/home', BASH_ENV: join(import.meta.dir, '../../../../infra/runner/etc/commands.sh'), ...env } }).stdout.toString().trim().split(' ')
+    expect(run()).toEqual(['azure', 'gcloud', 'kube/config', 'aws/config', 'aws/credentials'].map(p => `/data/home/.local/config/${p}`))
+    expect(run({ KUBECONFIG: '/data/workspace/kube.yaml' })[2]).toBe('/data/workspace/kube.yaml')
   })
 
   it.skipIf(process.platform !== 'linux')('gives a Gradle build beside another one a home of its own that begins with the same libraries (#1111)', async () => {
@@ -462,6 +473,60 @@ linux('createSandboxLauncher for real (bubblewrap)', () => {
       child.on('close', () => done(out))
     })
   }
+
+  it('shows a person\'s editor the program and that person\'s part, and no other command any of it (SHW-6)', async () => {
+    const editors = join(paths.dataDir, '.nexgile-editor')
+    const [layer, eddie, mia] = [join(editors, 'layers', 'x'), join(editors, 'people', 'eddie'), join(editors, 'people', 'mia')]
+    const state = join(paths.homeDir, '.config', 'code-server')
+    for (const dir of [layer, state, ...[eddie, mia].map(one => join(one, 'state'))]) mkdirSync(dir, { recursive: true })
+    writeFileSync(join(layer, 'program'), 'PROGRAM')
+    for (const one of [eddie, mia]) writeFileSync(join(one, 'settings.json'), `SETTINGS of ${one}`)
+    writeFileSync(join(state, 'shared'), 'SHARED')
+    const launcher = createSandboxLauncher({ paths, env: { dropped: new Set(), workspaceSecrets: () => ({}) }, limitRun: () => [] })
+    const cwd = paths.workspaceRoot
+    try {
+      const say = `ls ${editors}/people; cat ${layer}/program ${eddie}/settings.json ${mia}/settings.json ${paths.configDir}/config.json; echo x > ${layer}/program || echo read-only; ls ${state}; echo mine > ${state}/mine`
+      const editor = await launcher.launch({ command: say, shell: true, cwd, env: { ...process.env } as Record<string, string>, purpose: 'terminal', interactive: true, sessionId: 'ed-1', readable: [layer], writable: [eddie], mounts: [{ source: join(eddie, 'state'), target: state }] })
+      const said = await run(editor, cwd)
+      expect(said).toContain('PROGRAM')
+      expect(said).toContain(`SETTINGS of ${eddie}`)
+      expect(said).not.toContain(`SETTINGS of ${mia}`)
+      expect(said).not.toContain('CONFIG-SECRET')
+      expect(said).toContain('read-only')
+      expect(said).not.toContain('shared')
+      expect(readdirSync(join(eddie, 'state'))).toEqual(['mine'])
+      expect(readdirSync(state)).toEqual(['shared'])
+      const other = await launcher.launch({ command: `ls -A ${editors}; cat ${eddie}/settings.json`, shell: true, cwd, env: { ...process.env } as Record<string, string>, purpose: 'terminal', interactive: true, sessionId: 'chat-1' })
+      expect(await run(other, cwd)).toMatch(/^[^\n]*No such file or directory\n$/)
+    } finally {
+      await launcher.dispose()
+    }
+  })
+
+  it('gives the workspace\'s own system folders and Docker to the commands of people and agents, not to the runner\'s own (MCH-5)', async () => {
+    const [system, docker] = [join(paths.dataDir, 'system'), join(root, 'docker')]
+    for (const dir of [system, docker]) mkdirSync(dir, { recursive: true })
+    writeFileSync(join(system, 'ready'), '')
+    const before = [SANDBOX_SYSTEM_ENV, SANDBOX_DOCKER_ENV].map(name => [name, process.env[name]] as const)
+    Object.assign(process.env, { [SANDBOX_SYSTEM_ENV]: system, [SANDBOX_DOCKER_ENV]: docker })
+    const launchers = [false, true].map(runnersOwn => createSandboxLauncher({ paths, env: rules, limitRun: () => [], ...(runnersOwn ? { runnersOwn } : {}) }))
+    try {
+      const has = async (purpose: LaunchRequest['purpose'], launcher = launchers[0]!) => {
+        const { args } = await launcher.launch({ command: 'true', cwd: join(paths.workspaceRoot, 'repo'), env: {}, purpose })
+        return [args.includes(join(system, 'usr')), args.includes(docker)]
+      }
+      for (const purpose of ['hook', 'setup', 'mcp', 'terminal', 'other'] as const) expect([purpose, ...await has(purpose)]).toEqual([purpose, true, true])
+      for (const purpose of ['lsp', 'script', 'engine'] as const) expect([purpose, ...await has(purpose)]).toEqual([purpose, false, false])
+      expect(await has('other', launchers[1])).toEqual([false, false])
+    } finally {
+      for (const [name, value] of before) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
+      for (const launcher of launchers) await launcher.dispose()
+      rmSync(system, { recursive: true })
+    }
+  })
 
   it('a hook sees bwrap, its own processes only, no runner file or variable, the workspace secrets and the socket', async () => {
     const outcomes: LaunchOutcome[] = []

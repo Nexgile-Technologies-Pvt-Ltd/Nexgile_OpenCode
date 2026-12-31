@@ -7,9 +7,10 @@
  *   recent items, workspace colours) except `craft-theme`, the person's theme for this browser.
  *   The web app's own per-browser choices stay: `nexgile.web.notifications.v1` and
  *   `nexgile.web.crashReporting.v1` (WEB-02), which hold a yes or a no and no workspace data. The list of the documents and
- *   work items the person opened last (`RECENT_LIST_PREFIX`, with their titles) goes only when the person signs out.
+ *   work items the person opened last (`RECENT_LIST_PREFIX`, with their titles) goes only when the person signs out, and so do the
+ *   answers to an agent's questions that they did not send (`KEPT_ANSWERS_PREFIX`).
  * - `sessionStorage`: everything but a pending invitation (`nexgile.web.pendingInvitation`, WEB-03, a
- *   guest's, `nexgile.web.pendingGuestInvitation`, SGN-2.2, and a step of a setup, `nexgile.web.pendingSetupStep`), which the page's "Use another account" saves just before it signs out so that the
+ *   guest's, `nexgile.web.pendingGuestInvitation`, SGN-2.2, a step of a setup, `nexgile.web.pendingSetupStep`, and an Owner's way back, `nexgile.web.pendingWayBack`, CTL-4), which the page's "Use another account" saves just before it signs out so that the
  *   invitation is still there after the next sign-in. What somebody typed into a form of Studio and did not send
  *   (`STUDIO_UNSENT_PREFIX`) goes only when the person signs out, as the drafts below; so does what stood in the fields of another page
  *   (`KEPT_TYPING_PREFIX`, `shell/kept-typing.ts`) and in the agent's box (`KEPT_CHAT_KEY`), when the session ended by itself.
@@ -25,7 +26,7 @@
  *
  * Every step is on its own: a browser that refuses one storage still clears the others.
  */
-import { PENDING_GUEST_INVITATION_KEY, PENDING_INVITATION_KEY, PENDING_SETUP_STEP_KEY } from '../shell/invite-token'
+import { PENDING_GUEST_INVITATION_KEY, PENDING_INVITATION_KEY, PENDING_SETUP_STEP_KEY, PENDING_WAY_BACK_KEY } from '../shell/invite-token'
 import { forgetRefused } from '../shell/steady-storage'
 
 /** The shared app's prefix for its `localStorage` keys. */
@@ -35,7 +36,7 @@ export const SHARED_APP_KEY_PREFIX = 'craft-'
 export const KEPT_LOCAL_KEYS: readonly string[] = ['craft-theme', 'nexgile.web.notifications.v1', 'nexgile.web.crashReporting.v1']
 
 /** `sessionStorage` keys kept on sign-out. */
-export const KEPT_SESSION_KEYS: readonly string[] = [PENDING_INVITATION_KEY, PENDING_GUEST_INVITATION_KEY, PENDING_SETUP_STEP_KEY]
+export const KEPT_SESSION_KEYS: readonly string[] = [PENDING_INVITATION_KEY, PENDING_GUEST_INVITATION_KEY, PENDING_SETUP_STEP_KEY, PENDING_WAY_BACK_KEY]
 
 /** The database of `studio/code/kept-drafts.ts`. The name stands here, because nothing of Studio loads with the page. */
 export const STUDIO_DRAFTS_DATABASE = 'nexgile-studio-drafts'
@@ -60,6 +61,9 @@ export const OFFLINE_PERSON_KEY = 'nexgile.specs.offlinePerson'
 
 /** The `localStorage` keys of `specs/home/recent.ts`: person, organisation and project follow. */
 export const RECENT_LIST_PREFIX = 'nexgile.specs.recent.'
+
+/** The `localStorage` keys of `specs/agent/chat/course.ts`: answers to an agent's questions that were not sent. The person's id follows. */
+export const KEPT_ANSWERS_PREFIX = 'nexgile.specs.agentChat.answers.'
 
 type StorageLike = Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem' | 'removeItem' | 'clear'>
 type CachesLike = Pick<CacheStorage, 'keys' | 'delete'>
@@ -116,7 +120,7 @@ export async function clearWorkspaceDataFromBrowser(deps: ClearBrowserDataDeps =
   if (local) {
     try {
       for (const key of keysOf(local)) {
-        const theirs = !deps.keepsUnsent && (key.startsWith(RECENT_LIST_PREFIX) || key === OFFLINE_PERSON_KEY)
+        const theirs = !deps.keepsUnsent && (key.startsWith(RECENT_LIST_PREFIX) || key.startsWith(KEPT_ANSWERS_PREFIX) || key === OFFLINE_PERSON_KEY)
         if (theirs || (key.startsWith(SHARED_APP_KEY_PREFIX) && !KEPT_LOCAL_KEYS.includes(key))) {
           local.removeItem(key)
           cleared.localKeys++

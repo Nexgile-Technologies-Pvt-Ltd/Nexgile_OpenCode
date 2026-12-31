@@ -161,6 +161,7 @@ export const PastWork = z.strictObject({
       truncated: z.boolean(),
     })
     .nullable(),
+  /** Before the first reading: those that it would read, each `waiting`. Without one there is nothing to start. */
   repositories: z.array(PastWorkRepository).max(L.repositories),
   /** Repositories of the project that this person may not open: nothing of them is counted here. */
   hiddenRepositories: Count,

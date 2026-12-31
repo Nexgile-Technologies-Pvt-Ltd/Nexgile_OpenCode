@@ -136,6 +136,7 @@ test('the file for a spreadsheet is written as the computer of the person takes 
 })
 
 test('who builds agents sees no person, also not by the address; an auditor sees all; whoever has only a role of a package sees nothing', async ({ browser, bench }) => {
+  await bench.asWritten('farthing')
   const area = 'farthing'
   const mia = await newPerson(bench, area, 'Mia Member')
   await bench.tell('used', { area, month: thisMonth(), lines: [{ payer: mia, usd: '3.5' }] })
@@ -169,6 +170,7 @@ test('who builds agents sees no person, also not by the address; an auditor sees
 })
 
 test('the address for a finance program, and a key that opens it and nothing else', async ({ context, bench }) => {
+  await bench.asWritten('florin', 'garden')
   const area = 'florin'
   const { page } = await open(bench, context, area, { asked: '?time=last_month&by=person' })
   await main(page).getByRole('button', { name: 'For programs' }).click()
@@ -434,6 +436,7 @@ test('the last ninety days by cost centre and then by agent: what adds up does, 
 })
 
 test('any two days, a year ago, by week: what is asked for is said in words, and what is not kept any more too', async ({ context, bench }) => {
+  await bench.asWritten('farthing')
   const area = 'farthing'
   const mia = await newPerson(bench, area, 'Mia Member')
   for (const [day, runs] of [['2025-12-24', 2], ['2026-12-23', 3], ['2026-12-28', 1]] as const) await bench.tell('worked', { area, day, lines: [{ payers: [mia], runs, usd: String(runs) }] })
@@ -471,6 +474,7 @@ test('any two days, a year ago, by week: what is asked for is said in words, and
 })
 
 test('a report that takes a while says so and comes by itself, and its file is made before the browser saves it', async ({ context, bench }) => {
+  await bench.asWritten('centime')
   const area = 'centime'
   await bench.tell('worked', { area, day: dayAgo(3), lines: [{ payers: [await newPerson(bench, area, 'Mia Member')], runs: 7 }] })
   const being = { status: 202, headers: { 'retry-after': '3' }, contentType: 'application/json', body: JSON.stringify({ isBeingMade: true, since: new Date().toISOString(), message: 'It is being made.' }) }

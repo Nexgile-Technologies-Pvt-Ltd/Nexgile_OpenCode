@@ -325,11 +325,7 @@ package = agent_package(
             expect=testing.expect(
                 result="ready",
                 actions=[testing.happened(open_pull_request, 1), testing.happened(push_repair, 1)],
-                systems=[
-                    testing.shows(
-                        get_branch, "${output.is_there}", with_={"repository": "acme/shop", "branch": "agent/issue-214"}
-                    )
-                ],
+                systems=[testing.shows(get_branch, "${output.is_there}", with_={"repository": "acme/shop", "branch": "agent/issue-214"})],
                 output=[
                     lambda c: c.output.is_repaired == True,  # noqa: E712
                     lambda c: length(c.output.repositories) == 1,

@@ -19,8 +19,9 @@
  * Logs, metrics and audit rows carry ids, numbers, states and codes: never a command, a line of the log or the name of a repository.
  */
 import type { JobQueue, OrgTx } from '@nexgile/db'
-import type { EnvironmentBuildFailure } from '@nexgile/platform-client'
+import { environmentName, type EnvironmentBuildFailure } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../audit/catalogue.ts'
+import { peopleWho } from '../authz/own-roles.ts'
 import { ApiError } from '../http/errors.ts'
 import { RunnerCallError } from '../modules/runners/call-runner.ts'
 import { getWorkspace, lockWorkspace, orgSuspended, setDesiredState, type WorkspaceRow } from '../modules/runners/store.ts'
@@ -28,9 +29,10 @@ import { newCopyRef } from '../modules/runners/volume-copies.ts'
 import { readAnswer, type BuildAnswer } from './answer.ts'
 import { ENVIRONMENTS_ACTOR, ENVIRONMENTS_SERVICE, type EnvironmentsEnv } from './env.ts'
 import {
-  appendLog, claimBuild, clearLog, dueBuilds, readEnvironmentRow, repositoriesOfEnvironments, saveBuild, ClaimLostError,
-  type BuildChanges, type BuildPlace, type BuildRow,
+  appendLog, claimBuild, clearLog, dueBuilds, newestBuilds, putPackages, readEnvironmentRow, repositoriesOfEnvironments, saveBuild, ClaimLostError,
+  type BuildChanges, type BuildPlace, type BuildRow, type EnvironmentRow,
 } from './store.ts'
+import { lookAtTrial, textOfTrial } from './propose/store.ts'
 import { nextNight, nextRetry } from './times.ts'
 
 export const COPY_JOB = 'environments.copy'
@@ -142,8 +144,9 @@ async function begin(held: Held, tx: OrgTx, at: Date): Promise<Step> {
       repositoryIds: repositories.map((r) => r.id),
     })
   } catch (error) {
-    if (!(error instanceof ApiError) || error.status !== 402) throw error
-    return end(held, tx, at, { state: 'failed', code: 'limit', message: error.message })
+    if (!(error instanceof ApiError) || (error.status !== 402 && error.status !== 409)) throw error
+    // MCH-10: a repository that is worked on only on the organisation's own machines has no build, because every build lies in our cloud
+    return end(held, tx, at, { state: 'failed', code: error.status === 402 ? 'limit' : 'own_machines_only', message: error.message })
   }
   if (!workspaceId) return save(held, tx, { waitsFor: 'place' }, later(at, PLACE_MS))
   return save(held, tx, { state: 'starting', workspaceId, attempt: build.attempt + 1, waitsFor: null, startedAt: build.startedAt ?? at }, later(at, SOON_MS), { kick: [workspaceId] })
@@ -171,7 +174,8 @@ async function follow(held: Held): Promise<Step> {
   const look = await inOrg(held, async (tx) => {
     const ws = build.workspaceId ? await getWorkspace(tx, build.workspaceId) : null
     const repositories = build.state === 'starting' ? ((await repositoriesOfEnvironments(tx, [build.environmentId])).get(build.environmentId) ?? []) : []
-    return { ws, repositories, environment: build.state === 'starting' ? await readEnvironmentRow(tx, build.environmentId) : null }
+    const isStart = build.state === 'starting'
+    return { ws, repositories, environment: isStart ? await readEnvironmentRow(tx, build.environmentId) : null, proposed: isStart && build.isTrial ? await textOfTrial(tx, build.environmentId) : null }
   })
   const loss = lossOf(look.ws)
   if (loss) return inOrg(held, (tx, at) => lose(held, tx, at, loss))
@@ -189,6 +193,7 @@ async function follow(held: Held): Promise<Step> {
           folder: look.environment.folder,
           repositories: look.repositories.map((r) => ({ id: r.id, fullName: r.fullName })),
           ...(look.environment.description === null ? {} : { description: look.environment.description }),
+          ...(look.proposed === null ? {} : { proposed: look.proposed }),
         })
       : await call('environmentBuild:status', { buildId: build.id, after: build.logSeq })
   } catch (error) {
@@ -242,11 +247,17 @@ async function heard(held: Held, tx: OrgTx, at: Date, answer: BuildAnswer): Prom
   if (answer.phase === 'stopped') return lose(held, tx, at, 'its machine was stopped')
   if (answer.phase !== 'good') return save(held, tx, { ...known, phase: answer.phase }, answer.more ? at : later(at, SOON_MS), { again: answer.more })
   if (answer.more) return save(held, tx, known, at, { again: true })
+  // A try of a description (propose/run.ts): that it went well is all there is to know, and nothing starts from its disk
+  if (build.isTrial) {
+    if (answer.reading?.files.some((file) => file.proposed)) return end(held, tx, at, { state: 'good' }, known)
+    return end(held, tx, at, { state: 'failed', code: 'old_image', message: 'The image of the machines is older than "Write it for me": whoever runs this installation has to update it.' }, known)
+  }
   // It ended well. The machine takes what belongs to it from the disk while it stops, and then the disk is at rest.
   const workspaceId = build.workspaceId!
   await lockWorkspace(tx, workspaceId)
   const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
   if (ws?.desiredState === 'running') await setDesiredState(tx, workspaceId, 'stopped', 'build_copied')
+  if (answer.packages) await putPackages(tx, build.id, answer.packages)
   return save(held, tx, { ...known, state: 'copying', phase: null, diskOf: workspaceId }, later(at, SOON_MS), { kick: [workspaceId] })
 }
 
@@ -264,6 +275,7 @@ async function lose(held: Held, tx: OrgTx, at: Date, why: string): Promise<Step>
   }
   const kick = await retire(held, tx, at)
   await clearLog(tx, build.id)
+  await putPackages(tx, build.id, null)
   // A copy that was begun of that disk has no name here any more: the sweep of the copies takes it (copies-sweep.ts)
   return save(held, tx, { state: 'waiting', workspaceId: null, waitsFor: null, phase: null, silentSince: null, commits: [], reading: null, steps: [], times: {}, bytes: null, logSeq: 0, diskOf: null, copyRef: null, copyState: null, copyTries: 0 }, at, { kick, again: true })
 }
@@ -317,9 +329,13 @@ export async function end(held: Omit<Held, 'queue'>, tx: OrgTx, at: Date, how: B
     silentSince: null,
     endedAt: at,
     ...(how.state === 'failed' ? { errorCode: how.code, errorMessage: how.message.slice(0, 2_000), errorStep: how.step ?? null } : { errorCode: null, errorMessage: null, errorStep: null }),
-    ...(isGood ? { copyState: 'kept' as const } : build.copyRef ? { copyState: 'going' as const } : {}),
+    ...(build.isTrial ? {} : isGood ? { copyState: 'kept' as const } : build.copyRef ? { copyState: 'going' as const } : {}),
   }, at)
-  if (environment) await afterEnd(tx, environment, last, how, at)
+  if (build.isTrial) await lookAtTrial(tx, build.environmentId, at)
+  else if (environment) {
+    await afterEnd(tx, environment, last, how, at)
+    if (how.state === 'failed') await tellOfFailures(env, tx, environment, last)
+  }
   const seconds = last.startedAt ? Math.round((at.getTime() - last.startedAt.getTime()) / 1000) : 0
   const details: AuditDetailsOf<'environment.build_ended'> = {
     number: build.number, cause: build.cause, state: how.state, seconds, attempts: build.attempt, ...(how.state === 'failed' ? { reason: how.code } : {}), ...(isGood && last.bytes !== null ? { bytes: last.bytes } : {}),
@@ -331,8 +347,25 @@ export async function end(held: Omit<Held, 'queue'>, tx: OrgTx, at: Date, how: B
   return { kick, again: false }
 }
 
+/** Two builds in a row failed (MCH-4): said once to whoever looks after environments, until one goes well. One that somebody stopped does not count. */
+async function tellOfFailures(env: EnvironmentsEnv, tx: OrgTx, environment: EnvironmentRow, build: BuildRow): Promise<void> {
+  const before = await tx.named('environments.failures_before')<{ state: string }>`
+    select state from environment_builds where org_id = ${tx.orgId} and environment_id = ${environment.id} and number < ${build.number} and state in ('good', 'failed') order by number desc limit 2`
+  if (before[0]?.state !== 'failed' || before[1]?.state === 'failed') return
+  const recipients = await peopleWho(tx, 'environment.manage')
+  if (recipients.length === 0) return
+  const { used } = (await newestBuilds(tx, [environment.id])).get(environment.id)!
+  const repositories = (await repositoriesOfEnvironments(tx, [environment.id])).get(environment.id) ?? []
+  const name = environmentName({ name: environment.name, repositories, folder: environment.folder })
+  await env.notifier.notify(tx, {
+    type: 'environment.builds_failing', orgId: tx.orgId, recipients,
+    payload: { environmentId: environment.id, name: [...name].slice(0, 100).join(''), number: build.number, used: used?.number ?? null },
+    dedupeKey: `environment.builds_failing:${build.id}`,
+  })
+}
+
 /** What the description says about the next builds, the next try of one that found no answer, and what this one has already. */
-async function afterEnd(tx: OrgTx, environment: NonNullable<Awaited<ReturnType<typeof readEnvironmentRow>>>, build: BuildRow, how: BuildEnd, at: Date): Promise<void> {
+async function afterEnd(tx: OrgTx, environment: EnvironmentRow, build: BuildRow, how: BuildEnd, at: Date): Promise<void> {
   // A description with a mistake says nothing about when to build: the way of before stays, so that the push with the repair is noticed
   const said = build.reading && build.reading.problems.length === 0 ? build.reading : null
   const rebuild = said?.rebuild ?? environment.rebuild

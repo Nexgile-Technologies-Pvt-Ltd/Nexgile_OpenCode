@@ -6,7 +6,7 @@
  * the log stand only the order, the place, how long the text is and how much was found.
  */
 import { type AreaChecks, joinChecks } from '@nexgile/agent-runtime/company-checks'
-import type { ContentChecksOptions, OutsideCheck, TopicsInSearch } from '@nexgile/agent-runtime/content-checks'
+import { chosenLines, type ContentChecksOptions, type OutsideCheck, type TopicsInSearch, withoutChosen } from '@nexgile/agent-runtime/content-checks'
 import { type ContentPolicy, rulesForText, tryText } from '@nexgile/agent-runtime/content-checks/alone'
 import { checksOfRules } from '@nexgile/agent-runtime/organization-rules'
 import type { ModelClient } from '@nexgile/agent-runtime/contracts'
@@ -44,10 +44,10 @@ export interface StudioTextOptions {
   log: Log
 }
 
-/** The rules about topics and sense, and those in words, hold only in an area with this part, and an area without it says so. */
+/** The rules about topics and sense, those in words, and the kinds of values that are found by choice, hold only in an area with this part, and an area without it says so. */
 const withoutFit = (policy: ContentPolicy): { policy: ContentPolicy; gaps: TriedGap[] } => ({
-  policy: { ...policy, onlyTopics: [], sense: null, judged: null },
-  gaps: [...(policy.onlyTopics.length > 0 ? ['content.onlyTopics'] : []), ...(policy.sense ? ['content.sense'] : []), ...(policy.judged ? ['content.judged'] : [])].map((name): TriedGap => ({ gap: 'rule', name, why: 'no_part' })),
+  policy: { ...withoutChosen(policy), onlyTopics: [], sense: null, judged: null },
+  gaps: [...chosenLines(policy), ...(policy.onlyTopics.length > 0 ? ['content.onlyTopics'] : []), ...(policy.sense ? ['content.sense'] : []), ...(policy.judged ? ['content.judged'] : [])].map((name): TriedGap => ({ gap: 'rule', name, why: 'no_part' })),
 })
 
 /** Beside how often the model is right: no text was looked at. */

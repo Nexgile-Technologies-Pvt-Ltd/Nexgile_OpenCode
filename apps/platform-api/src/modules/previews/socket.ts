@@ -8,6 +8,7 @@
 import type { ServerWebSocket } from 'bun'
 import { PREVIEW_CALL_PREFIX } from '@nexgile/platform-client/internal'
 import type { UpgradeMeta, WebSocketData, WebSocketRoute } from '../../server.ts'
+import type { CameFrom } from '../address-lists/came-from.ts'
 import type { PreviewsDoor, Visitor } from './door.ts'
 import type { PreviewResult } from './metrics.ts'
 
@@ -35,7 +36,7 @@ class Link {
   /** Closed by the app before the visitor's side was open. */
   private ended: { code: number; reason: string } | null = null
 
-  constructor(private readonly door: PreviewsDoor, readonly app: WebSocket, private readonly who: { visitor: Visitor; pass: string }, private readonly giveBack: () => void) {
+  constructor(private readonly door: PreviewsDoor, readonly app: WebSocket, private readonly who: { visitor: Visitor; pass: string; from: CameFrom }, private readonly giveBack: () => void) {
     app.binaryType = 'nodebuffer'
     app.addEventListener('message', ({ data }: MessageEvent) => this.toVisitor(data as string | Buffer))
     app.addEventListener('close', ({ code, reason }) => this.end(code, reason))
@@ -54,7 +55,7 @@ class Link {
     this.stops.push(
       () => clearInterval(pings),
       this.door.watch(preview.id, () => {
-        this.door.visitor(preview.name, this.who.pass).then((still) => { if (!still) this.stop(CLOSE.policy, 'This preview is not open for you any more') }, () => {})
+        this.door.visitor(preview.name, this.who.pass, this.who.from).then((still) => { if (!still) this.stop(CLOSE.policy, 'This preview is not open for you any more') }, () => {})
       }),
     )
   }

@@ -253,16 +253,48 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
     opens: (page) => page.locator('[data-take-over-list] [data-page-to-take]').filter({ hasText: 'Basket 1' }),
     async does(page) {
       await page.locator('[data-page-to-take] [data-page-take]').first().click()
-      await expect(page.locator('[data-page-to-take]')).toHaveAttribute('data-page-state', 'taken', { timeout: 20_000 })
+      await expect(page.locator('[data-page-taken]')).toHaveCount(1, { timeout: 20_000 })
+      await expect(page.locator('[data-page-to-take]')).toHaveCount(0)
+    },
+  },
+  long_run: {
+    // WLK-1: the pages of a run that wrote the product and that nobody took over yet
+    opens: (page) => page.locator('[data-take-over-list] [data-page-to-take]').filter({ hasText: 'Room 1' }),
+    async does(page) {
+      await page.locator('[data-page-to-take] [data-page-take]').first().click()
+      await expect(page.locator('[data-page-taken]')).toHaveCount(1, { timeout: 20_000 })
+      await expect(page.locator('[data-page-to-take]')).toHaveCount(0)
+    },
+  },
+  past_work: {
+    // PAS-2: the finished items that nobody took over yet
+    opens: (page) => page.locator('[data-past-take-over="1"]'),
+    async does(page) {
+      await page.locator('[data-past-take-over]').click()
+      await expect(page.locator('[data-past-take-over]')).toHaveCount(0, { timeout: 20_000 })
+    },
+  },
+  written_page: {
+    // BIG: the pages of the agent in a chat of theirs, all on one page
+    opens: (page) => page.locator('[data-take-over-list] [data-page-to-take]').filter({ hasText: 'Shelf 1' }),
+    async does(page) {
+      await page.locator('[data-page-to-take] [data-page-take]').first().click()
+      await expect(page.locator('[data-page-taken]')).toHaveCount(1, { timeout: 20_000 })
+      await expect(page.locator('[data-page-to-take]')).toHaveCount(0)
     },
   },
   chat_question: {
-    // GRN-2: the card of the chat, on the page of the agent
-    opens: (page) => page.locator('[data-project-ask] [data-questions-state="open"] [data-questions-form]'),
+    // GRN-2: the card of the chat, on the page of the agent; with the full depth it asks one question at a time (EAS-2)
+    opens: (page) => page.locator('[data-project-ask] [data-questions-state="open"] [data-one-question]'),
     async does(page) {
-      await page.locator('[data-questions-form] textarea').first().fill('For 30 days.')
-      await page.locator('[data-questions-submit]').click()
-      await expect(page.locator('[data-questions-form]')).toHaveCount(0)
+      for (const at of [1, 2]) {
+        await expect(page.locator(`[data-one-question-at="${at}"]`)).toBeVisible()
+        await page.locator('[data-course-own]').fill('For 30 days.')
+        // a press in the first third of a second is the second one on the question before (EAS-2)
+        await holds(() => page.locator('[data-one-question]').getAttribute('data-one-question-at'), String(at), 400, 'the question that is asked')
+        await page.locator('[data-course-take]').click()
+      }
+      await expect(page.locator('[data-one-question]')).toHaveCount(0)
     },
   },
   page_alert: {
@@ -326,7 +358,7 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
   },
 }
 
-const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'sent_page', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'wrong_code', 'difference', 'reworded_item', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'proposed_point', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
+const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'sent_page', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'wrong_code', 'difference', 'reworded_item', 'long_run', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'proposed_point', 'written_page', 'past_work', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
 
 test('one of each kind: the first button of the home opens the exact place, the thing is done there, and coming back the line is gone, until nothing waits', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(300_000)
@@ -747,6 +779,8 @@ test('from 320 to 1440 pixels and with zoom, light and dark, long names, by keyb
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
+  // the pages of the agent wait with the full depth only (BIG-3)
+  await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
   const { project, url, o, page } = await shopOf(team, 'SIZE')
   const real = await savedBasket(team, project.id, 'Basket')
   const long = 'Rechnungszustellungsbestätigungsschreiben'
@@ -792,13 +826,14 @@ test('from 320 to 1440 pixels and with zoom, light and dark, long names, by keyb
   const walk = page.locator('[data-waits-walk="5"]')
   await expect(walk).toBeFocused()
   const chats = async () => (await clientOf(team, page).call('specs.agentChats.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })).items
+  const before = (await chats()).length
   await page.keyboard.press('Enter')
   const box = page.locator('[data-agent-drawer] [data-chat-question]')
   await expect(box).toHaveValue(w('walk.prompt_other', { count: 5 }))
   await expect(box).toBeFocused()
-  await holds(async () => (await chats()).length, 1, 1_000, 'the chats with the agent')
+  await holds(async () => (await chats()).length, before, 1_000, 'the chats with the agent')
   await page.keyboard.press('Control+Enter')
-  await expect.poll(async () => (await chats()).length, soon).toBe(2)
+  await expect.poll(async () => (await chats()).length, soon).toBe(before + 1)
   await expect(page.locator('[data-agent-drawer]')).toContainText(w('walk.prompt_other', { count: 5 }))
   // the list is there beside it, as it was: the agent decides nothing
   await expect(read(page, all)).toBeVisible()

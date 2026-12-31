@@ -21,7 +21,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { FINDINGS, type Health, isWhat, type What } from '../findings.ts'
-import { isAtIt, lookText, undecidedText } from '../health.ts'
+import { isAtIt, lookText, notReadText, undecidedText } from '../health.ts'
 import { begunText } from '../words.ts'
 import { SOON_MS } from './AroundMemory.tsx'
 import { NotDone } from './entry.tsx'
@@ -58,7 +58,7 @@ export function RepairPage({ area: ofPerson }: { area: AreaOfMe }) {
     if (seenAt.current !== undefined && lookedAt !== seenAt.current) void known.refresh()
     seenAt.current = lookedAt
   }, [lookedAt])
-  const undecided = now && undecidedText(texts, now)
+  const left = now ? [undecidedText(texts, now), notReadText(texts, now, Date.now())].filter((text) => text !== null) : []
   return (
     <Page title={t('memory.title')}>
       <MemoryTabs area={ofPerson} shown="repair" />
@@ -71,11 +71,11 @@ export function RepairPage({ area: ofPerson }: { area: AreaOfMe }) {
                 <p className="text-label">{lookText(texts, now, Date.now())}</p>
                 {mayRepair && now.rules !== null && <LookNow area={area} at={health.at} health={now} refresh={health.refresh} />}
               </div>
-              {undecided && (
-                <div className="mb-4">
-                  <Notice>{undecided}</Notice>
+              {left.map((text) => (
+                <div key={text} className="mb-4">
+                  <Notice>{text}</Notice>
                 </div>
-              )}
+              ))}
               <nav aria-label={t('memoryRepair.kinds')} className="mb-4">
                 <ul className="flex flex-wrap gap-2">
                   {FINDINGS.map((one) => (

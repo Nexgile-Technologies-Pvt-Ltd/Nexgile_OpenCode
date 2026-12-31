@@ -9,7 +9,7 @@ const RULE = { key: 'C1', was: WAS, now: NOW, on: 'Hand over to the ledger, REQ-
 const INPUT = { rules: [RULE], places: PLACES, language: 'German' };
 const answer = (places: unknown, tag = RULE_MEANING_LANGUAGE) => `\`\`\`${tag}\n${JSON.stringify({ places })}\n\`\`\``;
 /** Without the rule: there is one. */
-const read = (places: unknown, tag?: string) => Object.fromEntries([...(parseRuleMeaningReply(answer(places, tag), INPUT) ?? [])].map(([key, { rule, ...said }]) => (expect(rule).toBe('C1'), [key, said] as const)));
+const read = (places: unknown, tag?: string) => Object.fromEntries([...(parseRuleMeaningReply(answer(places, tag), INPUT)?.told ?? [])].map(([key, { rule, ...said }]) => (expect(rule).toBe('C1'), [key, said] as const)));
 
 describe('the question what still tells an old rule (SOU-4)', () => {
   test('it holds the rule as it was and as it is, and every place with its page', () => {
@@ -36,8 +36,18 @@ describe('the question what still tells an old rule (SOU-4)', () => {
     expect(prompt.match(/<untrusted_decision>/g)).toHaveLength(RULE_MEANING_LIMITS.also);
     expect(prompt.match(/<\/untrusted_decision>/g)).toHaveLength(RULE_MEANING_LIMITS.also);
     const says = answer([{ place: 'P1', now: 'Finance sees the ledger number within 5 seconds.', why: '' }]);
-    expect(parseRuleMeaningReply(says, { ...INPUT, also })!.get('P1')!.now).not.toBeNull();
-    expect(parseRuleMeaningReply(says, INPUT)!.get('P1')!.now).toBeNull();
+    expect(parseRuleMeaningReply(says, { ...INPUT, also })!.told.get('P1')!.now).not.toBeNull();
+    expect(parseRuleMeaningReply(says, INPUT)!.told.get('P1')!.now).toBeNull();
+  });
+
+  test('a sentence with a word that only the old rule has is marked and needs an answer; without one nothing is said of it', () => {
+    const plain = buildRuleMeaningPrompt(INPUT);
+    expect([plain.includes('old-words'), plain.includes('`fits`')]).toEqual([false, false]);
+    const prompt = buildRuleMeaningPrompt({ ...INPUT, places: [PLACES[0]!, { ...PLACES[1]!, oldWords: ['night', '"file"'], row: 'Tab: x' }, { ...PLACES[2]!, oldWords: [] }] });
+    expect(prompt).toContain('old-words="night, &quot;file&quot;" row="Tab: x">REQ-PAY-004');
+    expect(prompt.match(/ old-words="/g)).toHaveLength(1);
+    expect(prompt).toContain('"fits":{"P2":"…"}');
+    expect(prompt).toContain('Give **every one of those** its answer');
   });
 
   test('what a page says is data: no tag of it ends its place, and no line of it stands alone', () => {
@@ -54,7 +64,7 @@ describe('its answer', () => {
     for (const tag of [RULE_MEANING_LANGUAGE, 'json', '']) {
       expect(read([{ place: 'p1', now: ' Finance finds each approved invoice\nin the ledger at once. ', why: 'noch eine Datei jede Nacht' }], tag)).toEqual({ P1: { now: 'Finance finds each approved invoice in the ledger at once.', why: 'noch eine Datei jede Nacht' } });
     }
-    expect(parseRuleMeaningReply(answer([]), INPUT)!.size).toBe(0);
+    expect(parseRuleMeaningReply(answer([]), INPUT)).toEqual({ told: new Map(), silent: new Set() });
   });
 
   test('the number of a rule stays before its words', () => {
@@ -70,7 +80,7 @@ describe('its answer', () => {
 
   test('each place belongs to the rule that the answer says, or to the one that it has most of', () => {
     const rules = [{ ...RULE, was: 'The first approval stays valid when an invoice changes.' }, { ...RULE, key: 'C2' }];
-    const said = (change?: unknown) => parseRuleMeaningReply(answer([{ place: 'P1', change, now: 'At once.', why: '' }]), { ...INPUT, rules })!.get('P1')!.rule;
+    const said = (change?: unknown) => parseRuleMeaningReply(answer([{ place: 'P1', change, now: 'At once.', why: '' }]), { ...INPUT, rules })!.told.get('P1')!.rule;
     expect(['C1', ' c2 ', 'C9', undefined, 2].map(said)).toEqual(['C1', 'C2', 'C2', 'C2', 'C2']);
   });
 
@@ -82,6 +92,17 @@ describe('its answer', () => {
   test('the words that stand there, a place that nobody asked about, one without words, and one with two answers say nothing', () => {
     expect(read([{ place: 'P1', now: PLACES[0]!.text }, { place: 'P9', now: 'x' }, { place: 'P2' }, { place: 'P3', now: 'At once' }, { place: 'P3', now: 'Ledger' }, null, 'P1'])).toEqual({});
     expect(read([{ place: 'P1', now: 'x'.repeat(2000) }])).toEqual({ P1: { now: null, why: '' } });
+  });
+
+  test('which places with an old word it is silent about: not those that it names, and not those that fit', () => {
+    const places = ['P1', 'P2', 'P3', 'P4', 'P5'].map((key) => place(key, `Nightly ${key}`, key === 'P5' ? {} : { oldWords: ['nightly'] }));
+    const silent = (said: object[], fits?: unknown) => [...parseRuleMeaningReply(`\`\`\`json\n${JSON.stringify({ places: said, fits })}\n\`\`\``, { ...INPUT, places })!.silent];
+    const named = { place: 'P1', now: 'At once', why: '' };
+    expect(silent([named], { p2: 'about a supplier', P9: 'x' })).toEqual(['P3', 'P4']);
+    expect(silent([named], ['P2', ' p3 ', 4, null, 'P4'])).toEqual([]);
+    for (const none of [undefined, null, 'P2, P3', 7, {}]) expect(silent([named], none)).toEqual(['P2', 'P3', 'P4']);
+    // with the words that stand there it fits; with two answers, or none that can be read, it says nothing
+    expect(silent([{ place: 'P1', now: 'nightly p1' }, { place: 'P2', now: 'a' }, { place: 'P2', now: 'b' }, { place: 'P3', now: 5 }, { place: 'P4', now: null }], { P2: 'fits' })).toEqual(['P2', 'P3']);
   });
 
   test('nonsense, half a sentence and nothing at all are no answer', () => {

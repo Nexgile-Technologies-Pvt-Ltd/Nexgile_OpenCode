@@ -4,7 +4,7 @@
  * as every route of a workspace. The page of a task asks `tasks.read` while it is open, so that is one answer with everything on it.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { TaskMessageContent, TaskOverview, TASK_START_ROUTES } from '@nexgile/platform-client'
+import { mayThere, ownsIt, type TASK_START_ROUTES, type TaskMessageContent, type TaskOverview } from '@nexgile/platform-client'
 import { TASK_START_LIMITS } from '@nexgile/platform-client'
 import { isServiceToken, memberIdOf, orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
@@ -12,7 +12,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { cut } from '../../modules/identity/store.ts'
-import { workspaceRoleFor } from '../../modules/runners/access.ts'
+import { placeFor } from '../../modules/runners/access.ts'
 import { addressJson, makeAddress, removeAddress, updateAddress, urlOf } from './address.ts'
 import { auditedBy, taskStartsEnvOf, type Actor } from './env.ts'
 import { TASK_READS, TASK_WRITES } from './limits.ts'
@@ -121,7 +121,7 @@ export function taskStartHandlers(deps: AppDeps): Pick<Handlers<typeof TASK_STAR
         const address = await readAddress(tx, key)
         const { count, queue } = await waitingOf(tx, key)
         const messages = await messagesOf(tx, key, { limit: TASK_START_LIMITS.contents + 1 })
-        const role = await workspaceRoleFor(tx, key.workspaceId, actorOf(ctx, { changes: false }).userId)
+        const place = await placeFor(tx, key.workspaceId, actorOf(ctx, { changes: false }).userId)
         return {
           task: taskJson(task),
           address: address && addressJson(address),
@@ -130,7 +130,7 @@ export function taskStartHandlers(deps: AppDeps): Pick<Handlers<typeof TASK_STAR
           messages: messages.slice(0, TASK_START_LIMITS.contents).map(messageJson),
           more: messages.length > TASK_START_LIMITS.contents,
           known: knownFields(await contentsOf(tx, key)),
-          may: { run: role === 'owner' || role === 'editor', manage: role === 'owner' },
+          may: { run: mayThere(place, 'cowork.threads.start'), manage: ownsIt(place) && mayThere(place, 'cowork.settings') },
         }
       },
     },

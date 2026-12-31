@@ -6,6 +6,7 @@
  */
 import { createHash } from 'node:crypto'
 import { wordsOf } from '@nexgile/agent-spec/documents'
+import type { ReadingLevel } from '@nexgile/agent-spec/schema'
 import type { Clock } from '../contracts/index.ts'
 import { formOf } from '../documents/index.ts'
 import { type FileProblem, type Files, whyRefused } from '../files/index.ts'
@@ -14,8 +15,8 @@ import { addAreaEvent } from '../record/index.ts'
 import { type OutsideIndex, type OutsideOfBases, USUAL_SETTINGS } from '../search/index.ts'
 import {
   deleteSource, erasePage, leaveRemovedOut, listSources, sourcesOfDocuments,
-  addBase, addChange, addRemovalOf, type AreaTx, countReadBefore, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
-  forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, sizeOfReadable, forgetMarksOf, hiddenThere, type MadeBy, makeVersionLike, type NewBaseSettings, type NewItem, pageOf, readDocumentParts, readersOf, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval, type Worse,
+  addBase, addChange, addRemovalOf, type AreaTx, baseOfFile, countReadBefore, countScans, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, documentOfFile, documentIds, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
+  forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, sizeOfReadable, forgetMarksOf, hiddenThere, type MadeBy, makeVersionLike, type NewBaseSettings, type NewItem, pageOf, readDocumentParts, readersOf, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, wantPagesAgain, withdrawApproval, type Worse,
 } from '../store/index.ts'
 import { splitHead } from './head.ts'
 import { baseFor, BaseRefused, editionFor, fromOutside, standsOutside, versionFor } from './allowed.ts'
@@ -36,6 +37,8 @@ export const LONGEST_EXAMPLE = 300
 /** So long an approval holds when nobody says a last day. */
 const USUAL_DAYS = 365
 const LOOK_AGAIN_MS = 100
+/** Files of which the name of their document is known here. */
+const MOST_NAMES = 5_000
 /** A name that a person gives becomes an id with these signs. */
 export const BASE_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
 
@@ -135,6 +138,8 @@ interface Page<T> {
 
 export class KnowledgeBases {
   private readonly there: RightsThere
+  /** The name of the document that is made of a file, which never changes. */
+  private readonly namesOfFiles = new Map<string, string>()
 
   constructor(private readonly parts: BasesParts) {
     this.there = parts.there ?? ONLY_HERE
@@ -193,6 +198,14 @@ export class KnowledgeBases {
     }, 'bases.get')
   }
 
+  /** How much is read of the pages that are pictures in its documents, and how many of them there are. For whoever searches in it. */
+  scans(areaId: string, asker: Asker, id: string): Promise<{ reading: ReadingLevel | null; mayChange: boolean; seen: string; documents: number; pages: number; next: number }> {
+    return this.parts.store.inArea(areaId, async (tx) => {
+      const { base, may } = await baseFor(tx, asker, id, 'search')
+      return { reading: base.reading, mayChange: may.set, seen: tokenOf(base), ...(await countScans(tx, base)) }
+    }, 'bases.scans')
+  }
+
   /** Of whom a base can be, and who can search in it: the roles of the area with the number of their people. For whoever makes bases, or has one. */
   choices(areaId: string, asker: Asker): Promise<Array<{ role: string; people: number }>> {
     return this.parts.store.inArea(areaId, async (tx) => {
@@ -211,7 +224,7 @@ export class KnowledgeBases {
     await store.inArea(areaId, async (tx) => {
       if ((await listBases(tx)).length >= MOST_BASES) throw new BaseRefused('too_many', `This area has ${MOST_BASES} knowledge bases, and there can be no more.`)
       if (!(await addBase(tx, { ...settings, id, madeBy: madeByOf(asker), settings: USUAL_SETTINGS }, clock.now()))) throw new BaseRefused('exists', `There is a knowledge base with the name "${id}" already. Choose another one.`)
-      await addAreaEvent(tx, clock, { type: 'base.made', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, ...saidOf({ ...settings, writers: settings.writers ?? [], labels: settings.labels ?? [], examples: settings.examples ?? [] }) } })
+      await addAreaEvent(tx, clock, { type: 'base.made', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, ...saidOf({ ...settings, writers: settings.writers ?? [], labels: settings.labels ?? [], examples: settings.examples ?? [], reading: settings.reading ?? null }) } })
     }, 'bases.make')
     return this.get(areaId, asker, id)
   }
@@ -232,6 +245,8 @@ export class KnowledgeBases {
       if (seen !== undefined && seen !== tokenOf(base)) throw new BaseRefused('changed', 'Somebody else has changed this knowledge base since you have opened it. Look at it once more, and then change it.')
       const at = clock.now()
       await setBase(tx, id, next, at)
+      // the text of the documents is what the base wants to be read of their pages: more of it from now on, or less
+      if (next.reading !== base.reading) await wantPagesAgain(tx, base, null)
       // nobody has to approve anything any more, so nothing waits
       const answers = !next.needsApproval && base.latest > base.inUse
       if (answers) await letAnswer(tx, id, base.latest, at)
@@ -518,6 +533,39 @@ export class KnowledgeBases {
     }, 'bases.file')
   }
 
+  /**
+   * The document that is made of this file, for whoever may read it there: in the version that answers, or in the newest other one that is open to them.
+   * Null: the file belongs to no base, no version has it any more, or it is not for this one.
+   */
+  async ofFile(areaId: string, asker: Asker, fileId: string): Promise<{ file: FileRow; base: string; title: string; name: string; document: string; version: number; isNow: boolean; mayChange: boolean } | null> {
+    const { store } = this.parts
+    const key = `${areaId}/${fileId}`
+    try {
+      const found = await store.inArea(areaId, async (tx) => {
+        const of = await baseOfFile(tx, fileId)
+        if (of === null) return null
+        const { base, may } = await baseFor(tx, asker, of, 'search')
+        const document = await documentOfFile(tx, base, fileId, { name: this.namesOfFiles.get(key) ?? null, mayChange: may.change })
+        return document && { base: base.id, ...document }
+      }, 'bases.of_file')
+      if (!found) return null
+      // whoever goes through all documents for it does so once
+      if (this.namesOfFiles.size >= MOST_NAMES) this.namesOfFiles.delete(this.namesOfFiles.keys().next().value!)
+      this.namesOfFiles.set(key, found.name)
+      const { base: id, name, edition: version } = found
+      await this.isOpenThere(areaId, asker, id, name)
+      return await store.inArea(areaId, async (tx) => {
+        const { base, may } = await baseFor(tx, asker, id, 'search')
+        const { row } = await this.documentIn(tx, { base, may, name, version, reader: await this.there.namesOf(tx, base, readerOf(asker)) })
+        const file = await getFile(tx, fileId)
+        return file && { file, base: id, title: base.title, name, document: row.title, version, isNow: version === base.inUse, mayChange: may.change }
+      }, 'bases.file')
+    } catch (error) {
+      if (error instanceof BaseRefused) return null
+      throw error
+    }
+  }
+
   /** `reader` null: whoever reads it. */
   private async documentIn(tx: AreaTx, { base, may, name, version, reader }: { base: BaseRow; may: BaseRights; name: string; version: number | undefined; reader: readonly string[] | null }): Promise<{ row: BaseDocumentRow; edition: number }> {
     const edition = await editionFor(tx, base, may, version)
@@ -558,6 +606,37 @@ export class KnowledgeBases {
       await addAreaEvent(tx, clock, { type: 'base.document_erased', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, texts } })
     }, 'bases.erase')
     this.parts.ring()
+  }
+
+  /** Which of these documents this one may take out. An empty name stands for the questions of the base. The others are not named to them. */
+  async erasable(areaId: string, asker: Asker, documents: ReadonlyArray<{ base: string; name: string }>): Promise<Array<{ base: string; name: string }>> {
+    return this.parts.store.inArea(areaId, async (tx) => {
+      const may: Array<{ base: string; name: string }> = []
+      for (const [id, all] of Map.groupBy(documents, ({ base }) => base)) {
+        const base = await getBase(tx, id)
+        if (!base || !rightsOf(base, asker).set) continue
+        const hidden = await hiddenThere(tx, base, all.flatMap(({ name }) => (name === '' ? [] : [name])), await this.there.namesOf(tx, base, readerOf(asker)))
+        may.push(...all.filter(({ name }) => !hidden.has(name)))
+      }
+      return may
+    }, 'bases.erasable')
+  }
+
+  /** The same for the program, when somebody who may do it has said so before: a person has asked to be deleted. Gives the ids that the document had, which an index outside may still know. */
+  async eraseFor(areaId: string, by: MadeBy, id: string, name: string): Promise<string[]> {
+    const { store, clock } = this.parts
+    const ids = await store.inArea(areaId, async (tx) => {
+      const base = await getBase(tx, id, { holds: true })
+      if (!base) return []
+      const its = await documentIds(tx, base.shelf, name)
+      const texts = await eraseDocument(tx, base, name)
+      await forgetMarksOf(tx, id, name, clock.now())
+      await erasePage(tx, id, name, by.id, clock.now())
+      if (texts > 0) await addAreaEvent(tx, clock, { type: 'base.document_erased', v: 1, actor: actorOf(by), details: { base: id, texts } })
+      return its
+    }, 'bases.erase')
+    this.parts.ring()
+    return ids
   }
 
   // --- Versions -----------------------------------------------------------------------------------------------------------------------------
@@ -695,10 +774,10 @@ const notForYou = () => new BaseRefused('not_there', 'There is no such document 
 
 /** Whose the files are that this one hands in for a base. */
 export const giverOf = ({ kind, id }: Asker): FileGiver => ({ kind: kind === 'person' ? 'person' : 'api', id })
-const settingsIn = ({ title, about, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays, labels, examples }: BaseRow): BaseSettings => ({ title, about, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays, labels, examples })
-const tokenOf = (base: BaseRow): string => createHash('sha256').update(JSON.stringify(settingsIn(base))).digest('hex').slice(0, 24)
+const settingsIn = ({ title, about, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays, labels, examples, reading }: BaseRow): BaseSettings => ({ title, about, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays, labels, examples, reading })
+const tokenOf = (base: BaseRow): string => createHash('sha256').update(JSON.stringify({ ...settingsIn(base), reading: base.reading ?? undefined })).digest('hex').slice(0, 24)
 /** For the record: who may do what. What people have written about the base stays out of it. */
-const saidOf = ({ owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays, labels }: BaseSettings) => ({ owner, editors: [...editors], searchers: [...searchers], agents: [...agents], writers: [...writers], needsApproval, forTests, keepDays, ...(labels.length > 0 && { labels: [...labels] }) })
+const saidOf = ({ owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays, labels, reading }: BaseSettings) => ({ owner, editors: [...editors], searchers: [...searchers], agents: [...agents], writers: [...writers], needsApproval, forTests, keepDays, ...(labels.length > 0 && { labels: [...labels] }), ...(reading !== null && { reading }) })
 const namesOf = (users: readonly BaseUser[]): string => {
   // a workflow that brings documents and searches too stands there twice
   const names = [...new Set(users.map(({ package: name, title }) => `"${title}" (${name})`))]

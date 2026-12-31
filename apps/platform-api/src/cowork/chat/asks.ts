@@ -1,0 +1,223 @@
+/**
+ * What somebody presses in a chat (DOR-4). A button says only which message it stands in and which of its answers it is; what the thread asks now, who may
+ * answer it and whether somebody was first is looked up at the press.
+ *
+ * An approval goes to the thread's workspace, which takes only what the chat showed whole and never a merge (`packages/shared/src/threads/outside-asks.ts`).
+ * A press counts once: the message says who was first before the workspace hears of it.
+ */
+import type { AnswerOutsideAskResult } from '@nexgile/shared/threads/outside-asks'
+import type { ReadOutsideThreadResult } from '@nexgile/shared/threads/outside-read'
+import type { OrgTx } from '@nexgile/db'
+import { memberAllows } from '../../authz/policy.ts'
+import { isApiError } from '../../http/errors.ts'
+import { workspacePeopleWho } from '../../modules/runners/access.ts'
+import { runnerWorkspaceId } from '../../specs/agent-jobs/runner-workspace.ts'
+import { actingFor, COWORK_DOORS_SERVICE, mayWork, sendMessage } from '../threads/service.ts'
+import { hasEnded, readThreadRow, type ThreadRow } from '../threads/store.ts'
+import { callerOf, choose, type Desk, endIn, inOrg, type Linked, nowOf, say, sayHourly, stop } from './desk.ts'
+import { enqueueSend } from './queue.ts'
+import { repositoriesFor } from './repositories.ts'
+import { changeMessage, type MessageRow, namesOf, readConversation, readMessage } from './store.ts'
+import { askSlot, wantAsk } from './threads.ts'
+import { ANSWER_FIELD, type Contents, isAnswerable, showsOf, WORDS } from './words.ts'
+
+/** The service of the runner that takes a yes or no, and nothing else. */
+export const COWORK_CHAT_SERVICE = 'cowork-chat'
+const ANSWER_MS = 25_000
+/** So long nobody else presses while one answer is on its way. */
+const PRESSED_MS = 2 * 60_000
+const ANSWERS = { ok: 'approve', always: 'allow_thread', no: 'deny' } as const
+const SAID = { ok: 'Approved once', always: 'Allowed for this thread', no: 'Denied' } as const
+
+const NOT_HEARD = 'The workspace did not hear this answer. Press once more, or answer in the app.'
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+type Ask = Contents['ask']
+
+async function change(tx: OrgTx, d: Desk, m: MessageRow, content: Ask): Promise<void> {
+  await changeMessage(tx, m.id, { ...content }, nowOf(d))
+  await enqueueSend(tx, { programId: d.program.id, place: m.place })
+}
+
+export async function pressed(d: Desk, linked: Linked): Promise<void> {
+  const [what = '', id = '', ...rest] = d.event.choice!.split(':')
+  const which = rest.join(':')
+  if (!UUID.test(id)) return inOrg(d, 'unknown_button', (tx) => endIn(tx, d, 'unknown_button'))
+  if (what === 'stop') {
+    // the button of a conversation that has begun something else since stops nothing
+    if (linked.conversation?.id !== id) return inOrg(d, 'unknown_button', (tx) => endIn(tx, d, 'unknown_button'))
+    return stop(d, linked)
+  }
+  if (what === 'repo') return repository(d, linked, id, Number(which))
+  if (what === 'q' || what === 'write' || what === 'answer') return question(d, linked, id, what, which)
+  if (what === 'ok' || what === 'always' || what === 'no') return approval(d, linked, id, what, which)
+  return inOrg(d, 'unknown_button', (tx) => endIn(tx, d, 'unknown_button'))
+}
+
+/** A message of this place, with its thread as it stands now. Null: it is nothing of this place. */
+async function messageIn(tx: OrgTx, d: Desk, id: string): Promise<MessageRow | null> {
+  const m = await readMessage(tx, { id }, { lock: true })
+  return m && m.programId === d.program.id && m.place === d.event.place.id ? m : null
+}
+
+async function repository(d: Desk, { account, who }: Linked, id: string, n: number): Promise<void> {
+  await inOrg(d, 'choose', async (tx) => {
+    const m = await messageIn(tx, d, id)
+    const content = m?.kind === 'repository' ? (m.content as unknown as Contents['repository'] | null) : null
+    const option = content?.options[n]
+    const c = m?.conversationId ? await readConversation(tx, { id: m.conversationId }, { lock: true }) : null
+    if (!content || !option || !c) return endIn(tx, d, 'unknown_button')
+    if (content.chosen) return endIn(tx, d, 'over')
+    if (!memberAllows(who, 'cowork.threads.start') || !(await repositoriesFor(tx, account.userId, who)).some((r) => r.id === option.id)) {
+      await sayHourly(tx, d, 'not_answer', WORDS.repository_unknown(option.name))
+      return endIn(tx, d, 'not_allowed')
+    }
+    await choose(tx, d, c, option, { name: (await namesOf(tx, [account.userId])).get(account.userId) ?? account.name })
+    return endIn(tx, d, 'chosen')
+  })
+}
+
+interface Open {
+  m: MessageRow
+  content: Ask
+  thread: ThreadRow
+  by: string
+  /** This press was under way when its process was stopped. */
+  isAgain: boolean
+}
+
+/** The question behind a button, when it still waits and this person may answer it. Null: the event has ended. */
+async function openAsk(tx: OrgTx, d: Desk, { account }: Linked, id: string, forApproval: boolean): Promise<Open | null> {
+  const over = async (result: string, words?: string): Promise<null> => {
+    if (words) await sayHourly(tx, d, result, words)
+    await endIn(tx, d, result)
+    return null
+  }
+  const m = await messageIn(tx, d, id)
+  const content = m?.kind === 'ask' ? (m.content as unknown as Ask | null) : null
+  const c = m?.conversationId ? await readConversation(tx, { id: m.conversationId }) : null
+  if (!m || !content || !c?.threadId || isAnswerable(content.question) === forApproval) return over('unknown_button')
+  const thread = await readThreadRow(tx, c.threadId)
+  const may = thread !== null && (forApproval ? (await workspacePeopleWho(tx, thread.workspaceId, 'cowork.approve')).includes(account.userId) : await mayWork(tx, thread.workspaceId, account.userId))
+  if (!thread || !may) return over('not_answer', WORDS.not_answer)
+  const by = (await namesOf(tx, [account.userId])).get(account.userId) ?? account.name
+  if (content.pressed?.event === d.row.id) return { m, content, thread, by, isAgain: true }
+  const isPressed = content.pressed && nowOf(d).getTime() - Date.parse(content.pressed.at) < PRESSED_MS
+  // the message itself says who was first
+  if (content.answered || isPressed) return over('over')
+  const isNow = thread.state === 'needs_you' && !hasEnded(thread) && (m.slot === askSlot(c.round, thread) || m.slot === askSlot(c.round, thread, content.asks?.[0]?.id))
+  if (!isNow) {
+    await change(tx, d, m, { ...content, answered: 'app' })
+    return over('over')
+  }
+  return { m, content, thread, by, isAgain: false }
+}
+
+// ── a question ──────────────────────────────────────────────────────────
+
+async function question(d: Desk, linked: Linked, id: string, what: 'q' | 'write' | 'answer', which: string): Promise<void> {
+  const open = await inOrg(d, 'press', async (tx) => {
+    const found = await openAsk(tx, d, linked, id, false)
+    if (!found || what !== 'write') return found
+    await change(tx, d, found.m, { ...found.content, writes: true })
+    return endIn(tx, d, 'writes').then(() => null)
+  })
+  if (!open) return
+  const { m, content, thread, by } = open
+  const text = what === 'q' ? content.question.choices[Number(which)] : d.event.fields?.[ANSWER_FIELD]?.trim()
+  if (!text) {
+    return inOrg(d, 'press', async (tx) => {
+      if (what === 'answer') await change(tx, d, m, { ...content, problem: 'Write some words first.' })
+      await endIn(tx, d, 'no_words')
+    })
+  }
+  try {
+    const { created } = await sendMessage(callerOf(d, linked.account.userId, linked.room), thread.id, { key: `press:${m.id}`, text }, async (tx) => {
+      const { writes: _writes, problem: _problem, pressed: _pressed, ...rest } = (await readMessage(tx, { id: m.id }, { lock: true }))!.content as unknown as Ask
+      await change(tx, d, m, { ...rest, answered: { by, what: text } })
+      await endIn(tx, d, 'answered')
+    })
+    // the key is that of the question: whoever pressed a moment earlier has answered it
+    if (!created) await inOrg(d, 'press', (tx) => endIn(tx, d, 'over'))
+  } catch (error) {
+    if (!isApiError(error)) throw error
+    await inOrg(d, 'press', async (tx) => {
+      await say(tx, d, WORDS.not_passed)
+      await endIn(tx, d, 'refused')
+    })
+  }
+}
+
+// ── an approval ──────────────────────────────────────────────────────────
+
+async function approval(d: Desk, linked: Linked, id: string, what: keyof typeof ANSWERS, askId: string): Promise<void> {
+  const { env, orgId } = d
+  const { account, room } = linked
+  const open = await inOrg(d, 'press', async (tx) => {
+    const found = await openAsk(tx, d, linked, id, true)
+    if (!found) return null
+    const ask = found.content.asks?.find((one) => one.id === askId && !one.inApp)
+    // the channel shows no code any more: nobody approves what they cannot see
+    if (!ask || !showsOf(room).code) {
+      await sayHourly(tx, d, 'in_app', WORDS.in_app)
+      await endIn(tx, d, 'in_app')
+      return null
+    }
+    if (!found.isAgain) await change(tx, d, found.m, { ...found.content, pressed: { by: found.by, at: nowOf(d).toISOString(), event: d.row.id } })
+    return found
+  })
+  if (!open) return
+  const { m, thread, by } = open
+  const target = { orgId, workspaceId: thread.workspaceId }
+  const how = { service: COWORK_CHAT_SERVICE, actingFor: { userId: account.userId }, wake: true, timeoutMs: ANSWER_MS }
+  let result: AnswerOutsideAskResult['result'] | 'unknown'
+  try {
+    const { id: workspace } = await runnerWorkspaceId(env.runnerCalls, target, how)
+    result = (await env.runnerCalls.callRunner<AnswerOutsideAskResult>(target, 'threads:answerOutsideAsk', [workspace, { id: thread.id, askId, answer: ANSWERS[what], key: d.row.id }], how))?.result ?? 'unknown'
+  } catch (error) {
+    env.logger.warn('An approval did not reach its workspace', { event: 'cowork_chat.approval_failed', org_id: orgId, thread_id: thread.id, reason: error instanceof Error ? error.name : 'unknown' })
+    result = 'unknown'
+  }
+  const next = result === 'taken' ? await stillAsked(d, thread) : null
+  await inOrg(d, 'approved', async (tx) => {
+    const now = (await readMessage(tx, { id: m.id }, { lock: true }))!.content as unknown as Ask
+    const { pressed: _pressed, ...rest } = now
+    if (result === 'unknown') await change(tx, d, m, { ...rest, problem: NOT_HEARD })
+    else if (result === 'in_app') await change(tx, d, m, { ...rest, asks: rest.asks?.map((one) => (one.id === askId ? { ...one, inApp: true as const } : one)) ?? null })
+    else await change(tx, d, m, { ...rest, answered: result === 'taken' ? { by, what: SAID[what] } : 'app' })
+    if (result === 'taken') {
+      await env.audit.record({ action: 'cowork_chat.approval_answered', orgId, actor: { type: 'user', id: account.userId }, target: { type: 'cowork_thread', id: thread.id }, outcome: 'success', details: { programId: d.program.id, kind: d.program.kind, workspaceId: thread.workspaceId, answer: ANSWERS[what] } }, tx)
+    }
+    // it asked for more at the same time, and nothing else says so
+    const c = m.conversationId ? await readConversation(tx, { id: m.conversationId }) : null
+    const at = c?.threadId ? await readThreadRow(tx, c.threadId) : null
+    if (next && c && at?.state === 'needs_you') {
+      await wantAsk(tx, env, c, at, nowOf(d), next)
+      await enqueueSend(tx, { programId: d.program.id, place: c.place })
+    }
+    await endIn(tx, d, `approval_${result}`)
+  })
+}
+
+/** A press that never got through: the button is there again. */
+export async function releasePress(tx: OrgTx, d: Desk): Promise<void> {
+  const [what = '', id = ''] = d.event.choice?.split(':') ?? []
+  if (!(what in ANSWERS) || !UUID.test(id)) return
+  const m = await messageIn(tx, d, id)
+  const content = m?.kind === 'ask' ? (m.content as unknown as Ask | null) : null
+  if (!m || content?.pressed?.event !== d.row.id) return
+  const { pressed: _pressed, ...rest } = content
+  await change(tx, d, m, { ...rest, problem: NOT_HEARD })
+}
+
+/** What the thread asks beside what was just answered. */
+async function stillAsked(d: Desk, thread: ThreadRow): Promise<Ask['asks']> {
+  const target = { orgId: d.orgId, workspaceId: thread.workspaceId }
+  const how = { service: COWORK_DOORS_SERVICE, actingFor: actingFor(thread), wake: false, timeoutMs: 5_000 }
+  try {
+    const { id } = await runnerWorkspaceId(d.env.runnerCalls, target, how)
+    const now = await d.env.runnerCalls.callRunner<ReadOutsideThreadResult>(target, 'threads:readOutsideThread', [id, { id: thread.id, what: 'now' }], how)
+    return now?.ok && now.what === 'now' && now.asks.length > 0 ? now.asks : null
+  } catch {
+    return null
+  }
+}

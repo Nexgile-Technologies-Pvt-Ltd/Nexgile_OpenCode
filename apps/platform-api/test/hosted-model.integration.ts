@@ -754,7 +754,7 @@ describe("Draft on Nexgile's model", () => {
     expect([third.status, third.body.error?.code, third.body.error?.details?.limitKey, third.body.error?.details?.limit]).toEqual([402, 'quota_exceeded', 'specs.agent.daily_cost', 2.5])
     // nobody in the organisation can raise the service's own limit
     expect(third.body.error?.details?.raisable).toBe(false)
-    // on the organisation's own connection, its day is the agent's 25 USD, and the runner request names no connection
+    // on the organisation's own connection, its day is the agent's 25 USD, and the runner request names that one (the word of the job stands for it), never Nexgile's
     const shared = await shareAiConnection(api, P.admin, A)
     const onShared = await api.call(P.editor, 'POST', jobsPath(), { kind: 'draft', target: 'requirements', specId: specs[2]!.specId })
     expect(onShared.status).toBe(202)
@@ -762,7 +762,7 @@ describe("Draft on Nexgile's model", () => {
     jobScript = () => ({ reply: DRAFT_REPLY })
     await dispatchAll()
     const onSharedReq = jobRequests.find((r) => r.jobId === onShared.body.job.id)!
-    expect(onSharedReq.llmConnection).toBeUndefined()
+    expect(onSharedReq.llmConnection).toStartWith('org-agent-ai')
     expect(jobRequests.some((r) => r.jobId === first.body.job.id || r.jobId === second.body.job.id)).toBe(false)
     expect((await api.call(P.admin, 'DELETE', `/api/v1/orgs/${A}/ai-connections/${shared.id}`)).status).toBe(204)
   })

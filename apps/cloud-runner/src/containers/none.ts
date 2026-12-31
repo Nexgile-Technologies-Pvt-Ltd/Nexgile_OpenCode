@@ -6,7 +6,7 @@ export function noMachine(): IContainersHost {
   const refuse = () => { throw new Error('This workspace has no Docker and no system packages of its own.') }
   return {
     state: () => ({ docker: { status: 'off', memoryMb: CONTAINERS_LIMITS.memoryMb.usual, diskGb: CONTAINERS_LIMITS.diskGb.usual, diskBytes: 0, ports: [] }, packages: { status: 'off', names: [], bytes: 0 } }),
-    setOn: refuse, reset: refuse, addPackages: refuse, removePackages: refuse,
+    setOn: refuse, reset: refuse, addPackages: refuse, removePackages: refuse, resetPackages: refuse,
     onState: () => {},
   }
 }

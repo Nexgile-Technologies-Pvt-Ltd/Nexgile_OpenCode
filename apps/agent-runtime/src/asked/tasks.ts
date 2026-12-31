@@ -2,15 +2,15 @@
 import { unsourcedIn, withWords } from '@nexgile/agent-runtime/claims'
 import { AtOnce } from '@nexgile/agent-runtime/clock'
 import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
-import type { HeldPart } from '@nexgile/agent-runtime/conversations'
+import type { HeldPart, MessageView } from '@nexgile/agent-runtime/conversations'
 import { type AskedTaskRow, listEndsOfRuns, listMadeFiles, listRunsOfTasks, listWaitsFor, type RunState, type RunWaitsFor, type TaskOwner } from '@nexgile/agent-runtime/store'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
-import type { Caller, KeyCaller } from '../http/caller.ts'
+import { type Caller, isProgramKey, type KeyCaller } from '../http/caller.ts'
 import { approvalView } from '../inbox/approval-view.ts'
 import { givenFile } from '../inbox/given-file.ts'
 import { questionView } from '../inbox/question-view.ts'
 import type { Runtime } from '../runtime.ts'
-import { toldOf } from '../runs/told.ts'
+import { readEnd, type Said } from '../runs/end-of-run.ts'
 import { wanted } from './input.ts'
 import { urlOf } from './offers.ts'
 import type { Artifact, Part, Task, TaskState, TaskStatus } from './protocol.ts'
@@ -36,7 +36,7 @@ export const RUNS_OF: Record<TaskState, readonly RunState[]> = {
   TASK_STATE_COMPLETED: ['done'], TASK_STATE_FAILED: ['failed', 'overdue'], TASK_STATE_CANCELED: ['canceled'], TASK_STATE_REJECTED: [], TASK_STATE_AUTH_REQUIRED: [],
 }
 
-const WAITS_FOR: Record<RunWaitsFor['about'], string> = {
+export const WAITS_FOR: Record<RunWaitsFor['about'], string> = {
   approval: 'for a person here who approves the next step', question: 'for the answer of a person here', event: 'for an event of another system', time: 'for a time', worker: 'for a program of the company',
   agent: 'for another agent', connection: 'until a connection is set up again',
 }
@@ -51,7 +51,7 @@ export interface SeenTask {
 }
 
 /** What waits in these runs and in those that their steps have started, the oldest first. */
-async function waitsOf(runtime: Runtime, area: string, rows: readonly AskedTaskRow[]): Promise<Map<string, RunWaitsFor[]>> {
+export async function waitsOf(runtime: Pick<Runtime, 'store'>, area: string, rows: ReadonlyArray<Pick<AskedTaskRow, 'runId' | 'state'>>): Promise<Map<string, RunWaitsFor[]>> {
   const open = rows.filter(({ state }) => OVER[state] === undefined).map(({ runId }) => runId)
   if (open.length === 0) return new Map()
   return await runtime.store.inArea(area, async (tx) => {
@@ -62,14 +62,14 @@ async function waitsOf(runtime: Runtime, area: string, rows: readonly AskedTaskR
   }, 'a2a.waits')
 }
 
-/** The first of them that this person may answer. */
-async function openFor(runtime: Runtime, area: string, { person }: Asker, waits: readonly RunWaitsFor[]): Promise<Open | null> {
+/** The first of them that this person may answer. An approval is only given by themselves, and never by a program with a key that speaks for them (TLK-3). */
+async function openFor(runtime: Runtime, area: string, { key, person }: Asker, waits: readonly RunWaitsFor[]): Promise<Open | null> {
   if (person === null) return null
   for (const { about, id, runId } of waits) {
     if (about === 'question') {
       const view = await questionView(runtime, area, person.id, id)
       if (view?.you.may && view.state === 'open' && view.values === 'shown') return { kind: 'question', id, runId, title: view.title, text: view.text, form: view.form as unknown as ObjectData }
-    } else if (about === 'approval') {
+    } else if (about === 'approval' && !isProgramKey(key)) {
       const view = await approvalView(runtime, area, person.id, id)
       if (view?.you.may && view.state === 'open' && view.values === 'shown') {
         return { kind: 'approval', id, runId, title: view.title, about: { action: view.action, effect: view.effect, amount: view.amount, input: view.input as JsonObject } }
@@ -149,12 +149,6 @@ interface Brought {
   /** Why there is no result, or why it does not come along: the words of the workflow for its failure, or ours. */
   why: string | null
 }
-/** With which word and which sentence a workflow has ended. */
-interface Said {
-  result: string
-  message: string | null
-}
-
 /** What the runs that are over have brought out: the result, and the files that an agent has written. Only what this caller may read. */
 async function broughtBy(runtime: Runtime, area: string, asker: Asker, rows: readonly AskedTaskRow[]): Promise<Map<string, Brought>> {
   if (rows.length === 0) return new Map()
@@ -176,17 +170,9 @@ async function broughtBy(runtime: Runtime, area: string, asker: Asker, rows: rea
     let why: string | null = null
     if (conversationId !== null) all.push(...(await answerOf(runtime, area, asker, conversationId, Number(turnId))))
     else if (end !== undefined) {
-      const kept = await runtime.record.withNumbers({ areaId: area, runId, numbers: [end.number, ...(end.said === null ? [] : [end.said])], size: { ofOne, ofAll: Number.MAX_SAFE_INTEGER } })
-      const { events } = await toldOf(runtime, { area, runId }, kept, readerOf(asker))
-      const outputOf = (event: unknown): Json => (event as { output?: Json } | undefined)?.output ?? null
-      const read = (number: number): { hasOne: boolean; values: string; output: Json } => {
-        const [was, told] = [kept.find((one) => one.number === number), events.find((one) => one.number === number)]
-        return { hasOne: outputOf(was?.event) !== null, values: told?.values ?? 'hidden', output: told?.values === 'shown' ? outputOf(told.event) : null }
-      }
-      const said = end.said === null ? null : (read(end.said).output as Said | null)
+      const { said, hasOutput, values, output } = await readEnd(runtime, { area, run: runId, end, reader: readerOf(asker), mostBytes: ofOne })
       if (state !== 'done') why = said?.message ?? null
       else {
-        const { hasOne, values, output } = read(end.number)
         if (values === 'shown') {
           const result = resultOf(output, said)
           if (result !== null) all.push(result)
@@ -195,7 +181,7 @@ async function broughtBy(runtime: Runtime, area: string, asker: Asker, rows: rea
             if (made.length === 0) made.push({ artifactId: 'result', name: 'Result', parts: [{ text: said.result }] })
             for (const one of made) one.metadata = { result: said.result }
           }
-        } else if (hasOne || values === 'deleted' || values === 'left' || values === 'too_large') why = values === 'too_large' && ofOne < LARGEST_RESULT ? TOO_LARGE_FOR_LIST : (WITHOUT_RESULT[values] ?? null)
+        } else if (hasOutput || values === 'deleted' || values === 'left' || values === 'too_large') why = values === 'too_large' && ofOne < LARGEST_RESULT ? TOO_LARGE_FOR_LIST : (WITHOUT_RESULT[values] ?? null)
       }
     }
     return [runId, { artifacts: [...all, ...made], why }]
@@ -210,14 +196,26 @@ const NO_SOURCE = '(no source says this)'
  * sentence, `held` says how many have one, and the text says it behind each one that has none: many callers read no data at all.
  */
 async function answerOf(runtime: Runtime, area: string, { person }: Asker, conversation: string, turn: number): Promise<Artifact[]> {
-  const view = person && (await runtime.conversations.messages(area, person.id, conversation, { after: turn - 1, limit: 1 }))
-  const said = view?.messages.find((one) => one.role === 'agent' && one.turn === turn)
-  if (!said || said.role !== 'agent' || said.state !== 'answered') return []
+  const said = person && (await answerIn(runtime, area, { person: person.id, conversation, turn }))
+  if (said?.state !== 'answered') return []
+  const { text, data } = partsOf(said)
+  return text === '' ? [] : [{ artifactId: 'answer', name: 'Answer', parts: [{ text }, ...(data === null ? [] : [{ data, mediaType: 'application/json' }])] }]
+}
+
+type AnswerView = Extract<MessageView, { role: 'agent' }>
+/** The answer to a message of this person, as it is now. Null: there is none yet, or the conversation is not theirs. */
+export async function answerIn({ conversations }: Pick<Runtime, 'conversations'>, area: string, { person, conversation, turn }: { person: string; conversation: string; turn: number }): Promise<AnswerView | null> {
+  const view = await conversations.messages(area, person, conversation, { after: turn - 1, limit: 1 })
+  return view?.messages.find((one): one is AnswerView => one.role === 'agent' && one.turn === turn) ?? null
+}
+
+/** Its text, with a word behind each sentence that has no source, and what the signs in it stand for. */
+export function partsOf(said: AnswerView): { text: string; data: JsonObject | null } {
   const held = said.parts.find((part) => part.kind === 'held')
   const text = said.parts.flatMap((part) => (part.kind === 'text' ? [withWords(part.text, unsourcedIn(part.text, held), NO_SOURCE)] : [])).join('\n\n')
   const sources = said.parts.flatMap((part) => (part.kind === 'source' ? [(({ kind: _, ...source }) => source)(part)] : []))
   const data = { ...(sources.length > 0 && { sources }), ...(held && { held: heldOf(held) }) }
-  return text === '' ? [] : [{ artifactId: 'answer', name: 'Answer', parts: [{ text }, ...(Object.keys(data).length === 0 ? [] : [{ data: data as unknown as JsonObject, mediaType: 'application/json' }])] }]
+  return { text, data: Object.keys(data).length === 0 ? null : (data as unknown as JsonObject) }
 }
 
 const heldOf = ({ claims, held, percent, least, became }: HeldPart): object => ({ claims, held, percent, least, became })

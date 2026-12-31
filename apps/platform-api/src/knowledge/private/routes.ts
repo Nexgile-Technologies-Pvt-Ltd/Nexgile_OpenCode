@@ -39,7 +39,7 @@ export function privateHandlers(deps: AppDeps, { context }: { context(ctx: Reque
   const personOf = (ctx: RequestContext): string => {
     const caller = knowledgeCallerOf(ctx.principal)
     if (!caller) throw new ApiError('not_found')
-    if (caller.serviceRole) throw new ApiError('forbidden', 'A private area belongs to a person.')
+    if (caller.service) throw new ApiError('forbidden', 'A private area belongs to a person.')
     return caller.userId
   }
 
@@ -80,7 +80,7 @@ export function privateHandlers(deps: AppDeps, { context }: { context(ctx: Reque
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
         const caller = knowledgeCallerOf(ctx.principal)
-        if (!caller || caller.serviceRole) return { area: null, mayHave: false }
+        if (!caller || caller.service) return { area: null, mayHave: false }
         const may = await mayHere(tx, caller.userId, params.projectId)
         const area = may ? await findPrivateArea(tx, params.projectId, caller.userId) : null
         return { area: area && { id: area.id }, mayHave: may === 'write' || (may === 'read' && area !== null) }

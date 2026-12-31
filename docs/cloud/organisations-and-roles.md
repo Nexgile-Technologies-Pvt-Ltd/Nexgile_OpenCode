@@ -25,6 +25,7 @@ These are the built-in roles. Roles that an organisation puts together itself, f
 | `guest.manage` (see every guest, end their access, set the rules for them; SGN-2, [../specs/guests.md](../specs/guests.md)) | ✓ | ✓ | | |
 | `git.installation.manage`, `secret.org.manage`, `usage.read`, `api_token.service.manage` | ✓ | ✓ | | |
 | `role.manage` (make, change, give and take the organisation's own roles; CTL-3, [roles.md](roles.md)) | ✓ | ✓ | | |
+| `rules.manage` (make, change and delete sets of rules, and say where each one holds; CTL-6, [rule-sets.md](rule-sets.md)) | ✓ | ✓ | | |
 | `audit.read` (read and export the audit log, [audit-log.md](audit-log.md)) | ✓ | ✓ | auditor | auditor |
 | `knowledge.connect` (connect the organisation's document systems, and check, pause and remove a connection; SRC-2) | ✓ | ✓ | | |
 | `org.export` (download the organisation's data; OPS-07) | ✓ | ✓ | | |
@@ -35,6 +36,7 @@ These are the built-in roles. Roles that an organisation puts together itself, f
 | `billing.manage` | ✓ | | | |
 | `org.sso.manage` (verified domains, identity providers, enforcement and the settings page `/o/<slug>/settings/sso`, [single-sign-on.md](single-sign-on.md); connecting the company's directory, [directory.md](directory.md)) | ✓ | | | |
 | `test_data.real` (allow the data of real people in tests, and bring it into a project; OLD-8, [../specs/test-data.md](../specs/test-data.md#real-data)) | ✓ | | | |
+| `review.approvals.unlock` (open the lock "Agents never approve", with a sign-in within 5 minutes; owners and admins close it; PRQ-9, [approval-rules.md](approval-rules.md)) | ✓ | | | |
 | `directory.sync` (the people and groups of the company's directory; only its own service token, never a person, [directory.md](directory.md)) | ✓ | ✓ | | |
 | `studio.project.view` (see Studio, its projects, results, runs and releases; STU-1, [ADR 0033](../adr/0033-studio-runtime-and-adk.md)) | ✓ | ✓ | ✓ | ✓ |
 | `studio.project.create`, `studio.package.edit` (make a Studio project, write business agents and their tests, run the tests and a trial; STU-1) | ✓ | ✓ | ✓ | |
@@ -214,6 +216,11 @@ memberships (`apps/platform-api/test/authorize.integration.ts`, which prints it;
 | `orgs.members.list` | `GET /api/v1/orgs/:orgId/members?limit&cursor&q&role` | `member.list` | `email` only for owners and admins; to them and the member, `roleGroup` when a [group of the identity provider](single-sign-on.md#roles-from-groups) gave the role |
 | `orgs.members.update` | `PATCH /api/v1/orgs/:orgId/members/:userId` `{ role }` | `member.role.update` | a role that a group gave is the organisation's own from then on, until the member's next sign-in through the provider |
 | `orgs.members.remove` | `DELETE /api/v1/orgs/:orgId/members/:userId` | `member.remove`, or `member.leave` for yourself | |
+| `orgs.people.list` | `GET /api/v1/orgs/:orgId/people?q&group&where&sort&down&columns&after` | `member.role.update` | owners and admins: members and open invitations as one list, with the last sign-in, the last active day and what each one uses ([the members and their use](../agents/members.md)); 50 a page; a column that the organisation hides answers 400 |
+| `orgs.people.file` | `GET /api/v1/orgs/:orgId/people/file?…&separator` | `member.role.update` | the same list as CSV, at most 100,000 people; recorded as `member.exported` |
+| `orgs.people.get` | `GET /api/v1/orgs/:orgId/people/:userId` | `member.role.update` | one member over the last six months; 404 where the organisation does not show what single people do |
+| `orgs.people.change` | `POST /api/v1/orgs/:orgId/people/change` `{ does, people, role?, endsOn?, look }` | `member.role.update`; also `member.remove` to take out and `member.invite` to remind | up to 100 people at once: `role`, `end`, `take_out`, `remind`; `look: true` changes nothing and says what would happen; each one answers `done` or why not |
+| `orgs.people.setShown` | `PUT /api/v1/orgs/:orgId/people/shown` `{ shown }` | `studio.runtime.manage`, signed in | whether the organisation shows what single people do; `false` also deletes the days |
 | `orgs.invitations.create` | `POST /api/v1/orgs/:orgId/invitations` `{ email, role, start?, sendEmail? }` | `member.invite` | 201 `{ invitation, acceptUrl, emailed }`; `start` names [what they see first](#what-they-see-first); `sendEmail: false` sends nothing, for a link that you pass on yourself; `Idempotency-Key` refused |
 | `orgs.invitations.starts` | `GET /api/v1/orgs/:orgId/invitations/starts` | `member.invite` | the specs and agents an invitation can name, the newest first: at most 60 specs and 40 agents; with `?documents=true` also 20 documents of projects, and with `?document=<id>` that one as `asked` |
 | `orgs.invitations.list` | `GET /api/v1/orgs/:orgId/invitations` | `member.invite` | open invitations, expired ones marked `expired` |

@@ -8,6 +8,7 @@ import { hostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import { specsCheckOf } from '../authz.ts'
 import { commentsEnv } from '../comments.ts'
 import { contractsEnv } from '../contracts/routes.ts'
+import { openPointsEnv } from '../open-points/routes.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import type { AgentChatEnv } from './service.ts'
 
@@ -50,6 +51,7 @@ export function agentChatEnvOf(deps: AppDeps): AgentChatEnv {
     checkSpecs: specsCheckOf(deps),
     comments: commentsEnv(deps),
     contracts: contractsEnv(deps),
+    openPoints: openPointsEnv(deps),
     retriever: knowledgeRetrieverOf(deps, 'agent'),
     knowledge: {
       objects: deps.objects,

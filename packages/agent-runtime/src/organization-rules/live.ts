@@ -10,7 +10,7 @@ import { readRulesFile, type RulesRefusal, verifyRules } from '@nexgile/agent-sp
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import type { TrustedKey } from '@nexgile/agent-spec/release'
 import type { AreaChecks } from '../company-checks/index.ts'
-import type { ContentPolicy } from '../content-checks/index.ts'
+import { chosenLines, type ContentPolicy } from '../content-checks/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent, type AreaEventInput, type RuntimeKeys } from '../record/index.ts'
 import {
@@ -137,6 +137,7 @@ export class OrganizationRules {
     if (content?.sources && !holdsSentences(areaId)) lacks.push(['content.sources', 'no_part'])
     if (content?.onlyTopics.length && !(holdsTopics(areaId) && sortsTopics(areaId))) lacks.push(['content.onlyTopics', holdsTopics(areaId) ? 'no_judge' : 'no_part'])
     if (content?.sense && !holdsTopics(areaId)) lacks.push(['content.sense', 'no_part'])
+    if (content && !holdsTopics(areaId)) for (const line of chosenLines(content)) lacks.push([line, 'no_part'])
     if (content?.judged && !(holdsTopics(areaId) && hasJudge(areaId, content.judged.model))) lacks.push(['content.judged', holdsTopics(areaId) ? 'no_judge' : 'no_part'])
     return [...held.notHeld, ...lacks.map(([what, why]) => ({ what, why, area: areaId }))]
   }

@@ -20,7 +20,7 @@ import type { ProjectPromptContext } from '../../projects/types.ts'
 import { getCredentialManager } from '../../credentials/manager.ts'
 import { getSessionToolProxyDefs } from '../backend/pi/session-tool-defs.ts'
 import { PI_TOOLS_NOT_FOR_HELPERS } from '../core/helper-tools.ts'
-import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isThreadSession, isUnwatchedSession, sessionTriesOut, threadHasRunSteps, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
+import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isThreadSession, isUnwatchedSession, mistakeLimitOf, sessionTriesOut, threadHasRunSteps, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
 import { SESSION_BACKEND_TOOL_NAMES, type SessionMemoryPolicy } from '@nexgile/session-tools-core'
 import type { McpClientPool, ProxyToolDef } from '../../mcp/mcp-pool.ts'
 import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
@@ -360,6 +360,11 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   const plansFolderPath = getSessionPlansPath(this.config.workspace.rootPath, sessionId);
   const workingDirectory = this.config.session?.workingDirectory || cwd;
 
+  // Profile model settings (PRV-04): temperature, verbosity, rate limit, custom model info; and the error limit, which a Specs agent has without a profile
+  const ownSettings = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.modelSettings : undefined;
+  const mistakeLimit = mistakeLimitOf(sessionId, ownSettings);
+  const modelSettings = mistakeLimit > 0 ? { ...ownSettings, consecutiveMistakeLimit: mistakeLimit } : ownSettings;
+
   // Send init command (flat structure matching subprocess InboundMessage type)
   this.send({
     type: 'init',
@@ -388,8 +393,7 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     customModels: runtime.customModels,
     // Provider-specific options (PRV-02): applied to each request by the subprocess
     providerOptions,
-    // Profile model settings (PRV-04): temperature, verbosity, rate limit, custom model info
-    modelSettings: this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.modelSettings : undefined,
+    modelSettings,
     autoCompactWindow: this.config.autoCompactWindow,
     // Default terminal profile (#32): the bash tool runs commands in this shell.
     shellProfile: this.shellProfile ?? undefined,

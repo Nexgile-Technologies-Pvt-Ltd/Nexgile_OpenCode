@@ -182,6 +182,31 @@ for (const [name, runtime] of runtimes) {
       inner!.close()
     })
 
+    it('SHW-6: an answer of a program that closes right after it arrives whole, also at a reader that is slow', async () => {
+      const whole = 3_000_000
+      const inner = net.createServer((socket) => {
+        socket.on('error', () => socket.destroy())
+        socket.once('data', () => socket.end(Buffer.alloc(whole, 97)))
+      })
+      await new Promise<void>(resolve => inner.listen(0, '127.0.0.1', resolve))
+      const bridge = await startBridge(runtime, SLEEP)
+      const got = await Promise.all(Array.from({ length: 6 }, async () => {
+        const piped = await openPiped(bridge.inbound, (inner.address() as net.AddressInfo).port)
+        let bytes = 0
+        const closed = new Promise<void>(resolve => piped.once('close', () => resolve()))
+        piped.on('data', (chunk: Buffer) => {
+          bytes += chunk.length
+          piped.pause()
+          setTimeout(() => piped.resume(), 1)
+        })
+        piped.write('all of it')
+        await closed
+        return bytes
+      }))
+      expect(got).toEqual(Array.from({ length: 6 }, () => whole))
+      inner.close()
+    }, 20_000)
+
     it('answers ERR for PORT 0, PORT 65536, PORT abc, other malformed ports and a port where nothing listens', async () => {
       const inner = await innerServer()
       const bridge = await startBridge(runtime, SLEEP)

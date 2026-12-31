@@ -20,7 +20,7 @@ import {
 import { getSourceCredentialManager, TokenRefreshManager } from '@nexgile/shared/sources'
 import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
 import type { Session, FileAttachment, SendMessageOptions, BoundPr, PrMonitorState } from '@nexgile/shared/protocol'
-import type { BudgetWait, SpecReviewRecord } from '@nexgile/shared/sessions'
+import type { BudgetWait, ChatMoveMark, SpecReviewRecord } from '@nexgile/shared/sessions'
 import { endsStopped } from '@nexgile/shared/sessions/turn-stopped'
 import type { TurnInFlight, UnheardMessages } from './unfinished-turn'
 import { tokenUsageNow } from './turn-usage-count'
@@ -29,9 +29,12 @@ import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agen
 import type { SuggestionTrace } from '../../decisions/suggestions'
 import type { DecisionResult } from '@nexgile/shared/decisions'
 import type { ActingAt } from '@nexgile/shared/git/person-git'
+import type { OwnSignIn, OwnSignInRule } from '@nexgile/shared/sources/own-sign-ins'
+import type { SignInNotice } from './own-sign-ins'
 import type { TurnSpecs } from '@nexgile/shared/specs/cowork-specs'
 import type { IntentDetection } from '@nexgile/shared/agent/intent'
 import type { HookChat } from './hook-chats'
+import type { FarChatState } from './far-sessions'
 import type { SessionWork } from './turn-persons'
 import { sessionLog } from './runtime'
 
@@ -95,6 +98,8 @@ export interface ManagedSession {
   turnLimitNotice?: string
   /** Set when user requests stop - allows event loop to drain before clearing isProcessing */
   stopRequested?: boolean
+  /** CLI-6: the chat is to go to a computer. The agent stops as soon as its step is done (moves.ts) */
+  endsAfterStep?: boolean
   lastMessageAt: number
   streamingText: string
   /** Identity of the unfinished assistant text, used for retry discard boundaries. */
@@ -271,6 +276,8 @@ export interface ManagedSession {
   turnInFlight?: TurnInFlight
   /** A budget in money was used up, and the chat goes on when there is money again (`budget-end.ts`). */
   budgetWait?: BudgetWait
+  /** CLI-5: its moves to another computer and from there. */
+  moves?: ChatMoveMark[]
   /** The budget that stopped the running turn. */
   turnBudgetEnd?: BudgetEndNotice
   // The messages that this process gives the agent, or (after a start) that one which stopped was giving it (persisted; unfinished-turn.ts)
@@ -413,6 +420,12 @@ export interface ManagedSession {
   turnGit?: ActingAt[]
   agentGitEnv?: string
   gitAccountThere?: string
+  /** The sources that people sign in to themselves, as the turn found them (CTL-7), by the source's id; who a card is for, as `turn-persons.ts` knows them; and what goes on after the turn. */
+  ownSignIns?: Map<string, readonly [OwnSignInRule, OwnSignIn]>
+  signInFor?: Map<string, string>
+  signInNotice?: SignInNotice
+  /** The source for which the turn that runs went on. */
+  signInWentOn?: string
   /** The project's variables and secrets (PRJ-07), also given to the session's dev servers. Never persisted or logged. */
   projectEnv?: Record<string, string>
   // Runtime-affecting backend config signature captured when the live agent was created/refreshed.
@@ -430,6 +443,8 @@ export interface ManagedSession {
   cutOffByStop?: boolean
   /** Main-agent tool calls that failed in a row in this request (the profile's error limit, PRV-04). */
   consecutiveToolErrors?: number
+  /** The error limit stopped the turn: how many calls had failed in a row. Taken once, when the turn's end is told. */
+  turnMistakes?: number
   /**
    * Runtime-only: Pi SDK message id → Craft assistant message id.
    * Populated when a `text_complete` arrives carrying `sdkMessageId`, and read
@@ -480,6 +495,12 @@ export interface ManagedSession {
   turnSpecsNote?: string | null
   /** Whether the agent was told the first page of its repository's wiki (repository-wiki.ts); not any more after a compaction, which may have dropped it. Kept in the session's file. */
   isWikiTold?: boolean
+  /** MCH-2: this chat is on the machine of this thread, and `messages` are what that machine told (far-sessions.ts). */
+  farThread?: string
+  /** What it does there now; absent while that machine is not heard from. */
+  far?: FarChatState
+  /** What was sent to it and is not in it yet: that machine gets it when it runs. */
+  farWaiting?: Message[]
   /** That page, when the current turn carries it, for a retry of the turn. */
   turnWikiNote?: string | null
   /** Smart intent detection's read of the current request; a retry keeps it (turn-intent.ts). */
@@ -579,7 +600,7 @@ export function createManagedSession(
   } as ManagedSession
 
   // A chat that was saved with a level the organization forbids since, a task or an automation runs at the one it leaves
-  if (managed.permissionMode) managed.permissionMode = permittedPermissionMode(getManagedSettings(), managed.permissionMode)
+  if (managed.permissionMode) managed.permissionMode = permittedPermissionMode(getManagedSettings(managed.id), managed.permissionMode)
 
   if (managed.branchFromMessageId && !managed.branchContextStrategy) {
     managed.branchContextStrategy = managed.branchFromSdkSessionId
@@ -637,7 +658,7 @@ export function managedToSession(m: ManagedSession, overrides?: Partial<Session>
     workspaceId: m.workspace.id,
     workspaceName: m.workspace.name,
     messages: [],
-    isProcessing: m.isProcessing,
+    isProcessing: m.isProcessing || !!m.far?.isProcessing,
     sessionFolderPath: getSessionStoragePath(m.workspace.rootPath, m.id),
     supportsBranching: resolveSupportsBranching(m),
     // The source's session folder is named by its id

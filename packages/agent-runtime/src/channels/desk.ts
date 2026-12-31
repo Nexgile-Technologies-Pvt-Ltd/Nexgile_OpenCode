@@ -23,9 +23,9 @@ import {
 import type { Asks } from './asks.ts'
 import { Cards, isOfCard } from './cards.ts'
 import { withWords } from '../claims/index.ts'
-import { ChannelProblem, type AtOnce, type Channel, type ChannelEvent, type Language, type Message, type RawEvent, type Read, type SaidBefore, type SignsIn } from './channel.ts'
+import { ChannelProblem, type AtOnce, type Channel, type ChannelEvent, type Language, type Message, NEVER, type RawEvent, type Read, type SaidBefore, type SignsIn, wordOf } from '../chat/index.ts'
 import { ChannelLinks, codeIn, hasRole, OFFER_MS } from './links.ts'
-import { LEASE_MS, NEVER, noteProblem, type OutboxDeps, sendNextMessage, wordOf } from './outbox.ts'
+import { LEASE_MS, noteProblem, type OutboxDeps, sendNextMessage } from './outbox.ts'
 import type { TalkAgent, TalkAnswer, Talks, Turn } from './talks.ts'
 import { isNew, isStop, say, type Words } from './words.ts'
 
@@ -172,6 +172,8 @@ export class ChannelDesk {
   private async keep(areaId: string, of: ChannelOfArea, read: Read): Promise<TakenEvent> {
     const { kind } = of.channel
     if (read.kind === 'signs_in') return { kind: 'answer', ...(await this.signIn(areaId, of, read)) }
+    // only a bot that works on tasks in channels is told this
+    if (read.kind === 'ended') return { kind: 'nothing' }
     if (read.kind !== 'event') return read
     const { event, atOnce } = read
     const isNew = await this.deps.store.inArea(areaId, (tx) => (event.together === undefined ? this.keepOne(tx, areaId, kind, event) : this.keepTogether(tx, areaId, kind, event)), 'channels.keep')

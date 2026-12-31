@@ -120,6 +120,22 @@ describe('what a right opens', () => {
     }
   }, 120_000)
 
+  test('who may see the names of the secrets sees which there are, and nothing of a value; who may change them sees its last signs', async () => {
+    const { viewer, admin } = ctx.members.A
+    const at = `/api/v1/orgs/${A()}/secrets`
+    expect((await app.call(admin, 'PUT', `${at}/DEPLOY_TOKEN`, { kind: 'env', value: 'made-up-value-that-ends-in-9876', shareWithWorkspaces: false })).status).toBe(201)
+    const hint = async (who: Person) => { const { status, body } = await app.call(who, 'GET', at); return [status, body.items?.map((one: { name: string; valueHint: string | null }) => [one.name, one.valueHint])] }
+    expect(await hint(viewer)).toEqual([403, undefined])
+    const names = await make('Sees names', ['secrets.names'])
+    await give(names, [person(viewer)])
+    expect(await hint(viewer)).toEqual([200, [['DEPLOY_TOKEN', null]]])
+    expect((await app.call(viewer, 'PUT', `${at}/DEPLOY_TOKEN`, { kind: 'env', value: 'another-made-up-value', shareWithWorkspaces: false })).status).toBe(403)
+    expect((await app.call(viewer, 'DELETE', `${at}/DEPLOY_TOKEN`)).status).toBe(403)
+    await give(await make('Changes secrets', ['secrets.manage']), [person(viewer)])
+    expect(await hint(viewer)).toEqual([200, [['DEPLOY_TOKEN', '9876']]])
+    expect(await hint(admin)).toEqual([200, [['DEPLOY_TOKEN', '9876']]])
+  })
+
   test('several roles add up, through a group and the directory too, and one that is taken away leaves the others', async () => {
     const eva = await member('eva')
     const [money, audit, git] = [await make('Money', ['usage.read']), await make('Log', ['audit.read']), await make('Git', ['git.manage'])]
@@ -163,6 +179,13 @@ describe('what a right opens', () => {
     const items = (await app.call(ctx.members.A.editor, 'GET', `/api/v1/orgs/${A()}/members?limit=100`)).body.items as Array<{ userId: string; ownRoles?: string[]; email?: string }>
     expect(items.find((m) => m.userId === eva.userId)!.ownRoles).toEqual(['Reviewer'])
     expect(items.filter((m) => m.ownRoles).length).toBe(1)
+    // for the pages that give somebody work: where a Viewer can do some through an own role
+    const where = async () => ((await app.call(ctx.members.A.editor, 'GET', `/api/v1/orgs/${A()}/members?limit=100`)).body.items as Array<{ userId: string; worksIn?: string[] }>).filter((m) => m.worksIn).map((m) => [m.userId, m.worksIn])
+    expect(await where()).toEqual([[eva.userId, ['cowork']]])
+    await give(await make('Writer', ['specs.work']), [person(eva), person(ctx.members.A.editor)])
+    expect(await where()).toEqual([[eva.userId, ['cowork', 'specs']]])
+    await give(await make('Asks databases', ['data.ask']), [person(eva)])
+    expect(await where()).toEqual([[eva.userId, ['cowork', 'specs', 'data']]])
     // addresses are for those who look after the people, as before
     expect(items.some((m) => 'email' in m && m.userId !== ctx.members.A.editor.userId)).toBe(false)
     await give(await make('People', ['people.manage']), [person(ctx.members.A.editor)])

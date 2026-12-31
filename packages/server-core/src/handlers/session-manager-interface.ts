@@ -7,7 +7,7 @@
  */
 
 import type { Workspace, WorkspaceInfo, ActiveSessionInfo } from '@nexgile/core/types'
-import type { StoredAttachment, AnnotationV1, HookConfirmState, PermissionArgument, PermissionFileChange, SkillProposalCard } from '@nexgile/core/types'
+import type { StoredAttachment, AnnotationV1, HookConfirmState, PermissionArgument, PermissionFileChange, SkillProposalCard, SourceSignInCard } from '@nexgile/core/types'
 import type { SkillProposalReview } from '@nexgile/shared/skills/proposals/types'
 import type { PermissionMode } from '@nexgile/shared/agent/mode-types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
@@ -32,6 +32,7 @@ import type {
 } from '@nexgile/shared/protocol'
 import type { SessionBundle, DispatchMode } from '@nexgile/shared/sessions'
 import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
+import type { OwnSignInsHost } from '@nexgile/shared/sources/own-sign-ins'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import type { EventSink } from '../transport'
 import type { WentOn } from '../sessions/session-manager/budget-end'
@@ -195,7 +196,7 @@ export interface ISessionManager {
   createSession(
     workspaceId: string,
     options?: CreateSessionOptions,
-    internal?: { emitCreatedEvent?: boolean; worksFor?: string; permissionModeAtMost?: PermissionMode; work?: SessionWork },
+    internal?: { id?: string; emitCreatedEvent?: boolean; worksFor?: string; permissionModeAtMost?: PermissionMode; work?: SessionWork },
   ): Promise<Session>
   /** For whom this session works now, by user id (turn-persons.ts): one person, or nobody when it is unclear. What it
    *  has the app write to another session is sent for them (`SendMessageOptions.actsFor`). */
@@ -208,6 +209,12 @@ export interface ISessionManager {
   /** Whose name stands on commits and pull requests, where an organisation chose it (PRQ-6). */
   readonly personGitHost?: PersonGitHost | null
   setPersonGitHost?(host: PersonGitHost | null): void
+  /** The sources that each person signs in to with their own account, where an organisation has it (CTL-7). */
+  setOwnSignInsHost?(host: OwnSignInsHost | null): void
+  /** Takes up the work of a chat that waited for a sign-in in place of the chat itself, as a project does for its threads; false: not one of theirs. */
+  onNotice?(taker: (workspaceId: string, sessionId: string, text: string, options: Pick<SendMessageOptions, 'hidden' | 'actsFor'>) => boolean): () => void
+  /** The card of a sign-in that is missing, by the person whom it is for. */
+  answerSourceSignIn?(sessionId: string, messageId: string, answer: 'signed_in' | 'without', by: string | undefined): Promise<SourceSignInCard>
   /** Whether this chat may have the specs: MCP servers are on, and its project's tools do not leave them out. */
   mayHaveCoworkSpecs?(sessionId: string): boolean
   /** Announce a session to the workspace's clients (`session_created`), except `exclude` (a client id). */
@@ -430,6 +437,7 @@ export interface ISessionManager {
   runEditorCommand<K extends import('@nexgile/shared/protocol').EditorCommandRequest['kind']>(
     sessionId: string,
     request: Extract<import('@nexgile/shared/protocol').EditorCommandRequest, { kind: K }>,
+    by?: string,
   ): Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
   /** Per-prompt checkpoints (KR-107/108), in transcript order. */
   listSessionCheckpoints(sessionId: string): Promise<import('@nexgile/shared/protocol').SessionCheckpoint[]>
@@ -530,6 +538,30 @@ export interface ISessionManager {
     sessionId: string,
     workspaceId: string,
   ): Promise<import('@nexgile/shared/protocol').RemoteSessionTransferPayload | null>
+
+  /** CLI-5: reads a chat that goes on at another computer; null when there is none here. */
+  chatToMove(sessionId: string, workspaceId: string, options?: { isLook?: boolean }): Promise<import('../sessions/session-manager/moves').ChatToMove | null>
+
+  /** CLI-6: lets the agent end its step and stops it then, or stops it now; null: it may go on. True once it does nothing. */
+  endStep(sessionId: string, how: 'after_step' | 'now' | null): Promise<boolean>
+
+  /** The folders in which a chat works; null when there is no such chat here. */
+  foldersOfChat(sessionId: string, workspaceId: string): string[] | null
+
+  /** Makes the chat that came from another computer; it shows once everything is written. */
+  makeMovedChat(workspaceId: string, chat: import('../chat-moves/take').NewChat, personId?: string): Promise<void>
+  /** Whether a chat has all that this move brought. */
+  hasMovedChat(sessionId: string, moveId: string): boolean
+
+  /** CLI-6: the chat here that has a move in common with one that comes; what came is put to it, or thrown away. */
+  partnerOfMoves(workspaceId: string, moves: NonNullable<import('@nexgile/shared/chat-moves/types').PackedChat['moves']>): Promise<import('../chat-moves/take').Partner | null>
+  joinMovedChat(workspaceId: string, chat: import('../chat-moves/take').MoreOfChat): Promise<void>
+  forgetMove(sessionId: string, moveId: string): Promise<void>
+  /** Says in a chat that went on here that the other half of it came as a chat of its own. */
+  tellBeside(sessionId: string, mark: import('@nexgile/core/types').ChatMoveMark): Promise<void>
+
+  /** Keeps with a chat that it went on elsewhere; null takes the mark away. It ends when that is on the disk. */
+  markChatMoved(sessionId: string, moveId: string, mark: import('@nexgile/core/types').ChatMoveMark | null): Promise<void>
 
   /**
    * Import a session bundle into a target workspace.

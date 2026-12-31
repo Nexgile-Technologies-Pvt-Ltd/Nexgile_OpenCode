@@ -5,8 +5,9 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, Circle, CircleSlash, History, LoaderCircle, Package, X, type LucideIcon } from 'lucide-react'
+import { Check, Circle, CircleSlash, History, LoaderCircle, Package, Pin, X, type LucideIcon } from 'lucide-react'
 import { isActiveBuild, type EnvironmentBuildDetails, type EnvironmentBuildView, type EnvironmentReading, type EnvironmentView } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { zoneName } from '../../format'
 import { sizeOptions } from '../../cloud/agents/workspace-settings'
 import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
@@ -24,20 +25,24 @@ import { usePagedList } from '../components/use-paged-list'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { formatShortDateTime } from '../format'
 import { formatBytes } from '../usage-format'
+import { CompareDialog, CompareLine } from './EnvironmentCompare'
 import { BuildLog } from './EnvironmentLog'
 import { ChangeEnvironmentDialog } from './EnvironmentDialogs'
 import {
-  ACTIVE_REFRESH_MS, activeWords, buildRows, builtText, causeWords, clock, environmentName, environmentProblem, failureKey, firstLine, givesOf, IDLE_REFRESH_MS, noteKey, notesOf, tookText,
+  ACTIVE_REFRESH_MS, activeWords, buildRows, builtText, causeWords, clock, environmentName, environmentProblem, failureKey, firstLine, givesOf, goodBefore, IDLE_REFRESH_MS, noteKey, notesOf, tookText,
   type BuildRow, type EnvironmentProblemWords, type RowState,
 } from './environments-model'
 
 const VERSIONS_PAGE = 10
 
-export function EnvironmentBuild({ environment, mayManage, supported, onChanged, onStale, onDeleted }: {
+export function EnvironmentBuild({ environment, version, mayManage, supported, onVersion, onChanged, onStale, onDeleted }: {
   environment: EnvironmentView
+  /** The version that the address names; null: the newest one, also when a newer one begins. */
+  version: number | null
   mayManage: boolean
   /** Machines can be copied here. */
   supported: boolean
+  onVersion(number: number | null): void
   onChanged(environment: EnvironmentView): void
   /** Something was refused or began: the list has to be read again. */
   onStale(): void
@@ -46,22 +51,33 @@ export function EnvironmentBuild({ environment, mayManage, supported, onChanged,
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const name = environmentName(environment)
-  // null: the newest one, also when a newer one begins
-  const [picked, setPicked] = useState<number | null>(null)
   const [dialog, setDialog] = useState<'change' | 'delete' | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<EnvironmentProblemWords | null>(null)
   const { latest } = environment
-  const number = picked ?? latest?.number ?? null
+  const number = version ?? latest?.number ?? null
   const isBuilding = latest !== null && isActiveBuild(latest.state)
 
-  async function act(run: () => Promise<unknown>) {
+  // A button takes no focus while the answer is awaited, and it may be gone after it: then its opposite stands there
+  const card = useRef<HTMLDivElement>(null)
+  const pressed = useRef<{ button: Element | null; next: string } | null>(null)
+  useEffect(() => {
+    if (busy || !pressed.current) return
+    const { button, next } = pressed.current
+    pressed.current = null
+    if (!isFocusLost()) return
+    const to = button?.isConnected ? button : card.current?.querySelector(next)
+    if (to instanceof HTMLElement) to.focus()
+  }, [busy])
+
+  async function act(run: () => Promise<unknown>, next: string, opts: { shows?: 'newest' } = {}) {
     if (busy) return
+    pressed.current = { button: document.activeElement, next }
     setBusy(true)
     setProblem(null)
     try {
       await run()
-      setPicked(null)
+      if (opts.shows) onVersion(null)
     } catch (error) {
       setProblem(environmentProblem(error))
     } finally {
@@ -70,8 +86,11 @@ export function EnvironmentBuild({ environment, mayManage, supported, onChanged,
     }
   }
   const params = { orgId: org.orgId, environmentId: environment.id }
-  const build = () => act(() => platform.call('environments.build', { params }))
-  const stop = () => act(() => platform.call('environments.builds.stop', { params: { ...params, number: latest!.number } }))
+  const run = '[data-environment-stop], [data-environment-build]'
+  const build = () => act(() => platform.call('environments.build', { params }), run, { shows: 'newest' })
+  const stop = () => act(() => platform.call('environments.builds.stop', { params: { ...params, number: latest!.number } }), run, { shows: 'newest' })
+  const pin = (to: number) => act(async () => onChanged((await platform.call('environments.pin', { params, body: { number: to } })).environment), '[data-environment-unpin]')
+  const unpin = () => act(async () => onChanged((await platform.call('environments.unpin', { params })).environment), '[data-environment-keep]')
 
   const size = sizeOptions(t, { disk: false }).find(one => one.value === environment.resourceClass)?.label ?? environment.resourceClass
   const zone = zoneName(environment.timeZone)
@@ -80,7 +99,7 @@ export function EnvironmentBuild({ environment, mayManage, supported, onChanged,
     : t(environment.onChange ? 'web.settings.environments.whenChange' : 'web.settings.environments.whenNever')
 
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]" data-environment={environment.id}>
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]" data-environment={environment.id} ref={card}>
       <SettingsCard
         id="settings-environment"
         icon={Package}
@@ -112,7 +131,7 @@ export function EnvironmentBuild({ environment, mayManage, supported, onChanged,
           ? <p className="text-label-sm text-secondary">{t('web.settings.environments.noVersion')}</p>
           : <Version key={number} environment={environment} number={number} mayManage={mayManage} onEnded={onStale} />}
       </SettingsCard>
-      <Versions environment={environment} shown={number} onShow={next => setPicked(next === latest?.number ? null : next)} />
+      <Versions environment={environment} shown={number} mayManage={mayManage} busy={busy} onShow={next => onVersion(next === latest?.number ? null : next)} onPin={to => void pin(to)} onUnpin={() => void unpin()} />
 
       {dialog === 'change' && (
         <ChangeEnvironmentDialog
@@ -338,14 +357,23 @@ function Reading({ environment, reading, isOver }: { environment: EnvironmentVie
   )
 }
 
-/** The versions, the newest first: each can be looked at. */
-function Versions({ environment, shown, onShow }: { environment: EnvironmentView; shown: number | null; onShow(number: number): void }) {
+/** The versions, the newest first: each can be looked at, and new workspaces can be told to start from an older one again. */
+function Versions({ environment, shown, mayManage, busy, onShow, onPin, onUnpin }: {
+  environment: EnvironmentView
+  shown: number | null
+  mayManage: boolean
+  busy: boolean
+  onShow(number: number): void
+  onPin(number: number): void
+  onUnpin(): void
+}) {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
   const locale = i18n.language || 'en'
   const [snapshot, list] = usePagedList<EnvironmentBuildView>(`environment-builds:${environment.id}`, cursor =>
     platform.call('environments.builds.list', { params: { orgId: org.orgId, environmentId: environment.id }, query: { limit: VERSIONS_PAGE, ...(cursor ? { cursor } : {}) } }), { quiet: true, keyOf: b => String(b.number) })
-  const { latest, used } = environment
+  const { latest, used, pin } = environment
+  const [comparing, setComparing] = useState<{ from: number; to: number } | null>(null)
   const newest = latest ? `${latest.number}:${latest.state}` : ''
   const seen = useRef(newest)
   useEffect(() => {
@@ -354,8 +382,20 @@ function Versions({ environment, shown, onShow }: { environment: EnvironmentView
     void list.refresh()
   }, [newest, list])
   if (!latest) return null
+  // What is looked at against the good one before it
+  const looked = shown !== null && snapshot.items.find(b => b.number === shown)?.state === 'good' ? shown : null
+  const before = looked === null ? null : goodBefore(snapshot.items, looked)
   return (
     <SettingsCard id="settings-environment-versions" title={t('web.settings.environments.versions')} icon={History}>
+      {pin && (
+        <div className="flex flex-col items-start gap-2 rounded-md border border-border bg-sunken p-3 text-label-sm" data-environment-pin={pin.number}>
+          <p className="[overflow-wrap:anywhere]">
+            <span className="flex items-center gap-1.5 font-medium"><Pin aria-hidden="true" className="size-4 shrink-0" />{t('web.settings.environments.pinned', { number: pin.number })}</span>
+            <span className="text-secondary">{t(pin.by?.displayName ? 'web.settings.environments.pinnedBy' : 'web.settings.environments.pinnedSome', { name: pin.by?.displayName ?? '', when: builtText(pin.at, serverNow(), locale) })}</span>
+          </p>
+          {mayManage && <SecondaryButton className="!px-3 !text-label-sm" disabled={busy} onClick={onUnpin} data-environment-unpin="">{t('web.settings.environments.unpin')}</SecondaryButton>}
+        </div>
+      )}
       {snapshot.status === 'loading' && <SettingsLoading />}
       {snapshot.status === 'error' && <LoadFailed error={snapshot.error} onRetry={() => void list.load()} name="environment-builds" />}
       <ol className="flex flex-col" aria-label={t('web.settings.environments.versions')}>
@@ -376,12 +416,22 @@ function Versions({ environment, shown, onShow }: { environment: EnvironmentView
                 {t(cause.key, cause.values)}
                 {b.endedAt && <time className="block text-caption text-tertiary" dateTime={b.endedAt} title={formatShortDateTime(b.endedAt, locale) ?? undefined}>{builtText(b.endedAt, serverNow(), locale)}</time>}
               </span>
-              <VersionPill build={b} isUsed={b.number === used?.number} />
+              {mayManage && b.usable && b.number !== used?.number
+                ? <SecondaryButton className="!px-3 !text-label-sm" disabled={busy} onClick={() => onPin(b.number)} aria-label={t('web.settings.environments.useAgainVersion', { number: b.number })} data-version-use={b.number}>{t('web.settings.environments.useAgain')}</SecondaryButton>
+                : <VersionPill build={b} isUsed={b.number === used?.number} />}
             </li>
           )
         })}
       </ol>
       {snapshot.hasMore && <div><SecondaryButton className="!text-label-sm" disabled={snapshot.loadingMore} onClick={() => void list.loadMore()}>{t('web.settings.table.loadMore')}</SecondaryButton></div>}
+      {mayManage && looked !== null && before !== null && <CompareLine key={`${before}:${looked}`} environment={environment} from={before} to={looked} onOpen={() => setComparing({ from: before, to: looked })} />}
+      {mayManage && !pin && used && (
+        <p className="text-label-sm text-secondary">
+          {t('web.settings.environments.newestIsUsed')}{' '}
+          <button type="button" disabled={busy} className="rounded-sm text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => onPin(used.number)} data-environment-keep={used.number}>{t('web.settings.environments.keepVersion', { number: used.number })}</button>
+        </p>
+      )}
+      {comparing && <CompareDialog environment={environment} builds={snapshot.items} {...comparing} onClose={() => setComparing(null)} />}
     </SettingsCard>
   )
 }

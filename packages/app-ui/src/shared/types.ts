@@ -1252,6 +1252,23 @@ export interface ElectronAPI {
   signInToCloudAccount(): Promise<import('@nexgile/shared/cloud/types').CloudAccountSignInResult>
   /** Adds a cloud workspace to this computer's list (HND-05) */
   addCloudWorkspace(choice: import('@nexgile/shared/cloud/types').CloudWorkspaceChoice): Promise<Workspace>
+  /** CLI-5: a chat of this computer goes on in the cloud. The desktop app only: on its own server these are not there */
+  getChatsToCloud(): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveOverview>
+  lookAtChatToCloud(workspaceId: string, sessionId: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').ChatToCloudLook>
+  getChatToCloudTargets(workspaceId: string, sessionId: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveTargets>
+  sendChatToCloud(request: import('@nexgile/shared/chat-moves/to-cloud').MoveRequest): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveUnderWay>
+  goOnWithChatToCloud(id: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveUnderWay | null>
+  stopChatToCloud(id: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveUnderWay | null>
+  onChatsToCloudChanged(callback: (overview: import('@nexgile/shared/chat-moves/to-cloud').MoveOverview) => void): () => void
+  /** CLI-6: a chat of a cloud workspace comes to this computer. The desktop app only */
+  getChatsToComputer(): Promise<import('@nexgile/shared/chat-moves/to-computer').ToComputerOverview>
+  lookAtCloudChat(chat: import('@nexgile/shared/chat-moves/to-computer').CloudChat): Promise<import('@nexgile/shared/chat-moves/to-computer').ToComputerAnswer>
+  lookInFolderForCloudChat(chat: import('@nexgile/shared/chat-moves/to-computer').CloudChat, folder: string): Promise<import('@nexgile/shared/chat-moves/to-computer').FolderAnswer>
+  bringCloudChat(request: import('@nexgile/shared/chat-moves/to-computer').BringRequest): Promise<import('@nexgile/shared/chat-moves/to-computer').ComingChat>
+  goOnWithCloudChat(id: string): Promise<import('@nexgile/shared/chat-moves/to-computer').ComingChat | null>
+  stopStepOfCloudChat(id: string): Promise<import('@nexgile/shared/chat-moves/to-computer').ComingChat | null>
+  stopCloudChat(id: string): Promise<import('@nexgile/shared/chat-moves/to-computer').ComingChat | null>
+  onChatsToComputerChanged(callback: (overview: import('@nexgile/shared/chat-moves/to-computer').ToComputerOverview) => void): () => void
 
   // Work items from Nexgile Cloud, run on this computer (HND-03)
   listWorkItems(workspaceId: string, filter?: import('@nexgile/shared/cloud/work-items').WorkItemsListFilter): Promise<import('@nexgile/shared/cloud/work-items').WorkItemsListResult>
@@ -1498,6 +1515,8 @@ export interface ElectronAPI {
     /** Resolves once they are installed; rejects with what the installation said */
     addPackages(names: string[]): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>
     removePackages(names: string[]): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>
+    /** The system of the image again, without any package that was added. */
+    resetPackages(): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>
     onStateChanged(callback: (state: import('@nexgile/shared/protocol').WorkspaceMachineState) => void): () => void
   }
 
@@ -1585,6 +1604,10 @@ export interface ElectronAPI {
     sendToThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, replyTo?: import('@nexgile/shared/sessions/reply-to').MessageReplyRef): Promise<'steered' | 'resumed' | 'added' | 'budget'>
     /** THR-07: Profile of this thread: its own connection (before it starts) and effort. */
     setThreadProfile(workspaceId: string, projectIdOrSlug: string, threadId: string, profile: import('@nexgile/shared/threads/project-settings').ProjectModelChoice): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** MCH-2: where a thread that did not start will work; null: as its workstream says. One that waits for a machine may still work here. */
+    setThreadMachine(workspaceId: string, projectIdOrSlug: string, threadId: string, worksOn: import('@nexgile/shared/threads/machines').ThreadWorksOn | null): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** MCH-2: a note of a thread on a machine of its own goes into the workstream's memory, or away. */
+    answerMemoryNote(workspaceId: string, projectIdOrSlug: string, threadId: string, noteId: string, isKept: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-07: What went wrong?: one request over the thread; its answer is kept on the thread. */
     runInsights(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-07: Use this change: What went wrong?'s change made to the project's instructions. */

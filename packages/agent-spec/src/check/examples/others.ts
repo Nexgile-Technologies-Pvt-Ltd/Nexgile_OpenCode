@@ -29,6 +29,22 @@ const TIDY_UP = 'workflows/tidy-up.yaml'
 const CLAIMS_OF_A_WEEK = 'workflows/claims-of-the-week.yaml'
 
 const REFUND_RULE = 'ontology/rules/refund-allowed.yaml'
+/** The rule with a variant for Austria: its own border, and what the basis said there before. */
+const byCountry = (small: string, large: string, before: string): Example['changes'] => [
+  swap(REFUND_RULE, '    status: { type: string, enum: [open, paid, refunded] }', '    status: { type: string, enum: [open, paid, refunded] }\n    country: { type: string }'),
+  swap(REFUND_RULE, 'state: approved\nsource: { kind: document, ref: refund-policy.pdf, place: page 2', `  variants:
+    by: country
+    of:
+      - id: austria
+        title: Austria
+        values: [AT]
+        cells:
+          paid: { when: { amount: { ${small} } }, basis: { when: { amount: { at_most: "${before}" } } } }
+          too-much: { when: { amount: { ${large} } } }
+        state: approved
+state: approved
+source: { kind: document, ref: refund-policy.pdf, place: page 2`),
+]
 const LEAD = 'agents/lead.yaml'
 const CLERK = 'agents/clerk.yaml'
 const WRITE_NOTE = 'ontology/actions/write-note.yaml'
@@ -108,6 +124,24 @@ const NUMBER = `id: number
 title: It names the invoice
 check: { kind: pattern, pattern: "INV-[0-9]{1,6}" }
 for: every_test
+`
+/** A judge that is a program of the package (EVA-5). */
+const SUMS = 'scripts/sums.py'
+const SUMS_JUDGE = `id: sums
+title: Sums are right
+code: { language: python, script: sums, values: { tolerance: "0.01" } }
+for: every_test
+`
+const SUMS_PROGRAM = `from decimal import Decimal
+
+
+def judge(seen, tolerance="0.01"):
+    lines = seen["output"]["lines"]
+    total = Decimal(seen["output"]["total"])
+    summed = sum(Decimal(line["amount"]) for line in lines)
+    if abs(summed - total) > Decimal(tolerance):
+        return {"mark": "wrong", "reason": f"{total} is not {summed}", "places": ["total"]}
+    return {"mark": "right", "reason": f"{len(lines)} lines make {summed}"}
 `
 /** The invoice as the shop gave it when the case happened. */
 const REAL_CASE = `id: real-case
@@ -538,6 +572,11 @@ deadline`)),
     repair: [write('judges/polite.yaml', `${POLITE}severity: { critical: 0 }\n`)],
   },
   {
+    code: 'JUDGE_VALUES', name: 'the-program-calls-it-otherwise', base: 'deliveries', at: { file: SUMS },
+    changes: [write('judges/sums.yaml', SUMS_JUDGE.replace('tolerance:', 'tolerence:')), write(SUMS, SUMS_PROGRAM)],
+    repair: [write('judges/sums.yaml', SUMS_JUDGE)],
+  },
+  {
     code: 'JUDGE_REAL_WORK', name: 'the-tone-of-a-call', base: 'complaints', at: { file: 'judges/polite.yaml', path: 'real_work[1]' },
     changes: [write('judges/polite.yaml', `${POLITE_READY}real_work: [answer, call]\n`)],
     repair: [write('judges/polite.yaml', `${POLITE_READY}real_work: [answer, talk]\n`)],
@@ -630,6 +669,16 @@ deadline`)),
     repair: [swap(REFUND_RULE, `    - id: paid
       when: { status: paid }`, `    - id: paid
       when: { status: paid, amount: { at_most: "5000.00" } }`)],
+  },
+  {
+    code: 'TABLE_ROWS_OVERLAP', name: 'only-in-one-variant', base: 'refund', at: { file: REFUND_RULE, path: 'table.variants.of[0].cells.too-much' },
+    changes: byCountry('at_most: "300.00"', 'more: "200.00"', '5000.00'),
+    repair: [swap(REFUND_RULE, 'more: "200.00"', 'more: "300.00"')],
+  },
+  {
+    code: 'VARIANT_HOLDS_AGAINST_CHANGE', name: 'the-basis-has-another-border-now', base: 'refund', at: { file: REFUND_RULE, path: 'table.variants.of[0].cells.paid.when.amount' },
+    changes: byCountry('at_most: "300.00"', 'more: "300.00"', '4000.00'),
+    repair: [swap(REFUND_RULE, 'basis: { when: { amount: { at_most: "4000.00" } } }', 'basis: { when: { amount: { at_most: "5000.00" } } }')],
   },
   // --- rights ---
   {
@@ -1004,6 +1053,21 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'SCRIPT_WITHOUT_RUN', name: 'the-result-is-printed', base: 'deliveries', at: { file: DAYS_LATE },
     changes: [swap(DAYS_LATE, 'return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}', 'print(days, claim.quantize(Decimal("0.01"), ROUND_HALF_UP))')],
+  },
+  {
+    code: 'SCRIPT_WITHOUT_RUN', name: 'a-judge-calls-another-function', base: 'deliveries', at: { file: SUMS },
+    changes: [write('judges/sums.yaml', SUMS_JUDGE), write(SUMS, SUMS_PROGRAM.replace('def judge(', 'def run('))],
+    repair: [write(SUMS, SUMS_PROGRAM)],
+  },
+  {
+    code: 'SCRIPT_WRONG_RESULT', name: 'a-judge-gives-seven', base: 'deliveries', at: { file: SUMS },
+    changes: [write('judges/sums.yaml', SUMS_JUDGE), write(SUMS, SUMS_PROGRAM.replace('"mark": "right"', '"mark": 7'))],
+    repair: [write(SUMS, SUMS_PROGRAM)],
+  },
+  {
+    code: 'SCRIPT_UNKNOWN_FIELD', name: 'a-judge-sees-no-calls', base: 'deliveries', at: { file: SUMS },
+    changes: [write('judges/sums.yaml', SUMS_JUDGE), write(SUMS, SUMS_PROGRAM.replace('seen["output"]', 'seen["calls"]'))],
+    repair: [write(SUMS, SUMS_PROGRAM)],
   },
   {
     code: 'SCRIPT_WRONG_RESULT', name: 'a-field-is-forgotten', base: 'deliveries', at: { file: DAYS_LATE },

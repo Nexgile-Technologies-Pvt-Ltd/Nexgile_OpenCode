@@ -30,6 +30,7 @@ import { nameOf } from '../approvals/model'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { dayWords } from '../deputies/model'
+import { withShortReferences } from '../design-docs/code-reference-text'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { OwnInBar } from '../components/FrameBar'
 import { useDocumentNames } from '../hooks/useDocumentNames'
@@ -125,7 +126,7 @@ async function startOf(client: ChangesClient, { orgId, projectId }: Ids, about: 
     ...(about.documentId ? (await client.call('specs.suggestions.list', { params: { orgId, documentId: about.documentId }, query: { status: 'pending', limit: 200 } })).items : []),
   ].filter((s) => s.status === 'pending' && s.projectId === projectId)
   for (const id of new Set(suggestions.map((s) => s.documentId))) await documentOf(id)
-  form.suggestions = suggestions.filter((s) => documents.has(s.documentId)).map((s) => ({ id: s.id, documentId: s.documentId, before: shortened(s.beforeText, 200), after: shortened(s.afterText, 200) }))
+  form.suggestions = suggestions.filter((s) => documents.has(s.documentId)).map((s) => ({ id: s.id, documentId: s.documentId, before: shortened(withShortReferences(s.beforeText, s.afterText), 200), after: shortened(withShortReferences(s.afterText, s.beforeText), 200) }))
   return { form, documents: [...documents.values()] }
 }
 

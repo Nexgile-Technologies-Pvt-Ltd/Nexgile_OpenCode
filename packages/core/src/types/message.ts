@@ -317,6 +317,26 @@ export interface GitAccountCard {
 }
 
 /**
+ * People sign in to a source with their own account (CTL-7), and the person whom the work is for has not, or has to again: an `info` message with
+ * `sourceSignIn`, shown as a card. The chat goes on by itself once they did, or when they say that it goes on without.
+ */
+export interface SourceSignInCard {
+  source: { id: string; slug: string; name: string };
+  /** They signed in once, and the source does not take it any more. */
+  isAgain: boolean;
+  /** They type a key; else a page of the source opens. */
+  isKey: boolean;
+  /** Who has to; the name is empty when nobody said it. */
+  person: MessageAuthor;
+  /** Where they do, too. */
+  url: string;
+  /** Work that nobody waited for asked for it: a schedule, a run in the cloud. */
+  isUnattended?: boolean;
+  /** `over`: nobody signs in to this source themselves any more. */
+  status: 'waiting' | 'signed_in' | 'without' | 'over';
+}
+
+/**
  * A skill suggested from the session's work (SKL-08): after a task, a new skill or a
  * change to one the task loaded, as a draft SKILL.md. Shown as a card (an `info`
  * message with `skillProposal`); nothing is written before the person's Save.
@@ -378,6 +398,42 @@ export interface BudgetWait {
   isOfThread?: boolean;
   /** What the app adds to one of the messages for the agent (`turnNote`). */
   notes?: Record<string, string>;
+}
+
+/**
+ * CLI-5: a chat went from one computer to another one and goes on there. Both sides keep a mark: the one that it left (`out`)
+ * and the one that it came to (`in`). Up to `lastMessageId` both have the same messages, with the same ids.
+ */
+export interface ChatMoveMark {
+  /** The number of the move, the same on both sides. */
+  id: string;
+  way: 'out' | 'in';
+  at: number;
+  /** The other side. */
+  other: {
+    side: 'computer' | 'cloud';
+    chatId?: string;
+    /** The workspace and its organisation, as a person reads them. */
+    name?: string;
+    organization?: string;
+    /** Where a browser opens the chat there. */
+    address?: string;
+    workspaceId?: string;
+    orgSlug?: string;
+  };
+  /** The last message that both sides have; null for a chat without one. */
+  lastMessageId: string | null;
+  /** The folder it goes on in, and its branch. */
+  folder?: string;
+  branch?: string;
+  /** CLI-6: it goes on in the folder that the person had already, and not in a copy of its own beside it. */
+  inPlace?: true;
+  /** CLI-6: this chat came back as one of its own, because the one here (its number) had gone on as well. Both stay. */
+  beside?: string;
+  /** The same, on the chat that had gone on here: what came is the chat with this number. This one did not move. */
+  cameAs?: string;
+  /** What the agent is told once, before its next answer. */
+  note?: string;
 }
 
 /**
@@ -511,6 +567,8 @@ export interface Message {
   author?: MessageAuthor;
   /** It came from outside the app. */
   outside?: MessageOutside;
+  /** Its name where it was sent. The same one again is not taken again, so that who does not know whether it arrived can send it twice. */
+  sentAs?: string;
   /**
    * Smart intent detection: set on a user message the app read as a question, which was then
    * answered without changes (any change in that turn asked first). Unset for everything else.
@@ -549,6 +607,7 @@ export interface Message {
   skillProposal?: SkillProposalCard;
   /** An account at a Git server that something waits for (role 'info'; PRQ-6). */
   gitAccount?: GitAccountCard;
+  sourceSignIn?: SourceSignInCard;
   /** What a skill's or command's `!` commands did (role 'info'; SKL-07). */
   skillCommandsRan?: SkillCommandsRan;
   /** A budget in money was used up, and the turn stopped or did not begin (role 'info'; CTL-1). */
@@ -667,6 +726,8 @@ export interface StoredMessage {
   author?: MessageAuthor;
   /** Persisted copy of `Message.outside` */
   outside?: MessageOutside;
+  /** Persisted copy of `Message.sentAs` */
+  sentAs?: string;
   // Turn grouping - critical for TurnCard rendering after reload
   isIntermediate?: boolean;
   turnId?: string;
@@ -697,6 +758,7 @@ export interface StoredMessage {
   skillProposal?: SkillProposalCard;
   /** An account at a Git server that something waits for (role 'info'; PRQ-6). */
   gitAccount?: GitAccountCard;
+  sourceSignIn?: SourceSignInCard;
   /** What a skill's or command's `!` commands did (role 'info'; SKL-07). */
   skillCommandsRan?: SkillCommandsRan;
   /** A budget in money was used up, and the turn stopped or did not begin (role 'info'; CTL-1). */
@@ -880,7 +942,7 @@ export interface PermissionRequest {
    * (`deletion`) or writes to a protected path such as `.git` or agent/hook configuration
    * (`protected_path`). These ask in every permission mode and are never remembered.
    */
-  alwaysAsk?: 'deletion' | 'protected_path';
+  alwaysAsk?: 'deletion' | 'protected_path' | 'rules';
   /**
    * The permission rule "Always Deny" saves to the workspace permissions.json (issue #13),
    * e.g. `{ capability: 'shell', match: 'git push *', effect: 'deny' }`. Absent: no "Always Deny".

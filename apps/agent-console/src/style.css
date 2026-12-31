@@ -110,10 +110,40 @@
     stroke-width: 2.5px;
   }
 
+  .paper-piece {
+    fill: none;
+    pointer-events: none;
+    stroke: var(--piece);
+    stroke-width: 2px;
+  }
+
+  .paper-piece[data-chosen] {
+    stroke-width: 4px;
+  }
+
   .paper-edge {
     stroke: #fff;
     stroke-width: 5px;
     stroke-dasharray: none;
+  }
+
+  .paper-piece[data-chosen] .paper-edge {
+    stroke-width: 7px;
+  }
+
+  /* what was found on a page: its frame there and its word in the list have one colour */
+  .piece-table, .piece-print { --piece: #5f6b7a; }
+  .piece-handwriting { --piece: #b45309; }
+  .piece-formula { --piece: #7c3aed; }
+  .piece-chart { --piece: #0f766e; }
+  .piece-stamp { --piece: #c0262d; }
+  .piece-signature { --piece: #1d4ed8; }
+  .piece-tick { --piece: #a21caf; }
+  .piece-picture { --piece: #4d7c0f; }
+
+  .piece-word {
+    border-inline-start: 0.375rem solid var(--piece);
+    background: color-mix(in srgb, var(--piece) 16%, transparent);
   }
 }
 

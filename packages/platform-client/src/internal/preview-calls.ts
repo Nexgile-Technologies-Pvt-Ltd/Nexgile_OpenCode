@@ -7,8 +7,8 @@
  * - **WebSocket:** an upgrade of the same path; the runner passes its bytes on as they are.
  *
  * The token (`typ: nexgile-preview-call+jwt`, signed with PLT-09's keys, `kid` of `GET /internal/v1/jwks.json`) names
- * the workspace, the runner, the preview, the port and whose app it is. It says nothing about the visitor: the runner
- * and the app do not learn who looks. It is good for many requests until it ends (60 s at most), for this one port only.
+ * the workspace, the runner, the preview, the port and whose app it is. It says nothing about the visitor (but for a
+ * person's own editor, SHW-6): the runner and the app do not learn who looks. It is good for many requests until it ends (60 s at most), for this one port only.
  *
  * Every answer carries `PREVIEW_CALL_RESULT_HEADER`: `app` when it is the app's own, else why there is none
  * (`PREVIEW_CALL_PROBLEMS`), with an empty body. An app's own header of this name is taken away on the runner, so an app
@@ -71,6 +71,8 @@ export const PreviewCallClaims = z.strictObject({
   owner: PreviewAppOwner,
   /** The chat it belongs to: without it (deleted), the app is not reached any more. */
   chat: PreviewAppOwner.optional(),
+  /** SHW-6: the visitor, for a person's own editor only: the runner lets nobody else to it (`webEditorOwner`). */
+  person: z.uuid().optional(),
   jti: z.uuid(),
   iat: z.number().int(),
   exp: z.number().int(), // exp - iat <= 60
@@ -164,8 +166,11 @@ export const PreviewCommentResult = z.object({ state: z.enum(['sent', 'queued', 
 })
 export type PreviewCommentResult = z.infer<typeof PreviewCommentResult>
 
-/** `previews:link`: the address for the text of the chat's pull request and its thread's report; null takes it out. */
-export const PreviewLinkArgs = z.strictObject({ ...App, chat: PreviewAppOwner, url: z.string().max(400).startsWith('http').nullable(), until: z.number().int().nullable() })
+/**
+ * `previews:link`: the address for the text of the chat's pull request and its thread's report; null takes it out. `sharedUntil`: how long others may open
+ * the app at all, also when no text says so; only for the app of a thread on a machine of its own (MCH-2), which is kept for them as long.
+ */
+export const PreviewLinkArgs = z.strictObject({ ...App, chat: PreviewAppOwner, url: z.string().max(400).startsWith('http').nullable(), until: z.number().int().nullable(), sharedUntil: z.number().int().nullable().optional() })
 export type PreviewLinkArgs = z.input<typeof PreviewLinkArgs>
 export const PreviewLinkResult = z.object({ state: z.enum(['kept', 'no_thread', 'gone']) })
 export type PreviewLinkResult = z.infer<typeof PreviewLinkResult>

@@ -1,8 +1,8 @@
 /** To whom a file with pages belongs, and the key with which what is read on them is encrypted. */
+import type { ReadingLevel } from '@nexgile/agent-spec/schema'
 import { keyOf } from '../files/parts.ts'
 import { openCaseKey, readCaseKey, type RuntimeKeys, unwrapCaseKey } from '../record/index.ts'
 import type { AreaTx, FileRow } from '../store/index.ts'
-import type { ReadingLevel } from './pieces/kept.ts'
 
 /** What somebody has said for the field or the knowledge base from which a file is. Left out: nobody has, so what the area says counts. */
 interface Wished {

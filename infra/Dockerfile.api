@@ -54,6 +54,7 @@ COPY packages/document-systems/package.json packages/document-systems/
 COPY packages/file-readers/package.json packages/file-readers/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
+COPY packages/protect/package.json packages/protect/
 COPY packages/protocol/package.json packages/protocol/
 COPY packages/redaction/package.json packages/redaction/
 COPY packages/server/package.json packages/server/
@@ -197,8 +198,12 @@ COPY packages/agent-connectors/scripts packages/agent-connectors/scripts
 COPY packages/agent-runtime/src/clock packages/agent-runtime/src/clock
 COPY packages/agent-runtime/src/content-checks packages/agent-runtime/src/content-checks
 COPY packages/agent-runtime/src/contracts packages/agent-runtime/src/contracts
+# DOR-4: how a bot talks in Slack, Microsoft Teams and Telegram, which Cowork shares with the agents of Studio (docs/cloud/chat-programs.md).
+# scripts/__tests__/chat-programs-in-server.test.ts says when something is missing.
+COPY packages/agent-runtime/src/chat packages/agent-runtime/src/chat
 # WIS-4: the databases that a chat can ask, with what they need of the Runtime (docs/cloud/data-connections.md).
 # packages/agent-runtime/src/connectors/sql/alone/__tests__/imports.test.ts says when something is missing.
+COPY packages/agent-runtime/src/bytes packages/agent-runtime/src/bytes
 COPY packages/agent-runtime/src/connectors packages/agent-runtime/src/connectors
 COPY packages/agent-runtime/src/files packages/agent-runtime/src/files
 COPY packages/agent-runtime/src/http packages/agent-runtime/src/http
@@ -225,6 +230,7 @@ COPY packages/diagram-source/src packages/diagram-source/src
 COPY packages/document-systems/src packages/document-systems/src
 COPY packages/file-readers/src packages/file-readers/src
 COPY packages/platform-client/src packages/platform-client/src
+COPY packages/protect/src packages/protect/src
 COPY packages/protocol/src packages/protocol/src
 COPY packages/redaction/src packages/redaction/src
 COPY packages/server-core/src packages/server-core/src

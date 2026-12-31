@@ -32,12 +32,15 @@ const keep = (value: string | null, texts: string[], { agent = 'helper', area = 
 }
 const find = async (search: string, more = '', caller = ann) => (await call(program, caller, 'GET', `${PATH}?search=${encodeURIComponent(search)}${more}`)).body
 const found = async (search: string, more?: string) => (await find(search, more)).entries.map(({ text, found: by }: { text: string; found: string }) => [text, by])
-/** Whoever corrects an entry wakes the one that reads: nobody waits for its next look, which comes after 15 seconds. */
+/** Whoever corrects an entry wakes the one that reads this area: nobody waits for its next look over all of them, which comes after 15 seconds. */
+const ring = async (area: string, caller: TestCaller) => {
+  await keep('ringer', ['Rings.'], { area })
+  const [{ id }] = (await call(program, caller, 'GET', `/api/v1/areas/${area}/memory?search=ringer`)).body.memories
+  const { entries } = (await call(program, caller, 'GET', `/api/v1/areas/${area}/memory/${id}`)).body
+  expect((await call(program, caller, 'PUT', `/api/v1/areas/${area}/memory/${id}/entries/${entries[0].number}`, { version: 1, text: 'Rings again.', reason: 'For the test.' })).status).toBe(204)
+}
 const allRead = async (withinMs = 10_000) => {
-  await keep('ringer', ['Rings.'])
-  const [{ id }] = (await call(program, ann, 'GET', '/api/v1/areas/finance/memory?search=ringer')).body.memories
-  const { entries } = (await call(program, ann, 'GET', `/api/v1/areas/finance/memory/${id}`)).body
-  expect((await call(program, ann, 'PUT', `/api/v1/areas/finance/memory/${id}/entries/${entries[0].number}`, { version: 1, text: 'Rings again.', reason: 'For the test.' })).status).toBe(204)
+  await ring('finance', ann)
   for (const last = Date.now() + withinMs; (await t.owner`select 1 from agent_memory_state where read_by is distinct from ${model.name}`).length > 0; await Bun.sleep(50)) if (Date.now() > last) throw new Error('Not read.')
 }
 
@@ -73,6 +76,7 @@ test('the number of a customer finds everything that is remembered about them, a
 test('nobody else finds anything, and whoever may not ask hears nothing of what is there', async () => {
   await keep('C-3', ['The refund goes to the second account.'])
   await keep('S-1', ['The refund goes to the third account.'], { area: 'sales' })
+  await ring('sales', eve)
   await allRead()
   expect((await call(program, eve, 'GET', '/api/v1/areas/sales/memory-found?search=Erstattung')).body.entries.map(({ text }: { text: string }) => text)).toEqual(['The refund goes to the third account.'])
   expect((await call(program, ann, 'GET', '/api/v1/areas/sales/memory-found?search=Erstattung')).status).toBe(404)

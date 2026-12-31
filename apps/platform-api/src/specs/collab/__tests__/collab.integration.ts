@@ -13,6 +13,7 @@ import { bindEditor } from '@nexgile/spec-editor/__tests__/collab'
 import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
 import * as Y from 'yjs'
+import { HOME, OFFICE, onlyFromOffice } from '../../../../test/helpers/address-list.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { writeProjectFeed } from '../../../audit/project-feed.ts'
 import type { SpecsCollabConfig } from '../../../config.ts'
@@ -1195,6 +1196,67 @@ const activityAfter = async (after: string) =>
 
 const newestActivity = async () => ((await w.t.admin`select coalesce(max(id), 0)::text as id from spec_activity where project_id = ${projectId}`) as Array<{ id: string }>)[0]!.id
 
+describe('the addresses from which an organisation is reached (CTL-4)', () => {
+  test('a ticket counts at one of them alone, and an open socket ends when its own is not in the list any more', async () => {
+    // a copy behind one proxy, which says from where a socket comes
+    const third = w.app({ config: { port: 0, internalPort: 0, trustProxyHops: 1 } })
+    const webSockets = new WebSocketRouteRegistry()
+    const lists = third.deps.addressLists
+    const more = await startCollab({ db: w.t.db, config: config(), logger: third.deps.logger, authenticator: third.deps.authenticator, audit: third.deps.auditSink, now: () => w.clock.now, webSockets, addresses: { lists, trustProxyHops: 1 } })
+    setActiveCollabService(service)
+    const running = startServers({ deps: third.deps, publicApp: third.publicApp, internalApp: third.internalApp, webSockets })
+    const list = (mode: 'watch' | 'on' | null) => onlyFromOffice(w, A, mode, [third])
+    const doc = docs[0]!
+    const from = async (ip: string, more: Record<string, string> = {}) => raw(socketUrl(await ticketFor(P.editor, doc.id), doc.id, `ws://127.0.0.1:${running.public.port}`), { origin: ORIGIN, 'x-forwarded-for': ip, ...more })
+    const sockets: Raw[] = []
+    const works = async (r: Raw) => {
+      sockets.push(r)
+      expect(await r.opened).toBe(true)
+      await until(() => r.syncFrames > 0, 'the document')
+    }
+    try {
+      await list('watch')
+      const [home, office] = [await from(HOME), await from(OFFICE)]
+      await works(home)
+      await works(office)
+      await list('on')
+      expect(await home.closed).toEqual({ code: 4403, reason: 'address_refused' })
+      expect(await (await from(HOME)).closed).toEqual({ code: 4403, reason: 'address_refused' })
+      // what the caller writes itself in front of the proxy's word does not count
+      expect(await (await from(`${OFFICE}, ${HOME}`)).closed).toEqual({ code: 4403, reason: 'address_refused' })
+      await works(await from(OFFICE))
+      expect(await Promise.race([office.closed, tick(300).then(() => 'open')])).toBe('open')
+      await list(null)
+      await works(await from(HOME))
+    } finally {
+      await list(null)
+      for (const { ws } of sockets) ws.close()
+      await more.close()
+      running.forceClose()
+    }
+  })
+
+  test('the event stream of a project ends for who is elsewhere, and is not opened from there', async () => {
+    const path = `${BASE}${eventsPath()}`
+    const open = (ip: string) => w.fetch(path, { headers: { cookie: P.commenter.cookie, 'x-test-ip': ip } })
+    const readers = [HOME, OFFICE].map(async (ip) => (await open(ip)).body!.getReader())
+    const [home, office] = [await readers[0]!, await readers[1]!]
+    const isOver = async (reader: typeof home) => {
+      for (;;) if ((await reader.read()).done) return true
+    }
+    const over = [isOver(home), isOver(office)]
+    try {
+      await onlyFromOffice(w, A, 'on', [w])
+      expect(await over[0]).toBe(true)
+      expect((await open(HOME)).status).toBe(403)
+      expect(await Promise.race([over[1], tick(300).then(() => 'open')])).toBe('open')
+    } finally {
+      await onlyFromOffice(w, A, null, [w])
+      await office.cancel()
+    }
+  })
+})
+
 describe('the project event stream (M3)', () => {
   afterAll(async () => {
     await Promise.all(eventStreams.map((s) => s.close()))
@@ -1213,7 +1275,7 @@ describe('the project event stream (M3)', () => {
     const e = s.events.find((x) => x.documentId === doc.id)!
     expect(e).toMatchObject({ type: 'document.changed', verb: 'specs.document.changed', objectType: 'document', objectId: doc.id })
     expect(e.id).toMatch(/^[1-9][0-9]*$/)
-    expect(Object.keys(e).sort()).toEqual(['at', 'documentId', 'id', 'objectId', 'objectType', 'type', 'verb'])
+    expect(Object.keys(e).sort()).toEqual(['at', 'documentId', 'id', 'objectId', 'objectType', 'specId', 'type', 'verb'])
     expect(s.text.includes('A private line 42.')).toBe(false)
     await s.close()
   })

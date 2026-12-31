@@ -34,7 +34,7 @@ const P = {} as Record<'owner' | 'eddie' | 'mia' | 'carla' | 'victor' | 'outside
 const NAMES = { owner: 'Olivia Owner', eddie: 'Eddie Editor', mia: 'Mia Member', carla: 'Carla Commenter', victor: 'Victor Viewer' } as const
 
 const setSwitch = async (on: boolean) => {
-  await changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: on, allowOrgs: on ? [A] : [] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'SOU-4 test' })
+  await changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: on, allowOrgs: on ? [A] : [], denyOrgs: on ? [] : [A] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'SOU-4 test' })
   await w.deps.flags.refresh()
 }
 
@@ -321,6 +321,23 @@ describe('a meeting that was read, in full depth', () => {
     expect(await suggestionsOf(s)).toHaveLength(6)
   })
 
+  test('the price beside the button holds what such a reading cost with a real model, and is smaller without the cases', async () => {
+    // half an hour of talk: 26,000 characters. Read with a real model whose tokens cost 0.30 dollars for a million, it took 0.32 dollars (#2223).
+    const s = await scene({ lines: Array.from({ length: 60 }, (_, n) => [`00:${String(Math.floor(n / 2)).padStart(2, '0')}:${n % 2 === 0 ? '00' : '30'}`, n % 2 === 0 ? 'Olivia' : 'Mia Member', 'We talk about invoices and who approves them. '.repeat(9).trim()] as const) })
+    await w.t.admin`update org_ai_connections set model_details = jsonb_build_object(default_model, jsonb_build_object('inputPrice', 0.3, 'outputPrice', 1.2)) where org_id = ${A}`
+    try {
+      const price = async () => (await seen(s)).price!
+      const deep = await price()
+      expect([deep.lowUsd < 0.32, deep.highUsd > 0.32, deep.highUsd < 0.6]).toEqual([true, true, true])
+      await setSwitch(false)
+      const without = await price()
+      expect([without.lowUsd < 0.037, without.highUsd > 0.037, without.highUsd < 0.08]).toEqual([true, true, true])
+    } finally {
+      await setSwitch(true)
+      await w.t.admin`update org_ai_connections set model_details = '{}' where org_id = ${A}`
+    }
+  })
+
   test('one decision goes with its criteria, and the others stay as they are; what has no tick stays out', async () => {
     const s = await scene()
     agent.script = answering()
@@ -446,6 +463,29 @@ describe('once more', () => {
     await take(s, m.points)
     await acceptAll(s)
     expect(await markdownOf(s.approve)).not.toContain('deputy')
+  })
+
+  test('an answer that noted decisions and gave none is asked for once more; twice the same is no meeting without decisions', async () => {
+    const NOTES = { talked: Array.from({ length: 4 }, (_, i) => ({ about: `thing ${i}`, end: 'Olivia said so', is: 'decided', places: [] })), points: [], back: [] }
+    const s = await scene()
+    let asked = 0
+    agent.script = (prompt) => (isCases(prompt) || ++asked > 1 ? answering()(prompt) : block(NOTES))
+    const m = await read(s)
+    expect(m.reading).toMatchObject({ state: 'done', parts: 1, partsRead: 1, problem: null })
+    expect(m.points.map((p) => p.short)).toEqual([TWO, DEPUTY, CREDIT])
+    expect((await jobsOf(s)).map((j) => [j.kind, j.status, j.source, j.result.counts.unfinished ?? 0])).toEqual([['meeting_points', 'succeeded', 'person', 1], ['meeting_points', 'succeeded', 'automation', 0], ['meeting_cases', 'succeeded', 'automation', 0]])
+
+    // the second answer is no better: the reading stops and says so, and never that nothing was decided
+    const never = await scene()
+    asked = 0
+    agent.script = () => { asked++; return block(NOTES) }
+    const stopped = await read(never)
+    expect([asked, stopped.reading, stopped.points]).toMatchObject([2, { state: 'stopped', partsRead: 0, problem: { code: 'no_verdict', reason: null } }, []])
+    expect((await jobsOf(never)).map((j) => [j.status, j.error])).toEqual([['succeeded', null], ['failed', 'no_verdict']])
+    // the next press begins anew: the agent has two tries again
+    asked = 0
+    agent.script = (prompt) => (isCases(prompt) || ++asked > 1 ? answering()(prompt) : block(NOTES))
+    expect((await read(never)).points.map((p) => p.short)).toEqual([TWO, DEPUTY, CREDIT])
   })
 
   test('a German meeting whose speakers have no names, for a page in English: its words stay German, its criteria are English, and nobody is named', async () => {
@@ -795,7 +835,7 @@ describe('when something fails', () => {
     agent.script = answering({ points: many })
     let asked = 0
     const plain = agent.script
-    agent.script = (prompt) => (isCases(prompt) && ++asked === 1 ? { ...{ reply: plain(prompt) as string }, usage: { model: 'fake-model', inputTokens: 100, outputTokens: 50, costUsd: 2_000 } } : plain(prompt))
+    agent.script = (prompt, request) => (isCases(prompt) && ++asked === 1 ? { ...{ reply: plain(prompt, request) as string }, usage: { model: 'fake-model', inputTokens: 100, outputTokens: 50, costUsd: 2_000 } } : plain(prompt, request))
     await read(s)
     const m = await seen(s)
     // both jobs were made before the money was spent, or the second one says what stands in its way

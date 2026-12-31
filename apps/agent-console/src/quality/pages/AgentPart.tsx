@@ -165,7 +165,8 @@ function Newest({ area, kind, agent: { newest } }: Pick<AgentPartProps, 'area' |
   if (waits + left === 0) return null
   // the judges are at work, and that is no news
   if (problem === null && left === 0) return <p className="mb-2 text-label text-secondary">{t('quality.newest.waits', { ...nounsOf(texts, kind, waits), count: waits, day: shortDayIn(language, day) })}</p>
-  const page = problem === 'no_judge' || problem === 'judge_away' || problem === 'no_price' ? { needs: 'models.list', feature: 'models', path: 'models', text: 'problems.to.models' } as const : null
+  const page = problem === 'no_judge' || problem === 'judge_away' || problem === 'no_price' ? { needs: 'models.list', feature: 'models', path: 'models', text: 'problems.to.models' } as const
+    : problem === 'no_box' || problem === 'box_away' ? { needs: 'box.get', feature: 'sealed_box', path: 'sealed-box', text: 'problems.to.box' } as const : null
   return (
     <div className="mb-3">
       <Notice title={t(waits > 0 ? 'quality.newest.stuck' : 'quality.newest.left', { ...nounsOf(texts, kind, waits > 0 ? waits : chosen), count: waits > 0 ? waits : left, chosen, day: shortDayIn(language, day) })}>

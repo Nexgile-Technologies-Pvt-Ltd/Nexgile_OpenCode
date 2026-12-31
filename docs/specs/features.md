@@ -105,7 +105,7 @@ The section **Rules** says which rules hold today, which will change and which a
 
 With the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth) a feature has one page from its first day (DPH-7). As long as
 nothing of a feature is built and nobody approved its page, the feature is a **draft**: everything that somebody says about it goes straight into that page, and no
-spec stands beside it. Without the switch, [Get started](getting-started.md#start-with-the-agent) makes a feature document and a spec of the same
+spec stands beside it. Finished work from the past does not end that: the feature is shown as built, and its page can still be written. Without the switch, [Get started](getting-started.md#start-with-the-agent) makes a feature document and a spec of the same
 name for each feature, as before.
 
 | What you want | Where it is written |
@@ -126,6 +126,8 @@ The design, the work items and the tests of a draft come from its page:
 - **The card at the top of the panel** says what comes next. While there is no work item: **Make the work items**, and **Write the design first** while nobody wrote
   how the feature works inside. The agent proposes the items, each with the criteria of the page that it is for, and you say which ones stay. When there are items:
   the first one that can be built, with a button to it, where **Run in cloud** lets Cowork build it. **Not now** closes the card for this step, for you, in this browser.
+- **While the agent writes the design** the card says so, also after a reload, and leads to the design, where you read along. Whoever asked for it, and an Admin, can
+  **Stop** it there: nothing of it is written then. What the agent wrote waits as suggestions in the design, and the card leads there first; the work items come after it.
 - **Without an AI connection** the card stays and says who can set one up. Where the organisation switched the agent off, you write the first work item yourself.
 - **A work item has the criteria of the page.** They are ticked at the item, and the page says of each whether it is done. When the page says something else by now,
   the item [says so](work-items.md#when-a-requirement-changes).
@@ -378,8 +380,8 @@ complete a page is (EAS-1, DPH-6). The same numbers stand everywhere: on the pag
 - **Open** is not the same as a **flag**. A flag is an open comment that says what is wrong with a text: it contradicts another one, something is missing or
   unclear, it is written twice, or the code differs. An agent or a person sets it, and a person decides it.
 - **How far the work is** follows from the feature's changes: *in work* while an open change has a work item that began, *planned* while it has an open one,
-  *built* when it has a finished one or code is named for it, else *not built*. Somebody with a role on a part of the project reads the same, although
-  the lines of code themselves are not shown to them.
+  *built* when it has a finished one, code is named for it, or [finished work from the past](work-items.md#the-work-that-is-already-done) made it, else
+  *not built*. Somebody with a role on a part of the project reads the same, although the lines of code themselves are not shown to them.
 - **Tests** says whether a test case checks one of its rules, or a criterion of a change of it. Somebody who may not read the project's test cases is not
   told.
 
@@ -394,6 +396,8 @@ of the design map or a work item there is no such line.
 
 - **The panel** (`apps/web/src/specs/depth/`) shows the requirement in which the cursor is, else the one that you read, with its cases in the order of the project's list. An answered one
   names its criteria, and a press goes there; one that is not needed says why and who said so. In a page without a requirement it says how to begin.
+  Before the first requirement it lists those of the page, and a press on one shows its cases; on a phone the panel stays open for them, and the text stands
+  at the requirement once you close it. In a page from before, whose rules have no numbers, it says so and has [**Number the rules**](#numbers-come-by-themselves).
 - **An open case has three answers.** **Let the agent fill it** asks the agent in the chat for the missing criterion, which comes as a suggestion into
   the text. **Not needed** takes one sentence that says why; the agent does not ask again, and **Take back** opens the case again. **Ask somebody**
   writes a comment at the requirement and tells the person whose name is in it; the case stays open until it is answered.
@@ -441,6 +445,7 @@ With `specs.full_depth` (DGN-3) this text says more, and what is not settled fir
 - It begins with **Not settled yet**: each open [flag](comments.md#flags) of the feature with its question, what the code does today and what changes when it is decided the other way. A point that the answer
   says nothing about stands there too, with the words that nobody has looked at it yet. An update after a finished spec adds the points that came since then, and leaves the paragraphs that are there.
 - Its sections are those of [the designs that a long run writes](recovery-runs.md#the-designs-of-the-features).
+- The agent reads which feature stands above this one and which are parts of it. The design of a feature with parts says what they share, links each, and tells the way of none.
 - **Without any code**, a feature that somebody has written gets a proposal: each choice with two or three ways, what speaks for and against each, and one that is recommended. Without a word in the
   feature there is still nothing to write from.
 - When a flag is decided, the design gets a suggestion at its paragraph, also when the decision was made before somebody accepted the text.
@@ -753,13 +758,16 @@ before you approve it when what it proposes does not all fit ([recovery-runs.md]
 
 Two buttons stand beside it:
 
-- **Show what can go** lists features, or designs, that may not be needed any more, each with the reason: nobody wrote in them, their
+- **Show what can go** lists features, or designs, that may not be needed any more, each with the reason: nobody wrote a word of their own in them, their
   feature was retired or deleted (designs), the code that they name is gone, another one has the same title, or nobody changed them for
   a year. Nothing is done there. Open each one and decide.
 - **Divide the project**, for those who may make a project: choose the parts of the product that get a project of their own. Each is
   copied with everything below it and with its designs, as [Copy project](getting-started.md) copies them. Then those who may delete
-  features can press **Delete them here**. What was deleted can be restored for 30 days. Specs, work items and their history stay in the first
-  project. Whoever closes the dialog in between has both, and loses nothing.
+  features can press **Delete them here**. What was deleted can be restored for 30 days. With `specs.full_depth` the one design of a
+  feature is deleted and restored with it; the dialog says so when the designs were not copied. Specs, work items and their history
+  stay in the first project. Whoever closes the dialog in between has both, and loses nothing. If the copy stops in the middle, nothing
+  can be deleted here: the home of the new project offers **Copy the rest**, and once everything is there the dialog offers **Delete
+  them here** too.
 
 In a project with more than 200 features the tree opens with its first level only, each row says how many features stand below it, and
 the search stands above the tree from the start.

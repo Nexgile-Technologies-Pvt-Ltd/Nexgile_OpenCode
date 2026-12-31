@@ -15,7 +15,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { EntraClientId, EntraPem, EntraSecret, EntraTenant } from './entra.ts'
-import { ConfluenceCloudCredential } from './knowledge-connections.ts'
+import { ConfluenceCloudCredential, LinearClientId } from './knowledge-connections.ts'
 import { TicketFieldValues } from './specs-ticket-fields.ts'
 import { TrackerSyncBody, TrackerSyncResult } from './specs-tracker-sync.ts'
 import { WORK_ITEM_LIMITS, WORK_ITEM_REF_PATTERN, WORK_ITEM_TICKET_FIELDS, WORK_ITEM_TICKET_KINDS, WORK_ITEM_TICKET_PROBLEMS, WorkItem, WorkItemKey } from './specs-work-items.ts'
@@ -71,14 +71,16 @@ export const TrackerChangesQuery = z.strictObject({
 export type TrackerChangesQuery = z.infer<typeof TrackerChangesQuery>
 
 /**
- * Who writes: the token of an account, or in Azure DevOps also an app of the tenant. An app that writes
- * is another one than the one that reads: its rights are its access in Azure DevOps, and the reading one has none to write.
+ * Who writes: the token of an account, in Azure DevOps also an app of the tenant, and in Linear (DOR-8) an app of the workspace. An app
+ * of Azure DevOps that writes is another one than the one that reads: its rights are its access there, and the reading one has none to
+ * write. In Linear it can be the same: what an app may do is asked for with each sign-in.
  */
 const EntraApp = { tenant: EntraTenant, clientId: EntraClientId }
 export const TrackerWriterCredential = z.union([
   ConfluenceCloudCredential,
   z.strictObject({ ...EntraApp, secret: EntraSecret }),
   z.strictObject({ ...EntraApp, certificate: EntraPem, privateKey: EntraPem }),
+  z.strictObject({ clientId: LinearClientId, secret: EntraSecret }),
 ])
 export type TrackerWriterCredential = z.infer<typeof TrackerWriterCredential>
 /**

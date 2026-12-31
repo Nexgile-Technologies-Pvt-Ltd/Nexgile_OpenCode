@@ -64,6 +64,13 @@ words in the whole input, as words of their own: "April" is found, and "Aprilia"
 
 What an area does with a find is its own rule, here as everywhere. Where names go through, they go through here too.
 
+### A name in more than one field
+
+"Summer Rain, 4 pieces" says to nobody that Summer Rain is a person. "My name is Summer Rain." in another field does. So a name, an address or
+a user name that one text of an answer, a letter or a question to the model gives away is hidden in all its other texts too, with the same sign.
+It has to say enough by itself for that: a name has at least two words with a capital letter, a user name has a digit or a sign in it. One
+everyday word, such as "Rain" or "admin", stays where nothing says that it is a name.
+
 ## What an area chooses
 
 For each place and kind one of `let_through`, `note` (it goes on, and the record counts it), `hide`, `ask` (a person decides) and `refuse`. It stands under `content` in the
@@ -255,8 +262,8 @@ not be shown and taken back a moment later, so the end of the text waits until n
 
 - **Every rule of the area counts,** its own words and patterns too, and every shape of the table above that it hides from people. The last word
   always waits.
-- **Names, addresses and other kinds that have no shape,** and a rule for a topic, need the whole answer. In an area that hides one of these from
-  people, or looks for a topic in what goes out, the answer appears when it is whole.
+- **Names, addresses and other kinds that have no shape,** a rule for a topic, and [a rule in words](checks-by-a-model.md) need the whole answer. In an area
+  that hides one of these from people, or in which a model can stop what goes out, the answer appears when it is whole.
 - **An own pattern** can wait for as long as it could still fit, so one that begins with `.*` holds everything back until the end.
 - **The whole answer is looked at once more** when it is there, and this one stays. What was shown before is its beginning.
 

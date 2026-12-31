@@ -9,7 +9,7 @@
  *
  * Pure and browser-safe.
  */
-import { answerJson } from './answer-json.ts';
+import { answerJson, listsIn } from './answer-json.ts';
 import { ruleKey, ruleSimilarity } from './feature-rules.ts';
 import { quoteIndex, type QuoteIndex } from './quote-find.ts';
 import { escapeUntrustedData, untrustedAttr } from './untrusted.ts';
@@ -80,7 +80,9 @@ export interface ShownRequirement {
   title: string;
   story: string;
   /** `R3.2` and its words. */
-  criteria: ReadonlyArray<{ key: string; text: string }>;
+  criteria: ReadonlyArray<{ key: string; text: string; name?: string }>;
+  /** Its number on the page, as people find it there, and that of each criterion: they see no key. */
+  name?: string;
 }
 
 export const DEPTH_SOURCE_KINDS = ['file', 'meeting', 'message', 'code', 'ticket', 'page'] as const;
@@ -95,6 +97,11 @@ export interface ShownSource {
   /** `2026-11-04`, when it is known: of two that say different things, the later one may be a decision. */
   date: string | null;
   text: string;
+  /**
+   * Another page of the product that touches this one (WHL-7): its requirements hold beside those of this page. It is shown where the page is held
+   * against the others, and it asks for nothing here: a rule of it that this page does not say is nothing that is missing.
+   */
+  isBeside?: true;
 }
 
 /** Somebody who can be asked. */
@@ -110,6 +117,8 @@ export interface ShownQuestion {
   /** `Q1` */
   key: string;
   text: string;
+  /** A check asked it before: when it comes up again, it is asked again, and its comment gets new answers. */
+  isOurs?: boolean;
 }
 
 export interface DepthPage {
@@ -162,11 +171,12 @@ export function sourceLines(all: readonly ShownSource[], leftOut: number): strin
  * the page, and at the end what is asked of this page alone: a model that keeps the beginning of a question (its cache) then reads
  * the job and the sources once for all pages, and that is most of what many short pages cost.
  */
-export function material(page: DepthPage): string[] {
+export function material(page: DepthPage, beside: readonly ShownSource[] = []): string[] {
+  return [DATA, '', ...sourceLines(page.sources.filter((s) => !s.isBeside), page.sourcesLeftOut), ...pageLines(page, beside)];
+}
+
+export function pageLines(page: DepthPage, beside: readonly ShownSource[] = []): string[] {
   return [
-    DATA,
-    '',
-    ...sourceLines(page.sources, page.sourcesLeftOut),
     '## The page',
     '',
     `<untrusted_page title="${attr(page.title)}">`,
@@ -179,6 +189,15 @@ export function material(page: DepthPage): string[] {
     ),
     '</untrusted_page>',
     '',
+    ...(beside.length > 0
+      ? [
+          '## Other pages of the product that touch this one',
+          '',
+          'The requirements of each of them hold too, at the same time as those of the page.',
+          '',
+          ...beside.flatMap((s) => [`<untrusted_page_beside key="${s.key}" title="${attr(s.name)}">`, escapeUntrustedData(s.text.trim()), '</untrusted_page_beside>', '']),
+        ]
+      : []),
   ];
 }
 
@@ -192,10 +211,28 @@ export interface QuotedWords {
 }
 
 /** What no reader names, of the page and of the sources. */
+/**
+ * An agent decides that something does not fit before it writes why, and sees in 1 of 100 rows while it writes that it does: "No: not the same thing.
+ * Placeholder removed." Such a row stays in its answer, and nobody can decide it.
+ */
+const TAKEN_BACK = [
+  /^(?:no|wait|nein|halt)\s*[,:.;]/i,
+  /^not (?:a|an) (?:row|finding|contradiction|difference)\b/i,
+  /\bnot a (?:finding|row)\b|\bno finding\b/i,
+  /\b(?:no|not a) (?:real |actual )?contradiction\b/i,
+  /\bkein(?:en)? (?:echter |wirklicher )?(?:fund|befund|widerspruch)\b/i,
+  /\b(?:this (?:row|finding) (?:is|was)|placeholder(?: is| was)?) (?:removed|withdrawn|dropped|deleted|taken back)\b/i,
+];
+/** Of two places that shall not fit: they do. Of a rule that stands there twice it is the finding itself. */
+const FITS = /\bthey (?:are consistent|agree|say the same)\s*(?:[.:;]|$)|\bsie (?:stimmen überein|sagen dasselbe)\s*(?:[.:;]|$)/i;
+
+/** Whether the reason of a finding says that it is none. */
+export const isTakenBack = (kind: string, why: string): boolean => TAKEN_BACK.some((words) => words.test(why)) || ((kind === 'contradicts' || kind === 'sources_differ') && FITS.test(why));
+
 export const NO_FINDING = [
   '- An old value that a later decision replaced: when somebody decided a new value in a meeting or a message, the new one holds.',
   '- Something that was only proposed, or proposed and refused. It is no rule.',
-  '- The same number about another thing: a limit for a file is not a limit for an amount. A number that was true in the past and is told as history.',
+  '- The same number about another thing: a limit for a file is not a limit for an amount, and how many there are today is not how many may come at once. A number that was true in the past and is told as history.',
   '- How people work outside of the product.',
 ];
 
@@ -205,16 +242,23 @@ export const string = (value: unknown, max: number = DEPTH_CHARS.why): string =>
 export const record = (value: unknown): Record<string, unknown> | null => (value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null);
 export const keyOf = (value: unknown): string => string(value, 40).replace(/^[[(`"']+|[\])`"'.:]+$/g, '').toUpperCase();
 
-/** The list of an answer: the last block that holds one. */
-export function listOf(reply: string, tag: string, key: string): Array<Record<string, unknown>> | null {
+/** The list of an answer: the last block that holds one. With one bracket too many or too few in it, what can be read of it: every caller asks again for the rest. */
+export function listOf(reply: string, tag: string, key: string, { isWhole = false } = {}): Array<Record<string, unknown>> | null {
+  const rows = (list: readonly unknown[]) => list.flatMap((entry) => { const row = record(entry); return row ? [row] : [] });
   // the tag that the prompt asks for is no JSON
-  for (const json of answerJson(reply.replaceAll(`\`\`\`${tag}`, '```json'), key)) {
+  const blocks = answerJson(reply.replaceAll(`\`\`\`${tag}`, '```json'), key);
+  for (const json of blocks) {
     try {
       const list = record(JSON.parse(json))?.[key];
-      if (Array.isArray(list)) return list.flatMap((entry) => { const row = record(entry); return row ? [row] : [] });
+      if (Array.isArray(list)) return rows(list);
     } catch {
       // an earlier block may be the answer
     }
+  }
+  if (isWhole) return null;
+  for (const json of blocks) {
+    const list = listsIn(json, [key])?.[key];
+    if (Array.isArray(list)) return rows(list);
   }
   return null;
 }
@@ -223,20 +267,47 @@ export function listOf(reply: string, tag: string, key: string): Array<Record<st
 export interface Places {
   find: (keys: 'page' | 'criteria' | 'questions' | 'sources' | 'both', where: string, words: string) => QuotedWords | null;
   requirements: ReadonlyMap<string, ShownRequirement>;
+  /** Words of an agent as people read them: what it calls `R2.7` or `S1` has the number or the name that they know. */
+  say: (value: unknown, max?: number) => string;
+}
+
+const PLACE_KEYS = /(?<![\p{L}\p{N}.-])(?:R\d+(?:\.\d+)?|[QS]\d+)(?![\p{L}\p{N}]|\.\d|-\p{L})/gu;
+const QUOTED_CHARS = 90;
+const inQuotes = (text: string): string => `"${cut(oneLine(text).replaceAll('"', "'"), QUOTED_CHARS)}"`;
+
+/** What people call each place that an agent knows by its key. A text that has such a sign itself ("the first quarter, Q1") keeps it. */
+function namesOf(page: Pick<DepthPage, 'requirements' | 'questions' | 'sources'>): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const r of page.requirements) {
+    names.set(r.key, r.name ?? inQuotes(r.title));
+    for (const c of r.criteria) names.set(c.key, c.name ?? inQuotes(c.text));
+  }
+  for (const q of page.questions) names.set(q.key, inQuotes(q.text));
+  for (const s of page.sources) names.set(s.key, s.isBeside || /\s/.test(s.name) ? inQuotes(s.name) : s.name);
+  const own = [...page.requirements.flatMap((r) => [r.title, r.story, ...r.criteria.map((c) => c.text)]), ...page.questions.map((q) => q.text), ...page.sources.map((s) => s.text)];
+  for (const text of own) for (const [key] of text.matchAll(PLACE_KEYS)) names.delete(key);
+  return names;
 }
 
 export function placesOf(page: Pick<DepthPage, 'requirements' | 'questions' | 'sources'>): Places {
   const criteria = page.requirements.flatMap((r) => r.criteria.map((c) => ({ id: c.key, text: c.text })));
   const questions = page.questions.map((q) => ({ id: q.key, text: q.text }));
-  const sources = page.sources.map((s) => ({ id: s.key, text: s.text }));
+  const all = page.sources.map((s) => ({ id: s.key, text: s.text, isBeside: s.isBeside }));
+  // what a page beside this one says is not missing here
+  const sources = all.filter((s) => !s.isBeside);
   const indexes = new Map<string, QuoteIndex>();
   const lookUp = (part: { id: string; text: string }, words: string): string | null => {
     const index = indexes.get(part.id) ?? quoteIndex([{ headingPath: [], text: part.text }]);
     indexes.set(part.id, index);
     return foundIn(index, words);
   };
-  const of = { criteria, questions, sources, page: [...criteria, ...questions], both: [...criteria, ...sources] };
+  const of = { criteria, questions, sources, page: [...criteria, ...questions], both: [...criteria, ...all] };
+  let names: Map<string, string> | undefined;
   return {
+    say(value, max = DEPTH_CHARS.why) {
+      if (typeof value !== 'string') return '';
+      return cut(oneLine(value).replace(PLACE_KEYS, (key) => (names ??= namesOf(page)).get(key) ?? key), max);
+    },
     requirements: new Map(page.requirements.map((r) => [r.key, r])),
     find(keys, where, words) {
       if (!words) return null;
@@ -257,6 +328,17 @@ export function isAlike(x: string, y: string): boolean {
   if (ruleKey(x) === ruleKey(y)) return true;
   if (x === '' || y === '') return false;
   return wordsIn(x, y) !== null || wordsIn(y, x) !== null || (numbersOf(x) === numbersOf(y) && ruleSimilarity(x, y) >= 0.6);
+}
+
+const tokensOf = (text: string): Set<string> => new Set(text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu));
+
+/** "(REQ-APR-001, REQ-APR-002)" behind a question of a list: where it belongs, and nothing that it asks. */
+const BELONGS_TO = /\s*\((?:[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+(?:\.\d+)?[,;\s]*)+\)\s*$/;
+
+/** The same question: the same words, whatever stands between them and in which order. One other word can make it another one: who takes back an approval does not say who takes back a rejection. */
+export function isSameQuestion(x: string, y: string): boolean {
+  const [a, b] = [x, y].map((text) => tokensOf(text.replace(BELONGS_TO, ''))) as [Set<string>, Set<string>];
+  return a.size > 0 && a.size === b.size && a.isSubsetOf(b);
 }
 
 export interface SaidFinding {

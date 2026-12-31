@@ -206,6 +206,8 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_RUNNER_SHUTDOWN_MS` | `25000` | Hard limit for a graceful stop (1,000 to 600,000) |
 | `NEXGILE_RUNNER_MAX_CLIENTS` | `50` | Concurrent WebSocket clients (1 to 10,000); one more is closed with 4008 |
 | `NEXGILE_RUNNER_MAX_TURN_MINUTES` | `240` | OPS-13: the longest one turn (one task's run from a message to its answer) may run, 1 to 1,440 minutes; PLT-07 passes platform-api's `RUNNER_MAX_TURN_MINUTES`. A longer turn gets the `cloud.task.durationLimit` notice ("This task was stopped at the N-minute limit…") and is stopped as the person's Stop stops it: what the agent wrote stays and the next message continues the chat. Logged at start (`runner.turn_time_limit`); any other value exits 78 |
+| `NEXGILE_RUNNER_LAYERS_URL` | their publishers | SHW-6: a mirror of the programs that a workspace fetches only when somebody asks for them, an `https` address with the archives under their own names; what comes is checked against the size and the SHA-256 in the code |
+| `NEXGILE_RUNNER_EXTENSION_STORE_URL` | `https://open-vsx.org` | SHW-6: another store for the extensions of the editor in the browser, an `https` address that answers as Open VSX does |
 | `NEXGILE_RUNNER_TEST_HANDLERS` | `0` | `1` registers `test:echo`, `test:whoami`, `test:pushBoth`, `test:childEnvNames`, `test:timeContext` (RUN-08: the date line, the zone `schedule_task` stores, a plain time and a 09:00 task's next run) and RUN-12's hooks (`test:crash`, `test:reject`, `test:logError`, `test:logFlood`, `test:metrics`) for tests and manual checks; refused on `staging` and `production` (exit 78) |
 | `NEXGILE_RUNNER_TEST_HOOKS` | `0` | RUN-12's name for the same switch: either one turns the test handlers on, and either is refused on `staging` and `production` |
 | `NEXGILE_RUNNER_TEST_USAGE_KILL_AT` | none | Tests only, with the test handlers: `noted`, `session_saved`, `marks_written`, `queued` or `sent` kills the runner (SIGKILL) at that point of a turn's usage event ("Telemetry") |
@@ -1288,6 +1290,7 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `taskLimitReached`, `taskLimitsSet`, `taskFullChanged` | installed | Runner-only: the limits of the tasks (AUT-5, `task-starts.ts`): a message for the owners of the workspace (`task_limits.reached`), what a person changed for the audit log (`task_limits.changed`), and which tasks are full now, for the platform (`POST /internal/v1/runner/tasks`). The desktop shows the first one as a notification of the system and installs neither of the others. |
 | `outsideThreadChanged` | installed | Runner-only: the changes of a thread that somebody started from outside the app, as the runner event `outside_thread.changed` (DOR-1). The desktop installs none. |
 | `outsideThreadsOff` | installed | Runner-only: whether the platform switched work from outside the app off (`cloud.start_outside`, DOR-1). The desktop installs none. |
+| `platformAddress` | installed | Runner-only: the public address of the platform. A thread from outside the app that calls the platform's own MCP server says which one it is (DOR-3). The desktop installs none. |
 | `setBrowserPaneManager`, `setProjectFolderResolver` | installed | The agent's browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session's workspace. |
 | `setChromeBrowserBridge`, `setBrowserPaneFnsOverride`, `setArtifactWebHost` | not installed | The person's Chrome and the desktop's artifact web host are not offered. |
 | `setComputerUseHost` | installed | The workspace's own screen (MCH-7): `screen/computer-use-host.ts`, set by index.ts once the switch `cloud.desktop_screen` gives the workspace one. |
@@ -1339,6 +1342,22 @@ server (`infra/dev/fake-oauth-mcp.ts`, `docs/cloud/local-stack.md`). `source-oau
 MCP server, an API source discovered from `baseUrl` and an API source with an `api.oauth` block through the exchange, a
 refresh before each use near expiry (rotation checked), an expired token, the owner's revoke at the server (editors and
 viewers refused) and a grant revoked at the server behind the runner's back.
+
+### Sources that each person signs in to themselves (CTL-7)
+
+An Owner or Admin can choose for a source that each person uses their own account there
+([personal-sign-ins.md](../../docs/cloud/personal-sign-ins.md)). `src/person-sources/` is the runner's side:
+
+- `report.ts` tells the platform which sources there are: the name, the address and how one signs in, never a secret. The answer says for which addresses
+  somebody chose something. It is kept in `person-sources.json` of the config folder, so a runner that starts while the platform is away goes on with it.
+- `connection.ts` makes the calls: each goes to the platform, which adds the sign-in and calls the source. No sign-in is ever in the runner. A call that did not
+  reach the platform waits up to 45 seconds and goes out once. One whose answer got lost is not repeated when it may have done something; the agent hears that.
+- `index.ts` holds what chats wait for, in the same file. It looks every 5 seconds, after ten minutes every 15 seconds and after an hour every minute, and tells
+  a chat until the chat's next turn has begun. After seven days it stops looking.
+- Where each has their own, the sign-in of the workspace is ended at the source and deleted, and `oauth:start` and `sources:saveCredentials` refuse a new one.
+
+The engine asks for whom a call is at each call (`packages/shared/src/sources/own-sign-ins.ts`), and shows the card in the chat
+(`packages/server-core/src/sessions/session-manager/own-sign-ins.ts`).
 
 ## AI providers (RUN-11)
 
@@ -2082,6 +2101,35 @@ Logs: `preview.call`. Metric: `runner_preview_calls_total{kind,result}`.
 `packages/shared/src/sandbox/__tests__/http-relay.test.ts`, `packages/server-core/src/transport/__tests__/take-upgrade.test.ts`, and with platform-api
 `apps/platform-api/test/previews.integration.ts`.
 
+
+## The editor in the browser (SHW-6)
+
+A person who may write in the workspace can open an open build of VS Code beside the app
+([docs/cloud/web-editor.md](../../docs/cloud/web-editor.md), why this one: [ADR 0051](../../docs/adr/0051-vs-code-in-the-browser.md)). It is not in the image.
+
+1. **The program** is a layer (`src/layers/layer.ts`): an archive of its publisher with a fixed version, size and SHA-256 (`src/web-editor/version.ts`), fetched
+   through the workspace's proxy the first time somebody asks, unpacked in `<data>/.nexgile-editor/layers` and read-only for everything in the workspace. A half or a
+   changed archive is thrown away. An older version goes when the new one is there and nobody uses the old one.
+2. **One for each person** (`src/web-editor/editors.ts`): their own program in a sandbox like a terminal's, with the terminal's variables, Git sign-in and
+   network list, their own folder `<data>/.nexgile-editor/people/<id>` and nobody else's. `front.mjs` runs there before the editor: it lets in only who has the
+   key of this start, puts the workspace's settings into the page, removes what the page would tell its makers, and stands between the page and the store.
+3. **How it is reached.** Through the door of "Visitors of an app": a token with the owner `editor:<person>` and that same person. No port is opened.
+4. **Settings and extensions** are the person's: they come with `webEditor:open`, every change goes to platform-api
+   (`POST /internal/v1/runner/editor-profile`), and what the person has elsewhere is installed here beside the open window.
+5. **Limits.** At most eight at once in a workspace. The memory that one needs is asked for first (`problem: 'memory'`). It ends when the person closes it, when no window was open for
+   30 minutes, when `cloud.web_editor` or the terminal is switched off, and with the runner. What was not saved is there again after each of these.
+
+platform-api's service `web-editor`, and nobody else, calls these channels:
+
+| Channel | What it does |
+| --- | --- |
+| `webEditor:open` | starts the editor of one person, or opens a file in the one that runs |
+| `webEditor:state` | how it is: its start, its memory, its windows, its extensions |
+| `webEditor:close` | ends it |
+
+**Tests.** `src/web-editor/__tests__/front.test.ts` (the key, the page, the store, the settings), `editors.test.ts` (the start, the limits, the end, two
+people), `src/layers/__tests__/layer.test.ts`, and in real containers `apps/web/e2e/web-editor.e2e.ts`.
+
 ## Language servers and debugger (RUN-13)
 
 The editor's diagnostics (the Problems view and `#problems` in prompts) and Run and Debug come from the runner: the
@@ -2328,6 +2376,11 @@ asked; once a minute for the same three), never a path, a header or a request ("
 SHW-1 adds `preview.call` (debug: `kind`, `result`, `ms`, the preview's id, the port and the status of each request of a visitor; error when
 something in the runner failed), never a path, a header or a body ("Visitors of an app").
 
+SHW-6 adds `layer.fetch` (`layer`, `version`, `result`, `ms`, the `bytes`), `web_editor.start` (`person`, `result`, `ms`, `readyMs`),
+`web_editor.end` (`why`: `closed`, `idle`, `switched_off`, `runner_stopped`, or `ended` at warn when it ended by itself),
+`web_editor.settings` (warn: what a person set could not be handed on yet) and `web_editor.extensions` (warn: how many did not come along), never a
+file's name, a setting or a text ("The editor in the browser").
+
 RUN-13 adds `lsp.server_state` and `debug.session` ("Language servers and debugger").
 
 WEB-17 adds (component `providers`) `org_ai_settings.fetch`, `org_ai_settings.apply`, `org_ai_settings.restore` and
@@ -2341,7 +2394,9 @@ load, `code` of a failure; `step: list` for a start whose list failed), never a 
 WEB-16 adds `source.signin` (`step` `start` or `complete`, `sourceSlug`, `flowId`, `result`: `recorded`, `joined`,
 `refused` or `record_failed` for a start, `ok` or a `CompleteHostedResult` reason for a completion; `reason` (`callback_port`,
 `callback_url`, `no_hosted_callback`, `invalid_record`, `another_person` or `starter_unknown`), `status` of a refused record, `sub` or `actingFor`) and
-`source.folder_refused` (warn: `sub`), never a state, code, token or path ("Source sign-ins").
+`source.folder_refused` (warn: `sub`), never a state, code, token or path ("Source sign-ins"). CTL-7 adds `person_sources.rules` (`result`, and how many
+`sources` have a choice), `person_sources.for_all` (the sign-in of the workspace was taken out, or why not) and `person_sources.file` (warn: the file could not be
+read or written), never a name, an address or a person.
 
 The egress gateway (`bun run src/egress-gateway.ts`, the same image) writes the same JSON lines (`egress.listening`,
 `egress.decision`, `egress.closed`, `egress.relay`, `egress.stopping`), and exports its own metrics with

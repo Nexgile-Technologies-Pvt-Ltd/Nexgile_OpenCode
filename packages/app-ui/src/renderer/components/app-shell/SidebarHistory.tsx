@@ -51,6 +51,7 @@ import { HistorySessionMenu } from "./HistorySessionMenu"
 import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
 import { listedInWorkstream } from "@nexgile/shared/threads/session-placement"
 import type { SessionMenuProjectOption } from "./SessionMenu"
+import { useRightsAllow } from "@/host"
 
 /** Menu wiring shared by every session row (handlers take the row's session id) */
 export interface HistorySessionActions {
@@ -424,6 +425,7 @@ function HistorySection({
   children: React.ReactNode
 }) {
   const { t } = useTranslation()
+  const mayStart = useRightsAllow("sessions:create")
   const expanded = isExpanded(id)
   const [menuOpen, setMenuOpen] = React.useState(false)
   return (
@@ -468,7 +470,7 @@ function HistorySection({
                 <GroupAndSortMenu {...groupActions} />
               </StyledDropdownMenuContent>
             </DropdownMenu>
-            {newSession && (
+            {newSession && mayStart && (
               <button
                 type="button"
                 onClick={() => groupActions.onNewSessionIn(newSession)}

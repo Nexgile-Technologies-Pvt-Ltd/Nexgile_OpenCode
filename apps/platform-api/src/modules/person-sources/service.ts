@@ -29,14 +29,15 @@ import {
 import type { PersonSourceFor, ReportedSource, RunnerPersonSources, RunnerPersonSourceStates } from '@nexgile/platform-client/internal'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
-import { roleAllows } from '../../authz/policy.ts'
+import { standingIn } from '../../authz/own-roles.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { FlagService } from '../../flags/flags.ts'
 import { ApiError } from '../../http/errors.ts'
 import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import { ClientRefused, type OAuthRules, registerThere, requireKnown, type SystemClient } from '../../knowledge/systems/oauth.ts'
 import { type DecryptForOrg, type EncryptForOrg, packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 import type { Logger } from '../../observability/logger.ts'
-import { memberRoleOf, workspaceRoleFor } from '../runners/access.ts'
+import { placeFor } from '../runners/access.ts'
 import type { CallRules } from './development.ts'
 import { slackRules } from './slack.ts'
 import { begin, finish, handBack, keepKey, openSecret, type SignInEnd } from './sign-ins.ts'
@@ -188,8 +189,8 @@ export class PersonSources {
     const place = await store.placeOf(tx, workspaceId, slug)
     if (!place) return null
     const current = await store.sourceAt(tx, place.kind, place.address)
-    const role = await memberRoleOf(tx, userId)
-    const canChoose = role !== null && roleAllows(role, 'org.update')
+    const member = await standingIn(tx, userId)
+    const canChoose = member !== null && memberAllows(member, 'org.update')
     if (!current) return { slug, mode: 'all', signIn: place.way.shown, canChoose, mine: null, source: null }
     const [mine] = await store.mySources(tx, userId, { id: current.id })
     const listed = canChoose ? await store.listedSource(tx, current.id) : null
@@ -201,8 +202,8 @@ export class PersonSources {
     const { place, current } = await this.deps.db.withOrg(
       who.orgId,
       async (tx) => {
-        const role = await workspaceRoleFor(tx, workspaceId, who.userId)
-        const place = role ? await store.placeOf(tx, workspaceId, slug) : null
+        const isThere = (await placeFor(tx, workspaceId, who.userId)) !== null
+        const place = isThere ? await store.placeOf(tx, workspaceId, slug) : null
         return { place, current: place && (await store.sourceAt(tx, place.kind, place.address)) }
       },
       { userId: who.userId, name: 'person_sources.choose_look' },
@@ -318,16 +319,16 @@ export class PersonSources {
 
   // ── a person's own ─────────────────────────────────────────────────────────
 
-  private async orgsOf(userId: string): Promise<string[]> {
+  async orgsOf(userId: string): Promise<string[]> {
     const rows = await this.deps.db.withUser(userId, (tx) => tx.named('person_sources.orgs')<{ id: string }>`select org_id as id from memberships where user_id = ${userId}`, { name: 'person_sources.orgs' })
     return rows.map((r) => r.id)
   }
 
   /** In every organisation of the person, by name. */
-  async mine(userId: string, { q, limit, cursor }: { q?: string | undefined; limit: number; cursor?: string | undefined }): Promise<MySourceList> {
+  async mine(userId: string, { q, source: id, limit, cursor }: { q?: string | undefined; source?: string | undefined; limit: number; cursor?: string | undefined }, isOutside: (orgId: string) => boolean = () => false): Promise<MySourceList> {
     const after = partsOfCursor(cursor, 2)
     const all: store.MineRow[] = []
-    for (const orgId of await this.orgsOf(userId)) if (this.enabled(orgId)) all.push(...(await this.deps.db.withOrg(orgId, (tx) => store.mySources(tx, userId, { q }), { userId, name: 'person_sources.mine' })))
+    for (const orgId of await this.orgsOf(userId)) if (this.enabled(orgId) && !isOutside(orgId)) all.push(...(await this.deps.db.withOrg(orgId, (tx) => store.mySources(tx, userId, { q, id }), { userId, name: 'person_sources.mine' })))
     const keyOf = (s: store.MineRow): [string, string] => [s.name.toLowerCase(), s.id]
     const isBefore = (a: readonly string[], b: readonly string[]) => a[0]! < b[0]! || (a[0] === b[0] && a[1]! < b[1]!)
     all.sort((a, b) => (isBefore(keyOf(a), keyOf(b)) ? -1 : 1))
@@ -509,7 +510,8 @@ export class PersonSources {
       const signIn = known.get(id)
       return { id, state: !signIn ? ('needed' as const) : signIn.ended ? ('ended' as const) : ('signed_in' as const), signIn: signIn && !signIn.ended ? signIn.id : null }
     })
-    return { person, states }
+    const name = 'work' in asked ? await store.nameOf(tx, person) : null
+    return { person, ...(name ? { name } : {}), states }
   }
 }
 

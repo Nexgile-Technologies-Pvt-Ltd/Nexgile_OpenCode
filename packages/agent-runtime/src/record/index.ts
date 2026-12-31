@@ -10,7 +10,7 @@ export { findCases, type FindListener, type FindOptions, type FoundCase, type Fo
 export { type KeptRecords, keepRecords } from './keeper.ts'
 export { type Left, letLeave, type LeavingOptions } from './leaving.ts'
 export { RecordLists, type RecordListsOptions, type SignResult } from './lists.ts'
-export { type PersonText, personText, TextTooShort } from './person-text.ts'
+export { type PersonText, personText, textsIn, TextTooShort } from './person-text.ts'
 export { recordRetry, type RetryTools, type StepRetry } from './retried.ts'
 export { type EventInput, NotRecorded, openCase, openCaseKey, type OpenedCase, openRow, type PageEvent, type PageSize, type PreparedEvent, readCaseKey, type RunRecordOptions, StoredRunRecord } from './run-record.ts'
 export { createRecordSigner, createRecordVerifier, currentSigner, marksOf, type RecordSigner, type RecordVerifier, SIGNING_KEY_BYTES, signersOf } from './signing.ts'

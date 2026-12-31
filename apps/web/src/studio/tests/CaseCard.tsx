@@ -14,6 +14,7 @@ import { decidedBy } from '../row-words'
 import { dayWords } from '../words'
 import { FIELD, LABEL, Refused, SUMMARY, ValueField, Values } from './parts'
 import { testsProblem } from './problems'
+import { LastTests } from './WithRelease'
 import { asTyped, decisionWords, fromPlaces, placesIn, typedValue, type Field, type Fields } from './values'
 
 interface CaseCardProps {
@@ -83,6 +84,7 @@ export function CaseCard({ client, params, one, number, fields, kind, mayDecide,
           {now?.result && <span className={now.result === 'passed' ? '' : 'text-destructive'} data-case-result={now.result}>{t(`studio.tests.case.result.${now.result}`)}</span>}
         </p>
       )}
+      {one.lastTests && <LastTests tests={one.lastTests} />}
       {one.decidedAt && (
         <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-case-decided={one.whoWasRight ?? 'nobody'}>
           {t(`studio.tests.case.decided.${one.whoWasRight ?? 'nobody'}`, { name: one.decidedBy?.name ?? t('studio.tests.somebody'), time: formatDateTime(one.decidedAt) })}{one.note && ` ${t('studio.tests.case.note', { note: one.note })}`}

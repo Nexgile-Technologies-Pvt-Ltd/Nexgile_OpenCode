@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { rootCertificates } from 'node:tls'
-import { MACHINE_LIMITS, MachineLabel, MachineName } from '@nexgile/platform-client/schemas/own-machines'
+import { GraphicsCardKind, MACHINE_LIMITS, MachineLabel, MachineName } from '@nexgile/platform-client/schemas/own-machines'
 import { z } from 'zod'
 import { parseAllowEntry, readMachineNetworks } from '../../cloud-runner/src/egress-allow-list.ts'
 import { goesDirect } from './way.ts'
@@ -40,6 +40,11 @@ const Clock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'is not a time suc
 /** An Ed25519 key, base64url. */
 const Key = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'is not a key of a release')
 
+const Image = z.string().max(512).regex(/^[a-zA-Z0-9][a-zA-Z0-9._/:@-]*$/, 'is not the name of an image')
+/** As CDI has it: maker/kind=name. */
+const Device = z.string().max(200).regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*\/[a-zA-Z0-9][a-zA-Z0-9._-]*=[a-zA-Z0-9][a-zA-Z0-9._:-]*$/, 'is not the name of a device such as nvidia.com/gpu=0')
+const CardName = GraphicsCardKind.shape.name.pipe(z.string().min(1))
+
 const SettingsFile = z.strictObject({
   /** Nexgile, as people open it. */
   server: Server,
@@ -55,6 +60,8 @@ const SettingsFile = z.strictObject({
   /** `microvm`: each workspace in a small virtual machine of its own, by the `runtime` of Docker that does it. */
   isolation: z.enum(['container', 'microvm']).default('container'),
   runtime: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/, 'is not the name of a runtime of Docker').default('io.containerd.kata.v2'),
+  /** How much of the machine all workspaces together get, for one that also does something else. Without it all of it. */
+  limits: z.strictObject({ processors: z.number().int().min(1).max(65_536).optional(), memoryGiB: z.number().int().min(2).max(1_048_576).optional() }).prefault({}),
   network: z
     .strictObject({
       /** Of what the organisation allows, a workspace here reaches these hosts only. */
@@ -74,7 +81,16 @@ const SettingsFile = z.strictObject({
     })
     .prefault({}),
   /** The company's own image for the runners, made from ours. Without it the one of the release. */
-  image: z.string().max(512).regex(/^[a-zA-Z0-9][a-zA-Z0-9._/:@-]*$/, 'is not the name of an image').optional(),
+  image: Image.optional(),
+  /** MCH-10: the graphics cards, one for each workspace of that size (./graphics.ts). Without anything here: every one that Docker knows. */
+  graphics: z
+    .strictObject({
+      /** Docker's names for those that workspaces get; none in the list: no workspace gets any. */
+      devices: z.array(z.union([Device, z.strictObject({ device: Device, name: CardName.optional(), memoryGiB: z.number().int().min(1).max(16_384).optional() })], { error: 'is not the name of a device such as nvidia.com/gpu=0' })).max(MACHINE_LIMITS.graphicsCards).optional(),
+      /** More libraries than those of the driver, from an image: what it has in `folder` lies in each workspace with a card. */
+      libraries: z.strictObject({ image: Image, folder: Path.refine((v) => !/[,:\s]/.test(v) && v !== '/', 'is not a folder of an image') }).optional(),
+    })
+    .prefault({}),
 })
 type SettingsFile = z.output<typeof SettingsFile>
 

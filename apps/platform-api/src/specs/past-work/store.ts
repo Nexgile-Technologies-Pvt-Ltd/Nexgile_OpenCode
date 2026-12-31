@@ -186,12 +186,22 @@ export async function readRepository(tx: OrgTx, id: string): Promise<RepositoryR
   return row ?? null
 }
 
-/** Adds the project's connections with a history that are not among them yet: an imported database or uploaded code has none. */
+/** The project's connections with a history: an imported database or uploaded code has none. */
+const WITH_HISTORY = (tx: OrgTx, projectId: string) => tx.fragment`
+  from spec_project_repositories c join repositories g on g.org_id = c.org_id and g.id = c.git_repository_id
+  where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and g.provider <> 'import' and g.removed_at is null`
+
+/** What a first reading would read. */
+export async function repositoriesToRead(tx: OrgTx, projectId: string): Promise<Pick<RepositoryRow, 'repositoryId' | 'gitRepositoryId' | 'fullName'>[]> {
+  return tx.named('specs.past_work.repositories_to_read')<Pick<RepositoryRow, 'repositoryId' | 'gitRepositoryId' | 'fullName'>>`
+    select x.* from (select c.id as "repositoryId", c.git_repository_id as "gitRepositoryId", g.full_name as "fullName" ${WITH_HISTORY(tx, projectId)} order by c.created_at, c.id limit 200) x order by lower(x."fullName"), x."repositoryId"`
+}
+
+/** Adds those that are not among them yet. */
 export async function addRepositories(tx: OrgTx, p: Pick<PastWorkRow, 'id' | 'projectId'>, at: Date): Promise<void> {
   await tx.named('specs.past_work.repositories_add')`
     insert into past_work_repositories (id, org_id, project_id, past_work_id, repository_id, created_at)
-    select gen_random_uuid(), c.org_id, c.project_id, ${p.id}, c.id, ${at} from spec_project_repositories c join repositories g on g.org_id = c.org_id and g.id = c.git_repository_id
-    where c.org_id = ${tx.orgId} and c.project_id = ${p.projectId} and g.provider <> 'import' and g.removed_at is null
+    select gen_random_uuid(), c.org_id, c.project_id, ${p.id}, c.id, ${at} ${WITH_HISTORY(tx, p.projectId)}
     order by c.created_at, c.id limit 200 on conflict (org_id, repository_id) do nothing`
 }
 
@@ -483,6 +493,14 @@ export async function featureCode(tx: OrgTx, projectId: string): Promise<Array<{
     union select l.document_id, l.link_repository_id, l.target_path from spec_document_links l join spec_documents d on d.org_id = l.org_id and d.id = l.document_id
     where l.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.deleted_at is null and l.target_path is not null
     limit 100000`
+}
+
+/** The newest run of the project with features that somebody agreed to. */
+export async function latestTreeOf(tx: OrgTx, projectId: string): Promise<string | null> {
+  const [run] = await tx.named('specs.past_work.latest_tree')<{ id: string }>`
+    select r.id from recovery_runs r where r.org_id = ${tx.orgId} and r.project_id = ${projectId}
+      and exists (select 1 from recovery_features f where f.org_id = r.org_id and f.run_id = r.id and f.state = 'in' and f.approved_at is not null) order by r.created_at desc, r.id desc limit 1`
+  return run?.id ?? null
 }
 
 // ---- jobs ----

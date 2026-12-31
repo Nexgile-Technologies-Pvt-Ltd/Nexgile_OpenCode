@@ -2,7 +2,7 @@
 import { refundRequest } from '../../people/__tests__/world.ts'
 import { setAskingChannels } from '../../store/index.ts'
 import type { AskNow, Asks, AskTaken } from '../asks.ts'
-import type { AskCard, CardField } from '../channel.ts'
+import type { AskCard, CardField } from '../../chat/index.ts'
 import type { ChannelWorld } from './world.ts'
 
 export const FIELDS: CardField[] = [

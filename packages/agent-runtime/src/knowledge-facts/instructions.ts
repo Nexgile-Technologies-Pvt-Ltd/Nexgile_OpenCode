@@ -24,11 +24,12 @@ Links:
 ${linksIn(map)}
 
 Write each fact in a line of its own, as JSON, and nothing else:
-{"from": "<name>", "link": "<id of the link>", "to": "<name>", "words": "<the words of the text that say it>"}
+{"from": "<name>", "link": "<id of the link>", "to": "<name>", "words": "<the words of the text that say it>", "sure": <from 0 to 100>}
 
 - "from" and "to" are names of single things, exactly as the text writes them, such as "P-20" or "Nordwerk GmbH". The word for the kind in front of it is no part of a name ("P-20", not "part P-20"), and all other words of it are ("gate West", not "West"). A word for many things ("the pumps", "our suppliers") is no name.
 - When the text itself says that a thing has another name, write {"name": "<name>", "also": ["<other name>"]} in place of its name.
 - "words" is copied out of the text letter by letter: the sentence, or the row of the table, in which it stands. Nothing is left out in the middle, and nothing is added.
+- "sure" says how sure you are that these words say exactly this: 95 to 100 when they say it plainly, about 70 when a name or the link has to be understood from the text around it, under 50 when they can also mean something else.
 - Only what the text says is so now. Leave out what it says is planned, possible, denied or over, and what you know from elsewhere or conclude yourself.
 - When the text says nothing of these kinds, write only NONE.
 

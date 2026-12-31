@@ -53,6 +53,7 @@ describe('who may do what', () => {
     'studio.tests.lookPast': { method: 'POST', rest: (set) => `/sets/${set}/past/look`, body: { content: base64(FILE) }, needs: 'edit' },
     'studio.tests.keepPast': { method: 'POST', rest: (set) => `/sets/${set}/past`, body: { content: base64(FILE), reading: READING, seen: 'other' }, needs: 'edit' },
     'studio.tests.cases': { method: 'GET', rest: (set) => `/sets/${set}/cases`, needs: 'view' },
+    'studio.tests.withRelease': { method: 'GET', rest: (set) => `/sets/${set}/release`, needs: 'view' },
     'studio.tests.lock': { method: 'POST', rest: (set) => `/sets/${set}/locks`, body: { share: 1 }, needs: 'decide' },
     'studio.tests.decide': { method: 'POST', rest: (set, one) => `/sets/${set}/cases/${one}`, body: { revision: 1, who: 'nobody' }, needs: 'decide' },
     'studio.tests.deleteSet': { method: 'DELETE', rest: (set) => `/sets/${set}`, needs: 'decide' },

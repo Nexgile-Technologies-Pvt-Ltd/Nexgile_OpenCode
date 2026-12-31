@@ -165,6 +165,7 @@ describe('a proposal', () => {
     await byHand(document, [{ insertText: { text: 'really ', location: { index: at.startIndex } } }], { suggest: true })
     await byHand(document, [{ deleteContentRange: { range: await placeOf(document, '30 days') } }], { suggest: true })
     expect(await w.text(document)).toContain('The price holds for 30 days. The price is net.')
+    await w.refused('replace-text', { document, find: 'is net', text: 'was gross' }, /In the middle of these words stands a proposal of somebody. Have it taken over or refused first/)
     await w.done('replace-text', { document, find: 'is net', text: 'is without tax' })
     expect(await w.text(document)).toContain('The price holds for 30 days. The price is without tax.')
     expect(await proposals(document)).not.toEqual([])

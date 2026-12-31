@@ -28,14 +28,22 @@ export interface WebSecurityOptions {
    * OBJECT_STORAGE_PUBLIC_ENDPOINT: signed uploads and previews of large files (WEB-14).
    */
   objectStorageOrigin?: string
+  /**
+   * NEXGILE_WEB_PUBLIC_PREVIEWS_ADDRESS, the same address as platform-api's PLATFORM_PREVIEWS_ADDRESS: the names below it may be shown inside the app. That
+   * is the editor of a workspace (SHW-6), the only one of them that lets itself be framed.
+   */
+  previewsAddress?: string
   /** HSTS and upgrade-insecure-requests: only a build served over https. */
   production: boolean
   /** The Vite dev server's looser policy (React Refresh's inline preamble, HMR). */
   dev?: boolean
 }
 
-/** Every powerful feature the app does not use is off; the ones it uses are for its own origin. */
-export const WEB_PERMISSIONS_POLICY = [
+/**
+ * Every powerful feature the app does not use is off; the ones it uses are for its own origin. The editor of a workspace (`previews`: SHW-6) copies, pastes
+ * and fills the screen too: a frame gets what its page has only.
+ */
+export const webPermissionsPolicy = (previews?: string) => [
   'camera=()',
   'geolocation=()',
   'payment=()',
@@ -47,9 +55,7 @@ export const WEB_PERMISSIONS_POLICY = [
   'display-capture=()',
   // Voice input (useVoiceDictation.ts), terminal paste (TerminalPanel.tsx), full screen (ArtifactView.tsx)
   'microphone=(self)',
-  'clipboard-read=(self)',
-  'clipboard-write=(self)',
-  'fullscreen=(self)',
+  ...['clipboard-read', 'clipboard-write', 'fullscreen'].map(feature => `${feature}=(self${previews ? ` "${previews}"` : ''})`),
 ].join(', ')
 
 export const HSTS = 'max-age=31536000; includeSubDomains'
@@ -103,12 +109,19 @@ function origin(value: string, name: string): string {
   return parsed.origin
 }
 
+/** Every name below the address of the previews, as a policy writes it: `https://*.previews.example.net`. */
+function namesBelow(address: string): string {
+  const { protocol, host } = new URL(origin(address, 'previewsAddress'))
+  return `${protocol}//*.${host}`
+}
+
 /** The app page's policy, one directive per entry of step 2's table, joined with `; `. */
 export function webContentSecurityPolicy(o: WebSecurityOptions): string {
   const frames = origin(o.framesOrigin, 'framesOrigin')
   const kit = `${frames}/kit/`
   const sentry = o.sentryOrigin ? origin(o.sentryOrigin, 'sentryOrigin') : undefined
   const objects = o.objectStorageOrigin ? origin(o.objectStorageOrigin, 'objectStorageOrigin') : undefined
+  const previews = o.previewsAddress ? namesBelow(o.previewsAddress) : undefined
 
   // No inline script and no eval in a build: only the hashed theme script, and WebAssembly for
   // Shiki and Oniguruma as on the desktop. In development a hash would switch 'unsafe-inline' off
@@ -135,7 +148,7 @@ export function webContentSecurityPolicy(o: WebSecurityOptions): string {
     `media-src 'self' data: blob:${objects ? ` ${objects}` : ''}`,
     "worker-src 'self' blob:",
     // 'self': the page of the speech model (DICTATION_ENGINE_PAGE), the only one of ours that lets itself be framed
-    `frame-src ${frames} 'self'`,
+    `frame-src ${frames} 'self'${previews ? ` ${previews}` : ''}`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
@@ -163,7 +176,7 @@ export function webSecurityHeaders(o: WebSecurityOptions): Record<string, string
     // A popup the app opens (WEB-02's sign-in flows) keeps its opener; `same-origin` would cut it
     'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
     'X-Frame-Options': 'DENY',
-    'Permissions-Policy': WEB_PERMISSIONS_POLICY,
+    'Permissions-Policy': webPermissionsPolicy(o.previewsAddress ? namesBelow(o.previewsAddress) : undefined),
     'Cache-Control': DOCUMENT_CACHE_CONTROL,
   }
 }

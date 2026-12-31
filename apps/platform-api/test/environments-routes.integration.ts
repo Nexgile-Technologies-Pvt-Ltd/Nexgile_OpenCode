@@ -52,7 +52,7 @@ describe('who may do what', () => {
       expect((await call(who, 'GET', `/${id}/builds`)).body.items.length).toBe(1)
       // What the build is made of is for those who look after it
       expect((await call(who, 'GET', `/${id}/builds/1`)).body).toMatchObject({ build: { number: 1 }, details: null })
-      for (const [method, tail, body] of [['PATCH', `/${id}`, { name: 'x' }], ['DELETE', `/${id}`, undefined], ['POST', `/${id}/builds`, undefined], ['POST', `/${id}/builds/1/stop`, undefined], ['GET', `/${id}/builds/1/log`, undefined]] as const) {
+      for (const [method, tail, body] of [['PATCH', `/${id}`, { name: 'x' }], ['DELETE', `/${id}`, undefined], ['POST', `/${id}/builds`, undefined], ['POST', `/${id}/builds/1/stop`, undefined], ['GET', `/${id}/builds/1/log`, undefined], ['PUT', `/${id}/pin`, { number: 1 }], ['DELETE', `/${id}/pin`, undefined], ['GET', `/${id}/compare?from=1&to=1`, undefined]] as const) {
         const res = await call(who, method, tail, body)
         expect([method, tail, res.status, res.body.error.code]).toEqual([method, tail, 403, 'forbidden'])
       }
@@ -68,7 +68,7 @@ describe('who may do what', () => {
     const { id } = await e.environment(A())
     await e.finish(id)
     const stranger = e.ctx.members.B.owner
-    const routes = [['GET', `/${id}`], ['PATCH', `/${id}`, { name: 'mine' }], ['DELETE', `/${id}`], ['POST', `/${id}/builds`], ['GET', `/${id}/builds`], ['GET', `/${id}/builds/1`], ['POST', `/${id}/builds/1/stop`], ['GET', `/${id}/builds/1/log`]] as const
+    const routes = [['GET', `/${id}`], ['PATCH', `/${id}`, { name: 'mine' }], ['DELETE', `/${id}`], ['POST', `/${id}/builds`], ['GET', `/${id}/builds`], ['GET', `/${id}/builds/1`], ['POST', `/${id}/builds/1/stop`], ['GET', `/${id}/builds/1/log`], ['PUT', `/${id}/pin`, { number: 1 }], ['DELETE', `/${id}/pin`], ['GET', `/${id}/compare?from=1&to=1`]] as const
     for (const [method, tail, body] of routes) {
       expect([method, tail, (await call(stranger, method, tail, body)).status]).toEqual([method, tail, 404])
       // Their own organisation in the path, with the number of ours
@@ -96,7 +96,10 @@ describe('who may do what', () => {
     expect((await call(null, 'GET', '', undefined, viewer)).body.mayManage).toBe(false)
     expect((await call(null, 'GET', '', undefined, other)).status).toBe(403)
     expect((await call(null, 'POST', `/${id}/builds`, undefined, reads)).status).toBe(403)
-    expect((await call(null, 'GET', `/${id}/builds/1/log`, undefined, reads)).status).toBe(403)
+    for (const [method, tail, body] of [['GET', `/${id}/builds/1/log`], ['PUT', `/${id}/pin`, { number: 1 }], ['DELETE', `/${id}/pin`], ['GET', `/${id}/compare?from=1&to=1`]] as const) {
+      const res = await call(null, method, tail, body, reads)
+      expect([method, tail, res.status, res.text.includes('workspaces:write')]).toEqual([method, tail, 403, true])
+    }
     expect((await call(null, 'PATCH', `/${id}`, { name: 'By a token' }, writes)).status).toBe(200)
     const [row] = (await e.w.t.admin`select actor_type from audit_events where action = 'environment.updated' and target_id = ${id}`) as Array<{ actor_type: string }>
     expect(row!.actor_type).toBe('api_token')
@@ -111,6 +114,8 @@ describe('who may do what', () => {
       expect((await call(people().admin, 'GET', `/${id}/builds/1`)).body).toMatchObject({ build: { state: 'good' }, details: null })
       const log = await call(people().admin, 'GET', `/${id}/builds/1/log`)
       expect([log.status, log.body.error.details]).toEqual([403, { reason: 'repository_not_open' }])
+      const compared = await call(people().admin, 'GET', `/${id}/compare?from=1&to=1`)
+      expect([compared.status, compared.body.error.details]).toEqual([403, { reason: 'repository_not_open' }])
     } finally {
       await e.w.t.admin`update org_git_settings set agent_reads_person_access = false where org_id = ${A()}`
     }
@@ -120,7 +125,7 @@ describe('who may do what', () => {
   test('the switch is off: no route answers, and nothing of it is shown', async () => {
     const flags = new FlagService({ env: 'test', source: dbFlagSource(e.w.t.db), logger: e.logs.logger, now: () => e.w.clock.now })
     const off = e.w.app({ deps: { runners: e.runners, runnerCalls: e.env.runnerCalls as never, flags } })
-    for (const [method, tail, body] of [['GET', ''], ['POST', '', { repositoryId: NONE }], ['GET', `/${NONE}`], ['POST', `/${NONE}/builds`]] as const) {
+    for (const [method, tail, body] of [['GET', ''], ['POST', '', { repositoryId: NONE }], ['GET', `/${NONE}`], ['POST', `/${NONE}/builds`], ['PUT', `/${NONE}/pin`, { number: 1 }], ['GET', `/${NONE}/compare?from=1&to=2`]] as const) {
       const res = await off.call(people().admin, method, e.path(A(), tail), body)
       expect([method, tail, res.status, res.body.error.code]).toEqual([method, tail, 403, 'feature_disabled'])
     }

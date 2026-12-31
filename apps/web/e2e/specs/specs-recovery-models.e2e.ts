@@ -18,6 +18,7 @@ import { signInPath } from '../support/people.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
+import { pageTurn } from './support/design-page-agent.ts'
 import { putTreeRun } from './support/product-tree.ts'
 import type { Body } from './support/scripted-prompt.ts'
 import { branchTurn, treeTurn } from './support/tree-agent.ts'
@@ -173,6 +174,8 @@ test('TIM-3: chosen beside the budget with the keyboard, and changed in a pause;
   await expect(dialog(eddie)).toContainText(en('specs.recovery.errors.modelChanged'))
   expect((await runNow()).model).toMatchObject({ word: 'recommended', mayBeWeaker: false })
   await isChosen(eddie, 'strong')
+  // the page behind the choice shows it as it is now: a press before that is refused once more
+  await expect(theWord(eddie)).toHaveAttribute('data-recovery-model', 'recommended')
   await saveDialog(eddie).dblclick()
   await expect(dialog(eddie)).toHaveCount(0)
   await expect(theWord(eddie)).toHaveAttribute('data-recovery-model', 'strong')
@@ -270,7 +273,7 @@ test('TIM-3: a run with 1,000 parts, each with the model that wrote it, opens in
   await expect(page.locator('[data-recovery-area-instead]').first()).toContainText('house-small')
   const opened: number[] = []
   for (let i = 0; i < 8; i++) {
-    await page.getByRole('link', { name: en('specs.recovery.back') }).click()
+    await page.getByRole('link', { name: en('specs.wholeProduct.back') }).click()
     await expect(page.locator('[data-recovery-run]')).toHaveCount(0)
     await expect(page.locator('main h1')).toBeVisible()
     opened.push(await page.evaluate(async () => {
@@ -294,7 +297,8 @@ test.describe('A run with two models, with runner containers', () => {
   type Asked = Array<{ model: string; of: 'reading' | 'writing' | 'other' }>
   const agent = (asked: Asked, trouble: (model: string, of: Asked[number]['of']) => FakeTurn | null) => (body: Body & { model?: string }): FakeTurn | undefined => {
     const reads = treeTurn(body, TITLE)
-    const writes = reads ? null : branchTurn(body, KEY, TITLE)
+    // the page of the feature, and then its design (DGN-3)
+    const writes = reads ? null : (branchTurn(body, KEY, TITLE) ?? pageTurn(body, KEY))
     const of = reads ? 'reading' : writes ? 'writing' : 'other'
     asked.push({ model: body.model ?? '', of })
     return trouble(body.model ?? '', of) ?? reads ?? writes ?? { content: 'Nothing more was found.' }

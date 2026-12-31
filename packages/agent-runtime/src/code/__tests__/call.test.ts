@@ -145,6 +145,22 @@ describe('a program that does not run', () => {
     expect(await back.run()).toMatchObject({ kind: 'ended' })
   })
 
+  test('because its service went away in the middle and stays away: that is no box that broke, and the program runs when the service is back', async () => {
+    const goesAway = (times: number) => {
+      const seen = { ran: 0, away: 0 }
+      const boxes = { state: async () => (seen.away > 0 ? (seen.away--, null) : ({ way: 'gvisor', limits: LIMITS } as BoxState)), run: async () => (++seen.ran === 1 ? ((seen.away = times), lost) : ends('4')) }
+      return { w: world({ boxes }), seen }
+    }
+    const back = goesAway(4)
+    expect(await back.w.run()).toMatchObject({ kind: 'ended', output: '4' })
+    expect(back.seen.ran).toBe(2)
+    expect(back.w.ctx.sleeps.length).toBeGreaterThan(0)
+    const gone = goesAway(Infinity)
+    expect(await gone.w.run()).toMatchObject({ kind: 'refused', code: 'no_box' })
+    expect(gone.seen.ran).toBe(1)
+    expect(gone.w.ctx.sleeps.reduce((sum, ms) => sum + ms, 0)).toBeGreaterThanOrEqual(300_000)
+  })
+
   test('because the time of the run is over while it waits', async () => {
     const w = world()
     w.state = null

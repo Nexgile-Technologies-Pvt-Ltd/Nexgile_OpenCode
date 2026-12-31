@@ -298,7 +298,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
         }))
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return {
-          user: { id: me.id, email: me.email, emailVerified: me.emailVerified, displayName: me.displayName, workArea: me.workArea, acceptsAtOnce: me.acceptsAtOnce },
+          user: { id: me.id, email: me.email, emailVerified: me.emailVerified, displayName: me.displayName, workArea: me.workArea, acceptsAtOnce: me.acceptsAtOnce, quietUseSign: me.quietUseSign },
           csrfToken: csrfTokenFor(s.token),
           session: { id: s.sessionId, createdAt: s.createdAt.toISOString(), expiresAt: effectiveExpiry(s).toISOString() },
           memberships,

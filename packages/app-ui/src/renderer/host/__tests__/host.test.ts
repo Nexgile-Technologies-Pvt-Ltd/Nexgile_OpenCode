@@ -204,7 +204,7 @@ describe('capabilities', () => {
     for (const flag of FLAGS) expect(DESKTOP_CAPABILITIES[flag]).toBe(true)
     expect(DESKTOP_CAPABILITIES.isMethodAvailable('setBackgroundSettings')).toBe(true)
     expect(DESKTOP_CAPABILITIES.isMethodAvailable('browserPane.dock')).toBe(true)
-    expect([...CLOUD_LIVE_VIEW_METHODS].sort()).toEqual(['browserPane.frameAck', 'browserPane.input', 'browserPane.onFrame', 'browserPane.setViewSize', 'browserPane.unwatch', 'browserPane.watch', 'containers.addPackages', 'containers.onStateChanged', 'containers.removePackages', 'containers.reset', 'containers.setOn', 'containers.state', 'screen.copy', 'screen.frameAck', 'screen.input', 'screen.onFrame', 'screen.onStateChanged', 'screen.setSize', 'screen.start', 'screen.state', 'screen.stop', 'screen.takeover', 'screen.unwatch', 'screen.watch'])
+    expect([...CLOUD_LIVE_VIEW_METHODS].sort()).toEqual(['browserPane.frameAck', 'browserPane.input', 'browserPane.onFrame', 'browserPane.setViewSize', 'browserPane.unwatch', 'browserPane.watch', 'containers.addPackages', 'containers.onStateChanged', 'containers.removePackages', 'containers.reset', 'containers.resetPackages', 'containers.setOn', 'containers.state', 'screen.copy', 'screen.frameAck', 'screen.input', 'screen.onFrame', 'screen.onStateChanged', 'screen.setSize', 'screen.start', 'screen.state', 'screen.stop', 'screen.takeover', 'screen.unwatch', 'screen.watch'])
     for (const method of CLOUD_LIVE_VIEW_METHODS) expect(DESKTOP_CAPABILITIES.isMethodAvailable(method)).toBe(false)
     expect(DESKTOP_CAPABILITIES.isSettingsPageAvailable('app')).toBe(true)
     expect(Object.isFrozen(DESKTOP_CAPABILITIES)).toBe(true)

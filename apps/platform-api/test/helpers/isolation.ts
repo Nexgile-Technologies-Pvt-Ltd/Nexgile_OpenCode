@@ -111,6 +111,7 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'rv2' || row_to_json(t)::text from recovery_areas t where org_id = ${a}
       union all select 'rv3' || row_to_json(t)::text from recovery_readings t where org_id = ${a}
       union all select 'dc1' || row_to_json(t)::text from depth_checks t where org_id = ${a}
+      union all select 'sa1' || row_to_json(t)::text from several_answers t where org_id = ${a}
       union all select 'dc2' || row_to_json(t)::text from depth_check_requirements t where org_id = ${a}
       union all select 'pt1' || row_to_json(t)::text from page_takes t where org_id = ${a}
       union all select 'pt2' || row_to_json(t)::text from page_take_pages t where org_id = ${a}
@@ -167,12 +168,18 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'rs3' || row_to_json(t)::text from rule_sample_rules t where org_id = ${a}
       union all select 'rs4' || row_to_json(t)::text from rule_sample_people t where org_id = ${a}
       union all select 'rs5' || row_to_json(t)::text from rule_sample_grades t where org_id = ${a}
+      union all select 'rs6' || row_to_json(t)::text from rule_sample_files t where org_id = ${a}
+      union all select 'rs7' || row_to_json(t)::text from rule_sample_file_rows t where org_id = ${a}
       union all select 'wc1' || row_to_json(t)::text from word_changes t where org_id = ${a}
       union all select 'wc2' || row_to_json(t)::text from word_change_texts t where org_id = ${a}
       union all select 'wc3' || row_to_json(t)::text from word_change_jobs t where org_id = ${a}
       union all select 'vc1' || row_to_json(t)::text from value_changes t where org_id = ${a}
       union all select 'vc2' || row_to_json(t)::text from value_change_places t where org_id = ${a}
       union all select 'vc3' || row_to_json(t)::text from value_change_looks t where org_id = ${a}
+      union all select 'oa1' || row_to_json(t)::text from outside_action_kinds t where org_id = ${a}
+      union all select 'oa2' || row_to_json(t)::text from outside_action_accounts t where org_id = ${a}
+      union all select 'oa3' || row_to_json(t)::text from outside_action_lists t where org_id = ${a}
+      union all select 'oa4' || row_to_json(t)::text from outside_actions t where org_id = ${a}
       union all select 'of1' || row_to_json(t)::text from old_system_publications t where org_id = ${a}
       union all select 'of2' || row_to_json(t)::text from old_system_publication_files t where org_id = ${a}
       union all select 'fc1' || row_to_json(t)::text from feature_vectors t where org_id = ${a}
@@ -242,6 +249,7 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'tl1' || row_to_json(t)::text from feedback_theme_lives t where org_id = ${a}
       union all select 'to1' || row_to_json(t)::text from feedback_told t where org_id = ${a}
       union all select 'to2' || row_to_json(t)::text from feedback_told_items t where org_id = ${a}
+      union all select 'fr1' || row_to_json(t)::text from feedback_replies t where org_id = ${a}
       union all select 'fs1' || row_to_json(t)::text from feedback_senders t where org_id = ${a}
       union all select 'fs2' || row_to_json(t)::text from feedback_tests t where org_id = ${a}
       union all select 'fs3' || row_to_json(t)::text from feedback_mail_addresses t where org_id = ${a}
@@ -514,6 +522,8 @@ export async function roleMatrixPass(input: PassInput): Promise<PassResult & { p
   let calls = 0
   for (const [id, route] of Object.entries(input.routes)) {
     if (route.scope !== 'org') continue
+    // a role of the organisation's own that the set-up of an earlier route gave to somebody (CTL-3) is not what their role may do
+    await input.ctx.world.t.admin`delete from org_role_grants where org_id = ${input.ctx.orgA.id}`
     const stand = standingFor(input.fixtures[id], input.ctx)
     let clean = true
     for (const role of ORG_ROLES) {
@@ -543,6 +553,8 @@ export async function roleMatrixPass(input: PassInput): Promise<PassResult & { p
       problems.push(...found)
       clean = found.length === 0
     }
+    // a role of their own (CTL-3) that a fixture gave to one of them ends with its route: it opens more than the role that is measured here
+    await input.ctx.world.t.admin`delete from org_roles where org_id = ${input.ctx.orgA.id}`
   }
   return { problems, calls, pairs }
 }
@@ -579,14 +591,24 @@ const NOT_OUTSIDE = new Set(['spec_project_area_members', 'spec_project_area_fea
 /** Columns that say what a row is about. */
 const TELLING = ['id', 'title', 'name', 'slug', 'body', 'markdown', 'quote', 'question', 'reason', 'instruction']
 
+/** What only the schema says, by the connection of a test's database: it is the same for each of the 2,500 routes, and asking each time took a third of the whole walk. */
+const ofTheSchema = new WeakMap<object, Map<string, Promise<unknown>>>()
+function onceFor<T>(ctx: TwoOrgContext, name: string, read: () => Promise<T>): Promise<T> {
+  const { admin } = ctx.world.t
+  const known = ofTheSchema.get(admin) ?? new Map<string, Promise<unknown>>()
+  ofTheSchema.set(admin, known)
+  if (!known.has(name)) known.set(name, read())
+  return known.get(name) as Promise<T>
+}
+
 /** What the projects of A hold of which `supplierId` sees a part (null: all of them; what is the organisation's is everybody's), beside `own` (that part): ids, and the first words of what each row says. */
 export async function outsideValuesOfA(ctx: TwoOrgContext, supplierId: string | null, own: ReadonlySet<string>): Promise<string[]> {
   const { admin } = ctx.world.t
-  const columns = (await admin`
+  const columns = await onceFor(ctx, 'columns of projects', async () => (await admin`
     select c.table_name as "table", c.column_name as "column" from information_schema.columns c
     where c.table_schema = 'public' and c.column_name in (select jsonb_array_elements_text(${TELLING}::jsonb))
       and exists (select 1 from information_schema.columns p where p.table_schema = 'public' and p.table_name = c.table_name and p.column_name = 'project_id' and p.data_type = 'uuid')
-      and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>
+      and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>)
   const parts = columns
     .filter((c) => !NOT_OUTSIDE.has(c.table))
     .map((c) => `select left(split_part(t.${c.column}::text, E'\\n', 1), 80) as v from ${c.table} t where t.org_id = '${ctx.orgA.id}' and t.project_id ${supplierId === null ? "in (select p.id from spec_projects p where p.kind <> 'org_knowledge')" : `in (select a.project_id from spec_project_area_members a where a.user_id = '${supplierId}')`}`)
@@ -618,12 +640,12 @@ async function hangingOnProjects(ctx: TwoOrgContext): Promise<ReadonlySet<string
  */
 export async function orgValuesOfA(ctx: TwoOrgContext, guestId: string, ofEveryProject = false): Promise<string[]> {
   const { admin } = ctx.world.t
-  const theirs = ofEveryProject ? await hangingOnProjects(ctx) : new Set<string>()
-  const columns = (await admin`
+  const theirs = ofEveryProject ? await onceFor(ctx, 'hanging on projects', () => hangingOnProjects(ctx)) : new Set<string>()
+  const columns = await onceFor(ctx, 'columns of the organisation', async () => (await admin`
     select c.table_name as "table", c.column_name as "column" from information_schema.columns c
     where c.table_schema = 'public' and c.column_name in (select jsonb_array_elements_text(${[...TELLING, 'email', 'label', 'login', 'domain']}::jsonb))
       and not exists (select 1 from information_schema.columns p where p.table_schema = 'public' and p.table_name = c.table_name and p.column_name = 'project_id')
-      and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>
+      and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>)
   const parts = columns
     .filter((c) => !NOT_OF_THE_ORG.has(c.table) && !theirs.has(c.table))
     .map((c) => `select left(split_part(t.${c.column}::text, E'\\n', 1), 80) as v from ${c.table} t where t.org_id = '${ctx.orgA.id}'`)

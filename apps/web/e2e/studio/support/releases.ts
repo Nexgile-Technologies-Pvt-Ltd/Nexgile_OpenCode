@@ -4,6 +4,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import type { GroupsOfTest } from '@nexgile/agent-spec/fairness'
 import type { JudgeResult } from '@nexgile/agent-spec/judges'
 import { digestPackage } from '@nexgile/agent-spec/release'
+import type { PackageTest } from '@nexgile/agent-spec/schema'
 import { makeReport, writeReport, type TestedRun } from '@nexgile/agent-spec/test-report'
 import type { StudioMapKey, StudioProject, StudioRelease } from '@nexgile/platform-client'
 import type { TestOrg } from '../../support/fixtures.ts'
@@ -84,17 +85,17 @@ export async function approveAll(org: StudioOrg, project: Project, people: reado
 }
 
 /** The file of `testRelease`: each test ran three times. `failed`: tests that failed once. `judges`: what they said in each of the three runs. `aloneFails`: those of a team that one agent alone fails once. `noOneAgent`: why one agent alone cannot do the work of a team. `alike`: how a test found groups of people treated. */
-export async function reportOf(files: readonly TextFile[], { failed = [], at = new Date(Date.now() - 3_600_000), before, aloneFails, noOneAgent, costUsd = '0.01', ms = 900, judges, alike = {}, model = 'made-up' }: { alike?: Readonly<Record<string, GroupsOfTest>>; model?: string; failed?: readonly string[]; costUsd?: string; ms?: number; judges?: readonly JudgeResult[][]; aloneFails?: readonly string[]; noOneAgent?: string; at?: Date; before?: { version: string; digest: string } } = {}): Promise<Buffer> {
+export async function reportOf(files: readonly TextFile[], { failed = [], at = new Date(Date.now() - 3_600_000), before, aloneFails, noOneAgent, costUsd = '0.01', ms = 900, judges, alike = {}, model = 'made-up', locked = [] }: { /** What runs beside the files: `files?part=release` of the project. */ locked?: readonly PackageTest[];  alike?: Readonly<Record<string, GroupsOfTest>>; model?: string; failed?: readonly string[]; costUsd?: string; ms?: number; judges?: readonly JudgeResult[][]; aloneFails?: readonly string[]; noOneAgent?: string; at?: Date; before?: { version: string; digest: string } } = {}): Promise<Buffer> {
   const map = new Map(files.map(({ path, content }) => [path, new TextEncoder().encode(content)]))
   const [read, digest] = [readPackage(map), await digestPackage(map)]
   if (!read.ok || !digest.ok) throw new Error('nobody can test this package')
   const pkg = read.package.model
-  const runs = (bad: readonly string[]): TestedRun[] => Object.keys(pkg.tests).flatMap((test) => [1, 2, 3].map((run) => {
+  const runs = (bad: readonly string[]): TestedRun[] => [...Object.keys(pkg.tests), ...locked.map(({ id }) => id)].flatMap((test) => [1, 2, 3].map((run) => {
     const isBad = run === 2 && bad.includes(test)
     return { test, result: isBad ? 'failed' as const : 'passed' as const, failures: isBad ? [{ check: 'result', forbidden: false, step: null, message: `${test} ended as "refused", and "booked" was expected.` }] : [], problem: null, costUsd, ms, ...(judges && { judges: judges[run - 1]! }), ...(run === 1 && alike[test] && { alike: alike[test] }) }
   }))
   const part = { models: { main: { name: model, version: null } }, firstRunAt: at, lastRunAt: at, results: runs(failed), before: before ? { ...before, results: runs([]) } : null }
-  return Buffer.from(await writeReport(await makeReport({ package: pkg, digest: digest.digest, parts: [part], ...(aloneFails && { oneAgent: { outcome: 'compared' as const, message: null, results: runs(aloneFails).map((run) => ({ ...run, costUsd: '0.004', ms: 400 })) } }), ...(noOneAgent && { oneAgent: { outcome: 'not_possible' as const, message: noOneAgent, results: [] } }), madeAt: at, madeBy: 'person:tester@acme.test', program: { name: 'nexgile-agents', version: '0.1.0' } })))
+  return Buffer.from(await writeReport(await makeReport({ package: pkg, digest: digest.digest, locked, parts: [part], ...(aloneFails && { oneAgent: { outcome: 'compared' as const, message: null, results: runs(aloneFails).map((run) => ({ ...run, costUsd: '0.004', ms: 400 })) } }), ...(noOneAgent && { oneAgent: { outcome: 'not_possible' as const, message: noOneAgent, results: [] } }), madeAt: at, madeBy: 'person:tester@acme.test', program: { name: 'nexgile-agents', version: '0.1.0' } })))
 }
 export const testsOf = (files: readonly TextFile[]): string[] => Object.keys(readPackage(new Map(files.map(({ path, content }) => [path, new TextEncoder().encode(content)]))).package.model.tests)
 

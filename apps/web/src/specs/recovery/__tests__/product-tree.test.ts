@@ -1,8 +1,8 @@
 /** WHL-2: what the page of the product's tree works out for itself: its rows, keys and moves, the branches that somebody ticks, and the numbers. */
 import { describe, expect, test } from 'bun:test'
-import { RECOVERY_UNREAD_KINDS, type RecoveryFeature, type RecoveryTreeChange } from '@nexgile/platform-client'
+import { RECOVERY_UNREAD_KINDS, type RecoveryFeature, type RecoveryTreeFeatureChange, type RecoveryTreeRead } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { again, newOf, answerWords, arrowMove, asksForTree, budgetEnough, budgetFirst, changed, costRange, differencesOf, doneWords, dropOn, ideasOf, isUnsent, leftName, leftOutOf, localProblem, markOf, planOf, questionShown, readWords, refusedBefore, releasesOf, roughly, ticked, ticks, timeRoughly, todoOf, toWrite, treeKey, treeProblem, treeRows, treeSize, wantedWords, withChanges, type Chosen } from '../product-tree'
+import { again, newOf, answerWords, arrowMove, asksForTree, budgetEnough, budgetFirst, changed, costRange, differencesOf, doneWords, dropOn, ideasOf, isUnsent, leftName, leftOutOf, localProblem, markOf, planOf, questionShown, readInOrder, readWords, refusedBefore, releasesOf, roughly, ticked, ticks, timeRoughly, todoOf, toWrite, treeKey, treeProblem, treeRows, treeSize, wantedWords, withChanges, type Chosen } from '../product-tree'
 import { bigTree, newTree, refusedWith, tree, treeRun } from './tree-fixtures'
 
 const shop = tree()
@@ -16,7 +16,7 @@ const under = (list: readonly RecoveryFeature[], code: string | null) => {
   const parent = code === null ? null : by(code, list).id
   return list.filter((f) => f.parentId === parent).sort((a, b) => a.position - b.position).map((f) => f.name)
 }
-const make = (list: readonly RecoveryFeature[], change: RecoveryTreeChange): RecoveryFeature[] => {
+const make = (list: readonly RecoveryFeature[], change: RecoveryTreeFeatureChange): RecoveryFeature[] => {
   const made = changed(list, { key: 'k', changes: [change] })
   if (!made.ok) throw new Error(made.reason)
   return made.features
@@ -183,19 +183,19 @@ describe('what it will be', () => {
   })
   test('the field for the most it may cost begins with what somebody said, else with enough for all of it', () => {
     const { estimate } = planOf(shop, features, null, 'strong', null)
-    expect(estimate.highUsd).toBe(39.01)
+    expect(estimate.highUsd).toBe(41.01)
     expect(budgetFirst({ budgetUsd: 25, spentUsd: 0 }, estimate)).toBe(25)
     expect(budgetFirst({ budgetUsd: 5, spentUsd: 0 }, estimate)).toBe(5)
-    expect(budgetFirst({ budgetUsd: null, spentUsd: 0 }, estimate)).toBe(40)
-    expect(budgetFirst({ budgetUsd: 5, spentUsd: 5 }, estimate)).toBe(45)
-    expect(budgetEnough(3, estimate)).toBe(43)
+    expect(budgetFirst({ budgetUsd: null, spentUsd: 0 }, estimate)).toBe(42)
+    expect(budgetFirst({ budgetUsd: 5, spentUsd: 5 }, estimate)).toBe(47)
+    expect(budgetEnough(3, estimate)).toBe(45)
   })
   test('in words that do not say more than anybody knows', () => {
     expect([3, 17, 23, 153, 1224, 15871].map(roughly)).toEqual([3, 17, 20, 150, 1200, 16000])
     expect(costRange({ lowUsd: 5.35, highUsd: 10.71 })).toEqual({ low: '$5', high: '$11' })
     expect(costRange({ lowUsd: 0.4, highUsd: 0.81 })).toEqual({ low: '$0.40', high: '$0.81' })
     const time = (minutes: number) => { const { key, values } = timeRoughly(minutes); return t(key, values) }
-    expect([1, 7, 52, 91, 400].map(time)).toEqual(['about 1 minute', 'about 7 minutes', 'about 50 minutes', 'about 2 hours', 'about 7 hours'])
+    expect([1, 7, 52, 91, 160, 230, 400].map(time)).toEqual(['about 1 minute', 'about 7 minutes', 'about 50 minutes', 'about 1.5 hours', 'about 2.5 hours', 'about 4 hours', 'about 7 hours'])
   })
 })
 
@@ -224,7 +224,7 @@ describe('a product without code', () => {
     expect([much('2026-11-24'), much('2025-03-01'), much('2025-03'), much('2019-01-01'), much('2019'), much('2026-12-01', 'page')]).toEqual(['Nov 24, 2026', 'March 2025', 'March 2025', '2019', '2019', 'Dec 1, 2026'])
   })
   test('every change is said, and what one press changes is made whole or not at all', () => {
-    const later: RecoveryTreeChange = { do: 'release', id: of('SUP').id, version: 1, later: true }
+    const later: RecoveryTreeFeatureChange = { do: 'release', id: of('SUP').id, version: 1, later: true }
     expect([doneWords(later, list, list, t), wantedWords(later, list, t), doneWords({ ...later, later: false }, list, list, t)]).toEqual(['“Keeping the suppliers” comes later now.', 'Put “Keeping the suppliers” off to later', '“Keeping the suppliers” is in the first release now.'])
     const both = changed(list, { key: 'k', changes: [later, { do: 'leave_out', id: of('LOG').id, version: 7 }] })
     expect(both).toMatchObject({ ok: false, reason: 'version' })
@@ -232,21 +232,21 @@ describe('a product without code', () => {
 })
 
 describe('changes on their way', () => {
-  const add: RecoveryTreeChange = { do: 'add', parentId: null, name: 'Gift cards', sentence: 'Buy and redeem' }
+  const add: RecoveryTreeFeatureChange = { do: 'add', parentId: null, name: 'Gift cards', sentence: 'Buy and redeem' }
   test('show at once, and one that does not fit any more shows no more', () => {
-    const rename: RecoveryTreeChange = { do: 'rename', id: by('CAT').id, version: 1, name: 'Find a product' }
+    const rename: RecoveryTreeFeatureChange = { do: 'rename', id: by('CAT').id, version: 1, name: 'Find a product' }
     const now = withChanges(features, [{ key: 'a', changes: [rename] }, { key: 'b', changes: [add] }])
     expect([now.find((f) => f.code === 'CAT')!.name, now.at(-1)!.name, isUnsent(now.at(-1)!.id)]).toEqual(['Find a product', 'Gift cards', true])
     // somebody else changed the same feature
     const theirs = make(features, { do: 'rename', id: by('CAT').id, version: 1, name: 'Theirs' })
     expect(withChanges(theirs, [{ key: 'a', changes: [rename] }]).find((f) => f.code === 'CAT')!.name).toBe('Theirs')
     expect(make(theirs, again(rename, theirs)).find((f) => f.code === 'CAT')!.name).toBe('Find a product')
-    const join: RecoveryTreeChange = { do: 'join', id: by('AST').id, version: 1, into: by('CAT').id, intoVersion: 1 }
+    const join: RecoveryTreeFeatureChange = { do: 'join', id: by('AST').id, version: 1, into: by('CAT').id, intoVersion: 1 }
     expect(again(join, theirs)).toEqual({ ...join, intoVersion: 2 })
     expect(again(add, theirs)).toEqual(add)
   })
   test('are said in one sentence each', () => {
-    const said = (change: RecoveryTreeChange) => doneWords(change, features, make(features, change), t)
+    const said = (change: RecoveryTreeFeatureChange) => doneWords(change, features, make(features, change), t)
     const own = { id: by('ORD-C').id, version: 1 }
     expect(said(add)).toBe('“Gift cards” is in the tree.')
     expect(said({ do: 'rename', ...own, name: 'Take an order back' })).toBe('“Cancel an order” is called “Take an order back” now.')
@@ -261,7 +261,7 @@ describe('changes on their way', () => {
   })
   test('that were not made are named by what the person wanted', () => {
     const own = { id: by('ORD-C').id, version: 1 }
-    const wanted = (change: RecoveryTreeChange) => wantedWords(change, features, t)
+    const wanted = (change: RecoveryTreeFeatureChange) => wantedWords(change, features, t)
     expect(wanted({ do: 'rename', ...own, name: 'Take an order back' })).toBe('Rename “Cancel an order” to “Take an order back”')
     expect(wanted({ do: 'rename', ...own, code: 'X' })).toBe('Change the words of “Cancel an order”')
     expect(wanted({ do: 'leave_out', ...own })).toBe('Leave out “Cancel an order”')
@@ -296,6 +296,18 @@ describe('words', () => {
     expect(readWords({ kind: 'knowledge', id: null, name: 'Knowledge', files: 3, read: 0, why: 'no_access' }, t)).toEqual({ much: 'Not read', why: 'Only some people may open them, and everybody of the project sees this tree.' })
     expect(readWords({ kind: 'repository', id: null, name: 'acme/empty', files: 0, read: 0, why: null }, t)).toEqual({ much: 'All read', why: null })
   })
+  test('of a source that nobody read yet: why, and before a run what somebody can still do about it', () => {
+    const file = (why: RecoveryTreeRead['why'], name = 'Welcome.md'): RecoveryTreeRead => ({ kind: 'knowledge', id: null, name, files: 1, read: 0, why })
+    const said = (r: RecoveryTreeRead) => [false, true].map((isBefore) => Object.values(readWords(r, t, false, isBefore)).join(': '))
+    expect(said(file('held'))).toEqual(['Not read: It waited for somebody to decide about personal data in it.', 'Not read: Somebody has to decide about personal data in it first, in Knowledge.'])
+    expect(said(file('in_work'))).toEqual(['Not read: The text was not ready yet.', 'Not read: The text is still being read.'])
+    expect(said(file('failed'))).toEqual(Array.from({ length: 2 }, () => 'Not read: The text could not be read.'))
+    expect(said({ kind: 'tickets', id: null, name: 'Jira', files: 40, read: 0, why: 'later' })[0]).toBe('Not read yet: They are read while the pages are written.')
+    // the end of a long list is folded away: what is missing stands before what is read, and what a person left out they know
+    const list = [file(null, 'a'), file('left_out', 'b'), file('held', 'c'), { ...file('too_many', 'shop'), kind: 'repository' as const }, file('later', 'd'), file(null, 'e')]
+    expect(readInOrder(list).map((r) => r.name)).toEqual(['shop', 'c', 'd', 'a', 'b', 'e'])
+    expect(list[0]!.name).toBe('a')
+  })
   test('of what is left out: the words of the agent, else what the files are', () => {
     expect(leftName({ text: 'Gift cards' }, t)).toBe('Gift cards')
     expect(leftName({ text: 'Gift cards are planned, but no code does them yet.' }, t)).toBe('Gift cards are planned, but no code does them yet')
@@ -310,7 +322,7 @@ describe('words', () => {
     expect(markOf({ changed: ['name', 'moved'], changedBy: 'person' }, t, list)).toEqual({ word: 'Changed', said: 'Changed by a person: Renamed and Moved' })
   })
   test('of the list of what is done and comes', () => {
-    expect(todoOf().map((x) => x.state)).toEqual(['done', 'done', 'now', 'open', 'open', 'open', 'open', 'open'])
+    expect(todoOf().map((x) => x.state)).toEqual(['done', 'done', 'now', 'open', 'open', 'open', 'open'])
     // WHL-7: of what nobody built a design is a proposal and comes after its feature (DGN-3), and the pages of the product come only while nobody wrote them
     expect(todoOf(newOf({ isNew: true, productPages: 4 })).map((x) => x.step)).toEqual(['read', 'find', 'agree', 'overview', 'features', 'design', 'check', 'report'])
     expect(todoOf(newOf({ isNew: true, productPages: 0 })).map((x) => x.step)).toEqual(['read', 'find', 'agree', 'features', 'design', 'check', 'report'])

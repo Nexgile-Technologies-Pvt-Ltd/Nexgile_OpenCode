@@ -6,7 +6,7 @@
  * Who may do what mirrors the server, which decides every request: people who may change files sync, set how often and
  * try again (`canManageKnowledge`); whether many files may be marked as gone is for Owners and Admins (`canDecideKnowledge`).
  */
-import { KNOWLEDGE_SYNC_MINUTES, type KnowledgeSource, type KnowledgeSync, type KnowledgeSyncRun, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
+import { KNOWLEDGE_SYNC_MINUTES, memberAllows, type KnowledgeSource, type KnowledgeSync, type KnowledgeSyncRun, type MemberStanding, type SpecsRole } from '@nexgile/platform-client'
 import { dateTimeFormat } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
 import { codeOf, detailString, retryAfterOf } from '../../shell/errors'
@@ -35,9 +35,9 @@ export function connectedSources(sources: readonly KnowledgeSource[]): Connected
 const DECIDERS: readonly string[] = ['owner', 'admin']
 
 /** Whether the person may say that many files are gone at their source (`knowledge.decide`). */
-export function canDecideKnowledge(scope: { projectRole: SpecsRole | null } | { orgRole: OrgRole }): boolean {
-  const role = 'projectRole' in scope ? scope.projectRole : scope.orgRole
-  return role !== null && DECIDERS.includes(role)
+export function canDecideKnowledge(scope: { projectRole: SpecsRole | null } | { org: MemberStanding }): boolean {
+  if ('org' in scope) return memberAllows(scope.org, 'knowledge.connect')
+  return scope.projectRole !== null && DECIDERS.includes(scope.projectRole)
 }
 
 /** SRC-4.2: a source whose files were counted, or are being counted, and nothing more. */

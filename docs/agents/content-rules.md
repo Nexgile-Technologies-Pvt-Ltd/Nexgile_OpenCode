@@ -29,6 +29,7 @@ organization.
 From then on every connected Runtime hears of it, and the page says for each one which version works in which area, since when it was not reached, and
 what of the version it cannot hold. The signed file of each version can be taken there, for a Runtime without a connection.
 
+- **Checks by a model** have a [page of their own](checks-by-a-model.md#in-studio), with the way there on the page. What somebody chooses on it goes into the same draft.
 - **Back to an older version** is a new version with the old content, and somebody approves it like every other one.
 - **A secret list.** The words of a list that is marked as secret are for those who may write or approve the rules. Everybody else sees its name and how long
   it is, and so does a [program](studio-for-programs.md) with the token of an Owner. In the database of Studio the rules lie encrypted with the key of the
@@ -51,6 +52,7 @@ try a text or the text of a file, with the version that holds, with the draft, o
 - **A text of up to 500,000 characters.** One of 5,000 takes less than a tenth of a second and one of 500,000 about three seconds, on a server with four cores. An
   organization has one text of more than 50,000 characters at a time, and four more wait.
 - **Whether each sentence has a source,** when somebody also gives what the agent has read ([Try it](sources-of-answers.md#try-it)).
+- **What a model judges** by [rules in words](checks-by-a-model.md) only a connected Runtime can say, as for subjects. The page then shows the rule, how bad it is, the sentence and why.
 - **What the agent does with it,** where a rule names [topics or stops texts without sense](only-these-topics.md#try-it), also after what was said before.
 - **What an area adds is not seen here:** its own settings are in its Runtime, and only a text that is tried there counts them.
 
@@ -96,6 +98,8 @@ place that says what each of them does.
 | `content.topics` | Subjects that a model looks for. An area needs a [`judge` model](models.md) for it |
 | `content.readable` | Names that may stay readable where the organization hides names, addresses, emails or phone numbers |
 | `content.shownToPeople` | What people who decide may read behind a sign |
+| `content.notKept` | Kinds whose true value is never kept, not even encrypted. No person and no system gets it back |
+| `content.hiddenAs` | What a model still reads of a [hidden date or link](personal-data.md#how-a-hidden-date-or-link-looks): another day, the year, the link without the person, or nothing |
 | `content.harm` | [Hate, threats, sexual content and self-harm](harmful-content.md) |
 | `content.onlyTopics` | [The topics that agents may speak about](only-these-topics.md), and what follows for everything else. An area needs the part `organization_rules` for it, and a `judge` model or one for the search by meaning |
 | `content.judged` | [Rules in words](checks-by-a-model.md) that a model judges: ready ones for laws and standards, and own ones. An area needs the part `organization_rules` and a `judge` model for it |
@@ -104,11 +108,24 @@ place that says what each of them does.
 | `content.outsideCheckFails` | What follows when a check outside cannot answer |
 | `content.sources` | [Every sentence of an answer rests on a source](sources-of-answers.md#for-all-agents), for all agents: `least`, how many of them need one, and `below`, what follows with fewer. Without the two words 80 %, and a person decides. An area needs the part `answer_sources` for it: without it, the page and `rules status` name the area as one where this rule does not hold |
 | `checks` | Which servers are asked, by their id in the settings file or by their kind, such as `azure-content-safety` |
-| `models` | `names` that may be asked, with `*` for any characters, and `labels` that the connection of a model needs. A deployment has the name that somebody gave it: where the settings say which model it is (`knownAs`), both names have to be allowed. Only a connection of the settings file can promise a [label](models.md#labels) to the organization: whoever saves a provider on the page "Models" writes its labels themselves |
-| `memory` | `services`: the [memory services](memory.md#a-memory-service-of-another-company) that may keep what agents remember, by their ids: `mem0`, `agentcore`, `azurefoundry`, `vertex`. An empty list: none, and it stays in the database of the Runtime. Without this part each area decides |
+| `models` | `names` that may be asked, with `*` for any characters, and `labels` that the connection of a model needs. A deployment has the name that somebody gave it: where the settings say which model it is (`knownAs`), both names have to be allowed. Only a connection of the settings file can promise a [label](models.md#labels) to the organization: whoever saves a provider on the page "Models" writes its labels themselves. `notFrom` and `notIn`: [makers and places that get no text](#makers-and-places-that-get-no-text) |
+| `memory` | `services`: the [memory services](memory.md#a-memory-service-of-another-company) that may keep what agents remember, by their ids: `mem0`, `agentcore`, `azurefoundry`, `vertex`, `supermemory`, `own` for [one of the company itself](own-memory-service.md), and `mcp` for [the tools of an MCP server](memory.md#the-tools-of-an-mcp-server). An empty list: none, and it stays in the database of the Runtime. Without this part each area decides |
 
 **What the rules do not say is left to the areas.** A version that only names dates of birth changes nothing else. The one exception is
 `content.harm`: whoever writes something there also gets the careful values of [harmful content](harmful-content.md) for what is left out.
+
+### Makers and places that get no text
+
+```json
+{ "models": { "notFrom": ["deepseek", "openrouter"], "notIn": ["china", "unknown"] } }
+```
+
+- **`notFrom`** names makers of models and services: `google-gemini`, `deepseek`, `groq`, `hugging-face`, `nvidia-nim`, `xai`, `openai`, `mistral`, `cohere`, `openrouter`, `together`, `anthropic`, `azure`, `amazon-bedrock` and `google-vertex`. The address of a connection says whose it is, and no name that somebody writes beside it changes that.
+- **`notIn`** names parts of the world: `eu`, `us`, `canada`, `china`, `others`, and `unknown` for an address of which nobody has said where it is. What a maker says about its service is in the [list of the makers](models.md#makers-that-are-ready-to-choose), Amazon Bedrock and Google Vertex say it with their region, and a server of your own with a [label](models.md#labels) such as `eu` in the settings file.
+- **It counts who can get a text, and where it can go.** OpenRouter and Hugging Face send a request on to others. So a version that keeps every text from Groq also stops a model at OpenRouter that Groq can answer for, and lets one through that only its maker and the large clouds have. At Hugging Face, the name of a provider behind the model (`openai/gpt-oss-120b:cerebras`) says who answers.
+- A model that is not allowed gets nothing, in a run that goes on too, and nobody can choose it. The page "Models" says why.
+- Nobody adds a provider that is forbidden, or gives one that is there an address that is. Its card on the page [Add a provider](models.md#add-a-provider) says so before anybody types a key. A provider from before the rule stays in the list, so that somebody can take it away, and gets no text.
+- A Runtime that is older than these two fields holds everything else and says on the page of the rules that it does not know them.
 
 ## How the rules join
 
@@ -166,6 +183,7 @@ content_rules:
 | Field | What it adds |
 | --- | --- |
 | `data` | What follows for [kinds of personal data](personal-data.md) and for `secret`: `note`, `hide`, `ask` or `refuse` |
+| `hidden_as` | What a model still reads of a [hidden date or link](personal-data.md#how-a-hidden-date-or-link-looks): `{ date: moved, link: person }`. Where the area or the organization hides them too, the one that tells less wins |
 | `own` | Words, a pattern, or both, with a name that the record shows |
 | `topics` | Subjects that a model looks for, in what goes out unless `places` says more. The area needs a [`judge` model](models.md): a release that names a subject says so when it is installed |
 | `harm` | [Harmful content](harmful-content.md), from `level` on: `note`, `ask` or `refuse` |

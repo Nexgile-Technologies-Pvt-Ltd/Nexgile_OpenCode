@@ -79,6 +79,9 @@ export async function lookAtPage(env: LookEnv, orgId: string, documentId: string
   if (!read) return null
   if (read.until) return read.until
   return whole(env, orgId, 'specs.value_changes.keep', async (tx) => {
+    // whoever stores the text of a page holds the page and then writes its look: all pages first, always in the same order
+    const pages = uuidArray([...new Set([documentId, ...read.swaps.flatMap((s) => s.found?.places.flatMap((p) => p.documentId ?? []) ?? [])])])
+    await tx.named('specs.value_changes.keep_pages')`select id from spec_documents where org_id = ${tx.orgId} and id = any(${pages}::uuid[]) order by id for key share`
     const look = await readLook(tx, documentId)
     // another look was faster
     if (!look) return null
@@ -111,7 +114,7 @@ const pageOf = async (tx: OrgTx, look: LookRow): Promise<PageRow | null> => (awa
 /** Where the old one still stands; null when there is no question: a rule that only moved to another page. */
 async function placesOf(tx: OrgTx, look: LookRow, change: WhatChanged): Promise<FoundPlaces | null> {
   const { facts } = change
-  const found = await findPlaces(tx, look.projectId, facts, { documentId: look.documentId })
+  const found = await findPlaces(tx, look.projectId, facts, { documentId: look.documentId }, { decidedIn: (await decidedBy(tx, look, change)).fileId })
   // what a meeting took out did not move
   if (facts.kind !== 'rule' || facts.near) return found
   const words = stemsIn(facts.text)
@@ -162,7 +165,7 @@ async function keep(env: LookEnv, tx: OrgTx, look: LookRow, page: PageRow, swaps
       await said(tx, env.events, null, before, 'over')
     } else if (before && !(await placesOfChange(before)).some((p) => p.state === 'changed' || p.state === 'suggested')) {
       const facts = { ...before.facts, now: (swap.facts as { now: unknown }).now } as ChangeRow['facts']
-      const found = await findPlaces(tx, look.projectId, facts, { documentId: look.documentId })
+      const found = await findPlaces(tx, look.projectId, facts, { documentId: look.documentId }, { decidedIn: (await decidedBy(tx, look, swap)).fileId })
       const key = changeKeyOf(facts)
       const other = held.find((c) => isUnderWay(c) && c !== before && c.changeKey === key)
       if (wasKeyOf(facts) !== nowKeyOf(facts) && !other) {
@@ -300,21 +303,34 @@ type Decision = Pick<ChangeRow, 'how' | 'decidedBy' | 'decidedAt' | 'suggestionI
 /** Who decided it, and where: a suggestion that was accepted, a place in a meeting, a flag, or somebody who typed it. */
 async function decidedBy(tx: OrgTx, look: LookRow, swap: WhatChanged): Promise<Decision> {
   const since = new Date(look.firstAt.getTime() - DECIDED_BEFORE_MS)
-  const rows = await tx.named('specs.value_changes.decisions')<{ id: string; userId: string | null; at: Date; before: string | null; after: string | null; isMeeting: boolean; fileId: string | null; second: number | null; isFlag: boolean }>`
-    select s.id, s.decided_by as "userId", s.decided_at as at, s.before_text as before, coalesce(s.accepted_text, s.after_text) as after, m.id is not null as "isMeeting", m.file_id as "fileId", m.second,
+  const rows = await tx.named('specs.value_changes.decisions')<{ id: string; userId: string | null; at: Date; before: string | null; after: string | null; prefix: string | null; decided: string | null; isMeeting: boolean; fileId: string | null; second: number | null; isFlag: boolean }>`
+    select s.id, s.decided_by as "userId", s.decided_at as at, s.before_text as before, coalesce(s.accepted_text, s.after_text) as after, s.anchor->'quote'->>'prefix' as prefix, m.text as decided, m.id is not null as "isMeeting", m.file_id as "fileId", m.second,
       exists (select 1 from spec_comment_threads t where t.org_id = s.org_id and t.id = s.answers_thread_id and t.kind is not null) as "isFlag"
     from spec_suggestions s left join spec_meeting_points m on m.org_id = s.org_id and m.id = s.id
     where s.org_id = ${tx.orgId} and s.document_id = ${look.documentId} and s.status = 'accepted' and s.decided_at >= ${since}
     order by s.decided_at desc, s.id desc limit 100`
   const { facts } = swap
+  /** The last words, as they are said: without the signs between them. */
+  const lastWords = (text: string) => text.match(/[\p{L}\p{N}]+/gu)?.slice(-3).join(' ') ?? ''
+  /** In the sentence that changed. A suggestion often has only the letters that differ: "5,000" to "10,000" in front of "euros". */
+  const saysThere = (r: (typeof rows)[number]): boolean => {
+    const [before, after] = [r.before?.trim() ?? '', r.after?.trim() ?? '']
+    if (swap.now === null || before === '' || after === '' || !swap.was.includes(before) || !swap.now.includes(after)) return false
+    const inFront = lastWords(r.prefix?.split('\n').at(-1) ?? '')
+    for (let at = swap.before.indexOf(before); at !== -1; at = swap.before.indexOf(before, at + 1)) {
+      const there = lastWords(swap.before.slice(0, at))
+      if (inFront.endsWith(there) || there.endsWith(inFront)) return true
+    }
+    return false
+  }
   const says = (r: (typeof rows)[number]): boolean => {
-    const [before, after] = [r.before ?? '', r.after ?? '']
-    if (facts.kind === 'value') return valuesIn(after).some((v) => valueKey(v) === valueKey(facts.now))
-    if (facts.kind === 'name') return after.toLowerCase().includes(facts.now.toLowerCase())
-    if (facts.now !== undefined) return after.includes(facts.now.replace(/…$/, ''))
+    const [before, texts] = [r.before ?? '', [r.after ?? '', r.decided ?? '']]
+    if (facts.kind === 'value') return texts.some((text) => valuesIn(text).some((v) => valueKey(v) === valueKey(facts.now)))
+    if (facts.kind === 'name') return texts.some((text) => text.toLowerCase().includes(facts.now.toLowerCase()))
+    if (facts.now !== undefined) return texts.some((text) => text.includes(facts.now!.replace(/…$/, '')))
     return likeness(stemsIn(facts.text), stemsIn(before)) >= 0.5 || (facts.ref !== null && before.includes(facts.ref))
   }
-  const s = rows.find(says)
+  const s = rows.find(saysThere) ?? rows.find(says)
   if (!s) return { how: 'typed', decidedBy: look.changedBy, decidedAt: look.lastAt, suggestionId: null, fileId: null, second: null }
   const how: ValueChangeHow = s.isMeeting ? 'meeting' : s.isFlag ? 'flag' : 'suggestion'
   return { how, decidedBy: s.userId ?? look.changedBy, decidedAt: s.at, suggestionId: s.id, fileId: s.fileId, second: s.fileId === null ? null : s.second }

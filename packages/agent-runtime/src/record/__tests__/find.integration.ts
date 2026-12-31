@@ -28,7 +28,7 @@ afterEach(() => w?.drop())
 interface Found {
   cases: FoundCase[]
   notRead: NotRead[]
-  progress: Array<{ runs: number; ofRuns: number }>
+  progress: Array<{ runs: number; ofRuns: number; upTo: unknown }>
   runs: number
   areaEvents: number[]
 }
@@ -76,7 +76,7 @@ describe('the search for a person', () => {
       areaId: 'finance', caseId, key: `case of ${runId}`, package: 'refunds', workflow: 'refund', isTry: false, isForgotten: false, runs: 1, openRuns: 0, from: new Date('2026-12-02T10:00:00Z'), to: new Date('2026-12-04T10:00:00Z'), texts: [0, 1],
       places: [{ in: 'event', runId, number: 2, type: 'step.finished' }, { in: 'event', runId, number: 3, type: 'step.finished' }], morePlaces: 0,
     }])
-    expect(rest).toEqual({ notRead: [], progress: [{ runs: 2, ofRuns: 2 }], runs: 2, areaEvents: [] })
+    expect(rest).toEqual({ notRead: [], progress: [{ runs: 2, ofRuns: 2, upTo: expect.any(Object) }], runs: 2, areaEvents: [] })
     expect((await find(['Ada Example'], 'sales')).cases.map((one) => one.caseId)).toEqual([other.caseId])
     expect((await find(['Example'])).cases.map((one) => [one.caseId, one.openRuns]).sort()).toEqual([[ada.caseId, 0], [bo.caseId, 1]].sort())
   })

@@ -279,6 +279,15 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     over: '202 and dropped, and the next reading finds the change; counted once the secret is good',
   },
   {
+    route: 'webhooks.linear',
+    action: 'webhook_deliveries',
+    what: 'messages of the webhook of one team in Linear',
+    key: 'installation',
+    limit: TRACKER_SYNC_LIMITS.webhooksPerSecond,
+    windowSeconds: 1,
+    over: '200 and dropped (Linear takes nothing else for an answer), and the next reading finds the change; counted once the signature is good',
+  },
+  {
     route: 'webhooks.figma',
     action: 'webhook_deliveries',
     what: 'messages of the webhook of one file in Figma',

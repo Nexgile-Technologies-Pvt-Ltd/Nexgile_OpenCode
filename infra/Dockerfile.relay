@@ -54,6 +54,7 @@ COPY packages/document-systems/package.json packages/document-systems/
 COPY packages/file-readers/package.json packages/file-readers/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
+COPY packages/protect/package.json packages/protect/
 COPY packages/protocol/package.json packages/protocol/
 COPY packages/redaction/package.json packages/redaction/
 COPY packages/server/package.json packages/server/
@@ -92,6 +93,7 @@ COPY packages/document-systems/src packages/document-systems/src
 COPY apps/platform-api/src/knowledge apps/platform-api/src/knowledge
 COPY apps/platform-api/src/modules/git apps/platform-api/src/modules/git
 COPY apps/platform-api/src/relay apps/platform-api/src/relay
+COPY apps/platform-api/src/trackers/linear apps/platform-api/src/trackers/linear
 COPY apps/platform-api/src/modules/runners/providers apps/platform-api/src/modules/runners/providers
 WORKDIR /
 RUN bun build /app/apps/relay/src/main.ts --target=bun --outfile=/out/relay.js

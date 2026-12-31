@@ -99,7 +99,7 @@ export function SettingsDialog({ title, besideTitle, description, children, acti
           <>
             {besideTitle ? <div className="flex min-w-0 items-center gap-1"><h2 id={`${id}-title`} className="min-w-0 text-label-lg font-semibold">{title}</h2>{besideTitle}</div> : <h2 id={`${id}-title`} className="text-label-lg font-semibold">{title}</h2>}
             {content}
-            <div className="flex flex-wrap justify-end gap-2">{actions}</div>
+            <div className="flex flex-wrap justify-end gap-2 [&>button]:max-sm:min-h-11 [&>button]:pointer-coarse:min-h-11">{actions}</div>
           </>
         )}
       </form>

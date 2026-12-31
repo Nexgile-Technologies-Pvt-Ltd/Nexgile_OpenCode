@@ -14,10 +14,10 @@
  */
 import { neverEvent, type RunEvent, type SeenThrough } from '@nexgile/agent-runtime/contracts'
 import { changedData, mayQuoteSystem } from '@nexgile/agent-runtime/gateway'
-import { type AreaTx, askedAfter, failedRequests, type FailedRequest, findConversationOfRun, getRunFacts, madeFor, readForOthers, readRequests, restingOn, rulesWithout, talkersOfRuns } from '@nexgile/agent-runtime/store'
+import { type AreaTx, askedAfter, failedRequests, type FailedRequest, findConversationOfRun, getRunFacts, madeFor, readForOthers, readRequests, restingOn, rulesWithout, startOfRun, talkersOfRuns } from '@nexgile/agent-runtime/store'
 import { checkTemplate, type ExprReference } from '@nexgile/agent-spec/expr'
 import { walkSteps, type AgentPackage } from '@nexgile/agent-spec/schema'
-import type { Caller } from '../http/caller.ts'
+import { type Caller, isProgramKey } from '../http/caller.ts'
 import type { Runtime } from '../runtime.ts'
 import { maySeeValues, readerOf } from './may-see.ts'
 import { packageOf } from './packages.ts'
@@ -182,6 +182,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'job.stopped':
     // how much was found on a page, and none of it
     case 'file.page_read':
+    case 'file.reading_asked':
     case 'computer.opened':
     case 'computer.taken':
     case 'computer.given_back':
@@ -309,9 +310,17 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
 /** Whether a caller may see the values of one event of a run. `number`: its place in the run. */
 export async function maySeeValuesOf(runtime: Runtime, area: string, runId: string, { event, number }: { event: RunEvent; number: number }, caller: Caller, look?: FirstLook): Promise<boolean> {
   const reader = readerOf(caller, area)
-  if (maySeeValues(caller, area)) return !(await othersDataOf(runtime, area, runId, reader, look)).isIn(event, number)
+  if (isProgramKey(caller) && (!isOfProgram(event) || (await runtime.store.inArea(area, (tx) => startOfRun(tx, runId), 'runs.of_key'))?.accessKey !== caller.id)) return false
+  if (maySeeValues(caller, area) || isProgramKey(caller)) return !(await othersDataOf(runtime, area, runId, reader, look)).isIn(event, number)
   return (await ownDataOf(runtime, area, runId, reader.person))?.isIn(event, number) ?? false
 }
+
+/**
+ * What a key that was made for one example (TLK-3) reads of a run that it has begun, as a caller over A2A does: what the run was started with, the files
+ * that came out of it, and its result. What the run has read, thought and asked in between is not for it, and of a failure it reads the code alone.
+ */
+export const isOfProgram = (event: RunEvent): boolean =>
+  event.type === 'run.started' || (event.type === 'run.finished' && event.problem === null) || event.type === 'file.given' || event.type === 'file.made' || event.type === 'file.written'
 
 export interface OwnData {
   /** `number`: the place of the event in the run. */

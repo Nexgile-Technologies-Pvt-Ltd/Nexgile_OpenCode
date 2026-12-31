@@ -79,6 +79,11 @@ whether the active version had it too.
 Where a test [compares groups of people](fairness-tests.md), its first run holds what came out for each group: the verdict, the shares, the differences that are too large, and the first 50 cases that differ. Their cost stands beside the cost of the run. The rules look at the
 test as at every other one. A locked case has none of it, because its title and its words would say what it is.
 
+## Variants of a decision table
+
+Where a test runs for [several variants of a table](decision-tables.md#one-test-for-all-variants), each run holds what came of each of them: passed, failed or could not run, with the first reason. The page of
+a release then shows one table with the variants in which the test went wrong. The case is one case for the rules: it passes when every variant passed. A locked case has none of it.
+
 ## Over all versions
 
 Studio shows on the page Tests, and on the page Judges, how a project came out over its versions: the share of the tests that are right, what the judges said on average, and what a run
@@ -183,8 +188,8 @@ What an agent asks for in its own file stands in the package, so a change of it 
 The people and the assistant who improve an agent do not see the locked cases. A release goes to many people, so the report holds only a number
 and the results of a locked case: `#3`, failed, failed, passed. Its name, its title and the messages of its failures are not in the file.
 
-The same holds for a [real run that is a row of a test set](test-sets.md#sets-of-real-runs): the package does not have it, so the file has only its number. Studio knows which one it is, and names it on the page of the report as long as the
-project has the same locked cases and rows.
+The same holds for a [real run that is a row of a test set](test-sets.md#sets-of-real-runs), and for an open case of a [set of which all cases run](test-sets.md#what-runs-where): the package does not have it, so the file has only its number.
+Studio knows which one it is, and names it on the page of the report as long as the sets of the project give the same cases.
 
 ## What a report cannot say
 

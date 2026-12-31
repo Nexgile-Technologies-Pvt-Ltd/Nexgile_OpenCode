@@ -47,7 +47,7 @@ interface Word { text: string; at: number; end: number }
 
 const strip = (text: string): string => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '')
 /** Runs of one script: Japanese has no spaces, so `login.vueの` is a name and then a word. */
-const WORDS = /[\p{Script=Latin}\p{N}$]+|ドット|(?:(?!ドット)[\p{Script=Katakana}ー])+|[\p{Script=Devanagari}]+|[\p{Script=Han}\p{Script=Hiragana}]|[^\P{L}\p{Script=Latin}\p{Script=Katakana}\p{Script=Devanagari}\p{Script=Han}\p{Script=Hiragana}]+|\./gu
+const WORDS = /[\p{Script=Latin}\p{N}$]+|[ドロト]ット|(?:(?![ドロト]ット)[\p{Script=Katakana}ー])+|[\p{Script=Devanagari}]+|[\p{Script=Han}\p{Script=Hiragana}]|[^\P{L}\p{Script=Latin}\p{Script=Katakana}\p{Script=Devanagari}\p{Script=Han}\p{Script=Hiragana}]+|\./gu
 /** What may stand between two parts of a name. */
 const BETWEEN = /^[\s_\-/‐‑]*$/
 
@@ -90,6 +90,13 @@ function sounds(text: string): string {
     .replace(/[^bcdgkmnprst]/g, '')
     .replace(/(.)\1+/g, '$1')
 }
+
+/** As a listener mixes them up who does not know the word: `config` and "con fake". */
+const softened = (sounds: string): string => sounds.replace(/g/g, 'k').replace(/d/g, 't').replace(/b/g, 'p').replace(/(.)\1+/g, '$1')
+/** With fewer consonants than this too many words sound alike. */
+const ALIKE_FROM = 3
+/** The word for the dot, heard as another one: パッケージロット.json */
+const DOT_MISHEARD = /^[ロト]ット$/u
 
 const splitEnding = (name: string): { stem: string; ending: string } | null => {
   const match = /^(.+)\.([\p{L}\p{N}]{1,8})$/u.exec(name)
@@ -135,6 +142,8 @@ export function dictationNames(names: readonly string[]): DictationNames {
       if (at > from && !BETWEEN.test(text.slice(words[at - 1]!.end, word.at))) break
       // After the first word only single letters belong to an ending
       if (at > from && [...word.text].length > 2) break
+      // P.Y: letters that were said one by one
+      if (word.text === '.' && at > from && /^\p{L}+$/u.test(said) && at - from === said.length * 2 - 1) continue
       const letters = strip(word.text)
       if (!letters) break
       said += letters
@@ -166,7 +175,29 @@ export function dictationNames(names: readonly string[]): DictationNames {
       }
       if (best?.cost === 0) break
     }
-    return best
+    if (best) return best
+    // "total Punkt.ts": the dot as a word and as a sign
+    if (dot > 1 && words[dot]!.text === '.' && (DOT.has(strip(words[dot - 1]!.text)) || DOT_MISHEARD.test(words[dot - 1]!.text))) return fileBefore(words, dot - 1, ending, text)
+    return soundsLike(words, dot, ending, text)
+  }
+
+  /**
+   * The file that several words sound like: "con fake.json" is `config.json`. One word is not enough, since it can be the name of a file that is yet to be
+   * made, and neither is a stretch with a word that adds no sound, such as an article.
+   */
+  const soundsLike = (words: Word[], dot: number, ending: string, text: string): { name: string; first: number } | null => {
+    let said = strip(words[dot - 1]!.text)
+    if (!sounds(said)) return null
+    for (let first = dot - 2; first >= Math.max(0, dot - 4); first--) {
+      const word = strip(words[first]!.text)
+      if (!BETWEEN.test(text.slice(words[first]!.end, words[first + 1]!.at)) || !sounds(word)) return null
+      said = word + said
+      const heard = softened(sounds(said))
+      if (heard.length < ALIKE_FROM) continue
+      const alike = files.get(ending)!.filter((file) => softened(file.sounds) === heard && Math.abs(file.key.length - said.length) <= 2)
+      if (alike.length === 1) return { name: alike[0]!.name, first }
+    }
+    return null
   }
 
   const known = new Set([...files.values()].flatMap(list => list.map(({ name }) => name)).concat([...others.values()].map(({ name }) => name)))

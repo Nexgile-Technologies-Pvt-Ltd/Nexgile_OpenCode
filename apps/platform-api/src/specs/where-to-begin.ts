@@ -12,7 +12,8 @@ import type { OrgTx } from '@nexgile/db'
 import { PROJECT_HOME_LIMITS, UNTAKEN_ITEM_STATUSES, type ProjectBegin } from '@nexgile/platform-client'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { hasOwnText, starterLines } from '@nexgile/spec-model/starter-text'
-import type { SpecsAction } from './authz.ts'
+import { memberMay } from '../authz/own-roles.ts'
+import { ownsProjectRow, runsProjectRow, type SpecsAction } from './authz.ts'
 import { ofToday } from './past-work/today.ts'
 
 /** The lines of the starter product and steering documents: none of them is a team's own text. */
@@ -57,9 +58,9 @@ async function untaken(tx: OrgTx, projectId: string): Promise<number> {
 async function whoRunsIt(tx: OrgTx, projectId: string, userId: string): Promise<string[]> {
   const rows = await tx.named('specs.begin.people')<{ name: string; role: string }>`
     select btrim(left(u.display_name, 200)) as name, pm.role from spec_project_members pm
-    join memberships m on m.org_id = pm.org_id and m.user_id = pm.user_id and m.role <> 'viewer' join users u on u.id = pm.user_id and u.deleted_at is null
-    where pm.org_id = ${tx.orgId} and pm.project_id = ${projectId} and pm.role in ('owner', 'admin') and pm.user_id <> ${userId}::uuid and btrim(u.display_name) <> ''
-    order by pm.role = 'owner' desc, pm.created_at, pm.user_id limit ${PROJECT_HOME_LIMITS.beginPeople}`
+    join memberships m on m.org_id = pm.org_id and m.user_id = pm.user_id and ${memberMay(tx, 'specs.work')} join users u on u.id = pm.user_id and u.deleted_at is null
+    where pm.org_id = ${tx.orgId} and pm.project_id = ${projectId} and ${runsProjectRow(tx)} and pm.user_id <> ${userId}::uuid and btrim(u.display_name) <> ''
+    order by ${ownsProjectRow(tx)} desc, pm.created_at, pm.user_id limit ${PROJECT_HOME_LIMITS.beginPeople}`
   return rows.filter((p) => p.role === rows[0]!.role).map((p) => p.name)
 }
 

@@ -10,7 +10,9 @@ import { STEP_KINDS, type PackageNote } from '@nexgile/agent-spec/schema'
 import { arrange, pictureOf, type Fields, type Finding, type Picture } from '@nexgile/agent-picture'
 import { shapeOf } from '@nexgile/agent-picture/page'
 import { madeUpWorkflow } from '@nexgile/agent-picture/testing'
+import type { MySetupHandover } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { HandedOrg } from '../../../shell/OrgRoute'
 import { factsInWords, kindAbout, kindWord, mostOfPlan, rowsOf, searchText, startWords, titlesOf, type Context } from '../facts'
 import { Findings } from '../Findings'
 import { ListView } from '../ListView'
@@ -198,7 +200,8 @@ describe('the picture and the list', () => {
 
 describe('a project in which people talk (#2087)', () => {
   const talking = talkingIn(readPackage(fixture('helpdesk')).package.model)
-  const shown = (tryPath: string | null) => renderToStaticMarkup(<I18nextProvider i18n={i18n}><TalkInstead agents={talking} tryPath={tryPath}><button>Open it</button></TalkInstead></I18nextProvider>)
+  const ORG = { id: '1', orgId: '2', slug: 'acme-dev', orgName: 'Acme', step: 'sso', askedBy: null, expiresAt: '2027-01-01T00:00:00.000Z' } as unknown as MySetupHandover
+  const shown = (tryPath: string | null) => renderToStaticMarkup(<I18nextProvider i18n={i18n}><HandedOrg handover={ORG}><TalkInstead projectId="1" agents={talking} tryPath={tryPath}><button>Open it</button></TalkInstead></HandedOrg></I18nextProvider>)
 
   test('names who answers, and leads to a talk only where one can be tried', () => {
     expect(talking.map(({ id }) => id)).toEqual(['refunds'])

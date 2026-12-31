@@ -7,7 +7,7 @@ import { sourcesRuleOf } from './sources.ts'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, harmLevels, type HarmLevel, type HarmRule, ORDER_MARKS, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES } from './words.ts'
 
 /** Which part of the rules a change is in. The words are stored nowhere, and the page has a sentence for each. */
-export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'not_kept', 'outside', 'sources', 'sources_below', 'only_topic', 'only_topics', 'only_topics_sure', 'only_topics_several', 'only_topics_away', 'only_topics_says', 'sense', 'sense_least', 'sense_says', 'severity_then', 'severity_asks', 'severity_of', 'judged_question', 'judged_own', 'judged_places', 'judged_model', 'judged_away', 'judged_usd', 'judged_seconds', 'check', 'model', 'label', 'memory', 'memory_service', 'set', 'set_edition', 'set_answer', 'set_value', 'set_day', 'set_lawyer'] as const
+export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'not_kept', 'hidden_as', 'outside', 'sources', 'sources_below', 'only_topic', 'only_topics', 'only_topics_sure', 'only_topics_several', 'only_topics_away', 'only_topics_says', 'sense', 'sense_least', 'sense_says', 'severity_then', 'severity_asks', 'severity_of', 'judged_question', 'judged_own', 'judged_places', 'judged_model', 'judged_away', 'judged_usd', 'judged_seconds', 'check', 'model', 'label', 'maker_not', 'place_not', 'memory', 'memory_service', 'set', 'set_edition', 'set_answer', 'set_value', 'set_day', 'set_lawyer'] as const
 export type RulesPart = (typeof RULES_PARTS)[number]
 
 export interface RulesChange {
@@ -78,6 +78,7 @@ export function changesOfRules(before: OrganizationRules, after: OrganizationRul
   list('readable', a.readable, b.readable)
   for (const what of CONTENT_SHAPES) line({ part: 'shown', what }, a.shownToPeople?.some((one) => one === what) ? 'yes' : null, b.shownToPeople?.some((one) => one === what) ? 'yes' : null)
   for (const what of CONTENT_SHAPES) line({ part: 'not_kept', what }, a.notKept?.includes(what) ? 'yes' : null, b.notKept?.includes(what) ? 'yes' : null)
+  for (const what of ['date', 'link'] as const) line({ part: 'hidden_as', what }, a.hiddenAs?.[what], b.hiddenAs?.[what])
   line({ part: 'outside' }, a.outsideCheckFails, b.outsideCheckFails)
   const [asked, asks] = [a.sources && sourcesRuleOf(a.sources), b.sources && sourcesRuleOf(b.sources)]
   if (Number(asked?.least) !== Number(asks?.least)) line({ part: 'sources' }, asked?.least, asks?.least)
@@ -94,7 +95,7 @@ export function changesOfRules(before: OrganizationRules, after: OrganizationRul
     const fields = old && now ? [same(places(old), places(now)) || 'places', old.found === now.found || 'found'].filter((one) => one !== true) : []
     if (was !== is || fields.length > 0) changes.push({ part: 'check', what, before: was ?? null, after: is ?? null, ...(fields.length > 0 && { fields }) })
   }
-  for (const [part, old, now] of [['model', before.models?.names, after.models?.names], ['label', before.models?.labels, after.models?.labels]] as const) {
+  for (const [part, old, now] of [['model', before.models?.names, after.models?.names], ['label', before.models?.labels, after.models?.labels], ['maker_not', before.models?.notFrom, after.models?.notFrom], ['place_not', before.models?.notIn, after.models?.notIn]] as ReadonlyArray<[RulesPart, readonly string[] | undefined, readonly string[] | undefined]>) {
     for (const what of new Set([...(old ?? []), ...(now ?? [])])) line({ part, what }, old?.includes(what) ? 'yes' : null, now?.includes(what) ? 'yes' : null)
   }
   // no word: each area decides. An empty list is a word of its own: nowhere outside
@@ -139,9 +140,9 @@ function changesOfJudged(before: Content['judged'], after: Content['judged'], li
     const fields = was && is ? [was.rule === is.rule || 'rule', same(was.against, is.against) || 'against', same(was.fine, is.fine) || 'fine', same(was.places, is.places) || 'places'].filter((one) => one !== true) : []
     if (was?.severity !== is?.severity || fields.length > 0) changes.push({ part: 'judged_own', what, before: was?.severity ?? null, after: is?.severity ?? null, ...(fields.length > 0 && { fields }) })
   }
-  // of the questions: a rule in words says its own places
-  const [stood, stand] = [before, after].map((written): readonly ContentPlace[] => (written ? (written.places ?? USUAL_JUDGED_PLACES) : [])) as [readonly ContentPlace[], readonly ContentPlace[]]
-  for (const place of CONTENT_PLACES) line({ part: 'judged_places', place }, stood.includes(place) ? 'yes' : null, stand.includes(place) ? 'yes' : null)
+  // where all of them are asked, when somebody has said it. Without that each question says it itself, and its line above tells that it is asked
+  const placesOf = (written: Content['judged']) => (place: ContentPlace) => (written?.places ? (written.places.includes(place) ? 'yes' : null) : written && USUAL_JUDGED_PLACES.includes(place) ? 'usual' : null)
+  if (before?.places || after?.places) for (const place of CONTENT_PLACES) line({ part: 'judged_places', place }, placesOf(before)(place), placesOf(after)(place))
   line({ part: 'judged_model' }, old && (old.model ?? 'judge'), now && (now.model ?? 'judge'))
   line({ part: 'judged_away' }, old?.away, now?.away)
   line({ part: 'judged_usd' }, old?.most.usd, now?.most.usd)

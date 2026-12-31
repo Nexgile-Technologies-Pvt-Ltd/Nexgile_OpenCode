@@ -35,7 +35,7 @@ const WARM_AFTER_MS = 2_000
 
 function ProductNavFor({ org, area, userId }: { org: Membership; area: ProductArea | null; userId: string }) {
   const { pending, specsOn, studioOn, aiOn } = useProductFlags(org.orgId)
-  const direct = useSetFlag('cloud.cowork.direct', org.orgId) && canCreateWorkspace(org.role)
+  const direct = useSetFlag('cloud.cowork.direct', org.orgId) && canCreateWorkspace(org)
   const path = useShellPath()
   const search = useShellSearch()
   // In-memory only. A new member or organisation starts with fresh links.

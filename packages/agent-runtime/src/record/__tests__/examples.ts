@@ -29,6 +29,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'file.rows', v: 1, step: 'lines', file: 'file-1', result: 'ordered', sheet: 'Order', rows: 212 },
   { type: 'file.corrected', v: 1, file: 'file-1', page: 2, word: 17, was: 'Exarnple', now: 'Example' },
   { type: 'file.page_read', v: 1, file: 'file-1', page: 2, reader: 'main', model: 'eu-model example-vision-2', pieces: 7, unsure: 1, why: null, costUsd: '0.003' },
+  { type: 'file.reading_asked', v: 1, file: 'file-1', level: 'everything', page: null, pages: 12 },
   { type: 'file.piece_corrected', v: 1, file: 'file-1', page: 2, piece: 3, kind: 'handwriting', was: { kind: 'handwriting', text: '2 pieces nissing' }, now: { kind: 'handwriting', text: '2 pieces missing' } },
   { type: 'file.shown', v: 1, step: 'check-order', file: 'file-1', pages: [1, 2], unread: [2], covered: 3 },
   { type: 'step.started', v: 1, step: 'check-order', kind: 'agent' },
@@ -50,6 +51,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'plan.ended', v: 1, step: 'offer', version: 3, stopped: 'enough', complete: false, missing: ['Nobody knows the size that Ada Example wants.'] },
   { type: 'rule.decided', v: 1, step: 'decide', rule: 'refund-allowed', by: 'table', row: 'over-250', person: null, input: { customer: 'Ada Example', amount: '300.00' }, output: { allowed: true, letter: 'Dear Ada Example' } },
   { type: 'rule.decided', v: 2, step: 'points', rule: 'delay-points', by: 'table', row: null, rows: ['late', 'very-late'], gives: [{ points: 10, about: 'Ada Example' }, { points: 30, about: 'Ada Example' }], person: null, input: { customer: 'Ada Example', days_late: 12 }, output: { points: 40, about: 'Ada Example' } },
+  { type: 'rule.decided', v: 3, step: 'person', rule: 'refund-by-country', by: 'table', variant: 'austria', row: 'medium', rows: null, gives: null, person: null, input: { customer: 'Ada Example', region: 'AT', amount: '450.00' }, output: { decision: 'ask', about: 'Ada Example' } },
   {
     type: 'answer.scored', v: 1, step: 'better', number: 2, round: 1, answer: { letter: 'Dear Ada Example, …' }, score: '3.8', most: '5', reason: 'The letter to Ada Example names no date.',
     judges: [{ judge: 'good-letter', result: 4, least: 0, most: 5, reason: 'The letter to Ada Example names no date.' }],

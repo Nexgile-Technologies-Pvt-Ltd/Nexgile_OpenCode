@@ -7,7 +7,7 @@ import type { Show, ShownPart } from '../../shown.ts'
 import { asRead, keptOf, own } from './blocks.ts'
 import { Draft, replaceIn, turnsAfter, unitsOf, whereOf } from './edit.ts'
 import { changeDocument, type Plan, type Seen } from './engine.ts'
-import { holdTo, showing } from './goes.ts'
+import { headOf, holdTo, nameOfCell, showing, wordsShown } from './goes.ts'
 import { Marks, type Spot } from './marks.ts'
 import { type Cell, type Row, type Table, THING, wordsInCell, wordsOf } from './model.ts'
 import { asAgreed, beforeOf, paragraphsOf, placeOf, putIn, type Step, targetIn } from './text.ts'
@@ -76,7 +76,7 @@ const otherCells = (seen: Seen, input: JsonObject): Plan & { goes: ShownPart[] }
     const words = typed(String(text ?? ''))
     const { blocks } = cell
     const [first] = blocks
-    was.push({ title: headOf(spot.block, nth), cell, before: wordsShown(cell) })
+    was.push({ title: nameOfCell(spot.block, spot.row, cell), cell, before: wordsShown(cell) })
     if (blocks.length === 1 && first!.kind === 'paragraph') {
       const turn = replaceIn(draft, spot, first!, 0, unitsOf(first!).length, words)
       if (turn) done.push({ row: spot.row, step: (marks) => ({ do: 'words', at: placeOf(marks, spot.row, first!), turns: turnsAfter([turn]) }) })
@@ -104,7 +104,6 @@ const addTable: AppFunction = (parts) => changeDocument(parts, (seen): Plan => {
   const all = [...(head.length > 0 ? [head] : []), ...rows]
   const count = Math.max(0, ...all.map((row) => row.length))
   if (count === 0) throw new BadInput('The table is empty. Give the heads of its columns in "head", or its rows in "rows".')
-  if (count > MOST_COLUMNS) throw new BadInput(`A table of Google Docs has at most ${MOST_COLUMNS} columns, and this one has ${count}.`)
   const table: NewBlock = { kind: 'table', hasHead: head.length > 0, rows: all.map((row, nth) => Array.from({ length: count }, (_, column) => [cellOf([{ text: typed(row[column] ?? ''), look: {} }], {}, head.length > 0 && nth === 0)])) }
   return putIn(seen, targetIn(seen, input), [table], (marks, made) => {
     // where nothing stands above it, an empty line does
@@ -168,7 +167,6 @@ const addRow: AppFunction = (parts) => changeDocument(parts, (seen): Plan => {
     }
     return { cells: Array.from({ length: width(table) }, (_, nth) => likeCell(model.cells[nth], words.get(nth) ?? '', !isHead)) }
   })
-  if (rows.length === 0) throw new BadInput('"rows" is empty.')
   const draft = new Draft()
   const made = putRows(draft, spot, at, rows)
   const requests = draft.finish()
@@ -213,8 +211,6 @@ function rowsIn(seen: Seen, input: JsonObject): { marks: Json[]; goes: ShownPart
   const rows = new Map(marks.map((mark) => rowAt(seen, mark)).map(({ block, row }) => [row, block]))
   return { marks, goes: [...rows].map(([row, table]) => ({ text: row.cells.map((cell, nth) => (row === table.rows[0] ? wordsShown(cell) : `${headOf(table, nth)}: ${wordsShown(cell)}`)).join('\n') })) }
 }
-const wordsShown = (cell: Cell): string => wordsInCell(cell).replaceAll(THING, '').trim()
-const headOf = (table: Table, nth: number): string => { const head = table.rows[0]?.cells[nth]; return (head && wordsShown(head).replace(/\s+/g, ' ')) || String(nth + 1) }
 const deleteRow: AppFunction = (parts) => changeDocument(parts, (seen): Plan => {
   const { marks, goes } = rowsIn(seen, parts.input)
   holdTo(parts, goes)

@@ -117,9 +117,12 @@
     border-top: 1px solid var(--border);
     background: var(--background);
   }
+  /* For what a page fixes to the window's bottom: the shared app's button for a new chat */
+  :root:has(.product-nav) { --host-bottom-bar: 3.75rem; }
   /* While somebody types, the keyboard has their place (room-while-typing.ts) */
   .has-keyboard [data-shell-frame]:has(.product-nav) { padding-bottom: 0; }
   .has-keyboard .shell-header .product-nav { display: none; }
+  .has-keyboard:has(.product-nav) { --host-bottom-bar: 0px; }
   .shell-header .product-nav ul { width: 100%; }
   .shell-header .product-nav li { flex: 1; min-width: 0; }
   .shell-header [data-product-link] {

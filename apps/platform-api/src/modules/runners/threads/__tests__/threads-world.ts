@@ -154,6 +154,7 @@ export async function threadsWorld(options: { provider?: FakeRunnerProvider; con
         runningMax: (tx, o) => quota().runningMax(tx, o),
         beforeLine: (tx, ws) => quota().beforeLine(tx, ws),
         beforeResize: (tx, c) => quota().beforeResize(tx, c),
+        classes: (tx) => quota().classes(tx),
       },
       ensurePollMs: 20,
     })

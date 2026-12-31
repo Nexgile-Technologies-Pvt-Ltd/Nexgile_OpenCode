@@ -2,6 +2,9 @@
  * The form of a new project made from this one, without its look: **Copy project** (SPJ-1) and **Divide the project** (BIG-1) use it.
  * One `Idempotency-Key` per submission, so a double click or a Retry makes one project. The focus goes to the name when it opens, and
  * to the field that the server refused.
+ *
+ * #2408: the new project is there from the first moment, and what goes into it comes after. When the server goes away in the middle, no
+ * answer says so. So after a failure that may hide one (`mayBeMade`) the form looks whether the project is there now, and treats it as made.
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -11,6 +14,9 @@ import { useKeyCheck } from '../hooks/useKeyCheck'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { keyAfterKeyInput, keyAfterNameChange, type KeyField } from '../key-suggest'
 import { checkCopy, copiedOf, copyBody, copyDefaults, copyProblem, type CopyValues } from '../project-copy'
+import { codeOf, reasonOf, statusOf } from '../../shell/errors'
+import { useSession } from '../../shell/session'
+import { serverNow } from '../../server-clock'
 import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import type { CopyFieldsProps } from './CopyProjectDialog'
@@ -18,6 +24,27 @@ import type { CopyFieldsProps } from './CopyProjectDialog'
 export interface Copied {
   project: SpecProjectDetail
   copy: ProjectCopy
+}
+
+/** Whether the project may be there although the server did not say so: the answer was lost on the way, or a first press made it and the next one finds its key taken. */
+export function mayBeMade(error: unknown): boolean {
+  const status = statusOf(error)
+  return status === undefined || status >= 500 || codeOf(error) === 'key_taken' || reasonOf(error) === 'idempotency_in_progress'
+}
+
+/** What the server's clock and ours may be apart: the header that tells its time has whole seconds. */
+const CLOCKS_APART_MS = 5_000
+
+/** The project with this key when this person made it from this one since `since`, with its copy as it stands; null when there is none, or it cannot be asked. */
+export async function madeMeanwhile(client: SpecsClient, orgId: string, wanted: { sourceId: string; key: string; userId: string | null; since: number }): Promise<Copied | null> {
+  try {
+    const project = await client.call('specs.projects.getByKey', { params: { orgId, key: wanted.key } })
+    const copy = await client.call('specs.projects.copyRecord', { params: { orgId, projectId: project.id } })
+    const isIt = copy.sourceProjectId === wanted.sourceId && copy.createdBy !== null && copy.createdBy === wanted.userId && Date.parse(copy.createdAt) >= wanted.since - CLOCKS_APART_MS
+    return isIt ? { project, copy } : null
+  } catch {
+    return null
+  }
 }
 
 export interface ProjectCopyForm {
@@ -53,7 +80,10 @@ export function useProjectCopy({ org, project, client, isReady, features, onDone
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [result, setResult] = useState<Copied | null>(null)
+  const { session } = useSession()
   const open = useRef(true)
+  /** When this form was sent for the first time. */
+  const since = useRef<number | null>(null)
   const isNamed = useRef(false)
   const nameRef = useRef<HTMLInputElement>(null) as RefObject<HTMLInputElement>
   const keyRef = useRef<HTMLInputElement>(null) as RefObject<HTMLInputElement>
@@ -100,7 +130,12 @@ export function useProjectCopy({ org, project, client, isReady, features, onDone
     }
     setBusy(true)
     setProblem(null)
-    const outcome = await submitter.submit(copyBody(values, features))
+    since.current ??= serverNow()
+    let outcome = await submitter.submit(copyBody(values, features))
+    if (outcome.kind === 'failed' && mayBeMade(outcome.error)) {
+      const made = await madeMeanwhile(client, org.orgId, { sourceId: project.id, key: values.key, userId: session?.user.id ?? null, since: since.current })
+      if (made) outcome = { kind: 'done', value: made }
+    }
     if (outcome.kind === 'done') {
       const { project: made, copy } = outcome.value
       // The Specs home shows it at once, whether the dialog is still open or not

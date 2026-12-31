@@ -49,7 +49,7 @@ const plan = (id: DevService['id'], c: DevContext) => planService(serviceById(id
 describe('dependency order', () => {
   it('starts every service after the services it depends on, in waves', () => {
     expect(startOrder(DEV_SERVICES)).toEqual([
-      ['fake-github', 'fake-gitlab', 'fake-llm', 'fake-oauth-mcp', 'fake-documents', 'fake-azure-devops', 'fake-bitbucket', 'fake-open-git', 'dev-oidc'],
+      ['fake-github', 'fake-gitlab', 'fake-llm', 'fake-oauth-mcp', 'fake-documents', 'fake-azure-devops', 'fake-bitbucket', 'fake-open-git', 'fake-chats', 'dev-oidc'],
       ['platform-api', 'runner'],
       ['web', 'webhook-proxy', 'container-gateway'],
     ])
@@ -128,6 +128,7 @@ describe('skip when no dev script, start once it exists', () => {
     expect(plan('fake-azure-devops', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by RPO-3)' })
     expect(plan('fake-bitbucket', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by RPO-4)' })
     expect(plan('fake-open-git', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by BLD-7)' })
+    expect(plan('fake-chats', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by DOR-5)' })
     const root = checkout({ 'apps/platform-api/scripts/dev-oidc.ts': '', 'infra/dev/fake-llm.ts': '', 'infra/dev/fake-oauth-mcp.ts': '' })
     expect(plan('dev-oidc', ctx(root))).toEqual({ kind: 'command', cwd: root, command: ['bun', 'apps/platform-api/scripts/dev-oidc.ts', '--port', '9400', '--users', 'infra/dev/seed/users.json'] })
     expect(plan('fake-llm', ctx(root))).toEqual({ kind: 'command', cwd: root, command: ['bun', 'infra/dev/fake-llm.ts', '--port', '4120'] })
@@ -164,6 +165,12 @@ describe('skip when no dev script, start once it exists', () => {
     for (const key of ['NODE_EXTRA_CA_CERTS', 'NEXGILE_DEV_GITLAB_HOST', 'NEXGILE_DEV_GITLAB_CA_FILE']) expect(runnerEnv(ctx(root))).not.toHaveProperty(key)
     expect(() => parseFlags(['up', '--gitlab=real'])).toThrow('--gitlab takes fake or off (got "real")')
     expect(parseFlags(['up']).gitlab).toBe('off')
+  })
+
+  it('a database of this machine can be asked by a chat (WIS-4), and the ranges of the developer stay', () => {
+    const own = ctx(checkout())
+    expect(serviceById('platform-api').env(own).PLATFORM_ALLOW_PRIVATE_DATA_HOSTS).toBe('127.0.0.1/32')
+    expect(serviceById('platform-api').env({ ...own, env: { ...own.env, PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: '10.0.0.0/8' } }).PLATFORM_ALLOW_PRIVATE_DATA_HOSTS).toBe('10.0.0.0/8,127.0.0.1/32')
   })
 
   it('--web=dist may take minutes to answer, because it builds the app first; every other start keeps its own wait', () => {

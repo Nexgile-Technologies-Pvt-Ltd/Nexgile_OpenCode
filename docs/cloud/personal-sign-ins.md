@@ -19,13 +19,14 @@ An Owner or Admin of the organisation opens the page of the source in a workspac
 | **Own first, else to read** | The person's own where there is one. Without one the sign-in of the workspace, but only to read; to write, the person signs in |
 
 - **The choice is for the address of the source.** It holds in each workspace of the organisation that has a source at this address, also in those that
-  are made later. A source at another address is another source.
+  are made later. A source at another address is another source. A workspace that runs hears of a new choice within half a minute.
+  A workspace that has run since before Nexgile had this keeps its one sign-in until it stops and starts again.
 - **Work that nobody waits for** is a separate choice, off at first: a [scheduled task](scheduled-tasks.md), a [task that something outside
   starts](start-a-task.md), a run in the cloud. When it is on, such work uses the sign-in of the person who owns it: who started the run, or else the owner
   of the workspace. When it is off, it has the sign-in for all where there is one, to read, and otherwise none.
 - **What can have it**: remote MCP servers that people sign in to, APIs with a sign-in page or with a key, and sources of Google, Microsoft and Slack.
-- **What cannot**: a source without a sign-in, a program or a folder in the workspace, an MCP server with a key in its address, and a source at an address
-  that only the company's own network reaches. These keep the one sign-in of the workspace.
+- **What cannot**: a source without a sign-in, a program or a folder in the workspace, an MCP server of the older kind (SSE), a source with a key or a variable
+  (`${NAME}`) in its address, and a source at an address that only the company's own network reaches. These keep the one sign-in of the workspace.
 
 Going back to **One for all** ends everybody's own sign-in there. The workspace has to be signed in again.
 
@@ -39,7 +40,11 @@ You do it once. Every workspace of the organisation that has the source uses it 
 service offers that, there too.
 
 When you ask an agent for something and have not signed in yet, a card in the chat says **Sign in to … to go on**. The thread waits until you did, and then goes
-on by itself. You can press **Go on without** instead: then the agent works without the source. Others in the chat see for whom it waits.
+on by itself, for you. You can press **Go on without** instead: then the agent works without the source. Others in the chat see for whom it waits.
+
+- It waits for seven days. After that, press **Sign in** on the card again, or write a message.
+- A workspace that went to sleep goes on when somebody opens it again. A thread of a paused project goes on after **Resume**.
+- A button on a page that the agent made uses the account of whoever pressed it.
 
 ## Whose sign-in is used
 

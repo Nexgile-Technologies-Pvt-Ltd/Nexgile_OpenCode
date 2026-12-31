@@ -13,10 +13,11 @@ import type { Db, OrgTx } from '@nexgile/db'
 import type { BudgetEnd, SpendWork } from '@nexgile/platform-client'
 import type { RunnerSpendAnswer, RunnerSpendPurse, RunnerSpendState } from '@nexgile/platform-client/internal'
 import type { AuditSink } from '../../audit/sink.ts'
+import { peopleWho } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
-import { workspaceRoleFor } from '../runners/access.ts'
+import { placeFor } from '../runners/access.ts'
 import { budgetsFor, decide, endedOf, stateOf, toUsd, type BudgetRow, type Standing } from './budget-rules.ts'
 import { spanOf, type Span } from './local-days.ts'
 import type { UsageMetrics } from './metrics.ts'
@@ -182,7 +183,7 @@ export async function payerIn(tx: OrgTx, workspaceId: string, payer: string | nu
   }
   const isOwn = workspace?.kind === 'interactive'
   if (named && isUuid(named)) {
-    if (await (isOwn ? workspaceRoleFor(tx, workspace.id, named) : isHere(tx, named))) return named
+    if (await (isOwn ? placeFor(tx, workspace.id, named) : isHere(tx, named))) return named
     const [was] = await tx.named('spend.payer_left')`select 1 from spend_entries where org_id = ${tx.orgId} and user_id = ${named} limit 1`
     if (was && !(await isHere(tx, named))) return null
   }
@@ -334,9 +335,7 @@ export function createBudgetService(o: BudgetServiceOptions): BudgetService {
         await tx.named('budgets.notice_warned')`
           insert into spend_notices (org_id, budget_id, subject, period_start, mark, sent_at) values (${tx.orgId}, ${budget.id}, ${subject}, ${span.start}, 'warning', ${now}) on conflict do nothing`
       }
-      const recipients = isOrg
-        ? (await tx.named('budgets.admins')<{ id: string }>`select user_id::text as id from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin')`).map((r) => r.id)
-        : [what.userId!]
+      const recipients = isOrg ? await peopleWho(tx, 'budget.manage') : [what.userId!]
       if (recipients.length === 0) continue
       await o.notifier.notify(tx, {
         type: isOrg ? 'budget.organization' : 'budget.person',

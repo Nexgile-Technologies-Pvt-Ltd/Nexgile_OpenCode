@@ -11,6 +11,8 @@
  * | `POST /_dev/pulls/:owner/:repo/:number/labels` `{ labels }` | its labels, by name (IMP-5)     | `pull_request` `labeled` (`unlabeled` when one went) |
  * | `POST /_dev/pulls/:owner/:repo/:number/checks` `{ conclusion: 'pending' \| 'success' \| 'failure' }` | the check run `ci` on the head | `check_suite` `completed` (`requested` for pending) |
  * | `POST /_dev/pulls/:owner/:repo/:number/reviews` `{ state: 'APPROVED' \| 'CHANGES_REQUESTED', body?, login? }` | a review (of the first fixture user by default) | `pull_request_review` `submitted` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/ask` `{ reviewers: string[] }` | who is asked for a review, by login or `team/<slug>` (PRQ-4) | `pull_request` `review_requested` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/needs` `{ approvals }` | how many approvals the base branch asks for (PRQ-5) | nothing |
  * | `POST /_dev/pulls/:owner/:repo/:number/close`              | closed, not merged              | `pull_request` `closed`, `merged: false` |
  * | `POST /_dev/pulls/:owner/:repo/:number/reopen`             | open again (not a merged one)   | `pull_request` `reopened`            |
  * | `POST /_dev/pulls/:owner/:repo/:number/revert` `{ draft? }` → `{ number }` of the new one | what the Revert button of a merged pull request makes: `Revert "<title>"`, the text `Reverts <owner>/<repo>#<number>`, the branch `revert-<number>-<head>` | `pull_request` `opened` |
@@ -251,10 +253,18 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
   if (what === 'reviews') {
     const state = body.state
     if (state !== 'APPROVED' && state !== 'CHANGES_REQUESTED') return json({ message: "state must be 'APPROVED' or 'CHANGES_REQUESTED'" }, 400)
-    const review = { id: s.id(), author: ctx.author, state, body: typeof body.body === 'string' ? body.body : '', submittedAt: s.iso() } as const
+    const author = typeof body.login === 'string' && body.login ? body.login : ctx.author
+    p.asked = p.asked?.filter((who) => who.toLowerCase() !== author.toLowerCase())
+    const review = { id: s.id(), author, state, body: typeof body.body === 'string' ? body.body : '', submittedAt: s.iso() } as const
     p.reviews.push({ ...review })
     p.updatedAt = s.iso()
     return send(ctx, 'pull_request_review', reviewPayload(s, p, review, b), p.number)
+  }
+  if (what === 'ask') {
+    if (!Array.isArray(body.reviewers) || !body.reviewers.every((r) => typeof r === 'string' && /^(?:team\/)?[\w.-]+(?:\[bot\])?$/.test(r))) return json({ message: 'reviewers must be logins, or team/<slug>' }, 400)
+    p.asked = body.reviewers as string[]
+    p.updatedAt = s.iso()
+    return send(ctx, 'pull_request', pullRequestPayload(s, p, 'review_requested', b, ctx.author), p.number)
   }
   if (what === 'close') {
     if (p.state !== 'open') return json({ message: `${repo.fullName}#${p.number} is not open` }, 422)
@@ -308,6 +318,10 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     }
     const payload = { action: 'created', issue, comment: { ...issueCommentJson(s, p, c, b), user }, repository: repoJson(s, repoRow, b), sender: user, ...(installation ? { installation } : {}) }
     return send(ctx, 'issue_comment', payload, p.number)
+  }
+  if (what === 'needs') {
+    p.needs = typeof body.approvals === 'number' ? body.approvals : 0
+    return json({ needs: p.needs })
   }
   if (what === 'merge') {
     const method = body.method === 'squash' || body.method === 'rebase' ? body.method : 'merge'

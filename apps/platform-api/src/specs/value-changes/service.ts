@@ -9,6 +9,7 @@
 import { wholeProject, type OrgTx } from '@nexgile/db'
 import { testCaseKey, VALUE_CHANGE_LIMITS, workItemKey, type ValueChange, type ValueChangeAction, type ValueChangePlace, type ValueChangeRefusal, type ValueChanges, type ValueChangeSummary } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { ofProject } from '../../knowledge/shared/rule.ts'
 import { testsActionsOn } from '../../testing/authz.ts'
 import { allowedSpecsActions, findLiveProject, readsCode } from '../authz.ts'
@@ -19,8 +20,8 @@ import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { said } from './events.ts'
 import { codeQuery, hasCode } from './find.ts'
-import { isWritable, queuePut, statusOf } from './put.ts'
-import { isForPeople, listChanges, nowOf, placesOfChanges, readChange, readPlaces, settledNow, waitsForReading, writeChange, writePlaces, type ChangeRow, type PlaceRow } from './store.ts'
+import { queuePut } from './put.ts'
+import { isForPeople, isWritable, listChanges, nowOf, placesOfChanges, readChange, readPlaces, settledNow, statusOf, waitsForReading, writeChange, writePlaces, type ChangeRow, type PlaceRow } from './store.ts'
 
 const L = VALUE_CHANGE_LIMITS
 const DAY_MS = 24 * 3600_000
@@ -42,6 +43,8 @@ interface May {
   testsWrite: boolean
   testsComment: boolean
   code: boolean
+  /** Of these passages of files (`field`) those that this person may open and that still stand there. */
+  passages(places: readonly PlaceRow[]): Promise<ReadonlySet<string>>
 }
 async function mayOf(tx: OrgTx, projectId: string, viewer: ValueChangesViewer): Promise<May> {
   const project = await findLiveProject(tx, projectId)
@@ -57,7 +60,19 @@ async function mayOf(tx: OrgTx, projectId: string, viewer: ValueChangesViewer): 
     testsWrite: tests?.has('tests.write') ?? false,
     testsComment: tests?.has('tests.comment') ?? false,
     code: await readsCode(tx, viewer.userId, projectId),
+    passages: (places) => passagesFor(tx, viewer.userId, projectId, places),
   }
+}
+
+async function passagesFor(tx: OrgTx, userId: string, projectId: string, places: readonly PlaceRow[]): Promise<ReadonlySet<string>> {
+  const files = places.filter((p) => p.foundOn === 'file')
+  if (files.length === 0) return new Set()
+  const readable = await readableKnowledgeFiles(tx, userId, uniq(files.map((p) => p.objectId)), { inProject: projectId })
+  // a file that was read anew has other passages
+  const there = await tx.named('specs.value_changes.passages')<{ id: string }>`
+    select c.id::text as id from knowledge_chunks c join knowledge_files f on f.org_id = c.org_id and f.id = c.file_id and f.current_version = c.version
+    where c.org_id = ${tx.orgId} and c.file_id = any(${uuidArray([...readable.keys()])}::uuid[]) and c.id::text = any(string_to_array(${uniq(files.map((p) => p.field)).join(',')}, ','))`
+  return new Set(there.map((r) => r.id))
 }
 
 // ---- what a reader may see ----
@@ -77,6 +92,8 @@ interface Seen {
   objects: Map<string, { name: string; key: string | null }>
   /** What is there for somebody else. */
   hidden: Set<string>
+  /** The passages of files that this person may open. */
+  passages: ReadonlySet<string>
 }
 const uniq = (ids: ReadonlyArray<string | null>): string[] => [...new Set(ids.filter((id): id is string => id !== null))]
 const PAGES = (tx: OrgTx, ids: readonly string[]) => tx.fragment`
@@ -105,8 +122,8 @@ async function seenBy(tx: OrgTx, may: May, places: readonly PlaceRow[], document
     select d.id, d.kind, d.name, coalesce(s.title, d.title) as title, s.slug as "specSlug", (d.lock = 'approved' or s.finished_at is not null or d.retired_at is not null) as "isClosed" ${PAGES(tx, pageIds)}`
   const specs = await tx.named('specs.value_changes.specs_seen')<{ id: string; title: string; slug: string }>`select id, title, slug from specs where org_id = ${tx.orgId} and id = any(${uuidArray(specIds)}::uuid[]) and deleted_at is null`
   const objects = await objectsOf(tx, places, may)
-  const out: Seen = { pages: new Map(pages.map((p) => [p.id, p])), specs: new Map(specs.map((s) => [s.id, s])), objects, hidden: new Set() }
-  const missing = [...pageIds.filter((id) => !out.pages.has(id)), ...specIds.filter((id) => !out.specs.has(id)), ...uniq(places.filter((p) => p.foundOn !== 'code').map((p) => p.objectId)).filter((id) => !objects.has(id))]
+  const out: Seen = { pages: new Map(pages.map((p) => [p.id, p])), specs: new Map(specs.map((s) => [s.id, s])), objects, hidden: new Set(), passages: await may.passages(places) }
+  const missing = [...pageIds.filter((id) => !out.pages.has(id)), ...specIds.filter((id) => !out.specs.has(id)), ...uniq(places.filter((p) => p.foundOn !== 'code' && p.foundOn !== 'file').map((p) => p.objectId)).filter((id) => !objects.has(id))]
   if (missing.length === 0) return out
   // what is gone is no place any more; what is there for others is counted
   await wholeProject(tx, async () => {
@@ -119,6 +136,8 @@ async function seenBy(tx: OrgTx, may: May, places: readonly PlaceRow[], document
 type Sight = 'shown' | 'hidden' | 'gone'
 function sightOf(p: PlaceRow, seen: Seen, may: May): Sight {
   if (p.foundOn === 'code') return may.code ? 'shown' : 'hidden'
+  // of a file that somebody may not open not even the number is told: it says nothing that waits for anybody
+  if (p.foundOn === 'file') return p.field !== null && seen.passages.has(p.field) ? 'shown' : 'gone'
   const needs: Array<[string | null, ReadonlyMap<string, unknown>]> = [
     // the page that a drawing or a comment is on, and the page itself; a name of a change has its pages, too
     [p.foundOn === 'title' && p.specId ? null : p.documentId, seen.pages],
@@ -201,7 +220,7 @@ function placeJson(p: PlaceRow, change: ChangeRow, seen: Seen, may: May): ValueC
 }
 
 function countsOf(places: readonly ValueChangePlace[], hasItemToMake: boolean): ValueChangeSummary['counts'] {
-  const texts = places.filter((p) => p.foundOn !== 'code' && p.foundOn !== 'release')
+  const texts = places.filter((p) => p.foundOn !== 'code' && p.foundOn !== 'release' && p.foundOn !== 'file')
   const open = texts.filter((p) => p.state === 'open' && isForPeople(p) && p.means !== 'other')
   const code = hasItemToMake ? places.filter((p) => p.foundOn === 'code' && p.means === 'same').length : 0
   const n = (state: ValueChangePlace['state']) => texts.filter((p) => p.state === state).length
@@ -410,7 +429,7 @@ export async function meanOther(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
   await writePlaces(tx, rows, at)
   const now = new Map(rows.map((p) => [p.id, p]))
   const all = places.map((p) => now.get(p.id) ?? p)
-  const next: ChangeRow = { ...change, state: change.state === 'open' ? statusOf(all, { hasItem: change.itemId !== null }) : change.state }
+  const next: ChangeRow = { ...change, state: change.state === 'open' ? statusOf(change, all) : change.state }
   await writeChange(tx, next, at)
   await said(tx, ctx, actor, next, 'decided', { other: rows.length })
   return next
@@ -447,7 +466,7 @@ export async function makeItem(tx: OrgTx, ctx: SpecsContext, items: WorkItemsCon
   const by = { userId: actor.userId, source: 'person' as const, ...(actor.meta ? { meta: actor.meta } : {}) }
   const row = await createWorkItem(tx, items, by, projectId, { title: words(item.title, 300), description: { purpose, acceptance, outOfScope: '' } })
   await addContext(tx, items, { audit: ctx.audit }, by, row.id, { kind: 'document', targetId: documentId }, { knowledgeEnabled: false })
-  const next: ChangeRow = { ...change, itemId: row.id, state: change.state === 'open' ? statusOf(await readPlaces(tx, id), { hasItem: true }) : change.state }
+  const next: ChangeRow = { ...change, itemId: row.id, state: change.state === 'open' ? statusOf({ ...change, itemId: row.id }, await readPlaces(tx, id)) : change.state }
   await writeChange(tx, next, await nowOf(tx))
   await said(tx, ctx, actor, next, 'item_made', { places: all })
   return next

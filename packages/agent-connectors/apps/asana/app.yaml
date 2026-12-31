@@ -260,6 +260,7 @@ actions:
     version: "1"
     part: projects
     title: { en: Find projects, de: Projekte finden }
+    about: { en: "By words of their names, or all that are open.", de: "Nach Wörtern aus dem Namen oder alle offenen." }
     words:
       en: [list projects, which projects are there, search a project, boards]
       de: [Projekte auflisten, welche Projekte gibt es, Projekt suchen, Boards]
@@ -634,6 +635,7 @@ actions:
         isPrivate: { type: boolean, title: "Only its members see it (true), or everybody in the workspace (false)" }
         freeDays: &free_days { type: array, title: "Days on which nobody works, such as public holidays. Asana knows none", items: { type: string, format: date }, maxItems: 60 }
         alsoWeekends: &also_weekends { type: boolean, title: People work on Saturdays and Sundays too }
+        zone: &zone_of_days { type: string, title: "Time zone, by whose clock a task with a time goes to another day, such as Europe/Berlin. Without it, UTC", maxLength: 60 }
       required: [name]
     output: &made_project
       type: object
@@ -683,6 +685,7 @@ actions:
         isPrivate: { type: boolean, title: "Only its members see it (true), or everybody in the workspace (false)" }
         freeDays: *free_days
         alsoWeekends: *also_weekends
+        zone: *zone_of_days
       required: [project, name]
     output: *made_project
     bounds: { project: { of: values }, team: { of: values } }
@@ -763,6 +766,7 @@ actions:
     part: projects
     added: 2026-12-31
     title: { en: Open an archived project again, de: Ein archiviertes Projekt wieder öffnen }
+    about: { en: "It is in the lists again, with all its tasks.", de: "Es steht wieder in den Listen, mit allen Aufgaben." }
     words:
       en: [unarchive a project, bring a project back, restore a project]
       de: [Projekt aus dem Archiv holen, Projekt zurückholen, Projekt wiederherstellen]
@@ -864,6 +868,7 @@ actions:
     input: { type: object, properties: { project: *to_project, section: *to_section }, required: [project, section] }
     output: { type: object, properties: { project: *project_number, name: { type: string, title: Its name } }, required: [project, name] }
     asks_first: [{ because: deletes }]
+    shows: section-that-goes
     bounds: { project: { of: values } }
     code: delete-section
     look: { code: gone-section, answer: { list: found } }
@@ -971,8 +976,32 @@ actions:
     input: { type: object, properties: { update: { type: string, title: Number of the state, minLength: 1, maxLength: 30 } }, required: [update] }
     output: { type: object, properties: {} }
     asks_first: [{ because: deletes }]
+    shows: state-that-goes
     code: delete-state-of-project
     look: { code: gone-state, answer: { list: found } }
+
+  read-people-of-project:
+    version: "1"
+    part: people
+    added: 2026-12-31
+    title: { en: Read who is in a project, de: "Lesen, wer in einem Projekt ist" }
+    about: { en: "People and teams, with what each of them may do there.", de: "Personen und Teams, mit dem, was jede und jedes dort darf." }
+    words:
+      en: [members of a project, who is in the project, who works on it, who has access to a project, rights in a project]
+      de: [Mitglieder eines Projekts, wer ist im Projekt, wer arbeitet mit, wer hat Zugriff auf ein Projekt, Rechte im Projekt]
+    docs: https://developers.asana.com/reference/getmemberships
+    changes: false
+    right: [*projects, *people, *teams, *names]
+    choices: { project: project }
+    input:
+      type: object
+      properties:
+        project: *to_project
+        may: { type: string, title: Only those who may do this, enum: [read, comment, change, own] }
+      required: [project]
+    output: { type: array, items: { type: object, properties: { person: { type: string, title: "Number of the person, or of the team" }, name: { type: string, title: Name }, isTeam: { type: boolean, title: It is a team }, may: { type: string, title: What they may do there } }, required: [person, name, isTeam] } }
+    code: read-people-of-project
+    answer: { list: people }
 
   add-people-to-project:
     version: "1"
@@ -1367,6 +1396,7 @@ actions:
     input: { type: object, properties: { allocation: *allocation }, required: [allocation] }
     output: { type: object, properties: {} }
     asks_first: [{ because: deletes }]
+    shows: allocation-that-goes
     code: delete-allocation
     look: { code: gone-allocation, answer: { list: found } }
 
@@ -1590,6 +1620,7 @@ actions:
     input: { type: object, properties: { field: &field { type: string, title: "Field: its name or its number", minLength: 1, maxLength: 300 } }, required: [field] }
     output: { type: object, properties: {} }
     asks_first: [{ because: deletes }]
+    shows: field-that-goes
     code: delete-field
     look: { code: gone-field, answer: { list: found } }
 
@@ -1744,6 +1775,7 @@ actions:
     input: { type: object, properties: { tag: { type: string, title: "Tag: its name or its number", minLength: 1, maxLength: 300 } }, required: [tag] }
     output: { type: object, properties: {} }
     asks_first: [{ because: deletes }]
+    shows: tag-that-goes
     code: delete-tag
     look: { code: gone-tag, answer: { list: found } }
 
@@ -1843,8 +1875,8 @@ starts:
     title: { en: A task is in another section, de: Eine Aufgabe ist in einem anderen Abschnitt }
     about: { en: "Also when it is new in the project.", de: "Auch wenn sie im Projekt neu ist." }
     words:
-      en: [when a task is moved, next column, section changed, added to the project, work has begun]
-      de: [wenn eine Aufgabe verschoben wird, nächste Spalte, Abschnitt geändert, dem Projekt hinzugefügt, Arbeit hat begonnen]
+      en: [when a task is moved, next column, section changed, added to the project, work has begun, a task is in Done]
+      de: [wenn eine Aufgabe verschoben wird, nächste Spalte, Abschnitt geändert, dem Projekt hinzugefügt, Arbeit hat begonnen, Aufgabe ist in Erledigt]
     docs: *stories_doc
     right: *follow
     choices: { project: project, section: section }

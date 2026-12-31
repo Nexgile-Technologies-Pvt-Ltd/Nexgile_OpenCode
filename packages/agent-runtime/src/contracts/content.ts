@@ -23,10 +23,15 @@ export const CONTENT_SHAPES = [
   'name', 'address', 'birth_date', 'user_name',
   'tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'number_plate', 'bank_code',
   'ip_address', 'mac_address', 'location',
+  'link', 'date', 'time', 'age', 'device_number',
 ] as const
 /** Found by a small model that runs beside the Runtime, in its own process. Where it cannot run, no text of an area that asks for one goes on. */
 export const CONTENT_MEANINGS = ['name', 'address', 'user_name'] as const satisfies ReadonlyArray<(typeof CONTENT_SHAPES)[number]>
 export type ContentShape = (typeof CONTENT_SHAPES)[number]
+/** Looked for only where somebody has named them one by one: hardly any work goes without a date. Whoever hides "all personal data" does not mean them. */
+export const SHAPES_BY_CHOICE = ['link', 'date', 'time', 'age', 'device_number'] as const satisfies readonly ContentShape[]
+/** All the others. */
+export const USUAL_SHAPES: readonly ContentShape[] = CONTENT_SHAPES.filter((kind) => !(SHAPES_BY_CHOICE as readonly ContentShape[]).includes(kind))
 export const CONTENT_KINDS = [...CONTENT_SHAPES, 'own'] as const
 export type ContentKind = (typeof CONTENT_KINDS)[number]
 
@@ -280,6 +285,8 @@ export interface ContentAnswer<T extends Json = Json> {
    */
   value: Checked<T>
   found: ContentFinding[]
+  /** In what a model is about to read, signs of days say another day, moved by as much as all of this case (GRD-7). Left out: none does. */
+  daysAreMoved?: true
   /** Left out where the area does not look for it, or nothing is there. */
   harms?: HarmFinding[]
   /** Left out where no server of the company had something to say. */
@@ -335,6 +342,16 @@ export interface ContentChecks {
    * - Cancel: the promise rejects with the reason of `signal`.
    */
   withoutNotKept?<T extends Json>(of: ContentOf & { value: T }, signal?: AbortSignal): Promise<T>
+
+  /**
+   * What a model wrote, with a sign in the place of each day that it has worked out from days that were moved (`ContentAnswer.daysAreMoved`): the true
+   * day takes its place wherever a value does. Everything else stays as it is. Without this method, or where nothing was moved: the value itself.
+   *
+   * - Repeat: the same answer, as long as the case has its values.
+   * - Restart: the signs of a case stay, and by how much its days are moved does too.
+   * - Cancel: there is nothing to end.
+   */
+  daysInSigns?<T extends { text: string; inputs: Json[] }>(of: ContentOf & { value: T }): Promise<T>
 
   /**
    * What the rules of the area and of the organisation ask of the sentences of each answer: the least share that needs a source, and what becomes of an

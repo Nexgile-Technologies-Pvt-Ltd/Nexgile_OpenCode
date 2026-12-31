@@ -126,8 +126,13 @@ describe.each(appIds())('%s', (id) => {
 
   test('the test of a connection reads whose account it is', () => {
     expect(difference(requestOf(app, app.account.request, { input: {}, run: RUN, settings: examples.settings ?? {} }), examples.account.request)).toBeNull()
-    const { name, id, is_setting: setting } = app.account
-    const read = (place: typeof name) => String(setting !== undefined && valueAt(examples.account.answer, place) !== undefined ? examples.settings![setting] : valueAt(examples.account.answer, place))
+    const { name, id, is_setting: setting, as_xml: isXml } = app.account
+    if (app.sign_in.none) {
+      // the answer proves only that it is this system. What a text of XML has in it, the tests of the Runtime read
+      expect([name, examples.account.name, examples.account.id, isXml ? null : valueAt(examples.account.answer, id) == null]).toEqual([undefined, undefined, undefined, isXml ? null : false])
+      return
+    }
+    const read = (place: typeof name) => place === undefined ? undefined : String(setting !== undefined && valueAt(examples.account.answer, place) !== undefined ? examples.settings![setting] : valueAt(examples.account.answer, place))
     expect([read(name), read(id)]).toEqual([examples.account.name, examples.account.id])
   })
 

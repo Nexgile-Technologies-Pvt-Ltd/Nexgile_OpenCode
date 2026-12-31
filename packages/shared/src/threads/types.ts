@@ -25,6 +25,7 @@ import { projectModelChoiceSchema } from './project-settings.ts'
 import { THINKING_LEVEL_IDS } from '../agent/thinking-levels.ts'
 import { REPLY_QUOTE_MAX } from '../sessions/reply-to.ts'
 import type { RequestsBy } from './pull-requests.ts'
+import { threadMachineSchema, threadMemoryNoteSchema, threadWorksOnSchema, type ThreadMachinesOffer } from './machines.ts'
 import { runModelsSchema } from './run-models.ts'
 import { threadRunStepsSchema } from './run-steps.ts'
 import { BOT_REASONS } from '../git/person-git.ts'
@@ -285,6 +286,8 @@ export const threadPrSchema = z.object({
   watch: z.literal(false).optional(),
   /** THR-16: the PR card's switch **Merge when ready**, turned on by the person (absent: off). */
   mergeWhenReady: z.literal(true).optional(),
+  /** CTL-3: who turned it on (their id in a shared workspace): it merges only while they may. */
+  mergeWhenReadyBy: z.string().max(200).optional(),
 })
 export type ThreadPr = z.infer<typeof threadPrSchema>
 
@@ -660,6 +663,12 @@ export const threadRecordSchema = z.object({
   profile: projectModelChoiceSchema.optional().catch(undefined),
   /** THR-07: what **What went wrong?** found, kept so its pane shows it again. */
   insights: threadInsightsSchema.optional().catch(undefined),
+  /** MCH-2: where the person said that it works, before it started. Absent: as its workstream says. */
+  worksOn: threadWorksOnSchema.optional().catch(undefined),
+  /** MCH-2: it works on a machine of its own. What its record says of its work is what that machine told the workspace. */
+  machine: threadMachineSchema.optional().catch(undefined),
+  /** MCH-2: what it wrote into the workstream's memory on that machine, until a person decides. */
+  wantsToRemember: z.array(threadMemoryNoteSchema).optional().catch(undefined),
   /**
    * HND-02: the work item this thread works on, and the run that started it (**Run in cloud**, or HND-03 on the
    * desktop). Its PR body names the item; its state changes are sent to the platform as `work_item_thread.changed`.
@@ -691,6 +700,9 @@ export const threadRecordSchema = z.object({
     waiting: z.array(z.object({ id: nonEmpty, text: z.string() })).optional().catch(undefined),
     /** The permission mode that the door asked for: it narrows what the workstream's threads do anyway. */
     permissionMode: z.enum(['safe', 'ask', 'guarded']).optional().catch(undefined),
+    /** DOR-7: the door shows the steps of its plan, which are its to-do list as it stands (`outsidePlanOf`). */
+    tellsPlan: z.boolean().optional().catch(undefined),
+    plan: z.array(z.object({ text: nonEmpty, state: z.enum(['waits', 'now', 'done']) })).optional().catch(undefined),
   }).optional().catch(undefined),
   /**
    * CWK-2: the steps of its cloud run, in the round it is in (`run-steps.ts`); a run without steps has none. They are sent to the
@@ -831,7 +843,7 @@ export const threadsIndexSchema = z.object({
    * they wait for it. A start that still finds them, with the process that held them (`pid`) gone, knows that nobody
    * answers them any more.
    */
-  coordinatorOwes: z.object({ messages: z.array(nonEmpty), answering: z.boolean().optional(), pid: z.number().int() }).optional(),
+  coordinatorOwes: z.object({ messages: z.array(nonEmpty), answering: z.boolean().optional(), pid: z.number().int(), born: z.number().int().optional() }).optional(),
   /** CTL-1: a budget in money is used up, and the coordinator goes on with what waits then (a workspace that sleeps is woken for it). */
   coordinatorWaitsUntil: isoTime.optional().catch(undefined),
   /** THR-24: the chat this project continues (Continue This Chat as a Project). */
@@ -859,6 +871,8 @@ export const plannedThreadSchema = z.object({
   mode: z.string().optional(),
   /** Its budget in USD, when the person gave one. */
   budgetUsd: z.number().positive().optional(),
+  /** MCH-2: where it will work, when somebody chose that for it; else as the workstream says. */
+  worksOn: threadWorksOnSchema.optional().catch(undefined),
 })
 export type PlannedThread = z.infer<typeof plannedThreadSchema>
 
@@ -1212,6 +1226,8 @@ export interface ProjectThreadsState {
   coordinatorSessionId?: string
   /** THR-14: the project has a run command and apps can run here: its threads' cards offer **Run**. */
   appsAvailable?: boolean
+  /** MCH-2: threads may work on machines of their own here. */
+  machines?: ThreadMachinesOffer
   /**
    * THR-09: the coordinator has worked on one turn for over 5 minutes: the chat shows "The
    * coordinator hasn't responded in over 5 minutes" with **Restart**.
@@ -1258,6 +1274,8 @@ export interface ProjectThreadsSettingsInfo {
    * **Base branch** picker offers (local and `origin`'s, by name).
    */
   folder: { path: string; isGit: boolean; branches?: { default: string; names: string[] } } | null
+  /** MCH-2: threads may work on machines of their own here (**Threads work on**). */
+  machines?: ThreadMachinesOffer
   /** Why **New issues start threads** starts none now, in `gh`'s or the app's words (not translated); absent when it does. */
   issueThreadsProblem?: string
 }

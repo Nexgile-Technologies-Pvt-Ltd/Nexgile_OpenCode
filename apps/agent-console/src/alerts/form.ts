@@ -110,7 +110,7 @@ export const emptyDraft = (kind: Kind, sendsMail: boolean): AlertDraft => ({
 const pickOf = ({ atLeast, from, again }: AlertDraft): Pick<AlertDraft, 'atLeast' | 'from' | 'again'> => ({ atLeast, from, again })
 /** Another question: its time is the one that is proposed for it. What stands there for the other questions stays. */
 export const withKind = (draft: AlertDraft, kind: Kind): AlertDraft => ({
-  ...draft, kind, lasts: spanOfMinutes(LASTS[kind] ?? 0), ...(kind === 'tries_over' && { again: '' }), ...(kind === 'rule_found' || draft.kind === 'rule_found' ? pickOf(emptyDraft(kind, false)) : {}), ways: kind === 'approval_waits' ? draft.ways : draft.ways.map((way) => ({ ...way, group: false })),
+  ...draft, kind, lasts: spanOfMinutes(LASTS[kind] ?? 0), ...((kind === 'tries_over' || kind === 'calls_wrong') && { again: '' }), ...(kind === 'rule_found' || draft.kind === 'rule_found' ? pickOf(emptyDraft(kind, false)) : {}), ways: kind === 'approval_waits' ? draft.ways : draft.ways.map((way) => ({ ...way, group: false })),
 })
 
 const wayOf = (way: Way, place: number, secret: Alert['secrets'][number]): DraftWay => {
@@ -226,6 +226,7 @@ function whenOf(draft: AlertDraft, problems: Map<string, TextKey>): When {
     case 'model_away':
     case 'schedule_late':
     case 'tries_over':
+    case 'calls_wrong':
     case 'action_unknown': return { kind }
   }
 }
@@ -277,7 +278,7 @@ export function isSame(a: AlertDraft, b: AlertDraft): boolean {
 
 const NAMES: Readonly<Record<Kind, string>> = {
   runs_failed: 'runs-fail', run_slow: 'run-slow', cost: 'cost', budget: 'budget-nearly-used', score: 'score-falls', finding: 'bad-finding', rule_found: 'rule-found', connection_away: 'connection-away', model_away: 'model-away', approval_waits: 'approval-waits', schedule_late: 'schedule-late', queue_long: 'queue-long', ends_soon: 'ends-soon',
-  action_unknown: 'action-unknown', tries_over: 'tries-over',
+  action_unknown: 'action-unknown', tries_over: 'tries-over', calls_wrong: 'calls-go-wrong',
 }
 /** The name of a new alert says what it is, because the settings file, the record and a message have it. `taken`: names that an alert has or had. */
 export function newName({ kind, package: name = '', agent = '' }: Pick<When, 'kind' | 'package' | 'agent'>, taken: ReadonlySet<string>): string {

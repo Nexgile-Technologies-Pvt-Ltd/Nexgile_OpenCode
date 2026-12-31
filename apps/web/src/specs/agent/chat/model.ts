@@ -4,7 +4,7 @@
  * where they mean the same (the runner, the network, the session).
  */
 import { AGENT_CHAT_LIMITS, ERROR_CODES, type AgentChatMessage } from '@nexgile/platform-client'
-import { codeOf, detailString, invalidFields, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../../shell/errors'
+import { codeOf, detailString, invalidFields, invalidPaths, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../../shell/errors'
 import { agentProblem, DAY_COST_RAISABLE, raisable, type AgentProblem } from '../model'
 import { moneyWords, limitWords, refusalWords } from '../../refusal-words'
 import { visibleAnswerText } from './answer'
@@ -23,10 +23,21 @@ export function modelProblem(error: unknown): AgentProblem | null {
   return null
 }
 
+/** NXT-2: asking several models, off for everybody until the owner of the platform decides. */
+export const SEVERAL_FLAG = 'specs.several_answers'
+
+/** NXT-2: asking several models is switched off, or one of them may not be asked any more; null for any other refusal. */
+function severalProblem(error: unknown): AgentProblem | null {
+  const code = codeOf(error)
+  if (code === 'feature_disabled' && detailString(error, 'flag') === SEVERAL_FLAG) return { key: 'specs.severalAnswers.errors.off' }
+  if (code === 'validation_failed' && invalidPaths(error).some((path) => path.includes('several.models'))) return { key: 'specs.severalAnswers.errors.model' }
+  return null
+}
+
 /** The sentence of a refused chat request (start, send, cancel, delete, apply). */
 export function chatProblem(error: unknown): AgentProblem {
   if (isHandledBySession(error)) return { key: 'specs.agent.errors.unexpected', silent: true }
-  const model = modelProblem(error)
+  const model = modelProblem(error) ?? severalProblem(error)
   if (model) return model
   const code = codeOf(error)
   if (code && (CHAT_CODES as readonly string[]).includes(code)) return { key: ERROR_CODES[code as (typeof CHAT_CODES)[number]].i18nKey }
@@ -189,6 +200,8 @@ export function answerProblemKey(message: Pick<AgentChatMessage, 'status' | 'err
       return 'specs.agent.errors.codeUnavailable'
     case 'context_full':
       return 'specs.agent.chat.errors.contextFull'
+    case 'mistakes':
+      return 'specs.agent.errors.mistakes'
     case 'model_away':
       return 'specs.agent.chat.errors.modelAway'
     default:

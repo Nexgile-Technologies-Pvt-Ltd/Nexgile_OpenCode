@@ -40,7 +40,7 @@ Making a repository needs a right that nothing else here needs, so the connectio
 
 | Git server | Where one can be made | Right of the connection |
 | --- | --- | --- |
-| GitHub | the organisation that has the App | “Repository creation”, read and write, of the [GitHub App](../cloud/github-app.md#an-optional-permission). GitHub makes none in the account of a person for an App |
+| GitHub | the organisation that has the App | “Repository creation”, read and write, of the [GitHub App](../cloud/github-app.md#optional-permissions). GitHub makes none in the account of a person for an App |
 | GitLab | the group of the connection, and the groups in it that have repositories here | a group token with the scope `api` and a role that may create projects |
 | Azure DevOps | the projects that have repositories here | “Create repository” in the project, and for a token the scope “Code (Read, write, & manage)” |
 | Bitbucket Cloud | the workspace or the project of the token | “Repositories: Admin” |

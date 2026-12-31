@@ -30,7 +30,6 @@ export const notTheReading = (tx: Pick<OrgTx, 'fragment'>): SqlFragment => tx.fr
 
 /** Counts that read work items and need no {@link ofToday}, each with why: by the name of the query. */
 export const COUNTS_WITHOUT_IT: Readonly<Record<string, string>> = {
-  'label_starts.newest': 'It counts starts of automations; an item only lends its name.',
   'drift.contracts': 'It counts contracts; the items only say which come first.',
   'specs.agents_at_work.cloud_runs': 'It counts runs of agents, which work of today only has.',
   'specs.design_map.work': 'It gathers the runs of items that somebody works on now.',

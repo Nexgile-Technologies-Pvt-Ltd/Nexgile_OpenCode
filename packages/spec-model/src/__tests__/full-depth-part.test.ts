@@ -11,21 +11,24 @@ import { houseRulesOf } from '../skills/house-rules.ts';
 
 const REQUIREMENTS = 'writing-rules/requirements';
 const RECOVERY = 'builtin/reverse-engineering';
+/** EAS-2: how it asks, one question at a time. */
+const GET_STARTED = 'builtin/get-started';
 const textOf = (source: string) => skillInstructionsOf(builtinSkillOf(source)!.markdown);
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const RULE = '- Every criterion ends with a full stop.';
 
 describe('the part for requirements in full depth', () => {
-  it('is in the two skills that write requirements, and in no other', () => {
-    expect(BUILTIN_SKILLS.filter((s) => fullDepthPartOf(skillInstructionsOf(s.markdown)) !== null).map((s) => s.source).sort()).toEqual([RECOVERY, REQUIREMENTS]);
+  it('is in the two skills that write requirements and in the one that asks before it, and in no other', () => {
+    expect(BUILTIN_SKILLS.filter((s) => fullDepthPartOf(skillInstructionsOf(s.markdown)) !== null).map((s) => s.source).sort()).toEqual([GET_STARTED, RECOVERY, REQUIREMENTS]);
   });
 
   it('leaves the text of before, byte for byte, while the switch is off', () => {
-    // the texts of version 6 and version 41, which had no such part. A new version of the rules for everybody changes these two on purpose
+    // the texts of version 6, 44 and 14, which had no such part. A new version of the rules for everybody changes these on purpose
     expect(sha(skillTextInForce(textOf(REQUIREMENTS), textOf(REQUIREMENTS), false))).toBe('283cee2ccf4a5946715d52460552564d4f987c1910b276b48f9af5f6eb2e6f4c');
-    expect(sha(skillTextInForce(textOf(RECOVERY), textOf(RECOVERY), false))).toBe('e8d4897dbbb95badb51317af2d56277b21f8319a110a2488177d937cf5898de4');
+    expect(sha(skillTextInForce(textOf(RECOVERY), textOf(RECOVERY), false))).toBe('f58429ceaaa72e697744b2676f385a4abcbd54a5b34dafe17e628ba50f286618');
+    expect(sha(skillTextInForce(textOf(GET_STARTED), textOf(GET_STARTED), false))).toBe('c06b7698143527cbd97618d317e4a048cff2d89955fee8f8171c531073796e21');
     // and every other skill as it is, with the switch or without
-    for (const s of BUILTIN_SKILLS.filter((k) => ![REQUIREMENTS, RECOVERY].includes(k.source))) {
+    for (const s of BUILTIN_SKILLS.filter((k) => ![REQUIREMENTS, RECOVERY, GET_STARTED].includes(k.source))) {
       const text = skillInstructionsOf(s.markdown);
       for (const isOn of [true, false]) expect(skillTextInForce(text, text, isOn)).toBe(text);
     }
@@ -40,7 +43,7 @@ describe('the part for requirements in full depth', () => {
 
   it('says what a list of cases is for, what to do with an open question, and what the page of a feature is like, in a few words', () => {
     const part = fullDepthPartOf(textOf(REQUIREMENTS))!;
-    for (const words of ["the project's list of cases", 'open question', 'two or three possible answers', 'names its source', 'A number has its unit, a time its limit', '`## Requirements`', 'only a person asks for the new form', 'keep it short', 'written in parts', 'named as concluded, with why', 'as a criterion of the requirement it limits']) expect(part).toContain(words);
+    for (const words of ["the project's list of cases", 'open question', 'two or three possible answers', 'names its source', 'A number has its unit, a time its limit', '`## Requirements`', 'only a person asks for the new form', 'keep it short', 'Write a long page in parts', 'named as concluded, with why', 'its limits, rights and errors are its criteria, not requirements of their own']) expect(part).toContain(words);
     // it comes with every answer that writes requirements, beside the list of cases: together about 1,500 tokens
     expect(part.length).toBeLessThan(1_800);
   });
@@ -50,7 +53,7 @@ describe('a copy that is older than the part', () => {
   const old = withoutFullDepthPart(textOf(REQUIREMENTS));
 
   it('gets it where the shipped text has it: a copy that nobody changed reads like the newest version', () => {
-    for (const source of [REQUIREMENTS, RECOVERY]) {
+    for (const source of [REQUIREMENTS, RECOVERY, GET_STARTED]) {
       const before = withoutFullDepthPart(textOf(source));
       expect(before).not.toContain('In full depth');
       expect(skillTextInForce(before, textOf(source), true).trimEnd()).toBe(textOf(source).trimEnd());

@@ -1,12 +1,13 @@
 /** JSY-2.1 (#1090): what one ticket of the copy says of its work item, with the members and phases its names are here. */
 import type { OrgTx } from '@nexgile/db'
 import type { TrackerOwners, WorkItemStatus } from '@nexgile/platform-client'
+import { agentAccounts } from '../../automations/ticket-starts/store.ts'
 import { allowedSpecsActions, findLiveProject } from '../../specs/authz.ts'
 import type { TrackerRow } from '../store.ts'
 import { settle, setsOf, type ItemFacts, type Meanings, type Settled } from './rules.ts'
 import { meaningOfPriority, personOf, type CopiedTicket, type SyncRow } from './store.ts'
 
-export async function saidBy(tx: OrgTx, tracker: Pick<TrackerRow, 'address' | 'projectId' | 'shape'>, ticket: CopiedTicket, status: WorkItemStatus, item: ItemFacts, owners: TrackerOwners, sync: Pick<SyncRow, 'priorities'>, { onlyOpen, onlyClosed }: Pick<Meanings, 'onlyOpen' | 'onlyClosed'> = { onlyOpen: false, onlyClosed: false }): Promise<Settled> {
+export async function saidBy(tx: OrgTx, tracker: Pick<TrackerRow, 'id' | 'address' | 'projectId' | 'shape'>, ticket: CopiedTicket, status: WorkItemStatus, item: ItemFacts, owners: TrackerOwners, sync: Pick<SyncRow, 'priorities'>, { onlyOpen, onlyClosed }: Pick<Meanings, 'onlyOpen' | 'onlyClosed'> = { onlyOpen: false, onlyClosed: false }): Promise<Settled> {
   const sets = new Set(setsOf(owners))
   const { facts } = ticket
   const who = sets.has('assignee') && facts.assigneeId ? await memberOf(tx, tracker, facts.assigneeId) : null
@@ -31,10 +32,10 @@ export async function saidBy(tx: OrgTx, tracker: Pick<TrackerRow, 'address' | 'p
   )
 }
 
-/** Who an account is, by what a person said; `no_access` for one who may not edit the project's work items. */
-async function memberOf(tx: OrgTx, tracker: Pick<TrackerRow, 'address' | 'projectId'>, accountId: string): Promise<{ userId: string } | 'no_access' | null> {
+/** Who an account is, by what a person said; `no_access` for one who may not edit the project's work items, `agent` for the one to which tickets are given for an agent (DOR-7). */
+async function memberOf(tx: OrgTx, tracker: Pick<TrackerRow, 'id' | 'address' | 'projectId'>, accountId: string): Promise<{ userId: string } | 'no_access' | 'agent' | null> {
   const userId = await personOf(tx, tracker.address, accountId)
-  if (!userId) return null
+  if (!userId) return (await agentAccounts(tx, tracker.id)).has(accountId) ? 'agent' : null
   const project = await findLiveProject(tx, tracker.projectId)
   return project && (await allowedSpecsActions(tx, { userId }, project)).allowed.includes('workItem.write') ? { userId } : 'no_access'
 }

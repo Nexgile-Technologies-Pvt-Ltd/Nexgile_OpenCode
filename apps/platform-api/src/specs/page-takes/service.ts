@@ -56,8 +56,8 @@ export async function beginTake(tx: OrgTx, who: Asker, projectId: string, body: 
   if (free.length === 0) return takeJson(tx, await takeWith(tx, who, projectId, cards[0]!), who.now)
   const id = Bun.randomUUIDv7()
   await tx.named('specs.page_takes.insert')`
-    insert into page_takes (id, org_id, project_id, taken_by, chat_id, message_id, run_id, is_sent, state, created_at, worked_at)
-    values (${id}, ${tx.orgId}, ${projectId}, ${who.userId}, ${chat?.id ?? null}, ${('messageId' in of && of.messageId) || null}, ${runId}, ${isSent}, 'working', ${who.now}, ${who.now})`
+    insert into page_takes (id, org_id, project_id, taken_by, chat_id, message_id, run_id, is_sent, with_flags, state, created_at, worked_at)
+    values (${id}, ${tx.orgId}, ${projectId}, ${who.userId}, ${chat?.id ?? null}, ${('messageId' in of && of.messageId) || null}, ${runId}, ${isSent}, ${body.withFlags === true}, 'working', ${who.now}, ${who.now})`
   const pages = inOrder(free.map((f) => cards[f.n]!)).map((c, position) => ({ id: Bun.randomUUIDv7(), position, m: c.messageId, p: c.proposalId, t: c.documentType, c: c.isChange, title: Array.from(c.title).slice(0, 200).join('') }))
   // of two presses at the same moment the second waits here, and has none of the first one's pages
   const written = await tx.named('specs.page_takes.insert_pages')`

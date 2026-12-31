@@ -5,6 +5,8 @@
  *
  * - `ngp_` (PLT-14's personal tokens) goes to PLT-14's `authenticateApiToken`. The principal is the token's
  *   (`api_token`); the route then needs one of its scopes (`specs:read`, `specs:write`, as an OAuth token's).
+ *   DOR-3: `threads:read` and `threads:write` open the tools for threads of Cowork as well, as `cowork:read` and `cowork:write` of an OAuth
+ *   token do, while `cloud.start_outside` is on for the token's organisation. A token with neither kind hears here which scopes it could have.
  * - `ngs_` (service tokens) is refused: MCP tools act as one person, and a service token is shared by a system.
  * - Everything else (`ngat_`, no token, other text) goes on to `withOAuthTokens` unchanged.
  *
@@ -17,11 +19,13 @@
  */
 import { SPECS_MCP_PATH } from '@nexgile/platform-client/mcp-tools'
 import { API_TOKEN_PREFIX } from '../auth/api-token-format.ts'
+import { SAME_AS_TOKEN_SCOPE } from '../authz/scopes.ts'
 import { ApiError } from '../http/errors.ts'
 import { bearerToken, type Authenticator } from '../http/middleware/authenticate.ts'
 import { failedTokens, type RateLimitResult, type RateLimitStore } from '../http/middleware/rate-limit.ts'
 import { FAILED_AUTH_PER_IP_PER_MINUTE, ORG_TOKEN_LIMIT_PER_MINUTE, TOKEN_LIMIT_PER_MINUTE, TOKEN_REFUSED, type ApiTokenAuth, type ApiTokenMetrics } from '../modules/api-tokens/auth.ts'
 import { bearerChallenge } from '../modules/oauth/auth.ts'
+import { coworkScopesOfToken } from './cowork/scopes.ts'
 import type { McpAuthFailureReason, McpMetrics } from './metrics.ts'
 
 export interface McpTokenAuthDeps {
@@ -32,6 +36,8 @@ export interface McpTokenAuthDeps {
   sessionCookie: string
   /** `mcp_auth_failures_total`. */
   metrics: Pick<McpMetrics, 'authFailures'>
+  /** Whether other tools may start work in Cowork in the organisation of a token (`cloud.start_outside`). */
+  startsOutside: (orgId: string, userId: string) => boolean
   /** PLT-14's `api_token_requests_total{kind}`, which counts every request a token makes. */
   apiTokenMetrics: Pick<ApiTokenMetrics, 'requests'>
 }
@@ -54,6 +60,16 @@ function limited(result: RateLimitResult, limit: number, now: number): ApiError 
   return new ApiError('rate_limited', undefined, {
     headers: { 'Retry-After': String(retryAfter), 'RateLimit-Limit': String(limit), 'RateLimit-Remaining': '0', 'RateLimit-Reset': String(retryAfter) },
     details: { retryAfterSeconds: retryAfter },
+  })
+}
+
+const SPECS_SCOPES = ['specs:read', 'specs:write'] as const
+
+/** The binder would name the scopes of an OAuth token, which no API token has. */
+function withoutScope(requiredScopes: readonly string[]): ApiError {
+  return new ApiError('forbidden', 'This token does not have the scope this route needs.', {
+    headers: { 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${requiredScopes.join(' ')}"` },
+    details: { requiredScopes: [...requiredScopes] },
   })
 }
 
@@ -91,6 +107,10 @@ export function withMcpApiTokens(inner: Authenticator, auth: ApiTokenAuth, deps:
       const org = await deps.rateLimitStore.hit(`api_token|org:${p.orgId}`, ORG_TOKEN_LIMIT_PER_MINUTE, 60)
       if (!org.allowed) throw limited(org, ORG_TOKEN_LIMIT_PER_MINUTE, now)
       deps.apiTokenMetrics.requests.inc({ kind: p.tokenKind })
+      const startsOutside = deps.startsOutside(p.orgId, p.userId)
+      const threads = startsOutside ? coworkScopesOfToken(p.scopes) : []
+      if (threads.length > 0) return { ...p, scopes: [...p.scopes, ...threads] }
+      if (!p.scopes.some((scope) => (SPECS_SCOPES as readonly string[]).includes(scope))) throw withoutScope([...SPECS_SCOPES, ...(startsOutside ? Object.values(SAME_AS_TOKEN_SCOPE) : [])])
       return p
     },
   }

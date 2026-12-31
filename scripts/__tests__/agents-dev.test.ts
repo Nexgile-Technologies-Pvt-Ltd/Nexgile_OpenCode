@@ -41,6 +41,7 @@ import {
   runAgentsDev,
   RELEASE_KEY_FILE,
   RELEASES_FOLDER,
+  RUNTIME,
   RUNTIME_DATABASE,
   RUNTIME_DATABASE_OWNER_VARIABLE,
   RUNTIME_DATABASE_VARIABLE,
@@ -203,7 +204,7 @@ describe('the arguments', () => {
 })
 
 describe('the ports', () => {
-  const usual: AgentsPorts = { runtime: 4150, business: 4151, businessTls: 4157, model: 4152, signIn: 4153, apps: 4154, boxes: 4155, mcp: 4156, web: 4158, warehouses: 4160, website: 4166, indexes: 4180, documents: 4172, memories: 4173, git: 4174, console: 5182, postgres: 5443 }
+  const usual: AgentsPorts = { runtime: 4150, business: 4151, businessTls: 4157, model: 4152, signIn: 4153, apps: 4154, boxes: 4155, mcp: 4156, web: 4158, warehouses: 4160, website: 4166, indexes: 4180, documents: 4172, memories: 4173, git: 4174, makers: 4175, console: 5182, postgres: 5443 }
 
   test('the usual ones are those of the plan and of scripts/cloud-dev/ports.ts', () => {
     expect(agentsPorts({})).toEqual(usual)
@@ -248,11 +249,11 @@ describe('the ports', () => {
   test('a taken port: one sentence that names the port, the part and the settings for a second clone', () => {
     const said = portTaken('business', usual)
     expect(said).toBe(
-      'port 4151 (the made-up business systems) is in use on 127.0.0.1. Stop what listens there. If another clone of this repository runs agents:dev, give this one other ports: NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_MADE_UP_WEB_PORT=4258 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_DOCUMENT_COMPANY_PORT=4272 NEXGILE_DEV_MEMORIES_PORT=4273 NEXGILE_DEV_GIT_HOST_PORT=4274 NEXGILE_DEV_INDEXES_PORT=4280 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev',
+      'port 4151 (the made-up business systems) is in use on 127.0.0.1. Stop what listens there. If another clone of this repository runs agents:dev, give this one other ports: NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_MADE_UP_WEB_PORT=4258 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_DOCUMENT_COMPANY_PORT=4272 NEXGILE_DEV_MEMORIES_PORT=4273 NEXGILE_DEV_GIT_HOST_PORT=4274 NEXGILE_DEV_MODEL_MAKERS_PORT=4275 NEXGILE_DEV_INDEXES_PORT=4280 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev',
     )
     // The ports it offers are ports again, and the offer is one that the command takes
     const offered = Object.fromEntries([...said.matchAll(/(NEXGILE_DEV_[A-Z_]+)=(\d+)/g)].map(m => [m[1] as string, m[2] as string]))
-    expect(agentsPorts(offered)).toEqual({ runtime: 4250, business: 4251, businessTls: 4257, model: 4252, signIn: 4253, apps: 4254, boxes: 4255, mcp: 4256, web: 4258, warehouses: 4260, website: 4266, indexes: 4280, documents: 4272, memories: 4273, git: 4274, console: 5282, postgres: 5543 })
+    expect(agentsPorts(offered)).toEqual({ runtime: 4250, business: 4251, businessTls: 4257, model: 4252, signIn: 4253, apps: 4254, boxes: 4255, mcp: 4256, web: 4258, warehouses: 4260, website: 4266, indexes: 4280, documents: 4272, memories: 4273, git: 4274, makers: 4275, console: 5282, postgres: 5543 })
     expect(portTaken('postgres', usual, ': another PostgreSQL answers there, with its data in /somewhere')).toContain('port 5443 (the PostgreSQL of agents:dev) is in use on 127.0.0.1: another PostgreSQL answers there, with its data in /somewhere. Stop')
   })
 
@@ -402,7 +403,7 @@ describe('what a part gets from the shell', () => {
     for (const file of ['scripts/agents-dev.ts', 'scripts/agents-dev/cluster.ts', 'scripts/agents-dev/processes.ts', 'scripts/cloud-dev/local-postgres.ts', 'infra/dev/fake-business/stockly.ts', 'infra/dev/fake-business/ledgerly.ts', 'infra/dev/fake-warehouses/core.ts', 'infra/dev/fake-drawn-site.ts', 'infra/dev/fake-website.ts', 'infra/dev/fake-web/portal.ts', 'infra/dev/fake-web/searches.ts']) {
       const imports = [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^import .* from '([^']+)'$/gm)].map(m => m[1] as string)
       expect(imports.length).toBeGreaterThan(0)
-      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\/fake-(?:drawn-site|website)\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly|servicely)\.ts|\.\.\/infra\/dev\/fake-warehouses\/core\.ts|\.\.\/infra\/dev\/fake-website\.ts|\.\.\/infra\/dev\/fake-web\/(portal|searches)\.ts|\.\.\/infra\/dev\/fake-document-company\/connections\.ts|\.\.\/infra\/dev\/fake-memories\/hosts\.ts|\.\.\/infra\/dev\/fake-git-token\.ts|\.\.\/infra\/dev\/fake-apps\/(slack|telegram|microsoft\/entra)\.ts|\.\.\/packages\/agent-spec\/src\/parts\/index\.ts|\.\.\/packages\/text-vectors\/src\/model\.ts)$/)
+      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\/fake-(?:drawn-site|website)\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly|servicely)\.ts|\.\.\/infra\/dev\/fake-warehouses\/core\.ts|\.\.\/infra\/dev\/fake-website\.ts|\.\.\/infra\/dev\/fake-web\/(portal|searches)\.ts|\.\.\/infra\/dev\/fake-document-company\/connections\.ts|\.\.\/infra\/dev\/fake-memories\/hosts\.ts|\.\.\/infra\/dev\/fake-model-makers\/hosts\.ts|\.\.\/infra\/dev\/fake-git-token\.ts|\.\.\/infra\/dev\/fake-apps\/(slack|telegram|microsoft\/entra)\.ts|\.\.\/packages\/agent-spec\/src\/parts\/index\.ts|\.\.\/packages\/text-vectors\/src\/model\.ts)$/)
       expect(imports).not.toContain('./local-dev.ts')
     }
     // words and addresses only: the program beside it plays the systems with parts of platform-api's tests
@@ -750,7 +751,7 @@ describe('the lock file of a cluster that was not stopped in order', () => {
 const A_PUBLIC_KEY = 'MCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE='
 
 describe('the settings that the Runtime gets', () => {
-  const ports: AgentsPorts = { runtime: 4150, business: 4151, businessTls: 4157, model: 4152, signIn: 4153, apps: 4154, boxes: 4155, mcp: 4156, web: 4158, warehouses: 4160, website: 4166, indexes: 4180, documents: 4172, memories: 4173, git: 4174, console: 5182, postgres: 5443 }
+  const ports: AgentsPorts = { runtime: 4150, business: 4151, businessTls: 4157, model: 4152, signIn: 4153, apps: 4154, boxes: 4155, mcp: 4156, web: 4158, warehouses: 4160, website: 4166, indexes: 4180, documents: 4172, memories: 4173, git: 4174, makers: 4175, console: 5182, postgres: 5443 }
   const key = Buffer.alloc(32, 7).toString('base64')
   const folder = temp()
   writeFileSync(join(folder, RUNTIME_KEY_FILE), `${key}\n`)
@@ -934,8 +935,8 @@ describe('the settings that the Runtime gets', () => {
     expect(read(runtimeSettings(ports, 'a-client')).areas.map((area) => area.mcpServers.hosts)).toEqual([[], []])
     expect(settings.areas.map((area) => area.connectionHosts)).toEqual([[], []])
   })
-  test('with the ready connections, a page may also connect the made-up systems of this machine, in the same area alone', () => {
-    const { areas } = read(runtimeSettings(ports, 'a-client', null, ['settings', 'connections']))
+  test.each(['connections', 'memory'] as const)('with "%s", a page may also connect what runs on this machine, in the same area alone', (feature) => {
+    const { areas } = read(runtimeSettings(ports, 'a-client', null, ['settings', feature]))
     expect(areas.map((area) => area.connectionHosts)).toEqual([['127.0.0.1', 'localhost'], []])
   })
 
@@ -1057,6 +1058,35 @@ describe('the settings that the Runtime gets', () => {
     expect(finance.find(([role]) => role === 'finance-lead')?.[1].people).toEqual(['owner@acme.test'])
     // as nearly everybody in a company: she lands on the pages for employees
     expect(finance.flatMap(([role, { people }]) => (people.includes('member@acme.test') ? [role] : []))).toEqual(['employee'])
+  })
+})
+
+describe('the program of the Runtime', () => {
+  // The settings that the repository has for Bun load a part of the desktop program, which writes fields of its own into the tools of a question
+  // to a model and sends the question past `network.otherProxies`. The image of the Runtime starts without them, and so does this stack
+  test('starts without the settings of the repository for Bun, so a question to a model arrives as the Runtime wrote it', async () => {
+    const maker = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: async (request) => new Response(await request.text()) })
+    try {
+      const program = join(temp(), 'ask.ts')
+      const question = { model: 'one', messages: [], tools: [{ type: 'function', function: { name: 'book', parameters: { type: 'object', properties: {} } } }] }
+      writeFileSync(program, `const answer = await fetch('http://127.0.0.1:${maker.port}/v1/chat/completions', { method: 'POST', body: ${JSON.stringify(JSON.stringify(question))} })\nconsole.log(await answer.text())\n`)
+      expect(RUNTIME.at(-1)).toBe('apps/agent-runtime/src/main.ts')
+      const child = Bun.spawn([...RUNTIME.slice(0, -1), program], { cwd: ROOT, env: { PATH: process.env.PATH, HOME: temp() }, stdout: 'pipe', stderr: 'pipe' })
+      expect(JSON.parse(await new Response(child.stdout).text())).toEqual(question)
+    } finally {
+      await maker.stop(true)
+    }
+  })
+})
+
+describe('the second program of the Runtime', () => {
+  // the tests of a draft run in it, and it begins in the folder of the settings
+  test('starts from another folder with the options of the first one', async () => {
+    const folder = temp()
+    writeFileSync(join(folder, 'second.ts'), "console.log('it runs')\n")
+    writeFileSync(join(folder, 'first.ts'), `const child = Bun.spawn([process.execPath, ...process.execArgv, '${join(folder, 'second.ts')}'], { cwd: '${folder}', stdout: 'inherit', stderr: 'inherit' })\nprocess.exit(await child.exited)\n`)
+    const child = Bun.spawn([...RUNTIME.slice(0, -1), join(folder, 'first.ts')], { cwd: ROOT, env: { PATH: process.env.PATH, HOME: temp() }, stdout: 'pipe', stderr: 'pipe' })
+    expect([await new Response(child.stdout).text(), await child.exited]).toEqual(['it runs\n', 0])
   })
 })
 

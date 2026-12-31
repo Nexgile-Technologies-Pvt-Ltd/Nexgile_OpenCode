@@ -11,11 +11,15 @@ export async function readStatus(env: Pick<AgentJobsEnv, 'db'>, job: Pick<AgentJ
   return env.db.withOrg(job.orgId, (tx) => readJob(tx, job.id), { name: 'specs.agent_jobs.status' })
 }
 
+/** When its turn began, for the wait that began with it: another instance that goes on with the job writes a new one. */
+export const startOf = (job: Pick<AgentJobRow, 'startedAt'>): string => job.startedAt?.toISOString() ?? ''
+
 /**
  * Asks again at each call; the switch at most every `flagPollMs`. `ended`: canceled by someone, ended by the watchdog, or (a job that asks
- * several times) another instance works on it, because this one gave no sign of life for too long.
+ * several times) another instance works on it, because this one gave no sign of life for too long. `handed_on`: the same for a job with one
+ * turn, which the other instance joins, so that it must not be stopped.
  */
-export function jobWatch(env: Pick<AgentJobsEnv, 'db' | 'logger' | 'flagEnabled' | 'flagPollMs'>, job: AgentJobRow): () => Promise<'ended' | 'feature_disabled' | null> {
+export function jobWatch(env: Pick<AgentJobsEnv, 'db' | 'logger' | 'flagEnabled' | 'flagPollMs'>, job: AgentJobRow): () => Promise<'ended' | 'handed_on' | 'feature_disabled' | null> {
   const flagPollMs = env.flagPollMs ?? 10_000
   let lastFlag = Date.now()
   return async () => {
@@ -29,6 +33,7 @@ export function jobWatch(env: Pick<AgentJobsEnv, 'db' | 'logger' | 'flagEnabled'
       return null
     }
     if (!now || now.finishedAt || (isOfTurns(job) && now.runnerSessionId !== job.runnerSessionId)) return 'ended'
+    if (!isOfTurns(job) && startOf(now) !== startOf(job)) return 'handed_on'
     if (Date.now() - lastFlag < flagPollMs) return null
     lastFlag = Date.now()
     return env.flagEnabled('specs.agent_drafting', { orgId: job.orgId, ...(job.requestedBy ? { userId: job.requestedBy } : {}) }) ? null : 'feature_disabled'

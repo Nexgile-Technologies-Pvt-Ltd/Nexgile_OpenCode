@@ -35,12 +35,16 @@ export async function changeJobs(tx: OrgTx, ids: readonly string[]): Promise<Map
 }
 
 /** The pages that a line may be about and that are there, taken over or not: its own, or those that were written where it was found. */
-export function pagesOfLine(line: Pick<ReportLine, 'page' | 'areaId' | 'documents' | 'does'>, pages: readonly ReportPage[]): RecoveryReportLine['pages'] {
+export function pagesOfLine(line: Pick<ReportLine, 'page' | 'areaId' | 'documents' | 'does' | 'waits'>, pages: readonly ReportPage[]): RecoveryReportLine['pages'] {
   // deciding a flag changes its page
   if (line.does === 'flag') return []
+  // the page that waits says it already
+  const as = line.waits?.as ?? null
+  if (as !== null && as !== 'words') return []
+  const flagged = new Set(line.waits?.at.map((a) => a.pageId))
   const there = pages.filter((p) => !p.isGone)
   const isOwn = (p: ReportPage): boolean =>
-    p.documentId !== null ? p.documentId === line.page?.documentId || line.documents.includes(p.documentId) : line.page?.proposal?.messageId === p.messageId && line.page.proposal.proposalId === p.proposalId
+    p.documentId !== null ? p.documentId === line.page?.documentId || line.documents.includes(p.documentId) : flagged.has(p.id) || line.page?.proposal?.messageId === p.messageId && line.page.proposal.proposalId === p.proposalId
   const own = there.filter(isOwn)
   const found = own.length > 0 || line.page ? own : there.filter((p) => p.areaId === line.areaId)
   const all = found.map((p) => ({ title: p.title, documentId: p.documentId, pageId: p.documentId === null ? p.id : null, isFeature: p.kind === 'feature' }))
@@ -55,6 +59,8 @@ export async function changesOf(tx: OrgTx, lines: readonly ReportLine[]): Promis
   return new Map(
     lines.flatMap((l) => {
       const job = l.decided && l.row?.changeJobId ? jobs.get(l.row.changeJobId) : undefined
+      // an answer whose words were there already went into the page with the decision
+      if (!job && l.decided && l.waits?.as === 'written') return [[l.id, { state: 'done', isWritten: true, suggested: l.waits.at.length, waiting: 0, error: null }] as const]
       if (!job) return []
       const state = !isFinalAgentJobStatus(job.status) ? 'working' : job.status === 'succeeded' || job.suggested > 0 ? 'done' : 'failed'
       return [[l.id, { state, isWritten: job.wrote !== null, suggested: job.wrote ?? job.suggested, waiting: job.waiting, error: state === 'failed' ? (job.error ?? 'turn_failed') : null }] as const]

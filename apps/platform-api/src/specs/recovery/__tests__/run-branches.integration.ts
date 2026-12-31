@@ -100,6 +100,21 @@ describe('six branches at the same time (WHL-3)', () => {
     }
   })
 
+  test('DGN-3: a feature with 15 parts: each has a design of its own, and the whole hears of its parts, and a part of its whole', async () => {
+    const features = families(1, 15)
+    const ids = await started(features)
+    await b.go(ids)
+    expect(b.problems).toEqual([])
+    await isWhole(ids, features)
+    const [whole, ...parts] = allTitles(features)
+    const said = new Map<string, string>()
+    for (const t of b.turns.filter((x) => x.kind === 'designs'))
+      for (const own of t.req.prompt.split(/^(?=#### Feature \d+$)/m).slice(1)) said.set(/<untrusted_title>\n(.+)\n/.exec(own)![1]!, /<untrusted_tree>\n([\s\S]*?)\n<\/untrusted_tree>/.exec(own)?.[1] ?? '')
+    expect([...said.keys()].toSorted()).toEqual([whole!, ...parts].toSorted())
+    expect([...said.get(whole!)!.matchAll(/^- a part of it: \[(.+)\]\(\S+\)$/gm)].map((m) => m[1]).toSorted()).toEqual(parts.toSorted())
+    for (const part of parts) expect(said.get(part)).toMatch(new RegExp(`^- above it: \\[${whole}\\]\\(\\S+\\)$`))
+  })
+
   test('one feature', async () => {
     const ids = await started([{ code: 'ONLY' }])
     await b.go(ids)
@@ -232,6 +247,27 @@ describe('the money of six branches (WHL-3)', () => {
       const { state, pause, spentUsd } = await b.run(ids)
       expect([budgetUsd, state, pause, spentUsd <= budgetUsd * 1.03]).toEqual([budgetUsd, 'paused', 'budget', true])
     }
+  })
+
+  test('DGN-3: an answer that writes the designs of some features reads first: it waits for the money that others leave, and does not begin with too little', async () => {
+    const [READS, WRITES] = [0.3, 0.02]
+    let designs = 0
+    b.agent.script = async (t) => {
+      if (t.kind === 'branch') return writesAll({ minutes: 1, costUsd: 0.05 })(t)
+      // the first of them is over soon, and the two beside it hold their money for longer
+      await t.work([1, 6, 8][designs++] ?? 1, READS)
+      return writesAll({ minutes: 1, costUsd: WRITES })(t)
+    }
+    const ids = await started(families(4, 4), 3)
+    await b.w.t.admin`insert into org_agent_limits (org_id, jobs_at_once) values (${b.A}, 3) on conflict (org_id) do update set jobs_at_once = excluded.jobs_at_once`
+    await b.go(ids).finally(() => b.w.t.admin`update org_agent_limits set jobs_at_once = 6 where org_id = ${b.A}`)
+    const jobs = (await b.jobs(ids)).filter((j) => j.kind === 'area')
+    expect(jobs.filter((j) => j.error !== null)).toEqual([])
+    expect(jobs.filter((j) => j.page === 'features').map((j) => j.max >= READS + 5 * WRITES)).toEqual([true, true, true, true])
+    // what the others left was too little for the last one while two of them worked
+    expect(jobs.at(-1)!.startedAt.getTime()).toBeGreaterThan(jobs.at(-4)!.finishedAt!.getTime() + 60_000)
+    expect(await b.run(ids)).toMatchObject({ state: 'done' })
+    expect((await b.documents(ids)).filter((d) => d.kind === 'system_design')).toHaveLength(20)
   })
 
   test('what an answer wrote is looked at by a second agent: the run keeps money for it before it gives the rest to the next branch', async () => {
@@ -482,6 +518,35 @@ describe('what comes in between (WHL-3)', () => {
     expect((await b.documents(ids)).some((d) => /Doing F2\b/.test(d.markdown) && !/\/features\/doing-f2\b/.test(d.markdown))).toBe(true)
   })
 
+  test('after a failed try nothing starts for a minute, and the run says until when; whoever has a part tried again waits for nothing', async () => {
+    const writes = writesAll()
+    const isAway = { now: true }
+    b.agent.script = async (t) => {
+      if (!isAway.now) return writes(t)
+      await t.work(t.features[0] === 'Doing F1' ? 9 : 2, 0.01)
+      t.end('turn_failed')
+    }
+    const ids = await started(families(2, 1))
+    await b.go(ids, { minutes: 1 })
+    expect(b.working().length).toBe(2)
+    expect(await b.run(ids)).not.toHaveProperty('restsUntil')
+    b.ok(await change(ids, await areaOf(ids, 'Doing F1'), { stopped: true }))
+    await b.go(ids, { until: async () => (await areaOf(ids, 'Doing F2')).tries === 1 })
+    // nobody works, something waits, and the page can say why
+    const failedAt = b.w.clock.now
+    expect(await b.run(ids)).toMatchObject({ state: 'running', areas: { running: 0, waiting: 1, failed: 1 }, noMachine: false, restsUntil: new Date(failedAt + MINUTE).toISOString() })
+    await b.settle(ids)
+    expect(b.working().length).toBe(0)
+
+    isAway.now = false
+    b.ok(await change(ids, await areaOf(ids, 'Doing F1'), { leftOut: false }))
+    await b.settle(ids)
+    expect([b.w.clock.now - failedAt, b.working().map((t) => t.features[0]).sort()]).toEqual([0, ['Doing F1', 'Doing F2']])
+    expect(await b.run(ids)).not.toHaveProperty('restsUntil')
+    await b.go(ids)
+    expect(await b.run(ids)).toMatchObject({ state: 'done', areas: { done: 2, failed: 0 } })
+  })
+
   test('an answer that writes the same page again and again is no progress', async () => {
     const writes = writesAll()
     b.agent.script = async (t) => {
@@ -658,6 +723,25 @@ describe('who writes and who reads (WHL-3)', () => {
     await b.go(ids)
     expect(b.problems).toEqual([])
     expect(read).toEqual([['Doing F1', 'draft with its text'], ['Doing F1-P1', 'coming'], ['Doing NOBODY', 'error']])
+  })
+
+  test('WHL-7: a part is written first: of a feature that waits a branch hears that it comes later, not that there is none, and its name stays in plain words', async () => {
+    const read: string[] = []
+    b.agent.script = async (t) => {
+      for (const p of t.left) {
+        if (read.length === 0) for (const page of ['Doing F1-P1', 'Doing F2', 'Doing NOBODY']) read.push((await t.call('read_run_page', { page })).content![0]!.text!)
+        await t.propose({ title: p.title, type: p.kind, markdown: '## Overview\n\nIt goes to [[Doing F2]] and to [[Doing F1-P1]].\n' })
+      }
+      t.end()
+    }
+    const ids = await b.withTree(families(2, 1))
+    const { features } = await b.treeOf(ids)
+    b.ok(await b.approve(ids, { only: features.filter((f) => f.code.startsWith('F1')).map((f) => f.id) }))
+    await b.go(ids)
+    expect(b.problems).toEqual([])
+    expect(read.map((text) => /comes later|another answer of this run|No page of this product/.exec(text)?.[0])).toEqual(['another answer of this run', 'comes later', 'No page of this product'])
+    const [page] = (await b.documents(ids)).filter((d) => d.title === 'Doing F1')
+    expect(page!.markdown).toMatch(/It goes to Doing F2 and to \[Doing F1-P1\]\(/)
   })
 
   test('everybody of the project reads the drafts while they are written, and nobody else does', async () => {

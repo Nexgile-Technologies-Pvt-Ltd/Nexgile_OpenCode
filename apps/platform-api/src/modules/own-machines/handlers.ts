@@ -7,12 +7,15 @@
  */
 import type { OWN_MACHINE_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { cut } from '../identity/store.ts'
+import { GPU_SIZE_FLAG } from '../runners/index.ts'
+import { workspaceView } from '../runners/store.ts'
 import type { Asker } from './service.ts'
 
 const OWN_ROWS = 'modules/own-machines/service.ts writes machine.* in the transaction of the change'
@@ -82,6 +85,29 @@ export function ownMachineHandlers(deps: AppDeps): Handlers<typeof OWN_MACHINE_R
         return undefined
       },
     },
+    'machines.empty': {
+      ...manage,
+      handle: (ctx, { params }) => machines.service.empty(orgScope(ctx).tx, askerOf(ctx, params.orgId), params.machineId),
+    },
+    'machines.pools.create': {
+      ...manage,
+      async handle(ctx, { params, body }) {
+        return { pool: await machines.service.createPool(orgScope(ctx).tx, askerOf(ctx, params.orgId), body) }
+      },
+    },
+    'machines.pools.update': {
+      ...manage,
+      async handle(ctx, { params, body }) {
+        return { pool: await machines.service.updatePool(orgScope(ctx).tx, askerOf(ctx, params.orgId), params.poolId, body) }
+      },
+    },
+    'machines.pools.remove': {
+      ...manage,
+      async handle(ctx, { params, body }) {
+        await machines.service.removePool(orgScope(ctx).tx, askerOf(ctx, params.orgId), params.poolId, body.accepted)
+        return undefined
+      },
+    },
     'machines.people.add': {
       ...manage,
       async handle(ctx, { params }) {
@@ -100,10 +126,19 @@ export function ownMachineHandlers(deps: AppDeps): Handlers<typeof OWN_MACHINE_R
       authz: { action: 'workspace.create', orgFrom: 'params.orgId' },
       rateLimit: READS,
       audit: null,
-      async handle(ctx) {
-        const { tx, role } = orgScope(ctx)
+      async handle(ctx, { query }) {
+        const { tx, standing } = orgScope(ctx)
+        // our cloud has a choice of its own once it has graphics cards, so either switch is enough
+        if (!deps.flags.isEnabled(GPU_SIZE_FLAG, { orgId: tx.orgId })) machines.service.requireOn(tx.orgId)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return machines.service.places(tx, { userId: askerOf(ctx, tx.orgId).userId, isAdmin: role === 'owner' || role === 'admin', hasCloud: machines.hasCloud() })
+        const { userId } = askerOf(ctx, tx.orgId)
+        const cloud = await machines.cloudFor(tx)
+        if (query.workspaceId) {
+          const view = await workspaceView(tx, query.workspaceId, userId, standing)
+          if (!view?.myAccess) throw new ApiError('not_found')
+          return machines.placement.placeOf(tx, view.id, query.size, cloud)
+        }
+        return machines.placement.places(tx, query.repositoryIds ?? [], { userId, isAdmin: memberAllows(standing, 'machine.manage'), size: query.size }, cloud)
       },
     },
 

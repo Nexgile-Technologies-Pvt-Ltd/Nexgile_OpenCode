@@ -92,7 +92,8 @@
       "searches": [32,"map string"],
       "knowledge": [33,"list .Run.Knowledge"],
       "facts": [34,".RunFacts"],
-      "budget": [35,".LimitWait"]
+      "budget": [35,".LimitWait"],
+      "through_key": [36,".Run.ThroughKey"]
     },
     "Starter": {
       "kind": [1,"string"],
@@ -199,7 +200,8 @@
     },
     "Names.Rule": {
       "title": [1,"string"],
-      "notes": [2,"map string"]
+      "notes": [2,"map string"],
+      "variants": [3,".Names.Rule.Variants"]
     },
     "Names.Other": {
       "title": [1,"string"],
@@ -409,7 +411,8 @@
       "written": [17,".File.Written"],
       "read": [18,".File.Read"],
       "recognised": [19,".File.Recognised"],
-      "has_pictures": [20,"bool"]
+      "has_pictures": [20,"bool"],
+      "base": [21,".File.Base"]
     },
     "FileMaker": {
       "agent": [1,"string"],
@@ -1170,7 +1173,8 @@
       "made_by": [28,".Starter"],
       "made_at": [29,"string"],
       "changed_at": [30,"string"],
-      "seen": [31,"string"]
+      "seen": [31,"string"],
+      "reading": [32,"string"]
     },
     "KnowledgeBases.Base.Index": {
       "use": [1,"string"],
@@ -1371,6 +1375,34 @@
       "sets": [3,"list string"],
       "sentence": [4,"string"],
       "words": [5,"string"]
+    },
+    "Run.ThroughKey": {
+      "id": [1,"string"],
+      "name": [2,"string"]
+    },
+    "Names.Rule.Variants": {
+      "by": [1,".Names.Rule.Variants.By"],
+      "of": [2,"map .Names.Rule.Variants.Of"]
+    },
+    "Names.Rule.Variants.By": {
+      "field": [1,"string"],
+      "title": [2,"string"]
+    },
+    "Names.Rule.Variants.Of": {
+      "title": [1,"string"],
+      "note": [2,"string"],
+      "notes": [3,"map string"]
+    },
+    "File.Base": {
+      "id": [1,"string"],
+      "title": [2,"string"],
+      "document": [3,".File.Base.Document"]
+    },
+    "File.Base.Document": {
+      "name": [1,"string"],
+      "title": [2,"string"],
+      "version": [3,"int64"],
+      "is_now": [4,"bool"]
     }
   },
   "calls": {

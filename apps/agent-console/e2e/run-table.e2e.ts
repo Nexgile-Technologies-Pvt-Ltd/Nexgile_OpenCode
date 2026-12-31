@@ -309,6 +309,7 @@ test('several values, all but these, numbers and what must not be there: the lis
 })
 
 test('whoever has only a role of the package finds, sorts and saves nothing by what they do not see', async ({ bench, context, browser }) => {
+  await bench.asWritten('belvedere')
   const { id } = await bench.signInAs(context, 'Lea', { belvedere: ['finance-lead'] })
   await filled(bench, 'belvedere', 60, { person: id, talks: 2 })
   const page = await context.newPage()

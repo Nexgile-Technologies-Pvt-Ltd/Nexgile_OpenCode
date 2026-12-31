@@ -62,7 +62,9 @@ type guest struct {
 	control *lines
 	daemon  *exec.Cmd
 	ended   chan struct{}
-	free    atomic.Int64
+	// What is free on the workspace's disk, and how often it was told
+	free  atomic.Int64
+	frees atomic.Int64
 
 	// The ports that were told last, with which number, the last number that was answered, and who waits for the next answer
 	ports          []int
@@ -78,7 +80,15 @@ func (g *guest) say(m fromGuest) {
 }
 
 func (g *guest) run() error {
+	// They lie in a folder that the machine's own /tmp or /run covers in a moment
+	certificates, err := readCertificates(os.Getenv(certificatesVariable))
+	if err != nil {
+		return err
+	}
 	if err := mountAll(); err != nil {
+		return err
+	}
+	if err := keepCertificates(certificates, "/run/certificates.pem"); err != nil {
 		return err
 	}
 	if err := networkUp(); err != nil {
@@ -115,7 +125,7 @@ func (g *guest) run() error {
 	if err != nil {
 		return err
 	}
-	passed := (&api{socket: engineSocket, room: g.room, portsTold: g.portsTold}).handler()
+	passed := (&api{socket: engineSocket, room: g.room, newRoom: g.newRoom, portsTold: g.portsTold}).handler()
 	go serveAPI(outside, passed)
 	go serveAPI(inside, passed)
 	g.look(nil)
@@ -132,6 +142,8 @@ func (g *guest) follow(asked <-chan toGuest) error {
 		case m := <-asked:
 			if m.Free != nil {
 				g.free.Store(*m.Free)
+				g.frees.Add(1)
+				keepBack(*m.Free)
 			}
 			if m.Told != 0 {
 				g.answer = m.Told
@@ -151,6 +163,32 @@ func (g *guest) follow(asked <-chan toGuest) error {
 			return errors.New("Docker ended by itself: " + lastLines("/run/dockerd.log", 5))
 		}
 	}
+}
+
+// certificatesVariable names the file of authorities, to `guest` as to every program in Go.
+const certificatesVariable = "SSL_CERT_FILE"
+
+// readCertificates reads the file that the runner made: all authorities that a registry's certificate may come from.
+func readCertificates(file string) ([]byte, error) {
+	if file == "" {
+		return nil, nil
+	}
+	all, err := os.ReadFile(file)
+	if err != nil {
+		return nil, fmt.Errorf("the certificates: %w", err)
+	}
+	return all, nil
+}
+
+// keepCertificates writes them to a place that Docker can read, and names it to Docker.
+func keepCertificates(all []byte, file string) error {
+	if all == nil {
+		return nil
+	}
+	if err := os.WriteFile(file, all, 0o644); err != nil {
+		return fmt.Errorf("the certificates: %w", err)
+	}
+	return os.Setenv(certificatesVariable, file)
 }
 
 func mountAll() error {
@@ -362,7 +400,8 @@ func (g *guest) startDocker() error {
 	said := "http://" + net.JoinHostPort(hostAddress.String(), strconv.Itoa(saidPort))
 	g.daemon = exec.Command(engineFolder+"/bin/dockerd", args...)
 	g.daemon.Env = append(os.Environ(), "PATH="+engineFolder+"/bin:"+engineFolder+"/libexec:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/run", "DOCKER_TMPDIR="+diskFolder+"/tmp",
-		"HTTPS_PROXY="+said, "HTTP_PROXY="+said, "NO_PROXY=localhost,127.0.0.1")
+		// One thread for its Go code: handing work between processors costs so much in this kernel that images load half as fast with four
+		"GOMAXPROCS=1", "HTTPS_PROXY="+said, "HTTP_PROXY="+said, "NO_PROXY=localhost,127.0.0.1")
 	_ = os.RemoveAll(diskFolder + "/tmp")
 	_ = os.MkdirAll(diskFolder+"/tmp", 0o700)
 	g.daemon.Stdout, g.daemon.Stderr = log, log
@@ -508,6 +547,53 @@ func (g *guest) room() room {
 	return r
 }
 
+// newRoom is what is left now. What was deleted a moment ago leaves the workspace's disk when the journal is written.
+func (g *guest) newRoom() room {
+	syscall.Sync()
+	since := g.frees.Load()
+	g.say(fromGuest{Free: true})
+	for end := time.Now().Add(time.Second); g.frees.Load() == since && time.Now().Before(end); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	return g.room()
+}
+
+const keptBackFile = "/sys/fs/ext4/ubda/reserved_clusters"
+
+// keepBack lets Docker's disk grow by no more than the workspace's disk has room for. It is a file with holes, and may be
+// larger than what is left beside it: a write that the workspace's disk refuses would break the disk in here, where a full
+// disk is nothing but a sentence to the program that writes. ext4 keeps these blocks back from everybody, also from root.
+func keepBack(workspace int64) {
+	var fs syscall.Statfs_t
+	if syscall.Statfs(diskFolder, &fs) != nil {
+		return
+	}
+	now := strconv.FormatInt(keptBack(int64(fs.Blocks), int64(fs.Bfree), fs.Bsize, workspace, unwritten()), 10)
+	if was, err := os.ReadFile(keptBackFile); err == nil && strings.TrimSpace(string(was)) != now {
+		_ = os.WriteFile(keptBackFile, []byte(now), 0)
+	}
+}
+
+// keptBack is how many blocks nobody may use; ext4's own number while there is room.
+func keptBack(blocks, free, size, workspace, unwritten int64) int64 {
+	return max(min(blocks/50, 4096), free-max(0, workspace-workspaceLeft-unwritten)/size)
+}
+
+// unwritten is what programs wrote and the disk does not have yet, in bytes.
+func unwritten() int64 {
+	return memoryField("Dirty") + memoryField("Writeback")
+}
+
+func memoryField(name string) int64 {
+	b, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return 0
+	}
+	_, rest, _ := strings.Cut("\n"+string(b), "\n"+name+":")
+	n, _ := strconv.ParseInt(strings.Fields(rest + " 0")[0], 10, 64)
+	return n << 10
+}
+
 func (g *guest) tellUsage() {
 	var u usage
 	if res, err := g.docker.Get("http://docker/containers/json"); err == nil {
@@ -521,17 +607,10 @@ func (g *guest) tellUsage() {
 	var fs syscall.Statfs_t
 	if syscall.Statfs(diskFolder, &fs) == nil {
 		u.DiskTotal = int64(fs.Blocks) * fs.Bsize
-		u.DiskUsed = u.DiskTotal - int64(fs.Bavail)*fs.Bsize
+		u.DiskUsed = u.DiskTotal - int64(fs.Bfree)*fs.Bsize
 	}
-	if b, err := os.ReadFile("/proc/meminfo"); err == nil {
-		field := func(name string) int64 {
-			_, rest, _ := strings.Cut(string(b), name+":")
-			n, _ := strconv.ParseInt(strings.Fields(rest + " 0")[0], 10, 64)
-			return n << 10
-		}
-		u.MemoryTotal = field("MemTotal")
-		u.MemoryUsed = u.MemoryTotal - field("MemAvailable")
-	}
+	u.MemoryTotal = memoryField("MemTotal")
+	u.MemoryUsed = u.MemoryTotal - memoryField("MemAvailable")
 	g.say(fromGuest{Usage: &u})
 }
 

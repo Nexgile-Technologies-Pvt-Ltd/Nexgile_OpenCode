@@ -141,6 +141,25 @@ describe('a dictation', () => {
     expect(d.session.snapshot()).toMatchObject({ waiting: 0, problem: null })
   })
 
+  test('somebody slow: it says that the words are being worked at until the last one is there', async () => {
+    const answers: Array<(heard: Heard) => void> = []
+    const d = dictation({ answer: () => new Promise<Heard>((resolve) => { answers.push(resolve) }) })
+    const isWorking = () => d.session.snapshot().isWorking
+    await d.session.start()
+    expect(isWorking()).toBe(false)
+    await d.say([['de', 0, 1, 2]])
+    expect(isWorking()).toBe(true)
+    await d.say([['de', 3, 4]])
+    expect(d.session.snapshot()).toMatchObject({ isWorking: true, waiting: 2, pending: '' })
+    for (let i = 0; i < 2; i++) {
+      expect(isWorking()).toBe(true)
+      answers[i]!({ ok: true, text: `Satz ${i + 1}.`, language: 'de' })
+      await settled()
+    }
+    expect(d.box()).toBe('Satz 1. Satz 2')
+    expect(isWorking()).toBe(false)
+  })
+
   test('the pieces that a service refused go to the model on this computer', async () => {
     const d = dictation({ answer: () => ({ ok: false, code: 'budget' }) })
     await d.session.start()

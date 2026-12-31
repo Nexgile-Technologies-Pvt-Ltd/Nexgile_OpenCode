@@ -43,6 +43,7 @@ export const PART_FROM_START: Readonly<Record<AreaPartName, StartStep | Before<P
   memory: { first: 'decide', what: { en: 'What agents may remember about people, and for how long', de: 'Was Agenten sich über Menschen merken dürfen und wie lange' } },
   organization_rules: { first: 'decide', what: { en: 'Studio gives rules to this area, and hears which ones work here', de: 'Studio gibt diesem Bereich Regeln und erfährt, welche hier gelten' } },
   signs: { first: 'decide', what: { en: 'Studio hears each hour whether agents answer, and each question to a model costs a little', de: 'Studio erfährt jede Stunde, ob Agenten antworten, und jede Frage an ein Modell kostet ein wenig' } },
+  model_choice: { first: 'decide', what: { en: 'Studio hears what the models of this area cost and what they can do', de: 'Studio erfährt, was die Modelle dieses Bereichs kosten und was sie können' } },
   models: { first: 'decide', what: { en: 'To which other vendors of models the texts of a case may go', de: 'An welche anderen Anbieter von Modellen die Texte eines Falls gehen dürfen' } },
   connections: { first: 'decide', what: { en: 'Which systems agents may read and change', de: 'Welche Systeme Agenten lesen und ändern dürfen' } },
   mcp: { first: 'decide', what: { en: 'Which servers get what an agent gives a tool', de: 'Welche Server bekommen, was ein Agent einem Werkzeug gibt' } },

@@ -387,3 +387,71 @@ describe('what is learned from the answers of people', () => {
     await set({ isOn: false }, PUBLIC_REPO)
   })
 })
+
+describe('the repository', () => {
+  const change = (name: string, body: Record<string, unknown>) => fetch(`${world.gh.apiUrl}/_dev/repos/${name}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  /** What GitHub tells an installation when a repository is given to it or taken away. */
+  const told = (action: 'added' | 'removed', name: string, installation = 42) => {
+    const repo = { id: 50_002, name: name.split('/')[1], full_name: name, private: false }
+    return world.deliver('installation_repositories', JSON.stringify({ action, installation: { id: installation }, repository_selection: installation === 44 ? 'all' : 'selected', repositories_added: action === 'added' ? [repo] : [], repositories_removed: action === 'removed' ? [repo] : [], sender: { login: 'acme-owner' } }))
+  }
+  const settings = async () => (await world.w.t.admin`select strictness, limit_pr_usd::float8 as pr, branches, is_on as "isOn" from review_repositories where repository_id = ${world.repoId[PUBLIC_REPO]!}`)[0]
+  const kept = { strictness: 'should', pr: 1.5, branches: ['main'], isOn: true }
+
+  test('it is renamed and moved to another account: its settings, its rules and what it learned go with it, and the review stands under the new name', async () => {
+    await set({ strictness: 'should', limitPrUsd: 1.5, branches: ['main'] }, PUBLIC_REPO)
+    await world.onMain({ 'REVIEW.md': RULES }, PUBLIC_REPO)
+    world.look = () => ({ findings: [said({ file: file() })] })
+    const before = await world.open(own(), {}, PUBLIC_REPO)
+    expect(await world.settle()).toEqual([])
+    expect(world.comments(before, PUBLIC_REPO)).toHaveLength(1)
+    // the App is on the other account as well, and connected to the same organisation
+    await world.w.t.admin`
+      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+      select ${Bun.randomUUIDv7()}, org_id, provider, '44', 'octo-big', account_type, 'all', permissions, installed_by, created_at, updated_at from git_installations where external_id = '42' and org_id = ${world.A}`
+    for (const name of ['octo-org/words-of-old', 'octo-big/words-of-old']) {
+      const was = (await world.w.t.admin`select full_name as name from repositories where id = ${world.repoId[PUBLIC_REPO]!}`)[0]!.name as string
+      expect(await (await change(was, { full_name: name })).json()).toMatchObject({ repository: name })
+      if (name.startsWith('octo-big')) for (const [action, id] of [['removed', 42], ['added', 44]] as const) expect(await told(action, name, id)).toBeLessThan(300)
+      expect(await world.settle()).toEqual([])
+      expect(await settings()).toEqual(kept)
+      const { number } = await world.dev(name, { title: 'Run it', body: 'After the move.', head: `moved-${name.split('/')[0]}`, files: own() })
+      world.requests.length = 0
+      expect(await world.settle()).toEqual([])
+      expect(world.requests[0]!.checkout!.repositoryPath).toEndWith(`/${name}`)
+      expect(rulesIn(lastLook())).toEqual([`REVIEW.md for the whole repository: ${RULES.trimEnd()}`])
+      expect(world.comments(number, name).map((c) => [c.path, c.line])).toEqual([[file(), 1]])
+      expect(world.checks(number, undefined, name).map((c) => c.conclusion)).toEqual(['success'])
+      const page = (await world.w.call(world.c.members.A.owner, 'GET', `/api/v1/orgs/${world.A}/review/overview`)).body.repositories as Array<{ repositoryId: string; fullName: string }>
+      expect(page.find((r) => r.repositoryId === world.repoId[PUBLIC_REPO])).toMatchObject({ fullName: name })
+    }
+    // the pull request from before is still the same one: what was found there is not written once more
+    await world.push(before, { 'src/more.ts': 'export const more = 1\n' }, {}, 'octo-big/words-of-old')
+    expect(await world.settle()).toEqual([])
+    expect(world.comments(before, 'octo-big/words-of-old')).toHaveLength(1)
+  })
+
+  test('it is taken from the App and given back: meanwhile nothing is reviewed, then everything is as it was', async () => {
+    const name = 'octo-big/words-of-old'
+    const listed = async () => ((await world.w.call(world.c.members.A.owner, 'GET', `/api/v1/orgs/${world.A}/review/overview`)).body.repositories as Array<{ fullName: string }>).some((r) => r.fullName === name)
+    expect(await listed()).toBe(true)
+    expect(await told('removed', name, 44)).toBeLessThan(300)
+    expect(await world.settle()).toEqual([])
+    expect(await listed()).toBe(false)
+    const number = await world.open(own(), {}, name)
+    expect(await world.settle()).toEqual([])
+    expect([world.requests, world.checks(number, undefined, name)]).toEqual([[], []])
+    // whoever has the address of the settings changes nothing of a repository that is not there
+    const gone = await world.w.call(world.c.members.A.owner, 'PUT', `/api/v1/orgs/${world.A}/review/repositories/${world.repoId[PUBLIC_REPO]}`, { isOn: false })
+    expect(gone.status).toBe(404)
+
+    expect(await told('added', name, 44)).toBeLessThan(300)
+    expect(await world.settle()).toEqual([])
+    expect(await listed()).toBe(true)
+    expect(await settings()).toEqual(kept)
+    world.look = () => ({ findings: [said({ file: file() })] })
+    await world.push(number, { 'src/again.ts': 'export const again = 1\n' }, {}, name)
+    expect(await world.settle()).toEqual([])
+    expect(world.comments(number, name)).toHaveLength(1)
+  })
+})

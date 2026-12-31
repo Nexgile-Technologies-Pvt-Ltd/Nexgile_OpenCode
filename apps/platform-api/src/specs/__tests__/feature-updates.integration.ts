@@ -19,6 +19,7 @@ import { FEATURE_UPDATE_INSTRUCTION } from '@nexgile/spec-model/features'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
+import { setFullDepth } from '../../../test/helpers/full-depth.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig, SpecsCollabConfig } from '../../config.ts'
@@ -322,9 +323,12 @@ describe('DOC-1.2: a finished spec updates its features', () => {
     const english = await aFeature(projectId, 'checkout', 'Checkout')
     expect(await update(english, 'Saved cards')).not.toContain('Write all of it in')
     expect((await w.call(P.owner, 'PUT', `${org()}/spec-projects/${projectId}/writing-standard`, { requirementIds: 'numbered', terminology: false, behaviourRules: false, language: 'de' })).status).toBe(200)
-    const prompt = await update(await aFeature(projectId, 'kasse', 'Kasse'), 'Saved cards again')
-    expect(prompt).toContain("Keep the document's sections (Überblick, Begriffe, Anforderungen, Verhalten und Regeln, Nicht im Umfang)")
-    expect(prompt).toContain('Write all of it in German (Deutsch)')
+    for (const [on, sections] of [[false, 'Überblick, Begriffe, Anforderungen, Verhalten und Regeln, Nicht im Umfang'], [true, 'Überblick, Begriffe, Anforderungen, Regeln, Gehört nicht dazu']] as const) {
+      await setFullDepth(w, on, A)
+      const prompt = await update(await aFeature(projectId, on ? 'kasse' : 'ladentisch', on ? 'Kasse' : 'Ladentisch'), `Saved cards again, ${on}`)
+      expect(prompt).toContain(`Keep the document's sections (${sections})`)
+      expect(prompt).toContain('Write all of it in German (Deutsch)')
+    }
     // the feature written in English stays in English, whatever the project writes now
     await w.t.admin`update spec_documents set markdown = '# Checkout\n\n## Overview\n\nThe page where the buyer pays with a card that is saved for the next time.\n\n## Requirements\n\n- The buyer pays by card.\n' where id = ${english.id}`
     const kept = await update(english, 'Karten sichern')

@@ -7,7 +7,8 @@
  * 2. the session cookie, when there is one, is a valid PLT-03 session;
  * 3. the ticket exists in the organisation of the path, is unused and unexpired (it is used now), is for the
  *    `documentId` of the query, and was given to the cookie's session;
- * 4. the document and the person are under their connection limits (else a plain 429 `limit_reached`).
+ * 4. the address of the request is one from which the organisation is reached, else 4403 (CTL-4);
+ * 5. the document and the person are under their connection limits (else a plain 429 `limit_reached`).
  * A failed check 1 to 3 upgrades and closes at once with 4401, so a browser sees why (a refused upgrade only shows
  * as code 1006). The access line of PLT-01 does not run for an upgrade: this route logs `specs.collab.upgrade`
  * itself, with the route template only, never the URL (it holds the ticket).
@@ -22,6 +23,8 @@ import type { SpecsCollabConfig } from '../../config.ts'
 import { ANONYMOUS, type Principal } from '../../http/context.ts'
 import { ApiError, toErrorResponse } from '../../http/errors.ts'
 import type { Authenticator } from '../../http/middleware/authenticate.ts'
+import type { AddressLists } from '../../modules/address-lists/address-lists.ts'
+import { comesFrom, fromRequest } from '../../modules/address-lists/came-from.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { WebSocketData, WebSocketRoute } from '../../server.ts'
 import { TokenBucket } from './limits.ts'
@@ -53,6 +56,8 @@ export type CollabSocketData = {
   user: CollabUser
   refuse: { code: number; reason: string } | null
   conn: CollabConnection | null
+  /** Who sent the ticket, with from where the socket came. */
+  caller?: Principal
 }
 
 export interface CollabSocketDeps {
@@ -62,14 +67,22 @@ export interface CollabSocketDeps {
   logger: Logger
   service: CollabService
   now?: () => number
+  /** CTL-4: the addresses from which an organisation is reached, and how many proxies stand in front (index.ts). */
+  addresses?: { lists: Pick<AddressLists, 'onLook' | 'outside'>; trustProxyHops: number }
 }
 
 let connectionSeq = 0
 
 export function collabSocketRoute(deps: CollabSocketDeps): WebSocketRoute<CollabSocketData> {
-  const { config, db, service } = deps
+  const { addresses, config, db, service } = deps
   const now = deps.now ?? Date.now
   const log = deps.logger.child({ route: ROUTE_TEMPLATE })
+
+  // for as long as the service runs, as the route itself
+  const open = new Set<CollabSocketData>()
+  addresses?.lists.onLook(() => {
+    for (const { caller, conn, orgId } of open) if (conn && caller && addresses.lists.outside(caller, orgId)) service.closeLoose(conn, CLOSE.accessLost, 'address_refused')
+  })
 
   const refused = (orgId: string, code: number, reason: string, extra: Record<string, unknown> = {}): { data: CollabSocketData } => {
     log.info('Collaboration socket refused', { event: 'specs.collab.upgrade', outcome: 'refused', close_code: code, reason, org_id: orgId, ...extra })
@@ -106,6 +119,10 @@ export function collabSocketRoute(deps: CollabSocketDeps): WebSocketRoute<Collab
       if (documentId.toLowerCase() !== t.documentId) return refused(orgId, CLOSE.ticket, 'ticket_other_document', ids)
       if (principal.kind === 'user' && principal.sessionId !== t.sessionId) return refused(orgId, CLOSE.ticket, 'ticket_other_session', ids)
 
+      // CTL-4: the ticket was given to an address of the organisation; the socket comes from one too. Another host has no cookie of the session
+      const caller = comesFrom<Principal>({ kind: 'user', userId: t.userId, sessionId: t.sessionId, identityProviderId: null }, addresses && fromRequest(req, meta.clientIp, addresses.trustProxyHops))
+      if (addresses?.lists.outside(caller, orgId)) return refused(orgId, CLOSE.accessLost, 'address_refused', ids)
+
       const counts = service.counts
       const over =
         counts.ofDocument(t.documentId) >= config.maxConnectionsPerDocument ? 'connections_per_document' : counts.ofPerson(t.userId) >= config.maxConnectionsPerPerson ? 'connections_per_person' : null
@@ -130,6 +147,7 @@ export function collabSocketRoute(deps: CollabSocketDeps): WebSocketRoute<Collab
           user: { id: t.userId, name: (person?.name ?? '').slice(0, 100) || 'Someone', color: colourOf(t.userId), ...(person?.guest ? { guest: true as const } : {}) },
           refuse: null,
           conn: null,
+          caller,
         },
       }
     },
@@ -167,6 +185,7 @@ export function collabSocketRoute(deps: CollabSocketDeps): WebSocketRoute<Collab
           },
         }
         d.conn = conn
+        open.add(d)
         service.open(d.orgId, d.documentId, conn)
       },
       message(ws, message) {
@@ -182,6 +201,7 @@ export function collabSocketRoute(deps: CollabSocketDeps): WebSocketRoute<Collab
       close(ws, code) {
         const conn = ws.data.conn
         if (!conn) return
+        open.delete(ws.data)
         service.detach(conn)
         log.info('Collaboration socket closed', { event: 'specs.collab.closed', code, org_id: ws.data.orgId, user_id: conn.userId, document_id: ws.data.documentId })
       },

@@ -1,6 +1,7 @@
 /** How each person wants to hear of findings, and what is new for them, in the database (EVA-8; migration 0656_studio_findings_of_all.sql). Rules are in told.ts and digest.ts. */
 import type { OrgTx, Tx } from '@nexgile/db'
 import { STUDIO_OPEN_FINDINGS, type StudioSeverity } from '@nexgile/platform-client'
+import { runsStudio } from '../../access/store.ts'
 import { textList } from '../../lists.ts'
 import { isFor, keeperOf, proposalWaits, titleLine } from '../findings-store.ts'
 import { chatHears } from './chats-store.ts'
@@ -47,7 +48,7 @@ export async function expectDigests(tx: OrgTx, projectId: string, at: Date): Pro
     where m.org_id = ${tx.orgId} and not exists (select 1 from studio_finding_choices c where c.org_id = m.org_id and c.user_id = m.user_id)
       and exists (select 1 from studio_findings f join studio_projects p on p.org_id = f.org_id and p.id = f.project_id
         where f.org_id = ${tx.orgId} and (f.project_id = ${projectId} or p.branch_of = ${projectId}) and f.joined_into is null and f.state = any(${textList(tx, STUDIO_OPEN_FINDINGS)})
-          and (${keeperOf(tx)} = m.user_id or (m.role in ('owner', 'admin') and not exists (select 1 from memberships k where k.org_id = ${tx.orgId} and k.user_id = ${keeperOf(tx)}))))
+          and (${keeperOf(tx)} = m.user_id or (${runsStudio(tx)} and not exists (select 1 from memberships k where k.org_id = ${tx.orgId} and k.user_id = ${keeperOf(tx)}))))
     on conflict do nothing`
 }
 
