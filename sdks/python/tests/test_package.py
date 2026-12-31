@@ -540,6 +540,34 @@ def test_a_document_that_is_kept_in_a_knowledge_base() -> None:
     assert "`items` names no list: items=w.input.topics." in no_list
 
 
+def test_steps_with_a_key_of_the_area() -> None:
+    def written(describe: Callable[[Steps], None]) -> list[dict[str, Any]]:
+        fields = {"letter": data.text(), "paper": data.file(), "rows": data.list(data.object({"iban": data.text()}))}
+        given = workflow("work", time_zone="UTC", case_key="${run.id}", input=fields, deadline="1d")
+        return cast(list[dict[str, Any]], given(describe).value["steps"])
+
+    def describe(w: Steps) -> None:
+        lock = w.encrypt("lock", w.input.rows, fields=["iban"], way="aes-256-gcm", key="k", bound_to=w.input.letter, on_failure="continue")
+        w.encrypt("paper", w.input.paper, way="openpgp", key="k", more_keys=["l"], sign_with="m", file_name=f"{w.input.letter}.pgp")
+        w.decrypt("open", lock.output.value, fields=["iban"], way="aes-256-gcm", key="k", agents_may_read=["iban"], after=[lock])
+        w.decrypt("read", w.input.letter, way="rsa-oaep-256", key="k", output={"a": data.integer()}, agents_may_read=True)
+        w.sign("sign", w.input.letter, way="ed25519", key="k", layout={"as": "hex"})
+        w.check_signature("look", "${input.paper}", signature="${input.letter}", way="openpgp", key="k", more_keys=["l"])
+
+    lock, paper, opened, read_, signed, looked = written(describe)
+    assert list(lock) == ["id", "title", "kind", "do", "way", "key", "value", "fields", "bound_to", "on_failure"]
+    assert (lock["kind"], lock["do"], lock["value"], lock["bound_to"]) == ("protect", "encrypt", "${input.rows}", "${input.letter}")
+    assert (paper["more_keys"], paper["sign_with"], paper["file_name"]) == (["l"], "m", "${input.letter}.pgp")
+    assert (opened["do"], opened["agents_may_read"], opened["after"]) == ("decrypt", ["iban"], ["lock"])
+    assert (read_["agents_may_read"], read_["output"]["properties"]) == (True, {"a": {"type": "integer"}})
+    assert (signed["do"], signed["layout"]) == ("sign", {"as": "hex"})
+    assert (looked["do"], looked["value"], looked["signature"]) == ("check", "${input.paper}", "${input.letter}")
+
+    given = testing.signed("signature", "hmac-sha256", "k", of="letter")
+    assert given.value == {"at": "signature", "do": "sign", "of": "letter", "way": "hmac-sha256", "key": "k"}
+    assert testing.encrypted("rows", "openpgp", "k", fields=["iban"]).value["do"] == "encrypt"
+
+
 def _no(step: object) -> None:
     """A step whose result nobody needs, in a function of one line."""
 

@@ -655,6 +655,7 @@ message File {
   Recognised recognised = 19;
   bool has_pictures = 20;
   Base base = 21;
+  bool is_shut = 22;
 
   message Problem {
     string code = 1;
@@ -809,9 +810,9 @@ message Question {
   string state = 2;
   // One of: shown, not_yet, no_right, deleted, other_person, conversation.
   string values = 3;
-  // One of: card, iban, us_ssn, email, phone, secret, name, address, birth_date, user_name, tax_id, national_id,
-  // health_id, passport, driving_licence, number_plate, bank_code, ip_address, mac_address, location, link, date, time,
-  // age, device_number, town, country, region, organisation, job.
+  // One of: card, iban, us_ssn, email, phone, name, address, birth_date, user_name, tax_id, national_id, health_id,
+  // passport, driving_licence, number_plate, bank_code, ip_address, mac_address, location, link, date, time, age,
+  // device_number, town, country, region, organisation, job, opened.
   repeated string true_values = 4;
   string title = 5;
   string text = 6;
@@ -1075,9 +1076,9 @@ message Approval {
   string state = 2;
   // One of: shown, not_yet, no_right, deleted.
   string values = 3;
-  // One of: card, iban, us_ssn, email, phone, secret, name, address, birth_date, user_name, tax_id, national_id,
-  // health_id, passport, driving_licence, number_plate, bank_code, ip_address, mac_address, location, link, date, time,
-  // age, device_number, town, country, region, organisation, job.
+  // One of: card, iban, us_ssn, email, phone, name, address, birth_date, user_name, tax_id, national_id, health_id,
+  // passport, driving_licence, number_plate, bank_code, ip_address, mac_address, location, link, date, time, age,
+  // device_number, town, country, region, organisation, job, opened.
   repeated string true_values = 4;
   string title = 5;
   string action = 6;
@@ -1249,7 +1250,7 @@ message Approval {
     optional string newer = 8;
     HoldsList holds = 9;
     optional string looked_by = 10;
-    // One of: shown, other_person.
+    // One of: shown, other_person, opened.
     string values = 11;
     .nexgile.runtime.v1.File.Read read = 12;
     .nexgile.runtime.v1.File.Recognised recognised = 13;

@@ -5356,6 +5356,233 @@
             },
             "kind": {
               "type": "string",
+              "const": "protect"
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "do": {
+              "type": "string",
+              "enum": [
+                "encrypt",
+                "decrypt",
+                "sign",
+                "check"
+              ],
+              "description": "What it does: \"encrypt\", \"decrypt\", \"sign\", or \"check\" a signature."
+            },
+            "way": {
+              "type": "string",
+              "enum": [
+                "aes-256-gcm",
+                "rsa-oaep-256",
+                "openpgp",
+                "hmac-sha256",
+                "rsa-sha256",
+                "rsa-pss-sha256",
+                "ed25519"
+              ],
+              "description": "With what. To encrypt: \"aes-256-gcm\" (both sides have the same key), \"rsa-oaep-256\" (a public key) or \"openpgp\" (the usual form for files). To sign: \"hmac-sha256\", \"rsa-sha256\", \"rsa-pss-sha256\", \"ed25519\" or \"openpgp\"."
+            },
+            "key": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+              "description": "The key: the name of a secret of the area, such as \"north-pgp\". An administrator gives it, with the purpose \"lock\" or \"sign\". The package never holds it."
+            },
+            "more_keys": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+              },
+              "description": "Only for \"openpgp\": more keys. Each of them can open what is encrypted, signs too, or has to have signed too."
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it works on: a text, a number, an object, a list or a file: \"${input.salaries}\"."
+            },
+            "fields": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 300,
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*){0,7}$"
+              },
+              "description": "Only these fields of the object, or of each item of the list: [iban]. One that is missing somewhere is left out there."
+            },
+            "signature": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "Only for \"check\": the signature that stands beside the value, a text or a file. Items of a list have it in their field \"signature\"."
+            },
+            "sign_with": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+              "description": "Only for \"encrypt\" with \"openpgp\": the key that signs it too."
+            },
+            "signed_by": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+              "description": "Only for \"decrypt\" with \"openpgp\": the key that has to have signed it. Without a right signature nothing is given out."
+            },
+            "layout": {
+              "type": "object",
+              "properties": {
+                "as": {
+                  "type": "string",
+                  "enum": [
+                    "base64",
+                    "base64url",
+                    "hex",
+                    "jws"
+                  ],
+                  "description": "How the bytes are written: \"base64\" (when nothing is written), \"base64url\" or \"hex\". A signature can be \"jws\" too."
+                },
+                "order": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "nonce",
+                      "text",
+                      "tag"
+                    ]
+                  },
+                  "description": "Only for \"aes-256-gcm\": what stands behind what. [nonce, text, tag] when nothing is written."
+                }
+              },
+              "additionalProperties": false,
+              "description": "A layout of the partner. Without it, the usual form, which says with which key it was locked."
+            },
+            "bound_to": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "What it belongs to, such as \"contract ${input.number}\". It opens only when the same is said again, so nobody can put it into another place."
+            },
+            "output": {
+              "description": "Only for \"decrypt\": the shape of what was in the text, when it is JSON. Without it, it is a text.",
+              "$ref": "#/$defs/Data"
+            },
+            "agents_may_read": {
+              "anyOf": [
+                {
+                  "type": "boolean",
+                  "const": true
+                },
+                {
+                  "minItems": 1,
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  }
+                }
+              ],
+              "description": "Only for \"decrypt\": what agents may read of it: true, or fields such as [number, until]; of a file, its columns. They read a sign in place of everything else."
+            },
+            "file_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "How the new file is called. Without it, the name of the file with another ending."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "kind",
+            "do",
+            "way",
+            "key",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "kind": {
+              "type": "string",
               "const": "workflow"
             },
             "after": {

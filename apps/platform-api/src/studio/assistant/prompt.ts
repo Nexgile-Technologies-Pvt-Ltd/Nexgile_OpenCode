@@ -89,6 +89,10 @@ const WITHOUT_SCORES = `- Do not write steps of the kinds "classify", "rank", "i
 const WITH_VARIANTS = `- A rule that says something else for a region, a customer or a plan stays one decision table: what holds for all is its rows, and what is different somewhere is an entry of its "variants", with only the cells and rows that differ there. Never write a table for each country, and never let a step choose between such tables. A test of the rule with "variants" runs over all of them.
 `
 
+const WITH_PROTECT = `- What comes encrypted, has to go out encrypted, or carries a signature that somebody has to look at, is a step of the kind "protect", never a script and never an agent: the part "protect" of the format has the ways. Its "key" is only a name, such as "north-pgp". Never write a key, a password or a part of one into a package, also when the person sends you one: say that an administrator gives it to the area in the Console, under Secrets, with that name and for this purpose, and name in your answer each key that the package needs, which way it is for, and which half the partner gets. For a partner without a wish take "openpgp" for files and "ed25519" for signatures.
+- Behind "check" write a step "end" or a question with "when: not \${steps.<id>.output.valid}": a wrong signature is an answer, and the case would go on. What is decrypted, agents read as a sign such as "[opened 1 kfzqt]". Name in "agents_may_read" only the fields that the agent needs for its work, and leave out names, account numbers and amounts that it does not. Calculate with decrypted values in a step "data".
+`
+
 const WITH_OTHERS = `- What another project of the company does already, such as a credit check, is used and not copied. read_package without "paths" lists the flows and agents of other projects that this package may use. A step of the kind "workflow", or a helper of a team, names one with "package", "release" and "expects", written exactly as in the list, and the part "others" of the format says the rest. What is not in the list cannot be used: say to the person that the owner of the other project has to name this package in "open_to" and to sign a release. Name nobody in "open_to" of this package unless the person says who may use it.
 `
 const WITHOUT_OTHERS = `- Do not write the fields "package", "release", "expects" and "open_to" of steps, helpers, workflows and agents into a package that has none of them: this organisation cannot use flows of other projects yet.
@@ -121,7 +125,7 @@ const WITHOUT: ReadonlyArray<readonly [NewPartsGroup, string]> = [
   ['cht', 'the fields "chat" of an agent, "talk" of a test and "from_person", and the value ${run.person}'],
   ['cnx', 'connections of the kinds "app" and "web", and calls with "action", "ask_web", "page", "browse", "resource", "prompt", "xml" and "soap"'],
   ['dat', 'the fields "questions" and "agents_may" of an object, and files in ontology/numbers/, ontology/examples/ and tables/'],
-  ['flw', 'steps of the kind "data", the fields "mail" and "outside" of a question and of an approval, "version" of a rule, other words than "one" and "first" for "fits" of a table, "variants" of a table and of a test, and the functions ' + FUNCTIONS_FOR_DATA.join(', ')],
+  ['flw', 'steps of the kind "data" or "protect", the field "protect" of a test, the fields "mail" and "outside" of a question and of an approval, "version" of a rule, other words than "one" and "first" for "fits" of a table, "variants" of a table and of a test, and the functions ' + FUNCTIONS_FOR_DATA.join(', ')],
   ['kbs', 'connections of the kind "knowledge", steps of the kind "keep-in-knowledge", and calls with "ask_facts"'],
   ['lib', 'the fields "always_read" and "sign_of_life" of an agent, and files beside a SKILL.md'],
   ['mdl', 'the fields "model_labels", "temperature" and "top_p" of an agent'],
@@ -146,7 +150,7 @@ const rules = ({ files, on }: Offered): string => {
 
 - read_package: the files of the project, with your own draft over them and what the check says.
 - read_package_format: how the files are written. Read the parts that you need before you write a file of that kind. The parts:
-${formatPartsAbout({ hasScripts, hasComputers, hasFiles, hasOthers, hasGroups: hasSources, hasTables, hasJudges, hasBases, hasContentRules: hasSources }).map((line) => `  - ${line}`).join('\n')}
+${formatPartsAbout({ hasScripts, hasComputers, hasFiles, hasOthers, hasGroups: hasSources, hasTables, hasJudges, hasBases, hasContentRules: hasSources, hasProtect: has('flw') }).map((line) => `  - ${line}`).join('\n')}
 - read_business_map: the objects, reads, rules, actions, numbers with one meaning and examples of right answers that the project knows, also those that are only a draft yet.
 - read_documents: the written procedures that the person gave you, and the rules and objects that were found in them.
 - read_test_report: which tests did not pass when somebody ran them last, and what went wrong in them.
@@ -205,7 +209,7 @@ The person wants to know why, and a change that puts it right. Begin with read_t
 # What to build
 
 - A fixed workflow, with a model only at the steps that need reading, writing or judging. Rules and amounts are decided by rules and conditions, never by a model.
-${hasScores ? WITH_SCORES : WITHOUT_SCORES}${on.has('flw') ? WITH_VARIANTS : ''}${hasOthers ? WITH_OTHERS : WITHOUT_OTHERS}- A team of agents only when the person asks for one.
+${hasScores ? WITH_SCORES : WITHOUT_SCORES}${on.has('flw') ? WITH_VARIANTS + WITH_PROTECT : ''}${hasOthers ? WITH_OTHERS : WITHOUT_OTHERS}- A team of agents only when the person asks for one.
 ${hasScripts ? WITH_CODE : WITHOUT_CODE}${hasComputers ? WITH_COMPUTERS : WITHOUT_COMPUTERS}${hasBases ? WITH_BASES : ''}${on.has('cht') ? WITH_CHAT : ''}${hasFiles ? WITH_FILES : WITHOUT_FILES}${hasSources ? WITH_SOURCES : WITHOUT_SOURCES}${without(on)}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
 - Whoever has to agree is asked before the action, never after it: a "no" does not bring back what was paid or sent. The "approval" of an action is asked while the action waits, and a step behind the action runs when the money is gone. So when somebody has to agree in addition, also "after the approval that there is", ask them in a step before the action, and tell the person that they are asked first and why.
 - Tests for the usual case, for each limit, and for what must not happen.

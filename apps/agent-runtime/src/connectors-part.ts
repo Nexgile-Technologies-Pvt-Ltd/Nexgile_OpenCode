@@ -30,7 +30,7 @@ import type { Network, OpenNetwork } from '@nexgile/agent-runtime/http'
 import { connectionsIn, partsToGive } from '@nexgile/agent-runtime/models'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
 import { type CallTrouble, whyNoCall } from '@nexgile/agent-runtime/schedules'
-import { AreaSecrets, connectionOfModelKey, EVENT_SECRET, eventSecretName, isMemoryServiceKey, keyServices, localSecrets, namedOfRow, nextOfRow, referenceOf, rowOfNamed, SECRET_PLACES, secretPlace, type SecretSettings, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
+import { AreaSecrets, type AreaSecretsDeps, connectionOfModelKey, EVENT_SECRET, eventSecretName, isMemoryServiceKey, keyServices, localSecrets, namedOfRow, nextOfRow, referenceOf, rowOfNamed, SECRET_PLACES, secretPlace, type SecretSettings, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { deleteConnection, deleteSecret, getSecretRow, holdSettings, listConnectionRows, listConnections, listSecrets, putConnection, putSecret, type AreaTx, type SetConnection, type SetConnections, type SetPlace, type Store } from '@nexgile/agent-runtime/store'
 import { WORKER_SECRET, workerSecretName, WorkerSettingsSchema } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -487,8 +487,8 @@ interface Base {
 export const servicesOf = ({ settings, network, env, clock }: Pick<Base, 'settings' | 'network' | 'env' | 'clock'>): ReturnType<typeof keyServices> =>
   keyServices(settings.secrets, { fetch: network.fetch, own: localSecrets(env, settings.folder), now: () => machineNow(clock), env })
 
-export function createSecrets({ settings, store, network, env, clock, log }: Base): AreaSecrets {
-  return new AreaSecrets({ store, clock, keys: settings.encryptionKeys, env, services: servicesOf({ settings, network, env, clock }), log })
+export function createSecrets({ settings, store, network, env, clock, log, isKey }: Base & Pick<AreaSecretsDeps, 'isKey'>): AreaSecrets {
+  return new AreaSecrets({ store, clock, keys: settings.encryptionKeys, env, services: servicesOf({ settings, network, env, clock }), log, ...(isKey && { isKey }) })
 }
 
 /** By this address the sign-in services of MCP servers know the program. The document stands there (`oauth_client.document`). */

@@ -266,6 +266,17 @@ describe('texts', () => {
     expect(sheetsIn(answer).map(([, state]) => state)).toEqual(['not_done', 'read'])
     expect((await sheet(sent)).content).toEqual({ kind: 'picture', file: mine.id, name: 'shelf.png', media: 'image/png', shows: 'A shelf' })
   })
+
+  test('a picture that a step has opened with a key is shown only when agents may read it (#2169)', async () => {
+    const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+    const [hidden, open] = [await t.handIn(PNG, { name: 'payslip.png' }), await t.handIn(PNG, { name: 'plan.png' })]
+    await t.w.sql`update files set opened = '{}' where id = ${hidden.id}`
+    await t.w.sql`update files set opened = '{"agents": true}' where id = ${open.id}`
+    t.says([{ calls: [show({ kind: 'picture', title: 'Payslip', file: hidden.id, shows: 'A payslip' })] }, { calls: [show({ kind: 'picture', title: 'Plan', file: open.id, shows: 'A plan' })] }, 'There.'])
+    const sent = await t.begin('Show both', { files: [hidden.id, open.id] })
+    expect(sheetsIn(await t.answer(sent)).map(([, state]) => state)).toEqual(['not_done', 'read'])
+    expect((await sheet(sent)).content).toMatchObject({ file: open.id })
+  })
 })
 
 describe('what the area hides', () => {

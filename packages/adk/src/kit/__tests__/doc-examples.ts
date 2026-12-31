@@ -405,6 +405,26 @@ export const keeping = workflow('keeping', { timeZone: 'Europe/Berlin', case: { 
   // @end
   w.end('kept', { message: `It stands at ${solved.output.address}.` })
 })
+export const keys = workflow('keys', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.month }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { month: 'text', people: list({ number: 'text', iban: 'text' }), table: file(), salaries: file(), receipt: 'text', signature: 'text' }, deadline: '1d' }, (w) => {
+  // @example workflow.ts StepBuilder.encrypt
+  const rows = w.encrypt('lock', { value: w.input.people, fields: ['iban'], way: 'aes-256-gcm', key: 'salary-table', boundTo: `salaries ${w.input.month}` })
+  w.encrypt('for-bank', { file: w.input.table, way: 'openpgp', key: 'bank-pgp', signWith: 'salary-pgp', fileName: `Bank ${w.input.month}.csv.pgp` })
+  // @end
+  // @example workflow.ts StepBuilder.decrypt
+  const salaries = w.decrypt('open', { file: w.input.salaries, way: 'openpgp', key: 'salary-pgp', signedBy: 'provider-pgp', agentsMayRead: ['Personnel number'] })
+  w.data('sums', (data) => ({ people: data.rows('people', salaries.output.file, { number: { heading: 'Personnel number' }, gross: { heading: 'Gross', type: 'decimal' } }) }))
+  // @end
+  // @example workflow.ts StepBuilder.sign
+  const signed = w.sign('seal', { value: w.input.receipt, way: 'ed25519', key: 'our-signature', layout: { as: 'jws' } })
+  w.data('told', () => ({ signature: signed.output.signature }))
+  // @end
+  // @example workflow.ts StepBuilder.checkSignature
+  const right = w.checkSignature('is-right', { value: w.input.receipt, signature: w.input.signature, way: 'hmac-sha256', key: 'bank-signature', layout: { as: 'hex' } })
+  w.end('refused', { when: right.output.valid.not(), state: 'failed', message: 'The signature of the bank is not right.' })
+  // @end
+  w.end('done')
+  return { rows: rows.output.value }
+})
 // @example workflow.ts workflow
 export const refund = workflow('refund', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', letter: 'text' }, deadline: '10d' }, (w) => {
   const facts = w.agent('read-letter', reader, { letter: w.input.letter })

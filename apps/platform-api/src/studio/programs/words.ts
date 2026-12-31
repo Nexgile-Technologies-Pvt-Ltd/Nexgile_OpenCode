@@ -111,6 +111,7 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.map.serviceFile': { says: 'Read the description of a service at an address, so that drafts can be made from it.' },
   'studio.map.checks': { says: 'Add the results of checks of the map against the real systems.' },
   'studio.documents.read': { says: 'Read the text of a document, so that drafts can be made from it.' },
+  'studio.protect.try': { says: 'Try a step that encrypts or signs, there and back with made-up keys. It keeps nothing.' },
   // tests, tries and judges
   'studio.tests.get': { says: 'The sets of tests of a project, and how the last run went.' },
   'studio.tests.files': { says: 'The tests as files of the package.' },

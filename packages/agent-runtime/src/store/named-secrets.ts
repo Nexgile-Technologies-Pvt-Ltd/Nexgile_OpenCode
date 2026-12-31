@@ -1,7 +1,7 @@
 /** The named secrets of an area (TOL-1) beside their values, which stand with the other secrets (connections.ts): when each was used, and what the places say to a new one. */
 import type { Json } from '../contracts/index.ts'
-import { rowOfNamed, rowOfNext } from '../secrets/named-keys.ts'
-import { type AreaTx, sqlOf } from './internal.ts'
+import { idOfKept, rowOfKept, rowOfNamed, rowOfNext } from '../secrets/named-keys.ts'
+import { all, type AreaTx, sqlOf } from './internal.ts'
 
 export interface NamedSecretRow {
   name: string
@@ -46,8 +46,25 @@ export async function putOldOfNamed(tx: AreaTx, name: string, { ciphertext, keyI
     update secrets set old_ciphertext = ${ciphertext}, old_key_id = ${keyId}, old_until = ${until} where area_id = ${tx.area} and name = ${rowOfNamed(name)}`
 }
 
+/** A key that a secret had before. It still opens what was locked with it. */
+export interface KeptKeyRow {
+  /** The number of the key. */
+  id: string
+  ciphertext: Uint8Array
+  keyId: string
+  by: string
+  /** Since then it locks nothing any more. */
+  at: Date
+}
+/** The newest first: most texts are from yesterday. */
+export async function listKeptKeys(tx: AreaTx, name: string): Promise<KeptKeyRow[]> {
+  const rows = all(await sqlOf(tx)<Omit<KeptKeyRow, 'id'> & { name: string }>`
+    select name, ciphertext, key_id as "keyId", changed_by as by, changed_at as at from secrets where area_id = ${tx.area} and starts_with(name, ${rowOfKept(name, '')}) order by changed_at desc, name`)
+  return rows.map(({ name: row, ciphertext, ...rest }) => ({ ...rest, id: idOfKept(row), ciphertext: new Uint8Array(ciphertext) }))
+}
+
 /** All that the database has of it. Whoever calls it knows that nothing uses it. */
 export async function deleteNamedSecret(tx: AreaTx, name: string): Promise<void> {
-  await sqlOf(tx)`delete from secrets where area_id = ${tx.area} and name in (${rowOfNamed(name)}, ${rowOfNext(name)})`
+  await sqlOf(tx)`delete from secrets where area_id = ${tx.area} and (name in (${rowOfNamed(name)}, ${rowOfNext(name)}) or starts_with(name, ${rowOfKept(name, '')}))`
   await sqlOf(tx)`delete from named_secrets where area_id = ${tx.area} and name = ${name}`
 }

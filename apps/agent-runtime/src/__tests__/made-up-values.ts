@@ -65,6 +65,12 @@ export const FUNCTIONS = ['things', 'looks', 'fails', 'did']
 interface Step { [field: string]: unknown; id: string }
 interface ModelRequest { messages: Array<{ role: string; content?: unknown }>; tools?: Array<{ function: { name: string } }> }
 
+/** What its commands say and print, what stands in its files and why it wants a package stand in the record, and Lea is asked for the package. */
+const onWorkbench = (id: string, agent: string, text: string): Step => ({
+  id, title: id, kind: 'workbench', agent, goal: 'Look at all of it.', with: { text }, workbench: { image: 'general', network: { connection: 'portal', packages: { pypi: ['pandas'] } }, commands: 9, keep: '1d', ask: { to: 'role:shop-lead', deadline: '5d', stand_in: 'role:shop-lead' } },
+  budget: { money: { amount: '5.00', currency: 'EUR' } }, timeout: '30m', on_failure: 'continue',
+})
+
 /** Steps that can hand on a text, and where it stands. */
 class Maker {
   private count = 0
@@ -91,7 +97,7 @@ class Maker {
     const id = `s${++this.count}`
     const gives = (field = 'text') => seen.push(`\${steps.${id}.output.${field}}`)
     const text = this.text(seen)
-    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'write', 'write', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'keep', 'keep', 'find', 'find', 'shelve', 'shelve', 'shelve', 'shelf', 'decide', 'decide', 'sort', 'order', 'better', 'plan', 'plan', 'computer', 'computer', 'workbench', 'workbench', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
+    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'write', 'write', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'keep', 'keep', 'find', 'find', 'shelve', 'shelve', 'shelve', 'shelf', 'decide', 'decide', 'sort', 'order', 'better', 'plan', 'plan', 'computer', 'computer', 'workbench', 'workbench', 'seal', 'seal', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
     const step: Step = { id, title: id }
     switch (random.pick(kinds)) {
       case 'read':
@@ -136,6 +142,13 @@ class Maker {
         Object.assign(step, { kind: 'write-file', name: `${id} ${text}`, as: 'md', content: 'It says: {{text}}', with: { text }, on_failure: 'continue' })
         gives('name')
         break
+      case 'seal': {
+        // whoever locks a text and opens it again has it as before, and whose it is goes with it
+        const lock = { id: `${id}c`, title: 'Lock', kind: 'protect', do: 'encrypt', way: 'aes-256-gcm', key: 'sealer', value: random.pick(seen.slice(-3)) }
+        const open = { id: `${id}o`, title: 'Open', kind: 'protect', do: 'decrypt', way: 'aes-256-gcm', key: 'sealer', value: `\${steps.${id}c.output.value}`, ...random.pick([{ agents_may_read: true }, {}]) }
+        seen.push(`\${steps.${id}o.output.value}`)
+        return { id, title: id, kind: 'parallel', branches: [{ id: `b${id}`, title: 'Seal', steps: [lock, open] }] }
+      }
       case 'rule':
         Object.assign(step, { kind: 'rule', rule: 'hands-on', with: { text } })
         gives()
@@ -214,11 +227,7 @@ class Maker {
         gives('result.text')
         break
       case 'workbench':
-        // what its commands say and print, what stands in its files and why it wants a package stand in the record, and Lea is asked for the package
-        Object.assign(step, {
-          kind: 'workbench', agent: 'surfer', goal: 'Look at all of it.', with: { text }, workbench: { image: 'general', network: { connection: 'portal', packages: { pypi: ['pandas'] } }, commands: 9, keep: '1d', ask: { to: 'role:shop-lead', deadline: '5d', stand_in: 'role:shop-lead' } },
-          budget: { money: { amount: '5.00', currency: 'EUR' } }, timeout: '30m', on_failure: 'continue',
-        })
+        Object.assign(step, onWorkbench(id, 'surfer', text))
         gives('result.text')
         break
       case 'wait':
@@ -278,9 +287,14 @@ class Maker {
     }
   }
 
+  /** A workbench on which nothing lies that a person has read with their own access, so that operators may look at it. */
+  private benched(): { steps: Step[]; seen: string[] } {
+    return { seen: ['${input.text}'], steps: [onWorkbench('benched', 'digger', '${input.text}')] }
+  }
+
   workflow(id: string): string {
     const { random } = this
-    const { steps, seen } = id === DOOR ? { steps: [{ id: 'clerk', title: 'clerk', kind: 'agent', agent: 'clerk', with: { text: '${input.text}' } }], seen: ['${input.text}'] } : id === 'flow-0' ? this.always() : this.list(0, ['${input.text}', '${kept.last}'], 6)
+    const { steps, seen } = id === DOOR ? { steps: [{ id: 'clerk', title: 'clerk', kind: 'agent', agent: 'clerk', with: { text: '${input.text}' } }], seen: ['${input.text}'] } : id === 'flow-0' ? this.always() : id === 'flow-1' ? this.benched() : this.list(0, ['${input.text}', '${kept.last}'], 6)
     const message = random.below(3) === 0 ? 'It is done.' : random.below(3) === 0 ? 'Done: ${input.text}' : `Done: ${this.text(seen)}`
     const isInner = id.startsWith('inner')
     const file = {
@@ -580,7 +594,7 @@ use: ${use}
 input: { type: object, properties: { text: ${TEXT} }, required: [text] }
 output: ${JSON.stringify({ type: 'array', maxItems: 10, items: part })}
 ${HEAD}`
-    for (const [id, more] of [['clerk', `mode: act\ntools: [${reads}, ${ACTIONS.flatMap(([id]) => (id.startsWith('act-') ? [`action:${id}`] : [])).join(', ')}]\nteam: { helpers: [{ agent: looker }] }`], ['looker', `mode: read\ntools: [${reads}]`], ['surfer', `mode: act\ntools: [${reads}]`]] as const) files[`agents/${id}.yaml`] = `id: ${id}
+    for (const [id, more] of [['clerk', `mode: act\ntools: [${reads}, ${ACTIONS.flatMap(([id]) => (id.startsWith('act-') ? [`action:${id}`] : [])).join(', ')}]\nteam: { helpers: [{ agent: looker }] }`], ['looker', `mode: read\ntools: [${reads}]`], ['surfer', `mode: act\ntools: [${reads}]`], ['digger', 'mode: act\ntools: []']] as const) files[`agents/${id}.yaml`] = `id: ${id}
 title: ${id}
 role: You hand things on.
 instructions: Hand it on.

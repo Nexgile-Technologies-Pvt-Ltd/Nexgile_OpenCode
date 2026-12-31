@@ -20,7 +20,7 @@ import { sha256 } from '../store/objects.ts'
 import { folderOfFile } from './folder.ts'
 import { forgetGoneFiles, forgetOne } from './gone.ts'
 import { FILE_ID, type FilePlace } from './in-input.ts'
-import { lookInto } from './look.ts'
+import { type FileToLookAt, lookInto } from './look.ts'
 import { fileName } from './name.ts'
 import { FileLost, FileParts, newFileKey, PART_BYTES } from './parts.ts'
 import { type FileRules, MOST_FOR_BASES, MOST_FOR_SOURCE, MOST_OF_A_FILE, MOST_UNUSED } from './rules.ts'
@@ -102,8 +102,10 @@ export class Files {
   }
 
   /** A file that somebody made up for a try or a test, which is only its text. It is ready at once: there is nothing to look into. `number`: a test names it already. */
-  async tell(areaId: string, by: FileGiver, made: TestFile, number?: string): Promise<{ kind: 'ready'; file: FileRow } | FileRefused> {
-    const { bytes, told } = bytesTold(made)
+  async tell(areaId: string, by: FileGiver, made: TestFile & { bytes?: Uint8Array }, number?: string): Promise<{ kind: 'ready'; file: FileRow } | FileRefused> {
+    const { bytes: own, told } = bytesTold(made)
+    // somebody has encrypted it: when it is opened, it is this file again
+    const bytes = made.bytes ?? own
     const begun = await this.make({ areaId, by, name: made.name, type: mediaTypeOf(made.name), size: bytes.length }, told, number)
     if (begun.kind === 'refused') return begun
     const { id, type } = begun.file
@@ -246,14 +248,19 @@ export class Files {
    * A look at a file that is whole in the memory, such as one that somebody gives with an answer. Nothing of it is kept here. Throws `ScannerAway`
    * when the area names a program for viruses, and that gives no answer.
    */
-  async lookAt(areaId: string, { id, name, bytes, by }: { id: string; name: string; bytes: Uint8Array; by: FileGiver }): Promise<FileFound> {
+  lookAt(areaId: string, { id, name, bytes, by }: { id: string; name: string; bytes: Uint8Array; by: FileGiver }): Promise<FileFound> {
+    const places = { size: bytes.length, read: async (from: number, to: number) => bytes.subarray(from, to) }
+    return this.lookThrough(areaId, { id, name, places, bytes: async function* () { yield bytes }, by })
+  }
+
+  /** The same for one whose bytes lie in the object store already, without a row: it is never whole in the memory. */
+  async lookThrough(areaId: string, { by, ...file }: Omit<FileToLookAt, 'said'> & { by: FileGiver }): Promise<FileFound> {
     const { store, clock, rulesOf } = this.options
     const { scanner } = rulesOf(areaId)
     const end = await looking.turn()
     try {
-      const places = { size: bytes.length, read: async (from: number, to: number) => bytes.subarray(from, to) }
-      const found = await lookInto({ id, name, said: null, places, bytes: async function* () { yield bytes } }, scanner, () => clock.now(), this.stopped.signal)
-      if (isVirus(found)) await store.inArea(areaId, (tx) => tellOfVirus(tx, clock, { id, by, scanner: scanner!.name }, found), 'files.look')
+      const found = await lookInto({ ...file, said: null }, scanner, () => clock.now(), this.stopped.signal)
+      if (isVirus(found)) await store.inArea(areaId, (tx) => tellOfVirus(tx, clock, { id: file.id, by, scanner: scanner!.name }, found), 'files.look')
       return found
     } finally {
       end()

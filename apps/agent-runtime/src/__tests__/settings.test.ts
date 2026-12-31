@@ -992,6 +992,29 @@ describe('the key services of the company', () => {
   })
 })
 
+describe('the secrets of an area by their names', () => {
+  /** An area with these secrets, and a connection that signs in with one of them. */
+  const area = (secrets: string, named: string) => but('  sales:\n', `    features: [connections, flows]\n    secrets:\n${secrets}
+    connections:
+      ledger: { kind: http, settings: { url: https://ledger.example.com, sign_in: bearer }, secret: { named: ${named} } }
+  sales:\n`)
+
+  test('one that is a key for steps that encrypt and sign signs in nowhere (#2169)', () => {
+    const both = '      shop: { place: { env: SHOP } }\n      north-pgp: { place: { env: NORTH }, purposes: [lock, sign] }'
+    expect(read(area(both, 'shop')).areas[0]!.secrets).toMatchObject({ shop: { place: { env: 'SHOP' } }, 'north-pgp': { purposes: ['lock', 'sign'] } })
+    expect(problems(area(both, 'north-pgp')).map(({ field, message }) => `${field} ${message}`)).toEqual([
+      'areas.finance.connections.ledger.secret The secret "north-pgp" is a key for steps that encrypt and sign. It never leaves the Runtime, so nothing signs in with it.',
+    ])
+  })
+  test.each([
+    ['none', '[]', 'purposes'],
+    ['one twice', '[lock, lock]', 'names a purpose twice'],
+    ['another one', '[open]', 'purposes'],
+  ])('the purposes of a key: %s is a mistake', (_name, purposes, says) => {
+    expect(problems(area(`      shop: { place: { env: SHOP } }\n      north-pgp: { purposes: ${purposes} }`, 'shop')).map(({ field, message }) => `${field} ${message}`)).toEqual([expect.stringContaining(says)])
+  })
+})
+
 describe('development', () => {
   const WORKER_KEY = `nxr_${'made-up'.padEnd(43, '0')}`
   const dev = (from: string, to: string): string => {

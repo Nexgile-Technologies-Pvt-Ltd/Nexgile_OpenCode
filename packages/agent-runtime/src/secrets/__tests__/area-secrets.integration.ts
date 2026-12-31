@@ -247,6 +247,45 @@ describe('a key service', () => {
   })
 })
 
+describe('a named secret that is a key for steps that encrypt and sign (#2169)', () => {
+  const KEY = 'made-up-key-of-the-area'
+  const withKey = () => new AreaSecrets({ store: t.store, clock, keys: KEYS, env, services: {}, isKey: (area, secret) => area === 'finance' && secret === 'north-pgp', log: { warn: () => {} } })
+  beforeEach(async () => {
+    for (const [name, value] of [['named:north-pgp', KEY], ['named:shop', 'token-of-the-shop']] as const) await store(name, value)
+    for (const [name, secret] of [['ledger', 'north-pgp'], ['orders', 'shop']] as const) await put(name, ['named', secret])
+  })
+  const refused = async (work: Promise<unknown>) => {
+    const error = await work.then(() => null, (error: unknown) => error)
+    expect(error).toBeInstanceOf(SecretUnreadable)
+    expect(error).toMatchObject({ code: 'not_allowed' })
+    expect((error as Error).message).toContain('north-pgp')
+    expect((error as Error).message).not.toContain(KEY)
+  }
+
+  test('goes to the step, and to nothing that would send it out of the house', async () => {
+    const all = withKey()
+    expect(await all.readKey('finance', 'north-pgp', 'no step can use it')).toEqual([KEY])
+    // a connection, an address, a check of a signature and the look of an administrator, each by its row or by its place in the settings
+    await refused(all.read('finance', 'ledger'))
+    await refused(all.look('finance', 'ledger'))
+    const place = { source: 'named', reference: 'north-pgp' } as const
+    await refused(all.readPlace('finance', 'site.shop', place, 'the address cannot be asked'))
+    await refused(all.readBoth('finance', 'events.shop', place, 'no signature is checked'))
+    await refused(all.lookAtPlace('finance', 'site.shop', place))
+    // operators hear of it, without the key
+    const told = JSON.stringify(await troubles())
+    expect(told).toContain('north-pgp')
+    expect(told).not.toContain(KEY)
+  })
+  test('stands in the way of no other secret, and of no other area that has one of the same name', async () => {
+    const all = withKey()
+    expect(await all.read('finance', 'orders')).toBe('token-of-the-shop')
+    await store('named:north-pgp', 'token-of-sales', { area: 'sales' })
+    await put('ledger', ['named', 'north-pgp'], 'sales')
+    expect(await all.read('sales', 'ledger')).toBe('token-of-sales')
+  })
+})
+
 test('operators hear of the same thing again after ten minutes, also when they took note of it', async () => {
   await put('ledger', ['environment', 'FINANCE_NOTHING'])
   expect([await codeOf('ledger'), await codeOf('ledger')]).toEqual(['not_there', 'not_there'])
