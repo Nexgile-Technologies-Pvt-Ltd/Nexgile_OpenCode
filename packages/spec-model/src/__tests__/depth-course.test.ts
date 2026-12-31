@@ -57,7 +57,7 @@ describe('the course of a requirement', () => {
     const spared = afterFill(afterLook(newCourse(['done_twice']), again(first), o), fillOf({ done_twice: { do: 'not_needed', why: 'It is a rule.' } }), o)
     expect(afterLook(spared, again(first), o)).toMatchObject({ step: 'done', cases: { done_twice: { is: 'not_needed', at: null, why: 'It is a rule.' } } })
     // what it wrote since is what counts, not the words that it named before
-    const wrote = afterFill(afterLook(claimed, again(first, 'Who is told?'), o), fillOf({ done_twice: { do: 'criteria', criteria: [{ text: 'THEN the second person is told', from: null }] } }), o)
+    const wrote = afterFill(afterLook(claimed, again(first, 'Who is told?'), o), fillOf({ done_twice: { do: 'criteria', criteria: [{ text: 'THEN the second person is told', from: first }] } }), o)
     expect(afterLook(wrote, again(first), o).step).toBe('done')
     expect(states(afterLook(wrote, again(first), o))).toEqual({ done_twice: 'question' })
     const likely = { ...o, isLikely: () => true }

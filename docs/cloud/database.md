@@ -2264,7 +2264,7 @@ The base tables:
   bytes of a `pending` object come, and which of its parts have arrived, so that a large file goes on where it stopped. Expand only: two columns that may be empty.
 - `0616_depth_checks.sql` (DPH-5, [is it complete?](../specs/checks.md#is-it-complete)) adds two tables on the tenant convention with `area_limit`.
   `depth_checks`: a second agent looks whether pages are complete, those of an answer (`message_id`) or one document (`document_id`), one at a time of each;
-  `notes` is what one reading of the sources found, kept so that nobody reads the same ones twice (`sources_sha`). `depth_check_requirements`: how far it is
+  `notes` is what one reading of the sources found, kept so that nobody reads the same ones twice (`sources_sha`), or since when somebody reads them. `depth_check_requirements`: how far it is
   with each requirement, whose words it knows again by a digest (`text_sha`). `spec_agent_chat_messages` gets `depth_check`: how the check of an answer
   stands. All go with the answer, the document and the project. Expand only: new tables, and a column that is empty.
 - `0617_own_machines.sql` (MCH-9, [machines of a customer](own-machines.md)) adds five tables on the tenant convention: `own_machines`, one for each machine

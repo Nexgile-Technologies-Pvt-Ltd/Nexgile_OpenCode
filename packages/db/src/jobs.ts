@@ -107,6 +107,11 @@ async function insertJob(tx: Tx, input: EnqueueInput, orgId: string | null): Pro
 export interface JobQueue {
   /** Add a job. With `tx` it is part of that transaction (it exists only if the change commits); `orgId` defaults to the transaction's. Returns the id. */
   enqueue(input: EnqueueInput, tx?: Tx & { orgId?: string }): Promise<string>
+  /**
+   * Lets a job of the transaction's organisation wait until `runAt` instead; false when it has begun already, or is over. Whoever does it again
+   * and again before its time says with it that they are still there.
+   */
+  putOff(dedupeKey: string, runAt: Date, tx: Tx & { orgId: string }): Promise<boolean>
   /** Register a recurring job; `enqueueDue` adds it once per period across all instances. */
   schedule(schedule: Schedule): void
   readonly schedules: readonly Schedule[]
@@ -151,6 +156,10 @@ export function createJobQueue(db: Db): JobQueue {
       if (orgId) return db.withOrg(orgId, (t) => insertJob(t, input, orgId), { name: 'jobs.enqueue' })
       // A platform job (no organisation) is invisible to nexgile_app, so its dedupe lookup needs the system role.
       return db.system('jobs.claim', (t) => insertJob(t, input, null), { name: 'jobs.enqueue' })
+    },
+    async putOff(dedupeKey, runAt, tx) {
+      const rows = await tx.named('jobs.put_off')`update jobs set run_at = ${runAt} where dedupe_key = ${dedupeKey} and org_id = ${tx.orgId} and status in ('queued', 'failed') returning id`
+      return rows.length > 0
     },
     schedule(s) {
       if (!JOB_KIND.test(s.kind)) throw new TypeError(`job kind must look like "area.action": ${s.kind}`)

@@ -170,7 +170,7 @@ queued before an owner turned it off ends **Refused** (`no_ai_connection`) witho
 | "The agent could not start, because a limit of the plan is reached." | The plan has no room for the project's agent workspace, which counts as a workspace, or another limit of the plan is reached. | Delete a workspace that nobody needs, or ask an owner or admin for a larger plan. |
 | "The agent stopped or could not start, because the workspaces have used the time that the plan allows in a month." | The agent sleeps when nobody asks it anything, and waking it needs runner time ([usage-and-quotas.md](../cloud/usage-and-quotas.md)). | Wait for the next month, or ask an owner or admin for a larger plan. |
 | "This job did not start: the agent had no AI connection it could use." | An automation queued the job while the organisation had no shared AI connection the agent can use (see "What the agent sees and keeps"). | An Owner or Admin checks it under Settings, AI. |
-| "This job was interrupted by a restart and never finished." | No answer arrived within the job's time and a minute more. A new version of the service alone does not end a job: the agent works on in its workspace, the job shows **Starting** for a moment, and its answer is picked up. | Start it again. |
+| "This job was interrupted by a restart and never finished." | No answer arrived within the job's time and a minute more. A new version of the service alone does not end a job: the agent works on in its workspace, the job shows **Starting** for a moment, and its answer is picked up. A job that asks the model several times (such as [is it complete?](checks.md#is-it-complete)) goes on by itself about two minutes after its server was killed; after three servers in a row it ends with this sentence. | Start it again. |
 | "The document or its spec was deleted before the agent started." | The target went away while the job waited. | Nothing to do. |
 
 Your document is unchanged in every case.
@@ -370,6 +370,8 @@ name the items and themes it was given; anything else in its answer is dropped a
   A job that has all it needs in its prompt (below: "no tools") has none at all: it opens no file and runs no command,
   whatever a text in that prompt asks for.
   It runs hidden, with no connected sources or tools of the workspace and no memory between jobs.
+  It is told the day, and not the time, its session or the skills of the workspace: many such jobs read the same long text one after the other, and the provider takes
+  a tenth or less for words that it read a moment ago, but only up to the first word that differs.
 - **Confidentiality labels** hold for a job as for a chat ([confidentiality-labels.md](confidentiality-labels.md#what-the-agent-gets)): it gets
   only what the model of its connection may get. When files were left out, the first suggestion of the job says how many. A picked source
   that is kept from the model by the time the job starts is left out too.

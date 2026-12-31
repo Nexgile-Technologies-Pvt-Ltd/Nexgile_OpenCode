@@ -24,13 +24,14 @@ import { ISSUE_INVESTIGATOR_TURN_CONTEXT } from '../../modes/issue-investigator-
 import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
 import { getSpecDefaultWorkflow } from '../../config/storage/preferences.ts';
 import { sanitizePromptLine } from '../../prompts/prompt-sanitize.ts';
-import { getDateTimeContext, getWorkingDirectoryContext } from '../../prompts/system.ts';
+import { getDateContext, getDateTimeContext, getWorkingDirectoryContext } from '../../prompts/system.ts';
 import {
   formatStableGitDeveloperContext,
   formatVolatileGitDeveloperContext,
 } from '../../prompts/developer-context.ts';
 import { getAgentIgnoreChecker } from '../../ignore/loader.ts';
 import { getSessionPlansPath, getSessionDataPath, getSessionPath } from '../../sessions/storage.ts';
+import { isPromptOnlySession } from '../session-scoped-tool-callback-registry.ts';
 import type {
   PromptBuilderConfig,
   ContextBlockOptions,
@@ -126,6 +127,8 @@ export class PromptBuilder {
     options: ContextBlockOptions,
     sourceStateBlock?: string
   ): string[] {
+    // All it needs is in its prompt: no tool, folder, skill or source of the session is of use to it, and the names in them are new in each session
+    if (isPromptOnlySession(this.config.session?.id)) return [getDateContext()];
     const parts: string[] = [];
 
     // Date/time first (kept on the user tail to preserve prompt caching)
@@ -195,6 +198,7 @@ export class PromptBuilder {
    * number of times per turn.
    */
   buildStableContextParts(): string[] {
+    if (isPromptOnlySession(this.config.session?.id)) return [];
     const parts: string[] = [];
 
     // Workspace capabilities

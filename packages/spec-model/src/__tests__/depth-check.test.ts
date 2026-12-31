@@ -122,7 +122,7 @@ describe('what is the same in every question', () => {
   test('stands first: the job, then the sources, then the page, so that a model reads the job and the sources once for all pages', () => {
     const second = { ...PAGE, title: 'Pay an invoice', otherPages: ['Approve an invoice'], requirements: PAGE.requirements.slice(0, 1) }
     const alike = (a: string, b: string) => [...a].findIndex((c, i) => c !== b[i])
-    const gap = (key: string): DepthGap => ({ key, requirement: 'R1', what: { caseId: 'limits', source: null, why: `Nobody says (${key}).`, wrote: [], said: '', doubt: '' } })
+    const gap = (key: string): DepthGap => ({ key, requirement: 'R1', what: { caseId: 'limits', source: null, why: `Nobody says (${key}).`, wrote: [], said: '' } })
     for (const ask of [
       (page: DepthPage) => buildDepthLookPrompt({ page, look: page === PAGE ? [{ requirement: 'R1', cases: CASES.map((c) => c.id) }] : [{ requirement: 'R1', cases: ['limits'], said: [{ caseId: 'limits', why: 'No amount.' }] }], cases: CASES, language: 'English' }),
       (page: DepthPage) => buildDepthFindPrompt({ page, language: 'English' }),

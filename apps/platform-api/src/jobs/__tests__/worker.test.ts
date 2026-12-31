@@ -47,6 +47,7 @@ describe('worker', () => {
       schedules: [],
       schedule: () => {},
       enqueue: async () => 'job',
+      putOff: async () => true,
       enqueueDue: async () => {},
       claim: async (_worker, kinds, limit) => {
         const jobs: ClaimedJob[] = []

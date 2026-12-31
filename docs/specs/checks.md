@@ -337,6 +337,9 @@ writing cost, or US$0.10 for each requirement where that is not known, but at le
 did and what it cost, and has a **Stop**. What was filled until then stays; the pages are always whole. A check that ended early, for example because the day's
 limit was reached, says why, and what it did not look at can be looked at later.
 
+When the server that works on a check is killed, another one goes on with it after about two minutes, from the last step that was kept: nothing is written twice,
+and at most one step is paid for again.
+
 **Who.** A page is looked at for the person whose agent wrote it. Somebody who has only a part of the project, or a guest, gets no check: a second reader would
 need sources that they may not see. They see what a check of somebody else found in the pages that they may open.
 
