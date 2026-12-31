@@ -138,6 +138,8 @@ interface ShownPiece {
   prNumber: number | null
   prUrl: string | null
   threadState: ThreadRow['state'] | null
+  /** Its workspace could not start: the thread goes on when somebody starts the workspace again. */
+  isWorkspaceDown: boolean
   threadPullRequest: Pick<NonNullable<ThreadRow['pullRequest']>, 'state' | 'checks'> | null
   report: string | null
   workspaceId: string | null
@@ -147,9 +149,12 @@ interface ShownPiece {
 }
 
 const ENDED: ReadonlySet<string> = new Set(['finished', 'failed', 'stopped'])
-function stateOf({ state, outcome, threadState, threadPullRequest: pr }: ShownPiece): RepairBatchPiece['state'] {
+function stateOf({ state, outcome, threadState, isWorkspaceDown, threadPullRequest: pr }: ShownPiece): RepairBatchPiece['state'] {
   if (state === 'waiting') return 'waiting'
   if (outcome) return outcome
+  // it goes on when a person answered: whoever looks at the group has to hear of it
+  if (threadState === 'needs_you') return 'asks'
+  if (isWorkspaceDown && threadState !== null && !ENDED.has(threadState)) return 'no_workspace'
   // while the thread works its pull request may be a draft whose tests fail: that says nothing yet
   if (!pr || (threadState !== null && !ENDED.has(threadState))) return 'working'
   return pr.state === 'draft' || pr.checks === 'failing' ? 'tests_fail' : 'ready'
@@ -161,7 +166,7 @@ export async function shownBatches(tx: OrgTx, open: OpenRepositories, viewer: { 
     from security_batches b where b.org_id = ${tx.orgId} ${id ? tx.fragment`and b.id = ${id}` : tx.fragment``} order by b.ended_at is null desc, b.asked_at desc, b.id desc limit 20`
   const pieces = await tx.named('security.batch_pieces')<ShownPiece>`
     select p.batch_id as "batchId", p.n, p.repository_id as "repositoryId", r.full_name as "repositoryName", ${inOpenRepository(tx, tx.fragment`p.repository_id`, open)} as "isOpen", p.state, p.outcome, p.why, p.packages, cardinality(p.findings) as findings,
-      s.pr_number as "prNumber", s.pr_url as "prUrl", t.state as "threadState", case when t.pr_url is null then null else json_build_object('state', coalesce(t.pr_state, 'open'), 'checks', coalesce(t.pr_checks, 'none')) end as "threadPullRequest", t.report, t.workspace_id as "workspaceId", (select o.slug from organizations o where o.id = p.org_id) as "orgSlug",
+      s.pr_number as "prNumber", s.pr_url as "prUrl", t.state as "threadState", exists (select 1 from workspaces w where w.org_id = t.org_id and w.id = t.workspace_id and w.state = 'failed') as "isWorkspaceDown", case when t.pr_url is null then null else json_build_object('state', coalesce(t.pr_state, 'open'), 'checks', coalesce(t.pr_checks, 'none')) end as "threadPullRequest", t.report, t.workspace_id as "workspaceId", (select o.slug from organizations o where o.id = p.org_id) as "orgSlug",
       t.runner_project_slug as "runnerProjectSlug", t.runner_thread_id as "runnerThreadId",
       coalesce((select jsonb_agg(jsonb_build_object('kind', c.kind, 'name', c.name, 'entries', c.entries) order by c.entries desc, c.name) from (
         select 'scanner' as kind, src.name, count(*) as entries from security_source_entries e join security_source_projects j on j.org_id = e.org_id and j.id = e.project_id join security_sources src on src.org_id = j.org_id and src.id = j.source_id

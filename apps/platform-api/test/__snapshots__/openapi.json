@@ -63060,6 +63060,8 @@
                                   "enum": [
                                     "waiting",
                                     "working",
+                                    "asks",
+                                    "no_workspace",
                                     "tests_fail",
                                     "ready",
                                     "merged",
@@ -63472,6 +63474,8 @@
                             "enum": [
                               "waiting",
                               "working",
+                              "asks",
+                              "no_workspace",
                               "tests_fail",
                               "ready",
                               "merged",
