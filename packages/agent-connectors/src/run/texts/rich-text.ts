@@ -18,7 +18,7 @@ export interface Pages {
 
 // ── From Contentful ─────────────────────────────────────────────────────────────
 
-const MARKS: Readonly<Record<string, Exclude<keyof Look, 'link'>>> = { bold: 'strong', italic: 'em', underline: 'underlined', code: 'code', superscript: 'sup', subscript: 'sub', strikethrough: 'struck' }
+const MARKS: Readonly<Record<string, Exclude<keyof Look, 'link' | 'picture'>>> = { bold: 'strong', italic: 'em', underline: 'underlined', code: 'code', superscript: 'sup', subscript: 'sub', strikethrough: 'struck' }
 const NAMED: Readonly<Record<string, string>> = { 'embedded-entry-block': 'entry', 'embedded-entry-inline': 'entry', 'embedded-asset-block': 'asset', 'embedded-resource-block': 'entry of another space', 'embedded-resource-inline': 'entry of another space' }
 
 const targetOf = ({ data }: Node): string => {

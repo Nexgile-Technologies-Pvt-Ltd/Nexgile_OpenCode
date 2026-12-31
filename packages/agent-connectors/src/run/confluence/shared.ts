@@ -252,7 +252,7 @@ export interface Content {
   status: string
   title: string
   space?: { key: string }
-  ancestors?: Array<{ id: string; type?: string }>
+  ancestors?: Array<{ id: string; type?: string; title?: string }>
   container?: { id: string | number; type?: string; title?: string }
   body?: { storage?: { value: string } }
   history?: { createdBy?: User; createdDate: string }

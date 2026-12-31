@@ -1196,23 +1196,31 @@ It follows these documents, read on 2026-12-28: [docs.atlassian.com/software/jir
 | A file without "X-Atlassian-Token: nocheck", or with the name of one that the page has | 403, 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v1/api-group-content---attachments/#api-wiki-rest-api-content-id-child-attachment-post) |
 | A page that this account may not see | 404, as if it were not there | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-id-get) |
 | A change of a page that this account may only read | 404 for a page and its comments, 403 for labels and files | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-id-put) |
+| Names for who may change a page without the account that asks | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-content-permissions/#api-pages-id-permissions-put) |
+| A value of a program at a page whose version is not the next one | 409 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-content-properties/#api-pages-page-id-properties-property-id-put) |
 | A question of the search with a field or a sign that it does not have | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/cql-fields/) |
 
-It does not play: blog posts, databases, live documents, templates and tasks as such; a text in the other format beyond its paragraphs; the points that a call costs in an hour; webhooks, which only an app inside of Confluence has.
+It does not play: databases, live documents, whiteboards and tasks as such; who may see a space, as something that a call changes; the roles of a space, and templates as something that a call changes; a text in the other format beyond its paragraphs; the points that a call costs in an hour; webhooks, which only an app inside of Confluence has.
 
 It follows these documents, read on 2026-12-28: [developer.atlassian.com/cloud/confluence/rest/v2/intro](https://developer.atlassian.com/cloud/confluence/rest/v2/intro/), [developer.atlassian.com/cloud/confluence/rest/v1/intro](https://developer.atlassian.com/cloud/confluence/rest/v1/intro/), [developer.atlassian.com/cloud/confluence/oauth-2-3lo-apps](https://developer.atlassian.com/cloud/confluence/oauth-2-3lo-apps/), [developer.atlassian.com/cloud/confluence/rate-limiting](https://developer.atlassian.com/cloud/confluence/rate-limiting/), [developer.atlassian.com/cloud/confluence/advanced-searching-using-cql](https://developer.atlassian.com/cloud/confluence/advanced-searching-using-cql/).
 
 | Command | What it takes and does |
 | --- | --- |
-| `POST /_dev/confluence/page` | `{ "space": "SALES", "title": "…", "text"?, "below"?: "Sales", "person"?: "eddie", "labels"?: [] }` makes a page as a person. A page is named by its title or its number, a space is one of SALES, OPS, STAFF, ~mia |
+| `POST /_dev/confluence/page` | `{ "space": "SALES", "title": "…", "text"?, "below"?: "Sales", "person"?: "eddie", "labels"?: [] }` makes a page as a person. A page is named by its title or its number, a space by its key: SALES, OPS, STAFF, ~mia, or one that a call has made |
+| `POST /_dev/confluence/space` | `{ "space": "OLD", "title": "Old things", "archived"?: true, "people"?: ["olivia"], "pages"?: 5000 }` makes a space, for these people only when they are named, with a tree of so many pages in it |
+| `POST /_dev/confluence/post` | `{ "space": "SALES", "title": "…", "text"?, "person"?: "eddie", "labels"?: [] }` writes a blog post as a person |
 | `POST /_dev/confluence/change` | `{ "page": "Price list 2027", "title"?, "text"?, "person"?: "eddie", "note"? }` changes a page as a person, which makes a new version |
-| `POST /_dev/confluence/comment` | `{ "page": "Price list 2027", "text": "…", "person"?: "mia", "answers"?: "<number of a comment>", "words"?: "words of the page that it is about", "at_blog_post"?: true }` comments as a person |
+| `POST /_dev/confluence/comment` | `{ "page": "Price list 2027", "text": "…", "person"?: "mia", "answers"?: "<number of a comment>", "words"?: "words of the page that it is about", "is_settled"?: true, "at_blog_post"?: true }` comments as a person |
 | `POST /_dev/confluence/edit_comment` | { "comment": "<number>", "text": "…" }: its writer changes a comment |
 | `POST /_dev/confluence/file` | `{ "page": "Price list 2027", "name": "a.txt", "text": "…", "person"?: "eddie" }` attaches a file as a person, or a new version of it |
 | `POST /_dev/confluence/label` | `{ "page": "Price list 2027", "label": "old", "on"?: false }` gives a page a label, or takes it away |
 | `POST /_dev/confluence/state` | { "page": "Office keys", "to": "trashed" }: somebody moves a page to the trash or the archive ("archived"), or back ("current") |
 | `POST /_dev/confluence/delete` | `{ "page": "Office keys" }` deletes a page for good |
-| `POST /_dev/confluence/readers` | { "page": "Discounts", "people": ["mia"] }: only they see the page from now on. "people": null for everybody |
+| `POST /_dev/confluence/readers` | { "page": "Discounts", "people": ["mia"], "groups"?: ["Finance"], "editors"?: ["mia"] }: only they see the page from now on, and only the editors change it. "people": null for everybody |
+| `POST /_dev/confluence/members` | { "group": "Finance", "people": ["olivia", "mia"] }: who is in a group from now on |
+| `POST /_dev/confluence/template` | { "name": "…", "text": "<p>…</p>", "about"?, "space"?: "SALES" }: a template of the site, or of one space, as Confluence keeps it |
+| `POST /_dev/confluence/folder` | { "title": "…", "space": "OPS", "below"?: "Operations" }: a folder, below a page by its title or a folder by its number, which can have pages below it |
+| `POST /_dev/confluence/copies` | { "at_once": 1 }: how many pages of a copy with what is below it are made with each call. 0: it stands still |
 | `POST /_dev/confluence/role` | { "person": "eddie", "only_reads": true }: this person can only read from now on |
 | `POST /_dev/confluence/approvals` | { "space": "OPS", "on"?: false }: each page of the space needs an approval before it is published |
 | `POST /_dev/confluence/revoke` | { "person": "mia" }: the person takes the access of the app away |
@@ -1233,23 +1241,28 @@ It follows these documents, read on 2026-12-28: [developer.atlassian.com/cloud/c
 | A file without "X-Atlassian-Token: nocheck", or with the name of one that the page has | 403, 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v1/api-group-content---attachments/#api-wiki-rest-api-content-id-child-attachment-post) |
 | A page that this account may not see | 404, as if it were not there | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-id-get) |
 | A change of a page that this account may only read | 403 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-id-put) |
+| Names for who may change a page without the account that asks | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-content-permissions/#api-pages-id-permissions-put) |
+| A value of a program at a page whose version is not the next one | 409 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-content-properties/#api-pages-page-id-properties-property-id-put) |
 | A question of the search with a field or a sign that it does not have | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/confluence/cql-fields/) |
 
-It does not play: blog posts, databases, live documents, templates and tasks as such; a text in the other format beyond its paragraphs; the points that a call costs in an hour; the pause after five messages that nobody took.
+It does not play: databases, live documents, whiteboards and tasks as such; who may see a space, as something that a call changes; a text in the other format beyond its paragraphs; the points that a call costs in an hour; the pause after five messages that nobody took.
 
 It follows these documents, read on 2026-12-28: [developer.atlassian.com/server/confluence/rest](https://developer.atlassian.com/server/confluence/rest/), [confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html), [confluence.atlassian.com/doc/managing-webhooks-1021225606.html](https://confluence.atlassian.com/doc/managing-webhooks-1021225606.html).
 
 | Command | What it takes and does |
 | --- | --- |
-| `POST /_dev/confluence_data_center/page` | `{ "space": "SALES", "title": "…", "text"?, "below"?: "Sales", "person"?: "eddie", "labels"?: [] }` makes a page as a person. A page is named by its title or its number, a space is one of SALES, OPS, STAFF, ~mia |
+| `POST /_dev/confluence_data_center/page` | `{ "space": "SALES", "title": "…", "text"?, "below"?: "Sales", "person"?: "eddie", "labels"?: [] }` makes a page as a person. A page is named by its title or its number, a space by its key: SALES, OPS, STAFF, ~mia, or one that a call has made |
+| `POST /_dev/confluence_data_center/space` | `{ "space": "OLD", "title": "Old things", "archived"?: true, "people"?: ["olivia"], "pages"?: 5000 }` makes a space, for these people only when they are named, with a tree of so many pages in it |
+| `POST /_dev/confluence_data_center/post` | `{ "space": "SALES", "title": "…", "text"?, "person"?: "eddie", "labels"?: [] }` writes a blog post as a person |
 | `POST /_dev/confluence_data_center/change` | `{ "page": "Price list 2027", "title"?, "text"?, "person"?: "eddie", "note"? }` changes a page as a person, which makes a new version |
-| `POST /_dev/confluence_data_center/comment` | `{ "page": "Price list 2027", "text": "…", "person"?: "mia", "answers"?: "<number of a comment>", "words"?: "words of the page that it is about", "at_blog_post"?: true }` comments as a person |
+| `POST /_dev/confluence_data_center/comment` | `{ "page": "Price list 2027", "text": "…", "person"?: "mia", "answers"?: "<number of a comment>", "words"?: "words of the page that it is about", "is_settled"?: true, "at_blog_post"?: true }` comments as a person |
 | `POST /_dev/confluence_data_center/edit_comment` | { "comment": "<number>", "text": "…" }: its writer changes a comment |
 | `POST /_dev/confluence_data_center/file` | `{ "page": "Price list 2027", "name": "a.txt", "text": "…", "person"?: "eddie" }` attaches a file as a person, or a new version of it |
 | `POST /_dev/confluence_data_center/label` | `{ "page": "Price list 2027", "label": "old", "on"?: false }` gives a page a label, or takes it away |
 | `POST /_dev/confluence_data_center/state` | { "page": "Office keys", "to": "trashed" }: somebody moves a page to the trash or the archive ("archived"), or back ("current") |
 | `POST /_dev/confluence_data_center/delete` | `{ "page": "Office keys" }` deletes a page for good |
-| `POST /_dev/confluence_data_center/readers` | { "page": "Discounts", "people": ["mia"] }: only they see the page from now on. "people": null for everybody |
+| `POST /_dev/confluence_data_center/readers` | { "page": "Discounts", "people": ["mia"], "groups"?: ["Finance"], "editors"?: ["mia"] }: only they see the page from now on, and only the editors change it. "people": null for everybody |
+| `POST /_dev/confluence_data_center/members` | { "group": "Finance", "people": ["olivia", "mia"] }: who is in a group from now on |
 | `POST /_dev/confluence_data_center/role` | { "person": "eddie", "only_reads": true }: this person can only read from now on |
 | `POST /_dev/confluence_data_center/approvals` | { "space": "OPS", "on"?: false }: each page of the space needs an approval before it is published |
 | `POST /_dev/confluence_data_center/webhook` | { "request_url": "http://127.0.0.1:…", "secret"?: "…", "events"?: ["page_created"] }: an administrator enters a webhook. An empty address: there is none any more |

@@ -101,6 +101,14 @@ test('of rights: who may do what before and after, everybody for whom something 
   expect(many).not.toContain('Alle 23')
 })
 
+test('of rights: a line that is no single person says so, and a closed page above stands beside it', () => {
+  const rows = [['Sales', 'everybody', 'read', null], ['Olivia Owner', 'us', null, 'change'], ['Finance', 'group', null, 'read']].map(([who, standsFor, before, after]) => ({ who: who!, about: null, standsFor: standsFor as 'us', before: before!, after: after! }))
+  const shown: Partial<Shows> = { parts: [POLICY], rights: { rows, more: 0, moreChanges: 3 }, facts: [{ kind: 'closed_above', value: 'Contracts' }] }
+  for (const words of ['Everybody who may open Sales Before: may read After: nothing', 'Olivia Owner', 'Finance', 'Contracts']) expect(textOf(read(shown))).toContain(words)
+  expect(textOf(read(shown))).not.toMatch(/undefined|closed_above/)
+  expect(textOf(read(shown, { language: 'de' }))).toContain('Alle, die Sales öffnen dürfen')
+})
+
 test('what goes into the bin does not "go out"', () => {
   expect(textOf(read({ parts: [letter({ to: null, title: 'Approvals', text: 'Title\nAmount' })], records: 2 }, { asksFirst: ['deletes'] }))).toMatch(/^What it changes .*Approvals.*Changes 2 records/)
 })

@@ -46,6 +46,10 @@ const PIECES = {
   rule: [[{ type: 'rule', attrs: { localId: 'r1' } }], '<hr class="thin" />'],
   picture: [[{ type: 'mediaSingle', attrs: { layout: 'wrap-right', width: 40, widthType: 'percentage' }, content: [{ type: 'media', attrs: { type: 'file', id: 'f-1', collection: 'contentId-7', alt: 'plan.png', width: 400, height: 300, localId: 'md' } }, { type: 'caption', content: [t('The plan')] }] }], '<p><ac:image ac:thumbnail="true" ac:width="300" ac:align="right"><ri:attachment ri:filename="plan.png" ri:version-at-save="2" /></ac:image></p>'],
   files: [[macro('attachments', { layout: 'wide' })], '<ac:structured-macro ac:name="attachments" ac:schema-version="1" ac:macro-id="0a-8"><ac:parameter ac:name="upload">false</ac:parameter></ac:structured-macro>'],
+  // own servers keep a table in a cell as it is, and the editor of the cloud as a text in an extension
+  nested: [[{ type: 'table', attrs: { layout: 'default', localId: 't9' }, content: [
+    { type: 'tableRow', content: [cell({}, p('Sizes')), cell({}, { type: 'extension', attrs: { layout: 'default', extensionType: 'com.atlassian.confluence.migration', extensionKey: 'nested-table', localId: 'n1', parameters: { adf: '{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableCell","content":[{"type":"paragraph","content":[{"type":"text","text":"small"}]}]}]}]}' } } })] },
+  ] }], '<table class="wrapped"><tbody><tr><td><p>Sizes</p></td><td><p>See here</p><table class="fixed"><tbody><tr><th>small</th><td style="text-align: right;">1&nbsp;cm</td></tr><tr><th>large</th><td><ul><li>9 cm</li></ul></td></tr></tbody></table></td></tr></tbody></table>'],
   facts: [[{ type: 'bodiedExtension', attrs: { layout: 'default', extensionType: 'com.atlassian.confluence.macro.core', extensionKey: 'details', parameters: { macroParams: { id: { value: 'x' } } }, localId: 'be' }, content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableHeader', content: [p('Owner')] }, cell({}, { type: 'paragraph', content: [{ type: 'mention', attrs: { id: '5b10-b', text: '@Tom Berg' } }] })] }] }] }], '<ac:structured-macro ac:name="details" ac:schema-version="1" ac:macro-id="0a-9"><ac:parameter ac:name="id">x</ac:parameter><ac:rich-text-body><table><tbody><tr><th>Owner</th><td><ac:link><ri:user ri:userkey="ff81" /></ac:link></td></tr></tbody></table></ac:rich-text-body></ac:structured-macro>'],
   tickets: [[p('Depends on ', { type: 'inlineExtension', attrs: { extensionType: 'com.atlassian.confluence.macro.core', extensionKey: 'jira', parameters: { macroParams: { key: { value: 'OPS-12' } } }, localId: 'ie' } }, ' and more.')], '<p>Depends on <ac:structured-macro ac:name="jira" ac:schema-version="1" ac:macro-id="0a-10"><ac:parameter ac:name="server">Jira</ac:parameter><ac:parameter ac:name="key">OPS-12</ac:parameter></ac:structured-macro> and more.</p>'],
   strange: [[{ type: 'syncBlock', attrs: { resourceId: 'sb-1', localId: 'sb' } }], '<ac:something-new ac:x="1"><b>kept</b></ac:something-new>'],
@@ -84,7 +88,7 @@ export const LAYOUTS = [
   page('questions and answers', ['title', 'toc', 'opens'], 'opens', ['opens', 'empty', 'opens']),
   page('a policy', ['facts', 'title', 'quote'], 'heading', ['list', 'indented', 'table']),
   page('a list of links', ['title', 'links', 'list'], 'entry', ['links', 'links', 'files']),
-  page('numbers in a wide table', ['title', 'full'], 'cell', ['table', 'table', 'coloured']),
+  page('numbers in a wide table', ['title', 'full', 'nested'], 'cell', ['table', 'nested', 'coloured']),
   page('a page with remarks', ['title', 'remark', 'remark'], 'middle', ['remark', 'lines', 'quote']),
   page('columns only', [], 'column', []),
   page('one sentence', [], 'paragraph', []),

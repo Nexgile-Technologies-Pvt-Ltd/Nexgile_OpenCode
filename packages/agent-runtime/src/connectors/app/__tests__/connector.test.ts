@@ -256,6 +256,8 @@ test('settings that are wrong say where and what is right', () => {
   for (const site of ['evil.test/', 'a.evil.test#', 'a b', 'a@evil.test', '-a', 'a:1', '..', 'a%2f']) expect(problem({ fields: { site, mail: 'mia@acme.test' } })).toStartWith('"fields.site": is not in the form')
   expect(problem({ fields: { site: 'acme', mail: 'mia@acme.test', more: 'x' } })).toStartWith('"fields.more": Odd Records has no such field.')
   expect(problem({ actions: ['read-record', 'fly'] })).toStartWith('"actions.1": Odd Records has no action "fly".')
+  const lacks = { ...ODD, not_here: { 'print-record': { en: 'Records are printed in the browser.', de: 'Im Browser.' } } }
+  expect(appSettingsProblem({ ...settingsAt('http://127.0.0.1:1'), actions: ['print-record'] }, { odd: lacks })).toBe('"actions.0": Odd Records does not offer "print-record" to a program. Records are printed in the browser.')
   expect(problem({ only: { 'send-mail': { text: ['x'] } } })).toBe('"only.send-mail.text": Nobody can hold "text" of "send-mail" to a list. That is possible for "to", "project".')
   expect(problem({ asks_nobody: ['send-mail'] })).toBeNull()
   expect(problem({ asks_nobody: ['send-mail', 'delete-record'] })).toBe('"asks_nobody.1": Nobody is asked before "delete-record" anyway, unless a package says so.')

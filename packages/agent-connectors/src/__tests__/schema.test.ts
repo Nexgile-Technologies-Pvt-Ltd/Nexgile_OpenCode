@@ -476,3 +476,22 @@ test('the type of a description is the one that the programs use', () => {
   const app: AppDescription = AppDescriptionSchema.parse(good)
   expect(app).toEqual(good)
 })
+
+test('what a system lets no program do is no action of it, and has words in both languages', () => {
+  const words = { en: 'Tasks are copied in the browser.', de: 'Aufgaben werden im Browser kopiert.' }
+  expect(said((app) => { app.not_here = { 'copy-task': words } })).toBe('taken')
+  expect(said((app) => { app.not_here = { 'make-task': words } })).toBe('not_here.make-task: There is an action "make-task".')
+  expect(said((app) => { app.not_here = { 'copy-task': { en: words.en } } })).toStartWith('not_here.copy-task.de: ')
+})
+
+test('Confluence in the cloud and on own servers have the same actions and starts, or say why not', () => {
+  const [cloud, own] = [readApp('confluence'), readApp('confluence-data-center')]
+  expect(Object.keys({ ...own.actions, ...own.not_here }).sort()).toEqual(Object.keys(cloud.actions).sort())
+  expect(Object.keys(own.starts!).sort()).toEqual(Object.keys(cloud.starts!).sort())
+  expect(cloud.not_here).toBeUndefined()
+  // the same form on both, so a package changes from one to the other without a word
+  for (const [id, { version, changes, asks_first, undo, input }] of Object.entries(own.actions) as Array<[string, any]>) {
+    const there = cloud.actions[id] as any
+    expect({ id, version, changes, undo, asks: asks_first, fields: Object.keys(input.properties).sort() }).toEqual({ id, version: there.version, changes: there.changes, undo: there.undo, asks: there.asks_first, fields: Object.keys(there.input.properties).sort() })
+  }
+})

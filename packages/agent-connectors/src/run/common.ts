@@ -1,5 +1,5 @@
 /** What the functions of more than one system need. */
-import { BadInput } from '../calls/fill.ts'
+import { BadInput, NotYet } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import type { FieldType } from './fields.ts'
 

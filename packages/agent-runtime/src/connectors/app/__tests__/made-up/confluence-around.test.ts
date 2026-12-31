@@ -148,6 +148,16 @@ describe.each(CONFLUENCES)('$app', (kind) => {
         }
       }
     }, 60_000)
+    test('whose progress nobody can see is not known, and not begun again', async () => {
+      const wants = call('copy-page', { page: id(PRICES), alsoBelow: true, prefix: 'Later ', below: id('Sales') })
+      fault({ fault: 'error_500', method: 'GET', path: '/longtask/', times: 40 })
+      const outcome = await world.connector.write(wants)
+      expect(outcome.kind).toBe('not_known')
+      expect(JSON.stringify(outcome)).toContain('how far it is could not be seen')
+      world.apps.clearFaults()
+      expect((await untilDone(wants)).outcome.output).toMatchObject({ title: `Later ${PRICES}` })
+      expect(state().pages.filter((one: any) => one.title === `Later ${PRICES}`)).toHaveLength(1)
+    })
     test('with a title that is there already ends with what Confluence says', async () => {
       await does('page', { space: 'SALES', title: '2028: Discounts' })
       const outcome: any = await write('copy-page', { page: id(PRICES), alsoBelow: true, prefix: '2028: ' })

@@ -60,7 +60,7 @@ const makeSpace = (way: Way): AppFunction => async ({ input, known, writeDown, a
   const space: JsonObject = { key, name, ...aboutIn(input.about) }
   if (isText(input.template)) {
     if (!way.isCloud) throw new BadInput('Confluence Data Center takes no template with a new space. Leave "template" out.')
-    const text = isText(input.about) ? { description: { value: input.about.trim(), representation: 'plain' } } : {}
+    const text: JsonObject = isText(input.about) ? { description: { value: input.about.trim(), representation: 'plain' } } : {}
     await ask({ method: 'POST', path: '/api/v2/spaces', body: '${input.space}' }, { space: { key, name, ...text, createPrivateSpace: input.isPrivate === true, templateKey: input.template.trim() } })
   } else await ask({ method: 'POST', path: `/rest/api/space${input.isPrivate === true ? '/_private' : ''}`, body: '${input.space}' }, { space })
   // the answer of the call does not say which page is the first one

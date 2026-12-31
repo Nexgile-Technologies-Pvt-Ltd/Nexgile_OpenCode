@@ -13,7 +13,7 @@ export type { TextWay }
 
 /** The Atlassian Document Format of the cloud. */
 export const ADF = wayOf<Json>({
-  parsed: readAdf, write: writeAdf,
+  parsed: (value) => readAdf(value), write: (blocks, parts) => writeAdf(blocks, parts),
   joined: (before, added) => (isObject(before) && Array.isArray(before.content) ? { ...before, content: [...before.content, ...((added as JsonObject).content as Json[])] } : added),
 })
 /** A page has coloured boxes, parts that open and pictures. */

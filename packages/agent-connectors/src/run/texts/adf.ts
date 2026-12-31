@@ -233,7 +233,7 @@ class Writer {
 
   /** A picture stands between two halves of a paragraph, like a macro that is a block. */
   private picture(picture: string, words: string): AdfNode {
-    const alt = words === '' ? {} : { alt: words }
+    const alt: JsonObject = words === '' ? {} : { alt: words }
     if (/^https?:\/\//i.test(picture)) return { type: 'mediaSingle', attrs: { layout: 'center' }, content: [{ type: 'media', attrs: { type: 'external', url: picture, ...alt } }] }
     const file = this.files?.get(picture)
     if (!file) throw noFile(picture)
