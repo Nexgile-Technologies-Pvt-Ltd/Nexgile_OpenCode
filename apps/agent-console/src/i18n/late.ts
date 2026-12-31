@@ -130,6 +130,7 @@ export const LATE = [
   'outside.kinds',
   'paper',
   'picture',
+  'pieces',
   'plans',
   'problems',
   'problems.about',

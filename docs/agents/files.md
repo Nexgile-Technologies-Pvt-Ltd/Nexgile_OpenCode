@@ -387,7 +387,7 @@ A program that reads print reads the words of a scan. A note by hand, a formula,
 | `everything` | Everything on each page that is a picture |
 | `itself` | Everything on those pages on which words are not sure, or on which something stands that is no word. The others stay as they are, and cost nothing |
 
-Who says it: the field for a file (`reading: itself` beside `types` and `max_bytes`), or the knowledge base. Where neither says it, the setting `pageReading` of the area does. When a knowledge base gets another level, its scans are read again. Another level of the area counts for the pages that are read from then on.
+Who says it: the field for a file (`reading: itself` beside `types` and `max_bytes`), or the knowledge base. Where neither says it, the setting `pageReading` of the area does. A person can say it [for one file](#see-and-put-right-what-was-found), and that comes before all of them. When a knowledge base gets another level, its scans are read again. Another level of the area counts for the pages that are read from then on.
 
 | `pageReading` | Meaning |
 | --- | --- |
@@ -405,6 +405,24 @@ It takes a second administrator to let a model or a service read the pages in pl
 **When a reader is away**, or the money of the day is used up, the run goes on with the words alone. The page waits, and is read as soon as that is possible: after a minute first, then later and later. A document of a knowledge base waits in the same way, and is searched with its words until then. A page is read once. What a person has put right stays when it is read again.
 
 The record of the run has `file.page_read` for each page: who has read it, how many parts were found and how many of them are not sure, what it has cost, and why nothing was read. The parts themselves lie encrypted in the database and go with the personal data of the case. They pass the same [checks of texts](content-checks.md) as every other text of a file: an order to the model in a note by hand is marked like one in an email.
+
+### See and put right what was found
+
+**What was found, beside the picture** leads from the pages of a file, on a run or in the inbox, to a page of its own: `/areas/<area>/file/<file>/<page>` in the Console. On the left lies the picture with a coloured frame around each part, and on the right stands what it says and how sure it is. A press on one shows the other. Below it stands who has read the page, what left the network for it, and what it cost.
+
+- **Put right** opens the part, large, with fields for its text, its cells, its values or its day. **Save** says that it stands there so, and **Nothing stands there** takes it away. Agents read it so from then on. It stays when the page is read again, and what was read before is still there to be opened. When somebody else was faster, or the page was read again meanwhile, nothing is saved, and the page shows what holds now.
+- **How much is read** of this one file is chosen at the top: **Text**, **Everything on the page** or **By itself**. The page says before how many pages that are and what they cost at most. With **Text**, what was found stays with the file and nobody gets it, until somebody chooses more.
+- **Read this page once more** asks for this page alone, also in a file of which only the words are read.
+
+Operators of the area and people who are asked about the run may do all of this, in the time in which they may correct a word. Auditors only look. The record of the run has `file.piece_corrected` with what stood there before and after, and `file.reading_asked` with the level or the page, each with the name of the person.
+
+Over the API, `GET /files/{file}/pages` has `reading` for the file and `found` for each page, `GET /files/{file}/pages/{page}` has the parts under `everything` with their places in dots of the picture, and these three change something:
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `POST /files/{file}/pages/{page}/pieces/{piece}` | `was` and `since` as the page has them, and `now`: the part as it stands there, or `null` | `409` with `piece_changed` when it is another one by now |
+| `PUT /files/{file}/reading` | `level` and `was` | `pages`: so many are read next. `409` with `reading_changed` when it is another level by now |
+| `POST /files/{file}/pages/{page}/read` | none | `pages`. `409` with `too_many_pages` or `no_reader` |
 
 ### A service that reads pages
 

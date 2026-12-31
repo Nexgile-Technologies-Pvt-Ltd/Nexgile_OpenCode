@@ -229,6 +229,15 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const said = (content: JsonObject | null): string => (content === null ? words.t('runs.value.nothingThere') : pieceText(words.texts, content as unknown as PieceContent) || words.t('runs.value.noWord'))
       return say('plain', sentence('runs.story.pieceChecked', { who: words.person('id' in actor ? actor.id : ''), page }), whichFile(event.file), fact('runs.fact.wordWas', said(was)), fact('runs.fact.wordNow', said(now)))
     }
+    case 'file.reading_asked': {
+      const { level, page, pages } = event
+      const who = words.person('id' in actor ? actor.id : '')
+      const key = keyNamed(`runs.value.reading.${level ?? ''}`)
+      return say(
+        'plain', page === null ? sentence('runs.story.readingChosen', { who, level: key ? words.t(key) : (level ?? '') }) : sentence('runs.story.pageAsked', { who, page }),
+        whichFile(event.file), fact('runs.fact.pagesNext', page === null ? pages : null),
+      )
+    }
     case 'file.shown': {
       const { pages, unread, covered } = event
       const values = { step: words.step(event.step), count: pages.length }

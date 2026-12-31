@@ -61,7 +61,8 @@ import { DeliveriesBench, DELIVERY_AREAS, type DeliveryPlay } from './deliveries
 import { OWNER as BASE_OWNER } from './knowledge-base.ts'
 import { activeLetters, keep } from './letters.ts'
 import { askApproval, askQuestion, openRun, readBefore, unknownResult } from './inbox-things.ts'
-import { filesOfCase } from './files-of-case.ts'
+import type { PiecesReader } from '@nexgile/agent-runtime/recognition'
+import { answerOf, filesOfCase, type FoundThere } from './files-of-case.ts'
 import { factsModel } from './facts-model.ts'
 import { freePort } from './free-port.ts'
 import { entry as entryOf, filesOfOffice, FREE as FREELY, GOOGLE as GOOGLE_APP, MIA, officeKey, officeLine } from './google-office.ts'
@@ -216,10 +217,12 @@ BOOKING_AREAS.push(...REPEAT_AREAS)
 const repairBooks = startLedgerly()
 // and those of the pages of scans and photos (#2023). Their buttons are pressed in `darkroom`
 const PHOTO_AREAS = ['darkroom', 'album', 'easel', 'frieze', 'mosaic', 'mural', 'fresco', 'gazette', 'almanac', 'folio', 'ledger']
+// and those of everything on the pages of scans (BLD-4): in each, a made-up reader says what stands there. The buttons are pressed in `lens`
+const READER_AREAS = ['lens', 'loupe', 'prism', 'monocle', 'spyglass', 'telescope', 'periscope', 'magnifier', 'eyeglass', 'mirror']
 // and those of the files with which runs begin (#2022): nobody looks for viruses in the last one
 // and those of the files that a run has written (#2025), each for a test of its own
 const WRITTEN_AREAS = ['scribe', 'quill', 'inkwell', 'blotter', 'typeset', 'galley', 'proof', 'errata', 'outbox', 'courier', 'showroom', 'counting-house', 'back-office', 'stockroom', 'pocket-390', 'pocket-320', 'slow-lane']
-const FILE_AREAS = ['silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'granary', ...PHOTO_AREAS, ...WRITTEN_AREAS, 'loft']
+const FILE_AREAS = ['silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'granary', ...PHOTO_AREAS, ...READER_AREAS, ...WRITTEN_AREAS, 'loft']
 BOOKING_AREAS.push(...FILE_AREAS)
 const scanner = await testClamd()
 /** What the settings of an area say about its files. In the last one, nobody looks for viruses. */
@@ -976,10 +979,23 @@ const ABOUT_SWITCHES: ReadonlySet<string> = new Set([...TURNED_AREAS, BEGINS_WIT
 /** Areas that this test wants as the settings write them: it is about a part that is off. */
 const asWritten = new Set<string>()
 const partsWritten = new Map(installation.settings(undefined, 'as-written').areas.map(({ id, features }) => [id, features] as const))
+/** What the made-up reader of an area says of every page from now on, and of how many it was asked. Null: it is still at it. */
+const pageReaders = new Map(READER_AREAS.map((area) => [area, { says: null as FoundThere | null, asked: 0, waits: [] as Array<() => void> }]))
+const readsHere = (folder: string): PiecesReader => ({
+  async read(_, signal) {
+    const reader = pageReaders.get(folder)!
+    reader.asked += 1
+    while (reader.says === null && !signal?.aborted) await new Promise<void>((done) => (reader.waits.push(done), signal?.addEventListener('abort', () => done(), { once: true })))
+    signal?.throwIfAborted()
+    return answerOf(reader.says!)
+  },
+})
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
+  const settings = installation.settings(undefined, 'as-written')
+  for (const { id, files } of settings.areas) if (pageReaders.has(id)) files.pictures = { ...files.pictures, readerFolder: id }
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ help: helpDoors, partsFromStart: (area) => (area === BEGINS_WITH_PARTS ? partsFromStart({ 1: '9.8.7', 2: null }) : []), env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...wholeChecks.env, ...wholeProofs.env, ...suppliers.env, ...repairs?.env, ...memoryClouds.vertex.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', connectionChecks: { copyOf: wholeChecks.copy }, fetch: (url, init) => fetch(url, init), callsWith: programAt, release: () => release, computers: suppliers.computers, ...(deliveries && { benches: deliveries.benches }), channels, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch) }, installation.settings(undefined, 'as-written'))
+  program = await installation.start({ help: helpDoors, partsFromStart: (area) => (area === BEGINS_WITH_PARTS ? partsFromStart({ 1: '9.8.7', 2: null }) : []), env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...wholeChecks.env, ...wholeProofs.env, ...suppliers.env, ...repairs?.env, ...memoryClouds.vertex.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', connectionChecks: { copyOf: wholeChecks.copy }, fetch: (url, init) => fetch(url, init), callsWith: programAt, release: () => release, computers: suppliers.computers, ...(deliveries && { benches: deliveries.benches }), channels, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch), readsHere }, settings)
   for (const area of everyPart) turnIn(program, area)
 }
 await start()
@@ -1761,6 +1777,13 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       await installation.owner`insert into files select (jsonb_populate_record(f, jsonb_build_object('id', overlay(f.id placing lpad(to_hex(i), 8, '0') from length(f.id) - 7), 'name', 'receipt ' || i || '.png', 'added_at', f.added_at + i * interval '1 millisecond'))).*
         from files f, generate_series(1, ${many}::int) i where f.id = ${made.files.at(-1)!}`
     return made
+  },
+  /** Without `says`, nothing changes. */
+  async pageReader({ area, says }) {
+    const reader = pageReaders.get(area)!
+    if (says !== undefined) reader.says = says
+    for (const done of reader.waits.splice(0)) done()
+    return { asked: reader.asked }
   },
   /** Files of many cases: `filesOfDrawer` of area-files-desk.ts. */
   async filesOfArea(options) {

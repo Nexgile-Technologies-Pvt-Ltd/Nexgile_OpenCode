@@ -24,26 +24,47 @@ export interface PageReadingBase {
   log: Log
 }
 
-export function createPageReading({ settings, store, readers, pieces, files, bytesOf, stops, log }: PageReadingBase, { everyMs = EVERY_MS }: { everyMs?: number } = {}): { part: Part; round(areaId: string): Promise<number> } {
+/** A person has asked for pages of this file, and does not wait for those of all other files. */
+export type RingPages = (areaId: string, fileId: string) => void
+
+export function createPageReading({ settings, store, readers, pieces, files, bytesOf, stops, log }: PageReadingBase, { everyMs = EVERY_MS }: { everyMs?: number } = {}): { part: Part; ring: RingPages } {
   const stopped = new AbortController()
   const later = new LaterPages({
     store, pieces, bytesOf, pages: files.pages, papers: files.papers,
     onError: (area, file, error) => log.warn('page_not_read_later', { area, file, ...errorWords(error) }),
   })
-  /** What goes wrong in one area holds up no other. */
-  const round = async (area: string): Promise<number> => {
+  const round = async (area: string, file: string | null): Promise<number> => {
     if (!readers.isOn(area) || (await stops.covering({ areaId: area })) !== null) return 0
-    const count = await later.round(area, stopped.signal)
+    const count = await later.round(area, stopped.signal, file)
     if (count > 0) log.info('pages_read_later', { area, count })
     return count
+  }
+  const lookIn = async (area: string, file: string | null = null): Promise<void> => {
+    try {
+      // a long file has more pages than one round takes up
+      while (!stopped.signal.aborted && (await round(area, file)) > 0 && file !== null);
+    } catch (error) {
+      if (!stopped.signal.aborted) log.warn('pages_wait', { area, ...errorWords(error) })
+    }
   }
   const look = async (): Promise<void> => {
     for (const { id } of settings.areas) {
       if (stopped.signal.aborted) return
-      await round(id).catch((error: unknown) => {
-        if (!stopped.signal.aborted) log.warn('pages_wait', { area: id, ...errorWords(error) })
-      })
+      await lookIn(id)
     }
   }
-  return { round, part: lookingPart('page_reading', look, everyMs, () => stopped.abort(new Error('The Runtime stops.'))) }
+  const part = lookingPart('page_reading', look, everyMs, () => stopped.abort(new Error('The Runtime stops.')))
+  /** The files that are read now because somebody has asked for them. */
+  const rung = new Map<string, Promise<void>>()
+  return {
+    part: { ...part, stop: async (deadline) => void (await Promise.all([part.stop(deadline), ...rung.values()])) },
+    ring(area, file) {
+      const key = `${area}/${file}`
+      // one that was asked for while the others were read comes behind them
+      const next = (rung.get(key) ?? Promise.resolve()).then(() => lookIn(area, file)).finally(() => {
+        if (rung.get(key) === next) rung.delete(key)
+      })
+      rung.set(key, next)
+    },
+  }
 }

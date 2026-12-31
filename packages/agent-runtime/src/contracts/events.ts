@@ -38,6 +38,7 @@ export type RunEvent =
   | FileCorrected
   | FilePageRead
   | FilePieceCorrected
+  | FileReadingAsked
   | FileShown
   | StepStarted
   | StepFinished
@@ -415,6 +416,17 @@ interface FilePieceCorrected {
   kind: string
   was: JsonObject
   now: JsonObject | null
+}
+
+/** A person has said for a file how much is read on its pages that are pictures (BLD-4), or wants one page read with everything on it. So many pages are read next. */
+interface FileReadingAsked {
+  type: 'file.reading_asked'
+  v: 1
+  file: string
+  /** `text`, `everything` or `itself`, for the whole file from now on. Null: only for `page`. */
+  level: string | null
+  page: number | null
+  pages: number
 }
 
 /**
@@ -1750,6 +1762,7 @@ export const RUN_EVENTS = {
   'file.corrected': [1],
   'file.page_read': [1],
   'file.piece_corrected': [1],
+  'file.reading_asked': [1],
   'file.shown': [1],
   'step.started': [1],
   'step.finished': [1, 2],

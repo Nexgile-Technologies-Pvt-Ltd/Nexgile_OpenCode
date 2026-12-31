@@ -57,7 +57,7 @@ export class PieceCorrections {
   }
 
   /** Null: another thing of the page was corrected at the same moment. */
-  private async tryOnce({ areaId, caseId, runId }: OwnerOfFile, { fileId, page, piece: number, was, since, now, by }: PieceCorrection): Promise<PieceCorrected | null> {
+  private async tryOnce({ areaId, caseId, runId, reading }: OwnerOfFile, { fileId, page, piece: number, was, since, now, by }: PieceCorrection): Promise<PieceCorrected | null> {
     const { store, keys, record, clock } = this.options
     const meanwhile = new Error('The page has changed')
     const place = { areaId, fileId, page }
@@ -73,7 +73,7 @@ export class PieceCorrections {
         if (!there) return { kind: 'unknown' }
         const at = clock.now()
         const first = openPage(areaId, words, key)
-        const seen = (as: typeof row) => withPieces(first, { areaId, fileId, key, row: as, plan: null, now: at })
+        const seen = (as: typeof row) => withPieces(first, { areaId, fileId, key, row: as, reading, plan: null, now: at })
         const is = there.corrected?.isGone ? null : contentOf(there)
         const isAsSeen = Bun.deepEquals(contentOf(there), was) && (there.corrected?.at ?? null) === since
         // they have said it already, or somebody else says the same

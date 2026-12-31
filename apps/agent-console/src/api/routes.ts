@@ -22654,6 +22654,11 @@ export interface ApiRoutes {
         state: "read" | "unclear" | "blank" | "failed"
         words: number
         unsure: number
+        found: {
+          state: "open" | "reading" | "waiting" | "read" | "failed"
+          pieces: number
+          unsure: number
+        } | null
       }>
       count: number | null
       papers: Array<{
@@ -22662,9 +22667,33 @@ export interface ApiRoutes {
         count: number
       }>
       isAway: boolean
+      reading: {
+        level: "text" | "everything" | "itself" | null
+        levelOfArea: "text" | "everything" | "itself"
+        reader: {
+          kind: "here" | "model" | "service"
+          name: string
+          title: string | null
+          model: string | null
+          goesTo: string | null
+        } | null
+        why: "no_folder" | "no_model" | "not_seeing" | "no_price" | "no_service" | null
+        read: number
+        coming: number
+        costUsd: string
+        next: {
+          everything: number
+          itself: number
+        }
+        usdOfPage: string | null
+        usdOfFile: string | null
+        usdOfDay: string | null
+        pagesOfFile: number
+        mayChange: boolean
+      } | null
     }
   }
-  /** What a program has read on one page of a scan or a photo: each word with its place and whether it is sure. */
+  /** What a program has read on one page of a scan or a photo: each word with its place and whether it is sure, and everything else that was found there. */
   'files.page': {
     params: {
       area: string
@@ -22678,6 +22707,11 @@ export interface ApiRoutes {
       state: "read" | "unclear" | "blank" | "failed"
       words: number
       unsure: number
+      found: {
+        state: "open" | "reading" | "waiting" | "read" | "failed"
+        pieces: number
+        unsure: number
+      } | null
       width: number
       height: number
       angle: number
@@ -22689,12 +22723,130 @@ export interface ApiRoutes {
         w: number
         h: number
         isSure: boolean
+        isReplaced: boolean
         corrected: {
           was: string
           by: string | null
           at: string
         } | null
       }>>>
+      everything: {
+        state: "open" | "reading" | "waiting" | "read" | "failed"
+        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | null
+        dueAt: string | null
+        readAt: string | null
+        isWanted: boolean
+        askedAt: string | null
+        readBy: {
+          kind: "here" | "model" | "service"
+          name: string
+          title: string | null
+          model: string | null
+          goesTo: string | null
+        } | null
+        costUsd: string
+        lacks: Array<"print" | "handwriting" | "table" | "formula" | "chart" | "stamp" | "signature" | "picture" | "tick">
+        pieces: Array<{
+          number: number
+          content: {
+            kind: "print"
+            text: string
+          } | {
+            kind: "handwriting"
+            text: string
+            isCrossedOut?: true
+          } | {
+            kind: "table"
+            rows: Array<Array<string>>
+          } | {
+            kind: "formula"
+            latex: string
+          } | {
+            kind: "chart"
+            chart: {
+              form: "bars" | "lines" | "pie" | "other"
+              title: string
+              series: Array<string>
+              scale: "axis" | "percent" | "none"
+              rows: Array<{
+                name: string
+                values: Array<number | null>
+              }>
+            }
+          } | {
+            kind: "stamp"
+            text: string
+            day: string | null
+          } | {
+            kind: "signature"
+            isThere: boolean
+          } | {
+            kind: "picture"
+            text: string
+          } | {
+            kind: "tick"
+            isOn: boolean
+            text: string
+          }
+          x: number
+          y: number
+          w: number
+          h: number
+          certainty: number
+          isSure: boolean
+          isUsed: boolean
+          inWords: {
+            en: string
+            de: string
+          } | null
+          corrected: {
+            was: {
+              kind: "print"
+              text: string
+            } | {
+              kind: "handwriting"
+              text: string
+              isCrossedOut?: true
+            } | {
+              kind: "table"
+              rows: Array<Array<string>>
+            } | {
+              kind: "formula"
+              latex: string
+            } | {
+              kind: "chart"
+              chart: {
+                form: "bars" | "lines" | "pie" | "other"
+                title: string
+                series: Array<string>
+                scale: "axis" | "percent" | "none"
+                rows: Array<{
+                  name: string
+                  values: Array<number | null>
+                }>
+              }
+            } | {
+              kind: "stamp"
+              text: string
+              day: string | null
+            } | {
+              kind: "signature"
+              isThere: boolean
+            } | {
+              kind: "picture"
+              text: string
+            } | {
+              kind: "tick"
+              isOn: boolean
+              text: string
+            }
+            by: string | null
+            at: string
+            isGone: boolean
+          } | null
+        }>
+      } | null
+      text: Array<string>
       mayCorrect: boolean
     }
   }
@@ -22751,6 +22903,11 @@ export interface ApiRoutes {
       state: "read" | "unclear" | "blank" | "failed"
       words: number
       unsure: number
+      found: {
+        state: "open" | "reading" | "waiting" | "read" | "failed"
+        pieces: number
+        unsure: number
+      } | null
       width: number
       height: number
       angle: number
@@ -22762,13 +22919,399 @@ export interface ApiRoutes {
         w: number
         h: number
         isSure: boolean
+        isReplaced: boolean
         corrected: {
           was: string
           by: string | null
           at: string
         } | null
       }>>>
+      everything: {
+        state: "open" | "reading" | "waiting" | "read" | "failed"
+        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | null
+        dueAt: string | null
+        readAt: string | null
+        isWanted: boolean
+        askedAt: string | null
+        readBy: {
+          kind: "here" | "model" | "service"
+          name: string
+          title: string | null
+          model: string | null
+          goesTo: string | null
+        } | null
+        costUsd: string
+        lacks: Array<"print" | "handwriting" | "table" | "formula" | "chart" | "stamp" | "signature" | "picture" | "tick">
+        pieces: Array<{
+          number: number
+          content: {
+            kind: "print"
+            text: string
+          } | {
+            kind: "handwriting"
+            text: string
+            isCrossedOut?: true
+          } | {
+            kind: "table"
+            rows: Array<Array<string>>
+          } | {
+            kind: "formula"
+            latex: string
+          } | {
+            kind: "chart"
+            chart: {
+              form: "bars" | "lines" | "pie" | "other"
+              title: string
+              series: Array<string>
+              scale: "axis" | "percent" | "none"
+              rows: Array<{
+                name: string
+                values: Array<number | null>
+              }>
+            }
+          } | {
+            kind: "stamp"
+            text: string
+            day: string | null
+          } | {
+            kind: "signature"
+            isThere: boolean
+          } | {
+            kind: "picture"
+            text: string
+          } | {
+            kind: "tick"
+            isOn: boolean
+            text: string
+          }
+          x: number
+          y: number
+          w: number
+          h: number
+          certainty: number
+          isSure: boolean
+          isUsed: boolean
+          inWords: {
+            en: string
+            de: string
+          } | null
+          corrected: {
+            was: {
+              kind: "print"
+              text: string
+            } | {
+              kind: "handwriting"
+              text: string
+              isCrossedOut?: true
+            } | {
+              kind: "table"
+              rows: Array<Array<string>>
+            } | {
+              kind: "formula"
+              latex: string
+            } | {
+              kind: "chart"
+              chart: {
+                form: "bars" | "lines" | "pie" | "other"
+                title: string
+                series: Array<string>
+                scale: "axis" | "percent" | "none"
+                rows: Array<{
+                  name: string
+                  values: Array<number | null>
+                }>
+              }
+            } | {
+              kind: "stamp"
+              text: string
+              day: string | null
+            } | {
+              kind: "signature"
+              isThere: boolean
+            } | {
+              kind: "picture"
+              text: string
+            } | {
+              kind: "tick"
+              isOn: boolean
+              text: string
+            }
+            by: string | null
+            at: string
+            isGone: boolean
+          } | null
+        }>
+      } | null
+      text: Array<string>
       mayCorrect: boolean
+    }
+  }
+  /** A person has looked at a thing that was found on a page, such as a note by hand or a chart, and says what stands there, or that nothing does. Agents read it so from then on, also when the page is read again, and the record of the run says who has said it. For an operator, and for whoever is asked something that names the file. */
+  'files.correct_piece': {
+    params: {
+      area: string
+      file: string
+      page: number
+      piece: number
+    }
+    query: undefined
+    body: {
+      was: {
+        kind: "print"
+        text: string
+      } | {
+        kind: "handwriting"
+        text: string
+        isCrossedOut?: true
+      } | {
+        kind: "table"
+        rows: Array<Array<string>>
+      } | {
+        kind: "formula"
+        latex: string
+      } | {
+        kind: "chart"
+        chart: {
+          form: "bars" | "lines" | "pie" | "other"
+          title: string
+          series: Array<string>
+          scale: "axis" | "percent" | "none"
+          rows: Array<{
+            name: string
+            values: Array<number | null>
+          }>
+        }
+      } | {
+        kind: "stamp"
+        text: string
+        day: string | null
+      } | {
+        kind: "signature"
+        isThere: boolean
+      } | {
+        kind: "picture"
+        text: string
+      } | {
+        kind: "tick"
+        isOn: boolean
+        text: string
+      }
+      since?: string | null
+      now: {
+        kind: "print"
+        text: string
+      } | {
+        kind: "handwriting"
+        text: string
+        isCrossedOut?: true
+      } | {
+        kind: "table"
+        rows: Array<Array<string>>
+      } | {
+        kind: "formula"
+        latex: string
+      } | {
+        kind: "chart"
+        chart: {
+          form: "bars" | "lines" | "pie" | "other"
+          title: string
+          series: Array<string>
+          scale: "axis" | "percent" | "none"
+          rows: Array<{
+            name: string
+            values: Array<number | null>
+          }>
+        }
+      } | {
+        kind: "stamp"
+        text: string
+        day: string | null
+      } | {
+        kind: "signature"
+        isThere: boolean
+      } | {
+        kind: "picture"
+        text: string
+      } | {
+        kind: "tick"
+        isOn: boolean
+        text: string
+      } | null
+    }
+    answer: {
+      page: number
+      state: "read" | "unclear" | "blank" | "failed"
+      words: number
+      unsure: number
+      found: {
+        state: "open" | "reading" | "waiting" | "read" | "failed"
+        pieces: number
+        unsure: number
+      } | null
+      width: number
+      height: number
+      angle: number
+      lines: Array<Array<Array<{
+        number: number
+        text: string
+        x: number
+        y: number
+        w: number
+        h: number
+        isSure: boolean
+        isReplaced: boolean
+        corrected: {
+          was: string
+          by: string | null
+          at: string
+        } | null
+      }>>>
+      everything: {
+        state: "open" | "reading" | "waiting" | "read" | "failed"
+        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | null
+        dueAt: string | null
+        readAt: string | null
+        isWanted: boolean
+        askedAt: string | null
+        readBy: {
+          kind: "here" | "model" | "service"
+          name: string
+          title: string | null
+          model: string | null
+          goesTo: string | null
+        } | null
+        costUsd: string
+        lacks: Array<"print" | "handwriting" | "table" | "formula" | "chart" | "stamp" | "signature" | "picture" | "tick">
+        pieces: Array<{
+          number: number
+          content: {
+            kind: "print"
+            text: string
+          } | {
+            kind: "handwriting"
+            text: string
+            isCrossedOut?: true
+          } | {
+            kind: "table"
+            rows: Array<Array<string>>
+          } | {
+            kind: "formula"
+            latex: string
+          } | {
+            kind: "chart"
+            chart: {
+              form: "bars" | "lines" | "pie" | "other"
+              title: string
+              series: Array<string>
+              scale: "axis" | "percent" | "none"
+              rows: Array<{
+                name: string
+                values: Array<number | null>
+              }>
+            }
+          } | {
+            kind: "stamp"
+            text: string
+            day: string | null
+          } | {
+            kind: "signature"
+            isThere: boolean
+          } | {
+            kind: "picture"
+            text: string
+          } | {
+            kind: "tick"
+            isOn: boolean
+            text: string
+          }
+          x: number
+          y: number
+          w: number
+          h: number
+          certainty: number
+          isSure: boolean
+          isUsed: boolean
+          inWords: {
+            en: string
+            de: string
+          } | null
+          corrected: {
+            was: {
+              kind: "print"
+              text: string
+            } | {
+              kind: "handwriting"
+              text: string
+              isCrossedOut?: true
+            } | {
+              kind: "table"
+              rows: Array<Array<string>>
+            } | {
+              kind: "formula"
+              latex: string
+            } | {
+              kind: "chart"
+              chart: {
+                form: "bars" | "lines" | "pie" | "other"
+                title: string
+                series: Array<string>
+                scale: "axis" | "percent" | "none"
+                rows: Array<{
+                  name: string
+                  values: Array<number | null>
+                }>
+              }
+            } | {
+              kind: "stamp"
+              text: string
+              day: string | null
+            } | {
+              kind: "signature"
+              isThere: boolean
+            } | {
+              kind: "picture"
+              text: string
+            } | {
+              kind: "tick"
+              isOn: boolean
+              text: string
+            }
+            by: string | null
+            at: string
+            isGone: boolean
+          } | null
+        }>
+      } | null
+      text: Array<string>
+      mayCorrect: boolean
+    }
+  }
+  /** How much is read on the pages of this file that are pictures: only its words, everything on them, or everything where the words are not sure. The pages that lack something are read at once, for no more money than the area allows. For an operator, and for whoever is asked something that names the file. */
+  'files.set_reading': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: {
+      level: "text" | "everything" | "itself"
+      was: "text" | "everything" | "itself" | null
+    }
+    answer: {
+      pages: number
+    }
+  }
+  /** Reads one page once more, with everything on it, whatever holds for the file. What a person has put right stays. For an operator, and for whoever is asked something that names the file. */
+  'files.read_page': {
+    params: {
+      area: string
+      file: string
+      page: number
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      pages: number
     }
   }
   /** The versions of a file that a step or an agent has written, the newest first, and the approvals that somebody still has to give and that name this one. For whoever may open the file. */
@@ -31718,6 +32261,9 @@ files.pages ~/files/{file}/pages
 .page_picture ~/files/{file}/pages/{page}/picture
 .table ~/files/{file}/table
 .correct_word +~/files/{file}/pages/{page}/words/{word}
+.correct_piece +~/files/{file}/pages/{page}/pieces/{piece}
+.set_reading =~/files/{file}/reading
+.read_page +~/files/{file}/pages/{page}/read
 .versions ~/files/{file}/versions
 .lines ~/files/{file}/lines
 .text ~/files/{file}/text

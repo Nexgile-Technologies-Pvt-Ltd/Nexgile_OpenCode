@@ -268,6 +268,8 @@ async function atHelp(bench: Bench, context: BrowserContext, { isOpen = false } 
 
 /** An area with files. */
 const PHOTO_AREA = 'darkroom'
+/** Where a made-up reader finds everything on a page (BLD-4). */
+const READER_AREA = 'lens'
 /** An area with the made-up Todoist. */
 const APP_AREA = 'grindery'
 /** Somebody has agreed on the page of the made-up Todoist, for the area or for themselves. */
@@ -314,6 +316,17 @@ async function ofIndex(bench: Bench, context: BrowserContext, { isTested = false
     await testedWell(page)
   }
   return { page, id, given, button, now: async (): Promise<any> => (await get(`knowledge-bases/${id}/index`)).now }
+}
+
+const NOTE_ON_PAGE = { kind: 'handwriting', text: 'two pumps', certainty: 60, place: { x: 620, y: 500, w: 400, h: 60 } }
+/** The page of a photo that a run began with. The made-up reader finds a note by hand on each. */
+async function ofPage(bench: Bench, context: BrowserContext, more: object = {}) {
+  await bench.tell('pageReader', { area: READER_AREA, says: { pieces: [NOTE_ON_PAGE] } })
+  const { run, files } = await bench.tell('files', { area: READER_AREA, files: [{ name: 'note.png', pages: [['Pumps | 12']], ...more }] })
+  const { page, get } = await at(bench, context, READER_AREA, `file/${files[0]}/1`, ['operator'])
+  await expect(main(page).getByRole('region', { name: 'What was found' })).toBeVisible()
+  await settled(page)
+  return { page, events: async (type: string): Promise<any[]> => (await get(`runs/${run}/events?limit=200`)).events.filter(({ event }: any) => event.type === type) }
 }
 
 /** One with a question whose answer is known (#1998). */
@@ -4385,6 +4398,46 @@ export const BUTTONS: Record<string, PressedButton> = {
         page, written, words: '12', button: () => main(page).getByRole('button', { name: 'Save', exact: true }), shows: says(page, 'Every word of this page is sure or was checked.'),
         count: async () => (await get(`runs/${run}/events?limit=200`)).events.filter(({ event }: any) => event.type === 'file.corrected').length,
       }
+    },
+  },
+  'what stands at a thing on a page': {
+    route: 'files.correct_piece',
+    hears: /^Saved\.$/,
+    async open(bench, context) {
+      const { page, events } = await ofPage(bench, context, { everything: { 1: { pieces: [NOTE_ON_PAGE] } } })
+      await main(page).getByRole('button', { name: /^Put right/ }).click()
+      const written = (): Locator => main(page).getByLabel('What stands there?')
+      await written().fill('two missing')
+      await settled(page)
+      return { page, written, words: 'two missing', button: () => main(page).getByRole('button', { name: 'Save', exact: true }), shows: says(page, '“two missing”'), count: async () => (await events('file.piece_corrected')).length }
+    },
+  },
+  'that nothing stands at a place of a page': {
+    route: 'files.correct_piece',
+    hears: /^Saved: nothing stands there\.$/,
+    async open(bench, context) {
+      const { page, events } = await ofPage(bench, context, { everything: { 1: { pieces: [NOTE_ON_PAGE] } } })
+      await main(page).getByRole('button', { name: /^Put right/ }).click()
+      await settled(page)
+      return { page, button: () => main(page).getByRole('button', { name: 'Nothing stands there', exact: true }), shows: says(page, /said on .* that nothing stands there/), count: async () => (await events('file.piece_corrected')).length }
+    },
+  },
+  'how much is read of a file': {
+    route: 'files.set_reading',
+    hears: /^Chosen: Everything on the page\.$/,
+    async open(bench, context) {
+      const { page, events } = await ofPage(bench, context)
+      await main(page).getByRole('radio', { name: 'Everything on the page' }).check()
+      await settled(page)
+      return { page, button: () => main(page).getByRole('button', { name: 'Read them', exact: true }), shows: says(page, '“two pumps”'), count: async () => (await events('file.reading_asked')).length }
+    },
+  },
+  'a page on which everything is read': {
+    route: 'files.read_page',
+    hears: null,
+    async open(bench, context) {
+      const { page, events } = await ofPage(bench, context)
+      return { page, button: () => main(page).getByRole('button', { name: /^Read (everything on this page|this page once more)$/ }), shows: says(page, '“two pumps”'), count: async () => (await events('file.reading_asked')).length }
     },
   },
   'the rules for harmful content that are saved': {

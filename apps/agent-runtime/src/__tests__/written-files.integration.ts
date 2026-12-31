@@ -64,7 +64,7 @@ describe('the pages of a file of Word', () => {
     const { id } = await writeIn(program, run, '# Claim')
     expect((await listed(run)).find((file) => file.id === id)).toMatchObject({ hasPictures: true, written: { version: 1, newer: null, madeFrom: null, holds: null, standsIn: false } })
     const all = await Promise.all([get(olga, `/files/${id}/pages`), get(anna, `/files/${id}/pages`), picture(olga, id, 2)])
-    expect(all.slice(0, 2).map((one) => (one as { body: unknown }).body)).toEqual(Array(2).fill({ pages: [], count: 2, papers: [], isAway: false }))
+    expect(all.slice(0, 2).map((one) => (one as { body: unknown }).body)).toEqual(Array(2).fill({ pages: [], count: 2, papers: [], isAway: false, reading: null }))
     const shown = all[2] as Response
     expect([shown.status, shown.headers.get('content-type'), shown.headers.get('cache-control')]).toEqual([200, 'image/webp', 'no-store'])
     expect(printed).toHaveLength(1)
@@ -91,7 +91,7 @@ describe('the pages of a file of Word', () => {
     expect((await get(olga, `/files/${file.id}/pages`)).body.count).toBe(2)
     answer = () => ({ ok: true, said: JSON.stringify({ ok: false, why: 'broken' }) })
     const broken = await writeIn(program, run, 'Another text', { name: 'Broken' })
-    expect((await get(olga, `/files/${broken.id}/pages`)).body).toEqual({ pages: [], count: null, papers: [], isAway: false })
+    expect((await get(olga, `/files/${broken.id}/pages`)).body).toEqual({ pages: [], count: null, papers: [], isAway: false, reading: null })
     const answered = await picture(olga, broken.id)
     expect(said({ status: answered.status, body: await answered.json() })).toEqual([404, 'no_picture'])
     // it is not tried again with each look

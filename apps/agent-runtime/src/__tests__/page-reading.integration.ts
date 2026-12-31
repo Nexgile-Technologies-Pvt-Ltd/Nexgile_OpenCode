@@ -61,7 +61,7 @@ async function put(name: 'pageReading' | 'content', value: unknown): Promise<voi
   expect((await shop.ask('POST', `/settings/proposals/${body.proposal}/approve`, { digest }, max)).status).toBe(200)
 }
 const set = async (setting: Partial<PageReading>, folder: string | null = '/models/made-up'): Promise<void> => {
-  area().files.pictures.readerFolder = folder
+  area().files.pictures = { ...area().files.pictures, readerFolder: folder }
   shop.program.runtime.pageReaders.forget('finance')
   await put('pageReading', { ...USUAL_PAGE_READING, ...setting })
 }

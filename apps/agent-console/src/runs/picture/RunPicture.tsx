@@ -27,8 +27,9 @@ import type { ArrangedProps } from './Arranged.tsx'
 import { ARRANGED } from './arranged.ts'
 import { BesideRuns } from './BesideRuns.tsx'
 import { pictureOfRun } from './picture-of-run.ts'
+import { SPEEDS } from './play.ts'
 import { PictureTools, searchedIn } from './PictureTools.tsx'
-import { PlayBar } from './PlayBar.tsx'
+import type { PlayBarProps } from './PlayBar.tsx'
 import { runSoFar, type RunTime } from './run-times.ts'
 import { slowStep, StepsOnPicture } from './StepsOnPicture.tsx'
 import type { StepSideProps } from './StepSide.tsx'
@@ -40,6 +41,8 @@ type Run = Answer<'runs.get'>
 const SIDE = { path: 'runs/step-side', load: async () => (await withLateTexts(import('./StepSide.tsx'), 'inbox.problem', 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.steps', 'runs.story', 'severity')).StepSide }
 /** Only for operators where the part `flows` is on. */
 const REPEAT = { path: 'runs/repeat-card', load: async () => (await withLateTexts(import('../repeat/RepeatCard.tsx'), 'picture', 'repeat', 'runs.fact', 'runs.problem', 'runs.steps')).RepeatCard }
+/** What happened at each moment, in sentences: only whoever goes through the run needs it. */
+const PLAY = { path: 'runs/play-bar', load: async () => (await withLateTexts(import('./PlayBar.tsx'), 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story', 'severity')).PlayBar }
 const LOOK = { path: 'runs/look-now', load: async () => (await withLateTexts(import('../repeat/LookNow.tsx'), 'repeat')).LookNow }
 
 export interface RunPictureProps {
@@ -185,7 +188,7 @@ function Drawn({ area, run, followed: { events }, words, times, starts, again, a
             </StartBox>
             <StepsOnPicture picture={picture} on={on} placed={arrangement.steps} lanes={arrangement.lanes} chosen={rounds} slow={slow} current={current} open={open?.key ?? null} found={found} onActive={setActive} onOpen={choose} words={words} />
           </PictureRoom>
-          {play.at !== null && <PlayBar play={play} events={events} index={soFar.index} words={words} times={times} />}
+          {play.at !== null && <OpenPage<PlayBarProps> page={PLAY} play={play} speeds={SPEEDS} events={events} index={soFar.index} words={words} times={times} />}
         </div>
         {open && (
           <div className="grid min-w-0 content-start gap-4">

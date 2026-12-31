@@ -182668,13 +182668,52 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
+                          },
+                          "found": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "open",
+                                      "reading",
+                                      "waiting",
+                                      "read",
+                                      "failed"
+                                    ]
+                                  },
+                                  "pieces": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "unsure": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "state",
+                                  "pieces",
+                                  "unsure"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
                           "page",
                           "state",
                           "words",
-                          "unsure"
+                          "unsure",
+                          "found"
                         ],
                         "additionalProperties": false
                       }
@@ -182720,13 +182759,190 @@
                     },
                     "isAway": {
                       "type": "boolean"
+                    },
+                    "reading": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "level": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "text",
+                                    "everything",
+                                    "itself"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "levelOfArea": {
+                              "type": "string",
+                              "enum": [
+                                "text",
+                                "everything",
+                                "itself"
+                              ]
+                            },
+                            "reader": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "here",
+                                        "model",
+                                        "service"
+                                      ]
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "model": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "goesTo": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "name",
+                                    "title",
+                                    "model",
+                                    "goesTo"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "why": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no_folder",
+                                    "no_model",
+                                    "not_seeing",
+                                    "no_price",
+                                    "no_service"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "read": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "coming": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "costUsd": {
+                              "type": "string"
+                            },
+                            "next": {
+                              "type": "object",
+                              "properties": {
+                                "everything": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "itself": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "everything",
+                                "itself"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "usdOfPage": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "usdOfFile": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "usdOfDay": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "pagesOfFile": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "mayChange": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "level",
+                            "levelOfArea",
+                            "reader",
+                            "why",
+                            "read",
+                            "coming",
+                            "costUsd",
+                            "next",
+                            "usdOfPage",
+                            "usdOfFile",
+                            "usdOfDay",
+                            "pagesOfFile",
+                            "mayChange"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "pages",
                     "count",
                     "papers",
-                    "isAway"
+                    "isAway",
+                    "reading"
                   ],
                   "additionalProperties": false
                 }
@@ -182825,7 +183041,7 @@
     "/api/v1/areas/{area}/files/{file}/pages/{page}": {
       "get": {
         "operationId": "files.page",
-        "summary": "What a program has read on one page of a scan or a photo: each word with its place and whether it is sure.",
+        "summary": "What a program has read on one page of a scan or a photo: each word with its place and whether it is sure, and everything else that was found there.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -182890,6 +183106,44 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "found": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "reading",
+                                "waiting",
+                                "read",
+                                "failed"
+                              ]
+                            },
+                            "pieces": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "unsure": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "pieces",
+                            "unsure"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "width": {
                       "type": "number"
                     },
@@ -182929,6 +183183,9 @@
                                 "type": "number"
                               },
                               "isSure": {
+                                "type": "boolean"
+                              },
+                              "isReplaced": {
                                 "type": "boolean"
                               },
                               "corrected": {
@@ -182972,11 +183229,793 @@
                               "w",
                               "h",
                               "isSure",
+                              "isReplaced",
                               "corrected"
                             ],
                             "additionalProperties": false
                           }
                         }
+                      }
+                    },
+                    "everything": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "reading",
+                                "waiting",
+                                "read",
+                                "failed"
+                              ]
+                            },
+                            "why": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "too_much",
+                                    "broken",
+                                    "not_allowed",
+                                    "no_money",
+                                    "too_many",
+                                    "away"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "dueAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "readAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "isWanted": {
+                              "type": "boolean"
+                            },
+                            "askedAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "readBy": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "here",
+                                        "model",
+                                        "service"
+                                      ]
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "model": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "goesTo": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "name",
+                                    "title",
+                                    "model",
+                                    "goesTo"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "costUsd": {
+                              "type": "string"
+                            },
+                            "lacks": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "print",
+                                  "handwriting",
+                                  "table",
+                                  "formula",
+                                  "chart",
+                                  "stamp",
+                                  "signature",
+                                  "picture",
+                                  "tick"
+                                ]
+                              }
+                            },
+                            "pieces": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "number": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "content": {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "print"
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "maxLength": 100000
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "handwriting"
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "maxLength": 100000
+                                          },
+                                          "isCrossedOut": {
+                                            "type": "boolean",
+                                            "const": true
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "table"
+                                          },
+                                          "rows": {
+                                            "maxItems": 1000,
+                                            "type": "array",
+                                            "items": {
+                                              "maxItems": 200,
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 100000
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "rows"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "formula"
+                                          },
+                                          "latex": {
+                                            "type": "string",
+                                            "maxLength": 100000
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "latex"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "chart"
+                                          },
+                                          "chart": {
+                                            "type": "object",
+                                            "properties": {
+                                              "form": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "bars",
+                                                  "lines",
+                                                  "pie",
+                                                  "other"
+                                                ]
+                                              },
+                                              "title": {
+                                                "type": "string",
+                                                "maxLength": 100000
+                                              },
+                                              "series": {
+                                                "maxItems": 200,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "maxLength": 100000
+                                                }
+                                              },
+                                              "scale": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "axis",
+                                                  "percent",
+                                                  "none"
+                                                ]
+                                              },
+                                              "rows": {
+                                                "maxItems": 1000,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "name": {
+                                                      "type": "string",
+                                                      "maxLength": 100000
+                                                    },
+                                                    "values": {
+                                                      "maxItems": 200,
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": [
+                                                          "number",
+                                                          "null"
+                                                        ]
+                                                      }
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "name",
+                                                    "values"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              }
+                                            },
+                                            "required": [
+                                              "form",
+                                              "title",
+                                              "series",
+                                              "scale",
+                                              "rows"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "chart"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "stamp"
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "maxLength": 100000
+                                          },
+                                          "day": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "text",
+                                          "day"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "signature"
+                                          },
+                                          "isThere": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "isThere"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "picture"
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "maxLength": 100000
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "tick"
+                                          },
+                                          "isOn": {
+                                            "type": "boolean"
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "maxLength": 100000
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "isOn",
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  },
+                                  "w": {
+                                    "type": "number"
+                                  },
+                                  "h": {
+                                    "type": "number"
+                                  },
+                                  "certainty": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "isSure": {
+                                    "type": "boolean"
+                                  },
+                                  "isUsed": {
+                                    "type": "boolean"
+                                  },
+                                  "inWords": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "en": {
+                                            "type": "string"
+                                          },
+                                          "de": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "en",
+                                          "de"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "corrected": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "was": {
+                                            "oneOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "print"
+                                                  },
+                                                  "text": {
+                                                    "type": "string",
+                                                    "maxLength": 100000
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "text"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "handwriting"
+                                                  },
+                                                  "text": {
+                                                    "type": "string",
+                                                    "maxLength": 100000
+                                                  },
+                                                  "isCrossedOut": {
+                                                    "type": "boolean",
+                                                    "const": true
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "text"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "table"
+                                                  },
+                                                  "rows": {
+                                                    "maxItems": 1000,
+                                                    "type": "array",
+                                                    "items": {
+                                                      "maxItems": 200,
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "string",
+                                                        "maxLength": 100000
+                                                      }
+                                                    }
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "rows"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "formula"
+                                                  },
+                                                  "latex": {
+                                                    "type": "string",
+                                                    "maxLength": 100000
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "latex"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "chart"
+                                                  },
+                                                  "chart": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "form": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "bars",
+                                                          "lines",
+                                                          "pie",
+                                                          "other"
+                                                        ]
+                                                      },
+                                                      "title": {
+                                                        "type": "string",
+                                                        "maxLength": 100000
+                                                      },
+                                                      "series": {
+                                                        "maxItems": 200,
+                                                        "type": "array",
+                                                        "items": {
+                                                          "type": "string",
+                                                          "maxLength": 100000
+                                                        }
+                                                      },
+                                                      "scale": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "axis",
+                                                          "percent",
+                                                          "none"
+                                                        ]
+                                                      },
+                                                      "rows": {
+                                                        "maxItems": 1000,
+                                                        "type": "array",
+                                                        "items": {
+                                                          "type": "object",
+                                                          "properties": {
+                                                            "name": {
+                                                              "type": "string",
+                                                              "maxLength": 100000
+                                                            },
+                                                            "values": {
+                                                              "maxItems": 200,
+                                                              "type": "array",
+                                                              "items": {
+                                                                "type": [
+                                                                  "number",
+                                                                  "null"
+                                                                ]
+                                                              }
+                                                            }
+                                                          },
+                                                          "required": [
+                                                            "name",
+                                                            "values"
+                                                          ],
+                                                          "additionalProperties": false
+                                                        }
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "form",
+                                                      "title",
+                                                      "series",
+                                                      "scale",
+                                                      "rows"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "chart"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "stamp"
+                                                  },
+                                                  "text": {
+                                                    "type": "string",
+                                                    "maxLength": 100000
+                                                  },
+                                                  "day": {
+                                                    "type": [
+                                                      "string",
+                                                      "null"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "text",
+                                                  "day"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "signature"
+                                                  },
+                                                  "isThere": {
+                                                    "type": "boolean"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "isThere"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "picture"
+                                                  },
+                                                  "text": {
+                                                    "type": "string",
+                                                    "maxLength": 100000
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "text"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "tick"
+                                                  },
+                                                  "isOn": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "text": {
+                                                    "type": "string",
+                                                    "maxLength": 100000
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "isOn",
+                                                  "text"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            ]
+                                          },
+                                          "by": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "at": {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                          },
+                                          "isGone": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "was",
+                                          "by",
+                                          "at",
+                                          "isGone"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "number",
+                                  "content",
+                                  "x",
+                                  "y",
+                                  "w",
+                                  "h",
+                                  "certainty",
+                                  "isSure",
+                                  "isUsed",
+                                  "inWords",
+                                  "corrected"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "why",
+                            "dueAt",
+                            "readAt",
+                            "isWanted",
+                            "askedAt",
+                            "readBy",
+                            "costUsd",
+                            "lacks",
+                            "pieces"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "text": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
                       }
                     },
                     "mayCorrect": {
@@ -182988,10 +184027,13 @@
                     "state",
                     "words",
                     "unsure",
+                    "found",
                     "width",
                     "height",
                     "angle",
                     "lines",
+                    "everything",
+                    "text",
                     "mayCorrect"
                   ],
                   "additionalProperties": false
@@ -183542,6 +184584,44 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "found": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "reading",
+                                "waiting",
+                                "read",
+                                "failed"
+                              ]
+                            },
+                            "pieces": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "unsure": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "pieces",
+                            "unsure"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "width": {
                       "type": "number"
                     },
@@ -183581,6 +184661,9 @@
                                 "type": "number"
                               },
                               "isSure": {
+                                "type": "boolean"
+                              },
+                              "isReplaced": {
                                 "type": "boolean"
                               },
                               "corrected": {
@@ -183624,11 +184707,793 @@
                               "w",
                               "h",
                               "isSure",
+                              "isReplaced",
                               "corrected"
                             ],
                             "additionalProperties": false
                           }
                         }
+                      }
+                    },
+                    "everything": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "reading",
+                                "waiting",
+                                "read",
+                                "failed"
+                              ]
+                            },
+                            "why": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "too_much",
+                                    "broken",
+                                    "not_allowed",
+                                    "no_money",
+                                    "too_many",
+                                    "away"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "dueAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "readAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "isWanted": {
+                              "type": "boolean"
+                            },
+                            "askedAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "readBy": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "here",
+                                        "model",
+                                        "service"
+                                      ]
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "model": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "goesTo": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "name",
+                                    "title",
+                                    "model",
+                                    "goesTo"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "costUsd": {
+                              "type": "string"
+                            },
+                            "lacks": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "print",
+                                  "handwriting",
+                                  "table",
+                                  "formula",
+                                  "chart",
+                                  "stamp",
+                                  "signature",
+                                  "picture",
+                                  "tick"
+                                ]
+                              }
+                            },
+                            "pieces": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "number": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "content": {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "print"
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "maxLength": 100000
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "handwriting"
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "maxLength": 100000
+                                          },
+                                          "isCrossedOut": {
+                                            "type": "boolean",
+                                            "const": true
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "table"
+                                          },
+                                          "rows": {
+                                            "maxItems": 1000,
+                                            "type": "array",
+                                            "items": {
+                                              "maxItems": 200,
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 100000
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "rows"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "formula"
+                                          },
+                                          "latex": {
+                                            "type": "string",
+                                            "maxLength": 100000
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "latex"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "chart"
+                                          },
+                                          "chart": {
+                                            "type": "object",
+                                            "properties": {
+                                              "form": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "bars",
+                                                  "lines",
+                                                  "pie",
+                                                  "other"
+                                                ]
+                                              },
+                                              "title": {
+                                                "type": "string",
+                                                "maxLength": 100000
+                                              },
+                                              "series": {
+                                                "maxItems": 200,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "maxLength": 100000
+                                                }
+                                              },
+                                              "scale": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "axis",
+                                                  "percent",
+                                                  "none"
+                                                ]
+                                              },
+                                              "rows": {
+                                                "maxItems": 1000,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "name": {
+                                                      "type": "string",
+                                                      "maxLength": 100000
+                                                    },
+                                                    "values": {
+                                                      "maxItems": 200,
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": [
+                                                          "number",
+                                                          "null"
+                                                        ]
+                                                      }
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "name",
+                                                    "values"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              }
+                                            },
+                                            "required": [
+                                              "form",
+                                              "title",
+                                              "series",
+                                              "scale",
+                                              "rows"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "chart"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "stamp"
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "maxLength": 100000
+                                          },
+                                          "day": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "text",
+                                          "day"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "signature"
+                                          },
+                                          "isThere": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "isThere"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "picture"
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "maxLength": 100000
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "tick"
+                                          },
+                                          "isOn": {
+                                            "type": "boolean"
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "maxLength": 100000
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "isOn",
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  },
+                                  "w": {
+                                    "type": "number"
+                                  },
+                                  "h": {
+                                    "type": "number"
+                                  },
+                                  "certainty": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "isSure": {
+                                    "type": "boolean"
+                                  },
+                                  "isUsed": {
+                                    "type": "boolean"
+                                  },
+                                  "inWords": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "en": {
+                                            "type": "string"
+                                          },
+                                          "de": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "en",
+                                          "de"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "corrected": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "was": {
+                                            "oneOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "print"
+                                                  },
+                                                  "text": {
+                                                    "type": "string",
+                                                    "maxLength": 100000
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "text"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "handwriting"
+                                                  },
+                                                  "text": {
+                                                    "type": "string",
+                                                    "maxLength": 100000
+                                                  },
+                                                  "isCrossedOut": {
+                                                    "type": "boolean",
+                                                    "const": true
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "text"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "table"
+                                                  },
+                                                  "rows": {
+                                                    "maxItems": 1000,
+                                                    "type": "array",
+                                                    "items": {
+                                                      "maxItems": 200,
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "string",
+                                                        "maxLength": 100000
+                                                      }
+                                                    }
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "rows"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "formula"
+                                                  },
+                                                  "latex": {
+                                                    "type": "string",
+                                                    "maxLength": 100000
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "latex"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "chart"
+                                                  },
+                                                  "chart": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "form": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "bars",
+                                                          "lines",
+                                                          "pie",
+                                                          "other"
+                                                        ]
+                                                      },
+                                                      "title": {
+                                                        "type": "string",
+                                                        "maxLength": 100000
+                                                      },
+                                                      "series": {
+                                                        "maxItems": 200,
+                                                        "type": "array",
+                                                        "items": {
+                                                          "type": "string",
+                                                          "maxLength": 100000
+                                                        }
+                                                      },
+                                                      "scale": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "axis",
+                                                          "percent",
+                                                          "none"
+                                                        ]
+                                                      },
+                                                      "rows": {
+                                                        "maxItems": 1000,
+                                                        "type": "array",
+                                                        "items": {
+                                                          "type": "object",
+                                                          "properties": {
+                                                            "name": {
+                                                              "type": "string",
+                                                              "maxLength": 100000
+                                                            },
+                                                            "values": {
+                                                              "maxItems": 200,
+                                                              "type": "array",
+                                                              "items": {
+                                                                "type": [
+                                                                  "number",
+                                                                  "null"
+                                                                ]
+                                                              }
+                                                            }
+                                                          },
+                                                          "required": [
+                                                            "name",
+                                                            "values"
+                                                          ],
+                                                          "additionalProperties": false
+                                                        }
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "form",
+                                                      "title",
+                                                      "series",
+                                                      "scale",
+                                                      "rows"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "chart"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "stamp"
+                                                  },
+                                                  "text": {
+                                                    "type": "string",
+                                                    "maxLength": 100000
+                                                  },
+                                                  "day": {
+                                                    "type": [
+                                                      "string",
+                                                      "null"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "text",
+                                                  "day"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "signature"
+                                                  },
+                                                  "isThere": {
+                                                    "type": "boolean"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "isThere"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "picture"
+                                                  },
+                                                  "text": {
+                                                    "type": "string",
+                                                    "maxLength": 100000
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "text"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "tick"
+                                                  },
+                                                  "isOn": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "text": {
+                                                    "type": "string",
+                                                    "maxLength": 100000
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "isOn",
+                                                  "text"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            ]
+                                          },
+                                          "by": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "at": {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                          },
+                                          "isGone": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "was",
+                                          "by",
+                                          "at",
+                                          "isGone"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "number",
+                                  "content",
+                                  "x",
+                                  "y",
+                                  "w",
+                                  "h",
+                                  "certainty",
+                                  "isSure",
+                                  "isUsed",
+                                  "inWords",
+                                  "corrected"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "why",
+                            "dueAt",
+                            "readAt",
+                            "isWanted",
+                            "askedAt",
+                            "readBy",
+                            "costUsd",
+                            "lacks",
+                            "pieces"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "text": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
                       }
                     },
                     "mayCorrect": {
@@ -183640,10 +185505,13 @@
                     "state",
                     "words",
                     "unsure",
+                    "found",
                     "width",
                     "height",
                     "angle",
                     "lines",
+                    "everything",
+                    "text",
                     "mayCorrect"
                   ],
                   "additionalProperties": false
@@ -183713,6 +185581,1993 @@
           },
           "415": {
             "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "files"
+      }
+    },
+    "/api/v1/areas/{area}/files/{file}/pages/{page}/pieces/{piece}": {
+      "post": {
+        "operationId": "files.correct_piece",
+        "summary": "A person has looked at a thing that was found on a page, such as a note by hand or a chart, and says what stands there, or that nothing does. Agents read it so from then on, also when the page is read again, and the record of the run says who has said it. For an operator, and for whoever is asked something that names the file.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            }
+          },
+          {
+            "name": "piece",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "was": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "print"
+                          },
+                          "text": {
+                            "type": "string",
+                            "maxLength": 100000
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "handwriting"
+                          },
+                          "text": {
+                            "type": "string",
+                            "maxLength": 100000
+                          },
+                          "isCrossedOut": {
+                            "type": "boolean",
+                            "const": true
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "table"
+                          },
+                          "rows": {
+                            "maxItems": 1000,
+                            "type": "array",
+                            "items": {
+                              "maxItems": 200,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 100000
+                              }
+                            }
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "rows"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "formula"
+                          },
+                          "latex": {
+                            "type": "string",
+                            "maxLength": 100000
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "latex"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "chart"
+                          },
+                          "chart": {
+                            "type": "object",
+                            "properties": {
+                              "form": {
+                                "type": "string",
+                                "enum": [
+                                  "bars",
+                                  "lines",
+                                  "pie",
+                                  "other"
+                                ]
+                              },
+                              "title": {
+                                "type": "string",
+                                "maxLength": 100000
+                              },
+                              "series": {
+                                "maxItems": 200,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 100000
+                                }
+                              },
+                              "scale": {
+                                "type": "string",
+                                "enum": [
+                                  "axis",
+                                  "percent",
+                                  "none"
+                                ]
+                              },
+                              "rows": {
+                                "maxItems": 1000,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "maxLength": 100000
+                                    },
+                                    "values": {
+                                      "maxItems": 200,
+                                      "type": "array",
+                                      "items": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "values"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "form",
+                              "title",
+                              "series",
+                              "scale",
+                              "rows"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "chart"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "stamp"
+                          },
+                          "text": {
+                            "type": "string",
+                            "maxLength": 100000
+                          },
+                          "day": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "text",
+                          "day"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "signature"
+                          },
+                          "isThere": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "isThere"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "picture"
+                          },
+                          "text": {
+                            "type": "string",
+                            "maxLength": 100000
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "tick"
+                          },
+                          "isOn": {
+                            "type": "boolean"
+                          },
+                          "text": {
+                            "type": "string",
+                            "maxLength": 100000
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "isOn",
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "since": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "now": {
+                    "anyOf": [
+                      {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "print"
+                              },
+                              "text": {
+                                "type": "string",
+                                "maxLength": 20000
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "text"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "handwriting"
+                              },
+                              "text": {
+                                "type": "string",
+                                "maxLength": 20000
+                              },
+                              "isCrossedOut": {
+                                "type": "boolean",
+                                "const": true
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "text"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "table"
+                              },
+                              "rows": {
+                                "maxItems": 1000,
+                                "type": "array",
+                                "items": {
+                                  "maxItems": 200,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "maxLength": 2000
+                                  }
+                                }
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "rows"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "formula"
+                              },
+                              "latex": {
+                                "type": "string",
+                                "maxLength": 20000
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "latex"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "chart"
+                              },
+                              "chart": {
+                                "type": "object",
+                                "properties": {
+                                  "form": {
+                                    "type": "string",
+                                    "enum": [
+                                      "bars",
+                                      "lines",
+                                      "pie",
+                                      "other"
+                                    ]
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "maxLength": 2000
+                                  },
+                                  "series": {
+                                    "maxItems": 200,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 2000
+                                    }
+                                  },
+                                  "scale": {
+                                    "type": "string",
+                                    "enum": [
+                                      "axis",
+                                      "percent",
+                                      "none"
+                                    ]
+                                  },
+                                  "rows": {
+                                    "maxItems": 1000,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "name": {
+                                          "type": "string",
+                                          "maxLength": 2000
+                                        },
+                                        "values": {
+                                          "maxItems": 200,
+                                          "type": "array",
+                                          "items": {
+                                            "type": [
+                                              "number",
+                                              "null"
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "name",
+                                        "values"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "form",
+                                  "title",
+                                  "series",
+                                  "scale",
+                                  "rows"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "chart"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "stamp"
+                              },
+                              "text": {
+                                "type": "string",
+                                "maxLength": 20000
+                              },
+                              "day": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "text",
+                              "day"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "signature"
+                              },
+                              "isThere": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "isThere"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "picture"
+                              },
+                              "text": {
+                                "type": "string",
+                                "maxLength": 20000
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "text"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "tick"
+                              },
+                              "isOn": {
+                                "type": "boolean"
+                              },
+                              "text": {
+                                "type": "string",
+                                "maxLength": 20000
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "isOn",
+                              "text"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "was",
+                  "now"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "page": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "read",
+                        "unclear",
+                        "blank",
+                        "failed"
+                      ]
+                    },
+                    "words": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "unsure": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "found": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "reading",
+                                "waiting",
+                                "read",
+                                "failed"
+                              ]
+                            },
+                            "pieces": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "unsure": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "pieces",
+                            "unsure"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "width": {
+                      "type": "number"
+                    },
+                    "height": {
+                      "type": "number"
+                    },
+                    "angle": {
+                      "type": "number"
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "number": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "x": {
+                                "type": "number"
+                              },
+                              "y": {
+                                "type": "number"
+                              },
+                              "w": {
+                                "type": "number"
+                              },
+                              "h": {
+                                "type": "number"
+                              },
+                              "isSure": {
+                                "type": "boolean"
+                              },
+                              "isReplaced": {
+                                "type": "boolean"
+                              },
+                              "corrected": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "was": {
+                                        "type": "string"
+                                      },
+                                      "by": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "at": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      }
+                                    },
+                                    "required": [
+                                      "was",
+                                      "by",
+                                      "at"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "number",
+                              "text",
+                              "x",
+                              "y",
+                              "w",
+                              "h",
+                              "isSure",
+                              "isReplaced",
+                              "corrected"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      }
+                    },
+                    "everything": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "reading",
+                                "waiting",
+                                "read",
+                                "failed"
+                              ]
+                            },
+                            "why": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "too_much",
+                                    "broken",
+                                    "not_allowed",
+                                    "no_money",
+                                    "too_many",
+                                    "away"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "dueAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "readAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "isWanted": {
+                              "type": "boolean"
+                            },
+                            "askedAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "readBy": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "here",
+                                        "model",
+                                        "service"
+                                      ]
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "model": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "goesTo": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "name",
+                                    "title",
+                                    "model",
+                                    "goesTo"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "costUsd": {
+                              "type": "string"
+                            },
+                            "lacks": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "print",
+                                  "handwriting",
+                                  "table",
+                                  "formula",
+                                  "chart",
+                                  "stamp",
+                                  "signature",
+                                  "picture",
+                                  "tick"
+                                ]
+                              }
+                            },
+                            "pieces": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "number": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "content": {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "print"
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "maxLength": 100000
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "handwriting"
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "maxLength": 100000
+                                          },
+                                          "isCrossedOut": {
+                                            "type": "boolean",
+                                            "const": true
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "table"
+                                          },
+                                          "rows": {
+                                            "maxItems": 1000,
+                                            "type": "array",
+                                            "items": {
+                                              "maxItems": 200,
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "maxLength": 100000
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "rows"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "formula"
+                                          },
+                                          "latex": {
+                                            "type": "string",
+                                            "maxLength": 100000
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "latex"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "chart"
+                                          },
+                                          "chart": {
+                                            "type": "object",
+                                            "properties": {
+                                              "form": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "bars",
+                                                  "lines",
+                                                  "pie",
+                                                  "other"
+                                                ]
+                                              },
+                                              "title": {
+                                                "type": "string",
+                                                "maxLength": 100000
+                                              },
+                                              "series": {
+                                                "maxItems": 200,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "maxLength": 100000
+                                                }
+                                              },
+                                              "scale": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "axis",
+                                                  "percent",
+                                                  "none"
+                                                ]
+                                              },
+                                              "rows": {
+                                                "maxItems": 1000,
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "name": {
+                                                      "type": "string",
+                                                      "maxLength": 100000
+                                                    },
+                                                    "values": {
+                                                      "maxItems": 200,
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": [
+                                                          "number",
+                                                          "null"
+                                                        ]
+                                                      }
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "name",
+                                                    "values"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              }
+                                            },
+                                            "required": [
+                                              "form",
+                                              "title",
+                                              "series",
+                                              "scale",
+                                              "rows"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "chart"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "stamp"
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "maxLength": 100000
+                                          },
+                                          "day": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "text",
+                                          "day"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "signature"
+                                          },
+                                          "isThere": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "isThere"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "picture"
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "maxLength": 100000
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "const": "tick"
+                                          },
+                                          "isOn": {
+                                            "type": "boolean"
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "maxLength": 100000
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "isOn",
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  },
+                                  "w": {
+                                    "type": "number"
+                                  },
+                                  "h": {
+                                    "type": "number"
+                                  },
+                                  "certainty": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "isSure": {
+                                    "type": "boolean"
+                                  },
+                                  "isUsed": {
+                                    "type": "boolean"
+                                  },
+                                  "inWords": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "en": {
+                                            "type": "string"
+                                          },
+                                          "de": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "en",
+                                          "de"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "corrected": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "was": {
+                                            "oneOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "print"
+                                                  },
+                                                  "text": {
+                                                    "type": "string",
+                                                    "maxLength": 100000
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "text"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "handwriting"
+                                                  },
+                                                  "text": {
+                                                    "type": "string",
+                                                    "maxLength": 100000
+                                                  },
+                                                  "isCrossedOut": {
+                                                    "type": "boolean",
+                                                    "const": true
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "text"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "table"
+                                                  },
+                                                  "rows": {
+                                                    "maxItems": 1000,
+                                                    "type": "array",
+                                                    "items": {
+                                                      "maxItems": 200,
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "string",
+                                                        "maxLength": 100000
+                                                      }
+                                                    }
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "rows"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "formula"
+                                                  },
+                                                  "latex": {
+                                                    "type": "string",
+                                                    "maxLength": 100000
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "latex"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "chart"
+                                                  },
+                                                  "chart": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "form": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "bars",
+                                                          "lines",
+                                                          "pie",
+                                                          "other"
+                                                        ]
+                                                      },
+                                                      "title": {
+                                                        "type": "string",
+                                                        "maxLength": 100000
+                                                      },
+                                                      "series": {
+                                                        "maxItems": 200,
+                                                        "type": "array",
+                                                        "items": {
+                                                          "type": "string",
+                                                          "maxLength": 100000
+                                                        }
+                                                      },
+                                                      "scale": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "axis",
+                                                          "percent",
+                                                          "none"
+                                                        ]
+                                                      },
+                                                      "rows": {
+                                                        "maxItems": 1000,
+                                                        "type": "array",
+                                                        "items": {
+                                                          "type": "object",
+                                                          "properties": {
+                                                            "name": {
+                                                              "type": "string",
+                                                              "maxLength": 100000
+                                                            },
+                                                            "values": {
+                                                              "maxItems": 200,
+                                                              "type": "array",
+                                                              "items": {
+                                                                "type": [
+                                                                  "number",
+                                                                  "null"
+                                                                ]
+                                                              }
+                                                            }
+                                                          },
+                                                          "required": [
+                                                            "name",
+                                                            "values"
+                                                          ],
+                                                          "additionalProperties": false
+                                                        }
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "form",
+                                                      "title",
+                                                      "series",
+                                                      "scale",
+                                                      "rows"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "chart"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "stamp"
+                                                  },
+                                                  "text": {
+                                                    "type": "string",
+                                                    "maxLength": 100000
+                                                  },
+                                                  "day": {
+                                                    "type": [
+                                                      "string",
+                                                      "null"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "text",
+                                                  "day"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "signature"
+                                                  },
+                                                  "isThere": {
+                                                    "type": "boolean"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "isThere"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "picture"
+                                                  },
+                                                  "text": {
+                                                    "type": "string",
+                                                    "maxLength": 100000
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "text"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "const": "tick"
+                                                  },
+                                                  "isOn": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "text": {
+                                                    "type": "string",
+                                                    "maxLength": 100000
+                                                  }
+                                                },
+                                                "required": [
+                                                  "kind",
+                                                  "isOn",
+                                                  "text"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            ]
+                                          },
+                                          "by": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "at": {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                          },
+                                          "isGone": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "was",
+                                          "by",
+                                          "at",
+                                          "isGone"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "number",
+                                  "content",
+                                  "x",
+                                  "y",
+                                  "w",
+                                  "h",
+                                  "certainty",
+                                  "isSure",
+                                  "isUsed",
+                                  "inWords",
+                                  "corrected"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "why",
+                            "dueAt",
+                            "readAt",
+                            "isWanted",
+                            "askedAt",
+                            "readBy",
+                            "costUsd",
+                            "lacks",
+                            "pieces"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "text": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "mayCorrect": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "page",
+                    "state",
+                    "words",
+                    "unsure",
+                    "found",
+                    "width",
+                    "height",
+                    "angle",
+                    "lines",
+                    "everything",
+                    "text",
+                    "mayCorrect"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "files"
+      }
+    },
+    "/api/v1/areas/{area}/files/{file}/reading": {
+      "put": {
+        "operationId": "files.set_reading",
+        "summary": "How much is read on the pages of this file that are pictures: only its words, everything on them, or everything where the words are not sure. The pages that lack something are read at once, for no more money than the area allows. For an operator, and for whoever is asked something that names the file.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "level": {
+                    "type": "string",
+                    "enum": [
+                      "text",
+                      "everything",
+                      "itself"
+                    ]
+                  },
+                  "was": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "text",
+                          "everything",
+                          "itself"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "level",
+                  "was"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "pages": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "pages"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "files"
+      }
+    },
+    "/api/v1/areas/{area}/files/{file}/pages/{page}/read": {
+      "post": {
+        "operationId": "files.read_page",
+        "summary": "Reads one page once more, with everything on it, whatever holds for the file. What a person has put right stays. For an operator, and for whoever is asked something that names the file.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "pages": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "pages"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {

@@ -7,7 +7,7 @@ import { type ContentChecksOptions, keepsFromModels, rulesForFiles, type RulesFo
 import type { Clock, ContentOf, ContentPlace, RunScope } from '@nexgile/agent-runtime/contracts'
 import { BroughtFiles, type FetchFile, type FileRules, Files, ScannerAway, USUAL_FILE_RULES } from '@nexgile/agent-runtime/files'
 import type { ShownToModels } from '@nexgile/agent-runtime/people'
-import { createPageShower, type PagePieces, type PageShower, PapersOfFiles, PieceCorrections, ReadPages, WordCorrections } from '@nexgile/agent-runtime/recognition'
+import { AskedPages, createPageShower, type PagePieces, type PageShower, PapersOfFiles, PieceCorrections, ReadPages, WordCorrections } from '@nexgile/agent-runtime/recognition'
 import type { ForgettingEngine, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type FileGiver, listAreas, settleTroubles, type Store, type WholeRoom } from '@nexgile/agent-runtime/store'
 import { fileOfSheet, type SheetFile, type SheetFileKind, type SheetToFile } from '@nexgile/agent-runtime/sheets'
@@ -50,6 +50,8 @@ export type FileDesk = Files & {
   /** What else was found on a page, and what people say about it (BLD-4). */
   pieces: PagePieces
   pieceCorrections: PieceCorrections
+  /** People who say how much is read of a file, or want one page read once more. */
+  asks: AskedPages
   shower: PageShower
   /** The service that opens files of old Office programs, for whoever makes a reader of files. Null: there is none. */
   office: RemoteOffice | null
@@ -82,6 +84,7 @@ export function createFiles({ settings, areaSettings, engine, store, record, clo
     mostOf: (area) => spaces.get(area) ?? null,
     onError: (area, error) => log.error('files_not_deleted_yet', { area, ...errorWords(error) }),
   })
+  const pagesRead = new ReadPages({ store, clock, keys: settings.encryptionKeys, languagesOf: (areaId) => picturesIn(areaId).languages, pieces })
   const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, rulesOf: rulesIn, hasRoom: (area, size) => ofArea.hasRoom(area, size), room, onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
     isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
     ofArea,
@@ -93,10 +96,11 @@ export function createFiles({ settings, areaSettings, engine, store, record, clo
     linkMinutesOf: (areaId: string) => (hasFeature(settings, areaId, 'files') ? (settings.areas.find(({ id }) => id === areaId)?.files.linkMinutes ?? null) : null),
     lookedBy: (areaId: string) => rulesIn(areaId).scanner?.name ?? null,
     broughtBy: (areaId: string, by: FileGiver) => new BroughtFiles(files, fetchForEvent, areaId, by),
-    pages: new ReadPages({ store, clock, keys: settings.encryptionKeys, languagesOf: (areaId) => picturesIn(areaId).languages, pieces }),
+    pages: pagesRead,
     corrections: new WordCorrections({ store, record, clock, keys: settings.encryptionKeys }),
     pieces,
     pieceCorrections: new PieceCorrections({ store, record, clock, keys: settings.encryptionKeys }),
+    asks: new AskedPages({ store, record, clock, pages: pagesRead, pieces }),
     shower: createPageShower(),
     office,
     rulesForSystems: async ({ areaId, caseId, runId }: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>) => (companyLooks(areaId, 'to_system') ? 'holds_back' : rulesForFiles(await policyOf(areaId, { areaId, caseId, about: { run: runId } }))),

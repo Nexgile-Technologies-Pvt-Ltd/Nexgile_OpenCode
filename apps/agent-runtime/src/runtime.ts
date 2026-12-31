@@ -38,6 +38,7 @@ import type { PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { PlanDesk } from '@nexgile/agent-runtime/plans'
 import type { QualityDesk, RoundDesk } from '@nexgile/agent-runtime/quality'
 import type { RunFileDesk } from '@nexgile/agent-runtime/run-files'
+import type { RingPages } from './page-reading/part.ts'
 import type { PageReaders } from './page-reading/readers.ts'
 import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -235,6 +236,8 @@ export interface Runtime {
   readonly ruleMeasures: RuleMeasures
   /** Who reads everything on a page that is a picture, area by area (BLD-4). */
   readonly pageReaders: PageReaders
+  /** A person has asked for pages of a file: they are read now, and not with the next look. */
+  readonly readPagesNext: RingPages
   /** What people and programs hand in to begin a run with. */
   readonly files: FileDesk
   /** The only way in which a run begins, unless a step of another run starts it or somebody repeats one. */

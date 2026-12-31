@@ -10,6 +10,7 @@ import {
   keyPlaceOf, mostOfPage, type PageReading, pageServiceKind, type PageServiceSettings, type PageShower, pictureToSend, type PiecesPlan, type PiecesReader, priceOfPage, readerByModel, readerByService, readerHere, READS_HERE, RulesAway, type RulesForPages, type Sends,
   SIDE_FOR_SERVICES, tryPageService,
 } from '@nexgile/agent-runtime/recognition'
+import { addressOf } from '@nexgile/agent-runtime/models'
 import { type AreaSecrets, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import type { ReadingLevel } from '@nexgile/agent-spec/schema'
 import type { AreaSettingsNow } from '../area-settings/kinds.ts'
@@ -106,6 +107,17 @@ export class PageReaders {
       ...paid, model: reader.model,
       reader: readerByModel({ models: this.parts.models, labelsOf: (area) => this.parts.labelsOf(area), send: (page, signal) => pictureToSend(page, { rules: this.rulesOf(['to_model']), shower: this.parts.shower, sends }, signal) }, { role: setting.by, ofPage }),
     }
+  }
+
+  /** The system that gets the pictures of the pages. Null: they stay on this machine, or it is not connected any more. `connection`: of a model. */
+  goesTo(areaId: string, { service, connection }: { service?: string | undefined; connection?: string | undefined }): string | null {
+    const { areaSettings } = this.parts
+    if (service !== undefined) {
+      const settings = areaSettings.of(areaId, 'pageServices')[service]
+      return settings ? new URL(pageServiceKind(service)!.addressOf(settings)).host : null
+    }
+    const model = connection === undefined ? undefined : areaSettings.of(areaId, 'modelConnections')[connection]
+    return !model || model.kind === 'on-this-machine' ? null : new URL(addressOf(model)).host
   }
 
   /** Whether the service takes this key in place of the one that holds. Null: it gets no key, because the Runtime signs in there as its machine. */

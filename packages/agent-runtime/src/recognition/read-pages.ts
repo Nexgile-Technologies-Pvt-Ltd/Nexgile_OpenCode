@@ -87,7 +87,7 @@ export class ReadPages {
     const read = rows.filter(({ state }) => state !== 'reading')
     const plan = read.length === 0 ? null : ((await pieces?.planOf(owner, { wanted: found.some(({ isWanted }) => isWanted) })) ?? null)
     const byPage = new Map(found.map((row) => [row.page, row]))
-    return new Map(read.map((row) => [row.page, withPieces(openPage(areaId, row, key), { areaId, fileId, key, row: byPage.get(row.page) ?? null, plan, now: clock.now() })]))
+    return new Map(read.map((row) => [row.page, withPieces(openPage(areaId, row, key), { areaId, fileId, key, row: byPage.get(row.page) ?? null, reading: owner.reading, plan, now: clock.now() })]))
   }
 
   /** Reads the page, unless it is read already. False: somebody else reads it now. */

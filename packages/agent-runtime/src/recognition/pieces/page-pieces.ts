@@ -26,7 +26,8 @@ import type { PiecesAnswer, PiecesReader } from './reader.ts'
 
 /** How a page is read in an area now, or for one of its fields or bases. */
 export interface PiecesPlan {
-  level: Exclude<ReadingLevel, 'text'>
+  /** `text`: only on the pages for which a person has asked. */
+  level: ReadingLevel
   /** `here`, or the role of the model in the settings of the area. */
   name: string
   /** The connection and the model. Null: the small models on this machine. */
@@ -43,6 +44,8 @@ export interface PiecesPlan {
 export interface PiecesOfPage {
   /** `open`: somebody wants it, and nobody has read it yet. */
   state: 'open' | 'reading' | 'waiting' | 'read' | 'failed'
+  /** Somebody reads it at this moment. */
+  isBusy?: boolean
   why: WhyNoPieces | null
   /** When it is asked for again. */
   dueAt: Date | null
@@ -53,6 +56,8 @@ export interface PiecesOfPage {
   readAt: Date | null
   /** A person has asked for it, whatever the field, the base or the area says. */
   isWanted: boolean
+  /** When somebody did so last. */
+  askedAt: Date | null
   /** Something was found, whether or not anybody can open it any more. */
   isKept: boolean
   /** Null: nothing was, or nobody can open it any more. */
@@ -86,17 +91,26 @@ export function wantsPieces(level: ReadingLevel, page: Pick<PageOfFile, 'state' 
   return isUnclear(page) || page.unsure / page.words >= UNSURE_FROM || page.content?.marks !== 0
 }
 
-/** A page with what was found on it. Its numbers are those of both readings together, for that is what an agent gets. */
-export function withPieces(page: PageOfFile, { areaId, fileId, key, row, plan, now }: { areaId: string; fileId: string; key: Uint8Array | null; row: PagePiecesRow | null; plan: PiecesPlan | null; now: Date }): PageOfFile {
+/**
+ * A page with what was found on it. Its numbers are those of both readings together, for that is what an agent gets. `reading`: what somebody has said for
+ * this file. With `text`, what was found before stays with the page, and nobody gets it.
+ */
+export function withPieces(
+  page: PageOfFile, { areaId, fileId, key, row, reading, plan, now }: { areaId: string; fileId: string; key: Uint8Array | null; row: PagePiecesRow | null; reading: ReadingLevel | null | undefined; plan: PiecesPlan | null; now: Date },
+): PageOfFile {
+  if (row && reading === 'text' && !row.isWanted) return { ...page, unused: unusedOf(row) }
   const isOpen = plan !== null && (row === null || row.state === 'reading' || (row.state === 'waiting' && row.dueAt! <= now)) && (row?.isWanted === true || wantsPieces(plan.level, page))
-  if (row === null) return isOpen ? { ...page, pieces: { state: 'open', why: null, dueAt: null, reader: plan.name, model: plan.model, costUsd: '0', version: 1, readAt: null, isWanted: false, isKept: false, found: null } } : page
+  if (row === null) return isOpen ? { ...page, pieces: { state: 'open', why: null, dueAt: null, reader: plan.name, model: plan.model, costUsd: '0', version: 1, readAt: null, isWanted: false, askedAt: null, isKept: false, found: null } } : page
   // nobody wants it any more, or nobody is there who could find it
-  if (plan === null && row.state === 'waiting') return page
-  const { state, why, dueAt, reader, model, costUsd, version, readAt, isWanted, content, words, unsure, certainty } = row
+  if (plan === null && row.state === 'waiting') return { ...page, unused: unusedOf(row) }
+  const { state, why, dueAt, reader, model, costUsd, version, readAt, isWanted, askedAt, content, words, unsure, certainty } = row
   const found = content === null || key === null ? null : openPieces(key, { areaId, fileId, page: page.page }, content)
-  const pieces: PiecesOfPage = { state: isOpen ? 'open' : state, why, dueAt, reader, model, costUsd, version, readAt, isWanted, isKept: content !== null, found }
+  const isBusy = state === 'reading' && row.busyUntil! > now
+  const pieces: PiecesOfPage = { state: isOpen ? 'open' : state, ...(isBusy && { isBusy }), why, dueAt, reader: reader === '' ? (plan?.name ?? '') : reader, model: reader === '' ? (plan?.model ?? null) : model, costUsd, version, readAt, isWanted, askedAt, isKept: content !== null, found }
   return { ...page, ...(content !== null && { state: 'read', why: null, words, unsure, certainty }), pieces }
 }
+
+const unusedOf = ({ state, why, costUsd }: PagePiecesRow): PageOfFile['unused'] => ({ state, why, costUsd })
 
 /** How much stands on a page, after both readings. */
 export function countsOf(content: KeptPage | null, found: KeptPieces): Pick<PagePiecesRow, 'pieces' | 'unsurePieces' | 'words' | 'unsure' | 'certainty'> {
@@ -113,7 +127,10 @@ export class PagePieces {
 
   /** `wanted`: a person has asked for a page. */
   async planOf({ areaId, reading = null }: Pick<Owner, 'areaId' | 'reading'>, { wanted = false } = {}): Promise<PiecesPlan | null> {
-    return (await this.options.planOf(areaId, reading)) ?? (wanted ? this.options.planOf(areaId, 'everything') : null)
+    const plan = await this.options.planOf(areaId, reading)
+    if (plan !== null || !wanted) return plan
+    const once = await this.options.planOf(areaId, 'everything')
+    return once && { ...once, level: 'text' }
   }
 
   /** Reads these pages, whose words are read already. Rejects when `signal` ends it. Whoever is away or costs too much is no reason to: the page says it. */
@@ -121,18 +138,13 @@ export class PagePieces {
     const plan = await this.planOf(owner, { wanted: pages.some(({ pieces }) => pieces?.isWanted) })
     if (plan === null) return
     const byNumber = new Map(pages.map((page) => [page.page, page]))
-    await shared([...byNumber.keys()], plan.atOnce, this.options.clock, signal, (page, all) => this.readOnce(owner, file, byNumber.get(page)!, plan, all, { onKept }))
+    await shared([...byNumber.keys()], plan.atOnce, this.options.clock, signal, (page, all) => this.readOnce(owner, file, byNumber.get(page)!, plan, all, onKept))
   }
 
-  /** A person wants this page read once more, or read with everything on it for the first time. False: somebody reads it now. */
-  readAgain(owner: Owner, file: GivenPages, page: PageOfFile, plan: PiecesPlan, signal: AbortSignal): Promise<boolean> {
-    return this.readOnce(owner, file, page, plan, signal, { again: true })
-  }
-
-  /** The pages of an area whose time has come, those of one file together. */
-  async due(areaId: string): Promise<Array<{ fileId: string; runId: string | null; pages: number[] }>> {
+  /** The pages of an area whose time has come, those of one file together. `file`: only of this one. */
+  async due(areaId: string, file: string | null = null): Promise<Array<{ fileId: string; runId: string | null; pages: number[] }>> {
     const { store, clock } = this.options
-    const rows = await store.inArea(areaId, (tx) => listDuePieces(tx, clock.now(), MOST_DUE), 'pieces.due')
+    const rows = await store.inArea(areaId, (tx) => listDuePieces(tx, clock.now(), MOST_DUE, file), 'pieces.due')
     return [...Map.groupBy(rows, ({ fileId }) => fileId)].map(([fileId, of]) => ({ fileId, runId: of[0]!.runId, pages: of.map(({ page }) => page) }))
   }
 
@@ -143,7 +155,7 @@ export class PagePieces {
   }
 
   /** Reads the page, unless it is read already, or waits. False: somebody else reads it now. */
-  private async readOnce(owner: Owner, file: GivenPages, page: PageOfFile, plan: PiecesPlan, signal: AbortSignal, { again = false, onKept }: { again?: boolean; onKept?: (() => Promise<void>) | undefined } = {}): Promise<boolean> {
+  private async readOnce(owner: Owner, file: GivenPages, page: PageOfFile, plan: PiecesPlan, signal: AbortSignal, onKept?: () => Promise<void>): Promise<boolean> {
     const { store, clock, keys } = this.options
     const { areaId } = owner
     const runId = 'file' in owner ? null : owner.runId
@@ -153,8 +165,8 @@ export class PagePieces {
     const until = new Date(now.getTime() + this.leaseMs)
     const taken = await store.inArea(areaId, async (tx) => {
       const isNew = (await getPagePieces(tx, place.fileId, place.page)) === null
-      const isOver = isNew && !again && (await countPiecesOfFile(tx, place.fileId)) >= plan.mostPages
-      const tries = await takePieces(tx, { ...place, runId, reader: plan.name, model: plan.model, now, busyUntil: until, again })
+      const isOver = isNew && (await countPiecesOfFile(tx, place.fileId)) >= plan.mostPages
+      const tries = await takePieces(tx, { ...place, runId, reader: plan.name, model: plan.model, now, busyUntil: until })
       if (tries === null) return null
       if (isOver) {
         await putPieces(tx, { ...place, was: until }, { state: 'failed', why: 'too_many', costUsd: '0' })
@@ -178,7 +190,7 @@ export class PagePieces {
     return whileOurs({
       clock, leaseMs: this.leaseMs, until,
       keep: (was, busyUntil) => store.inArea(areaId, (tx) => keepPieces(tx, { ...place, was, busyUntil }), 'pieces.keep'),
-      letGo: (was) => store.inArea(areaId, (tx) => letGoOfPieces(tx, { ...place, was, at: clock.now(), isWanted: again }), 'pieces.release'),
+      letGo: (was) => store.inArea(areaId, (tx) => letGoOfPieces(tx, { ...place, was, at: clock.now() }), 'pieces.release'),
     }, signal, async (all, end) => {
       const answer = await plan.reader.read({ owner, bytes: file.bytes, ...whereIn(file, page.page), first: page.content }, all)
       const was = await end()
