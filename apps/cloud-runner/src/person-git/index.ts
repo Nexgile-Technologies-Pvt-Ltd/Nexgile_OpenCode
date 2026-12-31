@@ -130,6 +130,11 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
   /** Whose name a pull request got: by its address, or by who opened it (`openedBy`) while our bot does that itself. */
   const opened = new Map<string, PullRequestName>()
   const openedBy = (id: string, head: string, web: string): string => `${id}\n${head}\n${web}`
+  /** The local stack's GitHub has one port for `gh` and another one for everything else. */
+  const pageOf = (url: string): string => {
+    const at = URL.canParse(url) ? new URL(url) : null
+    return at ? `${at.hostname}${at.pathname.replace(/\/+$/, '')}`.toLowerCase() : url
+  }
   const keepOpened = (key: string, name: PullRequestName): void => {
     opened.delete(key)
     opened.set(key, name)
@@ -342,7 +347,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     const { acting, server } = at
     if (acting.as === 'bot') {
       const name = nameOfPull(shown(acting, server) as Extract<ActingAt, { as: 'bot' }>)
-      if (name) keepOpened(openedBy(id, pull.head, webOf(server, host)), name)
+      if (name) keepOpened(openedBy(id, pull.head, pageOf(webOf(server, host))), name)
       return null
     }
     if (acting.as === 'nobody') {
@@ -355,7 +360,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     if (head === null) throw new Error('The branch of the pull request has to be in the repository itself, not in a fork of it.')
     try {
       const done = await connection.pull({ ...pull, userId: acting.personId, repositoryId: repository.id, head })
-      keepOpened(done.url, { as: 'person', name: acting.person.name })
+      keepOpened(pageOf(done.url), { as: 'person', name: acting.person.name })
       logEvent('git.person_pull', { result: 'ok', provider: server.provider, number: done.number })
       return done
     } catch (error) {
@@ -531,10 +536,11 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     },
     openedAs(by, { url, head, isBots }) {
       if (!isActive()) return null
-      const known = opened.get(url)
+      const page = pageOf(url)
+      const known = opened.get(page)
       if (known) return known
       const id = 'sessionId' in by ? by.sessionId : handsOf(by.personId)
-      for (const [key, name] of opened) if (key.startsWith(openedBy(id, head, '')) && url.startsWith(`${key.slice(openedBy(id, head, '').length)}/`)) return name
+      for (const [key, name] of opened) if (key.startsWith(openedBy(id, head, '')) && page.startsWith(`${key.slice(openedBy(id, head, '').length)}/`)) return name
       // `gh` opens our bot's at GitHub itself
       const gitHubs = isBots ? turns.get(id)?.at.find((at) => at.provider === 'github') : undefined
       return gitHubs?.as === 'bot' ? nameOfPull(gitHubs) : null

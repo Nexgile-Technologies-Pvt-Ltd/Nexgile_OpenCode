@@ -25,7 +25,7 @@ export async function startPersonGit({ cfg, github, api, token, emit }: PersonGi
   setPersonInHooks(true)
   let hooks: string | undefined
   const sessions = createPersonGit({
-    connection: createPersonGitConnection({ api: api(4_000, 1), pullApi: api(60_000, 0), token, answerMs: ANSWER_MS * cfg.timeScale }),
+    connection: createPersonGitConnection({ api: api(4_000, 1), pullApi: api(60_000, 0), token, answerMs: ANSWER_MS * cfg.timeScale, configDir: cfg.configDir }),
     // Until the platform said what is on, it is asked: a commit in the wrong name stays wrong
     isOn: () => isFeatureEnabled(PERSON_COMMITS_FEATURE) || !haveFeaturesBeenHeard(),
     onFirst: () => github.renewSocket(),

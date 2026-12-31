@@ -81,6 +81,7 @@ export type RunnerLogEvent =
   | 'git.api_request'
   | 'git.commits'
   | 'git.person_account'
+  | 'git.person_choice'
   | 'git.person_folder'
   | 'git.person_pull'
   | 'gitlab.request'

@@ -62484,7 +62484,7 @@
   "web.account.gitAccounts.error.turnedOff": "Commits there are not made in the name of people any more, so nothing was linked.",
   "web.account.gitAccounts.github": "GitHub",
   "web.account.gitAccounts.heading": "Git accounts",
-  "web.account.gitAccounts.intro": "Link your GitHub account where your organisation lets the agent read only the repositories you can open on GitHub. Nexgile keeps your GitHub login and account number, never a password or a token, and asks GitHub which private repositories you can open when the agent starts working for you.",
+  "web.account.gitAccounts.intro": "Link your GitHub account where your organisation lets the agent read only the repositories you can open on GitHub. For this, Nexgile keeps your GitHub login and account number, never a password or a token, and asks GitHub which private repositories you can open when the agent starts working for you.",
   "web.account.gitAccounts.link": "Link your GitHub account",
   "web.account.gitAccounts.linkedAs": "Linked as {{login}} since {{date}}.",
   "web.account.gitAccounts.linkedNow": "Your GitHub account is linked. The agent now reads, for you, the private repositories you can open on GitHub.",

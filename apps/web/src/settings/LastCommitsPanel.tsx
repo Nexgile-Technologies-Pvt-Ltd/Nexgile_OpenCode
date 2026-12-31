@@ -55,6 +55,8 @@ export function commitColumns(orgSlug: string, now: number, t: Translate): Setti
                 : <span className="text-secondary">{name}</span>}
               {commit.why && <span className="text-caption text-secondary" data-commit-why={commit.why}> ({t(WHY[commit.why])})</span>}
             </span>
+            {/* where a phone has no room for the column of the names */}
+            <span className="text-secondary [overflow-wrap:anywhere] md:hidden" data-commit-author-small="">{authorWords(commit, t)}</span>
             <span className="text-caption text-secondary [overflow-wrap:anywhere]">
               {commit.repository} · <time dateTime={commit.committedAt}>{formatRelative(commit.committedAt, now)}</time>
             </span>
@@ -77,6 +79,7 @@ export function commitColumns(orgSlug: string, now: number, t: Translate): Setti
     {
       key: 'author',
       header: t('web.settings.git.lastCommits.author'),
+      wideOnly: true,
       cell: commit => <span className="inline-block min-w-24 [overflow-wrap:anywhere]" data-commit-author={commit.as}>{authorWords(commit, t)}</span>,
     },
   ]
