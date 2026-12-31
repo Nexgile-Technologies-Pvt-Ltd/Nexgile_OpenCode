@@ -18,6 +18,7 @@
  * - The chat scrolls in the drawer, or with the whole page (the Agent page): the nearest ancestor that scrolls.
  * - After a press on something in the chat (a fold that opens) the pressed thing stays, for a second: what opens may come late.
  * - What gets the focus does not stay behind that box: the panel knows how high it is (`keepDockSpace`, `--chat-dock-space`).
+ *   The field for an own answer to a question stays whole over it while it grows, also for who is taken along (WLK-1).
  * - The browser's own way (`overflow-anchor`) is off there: it would do it a second time, and not every browser has it.
  */
 import { useEffect, useState } from 'react'
@@ -120,6 +121,11 @@ export function keepPlace(list: HTMLElement): () => void {
     const box = at.getBoundingClientRect()
     return box.bottom > topOf() && box.top < topOf() + scroller.clientHeight ? at : null
   }
+  /** The field of a question, while one writes an own answer there and the question box covers the end of the chat. */
+  const answeredIn = (): Element | null => {
+    const at = document.activeElement
+    return at instanceof HTMLTextAreaElement && list.contains(at) && covered() > 0 ? at : null
+  }
   /** The person is where one asks or answers, or a question of the agent waited until now: what came is theirs, and they wait for the answer. */
   const isAsking = () => sawQuestion || (document.activeElement !== null && chat.contains(document.activeElement) && document.activeElement.closest(ASKS) !== null)
   const questions = () => list.querySelectorAll('[data-chat-message="person"]').length
@@ -155,6 +161,16 @@ export function keepPlace(list: HTMLElement): () => void {
     stays = { el, top: el.getBoundingClientRect().top - topOf() }
   }
   const settle = () => {
+    const answer = answeredIn()
+    if (answer) {
+      // what grows is what they write: that stays whole over the box, and the chat takes them nowhere else (WLK-1)
+      const was = scroller.scrollTop
+      answer.scrollIntoView({ block: 'nearest' })
+      if (scroller.scrollTop !== was) own = scroller.scrollTop
+      asked = questions()
+      note()
+      return
+    }
     const is = stays?.el.isConnected ? stays.el.getBoundingClientRect().top - topOf() : null
     const now = questions()
     if (now > asked) {
