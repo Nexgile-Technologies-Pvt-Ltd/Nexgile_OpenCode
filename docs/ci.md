@@ -589,7 +589,8 @@ These checks keep CI covering the repository as it grows. They run in plain
 what it keeps in step): the lists of tables, personal data, audit events, storage classes, kill switches, limits and
 notifications, the OpenAPI and MCP snapshots, the wording rules for strings, the size of the English strings, and the
 rules for scripts and workflows. A new table, route, string or switch turns one of them red although the tests of its
-own module pass. They take about 20 seconds. Run them before every push to `main`.
+own module pass. They run in groups, one after the other, so that a machine of 16 GB has enough memory for them, and
+take two to three minutes. Run them before every push to `main`.
 
 ## Security scans (`security.yml`)
 
