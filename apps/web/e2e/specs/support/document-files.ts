@@ -34,8 +34,15 @@ export async function savedText(page: Page, act: () => Promise<void>): Promise<{
     return { name, bytes: new Uint8Array(readFileSync(path)) }
   }
   const opened = page.waitForResponse(r => r.request().isNavigationRequest() && r.request().frame() === page.mainFrame() && r.status() === 200)
+  // a file whose kind WebKit does not show, as the combined one, is saved there too
+  const download = page.waitForEvent('download', { timeout: 60_000 })
+  for (const one of [opened, download]) one.catch(() => {})
   await act()
-  const file = await opened
+  const file = await Promise.race([opened, download])
+  if ('suggestedFilename' in file) {
+    expect(await file.failure()).toBeNull()
+    return { name: file.suggestedFilename(), bytes: new Uint8Array(readFileSync((await file.path())!)) }
+  }
   const said = file.headers()['content-disposition'] ?? ''
   expect(said).toMatch(/^attachment;/)
   const bytes = new Uint8Array(await file.body())
