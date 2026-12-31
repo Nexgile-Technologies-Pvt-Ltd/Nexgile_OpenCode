@@ -500,6 +500,8 @@ into a renamed file is the same place. When a check finds the same lines with th
 what the first passage asks for, there is no second question either: the passage is added to the difference that is there, up to five sides,
 as long as that one is open or the code is to be changed. Both sides must say their value for that. After any other answer it is a question
 of its own.
+Two documents that differ get the code as a third side of the same question when a check of the default branch finds that it says something
+about it too, as long as nobody has answered. The other way round, a check that reads only the two documents finds nothing new in them.
 
 ### The states
 

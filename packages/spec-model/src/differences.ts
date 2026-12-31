@@ -727,6 +727,10 @@ export type Likeness =
   | { is: 'moved'; was: DifferencePlaceKey; shared: number }
   /** One mistake of the code that another passage shows too: the same lines with the same value, and texts that all ask for one other value. */
   | { is: 'beside'; shared: number }
+  /** Two documents that differ are known, and here the code says something about it as well: the same question with one side more. */
+  | { is: 'more'; shared: number }
+  /** The other way round: the code is known beside the two documents, and this check read only these. */
+  | { is: 'fewer'; shared: number }
   | { is: 'other' };
 
 const OTHER: Likeness = { is: 'other' };
@@ -736,13 +740,21 @@ const bothSay = (a: string | null | undefined, b: string | null | undefined): bo
 export function likeness(known: readonly DifferencePlaceKey[], found: readonly DifferencePlaceKey[]): Likeness {
   const split = (places: readonly DifferencePlaceKey[]) => ({ code: places.filter((p) => p.kind === 'code'), text: places.filter((p) => p.kind !== 'code') });
   const [k, f] = [split(known), split(found)];
-  if (k.code.length > 0 !== f.code.length > 0) return OTHER;
   const pairs = k.text.flatMap((a) => f.text.filter((b) => passageKey(a) === passageKey(b)).map((b) => [a, b] as const));
   const shared = pairs.length;
   const said = (p: DifferencePlaceKey): SideValue => ({ says: '', value: p.value || null });
   // of what the sides of both differ in: "two letters from more than 28 days late" is "28 days" beside code that has 35
   const about = differIn([...known, ...found].map(said));
   const isOne = (a: DifferencePlaceKey, b: DifferencePlaceKey): boolean => sidesAgree([said(a), said(b)], about) === true;
+
+  if (k.code.length > 0 !== f.code.length > 0) {
+    // the two passages that differ are among those beside the code, and say the same there: nobody answers the same question twice
+    const texts = k.code.length === 0 ? k.text : f.text;
+    const told = pairs.filter(([a, b]) => bothSay(a.value, b.value));
+    const differ = texts.some((a) => texts.some((b) => bothSay(a.value, b.value) && !isOne(a, b)));
+    if (!differ || shared < texts.length || !told.every(([a, b]) => isOne(a, b))) return OTHER;
+    return { is: k.code.length === 0 ? 'more' : 'fewer', shared };
+  }
 
   if (k.code.length === 0) {
     // two passages that differ are known by both; and when one place holds several numbers, by one of these
