@@ -67,6 +67,12 @@ const MOST_TAKEN = 8
 /** What a row of a sum gives is one number, and needs no name of its field. */
 const onlyOne = (gives: JsonObject | undefined): Json => (gives === undefined ? null : Object.keys(gives).length === 1 ? Object.values(gives)[0]! : gives)
 
+/** The value of a field that can lie inside another one, such as `customer.region`. */
+function valueAt(input: Json | undefined, field: string): string | number | boolean | undefined {
+  const found = field.split('.').reduce<Json | undefined>((value, name) => (typeof value === 'object' && value !== null && !Array.isArray(value) ? nameIn(value, name) : undefined), input)
+  return typeof found === 'string' || typeof found === 'number' || typeof found === 'boolean' ? found : undefined
+}
+
 /** The name of the row that holds when none of the others fits. */
 const OTHERWISE = 'otherwise'
 
@@ -288,20 +294,29 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       return say('plain', sentence('runs.story.pinned', { count: names.length, answers: words.list(names) }))
     }
     case 'rule.decided': {
-      const rule = words.rule(event.rule)
-      const values = [fact('runs.fact.input', event.input), fact('runs.fact.output', event.output), words.version()]
+      const names = nameIn(words.names.rules, event.rule)
+      const isVariant = event.v === 3 && event.variant !== null
+      const variant = isVariant ? nameIn(names?.variants?.of ?? {}, event.variant!) : undefined
+      const part = event.v !== 3 ? null : isVariant ? words.t('runs.story.ruleVariant', { rule: words.rule(event.rule), variant: words.quoted(variant?.title ?? event.variant!) }) : words.t('runs.story.ruleBasis', { rule: words.rule(event.rule) })
+      const rule = part ?? words.rule(event.rule)
+      const chosen = event.v === 3 && names?.variants ? valueAt(event.input, names.variants.by.field) : undefined
+      const values = [
+        ...(chosen === undefined ? [] : [{ label: words.t('runs.fact.variantBy'), values: [{ name: names!.variants!.by.title, value: String(chosen) }] }]),
+        ...(variant?.note === undefined ? [] : [{ label: words.t('runs.fact.variantNote'), values: [{ name: '', value: variant.note }] }]),
+        fact('runs.fact.input', event.input), fact('runs.fact.output', event.output), words.version(),
+      ]
       if (event.by === 'person') return say('plain', sentence('runs.story.rulePerson', { who: words.person(event.person ?? ''), rule }), ...values)
-      if (event.v === 2 && event.row === null) {
+      if (event.v !== 1 && event.rows && event.row === null) {
         const { rows, gives } = event
         const each = gives == null ? null : fact('runs.fact.rowsGave', Object.fromEntries(rows.map((row, at) => [row, onlyOne(gives[at])])))
-        const names = [...rows.slice(0, MOST_TAKEN).map(words.quoted, words), ...(rows.length > MOST_TAKEN ? [words.t('runs.story.taken.more', { count: rows.length - MOST_TAKEN })] : [])]
-        return say('plain', rows.length === 0 ? sentence('runs.story.ruleNoRow', { rule }) : sentence('runs.story.ruleRows', { rule, count: rows.length, rows: words.list(names) }), each, ...values)
+        const some = [...rows.slice(0, MOST_TAKEN).map(words.quoted, words), ...(rows.length > MOST_TAKEN ? [words.t('runs.story.taken.more', { count: rows.length - MOST_TAKEN })] : [])]
+        return say('plain', rows.length === 0 ? sentence('runs.story.ruleNoRow', { rule }) : sentence('runs.story.ruleRows', { rule, count: rows.length, rows: words.list(some) }), each, ...values)
       }
       if (event.row === OTHERWISE) return say('plain', sentence('runs.story.ruleOtherwise', { rule }), ...values)
       if (event.row === null) return say('plain', sentence('runs.story.ruleDecided', { rule }), ...values)
-      const note = nameIn(nameIn(words.names.rules, event.rule)?.notes ?? {}, event.row)
+      const note = nameIn(variant?.notes ?? {}, event.row) ?? nameIn(names?.notes ?? {}, event.row)
       const row = words.quoted(event.row)
-      const beside = event.v === 2 ? event.rows.filter((one) => one !== event.row) : []
+      const beside = event.v === 1 ? [] : (event.rows ?? []).filter((one) => one !== event.row)
       if (beside.length > 0) values.unshift({ label: words.t('runs.fact.rowsBeside'), values: [{ name: '', value: words.list(beside.map((one) => words.quoted(one))) }] })
       return say('plain', note ? sentence('runs.story.ruleNote', { rule, row, note }) : sentence('runs.story.ruleRow', { rule, row }), ...values)
     }

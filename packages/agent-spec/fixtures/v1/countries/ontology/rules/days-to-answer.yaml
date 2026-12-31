@@ -1,0 +1,39 @@
+id: days-to-answer
+title: How fast does the customer get an answer?
+input:
+  type: object
+  properties:
+    plan: { type: string, title: Plan, enum: [basic, gold, platinum] }
+    amount: { type: string, title: Amount, format: decimal, currency: EUR }
+  required: [plan, amount]
+output:
+  type: object
+  properties:
+    days: { type: integer, title: Days }
+  required: [days]
+table:
+  rows:
+    - id: large
+      when: { amount: { more: "2000.00" } }
+      then: { days: 5 }
+  otherwise: { days: 3 }
+  variants:
+    by: plan
+    # A plan that nobody wrote down here is a mistake, and no reason for the usual time.
+    when_none: refuse
+    of:
+      - id: basic
+        title: Basic
+        values: [basic]
+        state: approved
+      - id: gold
+        title: Gold
+        values: [gold]
+        cells:
+          large: { then: { days: 2 }, basis: { then: { days: 5 } } }
+        otherwise: { then: { days: 1 }, basis: { then: { days: 3 } } }
+        state: approved
+state: approved
+source: { kind: document, ref: refunds.xlsx, place: "sheet 2" }
+owner: role:finance-head
+valid: { from: 2028-01-01, until: null }

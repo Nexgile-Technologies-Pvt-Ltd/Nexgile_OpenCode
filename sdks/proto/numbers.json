@@ -200,7 +200,8 @@
     },
     "Names.Rule": {
       "title": [1,"string"],
-      "notes": [2,"map string"]
+      "notes": [2,"map string"],
+      "variants": [3,".Names.Rule.Variants"]
     },
     "Names.Other": {
       "title": [1,"string"],
@@ -1376,6 +1377,19 @@
     "Run.ThroughKey": {
       "id": [1,"string"],
       "name": [2,"string"]
+    },
+    "Names.Rule.Variants": {
+      "by": [1,".Names.Rule.Variants.By"],
+      "of": [2,"map .Names.Rule.Variants.Of"]
+    },
+    "Names.Rule.Variants.By": {
+      "field": [1,"string"],
+      "title": [2,"string"]
+    },
+    "Names.Rule.Variants.Of": {
+      "title": [1,"string"],
+      "note": [2,"string"],
+      "notes": [3,"map string"]
     }
   },
   "calls": {

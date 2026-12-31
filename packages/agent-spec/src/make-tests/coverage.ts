@@ -7,7 +7,9 @@
  * show that both were there.
  */
 import type { AgentPackage } from '../schema/package.ts'
+import type { Rule } from '../schema/rules.ts'
 import type { PackageTest } from '../schema/tests.ts'
+import { BASIS, type Variant } from '../schema/variants.ts'
 import { agentOfStep, ownWorkflowOf, type Step, stepsBefore, walkSteps, type Workflow, workflowsOf } from '../schema/workflows.ts'
 import { ruleRunner } from './run-rule.ts'
 
@@ -26,7 +28,7 @@ export interface Untouched {
   all: { rules: number; rows: number; actions: number; agents: number; workflows: number; steps: number }
 }
 
-type Tests = ReadonlyArray<Pick<PackageTest, 'rule' | 'action' | 'agent' | 'workflow' | 'input' | 'at' | 'expect' | 'answers' | 'events'>>
+type Tests = ReadonlyArray<Pick<PackageTest, 'rule' | 'variants' | 'action' | 'agent' | 'workflow' | 'input' | 'at' | 'expect' | 'answers' | 'events'>>
 
 export function untouched(pkg: AgentPackage, tests: Tests): Untouched {
   const touched = { rule: new Set<string>(), action: new Set<string>(), agent: new Set<string>(), workflow: new Set<string>() }
@@ -37,8 +39,8 @@ export function untouched(pkg: AgentPackage, tests: Tests): Untouched {
   for (const test of tests) {
     if (test.rule !== undefined) {
       touched.rule.add(test.rule)
-      const { row, rows: all } = run(test)
-      for (const id of all ?? (row === null ? [] : [row])) rows.add(`${test.rule}\n${id}`)
+      const ran = run(test)
+      for (const { row, rows: all, variant = null } of ran.each ?? [ran]) for (const id of all ?? (row === null ? [] : [row])) rows.add(rowIn(test.rule, variant === BASIS ? null : variant, id))
     }
     if (test.action !== undefined) touched.action.add(test.action)
     if (test.agent !== undefined) touched.agent.add(test.agent)
@@ -77,10 +79,10 @@ export function untouched(pkg: AgentPackage, tests: Tests): Untouched {
   const named = ({ id, title }: Named): Named => ({ id, title })
   const all = { rules: 0, rows: 0, actions: Object.keys(pkg.actions).length, agents: Object.keys(pkg.agents).length, workflows: 0, steps: 0 }
   const rules = Object.values(pkg.rules).flatMap((rule) => {
-    const own = rule.table?.rows ?? []
+    const own = rowsToTouch(rule)
     all.rules++
     all.rows += own.length
-    const left = own.filter(({ id }) => !rows.has(`${rule.id}\n${id}`)).map(({ id, note }) => ({ id, title: note ?? id }))
+    const left = own.filter(({ places }) => !places.some((place) => rows.has(place))).map(named)
     const isTouched = touched.rule.has(rule.id)
     return isTouched && left.length === 0 ? [] : [{ ...named(rule), isTouched, rows: left }]
   })
@@ -101,6 +103,23 @@ export function untouched(pkg: AgentPackage, tests: Tests): Untouched {
     workflows,
     all,
   }
+}
+
+const rowIn = (rule: string, variant: string | null, row: string): string => [rule, variant ?? '', row].join('\n')
+
+/**
+ * The rows of a table, and of its variants those that are not as in the basis. A row of the basis is touched too where it decides in a variant
+ * that says nothing else in it: it is the same row.
+ */
+function rowsToTouch({ id: rule, table }: Pick<Rule, 'id' | 'table'>): Array<Named & { places: string[] }> {
+  if (!table) return []
+  const variants = table.variants?.of ?? []
+  const isOther = ({ cells = {}, without = [] }: Variant, row: string) => Object.hasOwn(cells, row) || without.includes(row)
+  const basis = table.rows.map(({ id, note }) => ({ id, title: note ?? id, places: [rowIn(rule, null, id), ...variants.filter((variant) => !isOther(variant, id)).map((variant) => rowIn(rule, variant.id, id))] }))
+  const notes = new Map(table.rows.map(({ id, note }) => [id, note]))
+  const others = variants.flatMap(({ id: variant, title, cells = {}, rows: own = [] }) =>
+    [...Object.entries(cells).map(([id, { note }]) => ({ id, note: note ?? notes.get(id) })), ...own].map(({ id, note }) => ({ id: `${variant}/${id}`, title: `${title}: ${note ?? id}`, places: [rowIn(rule, variant, id)] })))
+  return [...basis, ...others]
 }
 
 function stepIds(workflow: Workflow): ReadonlySet<string> {

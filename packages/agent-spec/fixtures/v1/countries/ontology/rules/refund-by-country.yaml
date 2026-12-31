@@ -1,0 +1,83 @@
+id: refund-by-country
+title: Which refund needs a person?
+input:
+  type: object
+  properties:
+    amount: { type: string, title: Amount, format: decimal, currency: EUR }
+    reason: { type: string, title: Reason, enum: [broken, too late, changed mind] }
+    customer:
+      type: object
+      title: Customer
+      properties:
+        region: { type: string, title: Region, maxLength: 2 }
+  required: [amount, reason]
+output:
+  type: object
+  properties:
+    decision: { type: string, title: Decision, enum: [pay, ask, refuse] }
+    who: { type: string, title: Who is asked }
+  required: [decision]
+table:
+  rows:
+    - id: small
+      when: { amount: { at_most: "500.00" }, reason: broken }
+      then: { decision: pay }
+    - id: medium
+      when: { amount: { more: "500.00", at_most: "2000.00" }, reason: broken }
+      then: { decision: ask, who: head of finance }
+    - id: large
+      when: { amount: { more: "2000.00" }, reason: broken }
+      then: { decision: ask, who: the board }
+      note: More than one month of the budget.
+    - id: other-reasons
+      when: { reason: [too late, changed mind] }
+      then: { decision: refuse }
+  variants:
+    # Whatever a variant does not say comes from the rows above.
+    by: customer.region
+    of:
+      - id: austria
+        title: Austria
+        values: [AT]
+        note: The team of Austria is small, so it looks at more of them.
+        cells:
+          small:
+            when: { amount: { at_most: "300.00" } }
+            # what stood there when Austria got a value of its own
+            basis: { when: { amount: { at_most: "500.00" } } }
+          medium:
+            when: { amount: { more: "300.00", at_most: "2000.00" } }
+            then: { who: head of Austria }
+            note: Austria asks its own people.
+            basis: { when: { amount: { more: "500.00", at_most: "2000.00" } }, then: { who: head of finance } }
+        owner: role:austria-head
+        source: { kind: document, ref: refunds-austria.xlsx, place: "sheet 1" }
+        state: approved
+        approved: { by: person:anna@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: false }
+      - id: switzerland
+        title: Switzerland and Liechtenstein
+        values: [CH, LI]
+        without: [other-reasons]
+        rows:
+          - id: late-small
+            when: { amount: { at_most: "50.00" }, reason: too late }
+            then: { decision: pay }
+            note: Cheaper than a letter.
+            before: large
+          - id: late-large
+            when: { amount: { more: "50.00" }, reason: too late }
+            then: { decision: refuse }
+          - id: changed-mind
+            when: { reason: changed mind }
+            then: { decision: refuse }
+        state: approved
+      - id: france
+        title: France
+        values: [FR]
+        without: [other-reasons]
+        otherwise: { then: { decision: ask, who: head of France } }
+        state: approved
+state: approved
+source: { kind: document, ref: refunds.xlsx, place: "sheet 1" }
+owner: role:finance-head
+valid: { from: 2028-01-01, until: null }

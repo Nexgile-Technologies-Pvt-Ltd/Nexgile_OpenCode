@@ -201200,6 +201200,63 @@
                                 "additionalProperties": {
                                   "type": "string"
                                 }
+                              },
+                              "variants": {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "field",
+                                      "title"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "of": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "object",
+                                      "properties": {
+                                        "title": {
+                                          "type": "string"
+                                        },
+                                        "note": {
+                                          "type": "string"
+                                        },
+                                        "notes": {
+                                          "type": "object",
+                                          "propertyNames": {
+                                            "type": "string"
+                                          },
+                                          "additionalProperties": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "title",
+                                        "notes"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "of"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -212585,6 +212642,63 @@
                                 "additionalProperties": {
                                   "type": "string"
                                 }
+                              },
+                              "variants": {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "field",
+                                      "title"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "of": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "object",
+                                      "properties": {
+                                        "title": {
+                                          "type": "string"
+                                        },
+                                        "note": {
+                                          "type": "string"
+                                        },
+                                        "notes": {
+                                          "type": "object",
+                                          "propertyNames": {
+                                            "type": "string"
+                                          },
+                                          "additionalProperties": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "title",
+                                        "notes"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "of"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -213428,6 +213542,63 @@
                                     "additionalProperties": {
                                       "type": "string"
                                     }
+                                  },
+                                  "variants": {
+                                    "type": "object",
+                                    "properties": {
+                                      "by": {
+                                        "type": "object",
+                                        "properties": {
+                                          "field": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "field",
+                                          "title"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "of": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string"
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "title": {
+                                              "type": "string"
+                                            },
+                                            "note": {
+                                              "type": "string"
+                                            },
+                                            "notes": {
+                                              "type": "object",
+                                              "propertyNames": {
+                                                "type": "string"
+                                              },
+                                              "additionalProperties": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          },
+                                          "required": [
+                                            "title",
+                                            "notes"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "by",
+                                      "of"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -217231,6 +217402,63 @@
                                 "additionalProperties": {
                                   "type": "string"
                                 }
+                              },
+                              "variants": {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "field",
+                                      "title"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "of": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "object",
+                                      "properties": {
+                                        "title": {
+                                          "type": "string"
+                                        },
+                                        "note": {
+                                          "type": "string"
+                                        },
+                                        "notes": {
+                                          "type": "object",
+                                          "propertyNames": {
+                                            "type": "string"
+                                          },
+                                          "additionalProperties": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "title",
+                                        "notes"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "of"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -221179,6 +221407,63 @@
                                     "additionalProperties": {
                                       "type": "string"
                                     }
+                                  },
+                                  "variants": {
+                                    "type": "object",
+                                    "properties": {
+                                      "by": {
+                                        "type": "object",
+                                        "properties": {
+                                          "field": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "field",
+                                          "title"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "of": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string"
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "title": {
+                                              "type": "string"
+                                            },
+                                            "note": {
+                                              "type": "string"
+                                            },
+                                            "notes": {
+                                              "type": "object",
+                                              "propertyNames": {
+                                                "type": "string"
+                                              },
+                                              "additionalProperties": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          },
+                                          "required": [
+                                            "title",
+                                            "notes"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "by",
+                                      "of"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -224433,6 +224718,63 @@
                                     "additionalProperties": {
                                       "type": "string"
                                     }
+                                  },
+                                  "variants": {
+                                    "type": "object",
+                                    "properties": {
+                                      "by": {
+                                        "type": "object",
+                                        "properties": {
+                                          "field": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "field",
+                                          "title"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "of": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string"
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "title": {
+                                              "type": "string"
+                                            },
+                                            "note": {
+                                              "type": "string"
+                                            },
+                                            "notes": {
+                                              "type": "object",
+                                              "propertyNames": {
+                                                "type": "string"
+                                              },
+                                              "additionalProperties": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          },
+                                          "required": [
+                                            "title",
+                                            "notes"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "by",
+                                      "of"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -227668,6 +228010,63 @@
                                     "additionalProperties": {
                                       "type": "string"
                                     }
+                                  },
+                                  "variants": {
+                                    "type": "object",
+                                    "properties": {
+                                      "by": {
+                                        "type": "object",
+                                        "properties": {
+                                          "field": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "field",
+                                          "title"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "of": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string"
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "title": {
+                                              "type": "string"
+                                            },
+                                            "note": {
+                                              "type": "string"
+                                            },
+                                            "notes": {
+                                              "type": "object",
+                                              "propertyNames": {
+                                                "type": "string"
+                                              },
+                                              "additionalProperties": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          },
+                                          "required": [
+                                            "title",
+                                            "notes"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "by",
+                                      "of"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -232658,6 +233057,63 @@
                                 "additionalProperties": {
                                   "type": "string"
                                 }
+                              },
+                              "variants": {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "field",
+                                      "title"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "of": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "object",
+                                      "properties": {
+                                        "title": {
+                                          "type": "string"
+                                        },
+                                        "note": {
+                                          "type": "string"
+                                        },
+                                        "notes": {
+                                          "type": "object",
+                                          "propertyNames": {
+                                            "type": "string"
+                                          },
+                                          "additionalProperties": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "title",
+                                        "notes"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "of"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -233438,6 +233894,63 @@
                                     "additionalProperties": {
                                       "type": "string"
                                     }
+                                  },
+                                  "variants": {
+                                    "type": "object",
+                                    "properties": {
+                                      "by": {
+                                        "type": "object",
+                                        "properties": {
+                                          "field": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "field",
+                                          "title"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "of": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string"
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "title": {
+                                              "type": "string"
+                                            },
+                                            "note": {
+                                              "type": "string"
+                                            },
+                                            "notes": {
+                                              "type": "object",
+                                              "propertyNames": {
+                                                "type": "string"
+                                              },
+                                              "additionalProperties": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          },
+                                          "required": [
+                                            "title",
+                                            "notes"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "by",
+                                      "of"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -234208,6 +234721,63 @@
                                     "additionalProperties": {
                                       "type": "string"
                                     }
+                                  },
+                                  "variants": {
+                                    "type": "object",
+                                    "properties": {
+                                      "by": {
+                                        "type": "object",
+                                        "properties": {
+                                          "field": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "field",
+                                          "title"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "of": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string"
+                                        },
+                                        "additionalProperties": {
+                                          "type": "object",
+                                          "properties": {
+                                            "title": {
+                                              "type": "string"
+                                            },
+                                            "note": {
+                                              "type": "string"
+                                            },
+                                            "notes": {
+                                              "type": "object",
+                                              "propertyNames": {
+                                                "type": "string"
+                                              },
+                                              "additionalProperties": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          },
+                                          "required": [
+                                            "title",
+                                            "notes"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "by",
+                                      "of"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [

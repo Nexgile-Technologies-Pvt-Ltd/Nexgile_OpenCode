@@ -25122,6 +25122,17 @@ export interface ApiRoutes {
         rules: Record<string, {
           title: string
           notes: Record<string, string>
+          variants?: {
+            by: {
+              field: string
+              title: string
+            }
+            of: Record<string, {
+              title: string
+              note?: string
+              notes: Record<string, string>
+            }>
+          }
         }>
         agents: Record<string, string>
         others?: Record<string, {
@@ -26411,6 +26422,17 @@ export interface ApiRoutes {
         rules: Record<string, {
           title: string
           notes: Record<string, string>
+          variants?: {
+            by: {
+              field: string
+              title: string
+            }
+            of: Record<string, {
+              title: string
+              note?: string
+              notes: Record<string, string>
+            }>
+          }
         }>
         agents: Record<string, string>
         others?: Record<string, {
@@ -26533,6 +26555,17 @@ export interface ApiRoutes {
           rules: Record<string, {
             title: string
             notes: Record<string, string>
+            variants?: {
+              by: {
+                field: string
+                title: string
+              }
+              of: Record<string, {
+                title: string
+                note?: string
+                notes: Record<string, string>
+              }>
+            }
           }>
           agents: Record<string, string>
           others?: Record<string, {
@@ -27060,6 +27093,17 @@ export interface ApiRoutes {
         rules: Record<string, {
           title: string
           notes: Record<string, string>
+          variants?: {
+            by: {
+              field: string
+              title: string
+            }
+            of: Record<string, {
+              title: string
+              note?: string
+              notes: Record<string, string>
+            }>
+          }
         }>
         agents: Record<string, string>
         others?: Record<string, {
@@ -27615,6 +27659,17 @@ export interface ApiRoutes {
           rules: Record<string, {
             title: string
             notes: Record<string, string>
+            variants?: {
+              by: {
+                field: string
+                title: string
+              }
+              of: Record<string, {
+                title: string
+                note?: string
+                notes: Record<string, string>
+              }>
+            }
           }>
           agents: Record<string, string>
           others?: Record<string, {
@@ -28078,6 +28133,17 @@ export interface ApiRoutes {
           rules: Record<string, {
             title: string
             notes: Record<string, string>
+            variants?: {
+              by: {
+                field: string
+                title: string
+              }
+              of: Record<string, {
+                title: string
+                note?: string
+                notes: Record<string, string>
+              }>
+            }
           }>
           agents: Record<string, string>
           others?: Record<string, {
@@ -28539,6 +28605,17 @@ export interface ApiRoutes {
           rules: Record<string, {
             title: string
             notes: Record<string, string>
+            variants?: {
+              by: {
+                field: string
+                title: string
+              }
+              of: Record<string, {
+                title: string
+                note?: string
+                notes: Record<string, string>
+              }>
+            }
           }>
           agents: Record<string, string>
           others?: Record<string, {
@@ -29198,6 +29275,17 @@ export interface ApiRoutes {
         rules: Record<string, {
           title: string
           notes: Record<string, string>
+          variants?: {
+            by: {
+              field: string
+              title: string
+            }
+            of: Record<string, {
+              title: string
+              note?: string
+              notes: Record<string, string>
+            }>
+          }
         }>
         agents: Record<string, string>
         others?: Record<string, {
@@ -29315,6 +29403,17 @@ export interface ApiRoutes {
           rules: Record<string, {
             title: string
             notes: Record<string, string>
+            variants?: {
+              by: {
+                field: string
+                title: string
+              }
+              of: Record<string, {
+                title: string
+                note?: string
+                notes: Record<string, string>
+              }>
+            }
           }>
           agents: Record<string, string>
           others?: Record<string, {
@@ -29429,6 +29528,17 @@ export interface ApiRoutes {
           rules: Record<string, {
             title: string
             notes: Record<string, string>
+            variants?: {
+              by: {
+                field: string
+                title: string
+              }
+              of: Record<string, {
+                title: string
+                note?: string
+                notes: Record<string, string>
+              }>
+            }
           }>
           agents: Record<string, string>
           others?: Record<string, {

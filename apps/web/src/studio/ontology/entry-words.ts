@@ -12,6 +12,7 @@ import * as v from '../changes/values'
 import type { Phrase, Speaker } from '../changes/values'
 import { limitLines, objectLines, shapeLines, speakerOf } from '../data-words'
 import { mailWords } from '../words'
+import { variantsLines } from './variant-words'
 
 export interface EntryRow {
   field: string
@@ -159,14 +160,18 @@ export function rowsOf(t: TFunction, kind: StudioMapKind, content: Readonly<Reco
   const names = Object.keys(content).filter((name) => name !== 'id' && name !== 'title' && content[name] !== undefined)
   const known = [...ORDER[kind], ...LAST]
   const order = [...ORDER[kind].filter((name) => names.includes(name)), ...names.filter((name) => !known.includes(name)), ...LAST.filter((name) => names.includes(name))]
-  return order.map((field) => {
+  return order.flatMap((field) => {
     const value = all[field]!
     const isTable = kind === 'rule' && field === 'table'
     const how = isTable ? tableLines : kind === 'object' && field === 'table' ? one(v.plain) : HOW[field]
     const more = isTable ? tableEnd(value, say) : []
     // whoever approves an entry has to see everything that an agent gets
     const lines = [...wordsOr(how, value, say, all), ...more].map((line) => written(line))
-    return { field, label: written(fieldLabel(t, kind, field)), lines, ...(isTable && { ordered: true as const }), ...(TECHNICAL[kind].has(field) && { technical: true as const }) }
+    const row: EntryRow = { field, label: written(fieldLabel(t, kind, field)), lines, ...(isTable && { ordered: true as const }), ...(TECHNICAL[kind].has(field) && { technical: true as const }) }
+    const { variants } = isTable ? fieldsOf(value) : {}
+    if (variants === undefined) return [row]
+    // what is different for a region, a customer or a plan stands below the rows that hold for everybody else
+    return [row, { field: 'variants', label: written(fieldLabel(t, kind, 'variants')), lines: wordsOr(variantsLines, variants, say, all).map((line) => written(line)) }]
   })
 }
 

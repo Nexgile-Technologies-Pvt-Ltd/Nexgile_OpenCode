@@ -22,5 +22,6 @@ export { changesOf, numbersOf, outcomesOf, type OutcomeChanges, type ReportNumbe
 export { makeReport, withException, type LevelsInput, type PartInput, type ReportInput, type TestedRun } from './make.ts'
 export {
   ExceptionSchema, GateRulesSchema, mainPart, readReport, REPORT_FORMAT, ReportSchema, RULES, START_RULES, WITHOUT_EXCEPTION, writeReport,
-  type Decision, type GateException, type GateRules, type LevelsPart, type OneAgentPart, type ReportAlike, type ReportCase, type ReportCompared, type ReportJudged, type ReportPart, type ReportRun, type ReportValues, type Rule, type RuleResult, type TestReportFile,
+  type Decision, type GateException, type GateRules, type LevelsPart, type OneAgentPart, type ReportAlike, type ReportCase, type ReportCompared, type ReportInVariant, type ReportJudged, type ReportPart, type ReportRun, type ReportValues, type Rule, type RuleResult, type TestReportFile,
 } from './report.ts'
+export { variantsOf, type WrongVariant } from './variants.ts'

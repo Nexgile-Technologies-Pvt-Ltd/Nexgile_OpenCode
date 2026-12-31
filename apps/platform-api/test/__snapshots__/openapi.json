@@ -166466,6 +166466,63 @@
                                       "caseId"
                                     ],
                                     "additionalProperties": false
+                                  },
+                                  "variants": {
+                                    "type": "object",
+                                    "properties": {
+                                      "all": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "wrong": {
+                                        "maxItems": 201,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "title": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            },
+                                            "passed": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "runs": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "why": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "passed",
+                                            "runs",
+                                            "why"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "all",
+                                      "wrong"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -170541,6 +170598,63 @@
                                     "required": [
                                       "setId",
                                       "caseId"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "variants": {
+                                    "type": "object",
+                                    "properties": {
+                                      "all": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "wrong": {
+                                        "maxItems": 201,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "title": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            },
+                                            "passed": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "runs": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "why": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "passed",
+                                            "runs",
+                                            "why"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "all",
+                                      "wrong"
                                     ],
                                     "additionalProperties": false
                                   }
@@ -179028,6 +179142,63 @@
                               "caseId"
                             ],
                             "additionalProperties": false
+                          },
+                          "variants": {
+                            "type": "object",
+                            "properties": {
+                              "all": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "wrong": {
+                                "maxItems": 201,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "passed": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "runs": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "why": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "title",
+                                    "passed",
+                                    "runs",
+                                    "why"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "all",
+                              "wrong"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -180826,6 +180997,63 @@
                                       "caseId"
                                     ],
                                     "additionalProperties": false
+                                  },
+                                  "variants": {
+                                    "type": "object",
+                                    "properties": {
+                                      "all": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "wrong": {
+                                        "maxItems": 201,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "title": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            },
+                                            "passed": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "runs": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "why": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "passed",
+                                            "runs",
+                                            "why"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "all",
+                                      "wrong"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -182590,6 +182818,63 @@
                                     "required": [
                                       "setId",
                                       "caseId"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "variants": {
+                                    "type": "object",
+                                    "properties": {
+                                      "all": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "wrong": {
+                                        "maxItems": 201,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "title": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            },
+                                            "passed": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "runs": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "why": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "passed",
+                                            "runs",
+                                            "why"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "all",
+                                      "wrong"
                                     ],
                                     "additionalProperties": false
                                   }
@@ -188047,6 +188332,12 @@
                                       "type": "string"
                                     }
                                   },
+                                  "variant": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
                                   "result": {
                                     "anyOf": [
                                       {
@@ -190827,6 +191118,12 @@
                                             "items": {
                                               "type": "string"
                                             }
+                                          },
+                                          "variant": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
                                           },
                                           "message": {
                                             "type": [
