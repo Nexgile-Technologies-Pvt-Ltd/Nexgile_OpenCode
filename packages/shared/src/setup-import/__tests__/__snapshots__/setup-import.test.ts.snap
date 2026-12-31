@@ -1,0 +1,203 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`the files of claude are taken over as the table of the guide says 1`] = `
+"[ ] instructions CLAUDE: here {worksHere}
+[ ] instructions CLAUDE.local: new .nexgile/steering/claude.local.md {wasPrivate}
+[x] instructions api: new .nexgile/steering/claude-api.md
+[x] instructions claude-CLAUDE: new ~/.nexgile-opencode/steering/claude-claude.md
+[x] instructions tests: new ~/.nexgile-opencode/steering/claude-tests.md
+[ ] command ship: here {worksHere}
+[x] command lint-fix: new ~/.nexgile-opencode/commands/lint-fix.md
+[x] command standup: new ~/.nexgile-opencode/commands/standup.md {modelLeft commandsOff}
+[x] agent planner: new .nexgile/agents/planner.md {fieldsLeft}
+[ ] agent reviewer: new ~/.nexgile-opencode/agents/reviewer.md (more) {modelLeft allTools askInstead fieldsLeft}
+[x] skill changes: new ~/.nexgile-opencode/skills/changes {commandsOff}
+[x] skill release-notes: new ~/.nexgile-opencode/skills/release-notes
+[ ] source wiki: here {worksHere}
+[x] source tracker: new ~/.nexgile-opencode/mcp.json {sourceOff keysToEnter}
+[ ] source notes: cannot {otherFolder}
+[x] source stock: new ~/.nexgile-opencode/mcp.json {sourceOff keysToEnter}
+[ ] hook claude.posttooluse.1: here {worksHere}
+[ ] hook claude.stop.1: here {worksHere}
+[ ] hook claude.pretooluse.1: here {worksHere}
+[x] permission Bash(rm -rf *): new ~/.nexgile-opencode/workspaces/one/permissions.json {forEveryFolder}
+[ ] permission Bash(make build): new ~/.nexgile-opencode/workspaces/one/permissions.json (more) {forEveryFolder}
+[x] permission Read(./.env): new ~/.nexgile-opencode/nexgileignore
+[x] permission Edit(/migrations/**): new ~/.nexgile-opencode/workspaces/one/permissions.json
+[x] permission WebSearch: new ~/.nexgile-opencode/workspaces/one/permissions.json
+[x] permission Bash(git push:*): new ~/.nexgile-opencode/workspaces/one/permissions.json
+[x] permission Bash(npm run test:*): new ~/.nexgile-opencode/workspaces/one/permissions.json
+[ ] permission Bash: same (fewer) {becomesAsk}
+[ ] permission Read(~/notes/**): same {readRule}
+[x] permission WebFetch(domain:docs.example.com): new ~/.nexgile-opencode/workspaces/one/permissions.json
+[x] permission mcp__tracker__get_issue: new ~/.nexgile-opencode/workspaces/one/permissions.json
+[ ] permission mcp__tracker: same (fewer) {becomesAsk}
+[ ] permission defaultMode: bypassPermissions: same (fewer) {becomesAsk}
+[ ] key chat:externalEditor: cannot {keyNoAction}
+[x] key chat:cycleMode: new ~/.nexgile-opencode/keybindings.json {keyChanged}
+[ ] key chat:killAgents: cannot {keyNoAction}
+[ ] key app:interrupt: new ~/.nexgile-opencode/keybindings.json (more) {keyTaken}
+[ ] memory -made-up-other: cannot {otherFolder}
+[x] memory shop/MEMORY: new ~/.nexgile-opencode/steering/claude-memory-shop-memory.md {memoryNotes}
+[ ] other model: cannot {chooseModel}
+[ ] other theme: cannot {nothingLike}
+[ ] other env: cannot {environment}
+[ ] other enabledPlugins: cannot {pluginsPage}
+[ ] other statusLine: cannot {nothingLike}
+[ ] other permissions.additionalDirectories: cannot {unknownSetting}
+[ ] other output-styles: cannot {nothingLike}
+[ ] other workflows: cannot {nothingLike}
+[ ] other themes: cannot {nothingLike}
+[ ] other .credentials.json: cannot {signIn}
+[ ] other statusline.sh: cannot {unknownFile}"
+`;
+
+exports[`the files of codex are taken over as the table of the guide says 1`] = `
+"[ ] instructions AGENTS.md: here {worksHere}
+[x] instructions AGENTS.override: new .nexgile/steering/codex-agents.override.md
+[x] instructions codex-AGENTS: new ~/.nexgile-opencode/steering/codex-agents.md
+[x] instructions developer_instructions: new ~/.nexgile-opencode/steering/codex-developer_instructions.md
+[x] command ticket: new ~/.nexgile-opencode/commands/ticket.md {oldFormat namedPlaces}
+[x] agent writer: new .nexgile/agents/writer.md
+[x] agent explorer: new ~/.nexgile-opencode/agents/explorer.md {fieldsLeft}
+[ ] skill deploy: here {worksHere}
+[x] skill sql: new ~/.nexgile-opencode/skills/sql
+[ ] skill plan: here {worksHere}
+[x] source shop: new .nexgile/mcp.json {sourceOff}
+[ ] source docs: new ~/.nexgile-opencode/mcp.json (more) {sourceOff keysToEnter allTools}
+[x] source files: new ~/.nexgile-opencode/mcp.json {sourceOff keysToEnter cwdLeft}
+[x] hook codex.sessionstart.1: new ~/.nexgile-opencode/hooks.json {hookOff}
+[x] hook codex.pretooluse.1: new ~/.nexgile-opencode/hooks.json {hookOff}
+[ ] permission sandbox_mode: workspace-write: same {readRule}
+[ ] permission approval_policy: never: same (fewer) {becomesAsk}
+[ ] permission sandbox_mode: danger-full-access: same (fewer) {becomesAsk}
+[x] permission gh pr view: new ~/.nexgile-opencode/workspaces/one/permissions.json
+[x] permission gh issue view: new ~/.nexgile-opencode/workspaces/one/permissions.json
+[x] permission git push: new ~/.nexgile-opencode/workspaces/one/permissions.json
+[x] permission rm -rf: new ~/.nexgile-opencode/workspaces/one/permissions.json
+[ ] permission bash: same (fewer) {becomesAsk}
+[ ] permission host_rule(host="example.com"): cannot (more) {ruleUnknown}
+[x] key chat.interrupt_turn: new ~/.nexgile-opencode/keybindings.json {keyChanged}
+[ ] key editor.yank: cannot {keyNoAction}
+[x] memory codex/MEMORY: new ~/.nexgile-opencode/steering/codex-memory-codex-memory.md {memoryNotes}
+[ ] other model: cannot {chooseModel}
+[ ] other tui.theme: cannot {nothingLike}
+[ ] other auth.json: cannot {signIn}"
+`;
+
+exports[`the files of cursor are taken over as the table of the guide says 1`] = `
+"[x] instructions always: new .nexgile/steering/cursor-always.md
+[x] instructions style: new .nexgile/steering/cursor-style.md
+[x] instructions cursorrules: new .nexgile/steering/cursorrules.md {oldFormat}
+[ ] command review: here {worksHere}
+[x] command explain: new ~/.nexgile-opencode/commands/explain.md
+[x] agent checker: new ~/.nexgile-opencode/agents/checker.md {fieldsLeft}
+[x] skill charts: new ~/.nexgile-opencode/skills/charts
+[ ] source local: here {worksHere}
+[x] source design: new ~/.nexgile-opencode/mcp.json {sourceOff keysToEnter}
+[x] hook cursor.stop.1: new .nexgile/hooks.json {hookOff otherInput}
+[x] hook cursor.afterfileedit.1: new ~/.nexgile-opencode/hooks.json {hookOff otherInput}
+[x] hook cursor.beforeshellexecution.1: new ~/.nexgile-opencode/hooks.json {hookOff matcherLeft otherInput}
+[ ] hook cursor.afteragentthought.1: cannot {eventUnknown}
+[ ] permission approvalMode: unrestricted: same (fewer) {becomesAsk}
+[x] permission Write(**/*.lock): new ~/.nexgile-opencode/workspaces/one/permissions.json
+[x] permission Shell(rm): new ~/.nexgile-opencode/workspaces/one/permissions.json
+[x] permission Shell(git): new ~/.nexgile-opencode/workspaces/one/permissions.json
+[x] permission Shell(npm:test): new ~/.nexgile-opencode/workspaces/one/permissions.json
+[x] permission Mcp(design:get_file): new ~/.nexgile-opencode/workspaces/one/permissions.json
+[ ] permission Read(src/**): same {readRule}
+[ ] other environment.json: cannot {environment}
+[ ] other rules/notes.txt: cannot {notRead}
+[ ] other editor: cannot {unknownSetting}
+[ ] other hooks/old.sh: cannot {notRead}"
+`;
+
+exports[`the files of gemini are taken over as the table of the guide says 1`] = `
+"[x] instructions GEMINI: new .nexgile/steering/gemini.md
+[x] instructions gemini-GEMINI: new ~/.nexgile-opencode/steering/gemini-gemini.md
+[x] command fix: new .nexgile/commands/fix.md
+[x] command git.commit: new ~/.nexgile-opencode/commands/git.commit.md {commandsOff}
+[x] agent scout: new ~/.nexgile-opencode/agents/scout.md (fewer) {toolsLeft fieldsLeft}
+[x] skill maps: new ~/.nexgile-opencode/skills/maps
+[x] source shop: new .nexgile/mcp.json {sourceOff cwdLeft}
+[x] source maps: new ~/.nexgile-opencode/mcp.json {sourceOff keysToEnter askInstead}
+[x] source old: new ~/.nexgile-opencode/mcp.json {sourceOff}
+[x] hook gemini.beforetool.1: new ~/.nexgile-opencode/hooks.json {hookOff otherInput}
+[ ] hook gemini.beforemodel.1: cannot {eventUnknown}
+[ ] permission general.defaultApprovalMode: auto_edit: same (fewer) {becomesAsk}
+[x] permission google_web_search: new ~/.nexgile-opencode/workspaces/one/permissions.json
+[x] permission run_shell_command(git status): new ~/.nexgile-opencode/workspaces/one/permissions.json
+[ ] permission run_shell_command: same (fewer) {becomesAsk}
+[x] permission toolName: run_shell_command, commandPrefix: ["npm test","npm run lint"], decision: allow: new ~/.nexgile-opencode/workspaces/one/permissions.json
+[x] permission toolName: run_shell_command, commandPrefix: ["npm test","npm run lint"], decision: allow: new ~/.nexgile-opencode/workspaces/one/permissions.json
+[ ] permission toolName: run_shell_command, commandRegex: ^git (push|reset), decision: deny: cannot (more) {ruleUnknown}
+[x] key app.cycleApprovalMode: new ~/.nexgile-opencode/keybindings.json {keyChanged}
+[ ] key input.submit: cannot {keyNoAction}
+[ ] other context: cannot {unknownSetting}
+[ ] other ui: cannot {nothingLike}
+[ ] other model: cannot {chooseModel}
+[ ] other general.vimMode: cannot {nothingLike}
+[ ] other oauth_creds.json: cannot {signIn}"
+`;
+
+exports[`the files of opencode are taken over as the table of the guide says 1`] = `
+"[x] instructions docs/guide.md: new .nexgile/steering/opencode-docs-guide.md
+[ ] instructions https://example.com/rules.md: cannot {notRead}
+[x] instructions config-opencode-AGENTS: new ~/.nexgile-opencode/steering/opencode-config-opencode-agents.md
+[x] command greet: new .nexgile/commands/greet.md
+[x] command todo: new ~/.nexgile-opencode/commands/todo.md {fieldsLeft commandsOff}
+[x] command test: new ~/.nexgile-opencode/commands/test.md
+[x] agent old: new .nexgile/agents/old.md
+[x] agent quiet: new ~/.nexgile-opencode/agents/quiet.md
+[x] agent docs: new ~/.nexgile-opencode/agents/docs.md
+[x] skill tables: new ~/.nexgile-opencode/skills/tables
+[x] source stock: new .nexgile/mcp.json {sourceOff keysToEnter}
+[x] source search: new ~/.nexgile-opencode/mcp.json {sourceOff keysToEnter}
+[ ] permission bash: deny: cannot (more) {ruleUnknown}
+[ ] permission bash npm *: allow: new ~/.nexgile-opencode/workspaces/one/permissions.json (more) {forEveryFolder}
+[x] permission webfetch: deny: new ~/.nexgile-opencode/workspaces/one/permissions.json {forEveryFolder}
+[ ] permission external_directory: allow: same (fewer) {becomesAsk}
+[ ] permission bash: ask: same {readRule}
+[x] permission bash git status *: allow: new ~/.nexgile-opencode/workspaces/one/permissions.json
+[x] permission edit *.lock: deny: new ~/.nexgile-opencode/workspaces/one/permissions.json
+[ ] key session.new: same {worksHere}
+[ ] key session.list: cannot {keyUnknown}
+[x] key terminal.toggle: new ~/.nexgile-opencode/keybindings.json
+[ ] other tools: cannot {unknownSetting}
+[ ] other model: cannot {chooseModel}
+[ ] other theme: cannot {nothingLike}
+[ ] other plugins: cannot {pluginsPage}
+[ ] other auth.json: cannot {signIn}"
+`;
+
+exports[`the files of copilot are taken over as the table of the guide says 1`] = `
+"[x] instructions github-copilot-instructions: new .nexgile/steering/copilot-github-copilot-instructions.md
+[x] instructions web: new .nexgile/steering/copilot-web.md
+[x] instructions copilot-copilot-instructions: new ~/.nexgile-opencode/steering/copilot-copilot-instructions.md
+[x] instructions sql: new ~/.nexgile-opencode/steering/copilot-sql.md
+[ ] command plan: here {worksHere}
+[x] agent docs: new .nexgile/agents/docs.md
+[x] agent ask: new .nexgile/agents/ask.md {oldFormat}
+[x] agent tester: new ~/.nexgile-opencode/agents/tester.md
+[x] skill shop: new .nexgile/skills/shop
+[x] skill api: new ~/.nexgile-opencode/skills/api
+[x] source board: new .nexgile/mcp.json {sourceOff keysToEnter}
+[x] source tracker: new ~/.nexgile-opencode/mcp.json {sourceOff}
+[x] source cloud: new ~/.nexgile-opencode/mcp.json {sourceOff keysToEnter}
+[x] hook copilot.stop.1: new .nexgile/hooks.json {hookOff}
+[x] hook copilot.pretooluse.1: new ~/.nexgile-opencode/hooks.json {hookOff otherInput}
+[x] hook copilot.erroroccurred.1: new ~/.nexgile-opencode/hooks.json {hookOff otherInput}
+[ ] permission defaultPermissionMode: allow-all: same (fewer) {becomesAsk}
+[x] permission https://bad.example.com/x: new ~/.nexgile-opencode/workspaces/one/permissions.json
+[x] permission docs.example.com: new ~/.nexgile-opencode/workspaces/one/permissions.json
+[ ] permission *: same (fewer) {becomesAsk}
+[x] permission git status: new ~/.nexgile-opencode/workspaces/one/permissions.json
+[ ] permission python: same (fewer) {becomesAsk}
+[ ] permission write: same (fewer) {becomesAsk}
+[x] permission mcp cloud:list: new ~/.nexgile-opencode/workspaces/one/permissions.json
+[ ] permission /made/up/other: cannot {otherFolder}
+[ ] other copilot-setup-steps.yml: cannot {environment}
+[ ] other banner: cannot {unknownSetting}
+[ ] other theme: cannot {nothingLike}
+[ ] other config.json: cannot {signIn}"
+`;

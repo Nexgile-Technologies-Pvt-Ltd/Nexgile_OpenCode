@@ -35,7 +35,7 @@ import { BUILTIN_SLASH_COMMAND_NAMES, EDITOR_COMMAND_IDS } from './editor-comman
 import { PROMPT_COMMAND_IDS } from './prompt-commands.ts';
 import { parseNamedArguments } from './mcp-prompts.ts';
 import { buildCommandFileTemplate, commandFileName, validateNewCommandName, type CommandNameError, type NewCommandFields } from './command-names.ts';
-import { maskShellCommands, unmaskAsWritten, type MaskedSkillText, type SkillShellSource } from '../skills/skill-shell.ts';
+import { isShellSwitchedOff, maskShellCommands, unmaskAsWritten, type MaskedSkillText, type SkillShellSource } from '../skills/skill-shell.ts';
 
 export type CommandFileScope = 'project' | 'global';
 export type CommandFileOrigin = 'nexgile' | 'claude' | 'cursor' | 'copilot';
@@ -74,6 +74,8 @@ export interface CommandFileInfo {
   model?: string;
   /** Copilot prompt files: the tools the prompt names */
   tools?: string[];
+  /** Its `!` commands stay as written and do not run (`run-commands: false`): it was taken over from another tool, and nobody has read them yet (CLI-9) */
+  isShellOff?: boolean;
   /** Set when the command is not used */
   unused?: CommandFileUnused;
 }
@@ -257,6 +259,7 @@ function loadFolder(root: string, folder: CommandFolder, scope: CommandFileScope
       disableModelInvocation: booleanField(fm, 'disable-model-invocation'),
       ...(model ? { model } : {}),
       ...(tools && tools.length > 0 ? { tools } : {}),
+      ...(isShellSwitchedOff(fm) ? { isShellOff: true } : {}),
       body: parsed.body,
       ...(badName ? { unused: { code: 'name' } as const } : {}),
     });
@@ -383,8 +386,8 @@ function fillCommandArguments(file: Pick<CommandFile, 'origin'>, body: string, a
  * Fill a command file's body with the arguments typed after it. Its `!` commands are found first
  * and left as written, so no argument ever becomes part of one (SKL-07).
  */
-export function expandCommandFile(file: Pick<CommandFile, 'body' | 'origin'>, args: string, ctx: { projectRoot?: string | null } = {}): ExpandedCommand {
-  const masked = maskShellCommands(file.body);
+export function expandCommandFile(file: Pick<CommandFile, 'body' | 'origin' | 'isShellOff'>, args: string, ctx: { projectRoot?: string | null } = {}): ExpandedCommand {
+  const masked = file.isShellOff ? undefined : maskShellCommands(file.body);
   const body = masked ? masked.text : file.body;
   const filled = fillCommandArguments(file, body, args, ctx.projectRoot ?? null);
   if (!masked) return { prompt: filled, shellCommands: [] };
@@ -411,7 +414,7 @@ export function commandShellSource(file: Pick<CommandFile, 'name' | 'scope'>): S
  * (`plan`) when it has any. `message` is the same text with the commands as written.
  */
 export function planCommandFileMessage(file: CommandFile, args: string, ctx: { projectRoot?: string | null } = {}): { message: string; plan?: CommandShellPlan } {
-  const masked = maskShellCommands(file.body);
+  const masked = file.isShellOff ? undefined : maskShellCommands(file.body);
   const body = fillCommandArguments(file, masked ? masked.text : file.body, args, ctx.projectRoot ?? null);
   const where = file.scope === 'global' ? `global ${ORIGIN_LABELS[file.origin]} ${file.displayPath}` : `${ORIGIN_LABELS[file.origin]} ${file.displayPath}`;
   const lines = [`The user ran the /${file.name} command (${where}). Follow its instructions:`, '', body];

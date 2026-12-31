@@ -589,6 +589,7 @@
     "ignore": "^7.0.18",
     "incr-regex-package": "^1.0.4",
     "shell-quote": "^1.8.3",
+    "smol-toml": "1.9.1",
     "yaml": "^2.9.1",
     "@earendil-works/pi-agent-core": "1.12.0",
     "@earendil-works/pi-ai": "1.12.0",

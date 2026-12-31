@@ -62,6 +62,9 @@ const CLAUDE_EVENT_NAMES: Partial<Record<HookEventName, string>> = {
   TeamTaskCompleted: 'TaskCompleted',
 };
 
+/** A hook of Claude Code's own files, or one that was written for it and taken over (`writtenFor`, CLI-9). */
+const speaksClaude = ({ origin }: LoadedHooksJsonHook): boolean => origin.format === 'claude' || origin.claudeEvent !== undefined;
+
 /** The name a hook knows its event by. */
 export function claudeEventNameFor(event: HookEventName, loaded?: LoadedHooksJsonHook): string {
   return loaded?.origin.claudeEvent ?? CLAUDE_EVENT_NAMES[event] ?? event;
@@ -81,12 +84,12 @@ const isObject = (value: unknown): value is Record<string, unknown> => !!value &
 /** Whether this hook's verdict counts on this event (a Claude Code SessionStart hook never blocks). */
 export function isGatingForHook(loaded: LoadedHooksJsonHook, event: HookEventName): boolean {
   if (!canHookEventBlock(event)) return false;
-  return !(loaded.origin.format === 'claude' && loaded.origin.claudeEvent === 'SessionStart');
+  return loaded.origin.claudeEvent !== 'SessionStart';
 }
 
 /** Exit 0 and exit 2 read the contract's way; other exits are broken hooks. */
 export function interpretHookAnswer(loaded: LoadedHooksJsonHook, event: HookEventName, result: HookCommandResult): HookAnswerEffect {
-  const claude = loaded.origin.format === 'claude';
+  const claude = speaksClaude(loaded);
   if (result.exitCode === HOOK_BLOCK_EXIT_CODE) {
     const text = (result.stderr.trim() || result.stdout.trim());
     if (claude && event === 'PermissionRequest') return { extra: { ignored: ['exit code 2 does not deny a Claude Code PermissionRequest hook'] } };
@@ -111,7 +114,7 @@ function brokenReason(result: HookCommandResult): string {
 export function readHookAnswer(stdout: string, loaded: LoadedHooksJsonHook, event: HookEventName): HookAnswerEffect {
   const trimmed = stdout.trim();
   if (!trimmed) return {};
-  const claude = loaded.origin.format === 'claude';
+  const claude = speaksClaude(loaded);
   const attempts = trimmed.startsWith('{') || (!claude && trimmed.startsWith('['));
   if (!attempts) {
     if (claude && CLAUDE_PLAIN_TEXT_CONTEXT_EVENTS.has(claudeEventNameFor(event, loaded))) return { agentContext: trimmed };
@@ -208,7 +211,7 @@ export function normalizeHookAnswer(raw: Record<string, unknown>, loaded: Loaded
   if (raw.continue === false) {
     const stopReason = typeof raw.stopReason === 'string' ? raw.stopReason : reason;
     if (ACTION_EVENTS.has(event)) ignored.push('continue: false was ignored: an Elicitation hook answers with hookSpecificOutput.action');
-    else if (loaded.origin.format === 'claude' && CLAUDE_CONTINUE_IGNORED.has(claudeEventNameFor(event, loaded))) ignored.push('continue: false was ignored on this Claude Code event');
+    else if (speaksClaude(loaded) && CLAUDE_CONTINUE_IGNORED.has(claudeEventNameFor(event, loaded))) ignored.push('continue: false was ignored on this Claude Code event');
     else if (canHookEventBlock(event)) {
       decision = 'deny';
       reason = stopReason;
