@@ -40,12 +40,23 @@ export function builtinSkillsDir(): string | undefined {
  * Built-in skills that are about one tool, by name, with that tool. Without the tool the
  * skill is never offered: every step of `code-graph` names `nxgraph_explore`, and every step of
  * `nexgile-work-item` (a copy of the one that each organisation's Skills Library starts with, written by
- * `packages/spec-model/scripts/work-item-skill.ts`) goes through the `nexgile-specs` MCP server.
+ * `packages/spec-model/scripts/work-item-skill.ts`) goes through the `nexgile-specs` MCP server. `incident-investigation` ends
+ * with `report_incident`, which only a thread has that looks into an alarm (AUT-6).
  */
 export const BUILTIN_SKILL_NEEDS_TOOL: Readonly<Record<string, string>> = {
   'code-graph': 'nxgraph_explore',
   'nexgile-work-item': COWORK_SPECS_SERVER,
+  'incident-investigation': 'report_incident',
 };
+
+let looksIntoAlarms = false;
+
+/** From now on a thread looks into alarms here. Answers whether that is new: then the caller calls `invalidateSkillsCache()`. */
+export function offerIncidentSkill(offered = true): boolean {
+  const isNew = looksIntoAlarms !== offered;
+  looksIntoAlarms = offered;
+  return isNew;
+}
 
 let specsOffered: (() => boolean) | null = null;
 
@@ -59,7 +70,7 @@ export function setSpecsOffered(offered: (() => boolean) | null): void {
 
 /** Whether chats have a tool `BUILTIN_SKILL_NEEDS_TOOL` names. */
 const isToolOffered = (tool: string): boolean =>
-  (tool === 'nxgraph_explore' && isCodeGraphOffered()) || (tool === COWORK_SPECS_SERVER && specsOffered?.() === true);
+  (tool === 'nxgraph_explore' && isCodeGraphOffered()) || (tool === 'report_incident' && looksIntoAlarms) || (tool === COWORK_SPECS_SERVER && specsOffered?.() === true);
 
 /** Whether a built-in skill can be used here: its tool, if it needs one, is offered. */
 export function isBuiltinSkillUsable(name: string, toolOffered: (tool: string) => boolean = isToolOffered): boolean {

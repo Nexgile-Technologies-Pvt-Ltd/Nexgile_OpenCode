@@ -247,6 +247,11 @@ export function threadHasRunSteps(sessionId: string | undefined): boolean {
   return !!sessionId && threadReportCallbacks.get(sessionId)?.step !== undefined;
 }
 
+/** Whether the session runs a thread that looks into an alarm (AUT-6: it is offered `report_incident`). */
+export function threadLooksIntoAlarm(sessionId: string | undefined): boolean {
+  return !!sessionId && threadReportCallbacks.get(sessionId)?.incident !== undefined;
+}
+
 /** Whether the session runs a thread whose change can be tried out in the running application (CWK-4: it is offered `try_it_out`). */
 export function threadTriesOut(sessionId: string | undefined): boolean {
   return !!sessionId && threadReportCallbacks.get(sessionId)?.tryOut !== undefined;

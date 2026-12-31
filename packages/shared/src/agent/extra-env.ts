@@ -16,13 +16,14 @@
  *
  * CTL-6: a chat gets only those secrets that its rules allow. Code that knows for which chat it asks does so inside `forChat`; everybody
  * else gets what the rules of the workspace allow. What the rules take away while an agent's process runs, its next command begins without
- * (`BaseAgent.secretsTakenAway`).
+ * (`BaseAgent.secretsTakenAway`). AUT-6: a thread that an alarm started gets only the ones that were named for it (`session-limits.ts`).
  *
  * Only `node:crypto` and pure code: options.ts and the Pi subprocess import this file.
  */
 import { createHash } from 'node:crypto'
 import { matchesGlob } from '../managed-settings/match.ts'
-import { rulesOfSession } from '../rule-sets/in-force.ts'
+import { chatNow, rulesOfSession } from '../rule-sets/in-force.ts'
+import { mayHaveSecret } from './session-limits.ts'
 
 export type ExtraCommandEnvProvider = () => Readonly<Record<string, string>>
 
@@ -54,10 +55,11 @@ export function getSecretCommandEnv(): Record<string, string> {
   return out.size > 0 ? Object.fromEntries(Object.entries(all).filter(([name]) => !out.has(name))) : all
 }
 
-/** Those of these secrets that the rules of a chat do not allow (CTL-6). */
+/** Those of these secrets that a chat may not have: by its rules (CTL-6), or because they were not named for it (AUT-6). */
 export function ruledOutSecrets(names: readonly string[], sessionId: string | null | undefined): string[] {
   const { secrets } = rulesOfSession(sessionId)
-  return secrets ? names.filter((name) => !secrets.some((entry) => matchesGlob(entry, name))) : []
+  const chat = sessionId ?? chatNow()
+  return names.filter((name) => !mayHaveSecret(chat, name) || (secrets !== undefined && !secrets.some((entry) => matchesGlob(entry, name))))
 }
 
 /**

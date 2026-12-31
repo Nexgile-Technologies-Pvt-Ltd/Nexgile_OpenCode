@@ -54,7 +54,7 @@ import { expandPath, LONG_RESPONSES_DIR } from '@nexgile/shared/utils'
 import { buildGoalDirective, goalConditionOf } from '@nexgile/shared/slash-commands/goal'
 import { loadWorkspaceProjects, saveThreadDeliveriesToLibrary, saveThreadScreenshotsToLibrary } from '@nexgile/shared/projects'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
-import { builtinSkillsDir } from '@nexgile/shared/skills'
+import { builtinSkillsDir, invalidateSkillsCache, offerIncidentSkill } from '@nexgile/shared/skills'
 import { getSessionPath as sessionFolderOf, loadSession as readStoredSession, type StoredSession } from '@nexgile/shared/sessions'
 import { PREVIEW_COMMENTS_KEPT, withPreviewLink } from '@nexgile/shared/threads/previews'
 import { isHeldFrom, isOutsideHeld, OUTSIDE_MESSAGES_KEPT, outsideAddedToTask, outsideHeldWords, outsideMessageText, outsidePlanOf } from '@nexgile/shared/threads/outside'
@@ -63,6 +63,8 @@ import { ONLY_OWNERS_RAISE } from '../handlers/task-limit-rights'
 import { replyPreviewText } from '@nexgile/shared/sessions/reply-to'
 import { LONG_SIDE_REQUEST_MAX_TOKENS, setThreadApprovals, setThreadBranches, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
 import { getSecretCommandEnv } from '@nexgile/shared/agent/extra-env'
+import { setSessionLimits } from '@nexgile/shared/agent/session-limits'
+import { readIncidentReport } from '@nexgile/shared/threads/incident-report'
 import type { ThreadApprovalGrant } from '@nexgile/shared/agent/core/thread-approval-rules'
 import type { ThreadReviewRequest } from '@nexgile/shared/agent'
 import { conversationRewoundNote, noteDoneWhenTurn, REWIND_MAX_POINTS, RewindRefusal, rewindRefusalNow, rewindPointsByMessage, rewindsFiles, takeBackAsked, type RewindMessage } from '@nexgile/shared/threads/rewind'
@@ -1443,6 +1445,9 @@ export class ThreadRunner {
 
   /** A thread's session tools: its report (THR-04) and its messages (THR-10). */
   private setCallbacks(sessionId: string, live: ThreadSession, thread: ThreadRecord): void {
+    if (thread.outside?.tellsIncident && offerIncidentSkill()) invalidateSkillsCache()
+    // AUT-6: only the secrets, and the commands that read, which were named with its start. They stay when it ends.
+    if (thread.outside) setSessionLimits(sessionId, { secrets: thread.outside.secrets, readCommands: thread.outside.readCommands })
     setThreadReportCallbacks(sessionId, {
       // A run of a scheduled task: its artifacts are made in a scheduled run as well as in this thread.
       place: { projectId: live.projectId, threadId: live.threadId, ...(thread.scheduled ? { scheduledTaskId: thread.scheduled.taskId } : {}) },
@@ -1468,6 +1473,7 @@ export class ThreadRunner {
       journeysRan: (run) => this.noteRecordings(sessionId, run),
       shownRecordings: () => this.shownRecordings(sessionId),
       ...(thread.runSteps ? { step: input => this.runSteps.report(live.threadId, input) } : {}),
+      ...(thread.outside?.tellsIncident ? { incident: async input => this.incidentFound(live, input) } : {}),
       ...(this.triesOut(thread) ? { tryOut: input => this.tryOuts.fromAgent(live.threadId, input) } : {}),
     })
     try {
@@ -2598,7 +2604,7 @@ export class ThreadRunner {
     current = readThreadsIndex(root, config.slug).threads.find(t => t.id === thread.id) ?? current
     if (!current.worktree || !current.branch || !current.base) return { kind: 'failed', detail: 'Its worktree could not be made' }
     // A thread that only reads needs nothing installed.
-    const setupCommand = threadModeSlug(current.mode) === 'chat' ? undefined : config.environment?.setupCommand?.trim()
+    const setupCommand = threadModeSlug(current.mode) === 'chat' || current.outside?.tellsIncident ? undefined : config.environment?.setupCommand?.trim()
     if (setupCommand && (!current.setup || current.setup.state === 'running')) {
       this.startSetup(workspaceId, project, current, setupCommand, true)
       return { kind: 'wait' }
@@ -2739,7 +2745,7 @@ export class ThreadRunner {
       }, {
         ...(person ? { worksFor: person } : {}),
         // DOR-1: what a door asked for only narrows how the workstream's threads work
-        ...(thread.outside ? { permissionModeAtMost: thread.outside.permissionMode === 'ask' ? 'ask' as const : 'guarded' as const } : {}),
+        ...(thread.outside ? { permissionModeAtMost: thread.outside.tellsIncident ? 'safe' as const : thread.outside.permissionMode === 'ask' ? 'ask' as const : 'guarded' as const } : {}),
         work: threadWork(thread),
       })
       sessionId = session.id
@@ -4054,6 +4060,15 @@ export class ThreadRunner {
     }
     this.patch(project, live.threadId, th => { if (th.outside) th.outside.plan = plan })
     this.host.changed(live.workspaceId, live.projectId)
+  }
+
+  /** AUT-6: what a thread found out about its alarm: kept with the thread, and with the platform by its next change. */
+  private incidentFound(live: ThreadSession, input: unknown): { message: string } {
+    const report = readIncidentReport(input, Date.now())
+    const project = this.resolve(live.workspaceId, live.projectId)
+    this.patch(project, live.threadId, th => { if (th.outside) th.outside.incident = report })
+    this.host.changed(live.workspaceId, live.projectId)
+    return { message: `Taken. People read it now${report.found ? '' : ', and that the cause is not known'}. Call report_incident again when you know more; else report with report_to_project and end your turn.` }
   }
 
   /**

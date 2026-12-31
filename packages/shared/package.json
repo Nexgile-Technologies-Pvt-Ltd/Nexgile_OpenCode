@@ -189,6 +189,8 @@
     "./threads/status-board": "./src/threads/status-board.ts",
     "./threads/work-items": "./src/threads/work-items.ts",
     "./threads/outside": "./src/threads/outside.ts",
+    "./agent/session-limits": "./src/agent/session-limits.ts",
+    "./threads/incident-report": "./src/threads/incident-report.ts",
     "./threads/outside-read": "./src/threads/outside-read.ts",
     "./threads/previews": "./src/threads/previews.ts",
     "./threads/run-steps": "./src/threads/run-steps.ts",

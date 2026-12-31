@@ -55,6 +55,7 @@ import {
 } from '../mode-manager.ts';
 import { evaluateApiEndpointPolicy, evaluateMcpToolPolicy } from '../source-policy.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
+import { readCommandsOf } from '../session-limits.ts';
 import type { PrerequisiteCheckResult } from './prerequisite-manager.ts';
 import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandHosts, type PermissionRemember } from './permission-remember.ts';
 import { rewriteBashWithRtk } from './rtk-rewrite.ts';
@@ -1174,6 +1175,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   const permissionsContext: PermissionsContext = {
     workspaceRootPath,
     activeSourceSlugs,
+    readCommands: readCommandsOf(sessionId),
   };
 
   // Canonical mode source of truth for this session.

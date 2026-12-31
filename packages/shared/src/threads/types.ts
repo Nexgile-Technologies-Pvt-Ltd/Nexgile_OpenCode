@@ -26,6 +26,7 @@ import { THINKING_LEVEL_IDS } from '../agent/thinking-levels.ts'
 import { REPLY_QUOTE_MAX } from '../sessions/reply-to.ts'
 import type { RequestsBy } from './pull-requests.ts'
 import { threadMachineSchema, threadMemoryNoteSchema, threadWorksOnSchema, type ThreadMachinesOffer } from './machines.ts'
+import { incidentReportSchema } from './incident-report.ts'
 import { runModelsSchema } from './run-models.ts'
 import { threadRunStepsSchema } from './run-steps.ts'
 import { BOT_REASONS } from '../git/person-git.ts'
@@ -717,6 +718,13 @@ export const threadRecordSchema = z.object({
     /** DOR-7: the door shows the steps of its plan, which are its to-do list as it stands (`outsidePlanOf`). */
     tellsPlan: z.boolean().optional().catch(undefined),
     plan: z.array(z.object({ text: nonEmpty, state: z.enum(['waits', 'now', 'done']) })).optional().catch(undefined),
+    /** AUT-6: it looks into an alarm, and what it found out so far (`readIncidentReport`). */
+    tellsIncident: z.boolean().optional().catch(undefined),
+    incident: incidentReportSchema.optional().catch(undefined),
+    /** The only secrets that its commands get, by name. One that cannot be read is none at all. */
+    secrets: z.array(nonEmpty).optional().catch([]),
+    /** Commands that only read, which it may run in the mode `safe` too. */
+    readCommands: z.array(nonEmpty).optional().catch(undefined),
   }).optional().catch(undefined),
   /**
    * CWK-2: the steps of its cloud run, in the round it is in (`run-steps.ts`); a run without steps has none. They are sent to the
