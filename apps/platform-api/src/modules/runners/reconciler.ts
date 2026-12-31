@@ -780,6 +780,8 @@ export class Reconciler {
     // The machine of a build that ended before it was ready: the build takes a fresh one at once, instead of after the limit. One that
     // ended with 75 only found the platform away for a moment, which the limit is for.
     if (ws.kind === 'environment_build' && status.phase === 'failed' && status.exitCode !== TRY_LATER_EXIT) return this.fail(tx, ws, 'crash_loop', at)
+    // Nobody stands by the machine of a thread and presses Start, so one that was killed on its way starts again as a running one does
+    if (ws.threadOf && status.phase === 'failed') return this.crashed(tx, ws, inst, status, at)
     // A provider that had no room for a thread's machine took none of its time.
     const since = ws.threadOf && inst.startedAt ? inst.startedAt : ws.stateChangedAt
     if (at.getTime() - since.getTime() >= this.startTimeoutFor(ws)) return this.fail(tx, ws, 'start_timeout', at)
@@ -793,6 +795,11 @@ export class Reconciler {
     const ref = inst?.providerRef ?? null
     const status: RunnerStatus = ref ? await call('status', () => this.of(ws).status(ref)) : { phase: 'absent' }
     if (status.phase === 'running') return 'settled'
+    return this.crashed(tx, ws, inst, status, at)
+  }
+
+  /** The runner stopped by itself: a new instance on the same disk, or `failed` after too many of them. */
+  private async crashed(tx: OrgTx, ws: WorkspaceRow, inst: InstanceRow | null, status: RunnerStatus, at: Date): Promise<StepResult> {
     const restarts = await countCrashRestarts(tx, ws.id, new Date(at.getTime() - CRASH_WINDOW_MS))
     if (inst) await stopInstance(tx, inst.id, 'crash', at, status.exitCode ?? null)
     this.o.logger.warn('A runner stopped while its workspace should run', { event: 'runner_crashed', org_id: ws.orgId, workspace_id: ws.id, runner_instance_id: inst?.id ?? null, phase: status.phase, exit_code: status.exitCode ?? null, restarts_in_window: restarts })
