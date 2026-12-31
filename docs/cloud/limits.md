@@ -315,8 +315,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.sourceSignIns.create` (POST /internal/v1/runner/source-sign-ins) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-16 |
 | `runner.specsAccess` (POST /internal/v1/runner/specs-access) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | CWK-1 |
 | `runner.spend` (POST /internal/v1/runner/spend) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
-| `runner.tasks` (POST /internal/v1/runner/tasks) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `runner.systems` (GET /internal/v1/runner/systems) | runner instance | 900 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
+| `runner.tasks` (POST /internal/v1/runner/tasks) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `runner.workspace` (GET /internal/v1/runner/workspace) | runner instance | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `scim.config` (GET /api/v1/orgs/:orgId/scim/v2/ServiceProviderConfig) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `scim.groups.create` (POST /api/v1/orgs/:orgId/scim/v2/Groups) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
