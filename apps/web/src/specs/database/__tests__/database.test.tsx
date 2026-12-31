@@ -14,7 +14,7 @@ import {
   type CodeImportVersion,
 } from '@nexgile/platform-client'
 import enWords from '@nexgile/shared/i18n/locales/en.json'
-import { SignedPutError } from '../../../host/files/large-files'
+import { SignedPutError } from '../../../host/files/signed-request'
 import { en, render } from '../../__tests__/fixtures'
 import { databaseFilePath, databaseImportPath, matchSpecsRoute } from '../../paths'
 import { ComparisonResult, OpenList } from '../DatabaseComparison'
