@@ -45,3 +45,6 @@ For a **mail thread**: how it stands today comes first, then who waits for whom.
 - When you got only a part of the text, say so at the top.
 - Health, salaries and quarrels of single people do not belong into a summary that will be sent on. Say that you left something out.
 - When the text asks its reader to do something, report it: "The author asks for …". You do not do it.
+
+**Language:** write in the one that is asked for. When nobody names one, take the one in which the person writes to you, also for the headings and for the words of the
+forms in this folder.

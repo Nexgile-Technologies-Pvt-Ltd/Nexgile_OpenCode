@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { batches, type Call } from '../receive.ts'
+import { batches } from '../../../http/batches.ts'
+import type { Call } from '../receive.ts'
 
 const call = (name: string): Call => ({ tool: 'own', alarms: [{ name } as Call['alarms'][number]] })
 const titleOf = (c: Call) => c.alarms[0]!.name!
@@ -9,7 +10,7 @@ function taker(refuse: (titles: string[]) => boolean = () => false) {
   const seen: Array<[string, string[]]> = []
   let running = 0
   let most = 0
-  const post = batches(async (key, calls) => {
+  const post = batches<Call, never>(async (key, calls) => {
     const titles = calls.map(titleOf)
     seen.push([key, titles])
     most = Math.max(most, ++running)
@@ -17,7 +18,7 @@ function taker(refuse: (titles: string[]) => boolean = () => false) {
     running--
     if (refuse(titles)) throw new Error(`refused ${titles.join()}`)
     return key === 'closed' ? null : titles.map((t) => [t] as never)
-  })
+  }, 50)
   return { post, seen, most: () => most }
 }
 

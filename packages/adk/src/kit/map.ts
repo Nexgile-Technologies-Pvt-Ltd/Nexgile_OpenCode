@@ -1,5 +1,6 @@
 /** The business map in code: objects, links, numbers, examples, reads, rules and actions (`ontology/` of a package). */
 import { FIELDS_OF_FILE, type FileField } from '@nexgile/agent-spec/expr'
+import type { GitAction, GitRead } from '@nexgile/agent-spec/schema'
 import { dataOf, list, objectOf, optional, text, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type EntryFields, type Money, type Ref, type Role, type Sha256 } from './entry.ts'
 import { askingOf, type MailSpec, type OutsideSpec } from './asks.ts'
@@ -60,6 +61,7 @@ export const MAP_FIELDS = {
   putCall: ['put', 'into', 'name', 'whenThere'],
   makeFolderCall: ['makeFolder'],
   removeFileCall: ['removeFile', 'from'],
+  gitCall: ['git', 'limit', 'newBranch'],
   recordPlace: ['table', 'record'],
 } as const
 
@@ -613,9 +615,29 @@ interface RemoveFileCall {
   /** Only for ServiceNow, and needed there: the record that the file belongs to. */
   from?: RecordPlace
 }
+/** A server of Git repositories. What each call needs has fixed names in the input: `repository`, `branch`, `commit`, `pull_request`, `issue`. */
+interface GitReadCall {
+  /**
+   * 'pull_requests' that are open for a branch, one 'branch' with its last commit, the 'comments' of a pull request, the 'checks' of a commit,
+   * or an 'issue'.
+   */
+  git: GitRead
+  /** The most entries, for one that gives a list. */
+  limit?: number
+}
+interface GitActionCall {
+  /**
+   * 'open_pull_request' pushes the branch of the agent and opens a pull request for it. 'push' sends more commits to one that is open.
+   * 'answer_review' writes a comment there. Nothing merges, and nothing is pushed with force. On a workbench the Runtime fills in the branch, the
+   * commit and what has changed, and the agent writes only the title and the text.
+   */
+  git: GitAction
+  /** Only for 'push': also a branch for which no pull request is open, for a server without pull requests. */
+  newBranch?: true
+}
 
-export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | QuestionCall | SearchCall | FactsCall | AskFactsCall | PageCall | BrowseCall | FunctionCall | AppReadCall | FilesCall | FetchCall
-export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | SkillCall<'person' | 'nobody'> | RecordCall | FunctionCall | AppCall | PutCall | MakeFolderCall | RemoveFileCall
+export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | QuestionCall | SearchCall | FactsCall | AskFactsCall | PageCall | BrowseCall | FunctionCall | AppReadCall | FilesCall | FetchCall | GitReadCall
+export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | SkillCall<'person' | 'nobody'> | RecordCall | FunctionCall | AppCall | PutCall | MakeFolderCall | RemoveFileCall | GitActionCall
 
 /**
  * What is known about a file of the input, for a call: its `name`, `type`, `size` and `sha256`. `base64` is the whole file as a text, for a system
@@ -727,6 +749,7 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
     only(call, 'A call with "browse"', MAP_FIELDS.browseCall)
     return said({ browse: templateText(call.browse, 'call.browse'), steps: call.steps === undefined ? undefined : templateText(call.steps, 'call.steps') })
   }
+  if ('git' in call) return only(call, 'A call with "git"', MAP_FIELDS.gitCall) ?? said({ git: call.git, limit: call.limit, new_branch: call.newBranch })
   // the format says which forms there are, with its own sentence
   return { ...call }
 }

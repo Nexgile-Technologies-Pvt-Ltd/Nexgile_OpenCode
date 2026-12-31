@@ -11,6 +11,7 @@
  */
 import { z } from 'zod'
 import { CodePageSchema } from '../schemas/code-index.ts'
+import { RunnerSpendState } from './spend.ts'
 
 /** `protocolVersion` of `register`; a breaking change of these routes raises it. */
 export const RUNNER_PROTOCOL_VERSION = 1
@@ -167,6 +168,9 @@ export const RunnerHeartbeat = z.strictObject({
 })
 export type RunnerHeartbeat = z.infer<typeof RunnerHeartbeat>
 
+/** The flags of features that are not for everybody yet and that begin inside the runner. */
+export const RUNNER_ROLLOUT_FLAGS = ['cloud.desktop_screen', 'cloud.person_commits'] as const
+
 export const RunnerHeartbeatResponse = z.object({
   desiredState: z.enum(['running', 'stopped']),
   stopBy: iso.optional(),
@@ -175,16 +179,24 @@ export const RunnerHeartbeatResponse = z.object({
   protectorKeyId: ProtectorKeyId,
   aiSettingsVersion: z.number().int().optional(),
   disabledFeatures: z.array(z.string().max(100)).max(200).optional(),
+  /** Of `RUNNER_ROLLOUT_FLAGS`, those that are on: a runner newer than its platform must not take silence for a yes. */
+  enabledFeatures: z.array(z.string().max(100)).max(50).optional(),
+  /** CTL-1: budgets in money; absent while the organisation has none, and from platforms before them. */
+  spend: RunnerSpendState.optional(),
+  /** MCH-12: of the systems in the company's network (systems.ts); the runner fetches the list again when it differs. Absent: there are none. */
+  systemsVersion: z.string().min(1).max(64).optional(),
 })
 export type RunnerHeartbeatResponse = z.infer<typeof RunnerHeartbeatResponse>
 
 /**
  * `POST /internal/v1/runner/git-credentials` (PLT-15 step 3; RUN-03 uses it). `repositoryIds` asks for a subset of
  * the workspace's repositories (by `RunnerRepository.id`); absent means all of `repositories`, never one that is opened
- * on demand (RPO-5.1).
+ * on demand (RPO-5.1). `use` asks for less than a runner may have, of GitHub's installations alone (PRQ-6): tokens that `read`
+ * the repositories, or that can also `talk` about them (pull requests, issues) and still not write to them.
  */
 export const GitCredentialsRequest = z.strictObject({
   repositoryIds: z.array(z.string().min(1).max(100)).max(100).optional(),
+  use: z.enum(['read', 'talk']).optional(),
 })
 export type GitCredentialsRequest = z.infer<typeof GitCredentialsRequest>
 

@@ -20,6 +20,7 @@ import {
 } from '../store/index.ts'
 import { askBase, type AskParts, type BaseAnswer } from './ask.ts'
 import { type Drafts, NoDraft, type NotDrafted } from './drafts.ts'
+import type { GroupMeasurer } from './group/measurer.ts'
 import { isSameText, placesOf, saidOfPart } from './known.ts'
 import { beginMeasurement, differenceTo } from './measurements.ts'
 import { tellBaseOwners } from './owners.ts'
@@ -74,6 +75,8 @@ export interface MeasurerParts extends AskParts {
   /** The best parts are read again from now on: the first question must not wait until the model that does it is in the memory. */
   wakeSorting?(areaId: string): void
   log: { info(event: string, details: Record<string, string | number>): void; warn(event: string, details: Record<string, string | number>): void }
+  /** Measures several bases that are searched as one. */
+  groups?: Pick<GroupMeasurer, 'measureAll' | 'letGo'>
   /** Tests: other times. */
   heldMs?: number
   quietMs?: number
@@ -103,6 +106,7 @@ export class Measurer {
       this.bell = Promise.withResolvers()
       for (const areaId of areas()) {
         void works.run(`${areaId} measures`, () => this.measureAll(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
+        if (this.parts.groups) void works.run(`${areaId} measures groups`, () => this.parts.groups!.measureAll(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
         void works.run(`${areaId} drafts`, () => this.draftAll(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
       }
       const over = new AbortController()
@@ -110,6 +114,7 @@ export class Measurer {
       over.abort()
     }
     await works.all()
+    for (const areaId of areas()) await this.parts.groups?.letGo(areaId).catch(() => {})
     for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoMeasurements(tx, this.holder).then(() => letGoDrafting(tx, this.holder)), 'measurer.let_go').catch(() => {})
   }
 
@@ -320,7 +325,7 @@ export function questionIn(written: string): string | null {
 }
 
 /** What passes by itself. A model that the area does not have is not missing: that is how its bases are searched. */
-const PASSES: ReadonlySet<string> = new Set(['not_ready', 'away', 'late', 'too_slow', 'no_money'])
+export const PASSES: ReadonlySet<string> = new Set(['not_ready', 'away', 'late', 'too_slow', 'no_money'])
 function lacksOf(answer: SearchAnswer | null, notDrafted: NotDrafted | null): string | null {
   const lacks = [['meaning', answer?.without], ['sorting', answer?.notSorted], ['draft', notDrafted]].flatMap(([what, why]) => (why && PASSES.has(why) ? [`${what}: ${why}`] : []))
   return lacks.length === 0 ? null : lacks.join(', ')
@@ -330,7 +335,7 @@ function lacksOf(answer: SearchAnswer | null, notDrafted: NotDrafted | null): st
  * Whether a right part of the question is in this version at all, and who asks: whoever may read the right document. When everybody in the base may, it is
  * asked as an agent asks that works for nobody.
  */
-async function placesIn(tx: AreaTx, { shelf }: Pick<BaseRow, 'shelf'>, version: number, { marks }: Pick<KnownQuestionRow, 'marks'>): Promise<{ why: MeasuredRow['why']; reader: readonly string[] }> {
+export async function placesIn(tx: AreaTx, { shelf }: Pick<BaseRow, 'shelf'>, version: number, { marks }: Pick<KnownQuestionRow, 'marks'>): Promise<{ why: MeasuredRow['why']; reader: readonly string[] }> {
   const right = marks.filter(({ isRight }) => isRight)
   if (right.length === 0) return { why: 'not_marked', reader: NO_READER }
   let why: MeasuredRow['why'] = 'gone'

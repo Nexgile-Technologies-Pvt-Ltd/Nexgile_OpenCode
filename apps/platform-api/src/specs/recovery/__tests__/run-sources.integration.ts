@@ -183,6 +183,102 @@ describe('each criterion names what it rests on', () => {
   })
 })
 
+describe('WHL-7: a product that nobody built yet', () => {
+  /** Its description, a page about its people, and what the editor and a colleague answered in Get started. */
+  async function written() {
+    const p = await s.project()
+    const sql = s.w.t.admin
+    await sql`update spec_projects set description = 'Invoices come by email. The key is ghp_0123456789abcdefghijklmnopqrstuvwxyz.' where id = ${p.projectId}`
+    const markdown = '# Users and journeys\n\n## The clerk\n\nA clerk keeps the list of suppliers.\n'
+    const [users] = (await sql`update spec_documents set markdown = ${markdown} where project_id = ${p.projectId} and name = 'users' and spec_id is null returning id`) as Array<{ id: string }>
+    if (!users) {
+      const res = await s.app.call(s.people.owner, 'POST', `/api/v1/orgs/${s.orgId}/spec-projects/${p.projectId}/documents`, { kind: 'product', name: 'users', title: 'Users and journeys' })
+      expect(res.status).toBe(201)
+      await sql`update spec_documents set markdown = ${markdown} where id = ${res.body.id}`
+    }
+    const [skill] = (await sql`select id from spec_documents where project_id = ${p.projectId} and skill_source = 'builtin/get-started'`) as Array<{ id: string }>
+    for (const [who, texts] of [['editor', ['Get started', 'An invoice above 5,000 EUR needs a second approval.', 'An answer about something else']], ['owner', ['The owner wants a deputy for everybody.']]] as const) {
+      const chatId = Bun.randomUUIDv7()
+      await sql`insert into spec_agent_chats (id, org_id, project_id, user_id, title, created_at, updated_at) values (${chatId}, ${s.orgId}, ${p.projectId}, ${s.people[who].userId}, 'Chat', now(), now())`
+      for (const [i, text] of texts.entries()) await sql`insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, seq, skill_ids, created_at) values (${Bun.randomUUIDv7()}, ${s.orgId}, ${chatId}, 'person', ${text}, 'done', ${i + 1}, ${`{${i === 0 ? skill!.id : ''}}`}::uuid[], ${new Date(Date.UTC(2026, 11, 20 + i, 10))})`
+    }
+    return p
+  }
+  const invoices = (...rules: string[]) => page(...rules).replaceAll('REQ-REF', 'REQ-INV')
+  /** One area of a run over a product without code. */
+  async function inNewProduct(p: Awaited<ReturnType<SourcesWorld['project']>>, script: Script) {
+    s.script = async (t) => (t.place ? script(t) : undefined)
+    const ids = await s.started(p, [REFUNDS])
+    await s.w.t.admin`update recovery_runs set is_new = true where id = ${ids.runId}`
+    await s.work(ids)
+    expect(s.problems).toEqual([])
+    return ids
+  }
+  const applied = async (runId: string, who: 'editor' | 'owner' = 'editor') => {
+    const [d] = (await s.w.t.admin`select m.chat_id as "chatId", d.message_id as "messageId", d.proposal_id as "proposalId" from recovery_documents d join spec_agent_chat_messages m on m.id = d.message_id where d.run_id = ${runId}`) as Array<{ chatId: string; messageId: string; proposalId: string }>
+    const res = await s.app.call(s.people[who], 'POST', `/api/v1/orgs/${s.orgId}/agent-chats/${d!.chatId}/messages/${d!.messageId}/apply`, { proposalId: d!.proposalId })
+    expect([res.status, res.status === 200 ? null : res.text]).toEqual([200, null])
+    const [doc] = (await s.w.t.admin`select document_id as id from recovery_documents where run_id = ${runId}`) as Array<{ id: string }>
+    return doc!.id
+  }
+
+  test('each criterion names who asks for it: a file, the description, a page or an answer; no line of code is asked for', async () => {
+    const p = await written()
+    const fileId = await s.file(p.projectId, { name: 'Brief.md', text: 'An approver sees what waits for them.' })
+    const rules = ['An invoice comes by email.', 'A clerk keeps the suppliers.', 'An invoice above 5,000 EUR needs a second approval.', 'An approver sees their list.', 'Every step is kept.']
+    const sources = [
+      { anchor: 'REQ-INV-001', written: 'description', quote: 'Invoices come by email.' },
+      { anchor: 'REQ-INV-002', written: 'page:users', quote: 'a clerk keeps the list of suppliers' },
+      { anchor: 'REQ-INV-003', written: 'answers', quote: 'An invoice above 5,000 EUR needs a second approval.' },
+      { anchor: 'REQ-INV-004', fileId, quote: 'An approver sees what waits for them.' },
+    ]
+    const { runId } = await inNewProduct(p, async (t) => {
+      const none = await t.propose({ title: 'Invoices', markdown: invoices(...rules) })
+      expect([codeOf(none), textOf(none)]).toEqual(['invalid_input', expect.stringContaining('names who asks for it. These rest on nothing: REQ-INV-001, REQ-INV-002, REQ-INV-003, REQ-INV-004, REQ-INV-005.')])
+      const one = await t.propose({ title: 'Invoices', markdown: invoices(...rules), sources })
+      expect([codeOf(one), textOf(one)]).toEqual(['invalid_input', expect.stringContaining('These rest on nothing: REQ-INV-005.')])
+      expect(textOf(one)).not.toContain('lines of code')
+      const good = await t.propose({ title: 'Invoices', markdown: invoices(...rules), sources, concluded: { 'REQ-INV-005': 'An auditor asks who approved what.' } })
+      expect([codeOf(good), textOf(good)]).toEqual([null, expect.stringContaining('Its 4 sources go with')])
+      expect(textOf(good)).not.toContain('no evidence')
+    })
+    // the words of an answer stay with who said them, whoever creates the page
+    const documentId = await applied(runId)
+    const list = await s.app.call(s.people.viewer, 'GET', `/api/v1/orgs/${s.orgId}/documents/${documentId}/sources`)
+    const items = (list.body.items as Array<{ anchor: string; kind: string; name: string | null; quote: string; headingPath: string[] | null; said?: { byName: string | null; at: string } }>).toSorted((a, b) => (a.anchor < b.anchor ? -1 : 1))
+    expect(items.map((x) => [x.anchor, x.kind, x.name, x.quote, x.headingPath?.at(-1) ?? null, x.said?.at ?? null])).toEqual([
+      ['REQ-INV-001', 'statement', 'Description of the project', 'Invoices come by email.', null, null],
+      ['REQ-INV-002', 'statement', 'Users and journeys', 'A clerk keeps the list of suppliers', 'The clerk', null],
+      ['REQ-INV-003', 'statement', null, 'An invoice above 5,000 EUR needs a second approval.', null, '2026-12-21T10:00:00.000Z'],
+      ['REQ-INV-004', 'knowledge', 'Brief.md', 'An approver sees what waits for them.', null, null],
+      ['REQ-INV-005', 'conclusion', null, 'An auditor asks who approved what.', null, null],
+    ])
+    expect(items[2]!.said!.byName).toBeTruthy()
+  })
+
+  test('words that nobody wrote, the answers of somebody else, a page that is not there and a key are refused, and nothing while the switch is off', async () => {
+    const p = await written()
+    await inNewProduct(p, async (t) => {
+      const of = (source: Record<string, string>) => t.propose({ title: 'Invoices', markdown: invoices('A rule.'), sources: [{ anchor: 'REQ-INV-001', ...source }] })
+      for (const source of [
+        { written: 'description', quote: 'Invoices come by post.' },
+        { written: 'answers', quote: 'The owner wants a deputy for everybody.' },
+        { written: 'page:measures', quote: 'A clerk keeps the list of suppliers.' },
+        { written: 'page:tech', quote: 'A clerk keeps the list of suppliers.' },
+        { written: 'description', quote: 'The key is ghp_0123456789abcdefghijklmnopqrstuvwxyz.' },
+      ]) {
+        const said = await of(source)
+        expect([source.written, codeOf(said), textOf(said)]).toEqual([source.written, 'source_refused', expect.stringContaining('sources[0]')])
+      }
+      for (const source of [{ written: 'code', quote: 'x y z' }, { written: 'page:../secret', quote: 'x y z' }]) expect(codeOf(await of(source))).toBe('invalid_input')
+      s.isOn = false
+      expect(codeOf(await of({ written: 'description', quote: 'Invoices come by email.' }))).toBe('source_refused')
+      s.isOn = true
+      expect(codeOf(await of({ written: 'description', quote: 'Invoices come by email.' }))).toBeNull()
+    })
+  })
+})
+
 describe('only on paper', () => {
   test('a promise is kept once, with its words; another area that finds it in its code takes it away', async () => {
     const p = await s.project()
@@ -239,10 +335,10 @@ describe('how much is read', () => {
     const fileId = await s.file(p.projectId, { name: 'Handbook 2025.pdf', text: chapters })
     const small = await s.file(p.projectId, { name: 'Small.md', text: 'The office is closed on Mondays.' })
     await s.tickets(p.projectId, 'SHOP', [{ title: 'Something else', status: 'Done', category: 'done' }])
-    let last = ''
+    const rest: string[] = []
     s.script = async (t) => {
       if (!t.place) {
-        last = t.req.prompt
+        rest.push(t.req.prompt)
         return
       }
       const whole = await t.call('read_knowledge_file', { fileId })
@@ -257,10 +353,11 @@ describe('how much is read', () => {
     const reads = (await s.w.t.admin`select r.file_id as "fileId", r.parts::text as parts, r.chars::int as chars, a.name from recovery_reads r join recovery_areas a on a.id = r.area_id where r.run_id = ${ids.runId}`) as Array<{ fileId: string; parts: string; chars: number; name: string }>
     expect(reads).toEqual([{ fileId, parts: '{[6,8)}', chars: expect.any(Number), name: 'src/refunds/' }])
     expect(reads[0]!.chars).toBeGreaterThan(4_000)
-    const sections = [...last.matchAll(/not read yet, section (\S+): (Chapter \d+)/g)].map((m) => m[2])
-    expect(sections).toEqual([1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => `Chapter ${n}`))
-    expect(last).toContain(small)
-    expect(last).toContain('SHOP-1 | Something else')
+    // each chapter is compared once with the pages, in two answers; the small file goes to the second, and the ticket to the first, where it fits
+    expect(rest.map((text) => [...text.matchAll(/^#+ (Chapter \d+)$/gm)].map((m) => Number(m[1]!.slice(8))))).toEqual([[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], []])
+    // (the last chapter does not fit whole)
+    expect(rest.map((text) => /<untrusted_text file="[^"]*" name="Handbook 2025\.pdf"[^>]* part="yes">/.test(text))).toEqual([true, true])
+    expect(rest.map((text) => [text.includes(`<untrusted_text file="${small}"`), text.includes('<untrusted_text ticket="SHOP-1" title="Something else"')])).toEqual([[false, true], [true, false]])
   })
 
   test('an answer is given 200 thousand characters and no more', async () => {
@@ -302,8 +399,11 @@ describe('what the page of the run says', () => {
       await t.call('read_knowledge_file', { fileId: long, section: entries[1]!.section })
       for (const fileId of [short, talk]) expect(codeOf(await t.call('read_knowledge_file', { fileId }))).toBeNull()
       expect(codeOf(await t.call('read_tracker_item', { project: p.key, ticket: 'SHOP-1' }))).toBeNull()
+      // one chapter of four, before the answer after the areas reads the others
+      expect((await s.sources(ids)).files.find((f) => f.id === long)).toEqual({ ...handbook, state: 'partly', chapters: { all: 4, read: 1 } })
       expect(codeOf(await t.propose({ title: 'Refunds', markdown: page(refund), evidence: ['REQ-REF-001'] }))).toBeNull()
     }
+    const handbook = { id: long, name: 'Handbook 2025.pdf', kind: 'document' as const, day: '2025-01-01', dated: true, pages: null, seconds: null, counts: 'working' as const, why: null, chapters: null }
     const ids = await s.started(p, [REFUNDS])
     const before = await s.sources(ids)
     expect(statesOf(before)).toEqual({ 'Handbook 2025.pdf': 'waiting', 'Prices.csv': 'waiting', 'Customer service.mp3': 'waiting', 'Draft.md': 'waiting', 'Holidays.md': 'waiting', 'Old.md': 'replaced', 'Taken back.md': 'withdrawn', 'Broken.pdf': 'unreadable', 'New.pdf': 'in_work' })
@@ -311,9 +411,9 @@ describe('what the page of the run says', () => {
     await s.work(ids)
     expect(s.problems).toEqual([])
     const after = await s.sources(ids)
-    expect(statesOf(after)).toEqual({ 'Prices.csv': 'read', 'Customer service.mp3': 'read', 'Handbook 2025.pdf': 'partly', 'Draft.md': 'not_opened', 'Holidays.md': 'not_opened', 'Old.md': 'replaced', 'Taken back.md': 'withdrawn', 'Broken.pdf': 'unreadable', 'New.pdf': 'in_work' })
-    expect(after.files.slice(0, 3).map((f) => f.state)).toEqual(['read', 'read', 'partly'])
-    expect(after.files.find((f) => f.id === long)).toEqual({ id: long, name: 'Handbook 2025.pdf', kind: 'document', day: '2025-01-01', dated: true, pages: null, seconds: null, counts: 'working', state: 'partly', why: null, chapters: { all: 4, read: 1 } })
+    expect(statesOf(after)).toEqual({ 'Prices.csv': 'read', 'Customer service.mp3': 'read', 'Handbook 2025.pdf': 'read', 'Holidays.md': 'read', 'Draft.md': 'not_opened', 'Old.md': 'replaced', 'Taken back.md': 'withdrawn', 'Broken.pdf': 'unreadable', 'New.pdf': 'in_work' })
+    expect(after.files.slice(0, 5).map((f) => f.state)).toEqual(['read', 'read', 'read', 'read', 'not_read'])
+    expect(after.files.find((f) => f.id === long)).toEqual({ ...handbook, state: 'read' })
     expect(after.files.find((f) => f.id === talk)).toMatchObject({ kind: 'recording', seconds: 1080 })
     expect(after.files.find((f) => f.id === short)!.kind).toBe('table')
     expect(after.files.find((f) => f.name === 'Draft.md')!.counts).toBe('draft')
@@ -340,10 +440,10 @@ describe('what the page of the run says', () => {
     await s.work(ids)
     expect(s.problems).toEqual([])
     const editor = await s.sources(ids, 'editor')
-    expect([statesOf(editor), editor.closed, editor.onPaper.map((x) => x.says), editor.closedOnPaper]).toEqual([{ 'Open.md': 'not_opened', 'Zarquon wages.md': 'read' }, { files: 1, read: 0 }, ['A clerk earns something.', 'A refund takes a day.'], 0])
+    expect([statesOf(editor), editor.closed, editor.onPaper.map((x) => x.says), editor.closedOnPaper]).toEqual([{ 'Open.md': 'read', 'Zarquon wages.md': 'read' }, { files: 1, read: 0 }, ['A clerk earns something.', 'A refund takes a day.'], 0])
     expect(editor.onPaper[1]).toEqual({ id: expect.any(String), says: 'A refund takes a day.', quote: 'A refund takes a day.', file: { id: open, name: 'Open.md', version: 1, headings: [] }, ticket: null, area: 'src/refunds/' })
     const viewer = await s.sources(ids, 'viewer')
-    expect([statesOf(viewer), viewer.closed, viewer.onPaper.map((x) => x.says), viewer.closedOnPaper]).toEqual([{ 'Open.md': 'not_opened', 'Viewers.md': 'not_theirs' }, { files: 1, read: 1 }, ['A refund takes a day.'], 1])
+    expect([statesOf(viewer), viewer.closed, viewer.onPaper.map((x) => x.says), viewer.closedOnPaper]).toEqual([{ 'Open.md': 'read', 'Viewers.md': 'not_theirs' }, { files: 1, read: 1 }, ['A refund takes a day.'], 1])
     expect(JSON.stringify(viewer)).not.toContain('Zarquon')
     expect(JSON.stringify(viewer)).not.toContain(theirs)
     // another organisation, and no run of the project

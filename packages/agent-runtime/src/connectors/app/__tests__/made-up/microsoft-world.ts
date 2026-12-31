@@ -18,15 +18,15 @@ export function microsoftWorld(app: AppDescription = APPS[APP]!, code: Pick<AppC
   const everything = Object.keys(app.rights)
   const world = officeWorld(app, async () => {
     // some of them are closed until an area names them
-    Object.assign(world.settings, { fields: { tenant: DEV_ENTRA.tenantId }, actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) })
+    Object.assign(world.settings, { fields: { tenant: DEV_ENTRA.tenantId, sharepoint: 'fabrikam' }, actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) })
     return asPerson('mia', [INVOICES], ...everything)
   }, code, ([method, { pathname }]) => method !== 'GET' && !/\/(create|close)Session$/.test(pathname))
   const graph = graphOf(() => world.apps)
   const asPerson = async (key: string, mailboxes: readonly string[], ...rights: string[]) => {
     // to some of them a person can only agree after an administrator has done it for the whole company
     await world.apps.do('microsoft', 'app', { agreed_for_everybody: Object.keys(app.rights).filter((right) => app.rights[right]!.by_administrator) })
-    const token = await graph.asPerson(key, 'User.Read', ...rights)
-    return world.connect({ area: { client_id: DEV_ENTRA.connections.clientId, ...(mailboxes.length > 0 && { acts_for: [...mailboxes] }) } }, () => token, ['User.Read', ...rights].join(' '))
+    const { token, tokenFor } = await graph.accountOf(key, 'User.Read', ...rights)
+    return world.connect({ area: { client_id: DEV_ENTRA.connections.clientId, ...(mailboxes.length > 0 && { acts_for: [...mailboxes] }) } }, () => token, ['User.Read', ...rights].join(' '), tokenFor)
   }
   return Object.assign(world, {
     graph, everything,

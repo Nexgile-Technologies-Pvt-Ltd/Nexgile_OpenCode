@@ -1891,7 +1891,7 @@
                   "type": "string",
                   "pattern": "^[a-z0-9][a-z0-9-]*$",
                   "maxLength": 64,
-                  "description": "The design of the organization in which people outside get this email and see the page behind it, by its name. Without it, or where an area has none of this name: the one that the area has chosen."
+                  "description": "The design of the organization that this email has, and for people outside the page behind it too, by its name. Without it, or where an area has none of this name: the one that the area has chosen."
                 }
               },
               "required": [
@@ -4712,6 +4712,67 @@
                   ],
                   "additionalProperties": false,
                   "description": "What it may reach. Without it, nothing: the box has no way out."
+                },
+                "repositories": {
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "connection": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9-]*$",
+                        "maxLength": 64,
+                        "description": "A connection of the kind \"git\" in connections.yaml. The settings of the area say there which server it is, which repositories agents may work in, and how their branches begin."
+                      },
+                      "repository": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10000,
+                        "description": "The name of the repository, as the server has it: \"acme/shop\". It can come from the run: \"${input.repository}\". A list there gives several."
+                      },
+                      "from": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10000,
+                        "description": "The branch from which the agent begins, and into which its pull request goes. The main branch of the repository when nothing is written, or when the run has no value for it."
+                      },
+                      "branch": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10000,
+                        "description": "How the branch of the agent is called: \"agent/issue-${input.number}\". It begins as the area says. When nothing is written, the agent finds a name."
+                      }
+                    },
+                    "required": [
+                      "connection",
+                      "repository"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Git repositories that lie in /work when the agent begins, each in a folder with its name. The agent works on a branch of its own. A push and a pull request are actions of the business map, with their limits and approvals, and the key of the server is never on the workbench."
+                },
+                "checks": {
+                  "type": "object",
+                  "properties": {
+                    "within": {
+                      "type": "string",
+                      "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                      "description": "How long the agent waits for the checks of one push: \"2h\". The workbench is closed meanwhile and costs nothing. After it, the agent hears that nobody has answered."
+                    },
+                    "tries": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 10,
+                      "description": "How often the agent may repair what a red check has found, and push again. After it, a push is refused, and a person goes on. 3 when nothing is written."
+                    }
+                  },
+                  "required": [
+                    "within"
+                  ],
+                  "additionalProperties": false,
+                  "description": "What happens after a push while the server tests it: how long the agent waits, and how often it repairs. \"2h\" and 3 when nothing is written."
                 },
                 "commands": {
                   "type": "integer",

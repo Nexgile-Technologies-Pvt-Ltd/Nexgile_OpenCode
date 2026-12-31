@@ -266,6 +266,8 @@ test('two people at once; an answer that is slow, that fails, that is lost; with
   await expect(row(page, 'done_twice').getByRole('switch')).not.toBeChecked()
 
   // the switch goes off: the templates are as they were before it, and nothing of the list is lost
+  // (the page draws with the switch as it last knew it, so its first question for the page of a feature may be refused)
+  consoleGuard.allow(/status of 403 .*\/templates\/feature/)
   await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   await page.reload()
   await expect(page.locator('[data-template-editor], [data-settings-tab="templates"]').first()).toBeVisible()

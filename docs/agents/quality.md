@@ -170,6 +170,56 @@ The page **Quality** of the [Console](console.md#quality) shows all of this, for
 
 **What is judged** lists the entries. An administrator chooses an agent and one to ten judges there, beginning with those [that fit](#which-judges-fit), says [how bad](#how-bad-a-finding-is) what each finds is, and sees how many runs a day that is going to be, what it costs, and for how many of them the money is enough. An entry of the settings file that is locked, or an area without the part `settings`, is shown and not changed.
 
+## Judge the runs that you choose
+
+The daily sample answers "how good is the work". Another question comes in the middle of a day: a model is new since noon, a customer complains about one kind of letter, or a judge is new and has said nothing yet. So builders, operators and administrators choose runs and judges, and the runs are judged now.
+
+1. On the page **Runs**, filter the list, or tick up to 100 runs of it, and press **Judge these runs**. **Choose runs to judge** on the page **Quality** leads there too.
+2. The next page says how many of the runs can be judged. **As many as you like, up to 500.** Of more, a lot draws as many as you say, and the same filter over the same time draws the same runs again.
+3. Switch the judges on that shall look at them: those of the daily sample are on already. Each says before what it costs with the model that it asks now, about how long it takes, and what is left of the money of the day.
+4. **Judge them.** You can close the page: the round goes on by itself, and you are told by email when it is over.
+
+| Not judged | Why |
+| --- | --- |
+| It goes on | Its work is not done yet |
+| Its record is deleted | Or the personal data of its case |
+| It is a test or a try | Nobody did real work in it |
+| An agent of another kit worked in it | The Runtime does not see what it wrote |
+| No agent worked in it | Or none of those that were asked for |
+| Its release cannot be read any more | So nobody knows what the agent was told |
+
+The page counts each of them before you begin, and the round keeps the numbers.
+
+**What the round shows**, also while it works: how many runs are judged and how long the rest takes, the average of each judge with how often it gave 1 to 5, and beside it the daily sample of the same agents in the 30 days before. A yes or no is shown in percent. **Compare with** sets another round beside it, over the runs that both have judged. **Why marks were low** puts reasons that say the same together, the most first: one press shows their runs, and each of these can become [a test](case-tests.md). With a connected Studio, [an improvement starts with them](improve.md#from-a-round-of-judging). **Save as CSV** gives a line for each run and judge.
+
+When it is over, **Make tests of these** makes [a set of tests](case-tests.md#many-at-once) out of its runs with a low mark, evenly over the reasons, in one go.
+
+**It stays apart from the daily sample.** Its marks are in no chart, no average and no warning of this page: you have chosen the runs, so they say nothing about all of them. The runs of the round do count under [what goes wrong most](improve.md#what-goes-wrong-most), because a low mark is a low mark.
+
+**The same rules hold.** A round asks the models of the area with the role `judge`, through the same checks: what [the area hides](content-checks.md) is hidden from a judge too, and a text that may go to no model is not judged, with the reason. A [stop](stops.md) of the area or of an agent holds the round, and it goes on by itself afterwards. Who may read what a judge wrote is [the same as above](#ask-for-it).
+
+### Its money
+
+All rounds of an area together have a limit for a day of their own, 5 US dollars without a setting:
+
+```yaml
+areas:
+  finance:
+    features: [quality]
+    qualityRounds: { money: "20.00" }
+```
+
+With the part `settings`, an administrator changes it on the page where the judges are chosen, with **Change the limit**. That is the [setting](area-settings.md) `qualityRounds`. The daily sample pays nothing for a round, and a round nothing for the sample. The most that a question can cost is set aside before a model is asked, so the rounds never cost more, also when a program is killed in the middle. When the money of the day does not reach, **the page says so before you begin**. The round then judges as much as it can, waits, and goes on after midnight or as soon as somebody allows more. Judges that are programs cost nothing and go on.
+
+### When something is in the way
+
+- **The model that judges does not answer.** The round waits 15 seconds, then longer, at most 5 minutes, and says so. Nothing that was judged is asked for again.
+- **A program of the Runtime is killed.** Another one goes on after a minute. A run is counted once, however often that happens.
+- **Stop** ends the round: what a judge looks at in this moment is still written down, the others are not judged, and what is there stays.
+- **Delete** takes the round away with its marks and reasons. The runs stay, and what it cost stays counted.
+
+Whoever started a round, and every administrator, may rename and delete it. Everybody who may start one may stop it.
+
 ## What people think
 
 Everybody who sees a run says whether it was good: a thumb up or down, with one line why. Of an answer out of [tables](questions.md#was-that-right) they also say what was wrong: the number, the time or the rows. In the Console the question stands on the page of each run that is over, and in a [conversation](work.md#chat) below each answer. A person has one mark for a run and can change it or take it back. An employee marks the runs that work in their own name.
@@ -191,6 +241,13 @@ A bad mark has the run judged, also one of yesterday that no lot has chosen. Mar
 | `GET …/quality/days?package=…&agent=…&days=30` | The same | Day by day, with the releases, each judge, the marks of people, and why a day has no score. `versions` has each release with what is critical in it, by judge, and whether it is new (`isNew`). With `kind=call` there is `tools`: of each tool how many calls, how many failed or were refused, how long they took, and how many had a low score. `tool=read:get-invoice` gives the days of one tool |
 | `GET …/quality/runs?low=true` | The same | The runs that were judged, with what each judge said and its `severity`. The newest first, or with `order=worst` the worst first. `pointsAt` has the call, the message or the sentence that its reason is about, with the number of the event in the run. `kind` and `tool` take one kind of work, `only=failed` or `only=changes` some of the calls, `judge` with `result` those of one group of `reasons`, which counts how often each judge said what. `next` gives the next page |
 | `GET …/quality/choices` | The same | The agents and judges to choose from, whether each fits and why (`fits`), what it begins with (`proposed`), how many runs there are on a day, and what one judgement costs. `others` has the judges that see nothing here |
+| `POST …/quality/rounds/look` | Builders, operators, administrators | What a round would look at and what it costs, before anybody pays. The body has a `filter` with the names of [the list of runs](console.md#runs), or `runs` with their ids, `most` for a lot out of them, and `agents` for the work of some of them. It asks no model. The answer has the `filter` with its times as they are now: send that one to the next route, and the same runs are judged that you have seen |
+| `POST …/quality/rounds` | The same | Begins a round with `judges`. With an `id` of your own (a UUID), asking twice begins one |
+| `GET …/quality/rounds?search=…` | Also auditors | The rounds, the newest first. `mine=true`: only your own |
+| `GET …/quality/rounds/<round>` | Also auditors | How far it is, each judge with its average and its spread, and beside them the daily sample, or another round with `with=<round>` |
+| `GET …/quality/rounds/<round>/runs`, `…/reasons`, `…/file` | Also auditors | Its runs with what each judge said, the lowest first; why marks were low, in groups; and all of it as a file with commas |
+| `POST …/quality/rounds/<round>/stop` | Builders, operators, administrators | Ends it before all is judged |
+| `PATCH`, `DELETE …/quality/rounds/<round>` | Whoever started it, administrators | Another name, or away with it |
 | `GET …/runs/<run>/quality` | Whoever sees the run | What judges and people say about it, and about its `calls`, each with the line of the record at which it stands |
 | `GET …/conversations/<conversation>/quality` | The person whose conversation it is, and whoever sees all runs of the area | What judges say about the whole, also of before it went on, and about its single answers. The scores are for whoever sees all runs, and the words for the person whose conversation it is |
 | `PUT`, `DELETE …/runs/<run>/mark` | Whoever sees the run, signed in as a person | The own mark |
@@ -206,6 +263,8 @@ A run with a low score becomes a [test in Studio](case-tests.md), so that the sa
 ## What it keeps
 
 [The tables](database.md) have a row for each judged run, conversation and call, and for each judgement. The words are encrypted with the key of the case. When the personal data of a case is deleted, or the record of a run ends, its scores, its words and its marks go with it. The same holds when a person deletes a conversation. Whoever [looks for a person](record.md) finds them there too, and a copy of a case has them (`opinion`).
+
+**The numbers of a round stay** too when a run in it is deleted, until somebody deletes the round. The record of the area has who began, stopped and deleted a round and who saved it as a file (`quality.round_started`, `quality.round_stopped`, `quality.round_ended`, `quality.round_deleted`, `quality.round_saved`), with numbers and the names of judges, and never with what somebody looked for.
 
 **The numbers of the days stay**: how many there were of each kind, how many judged, their average, what the judges cost. Nothing in them leads to a run or to a person.
 

@@ -128,6 +128,8 @@ export const mcpServerRoutes = [
         needsSecret: z.boolean(),
         /** The secret of the area with which it is signed in to. Null: one of its own, or none. */
         named: z.string().nullable(),
+        /** The Runtime keeps a secret of its own for it. */
+        hasOwn: z.boolean(),
         pausedAt: Time.nullable(),
         /** What an administrator has opened. Null: whatever a package names and its owner has approved. */
         allow: Allow.nullable(),

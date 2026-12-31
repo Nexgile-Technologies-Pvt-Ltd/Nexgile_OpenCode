@@ -37,6 +37,7 @@ import { registerRewordedBriefSection } from './reworded-brief.ts'
 import { FEATURE_RULES_FLAG } from '../feature-rules.ts'
 import { registerRulesBriefSection } from '../feature-rules-agent.ts'
 import { registerHoldsBriefSection } from '../holds/agent.ts'
+import { registerPastWorkBriefSection } from '../past-work/agent.ts'
 import { HOLD_FLAG } from '../holds/service.ts'
 import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
 import { addContext, contextLinkJson, contextReader, contextTargets, readContext, registerContextBriefSection, removeContext } from './context.ts'
@@ -159,6 +160,8 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
   registerOdditiesBriefSection(oddOn)
   // WI-3: the brief lists the item's Context ("Context")
   registerContextBriefSection()
+  // PAS-2: and what was done on its features before the project was planned here ("Earlier work on this feature")
+  registerPastWorkBriefSection()
   // IMP-3: and the rules its spec changes ("Rules this spec changes")
   registerRulesBriefSection({ enabled: (orgId) => deps.flags.isEnabled(FEATURE_RULES_FLAG, { orgId }), certainty: (orgId) => deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId }), now: deps.now })
   // IMP-2: and which tests of today's behaviour it changes ("Tests of today's behaviour")

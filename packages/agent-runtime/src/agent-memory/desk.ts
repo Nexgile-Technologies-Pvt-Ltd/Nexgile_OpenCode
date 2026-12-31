@@ -8,10 +8,11 @@ import { spelled } from '../ledger/key.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
   type AreaActor, type AreaTx, countEntriesOf, countMemory, deleteMemory, deleteMemoryEntry, endLegalHold, getLegalHold, getMemory, type LegalHold, listAgentsWithMemory, listHeldMemory, listIdleMemory, listMemories, listMemoriesAbout,
-  listMemoryEntries, listMemoryFields, listMemoryVersions, listOpenMemoryDeletions, type MemoryDeletion, type MemoryEntryKey, type MemoryEntryListed, type MemoryEntryRow, type MemoryMonth, type MemoryRow, putLegalHold,
+  listMemoryEntries, listMemoryEntriesFor, listMemoryFields, listMemorySources, listMemoryVersions, listOpenMemoryDeletions, type MemoryDeletion, type MemoryEntryKey, type MemoryEntryListed, type MemoryEntryRow, type MemoryMonth, type MemoryOrigin, type MemoryRow, type MemoryWriters, ownerField, putLegalHold, sameHiddenOwner,
 } from '../store/index.ts'
 import { type BegunDeletion, beginDeletion } from './deletions.ts'
 import { type AgentMemoryOptions, HIDDEN, LONG, subjectOutside, subjectsOf, writeEntry } from './memory.ts'
+import { fieldsLike } from './owners.ts'
 import type { FoundEntry, OnlyWords } from './search.ts'
 import { monthsBefore, yearBefore } from './times.ts'
 
@@ -35,7 +36,7 @@ export interface ShownEntry {
 }
 
 /** An entry in a list of several memories. */
-export interface ShownListed extends ShownMemory, Pick<MemoryEntryListed, 'number' | 'version' | 'text' | 'person' | 'runId' | 'caseKey' | 'at' | 'until' | 'usedAt' | 'idleSince' | 'isHeld'> {}
+export interface ShownListed extends ShownMemory, Pick<MemoryEntryListed, 'number' | 'version' | 'text' | 'person' | 'runId' | 'caseKey' | 'at' | 'until' | 'usedAt' | 'idleSince' | 'isHeld' | keyof MemoryOrigin> {}
 
 export interface FoundInMemory {
   entries: Array<ShownListed & Pick<FoundEntry, 'by' | 'likeness'>>
@@ -44,6 +45,8 @@ export interface FoundInMemory {
   /** Why only words were compared. Null: the meaning was, too. */
   without: OnlyWords | null
   about: Array<ShownMemory & { entries: number; changedAt: Date }>
+  /** The systems from which programs have sent something. */
+  sources: string[]
   agents: Array<{ package: string; agent: string }>
 }
 
@@ -72,6 +75,17 @@ export interface MemoryQuestion {
   onlySubjects?: boolean
   after: { changedAt: Date; id: string } | null
   limit: number
+}
+
+/** Which entries of the area somebody asks for. What is null, or not there, makes no difference. */
+export interface EntriesOfArea {
+  from?: MemoryWriters | null
+  /** Of this agent, or of all agents of this package. */
+  package?: string | null
+  agent?: string | null
+  /** Where a program has it from, such as CRM. */
+  source?: string | null
+  kind?: string | null
 }
 
 /** The entry that the person had before them. */
@@ -108,12 +122,25 @@ export class MemoryDesk {
     }, 'memory.list')
   }
 
+  /** The entries of the whole area, what was written last first. One more than `limit` when there are more. */
+  async entries(areaId: string, question: EntriesOfArea & { after: ({ at: Date } & MemoryEntryKey) | null; limit: number }): Promise<{ entries: ShownListed[]; sources: string[]; agents: Array<{ package: string; agent: string }> }> {
+    const { store, clock } = this.options
+    return store.inArea(areaId, async (tx) => ({
+      entries: (await listMemoryEntriesFor(tx, { ...question, source: question.source ? spelled(question.source) : null, limit: question.limit + 1 }, clock.now())).map(shownListed),
+      sources: await listMemorySources(tx),
+      agents: await listAgentsWithMemory(tx),
+    }), 'memory.entries')
+  }
+
   /** The entries that these words are about, the best one first, and the memories whose subject has them in its name. `about`: one more than `most` when there are more. */
-  async find(areaId: string, { text, limit, most, ...of }: { text: string; package: string | null; agent: string | null; limit: number; most: number }): Promise<FoundInMemory> {
+  async find(areaId: string, { text, limit, most, from = null, package: name = null, agent = null, kind = null, source = null }: EntriesOfArea & { text: string; limit: number; most: number }): Promise<FoundInMemory> {
     const { search } = this.options
-    const { memories: about, agents } = await this.list(areaId, { ...of, text, onlySubjects: true, after: null, limit: most })
+    const whose = from === 'programs' ? { package: name ?? '', agent: agent ?? '' } : { package: name, agent }
+    const of = { ...whose, kind, source: source === null ? null : spelled(source), isOfAgents: from === 'agents' }
+    const { memories: about, agents } = await this.list(areaId, { ...whose, text, onlySubjects: true, after: null, limit: most })
     const { entries, ...rest } = search ? await search.inArea(areaId, { ...of, text, limit }) : { entries: [], more: false, without: null }
-    return { ...rest, entries: entries.map(({ by, likeness, ...entry }) => ({ ...shownListed(entry), by, likeness })), about, agents }
+    const sources = await this.options.store.inArea(areaId, listMemorySources, 'memory.sources')
+    return { ...rest, entries: entries.map(({ by, likeness, ...entry }) => ({ ...shownListed(entry), by, likeness })), about, sources, agents }
   }
 
   /** Null: it is not there, or nothing stands in it any more. */
@@ -129,7 +156,7 @@ export class MemoryDesk {
       const numbers = new Set([...(await listMemoryEntries(tx, id, now)).map(({ number }) => number), ...held])
       const entries = [...numbers].map((number) => ({ number, versions: versions.get(number)!, isHeld: held.has(number) }))
       if (entries.length === 0) return null
-      const same = await sameSubject(tx, memory)
+      const same = await this.sameSubject(tx, memory)
       const counts = new Map((await countEntriesOf(tx, same.map((one) => one.id), now)).map((one) => [one.id, one.entries]))
       const others = same.flatMap((one) => (one.id === id || !counts.has(one.id) ? [] : [{ id: one.id, package: one.package, agent: one.agent, entries: counts.get(one.id)! }]))
       return { memory: shownMemory(memory), entries, hold: await getLegalHold(tx, { kind: 'memory', target: id }), others }
@@ -166,7 +193,7 @@ export class MemoryDesk {
     const { store } = this.options
     const memories = await store.inArea(areaId, async (tx) => {
       const memory = await getMemory(tx, id)
-      return memory && (await sameSubject(tx, memory)).map((one) => one.id)
+      return memory && (await this.sameSubject(tx, memory)).map((one) => one.id)
     }, 'memory.same_subject')
     if (!memories) return 'gone'
     return (await beginDeletion(this.options, areaId, { memories }, { what: 'subject', reason, actor })) ?? 'gone'
@@ -234,6 +261,16 @@ export class MemoryDesk {
     }, 'memory.delete_all')
   }
 
+  /** The memories of every agent and of programs about whom this one is, itself among them. One for all cases of the area is about nobody. */
+  private async sameSubject(tx: AreaTx, memory: MemoryRow): Promise<MemoryRow[]> {
+    const { field, subject } = memory
+    if (field === null || field === ownerField('area')) return [memory]
+    if (subject.startsWith(HIDDEN)) return sameHiddenOwner(tx, memory)
+    const rules = this.options.rulesOf?.(tx.area) ?? null
+    // `customer` of one package is `customer_id` of another, as the settings say, and an address has any letters
+    return listMemoriesAbout(tx, (rules ? fieldsLike(rules, field) : [field]).map((one) => ({ field: one, subject, anyCase: one === ownerField('person') || field === ownerField('person') })))
+  }
+
   private change(areaId: string, id: string, { number, version }: SeenEntry, actor: AreaActor, type: string, reason: string | null, work: (tx: AreaTx, old: MemoryEntryRow) => Promise<'done' | 'held'>): Promise<MemoryDeed> {
     const { store, clock } = this.options
     return store.inArea(areaId, async (tx): Promise<MemoryDeed> => {
@@ -249,8 +286,5 @@ export class MemoryDesk {
   }
 }
 
-/** The memories of every agent about whom this one is, itself among them. One for all cases of the area is about nobody. */
-const sameSubject = async (tx: AreaTx, { field, subject, ...memory }: MemoryRow): Promise<MemoryRow[]> => (field === null ? [{ field, subject, ...memory }] : listMemoriesAbout(tx, [{ field, subject, anyCase: false }]))
-
-export const shownListed = ({ number, version, text, person, runId, caseKey, at, until, usedAt, idleSince, isHeld, ...memory }: MemoryEntryListed): ShownListed =>
-  ({ ...shownMemory(memory), number, version, text, person, runId, caseKey, at, until, usedAt, idleSince, isHeld })
+export const shownListed = ({ number, version, text, person, runId, caseKey, at, until, usedAt, idleSince, isHeld, accessKey, keyName, source, saidAt, kind, ...memory }: MemoryEntryListed): ShownListed =>
+  ({ ...shownMemory(memory), number, version, text, person, runId, caseKey, at, until, usedAt, idleSince, isHeld, accessKey, keyName, source, saidAt, kind })

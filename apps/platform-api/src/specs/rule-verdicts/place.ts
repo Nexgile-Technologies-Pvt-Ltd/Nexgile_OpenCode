@@ -18,6 +18,8 @@ import { ApiError } from '../../http/errors.ts'
 import type { DocumentProposal } from '../agent-chat/proposals.ts'
 import { readMessage } from '../agent-chat/store.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { holdsQuote } from '../flags/place.ts'
+import type { ProposalFlag } from '../flags/stored.ts'
 import { cutText, knownRules, writeFindings, type Finding, type KnownRule } from '../feature-rechecks/findings.ts'
 import { syncFeatureRules } from '../feature-rules.ts'
 import { ruleWithCode } from '../open-points/behaviour.ts'
@@ -98,10 +100,18 @@ async function intoProposal(env: RuleVerdictsEnv, tx: OrgTx, row: VerdictRow): P
   const markdown = proposal && rule && withRuleText(proposal.markdown, rule, row.text)
   if (!markdown) return keep(changedMeanwhile(row))
   const anchors = new Map(sourceAnchorsOf(markdown, 'feature').map((a) => [a.id, a.text]))
-  const next: DocumentProposal = { ...proposal, markdown, ...(proposal.sources ? { sources: proposal.sources.map((s) => ({ ...s, anchorText: s.anchor === row.anchor ? (anchors.get(s.anchor) ?? s.anchorText) : s.anchorText })) } : {}) }
+  const flags = proposal.flags && { flags: proposal.flags.map((f) => (f.anchor === row.anchor ? withLine(f, anchors.get(f.anchor) ?? f.anchorText) : f)) }
+  const next: DocumentProposal = { ...proposal, markdown, ...flags, ...(proposal.sources ? { sources: proposal.sources.map((s) => ({ ...s, anchorText: s.anchor === row.anchor ? (anchors.get(s.anchor) ?? s.anchorText) : s.anchorText })) } : {}) }
   await tx.named('specs.rule_verdicts.proposal_write')`
     update spec_agent_chat_messages set proposals = ${JSON.stringify(message!.proposals.map((p) => (p.id === proposal.id ? next : p)))}::text::jsonb where org_id = ${tx.orgId} and id = ${message!.id}`
   return keep(placed(row))
+}
+
+/** SOU-2: a flag at its line with other words. An answer that would change words which are gone is none any more. */
+export function withLine(flag: ProposalFlag, line: string): ProposalFlag {
+  if (flag.quote === null || holdsQuote(line, flag.quote)) return { ...flag, anchorText: line }
+  const answers = flag.answers.filter((a) => a.side === 'there' || a.change === 'keep')
+  return { ...flag, anchorText: line, quote: null, answers: answers.length > 1 ? answers : [], recommended: null }
 }
 
 /** The rule of the proposal: the one in its place, else the only one with its words (first ones, or those it was given before). */

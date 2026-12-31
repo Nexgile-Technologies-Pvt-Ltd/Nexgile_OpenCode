@@ -23,6 +23,7 @@
 import type { SuggestedSources } from '../requirement-sources.ts'
 import { requirementIdOfHeading } from '@nexgile/spec-editor/requirement-place'
 import { blockSuggestionOf, kindHasLanguageOnly, serializeSpecDoc, splitSpecBlocks, yjsAdapter, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { countedCriteria } from '@nexgile/spec-model/requirement-form'
 import { plainTaskMetaLines } from '@nexgile/spec-model/tasks-md'
 import { keepLanguageFrontMatter } from '@nexgile/spec-model/writing-language'
 
@@ -234,14 +235,17 @@ function touches(h: BlockHunk, s: { first: number; last: number }): boolean {
   return h.baseFrom >= s.first && h.baseFrom <= s.last + 1
 }
 
+const hasCriteria = (kind: SpecDocumentKind): boolean => kind === 'requirements' || kind === 'feature'
+
 /**
  * The suggestions an answer makes on a base. `reply` is the parsed answer (LF line endings); the Markdown of each
  * suggestion takes the base's line ending, and ends with one when the base does. In a `tasks.md`, a metadata line the
- * agent wrote in backticks is one again (`plainTaskMetaLines`).
+ * agent wrote in backticks is one again (`plainTaskMetaLines`), and criteria that it numbered `1.1.` are a list
+ * (`countedCriteria`), unless the page has such lines already: those stay a person's to change.
  */
 export function planSuggestions(input: { base: string; reply: string; kind: SpecDocumentKind; selection?: SelectionQuote }): SuggestionPlan {
   const base = textBlocks(input.base, input.kind)
-  const answer = input.kind === 'tasks' ? plainTaskMetaLines(input.reply) : input.reply
+  const answer = input.kind === 'tasks' ? plainTaskMetaLines(input.reply) : hasCriteria(input.kind) && countedCriteria(input.base) === input.base ? countedCriteria(input.reply) : input.reply
   // LNG-3: the front matter that says the document's language stays as it is, whatever the answer has in its place
   const reply = textBlocks(kindHasLanguageOnly(input.kind) ? keepLanguageFrontMatter(input.base, answer) : answer, input.kind)
   const eol = input.base.includes('\r\n') ? '\r\n' : '\n'
@@ -257,6 +261,7 @@ export function planSuggestions(input: { base: string; reply: string; kind: Spec
     // one line ending after the last block: the serializer puts the blank line before the next block
     let markdown = reply.slice(hunk.replyFrom, hunk.replyTo).join('').replace(/(?<!\s)\s+$/, '')
     if (markdown) markdown += '\n'
+    if (hasCriteria(input.kind)) markdown = countedCriteria(markdown)
     if (eol === '\r\n') markdown = markdown.replace(/\r?\n/g, '\r\n')
     return { hunk, markdown }
   })

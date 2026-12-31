@@ -46,13 +46,15 @@
   flex: none;
   align-items: center;
   gap: .75rem;
-  grid-template-columns: 11.5rem 4.5rem 4.25rem 7.75rem;
+  /* "55 requirements, 500 criteria" and "12 minutes ago" stay on one line, also where the letters are wide: a second line makes the row higher */
+  --counts: max(11.5rem, 24ch);
+  grid-template-columns: var(--counts) 4.5rem 4.25rem 7.75rem;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   text-align: end;
 
   & > .in-depth-depth { justify-self: center; }
-  &[data-changed] { grid-template-columns: 11.5rem 4.5rem 4.25rem 7.75rem 6rem; }
+  &[data-changed] { grid-template-columns: var(--counts) 4.5rem 4.25rem 7.75rem max(6rem, 13ch); }
 }
 .in-depth-places { min-width: 6rem; max-width: 15rem; flex: 0 20 auto; overflow: hidden; color: var(--text-secondary); font: 400 var(--fs-caption) / 1.2 var(--font-mono, monospace); text-overflow: ellipsis; white-space: nowrap; }
 

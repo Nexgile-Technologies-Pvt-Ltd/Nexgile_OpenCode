@@ -320,6 +320,20 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.browserPane.SET_VIEW_SIZE,
   RPC_CHANNELS.browserPane.FRAME,
 
+  // The screen of a cloud workspace (MCH-7): served by the runner only; the desktop never sends them
+  RPC_CHANNELS.screen.STATE,
+  RPC_CHANNELS.screen.START,
+  RPC_CHANNELS.screen.STOP,
+  RPC_CHANNELS.screen.TAKEOVER,
+  RPC_CHANNELS.screen.SET_SIZE,
+  RPC_CHANNELS.screen.COPY,
+  RPC_CHANNELS.screen.WATCH,
+  RPC_CHANNELS.screen.UNWATCH,
+  RPC_CHANNELS.screen.FRAME_ACK,
+  RPC_CHANNELS.screen.INPUT,
+  RPC_CHANNELS.screen.STATE_CHANGED,
+  RPC_CHANNELS.screen.FRAME,
+
   // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
   RPC_CHANNELS.browserCookies.LIST_SOURCES,
   RPC_CHANNELS.browserCookies.IMPORT,
@@ -907,6 +921,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.automations.CREATE_SCHEDULE,
   RPC_CHANNELS.automations.UPDATE_SCHEDULE,
   RPC_CHANNELS.automations.RUN_SCHEDULE_NOW,
+  RPC_CHANNELS.automations.START_TASKS,
   RPC_CHANNELS.automations.CHANGED,
 
   // memory — memory view and settings (runs where the workspace's agents run)
@@ -1027,6 +1042,10 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.threads.COMPARE_THREADS,
   RPC_CHANNELS.threads.KEEP_ATTEMPT,
   RPC_CHANNELS.threads.START_WORK_ITEM_THREAD,
+  RPC_CHANNELS.threads.GET_WAIT,
+  RPC_CHANNELS.threads.ANSWER_WAIT,
+  RPC_CHANNELS.threads.START_OUTSIDE_THREAD,
+  RPC_CHANNELS.threads.SEND_TO_OUTSIDE_THREAD,
 
   // pages — workspace pages (mini dashboards)
   RPC_CHANNELS.pages.GET,
@@ -1134,6 +1153,11 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.codeReading.STATUS,
   RPC_CHANNELS.codeReading.SEARCH,
   RPC_CHANNELS.codeReading.AGAIN,
+
+  // environmentBuild — MCH-3: the build of an environment, on the cloud runner that was started for it, for platform-api's environments service
+  RPC_CHANNELS.environmentBuild.START,
+  RPC_CHANNELS.environmentBuild.STATUS,
+  RPC_CHANNELS.environmentBuild.STOP,
   // codeRelease — RPO-10: the code of a project's releases, on the cloud runner, for the same service
   RPC_CHANNELS.codeRelease.OPEN,
   RPC_CHANNELS.codeRelease.STATUS,
@@ -1142,6 +1166,11 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // codeHistory — DBR-3.2: which commits changed some lines; PAS-1: what was merged; on the cloud runner, for the same service
   RPC_CHANNELS.codeHistory.LINES,
   RPC_CHANNELS.codeHistory.MERGED,
+  // machine — MCH-1: the workspace stands still while its volume is copied; on the cloud runner, for platform-api
+  RPC_CHANNELS.machine.HOLD,
+  RPC_CHANNELS.machine.RELEASE,
+  // previews — SHW-1: which app answers on a port, on the cloud runner, for platform-api's previews service
+  RPC_CHANNELS.previews.DESCRIBE,
 
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live

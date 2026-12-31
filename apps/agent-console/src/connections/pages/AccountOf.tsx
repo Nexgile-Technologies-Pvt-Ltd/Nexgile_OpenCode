@@ -4,7 +4,8 @@ import { mayConnect } from '../../http-services/address.ts'
 import type { Held } from '../../http-services/pages/use-edit.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { type Shown, useTexts } from '../../state/console.tsx'
-import { systemPath } from '../../systems/address.ts'
+import { checkPath, systemPath } from '../../systems/address.ts'
+import { Checked } from '../../systems/parts.tsx'
 import { AccountState, Own } from '../../systems/pages/AccountState.tsx'
 import type { Connected } from '../../systems/state.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -44,10 +45,16 @@ export function AccountOf({ area, name, about, data, listed, at, refresh, known 
           {hasAccount ? (
             <>
               <AccountState area={area.id} app={{ name: ready.system }} connection={listed as Connected} isAdministrator={area.roles.includes('administrator')} known={{ ...known, refresh }} timeZone={data.timeZone} />
-              <p className="text-label">
+              <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-label">
                 <Link to={systemPath(area.id, ready.app, { connection: name })} className="inline-flex min-h-8 items-center underline underline-offset-2 pointer-coarse:min-h-11">
                   {t('connect.app.page')}
                 </Link>
+                {area.roles.includes('administrator') && (
+                  <Link to={checkPath(area.id, ready.app, name)} className="inline-flex min-h-8 items-center underline underline-offset-2 pointer-coarse:min-h-11">
+                    {t('connections.check')}
+                  </Link>
+                )}
+                <Checked at={listed?.checkedAt} timeZone={data.timeZone} />
               </p>
             </>
           ) : (
@@ -55,7 +62,7 @@ export function AccountOf({ area, name, about, data, listed, at, refresh, known 
           )}
         </section>
       )}
-      {data.eventSecret && <EventSecret area={area} name={name} held={{ timeZone: data.timeZone, eventSecret: data.eventSecret }} mayChange={mayChange} at={at} refresh={refresh} />}
+      {data.eventSecret && <EventSecret area={area} name={name} held={{ ...data, eventSecret: data.eventSecret }} mayChange={mayChange} at={at} refresh={refresh} />}
     </div>
   )
 }

@@ -57,14 +57,35 @@ public final class Api {
         alerts.told_one GET /api/v1/areas/{area}/told-alerts/{id}
         usage.get GET /api/v1/areas/{area}/usage
         usage.report GET /api/v1/areas/{area}/usage/report
+        usage.planned GET /api/v1/areas/{area}/usage/planned
+        guard.ask POST /api/v1/areas/{area}/guard
+        guard.restore POST /api/v1/areas/{area}/guard/restore
+        guard.policies GET /api/v1/areas/{area}/guard/policies
+        guard.policy GET /api/v1/areas/{area}/guard/policies/{policy}
+        guard.use GET /api/v1/areas/{area}/guard/use
+        guard.calls GET /api/v1/areas/{area}/guard/calls
         quality.list GET /api/v1/areas/{area}/quality
         quality.days GET /api/v1/areas/{area}/quality/days
         quality.runs GET /api/v1/areas/{area}/quality/runs
         quality.choices GET /api/v1/areas/{area}/quality/choices
         quality.run GET /api/v1/areas/{area}/runs/{run}/quality
         quality.talk GET /api/v1/areas/{area}/conversations/{conversation}/quality
+        quality_rounds.look POST /api/v1/areas/{area}/quality/rounds/look
+        quality_rounds.start POST /api/v1/areas/{area}/quality/rounds
+        quality_rounds.list GET /api/v1/areas/{area}/quality/rounds
+        quality_rounds.get GET /api/v1/areas/{area}/quality/rounds/{round}
+        quality_rounds.change PATCH /api/v1/areas/{area}/quality/rounds/{round}
+        quality_rounds.delete DELETE /api/v1/areas/{area}/quality/rounds/{round}
+        quality_rounds.runs GET /api/v1/areas/{area}/quality/rounds/{round}/runs
+        quality_rounds.reasons GET /api/v1/areas/{area}/quality/rounds/{round}/reasons
+        quality_rounds.stop POST /api/v1/areas/{area}/quality/rounds/{round}/stop
+        quality_rounds.file GET /api/v1/areas/{area}/quality/rounds/{round}/file
         case_tests.list GET /api/v1/areas/{area}/case-tests
         case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
+        case_sets.list GET /api/v1/areas/{area}/case-sets
+        case_sets.get GET /api/v1/areas/{area}/case-sets/{set}
+        case_sets.runs GET /api/v1/areas/{area}/case-sets/{set}/runs
+        case_sets.open POST /api/v1/areas/{area}/case-sets/{set}/tests/{test}/open
         releases.list GET /api/v1/areas/{area}/releases
         releases.install POST /api/v1/areas/{area}/releases
         releases.get GET /api/v1/areas/{area}/releases/{release}
@@ -129,6 +150,15 @@ public final class Api {
         knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+        knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
+        knowledge_groups.list GET /api/v1/areas/{area}/knowledge-groups
+        knowledge_groups.search POST /api/v1/areas/{area}/knowledge-groups/search
+        knowledge_groups.choosing GET /api/v1/areas/{area}/knowledge-groups/choosing
+        knowledge_groups.set_choosing PUT /api/v1/areas/{area}/knowledge-groups/choosing
+        knowledge_groups.measured GET /api/v1/areas/{area}/knowledge-groups/measured
+        knowledge_groups.measure POST /api/v1/areas/{area}/knowledge-groups/measurements
+        knowledge_groups.measurement GET /api/v1/areas/{area}/knowledge-groups/measurements/{id}
+        knowledge_groups.stop_measuring POST /api/v1/areas/{area}/knowledge-groups/measurements/{id}/stop
         knowledge_bases.questions GET /api/v1/areas/{area}/knowledge-bases/{base}/questions
         knowledge_bases.add_question POST /api/v1/areas/{area}/knowledge-bases/{base}/questions
         knowledge_bases.mark_part PUT /api/v1/areas/{area}/knowledge-bases/{base}/questions/mark
@@ -171,10 +201,17 @@ public final class Api {
         knowledge_bases.take_page_again POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/take-again
         knowledge_bases.source_readings GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/readings
         memory.list GET /api/v1/areas/{area}/memory
+        memory.entries GET /api/v1/areas/{area}/memory-list
         memory.find GET /api/v1/areas/{area}/memory-found
         memory.get GET /api/v1/areas/{area}/memory/{memory}
         memory.growth GET /api/v1/areas/{area}/memory-growth
         memory.unused GET /api/v1/areas/{area}/memory-unused
+        memory_entries.put POST /api/v1/areas/{area}/memory-entries
+        memory_entries.list GET /api/v1/areas/{area}/memory-entries
+        memory_entries.find GET /api/v1/areas/{area}/memory-entries-found
+        memory_entries.get GET /api/v1/areas/{area}/memory-entries/{entry}
+        memory_entries.change PUT /api/v1/areas/{area}/memory-entries/{entry}
+        memory_entries.delete DELETE /api/v1/areas/{area}/memory-entries/{entry}
         memory.proposals GET /api/v1/areas/{area}/memory-proposals
         memory.service GET /api/v1/areas/{area}/memory-service
         memory.service_differences GET /api/v1/areas/{area}/memory-service-differences
@@ -260,6 +297,8 @@ public final class Api {
         runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
         runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
         outside_rules.get GET /api/v1/areas/{area}/outside
+        mail_designs.get GET /api/v1/areas/{area}/mail-designs
+        mail_designs.shown GET /api/v1/areas/{area}/mail-designs/{design}/shown
         webhooks.list GET /api/v1/areas/{area}/webhooks
         webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
         libraries.get GET /api/v1/areas/{area}/libraries
@@ -297,11 +336,12 @@ public final class Api {
      * @param bases can be null
      * @param alerts can be null
      * @param studio can be null
+     * @param help can be null
      */
-    public record MeAreasSees(Boolean starts, Boolean runs, Boolean bases, Boolean alerts, Boolean studio) {
+    public record MeAreasSees(Boolean starts, Boolean runs, Boolean bases, Boolean alerts, Boolean studio, Boolean help) {
         static MeAreasSees of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new MeAreasSees(As.read(it, "starts", As::flag), As.read(it, "runs", As::flag), As.read(it, "bases", As::flag), As.read(it, "alerts", As::flag), As.read(it, "studio", As::flag));
+            return new MeAreasSees(As.read(it, "starts", As::flag), As.read(it, "runs", As::flag), As.read(it, "bases", As::flag), As.read(it, "alerts", As::flag), As.read(it, "studio", As::flag), As.read(it, "help", As::flag));
         }
     }
 
@@ -326,6 +366,299 @@ public final class Api {
         static Me of(Object json) {
             Map<String, Object> it = Json.object(json);
             return new Me(As.read(it, "kind", As::text), As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "email", As::text), As.read(it, "areas", As.list(MeAreas::of)), As.read(it, "version", As::text), As.read(it, "development", As::flag));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     * @param role user, assistant, system, tool
+     */
+    public record GuardRequestMessages(String role, String text) {
+        static GuardRequestMessages of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardRequestMessages(As.read(it, "role", As::text), As.read(it, "text", As::text));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     * @param values can be null
+     * @param answer can be null
+     * @param onlyReads can be null
+     */
+    public record GuardRequestTool(String name, Map<String, Object> values, Object answer, Boolean onlyReads) {
+        static GuardRequestTool of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardRequestTool(As.read(it, "name", As::text), As.read(it, "values", As.map(As::any)), As.read(it, "answer", As::any), As.read(it, "onlyReads", As::flag));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     */
+    public record GuardRequestYes(String ticket, String by) {
+        static GuardRequestYes of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardRequestYes(As.read(it, "ticket", As::text), As.read(it, "by", As::text));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     * @param kind prompt, tool_call, tool_answer, reply
+     * @param text can be null
+     * @param messages can be null
+     * @param tool can be null
+     * @param map can be null
+     * @param talk can be null
+     * @param isBeginning can be null
+     * @param restore can be null
+     * @param language en, de; can be null
+     * @param yes can be null
+     */
+    public record GuardRequest(String kind, List<String> policies, String text, List<GuardRequestMessages> messages, GuardRequestTool tool, String map, String talk, Boolean isBeginning, Boolean restore, String language, GuardRequestYes yes) {
+        static GuardRequest of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardRequest(As.read(it, "kind", As::text), As.read(it, "policies", As.list(As::text)), As.read(it, "text", As::text), As.read(it, "messages", As.list(GuardRequestMessages::of)), As.read(it, "tool", GuardRequestTool::of), As.read(it, "map", As::text), As.read(it, "talk", As::text), As.read(it, "isBeginning", As::flag), As.read(it, "restore", As::flag), As.read(it, "language", As::text), As.read(it, "yes", GuardRequestYes::of));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     * @param role user, assistant, system, tool
+     */
+    public record GuardAnswerMessages(String role, String text) {
+        static GuardAnswerMessages of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardAnswerMessages(As.read(it, "role", As::text), As.read(it, "text", As::text));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     * @param values can be null
+     * @param answer can be null
+     * @param onlyReads can be null
+     */
+    public record GuardAnswerTool(String name, Map<String, Object> values, Object answer, Boolean onlyReads) {
+        static GuardAnswerTool of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardAnswerTool(As.read(it, "name", As::text), As.read(it, "values", As.map(As::any)), As.read(it, "answer", As::any), As.read(it, "onlyReads", As::flag));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     * @param what value, order, topic, harm, server, off_topic, no_sense, tool, sign, depth, stop
+     * @param name can be null
+     * @param rule note, hide, ask, refuse
+     * @param severity low, medium, high, critical
+     */
+    public record GuardFind(String what, String kind, String name, String rule, String severity, Long count, List<String> at) {
+        static GuardFind of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardFind(As.read(it, "what", As::text), As.read(it, "kind", As::text), As.read(it, "name", As::text), As.read(it, "rule", As::text), As.read(it, "severity", As::text), As.read(it, "count", As::whole), As.read(it, "at", As.list(As::text)));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     */
+    public record GuardAsk(String question, String ticket, OffsetDateTime until) {
+        static GuardAsk of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardAsk(As.read(it, "question", As::text), As.read(it, "ticket", As::text), As.read(it, "until", As::time));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     */
+    public record GuardAnswerOnly(List<String> topics, String says) {
+        static GuardAnswerOnly of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardAnswerOnly(As.read(it, "topics", As.list(As::text)), As.read(it, "says", As::text));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     * @param result go_on, changed, ask_a_person, blocked
+     * @param text can be null
+     * @param messages can be null
+     * @param tool can be null
+     * @param says can be null
+     * @param ask can be null
+     * @param only can be null
+     * @param settled can be null
+     * @param map can be null
+     * @param mapUntil can be null
+     */
+    public record GuardAnswer(String result, String text, List<GuardAnswerMessages> messages, GuardAnswerTool tool, List<GuardFind> found, List<String> gaps, String says, GuardAsk ask, GuardAnswerOnly only, List<String> notPutBack, Long settled, String map, OffsetDateTime mapUntil, List<String> policies, String call) {
+        static GuardAnswer of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardAnswer(As.read(it, "result", As::text), As.read(it, "text", As::text), As.read(it, "messages", As.list(GuardAnswerMessages::of)), As.read(it, "tool", GuardAnswerTool::of), As.read(it, "found", As.list(GuardFind::of)), As.read(it, "gaps", As.list(As::text)), As.read(it, "says", As::text), As.read(it, "ask", GuardAsk::of), As.read(it, "only", GuardAnswerOnly::of), As.read(it, "notPutBack", As.list(As::text)), As.read(it, "settled", As::whole), As.read(it, "map", As::text), As.read(it, "mapUntil", As::time), As.read(it, "policies", As.list(As::text)), As.read(it, "call", As::text));
+        }
+    }
+
+    /**
+     * Of {@code guard.restore}.
+     * @param text can be null
+     * @param value can be null
+     */
+    public record GuardRestored(String text, Object value, List<String> notPutBack, String call) {
+        static GuardRestored of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardRestored(As.read(it, "text", As::text), As.read(it, "value", As::any), As.read(it, "notPutBack", As.list(As::text)), As.read(it, "call", As::text));
+        }
+    }
+
+    /**
+     * Of {@code guard.policies}.
+     * @param title can be null
+     */
+    public record GuardPolicy(String name, Long version, String title, Object policy) {
+        static GuardPolicy of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardPolicy(As.read(it, "name", As::text), As.read(it, "version", As::whole), As.read(it, "title", As::text), As.read(it, "policy", As::any));
+        }
+    }
+
+    /**
+     * Of {@code guard.policies}.
+     */
+    public record GuardPolicies(List<GuardPolicy> policies) {
+        static GuardPolicies of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardPolicies(As.read(it, "policies", As.list(GuardPolicy::of)));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.put}.
+     */
+    public record MemoryPlace(String id, Long version) {
+        static MemoryPlace of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryPlace(As.read(it, "id", As::text), As.read(it, "version", As::whole));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.put}.
+     * @param is kept, changed, known, waits, refused
+     * @param key can be null
+     * @param entry can be null
+     * @param why invalid, hidden, harmful, marked, rules, too_long, kind, owner, no_right, future, over, twice, other_owner, deleted, said_no, objected, full; can be null
+     * @param message can be null
+     */
+    public record MemoryResult(String is, String key, MemoryPlace entry, List<String> hidden, String why, String message) {
+        static MemoryResult of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryResult(As.read(it, "is", As::text), As.read(it, "key", As::text), As.read(it, "entry", MemoryPlace::of), As.read(it, "hidden", As.list(As::text)), As.read(it, "why", As::text), As.read(it, "message", As::text));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.put}.
+     */
+    public record MemoryResults(List<MemoryResult> entries) {
+        static MemoryResults of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryResults(As.read(it, "entries", As.list(MemoryResult::of)));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.list}.
+     */
+    public record MemoryAgent(String package_, String agent) {
+        static MemoryAgent of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryAgent(As.read(it, "package", As::text), As.read(it, "agent", As::text));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.list}.
+     * @param kind can be null
+     * @param source can be null
+     * @param key can be null
+     * @param by program, agent, person
+     * @param agent can be null
+     */
+    public record MemoryEntry(String id, Long version, Map<String, Object> owner, String text, String kind, String source, String key, OffsetDateTime at, OffsetDateTime writtenAt, OffsetDateTime until, String by, MemoryAgent agent) {
+        static MemoryEntry of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryEntry(As.read(it, "id", As::text), As.read(it, "version", As::whole), As.read(it, "owner", As.map(As::any)), As.read(it, "text", As::text), As.read(it, "kind", As::text), As.read(it, "source", As::text), As.read(it, "key", As::text), As.read(it, "at", As::time), As.read(it, "writtenAt", As::time), As.read(it, "until", As::time), As.read(it, "by", As::text), As.read(it, "agent", MemoryAgent::of));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.list}.
+     * @param next can be null
+     */
+    public record MemoryPage(List<MemoryEntry> entries, String next) {
+        static MemoryPage of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryPage(As.read(it, "entries", As.list(MemoryEntry::of)), As.read(it, "next", As::text));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.find}.
+     * @param kind can be null
+     * @param source can be null
+     * @param key can be null
+     * @param by program, agent, person
+     * @param agent can be null
+     * @param found words, meaning, both
+     * @param likeness can be null
+     */
+    public record MemoryHit(String id, Long version, Map<String, Object> owner, String text, String kind, String source, String key, OffsetDateTime at, OffsetDateTime writtenAt, OffsetDateTime until, String by, MemoryAgent agent, String found, BigDecimal likeness) {
+        static MemoryHit of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryHit(As.read(it, "id", As::text), As.read(it, "version", As::whole), As.read(it, "owner", As.map(As::any)), As.read(it, "text", As::text), As.read(it, "kind", As::text), As.read(it, "source", As::text), As.read(it, "key", As::text), As.read(it, "at", As::time), As.read(it, "writtenAt", As::time), As.read(it, "until", As::time), As.read(it, "by", As::text), As.read(it, "agent", MemoryAgent::of), As.read(it, "found", As::text), As.read(it, "likeness", As::number));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.find}.
+     * @param without no_model, not_ready, away, late, kept, no_vector, only_codes, too_many, service_away; can be null
+     */
+    public record MemoryFound(List<MemoryHit> entries, Boolean more, String without) {
+        static MemoryFound of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryFound(As.read(it, "entries", As.list(MemoryHit::of)), As.read(it, "more", As::flag), As.read(it, "without", As::text));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.get}.
+     * @param kind can be null
+     * @param source can be null
+     * @param by program, agent, person
+     * @param program can be null
+     */
+    public record MemoryVersion(Long version, String text, String kind, String source, OffsetDateTime at, OffsetDateTime writtenAt, String by, String program) {
+        static MemoryVersion of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryVersion(As.read(it, "version", As::whole), As.read(it, "text", As::text), As.read(it, "kind", As::text), As.read(it, "source", As::text), As.read(it, "at", As::time), As.read(it, "writtenAt", As::time), As.read(it, "by", As::text), As.read(it, "program", As::text));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.get}.
+     * @param kind can be null
+     * @param source can be null
+     * @param key can be null
+     * @param by program, agent, person
+     * @param agent can be null
+     */
+    public record MemoryHistory(String id, Long version, Map<String, Object> owner, String text, String kind, String source, String key, OffsetDateTime at, OffsetDateTime writtenAt, OffsetDateTime until, String by, MemoryAgent agent, List<MemoryVersion> versions) {
+        static MemoryHistory of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryHistory(As.read(it, "id", As::text), As.read(it, "version", As::whole), As.read(it, "owner", As.map(As::any)), As.read(it, "text", As::text), As.read(it, "kind", As::text), As.read(it, "source", As::text), As.read(it, "key", As::text), As.read(it, "at", As::time), As.read(it, "writtenAt", As::time), As.read(it, "until", As::time), As.read(it, "by", As::text), As.read(it, "agent", MemoryAgent::of), As.read(it, "versions", As.list(MemoryVersion::of)));
         }
     }
 

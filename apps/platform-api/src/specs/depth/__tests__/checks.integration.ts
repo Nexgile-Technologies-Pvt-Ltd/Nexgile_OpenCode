@@ -1,0 +1,836 @@
+/**
+ * DPH-5 on PostgreSQL, through the API, the live documents and agents that a script speaks for: a second agent looks whether a page is complete.
+ *
+ * - The cards of an answer: a gap that a source closes, a question that nobody can answer, what two agents do not agree on, two cards at once.
+ * - Taking a card over, before, in the middle and after: the questions stand as comments with answers, the cases are kept.
+ * - A document: what an agent suggested, and what a person asks for; people's text stays as it is.
+ * - Stop, again, a deployment in the middle, two at once, money, the day's limit, no AI, the budget of a long run, things that go meanwhile.
+ * - Who may: a reader, somebody else's chat, another organisation, a part of a project; files for some people; the words of a chat.
+ *
+ * What the two agents say to each other is in check-course.test.ts. Run by `bun run test:platform`.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { AgentJobAnswer, DepthCheck, DepthCheckDetail, DocumentCaseStates, DocumentDepthCheck, PagesToTake, PageToTakeText, ReviewWalk, SpecCommentThreadList } from '@nexgile/platform-client'
+import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
+import { REQUIREMENT_CASE_IDS } from '@nexgile/spec-model/requirement-cases'
+import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
+import { addKnowledgeFile, readByOnly } from '../../../../test/helpers/knowledge-file.ts'
+import { depthAgent, depthPromptKind, type DepthPlay } from '../../../../test/helpers/scripted-depth.ts'
+import { scriptedJobs, type ScriptedJobs } from '../../../../test/helpers/scripted-jobs.ts'
+import { allowModels, HAIKU, offerModels, OPUS } from '../../../../test/helpers/offered-models.ts'
+import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
+import { changeFlag } from '../../../flags/store.ts'
+import { agentJobWaitsIdle, handOnAgentJobs, resetAgentJobShutdownForTests } from '../../agent-jobs/dispatcher.ts'
+import { agentJobsEnv, configureAgentJobs } from '../../agent-jobs/service.ts'
+import type { DocumentProposal } from '../../agent-chat/proposals.ts'
+import { readLiveDocument } from '../../collab/index.ts'
+import { aRecoveryRun } from '../../agents-at-work/__tests__/world.ts'
+import { whatModelsDid } from '../../recovery/run-models.ts'
+import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { blocksWriter, createWrittenSuggestion, decideSuggestion, suggestionsEnv, type SuggestionActor } from '../../suggestions.ts'
+import { depthCheckEnv, startDepthChecks } from '../check-env.ts'
+import { answerWrote, DEPTH_PLACE_JOB, DEPTH_START_JOB } from '../check-queue.ts'
+import { startForAnswer } from '../check-start.ts'
+import { checksOfRun, takeCostOfRun } from '../check-store.ts'
+import { DEPTH_WATCHER, registerDepthCheckJobs } from '../check-watch.ts'
+
+setDefaultTimeout(60_000)
+
+let w: OrgsWorld
+let c: TwoOrgContext
+let agent: ScriptedJobs
+let A = ''
+let sctx: SpecsContext
+/** Eddie edits, Victor reads, Carla may comment, Sam is in the organisation only. */
+const P = {} as Record<'owner' | 'eddie' | 'victor' | 'carla' | 'sam' | 'outsider', Person>
+
+const flip = async (on: boolean) => {
+  await changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, percent: 100, ...(on ? {} : { denyOrgs: [A] }) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DPH-5 test' })
+  await w.deps.flags.refresh()
+}
+
+beforeAll(async () => {
+  w = await orgsWorld()
+  c = await twoOrgs(w, 'gaps')
+  A = c.orgA.id
+  P.owner = c.members.A.owner
+  P.eddie = c.members.A.editor
+  P.outsider = c.members.B.owner
+  for (const who of ['victor', 'carla', 'sam'] as const) {
+    P[who] = await w.signIn(`gaps-${who}-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, P[who], 'editor')
+  }
+  await w.t.admin`update users set display_name = 'Olivia Owner' where id = ${P.owner.userId}`
+  sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 1000 }, now: () => w.clock.now }
+  await shareAiConnection(w, P.owner, A)
+  await flip(true)
+  agent = await scriptedJobs(w, startDepthChecks, {
+    subscribers: [DEPTH_WATCHER],
+    register: (registry, deps) => {
+      registerDepthCheckJobs(registry, () => depthCheckEnv(deps))
+      return [DEPTH_START_JOB, DEPTH_PLACE_JOB]
+    },
+  })
+}, 120_000)
+
+afterAll(async () => {
+  resetAgentJobShutdownForTests()
+  await agent?.close()
+  await w?.close()
+}, 60_000)
+
+beforeEach(async () => {
+  await agent.reset()
+  agent.requests.length = 0
+  play()
+})
+
+// ── the world ───────────────────────────────────────────────────────────────
+
+/** Only these cases come up on the pages of these tests; every other one is not needed. */
+const ABOUT = ['normal_way', 'limits', 'done_twice']
+const REST = Object.fromEntries(REQUIREMENT_CASE_IDS.filter((id) => !ABOUT.includes(id)).map((id) => [id, 'It never comes up here.']))
+let cost = 0.01
+/** What the agents say; `on`: before each answer. */
+function play(more: DepthPlay = {}, on?: (prompt: string) => unknown): void {
+  const answer = depthAgent({ notNeeded: REST, ...more })
+  cost = 0.01
+  agent.script = async (prompt) => {
+    const own = await on?.(prompt)
+    const reply = typeof own === 'string' ? own : answer(prompt)
+    return { reply, usage: { model: 'fake-model', inputTokens: 100, outputTokens: 50, costUsd: cost } }
+  }
+}
+const kinds = () => agent.requests.map((r) => depthPromptKind(r.prompt))
+const count = (kind: string) => kinds().filter((k) => k === kind).length
+
+const requirement = (n: number, title: string, criteria: string[]) => `### Requirement ${n}: ${title}\n\n**User Story:** As a clerk, I want ${title}, so that it works.\n\n#### Acceptance Criteria\n\n${criteria.map((text, i) => `${i + 1}. ${text}`).join('\n')}\n`
+const pageOf = (...requirements: string[]) => `# Requirements Document\n\n## Requirements\n\n${requirements.join('\n')}`
+const says = (id: string, words = 'do its part') => `THE SYSTEM SHALL ${words} (case ${id}).`
+const FULL = ABOUT.map((id) => says(id))
+/** Lacks `limits`, which the handbook settles, and `done_twice`, of which nobody knows. */
+const VOUCHERS = requirement(1, 'Redeem a voucher', [says('normal_way', 'take the voucher off the price')])
+const HANDBOOK = 'For limits: take at most 3 vouchers.'
+
+/** What is asked for within one window of 4 seconds is one job (check-queue.ts), so the clock goes on. */
+function settle(): Promise<void> {
+  w.clock.now += 5_000
+  return agent.settle()
+}
+
+let projects = 0
+interface Place {
+  id: string
+  handbook: string
+}
+async function newProject(text: string | null = HANDBOOK): Promise<Place> {
+  const n = projects++
+  const id = await w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const by = { userId: P.owner.userId, source: 'person' as const }
+      const project = await createProject(tx, sctx, by, { name: `Gaps ${n}`, key: `GA${String.fromCharCode(65 + (n % 26))}${String.fromCharCode(65 + Math.floor(n / 26))}`, description: '', visibility: 'private' })
+      for (const [who, role] of [['eddie', 'editor'], ['victor', 'viewer'], ['carla', 'commenter']] as const) await putMember(tx, sctx, by, project.id, P[who].userId, role)
+      return project.id
+    },
+    { userId: P.owner.userId },
+  )
+  return { id, handbook: text === null ? '' : await addFile(id, 'handbook.md', text) }
+}
+const addFile = (projectId: string, name: string, text: string) => addKnowledgeFile(w.t.admin, { orgId: A, projectId, name, createdBy: P.owner.userId, chunks: [{ path: ['Vouchers'], text }] })
+
+const card = (id: string, markdown: string, more: Partial<DocumentProposal> = {}) => ({
+  id, kind: 'document', summary: 'A page', documentType: 'spec', title: `Vouchers ${id}`, name: null, specType: 'feature', flow: 'requirements-first', scope: null, markdown, applied: null, ...more,
+})
+interface Answered {
+  chatId: string
+  messageId: string
+}
+/** An answer of the agent that ended with these cards, as `finishTurnIn` leaves it, and what it asks for in the same transaction. */
+async function answered(projectId: string, cards: unknown[], { who = P.eddie, asked = 'Write the vouchers.', costUsd = 1 }: { who?: Person; asked?: string; costUsd?: number } = {}): Promise<Answered> {
+  const [chatId, messageId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${projectId}, ${who.userId})`
+  await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, text, created_at, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${chatId}, 'person', 'done', ${asked}, now() - interval '1 minute', now())`
+  await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, text, proposals, cost_usd, finished_at) values (${messageId}, ${A}, ${chatId}, 'agent', 'done', 'Here it is.', ${JSON.stringify(cards)}::text::jsonb, ${costUsd}, now())`
+  await w.t.db.withOrg(A, (tx) => answerWrote(tx, messageId))
+  return { chatId, messageId }
+}
+
+const org = (id = A) => `/api/v1/orgs/${id}`
+function good<T>(schema: { parse(value: unknown): T }, res: Answer): T {
+  if (res.status !== 200) throw new Error(`${res.status} ${res.text} ${w.lines.filter((l) => l.includes('error')).at(-1)?.slice(0, 2_000) ?? ''}`)
+  return schema.parse(res.body)
+}
+const refused = (res: Answer) => [res.status, res.body?.error?.code ?? null]
+async function chatOf(a: Answered, who = P.eddie) {
+  const { messages } = good({ parse: (v) => v as { messages: unknown[] } }, await w.call(who, 'GET', `${org()}/agent-chats/${a.chatId}`))
+  const message = (messages as Array<{ id: string; proposals: Array<DocumentProposal & { applied?: { created?: { id: string } } }>; depth?: unknown }>).find((m) => m.id === a.messageId)!
+  return { depth: message.depth === undefined ? null : DepthCheck.parse(message.depth), cards: message.proposals }
+}
+const pagesOf = async (a: Answered, who = P.eddie) => good(PagesToTake, await w.call(who, 'GET', `${org()}/agent-chats/${a.chatId}/pages`)).items
+const pageText = async (a: Answered, proposalId: string) => good(PageToTakeText, await w.call(P.eddie, 'GET', `${org()}/agent-chats/${a.chatId}/messages/${a.messageId}/pages/${proposalId}`))
+const apply = (a: Answered, proposalId: string, who = P.eddie) => w.call(who, 'POST', `${org()}/agent-chats/${a.chatId}/messages/${a.messageId}/apply`, { proposalId })
+const detail = async (id: string, who = P.eddie) => good(DepthCheckDetail, await w.call(who, 'GET', `${org()}/spec-depth-checks/${id}`))
+const ofDocument = async (id: string, who = P.eddie) => good(DocumentDepthCheck, await w.call(who, 'GET', `${org()}/spec-documents/${id}/depth-check`))
+const start = (id: string, who = P.eddie) => w.call(who, 'POST', `${org()}/spec-documents/${id}/depth-check`, {})
+const press = (id: string, what: 'stop' | 'again', who = P.eddie) => w.call(who, 'POST', `${org()}/spec-depth-checks/${id}/${what}`, {})
+const comments = async (documentId: string, who = P.eddie) => good(SpecCommentThreadList, await w.call(who, 'GET', `${org()}/documents/${documentId}/comment-threads?status=all`)).items
+const cases = async (documentId: string) => good(DocumentCaseStates, await w.call(P.eddie, 'GET', `${org()}/spec-documents/${documentId}/cases`)).requirements
+const liveText = async (documentId: string) => (await readLiveDocument(A, documentId, ({ doc, adapter, kind }) => adapter.toMarkdown(doc, kind)))!
+interface Suggested {
+  id: string
+  status: string
+  source: string
+  by: string
+}
+const suggestionsOf = async (documentId: string) => (await w.t.admin`select id, status, source, author_user_id as by, source_ref ->> 'agentRunId' as job from spec_suggestions where document_id = ${documentId} order by created_at, id`) as Array<Suggested & { job: string | null }>
+const checksOf = async (projectId: string) => (await w.t.admin`select id, state, reason, began, cost_usd::float8 as cost, max_cost_usd::float8 as "maxCost", agent_job_id as job, requested_by as "requestedBy", pages, counts from depth_checks where project_id = ${projectId} order by created_at, id`) as Array<{ id: string; state: string; reason: string | null; began: string; cost: number; maxCost: number; job: string | null; requestedBy: string; pages: Array<{ look: string[] | null }>; counts: Record<string, number> }>
+
+async function newDocument(projectId: string, markdown: string): Promise<string> {
+  return w.t.db.withOrg(
+    A,
+    async (tx) => (await createSpec(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, { name: 'Vouchers', type: 'feature', description: '', markdown: { requirements: markdown } })).documents.find((d) => d.kind === 'requirements')!.id,
+    { userId: P.owner.userId },
+  )
+}
+const theAgent = (who = P.eddie): SuggestionActor => ({ userId: who.userId, source: 'agent' })
+const env = () => suggestionsEnv(agent.deps)
+/** An agent suggests whole blocks at the end of the page. */
+const adds = (documentId: string, markdown: string, by = theAgent()) => createWrittenSuggestion(env(), by, A, documentId, { write: () => blocksWriter((doc) => ({ from: doc.content.size, to: doc.content.size, markdown })) })
+
+// ── the cards of an answer ──────────────────────────────────────────────────
+
+describe('the pages of an answer', () => {
+  test('a gap that a source closes is a criterion with its source, one that nobody can close is a question, and the answer says it in one line', async () => {
+    const p = await newProject()
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS, requirement(2, 'Give a voucher back', FULL)))])
+    await settle()
+    const { depth, cards } = await chatOf(a)
+    expect(depth).toMatchObject({ state: 'done', reason: null, requirements: 2, pages: 1, added: 1, questions: 1, told: 0, missing: 0, notLooked: 0 })
+    const [first, second] = casedRequirementsOf(cards[0]!.markdown, 'requirements')
+    expect(first!.criteria.map((x) => x.text)).toEqual([says('normal_way', 'take the voucher off the price'), 'WHEN Redeem a voucher meets it THE SYSTEM SHALL do take at most 3 vouchers (case limits).'])
+    expect(second!.criteria.map((x) => x.text)).toEqual(FULL)
+    expect(cards[0]!).toMatchObject({ sourceCount: 1 })
+    const [stored] = (await w.t.admin`select proposals -> 0 -> 'sources' as sources from spec_agent_chat_messages where id = ${a.messageId}`) as Array<{ sources: unknown }>
+    expect(stored!.sources).toEqual([{ anchor: '1.2', anchorText: 'WHEN Redeem a voucher meets it THE SYSTEM SHALL do take at most 3 vouchers (case limits).', fileId: p.handbook, quote: HANDBOOK }])
+    const [check] = await checksOf(p.id)
+    expect(check!.cost).toBeCloseTo(agent.requests.length * 0.01, 6)
+    expect(depth!.costUsd).toBeCloseTo(check!.cost, 6)
+    // 60 % of what the writing cost
+    expect(check!.maxCost).toBe(0.6)
+    const { pages } = await detail(check!.id)
+    expect(pages).toEqual([
+      {
+        proposalId: 'p1', documentId: null, title: 'Vouchers p1', requirements: 2, told: [],
+        questions: [{ anchor: '1', title: 'Redeem a voucher', question: 'What happens at Redeem a voucher in the case done_twice?', why: 'No source says it.', answers: [{ title: 'Refuse it', text: 'IF it comes up THEN THE SYSTEM SHALL refuse it (case done_twice).' }, { title: 'Take it', text: 'IF it comes up THEN THE SYSTEM SHALL take it (case done_twice).' }], who: { id: expect.any(String), name: expect.any(String) }, reasons: null, threadId: null }],
+      },
+    ])
+    // one job of the project, of the person who asked, on the quick model and without a tool
+    const [job] = (await w.t.admin`select kind, status, requested_by as by, result from agent_jobs where project_id = ${p.id}`) as Array<{ kind: string; status: string; by: string; result: unknown }>
+    expect(job).toMatchObject({ kind: 'check_depth', status: 'succeeded', by: P.eddie.userId, result: { kind: 'check_depth', checkId: check!.id, counts: { requirements: 2 } } })
+    const { prompt: _prompt, ...asked } = agent.requests[0]!
+    expect(asked).toEqual({ jobId: expect.stringContaining(check!.job!), maxCostUsd: 0.15, thinking: 'off', timeoutMs: expect.any(Number) })
+    good(AgentJobAnswer, await w.call(P.eddie, 'GET', `${org()}/agent-jobs/${check!.job}`))
+  })
+
+  test('taken over, its question is a comment with answers that a person can press, and the cases of the requirement are kept', async () => {
+    const p = await newProject()
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+    await settle()
+    const n = agent.requests.length
+    const applied = await apply(a, 'p1')
+    const documentId = good({ parse: (v) => v as { proposal: { applied: { created: { id: string } } } } }, applied).proposal.applied.created.id
+    await settle()
+    // its text waits as a suggestion until a person accepts it: nothing stands beside a requirement that is not there
+    const waiting = (await suggestionsOf(documentId)).filter((s) => s.status === 'pending')
+    if (waiting.length > 0) {
+      expect(await comments(documentId)).toEqual([])
+      for (const s of waiting) await decideSuggestion(env(), { userId: P.eddie.userId, source: 'person' }, A, s.id, 'accept')
+      await settle()
+    }
+    const [thread, ...others] = await comments(documentId)
+    expect(others).toEqual([])
+    expect(thread).toMatchObject({ kind: 'missing', status: 'open' })
+    expect(thread!.comments[0]!.body).toBe('What happens at Redeem a voucher in the case done_twice?')
+    expect(thread!.flag).toMatchObject({ says: 'No source says it.', wrote: '', kept: false, question: { text: thread!.comments[0]!.body, recommended: null } })
+    // it stands at the last line of its requirement
+    expect((thread!.anchor as { quote: { exact: string } }).quote.exact).toBe(casedRequirementsOf(await liveText(documentId), 'requirements')[0]!.criteria.at(-1)!.text)
+    const [states] = await cases(documentId)
+    const state = Object.fromEntries(states!.cases.map((s) => [s.caseId, s]))
+    expect(state.normal_way).toMatchObject({ state: 'answered', source: 'agent', criteria: ['1.1'] })
+    expect(state.limits).toMatchObject({ state: 'answered', criteria: ['1.2'] })
+    expect(state.done_twice).toMatchObject({ state: 'question', threadId: thread!.id })
+    expect(state.no_right).toMatchObject({ state: 'not_needed', reason: 'It never comes up here.' })
+    expect(await ofDocument(documentId)).toMatchObject({ gaps: 0, requirements: 1, mayStart: true, mayStop: false, check: { state: 'done' } })
+    // nobody looked a second time at the same words
+    expect(agent.requests.length).toBe(n)
+    // an answer is one press, and writes its criterion as a suggestion
+    const walk = good(ReviewWalk, await w.call(P.eddie, 'POST', `${org()}/documents/${documentId}/review-walk`, { write: 'none' }))
+    const { question } = walk.steps.find((s) => s.threadId === thread!.id)!
+    expect(question!.answers.map((x) => x.title)).toEqual(['Refuse it', 'Take it'])
+    expect(thread!.flag!.question!.madeAt).toBe(question!.madeAt)
+    // the person who might know is named, and was told nothing
+    const { who } = (await detail((await checksOf(p.id))[0]!.id)).pages[0]!.questions[0]!
+    expect(thread!.flag!.who).toEqual(who!)
+    expect(thread!.comments[0]!.mentions).toEqual([])
+    const pressed = await w.call(P.eddie, 'POST', `${org()}/documents/${documentId}/comment-threads/${thread!.id}/decide`, { madeAt: question!.madeAt, n: 0, accept: true })
+    expect([pressed.status, pressed.text.slice(0, 200)]).toEqual([200, expect.any(String)])
+    expect(casedRequirementsOf(await liveText(documentId), 'requirements')[0]!.criteria.map((x) => x.text).at(-1)).toBe('IF it comes up THEN THE SYSTEM SHALL refuse it (case done_twice).')
+    // somebody else opens the page: the same question is not asked again
+    agent.requests.length = 0
+    await w.t.db.withOrg(A, (tx) => import('../check-queue.ts').then((q) => q.askInDocument(tx, documentId, w.clock.now)))
+    await settle()
+    expect(await comments(documentId)).toHaveLength(1)
+  })
+
+  test('a case that the two do not agree on is a question with what each of them says', async () => {
+    const p = await newProject()
+    play({ fill: (gap) => (gap.caseId === 'limits' ? { do: 'not_needed', why: 'Vouchers have no limit.' } : undefined) })
+    const a = await answered(p.id, [card('p1', pageOf(requirement(1, 'Redeem a voucher', [FULL[0]!, FULL[2]!])))])
+    await settle()
+    expect((await chatOf(a)).depth).toMatchObject({ state: 'done', added: 0, questions: 1 })
+    expect(count('look')).toBe(3)
+    const [check] = await checksOf(p.id)
+    const [question] = (await detail(check!.id)).pages[0]!.questions
+    expect(question).toMatchObject({ reasons: { writer: 'Vouchers have no limit.' } })
+    expect(question!.reasons!.reader.length).toBeGreaterThan(0)
+    const documentId = await takeOver(a)
+    const [thread] = await comments(documentId)
+    expect(thread!.flag!.says).toBe('Two agents do not agree. One says: Vouchers have no limit. The other one says: handbook.md: "For limits: take at most 3 vouchers."')
+    expect(thread!.other).toMatchObject({ readable: true, type: 'file', name: 'handbook.md' })
+  })
+
+  test('two pages are one check; a page without requirements has none, and an answer without such pages says nothing', async () => {
+    const p = await newProject()
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS)), card('p2', pageOf(requirement(1, 'Give back', FULL))), card('p3', '# Notes\n\nSome words.', { documentType: 'note', name: 'notes.md', specType: null, flow: null })])
+    await settle()
+    const { depth } = await chatOf(a)
+    expect(depth).toMatchObject({ state: 'done', pages: 2, requirements: 2 })
+    expect((await checksOf(p.id)).map((c) => c.state)).toEqual(['done'])
+    expect(kinds()).not.toContain(null)
+    agent.requests.length = 0
+    for (const cards of [[card('p1', '# Notes', { documentType: 'note', name: 'notes.md', specType: null, flow: null })], [card('p1', pageOf(), {})], []]) {
+      const none = await answered(p.id, cards)
+      await settle()
+      expect((await chatOf(none)).depth).toBeNull()
+    }
+    expect(agent.requests).toEqual([])
+    expect(await checksOf(p.id)).toHaveLength(1)
+  })
+
+  test('asked for twice, an answer is looked at once', async () => {
+    const p = await newProject()
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+    const both = await Promise.all([startForAnswer(depthCheckEnv(agent.deps), A, a.messageId), startForAnswer(depthCheckEnv(agent.deps), A, a.messageId)])
+    await settle()
+    expect(new Set(both.flatMap((c) => c?.id ?? [])).size).toBe(1)
+    expect(await checksOf(p.id)).toHaveLength(1)
+    const n = agent.requests.length
+    await w.t.db.withOrg(A, (tx) => answerWrote(tx, a.messageId))
+    await settle()
+    expect(agent.requests.length).toBe(n)
+  })
+
+  test('a card that a person takes over while it is looked at: the page they took stays, and the rest goes into the document as suggestions', async () => {
+    const p = await newProject()
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+    let documentId = ''
+    play({}, async (prompt) => {
+      if (documentId || depthPromptKind(prompt) !== 'fill') return
+      documentId = 'taking'
+      documentId = await takeOver(a, false)
+    })
+    await settle()
+    const text = await liveText(documentId)
+    expect(casedRequirementsOf(text, 'requirements')[0]!.criteria).toHaveLength(1)
+    const [check] = await checksOf(p.id)
+    expect(check).toMatchObject({ state: 'done', counts: { added: 1, questions: 1 } })
+    const own = (await suggestionsOf(documentId)).filter((x) => x.job === check!.job)
+    expect(own).toMatchObject([{ status: 'pending', source: 'agent', by: P.eddie.userId }])
+    // the card that was taken over says what the person took
+    expect((await chatOf(a)).cards[0]!.markdown).not.toContain('at most 3')
+    expect(await comments(documentId)).toHaveLength(1)
+    await decideSuggestion(env(), person(), A, own[0]!.id, 'accept')
+    expect(casedRequirementsOf(await liveText(documentId), 'requirements')[0]!.criteria.map((x) => x.text)).toContain('WHEN Redeem a voucher meets it THE SYSTEM SHALL do take at most 3 vouchers (case limits).')
+    // the answer's last word stands, and what the person accepted is not looked at anew
+    const n = agent.requests.length
+    await settle()
+    expect(agent.requests.length).toBe(n)
+  })
+
+  test('the words of the chat are read, and never stand in the document', async () => {
+    const p = await newProject(null)
+    const secret = 'Aunt Hilda asked for at most 7 vouchers'
+    play({ findings: (page) => [{ requirement: 'R1', kind: 'contradicts', where: 'R1.1', words: 'take the voucher off the price', other: page.sources.find((x) => x.name === 'Chat')!.key, other_words: secret, why: 'The page has another number.' }], fill: (gap) => (gap.finding ? null : undefined) })
+    const a = await answered(p.id, [card('p1', pageOf(requirement(1, 'Redeem a voucher', [says('normal_way', 'take the voucher off the price'), FULL[1]!, FULL[2]!])))], { asked: secret })
+    await settle()
+    expect(agent.requests.some((r) => r.prompt.includes(secret))).toBe(true)
+    const [check] = await checksOf(p.id)
+    expect((await detail(check!.id)).pages[0]!.told).toMatchObject([{ kind: 'contradicts', why: expect.any(String) }])
+    const documentId = await takeOver(a)
+    const all = await comments(documentId)
+    expect(all.map((t) => t.kind)).toEqual(['contradicts'])
+    expect(all[0]!.flag!.says).toContain('It was asked for otherwise in the chat')
+    expect(JSON.stringify([all, await liveText(documentId), await cases(documentId)])).not.toContain('Hilda')
+  })
+})
+
+/** Takes a card over and, unless it is said otherwise, accepts its text. Answers the document's id. */
+async function takeOver(a: Answered, isAccepted = true, who = P.eddie): Promise<string> {
+  const documentId = good({ parse: (v) => v as { proposal: { applied: { created: { id: string } } } } }, await apply(a, 'p1', who)).proposal.applied.created.id
+  for (const s of await suggestionsOf(documentId)) if (s.status === 'pending') await decideSuggestion(env(), person(who), A, s.id, 'accept')
+  if (isAccepted) await settle()
+  return documentId
+}
+const person = (who = P.eddie): SuggestionActor => ({ userId: who.userId, source: 'person' })
+
+// ── a document ──────────────────────────────────────────────────────────────
+
+describe('a document', () => {
+  test('what an agent suggested is looked at, and nothing else; the questions come once the requirement is there', async () => {
+    const p = await newProject()
+    const documentId = await newDocument(p.id, pageOf(requirement(1, 'Old words of a person', [FULL[0]!])))
+    await settle()
+    expect(agent.requests).toEqual([])
+    const before = await liveText(documentId)
+    await adds(documentId, VOUCHERS.replace('Requirement 1', 'Requirement 2'))
+    await settle()
+    const [check] = await checksOf(p.id)
+    expect(check).toMatchObject({ began: 'job', state: 'done', requestedBy: P.eddie.userId, counts: { requirements: 1, added: 1, questions: 1 } })
+    expect(check!.pages[0]!.look).toHaveLength(1)
+    // 0.1 for each requirement, and never less than 0.3
+    expect(check!.maxCost).toBe(0.3)
+    const suggested = await suggestionsOf(documentId)
+    expect(suggested.map((x) => [x.status, x.source, x.job === check!.job])).toEqual([['pending', 'agent', false], ['pending', 'agent', true]])
+    expect(await liveText(documentId)).toBe(before)
+    expect(await comments(documentId)).toEqual([])
+    // its own suggestion is no reason to look again
+    expect(await checksOf(p.id)).toHaveLength(1)
+    await decideSuggestion(env(), person(), A, suggested[0]!.id, 'accept')
+    await settle()
+    expect(await comments(documentId)).toHaveLength(1)
+    const now = await ofDocument(documentId)
+    expect(now).toMatchObject({ requirements: 2, check: { id: check!.id } })
+    // the old requirement was not looked at: its cases that come up are gaps
+    expect(now.gaps).toBeGreaterThan(0)
+  })
+
+  test('a person has the whole page looked at: what they wrote stays letter by letter, the gaps are suggestions, and the same words are paid for once', async () => {
+    const p = await newProject()
+    const documentId = await newDocument(p.id, pageOf(VOUCHERS, requirement(2, 'Give back', FULL)))
+    const before = await liveText(documentId)
+    expect(await ofDocument(documentId)).toMatchObject({ check: null, mayStart: true, requirements: 2 })
+    const begun = good(DepthCheck, await start(documentId))
+    expect(begun).toMatchObject({ state: 'waiting', requirements: 2, pages: 1 })
+    expect(await ofDocument(documentId)).toMatchObject({ mayStart: false, mayStop: true, check: { id: begun.id } })
+    // pressed again, by somebody else as well: it is the same check
+    expect(good(DepthCheck, await start(documentId, P.owner)).id).toBe(begun.id)
+    await settle()
+    expect(await liveText(documentId)).toBe(before)
+    const [mine] = await suggestionsOf(documentId)
+    expect(mine).toMatchObject({ status: 'pending', source: 'agent' })
+    expect(await ofDocument(documentId)).toMatchObject({ gaps: 0, mayStart: true, mayStop: false, check: { state: 'done', added: 1, questions: 1 } })
+    const [thread] = await comments(documentId)
+    expect(thread!.comments[0]!.body).toContain('done_twice')
+    const n = agent.requests.length
+    const again = good(DepthCheck, await start(documentId))
+    expect(again.id).not.toBe(begun.id)
+    await settle()
+    expect(await ofDocument(documentId)).toMatchObject({ gaps: 0, check: { id: again.id, state: 'done', costUsd: 0 } })
+    expect(agent.requests.length).toBe(n)
+    expect(await comments(documentId)).toHaveLength(1)
+    // refused, the gap is there again
+    await decideSuggestion(env(), person(), A, mine!.id, 'reject')
+    await settle()
+    const after = await ofDocument(documentId)
+    expect(after.cases.find((x) => x.caseId === 'limits')).toMatchObject({ answered: 1, of: 2 })
+    expect(after.gaps).toBe(1)
+    // another source: what stands in it now is read
+    await addFile(p.id, 'minutes.md', 'For done_twice: give the first answer again.')
+    good(DepthCheck, await start(documentId))
+    await settle()
+    expect(agent.requests.length).toBeGreaterThan(n)
+  })
+
+  test('a case that a person said is not needed is not asked again', async () => {
+    const p = await newProject()
+    const documentId = await newDocument(p.id, pageOf(VOUCHERS))
+    const [shown] = await cases(documentId)
+    const said = await w.call(P.eddie, 'PUT', `${org()}/spec-documents/${documentId}/cases/done_twice`, { requirement: { anchor: shown!.anchor, title: shown!.title }, state: 'not_needed', reason: 'The till does it.', from: null })
+    expect([said.status, said.text.slice(0, 300)]).toEqual([200, expect.any(String)])
+    good(DepthCheck, await start(documentId))
+    await settle()
+    expect(await comments(documentId)).toEqual([])
+    expect((await cases(documentId))[0]!.cases.find((x) => x.caseId === 'done_twice')).toMatchObject({ state: 'not_needed', source: 'person', reason: 'The till does it.' })
+    expect(await ofDocument(documentId)).toMatchObject({ gaps: 0, check: { questions: 0, added: 1 } })
+  })
+
+  test('a finding that only a person can settle is a comment with the words of the other place and the change that settles it', async () => {
+    const p = await newProject('For limits: take at most 3 vouchers.\n\nThe shop is closed on Sundays.')
+    play({
+      findings: (page) => [{ requirement: 'R1', kind: 'contradicts', where: 'R1.1', words: 'open on Sundays', other: page.sources[0]!.key, other_words: 'The shop is closed on Sundays', why: 'The handbook says closed.' }],
+      fill: (gap) => (gap.finding ? { do: 'change', where: 'R1.1', text: says('normal_way', 'be closed on Sundays'), from: 'S1', words: 'The shop is closed on Sundays' } : undefined),
+    })
+    const documentId = await newDocument(p.id, pageOf(requirement(1, 'Hours', [says('normal_way', 'be open on Sundays'), FULL[1]!, FULL[2]!])))
+    const before = await liveText(documentId)
+    good(DepthCheck, await start(documentId))
+    await settle()
+    expect(await liveText(documentId)).toBe(before)
+    const [thread, ...others] = await comments(documentId)
+    expect(others).toEqual([])
+    expect(thread).toMatchObject({ kind: 'contradicts', offer: { change: 'replace', text: says('normal_way', 'be closed on Sundays') } })
+    expect(thread!.comments[0]!.body).toBe('The handbook says closed.')
+    expect(thread!.flag).toMatchObject({ says: 'handbook.md: "The shop is closed on Sundays"', question: null })
+    expect(thread!.other).toMatchObject({ readable: true, type: 'file', name: 'handbook.md' })
+  })
+
+  test('nothing to look at is said', async () => {
+    const p = await newProject()
+    expect(refused(await start(await newDocument(p.id, '# Requirements Document\n\nNothing yet.')))).toEqual([422, 'invalid_target'])
+    expect(refused(await start(Bun.randomUUIDv7()))).toEqual([404, 'not_found'])
+  })
+})
+
+// ── the pages that wait for a person ────────────────────────────────────────
+
+describe('the list of the pages that the agent wrote', () => {
+  test('a page with an open question or a mistake that only a person can settle has a flag for it, and a complete one has none', async () => {
+    const p = await newProject('For limits: take at most 3 vouchers.\n\nThe shop is closed on Sundays.')
+    play({
+      findings: (page) => (page.title.includes('p3') ? [{ requirement: 'R1', kind: 'contradicts', where: 'R1.1', words: 'be open on Sundays', other: page.sources[0]!.key, other_words: 'The shop is closed on Sundays', why: 'The handbook says closed.' }] : []),
+      fill: (gap) => (gap.finding ? null : undefined),
+    })
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS)), card('p2', pageOf(requirement(1, 'Give back', FULL))), card('p3', pageOf(requirement(1, 'Hours', [says('normal_way', 'be open on Sundays'), FULL[1]!, FULL[2]!])))])
+    expect((await pagesOf(a)).map((x) => [x.proposalId, x.isLookedAt, x.flags])).toEqual([['p1', false, 0], ['p2', false, 0], ['p3', false, 0]])
+    await settle()
+    // what to look at first: a contradiction, then a question
+    expect((await pagesOf(a)).map((x) => [x.proposalId, x.isLookedAt, x.flags, x.flag, x.criteria])).toEqual([
+      ['p3', false, 1, { kind: 'contradicts', reason: 'told', anchor: '1.1', text: 'The handbook says closed.' }, 3],
+      ['p1', false, 1, { kind: 'missing', reason: 'asked', anchor: '1', text: 'What happens at Redeem a voucher in the case done_twice?' }, 2],
+      ['p2', false, 0, null, 3],
+    ])
+    const text = await pageText(a, 'p1')
+    expect(text.flags.map((f) => f.reason)).toEqual(['asked'])
+    expect(text.markdown).toContain('at most 3 vouchers')
+    // taken over, the question stands on the page, and the list has no more flag for it
+    await takeOver(a)
+    expect((await pagesOf(a)).find((x) => x.proposalId === 'p1')).toMatchObject({ state: 'taken', flags: 0, flag: null, isLookedAt: false })
+    for (const who of [P.owner, P.victor, P.sam, P.outsider]) expect((await w.call(who, 'GET', `${org()}/agent-chats/${a.chatId}/pages`)).status).toBe(404)
+  })
+
+  test('while it is looked at the list says so; stopped, what nobody got to is a flag of its page until somebody goes on', async () => {
+    const p = await newProject()
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS)), card('p2', pageOf(requirement(1, 'Give back', FULL)))])
+    const seen: boolean[][] = []
+    let isStopped = false
+    play({}, async () => {
+      if (isStopped) return
+      isStopped = true
+      seen.push((await pagesOf(a)).map((x) => x.isLookedAt))
+      await press((await checksOf(p.id))[0]!.id, 'stop')
+    })
+    await settle()
+    expect(seen).toEqual([[true, true]])
+    const stopped = await pagesOf(a)
+    expect(stopped.map((x) => [x.proposalId, x.isLookedAt, x.flag])).toEqual([
+      ['p1', false, { kind: 'unclear', reason: 'unlooked', anchor: null, text: 'Redeem a voucher' }],
+      ['p2', false, { kind: 'unclear', reason: 'unlooked', anchor: null, text: 'Give back' }],
+    ])
+    play()
+    good(DepthCheck, await press((await checksOf(p.id))[0]!.id, 'again'))
+    await settle()
+    expect((await pagesOf(a)).map((x) => [x.proposalId, x.flag?.reason ?? null])).toEqual([['p1', 'asked'], ['p2', null]])
+  })
+})
+
+// ── ending ──────────────────────────────────────────────────────────────────
+
+describe('a check that ends early', () => {
+  const TWO = [card('p1', pageOf(VOUCHERS)), card('p2', pageOf(requirement(1, 'Give back', [FULL[0]!])))]
+
+  test('Stop in the middle: what was added stays, nothing comes after it, and Go on looks at the rest only', async () => {
+    const p = await newProject()
+    const a = await answered(p.id, TWO)
+    let stopped: Promise<Answer> | null = null
+    let looks = 0
+    play({}, async (prompt) => {
+      // the first page is through its second look: the other one is stopped
+      if (depthPromptKind(prompt) !== 'look' || !prompt.includes('Give back') || looks++ > 0) return
+      // all that nobody looked at are the cases of the other page
+      const isThrough = async () => {
+        const { depth } = await chatOf(a)
+        return depth?.added === 1 && depth.notLooked === REQUIREMENT_CASE_IDS.length
+      }
+      while (!(await isThrough())) await Bun.sleep(20)
+      stopped = press((await checksOf(p.id))[0]!.id, 'stop')
+      await stopped
+    })
+    await settle()
+    expect((await stopped!)!.status).toBe(200)
+    const { depth, cards } = await chatOf(a)
+    expect(depth).toMatchObject({ state: 'stopped', reason: null, added: 1 })
+    expect(depth!.notLooked).toBeGreaterThan(0)
+    expect(depth!.costUsd).toBeGreaterThan(0)
+    expect(cards[0]!.markdown).toContain('at most 3 vouchers')
+    const id = (await checksOf(p.id))[0]!.id
+    // a second Stop changes nothing
+    expect(good(DepthCheck, await press(id, 'stop'))).toMatchObject({ id, state: 'stopped' })
+    play()
+    agent.requests.length = 0
+    const next = good(DepthCheck, await press(id, 'again'))
+    expect(next.id).not.toBe(id)
+    await settle()
+    expect((await chatOf(a)).depth).toMatchObject({ id: next.id, state: 'done', notLooked: 0 })
+    expect(agent.requests.filter((r) => depthPromptKind(r.prompt) === 'look').every((r) => r.prompt.includes('Give back'))).toBe(true)
+    expect((await chatOf(a)).cards[1]!.markdown).toContain('at most 3 vouchers')
+  })
+
+  test('a deployment in the middle: the next server goes on, and what was done is not paid for again', async () => {
+    const p = await newProject()
+    const a = await answered(p.id, TWO)
+    let handed: Promise<void> | null = null
+    let before = 0
+    play({}, async (prompt) => {
+      if (handed || depthPromptKind(prompt) !== 'fill') return
+      // both pages are looked at
+      while ((await chatOf(a)).depth?.notLooked !== 0) await Bun.sleep(20)
+      if (handed) return
+      before = agent.requests.length
+      handed = handOnAgentJobs().then(resetAgentJobShutdownForTests)
+      await Bun.sleep(300)
+    })
+    await settle()
+    await handed
+    await settle()
+    const { depth, cards } = await chatOf(a)
+    expect(depth).toMatchObject({ state: 'done', notLooked: 0, missing: 0, added: 2 })
+    expect(cards.every((x) => x.markdown.split('at most 3 vouchers').length === 2)).toBe(true)
+    expect(await checksOf(p.id)).toHaveLength(1)
+    // the next server begins with their gaps
+    expect(before).toBeGreaterThan(0)
+    const after = agent.requests.slice(before)
+    expect(after.filter((r) => depthPromptKind(r.prompt) === 'look').every((r) => r.prompt.includes('at most 3 vouchers (case limits)'))).toBe(true)
+  })
+
+  test('its money is used up: what it added stays, and the answer says why the rest was not looked at', async () => {
+    const p = await newProject()
+    const a = await answered(p.id, TWO, { costUsd: 0.1 })
+    cost = 0.12
+    await settle()
+    const [check] = await checksOf(p.id)
+    expect(check).toMatchObject({ state: 'failed', reason: 'cost_limit', maxCost: 0.3 })
+    const { depth } = await chatOf(a)
+    expect(depth).toMatchObject({ state: 'failed', reason: 'cost_limit' })
+    expect(depth!.costUsd).toBeLessThanOrEqual(0.5)
+    expect(depth!.notLooked + depth!.missing).toBeGreaterThan(0)
+  })
+
+  test('the limit of the day, no AI, and agents that are switched off: the answer says it, and a person who asks hears it', async () => {
+    const p = await newProject()
+    const own = agentJobsEnv()
+    const documentId = await newDocument(p.id, pageOf(VOUCHERS))
+    configureAgentJobs({ ...own, config: { ...own.config, orgDailyCostUsd: 0.000001 } })
+    try {
+      const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+      await settle()
+      expect((await chatOf(a)).depth).toMatchObject({ state: 'failed', reason: 'daily_limit', costUsd: 0 })
+      expect((await chatOf(a)).cards[0]!.markdown).toBe(pageOf(VOUCHERS))
+      expect(refused(await start(documentId))).toEqual([402, 'quota_exceeded'])
+      configureAgentJobs(own)
+      // tomorrow
+      const [check] = await checksOf(p.id)
+      good(DepthCheck, await press(check!.id, 'again'))
+      await settle()
+      expect((await chatOf(a)).depth).toMatchObject({ state: 'done', added: 1 })
+    } finally {
+      configureAgentJobs(own)
+    }
+    agent.isOn = false
+    const off = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+    await settle()
+    expect((await chatOf(off)).depth).toMatchObject({ state: 'failed', reason: 'turned_off' })
+    agent.isOn = true
+    const kept = (await w.t.admin`update ai_policies set default_connection_id = null where org_id = ${A} returning org_id`.catch(() => [])) as unknown[]
+    if (kept.length > 0) {
+      const none = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+      await settle()
+      expect((await chatOf(none)).depth).toMatchObject({ state: 'failed', reason: 'no_ai_connection' })
+    }
+  })
+
+  test('an agent that says nothing usable: nobody waits, the page stays, and it says that nobody looked', async () => {
+    const p = await newProject()
+    play({ reply: () => 'I am sorry, I cannot do that.' })
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+    await settle()
+    const { depth, cards } = await chatOf(a)
+    expect(depth).toMatchObject({ state: 'failed', reason: 'not_answered', added: 0, questions: 0, notLooked: REQUIREMENT_CASE_IDS.length })
+    expect(cards[0]!.markdown).toBe(pageOf(VOUCHERS))
+    agent.script = () => ({ ok: false, error: { code: 'engine_error', message: 'broken' } }) as never
+    const b = await answered(p.id, [card('p1', pageOf(requirement(1, 'Another one', [FULL[0]!])))])
+    await settle()
+    expect((await chatOf(b)).depth).toMatchObject({ state: 'failed' })
+  })
+
+  test('the document goes, the project goes, and the person goes meanwhile', async () => {
+    const p = await newProject()
+    const documentId = await newDocument(p.id, pageOf(VOUCHERS))
+    let isGone = false
+    play({}, async (prompt) => {
+      if (isGone || depthPromptKind(prompt) !== 'fill') return
+      isGone = true
+      await w.t.admin`update specs set deleted_at = now() where id = (select spec_id from spec_documents where id = ${documentId})`
+    })
+    good(DepthCheck, await start(documentId))
+    await settle()
+    expect(['done', 'failed']).toContain((await checksOf(p.id))[0]!.state)
+    expect(await suggestionsOf(documentId)).toEqual([])
+    const q = await newProject()
+    const other = await newDocument(q.id, pageOf(VOUCHERS))
+    play()
+    good(DepthCheck, await start(other))
+    await w.t.admin`delete from spec_projects where id = ${q.id}`
+    await settle()
+    expect(await checksOf(q.id)).toEqual([])
+    expect(agent.requests.length).toBeLessThan(20)
+  })
+})
+
+// ── the budget of a long run ────────────────────────────────────────────────
+
+describe('an answer of a long run', () => {
+  test('its check counts in the budget of the run, and does not begin without room in it', async () => {
+    const p = await newProject()
+    const runId = await aRecoveryRun(w.t.admin, { orgId: A, projectId: p.id, person: P.eddie.userId, now: w.clock.now }, { state: 'running' })
+    await w.t.admin`update recovery_runs set budget_usd = 10, spent_usd = 9.8 where id = ${runId}`
+    const inRun = async (cards: unknown[]) => {
+      const a = await answered(p.id, cards)
+      await w.t.admin`insert into recovery_jobs (id, org_id, project_id, run_id, kind, message_id, chat_id, state, max_cost_usd, cost_usd, lease_until, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${runId}, 'area', ${a.messageId}, ${a.chatId}, 'done', 1, 1, now(), now())`
+      return a
+    }
+    const a = await inRun([card('p1', pageOf(VOUCHERS))])
+    await settle()
+    const [check] = await checksOf(p.id)
+    expect(check).toMatchObject({ began: 'run', state: 'done' })
+    expect(check!.maxCost).toBeCloseTo(0.2, 4)
+    expect((await chatOf(a)).depth).toMatchObject({ state: 'done' })
+    const took = await w.t.db.withOrg(A, async (tx) => [await checksOfRun(tx, runId), await takeCostOfRun(tx, runId), await takeCostOfRun(tx, runId)] as const)
+    expect(took[0]).toEqual({ running: 0, reservedUsd: 0 })
+    expect(took[1]).toBeCloseTo(check!.cost, 6)
+    expect(took[2]).toBe(0)
+    await w.t.admin`update recovery_runs set spent_usd = 9.99 where id = ${runId}`
+    const b = await inRun([card('p1', pageOf(VOUCHERS))])
+    await settle()
+    expect((await chatOf(b)).depth).toMatchObject({ state: 'failed', reason: 'cost_limit', costUsd: 0 })
+  })
+
+  test('TIM-3: its check takes the model that the word of the run says; one that is away is not replaced in silence', async () => {
+    const p = await newProject()
+    const runId = await aRecoveryRun(w.t.admin, { orgId: A, projectId: p.id, person: P.eddie.userId, now: w.clock.now }, { state: 'running' })
+    const [connection] = (await w.t.admin`select slug from org_ai_connections where org_id = ${A}`) as [{ slug: string }]
+    await offerModels(w.t.admin, A, connection.slug)
+    await w.t.admin`update recovery_runs set budget_usd = 100 where id = ${runId}`
+    const checked = async (word: string | null, may = false) => {
+      await w.t.admin`update recovery_runs set model_word = ${word}, may_be_weaker = ${may} where id = ${runId}`
+      agent.requests.length = 0
+      const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+      await w.t.admin`insert into recovery_jobs (id, org_id, project_id, run_id, kind, message_id, chat_id, state, max_cost_usd, cost_usd, lease_until, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${runId}, 'area', ${a.messageId}, ${a.chatId}, 'done', 1, 0.5, ${new Date(w.clock.now)}, ${new Date(w.clock.now)})`
+      await settle()
+      const [row] = (await w.t.admin`select state, reason, model from depth_checks where message_id = ${a.messageId}`) as [{ state: string; reason: string | null; model: { model: string; step: string; insteadOf?: string } | null }]
+      return { state: row.state, reason: row.reason, chosen: row.model?.model, step: row.model?.step, insteadOf: row.model?.insteadOf, asked: [...new Set(agent.requests.map((r) => r.model))] }
+    }
+    try {
+      expect(await checked('strong')).toMatchObject({ state: 'done', chosen: OPUS, step: 'complete', asked: [OPUS] })
+      expect(await checked('recommended')).toMatchObject({ state: 'done', chosen: HAIKU, asked: [HAIKU] })
+      // a run from before has no word: the quick model of the project, as in every other check
+      const before = await checked(null)
+      expect([before.state, before.chosen]).toEqual(['done', undefined])
+      await allowModels(w.t.admin, A, [HAIKU])
+      expect(await checked('strong')).toMatchObject({ state: 'failed', reason: 'not_answered', asked: [] })
+      expect(await checked('strong', true)).toMatchObject({ state: 'done', chosen: HAIKU, insteadOf: OPUS, asked: [HAIKU] })
+      const did = await w.t.db.withOrg(A, (tx) => whatModelsDid(tx, runId))
+      expect(did).toEqual([{ step: 'complete', model: HAIKU, insteadOf: null, count: 1 }, { step: 'complete', model: HAIKU, insteadOf: OPUS, count: 1 }, { step: 'complete', model: OPUS, insteadOf: null, count: 1 }])
+    } finally {
+      await allowModels(w.t.admin, A, null)
+    }
+  })
+})
+
+// ── who may ─────────────────────────────────────────────────────────────────
+
+describe('who may', () => {
+  test('a reader sees how complete a page is and starts nothing; the check of an answer is only of whoever owns the chat; others find nothing', async () => {
+    const p = await newProject()
+    const documentId = await newDocument(p.id, pageOf(VOUCHERS))
+    expect(await ofDocument(documentId, P.victor)).toMatchObject({ mayStart: false, mayStop: false, requirements: 1 })
+    expect(refused(await start(documentId, P.victor))).toEqual([403, 'forbidden'])
+    // somebody who may comment may suggest
+    expect(await ofDocument(documentId, P.carla)).toMatchObject({ mayStart: true })
+    const check = good(DepthCheck, await start(documentId))
+    expect(await ofDocument(documentId, P.victor)).toMatchObject({ mayStop: false, check: { id: check.id } })
+    expect(refused(await press(check.id, 'stop', P.victor))).toEqual([403, 'forbidden'])
+    expect((await detail(check.id, P.victor)).check.id).toBe(check.id)
+    await settle()
+    expect(refused(await press(check.id, 'again', P.victor))).toEqual([403, 'forbidden'])
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+    await settle()
+    const own = (await checksOf(p.id)).at(-1)!
+    expect(own.began).toBe('answer')
+    for (const who of [P.owner, P.victor, P.carla, P.sam, P.outsider]) {
+      expect(refused(await w.call(who, 'GET', `${org()}/spec-depth-checks/${own.id}`))).toEqual([404, 'not_found'])
+      expect((await press(own.id, 'again', who)).status).toBe(404)
+      expect((await press(own.id, 'stop', who)).status).toBe(404)
+    }
+    expect((await detail(own.id)).check.id).toBe(own.id)
+    for (const who of [P.sam, P.outsider]) {
+      expect((await w.call(who, 'GET', `${org()}/spec-documents/${documentId}/depth-check`)).status).toBe(404)
+      expect((await start(documentId, who)).status).toBe(404)
+      expect((await w.call(who, 'GET', `${org()}/spec-depth-checks/${check.id}`)).status).toBe(404)
+    }
+    expect((await w.call(P.outsider, 'GET', `${org(c.orgB.id)}/spec-depth-checks/${check.id}`)).status).toBe(404)
+    expect(a.chatId).toBeTruthy()
+  })
+
+  test('a file for some people is not read, and the agents hear that one was left out', async () => {
+    const p = await newProject()
+    const secret = await addFile(p.id, 'salaries.md', 'For done_twice: pay Kim 4,711 a month.')
+    await readByOnly(w.t.admin, { orgId: A, projectId: p.id, fileId: secret, people: [P.eddie.userId] })
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+    await settle()
+    expect(agent.requests.length).toBeGreaterThan(0)
+    expect(agent.requests.some((r) => r.prompt.includes('4,711') || r.prompt.includes('salaries'))).toBe(false)
+    expect((await chatOf(a)).depth).toMatchObject({ added: 1, questions: 1 })
+  })
+
+  test('for somebody with a part of the project only, nobody looks: the agents read all of it', async () => {
+    const p = await newProject()
+    const documentId = await newDocument(p.id, pageOf(VOUCHERS))
+    await w.t.admin`insert into spec_project_area_members (org_id, project_id, user_id, role, created_at, updated_at) values (${A}, ${p.id}, ${P.sam.userId}, 'editor', now(), now())`
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))], { who: P.sam })
+    await settle()
+    expect(agent.requests).toEqual([])
+    expect((await w.t.admin`select depth_check from spec_agent_chat_messages where id = ${a.messageId}`) as unknown[]).toEqual([{ depth_check: null }])
+    expect((await start(documentId, P.sam)).status).toBe(404)
+  })
+
+  test('while the switch is off nothing begins, nothing shows, and what works still is stopped', async () => {
+    const p = await newProject()
+    const documentId = await newDocument(p.id, pageOf(VOUCHERS))
+    const check = good(DepthCheck, await start(documentId))
+    await flip(false)
+    try {
+      expect(refused(await start(documentId))).toEqual([403, 'feature_disabled'])
+      expect(refused(await w.call(P.eddie, 'GET', `${org()}/spec-documents/${documentId}/depth-check`))).toEqual([403, 'feature_disabled'])
+      expect(refused(await press(check.id, 'again'))).toEqual([403, 'feature_disabled'])
+      expect(good(DepthCheck, await press(check.id, 'stop')).state).toBe('stopped')
+      const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+      await adds(documentId, requirement(2, 'Give back', [FULL[0]!]))
+      await settle()
+      expect(agent.requests).toEqual([])
+      expect((await chatOf(a)).depth).toBeNull()
+      expect(await checksOf(p.id)).toHaveLength(1)
+    } finally {
+      await flip(true)
+    }
+  })
+})

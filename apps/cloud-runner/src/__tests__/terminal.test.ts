@@ -540,6 +540,20 @@ describe('the kill switch: cloud.terminal (N4)', () => {
   })
 })
 
+describe('whose name the commits of a shell get (PRQ-6)', () => {
+  it('is said before the shell starts, and again by whoever types into it', async () => {
+    const said: string[] = []
+    const { rpc, launched } = setup({ personGit: {
+      shellOpened: async (sessionId, person) => { said.push(`opened ${sessionId} ${person}, ${launched.length} started`) },
+      shellTyped: (sessionId, person) => { said.push(`typed ${sessionId} ${person}`) },
+    } })
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    await rpc.call(A, RPC_CHANNELS.terminal.WRITE, 's1', 'git push\r')
+    await rpc.call(B, RPC_CHANNELS.terminal.WRITE, 's1', 'ls\r')
+    expect(said).toEqual([`opened s1 ${A.sub}, 0 started`, `typed s1 ${A.sub}`, `typed s1 ${B.sub}`])
+  })
+})
+
 describe('shared terminals (C15)', () => {
   it('logs a write by another member once a minute per terminal and writer, with both subs and never the input', async () => {
     const { rpc, logged, clock, pty } = setup()
@@ -594,6 +608,20 @@ describe('shared terminals (C15)', () => {
     await rpc.call(A, RPC_CHANNELS.terminal.WRITE, dev.server.id, 'q')
     await rpc.call(B, RPC_CHANNELS.terminal.WRITE, dev.server.id, 'q')
     expect(events(logged, 'terminal.shared_write')).toEqual([{ terminalId: dev.server.id, sessionId: 's1', kind: 'task', openedBy: A.sub, writtenBy: B.sub }])
+  })
+
+  it('MCH-12: a terminal counts for its opener while nobody else types in it, and for nobody after', async () => {
+    const { rpc, terminals } = setup()
+    expect(terminals.openedBy('s1')).toBeNull()
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    await rpc.call(B, RPC_CHANNELS.terminal.OPEN, 's1')
+    await rpc.call(A, RPC_CHANNELS.terminal.WRITE, 's1', 'ls\r')
+    expect([terminals.openedBy('s1'), terminals.openedBy('s2')]).toEqual([A.sub, null])
+    await rpc.call(B, RPC_CHANNELS.terminal.WRITE, 's1', 'ls\r')
+    expect(terminals.openedBy('s1')).toBeNull()
+    // a new shell is the one's who started it
+    await rpc.call(B, RPC_CHANNELS.terminal.RESTART, 's1')
+    expect(terminals.openedBy('s1')).toBe(B.sub)
   })
 
   it('a refused write (over 64 KiB) is neither input nor a shared write, and nothing reaches the shell (N1)', async () => {

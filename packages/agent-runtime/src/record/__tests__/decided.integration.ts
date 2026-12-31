@@ -332,6 +332,20 @@ describe('a yes that somebody wrote into the database', () => {
     })
   })
 
+  for (const [what, ms] of [['before its time, and somebody lets it go out now', 3_600_000], ['at its time, which is right', 0]] as const)
+    test(`for a later time: ${what}`, async () => {
+      const goesAt = new Date(w.people.clock.now().getTime() + ms).toISOString()
+      const request = await asked(await w.newRun())
+      const { scope, approvalId, requestKey } = request
+      const said = { type: 'approval.said', v: 3, approvalId, requestKey, person: 'ada', answer: 'yes', role: 'finance-lead', moreNeeded: 0, reason: null, saw: 'It', channel: null, goesAt } as const
+      await w.record.append({ scope, eventKey: 'said', actor: { kind: 'person', id: 'ada' }, event: said })
+      await w.record.append({ scope, eventKey: 'given', actor: { kind: 'person', id: 'ada' }, event: { ...givenBy(request, ['ada']), v: 2 } as RunEvent })
+      await forge(approvalId)
+      expect(await act(request)).toBe('done')
+      if (ms > 0) await isFound(request, `the time had come for which the person ada said yes, ${goesAt}`)
+      else expect(await checked(scope)).toBeNull()
+    })
+
   test('after a person said no', async () => {
     const scope = await w.newRun()
     const request = await asked(scope)

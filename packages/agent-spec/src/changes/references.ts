@@ -44,6 +44,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
       helper.hands_over?.forEach((object, at) => add('objects', object, ['team', 'helpers', index, 'hands_over', at]))
     })
     add('connections', agent.workbench?.network?.connection, ['workbench', 'network', 'connection'])
+    agent.workbench?.repositories?.forEach(({ connection }, index) => add('connections', connection, ['workbench', 'repositories', index, 'connection']))
     agent.team?.tools?.forEach((tool, index) => add(PART_OF[toolOf(tool).kind], toolOf(tool).id, ['team', 'tools', index]))
   },
   workflows(workflow: Model['workflows'][string], add) {
@@ -66,7 +67,10 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
         step.tools?.forEach((tool, index) => add(PART_OF[toolOf(tool).kind], toolOf(tool).id, [...path, 'tools', index], here))
       }
       if (step.kind === 'computer') add('connections', step.browser.connection, [...path, 'browser', 'connection'], here)
-      if (step.kind === 'workbench') add('connections', step.workbench.network?.connection, [...path, 'workbench', 'network', 'connection'], here)
+      if (step.kind === 'workbench') {
+        add('connections', step.workbench.network?.connection, [...path, 'workbench', 'network', 'connection'], here)
+        step.workbench.repositories?.forEach(({ connection }, index) => add('connections', connection, [...path, 'workbench', 'repositories', index, 'connection'], here))
+      }
       if (step.kind !== 'improve') return
       if ('rule' in step.score) add('rules', step.score.rule, [...path, 'score', 'rule'], here)
       else step.score.judges.forEach((judge, index) => add('judges', judge, [...path, 'score', 'judges', index], here))

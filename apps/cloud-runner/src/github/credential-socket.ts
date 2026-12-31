@@ -16,6 +16,10 @@
  * - `{ "op": "refused", "password": "<token>" }`, what Git says when the host refused a password, answers `{}`: the broker
  *   then asks for a new token before it gives one again (`refused`). The caller has the token already.
  * - `{ "op": "gh" }` answers `{ "token": "<token>", "host": "<host>" }`.
+ * - The socket of one session whose commits stand in a person's name (PRQ-6, `person-git/`) answers both from what holds for
+ *   the session (`person`): an access to push through the platform, a token that only reads, and for `gh` the folder of its
+ *   settings (`config`), which lead it to the session's own socket for the GitHub API, in place of a token.
+ *   `{ "op": "commit" }` says that a hook refused a commit for want of an account, and answers `{}`.
  * - Any other `op` (RUN-19's `api` included) is `bad_request`: the runner's GitLab client takes its token from
  *   `GitHostTokens` in the runner's own memory, so no socket hands a GitLab API token to a command.
  * - When the broker has no valid token: `{ "error": "unavailable", "message": <the broker's text> }`.
@@ -55,9 +59,17 @@ export interface CredentialSocketOptions {
   allowHttp: boolean
   /** RUN-19: the GitLab and generic connections' tokens, for any host other than GitHub's. */
   hostTokens?: Pick<GitHostTokens, 'forGit'>
+  /** PRQ-6: what holds for the session whose socket this is. Null: as without it. */
+  person?: SessionCredentials
   maxRequestBytes?: number
   readTimeoutMs?: number
   maxConnections?: number
+}
+
+export interface SessionCredentials {
+  forGit(protocol: string, host: string, path: string | undefined): Promise<CredentialAnswer | null>
+  forGh(): Promise<CredentialAnswer | null>
+  commitRefused(): Promise<void>
 }
 
 export interface CredentialSocket {
@@ -73,10 +85,12 @@ const Request = z.discriminatedUnion('op', [
     path: z.string().max(1024).optional(),
   }),
   z.strictObject({ op: z.literal('gh') }),
+  z.strictObject({ op: z.literal('commit') }),
   z.strictObject({ op: z.literal('refused'), password: z.string().min(1).max(MAX_REQUEST_BYTES) }),
 ])
 
-type Answer = Record<string, string | boolean>
+export type CredentialAnswer = Record<string, string | boolean>
+type Answer = CredentialAnswer
 type Result = 'ok' | 'not_connected' | 'unavailable' | 'bad_request'
 
 export async function startCredentialSocket(opts: CredentialSocketOptions): Promise<CredentialSocket> {
@@ -118,6 +132,12 @@ export async function startCredentialSocket(opts: CredentialSocketOptions): Prom
       opts.broker.refused(req.password)
       return {}
     }
+    if (req.op === 'commit') {
+      await opts.person?.commitRefused().catch(() => undefined)
+      return {}
+    }
+    const own = await personsAnswer(req)
+    if (own) return own
     if (req.op === 'gh') {
       try {
         const access = await opts.broker.get()
@@ -167,6 +187,20 @@ export async function startCredentialSocket(opts: CredentialSocketOptions): Prom
     }
   }
 
+  /** Null: the session has none of its own for this. */
+  async function personsAnswer(req: Extract<z.infer<typeof Request>, { op: 'git' | 'gh' }>): Promise<Answer | null> {
+    if (!opts.person) return null
+    const host = req.op === 'gh' ? opts.host.host : req.host.toLowerCase()
+    let found: Answer | null
+    try {
+      found = await (req.op === 'gh' ? opts.person.forGh() : opts.person.forGit(req.protocol.toLowerCase(), host, req.path))
+    } catch (error) {
+      found = { error: 'unavailable', message: error instanceof GitHubAccessError ? error.message : UNAVAILABLE_MESSAGE }
+    }
+    if (found) log({ op: req.op, host, result: found.error === undefined ? 'ok' : 'unavailable', reason: 'person' })
+    return found
+  }
+
   const onConnection = (socket: Socket) => {
     open++
     let counted = true
@@ -201,6 +235,8 @@ export async function startCredentialSocket(opts: CredentialSocketOptions): Prom
     const handle = (line: string) => {
       if (done) return
       clearTimeout(timer)
+      // one that connected before the socket was closed gets no token after it
+      if (isClosed) return finish({ error: 'unavailable', message: UNAVAILABLE_MESSAGE })
       socket.pause()
       void answer(line).then(finish, () => finish({ error: 'bad_request' }))
     }
@@ -221,6 +257,7 @@ export async function startCredentialSocket(opts: CredentialSocketOptions): Prom
     })
   }
 
+  let isClosed = false
   const server: Server = createServer({ allowHalfOpen: true }, onConnection)
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
@@ -235,6 +272,7 @@ export async function startCredentialSocket(opts: CredentialSocketOptions): Prom
   return {
     path: opts.path,
     close: () => new Promise<void>(resolve => {
+      isClosed = true
       // Bun does not always call close's callback once the last connection is gone; do not wait for it long.
       const timer = setTimeout(resolve, 200)
       server.close(() => { clearTimeout(timer); resolve() })

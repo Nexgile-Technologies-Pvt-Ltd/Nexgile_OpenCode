@@ -45,3 +45,5 @@ do.
 
 The finished letter, with its subject, ready to copy. Below it one or two lines for the person who asked: what is still in square brackets, and what you were not
 sure about. No explanation of how you wrote it.
+
+**Language:** write the letter in the one in which the customer wrote, unless the person asks for another one. What you say beside it is in the language of the person.

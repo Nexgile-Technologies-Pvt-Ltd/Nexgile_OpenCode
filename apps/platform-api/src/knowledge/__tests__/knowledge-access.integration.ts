@@ -41,6 +41,7 @@ import { FLAGS } from '../../flags/registry.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { insertToken } from '../../modules/api-tokens/store.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
+import { recordSkillReads, ruleSkillsOf } from '../../specs/agent-chat/skill-rules.ts'
 import { startCollab, type CollabService } from '../../specs/collab/index.ts'
 import { objectsPart, type ExportPartContext } from '../../privacy/export-job.ts'
 import { tablesPart } from '../../privacy/export-tables.ts'
@@ -116,8 +117,11 @@ interface Rests<A> {
 type Entry<A> = About<A> | Shows<A> | Quiet<A> | Taken<A> | Rests<A> | { none: string }
 
 const upload = (name: string) => ({ files: [{ name, contentType: 'text/markdown', sizeBytes: 5, sha256: sha(new TextEncoder().encode('other')) }] })
+/** The same content, which is what the answer names a file for. */
+const asked = (name: string, bytes: Uint8Array) => ({ files: [{ name, contentType: 'text/markdown', sizeBytes: bytes.length, sha256: sha(bytes) }] })
 const BEFORE_FILES = 'a source has no file before it was started: its numbers are of the documents at the source, for who manages connections'
 const COUNTED = 'the numbers of the documents at the source, by type and by reason, for who manages connections'
+const MINE = 'the files that the caller added by hand, and none that came from a source'
 const NO_FILE = 'a connection has no files: its sources do'
 
 const ofTree = (path = '') => `${org()}/knowledge-places/${project}/tree${path}`
@@ -127,6 +131,10 @@ const ROUTES: Record<string, Entry<Call>> = {
   'specs.knowledge.project.list': { shows: () => ['GET', inProject('/knowledge')] },
   'specs.knowledge.org.upload': { taken: () => ['POST', `${org()}/knowledge`, upload('Falkensee policy.md')], refused: 'name_taken' },
   'specs.knowledge.project.upload': { taken: () => ['POST', inProject('/knowledge'), upload('Falkensee notes.md')], refused: 'name_taken' },
+  'specs.knowledge.org.added': { none: MINE },
+  'specs.knowledge.project.added': { none: MINE },
+  'specs.knowledge.org.checkFiles': { none: 'asked by Owners and Admins of the organisation alone, whom the list below has no reader of; it is the function of specs.knowledge.project.checkFiles' },
+  'specs.knowledge.project.checkFiles': { shows: () => ['POST', inProject('/knowledge/check'), asked('Falkensee notes.md', markdown('Falkensee notes', SAID))] },
   'specs.knowledge.org.createNote': { taken: () => ['POST', `${org()}/knowledge/notes`, { name: 'Falkensee policy.md', markdown: 'Mine' }], refused: 'name_taken' },
   'specs.knowledge.project.createNote': { taken: () => ['POST', inProject('/knowledge/notes'), { name: 'Falkensee notes.md', markdown: 'Mine' }], refused: 'name_taken' },
   'specs.knowledge.search': { shows: () => ['GET', inProject('/knowledge/search?q=depot&limit=20')] },
@@ -312,6 +320,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   propose_difference_reasons: { none: 'reasons for differences between two runs' },
   note_for_next_run: { none: "a run's own words for the next run of its automation" },
   note_only_on_paper: { none: 'what a long recovery run found in no code; its page shows each to who may read the file (recovery/__tests__/run-sources.integration.ts)' },
+  read_run_page: { none: 'the draft of a page that the same run wrote for the same person; what its answer read of files counts as read by whoever reads it (recovery/__tests__/run-branches.integration.ts)' },
   read_learning_places: { none: 'where people corrected the agents: chats they shared, comments, suggestions and runs of the project; nothing of a knowledge page' },
   note_learning_patterns: { none: "a run's own words for its second answer" },
   propose_improvement: { none: 'a proposal for a skill of the project' },
@@ -321,6 +330,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   search_specs: { none: 'finds what was written here; search_knowledge finds files' },
   list_topics: { none: 'the topics of a project, and passages of the documents written here' },
   record_topics: { none: 'what the documents written here say about a topic' },
+  record_requirement_cases: { none: 'which criteria of a page written here answer a case' },
   read_wireframe: { none: MADE_HERE },
   read_spec_index: { none: 'the folders, the documents written here and their headings' },
   read_connected_system: { none: 'asks another system of the organisation, whose answer is no knowledge file' },
@@ -336,6 +346,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   read_tracker_item: { none: "a ticket with its comments, and which of its files are in Knowledge: those are the project's own, like an upload" },
   read_ticket_file: { none: "brings a file of a ticket into Knowledge, where it is the project's own, like an upload" },
   list_repository_templates: { none: NO_KNOWLEDGE },
+  read_repository_wiki: { none: 'pages written from the code of a repository, which rest on no knowledge file' },
   read_demand_section: { none: MADE_HERE },
   list_demands: { none: MADE_HERE },
   list_change_requests: { none: MADE_HERE },
@@ -984,10 +995,9 @@ async function callTool(person: Person, name: string, args: Args, model?: string
   const chatId = Bun.randomUUIDv7()
   const messageId = Bun.randomUUIDv7()
   await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${project}, ${person.userId})`
-  // the project's writing rules count as read (SSK-2.2): test/skill-rules.integration.ts tests those
-  await w.t.admin`
-    insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd, skill_reads) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5,
-      (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${project} and d.kind = 'skill' and d.deleted_at is null))`
+  await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
+  // the project's writing rules count as read (SSK-2.2), with the list of cases under them: test/skill-rules.integration.ts tests those
+  await w.t.db.withOrg(A, async (tx) => recordSkillReads(tx, { chatId, messageId }, await ruleSkillsOf(tx, project, true)), { name: 'test.rules_read' })
   const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: person.userId, orgId: A, projectId: project, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId }, ...(model ? { model } : {}) })
   const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
   await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => app.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }))

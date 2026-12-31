@@ -42,3 +42,6 @@ A wrong query does not fail. It gives a number that looks right. So most of the 
 When somebody only wants a query written: the query, one line on how it counts, and which names of columns you assumed because you do not know the tables. Say it when you could not run it.
 
 When a query is to be repaired: first what is wrong and what it does to the numbers, then the new one.
+
+**Language:** write in the one that is asked for. When nobody names one, take the one in which the person writes to you, also for the headings and for the words of the
+forms in this folder.

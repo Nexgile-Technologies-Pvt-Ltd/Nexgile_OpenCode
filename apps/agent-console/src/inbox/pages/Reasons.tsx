@@ -85,8 +85,15 @@ export function AllSeen({ view, times, now }: { view: Approval; times: Times; no
         ))}
       </ul>
       {view.seenLeftOut > 0 && <p className="mt-3 text-label text-secondary">{t('inbox.data.leftOut', { count: view.seenLeftOut })}</p>}
+      <OnBench view={view} />
     </>
   )
+}
+
+/** The page of the workbench shows what was done there better than this one could. */
+function OnBench({ view: { seenOnBench } }: { view: Approval }) {
+  const { t } = useTexts()
+  return seenOnBench > 0 ? <p className="mt-3 text-label text-secondary">{t('inbox.data.onBench', { count: seenOnBench })}</p> : null
 }
 
 function Seen({ seen, before, view, times, now }: { seen: SeenData; before: Before[]; view: Approval; times: Times; now: Now | undefined }) {

@@ -8,6 +8,7 @@
  */
 import type { Db } from '@nexgile/db'
 import type { Logger } from '../../observability/logger.ts'
+import { PURSE_KEPT_DAYS } from './budgets.ts'
 import type { UsageMetrics } from './metrics.ts'
 
 export const RECONCILE_DAYS = 3
@@ -65,11 +66,13 @@ export interface UsageRetention {
   events: number
   daily: number
   notices: number
+  /** Of budgets in money (CTL-1): entries, sums, purses and notices. */
+  spend: number
 }
 
 export async function runUsageRetention(db: Db, now: Date): Promise<UsageRetention> {
   const before = (ms: number) => new Date(now.getTime() - ms)
-  const out: UsageRetention = { events: 0, daily: 0, notices: 0 }
+  const out: UsageRetention = { events: 0, daily: 0, notices: 0, spend: 0 }
   const loop = async (fn: () => Promise<number>): Promise<number> => {
     let total = 0
     for (;;) {
@@ -86,6 +89,23 @@ export async function runUsageRetention(db: Db, now: Date): Promise<UsageRetenti
   out.daily = await loop(async () =>
     (await db.system('retention.sweep', (tx) => tx.named('usage.retention_daily')`
       delete from usage_daily where ctid in (select ctid from usage_daily where day < ${monthsAgo(25)}::date limit ${BATCH}) returning 1`)).length,
+  )
+  // CTL-1: the entries as long as the events they come from, the sums as long as the rollups, settled purses for a month
+  out.spend = await loop(async () =>
+    (await db.system('retention.sweep', (tx) => tx.named('spend.retention_entries')`
+      delete from spend_entries where ctid in (select ctid from spend_entries where at < ${before(400 * DAY)} limit ${BATCH}) returning 1`)).length,
+  )
+  out.spend += await loop(async () =>
+    (await db.system('retention.sweep', (tx) => tx.named('spend.retention_buckets')`
+      delete from spend_buckets where ctid in (select ctid from spend_buckets where at < ${new Date(monthsAgo(25))} limit ${BATCH}) returning 1`)).length,
+  )
+  out.spend += await loop(async () =>
+    (await db.system('retention.sweep', (tx) => tx.named('spend.retention_purses')`
+      delete from spend_purses where ctid in (select ctid from spend_purses where settled_at < ${before(PURSE_KEPT_DAYS * DAY)} limit ${BATCH}) returning 1`)).length,
+  )
+  out.spend += await loop(async () =>
+    (await db.system('retention.sweep', (tx) => tx.named('spend.retention_notices')`
+      delete from spend_notices where ctid in (select ctid from spend_notices where sent_at < ${new Date(monthsAgo(13))} limit ${BATCH}) returning 1`)).length,
   )
   out.notices = await loop(async () =>
     (await db.system('retention.sweep', (tx) => tx.named('usage.retention_notices')`

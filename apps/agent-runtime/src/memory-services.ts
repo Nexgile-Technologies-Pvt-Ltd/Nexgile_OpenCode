@@ -141,6 +141,8 @@ export type ServiceConnected = { kind: 'connected'; /** So long it took until th
 
 type Promised = Pick<MemoryServiceKind, 'promises'>
 /** One service, and how the area uses it. */
+/** Of a key that somebody gives. `waits`: another administrator agrees first, and the key is given then. */
+export type KeyAnswer = { kind: 'given' | 'waits' } | { kind: 'no_service' | 'elsewhere' } | { kind: 'named'; secret: string } | NotGood | (SettingAnswer & { kind: 'refused' })
 export interface PlaceNow extends ServiceStands {
   service: string
   title: string
@@ -295,9 +297,12 @@ export class MemoryServicePages {
     return trial.ok ? null : { kind: 'not_good', field: 'talks', problem: trial.problem, message: trial.message }
   }
 
-  /** Another key for a service that the area has. `service`: null for the one that agents read from. */
-  async giveKey(areaId: string, service: string | null, value: string, by: string): Promise<{ kind: 'given' } | { kind: 'no_service' | 'elsewhere' } | { kind: 'named'; secret: string } | NotGood> {
-    const { clock, ring, services, settings, store } = this.options
+  /**
+   * Another key for a service that the area has. `service`: null for the one that agents read from. `reason`: one that uses a secret of the area gets its own
+   * again, which is a change of its setting. Without it, that one is only named.
+   */
+  async giveKey(areaId: string, service: string | null, value: string, by: string, reason: string | null = null): Promise<KeyAnswer> {
+    const { clock, ring, services, settings, settingsDesk, store } = this.options
     const some = usableKey({}, value)
     if ('kind' in some) return some
     const [open] = (await store.inArea(areaId, (tx) => services.all(tx, areaId), 'memory_service.open')).filter(({ row }) => service === null || row.kind === service)
@@ -305,10 +310,21 @@ export class MemoryServicePages {
     const usable = usableKey(open.kind, value)
     if ('kind' in usable) return usable
     const secret = nameIn(open.settings.key)
-    if (secret !== null) return { kind: 'named', secret }
-    if (open.settings.key !== 'stored') return { kind: 'elsewhere' }
+    if (secret !== null && reason === null) return { kind: 'named', secret }
+    if (secret === null && open.settings.key !== 'stored') return { kind: 'elsewhere' }
     const trial = await this.tried(areaId, open.row.kind, open.settings, () => Promise.resolve(usable.key))
     if ('kind' in trial) return trial
+    if (secret !== null) {
+      const name = settingOfService(open.row.kind)
+      const { value: before, change: last } = settingsDesk.one(areaId, name)
+      if (before === null) return { kind: 'elsewhere' }
+      const answer = await settingsDesk.change(areaId, { name, value: { ...(before as JsonObject), key: 'stored' }, replaces: last?.row.number ?? null, reason: reason!, by }, async (tx) => {
+        await putServiceKey(tx, { keys: settings.encryptionKeys, clock }, { kind: open.row.kind, value: usable.key, actor: { kind: 'person', id: by } })
+      })
+      if (answer.kind === 'refused') return answer
+      ring(areaId, true)
+      return { kind: answer.kind === 'waits' ? 'waits' : 'given' }
+    }
     const isKept = await store.inArea(areaId, async (tx) => {
       if (!(await getMemoryServices(tx)).some(({ id }) => id === open.row.id)) return false
       await putServiceKey(tx, { keys: settings.encryptionKeys, clock }, { kind: open.row.kind, value: usable.key, actor: { kind: 'person', id: by } })

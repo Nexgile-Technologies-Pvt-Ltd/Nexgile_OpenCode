@@ -20,6 +20,8 @@ describe('GitCredentialsRequest', () => {
   test('takes no fields, or repositoryIds, and nothing else', () => {
     expect(GitCredentialsRequest.parse({})).toEqual({})
     expect(GitCredentialsRequest.parse({ repositoryIds: ['r1'] })).toEqual({ repositoryIds: ['r1'] })
+    expect(GitCredentialsRequest.parse({ use: 'talk' })).toEqual({ use: 'talk' })
+    expect(() => GitCredentialsRequest.parse({ use: 'write' })).toThrow()
     expect(() => GitCredentialsRequest.parse({ workspaceId: 'x' })).toThrow()
     expect(() => GitCredentialsRequest.parse({ repositoryIds: [''] })).toThrow()
   })

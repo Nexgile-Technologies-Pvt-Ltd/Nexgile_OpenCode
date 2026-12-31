@@ -233,6 +233,8 @@ export interface ApprovalPart extends AskedPart {
   /** Null also for who may not see it. */
   amount: { value: string; currency: string } | null
   state: ApprovalRowState
+  /** Enough people have said yes for this time. It is `open` until then, and waits for nobody. */
+  goesAt: Date | null
   peopleNeeded: number
   /** Who has said yes or no. */
   decisions: Array<{ person: string; isMine: boolean; answer: 'yes' | 'no'; at: Date }>
@@ -436,6 +438,8 @@ export interface ConversationsOptions {
   room?: WholeRoom | undefined
   /** The headers that the connections of an area pass on from a message (`pass_on`). Left out: none. */
   passesOn?(areaId: string): readonly string[]
+  /** Whether anybody looks at how good the work of the area is. Then it is written down when somebody asks the same once more or wants a person (EVA-7). Left out: nobody does. */
+  looksAtWork?(areaId: string): boolean
   /** Gets a run whose rows are written and that may begin now. */
   onReady(start: RunStart): void
   /** A message waits in the line. */

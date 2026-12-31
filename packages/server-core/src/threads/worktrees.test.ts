@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getThreadCommandEnv } from '@nexgile/shared/agent'
+import { CO_AUTHOR_SETTING, NO_COMMIT_SETTING } from '@nexgile/shared/git/person-git'
 import { setExtraCommandEnv } from '@nexgile/shared/agent/extra-env'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
@@ -26,7 +27,7 @@ import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadRunner, type ThreadRunnerSessions } from './runner'
 import { folderChanges } from './verify'
-import { ThreadWorktrees } from './worktrees'
+import { chatHooks, setPersonInHooks, ThreadWorktrees } from './worktrees'
 import { setWorktreeSubmodules } from '../services/coding-repos/worktree-submodules'
 
 const sh = (cwd: string, args: string[], env: Record<string, string> = {}) =>
@@ -255,6 +256,48 @@ describe('ThreadWorktrees', () => {
     // A commit outside the thread's commands carries none.
     sh(repo, ['commit', '-q', '--allow-empty', '-m', 'mine'])
     expect(sh(repo, ['log', '-1', '--format=%B'])).not.toContain('Nexgile-Thread')
+  })
+
+  it.skipIf(process.platform === 'win32')('PRQ-6: names the person beside our bot, and makes no commit in our name where only theirs counts', async () => {
+    const { PATH } = process.env
+    const bin = join(dir, 'bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'git-credential-nexgile'), `#!/bin/sh\necho "$1" >> ${dir}/told\n`, { mode: 0o755 })
+    try {
+      setPersonInHooks(true)
+      process.env.PATH = `${bin}:${PATH}`
+      const place = await worktrees.prepare({ projectId: 'proj_1a2b3c4d', threadId: 'thr_ffffffff0000', title: 'x', folder: repo })
+      if (place.kind !== 'worktree') throw new Error('expected a worktree')
+      const thread = worktrees.commandEnv('proj_1a2b3c4d', 'thr_ffffffff0000', {})
+      const chat = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.hooksPath', GIT_CONFIG_VALUE_0: chatHooks(join(dir, 'chat-hooks')) }
+      writeFileSync(join(repo, '.git', 'hooks', 'commit-msg'), '#!/bin/sh\necho "Checked-By: repo-hook" >> "$1"\n', { mode: 0o755 })
+      sh(repo, ['config', CO_AUTHOR_SETTING, 'Zoë Müller <1+zoe@users.noreply.github.com>'])
+      for (const [cwd, env, isThread] of [[place.worktree, thread, true], [repo, chat, false]] as const) {
+        sh(cwd, ['commit', '-q', '--allow-empty', '-m', 'one'], env)
+        const message = sh(cwd, ['log', '-1', '--format=%B'])
+        expect(message).toContain('Co-authored-by: Zoë Müller <1+zoe@users.noreply.github.com>')
+        expect(message).toContain('Checked-By: repo-hook')
+        expect(message.includes('Nexgile-Thread')).toBe(isThread)
+        sh(cwd, ['commit', '-q', '--allow-empty', '--amend', '--no-edit'], env)
+        expect(sh(cwd, ['log', '-1', '--format=%B']).match(/Zoë/g)).toHaveLength(1)
+      }
+      sh(repo, ['config', CO_AUTHOR_SETTING, ''])
+      sh(repo, ['commit', '-q', '--allow-empty', '-m', 'two'], chat)
+      expect(sh(repo, ['log', '-1', '--format=%B'])).not.toContain('Co-authored-by')
+      sh(repo, ['config', NO_COMMIT_SETTING, 'Link your GitHub account first.'])
+      for (const [cwd, env] of [[place.worktree, thread], [repo, chat]] as const) {
+        const head = sh(cwd, ['rev-parse', 'HEAD'])
+        for (const more of [[], ['--no-verify']]) expect(() => sh(cwd, ['commit', '-q', '--allow-empty', '-m', 'no', ...more], env)).toThrow('Link your GitHub account first.')
+        expect(sh(cwd, ['rev-parse', 'HEAD'])).toBe(head)
+      }
+      expect(readFileSync(join(dir, 'told'), 'utf8')).toBe('commit\n'.repeat(4))
+      // Outside the cloud the hooks have none of it
+      setPersonInHooks(false)
+      expect(readFileSync(join(chatHooks(join(dir, 'desktop')), 'prepare-commit-msg'), 'utf8')).not.toContain(NO_COMMIT_SETTING)
+    } finally {
+      process.env.PATH = PATH
+      setPersonInHooks(false)
+    }
   })
 
   it('refuses a commit that holds the value of a secret of the thread\'s commands, also with --no-verify', async () => {

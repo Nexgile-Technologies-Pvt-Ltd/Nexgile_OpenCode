@@ -14,10 +14,10 @@ const SAY: ProposedEdit = { do: 'say', agent: 'help-desk', text: 'Ask which devi
 const way = (over: Partial<Way> = {}): Way => ({ edits: [SAY], missing: null, why: 'Because.', left: null, runs: [run('good'), run('good')], ...over })
 const state = (over: Partial<ImproveState> = {}): ImproveState => ({ cases: [id(1), id(2)], before: [run('not_good'), run('not_good')], ways: [way()], best: 0, tests: [], testsOf: 0, spentUsd: '0.1', ...over })
 const group = (n: number, over: Partial<StudioWrongGroup> = {}): StudioWrongGroup =>
-  ({ id: id(n), name: `Group ${n}`, cause: 'instructions', cases: 5, from: { low_score: 5, mark: 0, repair: 0, said_no: 0, test: 0 }, agent: 'help-desk', since: null, last: '2026-12-28', ...over })
+  ({ id: id(n), name: `Group ${n}`, cause: 'instructions', cases: 5, from: { low_score: 5, mark: 0, repair: 0, said_no: 0, test: 0, error: 0, asked_again: 0, handed_over: 0 }, agent: 'help-desk', since: null, last: '2026-12-28', findingId: null, ...over })
 const change = (of: number, over: Partial<StudioImproveChange> = {}): StudioImproveChange => ({
   id: id(100 + of), runtime: { id: id(50), name: 'Help desk' }, area: 'help-desk', testArea: 'try-out', usd: '2.5', costUsd: '1', startedBy: null, startedAt: '2026-12-28T10:00:00.000Z', endedAt: '2026-12-28T10:05:00.000Z', state: 'done', message: null,
-  version: 3, group: { id: id(of), name: `Group ${of}`, cause: 'instructions', cases: 5 }, ways: 3, isOwn: false, ended: 'all', verdict: 'better', decision: null, ...over,
+  version: 3, group: { id: id(of), name: `Group ${of}`, cause: 'instructions', cases: 5 }, ways: 3, isOwn: false, isByItself: false, ended: 'all', verdict: 'better', decision: null, ...over,
 })
 const look = (groups: StudioWrongGroup[]) => ({ runtime: { id: id(50), name: 'Help desk' }, area: 'help-desk', report: { groups } }) as unknown as StudioWrongLook
 const shown = (over: Partial<StudioImproveChangeLook> = {}): StudioImproveChangeLook => ({ change: change(1), tried: state() as unknown as Record<string, unknown>, models: {}, decision: null, files: [], isOutdated: false, newestVersion: 3, ...over })

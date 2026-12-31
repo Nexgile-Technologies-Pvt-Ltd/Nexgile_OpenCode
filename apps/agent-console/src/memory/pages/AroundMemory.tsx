@@ -5,11 +5,11 @@ import { areaPath } from '../../state/address.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { LinkButton } from '../../ui/Link.tsx'
 import { KnownPart } from '../../ui/Page.tsx'
-import { visible } from '../../ui/outside.ts'
+import { OF_PROGRAMS } from '../from.ts'
 import { agentsOf, countsOf, type Growth, monthsOf } from '../growth.ts'
 import { monthIn } from '../words.ts'
 import { GrowthChart, INK } from './GrowthChart.tsx'
-import { DeleteMine, SaveMine } from './MyMemory.tsx'
+import { countText, DeleteMine, SaveMine } from './MyMemory.tsx'
 
 export const CARD = 'min-w-0 rounded-lg border bg-paper px-4 py-3'
 /** While something is being deleted, the page counts along. */
@@ -34,7 +34,7 @@ export function GrowthCard({ area, agent }: { area: string; agent: string }) {
       <KnownPart known={known} isSecond>
         {data && (
           <>
-            {agent !== '' && <p className="text-label break-words text-secondary">{t('memories.growth.of', { agent })}</p>}
+            {agent !== '' && <p className="text-label break-words text-secondary">{agent === OF_PROGRAMS ? t('memories.programs') : t('memories.growth.of', { agent })}</p>}
             {entries === 0 ? <p className="mt-2 text-label text-secondary">{t('memories.growth.none')}</p> : <Drawn growth={data} counts={counts} agent={agent} />}
             {data.deletions.map(({ id: one, entries: all, left }) => (
               <p key={one} className="mt-3 text-label">
@@ -88,7 +88,7 @@ function Drawn({ growth, counts, agent }: { growth: Growth; counts: Growth['coun
             <tbody>
               {agents.map((one) => (
                 <tr key={one.agent}>
-                  <th scope="row" className="px-2 py-1 text-start font-normal wrap-anywhere">{one.agent}</th>
+                  <th scope="row" className="px-2 py-1 text-start font-normal wrap-anywhere">{one.agent === OF_PROGRAMS ? t('memories.programs') : one.agent}</th>
                   {cell(one.entries)}
                   {cell(one.used)}
                 </tr>
@@ -116,7 +116,8 @@ function Drawn({ growth, counts, agent }: { growth: Growth; counts: Growth['coun
 }
 
 export function MineCard({ area, me }: { area: AreaOfMe; me: { name: string } }) {
-  const { t } = useTexts()
+  const texts = useTexts()
+  const { t } = texts
   const id = useId()
   const known = useAnswer('my_memory.list', { params: { area: area.id } })
   const { data } = known
@@ -129,7 +130,7 @@ export function MineCard({ area, me }: { area: AreaOfMe; me: { name: string } })
         {data && (
           <>
             <p className="mt-1 text-label break-words text-secondary">
-              {data.count === 0 ? t(data.isSetUp ? 'memories.mine.none' : 'memories.mine.notSetUp') : `${t('memories.mine.count', { count: data.count, name: visible(me.name) })} ${t('memories.mine.agents', { count: data.agents })}`}
+              {data.count === 0 ? t(data.isSetUp ? 'memories.mine.none' : 'memories.mine.notSetUp') : countText(texts, data, me.name)}
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               <LinkButton to={areaPath(area.id, 'memory', 'me')}>{t(data.count === 0 ? 'memories.mine.more' : 'memories.mine.see')}</LinkButton>

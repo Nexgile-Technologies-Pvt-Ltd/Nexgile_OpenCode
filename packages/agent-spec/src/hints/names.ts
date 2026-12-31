@@ -176,6 +176,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'prompts.*.read') return things(here, 'reads').filter(({ name }) => textAt(here.value('reads', name), ['call', 'prompt']) !== '')
       if (where === 'write_files.templates.*.template') return things(here, 'templates')
       if (where === 'workbench.network.connection') return connections(here, 'web')
+      if (where === 'workbench.repositories.*.connection') return connections(here, 'git')
       if (where === 'memory.about') return fieldsOf(at(file, ['input']))
       if (where === 'team.helpers.*.package') return offering(here, 'agent')
       if (where === 'team.helpers.*.release') return rangesOf(here, beside('package'), 'agent', beside('agent'))
@@ -193,6 +194,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (/(?:^|\.)steps\.\*\.score\.field$/.test(where)) return fieldsOf(here.value('rules', beside('rule')).output)
       if (/(?:^|\.)steps\.\*\.(?:sources|worker)\.model$/.test(where)) return models(here)
       if (/(?:^|\.)steps\.\*\.(?:browser|workbench\.network)\.connection$/.test(where)) return connections(here, 'web')
+      if (/(?:^|\.)steps\.\*\.workbench\.repositories\.\*\.connection$/.test(where)) return connections(here, 'git')
       if (!/(?:^|\.)steps\.\*\.[a-z_]+(?:\.\*)?$/.test(where)) return null
       // the workers of a plan use what its agent may use, and nothing else
       if (path.at(-2) === 'tools') return toolsOf(here, textAt(at(file, path.slice(0, -2)), ['agent']))

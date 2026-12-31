@@ -3,7 +3,7 @@
  * word of a model as text. Address: `#<run>` for a night, `#<run>/<number>` for the sentences behind a number.
  */
 import type { Evidence } from '../count.ts'
-import { sayValue } from '../say.ts'
+import { sayEven, sayValue } from '../say.ts'
 import { NUMBER_IDS, NUMBERS, type NumberId } from '../targets.ts'
 import { changesOf, nightBefore, type Change } from './change.ts'
 import { unpack, type Packed } from './pack.ts'
@@ -232,7 +232,7 @@ function worseCard(night: Night, before: Night | null): HTMLElement {
   const agent = since?.commits.filter((c) => c.agent).length ?? 0
   return el('section', { class: `card stack ${worse.length > 0 ? 'worse' : ''}`, style: 'gap: 8px' },
     el('h2', {}, worse.length > 0 ? `Worse than before: ${worse.length === 1 ? 'one number' : `${worse.length} numbers`}` : 'Nothing got worse'),
-    worse.length > 0 && el('ul', {}, ...worse.map((c) => el('li', {}, el('span', { class: 'wide' }, el('b', {}, titleOf(c.id)), ` ${said(c.id, c.to, night)}, it was ${said(c.id, c.from, before)}${c.fell ? '. It met its target before.' : ''}`), el('button', { class: 'button', type: 'button', 'aria-label': `Open the sentences of: ${titleOf(c.id)}`, onclick: () => open(night, c.id) }, 'Open')))),
+    worse.length > 0 && el('ul', {}, ...worse.map((c) => el('li', {}, el('span', { class: 'wide' }, el('b', {}, titleOf(c.id)), ` ${said(c.id, c.to, night)}, it was ${said(c.id, c.from, before)}${c.even ? `; ${sayEven(c, night.numbers[c.id]!.unit)}` : ''}${c.fell ? '. It met its target before.' : ''}`), el('button', { class: 'button', type: 'button', 'aria-label': `Open the sentences of: ${titleOf(c.id)}`, onclick: () => open(night, c.id) }, 'Open')))),
     better.length > 0 && el('p', { class: 'quiet' }, `Better: ${names(better)}.`),
     el('p', { class: 'quiet small' }, `Compared with ${beforeDay}.${missing > 0 ? ` There was no run on ${missing === 1 ? 'the night' : `the ${missing} nights`} between.` : ''}`),
     since === null

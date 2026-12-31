@@ -26,10 +26,10 @@ import { Id, Timestamp } from './common.ts'
 import { SUGGESTION_LIMITS } from './specs-suggestions.ts'
 
 /**
- * SAG-01's `draft` and `refine`, SAG-08's two checks, DOC-1.2's `feature_update`; SAG-05 and SAG-06 add theirs on the
- * server (`registerAgentJobKind`).
+ * SAG-01's `draft` and `refine`, SAG-08's two checks, DOC-1.2's `feature_update`, DPH-1's `requirement_form`; SAG-05 and
+ * SAG-06 add theirs on the server (`registerAgentJobKind`).
  */
-export const AGENT_JOB_KINDS = ['draft', 'refine', 'analyze_requirements', 'check_against_code', 'feature_update'] as const
+export const AGENT_JOB_KINDS = ['draft', 'refine', 'analyze_requirements', 'check_against_code', 'feature_update', 'requirement_form'] as const
 export type AgentJobKindName = (typeof AGENT_JOB_KINDS)[number]
 
 /** The documents an agent job drafts or refines: a spec's document, or one of the project's three steering documents. */
@@ -200,7 +200,7 @@ export type AgentJobSourceView = z.infer<typeof AgentJobSourceView>
  * `check_against_code`: the spec's open work items when absent), no target, instruction or selection. DOC-1.2's
  * `feature_update` takes `specId` (a spec the feature is linked to) and `documentId` (the feature document), nothing
  * else: the agent suggests the edits that bring the feature up to date with that spec, as it does by itself when the
- * spec is finished.
+ * spec is finished. DPH-1's `requirement_form` takes `documentId` (a feature document), nothing else.
  */
 export const CreateAgentJobBody = z.strictObject({
   kind: z.enum(AGENT_JOB_KINDS),
@@ -595,6 +595,14 @@ export const MeetingPointsJobReport = z.object({
 })
 export type MeetingPointsJobReport = z.infer<typeof MeetingPointsJobReport>
 
+/** SOU-4's `meeting_cases` report: how many decisions the agent went through, and how many criteria and questions it found. They are in `specs.meetings.get`, for who may open the file. */
+export const MeetingCasesJobReport = z.object({
+  kind: z.literal('meeting_cases'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type MeetingCasesJobReport = z.infer<typeof MeetingCasesJobReport>
+
 /** RVW-6's `comment_checks` report: how many comments the agent looked at, and what it said. The answers are in the threads (`SpecComment.check`). */
 export const CommentChecksJobReport = z.object({
   kind: z.literal('comment_checks'),
@@ -611,6 +619,22 @@ export const FeatureTreeJobReport = z.object({
 })
 export type FeatureTreeJobReport = z.infer<typeof FeatureTreeJobReport>
 
+/** WHL-5's `weigh_report` report: how many lines of the report of a run it was asked about, and how many it weighed. What it said of them is in the report. */
+export const RunReportJobReport = z.object({
+  kind: z.literal('weigh_report'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type RunReportJobReport = z.infer<typeof RunReportJobReport>
+
+/** WHL-5's `report_change` report: how many decisions of the report of a run it wrote on the page. What it suggested stands on the page. */
+export const ReportChangeJobReport = z.object({
+  kind: z.literal('report_change'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type ReportChangeJobReport = z.infer<typeof ReportChangeJobReport>
+
 /** MAP-4's `design_update` report (how a feature works inside, or a part or piece of the system): how many finished specs it read. The suggestions are on the design. */
 export const DesignUpdateJobReport = z.object({
   kind: z.literal('design_update'),
@@ -618,6 +642,14 @@ export const DesignUpdateJobReport = z.object({
   cleared: z.literal(true).optional(),
 })
 export type DesignUpdateJobReport = z.infer<typeof DesignUpdateJobReport>
+
+/** DPH-1's `requirement_form` report (Bring this page to the new form): how many rules became requirements, how many stay as they are, and how many are left for another job. */
+export const RequirementFormJobReport = z.object({
+  kind: z.literal('requirement_form'),
+  counts: z.object({ rules: z.number().int().min(0), left: z.number().int().min(0), more: z.number().int().min(0) }),
+  cleared: z.literal(true).optional(),
+})
+export type RequirementFormJobReport = z.infer<typeof RequirementFormJobReport>
 
 /** RPO-16's `compare_features` report (the same capability in several systems): counts. The table is in `specs.comparisons.get`, for who may read every one of them. */
 export const CompareFeaturesJobReport = z.object({
@@ -666,6 +698,14 @@ export const RuleVerdictJobReport = z.object({
 })
 export type RuleVerdictJobReport = z.infer<typeof RuleVerdictJobReport>
 
+/** WHL-1's `read_product` and `product_tree` reports (a part of the reading of a recovery run, and its tree): counts. The tree is the run's. */
+export const ProductReadingJobReport = z.object({
+  kind: z.enum(['read_product', 'product_tree']),
+  runId: Id,
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type ProductReadingJobReport = z.infer<typeof ProductReadingJobReport>
+
 /** OLD-6's `check_sentences`, `reword_rules` and `check_new_words` reports (some rules of a change of words): counts. The words are in `specs.wordChanges.texts`. */
 export const WordChangeJobReport = z.object({
   kind: z.enum(['check_sentences', 'reword_rules', 'check_new_words']),
@@ -682,7 +722,16 @@ export const ValueChangeJobReport = z.object({
 })
 export type ValueChangeJobReport = z.infer<typeof ValueChangeJobReport>
 
-export const AgentJobReport = z.union([DesignUpdateJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, CommentChecksJobReport, FeatureTreeJobReport, WordChangeJobReport, ValueChangeJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, PastWorkJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, DifferenceChangesJobReport])
+/** DPH-5's `check_depth` report (is a page complete): which check, and how many requirements it looks at. What it found is in `specs.depthCheck.get`. */
+export const DepthCheckJobReport = z.object({
+  kind: z.literal('check_depth'),
+  checkId: Id,
+  documentId: Id.optional(),
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type DepthCheckJobReport = z.infer<typeof DepthCheckJobReport>
+
+export const AgentJobReport = z.union([DepthCheckJobReport, DesignUpdateJobReport, RequirementFormJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, MeetingCasesJobReport, CommentChecksJobReport, FeatureTreeJobReport, RunReportJobReport, ReportChangeJobReport, WordChangeJobReport, ValueChangeJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, PastWorkJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, ProductReadingJobReport, DifferenceChangesJobReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

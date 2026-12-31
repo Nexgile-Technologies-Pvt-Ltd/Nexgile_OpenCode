@@ -1,5 +1,5 @@
 /** Agents with a workbench (docs/agents/workbench.md), in a step of its own or as a tool: what would make every run of them fail, or do more than their file says. */
-import { type Agent, agentOfStep, type Step, filePath, isOfSites, type ProblemPath, type Workbench } from '../schema/index.ts'
+import { type Action, type Agent, agentOfStep, filePath, type GitActionCall, isGitCall, isOfSites, type ProblemPath, type Step, toolOf, type Workbench } from '../schema/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -9,6 +9,7 @@ const cannotHave = (kind: Step['kind']): kind is keyof typeof NOT_THERE => Objec
 
 export function checkWorkbenches(known: Known, add: Add): void {
   for (const agent of Object.values(known.pkg.agents)) {
+    checkRequests(known, agent, add)
     if (!agent.workbench) continue
     const file = filePath('agents', agent.id)
     checkNetwork(known, `The agent "${agent.id}"`, agent.workbench, file, ['workbench'], add)
@@ -26,6 +27,7 @@ export function checkWorkbenches(known: Known, add: Add): void {
     for (const { step, path } of known.stepsOf(workflow)) {
       const id = agentOfStep(step)
       const agent = id === null ? undefined : known.agent(id)
+      checkPushes(known, step, agent, file, path, add)
       if (agent?.workbench && cannotHave(step.kind)) {
         add({
           code: 'WORKBENCH_NOT_THERE', file, path: [...path, 'agent'],
@@ -52,6 +54,49 @@ export function checkWorkbenches(known: Known, add: Add): void {
         })
       }
     }
+  }
+}
+
+type GitAction = Action & { call: GitActionCall }
+/** The actions of an agent that take something out of a repository on its workbench. An answer in a pull request needs none. */
+const pushesOf = (known: Known, agent: Agent): GitAction[] => known.actionsOf(agent).flatMap((id) => pushIn(known.action(id)) ?? [])
+const pushIn = (action: Action | undefined): GitAction | null => (action && isGitCall(action.call) && action.call.git !== 'answer_review' ? (action as GitAction) : null)
+
+/** A push takes what lies on a workbench, so the agent needs one with a repository of the same connection in each step in which it works. */
+function checkPushes(known: Known, step: Step, agent: Agent | undefined, file: string, path: ProblemPath, add: Add): void {
+  const alone = step.kind === 'action' ? pushIn(known.action(step.action)) : null
+  if (alone) {
+    add({
+      code: 'PUSH_WITHOUT_REPOSITORY', file, path: [...path, 'action'],
+      message: `The step "${step.id}" does the action "${alone.id}", which pushes to a repository, and this step has no workbench on which something was changed.`,
+      fix: `Give the action to an agent, as "action:${alone.id}" in its "tools", and let it work in a step of the kind "workbench" with "repositories".`,
+    })
+  }
+  if (!agent) return
+  const { repositories = [] } = (step.kind === 'workbench' ? step.workbench : step.kind === 'agent' ? agent.workbench : undefined) ?? {}
+  for (const member of step.kind === 'agent' ? known.teamOf(agent) : [agent]) {
+    for (const { id, connection } of pushesOf(known, member)) {
+      if (member === agent && repositories.some((one) => one.connection === connection)) continue
+      add({
+        code: 'PUSH_WITHOUT_REPOSITORY', file, path: [...path, 'agent'],
+        message: `The agent "${member.id}" has the action "${id}", which pushes over the connection "${connection}", and in the step "${step.id}" ${member === agent ? `it has no workbench with a repository of this connection` : 'it helps another agent, which has the workbench'}.`,
+        fix: member === agent
+          ? `${step.kind === 'workbench' ? `Name the repository in "repositories" of the workbench of the step "${step.id}"` : `Let it work in a step of the kind "workbench" with "repositories"`}, or take "action:${id}" out of "tools" in ${filePath('agents', member.id)}.`
+          : `Take "action:${id}" out of "tools" in ${filePath('agents', member.id)}, and give it to "${agent.id}".`,
+      })
+    }
+  }
+}
+
+function checkRequests(known: Known, agent: Agent, add: Add): void {
+  const all = pushesOf(known, agent)
+  for (const { id, connection, call } of all) {
+    if (call.git !== 'push' || call.new_branch || all.some((one) => one.connection === connection && one.call.git === 'open_pull_request')) continue
+    add({
+      code: 'PUSH_WITHOUT_REQUEST', file: filePath('agents', agent.id), path: ['tools', agent.tools.findIndex((ref) => toolOf(ref).kind === 'action' && toolOf(ref).id === id)],
+      message: `The agent "${agent.id}" has the action "${id}", which sends more commits to a pull request, and no action that opens one.`,
+      fix: `Give it an action with "git: open_pull_request" over the connection "${connection}", too. For a server without pull requests, write "new_branch: true" into "call" in ${filePath('actions', id)}.`,
+    })
   }
 }
 

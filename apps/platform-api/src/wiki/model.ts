@@ -1,0 +1,188 @@
+/**
+ * The model that writes a repository's wiki (docs/cloud/repository-wiki.md): the organisation's own, asked by this program as the chat
+ * of Cowork asks it (`modules/ai-settings/cowork.ts`), so no workspace has to run. A connection to a server of the company cannot be
+ * asked from here: the network of a workspace is needed for it, and the wiki says so (`no_model`).
+ *
+ * Each question has a most that it can cost (`mostUsd`), known before it is asked, so that a limit of money holds: that of the wiki and of all
+ * wikis (`store.setAside`), and the budgets of the organisation (docs/cloud/budgets.md), in which it counts as other work that nobody asked for.
+ */
+import { throughOutage, type OrgTx } from '@nexgile/db'
+import type { WikiProblem } from '@nexgile/platform-client'
+import type { AppDeps } from '../http/deps.ts'
+import { apiKeyOf, chatConnection, holdMoney, recordTokens } from '../modules/ai-settings/cowork.ts'
+import { askModel, chatModelNamed, chatModelsOf, ChatProblem, NOTHING_USED, type ChatModel, type ChatReply } from '../modules/ai-settings/cowork-models.ts'
+import type { Question } from './prompts.ts'
+
+export interface ModelAnswer {
+  text: string
+  usd: number
+  tokensIn: number
+  tokensOut: number
+  /** It ends before its end. */
+  isCut: boolean
+}
+
+export interface WikiModel {
+  name: string
+  /** The most that a question can cost. */
+  mostUsd(question: Question, maxTokens: number): number
+  ask(question: Question, opts: { signal: AbortSignal; maxTokens: number }): Promise<ModelAnswer>
+}
+
+/** The model did not answer. `isPassing`: later it may; `againAt`: when, where that is known. `usd`: what the provider counted all the same. */
+export class ModelRefused extends Error {
+  override readonly name = 'ModelRefused'
+  constructor(
+    readonly problem: WikiProblem,
+    readonly isPassing: boolean,
+    readonly usd: number,
+    readonly againAt: Date | null = null,
+  ) {
+    super(`The model did not answer: ${problem}`)
+  }
+}
+
+export interface WikiModels {
+  /** The model for an organisation; a wanted one that it does not have any more is its usual one. */
+  of(orgId: string, wanted: string | null): Promise<WikiModel | null>
+  names(tx: OrgTx): Promise<string[]>
+}
+
+/** For a model whose price is not known, so that a limit of money holds for it too: dollars for a million tokens, as the larger models cost. */
+const UNKNOWN_PRICE = { input: 5, output: 25 } as const
+/** Bytes of a token at the least: code with many signs and numbers has about this much. */
+const BYTES_OF_A_TOKEN = 2.5
+const LONGEST_MS = 300_000
+
+const PASSING: ReadonlySet<ChatProblem['code']> = new Set(['limited', 'timeout', 'provider'])
+const PROBLEMS: Readonly<Record<ChatProblem['code'], WikiProblem>> = { credentials: 'credentials', balance: 'balance', limited: 'busy', timeout: 'busy', provider: 'busy', model: 'model', too_long: 'answer', filtered: 'answer' }
+
+const tokensOf = (text: string): number => Math.ceil(Buffer.byteLength(text, 'utf8') / BYTES_OF_A_TOKEN)
+
+/** Its price is known, also when that is nothing. */
+interface Priced {
+  asked: ChatModel
+  priced: boolean
+}
+const priceOf = ({ asked, priced }: Priced): { input: number; output: number } => (priced ? asked.cost : UNKNOWN_PRICE)
+
+function usdOf(model: Priced, usage: ChatReply['usage']): number {
+  if (model.priced && usage.cost.total > 0) return usage.cost.total
+  const price = priceOf(model)
+  return ((usage.input + usage.cacheRead + usage.cacheWrite) * price.input + usage.output * price.output) / 1_000_000
+}
+
+/** What stands in for a provider in the local stack and in tests: `https://<nowhere>` is asked there. */
+export const FAKE_PROVIDER = 'https://made-up-model.invalid/v1'
+const toFake = (fakeUrl: string): typeof fetch =>
+  Object.assign((input: string | URL | Request, init?: RequestInit) => fetch(String(input instanceof Request ? input.url : input).replace(FAKE_PROVIDER, fakeUrl.replace(/\/+$/, '')), init), { preconnect: fetch.preconnect })
+
+export function wikiModels(deps: Pick<AppDeps, 'db' | 'keys' | 'usage' | 'logger' | 'config' | 'now'>): WikiModels {
+  const fakeUrl = deps.config.directModelFakeUrl
+  /** In the local stack every connection of the organisation leads to the made-up model. */
+  const fakeOf = async (tx: OrgTx): Promise<{ asked: ChatModel; name: string } | null> => {
+    const [row] = await tx.named('wiki.model.fake')<{ model: string | null }>`
+      select coalesce(default_model, models->>0) as model from org_ai_connections where org_id = ${tx.orgId} and workspace_scope = 'all' order by updated_at desc limit 1`
+    if (!row) return null
+    const like = chatModelNamed(chatModelsOf({ presetId: 'deepseek', providerType: 'pi', baseUrl: null }), 'made-up')
+    return like && { asked: { ...like, id: 'nexgile-fake-wiki', baseUrl: FAKE_PROVIDER, cost: { input: 1, output: 4, cacheRead: 0, cacheWrite: 0 } }, name: row.model ?? 'made-up' }
+  }
+  return {
+    async names(tx) {
+      if (fakeUrl) {
+        const fake = await fakeOf(tx)
+        return fake ? [fake.name] : []
+      }
+      return (await chatConnection(tx))?.models ?? []
+    },
+    async of(orgId, wanted) {
+      let asked: ChatModel
+      let name: string
+      let priced = true
+      let apiKey = 'made-up'
+      if (fakeUrl) {
+        const fake = await deps.db.withOrg(orgId, fakeOf, { name: 'wiki.model' })
+        if (!fake) return null
+        ;({ asked, name } = fake)
+      } else {
+        const selected = await deps.db.withOrg(orgId, async (tx) => {
+          const one = (wanted === null ? null : await chatConnection(tx, wanted)) ?? (await chatConnection(tx))
+          return one && { asked: one.asked, priced: one.priced, name: one.model, apiKey: await apiKeyOf(deps, tx, one.row) }
+        }, { name: 'wiki.model' })
+        if (!selected) return null
+        ;({ asked, priced, name, apiKey } = selected)
+      }
+      const work = { orgId, userId: null, work: 'other' } as const
+      return modelOf({ asked, priced }, name, {
+        apiKey,
+        ...(fakeUrl ? { fetch: toFake(fakeUrl) } : {}),
+        async hold(cost, signal) {
+          const held = await throughOutage(() => holdMoney(deps, work, { ...(priced ? cost : { most: 0, certain: 0 }), priced }, signal))
+          // others hold what is left of a budget: a minute later there is mostly room
+          if (held === 'busy') throw new ModelRefused('busy', true, 0)
+          if ('end' in held) throw new ModelRefused('budget', false, 0, new Date(held.end.resetsAt))
+          return held.purseId
+        },
+        // a model without a price counts as nothing in the budgets, which name it; the limits of the wikis take the usual price of a large one
+        counted: (usage, usd, purseId) => recordTokens(deps, { ...work, model: name, priced, turnId: crypto.randomUUID(), purseId, source: 'repository_wiki', usd: priced ? usd : 0 }, usage),
+      })
+    },
+  }
+}
+
+interface HowAsked {
+  apiKey: string
+  fetch?: typeof fetch
+  /** Before each question, with what it costs at most and in any case; answers the purse that holds it, or throws `ModelRefused`. */
+  hold: (cost: { most: number; certain: number }, signal: AbortSignal) => Promise<string | null>
+  /** After each question; without `usage`: it was sent, and nobody knows what it cost. */
+  counted: (usage: ChatReply['usage'] | null, usd: number, purseId: string | null) => Promise<void>
+}
+
+function modelOf(model: Priced, name: string, how: HowAsked): WikiModel {
+  const { asked } = model
+  const price = priceOf(model)
+  const certainUsd = ({ instructions, message }: Question) => ((tokensOf(instructions) + tokensOf(message) + 100) * price.input) / 1_000_000
+  const mostUsd = (question: Question, maxTokens: number) => certainUsd(question) + (Math.min(maxTokens, asked.maxTokens) * price.output) / 1_000_000
+  return {
+    name,
+    mostUsd,
+    async ask(question, { signal, maxTokens }) {
+      const { instructions, message } = question
+      const purseId = await how.hold({ most: mostUsd(question, maxTokens), certain: certainUsd(question) }, signal)
+      let text = ''
+      const answerOf = async (usage: ChatReply['usage'], isCut: boolean): Promise<ModelAnswer> => {
+        // a provider that does not count is counted by the letters that went and came
+        const counted = usage.input + usage.cacheRead + usage.cacheWrite + usage.output > 0
+        const tokensIn = counted ? usage.input + usage.cacheRead + usage.cacheWrite : tokensOf(instructions) + tokensOf(message)
+        const tokensOut = counted ? usage.output : tokensOf(text)
+        const usd = counted ? usdOf(model, usage) : (tokensIn * price.input + tokensOut * price.output) / 1_000_000
+        await how.counted(counted ? usage : { ...usage, input: tokensIn, output: tokensOut }, usd, purseId)
+        return { text, usd, tokensIn, tokensOut, isCut }
+      }
+      try {
+        const reply = await askModel(asked, { turns: [], message }, {
+          instructions, apiKey: how.apiKey, isPlain: true, maxTokens,
+          signal: AbortSignal.any([signal, AbortSignal.timeout(LONGEST_MS)]),
+          onText: (part) => {
+            text += part
+          },
+          ...(how.fetch ? { fetch: how.fetch } : {}),
+        })
+        return await answerOf(reply.usage, reply.cut)
+      } catch (cause) {
+        const problem = cause instanceof ChatProblem ? cause : null
+        // one that refused counted nothing; of one that was cut off without a count nobody knows it
+        const isRefused = problem !== null && problem.status !== null && problem.status >= 400
+        let usd = 0
+        if (isRefused) await how.counted(NOTHING_USED, 0, purseId)
+        else if (problem?.usage) usd = (await answerOf(problem.usage, true)).usd
+        else {
+          usd = text === '' ? 0 : (tokensOf(message) * price.input + tokensOf(text) * price.output) / 1_000_000
+          await how.counted(null, usd, purseId)
+        }
+        throw new ModelRefused(problem ? PROBLEMS[problem.code] : 'busy', !problem || PASSING.has(problem.code), usd)
+      }
+    },
+  }
+}

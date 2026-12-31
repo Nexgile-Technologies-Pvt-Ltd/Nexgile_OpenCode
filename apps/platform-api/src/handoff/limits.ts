@@ -15,6 +15,10 @@
  * more than `CLOUD_RUN_LIMITS.waitingPerOrg` runs of the organisation wait. An automation's run is refused with 402
  * `quota_exceeded` (`details.limitKey`), since the automation asks again by itself.
  *
+ * The threads that somebody starts from outside the app (DOR-1, cowork/threads) share these limits, under the same lock: they
+ * take a place and hold their budget as a run does, and a person's hour counts both. One that waits for a person holds its
+ * budget for the day on which it began to wait. What a token of the organisation starts is no request of a person.
+ *
  * The decisions are SAG-01's pure functions (`personRateDecision`, `dailyCostDecision`), unit-tested there.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -24,10 +28,11 @@ import { dailyCostDecision, HOUR_MS, toCents4, utcDay } from '../specs/agent-job
 
 export { dailyCostDecision, personRateDecision, type CostDecision, type RateDecision } from '../specs/agent-jobs/limits.ts'
 
-/** The organisation's runs that wait: for other work, or for room. */
+/** The organisation's runs that wait: for other work, or for room; and its threads from outside that wait for room. */
 export async function runsWaiting(tx: OrgTx): Promise<number> {
   const rows = await tx.named('handoff.limits.runs_waiting')<{ n: number }>`
-    select count(*)::int as n from work_item_runs where org_id = ${tx.orgId} and status = 'queued' and (waits_for <> '{}' or held_by is not null)`
+    select ((select count(*) from work_item_runs where org_id = ${tx.orgId} and status = 'queued' and (waits_for <> '{}' or held_by is not null))
+      + (select count(*) from cowork_threads where org_id = ${tx.orgId} and state = 'queued' and waits_for = 'active_runs'))::int as n`
   return rows[0]!.n
 }
 
@@ -63,14 +68,18 @@ export async function lockOrgHandoff(tx: OrgTx): Promise<void> {
  */
 export async function runSpendToday(tx: OrgTx, nowMs: number): Promise<number> {
   const { start, end } = utcDay(nowMs)
-  const rows = await tx.named('handoff.spend_today')<{ finished: string | null; reserved: string | null }>`
+  const rows = await tx.named('handoff.spend_today')<{ finished: string | null; reserved: string | null; threadsEnded: string | null; threadsHold: string | null }>`
     select
       (select coalesce(sum(coalesce(spent_usd, 0)), 0)::text from work_item_runs
         where org_id = ${tx.orgId} and finished_at >= ${start} and finished_at < ${end}) as finished,
       (select coalesce(sum(budget_usd), 0)::text from work_item_runs
-        where org_id = ${tx.orgId} and status in ('queued', 'starting', 'running', 'needs_you') and waits_for = '{}' and held_by is null) as reserved`
+        where org_id = ${tx.orgId} and status in ('queued', 'starting', 'running', 'needs_you') and waits_for = '{}' and held_by is null) as reserved,
+      (select coalesce(sum(spent_usd), 0)::text from cowork_threads
+        where org_id = ${tx.orgId} and ended_at >= ${start} and ended_at < ${end}) as "threadsEnded",
+      (select coalesce(sum(budget_usd), 0)::text from cowork_threads
+        where org_id = ${tx.orgId} and ((state in ('queued', 'starting', 'working') and waits_for is distinct from 'active_runs') or (state = 'needs_you' and state_at >= ${start}))) as "threadsHold"`
   const row = rows[0]
-  return (toCents4(Number(row?.finished ?? 0)) + toCents4(Number(row?.reserved ?? 0))) / 10_000
+  return [row?.finished, row?.reserved, row?.threadsEnded, row?.threadsHold].reduce((sum, usd) => sum + toCents4(Number(usd ?? 0)), 0) / 10_000
 }
 
 /** When `userId` asked for runs (`source = 'person'`) in the hour before `nowMs`; what was asked for at once is one. */
@@ -78,14 +87,19 @@ export async function personRunsLastHour(tx: OrgTx, userId: string, nowMs: numbe
   const rows = await tx.named('handoff.person_hour')<{ createdAt: Date }>`
     select min(created_at) as "createdAt" from work_item_runs
     where org_id = ${tx.orgId} and requested_by = ${userId} and source = 'person' and created_at > ${new Date(nowMs - HOUR_MS)}
-    group by coalesce(request_id, id)`
+    group by coalesce(request_id, id)
+    union all
+    select created_at from cowork_threads
+    where org_id = ${tx.orgId} and acts_for = ${userId} and not is_service and created_at > ${new Date(nowMs - HOUR_MS)}`
   return rows.map((r) => r.createdAt)
 }
 
-/** The organisation's runs that start or work. */
+/** The organisation's runs and threads from outside that start or work. */
 export async function activeRuns(tx: OrgTx): Promise<number> {
   const rows = await tx.named('handoff.active_count')<{ n: number }>`
-    select count(*)::int as n from work_item_runs
-    where org_id = ${tx.orgId} and status in ('queued', 'starting', 'running') and waits_for = '{}' and held_by is null`
+    select ((select count(*) from work_item_runs
+        where org_id = ${tx.orgId} and status in ('queued', 'starting', 'running') and waits_for = '{}' and held_by is null)
+      + (select count(*) from cowork_threads
+        where org_id = ${tx.orgId} and state in ('queued', 'starting', 'working') and waits_for is distinct from 'active_runs'))::int as n`
   return rows[0]?.n ?? 0
 }

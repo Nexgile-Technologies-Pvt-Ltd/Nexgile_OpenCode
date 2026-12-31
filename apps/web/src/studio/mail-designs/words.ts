@@ -4,7 +4,7 @@ import { MAIL_PLACES, type MailDesign, NEEDED_PLACES } from '@nexgile/agent-spec
 import { StudioMailDesignConflict, type StudioMailDesignRefusal } from '@nexgile/platform-client'
 import { formatList } from '../../format'
 import { codeOf, detailsOf, reasonOf } from '../../shell/errors'
-import { studioProblem, type StudioProblem } from '../studio-errors'
+import { lockedOf, studioProblem, type StudioProblem } from '../studio-errors'
 
 const REFUSED: Readonly<Record<StudioMailDesignRefusal, string>> = {
   name_taken: 'studio.mailDesigns.refused.nameTaken', changed: 'studio.mailDesigns.refused.changed', no_draft: 'studio.mailDesigns.refused.changed', not_waiting: 'studio.mailDesigns.refused.changed',
@@ -15,7 +15,7 @@ const LIMITS: Readonly<Record<string, string>> = { studio_mail_designs: 'studio.
 
 export function designProblem(t: TFunction, error: unknown): StudioProblem | { text: string } {
   const code = codeOf(error)
-  if (code === 'conflict') return { text: t(REFUSED[StudioMailDesignConflict.safeParse(detailsOf(error)).data?.reason ?? 'changed']) }
+  if (code === 'conflict' && !lockedOf(error)) return { text: t(REFUSED[StudioMailDesignConflict.safeParse(detailsOf(error)).data?.reason ?? 'changed']) }
   const { limit, max } = detailsOf(error)
   if (code === 'limit_reached' && typeof limit === 'string' && LIMITS[limit]) return { text: t(LIMITS[limit], { most: String(max) }) }
   if (reasonOf(error) === 'no_address') return { text: t('studio.mailDesigns.refused.noAddress') }

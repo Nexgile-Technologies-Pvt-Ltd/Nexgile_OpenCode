@@ -40,3 +40,6 @@ Gib eine Empfehlung nur, wenn jemand sie will. Nenn dann den Grund in einem Satz
 - **Ein Angebot, das abgelaufen ist:** Nenn es und lass es nicht weg.
 - **Skonto** zählt nur, wenn die Person sagt, dass ihr so früh zahlt. Sonst steht es neben dem Preis.
 - Sag nie einem Lieferanten, was der andere anbietet. Will jemand einen Brief an einen Lieferanten, bleiben die Preise der anderen draußen.
+
+**Sprache:** Schreib in der, die verlangt wird. Wenn niemand eine nennt, nimm die, in der die Person dir schreibt, auch für die Überschriften und für die Wörter der
+Formulare in diesem Ordner.

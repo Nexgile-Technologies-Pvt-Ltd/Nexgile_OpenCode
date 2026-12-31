@@ -9,10 +9,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { type AddressInfo, createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { BenchImage, BoxCall, BoxLimits } from '../../contracts/index.ts'
+import type { BenchImage, Benches, BoxCall, BoxLimits, BoxState } from '../../contracts/index.ts'
 import { BenchKeeper } from '../benches.ts'
 import type { BoxKeeper } from '../keeper.ts'
-import type { PackageFetch } from '../packages.ts'
+import type { SourceFetch } from '../packages.ts'
+import { RemoteBoxes } from '../remote.ts'
+import { serveBoxes } from '../service.ts'
 import { SiteLines, type SitesOptions } from '../sites.ts'
 
 const DRIVER = join(import.meta.dir, '../../../../../infra/agent-runtime/workbench/bench.py')
@@ -89,7 +91,7 @@ export interface OwnBenches {
 
 export interface OwnBenchesOptions {
   /** The mirror. Without it, none answers. */
-  fetch?: PackageFetch
+  fetch?: SourceFetch
   sites?: Partial<SitesOptions>
   images?: Partial<Record<BenchImage, string>>
   limits?: BoxLimits
@@ -119,8 +121,12 @@ export function ownBenches({ fetch = async () => Response.error(), sites: given,
     })()
     return {
       input: (bytes) => {
-        child.stdin.write(bytes)
-        void child.stdin.flush()
+        try {
+          child.stdin.write(bytes)
+          void child.stdin.flush()
+        } catch {
+          // it has gone in this moment, and nobody hears it
+        }
       },
       end: async () => {
         endAll(child.pid)
@@ -138,4 +144,15 @@ export function ownBenches({ fetch = async () => Response.error(), sites: given,
     folder: () => last,
     stop: () => keeper.stop(),
   }
+}
+
+/** The same behind the port of the real service, as the Runtime of a company asks them. */
+export function overService(keeper: BenchKeeper): { benches: Benches; stop(): Promise<void> } {
+  const key = 'k'.repeat(64)
+  const state: BoxState = { way: 'gvisor', why: null, limits: LIMITS_OF_BENCH, most: 8, atWork: 0, waiting: 0, startMs: null, trials: [], triedAt: null }
+  const boxes = { run: async () => ({ kind: 'refused', code: 'no_box', message: 'There are only workbenches here.' }) as const, state, stop: async () => {} }
+  const service = serveBoxes({
+    keeper: boxes, benches: { boxes, keeper }, key, listen: { host: '127.0.0.1', port: 0 }, onError: (error) => console.error(error),
+  })
+  return { benches: new RemoteBoxes({ address: service.url, key }).benches, stop: () => service.stop() }
 }

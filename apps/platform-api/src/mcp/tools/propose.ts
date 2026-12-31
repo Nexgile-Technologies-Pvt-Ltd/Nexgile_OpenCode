@@ -75,6 +75,9 @@
  * joins it (specs/agent-chat/page-pieces.ts); `outline` says which requirements or parts the page will have. With `specs.full_depth` on, a piece that
  * comes without `goesOn` and has none of the page's titles joins it too: what was written is not thrown away by a forgotten word.
  *
+ * SOU-2: `flags`: what the sources of the page do not agree on and what is open, each checked at its line (named-flags.ts). They wait with
+ * the proposal and become comments at their sentences when the person creates the page (specs/flags).
+ *
  * The epic BRN (#615): the answer to a system design proposal names its code links that are no file or folder of the
  * default branch of the project's first connected repository (`designLinksOffBranch`, design-docs/proposal-links.ts),
  * so the agent proposes it again with the right paths; nothing is said when that cannot be told.
@@ -82,6 +85,7 @@
 import type { OrgTx } from '@nexgile/db'
 import {
   AGENT_CHAT_LIMITS,
+  FLAG_LIMITS,
   checkTestCaseFields,
   knowledgeNameProblem,
   normalizeExternalUrl,
@@ -110,7 +114,8 @@ import { isNextPiece, pageSoFar, pieceNote, sourcesOfPieces, takeFromEarlier, wi
 import { readMessage } from '../../specs/agent-chat/store.ts'
 import { notePiece, titlesLeft } from '../../specs/agent-chat/written-pages.ts'
 import { fullDepthOn } from '../../specs/full-depth.ts'
-import { criteriaNow, draftedFrom } from '../../specs/agent-chat/drafted-from.ts'
+import { featureChanged, specBesideFeature } from '../../specs/one-page/agent.ts'
+import { criteriaNow, draftedFrom, featureCriteriaNow } from '../../specs/agent-chat/drafted-from.ts'
 import { namedSpecs, nearlySame } from '../../specs/agent-chat/new-change.ts'
 import { codeRunOfChat } from '../../specs/agent-chat/workflow-caps.ts'
 import {
@@ -131,6 +136,7 @@ import {
   type NewAgentChatProposal,
   type NewDocumentProposal,
   type ProposalServices,
+  writtenOf,
   type ProposalSource,
   type TargetRef,
 } from '../../specs/agent-chat/proposals.ts'
@@ -138,9 +144,14 @@ import { planFeatureMove } from '../../specs/feature-tree.ts'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { checkMove } from '../../knowledge/tree/place.ts'
 import { isFolderOfItself } from '../../specs/agent-chat/planned-specs.ts'
+import { readLiveDocument } from '../../specs/collab/index.ts'
+import { raiseFlags } from '../../specs/flags/raise.ts'
+import { flagsOfProposal, type ProposalFlag, type WithFlags } from '../../specs/flags/stored.ts'
 import { featureTemplateOf } from '../../specs/templates.ts'
 import { pathInProject } from '../../specs/folders/for-agent.ts'
+import { readFolders } from '../../specs/folders/store.ts'
 import { FOLDERS_FLAG } from '../../specs/folders/service.ts'
+import { issuerOf } from '../../modules/oauth/metadata.ts'
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { linksOfMarkdown } from '../../specs/design-docs/links.ts'
 import { designLinkProblems, designLinksNote, REFUSED_AGAIN, REPLACES, unconnectedNamesIn, unconnectedNote } from '../../specs/design-docs/proposal-links.ts'
@@ -151,7 +162,11 @@ import { getSpecRow, hasLetterOrDigit, liveSpecSlugWithTitle } from '../../specs
 import { findItem, keyOf, readItem } from '../../specs/work-items/records.ts'
 import { wordingKey } from '../../specs/rule-certainty.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
+import { decidedMeanwhile } from '../../specs/recovery/decided.ts'
+import { findPages, settledPage } from '../../specs/recovery/branch-pages.ts'
+import { withPageLinks } from '../../specs/recovery/page-links.ts'
 import { claimDocument, proposedAgain } from '../../specs/recovery/work-store.ts'
+import { asPage, checkPage, linesNote, pageAddresses, pageWorkOf, refuseWhenThere, type PageWork } from './design-page.ts'
 import { scopeOn } from '../../specs/scope/flag.ts'
 import { extractSourceOf, linkedTitles, plannedTitles, planTitleKey, titleKey } from '../../specs/work-items/extract.ts'
 import { chatImports, ticketsAt, ticketsNamed, type LinkedTicket } from '../../trackers/groups.ts'
@@ -163,18 +178,19 @@ import { draftableFeature, linksOfFeature, neededBy, neededText, rulesOfDrafts }
 import { readCase } from '../../testing/store.ts'
 import { agentTurnOf, checkTurnWrite, type AgentTurnRef } from '../agent-turn.ts'
 import { sourcesNamedInRun } from '../run-reads.ts'
-import { requireRulesRead } from '../turn-rules.ts'
+import { requireRulesRead, writingOf } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import { refuseSecrets } from './create-knowledge-note.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
-import { checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedSourcesOn, noEvidenceAtAll, restsOnNothing, sourcesRefused, SOURCES_OFF_NOTE, STATES_OFF_NOTE, uncheckedNote, withoutEvidenceNote } from './named-sources.ts'
+import { askedFlags, FLAGS_OFF_NOTE, flagsNote } from './named-flags.ts'
+import { askedByNobody, checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedSourcesOn, noEvidenceAtAll, restsOnNothing, sourcesRefused, SOURCES_OFF_NOTE, STATES_OFF_NOTE, uncheckedNote, withoutEvidenceNote } from './named-sources.ts'
 import { documentText } from './answer-markers.ts'
 import { requireFeatureTests } from './list-test-cases.ts'
 import { ownRuleIds, renumberedNote, ruleIdsOn } from './rule-ids.ts'
 import { itemCriteria } from './item-criteria.ts'
 import { authorizeAction, documentPlaceOf, documentUrl, findSpec, inOrg, noteScope, organisationsOf } from './lookup.ts'
-import { changeActorOf, specsContextOf, suggestionsEnvOf, workItemsContextOf } from './services.ts'
+import { changeActorOf, commentsEnvOf, specsContextOf, suggestionsEnvOf, workItemsContextOf } from './services.ts'
 
 /** The turn's chat: its organisation (as the person's) and project, after the checks of a turn's write (`propose_terms` too). */
 export interface TurnPlace {
@@ -305,7 +321,7 @@ const DOCUMENT_TYPE_RULES: Record<string, SkillRuleAction | null> = {
   note: 'knowledge.write',
   product: null,
   steering: null,
-  // GRN-1.2: a living feature document (DOC-1) has no writing rules of its own
+  // GRN-1.2: a living feature document (DOC-1) has no writing rules of its own; DPH-4: in full depth it has those of requirements
   feature: null,
 }
 
@@ -329,7 +345,7 @@ interface WrittenSoFar {
 }
 /** How the titles of a proposed page are read. */
 const kindOfPage = (p: Pick<NewDocumentProposal, 'documentType' | 'specType' | 'flow'>): string => (p.documentType === 'spec' ? firstDocumentKind(p) : p.documentType)
-type CheckedDocument = NewDocumentProposal & { sources?: ProposalSource[]; sourceCount?: number; evidenceCount?: number; concludedCount?: number }
+type CheckedDocument = NewDocumentProposal & WithFlags & { sources?: ProposalSource[]; sourceCount?: number; evidenceCount?: number; concludedCount?: number }
 
 /**
  * The document a call asks for: `check` answers it, or refuses it, in the transaction that keeps it; `said` is what the
@@ -354,9 +370,15 @@ async function askedDocument(
   const evidenceKept = evidence.length > 0 && evidenceOn(deps, ctx, place.org.id)
   const states = namedConclusions(deps, ctx, place.org.id, input.states, input.type === 'feature')
   // RUL-1: the hosts are asked before the transaction that makes the proposal
-  // RPO-7.2: an area of a long recovery run is in one repository, which its answer does not have to name
-  const inRepository = place.turn.recovery?.area?.repositoryId ?? undefined
+  // RPO-7.2: an area of a long recovery run is in one repository, which its answer does not have to name; a page of the system's design can be about several
+  const area = place.turn.recovery?.area
+  const inRepository = area && !area.page ? (area.repositoryId ?? undefined) : undefined
   const lines = evidenceKept ? await checkedEvidence(deps, ctx, { orgId: place.org.id, projectId: place.projectId, ...(inRepository ? { inRepository } : {}) }, evidence) : { checked: [], unchecked: 0 }
+  // SOU-2: what the sources of the page do not agree on goes with it, each at its line
+  const flags = input.flags ?? []
+  if (flags.length > 0 && input.type === 'note') throw new McpToolFailure('invalid_input', 'flags: a note has none. Say in its text what its sources do not agree on.')
+  const flagsKept = flags.length > 0 && !input.change && fullDepthOn(deps.app.flags, place.org.id, ctx.principal.userId)
+  const flagged = flagsKept ? await askedFlags(deps, ctx, { orgId: place.org.id, projectId: place.projectId, ...(inRepository ? { inRepository } : {}) }, flags, evidenceKept ? evidence : []) : null
   let ruleIds: Awaited<ReturnType<typeof ownRuleIds>> = { markdown: input.markdown, renumbered: new Map() }
   /** DPH-2: what was changed so that the page follows the project's template for a feature. */
   let formSaid = ''
@@ -371,16 +393,16 @@ async function askedDocument(
       const made = await documentProposal(tx)
       // the card of a new change writes nothing yet
       if (made.change) return made
-      await requireRulesRead(deps, ctx, tx, place.projectId, DOCUMENT_TYPE_RULES[input.type])
+      await requireRulesRead(deps, ctx, tx, place.projectId, DOCUMENT_TYPE_RULES[input.type] ?? writingOf(deps, ctx, tx.orgId, input.type))
       const fullDepth = made.documentType === 'feature' && fullDepthOn(deps.app.flags, tx.orgId, ctx.principal.userId)
       if (fullDepth) ruleIds.markdown = await inFormOfTemplate(tx, made.title)
       if (made.documentType === 'feature' && ruleIdsOn(deps, ctx, place.org.id)) {
         ruleIds = await ownRuleIds(tx, { projectId: place.projectId, chatId: place.turn.chatId, name: made.name ?? '', title: made.title, markdown: ruleIds.markdown, fullDepth })
         if (ruleIds.markdown.length > mostChars()) throw new McpToolFailure('invalid_input', `markdown: is longer than ${mostChars()} characters once its rules have ids of their own. Shorten it.`)
       }
-      return { ...made, markdown: ruleIds.markdown, ...(await askedSources(tx, made, ruleIds.markdown)) }
+      return { ...made, markdown: ruleIds.markdown, ...(await askedSources(tx, made, ruleIds.markdown)), ...(await keptFlags(tx, made, ruleIds.markdown)) }
     },
-    said: () => folderSaid + formSaid + (input.type === 'system_design' ? codeSpanPathsNote(given.markdown) : '') + sourcesSaid() + evidenceSaid(),
+    said: () => folderSaid + formSaid + (input.type === 'system_design' ? codeSpanPathsNote(given.markdown) : '') + sourcesSaid() + evidenceSaid() + (flagsKept ? flagsNote(flags.length) : flags.length > 0 && !given.change ? FLAGS_OFF_NOTE : ''),
     written: () => so,
   }
 
@@ -405,7 +427,7 @@ async function askedDocument(
       throw new McpToolFailure('invalid_input', `markdown: "${p.title}" would have ${next.tooLong} characters with this piece; a page has at most ${AGENT_CHAT_LIMITS.pageMarkdownChars}. Nothing was added. Propose the rest as a page of its own, with a title that says what it holds.`)
     }
     const folder = given.folder ?? p.folder
-    const parent = given.parent ?? p.parent
+    const parent = given.parent ?? p.parent ?? p.feature?.name
     // what the first piece said of the page stays, and what this one says anew goes for it
     input = {
       ...given,
@@ -420,6 +442,21 @@ async function askedDocument(
       ...(p.specType !== null && given.specType === undefined ? { specType: p.specType } : {}),
       ...(p.flow !== null && given.flow === undefined ? { flow: p.flow } : {}),
     }
+  }
+
+  /** SOU-2: the flags of the page, checked, in the order of its text. */
+  async function keptFlags(tx: OrgTx, made: NewDocumentProposal, markdown: string): Promise<WithFlags> {
+    const kind = made.documentType === 'spec' ? firstDocumentKind(made) : made.documentType
+    if (kind === 'note') return {}
+    // TIM-1: those of the pieces before stay, where their line does
+    const places = sourceAnchorsOf(markdown, kind)
+    const before = so.joined && so.page ? flagsOfProposal(so.page.proposal as AgentChatProposal).filter((f) => places.some((p) => p.id === f.anchor && p.text === f.anchorText)) : []
+    if (!flagged) return before.length > 0 ? { flags: before } : {}
+    if (before.length + flags.length > FLAG_LIMITS.perPage) throw new McpToolFailure('invalid_input', `flags: the page has ${before.length} already and may have ${FLAG_LIMITS.perPage}. Give the ones that matter most.`)
+    const checked = await flagged.check(tx, { projectId: place.projectId, markdown, kind, renumbered: ruleIds.renumbered })
+    if (place.turn.recovery?.withSources) await sourcesNamedInRun(tx, ctx, place.projectId, checked.read.map((r) => ({ ...r, withCode: false })), new Date(deps.app.now()))
+    const at = new Map(places.map((place, index) => [place.id, index]))
+    return { flags: [...before, ...checked.flags].sort((a, b) => (at.get(a.anchor) ?? 0) - (at.get(b.anchor) ?? 0)) }
   }
 
   /** DPH-2: the page under the headings of the project's template and in their order, with the sections that the agent left out. */
@@ -445,11 +482,13 @@ async function askedDocument(
     const { concluded } = states
     const places = sourceAnchorsOf(markdown, made.documentType === 'spec' ? firstDocumentKind(made) : made.documentType)
     const before = so.joined ? (so.page?.proposal.sources ?? []).filter((s) => places.some((p) => p.id === s.anchor && p.text === s.anchorText)) : []
-    for (const s of before) if ('code' in s || 'concluded' in s) accounted.add(s.anchor)
+    // WHL-7: of a product that nobody built, whoever asks for a criterion is what it rests on
+    const isNew = place.turn.recovery?.isNew === true
+    for (const s of before) if (isNew || 'code' in s || 'concluded' in s) accounted.add(s.anchor)
     if (named.length + pieces.length + concluded.length === 0) {
       if (before.length > 0) return sourcesOfPieces(before, [])
       if (evidence.length === 0 && made.documentType === 'feature' && evidenceOn(deps, ctx, place.org.id) && (await followsLiveCode(tx))) {
-        const refusal = noEvidenceAtAll(markdown)
+        const refusal = isNew ? askedByNobody(markdown, new Set()) : noEvidenceAtAll(markdown)
         if (refusal) throw new McpToolFailure('invalid_input', refusal)
       }
       return {}
@@ -464,13 +503,15 @@ async function askedDocument(
     for (const place of found.slice(named.length)) accounted.add(place!.id)
     if (place.turn.recovery?.withSources) {
       const told = found.slice(0, named.length).map((anchor) => anchor!.id)
-      const refusal = made.documentType === 'feature' && evidenceOn(deps, ctx, place.org.id) ? restsOnNothing(markdown, accounted, new Set(told)) : null
+      if (isNew) for (const id of told) accounted.add(id)
+      const isFeature = made.documentType === 'feature' && evidenceOn(deps, ctx, place.org.id)
+      const refusal = !isFeature ? null : isNew ? askedByNobody(markdown, accounted) : restsOnNothing(markdown, accounted, new Set(told))
       if (refusal) throw new McpToolFailure('invalid_input', refusal)
       const withCode = new Set(found.slice(named.length, named.length + pieces.length).map((anchor) => anchor!.id))
       await sourcesNamedInRun(tx, ctx, place.projectId, words.map((checked, i) => ({ checked, comment: named[i]!.comment ?? null, withCode: withCode.has(told[i]!) })), new Date(deps.app.now()))
     }
     const sources: ProposalSource[] = [
-      ...named.map((s, i) => ({ ...at(i), ...(s.point !== undefined ? { point: s.point } : s.cell !== undefined ? { cell: s.cell } : s.ticket !== undefined ? { ticket: s.ticket, ...(s.comment === undefined ? {} : { comment: s.comment }), quote: s.quote ?? '' } : { fileId: s.fileId!, quote: s.quote ?? '', ...(s.section ? { section: s.section } : {}) }) })),
+      ...named.map((s, i) => ({ ...at(i), ...(s.point !== undefined ? { point: s.point } : s.cell !== undefined ? { cell: s.cell } : s.written !== undefined ? { written: writtenOf(words[i]!) } : s.ticket !== undefined ? { ticket: s.ticket, ...(s.comment === undefined ? {} : { comment: s.comment }), quote: s.quote ?? '' } : { fileId: s.fileId!, quote: s.quote ?? '', ...(s.section ? { section: s.section } : {}) }) })),
       ...lines.checked.map(({ code }, i) => ({ ...at(named.length + i), code: { ...code!, checkedAt: code!.checkedAt?.toISOString() ?? null } })),
       ...concluded.map((c, i) => ({ ...at(named.length + pieces.length + i), concluded: c.reason })),
     ]
@@ -505,11 +546,18 @@ async function askedDocument(
     return Boolean(place.turn.recovery) || (await codeRunOfChat(tx, { projectId: place.projectId, chatId: place.turn.chatId })) === 'code'
   }
 
+  /** DPH-7: with one page for each feature a project needs no folders, and a change stands under its feature: only a project that has folders is told of them. */
+  async function wantsFolder(tx: OrgTx): Promise<boolean> {
+    if (!fullDepthOn(deps.app.flags, place.org.id, ctx.principal.userId)) return true
+    if (input.parent !== undefined) return false
+    return (await readFolders(tx, place.projectId)).length > 0
+  }
+
   /** DOC-7: the folder of the specification the document goes into, named as the folders that are there are; Create makes the others. */
   async function folderOf(tx: OrgTx): Promise<{ folder?: string[] }> {
     if (!input.folder) {
       // an answer that wrote a whole specification forgot the folders, though its instructions name them: it is told while it can still give them
-      if (!input.change && input.type !== 'note' && input.type !== 'feature' && !place.turn.recovery && ctx.agentTurn && !ctx.agentTurn.areas && deps.app.flags.isEnabled(FOLDERS_FLAG, { orgId: tx.orgId, userId: ctx.principal.userId })) folderSaid = NO_FOLDER_SAID
+      if (!input.change && input.type !== 'note' && input.type !== 'feature' && !place.turn.recovery && ctx.agentTurn && !ctx.agentTurn.areas && deps.app.flags.isEnabled(FOLDERS_FLAG, { orgId: tx.orgId, userId: ctx.principal.userId }) && (await wantsFolder(tx))) folderSaid = NO_FOLDER_SAID
       return {}
     }
     if (input.type === 'note' || input.type === 'feature') {
@@ -547,7 +595,9 @@ async function askedDocument(
     if (input.change) return changeProposal(tx, input.change)
     const base = { kind: 'document' as const, summary: input.summary, title: input.title, markdown: input.markdown, ...(await folderOf(tx)) }
     // BRN-1.2: a feature goes under another feature, by name
-    if (input.parent !== undefined && input.type !== 'feature') throw new McpToolFailure('invalid_input', 'parent: only a feature document goes under another feature.')
+    // DPH-7: and a spec stands under the feature it changes
+    const fullDepth = fullDepthOn(deps.app.flags, place.org.id, ctx.principal.userId)
+    if (input.parent !== undefined && input.type !== 'feature' && !(input.type === 'spec' && fullDepth)) throw new McpToolFailure('invalid_input', 'parent: only a feature document goes under another feature.')
     if (input.type === 'note') {
       const problem = knowledgeNameProblem(input.title)
       if (problem) throw new McpToolFailure('invalid_input', `title: a note's title is its name, which ${problem}.`)
@@ -574,8 +624,14 @@ async function askedDocument(
       // a title without Latin letters ("登录") gets the address spec, spec-2…: the same title is the same spec
       const taken = latin ? ((await getSpecBySlug(tx, place.projectId, slug)) ? slug : null) : await liveSpecSlugWithTitle(tx, place.projectId, input.title)
       if (taken) throw new McpToolFailure('invalid_input', `title: the project has a spec named "${latin ? slug : input.title.trim()}". Choose another title.`)
+      if (fullDepth) {
+        const beside = await specBesideFeature(tx, place.projectId, place.turn.chatId, input.title)
+        if (beside) throw new McpToolFailure('invalid_input', beside)
+      }
       const specType = input.specType ?? 'feature'
-      return { ...base, documentType: 'spec', name: null, specType, flow: specType === 'bugfix' ? null : (input.flow ?? null), scope: null }
+      const changes = input.parent === undefined ? null : await featureChanged(tx, place.projectId, place.turn.chatId, input.parent, specType === 'bugfix')
+      if (changes && 'problem' in changes) throw new McpToolFailure('invalid_input', changes.problem)
+      return { ...base, documentType: 'spec', name: null, specType, flow: specType === 'bugfix' ? null : (input.flow ?? null), scope: null, ...(changes ? { feature: changes.feature } : {}) }
     }
     // a document of the starter set is the one there, whatever it is called here: "Problem and goals" without its name
     // `problem` would stand beside it under a second one
@@ -611,12 +667,12 @@ async function askedDocument(
 }
 
 /** What is wrong with the code links of a proposed design (outside a transaction: it may ask the Git hosts); null for any other document. */
-async function linksOfDesign(deps: McpToolDeps, ctx: McpToolContext, place: TurnPlace, input: ProposeDocumentInput) {
+async function linksOfDesign(deps: McpToolDeps, ctx: McpToolContext, place: TurnPlace, input: ProposeDocumentInput, page: PageWork | null = null) {
   const name = input.name ?? docNameOf(input.title)
   if (input.type !== 'system_design' || !name) return null
   return designLinkProblems(
     { ...coverageEnv(deps.app), access: { db: deps.app.db, git: deps.app.git } },
-    { orgId: place.org.id, projectId: place.projectId, userId: ctx.principal.userId, name, markdown: input.markdown },
+    { orgId: place.org.id, projectId: place.projectId, userId: ctx.principal.userId, name, markdown: input.markdown, ...(page ? { documents: await pageAddresses(deps, place.org.id, page) } : {}) },
   )
 }
 
@@ -639,10 +695,10 @@ async function createDesign(deps: McpToolDeps, ctx: McpToolContext, place: TurnP
     suggestions: suggestionsEnvOf(deps),
     foldersEnabled: (who) => deps.app.flags.isEnabled(FOLDERS_FLAG, who),
   }
-  const { created, named, where } = await inOrg(deps, ctx, place.org, 'propose_document', async (tx) => {
-    const proposal: DocumentProposal = { ...(await asked.check(tx)), id: 'p1', applied: null }
+  const { created, named, flags, where } = await inOrg(deps, ctx, place.org, 'propose_document', async (tx) => {
+    const proposal: DocumentProposal & WithFlags = { ...(await asked.check(tx)), id: 'p1', applied: null }
     const made = await createProposedDocument(tx, services, actor, place.projectId, proposal)
-    return { created: made, named: await proposalSources(tx, ctx.principal.userId, place.projectId, proposal), where: await documentPlaceOf(tx, made.id) }
+    return { created: made, named: await proposalSources(tx, ctx.principal.userId, place.projectId, proposal), flags: proposal.flags ?? [], where: await documentPlaceOf(tx, made.id) }
   })
   const out = await suggestSections(
     services.suggestions,
@@ -653,11 +709,26 @@ async function createDesign(deps: McpToolDeps, ctx: McpToolContext, place: TurnP
     (reason) => ctx.log.info('A section of an automation document was not suggested', { event: 'mcp.propose_document_section_skipped', reason }),
     { kind: 'system_design', sources: named.sources },
   )
+  // SOU-2: nobody reads the answer of an automation, so what its sources do not agree on stands in the document
+  const raised = await flagsOfDesign(deps, ctx, place.org.id, created.id, flags)
   const url = documentUrl(deps, place.org.slug, where!.projectKey, null, 'system_design', created.id, created.name)
   const left = out.skipped > 0 ? ` ${out.skipped} section${out.skipped === 1 ? ' was' : 's were'} not suggested (a limit, or a section that cannot be placed).` : ''
   return {
     result: { proposal: null, document: { id: created.id, name: created.name!, url, suggestions: out.ids.length, skipped: out.skipped } },
-    text: `Created the system design document **${input.title}**: your text waits in it as ${out.ids.length} suggestion${out.ids.length === 1 ? '' : 's'} for a person to accept: ${url}.${left}${asked.said()}`,
+    text: `Created the system design document **${input.title}**: your text waits in it as ${out.ids.length} suggestion${out.ids.length === 1 ? '' : 's'} for a person to accept: ${url}.${left}${raised}${asked.said()}`,
+  }
+}
+
+/** SOU-2: the flags of an automation's document at their lines, and what the answer says of them. */
+async function flagsOfDesign(deps: McpToolDeps, ctx: McpToolContext, orgId: string, documentId: string, flags: readonly ProposalFlag[]): Promise<string> {
+  if (flags.length === 0) return ''
+  const comments = commentsEnvOf(deps)
+  try {
+    const { made } = await raiseFlags({ db: deps.app.db, comments, now: deps.app.now, readLive: comments.readLiveDocument ?? readLiveDocument }, changeActorOf(ctx), orgId, documentId, `${documentId}:d`, flags)
+    return made === 0 ? '' : ` ${made} difference${made === 1 ? ' or open question is a comment at its line' : 's and open questions are comments at their lines'}.`
+  } catch (err) {
+    ctx.log.warn('The flags of an automation document were not made', { event: 'mcp.propose_document_flags_failed', err })
+    return ' Its flags could not be made: name the differences and the open questions in your answer.'
   }
 }
 
@@ -675,7 +746,7 @@ export function takenInRun(kind: 'feature' | 'system_design', name: string, whos
  * RPO-7.2: puts a document that an area of a long recovery run proposes in the run's common list, in the transaction of
  * the proposal: a name or a title that another area (or the project) has is refused, and nothing was proposed then.
  */
-async function keepInCommonList(deps: McpToolDeps, tx: OrgTx, turn: AgentTurnRef, made: AgentChatProposal): Promise<void> {
+async function keepInCommonList(deps: McpToolDeps, tx: OrgTx, turn: AgentTurnRef, made: AgentChatProposal, featureId: string | undefined): Promise<void> {
   const area = turn.recovery?.area
   if (!turn.recovery) {
     // a person goes on in the chat of an area: the run's page creates what was proposed last
@@ -687,7 +758,8 @@ async function keepInCommonList(deps: McpToolDeps, tx: OrgTx, turn: AgentTurnRef
   if (!area || made.kind !== 'document' || (made.documentType !== 'feature' && made.documentType !== 'system_design') || made.name === null) throw new McpToolFailure('invalid_input', 'type: an area of a long recovery run proposes feature and system_design documents only.')
   const kind = made.documentType
   const taken = (name: string, whose: string) => new McpToolFailure('invalid_input', takenInRun(kind, name, whose))
-  if (kind === 'feature') {
+  // (the title of a branch's page is settled: `asBranchPage` looked at what the project has)
+  if (kind === 'feature' && !featureId) {
     const project = await tx.named('mcp.propose.features')<{ name: string; title: string }>`
       select name, title from spec_documents where org_id = ${tx.orgId} and project_id = ${turn.recovery.projectId} and kind = 'feature' and spec_id is null and deleted_at is null`
     const same = project.find((d) => titleKey(d.title) === titleKey(made.title))
@@ -695,10 +767,29 @@ async function keepInCommonList(deps: McpToolDeps, tx: OrgTx, turn: AgentTurnRef
   }
   const claim = await claimDocument(
     tx,
-    { runId: turn.recovery.runId, areaId: area.id, kind, name: made.name, title: made.title, parent: made.parent ?? null, messageId: turn.messageId, proposalId: made.id },
+    { runId: turn.recovery.runId, areaId: area.id, ...(featureId ? { featureId } : {}), kind, name: made.name, title: made.title, parent: made.parent ?? null, messageId: turn.messageId, proposalId: made.id, isPage: area.page !== null },
     new Date(deps.app.now()),
   )
   if (claim.taken) throw taken(claim.taken.name, claim.taken.areaId === area.id ? 'this area has' : 'another area of this run has')
+}
+
+/**
+ * WHL-3: a page of a branch as it is settled before anybody writes: its name, its title and the page that it goes under are those of the tree,
+ * whatever the call says, and `[[Title]]` is a link to that page. Any other call stays as it is.
+ */
+async function asBranchPage(deps: McpToolDeps, ctx: McpToolContext, place: TurnPlace, given: ProposeDocumentInput): Promise<{ input: ProposeDocumentInput; featureId?: string }> {
+  const { turn, org, projectId } = place
+  const branch = turn.recovery?.area
+  const kind = given.type
+  if (!turn.recovery || !branch?.branch || given.change || (kind !== 'feature' && kind !== 'system_design')) return { input: given }
+  const run = { id: turn.recovery.runId, projectId }
+  return inOrg(deps, ctx, org, 'propose_document', async (tx) => {
+    const page = await settledPage(tx, run, branch, { kind, title: given.title, name: given.name, messageId: turn.messageId })
+    if ('refused' in page) throw new McpToolFailure('invalid_input', page.refused)
+    const { parent: _, ...input } = given
+    const markdown = withPageLinks(given.markdown, await findPages(tx, run, issuerOf(deps.app.config.publicUrl)))
+    return { input: { ...input, name: page.name, title: page.title, markdown, ...(page.parent === null ? {} : { parent: page.parent }) }, featureId: page.featureId }
+  })
 }
 
 /** TIM-1: what the answer has written of the page is noted for its person and for its next part; the page leaves the earlier answer that began it. */
@@ -718,21 +809,32 @@ export const proposeDocumentTool = defineSpecsTool(
   async (deps, given, ctx) => {
     const place = await turnPlace(deps, ctx, 'propose_document')
     const { text: markdown, said: markers } = await documentText(deps, ctx, 'propose_document', place, given.markdown, given.type === 'note')
-    const input = { ...given, markdown }
+    // DGN-2: the page of the system's design that this answer writes
+    const page = pageWorkOf(place.turn)
+    const { input, featureId } = page ? { input: asPage({ ...given, markdown }, page), featureId: undefined } : await asBranchPage(deps, ctx, place, { ...given, markdown })
     if (place.turn.automation) return createDesign(deps, ctx, place, input)
     const asked = await askedDocument(deps, ctx, place, input)
-    const proposed = await propose(deps, ctx, 'propose_document', place, asked.check, async (tx, made) => {
-      await keepInCommonList(deps, tx, place.turn, made)
-      return asked.said() + markers + (await notedPage(deps, tx, ctx, place, made, asked.written(), given.outline))
+    let pageSaid = ''
+    const check = async (tx: OrgTx) => {
+      if (page) await refuseWhenThere(tx, page)
+      const made = await asked.check(tx)
+      if (page) pageSaid = await checkPage(tx, page, made.markdown, given.goesOn === true || given.outline !== undefined)
+      return made
+    }
+    const proposed = await propose(deps, ctx, 'propose_document', place, check, async (tx, made) => {
+      await keepInCommonList(deps, tx, place.turn, made, featureId)
+      const decided = place.turn.recovery?.kind === 'area' ? await decidedMeanwhile(tx, place.turn.recovery, { messageId: place.turn.messageId, proposalId: made.id, userId: ctx.principal.userId }) : ''
+      return asked.said() + pageSaid + markers + (await notedPage(deps, tx, ctx, place, made, asked.written(), given.outline)) + decided
     }, undefined, () => {
       const { page } = asked.written()
       return page?.messageId === place.turn.messageId ? page.proposal.id : undefined
     })
     // the epic BRN (#615): links off the default branch, told at once
-    const problems = await linksOfDesign(deps, ctx, place, input)
+    const problems = await linksOfDesign(deps, ctx, place, input, page)
+    const lines = page ? await linesNote(deps, ctx, { orgId: place.org.id, projectId: place.projectId }, input.markdown) : ''
     // RPO-1: links into a repository the project does not connect, in any document but a knowledge note
     const unconnected = input.type === 'note' || input.type === 'system_design' ? null : await deps.app.db.withOrg(place.org.id, (tx) => unconnectedNamesIn(tx, place.projectId, input.markdown), { name: 'mcp.propose_document.repositories' })
-    return { ...proposed, text: proposed.text + (problems ? designLinksNote(problems) : unconnectedNote(unconnected)) }
+    return { ...proposed, text: proposed.text + (problems ? designLinksNote(problems) : unconnectedNote(unconnected)) + lines }
   },
   {
     // RPO-8: what the call would be refused for, and links that lead nowhere, while the agent can still correct them
@@ -834,6 +936,7 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
       seen.set(titleKey(item.title), n)
     }
     let source: { documentId: string; title: string } | undefined
+    let page: string | null = null
     if (input.source !== undefined) {
       const found = await extractSourceOf(tx, ctx.principal.userId, place.projectId, input.source.toLowerCase())
       if (found === 'missing') throw notInProject(`The document ${input.source}`)
@@ -842,6 +945,7 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
         if (specId !== null && specId !== found.specId) throw new McpToolFailure('invalid_input', "spec: the source is the design of another spec; its items go in that spec, so leave spec out or name that spec.")
         specId = found.specId
       }
+      if (specId === null && fullDepthOn(deps.app.flags, place.org.id, ctx.principal.userId)) page = found.featureId
       // the duplicate rule: an item linked to the source with the same title is there already
       const linked = await linkedTitles(tx, place.projectId, found.id)
       const taken = items.flatMap((item, n) => {
@@ -871,7 +975,9 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
       }
     }
     // the criteria each item meets, of the spec it goes in (the source's own, when the call names no spec)
-    const criteria = await itemCriteria(tx, specId === null ? null : await findSpec(tx, place.projectId, specId), input.items.map((i) => i.criteria), (n) => `items[${n}].criteria`, scopeOn(deps.app.flags, place.org.id, ctx.principal.userId))
+    // of the feature's page, for items made from it or from its design
+    const pageTexts = page !== null && input.items.some((i) => i.criteria?.length) ? await featureCriteriaNow(tx, page, new Date(deps.app.now())) : null
+    const criteria = await itemCriteria(tx, specId === null ? null : await findSpec(tx, place.projectId, specId), input.items.map((i) => i.criteria), (n) => `items[${n}].criteria`, scopeOn(deps.app.flags, place.org.id, ctx.principal.userId), pageTexts)
     // GRN-1.3: an existing phase by its name, or a new one Create makes
     const phase = input.phase === undefined ? undefined : ((await phaseNamed(tx, place.projectId, input.phase)) ?? { id: null, name: input.phase })
     await requireRulesRead(deps, ctx, tx, place.projectId, 'work_items.write')
@@ -882,7 +988,7 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
       ...(source ? { source } : {}),
       items: items.map((item, n) => ({ ...item, ...(criteria[n]!.length > 0 ? { criteria: criteria[n]! } : {}) })),
       ...(phase ? { phase } : {}),
-      ...(specId !== null && criteria.some((ids) => ids.length > 0) ? draftedFrom(await criteriaNow(tx, specId), criteria.flat()) : {}),
+      ...(criteria.some((ids) => ids.length > 0) ? draftedFrom(pageTexts ?? (await criteriaNow(tx, specId!)), criteria.flat()) : {}),
     }
   })
 })
@@ -904,12 +1010,12 @@ function targetRefOf(input: { spec?: string | undefined; document?: string | und
   return { ref: { type: 'comment', id: input.comment ?? '' }, what: `A comment ${input.comment ?? ''} that you made` }
 }
 
-/** SSK-2.2: the kind of writing a new title is: a work item's, or a project document's by its kind (a spec's title is none). */
+/** SSK-2.2: the kind of writing a new title is: a work item's, or a project document's by its kind (a spec's title is none, nor is a feature's). */
 async function renameRuleOf(tx: OrgTx, target: { type: string; id: string }): Promise<SkillRuleAction | null> {
   if (target.type === 'work_item') return 'work_items.write'
   if (target.type !== 'document') return null
   const rows = await tx.named('mcp.propose.document_kind')<{ kind: string }>`select kind from spec_documents where org_id = ${tx.orgId} and id = ${target.id}`
-  return rows[0] ? skillRuleActionOfKind(rows[0].kind) : null
+  return rows[0] ? skillRuleActionOfKind(rows[0].kind, false) : null
 }
 
 export const proposeRenameTool = defineSpecsTool('propose_rename', async (deps, input, ctx) => {
@@ -1081,10 +1187,11 @@ export const proposeWorkItemChangesTool = defineSpecsTool('propose_work_item_cha
         } else {
           const phase = phaseByRef(phases, c.phase)
           if (!phase) {
-            const names = phases.map((p) => p.name)
+            const names = phases.filter((p) => !p.fromPast).map((p) => p.name)
             const listed = names.length === 0 ? 'it has no phases yet: a person adds them with Phases… on the roadmap' : `its phases are ${names.slice(0, 50).join(', ')}${names.length > 50 ? ', …' : ''}`
             throw new McpToolFailure('invalid_input', `changes[${n}].phase: ${c.phase} is not a phase of this project (${listed}).`)
           }
+          if (phase.fromPast) throw new McpToolFailure('invalid_input', `changes[${n}].phase: ${phase.name} holds work from before this project was planned here: nothing new goes in it.`)
           if (item.phaseId === phase.id) throw new McpToolFailure('invalid_input', `changes[${n}]: ${item.key} is in ${phase.name} already; leave it out.`)
           change.phase = { id: phase.id, name: phase.name }
         }

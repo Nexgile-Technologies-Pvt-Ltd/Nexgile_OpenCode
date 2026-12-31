@@ -14,7 +14,7 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
 import { askPath, recoveryPath, takeOverPath } from '../paths'
-import { flagWords, groupsOf, madePath, pageKey, typeWords, waits, type PagesOf } from './model'
+import { flagWords, groupsOf, madePath, mayReadPage, pageKey, typeWords, waits, type PagesOf } from './model'
 import { useKeptWords, wordsOf } from './kept-words'
 import { PageFacts, SaidLine, WhoMay, type PagePlace } from './parts'
 import type { Pages } from './use-pages'
@@ -47,7 +47,7 @@ function WaitingRow({ page, of, place, mayTake, isChanged, pages, onTake }: RowP
   const key = pageKey(page)
   const isBusy = pages.busy.has(key)
   const problem = pages.problems.get(key) ?? null
-  const canRead = page.of === null && page.chatId !== null
+  const canRead = mayReadPage(page)
   const read = canRead ? takeOverPath(place.orgSlug, place.projectKey, of, page) : madePath(place.orgSlug, place.projectKey, page)
   const canTake = mayTake && waits(page)
   return (
@@ -58,6 +58,7 @@ function WaitingRow({ page, of, place, mayTake, isChanged, pages, onTake }: RowP
         <p className="text-label-sm wrap-anywhere text-foreground/70" dir="auto" data-page-why="">{whyOf(page, t)}</p>
         {page.state === 'text_waits' && <p className="text-label-sm wrap-anywhere text-foreground/70" data-page-text-waits="">{t('specs.takeOver.textWaits')}</p>}
         {page.checking > 0 && <p className="text-label-sm wrap-anywhere text-foreground/70" data-page-checking={page.checking}>{t('specs.takeOver.checking', { count: page.checking, n: formatNumber(page.checking) })}</p>}
+        {page.isLookedAt && <p className="text-label-sm wrap-anywhere text-foreground/70" data-page-looked-at="">{t('specs.takeOver.lookedAt')}</p>}
         {isChanged && <p className="text-label-sm font-medium" data-page-changed="">{t('specs.takeOver.changed')}</p>}
       </div>
       <div className="flex min-w-0 flex-wrap gap-x-3 text-label-sm text-foreground/70 empty:hidden @xl:flex-col @xl:items-end @xl:text-end @xl:empty:flex">
@@ -71,7 +72,7 @@ function WaitingRow({ page, of, place, mayTake, isChanged, pages, onTake }: RowP
           </ShellLink>
         )}
         {canTake && (
-          <SecondaryButton className={ROW_BUTTON} disabled={isBusy} onClick={() => onTake(page)} aria-label={t(page.flags > 0 ? 'specs.takeOver.acceptFlagOf' : 'specs.takeOver.acceptOf', { title: page.title })} data-page-take="">
+          <SecondaryButton className={ROW_BUTTON} disabled={isBusy} onClick={() => onTake(page)} aria-label={isBusy ? undefined : t(page.flags > 0 ? 'specs.takeOver.acceptFlagOf' : 'specs.takeOver.acceptOf', { title: page.title })} data-page-take="">
             {t(isBusy ? 'specs.takeOver.accepting' : page.flags > 0 ? 'specs.takeOver.acceptFlag' : 'specs.takeOver.accept')}
           </SecondaryButton>
         )}
@@ -95,10 +96,21 @@ function useRows(total: number): { shown: number; more: ReactNode } {
   const { t } = useTranslation()
   const [rows, setRows] = useState(ROWS)
   const rest = total - rows
+  // the keyboard goes on at the first of the new ones, not behind them
+  const goOn = useRef<{ list: Element | null; at: number } | null>(null)
+  useEffect(() => {
+    const { list = null, at = 0 } = goOn.current ?? {}
+    goOn.current = null
+    list?.children[at]?.querySelector<HTMLElement>('a[href], button')?.focus()
+  }, [rows])
+  const more = (button: Element) => {
+    goOn.current = { list: button.closest('ul'), at: rows }
+    setRows(rows + ROWS)
+  }
   return {
     shown: rows,
     more: rest > 0 && (
-      <li className="py-3"><SecondaryButton className={ROW_BUTTON} onClick={() => setRows((n) => n + ROWS)} data-take-over-more={rest}>{t('specs.takeOver.more', { count: Math.min(rest, ROWS), n: formatNumber(Math.min(rest, ROWS)) })}</SecondaryButton></li>
+      <li className="py-3"><SecondaryButton className={ROW_BUTTON} onClick={(e) => more(e.currentTarget)} data-take-over-more={rest}>{t('specs.takeOver.more', { count: Math.min(rest, ROWS), n: formatNumber(Math.min(rest, ROWS)) })}</SecondaryButton></li>
     ),
   }
 }

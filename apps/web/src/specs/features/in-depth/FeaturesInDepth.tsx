@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { Columns3, Layers3, ListFilter, Plus } from 'lucide-react'
 import { SPEC_FEATURE_LIMITS, type FeaturesNumbers, type FeatureTreeNode, type SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../../cloud/agents/relative-time'
-import { formatNumber } from '../../../format'
+import { formatDateTime, formatNumber } from '../../../format'
 import { PrimaryButton } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
@@ -43,6 +43,7 @@ import { featureFile } from '../model'
 import { countsBelow, LONG_TREE, shownInTree, visibleRows } from '../tree-model'
 import { useFeaturesPage } from '../use-features-page'
 import { ChecksMenu } from './ChecksMenu'
+import { CameToBe } from '../../items/past/CameToBe'
 import { FeatureDetails } from './FeatureDetails'
 import { countsOf, depthQuerySearch, DEPTH_VIEWS, factsOf, hitsOf, MENU_FILTERS, openFirst, readDepthQuery, sentenceOf, toggled, type DepthQuery, type DepthView, type FeatureFacts, type FeatureFilter } from './model'
 import { FEATURE_COLUMNS, useFeatureColumns, type FeatureColumn } from './show'
@@ -150,7 +151,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
               <span className="in-depth-work" data-work={own?.work}>{numbersSaid?.work}</span>
               <span className="in-depth-flags">{numbersSaid?.flags && <span className="font-medium text-info" data-feature-flags={own!.flags}>{numbersSaid.flags}</span>}</span>
               <span className="in-depth-depth">{own ? <DepthPill depth={own.depth} /> : isWaiting && <Waits />}</span>
-              {shows('changed') && <time className="in-depth-changed" dateTime={f.updatedAt}>{changed}</time>}
+              {shows('changed') && <time className="in-depth-changed" dateTime={f.updatedAt} title={formatDateTime(f.updatedAt)}>{changed}</time>}
             </span>
           </>
         ),
@@ -265,6 +266,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
           org={org}
           project={project}
           said={said}
+          cameToBe={open && <CameToBe client={client} place={{ orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key, featureId: open.id }} heading="h3" />}
           onRename={mayEdit ? unsaid(page.rename) : null}
           onDelete={projectAllows(project, 'spec.delete') ? unsaid(page.remove) : null}
           onMove={mayEdit ? (feature, arrow) => page.moveBy(feature, arrow, query.view === 'tree' ? shownInTree(inTree, words, locale, hits) : null) : null}

@@ -14,6 +14,7 @@ import { createChecks } from '../checks-part.ts'
 import { CompanyIndexes } from '../company-indexes.ts'
 import { type ConnectorsBase, connectorsToTry, servicesOf } from '../connectors-part.ts'
 import { DocumentSystemsOfAreas } from '../document-systems.ts'
+import { FactGraphs } from '../fact-graphs.ts'
 import { hasFeature } from '../features.ts'
 import type { Environment, ModelsBase } from '../models-part.ts'
 import type { SearchInProgram } from '../search-part.ts'
@@ -21,7 +22,7 @@ import { machineNow } from '@nexgile/agent-runtime/clock'
 import { SecretDesk, type SecretDeskOptions } from './desk.ts'
 import { SecretTests } from './tests.ts'
 
-interface Base extends Omit<SecretDeskOptions, 'isInFile' | 'named' | 'tests' | 'secrets' | 'store' | 'now' | 'keys' | 'memory' | 'areaSettings'>, Pick<ModelsBase, 'settings' | 'areaSettings' | 'store' | 'whyNot' | 'machineClock' | 'log'> {
+interface Base extends Omit<SecretDeskOptions, 'isInFile' | 'named' | 'tests' | 'testsAsIf' | 'secrets' | 'store' | 'now' | 'keys' | 'memory' | 'areaSettings'>, Pick<ModelsBase, 'settings' | 'areaSettings' | 'store' | 'whyNot' | 'machineClock' | 'log'> {
   secrets: AreaSecrets
   stops: Stops
   search: SearchInProgram
@@ -41,20 +42,21 @@ export function createSecretDesk({ settings, areaSettings, store, stops, search,
   const byId = new Map(settings.areas.map((area) => [area.id, area]))
   const named = new NamedSecrets({ store, clock, keys: settings.encryptionKeys, secrets, services: servicesOf({ settings, network, env, clock: machineClock }) })
   const own = localSecrets(env, settings.folder)
-  const connectionsOf = (area: string) => areaSettings.of(area, 'modelConnections')
   const noOne = async (): Promise<void> => {}
-  const tests = new SecretTests({
+  const testsOn = (areaSettings: Pick<Base['areaSettings'], 'look' | 'of'>, trying: Pick<AreaSecrets, 'trying'>): SecretTests => new SecretTests({
     areaSettings, now, memory, clock, log,
-    secrets,
+    secrets: trying,
     connectorsWith(trying) {
       const parts = { settings, now, store, network, secrets: trying, stops, clock, log }
       const indexes = new CompanyIndexes({ ...parts, env, search })
+      const graphs = new FactGraphs({ ...parts, env, search })
       const systems = new DocumentSystemsOfAreas(parts)
-      const connectors = connectorsToTry({ settings, store, network, clock, office, documentsFetch, web, testIndex: (asked) => indexes.test(asked), testDocuments: (asked) => systems.test(asked) }, trying)
-      return { connectors, close: async () => void (await Promise.all([connectors.close(), indexes.close()])) }
+      const connectors = connectorsToTry({ settings, store, network, clock, office, documentsFetch, web, testIndex: (asked) => indexes.test(asked), testGraph: (asked) => graphs.test(asked), testDocuments: (asked) => systems.test(asked) }, trying)
+      return { connectors, close: async () => void (await Promise.all([connectors.close(), indexes.close(), graphs.close()])) }
     },
     modelsWith(trying) {
       const sources = new ModelKeys({ store, clock: machineClock, keys: settings.encryptionKeys, secrets: trying }).beside(own)
+      const connectionsOf = (area: string) => areaSettings.of(area, 'modelConnections')
       const parts = { connectionsOf, secrets: sources, network, azure: azureTokens({ fetch: network.fetch, own: sources, now: () => machineNow(machineClock), env }), whyNot, clock: machineClock }
       return {
         ask: askOne({ ...parts, stops, tell: noOne, hasNewWays: (area) => hasFeature(settings, area, 'models'), staysAtItsAddress: () => false }),
@@ -74,8 +76,17 @@ export function createSecretDesk({ settings, areaSettings, store, stops, search,
       })
     },
   })
+  /** With one setting as somebody wants it, which does not hold yet. */
+  const testsAsIf: SecretDeskOptions['testsAsIf'] = (areaId, setting, value) => {
+    const as = more.uses.read(areaId, setting, value)
+    const of = ((area: string, kind: string) => {
+      const now = areaSettings.of(area, kind as 'secrets')
+      return as !== null && area === areaId && kind === as.kind ? { ...now, [as.key]: as.value } : now
+    }) as typeof areaSettings.of
+    return testsOn({ look: () => areaSettings.look(), of }, { trying: (area, secret, text) => secrets.trying(area, secret, text, as?.kind === 'connections' ? as.key : null) })
+  }
   return new SecretDesk({
-    ...more, areaSettings, store, named, secrets, tests, now, memory, clock, keys: settings.encryptionKeys,
+    ...more, areaSettings, store, named, secrets, tests: testsOn(areaSettings, secrets), testsAsIf, now, memory, clock, keys: settings.encryptionKeys,
     isInFile: (area, name) => Object.hasOwn(byId.get(area)?.secrets ?? {}, name),
   })
 }

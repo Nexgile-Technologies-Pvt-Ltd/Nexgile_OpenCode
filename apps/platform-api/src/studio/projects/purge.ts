@@ -99,6 +99,12 @@ export const PARTS: readonly Part[] = [
         select ctid from studio_tries where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    table: 'studio_try_days', rows: 1_000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_try_days')`
+      delete from studio_try_days where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_try_days where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_round_talks', rows: 20,
     go: (tx, id, rows) => tx.named('studio.projects.purge_round_talks')`
       delete from studio_round_talks where org_id = ${tx.orgId} and ctid = any(array(
@@ -128,6 +134,42 @@ export const PARTS: readonly Part[] = [
     go: (tx, id, rows) => tx.named('studio.projects.purge_improve_decisions')`
       delete from studio_improve_decisions where org_id = ${tx.orgId} and ctid = any(array(
         select ctid from studio_improve_decisions where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_finding_events', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_finding_events')`
+      delete from studio_finding_events where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_finding_events where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_finding_days', rows: 1000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_finding_days')`
+      delete from studio_finding_days where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_finding_days where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_findings', rows: 200,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_findings')`
+      delete from studio_findings where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_findings where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_finding_runs', rows: 1000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_finding_runs')`
+      delete from studio_finding_runs where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_finding_runs where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_watch_months', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_watch_months')`
+      delete from studio_watch_months where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_watch_months where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_agent_watches', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_agent_watches')`
+      delete from studio_agent_watches where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_agent_watches where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
     table: 'studio_runtime_orders', rows: 20,
@@ -325,6 +367,11 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
     table: 'studio_runtime_numbers', rows: 2_000,
     go: (tx, rows) => tx.named('studio.org.purge_runtime_numbers')`
       delete from studio_runtime_numbers where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_runtime_numbers where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_runtime_use', rows: 2_000,
+    go: (tx, rows) => tx.named('studio.org.purge_runtime_use')`
+      delete from studio_runtime_use where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_runtime_use where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
     table: 'studio_runtime_areas', rows: 2_000,

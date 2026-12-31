@@ -48,6 +48,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { contractSpec, runProviderContract } from '../provider-contract.ts'
+import { runVolumeCopiesContract, type CopiesHarness } from '../volume-copies-contract.ts'
 import { runSnapshotContract } from '../volume-snapshots-contract.ts'
 import type { RunnerStatus } from '../provider.ts'
 import * as dockerEgress from '../../../../../../infra/runner/security/docker-egress.ts'
@@ -291,26 +292,25 @@ async function healthy(provider: KindProvider, ref: string, ms: number): Promise
   }
 }
 
-runProviderContract(
-  'hosted (kubernetes binding, kind)',
-  skipOrSetup((s) => ({
-    provider: s.provider,
-    image: s.image,
-    runningWithinMs: 240_000,
-    volume: {
-      async write(ref, path, text) {
-        await kubectlOk(['-n', NS, 'exec', '-i', ref, '-c', 'runner', '--', 'sh', '-c', 'mkdir -p /data/workspace && cat > "/data/workspace/$1"', 'sh', path], { stdin: new TextEncoder().encode(text) })
-      },
-      async read(ref, path) {
-        await healthy(s.provider, ref, 240_000)
-        const r = await kubectl(['-n', NS, 'exec', ref, '-c', 'runner', '--', 'cat', `/data/workspace/${path}`])
-        return r.code === 0 ? new TextDecoder().decode(r.stdout) : null
-      },
+const contractHarness = skipOrSetup((s): CopiesHarness => ({
+  provider: s.provider,
+  image: s.image,
+  runningWithinMs: 240_000,
+  volume: {
+    async write(ref, path, text) {
+      await kubectlOk(['-n', NS, 'exec', '-i', ref, '-c', 'runner', '--', 'sh', '-c', 'mkdir -p /data/workspace && cat > "/data/workspace/$1"', 'sh', path], { stdin: new TextEncoder().encode(text) })
     },
-    cleanup: async () => forwards.close(),
-  })),
-  { timeoutMs: 600_000 },
-)
+    async read(ref, path) {
+      await healthy(s.provider, ref, 240_000)
+      const r = await kubectl(['-n', NS, 'exec', ref, '-c', 'runner', '--', 'cat', `/data/workspace/${path}`])
+      return r.code === 0 ? new TextDecoder().decode(r.stdout) : null
+    },
+  },
+  cleanup: async () => forwards.close(),
+}))
+
+runProviderContract('hosted (kubernetes binding, kind)', contractHarness, { timeoutMs: 600_000 })
+runVolumeCopiesContract('hosted (kubernetes binding, kind)', contractHarness, { timeoutMs: 600_000 })
 
 // ── The snapshot suite ─────────────────────────────────────────────────────────────────────────────────────────
 

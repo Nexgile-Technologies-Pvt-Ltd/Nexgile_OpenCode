@@ -20,11 +20,11 @@ export type Who =
   | { kind: 'signed_in'; people?: true }
   /**
    * One of these roles in the area that the path names as `:area`. `people`: an access key may not. `costsKey`: so may the access key that can read
-   * what agents cost, which can do nothing else (OBS-3).
+   * what agents cost, which can do nothing else (OBS-3), and `guardKey` the one that can only ask for checks (GRD-6).
    */
-  | { kind: 'roles'; roles: readonly Role[]; people?: true; costsKey?: true }
+  | { kind: 'roles'; roles: readonly Role[]; people?: true; costsKey?: true; guardKey?: true }
   /** Any role in the area, also one that only a package names, such as `finance-lead`. The route itself looks who of them may do what. `people`: an access key may not. */
-  | { kind: 'any_role'; people?: true; costsKey?: true }
+  | { kind: 'any_role'; people?: true; costsKey?: true; guardKey?: true }
   /**
    * Whoever is signed in, also without a role in the area any more, and only for what is theirs, such as a conversation: the route itself answers
    * 404 for everything else, as if it were not there. Never an access key.
@@ -34,6 +34,11 @@ export type Who =
   | { kind: 'worker' }
   /** Only the access key of an agent that was built with another kit, which can do nothing else (ADK-7). It says itself for which area it is. */
   | { kind: 'outside_agent' }
+  /**
+   * Only the access key of the role `memory`, which can do nothing else (REM-4), in its own area. `does`: what it has to be allowed to do for at least one
+   * kind of owners. For which ones it is asked, the route itself looks.
+   */
+  | { kind: 'memory'; does: 'read' | 'write' }
 
 export interface RouteContext<Params = Record<string, string>, Query = unknown, Body = unknown> {
   runtime: Runtime
@@ -153,8 +158,8 @@ export function routeProblems(routes: readonly Route[]): string[] {
     else if (who.kind === 'roles') {
       if (!inArea) say('has roles, but no area in its path')
       if (who.roles.length === 0 || who.roles.some((role) => !ROLES.includes(role))) say('names no role, or one that does not exist')
-    } else if (who.kind === 'any_role' || who.kind === 'own') {
-      if (!inArea) say(`is for ${who.kind === 'own' ? 'what somebody has in an area' : 'the roles of an area'}, but has no area in its path`)
+    } else if (who.kind === 'any_role' || who.kind === 'own' || who.kind === 'memory') {
+      if (!inArea) say(`is for ${who.kind === 'own' ? 'what somebody has in an area' : who.kind === 'memory' ? 'what agents remember in an area' : 'the roles of an area'}, but has no area in its path`)
     } else if (inArea) say('has an area in its path, but does not name the roles')
     else if (who.kind === 'anyone' && who.why.trim() === '') say('is open to anyone without a reason')
   }

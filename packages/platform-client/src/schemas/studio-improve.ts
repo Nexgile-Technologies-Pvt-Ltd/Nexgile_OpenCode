@@ -69,7 +69,10 @@ export const StudioImprovePlace = z.strictObject({
 })
 export type StudioImprovePlace = z.infer<typeof StudioImprovePlace>
 
-const Counts = z.strictObject({ low_score: Count, mark: Count, repair: Count, said_no: Count, test: Count })
+/** What says that something went wrong. */
+export const STUDIO_WRONG_SIGNS = ['low_score', 'mark', 'repair', 'said_no', 'test', 'error', 'asked_again', 'handed_over'] as const
+export type StudioWrongSign = (typeof STUDIO_WRONG_SIGNS)[number]
+const Counts = z.strictObject(Object.fromEntries(STUDIO_WRONG_SIGNS.map((sign) => [sign, Count])) as Record<StudioWrongSign, typeof Count>)
 /** `WrongGroup` of `@nexgile/agent-spec/improve`. */
 export const StudioWrongGroup = z.strictObject({
   id: Id,
@@ -80,6 +83,8 @@ export const StudioWrongGroup = z.strictObject({
   agent: z.string().nullable(),
   since: z.strictObject({ version: z.string(), isNew: z.boolean() }).nullable(),
   last: z.string(),
+  /** What became of it (`studio.findings.get`). Null: Studio has none of it, as of a group that a Runtime of before has told. */
+  findingId: Id.nullable(),
 })
 export type StudioWrongGroup = z.infer<typeof StudioWrongGroup>
 
@@ -102,6 +107,10 @@ const order = {
 export const StudioWrongLook = z.strictObject({
   ...order,
   days: Count,
+  /** Only at the work of this agent. Null: of all of them. */
+  agent: z.string().nullable(),
+  /** Studio has begun it, because somebody has said how often (`studio.watches.set`). */
+  isByItself: z.boolean(),
   /** How many cases somebody has looked at, of how many. Null: nobody knows yet. */
   progress: z.strictObject({ looked: Count, of: Count }).nullable(),
   /** `end`: `money`, when the money was used up, `no_model`, when the model did not answer. Then `waiting` says how many nobody has looked at. */
@@ -111,7 +120,10 @@ export type StudioWrongLook = z.infer<typeof StudioWrongLook>
 
 const GroupOfChange = z.strictObject({ id: Id, name: z.string(), cause: z.enum(STUDIO_WRONG_CAUSES), cases: Count })
 /** What only a person can add. */
-const Missing = z.strictObject({ kind: z.enum(['document', 'rule', 'system']), what: z.string() })
+export const STUDIO_MISSING_KINDS = ['document', 'rule', 'system', 'tool'] as const
+export type StudioMissingKind = (typeof STUDIO_MISSING_KINDS)[number]
+/** `at`: the entry of the package where it is missing, such as `read:find-rules`. */
+const Missing = z.strictObject({ kind: z.enum(STUDIO_MISSING_KINDS), what: z.string(), at: z.string().optional() })
 
 export const StudioImproveDecision = z.strictObject({
   id: Id,
@@ -141,6 +153,8 @@ export const StudioImproveChange = z.strictObject({
   ways: Count,
   /** A person has written it. */
   isOwn: z.boolean(),
+  /** Studio has let it be tried, because the finding is severe enough. */
+  isByItself: z.boolean(),
   ended: z.enum(STUDIO_IMPROVE_ENDS).nullable(),
   verdict: z.enum(STUDIO_IMPROVE_VERDICTS).nullable(),
   decision: z.enum(['taken', 'refused']).nullable(),
@@ -184,15 +198,17 @@ export type StudioWrongLookNew = z.infer<typeof StudioWrongLookNew>
 
 export const StudioImproveChangeNew = z.strictObject({
   /** The newest look with a result, and one of its groups. */
-  lookId: Id,
-  group: Id,
+  lookId: Id.optional(),
+  group: Id.optional(),
+  /** In their place: a finding (EVA-7), whether the newest look has it or not. */
+  findingId: Id.optional(),
   version: Version,
   usd: MostUsd,
   /** Ways to say it that are tried. */
   ways: z.number().int().min(1).max(L.ways).default(3),
   /** What a person has written themselves. No model is asked for another one then. */
   own: Edits.optional(),
-})
+}).refine(({ lookId, group, findingId }) => (findingId === undefined ? lookId !== undefined && group !== undefined : lookId === undefined && group === undefined), { path: ['findingId'], message: 'Say "findingId", or "lookId" with "group"' })
 export type StudioImproveChangeNew = z.infer<typeof StudioImproveChangeNew>
 
 const IMPROVE = '/api/v1/orgs/:orgId/studio/projects/:projectId/improve'

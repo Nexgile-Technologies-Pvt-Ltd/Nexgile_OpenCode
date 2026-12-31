@@ -21,7 +21,7 @@ export const TRY_CODE: Readonly<Record<TryPlace, TryCode>> = {
   zoom_meetings: { version: 1, files: ['meetings/zoom.ts', 'meetings/systems.ts', 'meetings/look.ts', 'systems/oauth.ts'], read: 'ce0a85fe7873ab29' },
   google_meet: { version: 1, files: ['meetings/meet.ts', 'meetings/systems.ts', 'meetings/look.ts', 'systems/oauth.ts'], read: 'fd7e63eb0f92a826' },
   recordings: { version: 1, files: ['recordings/audio.ts', 'recordings/engine.ts', 'recordings/model.ts', 'recordings/voices.ts', 'recordings/write-down.ts'], read: '62b02388b0fd4db2' },
-  mail: { version: 1, files: ['mail/receive.ts', 'mail/sender.ts'], read: '910c72890798d96f' },
+  mail: { version: 2, files: ['mail/receive.ts', 'mail/sender.ts'], read: '579281a3b646c5bd' },
   slack: { version: 1, files: ['threads/slack/calls.ts', 'threads/slack/connector.ts', 'threads/slack/dialog.ts', 'threads/slack/readers.ts', 'threads/slack/signature.ts', 'threads/slack/webhook.ts'], read: 'afa9b123665f905a' },
   teams: { version: 1, files: ['threads/teams/calls.ts', 'threads/teams/connector.ts', 'threads/teams/dialog.ts', 'threads/teams/readers.ts', 'threads/teams/token.ts', 'threads/teams/webhook.ts'], read: 'b9be818b1140ea96' },
   sharepoint: { version: 1, files: ['connectors/sharepoint.ts', 'packages/document-systems/src/graph-calls.ts', 'packages/document-systems/src/sharepoint.ts', 'packages/document-systems/src/sharepoint-lists.ts', 'packages/document-systems/src/sharepoint-list-text.ts', 'packages/document-systems/src/sharepoint-pages.ts', 'packages/document-systems/src/sharepoint-readers.ts'], read: '73be30b5f3f1e0bb' },

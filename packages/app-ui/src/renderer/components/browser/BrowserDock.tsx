@@ -62,7 +62,7 @@ import { BrowserPageCard } from './BrowserPageCard'
 import { BrowserSignInBar } from './BrowserSignInBar'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { BrowserRecordButton } from './BrowserRecordButton'
-import { SidePaneEdge, useSidePaneWidth } from '@/components/app-shell/SidePaneEdge'
+import { DockFrame } from './DockFrame'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import {
   annotationProbePoint,
@@ -103,10 +103,6 @@ async function pngAttachment(name: string, base64: string): Promise<FileAttachme
   return { type: 'image', path: name, name, mimeType: 'image/png', base64, size: Math.floor(base64.length * 3 / 4), thumbnailBase64 }
 }
 
-/** The pane's width beside the transcript once the person drags its edge (half the row before) */
-const DOCK_WIDTH_KEY = 'nexgile.browserDock.width'
-const DOCK_MIN_WIDTH = 360
-
 /**
  * How far the page's native views reach up from the window's bottom edge; null while they are not
  * drawn. Toolbar tooltips open under their button and stay above this (toolbarTipPadding).
@@ -137,8 +133,10 @@ function isAreaCovered(area: HTMLElement): boolean {
   return false
 }
 
-type BrowserDockProps = ({ sessionId: string } | { dockId: string; sessionId?: string }) & {
+export type BrowserDockProps = ({ sessionId: string } | { dockId: string; sessionId?: string }) & {
   onClose: () => void
+  /** What else this place can show (`LiveDock`): before the tabs. */
+  leading?: React.ReactNode
   /**
    * Follow its place, not only its size (a project thread's pane): a box around it resizing, the
    * project's panel dragged or the thread's checks growing, can move it without resizing it.
@@ -172,7 +170,7 @@ function tellRefusal(error: unknown): void {
 }
 
 export function BrowserDock(props: BrowserDockProps) {
-  const { onClose, followPlace = false, onPageArea } = props
+  const { onClose, followPlace = false, onPageArea, leading } = props
   const dockId = 'dockId' in props ? props.dockId : props.sessionId
   const sessionId = props.sessionId ?? dockId
   const { t } = useTranslation()
@@ -192,7 +190,6 @@ export function BrowserDock(props: BrowserDockProps) {
   onCloseRef.current = onClose
   /** Annotate is open: the page view steps aside for the picture being marked up (BRW-07). */
   const annotatingRef = React.useRef(false)
-  const { width: dockWidth, setWidth: setDockWidth, keep: keepDockWidth } = useSidePaneWidth(DOCK_WIDTH_KEY, DOCK_MIN_WIDTH, Infinity)
   const resyncRef = React.useRef<(() => void) | null>(null)
   const [pageInset, setPageInset] = React.useState<number | null>(null)
   // The web app draws the runner's browser itself (WEB-08): no native view to place
@@ -830,30 +827,10 @@ export function BrowserDock(props: BrowserDockProps) {
   }
 
   return (
-    <div
-      data-browser-panel=""
-      className={cn(
-        '@container/browserdock relative flex h-full min-w-0 flex-col border-l border-subtle bg-background',
-        dock.expanded
-          ? 'flex-1'
-          // Beside the transcript: half the row, or the width its edge was dragged to, the chat keeping
-          // its 380px (SIDE_PANE_CHAT_MIN_WIDTH); in a narrow place (see ChatPage) above it, most of
-          // the height, down to its bars when the chat under it needs the room
-          : 'w-[var(--browser-dock-width,50%)] min-w-[360px] max-w-[calc(100%-380px)] shrink-0 @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:max-w-none @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b',
-      )}
-      style={dockWidth !== null && !dock.expanded ? { '--browser-dock-width': `${dockWidth}px` } as React.CSSProperties : undefined}
-    >
-      {!dock.expanded && (
-        <SidePaneEdge
-          label={t('browser.resizePanel')}
-          min={DOCK_MIN_WIDTH}
-          onResize={setDockWidth}
-          onResized={keepDockWidth}
-          className="@max-[719px]/chatpage:hidden"
-        />
-      )}
+    <DockFrame data-browser-panel="" expanded={dock.expanded} resizeLabel={t('browser.resizePanel')}>
       <PageInsetContext.Provider value={pageInset}>
       <div data-browser-tab-row className="flex min-h-11 shrink-0 flex-wrap items-center gap-1 border-b border-subtle px-2 py-1.5">
+        {leading}
         <div ref={tabListRef} role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 flex-[1_1_120px] items-center @max-[559px]/browserdock:basis-[calc(100%-44px)]" style={{ maxWidth: dock.tabs.length * 200 }}>
           {dock.tabs.map(id => {
             const active = id === dock.active
@@ -1211,7 +1188,7 @@ export function BrowserDock(props: BrowserDockProps) {
         sessionId={sessionId}
         onClose={() => setRecordedTestSteps(null)}
       />
-    </div>
+    </DockFrame>
   )
 }
 

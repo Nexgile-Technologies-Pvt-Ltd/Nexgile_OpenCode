@@ -3,16 +3,10 @@
  * outside counts what was booked: nothing twice, and nothing lost.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { REFUND_BY_HAND } from '../../../../../../../packages/agent-runtime/src/releases/testing/refund-by-hand.ts'
-import { DEV_LEDGERLY, type FakeBusiness, startFakeBusiness } from '../../../../../../../infra/dev/fake-business.ts'
-import { Browser } from '../../__tests__/real-world.ts'
-import { ORDER } from './hosted-world.ts'
-import { ADA, AtRuntime, BO, installRefunds, type RealHostedWorld, realHostedWorld, signingKey, withLedgerly } from './real-hosted-world.ts'
+import { type AtRuntime, type Refunds, refundsWorld } from './real-hosted-world.ts'
 
 const RUNS = 50
-let world: RealHostedWorld
-let business: FakeBusiness
-let books: ReturnType<FakeBusiness['openWorld']>
+let all: Refunds
 let id: string
 let ada: AtRuntime
 let bo: AtRuntime
@@ -26,52 +20,13 @@ const random = (below: number): number => {
 
 beforeAll(async () => {
   // each call takes a while, so that a machine can go away in the middle of it
-  business = await startFakeBusiness({ port: 0, faultOf: () => ({ fault: 'slow', ms: 20 + random(250) }) })
-  const invoices = ['killed', 'sized'].flatMap((why) => Array.from({ length: RUNS }, (_, n) => ({ id: `${why}-${n}`, customerId: 'cus-1', total: '600.00', description: 'Made up' })))
-  books = business.openWorld({ ledgerly: { customers: [{ id: 'cus-1' }], invoices } })
-  const system = `business.test:${business.port}`
-  world = await realHostedWorld({ reaches: [system] })
-  const { app, c, call, comesIn, ok, people, settled, until, w } = world
-  const key = await signingKey(w, c.orgA.id)
-  const hosted = await ok('POST', '', ORDER)
-  id = hosted.id
-  await ok('PUT', '/sign-in', { was: 0, issuer: people.issuer, clientId: 'agents', clientSecret: null })
-  await until(id, ({ state }) => state === 'ready')
-  await ok('POST', '/addresses', { address: system, note: 'The made-up finance system' })
-  const { edits, text } = (await call('GET', '/settings')).body
-  const set = await call('PUT', '/settings', {
-    was: edits, secrets: { LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk },
-    text: withLedgerly(text, `http://${system}${new URL(books.urls.ledgerly).pathname}`, true),
-  })
-  if (set.status !== 200) throw new Error(set.text)
-  await settled(id)
-  ;[ada, bo] = [ADA, BO].map(() => new AtRuntime(new Browser(app, '', c.members.A.owner), hosted.address)) as [AtRuntime, AtRuntime]
-  await comesIn(ada.browser, hosted.address, ADA)
-  await comesIn(bo.browser, hosted.address, BO)
-
-  await installRefunds(ada, key)
+  all = await refundsWorld({ invoices: { killed: RUNS, sized: RUNS }, faultOf: () => ({ fault: 'slow', ms: 20 + random(250) }) })
+  ;({ id, ada, bo } = all)
 }, 90_000)
-afterAll(async () => {
-  await world?.close()
-  await business?.stop()
-})
-
-const start = async (invoiceId: string, amount: string): Promise<string> => (await ada.here('POST', `/workflows/${REFUND_BY_HAND.name}/runs`, { input: { invoiceId, customerId: 'cus-1', amount } })).runId
-const statesOf = (runs: readonly string[]): Promise<string[]> => Promise.all(runs.map(async (run) => (await ada.here('GET', `/runs/${run}`)).state as string))
-const booked = (why: string): string[] => (books.state() as { ledgerly: { refunds: Array<{ invoiceId: string }> } }).ledgerly.refunds.map(({ invoiceId }) => invoiceId).filter((one) => one.startsWith(why)).sort()
-const everyInvoice = (why: string): string[] => Array.from({ length: RUNS }, (_, n) => `${why}-${n}`).sort()
-async function allDone(runs: readonly string[], most: number): Promise<void> {
-  const until = performance.now() + most
-  let states = await statesOf(runs)
-  while (states.some((state) => state !== 'done') && performance.now() < until) {
-    await Bun.sleep(500)
-    states = await statesOf(runs)
-  }
-  expect(Object.groupBy(states, (state) => state)).toEqual({ done: runs.map(() => 'done') })
-}
+afterAll(() => all?.close())
 
 test('fifty runs, each of them with its machine killed at a random place: each refund is booked once', async () => {
-  const { machines, settled, w } = world
+  const { allDone, booked, everyInvoice, start, statesOf, world: { machines, settled, w } } = all
   const runs: string[] = []
   let [hit, kills] = [0, 0]
   while (runs.length < RUNS) {
@@ -92,7 +47,7 @@ test('fifty runs, each of them with its machine killed at a random place: each r
 }, 300_000)
 
 test('another size while fifty runs are open: the pause is under a minute, nobody is refused, and no run is lost', async () => {
-  const { ok, settled } = world
+  const { address, allDone, booked, business, everyInvoice, start, statesOf, world: { ok, settled } } = all
   // five wait for a person, and the system of the others is away
   const large = await Promise.all(Array.from({ length: 5 }, (_, n) => start(`sized-${n}`, '500.01')))
   while ((await statesOf(large)).some((state) => state !== 'waiting')) await Bun.sleep(200)
@@ -106,7 +61,7 @@ test('another size while fifty runs are open: the pause is under a minute, nobod
   const asking = Array.from({ length: 4 }, async () => {
     while (!isOver) {
       const began = performance.now()
-      const { status } = await ada.browser.go(`${(await ok('GET', '')).address}/api/v1/me`, { headers: { accept: 'application/json' } })
+      const { status } = await ada.browser.go(`${address}/api/v1/me`, { headers: { accept: 'application/json' } })
       answers.push({ status, ms: performance.now() - began })
     }
   })

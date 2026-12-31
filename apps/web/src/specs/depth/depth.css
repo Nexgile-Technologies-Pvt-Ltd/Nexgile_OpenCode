@@ -1,0 +1,111 @@
+/* DPH-6: the cases of a requirement beside its text. */
+[data-frame-page=depth] > div,
+[data-frame-page=depth] .side-section,
+[data-frame-page=depth] [data-side-panel-body] { display: flex; min-width: 0; flex: 1 0 auto; flex-direction: column; }
+
+.depth { display: flex; min-width: 0; flex: 1 0 auto; flex-direction: column; font-size: var(--fs-label-sm); }
+
+.depth-head {
+  display: flex;
+  flex-direction: column;
+  gap: .125rem;
+  padding-block-end: .5rem;
+
+  & > p { color: var(--text-secondary); overflow-wrap: anywhere; }
+  & h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: .25rem; }
+  & h2:focus:not(:focus-visible) { outline: none; }
+}
+.depth-head-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 .75rem; & > span { color: var(--text-secondary); font-variant-numeric: tabular-nums; } }
+.depth-back {
+  display: inline-flex;
+  width: fit-content;
+  min-height: var(--control, 1.75rem);
+  align-items: center;
+  gap: .25rem;
+  border-radius: .4375rem;
+  color: var(--text-secondary);
+
+  & > svg { width: .875rem; height: .875rem; }
+  &:hover { color: var(--foreground); }
+}
+
+.depth-list { display: flex; flex-direction: column; gap: 1rem; }
+.depth-group > h3 > button { width: 100%; padding-block: .25rem; border-radius: .25rem; text-align: start; overflow-wrap: anywhere; &:hover { color: var(--accent-text); } }
+.depth-group b, .depth-requirements b { font-weight: 600; }
+
+.depth-case { border-block-start: 1px solid var(--border); }
+.depth-case-line { display: flex; align-items: start; justify-content: space-between; gap: .75rem; }
+.depth-case-name {
+  display: grid;
+  min-width: 0;
+  min-height: 2.125rem;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: .5rem;
+  padding-block: .375rem;
+  border-radius: .25rem;
+  color: var(--foreground);
+  position: relative;
+  grid-template-columns: 1rem 1fr;
+  text-align: start;
+
+  & > span { min-width: 0; overflow-wrap: anywhere; }
+  & > svg { width: 1rem; height: 1rem; color: var(--text-secondary); }
+  /* in the margin, so that the name has all of its room */
+  & > .depth-case-more { position: absolute; inset-inline-start: -.75rem; width: .75rem; height: .75rem; opacity: 0; }
+  &[aria-expanded=true] > .depth-case-more { rotate: 90deg; }
+  &:is(:hover, :focus-visible) > .depth-case-more { opacity: 1; }
+  @media (pointer: coarse) { min-height: 2.75rem; & > .depth-case-more { opacity: 1; } }
+}
+.depth-case[data-case-state=answered] .depth-case-name > svg:first-child { color: var(--success-text); }
+.depth-case:is([data-case-state=missing], [data-case-state=question]) .depth-case-name > svg:first-child { color: var(--info-text); }
+
+.depth-case-by {
+  max-width: 50%;
+  flex: 0 1 auto;
+  padding-block: .5rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  text-align: end;
+
+  & button { position: relative; border-radius: .125rem; color: inherit; text-underline-offset: 3px; &::before { position: absolute; inset: -.375rem -.125rem; content: ""; } }
+  & button:hover { color: var(--accent-text); text-decoration: underline; }
+  @media (pointer: coarse) { & button { padding-inline: .375rem; } & button::before { inset: -.8125rem -.25rem; } }
+}
+.depth-case-body {
+  display: flex;
+  flex-direction: column;
+  gap: .375rem;
+  padding: 0 0 .625rem 1.5rem;
+  color: var(--text-secondary);
+
+  & > p { overflow-wrap: anywhere; }
+  & label, & [data-case-form] > p:first-child { color: var(--foreground); }
+}
+
+.depth-requirements > li {
+  border-block-start: 1px solid var(--border);
+
+  & > button { display: flex; width: 100%; min-height: 2.125rem; align-items: center; justify-content: space-between; gap: .75rem; padding-block: .375rem; border-radius: .25rem; text-align: start; }
+  & > button > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+  & > button:hover > span:first-child { color: var(--accent-text); }
+  @media (pointer: coarse) { & > button { min-height: 2.75rem; } }
+}
+
+/* It stands at the end of the panel, and stays in sight while the cases scroll */
+.depth-foot {
+  position: sticky;
+  z-index: 1;
+  inset-block-end: -.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-block-start: auto;
+  padding-block: .75rem;
+  background: var(--background);
+
+  &:empty { display: none; }
+}
+/* over the padding of the tab, which a guest's column does not have */
+[data-frame-page=depth] .depth-foot { inset-block-end: -1.5rem; margin: auto -.75rem -1.5rem; padding: .75rem; }
+.depth-foot-said { width: 100%; color: var(--text-secondary); }

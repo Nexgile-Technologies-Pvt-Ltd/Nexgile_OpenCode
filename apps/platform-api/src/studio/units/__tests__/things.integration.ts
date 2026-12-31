@@ -4,7 +4,8 @@
  * TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { StudioProject, StudioProjectOrigin, StudioProjectTexts, StudioRuntime, StudioRuntimeList, StudioSkill, StudioSkillList, StudioSkillsFound, StudioSkillsTaken, StudioSkillsTogether, StudioStoreEntry, StudioStoreList, StudioText, StudioTextList, StudioTryList, StudioUnitCloseLook, StudioUnitList } from '@nexgile/platform-client'
+import { contentOfReadySkill, readySkill } from '@nexgile/agent-spec/skills/ready'
+import { StudioProject, StudioProjectOrigin, StudioProjectTexts, StudioReadySkillOne, StudioReadySkills, StudioRuntime, StudioRuntimeList, StudioSkill, StudioSkillList, StudioSkillsFound, StudioSkillsTaken, StudioSkillsTogether, StudioStoreEntry, StudioStoreList, StudioText, StudioTextList, StudioTryList, StudioUnitCloseLook, StudioUnitList } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { FILE } from '../../access/__tests__/access-world.ts'
 import { MadeUpRuntime } from '../../runtimes/__tests__/made-up-runtime.ts'
@@ -189,6 +190,22 @@ describe('skills', () => {
       await approver(amir, false)
     }
     expect((await decide(adam, skill.id)).status).toBe(200)
+  })
+
+  test('a ready skill goes into the unit of who takes it, and its newer version is offered to those who may change it there', async () => {
+    const [version, { files, before }] = [readySkill('meeting-minutes').version, await contentOfReadySkill('meeting-minutes')]
+    const taken = StudioSkill.parse(await s.ok(erik, 'POST', '/ready-skills/translation/take', { version: readySkill('translation').version, language: 'en' }))
+    expect(taken.skill.unit).toEqual({ id: europe, name: 'Europe', may: 'manage' })
+    const { skill } = StudioSkill.parse((await make(erik, { title: 'Minutes', given: { kind: 'zip', name: 'a.zip', files: Object.entries(before['1.0']!.en).map(([path, content]) => ({ path, content })) } })).body)
+    const older = async (who: Person) => StudioReadySkills.parse(await s.ok(who, 'GET', '/ready-skills')).skills.find(({ id }) => id === 'meeting-minutes')!.older
+    expect([await older(erik), await older(fiona), await older(amir)]).toEqual([1, 1, 0])
+    const copies = async (who: Person) => StudioReadySkillOne.parse(await s.ok(who, 'GET', '/ready-skills/meeting-minutes')).copies.map(({ mayChange }) => mayChange)
+    expect([await copies(erik), await copies(fiona), await copies(amir)]).toEqual([[true], [false], []])
+    const both = (who: Person) => Promise.all([s.call(who, 'GET', `/skills/${skill.id}/ready`), s.call(who, 'POST', `/skills/${skill.id}/ready`, { newest: version, base: 1 })])
+    expect((await both(fiona)).map(reasonOf)).toEqual([[403, 'unit_right'], [403, 'unit_right']])
+    expect((await both(amir)).map(({ status }) => status)).toEqual([404, 404])
+    const next = StudioSkill.parse(await s.ok(erik, 'POST', `/skills/${skill.id}/ready`, { newest: version, base: 1 }))
+    expect([next.skill.unit?.id, next.shown.text]).toEqual([europe, files.en['SKILL.md']!])
   })
 
   test('the name of a skill that the person does not see is taken, and nothing else is said of it', async () => {

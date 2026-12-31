@@ -36,13 +36,7 @@ final class Json {
 
     private Object value() {
         if (++depth > 512) throw wrong();
-        Object value;
-        if (takes("{")) value = fields();
-        else if (takes("[")) value = values();
-        else if (takes("\"")) value = string();
-        else if (takes("true")) value = true;
-        else if (takes("false")) value = false;
-        else value = takes("null") ? null : number();
+        var value = takes("{") ? fields() : takes("[") ? values() : takes("\"") ? string() : takes("true") ? Boolean.TRUE : takes("false") ? Boolean.FALSE : takes("null") ? null : number();
         depth--;
         return value;
     }
@@ -76,8 +70,7 @@ final class Json {
             if (sign == '\\') {
                 var which = at < text.length() ? "\"\\/bfnrtu".indexOf(text.charAt(at++)) : -1;
                 if (which < 0 || which == 8 && !text.substring(at, Math.min(text.length(), at + 4)).matches("[0-9a-fA-F]{4}")) throw wrong();
-                sign = which < 8 ? "\"\\/\b\f\n\r\t".charAt(which) : (char) Integer.parseInt(text.substring(at, at + 4), 16);
-                if (which == 8) at += 4;
+                sign = which < 8 ? "\"\\/\b\f\n\r\t".charAt(which) : (char) Integer.parseInt(text.substring(at, at += 4), 16);
             }
             out.append(sign);
         }

@@ -11,6 +11,7 @@ import { TakeOver } from '../../connections/pages/TakeOver.tsx'
 import { TestCard } from '../../connections/pages/TestCard.tsx'
 import type { TextKey } from '../../i18n/index.ts'
 import { type AreaOfMe, type ConsolePageProps, maySee } from '../../pages/index.ts'
+import { SHARED_SECRET } from '../../secrets/shared.ts'
 import { GoBack, waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { useSettings } from '../../settings/pages/state.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
@@ -158,7 +159,10 @@ export function Shown({ area, name, data, now, elsewhere = null, children }: Sho
           <h2 id={`${id}-secret`} className="text-title">
             {t('connect.secret')}
           </h2>
-          {data.secret === 'kept' ? <Kept parts={data.parts} replace={null} /> : <p>{t(data.secret === 'missing' ? 'connect.secret.missing' : 'connect.secret.elsewhere')}</p>}
+          {data.named[''] !== undefined ? null : data.secret === 'kept' ? <Kept parts={data.parts} replace={null} /> : <p>{t(data.secret === 'missing' ? 'connect.secret.missing' : 'connect.secret.elsewhere')}</p>}
+          {Object.entries(data.named).map(([part, named]) => (
+            <OpenPage key={part} page={SHARED_SECRET} area={area} place={name} title={part || name} named={named} hasOwn={false} mayChange={false} at={null} refresh={() => undefined} />
+          ))}
           <CertificateLine {...data} />
           {data.certificate === null && <SecretTimes area={area} name={name} times={data} part={null} timeZone={data.timeZone} mayChange={false} at={null} refresh={() => Promise.resolve()} />}
         </section>
@@ -191,8 +195,8 @@ function More({ area, name, about, data, isUnsaved, hasTest, refresh }: { area: 
         <h2 className="text-title">{t('connections.tab.uses')}</h2>
         <OpenPage page={USED_BY} area={area} connection={{ name }} timeZone={data.timeZone} />
       </section>
-      {/* an index belongs to one knowledge base, which only this area has */}
-      {data.kind !== 'index' && <CopyTo area={area} name={name} kind={data.kind} />}
+      {/* an index or a graph belongs to one knowledge base, which only this area has */}
+      {data.kind !== 'index' && data.kind !== 'graph' && <CopyTo area={area} name={name} kind={data.kind} />}
     </div>
   )
 }

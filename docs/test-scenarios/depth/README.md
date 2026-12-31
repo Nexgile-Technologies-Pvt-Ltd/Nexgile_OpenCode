@@ -73,6 +73,13 @@ as found when more than half of its commits are in one phase that stands for no 
 `bun run specs:depth long-history <folder>` makes a repository of 20,000 merged pull requests over twelve years, with reverts, releases and
 versions raised by a robot, in about ten seconds: to measure how long a history takes and what it costs. `--merges=1000` makes a shorter one.
 
+Without a model, made-up phases and items are there in a second, for the [page](../../specs/work-items.md#the-page) and the board (from `apps/platform-api`; the project
+has a connected repository):
+
+```sh
+bun --env-file=../../infra/.env.local scripts/seed-past-work.ts --org acme-dev --project SHF --items 1000
+```
+
 **Never give the answer sheet or this page to an agent that writes a specification.** It then finds everything.
 
 ## Let a model write the products
@@ -92,7 +99,7 @@ bun run oss:harness down
 | --- | --- | --- | --- |
 | `new` | "Get started" with the brief, the email, the limits and the sketch, up to the requirements of every feature. | 5 minutes | $0.26 |
 | `existing` | A long run over the code of the shop, with its handbook, interview and tickets. | 30 minutes | $0.95 |
-| `change` | Reads the meeting of 10 December into the product of `new`, and changes what it decided. | 2 minutes | $0.05 |
+| `change` | Reads the meeting of 10 December into the product of `new`, changes what it decided, and then [every other place](../../specs/value-changes.md) that still has the old value and means the same. | 3 minutes | $0.05 |
 | `page` | One deep page: matching an invoice with its purchase order, from the same files. | 5 minutes | $0.14 |
 
 These are the times and costs of the run of 30 December 2026 with the quick model, 42 minutes and $1.40 in all. They depend on

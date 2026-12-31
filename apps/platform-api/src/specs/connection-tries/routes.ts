@@ -1,10 +1,10 @@
 /** SWI-2 (#2272): the routes of the tries (`packages/platform-client/src/schemas/specs-connection-tries.ts`), for whoever runs the product; 404 for everybody else (operators.ts). */
 import type { CONNECTION_TRY_ROUTES } from '@nexgile/platform-client'
-import { deniedError } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { requireInOrg } from '../authz.ts'
 import { actorOf } from '../http.ts'
 import { operatorOf } from './operators.ts'
 import { checkStep, getTry, giveUp, listTries, startTry, switchPlace, type Operator } from './service.ts'
@@ -23,10 +23,7 @@ export function connectionTryHandlers(deps: AppDeps): Handlers<typeof CONNECTION
     ctx.responseHeaders.set('Cache-Control', 'no-store')
     return {
       userId, email: found.email, meta: meta ?? {},
-      async requireAdmin(orgId) {
-        const result = await deps.authorizer.inOrg(ctx.principal, 'knowledge.connect', { orgId }, async () => undefined, { name: 'specs.connection_tries.admin' })
-        if (!result.allowed) throw deniedError(result.decision, 'Only an Owner or Admin of an organisation can try a connection there.')
-      },
+      requireAdmin: (orgId) => requireInOrg(deps, ctx.principal, 'knowledge.connect', orgId, 'Only an Owner or Admin of an organisation can try a connection there.'),
     }
   }
   const look = { authz: signedIn, rateLimit: LOOKS, audit: null } as const

@@ -15,14 +15,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-959 channels.
+982 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 749 | 0 |
+| Served by runner | 775 | 0 |
 | Served by web host | 56 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 147 | |
+| Not offered | 144 | |
 
 ### Planned, by issue
 
@@ -1173,7 +1173,7 @@ Works in the cloud:
 
 ### tools
 
-7 channels: 4 work, 3 not offered.
+7 channels: 7 work.
 
 Works in the cloud:
 
@@ -1183,14 +1183,9 @@ Works in the cloud:
 | `tools:setBrowserToolEnabled` | Served by runner | owner and up | A setting for every member: turns the agent's browser tool on or off in every chat of the workspace. |
 | `tools:getCodeGraphSettings` | Served by runner | viewer and up | Whether the agent looks code up in an index of each repository; the runner keeps one per connected repository. |
 | `tools:setCodeGraphEnabled` | Served by runner | owner and up | A setting for every member: turns the code graph on or off in every chat of the workspace. |
-
-Not offered:
-
-| Channel | Why |
-| --- | --- |
-| `tools:getComputerUseSettings` | Computer use: there is no screen to control. |
-| `tools:setComputerUseSettings` | Computer use: there is no screen to control. |
-| `tools:getComputerUseStatus` | Computer use: there is no screen to control. |
+| `tools:getComputerUseSettings` | Served by runner | viewer and up | The agents' use of programs on the workspace's own screen (MCH-7): on or off, and the programs that are always allowed or blocked. |
+| `tools:setComputerUseSettings` | Served by runner | owner and up | A setting for every member: what agents may use without asking on the workspace's screen. |
+| `tools:getComputerUseStatus` | Served by runner | viewer and up | Whether the workspace has a screen that agents can use, and why not. |
 
 ### memory
 
@@ -1357,6 +1352,18 @@ Works in the cloud:
 | `codeReading:search` | Served by runner | platform services only | RPO-5.2: finds words in the kept index of every one of the project's repositories, open or not, from platform-api's specs-agent service (runner only). |
 | `codeReading:again` | Served by runner | platform services only | HLP-4: fetches one of the project's repositories once more after it could not be read, from platform-api's specs-agent service (runner only). |
 
+### environmentBuild
+
+3 channels: 3 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `environmentBuild:start` | Served by runner | platform services only | MCH-3: starts the build of an environment on the machine that was made for it, from platform-api's environments service (runner only). |
+| `environmentBuild:status` | Served by runner | platform services only | MCH-3: how far the build is, with the next lines of its log, from platform-api's environments service (runner only). |
+| `environmentBuild:stop` | Served by runner | platform services only | MCH-3: ends a running build, from platform-api's environments service (runner only). |
+
 ### codeRelease
 
 4 channels: 4 work.
@@ -1380,6 +1387,27 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `codeHistory:lines` | Served by runner | platform services only | DBR-3.2: which commits changed some lines of a repository, with their texts and the lines before and after, from platform-api's specs-agent service (runner only). |
 | `codeHistory:merged` | Served by runner | platform services only | PAS-1: what was merged into the default branch of a repository, the newest first and some at a time, with its texts and the paths of its files, from platform-api's specs-agent service (runner only). |
+
+### machine
+
+2 channels: 2 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `machine:hold` | Served by runner | platform services only | MCH-1: stops the programs of the workspace for the moment in which its volume is copied for a thread, from platform-api's thread-machines service (runner only). |
+| `machine:release` | Served by runner | platform services only | MCH-1: lets the programs of the workspace go on, from platform-api's thread-machines service (runner only). |
+
+### previews
+
+1 channels: 1 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `previews:describe` | Served by runner | platform services only | SHW-1: which app of the workspace answers on a port, and whose it is, from platform-api's previews service (runner only). |
 
 ### workbench
 
@@ -1505,6 +1533,27 @@ Works in the cloud:
 | `browser-pane:set-view-size` | Served by runner | editor and up | The page's size, 320 x 240 to 1920 x 1200; while a member has the browser, only they may. |
 | `browser-pane:frame` | Served by runner | sent to clients | To the one client that watches: a JPEG frame of a runner browser. |
 
+### screen
+
+12 channels: 12 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `screen:state` | Served by runner | viewer and up | Whether the workspace has a screen, whether it runs, its size, the programs on it and who drives it. |
+| `screen:start` | Served by runner | editor and up | Starts the screen; a program that opens a window starts it as well. |
+| `screen:stop` | Served by runner | editor and up | Ends the screen and the programs on it; not while another member has it. |
+| `screen:takeover` | Served by runner | editor and up | Take over and Give back: the member who has the screen is named, and the agent waits; the owner may take it from them. |
+| `screen:set-size` | Served by runner | editor and up | One of four sizes, 1280 x 800 to 1920 x 1080; not while another member has the screen. |
+| `screen:copy` | Served by runner | editor and up | The text that was copied or marked last on the screen, for the caller's own clipboard; not while another member has the screen. |
+| `screen:watch` | Served by runner | viewer and up | JPEG frames of the screen to the caller's client, one after each frame-ack, as with a browser. |
+| `screen:unwatch` | Served by runner | viewer and up | Stops the caller's frames of the screen. |
+| `screen:frame-ack` | Served by runner | viewer and up | Asks for the next frame of the screen. |
+| `screen:input` | Served by runner | editor and up | Mouse, wheel, keys and text from the member who has the screen, in batches of up to 50. |
+| `screen:state-changed` | Served by runner | sent to clients | To every client of the runner: the screen started, ended, changed its size, or changed hands. |
+| `screen:frame` | Served by runner | sent to clients | To the one client that watches: a JPEG frame of the screen. |
+
 ### browserCookies
 
 2 channels: 0 work, 2 not offered.
@@ -1628,7 +1677,7 @@ Works in the cloud:
 
 ### automations
 
-12 channels: 12 work.
+13 channels: 13 work.
 
 Works in the cloud:
 
@@ -1645,6 +1694,7 @@ Works in the cloud:
 | `automations:createSchedule` | Served by runner | owner and up | As on the desktop. |
 | `automations:updateSchedule` | Served by runner | owner and up | As on the desktop. |
 | `automations:runScheduleNow` | Served by runner | editor and up | Runs a scheduled task now; its schedule stays put. |
+| `automations:startTasks` | Served by runner | platform services only | AUT-1: runs of tasks that something from outside started (a message to a task's address), each once, from platform-api's task-starts service acting for the owner of the workspace who allowed it. |
 | `automations:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### hooks
@@ -1730,7 +1780,7 @@ Works in the cloud:
 
 ### threads
 
-65 channels: 63 work, 2 not offered.
+69 channels: 67 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1799,6 +1849,10 @@ Works in the cloud:
 | `threads:compareThreads` | Served by runner | viewer and up | As on the desktop. |
 | `threads:keepAttempt` | Served by runner | editor and up | As on the desktop. |
 | `threads:startWorkItemThread` | Served by runner | platform services only | HND-02: a work item's thread (Run in cloud), from platform-api's handoff service acting for the person who asked. Its folder only inside the checkouts folder (runner override). |
+| `threads:getWait` | Served by runner | platform services only | EVR-1: what a thread waits for (the question and the answers it suggests), for the message on a person's phone; the platform keeps none of it. |
+| `threads:answerWait` | Served by runner | platform services only | EVR-1: one of the answers that the question suggests, which a person pressed in the message on their phone; nothing when the thread waits for something else by then. |
+| `threads:startOutsideThread` | Served by runner | platform services only | DOR-1: a thread that a person starts from outside the app (API, chat program, comment, terminal), from platform-api's cowork-doors service acting for them. Its folder only inside the checkouts folder (runner override). |
+| `threads:sendToOutsideThread` | Served by runner | platform services only | DOR-1: a later message from outside the app for such a thread, from the same service. |
 
 Not offered:
 

@@ -43,6 +43,7 @@ import {
 } from './ears-languages.ts';
 import { readTranslatedEars, type EarsProblem } from './ears-translated.ts';
 import { readQualityNote, type QualityNote } from './quality-note.ts';
+import { countedCriteria } from './requirement-form.ts';
 import { LINE_BREAK, readVariantMark, readVariantValue, type VariantMark, type VariantValue } from './variant-marks.ts';
 import {
   criterionIdFor,
@@ -337,7 +338,7 @@ const TERMINOLOGY_HEADING_RE = /^(terminology|glossary)\b/;
 const BEHAVIOUR_HEADING_RE = /^(?:feature\s+)?behaviou?rs?\s+(?:and|&)\s+rules\b/;
 
 export function parseRequirementsMd(markdown: string, options: ParseRequirementsOptions = {}): ParsedRequirementsMd {
-  const lines = markdown.split(/\r?\n/);
+  const lines = countedCriteria(markdown).split(/\r?\n/);
   // LNG-3: front matter that says the document's language is not part of its introduction
   const body = writtenLanguage(markdown)?.endLine ?? 0;
   const out: ParsedRequirementsMd = { introduction: '', glossary: {}, requirements: [] };

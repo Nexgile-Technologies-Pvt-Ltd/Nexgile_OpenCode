@@ -11,6 +11,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { RULE_VERDICT_LIMITS } from '@nexgile/platform-client'
+import { statementsOf } from '@nexgile/spec-model/feature-rules'
 import { rulesWithValues } from '@nexgile/spec-model/rule-values'
 import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
 import type { DocumentProposal } from '../agent-chat/proposals.ts'
@@ -35,14 +36,17 @@ function newVerdict(rule: Pick<NewVerdict, 'recoveryDocumentId' | 'documentId' |
   return { id: Bun.randomUUIDv7(), ...rule, text, beforeKey: wordingKey(text), code: lines.map(placeOf), codeKey: codeKey(lines), ...(lines.length > 0 ? { state: 'check', reason: null } : { state: 'skipped', reason: 'no_evidence' }) }
 }
 
-/** The rules of a proposed feature document, each with its number and the lines that the answer named for it. */
-export function rulesOfProposal(proposal: Pick<DocumentProposal, 'markdown' | 'sources'>): Array<{ anchor: string | null; heading: string | null; text: string; evidence: EvidenceLines[] }> {
-  const anchors = new Map(sourceAnchorsOf(proposal.markdown, 'feature').filter((a) => a.kind === 'requirement').map((a) => [a.line - 1, a.id]))
+/** The rules of a proposed feature document, each with its place among all of them, its number and the lines that the answer named for it. A requirement whose criteria say what holds is none. */
+export function rulesOfProposal(proposal: Pick<DocumentProposal, 'markdown' | 'sources'>): Array<{ position: number; anchor: string | null; heading: string | null; text: string; evidence: EvidenceLines[] }> {
+  const anchors = new Map(sourceAnchorsOf(proposal.markdown, 'feature').filter((a) => a.kind !== 'heading').map((a) => [a.line - 1, a.id]))
   const code = Map.groupBy((proposal.sources ?? []).flatMap((s) => ('code' in s ? [s] : [])), (s) => s.anchor)
-  return rulesWithValues(proposal.markdown).map((r) => {
+  const rules = rulesWithValues(proposal.markdown)
+  const holding = new Set(statementsOf(rules))
+  return rules.flatMap((r, position) => {
+    if (!holding.has(r)) return []
     const anchor = anchors.get(r.line) ?? null
     const evidence = (anchor === null ? [] : (code.get(anchor) ?? [])).flatMap(({ code: c }): EvidenceLines[] => (c.state === 'wrong' || c.state === 'gone' ? [] : [{ repositoryId: c.repositoryId, repository: c.repository, path: c.path, from: c.lineFrom, to: c.lineTo, commit: c.commit, text: c.text, isTest: c.test != null }]))
-    return { anchor, heading: r.heading, text: r.text, evidence }
+    return [{ position, anchor, heading: r.heading, text: r.text, evidence }]
   })
 }
 
@@ -67,7 +71,7 @@ export async function collectProposed(tx: OrgTx, run: { id: string; projectId: s
     const proposal = message?.proposals.find((p): p is DocumentProposal => p.id === doc.proposalId && p.kind === 'document')
     // of one that was proposed before, what no agent has read yet is of a text that is gone
     await tx.named('specs.rule_verdicts.forget_proposed')`delete from rule_verdicts where org_id = ${tx.orgId} and recovery_document_id = ${doc.id}`
-    const rows = proposal ? rulesOfProposal(proposal).map((r, i) => newVerdict({ recoveryDocumentId: doc.id, documentId: null, ruleId: null, position: i, anchor: r.anchor, under: underOf(doc.title, r.heading), text: r.text }, r.evidence)) : []
+    const rows = proposal ? rulesOfProposal(proposal).map((r) => newVerdict({ recoveryDocumentId: doc.id, documentId: null, ruleId: null, position: r.position, anchor: r.anchor, under: underOf(doc.title, r.heading), text: r.text }, r.evidence)) : []
     await insertVerdicts(tx, run, rows, at)
     await tx.named('specs.rule_verdicts.taken')`update recovery_documents set rules_from = message_id::text || '/' || proposal_id where org_id = ${tx.orgId} and id = ${doc.id}`
     taken += rows.length

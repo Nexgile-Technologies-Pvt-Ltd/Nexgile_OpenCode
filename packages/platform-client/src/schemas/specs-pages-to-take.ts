@@ -4,15 +4,17 @@
  * GET /api/v1/orgs/:orgId/agent-chats/:chatId/pages[?messageId=]                                 specs.pagesToTake.ofChat   specs.project.view
  * GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/pages                    specs.pagesToTake.ofRun    specs.project.view
  * GET /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/pages/:proposalId              specs.pagesToTake.get      specs.project.view
+ * GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/pages/:messageId/:proposalId  specs.pagesToTake.getOfRun  specs.project.view
  *
  * The first two list the pages of an answer, of a chat or of a long run, those with a flag first; the third is one of them as it will be
- * when it is taken over, with what it rests on. **Take over** is `specs.agentChats.apply` (with `text` when somebody changed it); a page
+ * when it is taken over, with what it rests on, and the fourth the same of a page of a run. **Take over** is `specs.agentChats.apply` (with `text` when somebody changed it); a page
  * that was made before with its text as suggestions gets it with `specs.suggestions.decide`. Nothing here writes anything.
  *
  * A chat is read by its person only: for everybody else, and in another organisation, it is 404. A page of a run whose answer is somebody
- * else's is in the list by its title, without what it says (`state` `not_yours`).
+ * else's is in the list by its title, without what it says (`state` `not_yours`). WHL-3: the pages of a run that made a tree are the run's:
+ * everybody who may read the run reads them (`mayRead`), but for those whose agent got words of a file that this person may not open.
  *
- * Switch `specs.full_depth`: while off all three answer 403 `feature_disabled`, and **Create** works as before.
+ * Switch `specs.full_depth`: while off all four answer 403 `feature_disabled`, and **Create** works as before.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -38,8 +40,11 @@ const Count = z.number().int().min(0)
  * Why a page has a flag. `said`: the agent gave it, at a sentence. `point`: it rests on an open point. `rule`: an agent that read a rule
  * beside its code could not agree with it. `sections`: nothing is written under a heading. `sources`: what a place rests on is gone since, or
  * is not the reader's to open. `twice`: the run found another page that says the same.
+ *
+ * What the second agent left open (DPH-5): `asked`: a question that no source answers. `told`: a mistake that only a person can settle.
+ * `cases`: cases of a requirement without an answer. `unlooked`: requirements that it did not get to.
  */
-export const PAGE_FLAG_REASONS = ['said', 'point', 'rule', 'sections', 'sources', 'twice'] as const
+export const PAGE_FLAG_REASONS = ['said', 'point', 'rule', 'sections', 'sources', 'twice', 'asked', 'told', 'cases', 'unlooked'] as const
 export type PageFlagReason = (typeof PAGE_FLAG_REASONS)[number]
 
 export const PageFlag = z.strictObject({
@@ -47,7 +52,7 @@ export const PageFlag = z.strictObject({
   reason: z.enum(PAGE_FLAG_REASONS),
   /** Its place in the text (`AC-RO-001.2`, `#limits`); null for the whole page. */
   anchor: z.string().max(200).nullable(),
-  /** The words of it: what the agent said, the point, the rule, the heading, the name of the source, the other page. */
+  /** The words of it: what the agent said, the point, the rule, the heading, the name of the source, the other page, the question, the requirement with its cases. */
   text: z.string().max(TAKE_OVER_LIMITS.flagChars),
 })
 export type PageFlag = z.infer<typeof PageFlag>
@@ -72,6 +77,8 @@ export const PageToTake = z.strictObject({
   /** The feature or the folder that it goes under; null: the top. */
   under: z.string().max(1_000).nullable(),
   state: z.enum(PAGE_TO_TAKE_STATES),
+  /** WHL-3: of a page that is `not_yours`: it belongs to a run, and the reader may read it whole. Absent: no. */
+  mayRead: z.boolean().optional(),
   /** Whose answer it is in, when that is somebody else. */
   of: z.strictObject({ id: Id, name: z.string() }).nullable(),
   /** Where it is, once it was made. */
@@ -85,6 +92,8 @@ export const PageToTake = z.strictObject({
   code: Count,
   /** Rules that a run still compares with the code: what it corrects goes into the text until somebody takes it over. */
   checking: Count,
+  /** A second agent looks right now whether it is complete (DPH-5): what it adds goes into the text until somebody takes it over. */
+  isLookedAt: z.boolean(),
   /** The most important one, and how many there are. */
   flag: PageFlag.nullable(),
   flags: Count,
@@ -156,6 +165,14 @@ export const SPECS_PAGES_TO_TAKE_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/pages/:proposalId',
     params: ChatParams.extend({ messageId: Id, proposalId: z.string().regex(/^p[0-9]{1,2}$/) }),
+    response: PageToTakeText,
+    ...session,
+  }),
+  'specs.pagesToTake.getOfRun': defineRoute({
+    id: 'specs.pagesToTake.getOfRun',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/pages/:messageId/:proposalId',
+    params: z.strictObject({ orgId: Id, projectId: Id, runId: Id, messageId: Id, proposalId: z.string().regex(/^p[0-9]{1,2}$/) }),
     response: PageToTakeText,
     ...session,
   }),

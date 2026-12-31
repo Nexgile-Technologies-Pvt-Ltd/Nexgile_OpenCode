@@ -367,6 +367,11 @@ export class Room {
     this.doc.on('update', (update: Uint8Array, origin: unknown) => this.onDocUpdate(update, origin))
     this.awareness.on('update', (change: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => this.onAwarenessUpdate(change, origin))
     this.flushTimer = setInterval(() => void this.flush(), host.config.groupCommitMs)
+    if (loaded.uncopied?.length) {
+      // whoever stored these may have ended before it wrote the copy: it is compared once, and a copy that has them all stays as it is
+      for (const u of loaded.uncopied) this.wroteLast(u)
+      this.copyIsBehind()
+    }
     if (loaded.seeded) this.log.info('Document seeded from its Markdown', { event: 'specs.collab.seeded', kind: this.kind })
   }
 
@@ -632,7 +637,7 @@ export class Room {
       if (res.lastId > this.lastStoredId) this.lastStoredId = res.lastId
       for (const u of batch) {
         this.stored.apply(u.update)
-        if (u.source === 'person' && u.actorUserId) this.lastWriter = { actorUserId: u.actorUserId }
+        if (u.source === 'person') this.wroteLast(u)
       }
       this.changed()
       this.sinceSnapshot.count += res.count
@@ -697,14 +702,30 @@ export class Room {
   private changed(): void {
     if (this.closing) return
     const cfg = this.host.config
-    this.dirty = true
-    if (this.materializeDebounce) clearTimeout(this.materializeDebounce)
-    this.materializeDebounce = setTimeout(() => void this.materialize(), cfg.materializeDebounceMs)
-    this.materializeMax ??= setTimeout(() => void this.materialize(), cfg.materializeMaxMs)
+    this.copyIsBehind()
     this.versionDirty = true
     if (this.versionIdle) clearTimeout(this.versionIdle)
     this.versionIdle = setTimeout(() => void this.autoVersion(), cfg.versionsAutoIdleSeconds * 1000)
     this.versionMax ??= setTimeout(() => void this.autoVersion(), cfg.versionsAutoMaxSeconds * 1000)
+  }
+
+  private copyIsBehind(): void {
+    const cfg = this.host.config
+    this.dirty = true
+    if (this.materializeDebounce) clearTimeout(this.materializeDebounce)
+    this.materializeDebounce = setTimeout(() => void this.materialize(), cfg.materializeDebounceMs)
+    this.materializeMax ??= setTimeout(() => void this.materialize(), cfg.materializeMaxMs)
+  }
+
+  /** Whose change the next copy holds, and which suggestions were decided in it. */
+  private wroteLast({ actorUserId, source, sourceRef }: Pick<StoredUpdate, 'actorUserId' | 'source' | 'sourceRef'>): void {
+    if (source === 'person') {
+      if (actorUserId) this.lastWriter = { actorUserId }
+      return
+    }
+    const { kind, ref } = (sourceRef ?? {}) as Partial<Pick<ServerChangeSource, 'kind' | 'ref'>>
+    if (kind === 'suggestions' && ref) this.decided.push(ref)
+    this.lastWriter = { actorUserId, atOnce: true, ...(kind === 'agent' || kind === 'automation' || kind === 'mcp' || kind === 'api' ? { program: kind } : {}) }
   }
 
   private clearMaterializeTimers(): void {
@@ -974,9 +995,7 @@ export class Room {
     this.stateBytes += p.update.byteLength
     // dirty even in a room that started closing meanwhile, so the copy that follows holds the change
     this.dirty = true
-    const { kind, ref } = (p.sourceRef ?? {}) as Partial<Pick<ServerChangeSource, 'kind' | 'ref'>>
-    if (kind === 'suggestions' && ref) this.decided.push(ref)
-    this.lastWriter = { actorUserId: p.actorUserId, atOnce: true, ...(kind === 'agent' || kind === 'automation' || kind === 'mcp' || kind === 'api' ? { program: kind } : {}) }
+    this.wroteLast(p)
     this.changed()
     this.sinceSnapshot.count += res.count
     this.sinceSnapshot.bytes += res.bytes

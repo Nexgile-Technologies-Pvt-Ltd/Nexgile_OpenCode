@@ -12,7 +12,7 @@ import type { JobRegistry } from '../../jobs/registry.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import type { AgentChatMessageRow, AgentChatRow } from './store.ts'
 import { readChat, readMessage } from './store.ts'
-import { titlesLeft, titlesWritten } from './written-pages.ts'
+import { pagesJson, titlesLeft } from './written-pages.ts'
 
 /** The PLT-02 job that tells the person (payload `{ messageId }`). */
 export const AGENT_CHAT_WORK_NOTICE_JOB = 'agent_chat.work_ended'
@@ -60,7 +60,7 @@ export async function noticeOfWork(tx: OrgTx, notifier: SpecsNotifier, messageId
       chatId: chat.id,
       why: message.questions !== null && why === 'done' ? 'asks' : why,
       pages: message.pages.length,
-      written: message.pages.reduce((n, page) => n + titlesWritten(page), 0),
+      written: pagesJson(message.pages, []).reduce((n, page) => n + page.written, 0),
       left: message.pages.reduce((n, page) => n + titlesLeft(page).length, 0),
       waiting: message.proposals.filter((p) => !p.applied).length,
     },

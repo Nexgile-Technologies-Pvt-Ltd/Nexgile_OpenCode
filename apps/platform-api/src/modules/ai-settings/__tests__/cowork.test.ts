@@ -5,7 +5,7 @@ import { routeGates } from '../../../flags/registry.ts'
 
 const connection: Connection = {
   id: 'example', preset_id: 'deepseek', provider_type: 'pi', base_url: null, default_model: 'deepseek-v4-pro',
-  models: ['deepseek-v4-flash', 'deepseek-v4-pro'], key_ciphertext: new Uint8Array(),
+  models: ['deepseek-v4-flash', 'deepseek-v4-pro'], key_ciphertext: new Uint8Array(), model_details: null,
 }
 const claude: Connection = { ...connection, id: 'claude', preset_id: 'anthropic', provider_type: 'anthropic', default_model: null, models: [] }
 const gateway: Connection = { ...connection, id: 'gateway', preset_id: 'custom', provider_type: 'pi_compat', base_url: 'https://llm.acme.example/v1' }

@@ -34,6 +34,7 @@ function partJson(hasPlace: boolean, part: StudioGapsGroup, standing: FlagStandi
     part, standing, lacks, isOn: standing !== 'closed' && lacks === null && (row?.isOn ?? standing === 'on'),
     turned: row?.turnedAt ? { isOn: row.isOn!, by: row.turnedBy, at: row.turnedAt.toISOString(), reason: row.reason! } : null,
     number: row?.number ?? 0,
+    fromStart: row?.fromStart ?? false,
     asked: standing === 'closed' && row?.askedAt ? { by: row.askedBy, at: row.askedAt.toISOString(), for: row.askedFor! } : null,
   }
 }

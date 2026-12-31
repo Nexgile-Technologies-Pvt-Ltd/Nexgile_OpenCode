@@ -15,7 +15,7 @@ import { makeNight, STANDS_FOR } from './nights/night.ts'
 import { brokenParts, COUNTED, PRODUCT_TITLES, type Night } from './nights/shape.ts'
 import { comparisonPage, nightsPage } from './page.ts'
 import { runsDirOf, runsOf, type RunState } from './run/state.ts'
-import { sayValue } from './say.ts'
+import { sayEven, sayValue } from './say.ts'
 import { readExport, readSheet, RUN_PARTS, type RunExport, type RunPart } from './shape.ts'
 import { NUMBERS } from './targets.ts'
 
@@ -65,7 +65,8 @@ function exportsIn(folder: string): Partial<Record<RunPart, RunExport>> {
 
 const line = (night: Night, c: Change, before: Night): string => {
   const say = (value: number | null) => sayValue({ unit: night.numbers[c.id]!.unit, value })
-  return `${NUMBERS[c.id].title}: ${say(c.to)}, it was ${say(c.from)} (${before.at.slice(0, 10)})`
+  const even = sayEven(c, night.numbers[c.id]!.unit)
+  return `${NUMBERS[c.id].title}: ${say(c.to)}, it was ${say(c.from)} (${before.at.slice(0, 10)})${even ? `; ${even}` : ''}`
 }
 
 /** The numbers of a night in Markdown. It holds names of ours and numbers, and never a word of what a model wrote. */
@@ -106,7 +107,7 @@ export function sayComparison({ before, after, changes, pages, same }: Compariso
   const say = (c: Change, value: number | null) => sayValue({ unit: after.numbers[c.id]!.unit, value })
   const group = (way: Change['way'], title: string) => {
     const those = changes.filter((c) => c.way === way)
-    return those.length === 0 ? [] : [title, ...those.map((c) => `  ${NUMBERS[c.id].title}: ${say(c, c.from)} -> ${say(c, c.to)}${c.fell ? ', and it met its target before' : ''}`)]
+    return those.length === 0 ? [] : [title, ...those.map((c) => `  ${NUMBERS[c.id].title}: ${say(c, c.from)} -> ${say(c, c.to)}${c.even ? `; ${sayEven(c, after.numbers[c.id]!.unit)}` : ''}${c.fell ? ', and it met its target before' : ''}`)]
   }
   return [
     `${before.id} (${before.commit.slice(0, 7)}) -> ${after.id} (${after.commit.slice(0, 7)})`,

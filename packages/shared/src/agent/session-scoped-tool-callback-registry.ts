@@ -116,6 +116,8 @@ export interface SessionScopedToolCallbacks {
   codeGraphFn?: (tool: import('@nexgile/session-tools-core').CodeGraphToolName, args: Record<string, unknown>) => Promise<string>;
   /** Which commits changed some lines of a file of that repository (`code_history`) */
   codeHistoryFn?: (args: Record<string, unknown>) => Promise<string>;
+  /** The wiki of that repository (`read_repository_wiki`, WIS-3) */
+  repositoryWikiFn?: (args: Record<string, unknown>) => Promise<string>;
   /** Fetch a file kept in Git LFS (`fetch_large_file`, RPO-11) */
   fetchLargeFileFn?: (path: string) => Promise<string>;
   /** batch_start_workers (MSH-09): a /batch plan's workers, each in its own worktree */

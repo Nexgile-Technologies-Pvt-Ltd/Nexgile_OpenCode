@@ -16,7 +16,7 @@ import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { momentIn } from '../../ui/time.ts'
-import { aboutText } from '../words.ts'
+import { aboutText, fromProgram, kindText, whoseText } from '../words.ts'
 
 export type Proposal = Answer<'memory.proposals'>['proposals'][number]
 type Deed = { does: 'keep' } | { does: 'replace'; version: number } | { does: 'refuse' }
@@ -131,9 +131,9 @@ function OneProposal({ area, timeZone, proposal, as, isShort, isBusy, answer, fa
   const texts = useTexts()
   const { t, language } = texts
   const id = useId()
-  const { text, about, run, case: key, kind, sentence, place, overAt, against, expiresAt, agent, package: name } = proposal
+  const { text, about, run, case: key, kind, sentence, place, overAt, against, expiresAt, program } = proposal
   const day = (at: string): string => momentIn(language, Date.parse(at), timeZone)
-  const from = key === null ? t('memories.waits.fromNothing') : t('memories.waits.from', { key: visible(key) })
+  const from = program !== null ? t('memories.waits.fromProgram', { from: fromProgram(texts, program, timeZone) }) : key === null ? t('memories.waits.fromNothing') : t('memories.waits.from', { key: visible(key) })
   const now = against?.now ?? null
   const button = (label: TextKey, deed: Deed, look: Look = 'usual') => (
     <Button look={look} disabled={isBusy} aria-describedby={id} onClick={() => answer(deed)}>
@@ -147,18 +147,22 @@ function OneProposal({ area, timeZone, proposal, as, isShort, isBusy, answer, fa
       </div>
       <p className="mt-1 mb-2 text-label break-words text-secondary">
         <bdi>{aboutText(texts, about)}</bdi> ·{' '}
-        {key === null || as === 'own' ? (
+        {key === null || run === null || as === 'own' ? (
           <bdi>{from}</bdi>
         ) : (
           <Link to={areaPath(area, 'runs', run)} className="underline underline-offset-2">
             <bdi>{from}</bdi>
           </Link>
         )}
-        {!isShort && ` · ${t('memory.of', { agent, package: name })}`}
+        {!isShort && program === null && ` · ${whoseText(texts, proposal)}`}
       </p>
-      <OutsideBox source={place === '' ? t('memories.waits.said') : t('memories.waits.saidIn', { place: visible(place) })} note={isShort ? undefined : t('memories.waits.kind', { kind: visible(kind) })}>
-        <LongText text={sentence} label={t('memories.waits.sentence')} />
-      </OutsideBox>
+      {sentence === null ? (
+        !isShort && <p className="text-label text-secondary">{t('memories.waits.kind', { kind: kindText(texts, kind) })}</p>
+      ) : (
+        <OutsideBox source={place === '' ? t('memories.waits.said') : t('memories.waits.saidIn', { place: visible(place) })} note={isShort ? undefined : t('memories.waits.kind', { kind: visible(kind) })}>
+          <LongText text={sentence} label={t('memories.waits.sentence')} />
+        </OutsideBox>
+      )}
       {against !== null &&
         (now === null ? (
           <p className="mt-2 text-label">{t('memories.waits.against.gone', { number: against.number })}</p>

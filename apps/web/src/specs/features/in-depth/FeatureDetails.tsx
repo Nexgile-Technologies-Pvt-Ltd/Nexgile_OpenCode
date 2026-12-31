@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, IndentDecrease, IndentIncrease, Pencil, Trash2 } from 'lucide-react'
 import type { FeatureTreeNode, SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../../cloud/agents/relative-time'
-import { formatNumber } from '../../../format'
+import { formatDateTime, formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'
 import { nameProps } from '../../../shell/display'
@@ -49,12 +49,14 @@ export interface FeatureDetailsProps {
   project: SpecProjectDetail
   /** What the last move from here did. */
   said: { text: string; tone: 'moved' | 'refused' } | null
+  /** PAS-2: how it came to be, from the history of the code. */
+  cameToBe?: ReactNode
   onRename: ((feature: FeatureTreeNode) => void) | null
   onDelete: ((feature: FeatureTreeNode) => void) | null
   onMove: ((feature: FeatureTreeNode, arrow: MoveArrow) => void) | null
 }
 
-export function FeatureDetails({ sheet, feature, facts, below, isReading, numbers, before, after, org, project, said, onRename, onDelete, onMove }: FeatureDetailsProps) {
+export function FeatureDetails({ sheet, feature, facts, below, isReading, numbers, before, after, org, project, said, cameToBe, onRename, onDelete, onMove }: FeatureDetailsProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const { day } = useVersionTimes()
@@ -103,7 +105,7 @@ export function FeatureDetails({ sheet, feature, facts, below, isReading, number
             )}
             {facts?.isMine && <Fact id="mine" name={t('specs.features.depth.about.owner')}><span>{t('specs.features.depth.about.mine')}</span></Fact>}
             {feature.retireOn && <Fact id="retire" name={t('specs.features.depth.about.end')}><RetireMark day={feature.retireOn} /><span className="sm:sr-only">{t('specs.retirement.tree.mark', { day: day(feature.retireOn) })}</span></Fact>}
-            {changed && <Fact id="changed" name={t('specs.features.depth.show.changed')}><time dateTime={feature.updatedAt}>{changed}</time></Fact>}
+            {changed && <Fact id="changed" name={t('specs.features.depth.show.changed')}><time dateTime={feature.updatedAt} title={formatDateTime(feature.updatedAt)}>{changed}</time></Fact>}
             {facts && (
               <Fact id="code" name={t('specs.features.depth.show.code')}>
                 {facts.code.count === 0 ? <span>{t('specs.features.depth.about.noCode')}</span> : (
@@ -129,6 +131,7 @@ export function FeatureDetails({ sheet, feature, facts, below, isReading, number
               )}
             </Fact>
           </dl>
+          {cameToBe}
           {(onRename || onMove || onDelete) && (
             <section className="flex min-w-0 flex-col gap-3" data-about-actions={feature.name}>
               <h3 className="text-label font-semibold">{t('specs.features.depth.about.edit')}</h3>

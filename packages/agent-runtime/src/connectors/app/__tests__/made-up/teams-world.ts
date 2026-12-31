@@ -37,24 +37,5 @@ export function teamsWorld() {
     /** What stands in a channel or a chat, with who wrote it. */
     said: (place: string): any[] => places().find(({ id }) => id === (place.split('/')[1] ?? place))?.messages ?? [],
     chatNamed: (name: string): string => places().find((one) => one.name === name).id,
-    /** Refused, with these words, and nothing was changed. */
-    async refused(action: string, input: JsonObject, words: string | RegExp, code = 'bad_input') {
-      const asked = w.asked.length
-      const outcome = await w.ask(action, input)
-      expect({ action, ...outcome }).toMatchObject({ action, code })
-      expect((outcome as { message: string }).message).toMatch(words)
-      expect(w.asked.slice(asked).filter((one) => !one.startsWith('GET'))).toEqual([])
-    },
-    /** What somebody sees who has to say yes first. */
-    async shown(action: string, input: JsonObject): Promise<any> {
-      const { call } = w.callOf(action, input)
-      w.later(2_000)
-      return ((await w.connector.shows!(call)) as any).output
-    },
-    /** With the yes of a person to what is there now. */
-    async agreed(action: string, input: JsonObject): Promise<any> {
-      const agreed = await this.shown(action, input)
-      return (await w.done(action, input, { agreed } as never)).output
-    },
   })
 }

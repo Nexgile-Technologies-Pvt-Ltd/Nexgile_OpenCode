@@ -18,6 +18,8 @@
  * no repository, owned by an owner of the organisation. `createStudioWorkspace` makes it with the first message, and gives
  * it to another owner when the one it had has left.
  *
+ * PRQ-1: the automatic review of pull requests has workspaces of its own, made from the parts here (review-workspace.ts).
+ *
  * BRN-4: when the organisation turned on "Agents read only repositories the person can open on the Git host", a person
  * who may read only some of the project's repositories gets a second agent workspace of the project, made by
  * `createAgentWorkspace` with an `accessKey` (`workspaces.spec_access_key`, the SHA-256 of the sorted repository ids it
@@ -101,7 +103,7 @@ export interface AgentWorkspaceDeps {
   capacityRejected?: Pick<Counter, 'inc'>
 }
 
-const ownerNotMember = () => new ApiError('conflict', "The spec project's owner is not a member of the organisation.", { details: { reason: 'owner_not_member' } })
+export const ownerNotMember = () => new ApiError('conflict', "The spec project's owner is not a member of the organisation.", { details: { reason: 'owner_not_member' } })
 
 function parse(input: AgentWorkspaceInput) {
   const parsed = AgentWorkspaceInput.safeParse(input)
@@ -164,7 +166,7 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
 type NewAgentWorkspace = Pick<Parameters<typeof insertWorkspace>[1], 'name' | 'ownerUserId' | 'kind' | 'specProjectId' | 'resourceClass' | 'idleStopMinutes' | 'timeZone' | 'repositoryIds'>
 
 /** The row of a new agent workspace, which starts at once when there is room. The caller holds the organisation's limit lock. */
-async function insertNew(deps: AgentWorkspaceDeps, provider: RunnerProvider, tx: OrgTx, ws: NewAgentWorkspace, repositories: number): Promise<string> {
+export async function insertNew(deps: AgentWorkspaceDeps, provider: RunnerProvider, tx: OrgTx, ws: NewAgentWorkspace, repositories: number): Promise<string> {
   // An organisation an operator suspended runs nothing (OPS-13; read under the limit lock a suspension takes).
   if (await orgSuspended(tx)) throw new ApiError('org_suspended')
   const starts = !deps.line.isOn(tx.orgId) || (await deps.line.hasRoom(tx))
@@ -190,7 +192,7 @@ async function insertNew(deps: AgentWorkspaceDeps, provider: RunnerProvider, tx:
 }
 
 /** The owner of the organisation who has been one of its members for the longest time. Every organisation has an owner. */
-async function firstOwner(tx: OrgTx): Promise<string> {
+export async function firstOwner(tx: OrgTx): Promise<string> {
   const [row] = await tx.named('runners.studio_workspace_owner')<{ userId: string }>`
     select m.user_id as "userId" from memberships m where m.org_id = ${tx.orgId} and m.role = 'owner' and ${hasAccount(tx, tx.fragment`m.user_id`)} order by m.created_at, m.user_id limit 1`
   if (!row) throw ownerNotMember()
@@ -365,7 +367,7 @@ export async function setAgentWorkspaceRepositories(deps: AgentWorkspaceDeps, or
 }
 
 /** Deletes one, with `workspace.deleted` in the audit log and its deletion request, due at once: it held only checkouts. False when it goes already. */
-async function retire(tx: OrgTx, deps: AgentWorkspaceDeps, workspaceId: string, at: Date, how: { reason: string; source: DeletionSource; actor: { type: 'user' | 'system'; id: string }; requestId: string | null }): Promise<boolean> {
+export async function retire(tx: OrgTx, deps: Pick<AgentWorkspaceDeps, 'auditSink'>, workspaceId: string, at: Date, how: { reason: string; source: DeletionSource; actor: { type: 'user' | 'system'; id: string }; requestId: string | null }): Promise<boolean> {
   await lockWorkspace(tx, workspaceId)
   const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
   if (!ws || ws.desiredState === 'deleted' || ws.state === 'deleted') return false

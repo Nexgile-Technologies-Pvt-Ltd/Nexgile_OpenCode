@@ -265,7 +265,7 @@ async function once(call: PictureCall, name: string, held: Held, { isAgain, hasW
     const eventKey = `model.called:${key}:${id}`
     const usage = { input: most.tokens - wanted.number * TOKENS_OF_ONE, output: wanted.number * TOKENS_OF_ONE, cacheRead: 0, cacheWrite: 0, estimated: true }
     /** Of a call that was cut off, nobody says what it cost. */
-    const cut: RunEvent = { type: 'model.called', v: 1, step: stepOf(call.step), role: PICTURE_ROLE, model: { connection: call.model.connection, model: call.model.model, version: null }, usage, costUsd: asMoney(most.cost), failure: 'canceled' }
+    const cut: RunEvent = { ...calledWith({ connection: call.model.connection, model: call.model.model, version: null }), v: 1, usage, costUsd: asMoney(most.cost), failure: 'canceled' }
     if (callsAtWork && !(await callsAtWork.begins(scope, { key: name, eventKey, actor, most: cut }))) {
       if (own) Object.assign(own, NOTHING)
       await endTurn().catch(() => {})
@@ -344,8 +344,12 @@ async function once(call: PictureCall, name: string, held: Held, { isAgain, hasW
     }
   }
 
+  /** Nothing is measured of these calls, so their line is the first one there was. */
+  function calledWith(model: Exclude<PicturesMade, { kind: 'stopped' }>['model']) {
+    return { type: 'model.called', step: stepOf(call.step), role: PICTURE_ROLE, model } as const
+  }
   function calledOf(made: Exclude<PicturesMade, { kind: 'stopped' }>): RunEvent {
-    const of = { type: 'model.called', step: stepOf(call.step), role: PICTURE_ROLE, model: made.model } as const
+    const of = calledWith(made.model)
     if (made.kind === 'made') return { ...of, v: 1, usage: made.usage, costUsd: made.costUsd, failure: null }
     return { ...of, v: 1, usage: null, costUsd: made.kind === 'failed' && made.mayHaveCost ? null : '0', failure: made.kind === 'refused' ? 'filtered' : made.code }
   }

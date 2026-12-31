@@ -9,8 +9,12 @@ import type { Night, NightNumber } from './shape.ts'
 
 /** The share of itself that a number may lose, as the owner set it for a release (#2235) */
 export const WORSE_THAN = 0.15
-/** So many standard errors of a difference are chance: of ten runs of one program, one may be further apart */
-const CHANCE = 1.64
+/** So many standard errors of a difference are chance: of ten runs of one program at most one names a number that is not worse */
+const CHANCE = 2.8
+/** What a run costs and how long it takes varies by so much of itself: three runs of one program on 30 December 2026 */
+const RUN_TO_RUN = 0.1
+/** When the products grew and shrank, a share moves without a page being worse. From here on, or when it moved the other way, it is worth saying. */
+const MIX = 0.1
 
 export type Way = 'better' | 'worse' | 'same' | 'other'
 
@@ -25,49 +29,76 @@ export interface Change {
   fell: boolean
   /** Of which products or parts: only those that both nights have are compared */
   of: string[]
+  /** Both values with every product as large in one run as in the other, when that says something else. `by` is of these. */
+  even?: { from: number; to: number }
 }
 
-interface Sum {
-  n: number
-  of: number | null
-  value: number | null
+type Part = NightNumber['parts'][number]
+
+interface Compared {
+  from: number
+  to: number
+  /** Without what comes from products that grew or shrank */
+  even: { from: number; to: number }
+  /** The square of how far two runs of one program are apart, a standard error; 0 where nothing is known of it */
+  error: number
 }
 
-/** The number over those parts that both nights have. Without this, a night on which the shop failed would look better or worse. */
-function over(number: NightNumber, runs: readonly string[]): Sum {
-  const parts = number.parts.filter((p) => runs.includes(p.run))
-  const n = parts.reduce((sum, p) => sum + p.n, 0)
-  const of = parts.some((p) => p.of !== null) ? parts.reduce((sum, p) => sum + (p.of ?? 0), 0) : null
-  if (number.value === null || parts.length === 0) return { n, of, value: null }
-  return { n, of, value: number.unit === 'share' || number.unit === 'average' ? (of ? n / of : null) : n }
-}
+const ratio = (parts: readonly Part[]): number => parts.reduce((sum, p) => sum + p.n, 0) / parts.reduce((sum, p) => sum + p.of!, 0)
 
-/** How far two runs of one program may be apart by chance alone. Null: this cannot be said of the number. */
-function chance(unit: NightNumber['unit'], a: Sum, b: Sum): number | null {
-  if (unit === 'share' && a.of && b.of) {
+/** A share or an average, product by product: the shop names a source for each criterion and the invoice product for few. */
+function ratios(unit: NightNumber['unit'], pairs: ReadonlyArray<readonly [Part, Part]>): Compared | null {
+  const both = pairs.filter(([a, b]) => a.of && b.of)
+  if (both.length === 0) return null
+  const all = both.reduce((sum, [a, b]) => sum + a.of! + b.of!, 0)
+  // nights from before the spread was counted have the sentences alone to go by
+  const isCounted = both.some(([a, b]) => a.spread !== undefined && b.spread !== undefined)
+  const even = { from: 0, to: 0 }
+  let error = 0
+  for (const [a, b] of both) {
+    const weight = (a.of! + b.of!) / all
+    const [x, y] = [a.n / a.of!, b.n / b.of!]
     // both together, so that "20 of 20" is not taken for something that cannot fail
-    const p = (a.n + b.n) / (a.of + b.of)
-    return CHANCE * Math.sqrt(p * (1 - p) * (1 / a.of + 1 / b.of))
+    const p = (a.n + b.n) / (a.of! + b.of!)
+    const drawn = unit === 'share' ? p * (1 - p) * (1 / a.of! + 1 / b.of!) : 0
+    // one page alone never says that a number fell: by as much as it changed, it may change again
+    const spread = a.spread !== undefined && b.spread !== undefined ? a.spread / a.of! ** 2 + b.spread / b.of! ** 2 : isCounted ? (x - y) ** 2 : 0
+    even.from += weight * x
+    even.to += weight * y
+    error += weight ** 2 * Math.max(drawn, spread)
   }
-  return unit === 'count' ? CHANCE * Math.sqrt(a.n + b.n) : null
+  return { from: ratio(both.map(([a]) => a)), to: ratio(both.map(([, b]) => b)), even, error }
 }
+
+function compared(id: NumberId, before: NightNumber, after: NightNumber, of: readonly string[]): Compared | null {
+  const { unit } = before
+  if (before.value === null || after.value === null) return null
+  // money and time are promised for the shop, and `value` is the shop's
+  const isWhole = before.parts.length === 0 || after.parts.length === 0 || id === 'cost' || id === 'time'
+  const pairs = of.map((run) => [before.parts.find((p) => p.run === run)!, after.parts.find((p) => p.run === run)!] as const)
+  if (!isWhole && (unit === 'share' || unit === 'average')) return ratios(unit, pairs)
+  const [from, to] = isWhole ? [before.value, after.value] : [0, 1].map((i) => pairs.reduce((sum, pair) => sum + pair[i]!.n, 0)) as [number, number]
+  const error = unit === 'count' ? from + to : unit === 'usd' || unit === 'minutes' ? RUN_TO_RUN ** 2 * (from ** 2 + to ** 2) : 0
+  return { from, to, even: { from, to }, error }
+}
+
+const byOf = ({ from, to }: { from: number; to: number }): number => (from === to ? 0 : from === 0 ? Number.POSITIVE_INFINITY : (to - from) / from)
 
 export function changeOf(id: NumberId, before: NightNumber | undefined, after: NightNumber | undefined): Change {
   const { better } = NUMBERS[id]
-  const none = (from: number | null, to: number | null): Change => ({ id, from, to, by: null, way: 'other', fell: false, of: [] })
-  if (!before || !after) return none(before?.value ?? null, after?.value ?? null)
-  // money and time are promised for the shop, and `value` is the shop's
-  const whole = before.parts.length === 0 || after.parts.length === 0 || id === 'cost' || id === 'time'
-  const of = before.parts.map((p) => p.run).filter((run) => after.parts.some((p) => p.run === run))
-  const [a, b] = whole ? [before, after] : [over(before, of), over(after, of)]
-  if (a.value === null || b.value === null) return none(a.value, b.value)
-  const by = a.value === b.value ? 0 : a.value === 0 ? Number.POSITIVE_INFINITY : (b.value - a.value) / a.value
-  const fell = before.target?.met === true && after.target?.met === false
-  const change = { id, from: a.value, to: b.value, by, fell, of }
+  const of = before && after ? before.parts.map((p) => p.run).filter((run) => after.parts.some((p) => p.run === run)) : []
+  const both = before && after ? compared(id, before, after, of) : null
+  if (!both) return { id, from: before?.value ?? null, to: after?.value ?? null, by: null, way: 'other', fell: false, of: [] }
+  const { from, to, even, error } = both
+  const by = byOf(even)
+  const fell = before!.target?.met === true && after!.target?.met === false
+  const asRead = byOf({ from, to })
+  const isOther = even.from !== from && (Math.abs(by - asRead) > MIX || (by * asRead < 0 && Math.abs(by - asRead) > 0.02))
+  const change = { id, from, to, by, fell, of, ...(isOther ? { even } : {}) }
   if (better === null) return { ...change, way: by === 0 ? 'same' : 'other' }
-  const isLoss = better === 'more' ? by < 0 : by > 0
   if (fell) return { ...change, way: 'worse' }
-  const isMore = Math.abs(by) > WORSE_THAN && Math.abs(b.value - a.value) > (chance(before.unit, a, b) ?? 0)
+  const isLoss = better === 'more' ? by < 0 : by > 0
+  const isMore = Math.abs(by) > WORSE_THAN && Math.abs(even.to - even.from) > CHANCE * Math.sqrt(error)
   return { ...change, way: isMore ? (isLoss ? 'worse' : 'better') : 'same' }
 }
 

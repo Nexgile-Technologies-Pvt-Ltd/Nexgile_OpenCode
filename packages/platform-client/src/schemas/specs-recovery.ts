@@ -10,6 +10,7 @@
  * GET    /:runId/sources                   specs.recovery.sources      specs.document.read: what it read of what people wrote (SOU-1)
  * GET    /:runId/areas/:areaId/documents   specs.recovery.documents    specs.document.read: what it proposed, in the order to create it
  * PUT    /:runId/budget                    specs.recovery.setBudget    specs.project.manage
+ * PUT    /:runId/model                    specs.recovery.setModel     specs.document.edit: the word for its models, while it does not work (TIM-3)
  * POST   /:runId/start, /pause, /continue, /stop                       specs.document.edit
  * PATCH  /:runId/areas/:areaId             specs.recovery.updateArea   specs.document.edit
  * POST   /:runId/areas/:areaId/split       specs.recovery.splitArea    specs.document.edit
@@ -27,6 +28,8 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { TRACKER_CONNECTION_KINDS } from './knowledge-connections.ts'
 import { CODE_COVERAGE_ERRORS, COVERAGE_LEFT_OUT_REASONS, LinksElsewhere } from './specs-design-docs.ts'
+import { LONG_WORK_KINDS, LONG_WORK_STEPS } from './long-work.ts'
+import { ModelWordChoice } from './model-words.ts'
 import { DESIGN_MAP_LIMITS } from './specs-design-map.ts'
 import { RuleVerdictCounts } from './specs-rule-verdicts.ts'
 
@@ -44,6 +47,11 @@ export const RECOVERY_LIMITS = {
   /** US dollars that one run may cost. */
   budgetMinUsd: 1,
   budgetMaxUsd: 10_000,
+  /** WHL-3: the least that a person can let one branch of a tree cost. */
+  branchMinUsd: 0.1,
+  /** What a run with a tree spends on its reading at most while nobody said what the run may cost: the least and the most, by its files (WHL-1). */
+  readingLeastUsd: 2,
+  readingMostUsd: 25,
   /** Runs of one project that the list has, the newest first. */
   runsListed: 50,
   nameChars: 200,
@@ -57,10 +65,14 @@ export const RECOVERY_LIMITS = {
   areaDocuments: 500,
   /** Areas that are worked on at the same time, each in another repository. */
   areasAtOnce: 2,
+  /** WHL-3: branches of a tree that write at the same time, also in one repository. */
+  branchesAtOnce: 6,
   /** Tries of an area before it counts as failed. */
   tries: 3,
   /** Tries that fail one after another before the run pauses. */
   failuresInARow: 5,
+  /** WHL-3: the same of a run with a tree, whose branches fail together when the model does not answer: with the waits between them, about twenty minutes. */
+  branchFailuresInARow: 7,
   /** Features that the last job of a run may propose to put together. */
   merges: 60,
   mergeReasonChars: 200,
@@ -74,6 +86,8 @@ export const RECOVERY_LIMITS = {
 export const RECOVERY_RUN_STATES = [
   /** The areas are being listed. */
   'planning',
+  /** WHL-1: helpers read the code and the documents, and one tree of features is made of what they find. */
+  'reading',
   /** The plan is there, and nobody started it. */
   'planned',
   'running',
@@ -99,6 +113,8 @@ export const RECOVERY_PAUSES = [
   'agent_unavailable',
   /** WHL-2: what a person approved first of the tree is written, and the rest waits for them. */
   'part',
+  /** TIM-3: the model for the next step is not offered any more, or did not answer for some hours (`model.away` says which). It goes on by itself once it is offered again. */
+  'model_away',
 ] as const
 export type RecoveryPause = (typeof RECOVERY_PAUSES)[number]
 
@@ -118,11 +134,11 @@ export type RecoveryLeftOutReason = (typeof RECOVERY_LEFT_OUT_REASONS)[number]
 export const RECOVERY_REFUSALS = [
   /** The project has a run that has not ended (`details.runId`, `details.state`). */
   'recovery_active',
-  /** No repository is connected. */
+  /** No repository is connected. With `specs.full_depth` a run reads what people wrote for the product instead (WHL-7). */
   'recovery_no_repository',
   /** An admin of the project has not said yet what the run may cost. */
   'recovery_no_budget',
-  /** Every area is left out, or the plan has none. */
+  /** Every area is left out, or the plan has none, and there is no page of the design to write either. */
   'recovery_no_areas',
   /** Of a run of the kind `check`: every rule with a line of code is checked already, as it is and with its code of now. */
   'recovery_no_rules',
@@ -137,15 +153,28 @@ export const RECOVERY_REFUSALS = [
   /** Two areas become one only in one repository, and with at most `filesPerAreaMax` files. */
   'recovery_other_repository',
   'recovery_area_too_large',
+  /** WHL-1: its work is cut along its tree: its branches are not divided or put together. */
+  'recovery_tree',
+  /** DGN-2: a page of the system's design is left out or written again; it has the name and the place of its part, and is never divided or put together. */
+  'recovery_page',
+  /** TIM-3: the model that the next step needs is not offered (`details.model`), and the run may take no weaker one. */
+  'recovery_model_away',
+  /** Somebody else changed how the run works meanwhile (`details.word`, `details.mayBeWeaker`). */
+  'recovery_model_changed',
+  /** WHL-3: the branch has spent its own limit, or would have with this one (`details.spentUsd`). */
+  'recovery_branch_budget',
 ] as const
 export type RecoveryRefusal = (typeof RECOVERY_REFUSALS)[number]
 
-/** Why a run failed, or a repository is not in its plan: the reasons of the code coverage, or something that should not happen. */
-export const RECOVERY_ERRORS = [...CODE_COVERAGE_ERRORS, 'internal'] as const
+/**
+ * Why a run failed, or a repository is not in its plan: the reasons of the code coverage; WHL-1's `no_code`: no repository has any code of a
+ * product, and nobody wrote anything for it; WHL-7's `no_source`: there is no repository, and nobody wrote anything; or something that should not happen.
+ */
+export const RECOVERY_ERRORS = [...CODE_COVERAGE_ERRORS, 'no_code', 'no_source', 'internal'] as const
 export type RecoveryError = (typeof RECOVERY_ERRORS)[number]
 
 /** What the change of a run was, in the activity and the audit log. */
-export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_split', 'areas_merged', 'rule_decided', 'map_drawn', 'tree_changed', 'tree_undone', 'tree_asked', 'tree_answered', 'tree_approved'] as const
+export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_stopped', 'area_limit', 'area_split', 'areas_merged', 'rule_decided', 'map_drawn', 'tree_changed', 'tree_undone', 'tree_asked', 'tree_answered', 'tree_question_answered', 'tree_approved', 'model', 'report_weighed', 'report_ordered', 'report_decided', 'report_taken_back', 'report_asked'] as const
 export type RecoveryChange = (typeof RECOVERY_CHANGES)[number]
 
 const Count = z.number().int().min(0)
@@ -172,6 +201,48 @@ export const RecoveryPath = z.strictObject({
   owners: z.array(z.strictObject({ name: z.string().min(1).max(255), files: Count })).max(RECOVERY_LIMITS.areaOwners).optional(),
 })
 export type RecoveryPath = z.infer<typeof RecoveryPath>
+
+/** The kinds of page of the system's design (`DESIGN_PAGE_KINDS` of `@nexgile/spec-model/design-pages`; a test keeps them equal). */
+export const RECOVERY_PAGE_KINDS = ['overview', 'part', 'piece'] as const
+export type RecoveryPageKind = (typeof RECOVERY_PAGE_KINDS)[number]
+
+/** TIM-3: the model that did a piece of work, and the one that it stood in for while that was away. */
+export const RecoveryWorkModel = z.strictObject({ model: z.string(), insteadOf: z.string().nullable(), /** The word of the run then. */ word: ModelWordChoice })
+export type RecoveryWorkModel = z.infer<typeof RecoveryWorkModel>
+
+const UsdRange = z.strictObject({ lowUsd: z.number(), highUsd: z.number() })
+/** How a run works: its word, and the models behind it. */
+export const RecoveryRunModel = z.strictObject({
+  /** Null: the run was started before there were words, and takes the default model for everything. */
+  word: ModelWordChoice.nullable(),
+  /** The person allowed a weaker model while the one for a step is away. */
+  mayBeWeaker: z.boolean(),
+  /** The models that it began with; one that nothing asked for yet is not there. */
+  models: z.strictObject({ strong: z.string().optional(), quick: z.string().optional() }),
+  /** The models that it waits for. */
+  away: z
+    .array(
+      z.strictObject({
+        model: z.string(),
+        kind: z.enum(LONG_WORK_KINDS),
+        /** The organisation does not offer it any more, or its provider does not answer. */
+        why: z.enum(['not_offered', 'no_answer']),
+        since: Timestamp,
+        /** When it is asked again; null: a piece of work asks it now, or it has to be offered again first. */
+        nextAt: Timestamp.nullable(),
+        /** The weaker model that would do the work if the person allowed it; null: there is none. */
+        other: z.string().nullable(),
+        /** That one does the work meanwhile. */
+        isReplaced: z.boolean(),
+      }),
+    )
+    .max(20),
+  /** What the whole run costs with each word, while it can be changed. */
+  estimates: z.strictObject({ recommended: UsdRange, strong: UsdRange, quick: UsdRange }).optional(),
+  /** What each step was done by, in the order of the steps; `count`: pieces of work. */
+  did: z.array(RecoveryWorkModel.omit({ word: true }).extend({ step: z.enum(LONG_WORK_STEPS), count: z.number().int().min(1) })).max(200),
+})
+export type RecoveryRunModel = z.infer<typeof RecoveryRunModel>
 
 export const RecoveryArea = z.strictObject({
   id: Id,
@@ -203,7 +274,27 @@ export const RecoveryArea = z.strictObject({
   changedFiles: Count.nullable(),
   startedAt: Timestamp.nullable(),
   finishedAt: Timestamp.nullable(),
+  /** TIM-3: the models that wrote it, the last one first; absent: the default model did, or nothing did yet. */
+  models: z.array(RecoveryWorkModel).max(20).optional(),
   version: Version,
+  /**
+   * DGN-2: it is no area of code but a page of the system's design: the overview, a part that runs, or a piece that parts share. `name` is that of
+   * its document, `documentId` the document once the project has it, and `suggested` how much was suggested there. Its `files` are 0.
+   */
+  page: z.strictObject({ kind: z.enum(RECOVERY_PAGE_KINDS), name: z.string().max(64), documentId: Id.nullable(), suggested: Count }).optional(),
+  /** WHL-3: of a branch of a tree. A page is the text of a feature, or its design. */
+  branch: z
+    .strictObject({
+      features: Count,
+      pages: z.strictObject({ all: Count, written: Count }),
+      /** The page that its agent writes now, or writes next. Null: none is left, or nobody goes on with it. */
+      now: z.strictObject({ title: z.string(), kind: z.enum(['feature', 'system_design']), /** Some of it is there. */ begun: z.boolean() }).nullable(),
+      /** How long its agents worked until now, tries that failed included. */
+      workedMs: Count,
+      /** What all of it may cost, when a person said so. */
+      maxCostUsd: Usd.nullable(),
+    })
+    .optional(),
 })
 export type RecoveryArea = z.infer<typeof RecoveryArea>
 
@@ -257,7 +348,7 @@ export const RecoveryTimeLeft = z.strictObject({
 export type RecoveryTimeLeft = z.infer<typeof RecoveryTimeLeft>
 
 /** What a person may do with a run now; the web app hides the rest. */
-export const RECOVERY_ACTIONS = ['plan', 'start', 'pause', 'continue', 'stop', 'budget'] as const
+export const RECOVERY_ACTIONS = ['plan', 'start', 'pause', 'continue', 'stop', 'budget', 'model'] as const
 export type RecoveryAction = (typeof RECOVERY_ACTIONS)[number]
 
 const Feature = z.strictObject({ name: z.string(), title: z.string() })
@@ -273,10 +364,18 @@ export type RecoveryShownMerge = z.infer<typeof RecoveryShownMerge>
 export const RECOVERY_RUN_KINDS = ['write', 'check'] as const
 export type RecoveryRunKind = (typeof RECOVERY_RUN_KINDS)[number]
 
+/** How the work of a run is cut: `areas`, by the folders of the code; `tree`, along one tree of features that is made first (WHL-1). */
+export const RECOVERY_RUN_WAYS = ['areas', 'tree'] as const
+export type RecoveryRunWay = (typeof RECOVERY_RUN_WAYS)[number]
+
 const Head = {
   id: Id,
   /** Absent: `write`. */
   kind: z.enum(RECOVERY_RUN_KINDS).optional(),
+  /** Absent: `areas`. */
+  way: z.enum(RECOVERY_RUN_WAYS).optional(),
+  /** WHL-7: the product has no code: the run reads what people wrote for it. */
+  isNew: z.literal(true).optional(),
   /** OLD-3: its rules by what came of their check; absent while it has none. */
   rules: RuleVerdictCounts.optional(),
   state: z.enum(RECOVERY_RUN_STATES),
@@ -284,8 +383,10 @@ const Head = {
   pause: z.enum(RECOVERY_PAUSES).nullable(),
   /** With `failed`: why no repository could be read. */
   error: z.enum(RECOVERY_ERRORS).nullable(),
-  /** Areas by state. */
+  /** Areas of code by state. */
   areas: z.strictObject({ waiting: Count, running: Count, done: Count, failed: Count, left_out: Count }),
+  /** DGN-2: pages of the system's design by state, which come after the areas; absent: it writes none. */
+  pages: z.strictObject({ waiting: Count, running: Count, done: Count, failed: Count, left_out: Count }).optional(),
   /** Files in the areas that are not left out, and in those that are done. */
   files: Count,
   filesDone: Count,
@@ -325,6 +426,8 @@ export const RecoveryRunMap = z.strictObject({
   broken: z.array(z.strictObject({ repository: z.string().max(512), path: z.string().max(1024) })).max(DESIGN_MAP_LIMITS.broken),
   /** Parts that had no room any more: "Update from the code" goes on with them. */
   left: Count,
+  /** DGN-2: pages about parts whose code is gone; each has a suggestion that says so. */
+  gone: z.array(z.strictObject({ id: Id, name: z.string().max(64).nullable(), title: z.string().max(400) })).max(50).default([]),
 })
 export type RecoveryRunMap = z.infer<typeof RecoveryRunMap>
 
@@ -358,6 +461,18 @@ export const RecoveryRun = z.strictObject({
   merges: z.array(RecoveryShownMerge).max(RECOVERY_LIMITS.merges),
   /** DGN-1: with `specs.full_depth`; absent of a run that draws none. */
   map: RecoveryRunMap.optional(),
+  /** TIM-3: with `specs.full_depth` and `specs.model_words`; absent where the words mean nothing. */
+  model: RecoveryRunModel.optional(),
+  /**
+   * WHL-1: how far the reading for its tree is, until the tree is there: the parts of the code and of the documents that are read, of all;
+   * `tree`: every part is read, and one agent makes the tree.
+   */
+  reading: z.strictObject({ step: z.enum(['parts', 'tree']), parts: Count, read: Count }).optional(),
+  /**
+   * WHL-3: how many branches of its tree write at the same time now, at most, and why they are fewer than that: as many workspaces as the plan of the
+   * organisation lets run, or what its admins set for the agents' work. Absent: it has no tree, or it has ended.
+   */
+  atOnce: z.strictObject({ now: z.number().int().min(1), most: z.number().int().min(1), why: z.enum(['plan', 'organisation']).nullable() }).optional(),
   /** Another value whenever one of its areas changed, so that a page reads them again only then. */
   areasMark: z.string(),
   /**
@@ -499,11 +614,24 @@ export const CreateRecoveryRunBody = z.strictObject({
   repositoryIds: z.array(Id).min(1).max(200).optional(),
   /** Only an admin of the project may give it (403 `forbidden`). */
   budgetUsd: Budget.optional(),
+  /** TIM-3: how hard the work is; Recommended when absent. Both mean nothing while the words are switched off. */
+  model: ModelWordChoice.optional(),
+  mayBeWeaker: z.boolean().optional(),
 }).refine((b) => b.kind !== 'check' || CREATE_PLAN.every((key) => b[key] === undefined), { message: `a run that checks rules has no areas: it takes none of ${CREATE_PLAN.join(', ')}` })
 export type CreateRecoveryRunBody = z.infer<typeof CreateRecoveryRunBody>
 
 export const SetRecoveryBudgetBody = z.strictObject({ budgetUsd: Budget })
 export type SetRecoveryBudgetBody = z.infer<typeof SetRecoveryBudgetBody>
+
+/** TIM-3: how a run works that does not work now. What it did stays as it is. `was`: what the person saw; 409 `recovery_model_changed` when it is another by now. */
+export const SetRecoveryModelBody = z
+  .strictObject({
+    word: ModelWordChoice.optional(),
+    mayBeWeaker: z.boolean().optional(),
+    was: z.strictObject({ word: ModelWordChoice.nullable(), mayBeWeaker: z.boolean() }),
+  })
+  .refine((b) => b.word !== undefined || b.mayBeWeaker !== undefined, { message: 'names nothing to change' })
+export type SetRecoveryModelBody = z.infer<typeof SetRecoveryModelBody>
 
 export const UpdateRecoveryAreaBody = z
   .strictObject({
@@ -514,8 +642,13 @@ export const UpdateRecoveryAreaBody = z
     reason: oneLine(RECOVERY_LIMITS.reasonChars).optional(),
     /** The area it comes after; null: it is the first of those that have not started. */
     after: Id.nullable().optional(),
+    /** WHL-3: what a branch of a tree may cost in all, also while its agent works; null: as much as the run leaves it. */
+    maxCostUsd: z.number().min(RECOVERY_LIMITS.branchMinUsd).max(RECOVERY_LIMITS.budgetMaxUsd).nullable().optional(),
+    /** WHL-3: stops the agent of a branch that is being written. The other branches go on. */
+    stopped: z.literal(true).optional(),
   })
-  .refine((b) => b.name !== undefined || b.leftOut !== undefined || b.after !== undefined, { message: 'names nothing to change' })
+  .refine((b) => b.name !== undefined || b.leftOut !== undefined || b.after !== undefined || b.maxCostUsd !== undefined || b.stopped !== undefined, { message: 'names nothing to change' })
+  .refine((b) => b.stopped === undefined || (b.name === undefined && b.leftOut === undefined && b.after === undefined && b.maxCostUsd === undefined), { path: ['stopped'], message: 'goes with nothing else' })
   .refine((b) => b.reason === undefined || b.leftOut === true, { path: ['reason'], message: 'is only for an area that is left out' })
 export type UpdateRecoveryAreaBody = z.infer<typeof UpdateRecoveryAreaBody>
 
@@ -557,6 +690,7 @@ export const SPECS_RECOVERY_ROUTES = {
   'specs.recovery.sources': defineRoute({ id: 'specs.recovery.sources', method: 'GET', path: `${RUN}/sources`, params: RunParams, response: RecoverySources, ...session }),
   'specs.recovery.documents': defineRoute({ id: 'specs.recovery.documents', method: 'GET', path: `${AREA}/documents`, params: AreaParams, response: RecoveryDocuments, ...session }),
   'specs.recovery.setBudget': defineRoute({ id: 'specs.recovery.setBudget', method: 'PUT', path: `${RUN}/budget`, params: RunParams, body: SetRecoveryBudgetBody, response: RecoveryRun, ...session }),
+  'specs.recovery.setModel': defineRoute({ id: 'specs.recovery.setModel', method: 'PUT', path: `${RUN}/model`, params: RunParams, body: SetRecoveryModelBody, response: RecoveryRun, ...session }),
   'specs.recovery.start': defineRoute({ id: 'specs.recovery.start', method: 'POST', path: `${RUN}/start`, params: RunParams, response: RecoveryRun, ...session }),
   'specs.recovery.pause': defineRoute({ id: 'specs.recovery.pause', method: 'POST', path: `${RUN}/pause`, params: RunParams, response: RecoveryRun, ...session }),
   'specs.recovery.continue': defineRoute({ id: 'specs.recovery.continue', method: 'POST', path: `${RUN}/continue`, params: RunParams, response: RecoveryRun, ...session }),

@@ -17,12 +17,14 @@ import type { PhaseOrderItem, PhaseOrderPhase } from '@nexgile/spec-model/phase-
 export interface ProjectPhase extends PhaseOrderPhase {
   startDate: string | null
   targetDate: string | null
+  /** PAS-2: it holds work from before the project was planned here; nothing new is planned in it. */
+  fromPast: boolean
 }
 
 /** The project's phases in its order (position, then id). */
 export async function projectPhases(tx: OrgTx, projectId: string): Promise<ProjectPhase[]> {
   return tx.named('specs.work_items.plan_phases')<ProjectPhase>`
-    select id, name, position, start_date::text as "startDate", target_date::text as "targetDate"
+    select id, name, position, start_date::text as "startDate", target_date::text as "targetDate", from_past as "fromPast"
     from spec_project_phases where org_id = ${tx.orgId} and project_id = ${projectId}
     order by position, id`
 }

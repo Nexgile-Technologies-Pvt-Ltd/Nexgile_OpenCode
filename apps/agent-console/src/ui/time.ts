@@ -17,6 +17,9 @@ export function momentIn(language: Language, at: number, timeZone?: string): str
 /** By an hour, and by half of one on Lord Howe Island. */
 const CLOCKS_GO_BACK = [3_600_000, 1_800_000]
 
+/** `4 December 2026`, for such a moment in a sentence. */
+export const longDateIn = (language: Language, at: number, timeZone?: string): string => new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'long', timeZone }).format(at)
+
 /** `4 Dec 2026`, for a moment of which only the day matters. */
 export const dateIn = (language: Language, at: number, timeZone?: string): string => new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'medium', timeZone }).format(at)
 

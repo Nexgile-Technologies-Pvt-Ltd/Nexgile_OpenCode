@@ -29,7 +29,7 @@ export function ChangeOne({ data, now, listed, at, refresh }: ChangeOneProps) {
   const form = useMemo(() => forms.data && formOf(forms.data, kind as Kind, system), [forms.data, kind, system])
   // of a program and of the web, each secret stands for itself
   const isEachByItself = kind === 'worker' || (kind === 'web' && (settings.sign_ins !== undefined || settings.packages !== undefined))
-  const times = data.certificate === null && data.secret === 'kept' && !isEachByItself && (
+  const times = data.certificate === null && data.secret === 'kept' && data.named[''] === undefined && !isEachByItself && (
     <SecretTimes area={now.area} name={now.name!} times={data} part={null} timeZone={data.timeZone} mayChange at={at} refresh={refresh} />
   )
   const secret = (

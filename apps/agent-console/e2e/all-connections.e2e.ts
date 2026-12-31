@@ -1023,7 +1023,7 @@ test('Docusign as a program: it makes the key itself, and the connection works a
   await remove(page, 'contracts')
 })
 
-/** The systems for issues, pages and tasks: what the form of each asks for beside its key, and what an agent reads there. */
+/** The systems for issues, pages and tasks, and those for a visit: what the form of each asks for beside its key, and what an agent reads there. */
 const WORK: Array<{ app: string; key: string; fields?(systems: Systems['work']): Record<string, string>; read: [action: string, input: object] }> = [
   { app: 'jira', key: 'API token of a service account', fields: ({ atlassian }) => ({ 'Cloud ID of your site': atlassian, 'Name in the address of your Jira': 'acme' }), read: ['find-issues', { project: ['PAY'] }] },
   { app: 'jira-data-center', key: 'Personal access token', fields: ({ jiraHost }) => ({ 'Address of your Jira': jiraHost }), read: ['find-issues', { project: ['PAY'] }] },
@@ -1035,6 +1035,8 @@ const WORK: Array<{ app: string; key: string; fields?(systems: Systems['work']):
   { app: 'trello', key: 'Token of your Trello app', fields: ({ trello }) => ({ 'API key of your Trello app': trello }), read: ['find-cards', { board: 'Website' }] },
   { app: 'clickup', key: 'Personal API token', fields: ({ clickup }) => ({ 'Number of your workspace': clickup }), read: ['find-tasks', { list: 'Shop' }] },
   { app: 'notion', key: 'Token of a connection', read: ['find-pages', { words: 'Handbook' }] },
+  { app: 'google-maps', key: 'API key', fields: () => ({ 'Google Cloud project': 'acme-maps-2027' }), read: ['find-address', { address: 'Domkloster 4, 50667 Köln' }] },
+  { app: 'apollo', key: 'API key', read: ['find-saved-companies', { name: 'Northwind' }] },
 ]
 for (const { app, key, fields, read: [action, input] } of WORK) {
   test(`${app}: the form asks for what the system needs, the test names the account, and an agent reads there`, async ({ context, bench }) => {

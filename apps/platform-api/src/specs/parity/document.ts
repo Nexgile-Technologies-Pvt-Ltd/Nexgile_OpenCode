@@ -142,3 +142,68 @@ export function parityDocument(plan: ParityPlan, items: readonly ParityItem[], w
   }
   return { type: N.doc, content }
 }
+
+/** A volume of the PDF of a large plan: its blocks, and what it begins and ends with, by their headings. */
+export interface ParityVolume {
+  json: JSONContent
+  first: string
+  last: string
+}
+
+const headingOf = (block: JSONContent | undefined): string => (block?.type === N.heading ? (block.content ?? []).map((c) => c.text ?? '').join('') : '')
+const sizeOf = (block: JSONContent) => JSON.stringify(block).length
+
+/**
+ * BIG-1: a plan of 1,000 features with 12,000 rules is more than the maker of a PDF can hold, so it is divided into documents of at most
+ * `most` characters of JSON. A feature stays with its rules; one that is larger alone is divided between its rows. Each volume after the
+ * first begins with the heading that it goes on with.
+ */
+export function parityVolumes(document: JSONContent, most: number): ParityVolume[] {
+  // what stays together: the headings with what follows them, and each further part of a long table
+  const pieces: JSONContent[][] = [[]]
+  for (const block of document.content ?? []) {
+    if (block.type === N.heading && pieces.at(-1)!.some((b) => b.type !== N.heading)) pieces.push([])
+    for (const [i, part] of inTables(block, most).entries()) {
+      if (i > 0) pieces.push([])
+      pieces.at(-1)!.push(part)
+    }
+  }
+  const volumes: ParityVolume[] = []
+  let size = 0
+  let top: JSONContent | null = null
+  for (const piece of pieces) {
+    const own = piece.reduce((n, block) => n + sizeOf(block), 0)
+    const names = piece.map(headingOf).filter((name) => name !== '')
+    const tops = piece.filter((block) => block.type === N.heading && block.attrs?.level === 1)
+    if (volumes.length === 0 || (size > 0 && size + own > most)) {
+      const goesOn = top !== null && tops.length === 0 ? [top] : []
+      const first = names[0] ?? volumes.at(-1)?.last ?? ''
+      volumes.push({ json: { type: N.doc, content: goesOn }, first, last: first })
+      size = 0
+    }
+    const volume = volumes.at(-1)!
+    volume.json.content!.push(...piece)
+    volume.last = names.at(-1) ?? volume.last
+    size += own
+    top = tops.at(-1) ?? top
+  }
+  return volumes
+}
+
+/** A table of more than `most` characters as several, each with the row of its headings; any other block as it is. */
+function inTables(block: JSONContent, most: number): JSONContent[] {
+  if (block.type !== N.specTable || sizeOf(block) <= most) return [block]
+  const [head, ...rows] = block.content!
+  const tables: JSONContent[][] = [[]]
+  let size = 0
+  for (const row of rows) {
+    const own = sizeOf(row)
+    if (size > 0 && size + own > most) {
+      tables.push([])
+      size = 0
+    }
+    tables.at(-1)!.push(row)
+    size += own
+  }
+  return tables.map((own) => ({ ...block, content: [head!, ...own] }))
+}

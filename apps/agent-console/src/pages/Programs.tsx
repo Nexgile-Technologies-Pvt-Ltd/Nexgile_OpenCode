@@ -1,4 +1,7 @@
-/** `areas/<area>/programs`: how other programs follow runs, and which addresses are called. `programs/<id>`: one of them. `programs/calls`: what was sent (docs/agents/programs.md). */
+/** `areas/<area>/programs`: how other programs follow runs, and which addresses are called. `programs/<id>`: one of them. `programs/calls`: what was sent (docs/agents/programs.md). `programs/guard`: guardrails as a service (docs/agents/checks-for-programs.md). */
+import { Guard, GuardCard, mayMakePolicies } from '../guard/pages/Guard.tsx'
+import { GuardCalls } from '../guard/pages/GuardCalls.tsx'
+import { NewPolicy, OnePolicy } from '../guard/pages/OnePolicy.tsx'
 import { Calls } from '../programs/pages/Calls.tsx'
 import { Follow } from '../programs/pages/Follow.tsx'
 import { HookCard } from '../programs/pages/Hooks.tsx'
@@ -6,12 +9,37 @@ import { Libraries, LibraryVersions } from '../programs/pages/Libraries.tsx'
 import { OneHook } from '../programs/pages/OneHook.tsx'
 import { useAnswer, usePlace, useTexts } from '../state/console.tsx'
 import { Page } from '../ui/Page.tsx'
-import { type AreaOfMe, type ConsolePageProps, maySee } from './index.ts'
+import { type AreaOfMe, type ConsolePageProps, isHere, maySee } from './index.ts'
 
-export function Programs({ area, rest: [id] }: ConsolePageProps) {
+/** This part has a switch and roles of its own. */
+const mayGuard = (area: AreaOfMe): boolean => isHere({ feature: 'organization_rules' }, area) && maySee({ needs: 'guard.use' }, area.roles)
+
+export function Programs({ area, me, rest: [id, sub, ...more] }: ConsolePageProps) {
   usePlace()
+  const isAlone = !isHere({ feature: 'programs' }, area) || !maySee({ needs: 'webhooks.list' }, area.roles)
+  if (id === 'guard' && mayGuard(area)) return <GuardPart key={area.id} area={area} me={me} sub={sub} rest={more} />
+  if (isAlone) return <GuardAlone area={area} />
   if (id === undefined) return <All area={area} />
   return id === 'calls' ? <Calls key={area.id} area={area} /> : <OneHook key={`${area.id}/${id}`} area={area} id={id} />
+}
+
+function GuardPart({ area, me, sub, rest: [name, change] }: { sub: string | undefined } & Pick<ConsolePageProps, 'area' | 'me' | 'rest'>) {
+  if (sub === 'calls') return <GuardCalls area={area} />
+  if (sub === 'new' && mayMakePolicies(area)) return <NewPolicy area={area} me={me} />
+  if (sub === 'policies' && name !== undefined) return <OnePolicy key={name} area={area} me={me} name={name} isChange={change === 'change'} />
+  return <Guard area={area} me={me} />
+}
+
+/** For whoever may see nothing else here. */
+function GuardAlone({ area }: { area: AreaOfMe }) {
+  const { t } = useTexts()
+  return (
+    <Page title={t('programs.title')}>
+      <div className="max-w-4xl">
+        <GuardCard area={area} />
+      </div>
+    </Page>
+  )
 }
 
 function All({ area }: { area: AreaOfMe }) {
@@ -30,6 +58,7 @@ function All({ area }: { area: AreaOfMe }) {
             <Follow area={area.id} />
           </div>
           <div className="grid min-w-0 gap-6">
+            {mayGuard(area) && <GuardCard area={area} />}
             {found !== null && found.versions.length > 0 && <LibraryVersions versions={found.versions} />}
             <HookCard key={area.id} area={area.id} hooks={hooks} known={known} mayChange={maySee({ needs: 'webhooks.add' }, area.roles)} mayTest={maySee({ needs: 'webhooks.test' }, area.roles)} />
           </div>

@@ -354,6 +354,21 @@ describe('what happens with personal data in texts', () => {
     expect(read(content('{}')).areas[0]!.content.sources).toBeNull()
   })
 
+  test('topics of the agents, and texts without sense, need the part that looks at a text first, and the topics a model that knows what it is about', () => {
+    const rules = content('{ onlyTopics: { topics: [{ name: Parcels, about: Where a parcel is. }] }, sense: {} }')
+    const sorted = expect.stringContaining('"models.judge", or "models.embedding"')
+    const models = (role: string) => `\nmodels:\n  connections: { local: { kind: openai-compatible, address: https://models.example.com/v1, key: none } }\n  areas: { finance: { ${role}: { connection: local, model: small } } }\n`
+    const part = expect.stringContaining('"organization_rules" under "features"')
+    expect(problems(rules)).toMatchObject([{ field: 'areas.finance.content.onlyTopics', message: sorted }, { field: 'areas.finance.content.onlyTopics', message: part }, { field: 'areas.finance.content.sense', message: part }])
+    expect(problems(rules + models('judge'))).toMatchObject([{ field: 'areas.finance.content.onlyTopics', message: part }, { field: 'areas.finance.content.sense', message: part }])
+    const withPart = rules.replace('    content:', '    features: [organization_rules]\n    content:')
+    expect(problems(withPart)).toMatchObject([{ field: 'areas.finance.content.onlyTopics', message: sorted }])
+    expect(read(withPart + models('judge')).areas[0]!.content).toMatchObject({ onlyTopics: [{ topics: [{ name: 'Parcels', about: 'Where a parcel is.' }], sure: 'usual', then: 'say', away: 'go_on' }], sense: { least: '0.8', then: 'ask_again' } })
+    // sense alone needs no model
+    expect(read(content('{ sense: {} }').replace('    content:', '    features: [organization_rules]\n    content:')).areas[0]!.content).toMatchObject({ onlyTopics: [], sense: { then: 'ask_again' } })
+    expect(read(content('{}')).areas[0]!.content).toMatchObject({ onlyTopics: [], sense: null })
+  })
+
   test.each([
     ['a place that does not exist', '{ places: { to_models: { email: hide } } }', 'places.to_models', 'is not a setting'],
     ['a kind that does not exist', '{ places: { to_model: { mail: hide } } }', 'places.to_model.mail', 'is not a setting'],

@@ -228,8 +228,11 @@ describe('no hand-written fetch', () => {
       }
     }
     walk(root)
+    const calls = (path: string) => readFileSync(join(root, path), 'utf8').match(/\bfetch\([^,)]*/g)
+    expect(offenders.toSorted()).toEqual([join('push', 'service-worker.ts'), join('shell', 'new-build.ts')])
     // the site's own page, which is no call of the platform: which build is served now (SHL-6)
-    expect(offenders).toEqual([join('shell', 'new-build.ts')])
-    expect(readFileSync(join(root, offenders[0]!), 'utf8').match(/\bfetch\([^,)]*/g)).toEqual(["fetch('/'"])
+    expect(calls(offenders.toSorted()[1]!)).toEqual(["fetch('/'"])
+    // EVR-1: the service worker runs without a page, and with it without the client; what it asks are routes of the platform (push/__tests__/routes.test.ts)
+    expect(calls(offenders.toSorted()[0]!)).toEqual(['fetch(path', 'fetch(event.request', 'fetch(path'])
   })
 })

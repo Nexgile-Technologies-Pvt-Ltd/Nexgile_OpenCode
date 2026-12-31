@@ -1442,6 +1442,14 @@ export class ProjectCoordinator {
     return this.createThread(workspaceId, project, fields)
   }
 
+  /** AUT-1: a thread whose card is not in the project chat (the app was killed between the two writes) gets it now. */
+  keepThreadCard(workspaceId: string, project: LoadedProject, thread: Pick<ThreadRecord, 'id' | 'title' | 'createdAt'>): void {
+    const { workspaceRootPath: root, config } = project
+    if (readProjectChat(root, config.slug).some(entry => entry.kind === 'thread_card' && entry.threadId === thread.id)) return
+    appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: thread.createdAt, kind: 'thread_card', threadId: thread.id, title: thread.title })
+    this.host.changed(workspaceId, config.id)
+  }
+
   /** THR-21: a thread for an issue opened in the project's repository, with its card in the chat under no message. */
   startIssueThread(workspaceId: string, project: LoadedProject, fields: { title: string; task: string }): StartThreadToolResult {
     return this.createThread(workspaceId, project, fields)
@@ -1496,6 +1504,21 @@ export class ProjectCoordinator {
     return started
   }
 
+  /**
+   * DOR-1: a thread that somebody started from outside the app, in a worktree of its own, with its card in the chat under no message, as a
+   * scheduled run's. The card says where it came from. Throws as `createThread` does.
+   */
+  startOutsideThread(
+    workspaceId: string,
+    project: LoadedProject,
+    fields: {
+      title: string; task: string; outside: NonNullable<ThreadRecord['outside']>; budgetUsd: number; mode?: 'chat'
+      baseBranch?: string; noPullRequest?: boolean; opensPullRequest?: boolean; sources?: readonly string[]
+    },
+  ): StartThreadToolResult {
+    return this.createThread(workspaceId, project, { ...fields, isolation: 'worktree' })
+  }
+
   /** A new Queued thread and its card under `fromEntryId`; it runs as soon as it has a place. */
   private createThread(
     workspaceId: string,
@@ -1511,6 +1534,8 @@ export class ProjectCoordinator {
       /** HND-02: the work item it works on, or the cloud task's run; no pull request; its sources. */
       workItem?: ThreadRecord['workItem']
       cloudTask?: ThreadRecord['cloudTask']
+      /** DOR-1: where it came from, when that was outside the app. */
+      outside?: ThreadRecord['outside']
       baseBranch?: string
       noPullRequest?: boolean
       opensPullRequest?: boolean
@@ -1573,6 +1598,7 @@ export class ProjectCoordinator {
       ...(fields.askedBy ? { askedBy: fields.askedBy } : {}),
       ...(fields.workItem ? { workItem: fields.workItem } : {}),
       ...(fields.cloudTask ? { cloudTask: fields.cloudTask } : {}),
+      ...(fields.outside ? { outside: fields.outside } : {}),
       ...(fields.baseBranch ? { baseBranch: fields.baseBranch } : {}),
       ...(fields.noPullRequest ? { noPullRequest: true as const } : {}),
       ...(fields.opensPullRequest ? { opensPullRequest: true as const } : {}),

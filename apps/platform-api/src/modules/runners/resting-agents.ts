@@ -36,7 +36,7 @@ export async function stopRestingAgent(tx: OrgTx, deps: RestingAgentsDeps): Prom
   const source = deps.activity ?? workspaceActivitySource()
   const rows = await tx.named('runners.resting_agents')<{ id: string; last_active_at: Date | string | null; state_changed_at: Date | string; next_wake_at: Date | string | null }>`
     select id, last_active_at, state_changed_at, next_wake_at from workspaces
-    where org_id = ${tx.orgId} and kind in ('specs_agent', 'studio_agent') and state = 'running' and desired_state = 'running'
+    where org_id = ${tx.orgId} and kind <> 'interactive' and state = 'running' and desired_state = 'running'
       and greatest(last_active_at, state_changed_at) <= ${new Date(now.getTime() - AGENT_REST_MINUTES * 60_000)}
     order by greatest(last_active_at, state_changed_at), id
     limit 20

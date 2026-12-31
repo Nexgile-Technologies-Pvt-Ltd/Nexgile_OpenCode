@@ -115,12 +115,14 @@ const UrgentFixesPage = lazyPage(() => import('./urgent/UrgentFixesPage'))
 const UrgentFixPage = lazyPage(() => import('./urgent/UrgentFixPage'))
 const MyWorkPage = lazyPage(() => import('./views/MyWorkPage'))
 const EpicsPage = lazyPage(() => import('./plan/EpicsPage'))
+const PastWorkPage = lazyPage(() => import('./items/past/PastWorkPage'))
 const WorkItemsPage = lazyPage(() => import('./views/WorkItemsPage'))
 const ParityPage = lazyPage(() => import('./parity/ParityPage'))
 const CutoverPage = lazyPage(() => import('./cutover/CutoverPage'))
 const MergePage = lazyPage(() => import('./merge/MergePage'))
 const TakeOverPage = lazyPage(() => import('./take-over/TakeOverPage'))
 const RecoveryPage = lazyPage(() => import('./recovery/RecoveryPage'))
+const RunReportPage = lazyPage(() => import('./recovery/RunReportPage'))
 const OldSystemPage = lazyPage(() => import('./old-system/OldSystemPage'))
 const WordChangesPage = lazyPage(() => import('./word-changes/WordChangesPage'))
 const PlacesPage = lazyPage(() => import('./places/PlacesPage'))
@@ -319,6 +321,8 @@ function PageOfRoute({ route }: { route: SpecsRoute }) {
       return <WorkItemsPage key={route.key} projectKey={route.key} kind={route.view ?? 'table'} />
     case 'epics':
       return <EpicsPage key={`${route.key}/epics`} projectKey={route.key} />
+    case 'pastWork':
+      return <PastWorkPage key={`${route.key}/past-work`} projectKey={route.key} />
     case 'item':
       return <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
     case 'itemRun':
@@ -389,6 +393,8 @@ function PageOfRoute({ route }: { route: SpecsRoute }) {
       return <TakeOverPage key={`${route.key}/take-over`} projectKey={route.key} />
     case 'recovery':
       return <RecoveryPage key={`${route.key}/recovery`} projectKey={route.key} />
+    case 'runReport':
+      return <RunReportPage key={`${route.key}/recovery/report`} projectKey={route.key} />
     case 'oldSystem':
       // before the switch the long recovery runs are the page of an old system
       return <OldSystemPage key={`${route.key}/old-system`} projectKey={route.key} />

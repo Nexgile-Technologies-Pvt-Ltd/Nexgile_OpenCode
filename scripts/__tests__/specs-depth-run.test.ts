@@ -322,6 +322,33 @@ describe('existing', () => {
     expect(result.goOnFrom).toEqual({ part: 'existing', step: 'write' })
   })
 
+  test('a run with a tree reads the product first, and its tree is approved as it stands', async () => {
+    it.areas = AREAS
+    it.tree = ['Orders', 'Returns']
+    it.reads = 3
+    const result = await run(['existing'])
+    expect(result.run.parts.existing).toMatchObject({ state: 'finished', pages: 2 })
+    expect([count('specs.recovery.tree.approve'), count('specs.recovery.start')]).toEqual([1, 0])
+    expect(it.approved).toEqual([3])
+  })
+
+  test('the money ends while it reads: with more it goes on reading, and then its tree is approved', async () => {
+    it.areas = AREAS
+    it.tree = ['Orders']
+    it.pausesWhileReading = true
+    const first = await run(['existing'], { budgetUsd: 0.35 })
+    expect(first.run.parts.existing).toMatchObject({ state: 'stopped', next: 'plan', why: wordsOf('specs.recovery.pause.budget') })
+    it.reads = 1
+    const second = await run(['existing'], { budgetUsd: 5, from: { part: 'existing', step: 'plan' } })
+    expect(second.run.parts.existing).toMatchObject({ state: 'finished', pages: 2 })
+    expect([count('specs.recovery.create'), count('specs.recovery.continue'), count('specs.recovery.tree.approve')]).toEqual([1, 1, 1])
+  })
+
+  test('a tree without a feature: there is nothing to write', async () => {
+    it.tree = []
+    expect((await run(['existing'])).run.parts.existing).toMatchObject({ state: 'failed', why: 'The tree has no feature: there is no code to write about' })
+  })
+
   test('several areas fail one after another: failed, with what the provider said', async () => {
     it.areas = [{ name: 'Orders', error: 'turn_failed' }]
     it.pause = 'failures'
@@ -360,6 +387,45 @@ describe('change', () => {
     expect(value.material.map((m) => m.name)).toContain('meeting-10-december.vtt')
     // the export of `new` stays what it was before the meeting
     expect(JSON.stringify(exportOf(result, 'new').pages)).not.toContain('5,000')
+  })
+
+  test('a value that the meeting changed is changed in every place that means it, and what is not sure stays (SOU-3)', async () => {
+    it.answers.push(...GET_STARTED)
+    it.meeting = { stops: 0, points: [{ id: 'm1', text: 'Up to 10,000 euros one approver is enough.', ticked: true, page: 'Matching' }] }
+    const place = (id: string, means: string, more: object = {}) => ({ id, name: `Page ${id}`, state: 'open', means, way: 'change', reason: null, ...more })
+    it.valueChanges = [
+      { id: 'c1', was: '5,000 euros', now: '10,000 euros', state: 'open', notBefore: 2, meaning: ['waiting', 'asked', 'said'], asked: [], places: [place('a', 'same'), place('b', 'same', { refuses: 'changed_meanwhile' }), place('c', 'other'), place('d', 'unsure'), place('e', 'same', { way: null })] },
+      { id: 'c2', was: 'two days', now: 'three days', state: 'open', notBefore: 0, meaning: ['silent'], asked: [], places: [place('f', 'unsure')] },
+    ]
+    const result = await run(['new', 'change'])
+    expect(it.valueChanges.map((c) => c.asked)).toEqual([['a', 'b'], []])
+    expect(count('specs.valueChanges.change')).toBe(1)
+    // one suggestion and one place; the other place says why it is as it was
+    expect(result.run.parts.change).toMatchObject({ state: 'finished', places: 2, errors: [{ at: 'Page b: 5,000 euros', code: 'changed_meanwhile' }] })
+  })
+
+  test('every decision comes with its criteria, and what nobody said stays a question of its page (SOU-4)', async () => {
+    it.answers.push(...GET_STARTED)
+    const needs = { criteria: ['IF the same person tries to approve twice THEN THE SYSTEM SHALL refuse it.'], questions: ['Who approves while both are away?'] }
+    it.meeting = { stops: 0, casesStop: 1, points: [{ id: 'm1', text: 'Two people approve.', ticked: true, page: 'Matching', needs }, { id: 'm2', text: 'Perhaps in dollars.', ticked: false, page: 'Matching' }] }
+    const result = await run(['new', 'change'])
+    const value = exportOf(result, 'change')
+    expect(value.requests.map((r) => [r.what.split(' ')[0], r.ended, r.code])).toEqual([['Read', 'written', null], ['Cases', 'failed', 'turn_failed'], ['Cases', 'written', null]])
+    expect(count('specs.meetings.cases')).toBe(1)
+    const page = value.pages.find((p) => p.markdown.includes('Two people approve.'))!
+    expect(page.markdown).toContain('tries to approve twice')
+    expect(value.questions.filter((q) => q.id.startsWith('m1'))).toEqual([{ id: 'm1-q0', page: page.id, text: 'Two people approve.: Who approves while both are away?' }])
+    expect(result.run.parts.change).toMatchObject({ state: 'finished', places: 2 })
+  })
+
+  test('with the switch off nobody looks for other places, nor for cases', async () => {
+    it.answers.push(...GET_STARTED)
+    it.meeting = { stops: 0, points: [{ id: 'm1', text: 'New.', ticked: true, page: 'Matching', needs: { criteria: ['More.'], questions: [] } }] }
+    const result = await run(['new', 'change'], { switches: [] })
+    expect(count('specs.valueChanges.list')).toBe(1)
+    expect(count('specs.meetings.cases')).toBe(0)
+    expect(exportOf(result, 'change').requests).toHaveLength(1)
+    expect(result.run.parts.change).toMatchObject({ state: 'finished', places: 1 })
   })
 
   test('is not begun when `new` did not finish, and the others are', async () => {

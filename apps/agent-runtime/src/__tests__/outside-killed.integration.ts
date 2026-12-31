@@ -91,7 +91,7 @@ describe('eight suppliers of whom three have to say yes', () => {
     const path = 'workflows/price-check.yaml'
     const [before] = /people:\n(?: {8}- .*\n)+/.exec(new TextDecoder().decode(exampleFiles('price-check').get(path)))!
     const people = WORDS.map((_, at) => `        - { email: "supplier-${at + 1}-\${steps.order.output.number}@${DOMAIN}" }\n`)
-    w = await fallingWorld({ example: 'price-check', change: { [path]: [before, `people:\n${people.join('')}`] }, system: { name: 'purchasing', url: purchasing.url } })
+    w = await fallingWorld({ example: 'price-check', change: { [path]: [before, `people:\n${people.join('')}`] }, design: 'suppliers', system: { name: 'purchasing', url: purchasing.url } })
   }, 60_000)
   afterAll(async () => {
     await w?.drop()
@@ -100,7 +100,7 @@ describe('eight suppliers of whom three have to say yes', () => {
 
   /** Whoever comes too late hears that no answer is needed any more. */
   async function answers(runId: string, order: string, at: number): Promise<'yes' | 'no' | 'late'> {
-    const page = await w.open(addressOf(order, at), async () => (await w.t.owner`select 1 from outside_people p join questions q on q.area_id = p.area_id and q.id = p.question_id where q.run_id = ${runId} and p.place = ${at} and p.state = 'not_needed'`).length > 0)
+    const page = await w.open(addressOf(order, at), async () => (await w.t.owner`select 1 from outside_people p join questions q on q.area_id = p.area_id and q.id = p.question_id where q.run_id = ${runId} and p.place = ${at} and p.state = 'not_needed'`).length > 0, runId)
     if (page === null) return 'late'
     const twice = await Promise.all([1, 2].map(() => w.ask(page.browser, 'POST', `${page.path}/answer`, { form: { answer: WORDS[at], note: `From ${at + 1}` } })))
     // their page closes when the others have settled it, and says so
@@ -123,6 +123,8 @@ describe('eight suppliers of whom three have to say yes', () => {
     for (const [n, { runId, words, events }] of result.entries()) {
       const of = (type: string) => events.filter(({ event }) => event.type === type)
       const rows = [...(await w.t.owner`select p.state, p.said from outside_people p join questions q on q.area_id = p.area_id and q.id = p.question_id where q.run_id = ${runId} order by p.place`)] as Array<{ state: string; said: string | null }>
+      // whichever program sends an email, it has the design of the area
+      expect(new Set(of('outside.sent').map(({ event }) => JSON.stringify(event.design)))).toEqual(new Set(['{"name":"suppliers","number":1}']))
       // the third yes settles it, and nobody is counted after it
       expect([ORDERS[n], rows.filter(({ said }) => said === 'yes').length]).toEqual([ORDERS[n], 3])
       expect(rows.map(({ state, said }) => (state === 'answered' ? said : state === 'not_needed' ? 'late' : state))).toEqual(words)

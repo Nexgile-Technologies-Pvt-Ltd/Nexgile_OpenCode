@@ -1,0 +1,20 @@
+{
+  "name": "@nexgile/tunnel",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What the two ends of a connection from a program in a workspace to a system in a company's network say to each other over a WebSocket.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit",
+    "test": "bun test",
+    "lint": "eslint src/"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

@@ -9,11 +9,11 @@
 import { LoadingRows } from '../../shell/LoadingState'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, FolderGit2, Plus } from 'lucide-react'
+import { ArrowLeft, FolderGit2, Plus, ShieldCheck } from 'lucide-react'
 import type { OrgRole, Workspace } from '@nexgile/platform-client'
-import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
-import { useFlag, useSetFlag } from '../../shell/flags'
+import { useFlag, useFlagOffByDefault, useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { PAGE_DESCRIPTION, PAGE_TITLE } from '../../pages/page-headings'
 import { ShellLink } from '../../shell/ShellLink'
@@ -200,6 +200,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
   const createOn = useFlag('cloud.workspace.create', org.orgId)
   const usesAi = useFlag('cloud.ai', org.orgId)
   const hasLine = useSetFlag('specs.full_depth', org.orgId)
+  const hasFindings = useFlagOffByDefault('cloud.findings', org.orgId) === 'on'
   // `?busy` opens the list: the link of the notification that somebody waits for a workspace
   const search = useShellSearch()
   const [isAsking, setAsking] = useState(false)
@@ -265,6 +266,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
               <p className={PAGE_DESCRIPTION}>{t('cloud.agents.description')}</p>
             </div>
             <div className="flex flex-wrap items-start gap-3">
+              {hasFindings && <ShellLink href={`/o/${encodeURIComponent(org.slug)}/agents/security`} className={`${SECONDARY_BUTTON_CLASS} min-h-11 gap-2`} data-open-security=""><ShieldCheck aria-hidden="true" className="size-4" />{t('cloud.agents.security')}</ShellLink>}
               {hasLine && <SecondaryButton ref={whoIsBusy} className="min-h-11" aria-haspopup="dialog" onClick={() => setAsking(true)} data-line-who="">{t('cloud.line.who')}</SecondaryButton>}
               {mayCreate && items.length > 0 && <NewWorkspaceButton orgSlug={org.slug} enabled={createOn} />}
             </div>

@@ -38,3 +38,6 @@ Der neue Text. Darunter **Zu prüfen**, nur wenn es etwas gibt: Stellen im Origi
 dem Grund. Entscheide so eine Stelle nicht selbst.
 
 Hat ein Text rechtliche Wirkung, etwa ein Vertrag oder ein Bescheid, sag, dass weiter das Original gilt und dass jemand, der dafür verantwortlich ist, beide vergleichen muss.
+
+**Sprache:** Schreib in der, die verlangt wird. Wenn niemand eine nennt, nimm die, in der die Person dir schreibt, auch für die Überschriften und für die Wörter der
+Formulare in diesem Ordner.

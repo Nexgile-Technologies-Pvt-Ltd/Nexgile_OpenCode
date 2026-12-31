@@ -167,7 +167,7 @@ test('Zoom with an account of one\'s own: each step says what it waits for and w
       await press(ops, 'arrive').click()
       await state(ops, 'arrive', 'passed')
     }).toPass({ timeout: 60_000 })
-    await expect(step(ops, 'arrive').locator('[data-step-seen]')).toContainText(t('seen.speakers', { count: 2, n: '2' }))
+    await expect(step(ops, 'arrive').locator('[data-step-seen]')).toContainText(t('seen.speakers_other', { n: '2' }))
     // no name from over there stands on the page
     await expect(ops.locator('main')).not.toContainText(title)
   })
@@ -219,7 +219,7 @@ test('Zoom with an account of one\'s own: each step says what it waits for and w
     await ops.keyboard.press('Enter')
     await expect(ops.locator('[data-switch-said]')).toContainText(t('switch.nowOn', { organization: team.orgSlug }))
     await expect(ops.locator(`[data-switch-org="${team.orgSlug}"]`)).toContainText(t('switch.numbersNone'))
-    await expect(ops.locator('[data-try-chip]').first()).toHaveText(t('state.on_for_some', { count: 1, n: '1' }))
+    await expect(ops.locator('[data-try-chip]').first()).toHaveText(t('state.on_for_some_one', { n: '1' }))
     await expect.poll(async () => ((await clientOf(team).call('flags.org', { params: { orgId: team.orgId } })).flags as Record<string, boolean>)['specs.arriving_meetings.zoom_meetings'], { timeout: 30_000 }).toBe(true)
     await accessible(ops)
   })

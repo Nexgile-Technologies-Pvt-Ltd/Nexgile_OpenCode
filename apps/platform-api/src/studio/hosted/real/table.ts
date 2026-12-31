@@ -24,6 +24,8 @@ export interface Shown {
   machineId: string | null
   machineUrl: string | null
   hasAdministrator: boolean
+  /** A copy of the Runtime beside it, at which people look (RDY-7). */
+  isCopy: boolean
   domain: string | null
   domainState: StudioHostedDomainState | null
   /** Of its certificate. Null: it has none. */
@@ -125,9 +127,12 @@ export class HostedTable {
       const rows = await db.system(
         'studio.hosted',
         (tx) => tx.named('studio.hosted.table')<Row>`
-          select h.id, h.org_id as "orgId", h.label, h.region, h.state, h.machine_id as "machineId", h.machine_url as "machineUrl", h.door_encrypted as door, h.administrator_at is not null as "hasAdministrator", d.name as domain,
+          select h.id, h.org_id as "orgId", h.label, h.region, h.state, h.machine_id as "machineId", h.machine_url as "machineUrl", h.door_encrypted as door, h.administrator_at is not null as "hasAdministrator", false as "isCopy", d.name as domain,
             d.state as "domainState", d.valid_from as "certificateFrom"
-          from studio_hosted h left join studio_hosted_domains d on d.org_id = h.org_id and d.hosted_id = h.id and d.proven_at is not null where h.state <> 'ended' and h.region = any(${textList(tx, regions)})`,
+          from studio_hosted h left join studio_hosted_domains d on d.org_id = h.org_id and d.hosted_id = h.id and d.proven_at is not null where h.state <> 'ended' and h.region = any(${textList(tx, regions)})
+          union all
+          select h.id, h.org_id, r.label, h.region, 'ready', r.machine_id, r.machine_url, r.door_encrypted, true, true, null, null, null
+          from studio_hosted_restores r join studio_hosted h on h.org_id = r.org_id and h.id = r.hosted_id where r.kind = 'asked' and r.state = 'ready' and h.region = any(${textList(tx, regions)})`,
         { name: 'studio.hosted.table' },
       )
       this.labels = new Map(rows.map((row) => [row.label, row]))

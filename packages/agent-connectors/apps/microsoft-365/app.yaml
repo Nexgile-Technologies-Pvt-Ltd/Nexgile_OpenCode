@@ -12,6 +12,8 @@ addresses:
   api: https://graph.microsoft.com/v1.0
   mail-files: https://outlook.office.com
   files: https://*.sharepoint.com
+  # what Microsoft Graph cannot do: rights, the bin of a site, sites below another one, files at an entry of a list
+  sites: https://${settings.sharepoint}.sharepoint.com
 # where the bytes of a file lie, and those of a large one go, at an address that Graph gives for them
 stores: [mail-files, files]
 settings:
@@ -19,6 +21,19 @@ settings:
     title: { en: "Tenant of your company in Microsoft Entra ID: its number, or one of its domains", de: "Mandant Ihres Unternehmens in Microsoft Entra ID: seine Nummer oder eine seiner Domänen" }
     pattern: "^[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*$"
     example: acme.onmicrosoft.com
+  sharepoint:
+    title: { en: "Name of your company in the addresses of SharePoint: what stands before .sharepoint.com", de: "Name Ihres Unternehmens in den Adressen von SharePoint: was vor .sharepoint.com steht" }
+    pattern: "^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$"
+    example: acme
+    optional: true
+own_tokens:
+  sites:
+    docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/sharepoint-admin-apis-authentication-and-authorization
+    scope: https://${settings.sharepoint}.sharepoint.com/.default
+    rights_begin: "SharePoint:"
+    asked_as: https://${settings.sharepoint}.sharepoint.com/
+    # "Access Denied" to a program that signs in with a secret: https://learn.microsoft.com/en-us/sharepoint/dev/solution-guidance/security-apponly-azuread
+    not_with: [program]
 # a mail keeps its number when it is moved or sent: https://learn.microsoft.com/en-us/graph/outlook-immutable-id
 headers: { Prefer: 'IdType="ImmutableId"' }
 # four at once for each mailbox: https://learn.microsoft.com/en-us/graph/throttling-limits#outlook-service-limits
@@ -77,6 +92,20 @@ rights:
   Files.ReadWrite.All: { title: { en: "Read, make, change, share and delete all files that the account can open", de: "Alle Dateien lesen, anlegen, ändern, freigeben und löschen, die das Konto öffnen kann" }, includes: [Files.ReadWrite], of_program: null }
   # it opens no site by itself: https://learn.microsoft.com/en-us/graph/permissions-selected-overview
   Sites.Selected: { title: { en: Work in the sites of SharePoint that have said yes to it, de: "In den SharePoint-Websites arbeiten, die dem zugestimmt haben" } }
+  # https://learn.microsoft.com/en-us/graph/permissions-reference#sitesreadall
+  Sites.Read.All: { title: { en: Find and read all sites of SharePoint that the account can open, de: "Alle SharePoint-Websites finden und lesen, die das Konto öffnen kann" } }
+  # those of SharePoint itself: https://learn.microsoft.com/en-us/sharepoint/dev/solution-guidance/security-apponly-azuread. A person has no right there for some sites only
+  "SharePoint:AllSites.Read": { title: { en: "SharePoint itself: read what the account can open", de: "SharePoint selbst: lesen, was das Konto öffnen kann" }, of_program: "SharePoint:Sites.Selected" }
+  "SharePoint:AllSites.Write": { title: { en: "SharePoint itself: change what the account can change", de: "SharePoint selbst: ändern, was das Konto ändern darf" }, includes: ["SharePoint:AllSites.Read"], of_program: "SharePoint:Sites.Selected" }
+  "SharePoint:AllSites.Manage":
+    title: { en: "SharePoint itself: change and delete lists where the account may do so", de: "SharePoint selbst: Listen ändern und löschen, wo das Konto es darf" }
+    includes: ["SharePoint:AllSites.Write"]
+    of_program: "SharePoint:Sites.Selected"
+  "SharePoint:AllSites.FullControl":
+    title: { en: "SharePoint itself: say who may open what, where the account may do so", de: "SharePoint selbst: bestimmen, wer was öffnen darf, wo das Konto es darf" }
+    includes: ["SharePoint:AllSites.Manage"]
+    by_administrator: true
+    of_program: "SharePoint:Sites.Selected"
   # Planner and To Do have the same ones: https://learn.microsoft.com/en-us/graph/permissions-reference#tasksread
   Tasks.Read: { title: { en: "Read plans in Planner, and the own to-dos", de: "Pläne in Planner und die eigenen Aufgaben in To Do lesen" }, of_program: Tasks.Read.All }
   Tasks.ReadWrite:
@@ -170,11 +199,16 @@ refusals:
 parts:
   mail: { en: Mail, de: E-Mail }
   calendar: { en: Calendar and people, de: Kalender und Personen }
+  mail-folders: { en: "Outlook: folders", de: "Outlook: Ordner" }
+  sites: { en: "SharePoint: sites and pages", de: "SharePoint: Websites und Seiten" }
   files: { en: Files in OneDrive and SharePoint, de: Dateien in OneDrive und SharePoint }
+  versions: { en: "Files: versions and the bin", de: "Dateien: Versionen und Papierkorb" }
+  rights: { en: Who may open it, de: Wer es öffnen darf }
   cells: { en: "Excel: cells", de: "Excel: Zellen" }
   tables: { en: "Excel: sheets and tables", de: "Excel: Blätter und Tabellen" }
   charts: { en: "Excel: charts and workbooks", de: "Excel: Diagramme und Arbeitsmappen" }
   lists: { en: Lists in SharePoint, de: Listen in SharePoint }
+  list-care: { en: "Lists: columns, files, folders", de: "Listen: Spalten, Dateien, Ordner" }
   tasks: { en: Tasks in Planner and To Do, de: Aufgaben in Planner und To Do }
   talks: { en: "Teams: find and read", de: "Teams: finden und lesen" }
   messages: { en: "Teams: write", de: "Teams: schreiben" }
@@ -514,6 +548,288 @@ actions:
     output: *marks_before
     code: mark-mail
 
+  answer-all:
+    version: "1"
+    part: mail
+    added: 2026-12-30
+    title: { en: Answer everybody of a mail, de: Allen in einer E-Mail antworten }
+    about:
+      en: "Say everybody in \"to\" and \"cc\", so that each address is seen before it goes. When somebody is missing whom the mail names, nothing goes out and the answer says who."
+      de: "Nenn alle in \"to\" und \"cc\", damit jede Adresse vorher zu sehen ist. Fehlt jemand, den die E-Mail nennt, geht nichts hinaus, und die Antwort sagt, wer."
+    words:
+      en: [reply to all, reply all, answer everyone on the thread, respond to all recipients]
+      de: [allen antworten, an alle zurückschreiben, Antwort an alle Empfänger]
+    docs: https://learn.microsoft.com/en-us/graph/api/message-createreplyall
+    changes: true
+    undo: null
+    repeat: key
+    right: *mail_send
+    right_with: *mail_send_shared
+    input:
+      type: object
+      properties: { mail: *mail_number, to: *to, cc: *cc, bcc: *bcc, text: { type: string, title: Text, maxLength: 200000 }, files: *mail_files, mailbox: *mailbox }
+      required: [mail, to, text]
+    output: *sent_mail
+    bounds: *mail_bounds
+    code: answer-all
+
+  forward-mail:
+    version: "1"
+    part: mail
+    added: 2026-12-30
+    title: { en: Forward a mail, de: Eine E-Mail weiterleiten }
+    about:
+      en: "The whole mail stands below your text, with all its files. Whoever says yes sees both before it goes."
+      de: "Die ganze E-Mail steht unter deinem Text, mit allen ihren Dateien. Wer Ja sagt, sieht vorher beides."
+    words:
+      en: [send an email on, pass a mail to a colleague, forward with attachments, fwd]
+      de: [E-Mail weiterschicken, E-Mail an Kollegen geben, mit Anhängen weiterleiten, WG]
+    docs: https://learn.microsoft.com/en-us/graph/api/message-createforward
+    changes: true
+    undo: null
+    repeat: key
+    shows: mail-that-goes-on
+    right: *mail_send
+    right_with: *mail_send_shared
+    input:
+      type: object
+      properties: { mail: *mail_number, to: *to, cc: *cc, bcc: *bcc, text: { type: string, title: Text above the mail, maxLength: 200000 }, files: *mail_files, mailbox: *mailbox }
+      required: [mail, to]
+    output: *sent_mail
+    bounds: *mail_bounds
+    code: forward-mail
+
+  save-attachments:
+    version: "1"
+    part: mail
+    added: 2026-12-30
+    title: { en: Save the files of mails into the case, de: Die Dateien von E-Mails in den Fall legen }
+    about:
+      en: "From one mail or from several at once. A mail that hangs on another one comes as a file \".eml\". Pictures within the text stay out."
+      de: "Aus einer E-Mail oder aus mehreren auf einmal. Eine E-Mail, die an einer anderen hängt, kommt als Datei \".eml\". Bilder im Text bleiben weg."
+    words:
+      en: [download attachments, get the invoices out of the mails, attached files, extract attachments]
+      de: [Anhänge herunterladen, Rechnungen aus E-Mails holen, angehängte Dateien, Anlagen speichern]
+    docs: https://learn.microsoft.com/en-us/graph/api/attachment-get
+    changes: false
+    right: *mail_read
+    right_with: *mail_read_shared
+    input:
+      type: object
+      properties:
+        mails: { type: array, title: Numbers of the mails, items: { type: string, maxLength: 500 }, minItems: 1, maxItems: 20 }
+        endings: { type: array, title: 'Only files that end like this, such as "pdf"', items: { type: string, maxLength: 20 }, maxItems: 20 }
+        mailbox: *mailbox
+      required: [mails]
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          file: { type: string, format: file, title: The file }
+          name: { type: string, title: Its name }
+          type: { type: string, title: Its kind, nullable: true }
+          size: { type: integer, title: Bytes }
+          mail: { type: string, title: Number of the mail }
+          from: { type: string, title: Who sent it }
+          subject: { type: string, title: Subject of the mail }
+          at: { type: string, format: date-time, title: When it came }
+        required: [file, name, size, mail, from, subject, at]
+    code: save-attachments
+    answer: { list: files }
+
+  copy-mail:
+    version: "1"
+    part: mail-folders
+    added: 2026-12-30
+    title: { en: Copy a mail into a folder, de: Eine E-Mail in einen Ordner kopieren }
+    about: { en: "The mail itself stays where it is.", de: "Die E-Mail selbst bleibt, wo sie ist." }
+    words:
+      en: [duplicate an email, keep a copy of a mail, copy mail to another folder]
+      de: [E-Mail duplizieren, Kopie einer E-Mail ablegen, E-Mail in anderen Ordner kopieren]
+    docs: https://learn.microsoft.com/en-us/graph/api/message-copy
+    changes: true
+    undo: delete-mail
+    repeat: key
+    right: *mail_write
+    right_with: *mail_write_shared
+    input: *to_folder
+    output: { type: object, properties: { mail: { type: string, title: Number of the copy }, folder: { type: string, title: Number of the folder } }, required: [mail, folder] }
+    code: copy-mail
+
+  delete-mail:
+    version: "1"
+    part: mail-folders
+    added: 2026-12-30
+    title: { en: Throw a mail away, de: Eine E-Mail wegwerfen }
+    about: { en: "It goes to the deleted mails, and can come back from there.", de: "Sie kommt zu den gelöschten E-Mails und kann von dort zurück." }
+    words:
+      en: [delete an email, move a mail to the bin, remove a mail, trash an email]
+      de: [E-Mail löschen, E-Mail in den Papierkorb, E-Mail entfernen]
+    docs: https://learn.microsoft.com/en-us/graph/api/message-move
+    changes: true
+    undo: return-mail
+    repeat: key
+    asks_first: [{ because: deletes }]
+    right: *mail_write
+    right_with: *mail_write_shared
+    input: { type: object, properties: { mail: *mail_number, mailbox: *mailbox }, required: [mail] }
+    output: *folder_before
+    code: delete-mail
+
+  make-mail-folder:
+    version: "1"
+    part: mail-folders
+    added: 2026-12-30
+    title: { en: Make a mail folder, de: Einen Mailordner anlegen }
+    words:
+      en: [new folder in outlook, create a folder for a supplier in the mailbox, subfolder of the inbox]
+      de: [neuer Ordner im Postfach, Ordner für einen Lieferanten in Outlook, Unterordner im Posteingang]
+    docs: https://learn.microsoft.com/en-us/graph/api/mailfolder-post-childfolders
+    changes: true
+    undo: delete-mail-folder
+    repeat: key
+    right: *mail_write
+    right_with: *mail_write_shared
+    input:
+      type: object
+      properties:
+        name: { type: string, title: Name, minLength: 1, maxLength: 255 }
+        in: { type: string, title: 'Folder in which it goes, such as "Inbox" or "Invoices/2027". Without it, beside the inbox', maxLength: 500 }
+        mailbox: *mailbox
+      required: [name]
+    output: &mail_folder { type: object, properties: { folder: { type: string, title: Number of the folder }, name: { type: string, title: Its name }, mails: { type: integer, title: How many mails lie in it } }, required: [folder, name] }
+    code: make-mail-folder
+
+  rename-mail-folder:
+    version: "1"
+    part: mail-folders
+    added: 2026-12-30
+    title: { en: Rename a mail folder, de: Einen Mailordner umbenennen }
+    about: { en: "The folders of Outlook itself, such as the inbox, keep their names.", de: "Die Ordner von Outlook selbst, wie der Posteingang, behalten ihre Namen." }
+    words: { en: [change the name of an outlook folder], de: [Namen eines Ordners in Outlook ändern] }
+    docs: https://learn.microsoft.com/en-us/graph/api/mailfolder-update
+    changes: true
+    undo: rename-mail-folder-back
+    repeat: key
+    right: *mail_write
+    right_with: *mail_write_shared
+    input:
+      type: object
+      properties: { folder: &mail_folder_in { type: string, title: 'Folder: its name, such as "Invoices/2026", or its number', maxLength: 500 }, name: { type: string, title: The new name, minLength: 1, maxLength: 255 }, mailbox: *mailbox }
+      required: [folder, name]
+    output: &mail_folder_renamed
+      type: object
+      properties: { folder: { type: string, title: Number of the folder }, name: { type: string, title: Its name now }, before: { type: string, title: Its name before }, mails: { type: integer, title: How many mails lie in it } }
+      required: [folder, name, before]
+    code: rename-mail-folder
+
+  rename-mail-folder-back:
+    version: "1"
+    part: mail-folders
+    added: 2026-12-30
+    title: { en: Give a mail folder its old name back, de: Einem Mailordner seinen alten Namen zurückgeben }
+    words: { en: [take back the new name of an outlook folder], de: [Umbenennen eines Ordners in Outlook zurücknehmen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/mailfolder-update
+    changes: true
+    undo: rename-mail-folder
+    repeat: key
+    right: *mail_write
+    right_with: *mail_write_shared
+    input: { type: object, properties: { folder: *mail_folder_in, before: { type: string, title: The name that it had, minLength: 1, maxLength: 255 }, mailbox: *mailbox }, required: [folder, before] }
+    output: *mail_folder_renamed
+    code: rename-mail-folder
+
+  delete-mail-folder:
+    version: "1"
+    part: mail-folders
+    added: 2026-12-30
+    title: { en: Throw a mail folder away, de: Einen Mailordner wegwerfen }
+    about:
+      en: "It goes to the deleted mails with everything in it, and can come back from there. The folders of Outlook itself stay."
+      de: "Er kommt mit allem darin zu den gelöschten E-Mails und kann von dort zurück. Die Ordner von Outlook selbst bleiben."
+    words: { en: [delete an outlook folder, remove a folder from the mailbox], de: [Ordner in Outlook löschen, Ordner aus dem Postfach entfernen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/mailfolder-move
+    changes: true
+    undo: bring-back-mail-folder
+    repeat: key
+    asks_first: [{ because: deletes }]
+    shows: mail-folder-that-goes
+    right: *mail_write
+    right_with: *mail_write_shared
+    input: { type: object, properties: { folder: *mail_folder_in, mailbox: *mailbox }, required: [folder] }
+    output: &mail_folder_moved
+      type: object
+      properties: { folder: { type: string, title: Number of the folder }, name: { type: string, title: Its name }, mails: { type: integer, title: How many mails lie in it }, from: { type: string, title: Number of the folder in which it was } }
+      required: [folder, name, from]
+    code: delete-mail-folder
+
+  bring-back-mail-folder:
+    version: "1"
+    part: mail-folders
+    added: 2026-12-30
+    title: { en: Bring a mail folder back, de: Einen Mailordner zurückholen }
+    words: { en: [restore a deleted outlook folder], de: [gelöschten Ordner in Outlook wiederherstellen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/mailfolder-move
+    changes: true
+    undo: delete-mail-folder
+    repeat: key
+    right: *mail_write
+    right_with: *mail_write_shared
+    input: { type: object, properties: { folder: { type: string, title: Number of the folder, maxLength: 500 }, from: { type: string, title: Number of the folder in which it was, maxLength: 500 }, mailbox: *mailbox }, required: [folder, from] }
+    output: *mail_folder_moved
+    code: bring-back-mail-folder
+
+  list-mail-changes:
+    version: "1"
+    part: mail-folders
+    added: 2026-12-30
+    title: { en: See what has changed in a mail folder, de: "Sehen, was sich in einem Mailordner geändert hat" }
+    about:
+      en: "The first look gives a mark. Give it with the next one: that tells which mails are new, changed or gone since. Keep the newest mark."
+      de: "Der erste Blick gibt eine Marke. Gib sie beim nächsten mit: Der sagt, welche E-Mails seitdem neu, geändert oder weg sind. Behalte die neueste Marke."
+    words:
+      en: [what is new since the last look, changes in the mailbox, new and removed mails, sync a mail folder]
+      de: [was ist neu seit dem letzten Blick, Änderungen im Postfach, neue und entfernte E-Mails, Mailordner abgleichen]
+    docs: https://learn.microsoft.com/en-us/graph/api/message-delta
+    changes: false
+    right: *mail_read
+    right_with: *mail_read_shared
+    input:
+      type: object
+      properties:
+        folder: { type: string, title: 'Folder, such as "Inbox" or "Invoices/2026". Without it, the inbox', maxLength: 500 }
+        mark: { type: string, title: The mark of the look before, maxLength: 4000 }
+        since: { type: string, format: date-time, title: 'For the first look: only mails that came after this. Without it, those of the last 7 days' }
+        mailbox: *mailbox
+    output:
+      type: object
+      properties:
+        mark: { type: string, title: The mark for the next look }
+        more: { type: boolean, title: More have changed than stand here }
+        mails:
+          type: array
+          title: What has changed
+          items:
+            type: object
+            properties:
+              mail: { type: string, title: Number of the mail }
+              what: { type: string, title: What became of it, enum: [new, changed, gone] }
+              conversation: { type: string, title: Number of the conversation }
+              from: { type: string, title: From whom }
+              fromName: { type: string, title: Name of the sender, nullable: true }
+              to: { type: array, title: To, items: { type: string } }
+              cc: { type: array, title: Copy to, items: { type: string } }
+              subject: { type: string, title: Subject }
+              at: { type: string, format: date-time, title: When it came }
+              about: { type: string, title: How it begins, nullable: true }
+              isUnread: { type: boolean, title: Nobody has read it }
+              isDraft: { type: boolean, title: A draft }
+              hasFiles: { type: boolean, title: It has files }
+            required: [mail, what]
+      required: [mark, mails, more]
+    code: list-mail-changes
+
   # ── Calendar ──────────────────────────────────────────────────────────────────────────────
   find-free-times:
     version: "1"
@@ -767,6 +1083,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/site-list-drives
     changes: false
     right: Sites.Selected
+    bounds: { site: { of: values } }
     input: { type: object, properties: { site: { type: string, title: "Address of the site, such as https://acme.sharepoint.com/sites/finance", maxLength: 1000 } }, required: [site] }
     output:
       type: array
@@ -795,6 +1112,7 @@ actions:
     changes: false
     right: &files_read Files.Read
     right_with: &library_right { library: Sites.Selected }
+    bounds: { library: { of: values } }
     input:
       type: object
       properties:
@@ -838,6 +1156,7 @@ actions:
     right: *files_read
     right_with: *library_right
     record: "file/{file}"
+    bounds: { library: { of: values } }
     input: &one_file { type: object, properties: { file: &file_number { type: string, title: 'File: its number, or its path such as "Invoices/4711.pdf"', maxLength: 1000 }, library: *library }, required: [file] }
     output:
       type: object
@@ -872,6 +1191,7 @@ actions:
     right: *files_read
     right_with: { library: Sites.Selected, address: Files.ReadWrite.All }
     record: "file/{file}"
+    bounds: { library: { of: values } }
     input:
       type: object
       properties:
@@ -1039,6 +1359,950 @@ actions:
     output: { type: object, properties: { file: { type: string, title: Number of the file } }, required: [file] }
     bounds: *bound_library
     code: unshare-file
+
+  rename-file:
+    version: "1"
+    part: files
+    added: 2026-12-30
+    title: { en: Rename a file, de: Eine Datei umbenennen }
+    about: { en: "Links to it go on working. The ending stays, such as \".pdf\".", de: "Links darauf gelten weiter. Die Endung bleibt, etwa \".pdf\"." }
+    words: { en: [change the name of a document, rename a folder], de: [Namen eines Dokuments ändern, Ordner umbenennen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-update
+    changes: true
+    undo: rename-file-back
+    repeat: key
+    right: *files_write
+    right_with: *library_right
+    record: "file/{file}"
+    holds_version: true
+    input: { type: object, properties: { file: *file_number, name: { type: string, title: "The new name, with its ending", minLength: 1, maxLength: 255 }, library: *library }, required: [file, name] }
+    output: &file_renamed { type: object, properties: { <<: *file_fields, before: { type: string, title: Name that it had before } }, required: [file, name, kind, before] }
+    bounds: *bound_library
+    code: rename-file
+
+  rename-file-back:
+    version: "1"
+    part: files
+    added: 2026-12-30
+    title: { en: Give a file its old name back, de: Einer Datei ihren alten Namen zurückgeben }
+    words: { en: [take back the new name of a document], de: [Umbenennen eines Dokuments zurücknehmen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-update
+    changes: true
+    undo: rename-file
+    repeat: key
+    right: *files_write
+    right_with: *library_right
+    record: "file/{file}"
+    holds_version: true
+    input: { type: object, properties: { file: *file_number, before: { type: string, title: The name that it had, minLength: 1, maxLength: 255 }, library: *library }, required: [file, before] }
+    output: *file_renamed
+    bounds: *bound_library
+    code: rename-file
+
+  move-file:
+    version: "1"
+    part: files
+    added: 2026-12-30
+    title: { en: Move a file to another folder, de: Eine Datei in einen anderen Ordner verschieben }
+    about:
+      en: "Within the same library or the own OneDrive. It keeps its number, its versions, and those who may open it. For another library, copy it."
+      de: "In derselben Bibliothek oder in der eigenen OneDrive. Sie behält ihre Nummer, ihre Versionen und alle, die sie öffnen dürfen. Für eine andere Bibliothek kopiere sie."
+    words: { en: [put a document into another folder, file a document away, move a folder], de: [Dokument in anderen Ordner legen, Dokument ablegen, Ordner verschieben] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-move
+    changes: true
+    undo: move-file-back
+    repeat: key
+    right: *files_write
+    right_with: *library_right
+    record: "file/{file}"
+    holds_version: true
+    input: { type: object, properties: { file: *file_number, toFolder: { type: string, title: 'Folder in which it goes: its path, such as "Invoices/2027", or its number. Without it, the top', maxLength: 1000 }, library: *library }, required: [file] }
+    output: &file_moved { type: object, properties: { <<: *file_fields, movedFrom: { type: string, title: Number of the folder in which it was } }, required: [file, name, kind, movedFrom] }
+    bounds: *bound_library
+    code: move-file
+
+  move-file-back:
+    version: "1"
+    part: files
+    added: 2026-12-30
+    title: { en: Move a file back, de: Eine Datei zurückverschieben }
+    words: { en: [take back the move of a document], de: [Verschieben eines Dokuments zurücknehmen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-move
+    changes: true
+    undo: move-file
+    repeat: key
+    right: *files_write
+    right_with: *library_right
+    record: "file/{file}"
+    holds_version: true
+    input: { type: object, properties: { file: *file_number, movedFrom: { type: string, title: Number of the folder in which it was, minLength: 1, maxLength: 200 }, library: *library }, required: [file, movedFrom] }
+    output: *file_moved
+    bounds: *bound_library
+    code: move-file
+
+  copy-file:
+    version: "1"
+    part: files
+    added: 2026-12-30
+    title: { en: Copy a file, de: Eine Datei kopieren }
+    about:
+      en: "Also into another library. SharePoint needs some minutes for a large file, and the action ends when the copy is there. The copy has no old versions and its own rights."
+      de: "Auch in eine andere Bibliothek. Für eine große Datei braucht SharePoint einige Minuten, und die Aktion endet, wenn die Kopie da ist. Die Kopie hat keine alten Versionen und eigene Rechte."
+    words: { en: [duplicate a document, make a file from a template, copy to another site, copy a folder], de: [Dokument duplizieren, Datei aus einer Vorlage machen, in andere Website kopieren, Ordner kopieren] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-copy
+    changes: true
+    undo: delete-file
+    repeat: key
+    right: *files_write
+    right_with: { library: Sites.Selected, toLibrary: Sites.Selected }
+    input:
+      type: object
+      properties:
+        file: *file_number
+        library: *library
+        toFolder: { type: string, title: 'Folder of the copy: its path, such as "Contracts/2027", or its number. Without it, beside the file, or at the top of the other library', maxLength: 1000 }
+        toLibrary: { type: string, title: "Number of the library of the copy, when it is another one", maxLength: 200 }
+        name: { type: string, title: "Name of the copy. Without it, that of the file", maxLength: 255 }
+        sameName: *same_name
+      required: [file]
+    output: *file
+    bounds: { library: { of: values }, toLibrary: { of: values } }
+    code: copy-file
+
+  list-recent-files:
+    version: "1"
+    part: files
+    added: 2026-12-30
+    title: { en: List the files that were changed last, de: Die zuletzt geänderten Dateien auflisten }
+    about:
+      en: "In all sites and OneDrives that the account can open, or in one site. A change of the last minutes can still be missing. An area gets it only when its settings name it."
+      de: "In allen Websites und OneDrives, die das Konto öffnen kann, oder in einer Website. Eine Änderung der letzten Minuten kann noch fehlen. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words: { en: [recent documents, what was worked on lately, newest files], de: [letzte Dokumente, woran wurde zuletzt gearbeitet, neueste Dateien] }
+    docs: https://learn.microsoft.com/en-us/graph/api/search-query
+    changes: false
+    when_named: true
+    person_only: true
+    right: Sites.Read.All
+    input:
+      type: object
+      properties:
+        site: &site_only { type: string, title: "Only in this site: its address, such as https://acme.sharepoint.com/sites/finance", maxLength: 1000 }
+        since: { type: string, format: date-time, title: "Changed after this. Without it, in the last 30 days" }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          file: { type: string, title: Number of the file, nullable: true }
+          name: { type: string, title: Name }
+          library: { type: string, title: Number of the library, nullable: true }
+          link: { type: string, format: uri, title: Link, nullable: true }
+          size: { type: integer, title: Bytes, nullable: true }
+          changedAt: { type: string, format: date-time, title: Changed at, nullable: true }
+          changedBy: { type: string, title: Changed by, nullable: true }
+        required: [name]
+    personal: { changedBy: name }
+    code: list-recent-files
+    answer: { list: files }
+
+  # ── Versions, and the bin ─────────────────────────────────────────────────────────────
+  check-out-file:
+    version: "1"
+    part: versions
+    added: 2026-12-30
+    title: { en: Check a file out, de: Eine Datei auschecken }
+    about:
+      en: "Nobody else can change it until it is checked in. They see the version from before."
+      de: "Niemand sonst kann sie ändern, bis sie eingecheckt ist. Alle anderen sehen die Fassung von vorher."
+    words: { en: [lock a document, reserve a file for editing, checkout], de: [Dokument sperren, Datei zum Bearbeiten reservieren, Auschecken] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-checkout
+    changes: true
+    undo: undo-check-out
+    repeat: key
+    right: *files_write
+    right_with: *library_right
+    input: *one_file
+    output: *file
+    bounds: *bound_library
+    code: check-out-file
+
+  check-in-file:
+    version: "1"
+    part: versions
+    added: 2026-12-30
+    title: { en: Check a file in, de: Eine Datei einchecken }
+    about:
+      en: "The changes since the check-out are a new version that everybody sees. The versions of before stay, so \"go-back-to-version\" takes it back."
+      de: "Die Änderungen seit dem Auschecken sind eine neue Version, die alle sehen. Die früheren bleiben, \"go-back-to-version\" nimmt es also zurück."
+    words: { en: [release a document, unlock a file, checkin with a comment], de: [Dokument freigeben, Datei entsperren, mit Kommentar einchecken] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-checkin
+    changes: true
+    undo: null
+    repeat: key
+    right: *files_write
+    right_with: *library_right
+    input:
+      type: object
+      properties:
+        file: *file_number
+        comment: { type: string, title: "What was changed, for the list of versions", maxLength: 1000 }
+        isDraft: { type: boolean, title: "Only as a draft, which nobody sees who only reads" }
+        library: *library
+      required: [file]
+    output: { type: object, properties: { <<: *file_fields, number: { type: string, title: "Number of the version, such as 5.0", nullable: true } }, required: [file, name, kind] }
+    bounds: *bound_library
+    code: check-in-file
+
+  undo-check-out:
+    version: "1"
+    part: versions
+    added: 2026-12-30
+    title: { en: Take a check-out back, de: Ein Auschecken zurücknehmen }
+    about:
+      en: "What was changed since the check-out is lost, and the version of before holds again. Only for a file that this account has checked out."
+      de: "Was seit dem Auschecken geändert wurde, geht verloren, und die Fassung von vorher gilt wieder. Nur für eine Datei, die dieses Konto ausgecheckt hat."
+    words: { en: [discard checkout, unlock without saving], de: [Auschecken verwerfen, ohne Speichern entsperren] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-discardcheckout
+    changes: true
+    undo: null
+    repeat: key
+    asks_first: [{ because: deletes }]
+    shows: file-that-is-held
+    right: *files_write
+    right_with: *library_right
+    input: *one_file
+    output: *file
+    bounds: *bound_library
+    code: undo-check-out
+
+  list-versions:
+    version: "1"
+    part: versions
+    added: 2026-12-30
+    title: { en: List the versions of a file, de: Die Versionen einer Datei auflisten }
+    about: { en: "The newest first, with who made it and what they wrote at the check-in.", de: "Die neueste zuerst, mit wer sie gemacht und was er beim Einchecken geschrieben hat." }
+    words: { en: [version history, who changed the document, older versions, changes of a file], de: [Versionsverlauf, wer hat das Dokument geändert, ältere Versionen, Änderungen einer Datei] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-list-versions
+    changes: false
+    right: *files_read
+    right_with: *library_right
+    bounds: { library: { of: values } }
+    input: *one_file
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          version: { type: string, title: "Its number, such as 4.0" }
+          isNow: { type: boolean, title: The one that people see now }
+          by: { type: string, title: Who made it, nullable: true }
+          at: { type: string, format: date-time, title: When, nullable: true }
+          comment: { type: string, title: What was written at the check-in, nullable: true }
+          size: { type: integer, title: Bytes, nullable: true }
+          file: { type: string, title: Number of the file }
+          name: { type: string, title: Name of the file }
+        required: [version, isNow, file, name]
+    personal: { by: name }
+    code: list-versions
+    answer: { list: versions }
+
+  read-version:
+    version: "1"
+    part: versions
+    added: 2026-12-30
+    title: { en: Read an older version of a file, de: Eine ältere Version einer Datei lesen }
+    about: { en: "It comes into the case, and the file itself stays as it is. At most 50 MB.", de: "Sie kommt in den Fall, und die Datei selbst bleibt, wie sie ist. Höchstens 50 MB." }
+    words: { en: [download an old version, compare with the version before, what stood there last week], de: [alte Version herunterladen, mit der Fassung von vorher vergleichen, was stand dort letzte Woche] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitemversion-get-contents
+    changes: false
+    right: *files_read
+    right_with: *library_right
+    bounds: { library: { of: values } }
+    input: { type: object, properties: { file: *file_number, version: &version_number { type: string, title: 'Number of the version from "list-versions", such as "4.0"', maxLength: 20 }, library: *library }, required: [file, version] }
+    output:
+      type: object
+      properties:
+        file: { type: string, title: Number of the file }
+        name: { type: string, title: Name of the file }
+        version: { type: string, title: Number of the version }
+        isNow: { type: boolean, title: The one that people see now }
+        changedAt: { type: string, format: date-time, title: When it was made, nullable: true }
+        changedBy: { type: string, title: Who made it, nullable: true }
+        size: { type: integer, title: Bytes }
+        content: { type: string, format: file, title: The file as it was }
+      required: [file, name, version, isNow, content]
+    personal: { changedBy: name }
+    code: read-version
+
+  go-back-to-version:
+    version: "1"
+    part: versions
+    added: 2026-12-30
+    title: { en: Go back to an older version of a file, de: Zu einer älteren Version einer Datei zurückgehen }
+    about:
+      en: "SharePoint makes a new version from the old one, so nothing is lost."
+      de: "SharePoint macht aus der alten Version eine neue, es geht also nichts verloren."
+    words: { en: [restore a version, undo the changes of a document, revert a file, bring back what it was], de: [Version wiederherstellen, Änderungen an einem Dokument rückgängig machen, Datei zurücksetzen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitemversion-restore
+    changes: true
+    undo: leave-older-version
+    repeat: key
+    asks_first: [{ because: public }]
+    shows: versions-of-file
+    right: *files_write
+    right_with: *library_right
+    record: "file/{file}"
+    holds_version: true
+    input: &to_version { type: object, properties: { file: *file_number, version: *version_number, library: *library }, required: [file, version] }
+    output: &version_before
+      type: object
+      properties: { file: { type: string, title: Number of the file }, name: { type: string, title: Its name }, now: { type: string, title: Number of the version that people see now }, version: { type: string, title: Number of the version that they saw before } }
+      required: [file, name, now, version]
+    bounds: *bound_library
+    code: go-back-to-version
+
+  leave-older-version:
+    version: "1"
+    part: versions
+    added: 2026-12-30
+    title: { en: Return to the newer version of a file, de: Zur neueren Version einer Datei zurückkehren }
+    words: { en: [take back the restored version], de: [Wiederherstellen einer Version zurücknehmen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitemversion-restore
+    changes: true
+    undo: go-back-to-version
+    repeat: key
+    shows: versions-of-file
+    right: *files_write
+    right_with: *library_right
+    record: "file/{file}"
+    holds_version: true
+    input: *to_version
+    output: *version_before
+    bounds: *bound_library
+    code: go-back-to-version
+
+  list-thrown-away:
+    version: "1"
+    part: versions
+    added: 2026-12-30
+    title: { en: Look into the bin of a site, de: In den Papierkorb einer Website sehen }
+    about:
+      en: "What this account may see of it, the newest first. An area gets it only when its settings name it."
+      de: "Was dieses Konto davon sehen darf, das Neueste zuerst. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words: { en: [recycle bin of sharepoint, deleted files, who deleted the document], de: [Papierkorb von SharePoint, gelöschte Dateien, wer hat das Dokument gelöscht] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#recyclebin-resource
+    changes: false
+    when_named: true
+    right: [Sites.Selected, "SharePoint:AllSites.Write"]
+    bounds: { site: { of: values } }
+    input: { type: object, properties: { site: &site { type: string, title: "Address of the site, such as https://acme.sharepoint.com/sites/finance", maxLength: 1000 }, words: { type: string, title: Only what has this in its name, maxLength: 200 } }, required: [site] }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          thrown: { type: string, title: Its number in the bin }
+          name: { type: string, title: Name }
+          kind: { type: string, title: What it is, enum: [file, folder, entry, list, attachment, site, other] }
+          layIn: { type: string, title: Where it lay, nullable: true }
+          size: { type: integer, title: Bytes, nullable: true }
+          thrownAt: { type: string, format: date-time, title: Thrown away at, nullable: true }
+          thrownBy: { type: string, title: Thrown away by, nullable: true }
+        required: [thrown, name, kind]
+    personal: { thrownBy: name }
+    code: list-thrown-away
+    answer: { list: thrown }
+
+  bring-back-file:
+    version: "1"
+    part: versions
+    added: 2026-12-30
+    title: { en: Take something out of the bin of a site, de: Etwas aus dem Papierkorb einer Website holen }
+    about:
+      en: "A file, a page, a list or an entry goes back to where it lay. An area gets it only when its settings name it."
+      de: "Eine Datei, eine Seite, eine Liste oder ein Eintrag kommt dorthin zurück, wo es lag. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words: { en: [restore a deleted file, undelete a document, recover a deleted list], de: [gelöschte Datei aus dem Papierkorb zurückholen, Dokument wiederherstellen, gelöschte Liste retten] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#recyclebinitem-resource
+    changes: true
+    undo: null
+    repeat: key
+    when_named: true
+    right: [Sites.Selected, "SharePoint:AllSites.Write"]
+    input: { type: object, properties: { site: *site, thrown: { type: string, title: 'Its number from "list-thrown-away", or its name: then the newest with this name', minLength: 1, maxLength: 400 } }, required: [site, thrown] }
+    output: { type: object, properties: { name: { type: string, title: Name }, layIn: { type: string, title: Where it lies again, nullable: true } }, required: [name] }
+    bounds: &bound_site { site: { of: values } }
+    code: bring-back-file
+
+  # ── Who may open it ───────────────────────────────────────────────────────────────────
+  read-who-may-open:
+    version: "1"
+    part: rights
+    added: 2026-12-30
+    title: { en: See who may open something, de: "Sehen, wer etwas öffnen darf" }
+    about:
+      en: "A site, a list, a library, or a file in one: people and groups by name, with who is in the groups of the site. An area gets it only when its settings name it."
+      de: "Eine Website, eine Liste, eine Bibliothek oder eine Datei darin: Personen und Gruppen mit Namen, und wer in den Gruppen der Website ist. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words: { en: [who has access, permissions of a file, who can see the list, sharepoint rights, access review], de: [wer hat Zugriff, Berechtigungen einer Datei, wer sieht die Liste, Rechte in SharePoint, Zugriffe prüfen] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#roleassignment-resource
+    changes: false
+    when_named: true
+    right: &rights_right [Sites.Selected, "SharePoint:AllSites.FullControl"]
+    bounds: { site: { of: values }, list: { of: values }, library: { of: values } }
+    input: &thing
+      type: object
+      properties:
+        site: { type: string, title: "A whole site: its address, such as https://acme.sharepoint.com/sites/finance", maxLength: 1000 }
+        list: { type: string, title: 'Or a list: its address, or its number from "find-lists"', maxLength: 400 }
+        library: { type: string, title: 'Or a library: its number from "find-libraries"', maxLength: 200 }
+        file: { type: string, title: 'With "library": only this file or folder in it, by its path or its number', maxLength: 1000 }
+    output:
+      type: object
+      properties: &who_may
+        of: { type: string, title: What it is, enum: [site, list, library, folder, file] }
+        name: { type: string, title: Its name }
+        link: { type: string, title: Link to it }
+        isInherited: { type: boolean, title: It has the rights of what is above it }
+        people:
+          type: array
+          title: Who may open it
+          items:
+            type: object
+            properties:
+              who: { type: string, title: Name }
+              mail: { type: string, title: Mail address, nullable: true }
+              kind: { type: string, title: What it is, enum: [person, group, site_group, everybody] }
+              may: { type: string, title: What they may do, enum: [read, change, own, other] }
+              level: { type: string, title: What SharePoint calls it }
+              members:
+                type: array
+                title: Who is in the group of the site
+                items: { type: object, properties: { who: { type: string, title: Name }, mail: { type: string, title: Mail address, nullable: true } }, required: [who] }
+              principal: { type: integer, title: Number in the site }
+            required: [principal, who, kind, may, level, members]
+        links:
+          type: array
+          title: Links with which people can open it
+          items:
+            type: object
+            properties: { permission: { type: string, title: Number of the link }, who: { type: string, title: "For whom", nullable: true }, may: { type: string, title: What they may do, enum: [read, change] }, isForEverybody: { type: boolean, title: Everybody who has the link can open it } }
+            required: [permission, may, isForEverybody]
+      required: [of, name, link, isInherited, people, links]
+    code: read-who-may-open
+
+  end-inherited-rights:
+    version: "1"
+    part: rights
+    added: 2026-12-30
+    title: { en: Give something rights of its own, de: Etwas eigene Rechte geben }
+    about:
+      en: "Nobody gets or loses a right by this. From then on a change above does not reach it any more, and its rights can be changed alone."
+      de: "Niemand bekommt oder verliert dadurch ein Recht. Von da an erreicht es eine Änderung darüber nicht mehr, und seine Rechte lassen sich einzeln ändern."
+    words: { en: [break inheritance, stop inheriting permissions, unique permissions], de: [Vererbung aufheben, Vererbung unterbrechen, Berechtigungen nicht mehr erben, eindeutige Berechtigungen] }
+    docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/set-custom-permissions-on-a-list-by-using-the-rest-interface
+    changes: true
+    undo: put-rights-back
+    repeat: key
+    when_named: true
+    asks_first: &asks_for_rights [{ because: rights }]
+    shows: rights-of-its-own
+    right: *rights_right
+    input: *thing
+    output: &who_may_now
+      type: object
+      properties: { of: { type: string, title: What it is, enum: [site, list, library, folder, file] }, name: { type: string, title: Its name }, link: { type: string, title: Link to it }, isInherited: { type: boolean, title: It has the rights of what is above it }, people: { type: array, title: Who may open it now, items: { type: object, properties: { principal: { type: integer, title: Number in the site }, who: { type: string, title: Name }, mail: { type: string, title: Mail address, nullable: true }, may: { type: string, title: What they may do, enum: [read, change, own, other] } }, required: [principal, who, may] } }, before: &rights_before { type: string, title: The steps that put the rights of before back, maxLength: 100000 } }
+      required: [of, name, link, isInherited, people, before]
+    bounds: &bound_thing { site: { of: values }, list: { of: values }, library: { of: values } }
+    code: end-inherited-rights
+
+  inherit-rights-again:
+    version: "1"
+    part: rights
+    added: 2026-12-30
+    title: { en: Give something the rights of what is above it, de: Etwas die Rechte von darüber geben }
+    about: { en: "Its own rights end. Whoever may open what is above it may open this too.", de: "Seine eigenen Rechte enden. Wer das darüber öffnen darf, darf auch dieses öffnen." }
+    words: { en: [restore inheritance, reset permissions, same rights as the site], de: [Vererbung wiederherstellen, Berechtigungen zurücksetzen, gleiche Rechte wie die Website] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#list-resource
+    changes: true
+    undo: put-rights-back
+    repeat: key
+    when_named: true
+    asks_first: *asks_for_rights
+    shows: rights-from-above
+    right: *rights_right
+    input: *thing
+    output: *who_may_now
+    bounds: *bound_thing
+    code: inherit-rights-again
+
+  give-right:
+    version: "1"
+    part: rights
+    added: 2026-12-30
+    title: { en: Let somebody open something, de: Jemandem etwas öffnen }
+    about:
+      en: "A person or a group of the company, or a group of the site. It needs rights of its own first. Nobody becomes an owner here, and nothing opens to everybody."
+      de: "Eine Person oder Gruppe der Firma oder eine Gruppe der Website. Es braucht vorher eigene Rechte. Niemand wird hier Besitzer, und nichts öffnet sich für alle."
+    words: { en: [grant access to a list, give a colleague access, permission for a library, let a colleague see the site], de: [Zugriff auf eine Liste geben, Kollegin Zugriff geben, Berechtigung für eine Bibliothek, Kollegen die Website zeigen] }
+    docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/set-custom-permissions-on-a-list-by-using-the-rest-interface
+    changes: true
+    undo: put-rights-back
+    repeat: key
+    when_named: true
+    asks_first: *asks_for_rights
+    shows: right-given
+    right: *rights_right
+    input:
+      type: object
+      properties:
+        who: &who { type: string, title: "Who: a mail address, or the name of a group of the site such as Finance Members", minLength: 1, maxLength: 320 }
+        may: *may
+        site: { type: string, title: "For a whole site: its address", maxLength: 1000 }
+        list: { type: string, title: 'Or for a list: its address, or its number from "find-lists"', maxLength: 400 }
+        library: { type: string, title: 'Or for a library: its number from "find-libraries"', maxLength: 200 }
+        file: { type: string, title: 'With "library": only this file or folder in it, by its path or its number', maxLength: 1000 }
+      required: [who, may]
+    output: *who_may_now
+    bounds: *bound_thing
+    code: give-right
+
+  take-right-away:
+    version: "1"
+    part: rights
+    added: 2026-12-30
+    title: { en: Take a right away, de: Ein Recht wegnehmen }
+    about:
+      en: "It says when they can still open it through a group. An owner stays, and so does whoever has only a link: for that there is \"unshare-file\"."
+      de: "Es sagt, wenn jemand es noch über eine Gruppe öffnen kann. Ein Besitzer bleibt, und auch, wer nur einen Link hat: Dafür gibt es \"unshare-file\"."
+    words: { en: [revoke access, remove a permission, somebody may not see the list any more], de: [Zugriff entziehen, Berechtigung entfernen, jemand soll die Liste nicht mehr sehen] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#roleassignmentcollection-resource
+    changes: true
+    undo: put-rights-back
+    repeat: key
+    when_named: true
+    asks_first: *asks_for_rights
+    shows: right-taken
+    right: *rights_right
+    input:
+      type: object
+      properties:
+        who: { type: string, title: 'Who: a mail address, a name, or the number from "read-who-may-open"', minLength: 1, maxLength: 320 }
+        site: { type: string, title: "For a whole site: its address", maxLength: 1000 }
+        list: { type: string, title: 'Or for a list: its address, or its number from "find-lists"', maxLength: 400 }
+        library: { type: string, title: 'Or for a library: its number from "find-libraries"', maxLength: 200 }
+        file: { type: string, title: 'With "library": only this file or folder in it, by its path or its number', maxLength: 1000 }
+      required: [who]
+    output: *who_may_now
+    bounds: *bound_thing
+    code: take-right-away
+
+  put-rights-back:
+    version: "1"
+    part: rights
+    added: 2026-12-30
+    title: { en: Put the rights of before back, de: Die Rechte von vorher wiederherstellen }
+    about:
+      en: "It undoes one change of this part, and stops when somebody has changed the rights in the meantime. To change them again, do that action again."
+      de: "Es macht eine Änderung dieses Teils rückgängig und hört auf, wenn jemand die Rechte inzwischen geändert hat. Um sie wieder zu ändern, führe die Aktion noch einmal aus."
+    words: { en: [undo a change of permissions, restore access as it was], de: [Änderung der Berechtigungen zurücknehmen, Zugriff wie vorher] }
+    docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/set-custom-permissions-on-a-list-by-using-the-rest-interface
+    changes: true
+    undo: null
+    repeat: key
+    when_named: true
+    asks_first: *asks_for_rights
+    shows: rights-put-back
+    right: *rights_right
+    input:
+      type: object
+      properties:
+        before: *rights_before
+        site: { type: string, title: "Of a whole site: its address", maxLength: 1000 }
+        list: { type: string, title: 'Or of a list: its address, or its number from "find-lists"', maxLength: 400 }
+        library: { type: string, title: 'Or of a library: its number from "find-libraries"', maxLength: 200 }
+        file: { type: string, title: 'With "library": only of this file or folder in it, by its path or its number', maxLength: 1000 }
+      required: [before]
+    output: *who_may_now
+    bounds: *bound_thing
+    code: put-rights-back
+
+  # ── Sites and pages of SharePoint ─────────────────────────────────────────────────────
+  find-sites:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Find sites, de: Websites finden }
+    about: { en: "Those that the account can open. An area gets it only when its settings name it.", de: "Die, die das Konto öffnen kann. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
+    words: { en: [search sharepoint sites, which sites are there, site of a department, team site], de: [SharePoint-Websites suchen, welche Websites gibt es, Website einer Abteilung, Teamwebsite] }
+    docs: https://learn.microsoft.com/en-us/graph/api/site-search
+    changes: false
+    when_named: true
+    right: Sites.Read.All
+    input: { type: object, properties: { words: { type: string, title: Words in its name or address, minLength: 1, maxLength: 200 } }, required: [words] }
+    output: &sites
+      type: array
+      items: &site_shown
+        type: object
+        properties:
+          site: { type: string, title: Its address }
+          name: { type: string, title: Its name }
+          about: { type: string, title: What it is for, nullable: true }
+          link: { type: string, format: uri, title: Link, nullable: true }
+          madeAt: { type: string, format: date-time, title: Made at, nullable: true }
+          changedAt: { type: string, format: date-time, title: Changed at, nullable: true }
+        required: [site, name]
+    code: find-sites
+    answer: { list: sites }
+
+  read-site:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Read what a site is, de: "Lesen, was eine Website ist" }
+    words: { en: [details of a sharepoint site, name of a site], de: [Einzelheiten einer SharePoint-Website, Name einer Website] }
+    docs: https://learn.microsoft.com/en-us/graph/api/site-get
+    changes: false
+    right: Sites.Selected
+    bounds: { site: { of: values } }
+    input: { type: object, properties: { site: *site }, required: [site] }
+    output: *site_shown
+    code: read-site
+
+  list-sites-below:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: List the sites below a site, de: Die Websites unter einer Website auflisten }
+    words: { en: [subsites, sites within a site], de: [Unterwebsites, Websites in einer Website] }
+    docs: https://learn.microsoft.com/en-us/graph/api/site-list-subsites
+    changes: false
+    right: Sites.Selected
+    bounds: { site: { of: values } }
+    input: { type: object, properties: { site: *site }, required: [site] }
+    output: *sites
+    code: list-sites-below
+    answer: { list: sites }
+
+  find-in-site:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Search in a site, de: In einer Website suchen }
+    about:
+      en: "In its pages, files, lists and entries, and in what is written in them. What is only some minutes old can still be missing. An area gets it only when its settings name it."
+      de: "In ihren Seiten, Dateien, Listen und Einträgen und in dem, was darin steht. Was erst ein paar Minuten alt ist, kann noch fehlen. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words: { en: [search the sharepoint site for a topic, look for a page, where is it written], de: [SharePoint durchsuchen, Seite suchen, wo steht das] }
+    docs: https://learn.microsoft.com/en-us/graph/api/search-query
+    changes: false
+    when_named: true
+    person_only: true
+    right: Sites.Read.All
+    bounds: { site: { of: values } }
+    input: { type: object, properties: { site: *site, words: { type: string, title: 'Whole words, all of them. With a star also longer ones: "travel*"', minLength: 1, maxLength: 300 }, kind: { type: string, title: "Only this", enum: [page, file, list, entry] } }, required: [site, words] }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          kind: { type: string, title: What it is, enum: [page, file, folder, list, entry] }
+          name: { type: string, title: Its name }
+          link: { type: string, format: uri, title: Link, nullable: true }
+          about: { type: string, title: The place where the words stand, nullable: true }
+          file: { type: string, title: Number of the file, nullable: true }
+          library: { type: string, title: Number of the library, nullable: true }
+          changedAt: { type: string, format: date-time, title: Changed at, nullable: true }
+          changedBy: { type: string, title: Changed by, nullable: true }
+        required: [kind, name]
+    personal: { changedBy: name }
+    code: find-in-site
+    answer: { list: found }
+
+  list-content-kinds:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: List the kinds of content of a site, de: Die Inhaltstypen einer Website auflisten }
+    about: { en: "Such as \"Contract\" or \"Invoice\", each with columns of its own.", de: "Wie \"Vertrag\" oder \"Rechnung\", jeder mit eigenen Spalten." }
+    words: { en: [content types, document types of sharepoint], de: [Inhaltstypen, Dokumenttypen in SharePoint] }
+    docs: https://learn.microsoft.com/en-us/graph/api/site-list-contenttypes
+    changes: false
+    right: Sites.Selected
+    bounds: { site: { of: values } }
+    input: { type: object, properties: { site: *site, alsoBuiltIn: { type: boolean, title: Also those that SharePoint brings itself } }, required: [site] }
+    output:
+      type: array
+      items:
+        type: object
+        properties: { kind: { type: string, title: Its number }, name: { type: string, title: Its name }, about: { type: string, title: What it is for, nullable: true }, group: { type: string, title: Its group, nullable: true }, isBuiltIn: { type: boolean, title: SharePoint brings it itself } }
+        required: [kind, name, isBuiltIn]
+    code: list-content-kinds
+    answer: { list: kinds }
+
+  make-site-below:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Make a site below another one, de: Eine Website unter einer anderen anlegen }
+    about:
+      en: "Whoever may open the site above may open this one too. Microsoft advises against it, and many companies have switched it off. An area gets it only when its settings name it."
+      de: "Wer die Website darüber öffnen darf, darf auch diese öffnen. Microsoft rät davon ab, und viele Firmen haben es abgeschaltet. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words: { en: [create a subsite, new site for a project, sharepoint site for an audit], de: [Unterwebsite anlegen, neue Website für ein Projekt, SharePoint-Website für eine Prüfung] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn499819(v=office.15)#webinfocollection-resource
+    changes: true
+    undo: delete-site-below
+    repeat: key
+    when_named: true
+    right: [Sites.Selected, "SharePoint:AllSites.FullControl"]
+    input:
+      type: object
+      properties:
+        site: { type: string, title: "Address of the site above, such as https://acme.sharepoint.com/sites/finance", maxLength: 1000 }
+        name: { type: string, title: Name, minLength: 1, maxLength: 255 }
+        address: { type: string, title: 'The last part of its address, such as "audit-2027". Without it, made from the name', maxLength: 64 }
+        about: { type: string, title: What it is for, maxLength: 1000 }
+      required: [site, name]
+    output: *site_shown
+    bounds: *bound_site
+    code: make-site-below
+
+  delete-site-below:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Throw a site below another one away, de: Eine Website unter einer anderen wegwerfen }
+    about:
+      en: "With its pages, lists and files. An administrator of the site above can take it out of the bin there for 93 days, and nobody else. Another site is never deleted here."
+      de: "Mit ihren Seiten, Listen und Dateien. Wer die Website darüber verwaltet, kann sie dort 93 Tage lang aus dem Papierkorb holen, sonst niemand. Eine andere Website wird hier nie gelöscht."
+    words: { en: [delete a subsite, remove a project site], de: [Unterwebsite löschen, Projektwebsite entfernen] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn499819(v=office.15)#web-resource
+    changes: true
+    undo: null
+    repeat: key
+    when_named: true
+    asks_first: [{ because: deletes }]
+    shows: site-that-goes
+    right: [Sites.Selected, "SharePoint:AllSites.FullControl"]
+    input: { type: object, properties: { site: { type: string, title: "Its address, such as https://acme.sharepoint.com/sites/finance/audit-2027", maxLength: 1000 } }, required: [site] }
+    output: { type: object, properties: { name: { type: string, title: Its name } }, required: [name] }
+    bounds: *bound_site
+    code: delete-site-below
+
+  list-pages:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: List the pages of a site, de: Die Seiten einer Website auflisten }
+    about: { en: "The one that was changed last stands first. Each language of a page has a line.", de: "Die zuletzt geänderte steht zuerst. Jede Sprache einer Seite hat eine Zeile." }
+    words: { en: [sharepoint pages, news of a site, intranet pages, which pages are there], de: [SharePoint-Seiten, Neuigkeiten einer Website, Intranetseiten, welche Seiten gibt es] }
+    docs: https://learn.microsoft.com/en-us/graph/api/sitepage-list
+    changes: false
+    right: Sites.Selected
+    bounds: { site: { of: values } }
+    input: { type: object, properties: { site: *site, words: { type: string, title: Words in the title, maxLength: 300 }, isPublished: { type: boolean, title: "Only those that everybody sees, or only the drafts" } }, required: [site] }
+    output:
+      type: array
+      items: &page_shown
+        type: object
+        properties: &page_fields
+          page: { type: string, title: Number of the page }
+          name: { type: string, title: Name of its file }
+          title: { type: string, title: Its title }
+          about: { type: string, title: What it is about, nullable: true }
+          link: { type: string, title: Link to it, nullable: true }
+          isPublished: { type: boolean, title: Everybody who may read in the site sees this version }
+          isNews: { type: boolean, title: It is a piece of news }
+          language: { type: string, title: "Its language, when it is a translation", nullable: true }
+          changedAt: { type: string, format: date-time, title: Changed at, nullable: true }
+          changedBy: { type: string, title: Changed by, nullable: true }
+        required: &page_needed [page, name, title, isPublished, isNews]
+    personal: { changedBy: name }
+    code: list-pages
+    answer: { list: pages }
+
+  read-page:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Read a page, de: Eine Seite lesen }
+    about: { en: "Block by block: headings, texts, tables, pictures and links. Each has a number for \"change-page\".", de: "Block für Block: Überschriften, Texte, Tabellen, Bilder und Links. Jeder hat eine Nummer für \"change-page\"." }
+    words: { en: [content of a sharepoint page, what does the page say], de: [Inhalt einer SharePoint-Seite, was steht auf der Seite] }
+    docs: https://learn.microsoft.com/en-us/graph/api/sitepage-get
+    changes: false
+    right: Sites.Selected
+    record: "page/{page}"
+    bounds: { site: { of: values } }
+    input: &one_page { type: object, properties: { site: *site, page: &page_in { type: string, title: 'The page: its address, or its number from "list-pages"', maxLength: 1000 } }, required: [site, page] }
+    output:
+      type: object
+      properties:
+        <<: *page_fields
+        blocks:
+          type: array
+          title: What stands on it
+          items:
+            type: object
+            properties:
+              block: { type: string, title: Number of the block, nullable: true }
+              kind: { type: string, title: What it is, enum: [heading, text, list, table, picture, link, other] }
+              text: { type: string, title: Its text. Of a picture what it shows }
+              rows: { type: array, title: Rows of a table, items: { type: array, items: { type: string } } }
+              address: { type: string, title: Where a link or a picture leads, nullable: true }
+            required: [kind, text]
+      required: [page, name, title, isPublished, isNews, blocks]
+    personal: { changedBy: name }
+    code: read-page
+    answer: { version: version }
+
+  make-page:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Make a page, de: Eine Seite anlegen }
+    about:
+      en: "From headings, texts, lists, tables, pictures and links. It is a draft that nobody sees who only reads. \"publish-page\" shows it."
+      de: "Aus Überschriften, Texten, Aufzählungen, Tabellen, Bildern und Links. Sie ist ein Entwurf, den niemand sieht, der nur liest. \"publish-page\" zeigt sie."
+    words: { en: [new sharepoint page, write news for the intranet, page about a case, put a report on the site], de: [neue SharePoint-Seite, Neuigkeit fürs Intranet schreiben, Seite über einen Fall, Bericht auf die Website stellen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/sitepage-create
+    changes: true
+    undo: delete-page
+    repeat: key
+    right: Sites.Selected
+    input:
+      type: object
+      properties:
+        site: *site
+        title: &page_title { type: string, title: Title, minLength: 1, maxLength: 255 }
+        blocks: &page_blocks
+          type: array
+          title: "What stands on it, from top to bottom"
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            properties:
+              kind: { type: string, title: What it is, enum: [heading, text, list, table, picture, link] }
+              text: { type: string, title: "For a heading, a text or a link: its text", maxLength: 50000 }
+              items: { type: array, title: "For a list: its points", items: { type: string, maxLength: 5000 }, maxItems: 500 }
+              columns: { type: array, title: "For a table: the heads of its columns", items: { type: string, maxLength: 1000 }, maxItems: 50 }
+              rows: { type: array, title: "For a table: its rows", items: { type: array, items: { type: string, maxLength: 5000 }, maxItems: 50 }, maxItems: 1000 }
+              picture: { type: string, format: file, title: "For a picture: the file, a PNG or a JPEG of at most 4 MB" }
+              alt: { type: string, title: "For a picture: what it shows, for people who cannot see it", maxLength: 1000 }
+              address: { type: string, title: "For a link: where it leads", maxLength: 2000 }
+            required: [kind]
+        about: { type: string, title: "What it is about, in one or two sentences. It stands in lists of pages", maxLength: 1000 }
+        isNews: { type: boolean, title: "As a piece of news, at the top of the site" }
+        hasComments: { type: boolean, title: "People can write comments below it. Without this, yes" }
+      required: [site, title, blocks]
+    output: &page_made { type: object, properties: *page_fields, required: *page_needed }
+    bounds: *bound_site
+    code: make-page
+
+  change-page:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Change a page, de: Eine Seite ändern }
+    about:
+      en: "Its title, or blocks: new ones at the end, before or after a block, or in place of one. People who only read see the page of before until it is published again."
+      de: "Ihren Titel oder Blöcke: neue am Ende, vor oder nach einem Block oder an seiner Stelle. Wer nur liest, sieht die Seite von vorher, bis sie wieder veröffentlicht ist."
+    words: { en: [edit a sharepoint page, add a table to a page, update the intranet page], de: [SharePoint-Seite bearbeiten, Tabelle auf eine Seite setzen, Intranetseite aktualisieren] }
+    docs: https://learn.microsoft.com/en-us/graph/api/sitepage-update
+    changes: true
+    undo: put-page-back
+    repeat: key
+    right: Sites.Selected
+    record: "page/{page}"
+    holds_version: true
+    input:
+      type: object
+      properties:
+        site: *site
+        page: *page_in
+        title: *page_title
+        about: { type: string, title: What it is about, maxLength: 1000 }
+        blocks: *page_blocks
+        block: { type: string, title: 'Number of the block from "read-page" that they go to', maxLength: 100 }
+        where: { type: string, title: "After it, before it, or in its place. Without a block: at the end, at the beginning, or in place of everything", enum: [after, before, in_place] }
+      required: [site, page]
+    output: { type: object, properties: { <<: *page_fields, version: { type: string, title: Which version it is now, nullable: true }, before: &page_before { type: object, title: What stood there before, properties: { title: { type: string, title: Title }, about: { type: string, title: What it is about }, content: { type: string, title: Its content, maxLength: 400000 }, isTooLong: { type: boolean, title: It was too long to be kept } } } }, required: [page, name, title, isPublished, isNews, before] }
+    bounds: *bound_site
+    code: change-page
+
+  put-page-back:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Put a page back as it was, de: "Eine Seite zurücksetzen, wie sie war" }
+    about: { en: "It undoes one change, and stops when somebody has changed the page in the meantime.", de: "Es macht eine Änderung rückgängig und hört auf, wenn jemand die Seite inzwischen geändert hat." }
+    words: { en: [undo the change of a page], de: [Änderung einer Seite zurücknehmen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/sitepage-update
+    changes: true
+    undo: null
+    repeat: key
+    right: Sites.Selected
+    input: { type: object, properties: { site: *site, page: *page_in, before: *page_before, version: { type: string, title: Which version it was after the change, maxLength: 200 } }, required: [site, page, before] }
+    output: *page_made
+    bounds: *bound_site
+    code: put-page-back
+
+  publish-page:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Publish a page, de: Eine Seite veröffentlichen }
+    about:
+      en: "Everybody who may read in the site sees it from then on. Whoever says yes sees the whole page before."
+      de: "Von da an sieht sie jeder, der in der Website lesen darf. Wer Ja sagt, sieht vorher die ganze Seite."
+    words: { en: [make a page visible, release news on the intranet, go live with a page], de: [Seite sichtbar machen, Neuigkeit im Intranet freigeben, Seite live schalten] }
+    docs: https://learn.microsoft.com/en-us/graph/api/sitepage-publish
+    changes: true
+    undo: unpublish-page
+    repeat: key
+    asks_first: [{ because: public }]
+    shows: page-as-people-see-it
+    right: Sites.Selected
+    input: *one_page
+    output: *page_made
+    bounds: *bound_site
+    code: publish-page
+
+  unpublish-page:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Take a page back from the public, de: Eine Veröffentlichung zurücknehmen }
+    about:
+      en: "It is a draft again, which nobody sees who only reads. An area gets it only when its settings name it."
+      de: "Sie ist wieder ein Entwurf, den niemand sieht, der nur liest. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words: { en: [unpublish, hide a page, take news off the intranet], de: [Veröffentlichung aufheben, Seite verstecken, Neuigkeit aus dem Intranet nehmen] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn450841(v=office.15)
+    changes: true
+    undo: publish-page
+    repeat: key
+    when_named: true
+    right: [Sites.Selected, "SharePoint:AllSites.Write"]
+    input: *one_page
+    output: *page_made
+    bounds: *bound_site
+    code: unpublish-page
+
+  delete-page:
+    version: "1"
+    part: sites
+    added: 2026-12-30
+    title: { en: Throw a page away, de: Eine Seite wegwerfen }
+    about: { en: "It goes to the bin of the site, and can come back from there for 93 days. Its other languages stay.", de: "Sie kommt in den Papierkorb der Website und kann 93 Tage lang von dort zurück. Ihre anderen Sprachen bleiben." }
+    words: { en: [delete a sharepoint page, remove news], de: [SharePoint-Seite löschen, Neuigkeit entfernen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/basesitepage-delete
+    changes: true
+    undo: bring-back-file
+    repeat: key
+    asks_first: [{ because: deletes }]
+    shows: page-as-people-see-it
+    right: Sites.Selected
+    input: *one_page
+    output: { type: object, properties: { title: { type: string, title: Its title }, name: { type: string, title: Name of its file }, thrown: &thrown_name { type: string, title: Under what it lies in the bin } }, required: [title, name, thrown] }
+    bounds: *bound_site
+    code: delete-page
 
   # ── Excel ─────────────────────────────────────────────────────────────────────────────────
   # it takes no program, and wants the larger right for reading too: https://learn.microsoft.com/en-us/graph/api/table-list-rows#permissions
@@ -2536,6 +3800,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/list-list
     changes: false
     right: Sites.Selected
+    bounds: { site: { of: values } }
     input: { type: object, properties: { site: { type: string, title: "Address of the site, such as https://acme.sharepoint.com/sites/finance", maxLength: 1000 } }, required: [site] }
     output:
       type: array
@@ -2564,6 +3829,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/listitem-list
     changes: false
     right: Sites.Selected
+    bounds: { list: { of: values } }
     input:
       type: object
       properties:
@@ -2610,6 +3876,7 @@ actions:
     changes: false
     right: Sites.Selected
     record: "list/{list}/{item}"
+    bounds: { list: { of: values } }
     input: { type: object, properties: { list: *list, item: &list_entry { type: string, title: Number of the entry, maxLength: 12 } }, required: [list, item] }
     output: *list_item
     own_fields: *list_own
@@ -2679,6 +3946,314 @@ actions:
     output: *nothing
     bounds: *bound_list
     code: delete-list-item
+
+  # ── Making and changing lists ─────────────────────────────────────────────────────────
+  make-list:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Make a list, de: Eine Liste anlegen }
+    about: { en: "With its columns. Every list has a column \"Title\" already.", de: "Mit ihren Spalten. Eine Spalte \"Titel\" hat jede Liste schon." }
+    words: { en: [new sharepoint list, create a register, list of open points, microsoft lists], de: [neue SharePoint-Liste, Register anlegen, Liste offener Punkte, Microsoft Lists] }
+    docs: https://learn.microsoft.com/en-us/graph/api/list-create
+    changes: true
+    undo: delete-list
+    repeat: key
+    right: Sites.Selected
+    input:
+      type: object
+      properties:
+        site: *site
+        name: { type: string, title: Name, minLength: 1, maxLength: 255 }
+        about: { type: string, title: What it is for, maxLength: 2000 }
+        columns:
+          type: array
+          title: Its columns
+          maxItems: 100
+          items:
+            type: object
+            properties: &column_new
+              name: { type: string, title: Name, minLength: 1, maxLength: 255 }
+              kind: { type: string, title: What stands in it, enum: [text, long_text, number, whole_number, amount, yes_no, day, time, choice, choices, person, lookup] }
+              about: { type: string, title: What it is for, maxLength: 1000 }
+              isNeeded: { type: boolean, title: It cannot stay empty }
+              isUnique: { type: boolean, title: No value stands there twice }
+              choices: { type: array, title: "For a choice: what somebody can choose", items: { type: string, maxLength: 255 }, maxItems: 500 }
+              currency: { type: string, title: "For an amount: its currency, such as EUR", maxLength: 3 }
+              fromList: { type: string, title: "For entries of another list of this site: its address or its number", maxLength: 400 }
+            required: [name, kind]
+      required: [site, name]
+    output:
+      type: object
+      properties:
+        list: { type: string, title: Number of the list }
+        name: { type: string, title: Its name }
+        about: { type: string, title: What it is for, nullable: true }
+        site: { type: string, title: Name of the site }
+        link: { type: string, format: uri, title: Link to the list, nullable: true }
+        columns: { type: array, title: Its columns, items: &column_shown { type: object, properties: { column: { type: string, title: Number of the column }, name: { type: string, title: Its name }, field: { type: string, title: "Its field, for the entries" }, kind: { type: string, title: What stands in it }, about: { type: string, title: What it is for, nullable: true }, isNeeded: { type: boolean, title: It cannot stay empty }, isUnique: { type: boolean, title: No value stands there twice }, choices: { type: array, title: What somebody can choose, items: { type: string } }, currency: { type: string, title: Its currency, nullable: true }, isFixed: { type: boolean, title: Nobody can write in it } }, required: &column_needed [column, name, field, kind, isNeeded, isUnique, choices, isFixed] } }
+      required: [list, name, site, columns]
+    bounds: *bound_site
+    code: make-list
+
+  change-list:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Change a list, de: Eine Liste ändern }
+    about:
+      en: "Its name, what it is for, and whether SharePoint keeps older versions and files at its entries. The address stays. An area gets it only when its settings name it."
+      de: "Ihren Namen, wofür sie da ist, und ob SharePoint ältere Versionen und Dateien an den Einträgen aufbewahrt. Die Adresse bleibt. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words: { en: [rename a sharepoint list, turn on versions, allow attachments], de: [SharePoint-Liste umbenennen, Versionen einschalten, Anlagen erlauben] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#list-resource
+    changes: true
+    undo: put-list-back
+    repeat: key
+    when_named: true
+    right: &list_care_right [Sites.Selected, "SharePoint:AllSites.Manage"]
+    input:
+      type: object
+      properties: { list: *list, name: { type: string, title: The new name, minLength: 1, maxLength: 255 }, about: { type: string, title: What it is for, maxLength: 2000 }, keepsVersions: { type: boolean, title: It keeps older versions of its entries }, takesFiles: { type: boolean, title: Files can hang on its entries } }
+      required: [list]
+    output: &list_changed
+      type: object
+      properties: { list: { type: string, title: Number of the list }, name: { type: string, title: Its name }, link: { type: string, title: Link to the list, nullable: true }, before: &list_before { type: object, title: How it was, properties: { name: { type: string, title: Name }, about: { type: string, title: What it is for }, keepsVersions: { type: boolean, title: It keeps older versions }, takesFiles: { type: boolean, title: Files can hang on its entries } } } }
+      required: [list, name, before]
+    bounds: *bound_list
+    code: change-list
+
+  put-list-back:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Put a list back as it was, de: "Eine Liste zurücksetzen, wie sie war" }
+    words: { en: [undo the change of a sharepoint list], de: [Änderung einer SharePoint-Liste zurücknehmen] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#list-resource
+    changes: true
+    undo: null
+    repeat: key
+    when_named: true
+    right: *list_care_right
+    input: { type: object, properties: { list: *list, before: *list_before }, required: [list, before] }
+    output: *list_changed
+    bounds: *bound_list
+    code: put-list-back
+
+  delete-list:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Throw a list away, de: Eine Liste wegwerfen }
+    about:
+      en: "It goes to the bin of the site with all its entries, and can come back from there for 93 days. An area gets it only when its settings name it."
+      de: "Sie kommt mit allen Einträgen in den Papierkorb der Website und kann 93 Tage lang von dort zurück. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
+    words: { en: [delete a sharepoint list, remove a register], de: [SharePoint-Liste löschen, Register entfernen] }
+    docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#list-resource
+    changes: true
+    undo: bring-back-file
+    repeat: key
+    when_named: true
+    asks_first: [{ because: deletes }]
+    shows: list-that-goes
+    right: *list_care_right
+    input: { type: object, properties: { list: *list }, required: [list] }
+    output: { type: object, properties: { name: { type: string, title: Its name }, thrown: { type: string, title: Its number in the bin }, site: { type: string, title: Address of the site } }, required: [name, thrown, site] }
+    bounds: *bound_list
+    code: delete-list
+
+  list-columns:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: List the columns of a list, de: Die Spalten einer Liste auflisten }
+    words: { en: [fields of a sharepoint list, which choices are there, what has to be filled in], de: [Felder einer SharePoint-Liste, welche Auswahl gibt es, was muss ausgefüllt sein] }
+    docs: https://learn.microsoft.com/en-us/graph/api/list-list-columns
+    changes: false
+    right: Sites.Selected
+    bounds: { list: { of: values } }
+    input: { type: object, properties: { list: *list }, required: [list] }
+    output: { type: array, items: *column_shown }
+    code: list-columns
+    answer: { list: columns }
+
+  add-list-column:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Add a column to a list, de: Eine Spalte zu einer Liste hinzufügen }
+    about: { en: "It is empty in the entries that are there already.", de: "In den Einträgen, die es schon gibt, ist sie leer." }
+    words: { en: [new column in sharepoint, extend a list by a field], de: [neue Spalte in SharePoint, Liste um ein Feld erweitern] }
+    docs: https://learn.microsoft.com/en-us/graph/api/list-post-columns
+    changes: true
+    undo: delete-list-column
+    repeat: key
+    right: Sites.Selected
+    input: &column_add
+      type: object
+      properties:
+        name: { type: string, title: Name, minLength: 1, maxLength: 255 }
+        kind: { type: string, title: What stands in it, enum: [text, long_text, number, whole_number, amount, yes_no, day, time, choice, choices, person, lookup] }
+        about: { type: string, title: What it is for, maxLength: 1000 }
+        isNeeded: { type: boolean, title: It cannot stay empty }
+        isUnique: { type: boolean, title: No value stands there twice }
+        choices: { type: array, title: "For a choice: what somebody can choose", items: { type: string, maxLength: 255 }, maxItems: 500 }
+        currency: { type: string, title: "For an amount: its currency, such as EUR", maxLength: 3 }
+        list: *list
+        fromList: { type: string, title: "For entries of another list of this site: its address or its number", maxLength: 400 }
+      required: [list, name, kind]
+    output: *column_shown
+    bounds: *bound_list
+    code: add-list-column
+
+  change-list-column:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Change a column of a list, de: Eine Spalte einer Liste ändern }
+    about:
+      en: "Its name, whether it can stay empty, and its choices. An entry keeps a choice that is taken out, and the answer says how many have it. Nobody can change what kind of column it is."
+      de: "Ihren Namen, ob sie leer bleiben darf, und ihre Auswahl. Ein Eintrag behält einen Wert, der aus der Auswahl fällt, und die Antwort sagt, wie viele ihn haben. Die Art der Spalte bleibt."
+    words: { en: [rename a column in sharepoint, add a choice, make a field required], de: [Spalte in SharePoint umbenennen, Auswahl ergänzen, Pflichtfeld machen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/columndefinition-update
+    changes: true
+    undo: put-list-column-back
+    repeat: key
+    right: Sites.Selected
+    input:
+      type: object
+      properties: { list: *list, column: &column_in { type: string, title: "Column: its name, its field or its number", minLength: 1, maxLength: 255 }, name: { type: string, title: The new name, minLength: 1, maxLength: 255 }, about: { type: string, title: What it is for, maxLength: 1000 }, isNeeded: { type: boolean, title: It cannot stay empty }, choices: { type: array, title: Everything that somebody can choose from now on, items: { type: string, maxLength: 255 }, minItems: 1, maxItems: 500 } }
+      required: [list, column]
+    output: &column_changed
+      type: object
+      properties: { column: { type: string, title: Number of the column }, name: { type: string, title: Its name }, field: { type: string, title: "Its field, for the entries" }, kind: { type: string, title: What stands in it }, about: { type: string, title: What it is for, nullable: true }, isNeeded: { type: boolean, title: It cannot stay empty }, isUnique: { type: boolean, title: No value stands there twice }, choices: { type: array, title: What somebody can choose, items: { type: string } }, isFixed: { type: boolean, title: Nobody can write in it }, before: &column_before { type: object, title: How it was, properties: { name: { type: string, title: Name }, about: { type: string, title: What it is for }, isNeeded: { type: boolean, title: It cannot stay empty }, choices: { type: array, title: What somebody could choose, items: { type: string } } } } }
+      required: [column, name, field, kind, isNeeded, isUnique, choices, isFixed, before]
+    bounds: *bound_list
+    code: change-list-column
+
+  put-list-column-back:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Put a column of a list back as it was, de: "Eine Spalte einer Liste zurücksetzen, wie sie war" }
+    words: { en: [undo the change of a column in sharepoint], de: [Änderung einer Spalte in SharePoint zurücknehmen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/columndefinition-update
+    changes: true
+    undo: null
+    repeat: key
+    right: Sites.Selected
+    input: { type: object, properties: { list: *list, column: *column_in, before: *column_before }, required: [list, column, before] }
+    output: *column_changed
+    bounds: *bound_list
+    code: put-list-column-back
+
+  delete-list-column:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Take an empty column out of a list, de: Eine leere Spalte aus einer Liste nehmen }
+    about:
+      en: "Only when nothing stands in it: the bin of SharePoint holds no columns, so what stood there would be lost for good. Add the column again to have it back."
+      de: "Nur wenn nichts darin steht: Der Papierkorb von SharePoint bewahrt keine Spalten auf, was dort stand, wäre also endgültig weg. Füge die Spalte neu hinzu, um sie zurückzuhaben."
+    words: { en: [remove a field from a sharepoint list, delete an unused column], de: [Feld aus einer SharePoint-Liste entfernen, ungenutzte Spalte löschen] }
+    docs: https://learn.microsoft.com/en-us/graph/api/columndefinition-delete
+    changes: true
+    undo: null
+    repeat: key
+    asks_first: [{ because: deletes }]
+    right: Sites.Selected
+    input: { type: object, properties: { list: *list, column: *column_in }, required: [list, column] }
+    output: { type: object, properties: { name: { type: string, title: Its name } }, required: [name] }
+    bounds: *bound_list
+    code: delete-list-column
+
+  list-folders-in-list:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: List the folders in a list, de: Die Ordner in einer Liste auflisten }
+    about: { en: "Of one level. An area gets it only when its settings name it.", de: "Von einer Ebene. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
+    words: { en: [folders of a sharepoint list, how is the list ordered], de: [Ordner einer SharePoint-Liste, wie ist die Liste geordnet] }
+    docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/working-with-folders-and-files-with-rest
+    changes: false
+    when_named: true
+    right: &item_files_read [Sites.Selected, "SharePoint:AllSites.Read"]
+    bounds: { list: { of: values } }
+    input: { type: object, properties: { list: *list, folder: { type: string, title: 'Those in this folder, such as "2027/Q1". Without it, those at the top', maxLength: 1000 } }, required: [list] }
+    output:
+      type: array
+      items: { type: object, properties: { folder: { type: string, title: Its path in the list }, name: { type: string, title: Its name }, item: { type: string, title: Its number as an entry }, entries: { type: integer, title: How much lies right in it }, changedAt: { type: string, format: date-time, title: Changed at, nullable: true } }, required: [folder, name, item, entries] }
+    code: list-folders-in-list
+    answer: { list: folders }
+
+  list-item-files:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: List the files at an entry, de: Die Dateien an einem Eintrag auflisten }
+    about: { en: "An area gets it only when its settings name it.", de: "Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
+    words: { en: [attachments of a list item, what hangs on the entry], de: [Anlagen eines Listeneintrags, was hängt am Eintrag] }
+    docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/working-with-folders-and-files-with-rest#working-with-files-attached-to-list-items-by-using-rest
+    changes: false
+    when_named: true
+    right: *item_files_read
+    bounds: { list: { of: values } }
+    input: { type: object, properties: { list: *list, item: *list_entry }, required: [list, item] }
+    output: { type: array, items: { type: object, properties: { name: { type: string, title: Name of the file } }, required: [name] } }
+    code: list-item-files
+    answer: { list: files }
+
+  read-item-file:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Read a file at an entry, de: Eine Datei an einem Eintrag lesen }
+    about: { en: "It comes into the case. At most 50 MB. An area gets it only when its settings name it.", de: "Sie kommt in den Fall. Höchstens 50 MB. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
+    words: { en: [download an attachment of a list item], de: [Anlage eines Listeneintrags herunterladen] }
+    docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/working-with-folders-and-files-with-rest#working-with-files-attached-to-list-items-by-using-rest
+    changes: false
+    when_named: true
+    right: *item_files_read
+    bounds: { list: { of: values } }
+    input: { type: object, properties: { list: *list, item: *list_entry, name: &item_file { type: string, title: Name of the file, minLength: 1, maxLength: 255 } }, required: [list, item, name] }
+    output: { type: object, properties: { name: { type: string, title: Its name }, size: { type: integer, title: Bytes }, content: { type: string, format: file, title: The file } }, required: [name, size, content] }
+    code: read-item-file
+
+  add-item-file:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Hang a file on an entry, de: Eine Datei an einen Eintrag hängen }
+    about: { en: "At most 50 MB. An area gets it only when its settings name it.", de: "Höchstens 50 MB. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
+    words: { en: [attach a file to a list item, add an attachment], de: [Datei an den Listeneintrag hängen, Anlage hinzufügen, Angebot anhängen] }
+    docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/working-with-folders-and-files-with-rest#working-with-files-attached-to-list-items-by-using-rest
+    changes: true
+    undo: delete-item-file
+    repeat: key
+    when_named: true
+    right: &item_files_write [Sites.Selected, "SharePoint:AllSites.Write"]
+    input: { type: object, properties: { list: *list, item: *list_entry, content: { type: string, format: file, title: The file }, name: { type: string, title: "Name over there. Without it, its own", maxLength: 255 } }, required: [list, item, content] }
+    output: { type: object, properties: { name: { type: string, title: Its name over there } }, required: [name] }
+    bounds: *bound_list
+    code: add-item-file
+
+  delete-item-file:
+    version: "1"
+    part: list-care
+    added: 2026-12-30
+    title: { en: Take a file off an entry, de: Eine Datei von einem Eintrag nehmen }
+    about: { en: "It goes to the bin of the site. An area gets it only when its settings name it.", de: "Sie kommt in den Papierkorb der Website. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen." }
+    words: { en: [remove an attachment from a list item], de: [Anlage von einem Listeneintrag entfernen] }
+    docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/working-with-folders-and-files-with-rest#working-with-files-attached-to-list-items-by-using-rest
+    changes: true
+    undo: bring-back-file
+    repeat: key
+    when_named: true
+    asks_first: [{ because: deletes }]
+    right: *item_files_write
+    input: { type: object, properties: { list: *list, item: *list_entry, name: *item_file }, required: [list, item, name] }
+    output: { type: object, properties: { name: { type: string, title: Its name }, thrown: { type: string, title: Under what it lies in the bin }, site: { type: string, title: Address of the site } }, required: [name, thrown, site] }
+    bounds: *bound_list
+    code: delete-item-file
 
   # ── Planner ───────────────────────────────────────────────────────────────────────────
   find-plans:
@@ -4095,6 +5670,102 @@ starts:
       remembers: true
       code: row-added
       answer: { list: rows }
+      id: "{entry}"
+      time: at
+
+  file-came:
+    version: "1"
+    part: files
+    title: { en: A file came or was changed, de: Eine Datei kam oder wurde geändert }
+    about:
+      en: "In a library of a site or in the own OneDrive, when nobody has changed the file for some minutes. With a folder, a file that somebody moves into it counts as new."
+      de: "In einer Bibliothek einer Website oder in der eigenen OneDrive, wenn einige Minuten lang niemand die Datei geändert hat. Mit einem Ordner zählt auch eine Datei als neu, die jemand hineinschiebt."
+    words:
+      en: [new file in sharepoint, when a document is uploaded, a file in a folder was changed, scan came in]
+      de: [neue Datei in SharePoint, wenn ein Dokument hochgeladen wird, Datei in einem Ordner geändert, Scan ist da]
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-delta
+    right: *files_read
+    right_with: *library_right
+    input:
+      type: object
+      properties:
+        library: *library
+        folder: { type: string, title: 'Only what lies right in this folder: its path, such as "Incoming", or its number', maxLength: 1000 }
+        ending: { type: string, title: 'Only files that end like this, such as "pdf"', maxLength: 20 }
+        changes: { type: boolean, title: "Also when a file that was there is changed" }
+        quiet: *quiet
+        own: { type: boolean, title: "Also what the account of the connection does. Then a workflow that puts files there starts itself again" }
+    output:
+      type: object
+      properties:
+        entry: { type: string, title: Number of this event }
+        at: { type: string, format: date-time, title: When it happened }
+        isNew: { type: boolean, title: It was not there before }
+        file: { type: string, title: Number of the file }
+        name: { type: string, title: Its name }
+        type: { type: string, title: Its kind, nullable: true }
+        size: { type: integer, title: Bytes, nullable: true }
+        path: { type: string, title: 'Its path, such as "Incoming/4711.pdf"', nullable: true }
+        folder: { type: string, title: Number of its folder, nullable: true }
+        library: { type: string, title: Number of the library, nullable: true }
+        changedAt: { type: string, format: date-time, title: When it was changed last }
+        changedBy: { type: string, title: Who changed it last, nullable: true }
+        link: { type: string, title: Its page, nullable: true }
+      required: [entry, at, isNew, file, name, changedAt]
+    personal: { changedBy: name }
+    ask:
+      every: 1m
+      remembers: true
+      code: file-came
+      answer: { list: told }
+      id: "{entry}"
+      time: at
+
+  list-item-came:
+    version: "1"
+    part: lists
+    title: { en: An entry of a list came or was changed, de: Ein Eintrag einer Liste kam oder wurde geändert }
+    about:
+      en: "When nobody has changed the entry for some minutes. It brings what stands in its columns."
+      de: "Wenn einige Minuten lang niemand den Eintrag geändert hat. Es bringt mit, was in seinen Spalten steht."
+    words:
+      en: [new row in a sharepoint list, when somebody fills in a list, status in a list was changed, new request in a list]
+      de: [neue Zeile in einer SharePoint-Liste, wenn jemand eine Liste ausfüllt, Status in einer Liste geändert, neuer Antrag in einer Liste]
+    docs: https://learn.microsoft.com/en-us/graph/api/listitem-delta
+    right: Sites.Selected
+    input:
+      type: object
+      properties:
+        list: *list
+        changes: { type: boolean, title: "Also when an entry that was there is changed" }
+        quiet: *quiet
+        own: { type: boolean, title: "Also what the account of the connection does. Then a workflow that writes into the list starts itself again" }
+      required: [list]
+    output:
+      type: object
+      properties:
+        entry: { type: string, title: Number of this event }
+        at: { type: string, format: date-time, title: When it happened }
+        isNew: { type: boolean, title: It was not there before }
+        list: { type: string, title: Number of the list }
+        item: { type: string, title: Number of the entry }
+        title: { type: string, title: Its title, nullable: true }
+        link: { type: string, title: Link to it, nullable: true }
+        madeAt: { type: string, format: date-time, title: Made at }
+        madeBy: { type: string, title: Made by, nullable: true }
+        changedAt: { type: string, format: date-time, title: Changed at }
+        changedBy: { type: string, title: Changed by, nullable: true }
+        fields:
+          type: array
+          title: What stands in its columns
+          items: { type: object, properties: { field: { type: string, title: Its field }, name: { type: string, title: Name of the column }, value: { type: string, title: What stands there } }, required: [field, name, value] }
+      required: [entry, at, isNew, list, item, madeAt, changedAt, fields]
+    personal: { madeBy: name, changedBy: name }
+    ask:
+      every: 1m
+      remembers: true
+      code: list-item-came
+      answer: { list: told }
       id: "{entry}"
       time: at
 

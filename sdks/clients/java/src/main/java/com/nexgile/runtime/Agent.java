@@ -8,15 +8,7 @@ import java.util.*;
  * What stands under "They ask ours" in the Console, over the open protocol A2A: for questions, approvals and conversations. It wants the key of a platform
  * that asks our agents, or a token of the sign-in service. In the name of a person, the access key is their token.
  */
-public final class Agent {
-    final Area area;
-    private final String name;
-
-    Agent(Area area, String name) {
-        this.area = area;
-        this.name = name;
-    }
-
+public record Agent(Area area, String name) {
     /** A file for a field of the input. */
     public record InputFile(String field, String name, byte[] bytes) {}
 
@@ -37,14 +29,11 @@ public final class Agent {
         var time = new Line.Time(how.limit());
         var parts = new ArrayList<Object>(List.of(said instanceof String ? Map.of("text", said) : Map.of("data", said)));
         for (var file : how.files()) parts.add(Map.of("raw", Base64.getEncoder().encodeToString(file.bytes()), "filename", file.name(), "metadata", Map.of("field", file.field())));
-        var message = new LinkedHashMap<String, Object>();
-        message.put("messageId", how.messageId() == null ? UUID.randomUUID().toString() : how.messageId());
-        message.put("role", "ROLE_USER");
-        message.put("parts", parts);
+        var message = new HashMap<String, Object>(Map.of("messageId", how.messageId() == null ? UUID.randomUUID().toString() : how.messageId(), "role", "ROLE_USER", "parts", parts));
         if (task != null) message.put("taskId", task.id());
         if (how.contextId() != null) message.put("contextId", how.contextId());
-        var sent = Json.object(ask("POST", "/message:send", Map.of("message", message, "configuration", Map.of("returnImmediately", true)), time));
-        var now = new Task(this, Json.object(sent.get("task")));
+        var sent = ask("POST", "/message:send", Map.of("message", message, "configuration", Map.of("returnImmediately", true)), time);
+        var now = new Task(this, Json.object(Json.object(sent).get("task")));
         return now.isSettled() ? now : now.await(time);
     }
 

@@ -18,6 +18,9 @@ import { type Entry, TickList } from './TickList.tsx'
 
 type AppFormProps = Omit<ConnectionFormProps, 'kind' | 'words' | 'of' | 'lacks' | 'looser' | 'before' | 'more' | 'proposed'> & { app: string }
 
+/** How many of the actions that have to be ticked are named beside "everything". */
+const MOST_NAMED = 3
+
 /** The description of a system is loaded when somebody needs it, as the code of a page is. */
 export function AppForm({ app, ...props }: AppFormProps) {
   const page = useMemo(
@@ -76,6 +79,8 @@ function Allowed({ app, draft, set }: { app: AppDescription; draft: Draft; set(n
   const rules = rulesIn(draft)
   const isAll = rules.actions === null && rules.starts === null
   const named = toBeNamed(app)
+  /** All of them stand in the list, with a note each. */
+  const firstOf = (titles: string[]): string => (titles.length <= MOST_NAMED + 1 ? titles.join(', ') : t('connect.list.users.more', { names: titles.slice(0, MOST_NAMED).join(', '), count: titles.length - MOST_NAMED }))
   const [actions, starts] = [app.actions, app.starts ?? {}].map((all) => Object.entries(all).map(([one, { title }]): Entry => ({ id: one, title: title[language], ...(named.includes(one) && { note: t('connect.app.named') }) })))
   const allow = (next: Partial<Rules>): void => set(heldAlike(app, draft, withRules(draft, { actions: rules.actions ?? new Set(allowedBy(app, rules)), starts: rules.starts ?? new Set(Object.keys(app.starts ?? {})), ...next })))
   const bounds = boundsOf(app, rules)
@@ -93,7 +98,7 @@ function Allowed({ app, draft, set }: { app: AppDescription; draft: Draft; set(n
           </label>
         ))}
       </div>
-      {isAll && named.length > 0 && <p className="text-label break-words text-secondary">{t('connect.app.all.but', { actions: named.map((one) => app.actions[one]!.title[language]).join(', '), some: t('connect.app.some') })}</p>}
+      {isAll && named.length > 0 && <p className="text-label break-words text-secondary">{t('connect.app.all.but', { actions: firstOf(named.map((one) => app.actions[one]!.title[language])), some: t('connect.app.some') })}</p>}
       {!isAll && <TickList label={t('connect.app.actions')} all={actions!} chosen={rules.actions} set={(next) => allow({ actions: next })} />}
       {!isAll && starts!.length > 0 && <TickList label={t('connect.app.starts')} all={starts!} chosen={rules.starts} set={(next) => allow({ starts: next })} />}
       {waiting.length > 0 && (

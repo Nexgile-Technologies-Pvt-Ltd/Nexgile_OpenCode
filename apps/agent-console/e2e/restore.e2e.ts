@@ -83,3 +83,93 @@ test('while the other Runtime works nobody can open it, and when somebody was fa
   await expect(banner).toContainText('The Runtime from which this database was copied still works. Stop it first')
   await expect(banner.getByRole('button')).toHaveCount(0)
 })
+
+/** What was done outside after the moment, as a hosted Runtime tells it: one row for each minute before the end. */
+const actions = (count: number) =>
+  Array.from({ length: count }, (_, n) => ({
+    at: new Date(Date.parse('2026-12-24T09:00:00Z') - n * 1_000).toISOString(),
+    action: 'book-refund',
+    key: `INV-${n}`,
+    runId: crypto.randomUUID(),
+    isSure: n !== 1,
+  }))
+
+test('the banner lists what was done outside after the moment, for whoever compares', async ({ browser, context, bench }) => {
+  await bench.tell('restored', { area: 'finance', since: { count: 1_204, actions: actions(120) } })
+  await bench.signInAs(context, 'Olga', { finance: ['operator'] })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/finance/overview`)
+  const banner = page.getByRole('region', { name: BANNER })
+  const list = banner.getByText('1,204 actions were done outside after that moment', { exact: true }).first()
+  await expect(banner.getByRole('table')).toBeHidden()
+  await list.click()
+  const rows = banner.getByRole('table', { name: '1,204 actions were done outside after that moment' }).getByRole('row')
+  await expect(rows).toHaveCount(51)
+  await expect(rows.nth(1)).toContainText('INV-0')
+  await expect(rows.nth(1)).toContainText('Done')
+  await expect(rows.nth(2)).toContainText('Sent, but no answer came')
+  await expectAccessible(page)
+  await banner.getByRole('button', { name: 'Show more' }).click()
+  await expect(rows).toHaveCount(101)
+  await banner.getByRole('button', { name: 'Show more' }).click()
+  await expect(rows).toHaveCount(121)
+  await expect(banner.getByRole('button', { name: 'Show more' })).toHaveCount(0)
+  await expect(banner).toContainText('The newest 120 stand here.')
+
+  // on a phone, in German
+  const phone = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 } })
+  await bench.signInAs(phone, 'Olga', { finance: ['operator'] })
+  const small = await phone.newPage()
+  await small.goto(`${bench.address}/areas/finance/overview`)
+  await small.getByText('1.204 Aktionen sind nach diesem Zeitpunkt außerhalb geschehen', { exact: true }).first().click()
+  await expect(small.getByRole('table').first()).toContainText('Schlüssel: INV-0')
+  await fits(small)
+  await expectAccessible(small)
+  await phone.close()
+
+  // whoever may not see all runs of the area gets no list, and nothing done is said too
+  const other = await browser.newContext()
+  await bench.signInAs(other, 'Vera', { finance: ['viewer'] })
+  const theirs = await other.newPage()
+  await theirs.goto(`${bench.address}/areas/finance/overview`)
+  await expect(theirs.getByRole('region', { name: BANNER })).toBeVisible()
+  await expect(theirs.getByText('done outside after that moment')).toHaveCount(0)
+  await other.close()
+  await bench.tell('restored', { area: 'finance', since: { count: 0, actions: [] } })
+  await page.reload()
+  await expect(banner).toContainText('Nothing was done outside after that moment.')
+})
+
+test('a copy to look at says so over every page, and says why nothing can be changed', async ({ context, bench }) => {
+  await bench.signInAs(context, 'Ada', { finance: ['operator', 'administrator'], sales: ['operator'] })
+  const page = await context.newPage()
+  // the machine beside the Runtime answers so (`hosted/gate.ts`), which its own tests hold
+  await page.route('**/recovery', async (route) => {
+    const answer = await route.fetch()
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), since: null, isLook: true } })
+  })
+  await page.route((url) => url.pathname.includes('/api/v1/'), (route) =>
+    route.request().method() === 'GET' ? route.fallback() : route.fulfill({ status: 403, json: { error: { code: 'forbidden', reason: 'only_look', message: 'This is a copy to look at, and nothing in it can be changed.', requestId: 'r-43' } } }),
+  )
+  await page.goto(`${bench.address}/areas/finance/overview`)
+  const banner = page.getByRole('region', { name: 'This is a copy to look at' })
+  await expect(banner).toContainText('Nothing works in this copy: it sends nothing and starts nothing, and nothing in it can be changed.')
+  await expect(page.getByRole('region', { name: BANNER })).toHaveCount(0)
+  await expectAccessible(page)
+  await page.getByRole('link', { name: 'Runs', exact: true }).first().click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Runs' })).toBeVisible()
+  await expect(banner).toBeVisible()
+
+  await bench.tell('person', { name: 'Nele Look', roles: { finance: ['approver'] } })
+  await page.goto(`${bench.address}/areas/finance/access`)
+  await page.getByRole('button', { name: 'Give a role to Nele Look' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Give a role to Nele Look' })
+  await dialog.getByLabel('Role').selectOption('Auditor')
+  await dialog.getByLabel('Why? It stands in the record').fill('Checks the books.')
+  await dialog.getByRole('button', { name: 'Give the role' }).click()
+  await expect(dialog.getByRole('alert').filter({ hasText: 'This is a copy to look at, so nothing in it can be changed.' }).first()).toBeVisible()
+  await expectAccessible(page)
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 320, height: 640 })
+  await fits(page)
+})

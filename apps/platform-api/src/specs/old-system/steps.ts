@@ -132,6 +132,7 @@ export function writeStep({ isOn, rules, features, run, toAccept }: WriteFacts):
       if (run.state === 'planned' && run.areas.all === 0 && !run.hasTree) return rules > 0 ? step('done') : toRunAgain('no_areas')
       // a run for what is left, once there are rules
       return rules > 0 && run.state === 'planned' ? toRunAgain('planned') : step('not_begun', isOn ? run.state : 'switched_off')
+    case 'reading':
     case 'running':
       return step('going')
     case 'paused':
@@ -276,7 +277,7 @@ export interface Next {
 }
 
 /** Pauses that end when somebody starts the step again. */
-const AGAIN: ReadonlySet<OldSystemReason | null> = new Set(['person', 'stopped', 'budget', 'failures', 'agent_unavailable'])
+const AGAIN: ReadonlySet<OldSystemReason | null> = new Set(['person', 'stopped', 'budget', 'failures', 'agent_unavailable', 'model_away'])
 
 /** Whether the newest run is one that a person planned by hand, beside what the steps plan themselves: they were told that nothing starts before they look at it. */
 export interface ByHand {

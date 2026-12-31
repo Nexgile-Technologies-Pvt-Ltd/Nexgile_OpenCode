@@ -36,3 +36,6 @@ In einem Text fällt eine Lücke nicht auf. In einer Tabelle ist sie eine leere 
 4. **Zu klären:** jede Frage mit dem Satz des Textes, aus dem sie kommt, und was sich in der Tabelle ändern würde.
 
 Ein ganzes Beispiel steht in `references/example.md`. Wer für die Regel verantwortlich ist, muss der Tabelle zustimmen, bevor jemand mit ihr arbeitet.
+
+**Sprache:** Schreib in der, die verlangt wird. Wenn niemand eine nennt, nimm die, in der die Person dir schreibt, auch für die Überschriften und für die Wörter der
+Formulare in diesem Ordner.

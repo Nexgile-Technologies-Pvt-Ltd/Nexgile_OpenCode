@@ -32,6 +32,8 @@ shows the price afterwards. **Stop** ends it.
   page as not read, and rules whose code is there are listed as **Not looked at**.
 - The lines each rule names are compared with the file at that commit, as everywhere
   ([rule-evidence.md](rule-evidence.md#checked-before-it-is-kept)). Lines that hold something else are left out.
+- With `specs.full_depth` you choose how strong its model is: **Recommended** and **Strong** take the strong one, **Quick** the quick one
+  ([which model does what](recovery-runs.md#which-model-does-what)). The page says afterwards which model read the code.
 - Everyone on the project reads the page, so a weakness in the code (anyone can change a price) is not written there: it
   goes to the project's [security contacts](security-findings.md), and the page does not say that there was one.
 

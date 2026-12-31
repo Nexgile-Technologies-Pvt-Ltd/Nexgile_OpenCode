@@ -60,6 +60,7 @@ export const ITEM_PLACES: Readonly<Record<string, 'any' | 'other' | 'with'>> = {
   'feedback_theme_answers.work_item_id': 'any',
   'open_points.test_item_id': 'any',
   'parity_closing_points.item_id': 'any',
+  'past_work_items.work_item_id': 'any',
   'project_requests.answer_item_id': 'any',
   'project_requests.item_id': 'any',
   'release_fixes.work_item_id': 'any',

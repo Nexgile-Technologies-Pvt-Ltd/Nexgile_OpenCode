@@ -21,7 +21,6 @@ Most of these need your own computer: its files, its apps, its browser or its sc
 | Syncing with Claude Code's settings on your computer | It reads files on your computer, which Cloud cannot reach. |
 | Office add-ins for Word, Excel and PowerPoint | They connect to the desktop app on your computer. |
 | Using your own Chrome, and importing its profiles or cookies | Each workspace has a browser of its own, in the cloud. It cannot reach the browser on your computer. |
-| Computer use: the agent controlling a screen | A workspace has no screen to control. |
 | Git Bash on Windows | Workspaces run Linux, with Git and a shell built in. |
 | A network proxy | Workspaces reach the internet through the cloud's own gateway. Owners and admins choose the hosts it may reach in **Settings > Network access** ([Security](./cloud-security.md)). |
 | Nexgile Assist's Rewrite and Translate | Nexgile Assist is a helper for macOS that works with the desktop app. |

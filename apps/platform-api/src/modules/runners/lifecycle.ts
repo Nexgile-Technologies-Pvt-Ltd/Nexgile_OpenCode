@@ -14,7 +14,7 @@
  * A workspace that ends `failed` gets `desired_state = stopped`, so it stays failed
  * until the owner presses Start (which resets `restart_count`); a connection does not wake it.
  */
-import { isAgentWorkspace, type WorkspaceDesiredState, type WorkspaceKind, type WorkspaceState } from '@nexgile/platform-client'
+import { isAgentWorkspace, type MachineKind, type WorkspaceDesiredState, type WorkspaceState } from '@nexgile/platform-client'
 
 export const TRANSITIONS: Readonly<Record<WorkspaceState, readonly WorkspaceState[]>> = Object.freeze({
   pending: ['provisioning', 'stopped', 'failed', 'deleting'],
@@ -103,7 +103,7 @@ export const AGENT_REST_AFTER_FAILURE_MS = 60_000
  * owner's Start (`api_start`). An agent's workspace is on nobody's screen, so nobody could press Start and one
  * bad start would end the agent for good: the next platform call after the rest starts it again.
  */
-export function mayStartAfterFailure(ws: { kind: WorkspaceKind; stateChangedAt: Date }, reason: string, now: number): boolean {
+export function mayStartAfterFailure(ws: { kind: MachineKind; stateChangedAt: Date }, reason: string, now: number): boolean {
   if (reason === 'api_start') return true
   return isAgentWorkspace(ws.kind) && reason === 'platform_call' && now - ws.stateChangedAt.getTime() >= AGENT_REST_AFTER_FAILURE_MS
 }

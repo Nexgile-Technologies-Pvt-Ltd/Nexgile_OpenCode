@@ -159,6 +159,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'repositoryWiki', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.repositoryWikiFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'fetchLargeFile', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.fetchLargeFileFn;

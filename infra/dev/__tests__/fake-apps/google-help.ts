@@ -1,6 +1,6 @@
 /** Calls of the made-up Google Workspace for the tests (BAS-3, #1982): in the name of a person, or of the service account, with exactly the scopes that a test names. */
 import { createPrivateKey, sign, type KeyObject } from 'node:crypto'
-import { DEV_GOOGLE, type FakeApps } from '../../fake-apps.ts'
+import { DEV_GOOGLE, type Apps } from '../../fake-apps.ts'
 import { ask, bearer, form, pkce, sentTo, type Got } from './help.ts'
 
 export const BACK = 'http://127.0.0.1:9999/back'
@@ -11,7 +11,7 @@ const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('ba
 export interface KeyFile { client_email: string; private_key: string; private_key_id: string; token_uri: string }
 
 /** `now`: the clock of the made-up services, where a test does not leave it at today. */
-export function googleOf(apps: () => FakeApps, now: () => number = Date.now) {
+export function googleOf(apps: () => Apps, now: () => number = Date.now) {
   const authorize = (key: string, scopes: readonly string[], more: Record<string, string> = {}) =>
     ask(`${apps().at('accounts.google.com')}/o/oauth2/v2/auth?${form({ client_id: clientId, response_type: 'code', redirect_uri: BACK, scope: scopes.map(scopeOf).join(' '), state: 's', access_type: 'offline', as: key, ...more })}`)
   const token = (fields: Record<string, string>) => ask(`${apps().at('oauth2.googleapis.com')}/token`, 'POST', form(fields))

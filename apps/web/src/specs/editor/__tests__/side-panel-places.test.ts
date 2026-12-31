@@ -68,6 +68,7 @@ describe('the place of each panel', () => {
     expect(tabsOf('requirements')).toEqual({
       // SOU-3: it is there only while something changed, and draws its own panel
       value: [],
+      depth: ['depth'],
       agent: ['agent'],
       comments: ['comments', 'suggestions', 'checks', 'agent-analyze'],
       connections: ['spec-rule-changes', 'sources', 'design-docs.links', 'design-docs.backlinks'],
@@ -79,18 +80,18 @@ describe('the place of each panel', () => {
     expect(app.shown.skill.connections[0]).toBe('skill')
     expect(app.shown.steering.connections[0]).toBe('front-matter')
     expect(app.shown.feature.connections.slice(0, 2)).toEqual(['feature-rules', 'feature-connected'])
-    expect(app.shown.feature.history).toEqual(['history', 'feature-changes'])
+    expect(app.shown.feature.history).toEqual(['history', 'feature-changes', 'feature-came-to-be'])
     expect(app.shown.design.connections).toContain('design-docs.feature')
   })
 })
 
 describe('who sees what', () => {
   test('a guest has the comments and no other panel', () => {
-    expect(tabsOf('guest')).toEqual({ value: [], agent: [], comments: ['comments'], connections: [], history: [] })
+    expect(tabsOf('guest')).toEqual({ value: [], depth: ['depth'], agent: [], comments: ['comments'], connections: [], history: [] })
   })
 
   test('somebody the document was shared with has what is about the document alone', () => {
-    expect(tabsOf('shared')).toEqual({ value: [], agent: [], comments: ['comments', 'suggestions'], connections: ['sources'], history: ['history'] })
+    expect(tabsOf('shared')).toEqual({ value: [], depth: ['depth'], agent: [], comments: ['comments', 'suggestions'], connections: ['sources'], history: ['history'] })
   })
 
   test('somebody with a role on a part of the project has every tab', () => {

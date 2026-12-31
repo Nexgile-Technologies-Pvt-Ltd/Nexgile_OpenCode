@@ -99,6 +99,8 @@ export interface ObjectRow {
   /** The version `storage.verify` checked; downloads are pinned to it (null in a bucket without versioning). */
   versionId: string | null
   etag: string | null
+  /** The upload in parts that its bytes come with, until they are joined (EAS-4). */
+  uploadId: string | null
   state: ObjectState
   rejectReason: RejectReason | null
   createdBy: string | null

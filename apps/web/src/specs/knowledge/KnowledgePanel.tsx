@@ -55,9 +55,9 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
+import { FilePlus2, Files, FolderOpen, FolderUp, NotebookPen, UploadCloud } from 'lucide-react'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
-import { Id, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
+import { Id, KNOWLEDGE_FILES_AT_ONCE, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useFlag } from '../../shell/flags'
@@ -88,6 +88,9 @@ import { hasOwner, KNOWLEDGE_OWNERS_FLAG } from './owner-model'
 import { readingNoteKeys } from './ReadingNotes'
 import { arrivals, isLocked, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeProblem, onLaterPages, readAgain, reasonWords, rereadEach, statusWords, stillReading, stillWorking, type KnowledgeScope } from './model'
 import { isBeingWrittenDown } from './recordings-model'
+import { AddingList, Elsewhere } from './adding/AddingList'
+import { isUnsent, SHORT_LIST } from './adding/line'
+import { filesOfDrop } from './adding/pick'
 import type { KnowledgeUploadDeps } from './upload'
 
 type KnowledgeClient = Pick<PlatformClient, 'call'>
@@ -394,17 +397,19 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     uploadDeps,
     scope,
     folderId,
-    locale,
     onSay: setAnnouncement,
     onProblem: setActionProblem,
-    onAdded: (added) => {
+    onAdded: (added, fresh) => {
       setAddedIds(new Set(added.map((f) => f.id)))
       // a new version of a file of another folder keeps its folder: only the files of the folder shown join the list
-      show((files) => merged(files, added.filter((f) => folderId === null || f.folderId === folderId)))
-      if (folderId !== null) void loadFolders()
+      show((files) => merged(files, fresh.filter((f) => folderId === null || f.folderId === folderId)))
+      if (folderId !== null || fresh.some((f) => f.folderId !== null)) void loadFolders()
     },
   })
-  const { progress, leftOut, recordingsOn } = uploads
+  const { progress, leftOut, recordingsOn, line, now: adding } = uploads
+  // EAS-4: more than a few are followed in a list of their own
+  const isManyAdded = adding.entries.length > SHORT_LIST || adding.later > 0
+  useEffect(() => () => line.forgetIfDone(true), [line])
   const actions = useFileActions({
     client,
     scope,
@@ -426,7 +431,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     onSay: setAnnouncement,
     onProblem: setActionProblem,
     onShow: (file) => void showFile(file),
-    onPickAgain: () => progress === null && uploads.choose(),
+    onPickAgain: () => uploads.choose(),
     // the form is gone: its row has the focus
     onUnlocked: (file) => setShown({ fileId: file.id }),
     onGone: (file, isErased) => {
@@ -464,7 +469,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     event.preventDefault()
     setDragging(false)
     if (!canManage) return
-    uploads.pick([...event.dataTransfer.files])
+    uploads.pick(filesOfDrop(event.dataTransfer))
   }
 
   async function toggleVersions(file: KnowledgeFile) {
@@ -776,7 +781,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
             data-knowledge-dropzone=""
           >
             {orgSettings && <UploadCloud aria-hidden="true" className="size-7 text-accent" strokeWidth={1.5} />}
-            <p className={orgSettings ? 'text-label font-medium' : 'text-label-sm'} id={`${id}-drop-hint`}>{t('specs.knowledge.add.drop', { max: KNOWLEDGE_FILES_PER_REQUEST })}</p>
+            <p className={orgSettings ? 'text-label font-medium' : 'text-label-sm'} id={`${id}-drop-hint`}>{t('specs.knowledge.add.drop', { max: KNOWLEDGE_FILES_AT_ONCE })}</p>
             <p className={orgSettings ? 'text-balance text-label-sm leading-relaxed text-secondary' : 'text-label-sm text-foreground/70'}>{t('specs.knowledge.add.types')}{recordingsOn && ` ${t('specs.knowledge.recordings.add')}`}</p>
             {shownFolder && (
               <p className="break-words text-label-sm font-medium" data-knowledge-adding-to="">
@@ -785,15 +790,21 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
             )}
             {uploads.field}
             <div className={orgSettings ? 'mt-2 flex flex-wrap justify-center gap-2 max-sm:w-full max-sm:[&>button]:w-full' : 'flex flex-wrap gap-2'}>
-              <PrimaryButton onClick={() => uploads.choose()} disabled={progress !== null} aria-describedby={`${id}-drop-hint`} data-knowledge-choose="">
+              <PrimaryButton onClick={() => uploads.choose()} aria-describedby={`${id}-drop-hint`} data-knowledge-choose="">
                 {t('specs.knowledge.add.choose')}
               </PrimaryButton>
+              {uploads.chooseFolder && (
+                <SecondaryButton onClick={() => uploads.chooseFolder?.()} aria-describedby={`${id}-drop-hint`} data-knowledge-choose-folder="">
+                  {orgSettings && <FolderUp className="mr-2 size-4" aria-hidden="true" />}
+                  {t('specs.knowledge.adding.addFolder')}
+                </SecondaryButton>
+              )}
               <SecondaryButton onClick={() => setNoteOpen((o) => !o)} aria-expanded={noteOpen} aria-controls={`${id}-note`} data-knowledge-note-toggle="">
                 {orgSettings && <NotebookPen className="mr-2 size-4" aria-hidden="true" />}
                 {t('specs.knowledge.notes.new')}
               </SecondaryButton>
             </div>
-            {progress && (
+            {progress && !isManyAdded && (
               <div className="flex w-full flex-col gap-1" data-knowledge-progress="">
                 <span className="text-label-sm">{t(progress.phase === 'hashing' ? 'specs.knowledge.add.hashing' : 'specs.knowledge.add.sending', { percent: progress.percent })}</span>
                 <progress className="h-2 w-full" max={100} value={progress.percent} aria-label={t('specs.knowledge.add.progress')} />
@@ -859,10 +870,36 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
         </section>
       )}
 
-      <SpecsProblemNotice problem={actionProblem} {...(canManage && actionProblem?.key === 'specs.knowledge.errors.uploadUnconfirmed' ? { onRetry: () => uploads.choose() } : {})} />
-      <LeftOutFiles problems={leftOut.problems} others={leftOut.others && !actionProblem} />
-      <UnsentFiles unsent={uploads.unsent} />
-      <AddedWithoutText files={files.filter((f) => addedIds.has(f.id) && isWithoutText(f))} onShow={(file) => void showFile(file)} />
+      <SpecsProblemNotice problem={actionProblem} />
+      {isManyAdded ? (
+        <section aria-label={t('specs.knowledge.strip.label')} className="flex min-w-0 flex-col gap-2" data-knowledge-adding-here="">
+          <div className="flex flex-wrap justify-end gap-2">
+            {adding.entries.some((e) => isUnsent(e.state)) && <SecondaryButton onClick={() => line.stop()} data-knowledge-adding-stop="">{t('specs.knowledge.adding.stop')}</SecondaryButton>}
+            {line.isOver() && <SecondaryButton onClick={() => line.clear()} data-knowledge-added-close="">{t('specs.knowledge.adding.closeList')}</SecondaryButton>}
+          </div>
+          <AddingList
+            line={line}
+            now={adding}
+            elsewhere={uploads.elsewhere}
+            onForgetLost={uploads.forgetLost}
+            orgId={orgId}
+            locale={locale}
+            hrefOf={hrefOf && (({ id: fileId }) => hrefOf(fileId))}
+            folderOf={(file) => (file.folderId === null ? [] : folderPath(folders ?? [], file.folderId))}
+            actionsOf={actions.of}
+            onSay={setAnnouncement}
+            onDecided={refreshQuietly}
+            onFocusLost={() => undefined}
+          />
+        </section>
+      ) : (
+        <>
+          <Elsewhere elsewhere={uploads.elsewhere} onForgetLost={uploads.forgetLost} />
+          <LeftOutFiles problems={leftOut.problems} others={leftOut.others && !actionProblem} {...(line.isOver() ? { onSeen: () => line.clear() } : {})} />
+          <UnsentFiles unsent={uploads.unsent} />
+        </>
+      )}
+      <AddedWithoutText files={isManyAdded ? [] : files.filter((f) => addedIds.has(f.id) && isWithoutText(f))} onShow={(file) => void showFile(file)} />
       {erasedName !== null && (
         <p ref={erasedNote} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent" data-knowledge-erased="">
           <span className="min-w-0 break-words">{t('specs.knowledge.removal.legal.done', { name: erasedName })}</span>
@@ -926,7 +963,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
                   <Files aria-hidden="true" className="size-9 rounded-lg bg-accent-tint p-2 text-accent" />
                   <p className="text-label-sm font-medium">{emptyLabel}</p>
                   {canManage && (
-                    <SecondaryButton className="min-h-9 gap-2 !px-3 text-label-sm" onClick={() => uploads.choose()} disabled={progress !== null} aria-describedby={`${id}-drop-hint`} data-knowledge-empty-choose="">
+                    <SecondaryButton className="min-h-9 gap-2 !px-3 text-label-sm" onClick={() => uploads.choose()} aria-describedby={`${id}-drop-hint`} data-knowledge-empty-choose="">
                       <UploadCloud aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                       {t('specs.knowledge.add.choose')}
                     </SecondaryButton>

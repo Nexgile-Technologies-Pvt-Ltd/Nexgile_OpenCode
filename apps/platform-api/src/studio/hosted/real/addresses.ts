@@ -32,7 +32,7 @@ export function entryOf(url: string): string | null {
 
 export interface OwnAddressesOf {
   studioAddress: string
-  region: Pick<HostedRegion, 'buckets'>
+  region: Pick<HostedRegion, 'buckets' | 'copies'>
   /** Of the customer's sign-in service: that of its address, and those that it names itself. */
   signIn: { issuer: string; hosts: readonly string[] | null } | null
 }
@@ -45,8 +45,9 @@ export function ownAddresses({ studioAddress, region, signIn }: OwnAddressesOf):
   }
   add(entryOf(studioAddress), 'studio')
   if (region.buckets) add(entryOf(region.buckets.address), 'files')
+  if (region.copies && 'buckets' in region.copies) add(entryOf(region.copies.buckets.address), 'copies')
   if (signIn) for (const one of [entryOf(signIn.issuer), ...(signIn.hosts ?? [])]) add(one, 'sign_in')
-  return all.slice(0, 10)
+  return all.slice(0, 12)
 }
 
 /** The same list has the same text, whoever added what first. */

@@ -49,3 +49,6 @@ For a field that is not on the paper write "not on the invoice". For one that yo
 - You read and check. You never say that an invoice is approved or may be paid. That is for a person.
 
 A whole example stands in `examples/office-chairs.md`, and one with mistakes in `examples/wrong-total.md`.
+
+**Language:** write in the one that is asked for. When nobody names one, take the one in which the person writes to you, also for the headings and for the words of the
+forms in this folder.

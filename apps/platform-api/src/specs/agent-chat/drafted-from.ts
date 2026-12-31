@@ -12,7 +12,9 @@
 import type { OrgTx } from '@nexgile/db'
 import { ApiError } from '../../http/errors.ts'
 import { criteriaTextOf } from '../../testing/store.ts'
+import { syncFeatureRules } from '../feature-rules.ts'
 import { wordingKey } from '../rule-certainty.ts'
+import { textsOfPage } from '../work-items/lines.ts'
 
 /** The key of each named criterion's words when the card was made, by its id. */
 export interface DraftedFrom {
@@ -24,6 +26,12 @@ export type CriteriaTexts = ReadonlyMap<string, string>
 
 export async function criteriaNow(tx: OrgTx, specId: string): Promise<CriteriaTexts> {
   return (await criteriaTextOf(tx, [specId])).get(specId) ?? new Map<string, string>()
+}
+
+/** DPH-7: what the page of a feature asks for now, by id: each rule, each criterion, and each requirement with its criteria. */
+export async function featureCriteriaNow(tx: OrgTx, documentId: string, at: Date): Promise<CriteriaTexts> {
+  await syncFeatureRules(tx, documentId, at)
+  return textsOfPage(tx, documentId)
 }
 
 /** The words of `1.2`; of `1`, which a route of an API contract may name, those of all its criteria. Undefined: the spec has no such one. */
@@ -57,9 +65,9 @@ export function rewordedSince(texts: CriteriaTexts, proposal: object): string[] 
     .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
 }
 
-/** 409 `conflict` (`criterion_gone`, with its id) for a card that names a criterion which the spec no longer has. */
+/** 409 `conflict` (`criterion_gone`, with its id) for a card that names a criterion which the spec, or the page of the feature, no longer has. */
 export function refuseGoneCriteria(texts: CriteriaTexts, proposal: object): void {
   const gone = Object.keys(draftedKeys(proposal)).find((id) => wordsOf(texts, id) === undefined)
   if (gone === undefined) return
-  throw new ApiError('conflict', `Criterion ${gone} is no longer in the spec: nothing was created. Ask the agent to draft it again.`, { details: { reason: 'criterion_gone', criterionId: gone } })
+  throw new ApiError('conflict', `Criterion ${gone} is not there any more: nothing was created. Ask the agent to draft it again.`, { details: { reason: 'criterion_gone', criterionId: gone } })
 }

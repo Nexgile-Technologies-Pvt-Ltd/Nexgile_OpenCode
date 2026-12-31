@@ -79,7 +79,8 @@ export const STORE_NAMES = Object.keys(STORES) as [StoreName, ...StoreName[]]
 export const aboutStore = (name: StoreName): AboutStore => STORES[name]
 
 const fieldName = z.string().min(1).max(256).regex(/^[^\p{Cc}]+$/u, 'Write the name of the field as the index has it.')
-const machineName = z.string().min(1).max(255).regex(/^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/i, 'Write only the name or the address of the machine, without "//" and without a port.')
+/** One machine, and not an address. */
+export const MACHINE_NAME = z.string().min(1).max(255).regex(/^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/i, 'Write only the name or the address of the machine, without "//" and without a port.')
 
 const project = z.string().regex(/^([a-z][a-z0-9-]{4,28}[a-z0-9]|\d{6,20})$/, 'Write the id of the project, such as "example-knowledge", or its number.')
 
@@ -122,7 +123,7 @@ const Settings = z.strictObject({
   project: project.optional(),
   region: z.string().min(2).max(40).regex(/^[a-z0-9-]+$/, 'Write the region as Google names it, such as "eu" or "europe-west4".').optional(),
   /** Of a database. */
-  host: machineName.optional(),
+  host: MACHINE_NAME.optional(),
   port: z.int().min(1).max(65_535).optional(),
   database: z.string().min(1).max(128).regex(/^[^\p{Cc}]*$/u, 'Write one line.').optional(),
   user: line.optional(),

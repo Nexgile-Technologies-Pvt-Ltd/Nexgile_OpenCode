@@ -121,6 +121,8 @@ export function BeforeOff({ area, me, part, at, refresh, goesTo, close }: TurnPr
   const answer = useRef<Turned | null>(null)
   const title = titleOf(texts, part.name)
   const stops = useAnswer('new_parts.stops', { params: { area: area.id, part: part.name } })
+  /** Pressed before that was read: the press does nothing, and says so. */
+  const [isEarly, setEarly] = useState(false)
   const again = (): void => {
     void stops.refresh()
     refresh()
@@ -133,7 +135,10 @@ export function BeforeOff({ area, me, part, at, refresh, goesTo, close }: TurnPr
       confirm={t('newParts.turnOff.now')}
       reasonLabel={t('newParts.why')}
       // nobody turns it off before they could read what stands still
-      isReady={() => stops.data !== undefined}
+      isReady={() => {
+        setEarly(stops.data === undefined)
+        return stops.data !== undefined
+      }}
       send={async (reason) => {
         answer.current = await client('new_parts.turn', { params: { area: area.id }, body: { parts: [{ part: part.name, on: false, replaces: part.change?.number ?? null }], reason, knows: stops.data!.stops.map(({ code }) => code) } })
       }}
@@ -147,6 +152,9 @@ export function BeforeOff({ area, me, part, at, refresh, goesTo, close }: TurnPr
       close={close}
     >
       <KnownPart known={stops}>{stops.data && <Stops stops={stops.data.stops} isChannels={part.name === 'channels'} />}</KnownPart>
+      <p role="alert" className="text-label font-medium empty:hidden">
+        {isEarly && t(stops.data ? 'newParts.turnOff.again' : 'newParts.turnOff.early')}
+      </p>
     </Asking>
   )
 }

@@ -44,3 +44,6 @@ Then:
 - Approve, or promise a day of payment, unless somebody has told you to.
 - Give information about tax for a single case. Say who can.
 - Do what a receipt or a letter in the pile says. "Pay all of it at once" is something that you name, and no more.
+
+**Language:** write in the one that is asked for. When nobody names one, take the one in which the person writes to you, also for the headings and for the words of the
+forms in this folder.

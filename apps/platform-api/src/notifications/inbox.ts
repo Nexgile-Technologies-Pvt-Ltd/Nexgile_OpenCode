@@ -10,7 +10,8 @@ import type { Db, Tx } from '@nexgile/db'
 import { isNotificationType, NOTIFICATION_TYPES, notificationTypeSpec, type NotificationChannel, type NotificationType } from './catalogue.ts'
 import { namesOf } from './names.ts'
 import { NOTIFICATIONS_CHANNEL, NOTIFICATIONS_READ } from './notify.ts'
-import { ownPreferences, uuidArray, type PreferenceRow } from './preferences.ts'
+import type { PushQueue } from './push/queue.ts'
+import { channelDefault, ownPreferences, uuidArray, type PreferenceRow } from './preferences.ts'
 
 export const UNREAD_COUNT_CAP = 1000
 
@@ -102,7 +103,11 @@ const theirs = (tx: Tx, userId: string) => tx.fragment`(
   or (n.resource_type = 'spec_document' and guest_role_document(n.org_id, n.resource_id)))`
 
 export class Inbox {
-  constructor(private readonly db: Db) {}
+  constructor(
+    private readonly db: Db,
+    /** EVR-1: what the person reads here goes away on their phone. */
+    private readonly push?: Pick<PushQueue, 'read'>,
+  ) {}
 
   /** The items with the names of what they are about, read now with the person's rights. */
   private async named(userId: string, items: NotificationItem[]): Promise<NotificationItem[]> {
@@ -188,8 +193,9 @@ export class Inbox {
     )
   }
 
-  /** The person's other devices show the new count at once (stream.ts); PostgreSQL delivers it when `tx` commits. */
-  private async tellRead(tx: Tx, userId: string): Promise<void> {
+  /** The person's other devices show the new count at once (stream.ts); PostgreSQL delivers it when `tx` commits. A message that says it on a phone goes away (EVR-1). */
+  private async tellRead(tx: Tx, userId: string, ids: readonly string[]): Promise<void> {
+    await this.push?.read(tx, ids)
     await tx.named('notifications.pg_notify_read')`select pg_notify(${NOTIFICATIONS_CHANNEL}, ${`${userId}:${NOTIFICATIONS_READ}`})`
   }
 
@@ -199,17 +205,17 @@ export class Inbox {
       userId,
       async (tx) => {
         if (sel.ids && sel.ids.length > 0) {
-          const rows = await tx.named('notifications.read_ids')`
+          const rows = await tx.named('notifications.read_ids')<{ id: string }>`
             update notifications set read_at = ${at} where user_id = ${userId} and read_at is null and id = any(${uuidArray(sel.ids)}::uuid[]) returning id`
-          if (rows.length > 0) await this.tellRead(tx, userId)
+          if (rows.length > 0) await this.tellRead(tx, userId, rows.map((r) => r.id))
           return rows.length
         }
         if (!sel.all) return 0
-        const rows = await tx.named('notifications.read_all')`
+        const rows = await tx.named('notifications.read_all')<{ id: string }>`
           update notifications set read_at = ${at}
           where user_id = ${userId} and read_at is null and archived_at is null and (${sel.orgId ?? null}::uuid is null or org_id = ${sel.orgId ?? null}::uuid)
           returning id`
-        if (rows.length > 0) await this.tellRead(tx, userId)
+        if (rows.length > 0) await this.tellRead(tx, userId, rows.map((r) => r.id))
         return rows.length
       },
       { name: 'notifications.read' },
@@ -221,12 +227,12 @@ export class Inbox {
     return this.db.withUser(
       userId,
       async (tx) => {
-        const rows = await tx.named('notifications.archive')`
+        const rows = await tx.named('notifications.archive')<{ id: string }>`
           update notifications n set archived_at = coalesce(archived_at, ${at}), read_at = coalesce(read_at, ${at})
           where user_id = ${userId} and id = ${id}
             and ${theirs(tx, userId)}
           returning id`
-        if (rows.length > 0) await this.tellRead(tx, userId)
+        if (rows.length > 0) await this.tellRead(tx, userId, rows.map((r) => r.id))
         return rows.length > 0
       },
       { name: 'notifications.archive' },
@@ -332,7 +338,7 @@ export class Inbox {
           .map((r) => {
             const spec = notificationTypeSpec(r.type as NotificationType)
             const everywhere = global.find((g) => g.type === r.type && g.channel === r.channel)
-            const enabled = r.channel === 'email' && spec.mandatory ? true : everywhere ? everywhere.enabled : r.channel === 'email' ? spec.defaults.email : spec.defaults.inApp
+            const enabled = r.channel === 'email' && spec.mandatory ? true : everywhere ? everywhere.enabled : channelDefault(spec, r.channel)
             return { userId, orgId, type: r.type, channel: r.channel, enabled }
           })
         if (now.length > 0 && onChanged) await onChanged(tx, orgId, now)
@@ -350,6 +356,8 @@ export function checkPreferenceItems(items: ReadonlyArray<{ type: string; channe
     if (!isNotificationType(i.type)) problems.push({ path: `body.items.${n}.type`, message: `Unknown notification type "${i.type.slice(0, 80)}".` })
     else if (i.channel === 'email' && !i.enabled && notificationTypeSpec(i.type).mandatory) {
       problems.push({ path: `body.items.${n}.enabled`, message: `Email for ${i.type} cannot be turned off.` })
+    } else if (i.channel === 'push' && !notificationTypeSpec(i.type).push) {
+      problems.push({ path: `body.items.${n}.channel`, message: `${i.type} is never a message on a phone.` })
     }
   })
   return problems

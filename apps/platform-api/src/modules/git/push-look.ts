@@ -13,8 +13,9 @@
  *   which is tried again with the same delivery id. Also what read-again.ts found, of GitHub's repositories too.
  *
  * Looked at: repositories of an attached connection whose token works, that somebody uses. Used is a repository in a
- * workspace that ran in the last 14 days, or connected to a live project where something happened in that time. A repository
- * a webhook reported a push of in the last day is left out. Not the whole connection: a group's connection can have a
+ * workspace that ran in the last 14 days, one that an environment is built from (MCH-3), or one connected to a live
+ * project where something happened in that time. A repository a webhook reported a push of in the last day is left out.
+ * Not the whole connection: a group's connection can have a
  * webhook on some of its projects only. After a silent day it is looked at again, so a webhook that the host turned off loses
  * no push of the default branch.
  *
@@ -128,6 +129,10 @@ export async function repositoriesToLookAt(tx: OrgTx, installationId: string, no
           select 1 from spec_project_repositories c join spec_projects p on p.org_id = c.org_id and p.id = c.project_id
           where c.org_id = r.org_id and c.git_repository_id = r.id and p.archived_at is null
             and greatest(c.created_at, p.updated_at, (select a.at from spec_activity a where a.org_id = p.org_id and a.project_id = p.id order by a.id desc limit 1)) >= ${usedSince}
+        )
+        or exists (
+          select 1 from environment_repositories er join environments e on e.org_id = er.org_id and e.id = er.environment_id
+          where er.org_id = r.org_id and er.repository_id = r.id and e.deleted_at is null and 'change' = any(e.rebuild)
         )
       )
     order by r.head_checked_at nulls first, r.id

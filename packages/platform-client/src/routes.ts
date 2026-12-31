@@ -5,6 +5,7 @@
  */
 import { ACTIVITY_ROUTES } from './schemas/activity.ts'
 import { AGENT_LIMITS_ROUTES } from './schemas/agent-limits.ts'
+import { BUDGET_ROUTES } from './schemas/budgets.ts'
 import { DIRECTORY_ROUTES } from './schemas/directory.ts'
 import { AI_SETTINGS_ROUTES } from './schemas/ai-settings.ts'
 import { MODEL_WORDS_ROUTES } from './schemas/model-words.ts'
@@ -14,6 +15,7 @@ import { AUDIT_ROUTES } from './schemas/audit.ts'
 import { AUTH_ROUTES } from './schemas/auth.ts'
 import { BILLING_ROUTES } from './schemas/billing.ts'
 import { FILE_TRANSFER_ROUTES } from './schemas/file-transfers.ts'
+import { PREVIEW_ROUTES } from './schemas/previews.ts'
 import { FLAGS_ROUTES } from './schemas/flags.ts'
 import { GIT_ROUTES } from './schemas/git.ts'
 import { GIT_CONNECTION_ROUTES } from './schemas/git-connections.ts'
@@ -40,13 +42,18 @@ import { ROLE_REQUEST_ROUTES } from './schemas/role-requests.ts'
 import { MCP_ROUTES } from './schemas/mcp.ts'
 import { MEMBER_ROUTES } from './schemas/members.ts'
 import { NOTIFICATION_ROUTES } from './schemas/notifications.ts'
+import { PUSH_ROUTES } from './schemas/push.ts'
 import { USAGE_ROUTES } from './schemas/usage.ts'
 import { OAUTH_ROUTES } from './schemas/oauth.ts'
 import { OBJECT_ROUTES } from './schemas/objects.ts'
 import { ORG_ROUTES } from './schemas/orgs.ts'
 import { PRIVACY_ROUTES } from './schemas/privacy.ts'
+import { OWN_MACHINE_ROUTES } from './schemas/own-machines.ts'
+import { NETWORK_ROUTES } from './schemas/private-network.ts'
 import { RELAY_ROUTES } from './schemas/relay.ts'
+import { REPOSITORY_WIKI_ROUTES } from './schemas/repository-wiki.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
+import { REVIEW_ROUTES } from './schemas/reviews.ts'
 import { SECRET_ROUTES } from './schemas/secrets.ts'
 import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
 import { STUDIO_AREA_ROUTES } from './studio-routes.ts'
@@ -78,6 +85,8 @@ import { SPECS_FORK_ROUTES } from './schemas/specs-forks.ts'
 import { SPECS_COMPARISON_ROUTES } from './schemas/specs-comparisons.ts'
 import { SPECS_RECOVERY_ROUTES } from './schemas/specs-recovery.ts'
 import { SPECS_RECOVERY_TREE_ROUTES } from './schemas/specs-recovery-tree.ts'
+import { SPECS_RECOVERY_REPORT_ROUTES } from './schemas/specs-recovery-report.ts'
+import { SPECS_RECOVERY_WORK_ROUTES } from './schemas/specs-recovery-work.ts'
 import { SPECS_PAGES_TO_TAKE_ROUTES } from './schemas/specs-pages-to-take.ts'
 import { SPECS_CONNECTION_ROUTES } from './schemas/specs-connections.ts'
 import { SPECS_DESIGN_MAP_ROUTES } from './schemas/specs-design-map.ts'
@@ -96,6 +105,7 @@ import { SPECS_CONTROL_ROUTES } from './schemas/specs-controls.ts'
 import { SPECS_DEMAND_ROUTES } from './schemas/specs-demands.ts'
 import { SPECS_TOPIC_ROUTES } from './schemas/specs-topics.ts'
 import { SPECS_REQUIREMENT_CASE_ROUTES } from './schemas/specs-requirement-cases.ts'
+import { SPECS_DEPTH_ROUTES } from './schemas/specs-depth.ts'
 import { SPECS_PAGE_DEPTH_ROUTES } from './schemas/specs-page-depth.ts'
 import { SPECS_SCOPE_ROUTES } from './schemas/specs-scope.ts'
 import { SPECS_VARIANT_ROUTES } from './schemas/specs-variants.ts'
@@ -143,6 +153,7 @@ import { SPECS_COMMENT_CHECK_ROUTES } from './schemas/specs-comment-checks.ts'
 import { SPECS_FEATURE_DESIGN_ROUTES } from './schemas/specs-feature-designs.ts'
 import { SPECS_COMMENTS_ROUTES } from './schemas/specs-comments.ts'
 import { SPECS_OFFER_ROUTES } from './schemas/specs-offers.ts'
+import { SPECS_FLAG_ROUTES } from './schemas/specs-flags.ts'
 import { SPECS_APPROVAL_TEMPLATE_ROUTES } from './schemas/specs-approval-templates.ts'
 import { SPECS_CODE_IMPORT_ROUTES } from './schemas/specs-code-imports.ts'
 import { SPECS_CODE_OWNER_ROUTES } from './schemas/specs-code-owners.ts'
@@ -168,6 +179,7 @@ import { SPECS_KNOWLEDGE_ROUTES } from './schemas/specs-knowledge.ts'
 import { SKILLS_LIBRARY_ROUTES } from './skills-library.ts'
 import { SPECS_SEARCH_ROUTES } from './schemas/specs-search.ts'
 import { SPECS_FINDING_ROUTES } from './schemas/specs-findings.ts'
+import { CODE_FINDING_ROUTES } from './schemas/code-findings.ts'
 import { SPECS_STANDARDS_ROUTES } from './schemas/specs-standards.ts'
 import { SPECS_AREA_ROUTES } from './schemas/specs-areas.ts'
 import { SPECS_SHARE_ROUTES } from './schemas/specs-shares.ts'
@@ -198,8 +210,10 @@ import { SPECS_THEME_CASES_ROUTES } from './schemas/specs-theme-cases.ts'
 import { SPECS_THEME_VERDICT_ROUTES } from './schemas/specs-theme-verdicts.ts'
 import { SPECS_THEME_ANSWER_ROUTES } from './schemas/specs-theme-answers.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
+import { TASK_START_ROUTES } from './schemas/task-starts.ts'
 import { WORKSPACE_LINE_ROUTES } from './schemas/workspace-line.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
+import { ENVIRONMENT_ROUTES } from './schemas/environments.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
 import { RUNNER_ROUTES } from './internal/routes.ts'
 // OPS-10: the operator routes of the internal listener (`/internal/v1/ops/`)
@@ -227,8 +241,12 @@ export const ROUTES = {
   ...GIT_CONNECTION_ROUTES,
   ...GIT_IDENTITY_ROUTES,
   ...REPOSITORY_ROUTES,
+  ...REVIEW_ROUTES,
+  ...REPOSITORY_WIKI_ROUTES,
   ...WORKSPACE_ROUTES,
   ...WORKSPACE_LINE_ROUTES,
+  ...TASK_START_ROUTES,
+  ...ENVIRONMENT_ROUTES,
   ...CODE_INDEX_ROUTES,
   ...CODE_REPOSITORIES_ROUTES,
   ...SPECS_ROUTES,
@@ -236,8 +254,10 @@ export const ROUTES = {
   ...SPECS_WORKFLOW_ROUTES,
   ...OBJECT_ROUTES,
   ...FILE_TRANSFER_ROUTES,
+  ...PREVIEW_ROUTES,
   ...SOURCE_SIGN_IN_ROUTES,
   ...NOTIFICATION_ROUTES,
+  ...PUSH_ROUTES,
   ...USAGE_ROUTES,
   ...BILLING_ROUTES,
   ...FLAGS_ROUTES,
@@ -262,6 +282,8 @@ export const ROUTES = {
   ...SPECS_CUTOVER_ROUTES,
   ...SPECS_RECOVERY_ROUTES,
   ...SPECS_RECOVERY_TREE_ROUTES,
+  ...SPECS_RECOVERY_REPORT_ROUTES,
+  ...SPECS_RECOVERY_WORK_ROUTES,
   ...SPECS_PAGES_TO_TAKE_ROUTES,
   ...SPECS_RECHECK_ROUTES,
   ...SPECS_OLD_SPECS_ROUTES,
@@ -291,6 +313,7 @@ export const ROUTES = {
   ...SPECS_TOPIC_ROUTES,
   ...SPECS_REQUIREMENT_CASE_ROUTES,
   ...SPECS_PAGE_DEPTH_ROUTES,
+  ...SPECS_DEPTH_ROUTES,
   ...SPECS_SCOPE_ROUTES,
   ...SPECS_GOALS_ROUTES,
   ...SPECS_VARIANT_ROUTES,
@@ -349,6 +372,7 @@ export const ROUTES = {
   ...SPECS_COMMENT_CHECK_ROUTES,
   ...SPECS_FEATURE_DESIGN_ROUTES,
   ...SPECS_OFFER_ROUTES,
+  ...SPECS_FLAG_ROUTES,
   ...SPECS_REVIEW_WALK_ROUTES,
   ...SPECS_MEETINGS_ROUTES,
   ...SPECS_PAGE_ALERT_ROUTES,
@@ -377,6 +401,8 @@ export const ROUTES = {
   ...SPECS_KNOWLEDGE_ROUTES,
   ...KNOWLEDGE_CONNECTION_ROUTES,
   ...RELAY_ROUTES,
+  ...OWN_MACHINE_ROUTES,
+  ...NETWORK_ROUTES,
   ...KNOWLEDGE_PRIVATE_ROUTES,
   ...KNOWLEDGE_TREE_ROUTES,
   ...KNOWLEDGE_REMOVAL_ROUTES,
@@ -394,6 +420,7 @@ export const ROUTES = {
   ...SPECS_THEME_VERDICT_ROUTES,
   ...SPECS_THEME_ANSWER_ROUTES,
   ...SPECS_FINDING_ROUTES,
+  ...CODE_FINDING_ROUTES,
   ...SPECS_STANDARDS_ROUTES,
   ...SSO_ROUTES,
   ...PRIVACY_ROUTES,
@@ -403,6 +430,7 @@ export const ROUTES = {
   ...AI_SETTINGS_ROUTES,
   ...MODEL_WORDS_ROUTES,
   ...AGENT_LIMITS_ROUTES,
+  ...BUDGET_ROUTES,
   ...DIRECTORY_ROUTES,
   ...STUDIO_AREA_ROUTES,
 } as const

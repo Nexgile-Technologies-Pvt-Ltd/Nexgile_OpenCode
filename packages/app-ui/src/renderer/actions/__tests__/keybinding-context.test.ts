@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { setDismissibleLayerBridge } from '../../lib/dismissible-layer-bridge'
 import { actions, type ActionId } from '../definitions'
 import type { ActionDefinition } from '../types'
-import { evaluateWhen, getKeybindingContext, hotkeyAllowedInTerminal } from '../keybinding-context'
+import { belongsToScreen, evaluateWhen, getKeybindingContext, hotkeyAllowedInTerminal } from '../keybinding-context'
 
 const originalDocument = globalThis.document
 
@@ -79,6 +79,13 @@ describe('terminal focus', () => {
     } as unknown as KeyboardEvent
     expect(getKeybindingContext(inside).terminalFocus).toBe(true)
     expect(getKeybindingContext(outside).terminalFocus).toBe(false)
+  })
+
+  it('gives every key to a program on the workspace\'s screen while the person drives it', () => {
+    const typed = (inside: string | null) => ({ target: { closest: (selector: string) => (selector === inside ? {} : null) } }) as unknown as KeyboardEvent
+    expect(belongsToScreen(typed('[data-takes-keys]'))).toBe(true)
+    expect(belongsToScreen(typed('[data-terminal]'))).toBe(false)
+    expect(belongsToScreen({ target: null } as unknown as KeyboardEvent)).toBe(false)
   })
 
   it('keeps shell keys for the shell and lets the terminal toggle and macOS ⌘ shortcuts through', () => {

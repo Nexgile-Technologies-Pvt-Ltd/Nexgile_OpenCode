@@ -33,7 +33,7 @@ describe('the address', () => {
 
 describe('words', () => {
   test('every state, pause, filter, reason and error has its sentence', () => {
-    const keys = [...RECOVERY_RUN_STATES.map((s) => RUN_STATE_KEYS[s]), ...RECOVERY_PAUSES.map((p) => PAUSE_KEYS[p]), ...RECOVERY_AREA_STATES.map((s) => AREA_STATE_KEYS[s]), ...AREA_FILTERS.map((f) => FILTER_KEYS[f]), ...RECOVERY_ERRORS.map((e) => REPOSITORY_ERROR_KEYS[e]), ...['timeout', 'cost_limit', 'lost', 'no_documents', 'tools_unreachable', 'code_unavailable', 'repository_removed', 'canceled', 'turn_failed', 'constructor'].map(areaErrorKey)]
+    const keys = [...RECOVERY_RUN_STATES.map((s) => RUN_STATE_KEYS[s]), ...RECOVERY_PAUSES.map((p) => PAUSE_KEYS[p]), ...RECOVERY_AREA_STATES.map((s) => AREA_STATE_KEYS[s]), ...AREA_FILTERS.map((f) => FILTER_KEYS[f]), ...RECOVERY_ERRORS.map((e) => REPOSITORY_ERROR_KEYS[e]), ...['timeout', 'cost_limit', 'lost', 'no_documents', 'tools_unreachable', 'code_unavailable', 'repository_removed', 'canceled', 'turn_failed', 'constructor'].map((code) => areaErrorKey(code))]
     for (const key of keys) expect([key, i18n.exists(key)]).toEqual([key, true])
     for (const reason of RECOVERY_LEFT_OUT_REASONS) {
       const { key, values } = leftOutWords({ reason, files: 1234 })
@@ -124,6 +124,11 @@ describe('the areas', () => {
     // a repository that was disconnected has no id any more, so its name counts too
     const gone = (n: number, fullName: string) => area(n, { repository: { id: null, fullName } })
     expect(canJoin(gone(1, 'a/x'), [gone(1, 'a/x'), gone(2, 'a/y'), gone(3, 'a/x')]).map((a) => a.position)).toEqual([3])
+    // DGN-2: a page of the design has no files, and is no part of an area
+    const page = area(4, { files: 0, page: { kind: 'part', name: 'billing-part', documentId: null, suggested: 0 } })
+    expect(canJoin(area(1), [area(1), area(2), page]).map((a) => a.position)).toEqual([2])
+    const made = { ...page, page: { ...page.page!, documentId: uid(9) } }
+    expect([kept([page], [page])[0] === page, kept([page], [made])[0] === made]).toEqual([true, true])
   })
 
   test('that did not change stay the same objects, so that their rows are not drawn again', () => {

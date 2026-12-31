@@ -75,7 +75,7 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
   /** Below many providers nobody would find it. */
   const isFirst = providers.length > FEW_BESIDE
   return (
-    <Page title={t('models.title')} known={known} actions={data?.canAdd && maySee({ needs: 'models.save_connection' }, area.roles) && <AddProvider area={area.id} me={me.id} known={known} onAdded={(name, model) => setAdded({ name, model })} />}>
+    <Page title={t('models.title')} known={known} actions={data?.canAdd && maySee({ needs: 'models.save_connection' }, area.roles) && <AddProvider area={area} me={me.id} known={known} onAdded={(name, model) => setAdded({ name, model })} />}>
       <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('models.what')}</p>
       {data && data.roles.every(({ setting }) => setting === null) && maySee({ needs: 'settings.set' }, area.roles) && (
         <div className="mb-6 max-w-4xl">

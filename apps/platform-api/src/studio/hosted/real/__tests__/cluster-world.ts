@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import tls from 'node:tls'
 import { startFakeBusiness } from '../../../../../../../infra/dev/fake-business.ts'
 import { startFakeSignIn } from '../../../../../../../infra/dev/fake-sign-in.ts'
-import { type KindPlace, kubectlIn, NAMES, PLACE_AT } from '../../../../../../../infra/hosted/kubernetes/kind/prepare.ts'
+import { type KindPlace, kubectlIn, NAMES, PLACE_AT, VERSIONS } from '../../../../../../../infra/hosted/kubernetes/kind/prepare.ts'
 import { orgsWorld, type Person, twoOrgs } from '../../../../../test/helpers/two-orgs.ts'
 import { loadConfig } from '../../../../config.ts'
 import { startServers, WebSocketRouteRegistry } from '../../../../server.ts'
@@ -82,14 +82,16 @@ export async function clusterWorld(invoices: ReadonlyArray<{ id: string; custome
   const books = business.openWorld({ ledgerly: { customers: [{ id: 'cus-1' }], invoices: [...invoices] } })
   const s3 = new URL(S3.address)
   const front = startFront(place.outside, (host) =>
-    host === NAMES.studio || host.endsWith(`.${NAMES.region}`) ? port : host === NAMES.files ? Number(s3.port) : host === NAMES.signIn ? signInPort : host === NAMES.system || host === NAMES.other ? business.port : null)
+    host === NAMES.studio || host.endsWith(`.${NAMES.region}`) ? port : host === NAMES.files || host === NAMES.copies ? Number(s3.port) : host === NAMES.signIn ? signInPort : host === NAMES.system || host === NAMES.other ? business.port : null)
   const door = startDoor(place.door)
   const { hosted } = loadConfig({
     NEXGILE_ENV: 'test', PLATFORM_PUBLIC_URL: `https://${NAMES.studio}`, DATABASE_URL: process.env.TEST_DATABASE_URL, PLATFORM_MASTER_KEY: randomBytes(32).toString('base64'),
     STUDIO_HOSTED_REAL: 'all', STUDIO_HOSTED_REGIONS: 'eu', STUDIO_HOSTED_IMAGE: place.image,
     STUDIO_HOSTED_EU_NAME: 'EU, this computer', STUDIO_HOSTED_EU_ADDRESS: `https://${NAMES.region}`, STUDIO_HOSTED_EU_PROVIDER: 'kubernetes',
-    STUDIO_HOSTED_EU_WITHIN: 'kind', STUDIO_HOSTED_EU_MACHINES_REGION: 'kind', STUDIO_HOSTED_EU_LOGS_REGION: 'kind', STUDIO_HOSTED_EU_GOES_OUT_FROM: place.outside,
+    STUDIO_HOSTED_EU_WITHIN: 'kind,kind-2', STUDIO_HOSTED_EU_MACHINES_REGION: 'kind', STUDIO_HOSTED_EU_LOGS_REGION: 'kind', STUDIO_HOSTED_EU_GOES_OUT_FROM: place.outside,
     STUDIO_HOSTED_EU_BUCKETS_ADDRESS: `https://${NAMES.files}`, STUDIO_HOSTED_EU_BUCKETS_REGION: 'kind', STUDIO_HOSTED_EU_BUCKETS_KEY_ID: S3.id, STUDIO_HOSTED_EU_BUCKETS_KEY: S3.key,
+    // the second place has buckets and users of other names, behind another address
+    STUDIO_HOSTED_EU_COPIES_ADDRESS: `https://${NAMES.copies}`, STUDIO_HOSTED_EU_COPIES_REGION: 'kind-2', STUDIO_HOSTED_EU_COPIES_KEY_ID: S3.id, STUDIO_HOSTED_EU_COPIES_KEY: S3.key, STUDIO_HOSTED_IMAGE_VERSION: VERSIONS.now,
     STUDIO_HOSTED_EU_RUNNER_TLS_CA_FILE: file('runners.pem'), STUDIO_HOSTED_EU_RUNNER_TLS_CA_KEY_FILE: file('runners.key'), STUDIO_HOSTED_EU_RUNNER_DIAL_PROXY: door.address,
     STUDIO_HOSTED_EU_RUNNER_K8S_API: place.api, STUDIO_HOSTED_EU_RUNNER_K8S_API_TOKEN_FILE: file('token'), STUDIO_HOSTED_EU_RUNNER_K8S_API_CA_FILE: file('cluster.pem'),
     STUDIO_HOSTED_EU_RUNNER_K8S_NAMESPACE: place.namespace, STUDIO_HOSTED_EU_RUNNER_K8S_SERVICE: place.namespace, STUDIO_HOSTED_EU_RUNNER_K8S_RUNTIME_CLASS: 'runc',
@@ -105,7 +107,7 @@ export async function clusterWorld(invoices: ReadonlyArray<{ id: string; custome
   /** A browser of the internet, that knows where the names lead. */
   const browser = (who: Person): Browser => new Browser(app, '', who, ({ hostname }) => `http://127.0.0.1:${hostname === NAMES.signIn ? signInPort : port}`)
   return {
-    app, books, browser, business, c, env, kubectl, people, place, w, ...steps({ app, c, env, issuer: people.issuer, w }),
+    app, books, browser, business, c, config: hosted!, env, kubectl, people, place, w, ...steps({ app, c, env, issuer: people.issuer, w }),
     async close(): Promise<void> {
       // nothing of a test stays in the cluster
       for (const { machines } of env.places.values()) {
@@ -114,6 +116,8 @@ export async function clusterWorld(invoices: ReadonlyArray<{ id: string; custome
           await machines.removeSpace(spaceId)
         }
       }
+      // a volume that waits for its seven days has no machine any more
+      kubectl(['--namespace', place.namespace, 'delete', 'persistentvolumeclaims', '--selector', 'nexgile.managed=1', '--wait=false'])
       servers.forceClose()
       front.stop()
       door.stop()

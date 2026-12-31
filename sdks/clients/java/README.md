@@ -29,12 +29,13 @@ run.events().forEach(event -> System.out.println(event.name()));
 System.out.println(run.result().output());
 ```
 
-[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. Three programs of [the folder `examples`](examples) run there:
+[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. Four programs of [the folder `examples`](examples) run there:
 
 ```sh
 java -cp nexgile-runtime-0.0.0.jar Refund.java       # a letter goes in, and what was done about it comes out
 java -cp nexgile-runtime-0.0.0.jar More.java         # what went wrong, files, all runs, a call of the Runtime
 java -cp nexgile-runtime-0.0.0.jar HelpDesk.java     # a conversation in the name of a person
+java -cp nexgile-runtime-0.0.0.jar Remember.java     # what a CRM knows, for the next case
 ```
 
 One `NexgileRuntime` serves all threads of a program. An interrupt ends what a thread waits for (`NexgileException.Stopped`).
@@ -67,6 +68,27 @@ System.out.println(finance.fetchFile(photo.id()).length + " bytes");
 
 `photo` stands in the input of a start as it is: `finance.start("claim", Map.of("photo", photo))`.
 
+## What agents remember
+
+An administrator makes an access key of the kind **Program for the memory** for this, which can do nothing else. The same `key` of the same `source` is the same entry, however often you send it.
+
+```java
+var sent = finance.memory().put(Remembered.about("customer", "cus-1001").kind("agreement").text("30 days to pay").key("crm-8817").source("CRM"));
+System.out.println(sent.is());
+
+// all that has changed since yesterday, also thousands
+for (var one : finance.memory().putAll(CRM)) System.out.println(one.key() + " " + one.is() + " " + (one.message() == null ? "" : one.message()));
+
+// what is remembered about a customer
+finance.memory().entries(Map.of("customer", "cus-1001"), Map.of()).forEach(entry -> System.out.println(entry.text() + " from " + entry.source()));
+
+// a correction
+var found = finance.memory().find("how many days to pay", Map.of("customer", "cus-1001")).entries().get(0);
+finance.memory().change(found.id(), found.version(), Memory.Change.text("14 days to pay"));
+```
+
+An entry that is not kept is no error: `is()` says `refused`, and `why()` and `message()` say the reason.
+
 ## The ends of all your runs
 
 ```java
@@ -93,3 +115,22 @@ static int onCall(byte[] body, Function<String, String> header, String secret) {
 `header` gives a header by its name, such as `request::getHeader` of a servlet.
 
 Apache License 2.0.
+
+## Checks for a model of your own
+
+A program with a model of its own can have each text and each call of a tool looked at, before and after, with the rules of your company. An administrator writes the policy and makes the key: [how it works](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/checks-for-programs.md).
+
+```java
+var guard = new NexgileRuntime().area("finance").guard("shop");
+var asked = guard.prompt(
+    "My name is Kim Schneider, IBAN AT61 1904 3002 3457 3201. Where is my money?",
+    Map.of("talk", "chat-7"));
+
+if (List.of("go_on", "changed").contains(asked.result())) {
+    System.out.println(guard.reply(myModel(asked.text()), Map.of("talk", "chat-7")).text());
+} else {
+    System.out.println(asked.says() != null ? asked.says() : asked.ask().question());
+}
+```
+
+`changed` means: go on with what stands in the answer. While the Runtime is away this raises an error, so nothing goes on unchecked, unless you give `guard.whenAway(…)`. The whole talk with a call of a tool is `examples/AskBefore.java`.

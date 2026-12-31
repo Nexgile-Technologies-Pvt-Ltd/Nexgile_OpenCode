@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { fieldOf } from '../../starts/input.ts'
+import type { AreaOfMe } from '../../pages/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import type { AddressValue, OneAddress } from '../form.ts'
@@ -9,7 +10,7 @@ import { formKey, ofWorkflow } from '../words.ts'
 import { TheAddress } from './AddressForm.tsx'
 import { SecretPart } from './SecretPart.tsx'
 
-export function AddressFacts({ area, one, isAdministrator, at, refresh }: { area: string; one: OneAddress; isAdministrator: boolean; at: number | null; refresh(): void }) {
+export function AddressFacts({ area, one, isAdministrator, at, refresh }: { area: AreaOfMe; one: OneAddress; isAdministrator: boolean; at: number | null; refresh(): void }) {
   const { t } = useTexts()
   const { address } = one
   const value = one.value as unknown as AddressValue | null

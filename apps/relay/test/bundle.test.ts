@@ -27,12 +27,13 @@ test('of platform-api only the kinds of connection, requests to a Git server and
     'modules/git/bitbucket/names.ts',
     'modules/git/ref-updates.ts',
     'modules/git/url-normalise.ts',
+    'modules/runners/providers/der.ts',
     'relay/confluence-requests.ts',
     'relay/git-events.ts',
     'relay/git-requests.ts',
     'relay/jira-requests.ts',
   ])
-  expect(inputs.filter((path) => !/^(?:apps\/(?:relay|platform-api)\/src|packages\/(?:document-systems|platform-client)\/src)\/|node_modules\//.test(path))).toEqual([])
+  expect(inputs.filter((path) => !/^(?:apps\/(?:relay|platform-api)\/src|packages\/(?:document-systems|platform-client|tunnel)\/src)\/|node_modules\//.test(path))).toEqual([])
 })
 
 test('of the readers of document systems only what reads a Confluence, and what every reader needs', () => {

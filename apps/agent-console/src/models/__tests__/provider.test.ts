@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type Draft, draftOf, emptyDraft, isSameDraft, labelsIn, leadsElsewhere, newLabels, partsOf, placeOf, problemsOf, signsInOtherwise, valueOf, YES } from '../provider.ts'
+import { type Draft, draftOf, emptyDraft, isSameDraft, labelsIn, leadsElsewhere, newLabels, ownPartsOf, partsOf, placeOf, problemsOf, signsInOtherwise, valueOf, withNamed, YES } from '../provider.ts'
 
 const ADDRESS = 'https:' + '//example.test'
 const azure = (more: Partial<Draft> = {}): Draft => ({ kind: 'azure-openai', way: 'machine', ...more, fields: { address: ADDRESS, ...more.fields } })
@@ -74,4 +74,21 @@ test('where in the form something stands that the Runtime has found', () => {
   expect(at(client(), 'value.address', 'value.access.tenant', 'value.access', 'value.labels.0', 'value.kind', 'keys.secret')).toEqual(['address', 'tenant', 'way', 'labels', 'kind', 'keys.secret'])
   expect(at(client(), 'value', 'reason', 'keys.key', 'keys', 'value.access.identity', 'value.region')).toEqual([null, null, null, null, 'way', null])
   expect(at(azure({ way: 'key' }), 'value.key', 'value.tenant')).toEqual(['way', null])
+})
+
+test('a part of the sign-in can be a secret of the area, and nobody types that one', () => {
+  const own = client({ proof: 'certificate', isLocked: YES })
+  expect(ownPartsOf(own)).toEqual(['certificate', 'password'])
+  const shared = withNamed(own, 'certificate', 'azure-certificate')
+  expect(valueOf(shared).access).toEqual({ tenant: 't-1', clientId: 'c-1', certificate: { named: 'azure-certificate' }, password: 'stored' })
+  expect(ownPartsOf(shared)).toEqual(['password'])
+  expect(draftOf(valueOf(shared))).toEqual(shared)
+  // its own again, and the other part stays as it was
+  expect(ownPartsOf(withNamed(withNamed(shared, 'password', 'azure-password'), 'certificate', null))).toEqual(['certificate'])
+  for (const [draft, value] of [
+    [azure({ way: 'key', named: { key: 'shop-key' } }), { kind: 'azure-openai', address: ADDRESS, key: { named: 'shop-key' } }],
+    [{ kind: 'amazon-bedrock', way: 'key', fields: { region: 'eu-central-1' }, named: { key: 'shop-key' } }, { kind: 'amazon-bedrock', region: 'eu-central-1', access: { key: { named: 'shop-key' } } }],
+  ] as Array<[Draft, object]>) expect([valueOf(draft), draftOf(valueOf(draft))]).toEqual([value, draft] as never)
+  // another way to sign in has other parts
+  expect(valueOf({ ...azure({ named: { key: 'shop-key' } }), way: 'machine' })).toEqual({ kind: 'azure-openai', address: ADDRESS, access: 'machine' })
 })

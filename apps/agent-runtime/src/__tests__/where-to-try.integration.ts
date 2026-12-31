@@ -6,6 +6,7 @@ import { addStudioLink, deleteStudioLink } from '@nexgile/agent-runtime/store'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
+import { placeToImprove } from '../where-to-try.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 
 const TRY = '/api/v1/areas/finance/models/try'
@@ -51,6 +52,22 @@ const ask = async (by: TestCaller = who.all, at = TRY, of = program) => {
   return status === 200 ? body : status
 }
 const link = () => program.runtime.store.asAdministrator((tx) => addStudioLink(tx, LINK))
+
+test('where Studio goes on with what was low in an area (EVA-4), and why it cannot', async () => {
+  const { store, settings: read } = program.runtime
+  const why = (orders: string[] | null, improvesIn: string | null, features = ['quality']) => placeToImprove({
+    store, areaSettings: { of: () => improvesIn } as unknown as Program['runtime']['areaSettings'],
+    settings: { ...read, studio: orders && { ...read.studio!, orders: orders as never }, areas: read.areas.map((one) => ({ ...one, features: features as never })) },
+  }, 'finance')
+  expect(await why(null, 'try-out')).toEqual({ studio: null, whyNot: 'none' })
+  expect(await why(['try'], 'try-out')).toEqual({ studio: null, whyNot: 'not_taken' })
+  expect(await why(['tests'], 'try-out')).toEqual({ studio: null, whyNot: 'not_connected' })
+  await link()
+  expect(await why(['tests'], null)).toEqual({ studio: null, whyNot: 'not_allowed' })
+  expect(await why(['tests'], 'try-out', [])).toEqual({ studio: null, whyNot: 'not_allowed' })
+  expect(await why(['tests'], 'try-out')).toEqual({ studio: { address: 'https://studio.example.com', runtime: 'runtime-7' }, whyNot: null })
+  await store.asAdministrator((tx) => deleteStudioLink(tx, LINK.publicKey))
+})
 
 describe('where the chat of Studio can work', () => {
   test('nowhere before the Runtime is connected, and nothing is said about its areas', async () => {

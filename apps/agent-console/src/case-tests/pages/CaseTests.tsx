@@ -17,6 +17,8 @@ import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { byName, type ListedTest, TEST_STATES, testPath, type TestState, waitsText } from '../words.ts'
+import { setPath } from '../sets/address.ts'
+import { NewestSets } from '../sets/NewestSets.tsx'
 import { KnownTest, Test, titleOf, useCaseTest } from './CaseTest.tsx'
 
 export function CaseTests(props: ConsolePageProps) {
@@ -50,6 +52,11 @@ function One({ area, me, test }: ConsolePageProps & { test: string }) {
               </Link>
               <span className="text-secondary"> · {t('caseTests.of', { package: visible(data.packageTitle ?? data.package), version: visible(data.version) })}</span>
             </p>
+            {data.set && (
+              <p className="mb-4 text-label wrap-anywhere">
+                {t('caseTests.inSet')} <Link to={setPath(area.id, data.set.id, { test: data.id })} className="font-medium underline underline-offset-2"><bdi>{visible(data.set.name)}</bdi></Link>
+              </p>
+            )}
             <Test area={area} me={me} known={known} test={data} isWhole onChanged={() => undefined} onGone={goBack} />
           </div>
         )}
@@ -94,6 +101,7 @@ function List({ area }: ConsolePageProps) {
               <Notice>{t(`caseTests.is.${data.caseTests}`)}</Notice>
             </div>
           )}
+          <NewestSets area={area.id} />
           {isLong && (
             <ListForm values={{ search, state: only ?? '' }} from={before} found={{ count: tests.length, hasMore: data.next !== null, nothing }} send={t('runs.list.find')} onSend={go}>
               <ListField label={t('caseTests.search')} className="min-w-0 flex-1 basis-56">

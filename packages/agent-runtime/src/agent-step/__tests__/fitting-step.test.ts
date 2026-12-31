@@ -108,7 +108,7 @@ describe('a message in a talk', () => {
       const { result, found, model } = await send('', PICTURE)
       expect([result.kind, model.asked.length]).toEqual(['done', 0])
       expect(found).toMatchObject([{ topics: { is: 'unknown', by: null, without: 'only_in_file' }, became: 'goes_on' }])
-      const points = await send('What does this mean?', PICTURE, only(), new SortingModel([says('The answer.')], KNOWS, () => says('{"talk": false, "file": true, "parts": []}')))
+      const points = await send('What does this mean?', PICTURE, only(), new SortingModel([says('The answer.')], KNOWS, () => says('{"parts": [{"wants": "what it means", "about": "file", "topics": [], "sure": 90}]}')))
       expect(points.model.asked[0]!.messages[0]!.text).toContain('screen.png')
       expect(points.model.asked[0]!.instructions).toContain('nobody could read here')
       expect(points.found).toMatchObject([{ topics: { is: 'unknown', without: 'only_in_file' } }])
@@ -121,7 +121,7 @@ describe('a message in a talk', () => {
     })
 
     test('a model that says "only in the file" when there is none, is not believed', async () => {
-      const { found, model } = await run(inTalk('Can you write me a poem?', only()), new SortingModel([says('The answer.')], KNOWS, () => says('{"talk": false, "file": true, "parts": []}')))
+      const { found, model } = await run(inTalk('Can you write me a poem?', only()), new SortingModel([says('The answer.')], KNOWS, () => says('{"parts": [{"wants": "what it means", "about": "file", "topics": [], "sure": 90}]}')))
       expect(model.asked).toHaveLength(2)
       expect(found).toMatchObject([{ topics: { without: 'answer_invalid' } }])
     })
@@ -196,6 +196,9 @@ describe('who says what a text is about', () => {
     expect(model.asked).toHaveLength(2)
     expect(model.asked[1]!.messages.map(({ role }) => role)).toEqual(['user', 'assistant', 'user'])
     expect(found).toMatchObject([{ topics: { is: 'unknown', without: 'answer_invalid' } }])
+    // a rule that wants to know it does not take that for a yes
+    const waits = await run(inTalk(POEM, only({ away: 'wait' })), new SortingModel([says('The answer.')], KNOWS, () => says('It is a poem.')))
+    expect([ends(waits.result), waits.model.requests.length, waits.found]).toEqual([{ code: 'model_unavailable', says: undefined }, 0, []])
   })
 
   test('the judge gets the text as the content rules let it out, and the limits of the step count its question', async () => {

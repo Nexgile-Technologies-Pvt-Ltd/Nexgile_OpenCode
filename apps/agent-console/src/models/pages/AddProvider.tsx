@@ -1,18 +1,19 @@
 /** The button that adds a connection to models, and its dialog. */
 import { useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
+import type { AreaOfMe } from '../../pages/index.ts'
 import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import type { ModelsOfArea } from '../draft.ts'
-import { type Draft, emptyDraft, NAME, partsOf, type Provider, PROVIDERS, valueOf, WAYS } from '../provider.ts'
+import { type Draft, emptyDraft, NAME, ownPartsOf, type Provider, PROVIDERS, valueOf, WAYS, withNamed } from '../provider.ts'
 import { PROVIDER_NAMES, wayWords } from '../provider-words.ts'
 import { type Given, MoreFields, PlaceFields, SignInFields, useWrong, WhyNot } from './ProviderFields.tsx'
 
 export interface AddProviderProps {
-  area: string
+  area: AreaOfMe
   me: string
   known: Shown<ModelsOfArea>
   /** `model`: the one that somebody wants to test it with. Empty: none. */
@@ -30,7 +31,7 @@ export function AddProvider({ area, me, known, onAdded }: AddProviderProps) {
   const [given, setGiven] = useState<Given>({})
   const done = useRef<Answer<'models.save_connection'> | null>(null)
   const { connections = [], newOnes = [] } = known.data ?? {}
-  const parts = partsOf(draft)
+  const parts = ownPartsOf(draft)
   const own = Object.fromEntries(parts.flatMap((part) => ((given[part] ?? '').trim() === '' ? [] : [[part, given[part]!]])))
   const isReady = (): boolean => {
     const problem = !NAME.test(name) ? 'models.provider.name.wrong' : [...connections, ...newOnes].some((one) => one.name === name) ? 'models.provider.name.taken' : null
@@ -61,7 +62,7 @@ export function AddProvider({ area, me, known, onAdded }: AddProviderProps) {
       send={async (reason) => {
         done.current = null
         try {
-          done.current = await client('models.save_connection', { params: { area, connection: name }, body: { value: valueOf(draft), keys: parts.length === 0 ? null : own, replaces: null, reason } })
+          done.current = await client('models.save_connection', { params: { area: area.id, connection: name }, body: { value: valueOf(draft), keys: parts.length === 0 ? null : own, replaces: null, reason } })
         } catch (error) {
           if (error instanceof Error && 'fields' in error) say(draft, error as NonNullable<Failure['error']>)
           throw error
@@ -145,6 +146,11 @@ export function AddProvider({ area, me, known, onAdded }: AddProviderProps) {
             set={setDraft}
             wrong={wrong}
             heal={heal}
+            area={area}
+            choose={(part, one) => {
+              heal(`keys.${part}`)
+              setDraft(withNamed(draft, part, one))
+            }}
             parts={parts}
             given={given}
             give={(part, value) => {

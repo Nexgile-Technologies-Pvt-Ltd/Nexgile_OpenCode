@@ -147,3 +147,23 @@ describe('making the changes', () => {
     expect(drawn(ask(shop(), { do: 'move', feature: 'ADM', under: null, after: 'BSK' }).features).map((l) => l.trim().split(' ')[0])).toEqual(['BSK', 'ADM', 'ORD', 'ORD-C', 'RET'])
   })
 })
+
+describe('a product without code', () => {
+  const NEW: DraftFeature[] = [{ name: 'Invoices', code: 'INV', parts: [{ name: 'Approve one', code: 'INV-A' }] }, { name: 'Exports', code: 'EXP', later: true, parts: [{ name: 'For the tax adviser', code: 'EXP-T', later: true }] }, { name: 'Reports', code: 'REP', idea: 'People expect them' }]
+  test('the prompt says for each when it comes and what is an idea, and counts no files', () => {
+    const text = buildTreeAskPrompt({ text: 'Reports later', features: shop(NEW), language: 'English', isNew: true })
+    expect(text).toContain('- INV: "Invoices" (first release)')
+    expect(text).toContain('- EXP: "Exports" (later, not in the first release)')
+    expect(text).toContain('- REP: "Reports" (first release; an idea of the agent: no document asks for it)')
+    expect(text).toContain('{"do": "release"')
+    expect(text).not.toContain(' files')
+    expect(buildTreeAskPrompt({ text: 'x', features: shop(), language: 'English' })).not.toContain('{"do": "release"')
+  })
+  test('one is put later or into the first release', () => {
+    const read = parse({ changes: [{ do: 'release', feature: 'REP', later: true }, { do: 'release', feature: 'EXP-T', later: false }, { do: 'release', feature: 'INV', later: 'yes' }], answer: 'x' })!
+    expect(read).toMatchObject({ changes: [{ do: 'release', feature: 'REP', later: true }, { do: 'release', feature: 'EXP-T', later: false }], unusable: 1 })
+    const now = ask(shop(NEW), ...read.changes)
+    expect(now.features.filter((f) => f.later).map((f) => f.code)).toEqual(['REP'])
+    expect(now.made).toBe(2)
+  })
+})

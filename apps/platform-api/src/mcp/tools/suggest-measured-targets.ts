@@ -8,7 +8,6 @@
  *   record of `suggest_spec_change`. Kill switch `specs.measurements`.
  */
 import type { MeasuredTargetProblem } from '@nexgile/platform-client'
-import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { MEASUREMENTS_FLAG } from '../../specs/measurements/service.ts'
 import { MeasuredTargetsNotWritten, MeasuredTargetsRefused, planTargets, suggestTargets } from '../../specs/measurements/targets.ts'
 import { withTurnWrite } from '../agent-turn.ts'
@@ -52,7 +51,7 @@ export const suggestMeasuredTargetsTool = defineSpecsTool('suggest_measured_targ
       throw new McpToolFailure('invalid_input', `Nothing was suggested. ${err.targets.map((t) => `${input.targets[t.index]!.measurement}: ${MEASURED_TARGET_PROBLEM_WORDS[t.problem]}${t.detail ? ` (${t.detail})` : ''}`).join('; ')}.`)
     }
   })
-  await checkTurnRules(deps, ctx, { orgId: place.org.id, projectId: place.projectId, action: skillRuleActionOfKind('requirements') })
+  await checkTurnRules(deps, ctx, { orgId: place.org.id, projectId: place.projectId, action: 'requirements.write' })
   checkRoomAtEnd('requirements', plan.sizeBytes, JSON.stringify(plan.targets.map((t) => t.text)))
 
   const made = await withTurnWrite(deps, ctx, { kind: 'suggestion', documentId: input.document }, async () => {

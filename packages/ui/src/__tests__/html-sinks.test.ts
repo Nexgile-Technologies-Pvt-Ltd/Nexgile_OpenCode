@@ -102,6 +102,11 @@ export const ALLOWED_SINKS: Record<string, AllowedSink> = {
     source: 'an artifact\'s or a preview\'s HTML, sent by the app to the frames origin',
     safe: 'written into the frame\'s own document on the frames origin (WEB-13), a different site from the app with its own policy; it never reaches the app page',
   },
+  'apps/web/src/studio/mail-designs/Preview.tsx': {
+    sinks: { srcdoc: 1 },
+    source: 'the made-up email that `drawMail` (packages/agent-spec/src/mail-designs) draws in the design of a product',
+    safe: 'cleanMailHtml takes scripts, handlers and frames out of the design and every word is escaped; the iframe\'s sandbox has no allow-scripts, allow-forms, allow-popups or allow-top-navigation, so nothing in it runs or leads anywhere',
+  },
 }
 
 const EXCLUDED = [/(^|\/)__tests__\//, /\.test\.tsx?$/, /\.e2e\.ts$/, /(^|\/)playground\//, /\.d\.ts$/]

@@ -72,7 +72,7 @@ import {
   type UploadResult,
 } from './files.ts'
 import { awayOf, connectionAt, relaySeenAt } from './connections/where.ts'
-import { createFolder } from './folders.ts'
+import { createFolder, folderPaths } from './folders.ts'
 import { comesBack, goes } from './withdrawals/store.ts'
 import { cutTo, type KnowledgeContentType, numberedName } from './limits.ts'
 import { careOn, endedAt } from './connections/access.ts'
@@ -512,19 +512,22 @@ export async function deleteSourceFile(tx: OrgTx, sourceId: string, externalId: 
 }
 
 /** The folders of a path that fit KB-2's levels: the parts past the fifth level become the last folder's name. */
-export function foldersOfPath(path: readonly string[]): string[] {
-  const head = path.slice(0, KNOWLEDGE_FOLDER_MAX_DEPTH - 1)
-  const rest = path.slice(KNOWLEDGE_FOLDER_MAX_DEPTH - 1)
+export function foldersOfPath(path: readonly string[], levels = KNOWLEDGE_FOLDER_MAX_DEPTH): string[] {
+  if (levels < 1) return []
+  const head = path.slice(0, levels - 1)
+  const rest = path.slice(levels - 1)
   return rest.length === 0 ? head : [...head, cutTo(rest.join(' - '), KNOWLEDGE_FOLDER_NAME_MAX_CHARS)]
 }
 
 /**
  * The folder of a path in the place, making the ones that are missing (KB-2's names, limits and events); null for the
- * top. `orNearest`: where no further folder can be made, the last one there is, instead of 422 `limit_reached`.
+ * top. `orNearest`: where no further folder can be made, the last one there is, instead of 422 `limit_reached`. `below`: the path
+ * begins in this folder of the place (EAS-4), and only the levels under it are left for it.
  */
-export async function ensureFolderPath(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, projectId: string | null, path: readonly string[], opts: { orNearest?: boolean } = {}): Promise<string | null> {
-  let parentId: string | null = null
-  for (const name of foldersOfPath(path)) {
+export async function ensureFolderPath(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, projectId: string | null, path: readonly string[], opts: { orNearest?: boolean; below?: string | null } = {}): Promise<string | null> {
+  let parentId: string | null = opts.below ?? null
+  const above = parentId === null || path.length === 0 ? 0 : ((await folderPaths(tx, [parentId])).get(parentId)?.length ?? 0)
+  for (const name of foldersOfPath(path, KNOWLEDGE_FOLDER_MAX_DEPTH - above)) {
     const found: Array<{ id: string }> = await tx.named('knowledge.folders.find')<{ id: string }>`
       select id from knowledge_folders
       where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid and parent_id is not distinct from ${parentId}::uuid and lower(name) = lower(${name})`

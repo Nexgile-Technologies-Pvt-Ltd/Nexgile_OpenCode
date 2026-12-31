@@ -17,12 +17,12 @@ import { conditionsOf, whichDocuments } from './where.ts'
 /** Nobody has to approve them: whoever tries a draft wants to see what it does with an approved text. */
 const AS_LONG_AS = '9999-12-31'
 
-export function createStandIn({ base, documents, owner }: { base: string; documents: readonly PackageDocument[]; /** A role that stands for them. */ owner: string }): ToolConnector {
-  const system = `the documents that stand in for the knowledge base "${base}" in a try`
+export function createStandIn({ base, isOneOfMany = false, documents, owner }: { base: string; /** The connection names several, and these documents stand for all of them. */ isOneOfMany?: boolean; documents: readonly PackageDocument[]; /** A role that stands for them. */ owner: string }): ToolConnector {
+  const system = `the documents that stand in for ${isOneOfMany ? 'the knowledge bases of this connection' : `the knowledge base "${base}"`} in a try`
   const approved = { owner, until: AS_LONG_AS }
   let read: Document[] | null = null
   const all = (): Document[] => (read ??= documents.map(({ id, title, date, body }): Document => {
-    const about = { page: numberOfDocument(base, id), title, address: `documents/${id}.md`, version: '1', changedAt: date === undefined ? null : `${date}T00:00:00Z` }
+    const about = { page: numberOfDocument(base, id), ...(isOneOfMany && { base }), title, address: `documents/${id}.md`, version: '1', changedAt: date === undefined ? null : `${date}T00:00:00Z` }
     const text = partsOfDocument({ body })
     return text.parts.length > 0 ? { ...about, ...text } : { ...about, unread: 'There is no text in it.' }
   }))

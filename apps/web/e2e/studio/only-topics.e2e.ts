@@ -20,7 +20,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { rulesNow, rulesPath, writeRules } from './support/content-rules.ts'
-import { slowAnswer } from './support/lost-answers.ts'
+import { lineBreaks, serverAway, slowAnswer } from './support/lost-answers.ts'
 import { makeProject, projectPath, type TextFile } from './support/projects.ts'
 import { filesOf, HEAD, save } from './support/releases.ts'
 import { expectNoSidewaysScroll, expectWholeWords, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
@@ -233,6 +233,39 @@ test('what must not get lost: the change of one person while another one saves, 
     expect(await say(hers, NONSENSE)).toEqual([expect.stringMatching(/^stopped 0\.\d\d/)])
     await expectAccessible(hers)
   })
+})
+
+test('the server is away, and the line breaks: a sentence, what was written stays, and the next press does it once', async ({ page, org, consoleGuard }) => {
+  test.slow()
+  consoleGuard.allow(/Failed to load resource/)
+  const project = await makeProject(page.request, org, 'IT help', IT_HELP)
+  await page.goto(contentPath(org, project))
+  await card(page, 'sense').getByRole('switch').click()
+  const talk = card(page, 'talk-to-try')
+  const away = await serverAway(page, /\/content-rules\/try$|\/versions$/)
+  await talk.locator('[data-try-message]').fill(NONSENSE)
+  await talk.locator('[data-try-send]').click()
+  await expect(talk.getByRole('alert')).not.toBeEmpty()
+  await expect(talk.locator('[data-try-message]')).toHaveValue(NONSENSE)
+  await expect(talk.locator('[data-try-said]')).toHaveCount(0)
+  await page.locator('[data-content-save]').click()
+  // what passes is said at the edge of the page, as everywhere: here, and at the talk
+  await expect(page.getByText(en('cloud.errors.unavailable'))).toHaveCount(2)
+  await expect(unsaved(page)).toBeVisible()
+  await expectAccessible(page)
+  await away.back()
+  await talk.locator('[data-try-send]').click()
+  await expect(talk.locator('[data-try-said]')).toHaveCount(1)
+
+  // The version is there, and nobody heard of it
+  const line = await lineBreaks(page, /\/versions$/)
+  await page.locator('[data-content-save]').click()
+  await expect.poll(() => line.done()).toBe(1)
+  await expect(page.locator('[data-content-save]')).toBeEnabled()
+  await line.back()
+  if (await unsaved(page).isVisible()) await page.locator('[data-content-save]').click({ timeout: 2_000 }).catch(() => {})
+  await expect(unsaved(page)).toHaveCount(0)
+  expect((await filesOf(page.request, org, project)).version).toBe(2)
 })
 
 test('a first file with a mistake, the switch that is off, and long names on phones and at 200 %', async ({ page, org }) => {

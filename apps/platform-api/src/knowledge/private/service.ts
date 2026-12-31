@@ -356,8 +356,10 @@ async function isInUse(tx: OrgTx, file: FileRow): Promise<boolean> {
       or exists (select 1 from demands x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from open_point_sides x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from spec_meeting_points x where x.org_id = ${tx.orgId} and x.file_id = ${file.id} and x.state in ('asked', 'done'))
+      or exists (select 1 from spec_meeting_questions x where x.org_id = ${tx.orgId} and x.file_id = ${file.id} and x.state = 'sent')
       or exists (select 1 from vendor_upgrade_notes x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from vendor_upgrade_findings x where x.org_id = ${tx.orgId} and x.said_file = ${file.id})
+      or exists (select 1 from recovery_promises x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from old_spec_files x where x.org_id = ${tx.orgId} and (x.file_id = ${file.id} or x.copy_of = ${file.id}))
       or exists (select 1 from knowledge_files x where x.org_id = ${tx.orgId} and x.superseded_by = ${file.id} and x.status <> 'deleted')
       or exists (select 1 from spec_comment_threads x where x.org_id = ${tx.orgId} and x.document_id = ${file.documentId}::uuid) as used`

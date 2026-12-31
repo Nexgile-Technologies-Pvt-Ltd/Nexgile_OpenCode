@@ -179,15 +179,18 @@ With the rollout switch `specs.full_depth` on (BIG-2) a page that the agent wrot
   is made; the page then has your words, and the history says that a person changed them. What you leave out leaves no trace in the project.
   What you changed and did not accept yet stays with this tab, also when you reload it or your sign-in ends.
 - **A flag says where to look.** A page has one when it rests on a contradiction or an assumption that nobody settled, when an agent that read a rule
-  beside its code could not agree with it, when nothing is written under a heading, when a source is gone since or you may not open it, or when a long run
-  found a second page of the same thing. The most important one is on top. Whoever creates the page with a flag has seen it.
+  beside its code could not agree with it, when nothing is written under a heading, when a source is gone since or you may not open it, when a long run
+  found a second page of the same thing, or when the [second agent](checks.md#is-it-complete) left something open: a question that no source answers, a
+  mistake that only a person can settle, cases without an answer, or requirements that it did not get to. The most important one is on top. While the
+  second agent still looks at a page, the list says so. Whoever creates the page with a flag has seen it.
 - **Where.** The page **Take over** (`/specs/<KEY>/take-over`) lists all pages of an answer or a chat, or of a long run: first those with a flag, **Wait for
   you**, then the ones without, and beside them what is in the project already. **Accept** (**Accept with the flag**) takes one over from the list;
   **Decide** and **Read** open it, with the other pages beside it and **Accept this page** always in reach at the foot. After it the next page that
   waits opens. The way there: **Read the page** on the card of a proposal, **Read all … pages** at the end of an answer, **Read the pages and take them
   over** on a long run.
 - **Somebody was faster.** Two people, two tabs or two presses make one page. Whoever changed words on it that did not go in is told, and can copy them.
-- **Who may.** Whoever may create a page in the project (Editors and above). Everybody else reads, and is told who may.
+- **Who may.** Whoever may create a page in the project (Editors and above). Everybody else reads, and is told who may. The pages of a long run are read by
+  everybody who reads the project, also [while they grow](recovery-runs.md#read-the-pages-while-they-grow); the person whose run it is takes them over.
 - **What changed since.** The page is checked at the moment when you press: a name taken in the meantime is refused, a source that is gone is left out and
   counted, and a rule that a long run corrected since has its new words.
 - **The history** of the page begins with one entry, "Written by the agent, taken over by …", which leads you to your chat. **What happened** says the same.
@@ -197,8 +200,8 @@ suggestions; taking its text over accepts them all. A change of a page that exis
 between what was there. A new design that an [automation](automations.md) makes has its text as suggestions too, because nobody pressed **Create** for it.
 
 The routes are `GET /api/v1/orgs/:orgId/agent-chats/:chatId/pages` (`?messageId=` for one answer), `GET …/spec-projects/:projectId/recovery-runs/:runId/pages`
-and `GET …/agent-chats/:chatId/messages/:messageId/pages/:proposalId`, for the person of the chat only. A page in an answer to somebody else is in the
-list of a run by its title. They write nothing; the page is made by `…/messages/:messageId/apply`, with `text` when you changed it. They are described in
+and `GET …/agent-chats/:chatId/messages/:messageId/pages/:proposalId`, for the person of the chat only. In the list of a run a page of an answer to somebody else
+has the state `not_yours`, and `mayRead` says whether you may read it: `GET …/recovery-runs/:runId/pages/:messageId/:proposalId` gives its text, without a way to take it over. All of them write nothing; the page is made by `…/messages/:messageId/apply`, with `text` when you changed it. They are described in
 [`specs-pages-to-take.ts`](../../packages/platform-client/src/schemas/specs-pages-to-take.ts).
 
 ## Your chat history
@@ -748,7 +751,7 @@ project Editor, Admin or Owner can create these test cases", and the route answe
     it has now. So does the deletion of a work item that changed since, because an item is deleted for good, and of a
     comment that says something else.
   - Test cases, work items and API contracts that are for a requirement which left the spec are not made: "Requirement
-    2.2 is no longer in the spec, so nothing was created. Ask the agent to draft it again."
+    2.2 is not there any more, so nothing was created. Ask the agent to draft it again."
   - When a requirement was only worded anew, they are made, and the card says for which: "Requirement 2.2 says something
     else than when the agent drafted this, so check that it still fits." The page of such
     a test case says that its requirement has other words.

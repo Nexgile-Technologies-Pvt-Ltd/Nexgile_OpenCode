@@ -10,7 +10,8 @@ import { placeOf } from '../../components/SpecsPageBoundary'
 import { fileFact, fileState, kindWords, readingLine } from '../file-facts'
 import { AboutKnowledge, isKnowledgeEmpty, KnowledgeFolderPage, type KnowledgeWhere } from '../KnowledgeMiddle'
 import { KnowledgeFileView, type KnowledgeFileViewProps } from '../KnowledgeFileView'
-import { KnowledgeStrip, percentOf, type KnowledgeStripProps } from '../KnowledgeStrip'
+import type { AddEntry, AddLineState } from '../adding/line'
+import { KnowledgeStrip, type KnowledgeStripProps } from '../KnowledgeStrip'
 import { kindIcon, knowledgeLook, NEEDS, sourceSaid } from '../tree-look'
 import type { KnowledgeRow, TreeLevel } from '../tree-model'
 
@@ -133,7 +134,8 @@ describe('the line above an open file', () => {
 
 describe('what one just added', () => {
   const none = () => undefined
-  const strip = (over: Partial<KnowledgeStripProps> = {}) => render(<KnowledgeStrip orgSlug="acme" progress={null} unsent={null} problem={null} leftOut={{ problems: [], others: false }} added={[]} updated={new Set()} erased={null} hrefOf={({ id }) => `/k/${id}`} onShow={none} onSeen={none} working={null} news={null} onNewsSeen={none} {...over} />)
+  const NOW: AddLineState = { entries: [], question: null, pause: null, problem: null, hidden: 0, later: 0 }
+  const strip = (over: Partial<KnowledgeStripProps> = {}, uploads: Partial<KnowledgeStripProps['uploads']> = {}) => render(<KnowledgeStrip orgSlug="acme" uploads={{ line: { isOver: () => false } as never, now: NOW, elsewhere: { sending: 0, lost: 0 }, forgetLost: none, progress: null, leftOut: { problems: [], others: false }, unsent: null, unplaced: null, ...uploads }} listHref="/k?show=adding" isListOpen={false} problem={null} added={[]} updated={new Set()} erased={null} hrefOf={({ id }) => `/k/${id}`} onShow={none} onSeen={none} working={null} news={null} onNewsSeen={none} {...over} />)
   test('is one line: how many, and how many are still being read', () => {
     const files = Array.from({ length: 8 }, (_, i) => aFile({ id: `${i}`, name: `f${i}.pdf`, status: i < 3 ? 'processing' : 'ready' }))
     const html = strip({ added: files })
@@ -143,6 +145,15 @@ describe('what one just added', () => {
     expect(html).not.toContain('data-knowledge-added-without-text')
     expect(textOf(strip({ added: [aFile()] }))).toContain('1 file added.')
     expect(strip({ added: [aFile()] })).not.toContain('data-knowledge-added-reading')
+  })
+  test('files whose place could not be made are named, with the way to try again, also on the page with the list', () => {
+    const unplaced = { names: ['Diary.md'], problem: { key: 'specs.project.errors.unavailable' as const }, isWaiting: false, again: none, drop: none }
+    for (const isListOpen of [false, true]) {
+      const html = strip({ isListOpen }, { unplaced })
+      expect(textOf(html)).toContain('1 file was not uploaded:')
+      expect(textOf(html)).toContain('Diary.md')
+      expect(html).toContain('data-knowledge-unsent-again')
+    }
   })
   test('a file with the name of one that was there is a new version of it, and not one more file', () => {
     const files = [aFile(), aFile({ id: 'x', name: 'Preise für 2026.csv', currentVersion: 2 })]
@@ -168,20 +179,35 @@ describe('what one just added', () => {
     expect(html).toContain('aria-label="See why: locked.pdf"')
   })
   test('while it is sent, only how far it is; and nothing at all when there is nothing', () => {
-    const html = strip({ progress: { phase: 'sending', percent: 40 } as never, added: [aFile()] })
+    const html = strip({ added: [aFile()] }, { progress: { phase: 'uploading', percent: 40 } })
     expect(html).toContain('data-knowledge-progress')
     expect(html).not.toContain('data-knowledge-added')
     expect(textOf(strip())).toBe('')
   })
-  test('of 300 files that go in groups the whole is counted, and never backwards', () => {
-    expect(percentOf({ phase: 'sending', percent: 37 } as never)).toBe(37)
-    const seen: number[] = []
-    for (let before = 0; before < 300; before += 20) for (const percent of [0, 50, 100]) seen.push(percentOf({ phase: 'uploading', percent, group: { before, here: 20, all: 300 } }))
-    expect(seen).toEqual([...seen].sort((a, b) => a - b))
-    expect([seen[0], seen.at(-1)]).toEqual([0, 100])
-    // a recording and then a note: the groups count by their bytes, not by their files
-    expect(percentOf({ phase: 'uploading', percent: 50, group: { before: 0, here: 990, all: 1000 } })).toBe(49)
-    expect(percentOf({ phase: 'uploading', percent: 100, group: { before: 990, here: 10, all: 1000 } })).toBe(100)
+  test('EAS-4: of more files than five it is one line with the way to the list, and nothing on the list itself', () => {
+    const entries = Array.from({ length: 90 }, (_, i) => ({ id: i, name: `f${i}.pdf`, path: null, size: 100, state: i < 60 ? 'sent' : 'waits', percent: 0, problem: null, refused: null, file: i < 60 ? aFile({ id: `${i}`, status: i < 57 ? 'ready' : 'failed', failedReason: i < 57 ? null : 'needs_password' }) : null, sameAs: null, isUpdate: false, extent: null, isBeingRead: false })) as unknown as AddEntry[]
+    const html = strip({ added: entries.flatMap((e) => e.file ?? []) }, { now: { ...NOW, entries } })
+    expect(html).toContain('data-knowledge-adding-strip')
+    expect(html).toContain('href="/k?show=adding"')
+    expect(html).not.toContain('data-knowledge-added=')
+    expect(textOf(html)).toContain('3 need you')
+    expect(html).not.toContain('data-knowledge-added-close')
+    expect(textOf(strip({ isListOpen: true }, { now: { ...NOW, entries } }))).toBe('')
+    // once everything has ended the person can close it
+    expect(strip({}, { now: { ...NOW, entries: entries.slice(0, 60) }, line: { isOver: () => true } as never })).toContain('data-knowledge-added-close')
+  })
+  test('EAS-4: a file that is here already with the same content is named, with the way to it', () => {
+    const entries = [{ id: 1, name: 'copy.pdf', path: null, size: 100, state: 'same', percent: 0, problem: null, refused: null, file: null, sameAs: { fileId: 'x', name: 'Rent rules.pdf' }, isUpdate: false, extent: null, isBeingRead: false }] as unknown as AddEntry[]
+    const html = strip({}, { now: { ...NOW, entries }, line: { isOver: () => true } as never })
+    expect(html).toContain('data-knowledge-same="1"')
+    expect(html).toContain('href="/k/x"')
+    expect(textOf(html)).toContain('1 file was here already with the same content. It was not added again.')
+    expect(html).toContain('data-knowledge-same-close')
+  })
+  test('EAS-4: files of another tab, and those that went with a tab', () => {
+    const html = strip({}, { elsewhere: { sending: 12, lost: 3 } })
+    expect(textOf(html)).toContain('Another tab of your browser is sending 12 more files.')
+    expect(textOf(html)).toContain('3 files were not sent, because their tab was closed.')
   })
 })
 
@@ -213,7 +239,7 @@ describe('the page of a folder', () => {
         level={{ items: [item()], nextCursor: null, state: 'ready', hidden: 0, noPages: null, ...over }}
         isWriting={false}
         onMore={none}
-        adds={{ onAddFiles: none, onNewPage: none, onNewFolder: none }}
+        adds={{ onAddFiles: none, onAddFolder: none, onNewPage: none, onNewFolder: none }}
         onWrite={none}
         onRename={none}
         onMove={none}

@@ -150,6 +150,20 @@ async function documentPlace(env: CommentChecksEnv, userId: string, orgId: strin
   return null
 }
 
+/** What makes two places the same one. */
+function placeKey(place: StoredPlace): string {
+  switch (place.type) {
+    case 'document':
+      return JSON.stringify([place.type, place.documentId, place.anchor, place.quote])
+    case 'file':
+      return JSON.stringify([place.type, place.fileId, place.quote])
+    case 'code':
+      return JSON.stringify([place.type, place.repository, place.path, place.line])
+    default:
+      return JSON.stringify([place.type, place.refId, place.quote])
+  }
+}
+
 /** The places that are there and that the person may open, each once. */
 async function foundPlaces(env: CommentChecksEnv, job: { orgId: string; projectId: string; requestedBy: string }, named: readonly CheckPlace[], repositories: readonly string[]): Promise<StoredPlace[]> {
   const { orgId, projectId, requestedBy } = job
@@ -173,7 +187,7 @@ async function foundPlaces(env: CommentChecksEnv, job: { orgId: string; projectI
       const repository = place.repository === null && repositories.length === 1 ? repositories[0]! : place.repository
       if (repositories.length > 0 && (repository === null || repositories.includes(repository))) stored = { ...place, repository }
     }
-    if (stored) found.set(JSON.stringify([stored.type, 'documentId' in stored ? [stored.documentId, stored.anchor, stored.quote] : 'fileId' in stored ? [stored.fileId, stored.quote] : [stored.repository, stored.path, stored.line]]), stored)
+    if (stored) found.set(placeKey(stored), stored)
   }
   return [...found.values()]
 }

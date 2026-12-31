@@ -21,18 +21,36 @@ import { createHash } from 'node:crypto'
 export type ExtraCommandEnvProvider = () => Readonly<Record<string, string>>
 
 let provider: ExtraCommandEnvProvider | null = null
+let plainProvider: ExtraCommandEnvProvider | null = null
 
 /** Installs (or with `null` removes) the provider. */
 export function setExtraCommandEnv(next: ExtraCommandEnvProvider | null): void {
   provider = next
 }
 
-/** A copy of the current extra variables; `{}` without a provider or when the provider throws. */
+/**
+ * Installs (or with `null` removes) variables that are no secrets: those that the workspace's environment gives to every
+ * command (MCH-3). A secret of the same name wins, and output is never masked with their values.
+ */
+export function setPlainCommandEnv(next: ExtraCommandEnvProvider | null): void {
+  plainProvider = next
+}
+
+/** A copy of the current extra variables, the secrets among them; `{}` without a provider or when the provider throws. */
 export function getExtraCommandEnv(): Record<string, string> {
-  if (!provider) return {}
+  return { ...read(plainProvider), ...read(provider) }
+}
+
+/** Only those that hold secrets. */
+export function getSecretCommandEnv(): Record<string, string> {
+  return read(provider)
+}
+
+function read(from: ExtraCommandEnvProvider | null): Record<string, string> {
+  if (!from) return {}
   try {
     const out: Record<string, string> = {}
-    for (const [name, value] of Object.entries(provider())) {
+    for (const [name, value] of Object.entries(from())) {
       if (typeof value === 'string') out[name] = value
     }
     return out

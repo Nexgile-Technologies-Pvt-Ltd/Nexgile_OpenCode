@@ -19,7 +19,7 @@
  * The names of the variables that are secret travel in `SECRET_ENV_NAMES_ENV` with the variables themselves.
  */
 import { SECRET_ENV_NAMES_ENV } from '../sandbox/command-env.ts'
-import { getExtraCommandEnv } from './extra-env.ts'
+import { getSecretCommandEnv } from './extra-env.ts'
 
 export { SECRET_ENV_NAMES_ENV }
 
@@ -84,7 +84,7 @@ export function namedSecrets(env: Readonly<Record<string, string | undefined>> |
 
 /** The mask of a session: the workspace's secrets (the cloud's; none on the desktop) and the project's, from its `envOverrides`. */
 export function sessionSecretMask(envOverrides: Readonly<Record<string, string | undefined>> | undefined): SecretMask | null {
-  return createSecretMask({ ...getExtraCommandEnv(), ...namedSecrets(envOverrides) })
+  return createSecretMask({ ...getSecretCommandEnv(), ...namedSecrets(envOverrides) })
 }
 
 /** The environment a command gets, without the list of its secrets, and the mask of what it prints. */

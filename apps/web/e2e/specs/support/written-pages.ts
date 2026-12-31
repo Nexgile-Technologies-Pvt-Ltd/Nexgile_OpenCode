@@ -3,6 +3,7 @@
  * login, so no model is needed), and the open points that some of them rest on. The shop is made up.
  */
 import { randomUUID } from 'node:crypto'
+import { expect, type Page } from '@playwright/test'
 import type { AgentChatProposal } from '@nexgile/platform-client'
 import { literal, systemSql } from './chat-turns.ts'
 import { userIdOf, type SpecsTeam } from './specs-fixtures.ts'
@@ -20,6 +21,20 @@ export interface WrittenChat {
 }
 
 const slug = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
+
+/** What a command line may hold is about 128 KB: statements go in parts, and a long text in pieces. */
+const PIECE = 40_000
+async function inParts(statements: readonly string[]): Promise<void> {
+  let part: string[] = []
+  for (const statement of statements) {
+    if (part.length > 0 && part.join('').length + statement.length > PIECE) {
+      await systemSql(part)
+      part = []
+    }
+    part.push(statement)
+  }
+  if (part.length > 0) await systemSql(part)
+}
 
 /** A chat of `person` with one answer for each list of pages (at most 20 in one). */
 export async function chatWithPages(team: SpecsTeam, projectId: string, person: string, answers: ReadonlyArray<readonly Written[]>, options: { title?: string; status?: 'done' | 'streaming'; daysAgo?: number } = {}): Promise<WrittenChat> {
@@ -45,6 +60,7 @@ export async function chatWithPages(team: SpecsTeam, projectId: string, person: 
         flow: null,
         scope: null,
         ...page,
+        markdown: page.markdown.slice(0, PIECE),
         ...(sources.length > 0 ? { sources } : {}),
         ...(sourceCount > 0 ? { sourceCount } : {}),
         ...(concludedCount > 0 ? { concludedCount } : {}),
@@ -55,9 +71,41 @@ export async function chatWithPages(team: SpecsTeam, projectId: string, person: 
       `insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, proposals, max_cost_usd, cost_usd, created_at, finished_at)
        values ('${messageId}', '${team.orgId}', '${chatId}', 'agent', 'Here are the pages.', '${status}', ${literal(JSON.stringify(proposals))}::jsonb, 1, 0.1, ${at} + interval '${a} seconds', ${status === 'done' ? at : 'null'})`,
     )
+    for (const [i, { markdown }] of pages.entries()) {
+      for (let from = PIECE; from < markdown.length; from += PIECE) {
+        const path = `{${i},markdown}`
+        statements.push(`update spec_agent_chat_messages set proposals = jsonb_set(proposals, '${path}', to_jsonb((proposals #>> '${path}') || ${literal(markdown.slice(from, from + PIECE))})) where id = '${messageId}'`)
+      }
+    }
   }
-  await systemSql(statements)
+  await inParts(statements)
   return { chatId, messageIds }
+}
+
+/** A long run that wrote these pages of a chat in one area, and waits for somebody to go on with it. */
+export async function runOfPages(team: SpecsTeam, projectId: string, chat: WrittenChat, titles: readonly string[], area = 'The shop'): Promise<{ runId: string; areaId: string }> {
+  const [runId, areaId] = [randomUUID(), randomUUID()]
+  const documents = titles.map((title, i) => `('${randomUUID()}', '${team.orgId}', '${runId}', '${areaId}', 'feature', ${literal(slug(title))}, ${literal(title)}, ${literal(title.toLowerCase())}, '${chat.messageIds[0]}', 'p${i + 1}')`)
+  await systemSql([
+    `insert into recovery_runs (id, org_id, project_id, state, pause, files_per_area, budget_usd, created_by, started_by, created_at, updated_at, planned_at, started_at)
+     values ('${runId}', '${team.orgId}', '${projectId}', 'paused', 'person', 100, 25, '${team.owner.userId}', '${team.owner.userId}', now(), now(), now(), now())`,
+    `insert into recovery_areas (id, org_id, project_id, run_id, position, repository_name, name, paths, files, state, commit_sha, documents, started_at, finished_at, created_at, updated_at)
+     values ('${areaId}', '${team.orgId}', '${projectId}', '${runId}', 1, 'acme/shop', ${literal(area)}, '[{"path":"src/","files":2}]', 2, 'done', repeat('a', 40), ${titles.length}, now(), now(), now(), now())`,
+    `insert into recovery_jobs (id, org_id, project_id, run_id, kind, area_id, chat_id, message_id, state, max_cost_usd, lease_until, finished_at)
+     values ('${randomUUID()}', '${team.orgId}', '${projectId}', '${runId}', 'area', '${areaId}', '${chat.chatId}', '${chat.messageIds[0]}', 'done', 1, now(), now())`,
+    `insert into recovery_documents (id, org_id, run_id, area_id, kind, name, title, title_key, message_id, proposal_id) values ${documents.join(', ')}`,
+  ])
+  return { runId, areaId }
+}
+
+/** The caret at the end of a paragraph of a page that is open to be read, and these words written there. */
+export async function writeAfter(page: Page, after: string, words: string): Promise<void> {
+  const paragraph = page.locator('[data-written-page]').getByText(after).first()
+  await paragraph.click()
+  // (End goes to the end of a line, and a paragraph has several of them)
+  await paragraph.evaluate((el) => getSelection()!.collapse(el, el.childNodes.length))
+  await page.keyboard.type(words)
+  await expect(page.locator('[data-page-own]')).toBeVisible()
 }
 
 /** An open point of the project, as the name that a page names it with. */

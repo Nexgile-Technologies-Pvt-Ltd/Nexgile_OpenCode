@@ -23,7 +23,9 @@
  *
  * RUN-17's port router uses `route`: the browser proxy reaches the workspace's dev servers (`localhost`,
  * `127.0.0.1` and `[::1]` on any port) over a stream into their sandbox, never over the network. A plain HTTP
- * request is relayed over that stream (`http-relay.ts`), a CONNECT piped through it.
+ * request is relayed over that stream (`http-relay.ts`), a CONNECT piped through it. MCH-12's systems of the company's
+ * network are such a route too (`systems.ts`): one that is not open for the workspace goes the ordinary way instead,
+ * with a sentence for the person when that way is refused (`EgressPortRouteOther`, `NOTE_HEADER`).
  */
 
 import http from 'http';
@@ -125,10 +127,18 @@ export interface EgressPortRouteTarget {
 /** RUN-17: what the proxy answers, as it is, when a route gives no stream (the "nothing listens" page). */
 export interface EgressPortRouteAnswer {
   status: number;
-  /** For `onDecision` (`no_listener`, `origin`...); never sent to the client. */
+  /** For `onDecision` (`no_listener`, `origin`...). Sent to the client only with `note`. */
   reason: string;
   contentType: string;
   body: string;
+  /** A sentence for the person who runs the command (`NOTE_HEADER`); null: only the reason is sent. */
+  note?: string | null;
+}
+
+/** MCH-12: the route does not take it after all. It goes the ordinary way, and when that is refused, `note` says why. */
+export interface EgressPortRouteOther {
+  ordinary: true;
+  note: string | null;
 }
 
 /** RUN-17: targets the proxy reaches itself, not through the network (the cloud runner's dev servers). */
@@ -136,7 +146,7 @@ export interface EgressPortRoute {
   /** Whether host:port is this route's: checked after `authorize`, in place of `isAllowed` and `checkAddress`. */
   matches(host: string, port: number): boolean;
   /** A stream to the target, or the answer to give instead. A throw is answered 502. */
-  open(target: EgressPortRouteTarget): Promise<Duplex | EgressPortRouteAnswer>;
+  open(target: EgressPortRouteTarget): Promise<Duplex | EgressPortRouteAnswer | EgressPortRouteOther>;
 }
 
 export interface EgressStats {
@@ -161,12 +171,32 @@ export interface EgressProxy {
 export const BLOCKED_HEADER = 'X-Nexgile-Sandbox';
 /** Says why a request was refused (the decision's `reason`). */
 export const REASON_HEADER = 'X-Nexgile-Egress-Reason';
+/**
+ * A sentence for the person who runs the command, in percent-encoding: most programs keep the body of a refused
+ * CONNECT to themselves, so the sandbox's bridge prints this one on the command's error output (`bridge-script.ts`).
+ */
+export const NOTE_HEADER = 'X-Nexgile-Egress-Note';
+const noteHeader = (note: string | null | undefined): Record<string, string> => (note ? { [NOTE_HEADER]: encodeURIComponent(note) } : {});
+const answerNote = (answer: EgressPortRouteAnswer): Record<string, string> => (answer.note === undefined ? {} : { [REASON_HEADER]: answer.reason, ...noteHeader(answer.note) });
+const headerLines = (headers: Record<string, string>): string => Object.entries(headers).map(([name, value]) => `${name}: ${value}\r\n`).join('');
+
+/** The sentence in an answer's header, or null. */
+export function noteOf(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
+
 const BLOCKED_BODY = 'Blocked by the Nexgile sandbox network policy: this host is not on the allow-list.\n';
 const LIMIT_BODY = 'Too many connections through the Nexgile network policy at once; try again shortly.\n';
 const UNAUTHORIZED_BODY = 'This proxy serves only the clients it was set up for.\n';
 const LOOKUP_TIMEOUT_MS = 5000;
 
-function refusalBody(host: string, reason: string): string {
+function refusalBody(host: string, reason: string, note?: string | null): string {
+  if (note && reason !== 'unauthorized' && reason !== 'limit') return `${note}\n`;
   if (reason === 'unauthorized') return UNAUTHORIZED_BODY;
   if (reason === 'not_allowed') return BLOCKED_BODY;
   if (reason === 'limit') return LIMIT_BODY;
@@ -187,11 +217,11 @@ function refusalStatus(reason: string): { code: number; text: string } {
  * command learns what the network gateway decided (RUN-16: a sandboxed command's traffic goes through this proxy
  * and then the gateway); anything else, a 407 meant for this proxy among them, is a 502.
  */
-function upstreamConnectFailure(error: Error): string {
+function upstreamConnectFailure(error: Error, note: string | null): string {
   const refused = error instanceof UpstreamRefusedError && (error.status === 403 || error.status === 503) ? error : null;
   const status = refused ? refusalStatus(refused.status === 503 ? 'limit' : 'not_allowed') : { code: 502, text: 'Bad Gateway' };
   const reason = refused?.reason && /^[a-z_]{1,40}$/.test(refused.reason) ? `${REASON_HEADER}: ${refused.reason}\r\n` : '';
-  return `HTTP/1.1 ${status.code} ${status.text}\r\n${refused ? `${BLOCKED_HEADER}: upstream\r\n${reason}` : ''}Content-Type: text/plain\r\nConnection: close\r\n\r\n${error.message}\n`;
+  return `HTTP/1.1 ${status.code} ${status.text}\r\n${refused ? `${BLOCKED_HEADER}: upstream\r\n${reason}` : ''}${headerLines(noteHeader(note))}Content-Type: text/plain; charset=utf-8\r\nConnection: close\r\n\r\n${note ?? error.message}\n`;
 }
 
 interface Upstream {
@@ -353,8 +383,14 @@ function idleTimer(ms: number | undefined, onIdle: () => void): { touch(): void;
   return { touch, stop: () => { if (timer) clearTimeout(timer); } };
 }
 
-function isRouteAnswer(value: Duplex | EgressPortRouteAnswer): value is EgressPortRouteAnswer {
+type Opened = Duplex | EgressPortRouteAnswer | EgressPortRouteOther;
+
+function isRouteAnswer(value: Opened): value is EgressPortRouteAnswer {
   return typeof (value as Duplex).pipe !== 'function' && typeof (value as EgressPortRouteAnswer).status === 'number';
+}
+
+function isOther(value: Opened): value is EgressPortRouteOther {
+  return typeof (value as Duplex).pipe !== 'function' && (value as EgressPortRouteOther).ordinary === true;
 }
 
 const ROUTE_FAILED: EgressPortRouteAnswer = { status: 502, reason: 'route_failed', contentType: 'text/plain; charset=utf-8', body: 'The target could not be reached.\n' };
@@ -480,7 +516,7 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
       return false;
     }
   };
-  const openRoute = async (target: EgressPortRouteTarget): Promise<Duplex | EgressPortRouteAnswer> => {
+  const openRoute = async (target: EgressPortRouteTarget): Promise<Opened> => {
     try {
       return await options.route!.open(target);
     } catch {
@@ -491,77 +527,13 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
   const upstreamFor = (host: string) => (upstream && !bypassesUpstream(host, noProxy) ? upstream : null);
   const httpUpstreamFor = (host: string) => (httpUpstream && !bypassesUpstream(host, noProxy) ? httpUpstream : null);
 
-  /** RUN-17: a plain HTTP request the route takes, relayed over its stream. */
-  const serveRoutedHttp = async (req: http.IncomingMessage, res: http.ServerResponse, target: URL, host: string, port: number) => {
-    const admission = await admit(req, host, port, 'http', true);
-    if (!admission.ok) {
-      res.writeHead(refusalStatus(admission.reason).code, {
-        'Content-Type': 'text/plain', [BLOCKED_HEADER]: 'blocked', [REASON_HEADER]: admission.reason,
-      }).end(refusalBody(host, admission.reason));
-      return;
-    }
-    const opened = await openRoute({ host, port, kind: 'http', req });
-    if (isRouteAnswer(opened)) {
-      admission.release();
-      report({ host, port, allowed: false, reason: opened.reason, kind: 'http' });
-      if (res.destroyed) return;
-      res.writeHead(opened.status, { 'Content-Type': opened.contentType, 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(opened.body) });
-      res.end(opened.body);
-      return;
-    }
-    const started = now();
-    sockets.add(opened);
-    opened.once('close', () => sockets.delete(opened));
-    let idle = false;
-    const idleness = idleTimer(limits.idleTimeoutMs, () => {
-      idle = true;
-      opened.destroy();
-      res.destroy();
-    });
-    const relayed = await relayHttpOverStream(req, res, opened, {
-      path: `${target.pathname}${target.search}`,
-      onActivity: () => idleness.touch(),
-      failedText: 'The server closed the connection without answering.',
-    });
-    idleness.stop();
-    admission.release();
-    totals.bytesUp += relayed.bytesUp;
-    totals.bytesDown += relayed.bytesDown;
-    try {
-      options.onClosed?.({ host, port, kind: 'http', bytesUp: relayed.bytesUp, bytesDown: relayed.bytesDown, ms: now() - started, idle });
-    } catch {
-      // ignore
-    }
-  };
-
-  const server = http.createServer((req, res) => {
-    // Plain HTTP through a proxy uses the absolute form: GET http://host/path
-    let target: URL;
-    try {
-      target = new URL(req.url ?? '');
-      if (target.protocol !== 'http:') throw new Error('unsupported');
-    } catch {
-      res.writeHead(400, { 'Content-Type': 'text/plain' }).end('Bad proxy request\n');
-      return;
-    }
-    const host = target.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-    const port = Number(target.port) || 80;
-    if (!authorized(req)) {
-      report({ host, port, allowed: false, reason: 'unauthorized', kind: 'http' });
-      res.writeHead(407, {
-        'Content-Type': 'text/plain', 'Proxy-Authenticate': 'Basic realm="nexgile"', [BLOCKED_HEADER]: 'blocked', [REASON_HEADER]: 'unauthorized',
-      }).end(UNAUTHORIZED_BODY);
-      return;
-    }
-    if (routed(host, port)) {
-      void serveRoutedHttp(req, res, target, host, port);
-      return;
-    }
+  /** A plain HTTP request that goes out over the network. `note`: what is said when it may not. */
+  const serveHttp = (req: http.IncomingMessage, res: http.ServerResponse, target: URL, host: string, port: number, note: string | null) => {
     void admit(req, host, port, 'http').then((admission) => {
       if (!admission.ok) {
         res.writeHead(refusalStatus(admission.reason).code, {
-          'Content-Type': 'text/plain', [BLOCKED_HEADER]: 'blocked', [REASON_HEADER]: admission.reason,
-        }).end(refusalBody(host, admission.reason));
+          'Content-Type': 'text/plain; charset=utf-8', [BLOCKED_HEADER]: 'blocked', [REASON_HEADER]: admission.reason, ...noteHeader(note),
+        }).end(refusalBody(host, admission.reason, note));
         return;
       }
       const started = now();
@@ -606,7 +578,16 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
         if (via && upstreamRes.headers[BLOCKED_HEADER.toLowerCase()] === 'blocked') {
           const reason = upstreamRes.headers[REASON_HEADER.toLowerCase()];
           reportUpstream({ host, port, kind: 'http', status: upstreamRes.statusCode ?? null, reason: typeof reason === 'string' && reason ? reason : null });
+          if (note && reason !== 'limit') {
+            upstreamRes.resume();
+            res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', [BLOCKED_HEADER]: 'blocked', [REASON_HEADER]: String(reason ?? 'not_allowed'), ...noteHeader(note) });
+            res.end(refusalBody(host, 'not_allowed', note));
+            finish();
+            return;
+          }
         }
+        // Only this proxy speaks to the person who runs the command
+        delete upstreamRes.headers[NOTE_HEADER.toLowerCase()];
         res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);
         upstreamRes.on('data', (chunk: Buffer) => {
           idleness.touch();
@@ -656,6 +637,81 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
       });
       req.pipe(forward);
     });
+  };
+
+  /** RUN-17: a plain HTTP request the route takes, relayed over its stream. */
+  const serveRoutedHttp = async (req: http.IncomingMessage, res: http.ServerResponse, target: URL, host: string, port: number) => {
+    const admission = await admit(req, host, port, 'http', true);
+    if (!admission.ok) {
+      res.writeHead(refusalStatus(admission.reason).code, {
+        'Content-Type': 'text/plain', [BLOCKED_HEADER]: 'blocked', [REASON_HEADER]: admission.reason,
+      }).end(refusalBody(host, admission.reason));
+      return;
+    }
+    const opened = await openRoute({ host, port, kind: 'http', req });
+    if (isOther(opened)) {
+      admission.release();
+      if (!res.destroyed) serveHttp(req, res, target, host, port, opened.note);
+      return;
+    }
+    if (isRouteAnswer(opened)) {
+      admission.release();
+      report({ host, port, allowed: false, reason: opened.reason, kind: 'http' });
+      if (res.destroyed) return;
+      res.writeHead(opened.status, { 'Content-Type': opened.contentType, 'Cache-Control': 'no-store', ...answerNote(opened), 'Content-Length': Buffer.byteLength(opened.body) });
+      res.end(opened.body);
+      return;
+    }
+    const started = now();
+    sockets.add(opened);
+    opened.once('close', () => sockets.delete(opened));
+    let idle = false;
+    const idleness = idleTimer(limits.idleTimeoutMs, () => {
+      idle = true;
+      opened.destroy();
+      res.destroy();
+    });
+    const relayed = await relayHttpOverStream(req, res, opened, {
+      path: `${target.pathname}${target.search}`,
+      onActivity: () => idleness.touch(),
+      mapHead: (_status, { [NOTE_HEADER.toLowerCase()]: _note, ...headers }) => headers,
+      failedText: 'The server closed the connection without answering.',
+    });
+    idleness.stop();
+    admission.release();
+    totals.bytesUp += relayed.bytesUp;
+    totals.bytesDown += relayed.bytesDown;
+    try {
+      options.onClosed?.({ host, port, kind: 'http', bytesUp: relayed.bytesUp, bytesDown: relayed.bytesDown, ms: now() - started, idle });
+    } catch {
+      // ignore
+    }
+  };
+
+  const server = http.createServer((req, res) => {
+    // Plain HTTP through a proxy uses the absolute form: GET http://host/path
+    let target: URL;
+    try {
+      target = new URL(req.url ?? '');
+      if (target.protocol !== 'http:') throw new Error('unsupported');
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'text/plain' }).end('Bad proxy request\n');
+      return;
+    }
+    const host = target.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    const port = Number(target.port) || 80;
+    if (!authorized(req)) {
+      report({ host, port, allowed: false, reason: 'unauthorized', kind: 'http' });
+      res.writeHead(407, {
+        'Content-Type': 'text/plain', 'Proxy-Authenticate': 'Basic realm="nexgile"', [BLOCKED_HEADER]: 'blocked', [REASON_HEADER]: 'unauthorized',
+      }).end(UNAUTHORIZED_BODY);
+      return;
+    }
+    if (routed(host, port)) {
+      void serveRoutedHttp(req, res, target, host, port);
+      return;
+    }
+    serveHttp(req, res, target, host, port, null);
   });
 
   server.on('connect', (req, clientSocket: net.Socket, head: Buffer) => {
@@ -672,12 +728,12 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
       clientSocket.end(`HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="nexgile"\r\n${BLOCKED_HEADER}: blocked\r\n${REASON_HEADER}: unauthorized\r\nContent-Type: text/plain\r\nContent-Length: ${Buffer.byteLength(UNAUTHORIZED_BODY)}\r\nConnection: close\r\n\r\n${UNAUTHORIZED_BODY}`);
       return;
     }
-    const isRouted = routed(target.host, target.port);
-    void admit(req, target.host, target.port, 'connect', isRouted).then(async (admission) => {
+    const connect = async (isRouted: boolean, note: string | null): Promise<void> => {
+      const admission = await admit(req, target.host, target.port, 'connect', isRouted);
       if (!admission.ok) {
         const status = refusalStatus(admission.reason);
-        const body = refusalBody(target.host, admission.reason);
-        clientSocket.end(`HTTP/1.1 ${status.code} ${status.text}\r\n${BLOCKED_HEADER}: blocked\r\n${REASON_HEADER}: ${admission.reason}\r\nContent-Type: text/plain\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`);
+        const body = refusalBody(target.host, admission.reason, note);
+        clientSocket.end(`HTTP/1.1 ${status.code} ${status.text}\r\n${BLOCKED_HEADER}: blocked\r\n${REASON_HEADER}: ${admission.reason}\r\n${headerLines(noteHeader(note))}Content-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`);
         return;
       }
       if (clientSocket.destroyed) {
@@ -688,10 +744,14 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
       if (isRouted) {
         // RUN-17: the route's stream stands for the connection out
         const opened = await openRoute({ host: target.host, port: target.port, kind: 'connect', req });
+        if (isOther(opened)) {
+          admission.release();
+          return connect(false, opened.note);
+        }
         if (isRouteAnswer(opened)) {
           admission.release();
           report({ host: target.host, port: target.port, allowed: false, reason: opened.reason, kind: 'connect' });
-          clientSocket.end(`HTTP/1.1 ${opened.status} ${statusText(opened.status)}\r\nContent-Type: ${opened.contentType}\r\nCache-Control: no-store\r\nContent-Length: ${Buffer.byteLength(opened.body)}\r\nConnection: close\r\n\r\n${opened.body}`);
+          clientSocket.end(`HTTP/1.1 ${opened.status} ${statusText(opened.status)}\r\n${headerLines(answerNote(opened))}Content-Type: ${opened.contentType}\r\nCache-Control: no-store\r\nContent-Length: ${Buffer.byteLength(opened.body)}\r\nConnection: close\r\n\r\n${opened.body}`);
           return;
         }
         tunnel(opened, admission, target, started);
@@ -703,9 +763,10 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
       opening.then((remote) => tunnel(remote, admission, target, started)).catch((error: Error) => {
         admission.release();
         if (error instanceof UpstreamRefusedError) reportUpstream({ host: target.host, port: target.port, kind: 'connect', status: error.status, reason: error.reason });
-        clientSocket.end(upstreamConnectFailure(error));
+        clientSocket.end(upstreamConnectFailure(error, note));
       });
-    });
+    };
+    void connect(routed(target.host, target.port), null);
 
     /** Pipes the client and `remote` both ways until either ends or the tunnel is idle. */
     function tunnel(remote: Duplex, admission: Extract<Admission, { ok: true }>, target: { host: string; port: number }, started: number) {

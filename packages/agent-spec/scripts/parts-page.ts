@@ -9,7 +9,8 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { AREA_PART_NAMES, AREA_PARTS, type AreaPart, type NeedKind, type PartNeed, STUDIO_GROUPS, type StudioGroup, type Tried } from '../src/parts/index.ts'
+import { AREA_PART_NAMES, AREA_PARTS, type AreaPart, type AreaPartName, type Before, GROUP_FROM_START, type NeedKind, ON_FROM_THE_START, PART_FROM_START, type PartNeed, type StartStep, STUDIO_GROUPS, type StudioGroup, type Tried } from '../src/parts/index.ts'
+import type { NewPartsGroup } from '../src/new-parts/index.ts'
 
 const root = resolve(import.meta.dir, '../../..')
 export const PARTS_PAGES = ['docs/agents/runtime.md', 'docs/agents/new-parts.md'] as const
@@ -22,12 +23,24 @@ const inTable = (text: string): string => text.replaceAll('|', '\\|').replaceAll
 const tried = ({ with: how, on }: Tried | StudioGroup['tried']): string => `${TRIED[how]}, ${on}`
 const needOf = (need: PartNeed): string => `${need.must ? 'A' : 'Better with a'} ${need.kind === 'model' ? `[model](models.md) for ${need.roles.map((role) => `\`${role}\``).join(' or ')}` : NEEDS[need.kind]} ${need.why.en}`
 
-const partRow = (name: string, { title, does, under = [], needs = [], tried: proof, guide }: AreaPart): string =>
-  `| \`${name}\` | **[${inTable(title.en)}](${guide}.md)**. ${inTable(does.en)} | ${[...under.map((one) => `\`${one}\``), ...needs.map(needOf)].map(inTable).join('. ') || 'Nothing'} | ${tried(proof)}. ${inTable(proof.how.en)} |`
-const ofParts = (): string => ['| Name | What it is | What it needs | How it was tried |', '| --- | --- | --- | --- |', ...AREA_PART_NAMES.map((name) => partRow(name, AREA_PARTS[name]))].join('\n')
+const FIRST: Record<Before<unknown>['first'], string> = { decide: 'After a decision', set_up: 'After it is set up', try: 'After a try' }
+/** `Since 9.4.0`, `Prepared, step 1`, or what comes before it. */
+function fromStart(start: StartStep | Before<string>): string {
+  if (typeof start === 'object') return `${FIRST[start.first]}: ${start.what}`
+  const release = ON_FROM_THE_START[start]
+  return release === null ? `Prepared, step ${start}` : `Since ${release}`
+}
+const ofPart = (name: AreaPartName): StartStep | Before<string> => {
+  const start = PART_FROM_START[name]
+  return typeof start === 'object' ? { first: start.first, what: start.what.en } : start
+}
 
-const groupRow = ([name, { title, does, needs, tried: proof, guide }]: [string, StudioGroup]): string => `| \`${name}\` | **[${inTable(title)}](${guide}.md)**. ${inTable(does)} | ${inTable(needs ?? 'Nothing')} | ${tried(proof)}. ${inTable(proof.how)} |`
-const ofGroups = (): string => ['| Group | What people get | What it needs | How it was tried |', '| --- | --- | --- | --- |', ...Object.entries(STUDIO_GROUPS).map(groupRow)].join('\n')
+const partRow = (name: AreaPartName, { title, does, under = [], needs = [], tried: proof, guide }: AreaPart): string =>
+  `| \`${name}\` | **[${inTable(title.en)}](${guide}.md)**. ${inTable(does.en)} | ${[...under.map((one) => `\`${one}\``), ...needs.map(needOf)].map(inTable).join('. ') || 'Nothing'} | ${tried(proof)}. ${inTable(proof.how.en)} | ${inTable(fromStart(ofPart(name)))} |`
+const ofParts = (): string => ['| Name | What it is | What it needs | How it was tried | On from the start |', '| --- | --- | --- | --- | --- |', ...AREA_PART_NAMES.map((name) => partRow(name, AREA_PARTS[name]))].join('\n')
+
+const groupRow = ([name, { title, does, needs, tried: proof, guide }]: [NewPartsGroup, StudioGroup]): string => `| \`${name}\` | **[${inTable(title)}](${guide}.md)**. ${inTable(does)} | ${inTable(needs ?? 'Nothing')} | ${tried(proof)}. ${inTable(proof.how)} | ${inTable(fromStart(GROUP_FROM_START[name]))} |`
+const ofGroups = (): string => ['| Group | What people get | What it needs | How it was tried | On from the start |', '| --- | --- | --- | --- | --- |', ...(Object.entries(STUDIO_GROUPS) as Array<[NewPartsGroup, StudioGroup]>).map(groupRow)].join('\n')
 
 export const readPage = (page: string): string => readFileSync(join(root, page), 'utf8')
 export function writtenPage(text: string): string {

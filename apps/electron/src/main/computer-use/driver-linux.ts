@@ -7,7 +7,7 @@
 import { readFile } from 'node:fs/promises'
 import type { ComputerUseMouseButton, ComputerUseScrollDirection, ComputerUseWindow } from '@nexgile/shared/computer-use/types'
 import { hasProgram, run, runBuffer, type ComputerUseDriver } from './driver'
-import type { KeyCombo } from './keys'
+import type { KeyCombo } from '@nexgile/shared/computer-use/keys'
 
 const XDOTOOL = 'xdotool'
 const MIN_WINDOW_SIZE = 20

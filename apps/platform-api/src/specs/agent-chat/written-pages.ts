@@ -7,7 +7,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { ANSWER_WORK_LIMITS, type AgentWrittenPage } from '@nexgile/platform-client'
-import { titleKeyOf, writtenTitles } from '@nexgile/spec-model/written-pieces'
+import { isPartOfPage, titleKeyOf, writtenTitles } from '@nexgile/spec-model/written-pieces'
 import { fitText } from '../fit-text.ts'
 import { notifyAnswer } from './store.ts'
 
@@ -20,6 +20,11 @@ export interface StoredPage {
   unit: AgentWrittenPage['unit']
   planned: string[]
   written: string[]
+  /**
+   * Of a page whose requirements are counted: which of `planned` are other parts of it ("Overview", "Open questions"). They are written and
+   * left like the rest, and are not counted as requirements.
+   */
+  parts?: string[]
 }
 
 const cut = (titles: readonly string[]) => [...new Map(titles.map((t) => [titleKeyOf(t), fitText(t.replace(/\s+/g, ' ').trim(), ANSWER_WORK_LIMITS.titleChars)])).values()].filter(Boolean).slice(0, ANSWER_WORK_LIMITS.titles)
@@ -28,25 +33,40 @@ export function pagesOf(raw: unknown): StoredPage[] {
   return Array.isArray(raw) ? raw.filter((p): p is StoredPage => p !== null && typeof p === 'object' && typeof p.key === 'string' && Array.isArray(p.planned) && Array.isArray(p.written)) : []
 }
 
-export const titlesWritten = (page: Pick<StoredPage, 'written'>): number => page.written.length
+type Titles = Pick<StoredPage, 'planned' | 'written' | 'parts'>
+/** Everything that is written of it, its other parts too. */
+export const titlesWritten = (page: Titles): number => page.written.length
 
-/** What was planned and is not there. A title that the agent wrote in other words is not missing when there are as many as it planned. */
-export function titlesLeft(page: Pick<StoredPage, 'planned' | 'written'>): string[] {
-  const written = new Set(page.written.map(titleKeyOf))
-  return page.planned.filter((t) => !written.has(titleKeyOf(t))).slice(0, Math.max(0, page.planned.length - page.written.length))
+/** Its titles without its other parts: what `unit` counts. */
+function counted({ planned, written, parts = [] }: Titles): { planned: string[]; written: string[] } {
+  const other = new Set(parts.map(titleKeyOf))
+  const isCounted = (title: string) => !other.has(titleKeyOf(title))
+  return { planned: planned.filter(isCounted), written: written.filter(isCounted) }
+}
+
+/** What was planned and is not there. A requirement that the agent wrote in other words is not missing when there are as many as it planned. */
+export function titlesLeft(page: Titles): string[] {
+  const there = new Set(page.written.map(titleKeyOf))
+  const { planned, written } = counted(page)
+  const missing = new Set(planned.filter((t) => !there.has(titleKeyOf(t))).slice(0, Math.max(0, planned.length - written.length)))
+  const parts = new Set((page.parts ?? []).map(titleKeyOf))
+  return page.planned.filter((t) => (parts.has(titleKeyOf(t)) ? !there.has(titleKeyOf(t)) : missing.has(t)))
 }
 
 /** The pages as their person sees them. */
 export function pagesJson(pages: readonly StoredPage[], proposals: ReadonlyArray<{ id: string; kind: string }>): AgentWrittenPage[] {
-  return pages.slice(0, ANSWER_WORK_LIMITS.pages).map((p) => ({
-    title: fitText(p.title, 300),
-    documentId: p.documentId,
-    proposalId: p.proposalId !== null && proposals.some((q) => q.id === p.proposalId) ? p.proposalId : null,
-    unit: p.unit,
-    written: titlesWritten(p),
-    planned: Math.max(p.planned.length, p.written.length),
-    left: titlesLeft(p),
-  }))
+  return pages.slice(0, ANSWER_WORK_LIMITS.pages).map((p) => {
+    const { planned, written } = counted(p)
+    return {
+      title: fitText(p.title, 300),
+      documentId: p.documentId,
+      proposalId: p.proposalId !== null && proposals.some((q) => q.id === p.proposalId) ? p.proposalId : null,
+      unit: p.unit,
+      written: written.length,
+      planned: Math.max(planned.length, written.length),
+      left: titlesLeft(p),
+    }
+  })
 }
 
 export interface WrittenPiece {
@@ -71,13 +91,21 @@ export function withPiece(pages: readonly StoredPage[], piece: WrittenPiece): St
   const at = pages.findIndex((p) => p.key === key || (proposalId !== null && (p.proposalId === proposalId || (replaced !== undefined && p.proposalId === replaced))))
   const known = at < 0 ? null : pages[at]!
   const planned = cut(piece.outline ?? known?.planned ?? [])
-  const { unit, titles } = writtenTitles(piece.text, piece.kind, planned)
+  // the words that go into a feature's page come without the heading "Requirements" that they go under
+  const { unit, titles: counts, parts } = writtenTitles(piece.text, piece.kind === 'feature' && !piece.whole ? 'requirements' : piece.kind, planned)
+  const titles = [...counts, ...parts]
   // of a page that exists only what this answer suggested is seen: titles of the outline, or its requirements
   const plannedKeys = new Set(planned.map(titleKeyOf))
   const seen = piece.whole ? titles : [...(known?.written ?? []), ...titles.filter((t) => unit === 'requirements' || plannedKeys.has(titleKeyOf(t)))]
   // a small change to a page is no page that it writes
   if (!known && !piece.whole && planned.length === 0 && seen.length === 0) return [...pages]
-  const page: StoredPage = { key, title: fitText(piece.title, 300), documentId, proposalId, unit: unit === 'requirements' || (known?.unit === 'requirements' && !piece.whole) ? 'requirements' : 'parts', planned, written: cut(seen) }
+  const isCounting = unit === 'requirements' || (known?.unit === 'requirements' && !piece.whole)
+  const requirementKeys = new Set(unit === 'requirements' ? counts.map(titleKeyOf) : [])
+  const partKeys = new Set([...parts, ...(known?.parts ?? [])].map(titleKeyOf))
+  const others = isCounting ? planned.filter((t) => !requirementKeys.has(titleKeyOf(t)) && (partKeys.has(titleKeyOf(t)) || isPartOfPage(t))) : []
+  const page: StoredPage = {
+    key, title: fitText(piece.title, 300), documentId, proposalId, unit: isCounting ? 'requirements' : 'parts', planned, written: cut(seen), ...(others.length > 0 ? { parts: others } : {}),
+  }
   return withinRoom(at < 0 ? [...pages, page].slice(-ANSWER_WORK_LIMITS.pages) : pages.map((p, i) => (i === at ? page : p)), page)
 }
 

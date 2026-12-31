@@ -47,6 +47,8 @@ export interface RuleOfNow {
   /** Its line is not in the text. */
   gone: boolean
   anchor: string | null
+  /** DPH-1: the title of a requirement whose criteria say what holds. */
+  hasCriteria: boolean
 }
 
 /** Rules by their ids (their documents read up to the text by the caller). */
@@ -55,7 +57,7 @@ export async function rulesOfNow(tx: OrgTx, ruleIds: readonly string[]): Promise
   const ids = tx.fragment`any(array(select value::uuid from jsonb_array_elements_text((${{ v: [...new Set(ruleIds)] }}::jsonb) -> 'v')))`
   const rows = await tx.named('specs.rule_certainty.now')<RuleOfNow>`
     with placed as materialized (${RULES(tx, tx.fragment`f.document_id = any(array(select document_id from feature_rules where org_id = ${tx.orgId} and id = ${ids}))`)})
-    select g.id, g.document_id as "documentId", g.ref, g.text, coalesce(g.text_key, '') as "textKey", g.gone_at is not null as gone, r.anchor
+    select g.id, g.document_id as "documentId", g.ref, g.text, coalesce(g.text_key, '') as "textKey", g.gone_at is not null as gone, r.anchor, g.has_criteria as "hasCriteria"
     from feature_rules g left join placed r on r.id = g.id
     where g.org_id = ${tx.orgId} and g.id = ${ids}`
   return new Map(rows.map((r) => [r.id, { ...r, textKey: r.textKey || wordingKey(r.text) }]))
@@ -139,6 +141,9 @@ const BASIS = (tx: OrgTx) => tx.fragment`
     order by s.activated_at desc, s.id desc limit 1
   ) o on true`
 
+/** `BASIS` of rules whose documents have no evidence at all. */
+const NO_BASIS = (tx: OrgTx) => tx.fragment`cross join (select null::text as reason) c cross join (select 0 as holds) e cross join (select null::text as seen) o`
+
 /** The one place that says which state a rule is in. */
 const CERTAINTY = (tx: OrgTx) => tx.fragment`
   case when r.confirmed_key = r.text_key then 'confirmed' when c.reason is not null then 'concluded' when e.holds > 0 then 'read' when o.seen is not null then 'observed' else 'without_evidence' end`
@@ -204,18 +209,28 @@ export interface CheckableRule {
   evidenceKey: string
 }
 
+/**
+ * The live features of a project. The reads of all its rules ask for them first and then say which documents they mean: as a condition on each rule,
+ * PostgreSQL went through all documents again for each of 60,000 rules (20 s) while its statistics did not know rows that were just written (BIG-1).
+ */
+const liveFeatures = async (tx: OrgTx, projectId: string): Promise<string[]> =>
+  (
+    await tx.named('specs.rule_certainty.features')<{ id: string }>`
+      select d.id from spec_documents d
+      where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and d.retired_at is null and d.kind = 'feature' and d.spec_id is null`
+  ).map((d) => d.id)
+const OF_DOCUMENTS = (tx: OrgTx, ids: readonly string[]) => tx.fragment`f.document_id = any(${uuidArray(ids)}::uuid[])`
+
 /** The rules of the project's live features, or of some of them, in the order of each document (read up to their texts by the caller). */
 export async function checkableRules(tx: OrgTx, projectId: string, documentIds: readonly string[] | null = null): Promise<CheckableRule[]> {
   if (documentIds?.length === 0) return []
+  const wanted = documentIds && new Set(documentIds)
+  const features = (await liveFeatures(tx, projectId)).filter((id) => wanted?.has(id) ?? true)
+  if (features.length === 0) return []
   return tx.named('specs.rule_certainty.checkable')<CheckableRule>`
     select r.id, r.document_id as "documentId", r.ref, r.anchor, r.text, r.text_key as "textKey", r.section, r.heading, r.position, ${CERTAINTY(tx)} as state, ${REASON(tx)} as reason,
            e.pieces, e.evidence_key as "evidenceKey"
-    from (${RULES(
-      tx,
-      tx.fragment`f.project_id = ${projectId}
-        and (${documentIds === null} or f.document_id = any(array(select value::uuid from jsonb_array_elements_text((${{ v: [...(documentIds ?? [])] }}::jsonb) -> 'v'))))
-        and exists (select 1 from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature' and d.spec_id is null)`,
-    )}) r ${BASIS(tx)}
+    from (${RULES(tx, OF_DOCUMENTS(tx, features))}) r ${BASIS(tx)}
     where ${HOLDS(tx, tx.fragment`r`)}
     order by r.document_id, r.position, r.id`
 }
@@ -248,13 +263,28 @@ export function certaintyOf(r: RuleCertaintyRow): FeatureRuleCertainty {
 
 export const countsOf = (rows: ReadonlyArray<Pick<RuleCertaintyRow, 'state'>>): RuleCertaintyCounts => countRules(rows.map((r) => r.state))
 
-/** How many rules of the project's features are in each state, and how many features have rules. */
+/**
+ * How many rules of the project's features are in each state, and how many features have rules.
+ *
+ * Most features of a large project have no evidence, or none yet: only for the rules of the others it is looked for, one by one (BIG-1: 50,000
+ * rules in 60 ms, not in 280).
+ */
 export async function projectRuleCounts(tx: OrgTx, projectId: string): Promise<{ features: number; counts: RuleCertaintyCounts }> {
-  const rows = await tx.named('specs.rule_certainty.of_project')<{ documentId: string; state: RuleCertainty; n: number }>`
+  const features = await liveFeatures(tx, projectId)
+  const sourced = new Set(
+    (
+      await tx.named('specs.rule_certainty.sourced')<{ id: string }>`
+        select distinct s.document_id as id from requirement_sources s
+        where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.kind in ('conclusion', 'code', 'observation') and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null`
+    ).map((r) => r.id),
+  )
+  const counted = (ids: readonly string[], basis: SqlFragment) => tx.fragment`
     select r.document_id as "documentId", ${CERTAINTY(tx)} as state, count(*)::int as n
-    from (${RULES(tx, tx.fragment`f.project_id = ${projectId} and exists (select 1 from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature' and d.spec_id is null)`)}) r ${BASIS(tx)}
+    from (${RULES(tx, OF_DOCUMENTS(tx, ids))}) r ${basis}
     where ${HOLDS(tx, tx.fragment`r`)}
     group by 1, 2`
+  const rows = await tx.named('specs.rule_certainty.of_project')<{ documentId: string; state: RuleCertainty; n: number }>`
+    ${counted(features.filter((id) => sourced.has(id)), BASIS(tx))} union all ${counted(features.filter((id) => !sourced.has(id)), NO_BASIS(tx))}`
   const counts = countRules([])
   for (const r of rows) {
     const one = countRules([r.state])
@@ -350,10 +380,10 @@ export async function nameForWordsOfNow(tx: OrgTx, documentId: string, sourceId:
  * Evidence that was named before the words were kept with it (before RUL-2) is of the words the rule has when they are
  * read first. A reader of the rules calls this once for a document whose rows had no key yet.
  */
-export async function keyOldEvidence(tx: OrgTx, documentId: string): Promise<void> {
+export async function keyOldEvidence(tx: OrgTx, documentIds: readonly string[]): Promise<void> {
   await tx.named('specs.rule_certainty.key_old')`
     update requirement_sources s set wording_key = r.text_key
-    from (${RULES(tx, tx.fragment`f.document_id = ${documentId}`)}) r
+    from (${RULES(tx, tx.fragment`f.document_id = any(${uuidArray(documentIds)}::uuid[])`)}) r
     where s.org_id = ${tx.orgId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'code' and s.wording_key is null
       and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null`
 }

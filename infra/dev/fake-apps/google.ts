@@ -1,6 +1,6 @@
 /**
  * A made-up Google Workspace of one company (BAS-3, #1982): the sign-in of people and of a service account, Gmail with Pub/Sub,
- * calendars, contacts, and Drive.
+ * calendars, contacts, Drive, and YouTube.
  */
 import type { AppService, Around, Refusal } from './core.ts'
 import type { Account } from './google/accounts.ts'
@@ -13,9 +13,11 @@ import { ACCOUNTS_HOST, createIdentity, IDENTITY_FOLLOWS, IDENTITY_REFUSALS, TOK
 import { createPeople, PEOPLE_FOLLOWS, PEOPLE_HOST, PEOPLE_REFUSALS } from './google/people.ts'
 import { createPubSub, PUBSUB_FOLLOWS, PUBSUB_HOST, PUBSUB_REFUSALS, type PubSub } from './google/pubsub.ts'
 import { createSlides, SLIDES_EDITOR, SLIDES_FOLLOWS, SLIDES_HOST, SLIDES_REFUSALS } from './google/slides.ts'
+import { createYouTube, YOUTUBE_FOLLOWS, YOUTUBE_HOST, YOUTUBE_NUMBERS_HOST, YOUTUBE_REFUSALS } from './google/youtube.ts'
 import { createSheets, SHEET_EDITOR, SHEETS_FOLLOWS, SHEETS_HOST, SHEETS_REFUSALS } from './google/sheets.ts'
 
 export { DEV_GOOGLE } from './google/accounts.ts'
+export { youtubeChannel } from './google/youtube.ts'
 
 const SIGN_IN = [ACCOUNTS_HOST, TOKEN_HOST, USER_HOST]
 const REFUSALS: readonly Refusal[] = [
@@ -32,6 +34,7 @@ const REFUSALS: readonly Refusal[] = [
   ...SHEETS_REFUSALS,
   ...DOCS_REFUSALS,
   ...SLIDES_REFUSALS,
+  ...YOUTUBE_REFUSALS,
 ]
 
 export function createGoogle(around: Around): AppService {
@@ -50,13 +53,14 @@ export function createGoogle(around: Around): AppService {
     base => createSheets(base, drive),
     base => createDocs(base, drive),
     base => createSlides(base, drive),
+    createYouTube,
   ])
   const signsIn = (host: string, path: string) => SIGN_IN.includes(host) || (host === API_HOST && path.startsWith('/oauth2/'))
 
   return {
     name: 'google',
-    label: 'Google Workspace: sign-in, Gmail, Pub/Sub, Calendar, contacts, Drive, Sheets, Docs and Slides',
-    hosts: [...SIGN_IN, API_HOST, GMAIL_HOST, PUBSUB_HOST, PEOPLE_HOST, SHEETS_HOST, DOCS_HOST, SLIDES_HOST],
+    label: 'Google Workspace: sign-in, Gmail, Pub/Sub, Calendar, contacts, Drive, Sheets, Docs, Slides and YouTube',
+    hosts: [...SIGN_IN, API_HOST, GMAIL_HOST, PUBSUB_HOST, PEOPLE_HOST, SHEETS_HOST, DOCS_HOST, SLIDES_HOST, YOUTUBE_HOST, YOUTUBE_NUMBERS_HOST],
     handle: call => (signsIn(call.host, call.path) ? identity.handle(call) : google.handle(call)),
     failure(kind, call) {
       if (signsIn(call.host, call.path)) {
@@ -72,7 +76,7 @@ export function createGoogle(around: Around): AppService {
     state: () => ({ sign_in: identity.state(), ...Object.assign({}, ...google.apis.map(api => api.state())) }),
     signIns: () => identity.signIns(),
     guide: {
-      follows: [...IDENTITY_FOLLOWS, 'https://cloud.google.com/apis/design/errors', ...GMAIL_FOLLOWS, ...PUBSUB_FOLLOWS, ...CALENDAR_FOLLOWS, ...PEOPLE_FOLLOWS, ...DRIVE_FOLLOWS, ...SHEETS_FOLLOWS, ...DOCS_FOLLOWS, ...SLIDES_FOLLOWS],
+      follows: [...IDENTITY_FOLLOWS, 'https://cloud.google.com/apis/design/errors', ...GMAIL_FOLLOWS, ...PUBSUB_FOLLOWS, ...CALENDAR_FOLLOWS, ...PEOPLE_FOLLOWS, ...DRIVE_FOLLOWS, ...SHEETS_FOLLOWS, ...DOCS_FOLLOWS, ...SLIDES_FOLLOWS, ...YOUTUBE_FOLLOWS],
       read: '2026-12-28',
       notPlayed: [
         'a password, a second factor, the choice between several accounts', 'code_challenge_method plain', 'DPoP and refresh tokens that end after a time that the person chose', 'a header Retry-After: Google sends none, so the app waits by itself, longer each time',

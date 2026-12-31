@@ -145,8 +145,12 @@ export async function namesOutside({ store }: Pick<Runtime, 'store'>, area: stri
     return all
   }, 'outside.names')
   const names: Record<string, string> = {}
+  // up to twenty people have the same request
+  const requests = new Map<string, AskedOutside | undefined>()
   for (const { id, one, request } of found) {
-    const asked = ((await store.load(area, request)) as { outside?: AskedOutside } | null)?.outside
+    const which = JSON.stringify(request)
+    if (!requests.has(which)) requests.set(which, ((await store.load(area, request)) as { outside?: AskedOutside } | null)?.outside)
+    const asked = requests.get(which)
     if (!asked) continue
     const { name, email } = personAt(asked, one)
     names[outsidePerson(id)] = name ?? email

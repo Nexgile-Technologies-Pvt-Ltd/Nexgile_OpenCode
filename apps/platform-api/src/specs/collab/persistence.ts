@@ -35,6 +35,11 @@ export interface LoadedDocument {
   /** The snapshot the room starts from and the updates after it. */
   snapshot: { uptoUpdateId: bigint; state: Uint8Array }
   updates: Array<{ id: bigint; update: Uint8Array }>
+  /**
+   * The updates that were stored after the Markdown copy was last written, in their order: the process that stored them may have
+   * ended before it wrote the copy, and nobody else would. Updates that left the text as it was are here too.
+   */
+  uncopied?: ReadonlyArray<Pick<StoredUpdate, 'actorUserId' | 'source' | 'sourceRef'>>
   /** CRDT client id → person (`spec_doc_clients`). */
   clients: Map<number, string>
   /** True when this load wrote the first snapshot from the Markdown. */
@@ -97,9 +102,10 @@ export async function loadDocumentInTx(tx: OrgTx, documentId: string): Promise<L
       seeded = !anyUpdate
     }
   }
-  const rows = await tx.named('specs.collab.updates.after')<{ id: string; update: Uint8Array }>`
-    select id::text as id, "update" from spec_document_updates u
-    where document_id = ${documentId} and org_id = ${tx.orgId} and id > ${snapshot.uptoUpdateId.toString()}::bigint order by u.id`
+  const rows = await tx.named('specs.collab.updates.after')<{ id: string; update: Uint8Array; uncopied: boolean } & Pick<StoredUpdate, 'actorUserId' | 'source' | 'sourceRef'>>`
+    select u.id::text as id, u."update", u.actor_user_id as "actorUserId", u.source, u.source_ref as "sourceRef", u.created_at > coalesce(d.text_changed_at, d.created_at) as uncopied
+    from spec_document_updates u join spec_documents d on d.id = u.document_id and d.org_id = u.org_id
+    where u.document_id = ${documentId} and u.org_id = ${tx.orgId} and u.id > ${snapshot.uptoUpdateId.toString()}::bigint order by u.id`
   const owners = await tx.named('specs.collab.clients')<{ clientId: string; userId: string }>`
     select client_id::text as "clientId", user_id as "userId" from spec_doc_clients where document_id = ${documentId} and org_id = ${tx.orgId}`
   return {
@@ -111,6 +117,7 @@ export async function loadDocumentInTx(tx: OrgTx, documentId: string): Promise<L
     revision: Number(doc.revision),
     snapshot,
     updates: rows.map((r) => ({ id: BigInt(r.id), update: bytes(r.update) })),
+    uncopied: rows.filter((r) => r.uncopied).map((r) => ({ actorUserId: r.actorUserId, source: r.source, sourceRef: r.sourceRef ?? null })),
     clients: new Map(owners.map((o) => [Number(o.clientId), o.userId])),
     seeded,
   }

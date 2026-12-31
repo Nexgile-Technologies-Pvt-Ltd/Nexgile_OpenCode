@@ -9,7 +9,7 @@ import { NAMES_ON_A_SERVER } from '@nexgile/agent-runtime/connectors/sftp'
 import { NAMES_IN_SHAREPOINT } from '@nexgile/agent-runtime/connectors/sharepoint'
 import type { Json, JsonObject, SentFile, ToolCall, ToolConnector, ToolOutcome } from '@nexgile/agent-runtime/contracts'
 import { isFileCall, type TestStoredFile } from '@nexgile/agent-spec/schema'
-import type { FaultLine } from './faults.ts'
+import { type FaultLine, withFault } from './faults.ts'
 
 interface Stored {
   id: string
@@ -77,16 +77,7 @@ export class StoredFiles {
     const system = `the system "${call.connection}"`
     try {
       if (this.options.kind === 'sharepoint' && call.forPerson === null) throw new CallFailure('not_sent', 'bad_connection', `Each person signs in to ${system} with their own account, and this call is for nobody.`)
-      const order = this.options.faults.next(call.operation, (fault) => fault !== 'lost_answer' || way === 'write')
-      if (order?.fault === 'slow') await Bun.sleep(Math.min(order.delayMs ?? 1_000, call.timeoutMs))
-      if (signal?.aborted) return { kind: 'not_sent', code: 'canceled', message: `The ${way} was canceled.` }
-      if (order?.fault === 'slow' && (order.delayMs ?? 0) >= call.timeoutMs) throw new CallFailure('not_sent', 'timeout', `${system} did not answer in time.`, true)
-      if (order?.fault === 'limit_429') throw new CallFailure('not_sent', 'too_many_calls', `${system} takes no more calls for now.`, true, order.delayMs ?? 1_000)
-      if (order?.fault === 'error_500') throw new CallFailure('not_known', 'server_error', `${system} answered with a failure of its own.`, true)
-      if (order?.fault === 'wrong_shape') throw new CallFailure('unusable', 'bad_answer', `${system} gave an answer that is none.`)
-      const outcome = await work(system)
-      if (order?.fault === 'lost_answer') throw new CallFailure('not_known', 'connection_lost', `The connection to ${system} broke before the answer was there.`, true)
-      return outcome
+      return await withFault(this.options.faults, way, call, () => work(system), signal)
     } catch (error) {
       if (error instanceof CallFailure) return outcomeOf(error, way)
       throw error

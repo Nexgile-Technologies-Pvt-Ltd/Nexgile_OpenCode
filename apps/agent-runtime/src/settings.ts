@@ -24,14 +24,14 @@ import { azureAccess, azureSignIn, KEY_SERVICES, MOST_SECRETS, SECRET_NAME, secr
 import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
 import { type RunQuestionsSetting, runQuestionsSchema, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
-import { type UsageRules, usageSchema, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
+import { MOST_PLANNED, PLANNED_ID, type PlannedReports, plannedSchema, type UsageRules, usageSchema, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { WELL_KNOWN_SERVERS } from '@nexgile/agent-connectors/servers'
 import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
 import { ContentSchema, OwnName } from '@nexgile/agent-spec/content-rules'
-import { STUDIO_LINK_NUMBERS, STUDIO_LINK_TAKES, type StudioLinkNumber, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_NUMBERS, STUDIO_LINK_TAKES, type StudioLinkNumber, type StudioLinkTakes, TELLS_USE, type TellsUse } from '@nexgile/agent-spec/studio-link'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
 import { z } from 'zod'
-import { alertProblems, tellProblems } from './alert-problems.ts'
+import { alertProblems, problemsOfPlanned, tellProblems } from './alert-problems.ts'
 import { isSettingName, SETTINGS_OF_PAGES } from './area-settings/names.ts'
 import { channelProblems, type ChannelSettings, channelsSchema, programOf } from './channel-programs.ts'
 import { cloudChecks, cloudServer, nemoCheck } from './cloud-check-settings.ts'
@@ -43,7 +43,7 @@ import { type SecretPlaces, secretPlacesSchema } from './secrets/places.ts'
 import { isFeature, notAFeature, type AreaFeature } from './features.ts'
 import { filesSchema, type FilesSettings, fromProblems } from './files-settings.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
-import { type MemoryOfArea, memorySchema } from './memory-part.ts'
+import { isUsualFor, type MemoryOfArea, memorySchema } from './memory-part.ts'
 
 export const DEFAULT_PORT = 4150
 /** Two weeks: longer than most holidays of an owner, and short enough that a wrong limit is not used for a quarter. */
@@ -118,6 +118,8 @@ export interface AreaSettings {
   schedules: AreaSchedules
   /** What the area says about the addresses for events, by their names: how a system signs, which events are taken, and what a run gets of them. They hold where the feature `event_addresses` is on. */
   eventAddresses: EventAddresses
+  /** The reports of the use that go out by themselves, by their names: what stands in them, when they are due and to whom they go. They go out where the feature `usage` is on. */
+  reports: PlannedReports
   /** How much the area, a package, an agent, each person or each access key may use in a day, a week or a month. They count where the feature `budgets` is on. */
   budgets: OwnBudgets
   /** Whose work is judged after it is done, by whom and for how much money. It happens where the feature `quality` is on. */
@@ -128,6 +130,8 @@ export interface AreaSettings {
   testsFromCases: boolean
   /** Whether Studio may know the name of whoever changed a setting that a rule of a ready set asks for (GRD-1). It happens where `studio` is there. */
   tellsWhoChanged: boolean
+  /** What Studio hears of the use of its agents, for the reports over all Runtimes (SEE-4). Only with the part `usage`. */
+  tellsUse: TellsUse
   /** The area for tests in which a change of an agent is tried with what went wrong here (QUA-5). False: what went wrong here is for nobody else. It works where the feature `quality` is on and `studio` is there. */
   improvesIn: string | false
   /**
@@ -440,6 +444,7 @@ export const AREA_VALUES = {
   doorRequestsPerMinute: z.int().min(1).max(100_000),
   testsFromCases: z.boolean(),
   tellsWhoChanged: z.boolean(),
+  tellsUse: z.enum(TELLS_USE, { error: `is one of ${TELLS_USE.join(', ')}` }),
   improvesIn: z.union([z.literal(false), z.string().regex(/^[a-z][a-z0-9-]{0,62}$/, 'is not the id of an area')], { error: 'is not the id of an area, and not false' }),
   usage: usageSchema,
   runQuestions: runQuestionsSchema,
@@ -451,6 +456,7 @@ export const AREA_VALUES = {
   eventAddresses: z.record(z.string().regex(ADDRESS_KEY, 'is no name of an address: "refunds_refund_order-returned" is the package, the workflow and the start in its file, and one of the area ends in "__" and 8 letters and digits'), addressSchema).superRefine((all, ctx) => {
     for (const [key, address] of Object.entries(all)) for (const { path, message } of problemsOfAddress(isOwnAddress(key), address)) ctx.addIssue({ code: 'custom', path: [key, ...path], message })
   }),
+  reports: z.record(z.string().regex(PLANNED_ID, 'is not a name: small letters, digits and "-", at most 64'), plannedSchema).refine((all) => Object.keys(all).length <= MOST_PLANNED, `has more than ${MOST_PLANNED}`),
   budgets: z.record(z.string().regex(BUDGET_ID, 'is not a name: small letters, digits and "-", at most 64'), budgetSchema),
   quality: z.record(z.string().regex(QUALITY_ID, 'is not a name: small letters, digits and "-", at most 64'), qualitySchema).superRefine((all, ctx) => {
     for (const { key, other } of twiceIn(all)) ctx.addIssue({ code: 'custom', message: `is about the same agent as "${other}"`, path: [key] })
@@ -651,11 +657,13 @@ function schemas({ folder, env }: SettingsSource) {
     alerts: AREA_VALUES.alerts.nullish().transform((v): AlertRules => v ?? {}),
     schedules: AREA_VALUES.schedules.nullish().transform((v): AreaSchedules => v ?? {}),
     eventAddresses: AREA_VALUES.eventAddresses.nullish().transform((v): EventAddresses => v ?? {}),
+    reports: AREA_VALUES.reports.nullish().transform((v): PlannedReports => v ?? {}),
     budgets: AREA_VALUES.budgets.nullish().transform((v) => v ?? {}),
     quality: AREA_VALUES.quality.nullish().transform((v) => v ?? {}),
     qualityRounds: AREA_VALUES.qualityRounds.nullish().transform((v): QualityRounds => v ?? USUAL_QUALITY_ROUNDS),
     testsFromCases: AREA_VALUES.testsFromCases.nullish().transform((v) => v ?? true),
     tellsWhoChanged: AREA_VALUES.tellsWhoChanged.nullish().transform((v) => v ?? false),
+    tellsUse: AREA_VALUES.tellsUse.nullish().transform((v) => v ?? 'no'),
     improvesIn: AREA_VALUES.improvesIn.nullish().transform((v): string | false => v ?? false),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
     memory: memorySchema,
@@ -961,9 +969,13 @@ function checkParts({ areas = [] }: Partial<Settings>, problem: (path: string[],
   }
 }
 
-/** Whoever names the people waits for their page. */
+/** Whoever names the people waits for their page, and whoever says something about programs waits for their entries. */
 function checkMemory({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
-  for (const { id, features, memory } of areas) if (Object.keys(memory.people).length > 0 && !features.includes('memory')) problem(['areas', id, 'memory', 'people'], `is a new part of the memory of agents, which is off in this area. Write "features: [memory]" in "areas.${id}" to switch it on`)
+  for (const { id, features, memory } of areas) {
+    if (features.includes('memory')) continue
+    const said = [...(Object.keys(memory.people).length > 0 ? ['people'] : []), ...(isUsualFor('owners', memory) ? [] : ['owners']), ...(memory.kinds.length > 0 ? ['kinds'] : []), ...(isUsualFor('programs', memory) ? [] : ['programs'])]
+    for (const name of said) problem(['areas', id, 'memory', name], `is a new part of the memory of agents, which is off in this area. Write "features: [memory]" in "areas.${id}" to switch it on`)
+  }
 }
 
 /** An agent answers in a chat program with a conversation, so both parts have to be there. */
@@ -1000,6 +1012,16 @@ function checkAlerts({ areas = [], development }: Partial<Settings>, problem: (p
     for (const [name, rule] of Object.entries(alerts)) {
       if (!features.includes('alerts')) problem(['areas', id, 'alerts', name], 'needs "alerts" under "features" of the area')
       for (const { path, message } of alertProblems(rule, features, { plain: Boolean(development) })) problem(['areas', id, 'alerts', name, ...path.map(String)], message)
+    }
+  }
+}
+
+/** A report that nobody makes would never come, and nobody would know why. */
+function checkReports({ areas = [], development }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
+  for (const { id, features, reports } of areas) {
+    for (const [name, planned] of Object.entries(reports)) {
+      if (!features.includes('usage')) problem(['areas', id, 'reports', name], 'needs "usage" under "features" of the area')
+      for (const { path, message } of problemsOfPlanned(planned, { plain: Boolean(development) })) problem(['areas', id, 'reports', name, ...path.map(String)], message)
     }
   }
 }
@@ -1096,6 +1118,7 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   checkParts(settings, problem)
   checkChannels(settings, problem)
   checkAlerts(settings, problem)
+  checkReports(settings, problem)
   checkImproving(settings, problem)
   checkSchedules(settings, problem)
   checkEventAddresses(settings, problem)

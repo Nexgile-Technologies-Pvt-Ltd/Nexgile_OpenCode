@@ -78,3 +78,53 @@ export function splitCriterionId(source: string): { id: string | null; lead: str
   const m = LEADING_CRITERION_ID.exec(source);
   return m ? { id: m[1]!.toUpperCase(), lead: m[0], rest: source.slice(m[0].length) } : { id: null, lead: '', rest: source };
 }
+
+// ── criteria with the number of their requirement in front ─────────────────
+
+/** `1.2. WHEN …`, `- **1.2** WHEN …`, `1.2) WHEN …`: no list in Markdown, so a page shows all of them as one block of text. */
+const COUNTED = /^([ \t]*)(?:[-*+][ \t]+)?(\*\*|__)?(\d{1,3})\.(\d{1,3})([.):]?)(?:\2([.):]?))?[ \t]+(?=\S)/;
+const MAY_BE_COUNTED = /^[ \t]*(?:[-*+][ \t]+)?(?:\*\*|__)?\d{1,3}\.1(?!\d)/m;
+const HEADING_LINE = /^ {0,3}#{1,6}[ \t]+(.*)$/;
+const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})/;
+
+/**
+ * The criteria that somebody numbered with their requirement (`1.1.`, `1.2.` …, as agents like to do) as the numbered list
+ * that they are meant to be: `1.`, `2.`. Every line stays in its place. Only what counts up from one directly below the
+ * heading or the label of the criteria is one; a sentence that begins with `2.5 EUR` is none.
+ */
+export function countedCriteria(markdown: string): string {
+  if (!MAY_BE_COUNTED.test(markdown)) return markdown;
+  const lines = markdown.split('\n');
+  let fence: string | null = null;
+  /** The number that comes next; 1: nothing stands below the heading yet. Null: these criteria are no such list. */
+  let next: number | null = null;
+  let of = '';
+  lines.forEach((line, i) => {
+    const f = FENCE_LINE.exec(line);
+    if (fence !== null) {
+      if (f && f[1]!.startsWith(fence) && line.trim() === f[1]) fence = null;
+      return;
+    }
+    if (f) {
+      fence = f[1]!;
+      if (next === 1) next = null;
+      return;
+    }
+    const heading = HEADING_LINE.exec(line);
+    if (heading || isCriteriaLabel(line) || isWholeCriteriaLabel(line)) {
+      next = !heading || opensCriteria(plainWords(heading[1]!)) ? 1 : null;
+      return;
+    }
+    if (next === null || !line.trim()) return;
+    const m = COUNTED.exec(line);
+    const isNext = m !== null && Number(m[4]) === next && (next === 1 || m[3] === of);
+    // `1.1 WHEN …` without a sign after the number says what it is only by the next one that goes on
+    const goesOn = () => lines.slice(i + 1).find((l) => COUNTED.exec(l)?.[3] === m![3] || HEADING_LINE.test(l));
+    if (isNext && (next > 1 || m[5] || m[6] || m[2] || Number(COUNTED.exec(goesOn() ?? '')?.[4]) === 2)) {
+      lines[i] = `${m[1]}${next}. ${line.slice(m[0].length)}`;
+      of = m[3]!;
+      next++;
+    } else if (next === 1) next = null;
+  });
+  return lines.join('\n');
+}

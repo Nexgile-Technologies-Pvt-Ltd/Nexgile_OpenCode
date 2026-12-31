@@ -186,14 +186,14 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
     columns: [
       'id', 'project_id', 'document_id', 'org_id', 'anchor', 'status', 'orphaned_at', 'resolved_at', 'created_at', 'updated_at', 'created_by',
       'resolved_by', 'agent_rating', 'rated_at', 'rated_skill_ids', 'rated_by', 'members_only', 'kind', 'kind_set_at', 'offer', 'other',
-      'not_a_problem', 'settled_by', 'asked_by', 'asked_at', 'offer_by',
+      'not_a_problem', 'settled_by', 'asked_by', 'asked_at', 'offer_by', 'flag', 'kept',
     ],
-    // RVW-1: of the place a finding contradicts only which it is: its words are in a text that the reader may not be able to open
+    // RVW-1: of the place a finding contradicts only which it is: its words are in a text that the reader may not be able to open. SOU-2: nor what a flag says of it
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_comment_threads')<Row>`
         select t.id, t.project_id, t.document_id, t.org_id, t.anchor, t.status, t.orphaned_at, t.resolved_at, t.created_at, t.updated_at, t.created_by,
           t.resolved_by, t.agent_rating, t.rated_at, to_json(t.rated_skill_ids) as rated_skill_ids, t.rated_by, t.members_only, t.kind, t.kind_set_at, t.offer,
           t.other - '{quote,range,offer}'::text[] as other, t.not_a_problem, t.settled_by,
-          t.asked_by, t.asked_at, t.offer_by
+          t.asked_by, t.asked_at, t.offer_by, case when t.other is null then t.flag else t.flag - '{says,wrote}'::text[] end as flag, t.kept
         from spec_comment_threads t
         where t.org_id = ${tx.orgId} and ${ofReadableDocument(tx, tx.fragment`t.document_id`)}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
@@ -262,10 +262,10 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
         order by t.source_id limit ${limit}`,
   },
   spec_project_phases: {
-    columns: ['id', 'org_id', 'project_id', 'name', 'position', 'start_date', 'target_date', 'note', 'created_by', 'created_at', 'updated_at'],
+    columns: ['id', 'org_id', 'project_id', 'name', 'position', 'start_date', 'target_date', 'note', 'from_past', 'created_by', 'created_at', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_project_phases')<Row>`
         select t.id, t.org_id, t.project_id, t.name, t.position, to_char(t.start_date, 'YYYY-MM-DD') as start_date,
-          to_char(t.target_date, 'YYYY-MM-DD') as target_date, t.note, t.created_by, t.created_at, t.updated_at
+          to_char(t.target_date, 'YYYY-MM-DD') as target_date, t.note, t.from_past, t.created_by, t.created_at, t.updated_at
         from spec_project_phases t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
@@ -284,13 +284,13 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
     columns: [
       'id', 'org_id', 'project_id', 'spec_id', 'number', 'status', 'priority', 'type', 'parent_id', 'phase_id', 'start_date', 'due_date', 'requirement_ids',
       'blocked_source', 'canceled_from', 'task_ref', 'order_key', 'detached_at', 'pending_link', 'created_at', 'updated_at', 'version', 'title', 'purpose',
-      'acceptance', 'out_of_scope', 'blocked_reason', 'assignee_user_id', 'blocked_by', 'created_by', 'status_id', 'canceled_from_status_id', 'model_word',
+      'acceptance', 'out_of_scope', 'blocked_reason', 'assignee_user_id', 'blocked_by', 'created_by', 'status_id', 'canceled_from_status_id', 'model_word', 'from_past',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_work_items')<Row>`
         select t.id, t.org_id, t.project_id, t.spec_id, t.number, t.status, t.priority, t.type, t.parent_id, t.phase_id,
           to_char(t.start_date, 'YYYY-MM-DD') as start_date, to_char(t.due_date, 'YYYY-MM-DD') as due_date, to_json(t.requirement_ids) as requirement_ids,
           t.blocked_source, t.canceled_from, t.task_ref, t.order_key, t.detached_at, t.pending_link, t.created_at, t.updated_at, t.version, t.title, t.purpose,
-          t.acceptance, t.out_of_scope, t.blocked_reason, t.assignee_user_id, t.blocked_by, t.created_by, t.status_id, t.canceled_from_status_id, t.model_word
+          t.acceptance, t.out_of_scope, t.blocked_reason, t.assignee_user_id, t.blocked_by, t.created_by, t.status_id, t.canceled_from_status_id, t.model_word, t.from_past
         from work_items t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)

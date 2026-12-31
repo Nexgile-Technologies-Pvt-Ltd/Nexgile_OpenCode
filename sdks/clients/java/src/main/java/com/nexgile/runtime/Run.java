@@ -4,18 +4,12 @@ import java.time.Duration;
 import java.util.*;
 import java.util.stream.Stream;
 
-/** A run that was started. Nothing is asked before a method is called. */
-public final class Run {
-    private final Area area;
-    private final String id;
-    private final Api.Started started;
-
-    Run(Area area, String id, Api.Started started) {
-        this.area = area;
-        this.id = id;
-        this.started = started;
-    }
-
+/**
+ * A run that was started. Nothing is asked before a method is called.
+ *
+ * @param started what the start has answered, such as {@code waitsFor} when a budget lets it wait. Null for a run that was started before
+ */
+public record Run(Area area, String id, Api.Started started) {
     /**
      * What a run has brought out.
      *
@@ -27,13 +21,8 @@ public final class Run {
         public Object get(String name) { return Json.object(output).get(name); }
     }
 
-    public String id() { return id; }
-
     /** False: this case, or this {@code key}, had its run before. */
     public boolean isNew() { return started != null && Boolean.TRUE.equals(started.isNew()); }
-
-    /** What the start has answered, such as {@code waitsFor} when a budget lets it wait. Null for a run that was started before. */
-    public Api.Started started() { return started; }
 
     public Api.RunInfo info() { return Api.RunInfo.of(area.call("runs.get", Map.of("run", id))); }
 
@@ -51,8 +40,7 @@ public final class Run {
         var time = new Line.Time(limit);
         var info = info();
         // the end of a run stands behind all that has happened until now. Of one that is over it is among the last
-        var from = new TreeSet<>(List.of(Math.max(0, info.events() - (info.endedAt() == null ? 1 : 100)), 0L)).descendingSet();
-        for (var after : from) {
+        for (var after : new TreeSet<>(List.of(Math.max(0, info.events() - (info.endedAt() == null ? 1 : 100)), 0L)).descendingSet()) {
             try (var events = events(String.valueOf(after), time.left())) {
                 var end = events.map(RunEvent::data).filter(one -> "run.finished".equals(Json.object(one.get("event")).get("type"))).findFirst().orElse(null);
                 if (end == null) continue;

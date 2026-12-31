@@ -9,21 +9,26 @@ import { SENT, WhatIsSent } from '../WhatIsSent'
 
 /** The messages that a Runtime sends, by the route that takes them. An answer is what somebody in Studio has asked for. */
 const MESSAGES: Record<string, keyof typeof link | null> = {
-  pair: 'StudioLinkPair', ask: 'StudioLinkAsk', numbers: 'StudioLinkNumbers', agents: 'StudioLinkAgents', now: 'StudioLinkNow', cases: 'StudioLinkCase', tests: 'StudioLinkTestsWanted', proofs: 'StudioLinkProofDays', progress: null, answer: null,
+  pair: 'StudioLinkPair', ask: 'StudioLinkAsk', numbers: 'StudioLinkNumbers', agents: 'StudioLinkAgents', now: 'StudioLinkNow', cases: 'StudioLinkCase', tests: 'StudioLinkTestsWanted', proofs: 'StudioLinkProofDays', use: 'StudioLinkUse', progress: null, answer: null,
 }
 /** What stands in a list of a message and has fields of its own. */
-const INSIDE = ['StudioLinkArea', 'StudioLinkDay', 'StudioLinkAgentDay', 'StudioLinkAgent', 'StudioLinkAreaNow', 'StudioLinkProofDay', 'StudioLinkFact'] as const
+const INSIDE = ['StudioLinkArea', 'StudioLinkDay', 'StudioLinkAgentDay', 'StudioLinkAgent', 'StudioLinkAreaNow', 'StudioLinkProofDay', 'StudioLinkFact', 'StudioLinkUseDay', 'StudioLinkUseLine', 'StudioLinkPayer', 'StudioLinkSteps'] as const
 /** Which sentence says it. */
 const SAID: Record<keyof typeof SENT, readonly string[]> = {
   itself: ['Pair.code', 'Pair.publicKey', 'Pair.version', 'Ask.link', 'Ask.version', 'Ask.takes', 'Ask.health', 'Ask.clockBehindMs', 'Ask.busy', 'Ask.waiting', 'Ask.free', 'Ask.heard', 'Ask.wait', 'Ask.textKey'],
   areas: ['Ask.areas', ...['id', 'isTest', 'open', 'active', 'models', 'files', 'chat', 'code', 'databases', 'improves', 'systems'].map((name) => `Area.${name}`)],
   numbers: [
     'Numbers.days', ...['day', 'area', 'package', 'started', 'done', 'failed', 'canceled', 'overdue', 'costUsd', 'quality', 'keptBack'].map((name) => `Day.${name}`),
-    'Agents.days', 'Agents.areas', ...['day', 'area', 'package', 'agent', 'runs', 'failed', 'costUsd'].map((name) => `AgentDay.${name}`), ...['package', 'agent', 'lastUsedAt', 'asked', 'problem'].map((name) => `Agent.${name}`),
+    'Agents.days', 'Agents.areas', ...['day', 'area', 'package', 'agent', 'runs', 'failed', 'costUsd'].map((name) => `AgentDay.${name}`), ...['package', 'agent', 'lastUsedAt', 'asked', 'problem', 'lowWaiting'].map((name) => `Agent.${name}`),
+  ],
+  use: [
+    'AreaNow.use', 'Use.days', ...['day', 'area', 'tells', 'keptBack', 'lines'].map((name) => `UseDay.${name}`),
+    ...['of', 'name', 'package', 'costCentre', 'who', 'runs', 'allRuns', 'talks', 'failed', 'waited', 'worked', 'firstWord', 'savedMinutes', 'costUsd', 'calls', 'callsWithoutPrice', 'tokensIn', 'tokensCached', 'tokensOut', 'tokensThinking', 'judged', 'scoreSum'].map((name) => `UseLine.${name}`),
+    ...['kind', 'id', 'name', 'email'].map((name) => `Payer.${name}`), ...['sum', 'steps'].map((name) => `Steps.${name}`),
   ],
   now: ['Now.keepsBack', 'Now.areas', 'AreaNow.id', 'AreaNow.waiting', 'AreaNow.budget'],
   console: ['Now.console'],
-  rules: ['Ask.releases', 'Ask.rules', 'Ask.contentRules', 'Ask.limits'],
+  rules: ['Ask.releases', 'Ask.rules', 'Ask.contentRules', 'Ask.mailDesigns', 'Ask.limits'],
   proofs: ['AreaNow.proofs', 'AreaNow.facts', 'ProofDays.days', ...['day', 'area', 'counts', 'facts', 'whole'].map((name) => `ProofDay.${name}`), ...['fact', 'value', 'changed'].map((name) => `Fact.${name}`)],
   asked: ['progress', 'answer'],
   cases: ['Case.id', 'Case.package', 'Case.version', 'Case.digest', 'Case.test', ...['id', 'package', 'version', 'digest', 'area'].map((name) => `TestsWanted.${name}`)],

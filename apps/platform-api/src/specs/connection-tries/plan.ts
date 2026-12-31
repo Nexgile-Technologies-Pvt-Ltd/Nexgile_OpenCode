@@ -32,6 +32,8 @@ export type Look =
 export const passed = (seen: Readonly<Record<string, number>> = {}): Look => ({ state: 'passed', seen: seenOf(seen) })
 export const waiting = (wrong: TryWrong, seen: Readonly<Record<string, number>> = {}): Look => ({ state: 'waiting', wrong, seen: seenOf(seen) })
 export const failed = (wrong: TryWrong, seen: Readonly<Record<string, number>> = {}): Look => ({ state: 'failed', wrong, seen: seenOf(seen) })
+/** How long something took, as a person says it: seconds below two minutes, then whole minutes. */
+export const lasted = (word: 'after' | 'took' | 'sound', seconds: number): Record<string, number> => (seconds < 120 ? { [`${word}_seconds`]: Math.round(seconds) } : { [`${word}_minutes`]: Math.round(seconds / 60) })
 /** What is nothing is not said. */
 const seenOf = (seen: Readonly<Record<string, number>>): TrySeen[] => Object.entries(seen).flatMap(([what, n]) => (n > 0 ? [{ what, n: Math.round(n * 10) / 10 }] : []))
 

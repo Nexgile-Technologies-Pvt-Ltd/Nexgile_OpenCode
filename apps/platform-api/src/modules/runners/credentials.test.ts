@@ -30,6 +30,7 @@ function row(over: Partial<CredentialRow> = {}): CredentialRow {
     usedAt: null,
     revokedAt: null,
     instanceStoppedAt: null,
+    ownMachineId: null,
     ...over,
   }
 }

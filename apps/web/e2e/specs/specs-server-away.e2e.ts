@@ -4,9 +4,9 @@
  *
  * - A panel and a page that were opened meanwhile say so with **Retry**, and read themselves once the server answers, each once.
  * - A comment that was sent meanwhile keeps its words, is not sent by itself, and is there once after a second press.
- * - Files that did not get through stand by name until they are uploaded again with one press, or until the person closes it.
- * - Where the server did the work and only its answer got lost, a second press does it no second time: a comment, an item of the
- *   list, and the places of files that were not sent yet.
+ * - Files that did not get through stand by name until the server is back, and then go on by themselves; the person can also close it.
+ * - Where the server did the work and only its answer got lost, it is not done a second time: a comment that is sent with a second
+ *   press, and the places of files that were not sent yet.
  *
  * When each looks for the server is timed in `apps/web/src/specs/hooks/__tests__/use-comes-back.test.ts`.
  */
@@ -92,7 +92,7 @@ test('what was opened while the server was away is there by itself once it answe
   })
 })
 
-test('files that did not get through stand by name, and are uploaded with one press', async ({ page, browser, specsTeam }) => {
+test('files that did not get through stand by name, and go on by themselves once the server is there', async ({ page, browser, specsTeam }) => {
   test.setTimeout(150_000)
   const shop = await knowledgeShop(await specsTeam(browser, []))
   const server = await serverOf(page, shop.team)
@@ -104,17 +104,17 @@ test('files that did not get through stand by name, and are uploaded with one pr
   await pick('Ann.md', 'Bo.md')
   await expect(unsent).toContainText('2 files were not uploaded:')
   await expect(unsent).toContainText('Ann.md')
-  await expect(unsent).toContainText(AWAY)
+  await expect(unsent).toContainText(en('specs.knowledge.adding.away'))
+  await expect(unsent).toHaveAttribute('role', 'alert')
   await pick('Cy.md')
   await expect(unsent).toContainText('3 files were not uploaded:')
-  await expect(page.locator('[data-knowledge-said]')).toHaveText(en('specs.knowledge.announce.uploadFailed'))
   // still away
   await unsent.locator('[data-knowledge-unsent-again]').click()
   await expect(unsent).toContainText('3 files were not uploaded:')
 
   await server.comesBack()
-  await unsent.locator('[data-knowledge-unsent-again]').click()
-  await expect(unsent).toHaveCount(0)
+  await expect(unsent).toHaveCount(0, { timeout: 45_000 })
+  await expect(page.locator('[data-knowledge-added]')).toHaveAttribute('data-knowledge-added', '3', { timeout: READ_MS })
   await expect(page.locator('[data-knowledge-added-reading]')).toHaveCount(0, { timeout: READ_MS })
   await expect.poll(async () => (await shop.files()).map(({ name }) => name).sort()).toEqual(['Ann.md', 'Bo.md', 'Cy.md'])
 
@@ -127,7 +127,7 @@ test('files that did not get through stand by name, and are uploaded with one pr
   expect((await shop.files()).length).toBe(3)
 })
 
-test('what the server did although its answer got lost is not done again by a second press', async ({ page, browser, specsTeam }) => {
+test('what the server did although its answer got lost is not done a second time', async ({ page, browser, specsTeam }) => {
   test.setTimeout(150_000)
   const shop = await knowledgeShop(await specsTeam(browser, []))
   const { team, project, params } = shop
@@ -171,14 +171,11 @@ test('what the server did although its answer got lost is not done again by a se
 
   await test.step('files: their places are there, and get the bytes', async () => {
     await openShown(page, team, shop.path, page.locator('[data-knowledge-home]'))
-    // the page tries twice more by itself
+    // the page asks again by itself
     const sent = await loseTheAnswer(/\/spec-projects\/[^/]+\/knowledge$/, 3)
     await page.locator('[data-knowledge-file-input]').setInputFiles(['Ann.md', 'Bo.md'].map((name) => md(name)))
-    const again = page.locator('[data-knowledge-unsent-again]')
-    await expect(page.locator('[data-knowledge-unsent="2"]')).toBeVisible()
-    await again.click()
-    await expect(again).toHaveCount(0)
-    await expect.poll(sent).toBe(4)
+    await expect.poll(sent, { timeout: 45_000 }).toBe(4)
+    await expect(page.locator('[data-knowledge-unsent]')).toHaveCount(0)
     await expect.poll(async () => (await shop.files()).map(({ name, status }) => `${name} ${status}`).sort(), { timeout: READ_MS }).toEqual(['Ann.md ready', 'Bo.md ready'])
   })
 })

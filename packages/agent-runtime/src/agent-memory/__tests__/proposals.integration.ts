@@ -63,7 +63,7 @@ describe('a fact that a model has found', () => {
     const [{ key }] = await w.sql`select key from cases where id = ${scope.caseId}`
     expect(row).toEqual({
       id, memory: { id: memory, package: 'refunds', agent: 'helper', about: { field: 'customer_id', is: 'plain', value } }, runId: scope.runId, caseKey: key, kind: 'How they want to be reached',
-      text: 'Wants letters on paper.', sentence: 'Please send me everything on paper from now on.', place: 'letter', overAt: null, against: null, at: new Date(START), expiresAt: new Date(START + PROPOSAL_WAITS_MS),
+      text: 'Wants letters on paper.', sentence: 'Please send me everything on paper from now on.', place: 'letter', program: null, overAt: null, against: null, at: new Date(START), expiresAt: new Date(START + PROPOSAL_WAITS_MS),
     })
     // the list of memories shows none in which nothing is remembered
     expect(await inFinance((tx) => listMemories(tx, w.clock.now(), { text: value }))).toEqual([])
@@ -344,7 +344,7 @@ describe('about whoever is signed in', () => {
     const [first, second, foreign] = [await waits(value, 'Wants paper.'), await waits(value, 'Has a dog.'), await waits(other, 'Has a cat.')]
     const mia = person(value)
     expect((await ownWith().waiting('finance', mia)).map(({ text }) => text).sort()).toEqual(['Has a dog.', 'Wants paper.'])
-    expect(await ownWith().count('finance', mia)).toEqual({ entries: 0, proposals: 2 })
+    expect(await ownWith().count('finance', mia)).toEqual({ entries: 0, proposals: 2, objectedAt: null })
     expect((await ownWith().waiting('finance', person('9999')))).toEqual([])
     const actor = { kind: 'person', id: mia.id } as const
     expect(await ownWith().refuse('finance', mia, foreign.id, actor)).toBe('gone')

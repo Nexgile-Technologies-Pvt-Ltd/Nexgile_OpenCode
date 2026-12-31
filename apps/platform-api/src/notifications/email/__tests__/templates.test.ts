@@ -83,6 +83,10 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
       one('quota.warning', { ...SAMPLE_PAYLOADS['quota.warning'], threshold, limitKey, stopsAt: threshold === 'grace' ? '2026-11-30T12:10:00.000Z' : null }, ctx)
     }
   }
+  // CTL-1: a budget of each period, its warning and its end, for the organisation and for a person
+  for (const type of ['budget.organization', 'budget.person'] as const) {
+    for (const period of ['day', 'week', 'month'] as const) for (const mark of ['warning', 'end'] as const) one(type, { ...SAMPLE_PAYLOADS[type], period, mark }, ctx)
+  }
   one('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service' }, ctx)
   one('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service', directory: true }, ctx)
   one('billing.payment_failed', { ...SAMPLE_PAYLOADS['billing.payment_failed'], reminder: true }, ctx)
@@ -129,6 +133,9 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], done: 2, failed: 0, documents: 0 }, ctx)
   // OLD-3: a run that wrote rules and checked them, and one that only checks them
   one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], rules: { agree: 40, person: 3 } }, ctx)
+  // WHL-5: the report of a run, with one page, without a price, with nothing to decide, and of a run that was stopped
+  const report = { pages: 42, requirements: 161, criteria: 1284, minutes: 52, costUsd: 7.8, differs: 9, nobody: 5 }
+  for (const [state, more] of [['done', {}], ['stopped', {}], ['stopped', { differs: 0, nobody: 0 }], ['done', { differs: 1, nobody: 0, pages: 1, costUsd: null }], ['done', { differs: 0, nobody: 0, minutes: null }]] as const) one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], state, failed: 0, report: { ...report, ...more } }, ctx)
   one('specs.recovery_run.budget_low', { ...SAMPLE_PAYLOADS['specs.recovery_run.budget_low'], kind: 'check' }, ctx)
   one('specs.recovery_run.paused', { ...SAMPLE_PAYLOADS['specs.recovery_run.paused'], kind: 'check' }, ctx)
   for (const state of ['done', 'stopped'] as const) one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], kind: 'check', state, done: 0, failed: 0, documents: 0, rules: { agree: 1, person: 1 } }, ctx)
@@ -201,6 +208,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   // a Jira that a relay signs in to, and RPO-9: such a Git server: the new token goes into the relay's file
   one('knowledge.connection_ending', { ...SAMPLE_PAYLOADS['knowledge.connection_ending'], system: 'jira_datacenter', kind: 'ended', relay: true, closesOn: null }, ctx)
   one('git.token_invalid', { ...SAMPLE_PAYLOADS['git.token_invalid'], relay: true }, ctx)
+  // PRQ-6: each reason why somebody links their account
+  for (const o of [{ why: 'asked', several: true }, { why: 'ended' }, { why: 'sso' }] as const) one('git.account_needed', { ...SAMPLE_PAYLOADS['git.account_needed'], ...o }, ctx)
   // QAL: each reason why an AI connection stopped
   for (const stop of AI_CONNECTION_STOP_REASONS) one('ai.connection_failing', { ...SAMPLE_PAYLOADS['ai.connection_failing'], stop }, ctx)
   // SGN-2: an invitation and a new document for each role, with and without the name of who shares; and everything a guest
@@ -242,8 +251,18 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     one('studio.agents.nobody', SAMPLE_PAYLOADS['studio.agents.nobody'], { ...ctx, detail })
     one('studio.trial.ends', SAMPLE_PAYLOADS['studio.trial.ends'], { ...ctx, detail })
     // RDY-6: each reason for which a hosted Runtime needs somebody
-    for (const why of ['key_away', 'shut', 'settings', 'sign_in', 'certificate', 'export', 'bucket', 'no_room', 'away', 'broken', 'slow'] as const) one('studio.hosted.needs_you', { ...SAMPLE_PAYLOADS['studio.hosted.needs_you'], why }, { ...ctx, detail })
+    for (const why of ['key_away', 'shut', 'settings', 'sign_in', 'certificate', 'export', 'bucket', 'no_room', 'away', 'broken', 'slow', 'lost'] as const) one('studio.hosted.needs_you', { ...SAMPLE_PAYLOADS['studio.hosted.needs_you'], why }, { ...ctx, detail })
     one('studio.hosted.export_ready', SAMPLE_PAYLOADS['studio.hosted.export_ready'], { ...ctx, detail })
+    // RDY-8: a break with none, one and more minutes that count, what the customer's own address reads, each limit, and what became of a key for the support
+    const broken = SAMPLE_PAYLOADS['studio.hosted.break']
+    for (const minutes of [0, 1, 14]) one('studio.hosted.break', { ...broken, until: '2026-12-12T10:28:00.000Z', minutes }, { ...ctx, detail })
+    for (const what of ['began', 'ended', 'planned', 'test'] as const) one('studio.hosted.elsewhere', { ...SAMPLE_PAYLOADS['studio.hosted.elsewhere'], what, until: what === 'ended' || what === 'planned' ? '2026-12-12T10:28:00.000Z' : null, minutes: 14 }, { ...ctx, detail })
+    for (const what of ['runs', 'storage', 'people', 'calls'] as const) for (const level of [80, 100] as const) one('studio.hosted.limit', { ...SAMPLE_PAYLOADS['studio.hosted.limit'], what, level }, { ...ctx, detail })
+    for (const what of ['open', 'refused', 'unanswered', 'ended'] as const) one('studio.hosted.help', { ...SAMPLE_PAYLOADS['studio.hosted.help'], what, until: what === 'open' ? '2027-01-12T17:00:00.000Z' : null }, { ...ctx, detail })
+    for (const what of ['planned', 'security', 'done', 'kept'] as const) one('studio.hosted.update', { ...SAMPLE_PAYLOADS['studio.hosted.update'], what }, { ...ctx, detail })
+    for (const what of ['asked', 'ready', 'used', 'failed', 'unanswered', 'came_back'] as const) for (const moment of [SAMPLE_PAYLOADS['studio.hosted.restore'].moment, null]) if (moment !== null || what === 'came_back' || what === 'failed') one('studio.hosted.restore', { ...SAMPLE_PAYLOADS['studio.hosted.restore'], what, moment }, { ...ctx, detail })
+    one('studio.hosted.takeaway', SAMPLE_PAYLOADS['studio.hosted.takeaway'], { ...ctx, detail })
+    for (const what of ['not_copied', 'no_whole_copy', 'not_whole', 'not_restored', 'lost', 'lost_for_good', 'not_updated', 'work_lost'] as const) for (const problem of ['check', null]) one('studio.hosted.operators', { ...SAMPLE_PAYLOADS['studio.hosted.operators'], what, problem }, { ...ctx, detail })
     // LIB-4: a project that goes to other organisations
     for (const what of ['approved', 'refused', 'taken_down'] as const) one('studio.given.decided', { ...SAMPLE_PAYLOADS['studio.given.decided'], what }, { ...ctx, detail })
     for (const what of ['sent', 'reported'] as const) one('studio.given.waits', { ...SAMPLE_PAYLOADS['studio.given.waits'], what }, { ...ctx, detail })
@@ -834,8 +853,8 @@ test('one day, one file, one of anything is not written as several', () => {
   // a sentence counts one thing with `count`; any other number in it can be 1 too
   const ones = (value: unknown): unknown =>
     typeof value === 'number' ? 1 : Array.isArray(value) ? value.map(ones) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, part]) => [key, ones(part)])) : value
-  // these two are sent 30 and 7 days before a certificate ends, and 60 and 83 days after a workspace was opened
-  const never1 = ['sso.certificate_expiring', 'workspace.retention_warning']
+  // these are sent 30 and 7 days before a certificate ends, 60 and 83 days after a workspace was opened, and at 80 and 100 percent of a limit
+  const never1 = ['sso.certificate_expiring', 'workspace.retention_warning', 'studio.hosted.limit']
   const wrong = TYPES.filter((type) => !never1.includes(type)).flatMap((type) => {
     const { subject, text } = renderEmail(type, ones(SAMPLE_PAYLOADS[type]), ctxRecording().ctx)
     return [subject, ...text.split('\n')].filter((line) => /(?<![\w.,:-])1 (?:days|hours|minutes|months|weeks|files|folders|people|documents|items|cases|rules|requirements|sources|places|versions|members|questions|workspaces|errors|findings|changes)\b/.test(line)).map((line) => `${type}: ${line}`)
@@ -847,7 +866,7 @@ describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () =
   /** Emails that say what an agent did or asks, or what its connection or budget does: none of it happens there, so none of them is written. */
   const OF_AGENTS = (type: string) =>
     ['thread.', 'studio.', 'automations.', 'specs.recovery_run.', 'specs.agent_work.'].some((group) => type.startsWith(group)) ||
-    ['ai.connection_failing', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
+    ['ai.connection_failing', 'git.account_needed', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
   /** What the others may say, and why. */
   const STAYS: Readonly<Record<string, RegExp>> = {
     'privacy.breach_notice': /files or chats\.$/, // chats of before are kept, so they can be affected

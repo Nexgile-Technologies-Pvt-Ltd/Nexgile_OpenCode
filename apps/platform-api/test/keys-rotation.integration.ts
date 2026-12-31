@@ -26,6 +26,7 @@ import { orgKeyAad } from '../src/modules/keys/crypto.ts'
 import { createKeyServices, type KeyServices } from '../src/modules/keys/index.ts'
 import { kekIdOf, LocalKeyProvider } from '../src/modules/keys/provider.ts'
 import { SIGNING_OVERLAP_MS, SIGNING_PUBLISH_AHEAD_MS, SigningKeys } from '../src/modules/keys/signing.ts'
+import { PushKeys } from '../src/notifications/push/keys.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { APP_DIR, baseEnv, spawnPlatform, type PlatformProcess } from './helpers/process.ts'
 import { platformTestDb, spawnOnDb, type PlatformTestDb } from './helpers/platform-db.ts'
@@ -380,6 +381,31 @@ describe('signing key rotation', () => {
     expect(audit).toHaveLength(2)
     expect(audit[1]?.details).toMatchObject({ immediate: true, retiring: expect.any(Number) })
     expect(JSON.stringify(audit)).not.toContain('[REDACTED]')
+  })
+
+  test('rotate-push makes a new key; the one before serves its devices until --leaked ends them', async () => {
+    const env = { PLATFORM_MASTER_KEY: NEW_B64 }
+    const push = () => new PushKeys(t.db, new LocalKeyProvider(NEW))
+    const first = await push().current()
+    const user = Bun.randomUUIDv7()
+    await t.admin`insert into users (id, primary_email) values (${user}, ${`${user}@keys.test`})`
+    const device = async (kid: string, n: number) =>
+      t.admin`insert into push_devices (id, user_id, kid, endpoint_hash, sealed, service, kind, system, browser) values (${Bun.randomUUIDv7()}, ${user}, ${kid}, ${Buffer.alloc(32, n)}, ${Buffer.alloc(40, n)}, 'test', 'phone', 'android', 'chrome')`
+    await device(first.kid, 1)
+    const r = await keys(['rotate-push'], env)
+    expect(r).toMatchObject({ code: 0 })
+    expect(r.out[0]).toMatch(/^rotate-push: new key [A-Za-z0-9_-]{43}; devices of the key before get messages until they subscribe again$/)
+    const second = await push().current()
+    expect(second.kid).not.toBe(first.kid)
+    expect(await push().byId(first.kid)).toMatchObject({ kid: first.kid, retired: true })
+    expect(await t.admin`select 1 from push_devices where user_id = ${user} and ended_at is null`).toHaveLength(1)
+    await device(second.kid, 2)
+    expect((await keys(['rotate-push', '--leaked'], env)).out[0]).toContain('; 2 devices of the keys before ended')
+    expect([...(await t.admin`select ended_why, sealed from push_devices where user_id = ${user}`)]).toEqual([{ ended_why: 'key', sealed: null }, { ended_why: 'key', sealed: null }])
+    const audit = (await t.admin`select details from audit_events where action = 'keys.push_rotated' order by occurred_at`) as Array<{ details: unknown }>
+    expect(audit.map((a) => a.details)).toEqual([{ leaked: false, devices_ended: 0 }, { leaked: true, devices_ended: 2 }])
+    expect((await keys(['rotate-signing', '--leaked'], env)).code).toBe(2)
+    expect((await keys(['rotate-push', '--immediate'], env)).code).toBe(2)
   })
 
   test('on a fake clock: the new key is published 24 h before it signs; the old key stays in the JWKS 1 h after it stops', async () => {

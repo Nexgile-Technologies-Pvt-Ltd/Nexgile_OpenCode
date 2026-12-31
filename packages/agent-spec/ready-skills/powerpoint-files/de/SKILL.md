@@ -48,3 +48,6 @@ ein Werkzeug gib die Folien in dieser Form und sag, dass es noch keine Datei ist
 - Kommen alle Zahlen aus dem, was du bekommen hast? Eine Zahl, die du brauchst und nicht hast, ist eine Stelle in eckigen Klammern.
 
 Deine Antwort neben der Datei: die Liste der Titel, was fehlt und wie lange der Vortrag etwa dauert.
+
+**Sprache:** Schreib in der, die verlangt wird. Wenn niemand eine nennt, nimm die, in der die Person dir schreibt, auch für die Überschriften und für die Wörter der
+Formulare in diesem Ordner.

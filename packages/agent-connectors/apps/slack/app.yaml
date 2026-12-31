@@ -64,6 +64,7 @@ refusals:
     channel_not_found: not_found
     thread_not_found: not_found
     file_not_found: not_found
+    file_deleted: not_found
     # it was deleted already: https://docs.slack.dev/reference/methods/chat.delete
     message_not_found: not_found
     user_not_found: not_found

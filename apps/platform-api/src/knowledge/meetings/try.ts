@@ -1,7 +1,7 @@
 /** SWI-2 (#2272): the try of meetings that arrive by themselves, with a real account of Microsoft Teams, Zoom or Google Meet (specs/connection-tries/plan.ts). */
 import { type ArrivingMeetingRefusal, MEETING_CONNECTION_KINDS, type MeetingConnectionKind, type TryWrong } from '@nexgile/platform-client'
 import { speakersIn } from '@nexgile/file-readers/transcript-text'
-import { failed, type Look, numbersOf, passed, type TryAt, type TryPlan, waiting } from '../../specs/connection-tries/plan.ts'
+import { failed, lasted, type Look, numbersOf, passed, type TryAt, type TryPlan, waiting } from '../../specs/connection-tries/plan.ts'
 import { connectStep, wrongOf } from '../connections/try.ts'
 
 interface SignedIn {
@@ -49,12 +49,12 @@ interface Arrived {
   fileId: string | null
   /** `null`: no file yet. */
   status: string | null
-  minutes: number
+  after: number
 }
 
 async function arrive(at: TryAt, kind: MeetingConnectionKind): Promise<Look> {
   const rows = await at.read('arrived', (tx) => tx.named('specs.connection_tries.meetings')<Arrived>`
-    select a.state, a.reason, f.id as "fileId", f.status, greatest(0, extract(epoch from a.changed_at - a.ended_at) / 60)::float8 as minutes
+    select a.state, a.reason, f.id as "fileId", f.status, greatest(0, extract(epoch from a.changed_at - a.ended_at))::float8 as after
     from meeting_arrivals a join knowledge_connections c on c.org_id = a.org_id and c.id = a.connection_id
       left join lateral (select f.id, f.status from knowledge_files f where f.org_id = a.org_id and f.status <> 'deleted'
         and (f.id = a.file_id or (not a.is_private and f.external_id = a.external_id and f.source_id in (select s.id from knowledge_sources s where s.org_id = a.org_id and s.connection_id = a.connection_id and s.project_id = a.project_id))) limit 1) f on true
@@ -67,14 +67,14 @@ async function arrive(at: TryAt, kind: MeetingConnectionKind): Promise<Look> {
         where k.org_id = ${at.orgId} and k.file_id = ${ready[0]!.fileId} order by k.ordinal limit 200`
       return new Set(speakersIn(chunks.map((c) => `## ${c.heading}\n\n${c.text}`).join('\n\n')).map((s) => s.label)).size
     })
-    const seen = { meetings: ready.length, after_minutes: ready[0]!.minutes, speakers }
+    const seen = { meetings: ready.length, ...lasted('after', ready[0]!.after), speakers }
     return speakers > 0 ? passed(seen) : failed('nobody_named', seen)
   }
   const [last] = rows
   if (last?.state === 'taken') return last.status === 'failed' || last.status === 'refused' ? failed('file_failed') : waiting('being_read')
   if (last?.state === 'refused') return failed(REFUSED[last.reason as ArrivingMeetingRefusal] ?? 'other')
   if (last?.state === 'none') return failed('no_transcript')
-  if (last?.state === 'waiting') return waiting('transcript_not_there', { after_minutes: (at.now.getTime() - at.began.getTime()) / 60_000 })
+  if (last?.state === 'waiting') return waiting('transcript_not_there', lasted('after', (at.now.getTime() - at.began.getTime()) / 1000))
   if (last?.state === 'asked' || last?.state === 'outside') return waiting('waits_for_you')
   const { signedIn, lookedAt, problem } = await signedInAt(at, kind)
   if (signedIn === 0) return failed('sign_in_ended')

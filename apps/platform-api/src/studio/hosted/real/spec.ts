@@ -3,8 +3,10 @@
  * holds both together.
  */
 import type { StudioHostedOrder } from '@nexgile/platform-client'
+import type { Access } from './aws.ts'
 import { bucketOf } from './buckets.ts'
-import type { HostedSecrets } from './keys.ts'
+import type { CopiesPlace } from './copies/place.ts'
+import type { HostedCopyKeys, HostedSecrets } from './keys.ts'
 import type { HostedRegion } from './settings.ts'
 import type { HostedRow } from './store.ts'
 
@@ -17,23 +19,69 @@ export interface HostedSpec {
   address: string
   seed: string
   encryptionKeys: Array<{ id: string; key: string }>
-  bucket: { endpoint: string; region: string; name: string; accessKeyId: string; secretAccessKey: string } | null
+  bucket: HostedBucketAt | null
   signIn: { issuer: string; clientId: string; clientSecret: string | null; groupsClaim: string; scopes: string[] } | null
   studio: { address: string; code: string | null; keys: Array<{ name: string; publicKey: string }> }
   settings: string
   secrets: Record<string, string>
+  /** Where its copies lie, and the keys that open them (RDY-7). The first one seals what is new. Null: there are none. */
+  copies: { place: HostedCopiesAt; keys: Array<{ id: string; key: string }> } | null
+  /** What lies on the volume when the machine begins with it. `there`: a database, and when it is gone, the machine says so and makes no other one. */
+  begin: HostedBegin
+  /** `look` and `try`: a machine beside the one that works, with a database that was brought back. */
+  use: 'work' | 'look' | 'try'
+  /** Where the sign-in service sends people back, when it does not know the address of this machine. */
+  signInBack: string | null
 }
+export interface HostedBucketAt {
+  endpoint: string
+  region: string
+  name: string
+  accessKeyId: string
+  secretAccessKey: string
+}
+export type HostedCopiesAt = { bucket: HostedBucketAt } | { folder: string }
+/** `id`: of the restore. `base`: the whole copy from which it begins. `point`: the one whose point it is, when that is a later one. */
+export interface BeginCopy {
+  id: string
+  base: string
+  point: string
+  to: { kind: 'point' } | { kind: 'end' } | { kind: 'at'; at: string }
+}
+export type HostedBegin = { kind: 'new' } | { kind: 'there' } | ({ kind: 'copy' } & BeginCopy)
 
-export function specOf(row: Pick<HostedRow, 'id' | 'generation' | 'signIn' | 'settings' | 'trusted'>, secrets: HostedSecrets, of: { address: string; isPaused: boolean; region: Pick<HostedRegion, 'buckets'>; studioAddress: string; code: string | null }): HostedSpec {
-  const { signIn } = row
-  const { buckets } = of.region
+export interface SpecOf {
+  address: string
+  region: Pick<HostedRegion, 'buckets'>
+  copies: CopiesPlace | null
+  studioAddress: string
+}
+type OfRow = Pick<HostedRow, 'id' | 'generation' | 'signIn' | 'settings' | 'trusted' | 'begins' | 'databaseAt'>
+
+/** What every machine of this Runtime is told, the one that works and those beside it. */
+const shared = (row: OfRow, secrets: HostedSecrets, { address, studioAddress }: SpecOf) => ({
+  address, seed: secrets.seed, encryptionKeys: secrets.keys.map(({ id, key }) => ({ id, key })),
+  signIn: row.signIn && { issuer: row.signIn.issuer, clientId: row.signIn.clientId, clientSecret: secrets.signIn, groupsClaim: row.signIn.groupsClaim, scopes: row.signIn.scopes ?? USUAL_SCOPES },
+  settings: row.settings, secrets: secrets.settings, studio: { address: studioAddress, code: null, keys: row.trusted },
+})
+const filesAt = ({ buckets }: SpecOf['region'], id: string, access: Access | null): HostedSpec['bucket'] => (buckets && access ? { endpoint: buckets.address, region: buckets.region, name: bucketOf(id), ...access } : null)
+
+/** Of the Runtime itself. Its database is made once: when it is not there later, the machine says so and makes no empty one. */
+export function specOf(row: OfRow, secrets: HostedSecrets, of: SpecOf & { isPaused: boolean; code: string | null }): HostedSpec {
+  const { begins } = row
+  const all = shared(row, secrets, of)
   return {
-    generation: row.generation, isPaused: of.isPaused, address: of.address, seed: secrets.seed, encryptionKeys: secrets.keys.map(({ id, key }) => ({ id, key })),
-    bucket: buckets && secrets.bucket ? { endpoint: buckets.address, region: buckets.region, name: bucketOf(row.id), ...secrets.bucket } : null,
-    signIn: signIn && { issuer: signIn.issuer, clientId: signIn.clientId, clientSecret: secrets.signIn, groupsClaim: signIn.groupsClaim, scopes: signIn.scopes ?? USUAL_SCOPES },
-    studio: { address: of.studioAddress, code: of.code, keys: row.trusted }, settings: row.settings, secrets: secrets.settings,
+    ...all, generation: row.generation, isPaused: of.isPaused, bucket: filesAt(of.region, row.id, secrets.bucket), studio: { ...all.studio, code: of.code },
+    copies: secrets.copies && of.copies ? { place: of.copies.at(row.id, secrets.copies.writer), keys: secrets.copies.keys } : null,
+    begin: begins ? { kind: 'copy', ...begins } : { kind: row.databaseAt ? 'there' : 'new' }, use: 'work', signInBack: null,
   }
 }
+
+/** Of a machine beside it, with a copy (RDY-7). It reads the copies and the files of the Runtime, and changes neither. */
+export const besideSpecOf = (row: OfRow, secrets: HostedSecrets & { copies: HostedCopyKeys }, of: SpecOf & { copies: CopiesPlace; use: 'look' | 'try'; begin: BeginCopy; signInBack: string | null }): HostedSpec => ({
+  ...shared(row, secrets, of), generation: 1, isPaused: false, bucket: filesAt(of.region, row.id, secrets.copies.filesReader),
+  copies: { place: of.copies.at(row.id, secrets.copies.reader), keys: secrets.copies.keys }, begin: { kind: 'copy', ...of.begin }, use: of.use, signInBack: of.signInBack,
+})
 
 /** Of those that the service says it knows, the ones that a Runtime uses: who somebody is, their groups, and to stay signed in for a day. */
 export const scopesOf = (supported: readonly string[] | null): string[] => (supported === null ? USUAL_SCOPES : ['openid', ...['profile', 'email', 'groups', 'offline_access'].filter((one) => supported.includes(one))])

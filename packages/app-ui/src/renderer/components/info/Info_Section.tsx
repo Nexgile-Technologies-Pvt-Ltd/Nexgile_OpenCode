@@ -40,7 +40,7 @@ export function Info_Section({
           and the actions do not fit side by side (a narrow panel), the actions go under the text
           instead of squeezing it into a thin column. */}
       <div className={cn('flex flex-wrap justify-between gap-x-4 gap-y-2', description ? 'items-end' : 'items-center')}>
-        <div className="min-w-0 grow basis-64 space-y-1">
+        <div className={cn('min-w-0 grow space-y-1', description ? 'basis-64' : 'basis-auto')}>
           <h3 className={cn('text-label-sm font-semibold text-secondary', hideTitle && 'sr-only')}>
             {title}
             {count !== undefined && (

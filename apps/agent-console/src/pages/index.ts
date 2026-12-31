@@ -14,7 +14,7 @@ export interface AreaOfMe {
   name: string
   roles: readonly string[]
   /** Whether there are starts and runs that they see: whoever has only a role that a package names may have none. */
-  sees: { starts: boolean; runs: boolean; /** Whether there is a knowledge base for them, or they may make one. Left out where the area has none of it. */ bases?: boolean | undefined; /** Whether they see the alerts, or were told of one. Left out where the area has none. */ alerts?: boolean | undefined; /** Whether they are an administrator, where the page "Studio" is on. Left out elsewhere. */ studio?: boolean | undefined }
+  sees: { starts: boolean; runs: boolean; /** Whether there is a knowledge base for them, or they may make one. Left out where the area has none of it. */ bases?: boolean | undefined; /** Whether they see the alerts, or were told of one. Left out where the area has none. */ alerts?: boolean | undefined; /** Whether they are an administrator, where the page "Studio" is on. Left out elsewhere. */ studio?: boolean | undefined; /** Nexgile runs this Runtime for you, and they see who of its support may look inside. */ help?: boolean | undefined }
   /** The new parts that are on in this area. */
   features?: readonly Feature[] | undefined
   /** Whoever runs this Runtime looks there whether it works. Nobody has work in it. */
@@ -47,6 +47,8 @@ export interface ConsolePage {
   feature?: Feature | readonly Feature[]
   /** Where this part is on, everybody with a role in the area sees it, for what is about themselves. */
   forAll?: Feature
+  /** A part of it has a switch and roles of its own: whoever may see this part sees the page too, with this part alone. */
+  or?: Pick<ConsolePage, 'needs' | 'feature'>
   /** Links lead to it, and the navigation does not have it. */
   isByLink?: true
   /** Its code, and `withLateTexts` when it has texts that a start does not load (`src/i18n/late.ts`). */
@@ -55,12 +57,12 @@ export interface ConsolePage {
 
 export const PAGES: readonly ConsolePage[] = [
   { path: 'overview', title: 'overview.title', group: 'work', needs: 'area.get', load: async () => (await withLateTexts(import('./Overview.tsx'), 'content.change', 'content.checks', 'content.clouds', 'content.fit', 'content.harm', 'content.kind', 'content.limit', 'content.notPossible', 'content.onlyTopics', 'content.organization', 'content.packages', 'content.readable')).Overview },
-  { path: 'inbox', title: 'inbox.title', group: 'work', needs: 'inbox.list', load: async () => (await withLateTexts(import('./Inbox.tsx'), 'content.kind', 'documents', 'inbox.data', 'inbox.done', 'inbox.list', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.sentences', 'inbox.sight', 'inbox.state', 'runs.content', 'runs.head')).Inbox },
+  { path: 'inbox', title: 'inbox.title', group: 'work', needs: 'inbox.list', load: async () => (await withLateTexts(import('./Inbox.tsx'), 'content.kind', 'documents', 'inbox.agent', 'inbox.data', 'inbox.done', 'inbox.list', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.sentences', 'inbox.sight', 'inbox.state', 'inbox.when', 'runs.content', 'runs.head')).Inbox },
   { path: 'runs', title: 'runs.title', group: 'work', needs: 'runs.list', sees: 'runs', load: async () => (await import('./Runs.tsx')).Runs },
-  { path: 'quality', title: 'quality.title', group: 'work', needs: 'quality.list', feature: 'quality', load: async () => (await withLateTexts(import('./Quality.tsx'), 'agents.stop', 'caseTests', 'changes', 'content.harm', 'inbox.problem', 'problems.to', 'quality', 'runs.content', 'runs.head', 'setting', 'severity')).Quality },
+  { path: 'quality', title: 'quality.title', group: 'work', needs: 'quality.list', feature: 'quality', load: async () => (await import('./Quality.tsx')).Quality },
   { path: 'agents', title: 'agents.title', group: 'work', needs: 'agents.list', load: async () => (await withLateTexts(import('./Agents.tsx'), 'agents.door', 'agents.forThem', 'agents.limit', 'agents.problem', 'agents.release', 'agents.stop', 'agents.tool', 'content.kind', 'inbox.problem')).Agents },
   { path: 'releases', title: 'agents.releases', group: 'work', needs: 'releases.changes', load: async () => (await withLateTexts(import('./Releases.tsx'), 'agents.change', 'agents.changes', 'agents.door', 'agents.forThem', 'agents.install', 'agents.limit', 'agents.problem', 'agents.release', 'agents.stop', 'agents.studio', 'agents.tool', 'content.kind', 'inbox.list', 'inbox.problem')).Releases },
-  { path: 'cost', title: 'agents.cost', group: 'work', needs: 'costs.list', load: async () => (await withLateTexts(import('./Cost.tsx'), 'agents.cost', 'agents.problem', 'agents.stop', 'alerts', 'budgets', 'content.kind', 'inbox.problem', 'problems.to', 'severity', 'tries.why', 'usage')).Cost },
+  { path: 'cost', title: 'agents.cost', group: 'work', needs: 'costs.list', load: async () => (await withLateTexts(import('./Cost.tsx'), 'agents.cost', 'agents.problem', 'agents.stop', 'alerts', 'budgets', 'changes', 'content.kind', 'inbox.problem', 'problems.to', 'setting', 'severity', 'tries.why', 'usage')).Cost },
   { path: 'problems', title: 'problems.title', group: 'work', needs: 'troubles.list', load: async () => (await withLateTexts(import('./Problems.tsx'), 'access', 'agents.problem', 'agents.stop', 'content.kind', 'inbox.problem', 'problems.about', 'problems.run', 'problems.to', 'problems.together', 'runs.again', 'runs.fact', 'runs.problem')).Problems },
   { path: 'starts', title: 'starts.title', group: 'work', needs: 'starts.list', sees: 'starts', load: async () => (await withLateTexts(import('./Starts.tsx'), 'addresses', 'inbox.problem', 'sending', 'starts.app', 'starts.form', 'starts.refused')).Starts },
   { path: 'tools', title: 'tools.title', group: 'work', needs: 'tools.list_changes', load: async () => (await withLateTexts(import('./Tools.tsx'), 'access', 'tools')).Tools },
@@ -69,19 +71,21 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'knowledge-bases', title: 'bases.title', group: 'knowledge', needs: 'knowledge_bases.list', sees: 'bases', feature: 'knowledge', load: async () => (await withLateTexts(import('./KnowledgeBases.tsx'), 'bases', 'inside', 'sending', 'starts.form')).KnowledgeBases },
   { path: 'files', title: 'areaFiles.title', group: 'knowledge', needs: 'files.space', feature: 'files', load: async () => (await withLateTexts(import('./Files.tsx'), 'areaFiles', 'content.change', 'content.kind')).Files },
   { path: 'pages', title: 'documents.title', group: 'knowledge', needs: 'pages.list', load: async () => (await withLateTexts(import('./Documents.tsx'), 'documents', 'inbox.problem')).Documents },
-  { path: 'memory', title: 'memory.title', group: 'knowledge', needs: 'memory.list', forAll: 'memory', load: async () => (await withLateTexts(import('./Memory.tsx'), 'changes', 'documents', 'inbox.problem', 'keeps', 'memories', 'memory', 'memoryService', 'sending', 'setting', 'starts.form')).Memory },
-  { path: 'connections', title: 'connections.title', group: 'setUp', needs: 'connections.list', feature: ['a2a', 'connections', 'mcp'], load: async () => (await withLateTexts(import('./Connections.tsx'), 'a2a', 'changes', 'connect', 'connections', 'connections.account', 'connections.actions', 'connections.ask', 'connections.setUp', 'content.kind', 'documents', 'keys', 'mcp', 'setting')).Connections },
+  { path: 'memory', title: 'memory.title', group: 'knowledge', needs: 'memory.list', forAll: 'memory', load: async () => (await withLateTexts(import('./Memory.tsx'), 'changes', 'documents', 'inbox.problem', 'keeps', 'memories', 'memories.owners', 'memory', 'memoryService', 'sending', 'setting', 'starts.form')).Memory },
+  { path: 'connections', title: 'connections.title', group: 'setUp', needs: 'connections.list', feature: ['a2a', 'connections', 'mcp'], load: async () => (await withLateTexts(import('./Connections.tsx'), 'connect', 'connections', 'connections.account', 'connections.actions', 'connections.ask', 'connections.setUp')).Connections },
+  { path: 'secrets', title: 'secrets.title', group: 'setUp', needs: 'secrets.list', feature: 'connections', load: async () => (await withLateTexts(import('./Secrets.tsx'), 'changes', 'connect', 'connect.field', 'secrets')).Secrets },
   { path: 'models', title: 'models.title', group: 'setUp', needs: 'models.list', feature: 'models', load: async () => (await import('./Models.tsx')).Models },
-  { path: 'channels', title: 'channels.title', group: 'setUp', needs: 'my_channel_links.list', feature: 'channels', load: async () => (await withLateTexts(import('./Channels.tsx'), 'access', 'changes', 'channels', 'connect', 'inbox.list', 'keys', 'setting')).Channels },
+  { path: 'channels', title: 'channels.title', group: 'setUp', needs: 'my_channel_links.list', feature: 'channels', load: async () => (await withLateTexts(import('./Channels.tsx'), 'access', 'changes', 'channels', 'connect', 'connect.field', 'inbox.list', 'setting')).Channels },
   { path: 'limits', title: 'budgets.title', group: 'setUp', needs: 'budgets.list', feature: 'budgets', load: async () => (await withLateTexts(import('./Limits.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'content.kind', 'inbox.problem', 'setting', 'severity', 'tries.why')).Limits },
   { path: 'alerts', title: 'alerts.title', group: 'setUp', needs: 'alerts.list', sees: 'alerts', feature: 'alerts', load: async () => (await withLateTexts(import('./Alerts.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.problem', 'setting', 'severity', 'tries.why')).Alerts },
-  { path: 'programs', title: 'programs.title', group: 'setUp', needs: 'webhooks.list', feature: 'programs', load: async () => (await withLateTexts(import('./Programs.tsx'), 'box', 'keys', 'programs')).Programs },
-  { path: 'outside', title: 'outside.title', group: 'setUp', needs: 'outside_rules.get', feature: 'flows', load: async () => (await withLateTexts(import('./Outside.tsx'), 'box', 'outside.always', 'outside.domain', 'outside.domains', 'outside.kinds')).Outside },
+  { path: 'programs', title: 'programs.title', group: 'setUp', needs: 'webhooks.list', feature: 'programs', or: { needs: 'guard.use', feature: 'organization_rules' }, load: async () => (await withLateTexts(import('./Programs.tsx'), 'box', 'changes', 'content.fit', 'content.harm', 'content.kind', 'content.packages', 'guard', 'programs', 'setting', 'severity')).Programs },
+  { path: 'outside', title: 'outside.title', group: 'setUp', needs: 'outside_rules.get', feature: 'flows', load: async () => (await withLateTexts(import('./Outside.tsx'), 'box', 'outside.always', 'outside.design', 'outside.domain', 'outside.domains', 'outside.front', 'outside.kinds')).Outside },
   { path: 'sealed-box', title: 'box.title', group: 'setUp', needs: 'box.get', feature: 'sealed_box', load: async () => (await withLateTexts(import('./SealedBox.tsx'), 'box')).SealedBox },
   { path: 'changes', title: 'changes.title', group: 'setUp', needs: 'settings.list', feature: 'settings', load: async () => (await withLateTexts(import('./Changes.tsx'), 'changes', 'runs.head', 'setting')).Changes },
-  { path: 'evidence', title: 'evidence.title', group: 'setUp', needs: 'evidence.get', feature: 'organization_rules', load: async () => (await withLateTexts(import('./Evidence.tsx'), 'access', 'changes', 'evidence', 'runs.content', 'setting')).Evidence },
-  { path: 'studio', title: 'studio.title', group: 'setUp', needs: 'studio.page', sees: 'studio', load: async () => (await withLateTexts(import('./Studio.tsx'), 'studio')).Studio },
-  { path: 'access', title: 'access.title', group: 'setUp', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'), 'access', 'identities', 'inbox.list', 'keys', 'traces')).Access },
+  { path: 'evidence', title: 'evidence.title', group: 'setUp', needs: 'evidence.get', feature: 'organization_rules', load: async () => (await withLateTexts(import('./Evidence.tsx'), 'access', 'changes', 'evidence', 'help', 'runs.content', 'setting')).Evidence },
+  { path: 'studio', title: 'studio.title', group: 'setUp', needs: 'studio.page', sees: 'studio', load: async () => (await withLateTexts(import('./Studio.tsx'), 'changes', 'setting', 'studio')).Studio },
+  { path: 'help', title: 'help.title', group: 'setUp', needs: 'help_doors.list', sees: 'help', load: async () => (await withLateTexts(import('./Help.tsx'), 'help')).Help },
+  { path: 'access', title: 'access.title', group: 'setUp', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'), 'access', 'identities', 'inbox.list', 'keys', 'memories.owners', 'traces')).Access },
   { path: 'new-parts', title: 'newParts.title', group: 'setUp', needs: 'new_parts.list', load: async () => (await withLateTexts(import('./NewParts.tsx'), 'newParts', 'runs.head')).NewParts },
 ]
 
@@ -94,10 +98,10 @@ export function maySee(page: Pick<ConsolePage, 'needs'>, roles: readonly string[
 export const isHere = ({ feature }: Pick<ConsolePage, 'feature'>, { features }: Pick<AreaOfMe, 'features'>): boolean => feature === undefined || [feature].flat().some((one) => features?.includes(one))
 
 /** Whether this address has a page for somebody with these roles. */
-export const mayOpen = (page: Pick<ConsolePage, 'needs' | 'feature' | 'forAll'>, area: Pick<AreaOfMe, 'roles' | 'features'>): boolean =>
-  isHere(page, area) && (maySee(page, area.roles) || (page.forAll !== undefined && area.roles.length > 0 && isHere({ feature: page.forAll }, area)))
+export const mayOpen = (page: Pick<ConsolePage, 'needs' | 'feature' | 'forAll' | 'or'>, area: Pick<AreaOfMe, 'roles' | 'features'>): boolean =>
+  (isHere(page, area) && (maySee(page, area.roles) || (page.forAll !== undefined && area.roles.length > 0 && isHere({ feature: page.forAll }, area)))) || (page.or !== undefined && mayOpen(page.or, area))
 
-export const isInNavigation = (page: Pick<ConsolePage, 'needs' | 'sees' | 'feature' | 'forAll' | 'isByLink'>, area: Pick<AreaOfMe, 'roles' | 'sees' | 'features'>): boolean => page.isByLink !== true && mayOpen(page, area) && (page.sees === undefined || area.sees[page.sees] === true)
+export const isInNavigation = (page: Pick<ConsolePage, 'needs' | 'sees' | 'feature' | 'forAll' | 'isByLink' | 'or'>, area: Pick<AreaOfMe, 'roles' | 'sees' | 'features'>): boolean => page.isByLink !== true && mayOpen(page, area) && (page.sees === undefined || area.sees[page.sees] === true)
 
 /** Whoever has a role of the Runtime sees all runs of the area and everything that starts them. A role that only a package names shows the runs in the name of its person. */
 export const seesAllRuns = (roles: readonly string[]): boolean => maySee({ needs: 'area.get' }, roles)

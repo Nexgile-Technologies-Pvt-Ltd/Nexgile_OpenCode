@@ -13,6 +13,7 @@ import {
   DeleteBucketCommand,
   DeleteBucketLifecycleCommand,
   DeleteObjectsCommand,
+  ListMultipartUploadsCommand,
   ListObjectsV2Command,
   ListObjectVersionsCommand,
   PutBucketCorsCommand,
@@ -23,6 +24,7 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3'
 import { createJobQueue } from '@nexgile/db'
+import { OBJECT_PART_BYTES } from '@nexgile/platform-client'
 import { DEMO_TEXT, runStorage } from '../scripts/storage.ts'
 import { TEST_MASTER_KEY } from '../src/config.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
@@ -59,6 +61,7 @@ const skipReason = await reachable()
 if (skipReason) console.log(`[object-storage] skipped: ${skipReason}`)
 
 const run = Date.now().toString(36)
+const CLASSES = { ...OBJECT_CLASSES, large_demo: { ...OBJECT_CLASSES.dev_demo, maxBytes: 64 * 1024 * 1024, contentTypes: ['video/mp4'] } }
 const buckets = { objects: `nexgile-test-objects-${run}`, exports: `nexgile-test-exports-${run}` } as const
 const admin = new S3Client({ endpoint, region: env.OBJECT_STORAGE_REGION ?? 'us-east-1', forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } })
 
@@ -223,7 +226,7 @@ describe.skipIf(skipReason !== null)('object storage (s3 driver, local S3-compat
       await t.admin`insert into users (id, primary_email) values (${ids.user}, ${`s3-owner-${run}@acme.test`})`
       await t.admin`insert into organizations (id, slug, name) values (${ids.org}, ${`s3-${run}`}, 'S3 objects')`
       await t.admin`insert into memberships (org_id, user_id, role) values (${ids.org}, ${ids.user}, 'owner')`
-      objects = createObjectsService({ db: t.db, store: s3(), env: 'test', queue: createJobQueue(t.db) })
+      objects = createObjectsService({ db: t.db, store: s3(), env: 'test', queue: createJobQueue(t.db), classes: CLASSES })
     })
     afterAll(async () => {
       await t?.drop()
@@ -263,6 +266,33 @@ describe.skipIf(skipReason !== null)('object storage (s3 driver, local S3-compat
       expect(res.headers.get('content-disposition')).toBe(`attachment; filename="x"; filename*=UTF-8''x`)
       expect(new Uint8Array(await res.arrayBuffer())).toEqual(body)
     }, 30_000)
+
+    test('EAS-4: a large file in parts that another process goes on with is ready, one version of it; one given up leaves no parts in the bucket', async () => {
+      const file = new Uint8Array(randomBytes(OBJECT_PART_BYTES + 54_321))
+      const begin = () => t.db.withOrg(ids.org, (tx) => objects.createUpload(tx, { orgId: ids.org, class: 'large_demo', fileName: 'film.mp4', contentType: 'video/mp4', sizeBytes: file.length, sha256: sha(file), createdBy: ids.user }))
+      const send = (id: string, part: number, by = objects) => {
+        const bytes = file.slice((part - 1) * OBJECT_PART_BYTES, part * OBJECT_PART_BYTES)
+        return by.putPart(ids.org, id, ids.user, { part, sha256: sha(bytes), declaredLength: String(bytes.length), body: new Response(bytes).body })
+      }
+      const here = async (id: string) => (await t.db.withOrg(ids.org, (tx) => objects.partsOf(tx, id, ids.user))).here
+      const open = async (key: string) => ((await admin.send(new ListMultipartUploadsCommand({ Bucket: buckets.objects }))).Uploads ?? []).filter((u) => u.Key === key).length
+      const { object } = await begin()
+      await send(object.id, 2)
+      expect(await here(object.id)).toEqual([2])
+      expect(await open(object.key)).toBe(1)
+      await expect(complete(object.id)).rejects.toMatchObject({ code: 'conflict', details: { reason: 'parts_missing', parts: 2 } })
+      await send(object.id, 1, createObjectsService({ db: t.db, store: s3(), env: 'test', queue: createJobQueue(t.db), classes: CLASSES }))
+      expect(await complete(object.id)).toEqual({ id: object.id, state: 'verifying' })
+      expect(await objects.verify(ids.org, object.id)).toEqual({ state: 'ready' })
+      expect([await versionsOf(object.key), await open(object.key)]).toEqual([1, 0])
+      expect(sha(new Uint8Array(await (await fetch((await objects.downloadUrl(ids.org, object.id)).url)).arrayBuffer()))).toBe(sha(file))
+
+      const { object: left } = await begin()
+      await send(left.id, 1)
+      await t.db.withOrg(ids.org, (tx) => objects.delete(tx, ids.org, left.id))
+      await objects.purge(ids.org, left.id)
+      expect([await versionsOf(left.key), await open(left.key)]).toEqual([0, 0])
+    }, 60_000)
 
     test('other bytes of the same length are rejected (checksum_mismatch) and no version is left', async () => {
       const { object, upload } = await createUpload(text('hello'))

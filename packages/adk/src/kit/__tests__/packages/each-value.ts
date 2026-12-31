@@ -153,6 +153,15 @@ export const notePart = action('note-part', { ...COMMON, connection: 'desk', cal
 // the one word for a name that is there already that the package of the contracts does not write
 export const filePart = action('file-part', { ...COMMON, connection: 'manuals', input: { ...PART_ID, sheet: file() }, call: ({ input }) => ({ put: input.sheet, into: `Parts/${input.partId}`, whenThere: 'refuse' }), approval: { when: 'never', reason: 'Nothing that is there is changed.' }, source: FOUND })
 export const tellCarrier = action('tell-carrier', { ...COMMON, connection: 'carrier', call: ({ input }) => ({ skill: 'fetch', ...CARRIER, message: input.partId, asksBack: 'nobody' }), approval: { when: 'never', reason: 'They only fetch what is ready.' }, source: FOUND })
+// a branch of its own for a server without pull requests, and what a server says of a commit
+const REPOSITORY = { repository: 'text', branch: 'text', commit: 'text' } as const
+export const readChecks = read('read-checks', { connection: 'code', call: { git: 'checks', limit: 20 }, input: REPOSITORY, output: list({ name: 'text', state: 'text' }, { maxItems: 20 }), state: 'approved', ...OWNED, source: FOUND })
+export const pushBranch = action('push-branch', { ...COMMON, connection: 'code', input: { ...PART_ID, ...REPOSITORY }, call: { git: 'push', newBranch: true }, approval: { when: 'never', reason: 'It is a branch of its own.' }, source: FOUND })
+/** An agent with repositories wherever it works. */
+export const mender = agent('mender', {
+  role: 'You repair.', instructions: 'Look first.', model: 'main', mode: 'act', tools: [pushBranch], input: PART_ID, output: { done: 'boolean' }, budget: { money: money('0.10', 'EUR') }, maxModelCalls: 2,
+  workbench: { image: 'general', repositories: [{ connection: 'code', repository: 'acme/shop', from: 'main', branch: 'agent/${input.partId}' }], checks: { within: '1h', tries: 1 }, keep: '1d' },
+})
 
 /** An agent of another package that may change something, as a helper of an agent that may too. */
 const elsewhere = otherAgent('store-room', 'packer', { release: '~2', input: { part: 'text' }, output: { done: 'boolean' }, changes: true })
@@ -198,6 +207,7 @@ export const store = workflow(
     w.action('put', putPart, with_, { onFailure: 'stop' })
     w.action('drop', dropPart, with_, { onFailure: 'continue' })
     w.action('note', notePart, with_)
+    w.workbench('mended', mender, with_, { goal: 'It runs.', workbench: { image: 'general', repositories: [{ connection: 'code', repository: 'acme/shop', from: 'main' }], keep: '1d' }, budget: { money: money('0.10', 'EUR') }, timeout: '5m' })
     w.data('rows', (data) => {
       const columns: Record<string, ColumnSpec> = Object.fromEntries(COLUMN_TYPES.map((type, at) => [type, { type, ...(at % 2 ? { column: 'A' } : { heading: 'Part', optional: true }) }]))
       for (const [at, language] of LANGUAGE_NAMES.entries()) data.rows(`in_${at}`, '${input.photo}', columns, { language: language as Language, header: 1, sheet: at || 'Parts' })
@@ -273,7 +283,7 @@ export default agentPackage({
     onlyTopics: { topics: [{ name: 'Parts', about: 'Parts, boxes and shelves' }], sure: 'loose', several: 'allowed_part', then: 'note', says: 'I can help you with parts.', away: 'go_on' },
     sense: { then: 'refuse', says: { en: 'Pardon?', any: '?' } },
   },
-  connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
+  connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, code: { kind: 'git', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [store, boxes, howManyBoxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, tellCarrier, waits, judged, rowsBack, sameForAll, asker, ...manyRows, ...wishes],
+  contents: [store, boxes, howManyBoxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, readChecks, tellCarrier, waits, judged, rowsBack, sameForAll, asker, ...manyRows, ...wishes],
 })

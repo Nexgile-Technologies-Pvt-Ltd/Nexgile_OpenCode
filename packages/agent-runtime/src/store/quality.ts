@@ -404,6 +404,28 @@ export async function listJudgedPieces(tx: AreaTx, { of, kind, tool, only, judge
   return rows.map(({ scores, ...row }) => ({ ...row, scores: scoresFrom(scores) }))
 }
 
+/** What a judge said beside the scores of a run: about one call in it, about the conversation that it answered last (`piece`), or in a round that somebody asked for (`round`). */
+export interface SaidBesideRow {
+  piece: string | null
+  about: 'talk' | 'call' | null
+  round: string | null
+  agent: string
+  judge: string
+  title: string
+  /** Null: there was no result, and so no reason. */
+  result: number | null
+  most: number
+  goodFrom: number
+  reason: Uint8Array | null
+  at: Date
+}
+export async function listSaidBeside(tx: AreaTx, runId: string): Promise<SaidBesideRow[]> {
+  return all(await sqlOf(tx)<SaidBesideRow>`
+    select q.id as piece, q.kind as about, null as round, q.agent, s.judge, s.title, s.result, s.most, s.good_from as "goodFrom", s.reason, s.at from quality_pieces q join quality_piece_scores s on s.area_id = q.area_id and s.piece_id = q.id where q.area_id = ${tx.area} and q.run_id = ${runId}
+    union all select null, null, s.round_id::text, s.agent, s.judge, s.title, s.result, s.most, s.good_from, s.reason, s.at from quality_round_scores s where s.area_id = ${tx.area} and s.run_id = ${runId}
+    order by at, piece, round, agent, judge`)
+}
+
 /** The runs of whole conversations up to the message to which each was judged: whoever may read what was said of one may read all of them. */
 export async function listRunsOfTalks(tx: AreaTx, talks: ReadonlyArray<{ id: string; turns: number }>): Promise<Map<string, string[]>> {
   if (talks.length === 0) return new Map()

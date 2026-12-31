@@ -63,9 +63,17 @@ export class MadeUpPlatform {
   /** What the agent answers next */
   readonly answers: Answer[] = []
   areas: Area[] = []
+  /** WHL-1: the features that a long run finds before it writes, for one approval; null: it is cut by folders */
+  tree: string[] | null = null
+  /** How often it is looked at while it reads, and whether its budget ends there */
+  reads = 1
+  pausesWhileReading = false
+  /** The versions of the tree that were approved */
+  readonly approved: number[] = []
   /** How a long run ends: `done`, or why it pauses */
   pause: string | null = null
-  meeting: { points: Array<{ id: string; text: string; ticked: boolean; page: string }>; stops: number } = { points: [], stops: 0 }
+  /** `needs` (SOU-4): what an agent finds that the decision needs, once it looked; `casesStop`: so many times it stops first. */
+  meeting: { points: Array<{ id: string; text: string; ticked: boolean; page: string; needs?: { criteria: string[]; questions: string[] } }>; stops: number; casesStop?: number } = { points: [], stops: 0 }
   switches: string[] | null = null
   /** What the provider said, and when: a runner tells the same mistake once in ten minutes, so the time stays the first one */
   connectionError: string | null = null
@@ -80,6 +88,7 @@ export class MadeUpPlatform {
   private readonly looks = new Map<string, number>()
   private run: { state: string; started: boolean; budgetUsd: number } | null = null
   private meetingState: 'none' | 'reading' | 'stopped' | 'done' = 'none'
+  private casesState: 'waiting' | 'looking' | 'stopped' | 'done' = 'waiting'
   private readonly suggested = new Set<string>()
   private count = 0
 
@@ -159,12 +168,23 @@ export class MadeUpPlatform {
     },
     'specs.recovery.list': () => ({ items: this.run ? [{ id: 'run-1', state: this.run.state }] : [] }),
     'specs.recovery.create': ({ body }) => {
-      this.run = { state: 'planned', started: false, budgetUsd: body.budgetUsd }
+      this.run = { state: this.tree ? 'reading' : 'planned', started: false, budgetUsd: body.budgetUsd }
       return { id: 'run-1' }
+    },
+    'specs.recovery.tree.get': () => ({ version: 3, features: [...this.tree!, 'Left out by somebody'].map((name, i) => ({ id: `f-${i}`, name, state: i < this.tree!.length ? 'in' : 'out' })) }),
+    'specs.recovery.tree.approve': ({ body }) => {
+      this.approved.push(body.version)
+      this.run!.budgetUsd = body.budgetUsd
+      this.startRun()
+      return { version: body.version }
     },
     'specs.recovery.get': () => this.recoveryRun(),
     'specs.recovery.start': () => this.startRun(),
-    'specs.recovery.continue': () => this.startRun(),
+    'specs.recovery.continue': () => {
+      if (!this.tree || this.run!.started) return this.startRun()
+      this.run!.state = 'reading'
+      return this.recoveryRun()
+    },
     'specs.recovery.setBudget': ({ body }) => {
       this.run!.budgetUsd = body.budgetUsd
       this.pause = null
@@ -189,15 +209,33 @@ export class MadeUpPlatform {
       this.meetingState = 'reading'
       return this.meetingPoints()
     },
+    'specs.meetings.cases': () => {
+      this.casesState = 'waiting'
+      return this.meetingPoints()
+    },
     'specs.meetings.suggest': ({ body }) => {
       for (const id of body.points) {
         const point = this.meeting.points.find((p) => p.id === id)!
         this.suggested.add(id)
-        this.pages.find((p) => p.title === point.page)!.waiting.push({ id: this.id('suggestion'), text: point.text })
+        for (const text of [point.text, ...(this.hasDepth() ? (point.needs?.criteria ?? []) : [])]) this.pages.find((p) => p.title === point.page)!.waiting.push({ id: this.id('suggestion'), text })
       }
       return this.meetingPoints()
     },
     'specs.agentJobs.get': () => ({ costUsd: 0.02 }),
+    'specs.valueChanges.list': () => {
+      if (!this.hasDepth()) throw refused(403, 'feature_disabled', 'This feature is off.')
+      return { changes: this.pages.some((p) => p.waiting.length > 0) ? [] : this.valueChanges.filter((c) => this.suggested.size > 0 && c.notBefore-- <= 0).map((c) => ({ id: c.id, state: c.state === 'changing' ? this.wrote(c) : c.state })) }
+    },
+    'specs.valueChanges.get': ({ params }) => {
+      const c = this.valueChanges.find((x) => x.id === params.changeId)!
+      return { ...c, meaning: c.meaning.length > 1 ? c.meaning.shift() : c.meaning[0] }
+    },
+    'specs.valueChanges.change': ({ params, body }) => {
+      const c = this.valueChanges.find((x) => x.id === params.changeId)!
+      for (const id of body.placeIds) c.asked.push(id)
+      c.state = 'changing'
+      return c
+    },
     'specs.contents.get': () => {
       const specs = [...new Set(this.pages.flatMap((p) => p.spec ?? []))]
       const document = (p: Page) => ({ id: p.id, kind: p.kind, title: p.title })
@@ -254,11 +292,17 @@ export class MadeUpPlatform {
         this.chats.set(`area-${this.areasDone}`, [{ ...this.message(`area-${this.areasDone}`, { pages: (next.pages ?? []).map((p) => ({ ...p, kind: 'feature' })) }), id: `area-${this.areasDone}-m` }])
       } else r.state = this.pause ? 'paused' : 'done'
     }
-    const left = this.areas.length - this.areasDone
+    if (r.state === 'reading' && this.reads-- <= 0) {
+      r.state = this.pausesWhileReading ? 'paused' : 'planned'
+      if (this.pausesWhileReading) this.pause = 'budget'
+      this.pausesWhileReading = false
+    }
+    const left = r.started || !this.tree ? this.areas.length - this.areasDone : 0
     return {
       id: 'run-1', state: r.state, pause: r.state === 'paused' ? this.pause : null, error: null, areasMark: String(this.areasDone), spentUsd: this.areas.slice(0, this.areasDone).reduce((sum, a) => sum + (a.usd ?? 0), 0), files: 12, estimate: {},
       areas: { waiting: left, running: 0, done: this.areasDone, failed: 0, left_out: 0 }, allowed: r.state === 'running' ? ['pause', 'stop'] : ['start'],
       ...(this.hasDepth() ? { withSources: true as const } : {}),
+      ...(this.tree && r.state !== 'reading' && !(r.state === 'paused' && !r.started) ? { treeVersion: 3 } : {}),
     }
   }
 
@@ -275,11 +319,30 @@ export class MadeUpPlatform {
     if (this.meetingState === 'reading') {
       this.meetingState = this.meeting.stops > 0 ? 'stopped' : 'done'
       this.meeting.stops--
+    } else if (this.meetingState === 'done' && this.casesState !== 'done' && this.casesState !== 'stopped') {
+      const stops = this.meeting.casesStop ?? 0
+      this.casesState = this.casesState === 'waiting' ? 'looking' : stops > 0 ? 'stopped' : 'done'
+      if (this.casesState === 'stopped') this.meeting.casesStop = stops - 1
     }
+    const isFound = this.casesState === 'done'
+    const needsOf = ({ id, page, needs }: (typeof this.meeting.points)[number]) => ({
+      cases: needs && this.hasDepth() ? { state: this.casesState, problem: this.casesState === 'stopped' ? { code: 'turn_failed', reason: null } : null } : null,
+      criteria: isFound ? (needs?.criteria ?? []).map((text, i) => ({ id: `${id}-c${i}`, text, problem: null })) : [],
+      questions: isFound ? (needs?.questions ?? []).map((text, i) => ({ id: `${id}-q${i}`, text, state: 'open' })) : [],
+      place: { type: 'page', documentId: this.pages.find((p) => p.title === page)?.id ?? null },
+    })
     return {
       reading: this.meetingState === 'none' ? null : { state: this.meetingState, jobId: 'job-1', problem: this.meetingState === 'stopped' ? { code: 'turn_failed', reason: null } : null },
-      points: this.meetingState === 'done' ? this.meeting.points.map((p) => ({ id: p.id, kind: 'change', text: p.text, short: p.text, ticked: p.ticked, maySuggest: p.ticked, result: this.suggested.has(p.id) ? { type: 'suggestion' } : null, problem: null })) : [],
+      points: this.meetingState === 'done' ? this.meeting.points.map((p) => ({ id: p.id, kind: 'change', text: p.text, short: p.text, ticked: p.ticked, maySuggest: p.ticked, result: this.suggested.has(p.id) ? { type: 'suggestion' } : null, problem: null, ...needsOf(p) })) : [],
     }
+  }
+
+  /** SOU-3: what the meeting changed, with the other places of it. `meaning`: what each look at it says. */
+  valueChanges: Array<{ id: string; was: string; now: string | null; state: string; notBefore: number; meaning: string[]; asked: string[]; places: Array<{ id: string; name: string; state: string; means: string; way: string | null; reason: string | null; refuses?: string }> }> = []
+  private wrote(c: MadeUpPlatform['valueChanges'][number]): string {
+    for (const p of c.places) if (c.asked.includes(p.id)) Object.assign(p, p.refuses ? { reason: p.refuses } : { state: 'changed' })
+    c.state = 'changed'
+    return 'changing'
   }
 
   readonly api: Api = {

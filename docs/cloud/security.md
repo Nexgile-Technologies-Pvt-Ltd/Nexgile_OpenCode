@@ -158,10 +158,13 @@ loaded from `/assets/` has it too. The app's own answers never set a cookie: onl
 ### What the browser keeps
 
 The session lives only in the `HttpOnly` cookie; no value in `localStorage`, `sessionStorage`, IndexedDB or Cache Storage
-holds it, the CSRF token or a provider key, and no service worker is registered. Signing out
+holds it, the CSRF token or a provider key. A service worker is registered only in a browser whose person allowed messages or
+installed the app (switch `cloud.push`); it keeps no page, no file and no answer of the API
+([on-the-phone.md](on-the-phone.md#the-service-worker)). Signing out
 (`apps/web/src/security/clear-browser-data.ts`, called by the session store before it leaves the page, and in every other
 tab when one tab signs out or the session ends) removes the shared app's workspace data (`craft-` keys, `craft-theme`
-kept), the tab's `sessionStorage` (an invitation being accepted kept) and every Cache Storage entry. The web app's own
+kept), the tab's `sessionStorage` (an invitation being accepted kept) and every Cache Storage entry. It also ends the messages: what stands
+on the screen goes, and the browser gives its address up. The web app's own
 per-browser choices (`nexgile.web.*`: notifications, crash reports) stay. The offline copies of the spec documents that somebody
 opened ([what stays on the device](../specs/editing.md#what-stays-on-the-device)) and the list of what they opened last are deleted
 when they sign out, on whichever page; a session that ended by itself keeps both for the same person. What somebody typed in Studio's code editor and did

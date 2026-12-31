@@ -19,6 +19,8 @@ export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDesc
   "google-maps": () => import('./google-maps.ts'),
   "google-workspace": () => import('./google-workspace.ts'),
   "hubspot": () => import('./hubspot.ts'),
+  "instagram": () => import('./instagram.ts'),
+  "instantly": () => import('./instantly.ts'),
   "intercom": () => import('./intercom.ts'),
   "jira": () => import('./jira.ts'),
   "jira-data-center": () => import('./jira-data-center.ts'),
@@ -36,6 +38,8 @@ export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDesc
   "todoist": () => import('./todoist.ts'),
   "trello": () => import('./trello.ts'),
   "workday": () => import('./workday.ts'),
+  "x": () => import('./x.ts'),
+  "youtube": () => import('./youtube.ts'),
   "zendesk": () => import('./zendesk.ts'),
 }
 
@@ -56,6 +60,8 @@ export const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: Sho
   "google-maps": () => import('./google-maps.examples.ts'),
   "google-workspace": () => import('./google-workspace.examples.ts'),
   "hubspot": () => import('./hubspot.examples.ts'),
+  "instagram": () => import('./instagram.examples.ts'),
+  "instantly": () => import('./instantly.examples.ts'),
   "intercom": () => import('./intercom.examples.ts'),
   "jira": () => import('./jira.examples.ts'),
   "jira-data-center": () => import('./jira-data-center.examples.ts'),
@@ -73,5 +79,7 @@ export const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: Sho
   "todoist": () => import('./todoist.examples.ts'),
   "trello": () => import('./trello.examples.ts'),
   "workday": () => import('./workday.examples.ts'),
+  "x": () => import('./x.examples.ts'),
+  "youtube": () => import('./youtube.examples.ts'),
   "zendesk": () => import('./zendesk.examples.ts'),
 }

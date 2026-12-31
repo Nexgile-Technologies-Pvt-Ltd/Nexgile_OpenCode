@@ -1,0 +1,16 @@
+id: look-up
+title: Look something up
+time_zone: Europe/Berlin
+case: { key: "${input.question}", keep: 30d }
+triggers:
+  - { id: by-hand, kind: manual, open_to: [role:employee] }
+input:
+  type: object
+  properties:
+    question: { type: string, title: What somebody wants to know, minLength: 1, maxLength: 500 }
+  required: [question]
+deadline: 1h
+steps:
+  - { id: found, kind: read, read: search-service, title: Search in all bases of the service, with: { question: "${input.question}" } }
+  - { id: answered, kind: end, result: answered, title: Answered }
+output: { found: "${steps.found.output}" }

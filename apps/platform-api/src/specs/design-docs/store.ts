@@ -35,8 +35,8 @@ import { DEFAULT_STEERING_ROOT } from '../store.ts'
 import { designRoots, documentFilePath, type DesignRoots, type PathDocument } from './export-path.ts'
 import { candidatePaths, linksOfMarkdown, namedTargets, repositoryFileKey, resolveLink, type FoundLink, type ResolvedLink } from './links.ts'
 import { connectionsByName, documentRepositorySql, linkFilePathSql, linkFileRepositorySql, linkRepositorySql } from './link-repository.ts'
-import { rebuildDocumentMentions } from './mentions.ts'
-import { rebuildDocumentBlocks } from './registry.ts'
+import { rebuildDocumentMentions, storeMentionsOfNew } from './mentions.ts'
+import { rebuildDocumentBlocks, storeBlocksOfNew } from './registry.ts'
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
@@ -170,19 +170,52 @@ export async function rebuildDocumentLinks(tx: OrgTx, documentId: string, opts: 
   }
 
   const roots = await designRoots(tx, doc.projectId)
-  const ownPath = documentFilePath(roots, doc) ?? `${DEFAULT_STEERING_ROOT}/${documentId}.md`
+  const from = { ...doc, id: documentId, ownPath: ownPathOf(roots, doc, documentId), storable, existing }
+  const near = await linkedNear(tx, doc.projectId, roots, [from])
+  const rows = linkRowsOf(from, near)
+  await tx.named('specs.design_docs.links.clear')`delete from spec_document_links where org_id = ${tx.orgId} and document_id = ${documentId}`
+  await insertLinks(tx, doc.projectId, rows)
+  return { changed: true, links: rows.length, codeLinks: rows.filter((r) => r.kind === 'code' && r.target_path !== null).length }
+}
+
+const ownPathOf = (roots: DesignRoots, doc: PathDocument, documentId: string) => documentFilePath(roots, doc) ?? `${DEFAULT_STEERING_ROOT}/${documentId}.md`
+
+/** A document whose links are stored. */
+interface Linking {
+  id: string
+  /** The connected repository that its file is in. */
+  repositoryId: string | null
+  ownPath: string
+  storable: readonly FoundLink[]
+  existing: readonly StoredLink[]
+}
+
+/** What links can lead to: the project's documents whose files are at the paths that the texts name, and the repositories that they name. */
+interface LinkedNear {
+  files: ReadonlyArray<{ id: string; path: string; repositoryId: string | null }>
+  connections: ReadonlyMap<string, string>
+}
+
+async function linkedNear(tx: OrgTx, projectId: string, roots: DesignRoots, documents: readonly Linking[]): Promise<LinkedNear> {
+  const named = documents.flatMap((d) => namedTargets(d.storable))
+  const connections = await connectionsByName(tx, projectId, named.map((n) => n.repository))
+  const files = await documentsAtPaths(tx, projectId, roots, [...new Set([...documents.flatMap((d) => candidatePaths(d.storable, d.ownPath)), ...named.flatMap((n) => n.paths)])])
+  return { files, connections }
+}
+
+/** The rows of the document's links, in the order of its text. */
+function linkRowsOf({ id: documentId, repositoryId: ownRepositoryId, ownPath, storable, existing }: Linking, near: LinkedNear) {
   const before = new Map(existing.map((l) => [l.href, l]))
-  const named = namedTargets(storable)
-  const connections = await connectionsByName(tx, doc.projectId, named.map((n) => n.repository))
+  const connections = new Map(near.connections)
   // a repository renamed on its host keeps the links that name it the old way: they were stored with its connection
   for (const l of existing) if (l.repository !== null && l.repositoryId !== null && !connections.has(l.repository.toLowerCase())) connections.set(l.repository.toLowerCase(), l.repositoryId)
   const documents = new Map<string, string>()
-  const paths = candidatePaths(storable, ownPath)
-  const wanted = new Set(paths)
-  const files = (await documentsAtPaths(tx, doc.projectId, roots, [...new Set([...paths, ...named.flatMap((n) => n.paths)])])).filter((f) => f.id !== documentId)
+  const named = namedTargets(storable)
+  const wanted = new Set(candidatePaths(storable, ownPath))
+  const files = near.files.filter((f) => f.id !== documentId && (wanted.has(f.path) || named.some((n) => n.paths.includes(f.path))))
   for (const f of files) if (wanted.has(f.path)) documents.set(f.path, f.id)
   // two documents can have the same path in two repositories: the one in the document's own repository is meant
-  for (const f of files) if (wanted.has(f.path) && f.repositoryId === doc.repositoryId) documents.set(f.path, f.id)
+  for (const f of files) if (wanted.has(f.path) && f.repositoryId === ownRepositoryId) documents.set(f.path, f.id)
   documents.delete(ownPath)
   for (const n of named) {
     const connection = connections.get(n.repository.toLowerCase())
@@ -191,7 +224,7 @@ export async function rebuildDocumentLinks(tx: OrgTx, documentId: string, opts: 
   }
   // a document that got another name, and one that has the name by now: a link that is there already stays with the one it was written for
   const isStillThere = (old: StoredLink | undefined, l: ResolvedLink) => old?.targetDocumentId && l.kind === 'document' && old.targetPath === l.targetPath && files.some((f) => f.id === old.targetDocumentId && f.path === l.targetPath)
-  const rows = storable
+  return storable
     .map((l) => resolveLink(l, ownPath, documents))
     .filter((l): l is ResolvedLink => l !== null)
     .map((l) => (isStillThere(before.get(l.href), l) ? { ...l, targetDocumentId: before.get(l.href)!.targetDocumentId } : l))
@@ -201,6 +234,7 @@ export async function rebuildDocumentLinks(tx: OrgTx, documentId: string, opts: 
       const keep = old !== undefined && sameTarget(old, l, repositoryId) && l.kind !== 'document' && l.status !== 'outside_repo'
       return {
         id: Bun.randomUUIDv7(),
+        document_id: documentId,
         position,
         kind: l.kind,
         href: l.href,
@@ -217,17 +251,40 @@ export async function rebuildDocumentLinks(tx: OrgTx, documentId: string, opts: 
         submodule_path: keep && old.submoduleRepositoryId ? old.submodulePath : null,
       }
     })
-  await tx.named('specs.design_docs.links.clear')`delete from spec_document_links where org_id = ${tx.orgId} and document_id = ${documentId}`
-  if (rows.length > 0) {
-    await tx.named('specs.design_docs.links.insert')`
-      insert into spec_document_links (id, org_id, project_id, document_id, position, kind, href, link_repository, link_repository_id, target_path, target_document_id, line_from, line_to, status, checked_commit_sha, checked_at,
-        submodule_repository_id, submodule_path)
-      select r.id, ${tx.orgId}, ${doc.projectId}, ${documentId}, r.position, r.kind, r.href, r.link_repository, r.link_repository_id, r.target_path, r.target_document_id, r.line_from, r.line_to, r.status, r.checked_commit_sha, r.checked_at,
-        r.submodule_repository_id, r.submodule_path
-      from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(id uuid, position int, kind text, href text, link_repository text, link_repository_id uuid, target_path text, target_document_id uuid, line_from int, line_to int, status text, checked_commit_sha text, checked_at timestamptz,
-        submodule_repository_id uuid, submodule_path text)`
-  }
-  return { changed: true, links: rows.length, codeLinks: rows.filter((r) => r.kind === 'code' && r.target_path !== null).length }
+}
+
+async function insertLinks(tx: OrgTx, projectId: string, rows: ReadonlyArray<ReturnType<typeof linkRowsOf>[number]>): Promise<void> {
+  if (rows.length === 0) return
+  await tx.named('specs.design_docs.links.insert')`
+    insert into spec_document_links (id, org_id, project_id, document_id, position, kind, href, link_repository, link_repository_id, target_path, target_document_id, line_from, line_to, status, checked_commit_sha, checked_at,
+      submodule_repository_id, submodule_path)
+    select r.id, ${tx.orgId}, ${projectId}, r.document_id, r.position, r.kind, r.href, r.link_repository, r.link_repository_id, r.target_path, r.target_document_id, r.line_from, r.line_to, r.status, r.checked_commit_sha, r.checked_at,
+      r.submodule_repository_id, r.submodule_path
+    from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(id uuid, document_id uuid, position int, kind text, href text, link_repository text, link_repository_id uuid, target_path text, target_document_id uuid, line_from int, line_to int, status text, checked_commit_sha text, checked_at timestamptz,
+      submodule_repository_id uuid, submodule_path text)`
+}
+
+/**
+ * BIG-1: `rebuildDocumentLinks` for documents that this transaction made: their links, mentions and design blocks, for hundreds of them in as
+ * many statements as for one. Nobody else has them yet, so none is locked, and nothing of them is stored.
+ */
+export async function storeLinksOfNew(tx: OrgTx, projectId: string, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return
+  const documents = await tx.named('specs.design_docs.links.new_documents')<PathDocument & { id: string; markdown: string; repositoryId: string | null }>`
+    select d.id, d.kind, d.name, d.markdown, d.export_path as "exportPath", s.slug as "specSlug", ${documentRepositorySql(tx)} as "repositoryId"
+    from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.id = any(${`{${ids.join(',')}}`}::uuid[]) and d.deleted_at is null`
+  const found = new Map(documents.map((d) => [d.id, linksOfMarkdown(d.markdown, d.kind)]))
+  await storeMentionsOfNew(tx, projectId, found)
+  await storeBlocksOfNew(tx, projectId, documents)
+  const roots = await designRoots(tx, projectId)
+  const linking = documents.flatMap((d): Linking[] => {
+    const storable = found.get(d.id)!.filter((l) => mayStore(l.href, l.referencePath))
+    return storable.length > 0 ? [{ id: d.id, repositoryId: d.repositoryId, ownPath: ownPathOf(roots, d, d.id), storable, existing: [] }] : []
+  })
+  if (linking.length === 0) return
+  const near = await linkedNear(tx, projectId, roots, linking)
+  await insertLinks(tx, projectId, linking.flatMap((d) => linkRowsOf(d, near)))
 }
 
 /**
@@ -244,6 +301,21 @@ export async function documentAtPath(tx: OrgTx, projectId: string, path: string,
       and d.org_id = l.org_id and d.id = l.document_id
       and (l.link_repository_id = ${repositoryId}::uuid
            or (l.link_repository is null and (l.target_document_id is null or ${documentRepositorySql(tx)} is not distinct from ${repositoryId}::uuid)))`
+}
+
+/** BIG-1: the same for many documents that this transaction made, each with the path of its file. */
+export async function documentsAtTheirPaths(tx: OrgTx, projectId: string, places: ReadonlyArray<{ id: string; path: string }>): Promise<void> {
+  if (places.length === 0) return
+  await tx.named('specs.design_docs.links.targets_arrived')`
+    update spec_document_links l set kind = 'document', target_document_id = n.id, status = 'ok', checked_commit_sha = null, checked_at = null
+    from spec_documents d, (
+      select r.id, r.path, (select ${documentRepositorySql(tx)} from spec_documents d where d.org_id = ${tx.orgId} and d.id = r.id) as repository_id
+      from jsonb_to_recordset((${{ v: places }}::jsonb) -> 'v') as r(id uuid, path text)
+    ) n
+    where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.target_path = n.path and l.kind <> 'external' and l.document_id <> n.id
+      and d.org_id = l.org_id and d.id = l.document_id
+      and (l.link_repository_id = n.repository_id
+           or (l.link_repository is null and (l.target_document_id is null or ${documentRepositorySql(tx)} is not distinct from n.repository_id)))`
 }
 
 /** The links to `documentId` become code links again (it was deleted, or its file moved). */

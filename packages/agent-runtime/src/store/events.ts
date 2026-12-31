@@ -153,6 +153,8 @@ export interface ReceiptPlace {
   requestKey: string
   done: number
   asked: number | null
+  /** What an agent did on its workbench. */
+  isOnBench: boolean
 }
 
 /** An object with these names, in which PostgreSQL finds one at once. A list it goes through from its beginning for each. */
@@ -168,7 +170,7 @@ export async function placesOfReceipts(tx: AreaTx, runId: string, receipts: read
   const runs = await runsThatRead(tx, runId, receipts)
   return all(
     await sqlOf(tx)<ReceiptPlace>`
-      select receipt, run_id as "runId", request_key as "requestKey", case type when 'code.kept' then ended else number end as done, asked
+      select receipt, run_id as "runId", request_key as "requestKey", case type when 'code.kept' then ended else number end as done, asked, type = 'workbench.did' as "isOnBench"
       from (
         select run_id, number, at, type, details->>'receipt' as receipt, details->>'requestKey' as request_key,
           max(number) filter (where type in ('action.asked', 'code.asked')) over w as asked, max(number) filter (where type = 'code.ended') over w as ended
@@ -346,6 +348,9 @@ export interface ApprovalWord {
   people: string[]
   /** So many outside the company have to say yes before one of them counts. */
   outsideNeeded: number | null
+  /** Of a yes for a later time: when it is to go out. */
+  goesAt: string | null
+  at: Date
 }
 
 /** The events of a run about these approvals, in their order. `outside.answered` says what one of several outside has said. */
@@ -353,7 +358,7 @@ export async function listApprovalWords(tx: AreaTx, runId: string, approvalIds: 
   return all(
     await sqlOf(tx)<ApprovalWord>`
       select number, type, v, coalesce(details->>'approvalId', details->>'askedId') as "approvalId", (details->>'peopleNeeded')::int as "peopleNeeded", coalesce(details->>'person', 'outside:' || (details->>'outsideId')) as person,
-        case when type = 'outside.answered' then details->>'said' else details->>'answer' end as answer, details->>'result' as result, coalesce(details->'people', '[]') as people, (details->>'outsideNeeded')::int as "outsideNeeded"
+        case when type = 'outside.answered' then details->>'said' else details->>'answer' end as answer, details->>'result' as result, coalesce(details->'people', '[]') as people, (details->>'outsideNeeded')::int as "outsideNeeded", details->>'goesAt' as "goesAt", at
       from run_events
       where area_id = ${tx.area} and run_id = ${runId} and type in ('approval.asked', 'approval.said', 'approval.decided', 'outside.answered')
         and coalesce(details->>'approvalId', details->>'askedId') in (select jsonb_array_elements_text(${JSON.stringify(approvalIds)}::text::jsonb))
@@ -514,6 +519,14 @@ async function listEventsOf(tx: AreaTx, { found, setting }: { found: SqlFragment
     order by e.number desc limit ${limit}`
   const read = (text: string | null): Json => (text === null ? null : (JSON.parse(text) as Json))
   return rows.map((row) => ({ ...toAreaEvent(row), settings: row.type === 'setting.changed' ? { before: read(row.value_before), after: read(row.value_after) } : null }))
+}
+
+/** What the support saw through one of its doors (RDY-8), the newest first. */
+export async function listHelpLooks(tx: AreaTx, door: string, page: { before?: number; limit?: number } = {}): Promise<AreaEventRow[]> {
+  const rows = await sqlOf(tx)<RawAreaEvent>`
+    select number, at, type, v, actor_kind, actor_id, details::text as details, previous_digest, digest from area_events
+    where area_id = ${tx.area} and type = 'help.looked' and details ->> 'door' = ${door} and number < ${page.before ?? 2_147_483_647} order by number desc limit ${pageSize(page.limit, 200)}`
+  return rows.map(toAreaEvent)
 }
 
 /** The oldest first, those after the number `after`: for a check and for an export. */

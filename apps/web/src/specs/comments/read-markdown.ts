@@ -5,6 +5,7 @@
 import { isSafeHref } from '@nexgile/spec-editor/links'
 import { CODE_REFERENCE_PATTERN, codeReferenceTarget } from '@nexgile/spec-model/code-reference'
 import { WIDE_MARKS } from '@nexgile/shared/utils/written-address'
+import { shortText } from '../../short-text'
 import { isListLine, listFrom, tableFrom, type LineList, type LineTable } from './line-blocks'
 
 export type CommentInline =
@@ -187,4 +188,14 @@ export function parseCommentMarkdown(body: string, quotes = 0): CommentBlock[] {
   }
   flush()
   return blocks
+}
+
+/** A body as one line of plain text (mentions as names, no Markdown), for the list. */
+export function plainSnippet(body: string, max = 140): string {
+  const text = parseCommentInline(body)
+    .map((p) => (p.type === 'mention' ? `@${p.name}` : p.type === 'break' ? ' ' : p.type === 'image' ? p.alt : p.text))
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return shortText(text, max)
 }

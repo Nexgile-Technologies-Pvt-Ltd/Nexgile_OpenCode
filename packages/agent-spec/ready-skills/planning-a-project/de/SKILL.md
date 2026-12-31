@@ -39,3 +39,6 @@ Für etwas Kleines mit einer Person und ein paar Tagen reicht eine Liste mit Tag
 - Auch Warten zählt: Eine Lieferung dauert drei Wochen, obwohl niemand daran arbeitet.
 - Ist ein Plan im Rückstand: zuerst, welche Schritte das Ende bestimmen, dann, was man weglassen, gleichzeitig oder von anderen machen lassen kann. „Alle arbeiten schneller“ ist kein Plan.
 - Tage als Arbeitstage, und nenn die Feiertage, die du mitgezählt hast. Sie sind in jedem Land und jeder Region anders: Frag, wenn es darauf ankommt.
+
+**Sprache:** Schreib in der, die verlangt wird. Wenn niemand eine nennt, nimm die, in der die Person dir schreibt, auch für die Überschriften und für die Wörter der
+Formulare in diesem Ordner.

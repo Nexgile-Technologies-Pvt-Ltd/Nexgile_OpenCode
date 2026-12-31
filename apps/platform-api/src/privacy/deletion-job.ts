@@ -42,6 +42,7 @@ import { disableUser } from '../modules/identity/disable.ts'
 import type { KeyServices } from '../modules/keys/index.ts'
 import { OrgStore } from '../modules/orgs/store.ts'
 import type { RunnerServices } from '../modules/runners/index.ts'
+import type { InOrg, LeftThere } from '../modules/runners/machines.ts'
 import { getWorkspace, lockWorkspace, setDesiredState } from '../modules/runners/store.ts'
 import type { VolumeSnapshots } from '../modules/runners/volume-snapshots.ts'
 import type { DeletionHooks } from '../modules/storage/deletion.ts'
@@ -58,6 +59,8 @@ export const LEASE_MS = 10 * 60_000
 export const STEP_TICKET_MS = DAY_MS
 /** A request not done this many days after it was made raises a ticket, so the 30-day promise holds. */
 export const OVERDUE_DAYS = 25
+/** So long the end of an organisation waits for a machine of its own that is away (MCH-9). Then it ends without: what is on that machine is its owner's to remove. */
+export const MACHINES_WAIT_DAYS = 7
 /** Requests one sweep works on, at most. */
 export const SWEEP_MAX_REQUESTS = 50
 
@@ -71,7 +74,7 @@ export interface DeletionDeps {
   auditSink: AuditSink
   /** The real clock (epoch ms); the job adds PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS itself. */
   now: () => number
-  runners: Pick<RunnerServices, 'provider' | 'kick' | 'transferAgentWorkspace' | 'config'>
+  runners: Pick<RunnerServices, 'provider' | 'machines' | 'kick' | 'transferAgentWorkspace' | 'config'>
   /** The volume snapshots of the runner provider (OPS-11), or null when it has none. */
   snapshots: VolumeSnapshots | null
   storageDeletion: DeletionHooks
@@ -154,14 +157,14 @@ const step = (name: string, run: DeletionStepFn): StepDef => ({ name, run })
 const system = <T>(deps: DeletionDeps, fn: (tx: Tx) => Promise<T>, name: string) => deps.db.system('privacy.deletion', fn, { name })
 
 /** The workspaces a request covers: those recorded when it was made, and those the organisation has now. */
-async function workspacesOf(ctx: DeletionStepContext): Promise<Array<{ orgId: string; workspaceId: string; volumeRefs: string[]; providerRefs: string[] }>> {
+async function workspacesOf(ctx: DeletionStepContext): Promise<Array<{ orgId: string; workspaceId: string; ownMachineId: string | null; volumeRefs: string[]; providerRefs: string[] }>> {
   const { request, deps } = ctx
   const orgId = request.subjectOrgId as string
   const current = await deps.db.withOrg(
     orgId,
     async (tx) => {
-      const ws = await tx.named('privacy.workspaces_now')<{ id: string; volume_ref: string | null; provider_ref: string | null }>`
-        select id, volume_ref, provider_ref from workspaces
+      const ws = await tx.named('privacy.workspaces_now')<{ id: string; volume_ref: string | null; provider_ref: string | null; own_machine_id: string | null }>`
+        select id, volume_ref, provider_ref, own_machine_id from workspaces
         where org_id = ${orgId} and (${request.subjectType === 'workspace' ? request.subjectId : null}::uuid is null or id = ${request.subjectType === 'workspace' ? request.subjectId : null}::uuid)`
       const instances = await tx.named('privacy.instances_now')<{ workspace_id: string; provider_ref: string }>`
         select workspace_id, provider_ref from runner_instances
@@ -187,26 +190,33 @@ async function workspacesOf(ctx: DeletionStepContext): Promise<Array<{ orgId: st
     if (w.provider_ref) e.providerRefs.add(w.provider_ref)
   }
   for (const i of current.instances) entry(i.workspace_id).providerRefs.add(i.provider_ref)
+  const machineOf = new Map(current.ws.map((w) => [w.id, w.own_machine_id]))
   const provider = deps.runners.provider
-  for (const [id, e] of byId) if (provider?.volumeRefOf) e.volumeRefs.add(provider.volumeRefOf(id))
-  return [...byId.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([workspaceId, e]) => ({ orgId, workspaceId, volumeRefs: [...e.volumeRefs].sort(), providerRefs: [...e.providerRefs].sort() }))
+  for (const [id, e] of byId) if (provider?.volumeRefOf && !machineOf.get(id)) e.volumeRefs.add(provider.volumeRefOf(id))
+  return [...byId.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([workspaceId, e]) => ({ orgId, workspaceId, ownMachineId: machineOf.get(workspaceId) ?? null, volumeRefs: [...e.volumeRefs].sort(), providerRefs: [...e.providerRefs].sort() }))
 }
 
-/** 1. Runners, their resources, every snapshot (with its copies in other regions) and the volumes. */
+/**
+ * 1. Runners, their resources, every snapshot (with its copies in other regions) and the volumes. MCH-9: those on a machine of the organisation go now, or as
+ * soon as it is back: only the end of the organisation waits for that, and not for ever. One that was removed is not asked.
+ */
 async function runnersStep(ctx: DeletionStepContext): Promise<StepResult> {
   const { deps } = ctx
   const workspaces = await workspacesOf(ctx)
   const provider = deps.runners.provider
-  const recordedVolumes = new Set((ctx.request.targets.workspaces ?? []).filter((t) => t.volumeRef).map((t) => t.workspaceId))
-  const needsProvider = workspaces.some((w) => w.providerRefs.length > 0 || recordedVolumes.has(w.workspaceId))
+  const elsewhere = workspaces.filter((w) => w.ownMachineId !== null)
+  const there = await onMachines(ctx, elsewhere)
+  if (there.waits.machines_later && ctx.request.subjectType === 'org' && ctx.now.getTime() < ctx.request.hardDeleteAfter.getTime() + MACHINES_WAIT_DAYS * DAY_MS) throw new StepWaiting('machines of the organisation that are away')
+  const recordedVolumes = new Set((ctx.request.targets.workspaces ?? []).filter((t) => t.volumeRef && !elsewhere.some((w) => w.workspaceId === t.workspaceId)).map((t) => t.workspaceId))
+  const needsProvider = workspaces.some((w) => !w.ownMachineId && (w.providerRefs.length > 0 || recordedVolumes.has(w.workspaceId)))
   if (!provider) {
     if (needsProvider) throw new Error('no runner provider is configured, so the runners and volumes cannot be deleted')
-    return { workspaces: workspaces.length, runners: 0, snapshots: 0, volumes: 0 }
+    return { workspaces: workspaces.length, runners: there.runners, snapshots: 0, volumes: there.volumes, ...there.waits }
   }
-  let runners = 0
+  let { runners, volumes } = there
   let snapshots = 0
-  let volumes = 0
   for (const w of workspaces) {
+    if (w.ownMachineId) continue
     for (const ref of w.providerRefs) {
       await provider.delete(ref)
       runners++
@@ -215,6 +225,8 @@ async function runnersStep(ctx: DeletionStepContext): Promise<StepResult> {
     for (const volumeRef of w.volumeRefs) {
       if (deps.snapshots) {
         for (const snap of await deps.snapshots.listSnapshots(volumeRef)) {
+          // The disk that new workspaces start from belongs to the organisation, not to the workspace that built it (MCH-3)
+          if (snap.reason === 'environment' && ctx.request.subjectType !== 'org') continue
           await deps.snapshots.deleteSnapshot(snap.id)
           snapshots++
         }
@@ -223,8 +235,30 @@ async function runnersStep(ctx: DeletionStepContext): Promise<StepResult> {
       volumes++
     }
   }
-  ctx.log.info('Runners, snapshots and volumes deleted', { event: 'privacy_deletion_runners', workspaces: workspaces.length, runners, snapshots, volumes })
-  return { workspaces: workspaces.length, runners, snapshots, volumes }
+  ctx.log.info('Runners, snapshots and volumes deleted', { event: 'privacy_deletion_runners', workspaces: workspaces.length, runners, snapshots, volumes, ...there.waits })
+  return { workspaces: workspaces.length, runners, snapshots, volumes, ...there.waits }
+}
+
+/** What lies on machines of the organisation. `machines_later`: what is written down for one that is away. */
+async function onMachines(ctx: DeletionStepContext, workspaces: Awaited<ReturnType<typeof workspacesOf>>): Promise<{ runners: number; volumes: number; waits: { machines_later?: number } }> {
+  const { deps } = ctx
+  const done = { runners: 0, volumes: 0 }
+  let later = 0
+  for (const w of workspaces) {
+    const inOrg: InOrg = (fn) => deps.db.withOrg(w.orgId, fn, { name: 'privacy.own_machine' })
+    const remove = async (what: LeftThere, ref: string) => {
+      const answer = await deps.runners.machines?.removeThere(inOrg, { orgId: w.orgId, machineId: w.ownMachineId! }, what, ref)
+      if (answer === 'later') later++
+      return answer === 'removed' ? 1 : 0
+    }
+    for (const ref of w.providerRefs) done.runners += await remove('runner', ref)
+    await remove('resources', w.workspaceId)
+    for (const ref of w.volumeRefs) {
+      await remove('snapshot', ref)
+      done.volumes += await remove('volume', ref)
+    }
+  }
+  return { ...done, waits: later > 0 ? { machines_later: later } : {} }
 }
 
 /** 2. Objects through PLT-17's hooks, every version in both buckets and in OPS-06's replica. */
@@ -523,6 +557,14 @@ async function authorsStep(ctx: DeletionStepContext): Promise<StepResult> {
         await n('api_tokens', tx.named('privacy.authors_tokens')`update api_tokens set revoked_by = null where revoked_by = ${id} returning id`),
         await n('runner_events', tx.named('privacy.authors_runner_events')`update runner_events set user_id = null where user_id = ${id} returning id`),
         await n('usage_events', tx.named('privacy.authors_usage')`update usage_events set user_id = null where user_id = ${id} returning id`),
+        // CTL-1: what was spent stays in the sums of the organisation, without a person; their own sums and budgets go
+        await n('spend_entries', tx.named('privacy.authors_spend')`update spend_entries set user_id = null where user_id = ${id} returning key`),
+        await n('spend_purses', tx.named('privacy.authors_purses')`update spend_purses set user_id = null where user_id = ${id} returning id`),
+        await n('spend_budgets', tx.named('privacy.spend_budgets')`delete from spend_budgets where user_id = ${id} returning id`),
+        await n('spend_budgets_by', tx.named('privacy.authors_spend_budgets')`
+          update spend_budgets set created_by = nullif(created_by, ${id}), updated_by = nullif(updated_by, ${id}) where created_by = ${id} or updated_by = ${id} returning id`),
+        await n('spend_buckets', tx.named('privacy.spend_buckets')`delete from spend_buckets where org_id in (select id from organizations) and subject = ${`user:${id}`} returning org_id`),
+        await n('spend_notices', tx.named('privacy.spend_notices')`delete from spend_notices where subject = ${`user:${id}`} returning budget_id`),
         await n('gateway_connections', tx.named('privacy.authors_gateway')`delete from gateway_connections where user_id = ${id} returning id`),
         await n('spec_projects', tx.named('privacy.authors_spec_projects')`update spec_projects set created_by = null where created_by = ${id} returning id`),
         await n('spec_project_members', tx.named('privacy.authors_spec_members')`update spec_project_members set added_by = null where added_by = ${id} returning user_id`),

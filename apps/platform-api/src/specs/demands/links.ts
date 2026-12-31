@@ -68,7 +68,7 @@ const SEARCHED_DOCUMENTS = 200
  */
 export const placeWords = (q: string): string[] => [...new Set(q.toLowerCase().split(/\s+/).map((w) => w.replace(/^[,;:]+|(?<![,;:])[,;:]+$/g, '')).filter(Boolean))].slice(0, 10)
 
-/** What a place is called by its kind (`Requirement 2`, `Criterion 2.2`), and a rule of a feature document. */
+/** What a place is called by its kind (`Requirement 2`, `Criterion 2.2`), and a rule of one line of a feature. */
 const PLACE_KINDS = new Set(['requirement', 'criterion', 'rule'])
 
 /**
@@ -88,7 +88,7 @@ export async function searchRequirements(tx: OrgTx, projectId: string, q: string
   for (const d of documents.slice(0, SEARCHED_DOCUMENTS)) {
     const title = `${d.title} ${d.kind}`.toLowerCase()
     for (const a of requirementsOf(d.markdown, d.kind)) {
-      const called = a.kind === 'requirement' && d.kind === 'feature' ? 'rule' : a.kind
+      const called = a.isLine ? 'rule' : a.kind
       const own = `${called} ${a.id}\n${a.text}`.toLowerCase()
       if (!words.every((w) => own.includes(w) || title.includes(w)) || hasPlaceholder(a.text)) continue
       if (items.length === max) return { items, isMore: true }
@@ -99,7 +99,7 @@ export async function searchRequirements(tx: OrgTx, projectId: string, q: string
 }
 
 /** Whether the words of a place are one sentence: a criterion's or a rule's are, a requirement's or a heading's are its title. */
-const isSentence = (a: SourceAnchor, kind: RequirementKind): boolean => a.kind === 'criterion' || (a.kind === 'requirement' && kind === 'feature')
+const isSentence = (a: SourceAnchor): boolean => a.kind === 'criterion' || a.isLine === true
 
 const levelOf = (line: string | undefined): number => /^ {0,3}(#{1,6})(?=\s|$)/.exec(line ?? '')?.[1]!.length ?? 0
 
@@ -117,7 +117,7 @@ function wordsUnder(markdown: string, places: readonly SourceAnchor[], a: Source
  * where the place is a sentence itself.
  */
 export function sentenceOf(markdown: string, kind: RequirementKind, place: SourceAnchor, quote: string | undefined): { quote: string | null } | { problem: 'quote_missing' | 'quote_not_found' } {
-  if (isSentence(place, kind)) return { quote: null }
+  if (isSentence(place)) return { quote: null }
   if (quote === undefined) return { problem: 'quote_missing' }
   const found = findQuote([{ headingPath: [], text: wordsUnder(markdown, sourceAnchorsOf(markdown, kind), place) }], quote)
   // words of Markdown between the marks may make the passage a little longer than the quote

@@ -11,13 +11,13 @@
  * `contextBridge` before any renderer code runs, so on desktop it stays as it is (and the desktop
  * host's `api` is that same object).
  */
-import { useSyncExternalStore } from 'react'
+import { useSyncExternalStore, type ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostAnswerHandoff, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, WorkspaceAccess } from './types'
+import type { AppHost, HostAnswerHandoff, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostPullRequestReviewProps, HostTaskStarts, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
 import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostPullRequestReviewProps, HostTaskRun, HostTaskStarts, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -153,6 +153,20 @@ const useNoHandoffs = () => NO_HANDOFFS
 export function useAnswerHandoffs(): readonly HostAnswerHandoff[] {
   const useThem = peekAppHost()?.useAnswerHandoffs ?? useNoHandoffs
   return useThem()
+}
+
+/** What draws the automatic review of a pull request under its card (PRQ-1); null on desktop. The host is set once, before the app mounts. */
+export function usePullRequestReview(): ComponentType<HostPullRequestReviewProps> | null {
+  return peekAppHost()?.PullRequestReview ?? null
+}
+
+const useOff = () => false
+
+/** What starts a scheduled task from outside here (AUT-1); null on desktop and while it is switched off. The host is set once, before the app mounts. */
+export function useTaskStarts(): HostTaskStarts | null {
+  const starts = peekAppHost()?.taskStarts
+  const useOn = starts?.useOn ?? useOff
+  return useOn() && starts ? starts : null
 }
 
 /** The organisation a skill page publishes to on this host (SAG-03); undefined on desktop. */

@@ -3,7 +3,7 @@
  * and the request that takes a page over: once for each page with the same words, whoever was faster.
  */
 import { describe, expect, test } from 'bun:test'
-import { AGENT_CHAT_LIMITS, PAGE_FLAG_REASONS, type PageFlag } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, PAGE_FLAG_REASONS, ROUTES, type PageFlag } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
 import { takeOverPath } from '../../paths'
 import { flagWords, groupsOf, isTooLong, leavable, madePath, nextWaiting, pageKey, takeOver, takeOverOf, takeOverProblem, textMark, textToSend, typeWords, withoutRequirements, type OwnWords } from '../model'
@@ -102,6 +102,8 @@ describe('taking a page over', () => {
   function client(...answers: unknown[]) {
     const calls: Array<{ route: string; body: unknown; key: string | undefined; params: unknown }> = []
     const call = async (route: string, input: { params: unknown; body?: unknown }, options?: { idempotencyKey?: string }) => {
+      // as the real client: a key for a route that takes none is refused before anything is sent
+      if (options?.idempotencyKey !== undefined && (ROUTES[route as keyof typeof ROUTES] as { idempotency?: string }).idempotency !== 'supported') throw new Error('the route does not accept an idempotency key')
       calls.push({ route, body: input.body, params: input.params, key: options?.idempotencyKey })
       const answer = answers.shift()
       if (answer instanceof Error) throw answer
@@ -139,10 +141,12 @@ describe('taking a page over', () => {
     await expect(takeOver(it.client, ORG, page({ proposalId: 'p6' }), null)).rejects.toThrow('forbidden')
   })
   test('a page from before, whose text waits as suggestions, gets all of them accepted; one that somebody decided meanwhile is not short', async () => {
-    const it = client({ skipped: [{ id: '1', reason: 'already_decided' }, { id: '2', reason: 'target_gone' }] })
+    const it = client({ decided: [{ id: '3' }], skipped: [{ id: '1', reason: 'already_decided' }, { id: '2', reason: 'outdated' }] }, { decided: [], skipped: [{ id: '1', reason: 'already_decided' }] })
     const old = page({ state: 'text_waits', suggestionIds: ['1', '2', '3'], created: { type: 'feature', id: RUN, specId: null, specSlug: null, name: 'cancel' } })
     expect(await takeOver(it.client, ORG, old, null)).toEqual({ is: 'taken', short: 1, sourcesLeft: 0 })
     expect(it.calls[0]).toMatchObject({ route: 'specs.suggestions.decide', params: { orgId: ORG, documentId: RUN }, body: { decision: 'accept', ids: ['1', '2', '3'] } })
+    // somebody else accepted all of them a moment before
+    expect(await takeOver(it.client, ORG, old, null)).toEqual({ is: 'there', ownWordsLeft: false })
   })
   test('what a person made of the text is said in words', () => {
     expect(takeOverProblem(refusal('validation_failed', { reason: 'text_empty' })).key).toBe('specs.takeOver.empty')

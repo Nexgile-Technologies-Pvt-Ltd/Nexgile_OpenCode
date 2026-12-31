@@ -276,13 +276,31 @@ How it works: after each stored revision of a feature `apps/platform-api/src/spe
 (`packages/spec-model/src/feature-numbers.ts`) what lacks a number. It takes the numbers from the project's counters and changes the live text,
 one change of a page at a time, so two people on two servers never get the same one.
 
+### Bring a page to the new form
+
+A page from before the switch has rules of one line. **Bring this page to the new form** in the menu of the page, under **Agent**, asks the agent to
+write each of them as a requirement: a title, a user story where the page says for whom and why, and criteria in the words of the rule. It is there
+for people who may edit the feature, while the page has a rule of one line.
+
+- **Nothing changes by itself.** Each rule becomes a suggestion of its own beside the text: the line is taken out, and the requirement stands at the end
+  of the same section. Accept or reject one after the other. A rejected rule stays letter for letter as it was.
+- **Each rule keeps its number.** `REQ-ORD-001` is the number of the requirement now. What hung on the rule (lines of code, a confirmation, a check, a
+  source, a test case) follows to the criterion that says the same, also when the title is worded in another way.
+- **The rule's words win.** Where the agent's text lost a number, a link, a piece of code or a "not", the rule's own words are written in its place. A rule that
+  cannot stand in the new form, such as one with a table below it, stays as it is; the card says how many.
+- A rule on which a suggestion waits already, or that somebody changes while the agent works, is left alone.
+- One time takes 60 rules. **Go on with the next rules** on the card takes the next ones. Rules whose new form was rejected come last.
+- While the agent works, who asked can cancel. The page can be left; the home of the project says when it is done.
+
+Over the API it is the [agent job](agent-jobs.md#the-new-form-of-a-page) `requirement_form`.
+
 **In a file.** The text above is what an export writes and an import reads: the page's own Markdown, byte for byte
 ([In a repository](#in-a-repository)). A file from before has rules of one line and is imported as before.
 
 ## How complete a page is
 
 With the switch `specs.full_depth`, each requirement goes through a [list of cases](templates.md#the-cases). From what was said about them follows how
-complete a page is (EAS-1, DPH-6). The same numbers stand everywhere: in the list of features, over the API and for the agent.
+complete a page is (EAS-1, DPH-6). The same numbers stand everywhere: on the page, in the tree beside it, in the list of features, on the home of the project, over the API and for the agent.
 
 | Word | What it means |
 |---|---|
@@ -301,6 +319,34 @@ complete a page is (EAS-1, DPH-6). The same numbers stand everywhere: in the lis
   *built* when it has a finished one or code is named for it, else *not built*.
 - **Tests** says whether a test case checks one of its rules, or a criterion of a change of it. Somebody who may not read the project's test cases is not
   told.
+
+### On the page
+
+![A page of requirements of a made-up shop with the panel Depth beside the text: the bar over the text says how many requirements and criteria the page has and how many cases are open, and the panel lists the cases of the requirement in which the cursor is, each with the criterion that answers it, "not needed" with the reason, or "no answer yet"](assets/page-depth.webp)
+
+The [bar over the text](editing.md) of a requirements document and of a feature says **4 requirements, 14 criteria** and what is open: **3 open**, **cases not
+checked yet**, or **complete**. It follows the text within two seconds, also when a suggestion is accepted, rejected or undone, or when somebody
+else types. A press opens the panel **Depth** beside the text; a press on the open ones shows these alone. In a design, a product page, a page
+of the design map or a work item there is no such line.
+
+- **The panel** (`apps/web/src/specs/depth/`) shows the requirement in which the cursor is, else the one that you read, with its cases in the order of the project's list. An answered one
+  names its criteria, and a press goes there; one that is not needed says why and who said so. In a page without a requirement it says how to begin.
+- **An open case has three answers.** **Let the agent fill it** asks the agent in the chat for the missing criterion, which comes as a suggestion into
+  the text. **Not needed** takes one sentence that says why; the agent does not ask again, and **Take back** opens the case again. **Ask somebody**
+  writes a comment at the requirement and tells the person whose name is in it; the case stays open until it is answered.
+- **Show all open** lists the open cases of the whole page by requirement, and **Let the agent fill the gaps** gives them to the agent in one request.
+  Cases that nobody looked at yet have **Let the agent check the cases**.
+- **In the tree** beside the page each feature and folder says **complete** or how many cases are open, with everything below it. The home of the project has one
+  line for all features.
+- **Approving** a page names the open cases, up to five requirements, and lets you approve anyway.
+- Whoever may not edit the page reads the panel without the three answers. A [guest](guests.md) who was given the page sees how each case stands, and not
+  who said so, why, or in which comment.
+
+**The agent** reads the same numbers and the open cases with each page, and writes down what it finds with
+[`record_requirement_cases`](mcp.md#record_requirement_cases): which criterion answers which case. An answer that stands only in a suggestion counts once
+a person accepts it, and what a person said is never overwritten.
+
+### Where the numbers are
 
 The numbers are kept beside the page (`requirement_count`, `criterion_count`, `case_counts` of `spec_documents`) and worked out after each new revision and
 after each answer to a case; whoever asks first after a failure works them out. So the list of 1,000 features reads no text.
@@ -407,6 +453,9 @@ Linking is optional. A project that links nothing sees no marks, and its feature
   gave it its words. A rule that will change shows today's words, then each open spec with the wording of its criterion.
   **Retired rules** are those that left the text with a finished spec, each with its date, its reason, that spec and
   the rule in its place.
+- A [requirement in full depth](#a-requirement-in-full-depth) stands there as a title with its criteria below it. The numbers of the section, of
+  its filters, of the tests and of the check of the code count the criteria. Where a filter leaves out the title, it is still
+  named above the criteria that are listed.
 - **Show** at the top filters the list: **All rules**, **What is live today** (the rules as they hold now, without
   anything that is only planned), **Changing** and **Retired**.
 

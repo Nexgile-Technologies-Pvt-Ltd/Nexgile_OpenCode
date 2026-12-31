@@ -81,6 +81,10 @@ export interface BaseRow {
   /** A draft that somebody tries may search in it. */
   forTests: boolean
   keepDays: number
+  /** Names of groups in which it is searched as one with others (`label: service` of a connection). A label opens it for nobody. */
+  labels: string[]
+  /** What people ask that this base answers: beside `about`, they say for which questions it is chosen out of a group. */
+  examples: string[]
   shelf: string
   /** The last version of a base that had this name before and was deleted. 0: there was none. The numbers go on after it. */
   startsAfter: number
@@ -100,29 +104,32 @@ export interface BaseRow {
 /** What a base needs its owner for: a new version waits, the last day of the approval is near, or it is over. */
 export type BaseNeed = 'waits' | 'ends' | 'over'
 
-interface RawBase extends Omit<BaseRow, 'editors' | 'searchers' | 'agents' | 'writers' | 'madeBy' | 'settings'> {
+interface RawBase extends Omit<BaseRow, 'editors' | 'searchers' | 'agents' | 'writers' | 'labels' | 'examples' | 'madeBy' | 'settings'> {
   settings: string | null
   editors: string
   searchers: string
   agents: string
   writers: string
+  labels: string
+  examples: string
   madeAs: MadeBy['kind']
   maker: string
 }
 const settingsJson = (settings: SearchSettings | null): string | null => (settings === null ? null : saveableJson(settings))
 const settingsFrom = (json: string | null): SearchSettings | null => (json === null ? null : (JSON.parse(json) as SearchSettings))
-const toBase = ({ editors, searchers, agents, writers, madeAs, maker, settings, ...row }: RawBase): BaseRow => ({
-  ...row, settings: settingsFrom(settings), editors: JSON.parse(editors) as string[], searchers: JSON.parse(searchers) as string[], agents: JSON.parse(agents) as string[], writers: JSON.parse(writers) as string[], madeBy: { kind: madeAs, id: maker },
+const toBase = ({ editors, searchers, agents, writers, labels, examples, madeAs, maker, settings, ...row }: RawBase): BaseRow => ({
+  ...row, settings: settingsFrom(settings), editors: JSON.parse(editors) as string[], searchers: JSON.parse(searchers) as string[], agents: JSON.parse(agents) as string[], writers: JSON.parse(writers) as string[],
+  labels: JSON.parse(labels) as string[], examples: JSON.parse(examples) as string[], madeBy: { kind: madeAs, id: maker },
 })
 const baseColumns = (tx: AreaTx) => partOf(tx)`
-  b.id, b.title, b.about, b.owner, to_jsonb(b.editors)::text as editors, to_jsonb(b.searchers)::text as searchers, to_jsonb(b.agents)::text as agents, to_jsonb(b.writers)::text as writers, b.needs_approval as "needsApproval", b.for_tests as "forTests",
+  b.id, b.title, b.about, b.owner, to_jsonb(b.editors)::text as editors, to_jsonb(b.searchers)::text as searchers, to_jsonb(b.agents)::text as agents, to_jsonb(b.writers)::text as writers, to_jsonb(b.labels)::text as labels, to_jsonb(b.examples)::text as examples, b.needs_approval as "needsApproval", b.for_tests as "forTests",
   b.keep_days as "keepDays", b.shelf_id::text as shelf, b.starts_after as "startsAfter", b.latest, b.in_use as "inUse", b.made_as as "madeAs", b.made_by as maker, b.made_at as "madeAt", b.changed_at as "changedAt", b.told, b.message_id as "messageId", b.settings::text as settings`
 const ids = (tx: AreaTx, list: readonly string[]) => partOf(tx)`array(select jsonb_array_elements_text(${JSON.stringify(list)}::text::jsonb)::uuid)`
 
-export type BaseSettings = Pick<BaseRow, 'title' | 'about' | 'owner' | 'editors' | 'searchers' | 'agents' | 'writers' | 'needsApproval' | 'forTests' | 'keepDays'>
+export type BaseSettings = Pick<BaseRow, 'title' | 'about' | 'owner' | 'editors' | 'searchers' | 'agents' | 'writers' | 'needsApproval' | 'forTests' | 'keepDays' | 'labels' | 'examples'>
 
-/** No package writes into a new one, unless somebody says so. */
-export type NewBaseSettings = Omit<BaseSettings, 'writers'> & Partial<Pick<BaseSettings, 'writers'>>
+/** No package writes into a new one, and it is in no group, unless somebody says so. */
+export type NewBaseSettings = Omit<BaseSettings, 'writers' | 'labels' | 'examples'> & Partial<Pick<BaseSettings, 'writers' | 'labels' | 'examples'>>
 
 /** False: there is one with this name. */
 export async function addBase(tx: AreaTx, base: NewBaseSettings & { id: string; madeBy: MadeBy; /** Null: it is searched as a base was before there were any. */ settings: SearchSettings | null }, at: Date): Promise<boolean> {
@@ -133,9 +140,9 @@ export async function addBase(tx: AreaTx, base: NewBaseSettings & { id: string; 
     select coalesce(max((details->>'version')::int), 0) as last from area_events where area_id = ${tx.area} and type = 'base.deleted' and details->>'base' = ${base.id}`
   const last = before?.last ?? 0
   const made = await sql`
-    insert into knowledge_bases (area_id, id, title, about, owner, editors, searchers, agents, writers, needs_approval, for_tests, keep_days, shelf_id, starts_after, latest, in_use, made_as, made_by, made_at, changed_at, settings)
+    insert into knowledge_bases (area_id, id, title, about, owner, editors, searchers, agents, writers, needs_approval, for_tests, keep_days, shelf_id, starts_after, latest, in_use, made_as, made_by, made_at, changed_at, settings, labels, examples)
     values (${tx.area}, ${base.id}, ${base.title}, ${base.about}, ${base.owner}, ${words(tx, base.editors)}, ${words(tx, base.searchers)}, ${words(tx, base.agents)}, ${words(tx, base.writers ?? [])}, ${base.needsApproval}, ${base.forTests}, ${base.keepDays},
-      ${shelf.id}::uuid, ${last}, ${last}, ${last}, ${base.madeBy.kind}, ${base.madeBy.id}, ${at}, ${at}, ${settingsJson(base.settings)}::text::jsonb)
+      ${shelf.id}::uuid, ${last}, ${last}, ${last}, ${base.madeBy.kind}, ${base.madeBy.id}, ${at}, ${at}, ${settingsJson(base.settings)}::text::jsonb, ${words(tx, base.labels ?? [])}, ${words(tx, base.examples ?? [])})
     on conflict (area_id, id) do nothing returning id`
   return made.length > 0
 }
@@ -157,6 +164,12 @@ export interface HowHeld {
 export async function getBase(tx: AreaTx, id: string, { holds = false, keeps = false }: HowHeld = {}): Promise<BaseRow | null> {
   const row = one(await sqlOf(tx)<RawBase>`select ${baseColumns(tx)} from knowledge_bases b where b.area_id = ${tx.area} and b.id = ${id} ${holds ? partOf(tx)`for update` : keeps ? partOf(tx)`for key share of b` : partOf(tx)``}`)
   return row && toBase(row)
+}
+
+/** All of these that are there, or all with this label, by their ids. */
+export async function basesOfGroup(tx: AreaTx, group: { bases: readonly string[] } | { label: string }): Promise<BaseRow[]> {
+  const isIn = 'label' in group ? partOf(tx)`b.labels @> ${words(tx, [group.label])}` : partOf(tx)`b.id = any(${words(tx, group.bases)})`
+  return all(await sqlOf(tx)<RawBase>`select ${baseColumns(tx)} from knowledge_bases b where b.area_id = ${tx.area} and ${isIn} order by b.id`).map(toBase)
 }
 
 export interface BaseNow extends BaseRow {
@@ -202,7 +215,7 @@ export async function hasBaseFor(tx: AreaTx, roles: readonly string[]): Promise<
 export async function setBase(tx: AreaTx, id: string, base: BaseSettings, at: Date): Promise<void> {
   await sqlOf(tx)`
     update knowledge_bases set title = ${base.title}, about = ${base.about}, owner = ${base.owner}, editors = ${words(tx, base.editors)}, searchers = ${words(tx, base.searchers)}, agents = ${words(tx, base.agents)}, writers = ${words(tx, base.writers)},
-      needs_approval = ${base.needsApproval}, for_tests = ${base.forTests}, keep_days = ${base.keepDays}, changed_at = ${at}
+      needs_approval = ${base.needsApproval}, for_tests = ${base.forTests}, keep_days = ${base.keepDays}, labels = ${words(tx, base.labels)}, examples = ${words(tx, base.examples)}, changed_at = ${at}
     where area_id = ${tx.area} and id = ${id}`
 }
 
@@ -307,6 +320,17 @@ export async function versionAt(tx: AreaTx, base: string, at: Date): Promise<Ver
     select ${versionColumns(tx)} from knowledge_versions where area_id = ${tx.area} and base_id = ${base} and answers_from is not null
     order by answers_from <= ${at} desc, case when answers_from <= ${at} then -number else number end limit 1`)
   return row && toVersion(row)
+}
+
+/** `versionAt` for each of these bases, in one question. A base in which no version has ever answered is not there. */
+export async function versionsAt(tx: AreaTx, bases: readonly string[], at: Date): Promise<Map<string, VersionRow>> {
+  if (bases.length === 0) return new Map()
+  const rows = all(await sqlOf(tx)<RawVersion & { base: string }>`
+    select ${versionColumns(tx)}, base_id as base from unnest(${words(tx, bases)}) a (asked) cross join lateral (
+      select o.number as answered from knowledge_versions o where o.area_id = ${tx.area} and o.base_id = a.asked and o.answers_from is not null
+      order by o.answers_from <= ${at} desc, case when o.answers_from <= ${at} then -o.number else o.number end limit 1) n
+    join knowledge_versions on area_id = ${tx.area} and base_id = a.asked and number = n.answered`)
+  return new Map(rows.map(({ base, ...row }) => [base, toVersion(row)]))
 }
 
 export interface StartOfWork {

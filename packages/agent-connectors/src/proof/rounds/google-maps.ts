@@ -7,6 +7,15 @@ export const googleMaps: Round = {
     start: { title: { en: 'An address from which somebody drives, with its town', de: 'Eine Adresse, von der jemand losfährt, mit dem Ort' }, example: 'Hafenstraße 4, Köln', pattern: '^\\S.{4,200}$' },
     end: { title: { en: 'An address to which somebody can drive from there', de: 'Eine Adresse, zu der jemand von dort fahren kann' }, example: 'Industriestraße 12, Siegburg', pattern: '^\\S.{4,200}$' },
   },
+  there: {
+    'find-address': ({ start }) => ({ address: start }),
+    'find-places': { words: 'hotel' },
+    'find-way': ({ start, end }) => ({ from: start, to: end }),
+    'table-of-ways': ({ start, end }) => ({ from: [start], to: [end] }),
+    'make-map-picture': ({ start, end }) => ({ places: [start, end], width: 200, height: 150 }),
+    'read-address-of-place': ({ place }) => ({ place }),
+    'read-height': ({ latitude, longitude }) => (latitude === undefined ? null : { places: [`${latitude}, ${longitude}`] }),
+  },
   back: {},
   async run({ given, read, part, pick, at }) {
     const [from, to] = [given('start'), given('end')]

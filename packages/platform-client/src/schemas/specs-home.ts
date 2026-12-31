@@ -79,6 +79,7 @@ import { OPEN_POINT_KINDS } from './specs-open-point-kinds.ts'
 import { DIFFERENCE_PLACE_KINDS } from './specs-differences.ts'
 import { RuleCertaintyCounts } from './specs-feature-rules.ts'
 import { LearningSeen, SKILL_PROPOSAL_KINDS } from './specs-skill-proposals.ts'
+import { ProjectDepth } from './specs-page-depth.ts'
 import { SourceCounts } from './specs-sources.ts'
 import { PROJECT_STAGE_LISTS, UNTAKEN_ITEM_STATUSES, type PageAlertKind, type ProjectStageList } from './names-in-addresses.ts'
 import { TimeZone } from './workspaces.ts'
@@ -617,6 +618,8 @@ export const ProjectHome = z.strictObject({
   waits: ProjectWaits.optional(),
   /** SHL-4: what agents do in the project now, its first entries; not for who has a part of it. */
   agentsAtWork: AgentsAtWork.optional(),
+  /** DPH-6: how complete the pages of the features are. Absent: the switch `specs.full_depth` is off, or it could not be counted. */
+  depth: ProjectDepth.optional(),
 })
 export type ProjectHome = z.infer<typeof ProjectHome>
 export type ProjectHomeKind = keyof ProjectHome['needsAttention']

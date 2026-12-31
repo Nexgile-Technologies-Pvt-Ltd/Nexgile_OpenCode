@@ -32,6 +32,7 @@ amd64 machine, QEMU: `docker run --privileged --rm tonistiigi/binfmt --install a
 | debugpy 1.8.22 | in that Python's packages (about 25 MB) | the editor's Run and Debug: its adapter debugs a Python program, also one whose own virtual environment has no debugpy (`packages/server-core/src/debug/runtimes.ts`) |
 | The document tools' packages | `/opt/uv/cache` (a seed), locks next to the scripts | so the tools work with no network; see "Document tools" |
 | Chromium from Playwright 1.63.0 | `/opt/ms-playwright` | RUN-06's browser host; `/opt/ms-playwright/chromium-executable` holds the path Playwright resolves |
+| Xvfb, blackbox, GTK 3 and the libraries that programs with windows load | Debian 13 packages (about 30 MB); the look in `/opt/nexgile/etc/screen` | the workspace's screen for programs that are no web page (MCH-7, [docs/cloud/screen.md](../../docs/cloud/screen.md)). `dbus-launch` is left out on purpose: it would hold up every program that asks for a session bus |
 | Playwright Test 1.63.0 | `/opt/nexgile/playwright` (`NEXGILE_PLAYWRIGHT_DIR`) | `run_journeys` reruns a recorded test with it in a repository that has none of its own |
 | Node.js 22.23.5 (LTS) | `/opt/node` (the official build without its C headers), `node` linked as `/usr/local/bin/node` (`NEXGILE_PTY_NODE`) | the terminal's PTY host (RUN-07): node-pty cannot run an interactive shell under Bun 1.3.10, so one Node.js child process of the runner owns every terminal (`apps/cloud-runner/src/terminal/pty-host.mjs`). `/usr/local/bin` comes before the base image's Bun shim (`/usr/local/bun-node-fallback-bin/node`) on `PATH`, so `node` is Node.js for commands too |
 | `LICENSE`, `NOTICE`, `TRADEMARK.md`, `THIRD_PARTY_LICENSES.txt` | `/app` (the first three) and `/usr/share/doc/nexgile` | the licence notices and the third-party list: every npm package of the production install with its licence texts (scripts/licenses/collect.ts) and the image's Debian packages (infra/notices/debian-packages.sh), OPS-14 |
@@ -227,6 +228,25 @@ on Node.js, because a Bun bridge aborted (exit 134) when it needed a thread whil
 | `--keep` | off | leave the container (when the run did not reach the stop) |
 | `--rpc-port`, `--health-port` | 9130, 9131 | host ports |
 | `TERMINAL_SMOKE_EXTRA_CA` | none | behind a TLS-inspecting proxy (test hosts only): a PEM bundle the runner trusts for the model's API |
+
+## Screen smoke (MCH-7)
+
+`bun infra/runner/screen-smoke.ts` tests the workspace's screen on an image already built (`RUNNER_IMAGE`, default
+`nexgile/cloud-runner:dev`), in `platform` mode with RUN-09's profile and the `medium` class, against RUN-01's fake platform. The
+programs come from a second image, which it needs built first:
+`docker build -t nexgile/screen-programs:dev infra/runner/screen-programs` (a till in Java, GTK, Qt and Electron, and
+LibreOffice; behind a proxy as in "Building behind a proxy"). From a terminal it opens each of the five, types into it with a
+person's keyboard, and copies text out; it checks who may drive (a viewer, a second member, the owner), 100 clicks to the
+changed picture, the memory of the empty screen, that a command can neither take the socket away nor see the server or the
+picture, and that turning the switch off ends the screen. One `PASS` or `FAIL` line per check; exit 1 on any `FAIL`.
+
+| Option or variable | Default | What |
+|---|---|---|
+| `--pictures <folder>` | none | write a picture of each program |
+| `--json <file>` | none | write the checks and the measurements |
+| `--keep` | off | leave the container |
+| `SCREEN_PROGRAMS_IMAGE` | `nexgile/screen-programs:dev` | the image with the programs |
+| `SCREEN_SMOKE_DOCKER_ARGS` | none | more options for `docker run` |
 
 ## Dev server smoke (RUN-17)
 

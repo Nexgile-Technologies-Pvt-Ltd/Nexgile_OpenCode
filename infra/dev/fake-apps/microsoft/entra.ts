@@ -7,7 +7,7 @@
 import { createHash, randomUUID, X509Certificate, type KeyObject } from 'node:crypto'
 import { BadCommand, bearerOf, formOf, onlyFields, PEOPLE, personOf, textIn, uuidOf, type Answer, type AppCall, type Around, type Command, type Input, type Person } from '../core.ts'
 import { agreedAs, agreePage, backTo, clientOf, Grants, html, isLoopback, jwkOf, jwtOf, keys, readJwt, signedBy, type Grant } from '../oauth.ts'
-import { forApp, forPerson, needsAdmin, permissionNamed } from './permissions.ts'
+import { forApp, forPerson, needsAdmin, OF_SHAREPOINT, permissionNamed } from './permissions.ts'
 
 export const LOGIN_HOST = 'login.microsoftonline.com'
 export const GRAPH = 'https://graph.microsoft.com'
@@ -64,7 +64,8 @@ interface Registered {
   agreed: Map<string, Set<string>>
 }
 
-interface Wanted { audience: string; scopes: string[]; oidc: string[]; all: boolean }
+/** `resources`: the first one is the one of the token. What each has as `scopes` is written as `app.agreed` keeps it. */
+interface Wanted { audience: string; scopes: string[]; oidc: string[]; all: boolean; resources: Array<{ audience: string; scopes: string[]; all: boolean }> }
 
 export class SignInError extends Error {
   constructor(readonly status: number, readonly error: string, readonly code: number, text: string, readonly more: Record<string, unknown> = {}) {
@@ -104,7 +105,7 @@ export function createEntra(around: Around): Entra {
       { key, name, clientId: DEV_ENTRA[key].clientId, secret: DEV_ENTRA[key].clientSecret, secretEnded: false, certificates: new Map(), application: new Set(application), delegated: new Set(delegated), agreedByAdmin: new Set(), agreed: new Map() },
     ]
     apps = new Map([
-      registered('connections', 'Nexgile Agents', ['Mail.ReadWrite', 'Mail.Send', 'Calendars.ReadWrite', 'Files.ReadWrite.All', 'Sites.ReadWrite.All', 'Tasks.ReadWrite.All', 'Place.Read.All', 'User.Read.All'], ['User.Read', 'Mail.ReadWrite', 'Mail.Send', 'Calendars.ReadWrite', 'Files.ReadWrite', 'Sites.ReadWrite.All', 'Tasks.ReadWrite', 'ChannelMessage.Send', 'ChatMessage.Send']),
+      registered('connections', 'Nexgile Agents', ['Mail.ReadWrite', 'Mail.Send', 'Calendars.ReadWrite', 'Files.ReadWrite.All', 'Sites.ReadWrite.All', 'Tasks.ReadWrite.All', 'Place.Read.All', 'User.Read.All', 'SharePoint:Sites.FullControl.All'], ['User.Read', 'Mail.ReadWrite', 'Mail.Send', 'Calendars.ReadWrite', 'Files.ReadWrite', 'Sites.ReadWrite.All', 'Tasks.ReadWrite', 'ChannelMessage.Send', 'ChatMessage.Send']),
       registered('bot', 'Nexgile Agents (Teams)', [], ['User.Read']),
     ])
     guests.clear()
@@ -126,30 +127,35 @@ export function createEntra(around: Around): Entra {
 
   const botUri = () => `api://botid-${DEV_ENTRA.bot.clientId}`
   const resources = () => [GRAPH, BOT_API, botUri(), `https://${DYNAMICS_HOST}`, ...FILE_HOSTS.map(host => `https://${host}`)]
-  /** `Mail.Read`, `https://graph.microsoft.com/Mail.Read`, `https://graph.microsoft.com/.default`: one resource in a call. */
-  function wanted(scope: string): Wanted {
+  /** `Mail.Read`, `https://graph.microsoft.com/Mail.Read`, `https://graph.microsoft.com/.default`: one resource in a call. The page where somebody agrees takes `several`: "For the /authorize leg of the request, this parameter can cover multiple resources" (https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow). */
+  function wanted(scope: string, takesSeveral = false): Wanted {
     const asked = [...new Set(scope.split(' ').filter(s => s !== ''))]
     const oidc = asked.filter(s => OIDC.includes(s.toLowerCase())).map(s => s.toLowerCase())
-    const out: Wanted = { audience: '', scopes: [], oidc, all: false }
+    const found: Wanted['resources'] = []
     for (const text of asked.filter(s => !OIDC.includes(s.toLowerCase()))) {
       const cut = /^([a-z]+:\/\/.+)\/([^/]+)$/i.exec(text)
       const [resource, name] = cut ? [cut[1]!, cut[2]!] : [GRAPH, text]
       const known = resources().find(r => r.toLowerCase() === resource.toLowerCase().replace(/\/$/, ''))
       const wrong = new SignInError(400, 'invalid_scope', 70011, `The provided value for the input parameter 'scope' is not valid. The scope ${text.slice(0, 200)} is not valid.`)
       if (!known) throw cut && name === '.default' ? new SignInError(400, 'invalid_resource', 500011, `The resource principal named ${resource.slice(0, 200)} was not found in the tenant named Fabrikam. This can happen if the application has not been installed by the administrator of the tenant or consented to by any user in the tenant.`) : wrong
-      if (out.audience !== '' && out.audience !== known) throw new SignInError(400, 'invalid_request', 28000, `Provided value for the input parameter scope is not valid because it contains more than one resource. Scope ${scope.slice(0, 300)} is not valid.`)
-      out.audience = known
+      if (!takesSeveral && found.length > 0 && found[0]!.audience !== known) throw new SignInError(400, 'invalid_request', 28000, `Provided value for the input parameter scope is not valid because it contains more than one resource. Scope ${scope.slice(0, 300)} is not valid.`)
+      let out = found.find(({ audience }) => audience === known)
+      if (!out) found.push((out = { audience: known, scopes: [], all: false }))
       if (name === '.default') out.all = true
       else if (known === GRAPH) {
         const permission = permissionNamed(name)
         if (!permission) throw wrong
         out.scopes.push(permission)
+      } else if (FILE_HOSTS.some(host => known === `https://${host}`)) {
+        const permission = permissionNamed(`${OF_SHAREPOINT}${name}`)
+        if (!permission) throw wrong
+        out.scopes.push(permission)
       } else if ((known === botUri() && name === 'access_as_user') || (known === `https://${DYNAMICS_HOST}` && name === DYNAMICS_RIGHT)) out.scopes.push(name)
       else throw wrong
     }
-    if (out.all && out.scopes.length > 0) throw new SignInError(400, 'invalid_scope', 70011, `The provided value for the input parameter 'scope' is not valid. .default scope can't be combined with resource-specific scopes.`)
-    if (out.audience === '') out.audience = GRAPH
-    return out
+    if (found.some(({ all, scopes }) => all && (scopes.length > 0 || found.length > 1))) throw new SignInError(400, 'invalid_scope', 70011, `The provided value for the input parameter 'scope' is not valid. .default scope can't be combined with resource-specific scopes.`)
+    const asks = found.length > 0 ? found : [{ audience: GRAPH, scopes: [], all: false }]
+    return { ...asks[0]!, oidc, resources: asks }
   }
 
   // ── Who asks ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -201,11 +207,16 @@ export function createEntra(around: Around): Entra {
 
   // ── Tokens ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+  /** As the token and the answer write it. */
+  const bare = (scope: string) => (scope.startsWith(OF_SHAREPOINT) ? scope.slice(OF_SHAREPOINT.length) : scope)
+  /** The resource to which a right belongs, as `app.agreed` keeps it. */
+  const isOf = (audience: string) => (scope: string) => (scope.startsWith(OF_SHAREPOINT) ? audience === `https://${FILE_HOSTS[0]}` || audience === `https://${FILE_HOSTS[1]}` : scope === 'access_as_user' ? audience === botUri() : scope === DYNAMICS_RIGHT ? audience === `https://${DYNAMICS_HOST}` : audience === GRAPH)
+
   function accessToken(grant: Grant): string {
     const seconds = Math.floor(around.now().getTime() / 1000)
     const own = grant.audience === botUri()
     const person = grant.person
-    const about = person ? { oid: entraId(person), sub: createHash('sha256').update(`${grant.clientId}/${person.email}`).digest('base64url'), name: person.name, scp: grant.scopes.join(' ') } : { oid: uuidOf(`entra/principal/${grant.clientId}`), sub: uuidOf(`entra/principal/${grant.clientId}`), idtyp: 'app', ...(grant.scopes.length > 0 ? { roles: grant.scopes } : {}) }
+    const about = person ? { oid: entraId(person), sub: createHash('sha256').update(`${grant.clientId}/${person.email}`).digest('base64url'), name: person.name, scp: grant.scopes.map(bare).join(' ') } : { oid: uuidOf(`entra/principal/${grant.clientId}`), sub: uuidOf(`entra/principal/${grant.clientId}`), idtyp: 'app', ...(grant.scopes.length > 0 ? { roles: grant.scopes } : {}) }
     const claims = own
       ? { aud: DEV_ENTRA.bot.clientId, iss: `${login()}/${DEV_ENTRA.tenantId}/v2.0`, azp: grant.clientId, ...(person ? { preferred_username: principalOf(person) } : {}), ver: '2.0' }
       : { aud: grant.audience, iss: `https://sts.windows.net/${DEV_ENTRA.tenantId}/`, appid: grant.clientId, appidacr: grant.proof === 'certificate' ? '2' : '1', ...(person ? { upn: principalOf(person) } : {}), ver: '1.0' }
@@ -220,7 +231,7 @@ export function createEntra(around: Around): Entra {
       headers: { 'cache-control': 'no-store', pragma: 'no-cache' },
       body: {
         token_type: 'Bearer',
-        ...(person ? { scope: [...oidc.filter(s => s !== 'offline_access'), ...grant.scopes.map(s => prefix + s)].join(' ') } : {}),
+        ...(person ? { scope: [...oidc.filter(s => s !== 'offline_access'), ...grant.scopes.map(s => prefix + bare(s))].join(' ') } : {}),
         expires_in: lasts,
         ext_expires_in: lasts,
         access_token: accessToken(grant),
@@ -265,9 +276,10 @@ export function createEntra(around: Around): Entra {
       const challenge = q.get('code_challenge')
       if (challenge !== null && (q.get('code_challenge_method') !== 'S256' || !/^[A-Za-z0-9\-_]{43}$/.test(challenge))) throw new SignInError(400, 'invalid_request', 90023, 'code_challenge_method is S256, and code_challenge the SHA-256 in base64url.')
       if (!q.get('scope')) throw missing('scope')
-      const want = wanted(q.get('scope')!)
-      const scopes = want.all ? (want.audience === GRAPH ? [...app.delegated] : [want.audience === `https://${DYNAMICS_HOST}` ? DYNAMICS_RIGHT : 'access_as_user']) : want.scopes
-      const odd = scopes.find(s => want.audience === GRAPH && !forPerson(s))
+      const want = wanted(q.get('scope')!, true)
+      const namedIn = ({ audience, scopes, all }: Wanted['resources'][number]) => (!all ? scopes : audience === `https://${DYNAMICS_HOST}` ? [DYNAMICS_RIGHT] : audience === botUri() ? ['access_as_user'] : [...app.delegated].filter(isOf(audience)))
+      const scopes = want.resources.flatMap(namedIn)
+      const odd = scopes.find(s => ![DYNAMICS_RIGHT, 'access_as_user'].includes(s) && !forPerson(s))
       if (odd) throw new SignInError(400, 'invalid_scope', 70011, `The provided value for the input parameter 'scope' is not valid. The scope ${odd} is not valid.`)
       if (q.get('prompt') === 'none') throw new SignInError(400, 'login_required', 50058, 'A silent sign-in request was sent but no user is signed in.')
       const as = agreedAs(call)
@@ -278,12 +290,24 @@ export function createEntra(around: Around): Entra {
       const admin = scopes.find(s => needsAdmin(s) && !agreedTo(app, as).has(s))
       if (admin && !['olivia', 'adam'].includes(as.key)) throw new SignInError(400, 'access_denied', 90094, `Administrator consent is required: ${admin} needs one.`)
       app.agreed.set(entraId(as), new Set([...agreedTo(app, as), ...scopes]))
-      const grant = grants.grant({ clientId: app.clientId, person: as, scopes: [...want.oidc, ...scopes], audience: want.audience, tenant: DEV_ENTRA.tenantId })
+      const grant = grants.grant({ clientId: app.clientId, person: as, scopes: [...want.oidc, ...namedIn(want)], audience: want.audience, tenant: DEV_ENTRA.tenantId })
       return back({ code: grants.code('made-up-entra-code-', grant, { redirectUri, challenge, seconds: 60 }), session_state: randomUUID() })
     } catch (error) {
       if (error instanceof SignInError) return no(error)
       throw error
     }
+  }
+
+  /**
+   * For which resource a person's token is, and with what. "Refresh tokens are bound to a combination of user and client, but aren't tied to a resource
+   * or tenant": any scope that was agreed to is given, also of another resource than before.
+   * https://learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens
+   */
+  function tokenOfPerson(app: Registered, { person, audience }: Grant, before: string[], want: Wanted | null): Pick<Grant, 'audience' | 'scopes'> {
+    const at = want?.audience ?? audience
+    const scopes = want === null || (want.all && at === audience) ? before : want.all ? [...agreedTo(app, person!)].filter(isOf(at)) : want.scopes
+    if (!mayStill(app, person!, scopes) || (scopes.length === 0 && at !== audience)) throw notAgreed(app)
+    return { audience: at, scopes }
   }
 
   /** The scopes of a grant without those of the sign-in itself, and those. */
@@ -304,7 +328,7 @@ export function createEntra(around: Around): Entra {
         const want = wanted(field('scope')!)
         // "Specify a value in the form of <resource>/.default": single permissions are what an administrator agreed to before
         if (!want.all || want.oidc.length > 0) throw new SignInError(400, 'invalid_scope', 70011, `The provided value for the input parameter 'scope' is not valid. The scope ${field('scope')!.slice(0, 200)} is not valid: an app in its own name asks with /.default after the resource.`)
-        return given(grants.grant({ clientId: app.clientId, person: null, scopes: want.audience === GRAPH ? [...app.application] : [], audience: want.audience, proof, tenant: DEV_ENTRA.tenantId }), [])
+        return given(grants.grant({ clientId: app.clientId, person: null, scopes: [...app.application].filter(isOf(want.audience)), audience: want.audience, proof, tenant: DEV_ENTRA.tenantId }), [])
       }
       case 'authorization_code': {
         if (field('code') === undefined) throw missing('code')
@@ -321,7 +345,8 @@ export function createEntra(around: Around): Entra {
           }[found]
         }
         const { oidc, scopes } = parts(found)
-        return given({ ...found, scopes, proof }, oidc)
+        const want = field('scope') === undefined ? null : wanted(field('scope')!)
+        return given({ ...found, ...tokenOfPerson(app, found, scopes, want), proof }, oidc)
       }
       case 'refresh_token': {
         const old = grants.refresh.get(field('refresh_token') ?? '')
@@ -331,13 +356,10 @@ export function createEntra(around: Around): Entra {
         if (old.until <= around.now().getTime()) throw new SignInError(400, 'invalid_grant', 700082, 'The refresh token has expired due to inactivity.')
         const { oidc, scopes } = parts(old.grant)
         const want = field('scope') === undefined ? null : wanted(field('scope')!)
-        const asked = want === null || want.all ? scopes : want.scopes
-        const person = old.grant.person!
-        // "Refresh tokens are bound to a combination of user and client": any scope that was agreed to is given
-        if (!mayStill(app, person, asked) || (want !== null && want.audience !== old.grant.audience)) throw notAgreed(app)
+        const now = tokenOfPerson(app, old.grant, scopes, want)
         // The old one stays: "Refresh tokens aren't revoked when used to acquire new access tokens. You're expected to discard the old refresh token."
         const oidcNow = want === null ? oidc : want.oidc
-        return given({ ...old.grant, scopes: asked, proof }, oidc.includes('offline_access') ? [...new Set([...oidcNow, 'offline_access'])] : oidcNow)
+        return given({ ...old.grant, ...now, proof }, oidc.includes('offline_access') ? [...new Set([...oidcNow, 'offline_access'])] : oidcNow)
       }
       case 'urn:ietf:params:oauth:grant-type:jwt-bearer': {
         if (field('assertion') === undefined) throw missing('assertion')

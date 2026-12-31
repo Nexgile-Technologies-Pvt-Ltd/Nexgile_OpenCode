@@ -1,0 +1,10 @@
+id: branch
+title: Branch in a repository
+key: [name]
+fields:
+  repository: { type: string, title: Repository }
+  name: { type: string, title: Branch }
+state: approved
+source: { kind: person, ref: "role:platform-team" }
+owner: role:platform-team
+valid: { from: 2026-01-01, until: null }

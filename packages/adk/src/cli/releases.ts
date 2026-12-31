@@ -55,14 +55,15 @@ export const accountNote = (missing: readonly MissingAccount[] = [], area: strin
 export interface MissingBase {
   base: string
   connections: string[]
-  /** Only the first two stop an activation. */
-  why: 'not_there' | 'not_open' | 'not_approved' | 'takes_nothing' | 'not_for_them'
+  /** Only the first three stop an activation. With `no_label`, `base` is the label. */
+  why: 'not_there' | 'not_open' | 'no_label' | 'not_approved' | 'takes_nothing' | 'not_for_them'
   /** With `not_for_them`: the people who may not search there. */
   roles?: string[]
 }
 const BASE_IS: Readonly<Record<MissingBase['why'], (base: string, name: string, roles: readonly string[]) => string>> = {
   not_there: (base) => `"${base}" is not there. An administrator or a builder of the area makes it.`,
   not_open: (base, name) => `"${base}" is not open to the package "${name}". Whoever owns the base puts the package on its list.`,
+  no_label: (label, name) => `No knowledge base with the label "${label}" is open to the package "${name}". Whoever owns a base gives it the label and puts the package on its list.`,
   not_approved: (base) => `"${base}" is not approved for decisions. Its owner approves the version that is there.`,
   takes_nothing: (base, name) => `"${base}" takes no documents from workflows of the package "${name}", so the steps that bring one end with a problem. Whoever owns the base allows it on the page of the knowledge base in the Console, under "Who may", at "Packages whose workflows bring documents".`,
   not_for_them: (base, name, roles) => `People with the role ${roles.join(' or ')} may use "${name}" and may not search in "${base}", so it finds nothing there for them. Whoever owns the base can let them.`,
@@ -70,7 +71,7 @@ const BASE_IS: Readonly<Record<MissingBase['why'], (base: string, name: string, 
 const sayBase = (name: string) => ({ base, why, roles = [] }: MissingBase): string => `  ${BASE_IS[why](base, name, roles)}`
 /** Knowledge bases that stop an activation. */
 export const closedBases = (missing: readonly MissingBase[] = [], name: string, area: string): string[] => {
-  const closed = missing.filter(({ why }) => why === 'not_there' || why === 'not_open')
+  const closed = missing.filter(({ why }) => why === 'not_there' || why === 'not_open' || why === 'no_label')
   return closed.length === 0 ? [] : [`Before it can be activated, somebody has to see to ${closed.length === 1 ? 'a knowledge base' : 'the knowledge bases'} of ${area}:`, ...closed.map(sayBase(name))]
 }
 /** Those that stop nothing: the release works, and not everything of it does what it could. */

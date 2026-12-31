@@ -31,6 +31,7 @@ import { loadDockerRunnerSecurity } from './modules/runners/providers/docker-sec
 import { loadRunnerPodSecurity } from './modules/runners/providers/hosted-security.ts'
 import { loadRunnerCa } from './modules/runners/providers/runner-ca.ts'
 import { type HostedConfig, parseHosted } from './studio/hosted/real/settings.ts'
+import { parsePreviews, type PreviewsConfig } from './modules/previews/settings.ts'
 import { parseTrials, TRIAL_SECRETS, type TrialsConfig } from './studio/hosted/settings.ts'
 
 /** The runner image of RUN-02 (`bun run runner:image`), used when neither the setting nor RUNNER_IMAGE names one. */
@@ -270,6 +271,7 @@ export interface PlatformConfig {
   platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
   /** Workspaces and their runners (PLT-07): the provider, the runner image, timings and the default limits. */
   runners: RunnersConfig
+  ownMachines: OwnMachinesConfig
   /** The abuse detector (OPS-13 step 6, docs/runbooks/abuse.md). */
   abuse: AbuseConfig
   /** Workspace volume snapshots (OPS-06): whether the scheduler runs and where its daily copies go. */
@@ -314,6 +316,8 @@ export interface PlatformConfig {
   hostedModel: HostedModelConfig | null
   /** Runtimes for trials that Nexgile runs (HST-1, STUDIO_TRIALS_*). Null: there are none, and nothing about them is shown. */
   trials: TrialsConfig | null
+  /** Addresses for the apps that run in workspaces (SHW-1, PLATFORM_PREVIEWS_*). Null: there are none, whatever the switch says. */
+  previews: PreviewsConfig | null
   /** Runtimes for real work that Nexgile runs (RDY-6, STUDIO_HOSTED_*). Null: there are none, and nothing about them is shown. */
   hosted: HostedConfig | null
   /** Email addresses of the people at Nexgile who check projects before other organisations get them (LIB-4, STUDIO_GIVEN_CHECKERS). None: no organisation gives any, whatever the switch says. */
@@ -322,6 +326,12 @@ export interface PlatformConfig {
   operators: readonly string[]
   /** GitLab and other Git hosts through access tokens (PLT-06, docs/cloud/git-hosts.md). */
   gitHosts: GitHostsConfig
+  /**
+   * PLATFORM_DIRECT_MODEL_FAKE_URL: development and test only, refused elsewhere: an OpenAI-compatible address (the local stack's
+   * fake model) that is asked in place of the provider where this program asks a model by itself without a workspace: the wikis of
+   * repositories (WIS-3).
+   */
+  directModelFakeUrl: string | null
   /** Single sign-on (PLT-18, docs/cloud/single-sign-on.md): how verified domains are looked up in DNS. */
   sso: SsoConfig
   /** The OAuth authorization server for MCP clients and the desktop app (HND-06, docs/cloud/oauth.md). */
@@ -341,8 +351,13 @@ export interface McpConfig {
   callsPerHourPerGrant: number
   /** MCP_WRITES_PER_HOUR_PER_GRANT: write tool calls of one OAuth grant in an hour (60). */
   writesPerHourPerGrant: number
-  /** MCP_CALLS_PER_HOUR_PER_USER: requests of one person to `/mcp` in an hour, across clients (1200). */
+  /** MCP_CALLS_PER_HOUR_PER_USER: requests of one person to `/mcp` in an hour, across clients (1200); without those of the product's own agents. */
   callsPerHourPerUser: number
+  /**
+   * MCP_AGENT_CALLS_PER_HOUR_PER_USER: requests of the product's own agents that work for one person, all answers together, in an hour (12000).
+   * Up to six helpers write at the same time (WHL-3); each answer has the limit of a grant besides.
+   */
+  agentCallsPerHourPerUser: number
   /**
    * MCP_CONCURRENT_REQUESTS_PER_GRANT: requests of one OAuth grant, personal API token or Ask the agent answer that one
    * instance runs at once (4); the others wait their turn (mcp/inflight.ts).
@@ -458,6 +473,11 @@ export interface NotificationsConfig {
   previousUnsubscribeKeys: readonly Uint8Array[]
   /** PLATFORM_SSE_MAX: open notification streams one instance holds at most (default 10000). */
   sseMax: number
+  /**
+   * PLATFORM_PUSH_TEST_ORIGIN: development and test only, refused elsewhere: the made-up push service of the tests, such as
+   * http://127.0.0.1:4190 (EVR-1). Messages for phones go to its addresses too, beside those of the browsers' own push services.
+   */
+  pushTestOrigin: string | null
 }
 
 export const EMAIL_PROVIDERS = ['log', 'memory', 'smtp'] as const
@@ -539,6 +559,17 @@ export interface AbuseConfig {
    * are refused in staging and production, and any other name everywhere. Null: no `abuse.detect` job.
    */
   source: AbuseSourceKind | null
+}
+
+/** Machines that organisations connect themselves (MCH-9, docs/cloud/own-machines.md). */
+export interface OwnMachinesConfig {
+  /** OWN_MACHINES_DIR: the folder with the signed release of `nexgile-machine` that this installation serves; null: none. */
+  dir: string | null
+  /**
+   * OWN_MACHINES_PEER_URL: where the other copies of platform-api reach the internal listener of this one (`ws://10.0.3.7:4101`), because a machine's connection
+   * is in one copy. Null: the address of this process in the network that it is in.
+   */
+  peerUrl: string | null
 }
 
 /** Workspaces and runners (PLT-07 step 5). */
@@ -1264,6 +1295,8 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_INBOUND_MAIL_DOMAIN',
   'PLATFORM_INBOUND_MAIL_SECRET',
   'PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS',
+  'PLATFORM_PREVIEWS_ADDRESS',
+  'PLATFORM_PREVIEWS_DAYS',
   'PLATFORM_MAX_BODY_BYTES',
   'PLATFORM_LOG_LEVEL',
   'PLATFORM_LOG_FORMAT',
@@ -1312,6 +1345,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_UNSUBSCRIBE_KEY',
   'PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS',
   'PLATFORM_SSE_MAX',
+  'PLATFORM_PUSH_TEST_ORIGIN',
   'PLATFORM_QUOTA_STOPS',
   'PLATFORM_BILLING_PROVIDER',
   'PLATFORM_BILLING_FAKE_SECRET',
@@ -1322,6 +1356,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_HOSTED_MODEL_MODELS',
   'PLATFORM_HOSTED_MODEL_DAILY_COST_USD',
   'PLATFORM_HOSTED_MODEL_FAKE_URL',
+  'PLATFORM_DIRECT_MODEL_FAKE_URL',
   'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS',
   'AZURE_DEVOPS_FAKE_URL',
   'BITBUCKET_FAKE_URL',
@@ -1580,6 +1615,8 @@ const EnvSchema = z.object({
   ...KNOWLEDGE_ENV,
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
+  OWN_MACHINES_DIR: z.string().max(500).optional(),
+  OWN_MACHINES_PEER_URL: z.string().max(300).optional(),
   RUNNER_DIAL_PROXY: z.string().max(200).optional(),
   RUNNER_TLS_CA_KEY_FILE: z.string().max(4096).optional(),
   RUNNER_K8S_API: z.string().max(2048).optional(),
@@ -1632,6 +1669,7 @@ const EnvSchema = z.object({
   PLATFORM_UNSUBSCRIBE_KEY: z.string().max(200).optional(),
   PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: z.string().max(4000).optional(),
   PLATFORM_SSE_MAX: int(1, 1_000_000).default(10_000),
+  PLATFORM_PUSH_TEST_ORIGIN: z.string().max(200).optional(),
   PLATFORM_QUOTA_STOPS: z.enum(['on', 'off'], { message: 'must be on or off' }).default('on'),
   PLATFORM_BILLING_PROVIDER: z.enum(BILLING_PROVIDERS, { message: `must be one of ${BILLING_PROVIDERS.join(', ')}` }).default('none'),
   PLATFORM_BILLING_FAKE_SECRET: z.string().min(1).max(512).optional(),
@@ -1642,6 +1680,7 @@ const EnvSchema = z.object({
   PLATFORM_HOSTED_MODEL_MODELS: z.string().max(2000).optional(),
   PLATFORM_HOSTED_MODEL_DAILY_COST_USD: usd(100_000).default(5),
   PLATFORM_HOSTED_MODEL_FAKE_URL: z.string().max(2048).optional(),
+  PLATFORM_DIRECT_MODEL_FAKE_URL: z.string().max(2048).optional(),
   PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: z.string().max(4096).optional(),
   AZURE_DEVOPS_FAKE_URL: z.string().max(200).optional(),
   BITBUCKET_FAKE_URL: z.string().max(200).optional(),
@@ -1659,6 +1698,7 @@ const EnvSchema = z.object({
   MCP_CALLS_PER_HOUR_PER_GRANT: int(1, 1_000_000).default(600),
   MCP_WRITES_PER_HOUR_PER_GRANT: int(1, 1_000_000).default(60),
   MCP_CALLS_PER_HOUR_PER_USER: int(1, 1_000_000).default(1200),
+  MCP_AGENT_CALLS_PER_HOUR_PER_USER: int(1, 1_000_000).default(12_000),
   MCP_CONCURRENT_REQUESTS_PER_GRANT: int(1, 100).default(4),
 })
 
@@ -2387,6 +2427,14 @@ function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHos
   return { allowPrivateAddresses: Object.freeze(out), ...(azure === null ? {} : { azureDevOpsFakeUrl: azure }), ...(bitbucket === null ? {} : { bitbucketFakeUrl: bitbucket }), ...(openGit === null ? {} : { openGitFakeUrl: openGit }) }
 }
 
+/** OWN_MACHINES_DIR and OWN_MACHINES_PEER_URL (MCH-9). */
+function parseOwnMachines(e: z.infer<typeof EnvSchema>, problems: string[], cwd: string): OwnMachinesConfig {
+  const dir = e.OWN_MACHINES_DIR?.trim() || null
+  const peerUrl = e.OWN_MACHINES_PEER_URL?.trim().replace(/\/+$/, '') || null
+  if (peerUrl !== null && !/^wss?:\/\/[^\s/@?#]+$/.test(peerUrl)) problems.push('OWN_MACHINES_PEER_URL: must be ws://<host>:<port> or wss://<host>:<port>, the internal listener of this process as other copies of platform-api reach it')
+  return { dir: dir && resolvePath(cwd, dir), peerUrl }
+}
+
 /** A DNS server as `Resolver.setServers` takes it: an IP address, `<IPv4>:<port>` or `[<IPv6>]:<port>`. */
 export function isDnsServer(value: string): boolean {
   if (isIP(value) !== 0) return true
@@ -2444,6 +2492,7 @@ function parseMcp(e: z.infer<typeof EnvSchema>, problems: string[]): McpConfig {
     callsPerHourPerGrant: e.MCP_CALLS_PER_HOUR_PER_GRANT,
     writesPerHourPerGrant: e.MCP_WRITES_PER_HOUR_PER_GRANT,
     callsPerHourPerUser: e.MCP_CALLS_PER_HOUR_PER_USER,
+    agentCallsPerHourPerUser: e.MCP_AGENT_CALLS_PER_HOUR_PER_USER,
     concurrentRequestsPerGrant: e.MCP_CONCURRENT_REQUESTS_PER_GRANT,
   }
 }
@@ -2476,21 +2525,23 @@ function parseBilling(e: z.infer<typeof EnvSchema>, problems: string[], publicOr
 /** The models ACC-5's hosted model offers when PLATFORM_HOSTED_MODEL_MODELS is unset (ADR 0018). */
 export const HOSTED_MODEL_DEFAULT_MODELS: readonly string[] = ['claude-opus-5-5']
 
+/** The address of the fake model in one of its two variables; null without one, and outside development and tests. */
+function fakeModelUrl(e: z.infer<typeof EnvSchema>, name: 'PLATFORM_HOSTED_MODEL_FAKE_URL' | 'PLATFORM_DIRECT_MODEL_FAKE_URL', problems: string[]): string | null {
+  const fake = e[name]?.trim() || null
+  if (fake === null) return null
+  if (e.NEXGILE_ENV !== 'development' && e.NEXGILE_ENV !== 'test') {
+    problems.push(`${name}: refused in ${e.NEXGILE_ENV} (it is for development and tests: the fake model)`)
+    return null
+  }
+  if (!URL.canParse(fake) || !/^https?:$/.test(new URL(fake).protocol)) problems.push(`${name}: must be an http address, such as http://fake-llm:4120/v1`)
+  return fake
+}
+
 /** ACC-5's hosted model (docs/adr/0018-hosted-default-model.md): null without a key. */
 function parseHostedModel(e: z.infer<typeof EnvSchema>, problems: string[]): HostedModelConfig | null {
   const key = e.PLATFORM_HOSTED_MODEL_API_KEY?.trim() ?? ''
   const devOrTest = e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test'
-  const fake = e.PLATFORM_HOSTED_MODEL_FAKE_URL?.trim() || null
-  if (fake !== null && !devOrTest) problems.push(`PLATFORM_HOSTED_MODEL_FAKE_URL: refused in ${e.NEXGILE_ENV} (it is for development and tests: the fake model)`)
-  if (fake !== null) {
-    let url: URL | null = null
-    try {
-      url = new URL(fake)
-    } catch {
-      url = null
-    }
-    if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) problems.push('PLATFORM_HOSTED_MODEL_FAKE_URL: must be an http address, such as http://fake-llm:4120/v1')
-  }
+  const fake = fakeModelUrl(e, 'PLATFORM_HOSTED_MODEL_FAKE_URL', problems)
   const models = [...new Set((e.PLATFORM_HOSTED_MODEL_MODELS ?? '').split(',').map((m) => m.trim()).filter(Boolean))]
   for (const m of models) {
     if (m.length > 200 || !/^[^\s\u0000-\u001f\u007f]+$/.test(m)) problems.push(`PLATFORM_HOSTED_MODEL_MODELS: "${m.slice(0, 80)}" is not a model id`)
@@ -2503,7 +2554,7 @@ function parseHostedModel(e: z.infer<typeof EnvSchema>, problems: string[]): Hos
     models: Object.freeze(models.length > 0 ? models : [...HOSTED_MODEL_DEFAULT_MODELS]),
     // never above the agent's own day: an operator who lowers SPECS_AGENT_ORG_DAILY_COST_USD lowers this one too
     dailyCostUsd: Math.min(e.PLATFORM_HOSTED_MODEL_DAILY_COST_USD, e.SPECS_AGENT_ORG_DAILY_COST_USD),
-    fakeUrl: devOrTest ? fake : null,
+    fakeUrl: fake,
   }
 }
 
@@ -2530,11 +2581,15 @@ function parseNotifications(e: z.infer<typeof EnvSchema>, problems: string[]): N
     if (k) previous.push(k)
     else problems.push(`PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: entry ${i + 1} is not base64 of 32 bytes`)
   }
+  const pushTest = e.PLATFORM_PUSH_TEST_ORIGIN?.trim() || null
+  if (pushTest !== null && !lax) problems.push(`PLATFORM_PUSH_TEST_ORIGIN: refused in ${e.NEXGILE_ENV} (it is for development and tests: the made-up push service)`)
+  else if (pushTest !== null && !/^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/.test(pushTest)) problems.push('PLATFORM_PUSH_TEST_ORIGIN: must be an origin, such as http://127.0.0.1:4190')
   return {
     unsubscribeKey: unsubscribeKey ?? new Uint8Array(randomBytes(32)),
     unsubscribeKeyGenerated: unsubscribeKey === null,
     previousUnsubscribeKeys: previous,
     sseMax: e.PLATFORM_SSE_MAX,
+    pushTestOrigin: lax ? pushTest : null,
   }
 }
 
@@ -3123,7 +3178,10 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   // the machines of the trials have settings of their own, which are read as those of the workspaces are
   const trials = parseTrials({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners }, problems)
   const hosted = parseHosted({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners, readFile: (path) => readFileSync(path, 'utf8') }, problems)
+  const previews = parsePreviews({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin }, problems)
   const gitHosts = parseGitHosts(e, problems)
+  const ownMachines = parseOwnMachines(e, problems, process.cwd())
+  const directModelFakeUrl = fakeModelUrl(e, 'PLATFORM_DIRECT_MODEL_FAKE_URL', problems)
   const sso = parseSso(e, problems)
   const oauth = parseOAuth(e, problems)
   const mcp = parseMcp(e, problems)
@@ -3268,10 +3326,13 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     billing,
     hostedModel,
     trials,
+    previews,
     hosted,
     givenCheckers,
     operators,
     gitHosts,
+    ownMachines,
+    directModelFakeUrl,
     sso,
     oauth,
     mcp,
@@ -3452,6 +3513,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     unsubscribe_signing: config.notifications.unsubscribeKeyGenerated ? 'generated' : 'configured',
     unsubscribe_previous_count: config.notifications.previousUnsubscribeKeys.length,
     sse_max: config.notifications.sseMax,
+    push_test_origin: config.notifications.pushTestOrigin,
     quota_stops: config.usage.quotaStops,
     billing_provider: config.billing.provider,
     billing_fake_secret_set: config.billing.fakeSecret !== null,
@@ -3463,10 +3525,14 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     hosted_model_models: config.hostedModel?.models ?? [],
     hosted_model_daily_cost_usd: config.hostedModel?.dailyCostUsd ?? null,
     hosted_model_fake: config.hostedModel?.fakeUrl != null,
+    direct_model_fake: config.directModelFakeUrl !== null,
     // HST-1: never the key of the models or the address of the database
     trials_provider: config.trials?.provider ?? null,
     trials_address: config.trials?.address.host ?? null,
     trials_most: config.trials?.most ?? null,
+    // SHW-1
+    previews_address: config.previews?.address.host ?? null,
+    previews_days: config.previews?.days ?? null,
     // RDY-6: never a key of a region, or a login
     hosted_for: config.hosted?.for ?? null,
     hosted_regions: config.hosted?.regions.map(({ code, provider, address }) => `${code} ${provider} ${address.host}`) ?? [],

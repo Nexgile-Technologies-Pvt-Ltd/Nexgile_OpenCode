@@ -388,6 +388,99 @@ describe.skipIf(!UNIX_SOCKETS)('Checkouts', () => {
   }, 60_000)
 })
 
+// MCH-3: a disk that began as the copy of a build's
+describe('checkouts that a build made', () => {
+  const git = (at: string, ...args: string[]) => execFileSync('git', ['-C', at, '-c', 'user.name=A', '-c', 'user.email=a@acme.test', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', env }).trim()
+  /** A commit on `branch` of the repository on the server. */
+  const push = (name: string, files: Record<string, string>, branch = 'main'): string => {
+    const work = mkdtempSync(join(dir, 'push-'))
+    git(work, 'clone', '-q', fake.state.gitDir('acme-dev/hello-world'), '.')
+    for (const [file, text] of Object.entries(files)) writeFileSync(join(work, file), text)
+    git(work, 'add', '-A')
+    git(work, 'commit', '-q', '-m', name)
+    git(work, 'push', '-q', fake.state.gitDir('acme-dev/hello-world'), `HEAD:refs/heads/${branch}`)
+    return git(work, 'rev-parse', 'HEAD')
+  }
+  /** What a build left: a clone at an older commit, with files that Git does not keep. */
+  const built = async (name: string) => {
+    const root = freshRoot(name)
+    const path = join(root, 'acme-dev', 'hello-world')
+    const first = make(root)
+    first.checkouts.setRepositories([repo('acme-dev/hello-world', root)], '1')
+    await first.checkouts.sync()
+    mkdirSync(join(path, 'node_modules'))
+    writeFileSync(join(path, 'node_modules', 'lib'), 'installed')
+    const commit = git(path, 'rev-parse', 'HEAD')
+    const followed: Array<[string, string]> = []
+    const begin = (newDisk: boolean, over: Partial<RunnerRepository> = {}) => {
+      const { checkouts } = make(root, { prepared: { newDisk, commitOf: (p) => (p === path && followed.length === 0 ? commit : null), done: (p, at) => followed.push([p, at]) } })
+      checkouts.setRepositories([repo('acme-dev/hello-world', root, over)], '1')
+      return checkouts
+    }
+    return { path, commit, followed, begin }
+  }
+
+  test('move to the newest commit before they count as ready, and keep what was installed', async () => {
+    const b = await built('built-moves')
+    const newest = push('newer', { 'NEW.md': 'new', 'in-the-way': 'of git' })
+    // A file that a step left where the new commit has one of its own
+    writeFileSync(join(b.path, 'in-the-way'), 'of the build')
+    const checkouts = b.begin(true)
+    expect(checkouts.ready()).toBe(false)
+    expect((await checkouts.sync()).repositories[0]).toMatchObject({ state: 'ready' })
+    expect(git(b.path, 'rev-parse', 'HEAD')).toBe(newest)
+    expect(git(b.path, 'symbolic-ref', '--short', 'HEAD')).toBe('main')
+    expect(git(b.path, 'rev-parse', '--abbrev-ref', 'main@{upstream}')).toBe('origin/main')
+    expect(readFileSync(join(b.path, 'NEW.md'), 'utf8')).toBe('new')
+    expect(readFileSync(join(b.path, 'in-the-way'), 'utf8')).toBe('of git')
+    expect(readFileSync(join(b.path, 'node_modules', 'lib'), 'utf8')).toBe('installed')
+    expect(b.followed).toEqual([[b.path, newest]])
+    // Once: a later commit is the person's to fetch, as in every checkout
+    push('later', { 'LATER.md': 'x' })
+    await checkouts.sync()
+    expect(git(b.path, 'rev-parse', 'HEAD')).toBe(newest)
+  }, 60_000)
+
+  test('a default branch that has another name since the build', async () => {
+    const b = await built('built-renamed')
+    const newest = push('on trunk', { 'TRUNK.md': 'x' }, 'trunk')
+    await b.begin(true, { defaultBranch: 'trunk' }).sync()
+    expect(git(b.path, 'symbolic-ref', '--short', 'HEAD')).toBe('trunk')
+    expect(git(b.path, 'rev-parse', 'HEAD')).toBe(newest)
+    expect(git(b.path, 'branch', '--format=%(refname:short)')).toBe('trunk')
+  }, 60_000)
+
+  test('a first fetch that fails: a later one moves them, unless somebody began to work', async () => {
+    const quiet = await built('built-late')
+    const busy = await built('built-late-busy')
+    const committed = await built('built-late-commit')
+    platformUp = false
+    for (const b of [quiet, busy, committed]) {
+      expect((await b.begin(true).sync()).repositories[0]).toMatchObject({ state: 'ready', error: { code: 'platform_unavailable' } })
+      expect(b.followed).toEqual([])
+    }
+    platformUp = true
+    const newest = push('while it was away', { 'AWAY.md': 'x' })
+    writeFileSync(join(busy.path, 'README.md'), 'mine')
+    git(committed.path, 'commit', '-q', '--allow-empty', '-m', 'mine')
+    const own = git(committed.path, 'rev-parse', 'HEAD')
+    for (const b of [quiet, busy, committed]) await b.begin(false).sync()
+    expect(git(quiet.path, 'rev-parse', 'HEAD')).toBe(newest)
+    expect(git(busy.path, 'rev-parse', 'HEAD')).toBe(busy.commit)
+    expect(readFileSync(join(busy.path, 'README.md'), 'utf8')).toBe('mine')
+    expect(git(committed.path, 'rev-parse', 'HEAD')).toBe(own)
+    // None of them is looked at again
+    expect([quiet, busy, committed].map(b => b.followed.length)).toEqual([1, 1, 1])
+  }, 60_000)
+
+  test('a repository that is new since the build is cloned as always', async () => {
+    const root = freshRoot('built-other')
+    const { checkouts } = make(root, { prepared: { newDisk: true, commitOf: () => null, done: () => { throw new Error('not one of the build') } } })
+    checkouts.setRepositories([repo('acme-dev/hello-world', root)], '1')
+    expect((await checkouts.sync()).repositories[0]!.state).toBe('ready')
+  }, 60_000)
+})
+
 describe('startRepositoryRefresh', () => {
   test('the timer asks for a background sync with the list read again, every 10 minutes (never more often than once a second)', async () => {
     expect(REPOSITORY_REFRESH_MS).toBe(600_000)

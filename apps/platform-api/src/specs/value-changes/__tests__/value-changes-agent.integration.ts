@@ -7,6 +7,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { readAllRules } from '../../../../test/helpers/skills-read.ts'
 import { addMember, BASE, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { issueInternalAgentToken } from '../../../modules/oauth/internal-agent.ts'
 import { valueWorld, type Page, type Scene, type World } from './world.ts'
@@ -46,6 +47,7 @@ async function suggest(s: Scene, who: Person, documentId: string, exact: string,
   const [chatId, messageId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   await x.w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${x.A}, ${s.projectId}, ${who.userId})`
   await x.w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${x.A}, ${chatId}, 'agent', 'streaming', 0.5)`
+  await readAllRules(x.w.t.db, x.A, s.projectId, { chatId, messageId })
   const { accessToken } = await issueInternalAgentToken(x.w.t.db, { userId: who.userId, orgId: x.A, projectId: s.projectId, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(x.w.clock.now), turn: { chatId, messageId } })
   const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
   await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => x.app.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }))

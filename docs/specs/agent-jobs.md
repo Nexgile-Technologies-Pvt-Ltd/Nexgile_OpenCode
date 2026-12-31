@@ -298,6 +298,18 @@ names the spec, the reason and what stood there before.
   no design. `POST …/agent-jobs` does not take this kind.
 - `GET …/spec-projects/:projectId/feature-designs` says of each feature how new its design is and, for a spec that is not in it, the reason from the table above.
 
+## The new form of a page
+
+`POST …/agent-jobs` with `{ "kind": "requirement_form", "documentId" }` has the agent write the rules of one line of a feature as requirements in full
+depth ([features.md](features.md#bring-a-page-to-the-new-form)). It needs the right to edit the feature and the switch `specs.full_depth`. Only a person
+starts it; no automation does.
+
+- Each rule becomes one suggestion. The job's report counts `rules` (got a new form), `left` (stay as they are) and `more` (left for another job, which takes
+  60 rules at a time).
+- Refused with 422 `invalid_target`: `nothing_to_form` (no rule of one line on the page), `form_waits` (each has its new form as a suggestion already),
+  `not_feature_document`; with 409 `phase_approved` on an approved page, and 403 `feature_disabled` while the switch is off.
+- The agent reads the page and nothing else: no files, no knowledge.
+
 ## Suggest themes
 
 **Suggest themes** is at the top of a project's feedback inbox, for Editors, Admins and Owners (SAG-05). The agent
@@ -446,6 +458,10 @@ name the items and themes it was given; anything else in its answer is dropped a
   ([knowledge.md](knowledge.md#what-a-meeting-decided)). It reads one part of the meeting, about half an hour of talk, the pages that share its
   words and the names of the others, and finds what was decided and where it belongs. It changes nothing: a person presses. The next part of a
   long meeting starts by itself as the person who asked for the first. These routes answer its counts only.
+- Nor is `meeting_cases` (SOU-4): with `specs.full_depth` on it follows by itself when a meeting was read, as the person who had it read, and
+  **Find what they need** starts it for one that was read before. It gets up to five decisions, those of one page together, with their pages and the words around them in
+  the meeting, goes through the 13 cases of a requirement and answers criteria and questions ([knowledge.md](knowledge.md#what-a-decision-needs)).
+  It has no tools and no repository, and changes nothing: a person presses. The jobs of a meeting run side by side, as many as the organisation may run at once.
 - `compare_features` (RPO-16) is started on the page of a comparison ([compare-systems.md](compare-systems.md#the-table)). It reads the rules of
   features in two or three projects and nothing else, and has no tools and no repository. It is a job of one project whose
   documents the person may edit, the first of them that has a working AI connection.

@@ -259,6 +259,22 @@ describe('a file that came back', () => {
     expect(await added(other.id, document!.items)).toMatchObject([{ outcome: 'failed', failure: 'refused' }])
   })
 
+  test('a flag with its answers comes through Word: it is known, an answer from there stands under it, and it can be decided as before (SOU-2)', async () => {
+    const doc = await newDocument(await checkout())
+    const ask = { question: 'Which one is right?', answers: [{ title: 'The page', pro: '', con: '', side: 'here' as const, change: 'keep' as const, text: '', settles: [] }, { title: 'The handbook', pro: '', con: '', side: 'here' as const, change: 'replace' as const, text: 'cards only', settles: [] }], recommended: 1 }
+    const thread = await createThread(commentsEnv(w.deps), { userId: P.owner.userId, source: 'agent' }, A, doc.id, { anchor: { type: 'quote', quote: { exact: 'cards, PayPal' } }, body: 'The handbook allows cards only.', kind: 'contradicts', ask })
+    const word = await editorOf(doc.id, ['comments'])
+    const before = (await read(doc.id, word.save())).documents[0]!
+    expect([before.items, before.already]).toEqual([[], 1])
+    word.answer('The handbook allows cards only.', 'PayPal is a must.', { at: '2026-12-23T09:00:00Z' })
+    expect(await added(doc.id, (await read(doc.id, word.save())).documents[0]!.items)).toMatchObject([{ outcome: 'added', threadId: thread.id }])
+    // words beside it are others now, as when the text comes back changed
+    await edit(doc.id, (await markdownOf(doc.id)).replace('cards, PayPal', 'today cards, PayPal'))
+    const [now] = await threads(doc.id)
+    expect(now).toMatchObject({ id: thread.id, status: 'open', kind: 'contradicts', orphanedAt: null, flag: { question: { text: ask.question, recommended: 1 } } })
+    expect(now!.comments).toHaveLength(2)
+  })
+
   test('a change in what a suggestion of ours adds is a comment while that is open, and a suggestion once it is accepted', async () => {
     const sent = async () => {
       const doc = await newDocument(await checkout())

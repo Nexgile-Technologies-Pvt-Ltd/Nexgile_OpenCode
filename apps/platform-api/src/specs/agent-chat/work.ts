@@ -189,14 +189,17 @@ export function afterPart(work: Pick<StoredWork, 'kind' | 'part' | 'seen' | 'qui
     // it had to stop, and nobody knows that all is done: it goes on. One that ended by itself goes on only for what it planned to write
     const more = end.partOver ? seen.titlesLeft > 0 || seen.left > 0 || seen.done === 0 : work.kind === 'writing' && (seen.titlesLeft > 0 || end.writingLeft)
     if (!more) return { ends: 'done', ...same }
+    // it was told what its list still has, had nothing to add, and each title that it planned is there: it only left its list behind
+    if (work.part > 1 && !progressed && !end.partOver && seen.titles > 0 && seen.titlesLeft === 0) return { ends: 'done', ...same }
     return again(work.quiet, progressed)
   }
   const code = end.errorCode ?? 'turn_failed'
   const final = FINAL[code]
   if (final) return { ends: final, ...same }
   if (code === 'timeout' || code === 'cost_limit' || code === 'context_full') return again(work.quiet, progressed)
-  // the model, the workspace or the server did not answer. What never began is told at once, as any answer is
-  if (work.part === 1 && !seen.began) return { ends: 'failed', ...same }
+  // the model or the workspace did not answer. What never began is told at once, as any answer is; a server that went away in the first
+  // seconds, as at each new version, takes no request with it
+  if (work.part === 1 && !seen.began && code !== 'lost') return { ends: 'failed', ...same }
   const failures = progressed ? 1 : work.failures + 1
   if (failures > WORK_WAITS_MS.length) return { ends: 'failed', quiet: work.quiet, failures }
   if (code === 'lost' && failures === 1) return { goes: 'now', quiet: work.quiet, failures }

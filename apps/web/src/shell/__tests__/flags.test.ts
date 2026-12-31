@@ -266,15 +266,16 @@ describe('readOffByDefault (STU-1)', () => {
 })
 
 describe('the routes a flag gates', () => {
-  test('the Specs area is specs.enabled, Studio studio.enabled and a new workspace cloud.workspace.create; no other page has a flag yet', () => {
+  test('a new workspace is cloud.workspace.create, Security cloud.findings, the Specs area specs.enabled and Studio studio.enabled; no other page has a flag yet', () => {
     const flagged = SHELL_ROUTES.filter(r => r.flag).map(r => [r.name, r.flag])
     expect(flagged).toEqual([
       ['agentsNew', 'cloud.workspace.create'],
+      ['security', 'cloud.findings'],
       ['specs', 'specs.enabled'],
       ['studio', 'studio.enabled'],
     ])
-    // Studio is off by default, so its page waits for the answer
-    expect(SHELL_ROUTES.filter(r => r.flagOffByDefault).map(r => r.name)).toEqual(['studio'])
+    // Security and Studio are off by default, so their pages wait for the answer
+    expect(SHELL_ROUTES.filter(r => r.flagOffByDefault).map(r => r.name)).toEqual(['security', 'studio'])
     for (const r of SHELL_ROUTES) if (r.flag) expect(FLAG_KEYS as readonly string[]).toContain(r.flag)
   })
 })

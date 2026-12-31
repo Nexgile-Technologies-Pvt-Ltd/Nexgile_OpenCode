@@ -35,6 +35,7 @@ COPY apps/agent-runtime/package.json apps/agent-runtime/
 COPY apps/cli/package.json apps/cli/
 COPY apps/cloud-runner/package.json apps/cloud-runner/
 COPY apps/electron/package.json apps/electron/
+COPY apps/own-machine/package.json apps/own-machine/
 COPY apps/platform-api/package.json apps/platform-api/
 COPY apps/relay/package.json apps/relay/
 COPY apps/web/package.json apps/web/
@@ -69,6 +70,7 @@ COPY packages/spec-editor/package.json packages/spec-editor/
 COPY packages/spec-model/package.json packages/spec-model/
 COPY packages/text-recognition/package.json packages/text-recognition/
 COPY packages/text-vectors/package.json packages/text-vectors/
+COPY packages/tunnel/package.json packages/tunnel/
 COPY packages/ui/package.json packages/ui/
 # The code graph engine, which bun.lock names as a file (packages/code-graph)
 COPY packages/code-graph/vendor/ packages/code-graph/vendor/
@@ -254,6 +256,18 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     cd /; \
     rm -rf /tmp/playwright /root/.bun /root/.cache /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
 
+# The screen for programs that are no web page (MCH-7; apps/cloud-runner/src/screen/): the X server without a graphics card,
+# a small window manager, and the libraries that programs in GTK, Qt, Electron, Java and LibreOffice load at their start
+# and do not bring themselves. blackbox has no menu program, no bar and no settings of its own beyond the files copied here.
+# Not dbus-x11: its dbus-launch would hold every program up for seconds, starting a bus that nobody else finds
+# (`dbus-run-session <program>` gives a program that needs one its own).
+RUN set -eu; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends xvfb blackbox libgtk-3-0t64 libegl1 libxtst6 libxi6 libxrender1 \
+      libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1; \
+    blackbox -version > /dev/null; \
+    rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+
 # RUN-15: sans-serif, serif, monospace and system-ui draw in Liberation, not in WenQuanYi Zen Hei, which the fonts
 # above would otherwise give each of them (the file says why), so posters, PDFs and pictures draw Latin text as the
 # desktop does.
@@ -350,7 +364,10 @@ COPY --chmod=0755 infra/runner/bin/npm /opt/nexgile/libexec/npm
 COPY --chmod=0755 infra/runner/bin/node /opt/nexgile/node/node
 # 0755, since the folder made for it gets the same mode
 COPY --chmod=0755 infra/runner/etc/commands.sh /opt/nexgile/etc/commands.sh
+# How the screen's window manager looks and behaves (MCH-7)
+COPY infra/runner/screen/ /opt/nexgile/etc/screen/
 RUN set -eu; \
+    chmod -R u=rwX,go=rX /opt/nexgile/etc/screen; \
     for name in npm npx yarn yarnpkg pnpm pnpx; do ln -s /opt/nexgile/libexec/npm "/usr/local/bin/$name"; done; \
     python="$(uv python find "${PYTHON_VERSION}")"; \
     for name in python python3 "python${PYTHON_VERSION}"; do ln -s "$python" "/usr/local/bin/$name"; done; \
@@ -384,7 +401,7 @@ RUN set -eu; \
 
 # The user, the mount points, RUN-09's limit-run (process controls for what the runner starts: prlimit from
 # util-linux, nice), RUN-06's Chromium wrapper (the agent's browser under limit-run, in libexec so no command
-# finds it on PATH, started once here through limit-run), and nothing writable or setuid: /app, /opt and /usr
+# finds it on PATH, started once here through limit-run), the screen's server (MCH-7), and nothing writable or setuid: /app, /opt and /usr
 # belong to root and are writable by no one else (the stages above drop group and other write before copying,
 # so no layer here rewrites them), and no file keeps a setuid or setgid bit (bubblewrap runs unprivileged
 # inside a user namespace, RUN-09).
@@ -394,6 +411,7 @@ RUN set -eu; \
     install -d -o 10001 -g 10001 -m 0700 /data /run/nexgile; \
     install -D -m 0755 /app/apps/cloud-runner/bin/limit-run /opt/nexgile/bin/limit-run; \
     install -D -m 0755 /app/apps/cloud-runner/bin/chromium /opt/nexgile/libexec/chromium; \
+    install -D -m 0755 /app/apps/cloud-runner/bin/screen /opt/nexgile/libexec/screen; \
     bun /app/apps/cloud-runner/scripts/write-git-shim.ts /opt/nexgile/git-sandbox/bin; \
     prlimit --version > /dev/null; \
     NEXGILE_COMMAND_NPROC=4096 /opt/nexgile/libexec/chromium --version | grep -Eq ' [0-9]+\.[0-9]+\.[0-9]+'; \

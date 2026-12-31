@@ -11,7 +11,7 @@ import { type EventAddress, secretOfForm, wrongSecret } from '@nexgile/agent-run
 import { areaSignInOf, personSignInOf } from '@nexgile/agent-runtime/connectors'
 import { type AzureTokens, EMBEDDING_ROLE, everyModel, makesPictures, type ModelChoice, type ModelTestsParts, SORTING_ROLE, tryOne, writesTexts } from '@nexgile/agent-runtime/models'
 import { type SearchModelTried, tryVectors, trySorting, type VectorModels } from '@nexgile/agent-runtime/search'
-import { type AreaSecrets, EVENT_SECRET, lookAtEventSecret, type LookState, type PlaceLook, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
+import { type AreaSecrets, EVENT_SECRET, lookAtEventSecret, type LookState, type PlaceLook, SecretUnreadable, withoutSecret } from '@nexgile/agent-runtime/secrets'
 import type { AreaSettingsNow } from '../area-settings/kinds.ts'
 import type { SecretUse } from '../area-settings/secret-uses.ts'
 import type { ConnectionsNow } from '../connectors-part.ts'
@@ -68,7 +68,7 @@ export class SecretTests {
           log.warn('secret_place_not_tried', { area: areaId, place: id, ...errorWords(error) })
           return said('no_answer', 'It could not be asked. The log of the program says why.')
         })
-        looks.set(id, { id, ...look })
+        looks.set(id, { id, ...look, message: look.message && withoutSecret(look.message, value) })
       }
     }
     try {
@@ -89,6 +89,7 @@ export class SecretTests {
         return bot ? bot.about().then(() => works, ofChannel) : cannotTry('The channel is not there any more.')
       }
       case 'event_address': return ofAddress(areaSettings.of(areaId, 'eventAddresses')[name], value)
+      case 'report': return ofSignature(value, 'The next report is signed with the new secret. For as long as the one before holds, it is signed with that one too.')
       case 'start': return ofSignature(value, 'Its sender signs with the new secret from then on. Until then, events with the one before are taken too.')
       case 'memory': {
         const found = await memory.tryKey(areaId, name, value)

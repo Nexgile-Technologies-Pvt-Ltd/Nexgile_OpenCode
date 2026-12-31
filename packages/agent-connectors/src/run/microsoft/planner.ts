@@ -259,16 +259,17 @@ const changeTask: AppFunction = async (parts) => {
     const [task, text] = read.split(' ')
     if ((isTask && task !== versionIn(before)) || (!isTask && isDetails && text !== versionIn(details))) throw new ChangedThere()
   }
+  // each of them goes once in one try: when it was done and Planner answers with a failure of its own, the second one would be told of another version. The next try reads first
   let task = before
   if (isTask) {
     const { status, value } = await parts.ask(
-      { method: 'PATCH', path: '/planner/tasks/{task}', headers: { Prefer: 'return=representation' }, body: '${input.body}' }, { task: id, body }, { ifVersion: versionIn(before), mayRepeat: true, takes: [409, 412] },
+      { method: 'PATCH', path: '/planner/tasks/{task}', headers: { Prefer: 'return=representation' }, body: '${input.body}' }, { task: id, body }, { ifVersion: versionIn(before), takes: [409, 412] },
     )
     if (status === 409 || status === 412) throw new ChangedThere()
     task = value as unknown as Task
     if (isDetails) await writeInside(parts, id, added)
   } else if (isDetails) {
-    const { status } = await sent(parts, 'PATCH', '/planner/tasks/{task}/details', { values: { task: id }, body: inside, how: { ifVersion: versionIn(details), mayRepeat: true, takes: [409, 412] } })
+    const { status } = await sent(parts, 'PATCH', '/planner/tasks/{task}/details', { values: { task: id }, body: inside, how: { ifVersion: versionIn(details), takes: [409, 412] } })
     if (status === 409 || status === 412) throw new ChangedThere()
   }
   return shown(task, { names, buckets })

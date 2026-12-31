@@ -10,6 +10,7 @@
  * | `servicenow` | table and columns, or the files of a record | record to make or change, or a file that is put beside one or taken away |
  * | `sharepoint` | search, or the files of a folder | a file that is put or taken away, or a folder that is made |
  * | `sftp` | the files of a folder | the same |
+ * | `git` | pull requests, a branch, comments, checks, an issue | a push of a branch, a pull request, an answer in one |
  * | `worker` | function | function |
  * | `documents` | search, or the facts about a thing | not possible |
  * | `tables` | the tables about which an agent may ask questions | not possible |
@@ -26,6 +27,7 @@ import { PERSON_PARAMETER, readQuery } from './query.ts'
 import { FieldNameSchema, IdSchema, text } from './text.ts'
 import { DurationSchema, ExpressionSchema, JsonSchema, Sha256Schema, TemplateSchema } from './values.ts'
 import { ColumnNameSchema, FetchFileCallSchema, FilesReadCallSchema, MakeFolderCallSchema, PutFileCallSchema, RemoveFileCallSchema } from './file-calls.ts'
+import { GitActionCallSchema, GitReadCallSchema } from './git-calls.ts'
 import { checkSentFiles, SentAsSchema } from './sent-files.ts'
 import { BrowseReadCallSchema, PageReadCallSchema } from './web.ts'
 import { ActionAnswerSchema, checkForms, ReadAnswerSchema, SoapSchema, XmlSchema } from './xml.ts'
@@ -342,15 +344,15 @@ export const AppReadCallSchema = z.strictObject({
 export const AppActionCallSchema = z.strictObject(appCall)
 
 export const ReadCallSchema = z
-  .union([HttpReadCallSchema, ToolCallSchema, ResourceReadCallSchema, PromptReadCallSchema, SkillReadCallSchema, TableReadCallSchema, QueryReadCallSchema, QuestionReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, AskFactsReadCallSchema, PageReadCallSchema, BrowseReadCallSchema, FunctionCallSchema, AppReadCallSchema, FilesReadCallSchema, FetchFileCallSchema], {
-    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "resource", "prompt" and "digest", "skill" and "digest" of another agent, "table" with "columns", "query", "question", "search", "facts", "ask_facts", "page" or "browse" of the web, "function" and "version", "action" and "version" of a ready connection, or "files_in" or "fetch" for files.',
+  .union([HttpReadCallSchema, ToolCallSchema, ResourceReadCallSchema, PromptReadCallSchema, SkillReadCallSchema, TableReadCallSchema, QueryReadCallSchema, QuestionReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, AskFactsReadCallSchema, PageReadCallSchema, BrowseReadCallSchema, FunctionCallSchema, AppReadCallSchema, FilesReadCallSchema, FetchFileCallSchema, GitReadCallSchema], {
+    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "resource", "prompt" and "digest", "skill" and "digest" of another agent, "table" with "columns", "query", "question", "search", "facts", "ask_facts", "page" or "browse" of the web, "function" and "version", "action" and "version" of a ready connection, "files_in" or "fetch" for files, or "git" for a repository.',
   })
   .meta({ id: 'ReadCall' })
 export type ReadCall = z.infer<typeof ReadCallSchema>
 
 export const ActionCallSchema = z
-  .union([HttpActionCallSchema, ToolCallSchema, SkillActionCallSchema, RecordActionCallSchema, FunctionCallSchema, AppActionCallSchema, PutFileCallSchema, MakeFolderCallSchema, RemoveFileCallSchema], {
-    error: 'Say how the system is called: "method" and "path", "tool" and "digest", "skill" and "digest" of another agent, "table" with "change" and "values", "function" and "version", "action" and "version" of a ready connection, or "put" and "into", "make_folder" or "remove_file" for files.',
+  .union([HttpActionCallSchema, ToolCallSchema, SkillActionCallSchema, RecordActionCallSchema, FunctionCallSchema, AppActionCallSchema, PutFileCallSchema, MakeFolderCallSchema, RemoveFileCallSchema, GitActionCallSchema], {
+    error: 'Say how the system is called: "method" and "path", "tool" and "digest", "skill" and "digest" of another agent, "table" with "change" and "values", "function" and "version", "action" and "version" of a ready connection, "put" and "into", "make_folder" or "remove_file" for files, or "git" for a repository.',
   })
   .meta({ id: 'ActionCall' })
 export type ActionCall = z.infer<typeof ActionCallSchema>

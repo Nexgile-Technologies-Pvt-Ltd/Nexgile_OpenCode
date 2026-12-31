@@ -327,6 +327,7 @@ export {
   handleRunSlashCommand,
   handleCodeGraph,
   handleCodeHistory,
+  handleRepositoryWiki,
   handleFetchLargeFile,
   handleAskHelpers,
   handleSecurityScan,

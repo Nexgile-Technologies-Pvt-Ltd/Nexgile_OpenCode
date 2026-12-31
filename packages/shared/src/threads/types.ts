@@ -37,6 +37,9 @@ export const THREADS_TITLE_MAX = 80
 const nonEmpty = z.string().min(1)
 const isoTime = z.string().min(1)
 
+/** AUT-1: the start from outside that a run came from (`TaskStartMark`). A kind that this release does not know is kept as it is. */
+const taskStartMarkSchema = z.object({ id: nonEmpty, kind: nonEmpty, number: z.number().int().min(1), title: z.string().max(200).optional() })
+
 // ─── Threads ────────────────────────────────────────────────────────────────
 
 /** How a thread's work ended, in its report (the reference's `threadOutcomeSchema`). */
@@ -381,6 +384,8 @@ export const threadSaidSchema = z.object({
   at: isoTime,
   /** The person wrote it in the project chat, and the coordinator passed it on, word for word. */
   passedOn: z.literal(true).optional(),
+  /** DOR-1: it came from outside the app. It says what to do, and is no yes to anything that asks a person. */
+  outside: z.literal(true).optional(),
 })
 export type ThreadSaid = z.infer<typeof threadSaidSchema>
 /** A thread's "Done when" lines, and those met, as a turn of it began. */
@@ -634,6 +639,26 @@ export const threadRecordSchema = z.object({
    */
   cloudTask: z.object({ runId: nonEmpty }).optional().catch(undefined),
   /**
+   * DOR-1: it was started from outside the app (`outside.ts`): the platform's id of it, the door, the person it works for, the
+   * token, channel or tool it came from, a page to go back to, and the words that came (cut, for its card and its pane).
+   * `taken`: the ids of the later messages from outside that it has. Its changes are sent to the platform as
+   * `outside_thread.changed`. One that cannot be read is dropped.
+   */
+  outside: z.object({
+    id: nonEmpty,
+    door: nonEmpty,
+    person: z.object({ id: nonEmpty, name: z.string() }),
+    from: z.string().optional(),
+    url: z.string().optional(),
+    service: z.boolean().optional(),
+    text: z.string(),
+    taken: z.array(nonEmpty).optional(),
+    /** Those on their way to its chat, with what its agent is told: a stop of the app in this moment loses none. */
+    waiting: z.array(z.object({ id: nonEmpty, text: z.string() })).optional().catch(undefined),
+    /** The permission mode that the door asked for: it narrows what the workstream's threads do anyway. */
+    permissionMode: z.enum(['safe', 'ask', 'guarded']).optional().catch(undefined),
+  }).optional().catch(undefined),
+  /**
    * CWK-2: the steps of its cloud run, in the round it is in (`run-steps.ts`); a run without steps has none. They are sent to the
    * platform as `work_item_thread.steps`. One that cannot be read is dropped: the thread goes on, and its run shows the last it heard.
    */
@@ -671,6 +696,11 @@ export const threadRecordSchema = z.object({
     trigger: z.enum(['schedule', 'run_now', 'wake_link', 'github']),
     /** Each run continues this thread (the task's `inside_thread`): when its latest run started. */
     lastRunAt: z.string().optional(),
+    /**
+     * AUT-1: what came in from outside and started its latest run (`trigger` then says `wake_link`, for a release from before
+     * this one). `id` is the platform's: the same start again finds this thread and starts nothing.
+     */
+    start: taskStartMarkSchema.optional().catch(undefined),
   }).optional().catch(undefined),
   /**
    * THR-10: its budget in USD (`usd`, raised by each **Approve** by `base`, the budget it was given)

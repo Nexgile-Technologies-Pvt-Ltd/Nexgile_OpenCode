@@ -180,6 +180,8 @@ const closed: Record<string, Record<string, unknown>> = {
   list_live_features: { project: KEY },
   list_tracker_items: { project: KEY },
   list_repository_templates: { project: KEY },
+  // WIS-3: it belongs to repositories, not to a project, and its switch is off here (wiki/__tests__/agents.integration.ts has it on)
+  read_repository_wiki: {},
   list_open_points: { project: KEY },
   list_change_requests: { project: KEY },
   list_feedback_themes: { project: KEY },
@@ -236,7 +238,7 @@ describe('the tools with the token of somebody who has a part', () => {
         expect(traces(s, JSON.stringify(r), JSON.stringify(args))).toEqual([])
       }
     })
-    expect(answers).toEqual(Object.fromEntries(Object.keys(closed).map((name) => [name, 'not_found'])))
+    expect(answers).toEqual(Object.fromEntries(Object.keys(closed).map((name) => [name, name === 'read_repository_wiki' ? 'feature_disabled' : 'not_found'])))
     // the arguments are right ones: they are refused for the person, not for what was asked
     await withTools(token.whole, async (c) => {
       for (const [name, args] of Object.entries(closed)) expect({ name, code: ['invalid_input', 'not_found'].includes(codeOf(await call(c, name, args))) }).toEqual({ name, code: false })

@@ -87,6 +87,20 @@ export type PageBarEntry = PressBase & Press & {
   danger?: boolean
 }
 
+/** A short fact that leads to more (DPH-6): `6 cases without an answer`. It stands behind the state, and in the menu where the line has no room. */
+export interface PageBarMark {
+  id: string
+  label: string
+  /** Words out of `label`, for a line with little room: `6 cases`. */
+  short: string
+  tone?: PageBarState['tone']
+  icon?: LucideIcon
+  /** What a press shows. */
+  hint: string
+  onSelect(from: HTMLElement | null): void
+  data?: Readonly<Record<`data-${string}`, string>>
+}
+
 export interface PageBarGroup {
   id: string
   label?: string
@@ -106,6 +120,8 @@ export interface PageBarProps {
   /** One short sentence without a full stop: what it is, which version, when it changed. */
   fact?: string | null
   chip?: PageBarChip | null
+  /** The last one is the most important. */
+  marks?: readonly PageBarMark[]
   people?: readonly PageBarPerson[]
   /** What the people are here, for a screen reader, the menu and the list of them all; without it "People here". */
   peopleLabel?: string
@@ -135,7 +151,7 @@ const useIsPhone = () => useSyncExternalStore(watchPhone, () => window.matchMedi
 
 const isThere = <T,>(value: T | false | '' | null | undefined): value is T => Boolean(value)
 
-export function PageBar({ title, isHeading = true, headingRef, state, fact, chip, people = [], peopleLabel, actions = [], menu = [], menuOpen }: PageBarProps) {
+export function PageBar({ title, isHeading = true, headingRef, state, fact, chip, marks = [], people = [], peopleLabel, actions = [], menu = [], menuOpen }: PageBarProps) {
   const { t, i18n } = useTranslation()
   const place = useContext(PlaceWordContext)
   const word = isHeading ? place : null
@@ -147,7 +163,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, chip
   /** Which leaves last: the main button, wherever in the line it stands. */
   const byWeight = mainFirst(buttons, action => action.primary === true)
   const hasMenu = groupsOf(menu).length > 0
-  const [fit, setFit] = useState<BarFit>(() => wholeBar(buttons.length, hasMenu))
+  const [fit, setFit] = useState<BarFit>(() => wholeBar(buttons.length, hasMenu, marks.length))
   const measure = useCallback(() => {
     if (!bar.current) return
     const next = fitBar(widthsOf(bar.current), hasMenu)
@@ -158,7 +174,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, chip
   const faces = people.slice(0, people.length > PAGE_BAR_FACES ? PAGE_BAR_FACES : undefined)
   const more = people.length - faces.length
   // Everything that has a width: what stands in the bar changed, so it is measured again before the page is painted
-  const drawn = JSON.stringify([title, word?.words.question, state?.label, !!state?.icon, fact, chip?.label, faces.map(p => p.name), more, buttons.map(b => [b.id, b.label, !!b.icon, !!b.primary])])
+  const drawn = JSON.stringify([title, word?.words.question, state?.label, !!state?.icon, fact, chip?.label, marks.map(m => [m.id, m.label, m.short, !!m.icon]), faces.map(p => p.name), more, buttons.map(b => [b.id, b.label, !!b.icon, !!b.primary])])
   useBeforePaint(measure, [measure, drawn])
   useEffect(() => {
     if (!bar.current || typeof ResizeObserver === 'undefined') return
@@ -181,7 +197,12 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, chip
   }, [fit])
 
   const leaving = byWeight.slice(fit.actions)
-  const inMenu: PageBarAction[] = [...(chip && !fit.chip ? [chip] : []), ...buttons.filter(action => leaving.includes(action))]
+  const marksAway = marks.filter((_, i) => fit.marks[i] === 'hidden')
+  const inMenu: PageBarAction[] = [
+    ...(chip && !fit.chip ? [chip] : []),
+    ...marksAway.map(({ id, label, icon, onSelect, data }): PageBarAction => ({ id, label, ...(icon ? { icon } : {}), onSelect, ...(data ? { data } : {}) })),
+    ...buttons.filter(action => leaving.includes(action)),
+  ]
   /** What goes on behind a button that is in the menu now: the button of the menu says it for it. */
   const goesOn = inMenu.find(action => action.goesOn)?.goesOn
   const menuWords = goesOn ? `${t('specs.pageBar.more')}. ${goesOn}` : t('specs.pageBar.more')
@@ -205,6 +226,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, chip
         </span>
       )}
       {fact && <span className="page-bar-fact" title={fact} data-out={fit.fact === 'hidden' ? '' : undefined} data-cut={fit.fact === 'cut' ? '' : undefined} data-bar-part="fact">{fact}</span>}
+      {marks.map((mark, i) => <BarMark key={mark.id} mark={mark} fit={fit.marks[i] ?? 'whole'} />)}
       <div className="page-bar-end" data-print-hide="">
         {chip && <button type="button" className="page-bar-chip" title={chip.label} onClick={event => chip.onSelect(event.currentTarget)} data-out={fit.chip ? undefined : ''} data-bar-part="chip" {...chip.data}>{chip.label}</button>}
         {people.length > 0 && (
@@ -402,6 +424,23 @@ function searchKeys(event: ReactKeyboardEvent<HTMLElement>): void {
   }
 }
 
+/** Its words whole and short: only one of them is shown, and both are measured. */
+function BarMark({ mark: { id, label, short, tone = 'neutral', icon: Icon, hint, onSelect, data }, fit }: { mark: PageBarMark; fit: BarFit['marks'][number] }) {
+  return (
+    <button type="button" className="page-bar-mark" title={`${label}. ${hint}`} onClick={event => onSelect(event.currentTarget)} data-tone={tone} data-bar-part={id} data-bar-mark={id} data-out={fit === 'hidden' ? '' : undefined} data-short={fit === 'short' ? '' : undefined} {...data}>
+      {Icon && <Icon aria-hidden="true" />}
+      <span data-words="whole">{label}</span>
+      <span data-words="short" aria-hidden="true">{short}</span>
+    </button>
+  )
+}
+
+function markWidths(mark: HTMLElement): { whole: number; short: number } {
+  const width = (words: string) => mark.querySelector<HTMLElement>(`[data-words="${words}"]`)?.getBoundingClientRect().width ?? 0
+  const [all, whole, short, gap] = [mark.getBoundingClientRect().width, width('whole'), width('short'), parseFloat(getComputedStyle(mark).columnGap) || 0]
+  return { whole: Math.ceil(all - short - gap), short: Math.ceil(all - whole - gap) }
+}
+
 function widthsOf(bar: HTMLElement) {
   const part = (name: string) => bar.querySelector<HTMLElement>(`[data-bar-part="${name}"]`)?.getBoundingClientRect().width ?? 0
   const style = getComputedStyle(bar)
@@ -417,6 +456,7 @@ function widthsOf(bar: HTMLElement) {
       state: Math.ceil(part('state')),
       ...(bar.querySelector('[data-bar-part="state"][data-long]') ? { stateMax: LONG_STATE_MAX } : {}),
       fact: Math.ceil(part('fact')),
+      marks: [...bar.querySelectorAll<HTMLElement>('[data-bar-mark]')].map(markWidths),
       people: Math.ceil(part('people')),
       chip: Math.ceil(part('chip')),
       actions: mainFirst([...bar.querySelectorAll<HTMLElement>('[data-bar-action]')], button => button.dataset.primary !== undefined).map(button => Math.ceil(button.getBoundingClientRect().width)),

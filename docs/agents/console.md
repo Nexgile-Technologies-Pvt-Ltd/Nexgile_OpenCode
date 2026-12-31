@@ -336,11 +336,13 @@ The page **Cost** (`areas/<area>/cost`), for the same people, says what the call
 - Agents that have used at least 80 % of a limit stand above everything, each with the way to its page. These are the limits of actions. A step of an agent has a budget of its own. What an area, a package, an agent, a person or a key may use in an hour, a day, a week or a month is said by a [budget](budgets.md).
 - **Limits** stand beside the page when the area has the part [`budgets`](budgets.md#the-page): the five that are reached or nearest to it, with a link to all of them. The page **Limits** (`src/pages/Limits.tsx`, `src/budgets`) has the whole list, the box for a new one, the way to give more until a time, and what a program hears. `cost/budgets` leads there.
 
-In an area with the part [`usage`](usage.md) the page shows **a month** instead, beside the month before, by agent, workflow, model, person or cost centre: `?month=2026-12&by=person`. Months that are over stay there for years, also when their runs are deleted.
+In an area with the part [`usage`](usage.md#the-page) the page is called **Use** and shows a report of any days instead (`src/usage`): `?time=last_quarter&beside=before&by=cost_centre&then=agent&columns=runs,cost`. Without an address it is this month by agent, beside the month before. An address from before, such as `?month=2026-12&by=person`, still leads to the same report. Days that are over stay there for years, also when their runs are deleted.
 
-- **Save as CSV** gives finance what the page shows, with every line and every digit, in the language of the reader. It waits until the runs from before the part was switched on are counted.
+- **Save as Excel** and **Save as CSV** give what the page shows, with every line and every digit, in the language of the reader. They wait until the runs from before the part was switched on are counted.
+- A report that takes the database longer than eight seconds is made while the page waits: it says so and asks again. Its file is made first too, and then saved.
+- Where there is no room for the columns, the table can be moved sideways and its first column stays. With less than 640 points the lines stand below each other.
 - **For programs** has the address of the same report for the program of finance, and the way to an [access key](runtime.md#access-keys) that can only read costs.
-- A person sees by whom only as an administrator or an auditor of the area. The others have no choice **Person**, and an address with it says why.
+- A person sees by whom only as an administrator or an auditor of the area. The others have no choice **Person** in `by` and `then`, and an address with it says why.
 - A list with more than 20 lines shows the 20 dearest, with a field to find another one and a button for all.
 - **The cost day by day** leads to the page with the days, `?days=30`. An address with days that somebody has kept opens it as before.
 
@@ -380,7 +382,8 @@ An email links to `inbox/<id>`, an approval or a question.
 
 - **The newest answer counts.** When a run asked a system the same several times, as a run with rounds does, the page shows the newest answer. The earlier ones are folded behind it, and the page says when one of them was another one. It shows at most 30 answers, the newest one to each question first, and says how many are left out.
 - **The button says what happens**, such as "Book the refund: EUR 800.00". It is red when the action cannot be undone. A decision cannot be taken back, and the page says so before.
-- **No** needs a reason, and can carry the values that the person wants instead. **Ask first** puts a question to who started the run. **Give it to the stand-in** is there before the deadline.
+- **When** stands before the buttons where the page shows what goes out, such as a post: as soon as somebody says yes, tomorrow at nine, or another day and time in their time zone. Until then the request stands in the list **Goes out later** (`?later=yes`), and its page has **Do not send it** and, for whoever has said yes, **Another time** ([approvals.md](approvals.md#a-yes-for-later)).
+- **No** needs a reason, and can carry the values that the person wants instead. **Change the text** does both at once for a text that an agent wants to send: the person writes it as it should be, and the agent gets it. **Ask first** puts a question to who started the run. **Give it to the stand-in** is there before the deadline.
 - **Several at once** only when the package has `approval.together`: at most 50, each in a list with its amount and the first six values that are not the same in all of them. The line says how many more there are and when a text is cut, and **All values** below it shows the whole request. A person ticks each of them. There is no "select all".
 - **After a decision the next one opens**, with a sentence about the last one. A page takes no decision in its first 0.7 seconds, so the second click of a double click never decides the next request. The buttons stay off until the next page is there.
 - **The page asks every 5 seconds what holds.** When somebody else was faster, or the time is over, or the run does not need it any more, it says so and has no buttons. When people said yes and a rule or a limit refused the action all the same, it says that nothing was done, and why.
@@ -515,7 +518,7 @@ The page **Models** (`areas/<area>/models`) is there when the area has the part 
 
 ## Quality
 
-The page **Quality** (`areas/<area>/quality`) is there when the area has the part [`quality`](quality.md). Administrators, operators, builders and auditors see [how good the real work of each agent is](quality.md#the-page-quality), day by day, with the releases and the work that a judge did not find good. Runs, answers, whole conversations and calls of tools have a tab each, and the tab of the calls sets the tools side by side. **What is judged** (`quality/judged`) says whose work it is, by which judges and for how much money. With the part `settings`, administrators change it there, each time with a reason. More than twelve agents have a search. **Tests from real cases** (`quality/tests`) lists every [test that was made of a case](case-tests.md#in-the-console), for operators and auditors, 50 at a time and with a search.
+The page **Quality** (`areas/<area>/quality`) is there when the area has the part [`quality`](quality.md). Administrators, operators, builders and auditors see [how good the real work of each agent is](quality.md#the-page-quality), day by day, with the releases and the work that a judge did not find good. Runs, answers, whole conversations and calls of tools have a tab each, and the tab of the calls sets the tools side by side. **What is judged** (`quality/judged`) says whose work it is, by which judges and for how much money. With the part `settings`, administrators change it there, each time with a reason. More than twelve agents have a search. **Judge these runs** in the list of the runs leads to `quality/judge-runs`, where somebody has [the runs that they chose](quality.md#judge-the-runs-that-you-choose) judged at once. `quality/rounds` lists all of these rounds, 50 at a time and with a search, and `quality/rounds/<round>` is one of them. **Tests from real cases** (`quality/tests`) lists every [test that was made of a case](case-tests.md#in-the-console), for operators and auditors, 50 at a time and with a search.
 
 ## Channels
 
@@ -539,11 +542,15 @@ With `mcp`, the same people see the MCP servers that agents of the area use (`co
 
 The page **For programs** (`areas/<area>/programs`) is there when the area has the part [`programs`](programs.md). Administrators, operators and auditors see how another program follows runs, which addresses the Runtime calls, for which events, and how the last call to each went. More than ten addresses have a search. `programs/<id>` is one address, and `programs/calls` lists what was sent and what waits, 50 at a time. Administrators and operators send a test, and send a call once more. Administrators add an address or allow a host, change it, switch it off and on, give it another secret and remove it, each time with a reason. A secret is shown once: when the answer with it got lost, the page says that nobody has it, and that a new one is needed.
 
+### Guardrails as a service
+
+In an area with the part `organization_rules` the page **For programs** has the card **Guardrails as a service**, also where the part `programs` is off. `areas/<area>/programs/guard` is for [programs with a model of their own](checks-for-programs.md): the request in cURL, Python, TypeScript, Java and C# with the names of the area, **Try it**, how much was asked today, and the policies. Administrators write a policy with fields or as text, and see all of its versions under `policies/<name>`. `calls` lists each request without its text. The same numbers stand under **Content rules**. Builders and operators see everything but the names of the people who have tried one.
+
 ## People outside
 
-The page **People outside** (`areas/<area>/outside`) is there when the area has the part [`flows`](outside-answers.md). Administrators, operators and auditors see at which domains people without an account may be asked, by which packages, who allowed it, when and why, and which kinds of values an email may say. Administrators change both, each time with a reason. More than ten domains have a search. What is asked at the moment stands with its question or its approval in the [Inbox](#inbox).
+The page **People outside** (`areas/<area>/outside`) is there when the area has the part [`flows`](outside-answers.md). Administrators, operators and auditors see at which domains people without an account may be asked, by which packages, who allowed it, when and why, and which kinds of values an email may say. Administrators change both, each time with a reason. More than ten domains have a search. The block **Design of emails** shows the [designs](mail-designs.md) of the organisation: which one the area uses, how an email looks in it, and which pages of the organisation may stand in front of ours. What is asked at the moment stands with its question or its approval in the [Inbox](#inbox).
 
-The page behind the link of an email (`answer/<area>`) is for whoever is asked. It belongs to the Console and has nothing of it: no menu, no sign-in, and no way to another page.
+The page behind the link of an email (`answer/<area>`) is for whoever is asked. It belongs to the Console and has nothing of it: no menu, no sign-in, and no way to another page. It has the design of the email.
 
 ## Alerts
 
@@ -584,12 +591,13 @@ Both lists have 50 at a time. An area with more has a search above each: for peo
 
 **Somebody has left.** Administrators have the button **Has left** at everybody but themselves. After a second look it takes every role in the area away at once, also those of a group. Close the account at the sign-in service first: whoever can still sign in there and is in a group has its role again ([when somebody leaves](runtime.md#when-somebody-leaves)).
 
-**Make an access key.** Only administrators have the button. They write what the program is called, choose what it may do and the last day, a year from now at the latest. The key works until the end of this day, by the clock of the administrator. Two roles ask for more:
+**Make an access key.** Only administrators have the button. They write what the program is called, choose what it may do and the last day, a year from now at the latest. The key works until the end of this day, by the clock of the administrator. Three roles ask for more:
 
 | Role | The page also asks for |
 | --- | --- |
 | **Action worker** ([workers.md](workers.md#let-it-in)) | The connection, and the functions that the worker may offer. The page lists those that the active packages call and those that the settings name, with the secrets that each one gets. Others are written, one in each line |
 | **Agent of another kit** ([open-door.md](open-door.md#set-it-up)) | The agent of an active package, and the workflow whose cases it works on. When some tools of the agent need a person for whom they are used, the page names them: such an agent [does not get them](open-door.md#what-this-level-does-not-give) |
+| **Program with its own model** ([checks-for-programs.md](checks-for-programs.md)) | With which policies the program may ask, and at most how often in a minute |
 
 The role **Program of finance** is there in an area with [reports of what agents cost](usage.md#for-finance-programs). Its key reads them and nothing else.
 

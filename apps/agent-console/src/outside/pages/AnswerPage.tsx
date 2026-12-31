@@ -21,6 +21,7 @@ import { Said } from '../../ui/Voice.tsx'
 import { linkIn, type AnswerLink, type AskedPage, type Door, type Standing } from '../link.ts'
 import { AskForCode } from './AskForCode.tsx'
 import { Decline } from './Decline.tsx'
+import { Foot, Head, inColours, LookOfPage, useLook } from './Look.tsx'
 import { YesOrNo } from './YesOrNo.tsx'
 
 /** Somebody else can answer meanwhile, and the time can end. */
@@ -55,7 +56,13 @@ function Behind({ area, link, onNone }: { area: string; link: AnswerLink; onNone
     await door.refresh()
   }
   if (!door.data) return door.error && !isNone ? <Alone><ErrorNotice error={door.error} /></Alone> : <Alone><Starting /></Alone>
-  return <InLanguage language={door.data.language}>{door.data.isOpen || door.data.standing === 'open' ? <Asked params={params} link={body} wants={wants} door={door.data} at={door.at} look={goOn} /> : <Ending standing={door.data.standing} area={door.data.area.name} />}</InLanguage>
+  return (
+    <InLanguage language={door.data.language}>
+      <LookOfPage.Provider value={door.data.design}>
+        {door.data.isOpen || door.data.standing === 'open' ? <Asked params={params} link={body} wants={wants} door={door.data} at={door.at} look={goOn} /> : <Ending standing={door.data.standing} area={door.data.area.name} />}
+      </LookOfPage.Provider>
+    </InLanguage>
+  )
 }
 
 interface PartProps {
@@ -262,8 +269,10 @@ function Starting() {
 function Alone({ of, main, children }: { of?: string | undefined; main?: RefObject<HTMLElement>; children: ReactNode }) {
   const { t, language } = useTexts()
   const { awaySince } = useConnection()
+  const design = useLook()
   return (
-    <div className="min-h-dvh">
+    <div className="min-h-dvh" style={inColours(design)}>
+      {design && <Head design={design} />}
       <Said when="away" isAside className="empty:hidden px-4 pt-3">
         {awaySince !== null && <Notice kind="bad" title={t('answer.away', { time: clockIn(language, awaySince) })}>{t('answer.away.more')}</Notice>}
       </Said>
@@ -271,6 +280,7 @@ function Alone({ of, main, children }: { of?: string | undefined; main?: RefObje
         {of && <p className="mb-6 border-b border-subtle pb-3 font-semibold break-words">{visible(of)}</p>}
         <main ref={main}>{children}</main>
         <footer className="mt-10">
+          {design && <Foot design={design} />}
           <LanguageChoice />
         </footer>
       </div>

@@ -1,13 +1,14 @@
 /**
- * The web build's English strings in four chunks (WEB-12, the 160 KB locale budget).
+ * The web build's English strings in five chunks (WEB-12, the 160 KB locale budget).
  *
  * `en.json` holds the words of the desktop app, the shared app and the web shell, 274 KB gzipped on 19 Dec 2026
  * and 452 KB on 23 Dec, 250 KB of them the Specs pages' `specs.*`. The web shell, which every page loads first, shows few
- * of them. So the build splits the file in four:
+ * of them. So the build splits the file in five:
  *
  * - `locale-en-<hash>.js`, loaded at start (FND-08's chunk, a modulepreload of the entry): every key a module of the
  *   shell names. The shell is everything the entry reaches, by static or lazy imports, before the Specs area
- *   (`SPECS_BOUNDARIES`), the Studio area (`STUDIO_BOUNDARIES`) and the shared app's mount modules (`APP_BOUNDARIES`). A key is named when a string in the module's code equals it, or starts it in a
+ *   (`SPECS_BOUNDARIES`), the Studio area (`STUDIO_BOUNDARIES`), the page Security
+ *   (`SECURITY_BOUNDARIES`) and the shared app's mount modules (`APP_BOUNDARIES`). A key is named when a string in the module's code equals it, or starts it in a
  *   template or a concatenation (`web.titles.settings.${page}`, `'model.' + id`): then every key under that prefix
  *   goes in. A named key takes its plural forms and its other wordings (`<key>_personalSpace`, ADR 0014) with it:
  *   the code never names those, and i18next falls back to the key without asking for a chunk, so a wording left
@@ -15,8 +16,9 @@
  * - `locale-en-specs-<hash>.js`: every other key a module of the Specs area names. The area's page and these strings load
  *   together (`shell/routes.tsx`, `loadSpecsStrings` of `src/app-strings.ts`).
  * - `locale-en-studio-<hash>.js`: the same for the Studio area (STU-1, `loadStudioStrings`).
- * - `locale-en-app-<hash>.js`: every other key, and those of the two areas that the shared app may show too: all but the
- *   `specs.*` and `studio.*` that none of its modules names. The workspace page loads it before it mounts the shared app
+ * - `locale-en-security-<hash>.js`: the same for Cowork's page Security (SCN-1, `withSecurityStrings`).
+ * - `locale-en-app-<hash>.js`: every other key, and those of the areas that the shared app may show too: all but the
+ *   `specs.*`, `studio.*` and `web.security.*` that none of its modules names. The workspace page loads it before it mounts the shared app
  *   (`src/app-strings.ts`), and a key the shell asks for that is not in its chunk loads both (`appStringsOptions`).
  *
  * In the development server the file is not split: the shell gets all of `en.json` and the others are empty.
@@ -25,20 +27,22 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import type { Plugin } from 'vite'
-import { KEY_CONTEXTS } from '@nexgile/shared/i18n/contexts'
 import { DYNAMIC_KEYS } from '@nexgile/shared/i18n/prefixes'
+import { keysNamed } from '../../../scripts/build/keys-in-code'
 
 /** What `src/app-strings.ts` imports: the strings the shell's chunk leaves out. */
 export const APP_STRINGS_IMPORT = 'virtual:nexgile-locale-en-app'
 export const SPECS_STRINGS_IMPORT = 'virtual:nexgile-locale-en-specs'
 export const STUDIO_STRINGS_IMPORT = 'virtual:nexgile-locale-en-studio'
+export const SECURITY_STRINGS_IMPORT = 'virtual:nexgile-locale-en-security'
 
 const SHELL_ID = '\0nexgile-locale:en'
 const APP_ID = '\0nexgile-locale:en-app'
 const SPECS_ID = '\0nexgile-locale:en-specs'
 const STUDIO_ID = '\0nexgile-locale:en-studio'
+const SECURITY_ID = '\0nexgile-locale:en-security'
 /** The part of the strings each module stands for, by the placeholder its chunk is built with. */
-const PARTS = { [SHELL_ID]: 'shell', [SPECS_ID]: 'specs', [STUDIO_ID]: 'studio', [APP_ID]: 'app' } as const
+const PARTS = { [SHELL_ID]: 'shell', [SPECS_ID]: 'specs', [STUDIO_ID]: 'studio', [SECURITY_ID]: 'security', [APP_ID]: 'app' } as const
 type Part = (typeof PARTS)[keyof typeof PARTS]
 const tokenOf = (part: Part) => `__NEXGILE_LOCALE_EN_${part.toUpperCase()}__`
 
@@ -66,18 +70,25 @@ export const SPECS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/settings/pages/UnreadFilesPage.tsx',
   '/apps/web/src/dev/PiecesPage.tsx',
 ]
-/** The Studio area (STU-1), and its page among the settings of an organisation, loaded the same way (`withStudioStrings`). */
-export const STUDIO_BOUNDARIES: readonly string[] = ['/apps/web/src/studio/routes.tsx', '/apps/web/src/studio/parts/PartsPage.tsx']
+/** The Studio area (STU-1), and its pages among the settings of an organisation, loaded the same way (`withStudioStrings`). */
+export const STUDIO_BOUNDARIES: readonly string[] = [
+  '/apps/web/src/studio/routes.tsx',
+  '/apps/web/src/studio/parts/PartsPage.tsx',
+  '/apps/web/src/studio/mail-designs/DesignsPage.tsx',
+]
+/** Cowork's page Security (SCN-1) with everything it opens, loaded the same way (`withSecurityStrings`). */
+export const SECURITY_BOUNDARIES: readonly string[] = ['/apps/web/src/cloud/security/SecurityPage.tsx']
 /** The keys only one area has: the app's chunk leaves them out unless a module of the app names them. */
-const AREA_PREFIXES = ['specs.', 'studio.']
+const AREA_PREFIXES = ['specs.', 'studio.', 'web.security.']
 
 const normalise = (id: string) => id.replace(/^\0/, '').replace(/[?#].*$/, '').replace(/\\/g, '/')
 
-/** The chunk of a module of this split (`locale-en`, `locale-en-specs`, `locale-en-studio`, `locale-en-app`), for `manualChunks`; `undefined` for any other. */
+/** The chunk of a module of this split (`locale-en`, `locale-en-specs`, `locale-en-studio`, `locale-en-security`, `locale-en-app`), for `manualChunks`; `undefined` for any other. */
 export function localeSplitChunk(id: string): string | undefined {
   if (id === SHELL_ID) return 'locale-en'
   if (id === SPECS_ID) return 'locale-en-specs'
   if (id === STUDIO_ID) return 'locale-en-studio'
+  if (id === SECURITY_ID) return 'locale-en-security'
   if (id === APP_ID) return 'locale-en-app'
   return undefined
 }
@@ -91,7 +102,7 @@ export interface GraphModule {
  * The shell's modules: those the entries reach by static or lazy imports without going through a boundary module.
  * The boundaries themselves, and what only they reach, are the app's.
  */
-export function shellModules(graph: ReadonlyMap<string, GraphModule>, entries: Iterable<string>, boundaries: readonly string[] = [...SPECS_BOUNDARIES, ...STUDIO_BOUNDARIES, ...APP_BOUNDARIES]): Set<string> {
+export function shellModules(graph: ReadonlyMap<string, GraphModule>, entries: Iterable<string>, boundaries: readonly string[] = [...SPECS_BOUNDARIES, ...STUDIO_BOUNDARIES, ...SECURITY_BOUNDARIES, ...APP_BOUNDARIES]): Set<string> {
   const isBoundary = (id: string) => boundaries.some(boundary => normalise(id).endsWith(boundary))
   const seen = new Set<string>()
   const stack = [...entries]
@@ -105,60 +116,20 @@ export function shellModules(graph: ReadonlyMap<string, GraphModule>, entries: I
   return seen
 }
 
-const PLURAL = /_(?:zero|one|two|few|many|other)$/
-/** A key's context suffix (`_personalSpace`), which comes before a plural's. */
-const CONTEXT = new RegExp(`_(?:${KEY_CONTEXTS.join('|')})$`)
-/** The key a piece of code names for `key`: without its plural form and its context (`a.b_personalSpace_one` is `a.b`'s). */
-export const namedAs = (key: string) => key.replace(PLURAL, '').replace(CONTEXT, '')
-/** A dotted name in code: `web.account.tabs.profile` (keys hold no `$`, so a template's `${` ends one). */
-const DOTTED = /[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)+/g
-/**
- * A dotted string that a template's expression or a concatenation continues: `` `projectIcon.${ ``,
- * `` `web.notifications.unsubscribe.question.type${ `` or `'model.' +`. Every key that starts with it is named.
- */
-const PREFIX = /[`'"]([A-Za-z_][\w-]*(?:\.[\w-]*)+)(?=\$\{|[`'"]\s*\+)/g
-
-/**
- * The keys of `messages` that `code` names. A name that is a plural's base (`chat.files` for `chat.files_one` and
- * `chat.files_other`) takes its forms, and a name takes its wordings for a context (`web.usage.intro_personalSpace`,
- * also in plural forms).
- */
-function keysNamed(messages: Readonly<Record<string, string>>): (code: Iterable<string>) => (key: string) => boolean {
-  const byBase = new Map<string, string[]>()
-  for (const key of Object.keys(messages)) {
-    const base = namedAs(key)
-    byBase.set(base, [...(byBase.get(base) ?? []), key])
-    // A plural with a context is asked for by the plural's own name too (`t('a.b', { count })` names `a.b`)
-    const plural = key.replace(PLURAL, '')
-    if (plural !== base && plural !== key) byBase.set(plural, [...(byBase.get(plural) ?? []), key])
-  }
-  return (code) => {
-    const named = new Set<string>()
-    const prefixes = new Set<string>()
-    for (const source of code) {
-      for (const match of source.matchAll(DOTTED)) {
-        for (const key of byBase.get(match[0]) ?? []) named.add(key)
-      }
-      for (const match of source.matchAll(PREFIX)) prefixes.add(match[1]!)
-    }
-    const sortedPrefixes = [...prefixes]
-    return key => named.has(key) || sortedPrefixes.some(prefix => key.startsWith(prefix))
-  }
-}
-
 /**
  * Splits `messages`, each part in the file's order: the keys the shell's code names (`shell`), the others the Specs
- * area's names (`specs`) and the Studio area's (`studio`), and what the shared app may ask for (`app`): every key that is
- * not the shell's, without the `specs.*` and `studio.*` of an area that no module of the app names. A key that two of them
+ * area's names (`specs`) the Studio area's (`studio`) and the page Security's (`security`), and what the shared app may ask for (`app`): every key that is
+ * not the shell's, without the `specs.*`, `studio.*` and `web.security.*` of an area that no module of the app names. A key that two of them
  * name is in both.
  */
-export function splitMessages(messages: Readonly<Record<string, string>>, shellCode: Iterable<string>, specsCode: Iterable<string> = [], appCode: Iterable<string> = [], studioCode: Iterable<string> = []): Record<Part, Record<string, string>> {
+export function splitMessages(messages: Readonly<Record<string, string>>, shellCode: Iterable<string>, specsCode: Iterable<string> = [], appCode: Iterable<string> = [], studioCode: Iterable<string> = [], securityCode: Iterable<string> = []): Record<Part, Record<string, string>> {
   const named = keysNamed(messages)
   const inShell = named(shellCode)
   const inSpecs = named(specsCode)
   const inStudio = named(studioCode)
+  const inSecurity = named(securityCode)
   const inApp = named(appCode)
-  const parts: Record<Part, Record<string, string>> = { shell: {}, specs: {}, studio: {}, app: {} }
+  const parts: Record<Part, Record<string, string>> = { shell: {}, specs: {}, studio: {}, security: {}, app: {} }
   for (const [key, message] of Object.entries(messages)) {
     if (inShell(key)) {
       parts.shell[key] = message
@@ -166,9 +137,11 @@ export function splitMessages(messages: Readonly<Record<string, string>>, shellC
     }
     const specs = inSpecs(key)
     const studio = inStudio(key)
+    const security = inSecurity(key)
     if (specs) parts.specs[key] = message
     if (studio) parts.studio[key] = message
-    if (!(specs || studio) || !AREA_PREFIXES.some(prefix => key.startsWith(prefix)) || inApp(key)) parts.app[key] = message
+    if (security) parts.security[key] = message
+    if (!(specs || studio || security) || !AREA_PREFIXES.some(prefix => key.startsWith(prefix)) || inApp(key)) parts.app[key] = message
   }
   return parts
 }
@@ -211,6 +184,8 @@ export interface LocaleSplitOptions {
   specsBoundaries?: readonly string[]
   /** Where the Studio area starts: `STUDIO_BOUNDARIES` by default. */
   studioBoundaries?: readonly string[]
+  /** Where the page Security starts: `SECURITY_BOUNDARIES` by default. */
+  securityBoundaries?: readonly string[]
 }
 
 /** The Vite plugin. Put it before the others: it takes the locale file's import from Vite's JSON plugin. */
@@ -219,6 +194,7 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
   const boundaries = options.boundaries ?? APP_BOUNDARIES
   const specsBoundaries = options.specsBoundaries ?? SPECS_BOUNDARIES
   const studioBoundaries = options.studioBoundaries ?? STUDIO_BOUNDARIES
+  const securityBoundaries = options.securityBoundaries ?? SECURITY_BOUNDARIES
   let build = false
   let split: ReturnType<typeof splitMessages> | undefined
   return {
@@ -235,6 +211,7 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
       if (source === APP_STRINGS_IMPORT) return APP_ID
       if (source === SPECS_STRINGS_IMPORT) return SPECS_ID
       if (source === STUDIO_STRINGS_IMPORT) return STUDIO_ID
+      if (source === SECURITY_STRINGS_IMPORT) return SECURITY_ID
       if (build && importer && source.endsWith('.json') && normalise(resolve(dirname(normalise(importer)), source)) === normalise(localeFile)) return SHELL_ID
       return null
     },
@@ -261,16 +238,17 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
         const reached = (starts: string[], stops: readonly string[]) =>
           [...shellModules(graph, starts, stops)].filter(module => !Object.hasOwn(PARTS, module)).map(module => this.getModuleInfo(module)?.code ?? '')
         const messages = JSON.parse(readFileSync(localeFile, 'utf8')) as Record<string, string>
-        const shell = reached(entries, [...specsBoundaries, ...studioBoundaries, ...boundaries])
-        // An area reaches the shell's route table, and through it the other area: that one has its own strings
-        const specs = reached(from(specsBoundaries), [...studioBoundaries, ...boundaries])
+        const shell = reached(entries, [...specsBoundaries, ...studioBoundaries, ...securityBoundaries, ...boundaries])
+        // An area reaches the shell's route table, and through it the other areas: those have their own strings
+        const specs = reached(from(specsBoundaries), [...studioBoundaries, ...securityBoundaries, ...boundaries])
         const app = reached(from(boundaries), [])
-        const studio = reached(from(studioBoundaries), [...specsBoundaries, ...boundaries])
-        const all = [...shell, ...specs, ...app, ...studio]
+        const studio = reached(from(studioBoundaries), [...specsBoundaries, ...securityBoundaries, ...boundaries])
+        const security = reached(from(securityBoundaries), [...specsBoundaries, ...studioBoundaries, ...boundaries])
+        const all = [...shell, ...specs, ...app, ...studio, ...security]
         const lost = from(studioBoundaries).length > 0 ? studioTextsNobodyNames(messages, all) : []
         if (from(specsBoundaries).length > 0) lost.push(...textsBuiltUnseen(messages, all).filter((key) => !lost.includes(key)))
         if (lost.length > 0) this.error(`No module names these texts, so the pages that need them would show their keys at first. Write the whole key, or a template that begins with it, or take the text out: ${lost.slice(0, 20).join(', ')}${lost.length > 20 ? ` and ${lost.length - 20} more` : ''}`)
-        split = splitMessages(messages, shell, specs, app, studio)
+        split = splitMessages(messages, shell, specs, app, studio, security)
       }
       // The placeholder is a one-line string literal, in whichever quotes the printer chose: the chunk's source map is
       // otherwise unchanged

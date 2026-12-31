@@ -55,8 +55,7 @@ function deepParseJson(value: unknown): unknown {
   // Primitives (number, boolean) - return as-is
   return value
 }
-import { vscodeTheme } from '@uiw/react-json-view/vscode'
-import { githubLightTheme } from '@uiw/react-json-view/githubLight'
+import { jsonDarkTheme, jsonLightTheme } from '../json-themes'
 import { Braces, Copy, Check } from 'lucide-react'
 import { JsonNull } from '../markdown/JsonNull'
 import { PreviewOverlay } from './PreviewOverlay'
@@ -80,22 +79,6 @@ export interface JSONPreviewOverlayProps {
   embedded?: boolean
 }
 
-/**
- * Custom theme that adapts to our app's CSS variables.
- * Falls back to VS Code dark theme colors for JSON-specific styling.
- */
-const craftAgentDarkTheme = {
-  ...vscodeTheme,
-  '--w-rjv-font-family': 'var(--font-mono, ui-monospace, monospace)',
-  '--w-rjv-background-color': 'transparent',
-}
-
-const craftAgentLightTheme = {
-  ...githubLightTheme,
-  '--w-rjv-font-family': 'var(--font-mono, ui-monospace, monospace)',
-  '--w-rjv-background-color': 'transparent',
-}
-
 export function JSONPreviewOverlay({
   isOpen,
   onClose,
@@ -109,7 +92,7 @@ export function JSONPreviewOverlay({
   const { t } = useTranslation()
   // Select theme based on mode
   const jsonTheme = useMemo(() => {
-    return theme === 'dark' ? craftAgentDarkTheme : craftAgentLightTheme
+    return theme === 'dark' ? jsonDarkTheme : jsonLightTheme
   }, [theme])
 
   // Recursively parse any stringified JSON within the data for better display.

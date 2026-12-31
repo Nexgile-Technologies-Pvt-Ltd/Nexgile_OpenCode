@@ -221,7 +221,7 @@ const wayTo = (area: string, { run, call, conversation }: JudgedRun): string => 
 
 const CELL = 'border-b-0 px-3 py-2.5 @max-xl:block @max-xl:p-0'
 
-function Reason({ judge, words }: { judge: JudgedRun['judges'][number]; words: JudgedRun['words'] }) {
+export function Reason({ judge, words }: { judge: JudgedRun['judges'][number]; words: JudgedRun['words'] }) {
   const texts = useTexts()
   if (judge.reason !== null) return <bdi>{visible(judge.reason)}</bdi>
   if (words === 'others_data') return <span className="text-secondary">{hiddenText(texts, words)}</span>

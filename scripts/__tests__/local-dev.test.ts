@@ -321,6 +321,12 @@ describe('what platform-api gets', () => {
     expect(stagingApiEnv({ ...stack, ...trials }, staging, paths)).toEqual(stagingApiEnv(stack, staging, paths))
   })
 
+  test("apps get preview addresses with a database of the machine only: staging's are at staging's own (SHW-1)", () => {
+    const previews = { PLATFORM_PREVIEWS_ADDRESS: 'http://previews.localhost:4100', BUN_CONFIG_MAX_HTTP_REQUESTS: '16384' }
+    expect(localApiEnv({ ...stack, ...previews }, paths)).toMatchObject(previews)
+    expect(stagingApiEnv({ ...stack, ...previews }, staging, paths).PLATFORM_PREVIEWS_ADDRESS).toBeUndefined()
+  })
+
   test('Hosted Runtimes for real work too, with the settings that the example has', () => {
     const example = Object.fromEntries(readFileSync(join(ROOT, 'infra', '.env.example'), 'utf8').split('\n').filter((line) => line.startsWith('STUDIO_HOSTED_')).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]))
     expect(example).toMatchObject({ STUDIO_HOSTED_REAL: 'all', STUDIO_HOSTED_HERE_PROVIDER: 'made-up' })

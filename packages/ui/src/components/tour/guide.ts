@@ -75,6 +75,8 @@ const CHANNEL = 'nexgile-tours'
 /** The page is looked at so often at most while it changes. */
 const LOOK_MS = 60
 const STUCK_MS = 10_000
+/** In a window of another width the parts of a page are drawn anew one after the other: so long the place is looked after. */
+const SETTLE_MS = 500
 /** The mark around a place is so far from it, with its width. */
 const LINE = 8
 /** What the card needs of the height of a narrow window. */
@@ -135,6 +137,8 @@ export class Guide<Words extends string, Need extends string> {
   #timer: ReturnType<typeof setTimeout> | undefined
   /** Of the window, when the place was brought into it. */
   #width = 0
+  /** Runs while the page may still move after that. */
+  #settling: ReturnType<typeof setTimeout> | undefined
   #channel: BroadcastChannel | null = null
 
   constructor(world: TourWorld<Words, Need>) {
@@ -191,6 +195,8 @@ export class Guide<Words extends string, Need extends string> {
       isOver = true
       clearTimeout(this.#timer)
       this.#timer = undefined
+      clearTimeout(this.#settling)
+      this.#settling = undefined
       this.#waits(false)
       this.#point(null)
       for (const end of this.#ends.splice(0)) end()
@@ -457,8 +463,16 @@ export class Guide<Words extends string, Need extends string> {
       kind: 'step', tour, step: step.id, number, count: this.#isEnd ? number : those.length, says, isStuck: this.#isStuck, isFirst: this.#beside(-1) === null, isLast: next === null,
       hasNext: next === null || (step.leads === true && found !== null) || this.#pageOf(tour, next, this.#running!.trail) !== null,
     })
-    // in a window of another width everything stands somewhere else
-    if (found && ((!wasShown && wasAt !== found.place) || this.#width !== window.innerWidth)) {
+    // in a window of another width everything stands somewhere else, and goes on moving for a moment
+    const isTurned = this.#width !== window.innerWidth
+    if (found && ((!wasShown && wasAt !== found.place) || isTurned || this.#settling !== undefined)) {
+      if (isTurned) {
+        clearTimeout(this.#settling)
+        this.#settling = setTimeout(() => {
+          this.#look()
+          this.#settling = undefined
+        }, SETTLE_MS)
+      }
       this.#width = window.innerWidth
       bring(found.place)
     }
@@ -556,9 +570,16 @@ export class Guide<Words extends string, Need extends string> {
 function bring(place: HTMLElement): void {
   const { top, bottom } = place.getBoundingClientRect()
   // what lies under a bar that stays at the top is not in it
-  const above = (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) + LINE
+  let above = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0
   // in a narrow window the card takes the lower part from one side to the other
   const isNarrow = window.innerWidth <= 640
-  const below = window.innerHeight - LINE - (isNarrow ? CARD : 0)
-  if (top < above || bottom > below) place.scrollIntoView({ block: isNarrow || bottom - top > below - above ? 'start' : 'center' })
+  let below = window.innerHeight - (isNarrow ? CARD : 0)
+  // nor is what has gone out of a part of the page that scrolls by itself: in the web app the whole page is one, under the bar
+  for (let one = place.parentElement; one; one = one.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(one).overflowY) || one.scrollHeight <= one.clientHeight) continue
+    const part = one.getBoundingClientRect()
+    above = Math.max(above, part.top)
+    below = Math.min(below, part.bottom)
+  }
+  if (top < above + LINE || bottom > below - LINE) place.scrollIntoView({ block: isNarrow || bottom - top > below - above - 2 * LINE ? 'start' : 'center' })
 }

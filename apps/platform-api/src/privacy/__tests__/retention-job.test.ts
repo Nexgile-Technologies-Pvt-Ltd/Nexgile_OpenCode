@@ -65,6 +65,7 @@ describe('runRetention', () => {
       'privacy.retention_install_attempts': 1,
       'privacy.retention_git_link_attempts': 2,
       'privacy.retention_decision_undos': 9,
+      'privacy.retention_cowork_threads': 8,
       'privacy.retention_webhook_payloads': 4,
       'privacy.retention_waitlist': 0,
       'privacy.retention_exports_expired': 2,
@@ -110,6 +111,7 @@ describe('runRetention', () => {
       installAttempts: 1,
       gitLinkAttempts: 2,
       decisionUndos: 9,
+      coworkThreads: 8,
       webhookPayloads: 4,
       waitlist: 0,
       workspacesWarned: 0,
@@ -135,6 +137,8 @@ describe('runRetention', () => {
     expect(w.metrics.retentionDeleted.get({ data: 'waitlist' })).toBe(0)
     expect(w.metrics.retentionDeleted.get({ data: 'decision_undos' })).toBe(9)
     expect(w.cutoffs['privacy.retention_decision_undos']).toEqual([daysAgo(1)])
+    expect(w.metrics.retentionDeleted.get({ data: 'cowork_threads' })).toBe(8)
+    expect(w.cutoffs['privacy.retention_cowork_threads']).toEqual([daysAgo(180)])
     // 7 days for invitations, sign-in state and payloads; 12 months for the waitlist.
     expect(w.cutoffs['privacy.retention_invitations']).toEqual([daysAgo(SHORT_RETENTION_DAYS), daysAgo(SHORT_RETENTION_DAYS), daysAgo(SHORT_RETENTION_DAYS)])
     expect(w.cutoffs['privacy.retention_setup_handovers']).toEqual([daysAgo(SHORT_RETENTION_DAYS), daysAgo(SHORT_RETENTION_DAYS)])

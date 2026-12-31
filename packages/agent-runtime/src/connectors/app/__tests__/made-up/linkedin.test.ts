@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { DEV_LINKEDIN, linkedInPage, linkedInPerson, linkedInToken } from '../../../../../../../infra/dev/fake-apps.ts'
-import type { JsonObject } from '../../../../contracts/index.ts'
+import type { JsonObject, ToolCall } from '../../../../contracts/index.ts'
 import { madeUpWorld, MINUTE } from './world.ts'
 
 const [OURS, LAMPS, THEIRS] = [linkedInPage('fabrikam'), linkedInPage('outdoor'), linkedInPage('northwind')]
@@ -118,8 +118,11 @@ describe('LinkedIn', () => {
       await done('write-post', { page: OURS, text: 'Come', ...link, linkText: 'On Friday', linkPicture: 'lamp.png' }, { ...LAMP, agreed })
       expect(newest().content).toEqual({ article: { source: link.link, title: 'Repair days', description: 'On Friday', thumbnail: state().files[0].urn } })
       later(MINUTE)
-      const pictured = { page: OURS, text: 'Look', picture: 'lamp.png', pictureText: 'A lamp' }
-      expect((await shown('write-post', pictured, LAMP)).parts).toMatchObject([{ text: 'Look', files: ['lamp.png'] }, { title: 'For people who cannot see the picture', text: 'A lamp' }])
+      const untold = { page: OURS, text: 'Look', picture: 'lamp.png' }
+      const pictured = { ...untold, pictureText: 'A lamp' }
+      expect((await shown('write-post', pictured, LAMP)).parts).toMatchObject([{ text: 'Look', files: ['lamp.png'], described: ['A lamp'] }])
+      // without the words the person is told so before a yes
+      expect((await shown('write-post', untold, LAMP)).parts).toMatchObject([{ described: [null] }])
       await done('write-post', pictured, LAMP)
       expect(newest().content).toEqual({ media: { id: state().files[1].urn, altText: 'A lamp' } })
       later(MINUTE)
@@ -159,6 +162,18 @@ describe('LinkedIn', () => {
       await notDone('write-post', { page: THEIRS, text: 'No' }, /Write posts for your pages/, 'not_allowed')
       world.as('victor')
       await notDone('write-post', { page: OURS, text: 'No' }, /Write posts for your pages/, 'not_allowed')
+    })
+    test('what the own account has done, no program can see afterwards, so nobody asks the check of a package for it', () => {
+      const comment = 'urn:li:comment:(urn:li:activity:1,2)'
+      for (const [action, input] of [['write-post', { text: 'x' }], ['change-post', { post: 'urn:li:share:1', text: 'x' }], ['delete-post', { post: 'urn:li:share:1' }], ['answer-comment', { comment, text: 'x' }], ['delete-comment', { comment }]] as Array<[string, JsonObject]>) {
+        const { operation } = call(action, input) as ToolCall
+        expect([action, world.connector.leavesNoTrace!(operation, input), world.connector.leavesNoTrace!(operation, { ...input, page: OURS })]).toEqual([action, true, false])
+        // the page can stand in the package, and then nobody gives it
+        expect(world.connector.leavesNoTrace!({ ...operation, values: { page: OURS } }, input)).toBe(false)
+        expect(world.connector.leavesNoTrace!({ ...operation, values: { page: '${input.whose}' } }, input)).toBe(true)
+        expect(world.connector.leavesNoTrace!({ ...operation, values: { page: '${input.whose}' } }, { ...input, whose: OURS })).toBe(false)
+      }
+      expect(world.connector.leavesNoTrace!((call('read-comments', {}) as ToolCall).operation, {})).toBe(false)
     })
     test('the same post again is refused by LinkedIn itself', async () => {
       await done('write-post', { page: OURS, text: 'Once' })
@@ -234,14 +249,18 @@ describe('LinkedIn', () => {
 
   describe('comments and reactions', () => {
     test('the comments on a post, page after page, and the answers to one of them', async () => {
-      const [first, , picture] = news().comments
+      const [first, second, picture] = news().comments
       world.apps.fault({ fault: 'small_pages', service: 'linkedin', times: 5 })
       const all = await read('read-comments', { post: news().post })
       expect(all).toMatchObject([
         { comment: first.comment, text: 'Can it be dimmed?', person: KIM, isEdited: false, likes: 2, hasPicture: false, writtenAt: '2027-03-29T09:00:00.000Z' },
         { comment: picture.comment, isEdited: true, hasPicture: true, link: `https://www.linkedin.com/feed/update/${news().activity}/?${new URLSearchParams({ commentUrn: picture.comment })}` },
       ])
-      expect(await read('read-comments', { post: news().post, comment: first.comment })).toMatchObject([{ text: 'I should like to know that too', answerTo: first.comment }])
+      const answers = [{ text: 'I should like to know that too', answerTo: first.comment }]
+      expect(await read('read-comments', { comment: first.comment })).toMatchObject(answers)
+      // whoever has answered an answer looks for it there, and it stands below the first comment
+      expect(await read('read-comments', { comment: second.comment })).toMatchObject(answers)
+      await notRead('read-comments', {}, /Say on which post, in "post", or below which comment/)
       expect(await read('read-comments', { post: post('Lamp of the week').post })).toEqual([])
     })
     test('neither the words nor the names of people stay in the record, and the numbers do', async () => {

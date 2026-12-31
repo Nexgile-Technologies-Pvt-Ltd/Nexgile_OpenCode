@@ -24,7 +24,7 @@ import { toFirstWrong } from '../first-wrong'
 import type { StudioClient } from '../home-store'
 import { useOnce } from '../once'
 import { STUDIO_PAGE } from '../layout'
-import { mailDesignsPath, studioContentRulesPath } from '../paths'
+import { mailDesignKeyPath, mailDesignsPath } from '../paths'
 import { useStep } from '../release/parts'
 import { untilGone } from '../studio-errors'
 import { useWhileOn } from '../while-on'
@@ -171,7 +171,7 @@ export function DesignView({ client, orgId, slug, designId }: { client: StudioCl
           onPress={page.key ? doUse : null}
         >
           {page.key ? <p dir="auto" className="wrap-anywhere">{t(page.key.heldBy === 'studio' ? 'studio.mailDesigns.ask.useAbout' : 'studio.mailDesigns.ask.useElsewhere', { key: page.key.name })}</p>
-            : <p data-no-key="">{t('studio.mailDesigns.refused.noKey')} <ShellLink href={studioContentRulesPath(slug, { page: 'key' })} className={LINK}>{t('studio.releases.need.key.link')}</ShellLink></p>}
+            : <p data-no-key="">{t('studio.mailDesigns.refused.noKey')} <ShellLink href={mailDesignKeyPath(slug)} className={LINK}>{t('studio.releases.need.key.link')}</ShellLink></p>}
           <p>{t('studio.mailDesigns.ask.useRecent', { count: STUDIO_MAIL_DESIGN_LIMITS.recentMinutes })}</p>
         </Ask>
       )}

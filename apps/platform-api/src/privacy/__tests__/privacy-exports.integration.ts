@@ -650,7 +650,7 @@ describe("a person's export", () => {
     const manifest = json(files, 'manifest.json')
     expect(manifest).toMatchObject({ kind: 'personal', org: null, person: { id: p.userId }, counts: { memberships: 2, notifications: 2, notificationPreferences: 2, legalAcceptances: 2 } })
     expect(Object.keys(manifest.notes).sort()).toEqual(['agent_chats', 'attachments', 'comments', 'feedback', 'oauth_grants', 'saved_views'])
-    expect(Object.keys(files).sort()).toEqual(['git-identities.json', 'identities.json', 'legal-acceptances.json', 'manifest.json', 'memberships.json', 'notification-preferences.json', 'notifications.json', 'profile.json', 'sign-in-sessions.json', 'tours.json'])
+    expect(Object.keys(files).sort()).toEqual(['git-identities.json', 'identities.json', 'legal-acceptances.json', 'manifest.json', 'memberships.json', 'notification-preferences.json', 'notifications.json', 'profile.json', 'push-devices.json', 'sign-in-sessions.json', 'tours.json'])
     expect(json(files, 'tours.json')).toEqual([{ tour: 'chat', step: 'write', address: 'o/a/studio/projects/x/try', quiet: true, changedAt: expect.any(String) }])
     expect(json(files, 'profile.json')).toMatchObject({ id: p.userId, email: p.email })
     expect(json(files, 'git-identities.json')).toEqual([{ userId: p.userId, provider: 'github', hostUserId: '7000001', login: 'p-on-github', linkedAt: expect.any(String), updatedAt: expect.any(String) }])

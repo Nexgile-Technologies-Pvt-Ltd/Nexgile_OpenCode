@@ -10,7 +10,7 @@ export type Changed = Answer<'evidence.changes'>['changes'][number]
 /** What can be an exception, and what the record of a run has. */
 export const EXCEPTIONS = ['texts', 'approvals', 'faults', 'releases', 'settings', 'lists', 'sign_ins'] as const satisfies ReadonlyArray<Exception['kind']>
 const OF_RUNS = ['texts', 'approvals', 'answers', 'decisions', 'stops', 'faults'] as const satisfies ReadonlyArray<NonNullable<NonNullable<CallInput<'runs.list'>['query']>['proof']>>
-export const GROUPS = ['settings', 'keys', 'roles', 'releases'] as const satisfies ReadonlyArray<NonNullable<NonNullable<CallInput<'evidence.changes'>['query']>['group']>>
+export const GROUPS = ['settings', 'keys', 'roles', 'releases', 'help'] as const satisfies ReadonlyArray<NonNullable<NonNullable<CallInput<'evidence.changes'>['query']>['group']>>
 export type ExceptionKind = (typeof EXCEPTIONS)[number]
 export type Group = (typeof GROUPS)[number]
 

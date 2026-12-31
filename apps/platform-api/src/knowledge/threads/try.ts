@@ -1,6 +1,6 @@
 /** SWI-2 (#2272): the try of threads that people send from Slack or Microsoft Teams, with a real workspace or tenant (specs/connection-tries/plan.ts). */
 import type { ChatConnectionKind, TryWrong } from '@nexgile/platform-client'
-import { failed, type Look, numbersOf, passed, type TryAt, type TryPlan, waiting } from '../../specs/connection-tries/plan.ts'
+import { failed, lasted, type Look, numbersOf, passed, type TryAt, type TryPlan, waiting } from '../../specs/connection-tries/plan.ts'
 import { refusalsSince } from '../../specs/connection-tries/refusals.ts'
 import { connectStep } from '../connections/try.ts'
 import type { ThreadResult } from './receive.ts'
@@ -53,7 +53,7 @@ const saved = (at: TryAt, place: ChatConnectionKind): Promise<Saved> =>
 
 async function save(at: TryAt, place: ChatConnectionKind): Promise<Look> {
   const { threads, ready, broken, seconds } = await saved(at, place)
-  if (ready > 0) return passed({ threads: ready, after_seconds: seconds })
+  if (ready > 0) return passed({ threads: ready, ...lasted('after', seconds) })
   if (broken > 0) return failed('file_failed')
   if (threads > 0) return waiting('being_read')
   const [last] = await at.read('refused', (tx) => refusalsSince(tx, place, at.began))

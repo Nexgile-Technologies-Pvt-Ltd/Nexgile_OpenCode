@@ -18,6 +18,7 @@
  * The sender's network address is used for the limit only: it is never stored, logged by this file or audited.
  */
 import { type AlarmsReceived, type AlarmTool, type SPECS_FEEDBACK_ALARM_ROUTES } from '@nexgile/platform-client'
+import { batches } from '../../http/batches.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -40,39 +41,6 @@ const TOGETHER = 50
 export interface Call {
   tool: AlarmTool
   alarms: Alarm[]
-}
-
-interface Waiting {
-  call: Call
-  done: (outcomes: AlarmOutcome[] | null) => void
-  failed: (err: unknown) => void
-}
-
-/** Takes the calls of each key one batch at a time (see the file comment). `take` answers for each call, or null when the key opens nothing. */
-export function batches(take: (key: string, calls: readonly Call[]) => Promise<AlarmOutcome[][] | null>): (key: string, call: Call) => Promise<AlarmOutcome[] | null> {
-  const queues = new Map<string, Waiting[]>()
-  const drain = async (key: string, queue: Waiting[]): Promise<void> => {
-    while (queue.length > 0) {
-      const batch = queue.splice(0, TOGETHER)
-      try {
-        const outcomes = await take(key, batch.map((w) => w.call))
-        batch.forEach((w, i) => w.done(outcomes && outcomes[i]!))
-      } catch (err) {
-        if (batch.length === 1) batch[0]!.failed(err)
-        else for (const w of batch) await take(key, [w.call]).then((o) => w.done(o && o[0]!), w.failed)
-      }
-    }
-    queues.delete(key)
-  }
-  return (key, call) =>
-    new Promise((done, failed) => {
-      const waiting = { call, done, failed }
-      const queue = queues.get(key)
-      if (queue) return void queue.push(waiting)
-      const own = [waiting]
-      queues.set(key, own)
-      void drain(key, own)
-    })
 }
 
 async function jsonOf(stream: ReadableStream<Uint8Array> | undefined): Promise<{ ok: true; value: unknown } | { ok: false; problem: string }> {
@@ -98,7 +66,7 @@ export function alarmHandlers(deps: AppDeps): Pick<Handlers<typeof SPECS_FEEDBAC
     onItem: (source) => deps.metrics.feedbackItems.inc({ source }),
     onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
   }
-  const take = batches((secret, calls) =>
+  const take = batches<Call, AlarmOutcome[]>((secret, calls) =>
     deps.db.withOrg(
       orgOfAlarmSecret(secret)!,
       async (tx) => {
@@ -112,6 +80,7 @@ export function alarmHandlers(deps: AppDeps): Pick<Handlers<typeof SPECS_FEEDBAC
       },
       { name: 'feedback.alarms' },
     ),
+    TOGETHER,
   )
 
   return {

@@ -76,18 +76,32 @@ async function agree(program: Program, admin: TestCaller, name: string, account:
 
 export class ProgramsWithSystems extends FallingPrograms {
   private readonly ways: Array<Awaited<ReturnType<typeof cable>>> = []
+  private front: { stop(isNow: boolean): unknown } | null = null
   private constructor(readonly t: TestInstallation, settings: string, private readonly line: SlowLine, private readonly keys: readonly string[], private readonly otto: TestCaller, private readonly lea: TestCaller) {
     super(() => t, () => settings)
   }
 
-  /** An area with a connection to each system, and the package `orders` with a workflow for each. `parts`: the parts of the product that are on in the area. */
-  static async open<Name extends string>(line: SlowLine, systems: Readonly<Record<Name, FallingSystem>>, files: Record<string, string>, parts: readonly string[] = ['connections']): Promise<ProgramsWithSystems> {
+  /**
+   * An area with a connection to each system, and the package `orders` with a workflow for each. `parts`: the parts of the product that are on in the area. `more`: other settings of the
+   * area. `isReachable`: a system can fetch what the Runtime gives it an address for, whichever program answers.
+   */
+  static async open<Name extends string>(line: SlowLine, systems: Readonly<Record<Name, FallingSystem>>, files: Record<string, string>, parts: readonly string[] = ['connections'], { more = '', isReachable = false } = {}): Promise<ProgramsWithSystems> {
+    let answers: ProgramsWithSystems | null = null
+    const front = isReachable ? Bun.serve({
+      port: 0, hostname: '127.0.0.1',
+      async fetch(request) {
+        const { pathname, search } = new URL(request.url)
+        const program = [...(answers?.running ?? [])][0]
+        return program ? await fetch(`${program.url}${pathname.slice('/agents'.length)}${search}`, { redirect: 'manual' }).catch(() => new Response(null, { status: 502 })) : new Response(null, { status: 503 })
+      },
+    }) : null
+    const address = `http://localhost:${front?.port ?? 4100}/agents`
     const all = Object.entries<FallingSystem>(systems).map(([name, system]) => ({ name, ...system, env: `KEY_OF_${name.toUpperCase()}` }))
     const connections = all.map(({ name, settings, env, events }) => `      ${name}: ${JSON.stringify({ kind: 'app', settings: { app: name, ...settings, made_up: line.url }, secret: { env }, ...(events && { events: { secret: { env: `${env}_EVENTS` } } }), test: true })}\n`).join('')
     let text = ''
     // a made-up system sends a browser back to this machine only
     const isAgreed = all.some(({ agreesAs }) => agreesAs !== undefined)
-    const t = await createInstallation((sound) => (text = (isAgreed ? sound.replace('https://tools.example.com/agents', 'http://localhost:4100/agents') : sound).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    features: [${parts.join(', ')}]\n    connections:\n${connections}    roles:\n      administrator: { people: [owner@acme.test] }\n`)))
+    const t = await createInstallation((sound) => (text = (isAgreed ? sound.replace('https://tools.example.com/agents', address) : sound).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    features: [${parts.join(', ')}]\n${more}    connections:\n${connections}    roles:\n      administrator: { people: [owner@acme.test] }\n`)))
     for (const { env, key, events } of all) Object.assign(t.env, { [env]: key, ...(events && { [`${env}_EVENTS`]: events }) })
     const program = await t.start({ fetch: undefined, env: t.env })
     await activate(program, files)
@@ -100,7 +114,9 @@ export class ProgramsWithSystems extends FallingPrograms {
     }
     const [otto, lea] = [await addPerson(program, 'Otto', { finance: ['operator'] }), await addPerson(program, 'Lea', { finance: ['shop-lead'] })]
     await program.stop()
-    return new ProgramsWithSystems(t, text, line, all.flatMap(({ key, events = key }) => [key, events]), otto, lea)
+    answers = new ProgramsWithSystems(t, text, line, all.flatMap(({ key, events = key }) => [key, events]), otto, lea)
+    answers.front = front
+    return answers
   }
 
   async stopAll(): Promise<void> {
@@ -109,6 +125,7 @@ export class ProgramsWithSystems extends FallingPrograms {
   async drop(): Promise<void> {
     killAll()
     for (const way of this.ways) way.close()
+    this.front?.stop(true)
     await this.t.drop()
   }
 
@@ -117,6 +134,25 @@ export class ProgramsWithSystems extends FallingPrograms {
   /** Somebody else says yes to all that waits for a person. */
   async approve(): Promise<void> {
     for (const { id } of (await this.t.owner`select id from approvals where state = 'open' order by created_at`) as Array<{ id: string }>) await this.asks(this.lea, `/approvals/${id}/decide`, { answer: 'yes' })
+  }
+  /** An operator gives a file, with which one run can begin. */
+  async give(name: string, bytes: Uint8Array): Promise<string> {
+    let id = ''
+    await this.again(name, async (url) => {
+      const answer = await fetch(`${url}${AREA}/files?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { ...this.otto.headers, 'content-type': 'application/octet-stream' }, body: bytes as never })
+      const body = (await answer.json()) as { id: string }
+      id = body.id
+      return { status: answer.status, body }
+    })
+    return id
+  }
+  /** What waits for a yes in the runs of a workflow gets one, by somebody else than who started them. `goesAt`: when it goes out. How many were taken. */
+  async sayYes(workflow: string, goesAt: () => string | null = () => null): Promise<number> {
+    const open = (await this.t.owner`select a.id from approvals a join runs r on r.area_id = a.area_id and r.id = a.run_id where a.state = 'open' and a.goes_at is null and r.workflow = ${workflow}`) as Array<{ id: string }>
+    let taken = 0
+    // the time can be over when it has to be said again to another program
+    for (const { id } of open) if ((await this.asks(this.lea, `/approvals/${id}/decide`, { answer: 'yes', goesAt: goesAt() })).outcome === 'taken') taken++
+    return taken
   }
   private async asks(who: TestCaller, path: string, input: object): Promise<any> {
     const key = crypto.randomUUID()
@@ -130,18 +166,22 @@ export class ProgramsWithSystems extends FallingPrograms {
   }
   order = (workflow: string, input: { title: string } & Record<string, string>): Promise<unknown> => this.post(`/workflows/${workflow}/runs`, { input })
 
-  /** Two programs do the work, and fall at least `kills` times while it goes on. How often they fell. `patienceMs`: so long each waits for something on its way before it falls. `lifeMs`: so long it lives before that, at most. */
-  async fallWhile(kills: number, work: () => Promise<unknown>, { patienceMs = 1_500, lifeMs = 300 } = {}): Promise<number> {
+  /**
+   * Programs do the work, and fall at least `kills` times while it goes on. How often they fell. `patienceMs`: so long each waits for something on its way before it falls. `lifeMs`: so long
+   * it lives before that, at most. `mostMs`: on a slow machine they stop to fall after this time, once all the work was begun. `copies`: so many programs at once.
+   */
+  async fallWhile(kills: number, work: () => Promise<unknown>, { patienceMs = 1_500, lifeMs = 300, mostMs = Infinity, copies = 2 } = {}): Promise<number> {
     let falls = 0
     let working = true
-    const loops = [0, 400].map(async (wait) => {
-      await Bun.sleep(wait)
+    const began = Date.now()
+    const loops = Array.from({ length: copies }, async (_, copy) => {
+      await Bun.sleep(copy * 400)
       for (let program = await this.start(); ; program = await this.start()) {
         await Bun.sleep(200 + Math.random() * lifeMs)
         // most of them fall while something is on its way
         for (const last = Date.now() + patienceMs; !this.line.isBusy() && Date.now() < last; ) await Bun.sleep(5)
         await Bun.sleep(Math.random() * 100)
-        if (!working && falls >= kills) return
+        if (!working && (falls >= kills || Date.now() - began > mostMs)) return
         await this.end(program, falls++ % 4 === 3 ? 'SIGTERM' : 'SIGKILL')
       }
     })

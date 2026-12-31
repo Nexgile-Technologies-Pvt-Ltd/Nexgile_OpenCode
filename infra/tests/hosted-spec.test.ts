@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { AREA_FEATURES } from '../../apps/agent-runtime/src/features.ts'
-import { hostedSettings, SECRET_NAME, Spec } from '../../apps/agent-runtime/src/hosted/settings.ts'
+import { CHECK_AREA, hostedSettings, SECRET_NAME, Spec } from '../../apps/agent-runtime/src/hosted/settings.ts'
 import { parseAllowEntry } from '../../apps/cloud-runner/src/egress-allow-list.ts'
 import { readAddress } from '../../apps/platform-api/src/studio/hosted/real/addresses.ts'
 import { newSecrets, withNewKey } from '../../apps/platform-api/src/studio/hosted/real/keys.ts'
@@ -34,7 +34,8 @@ describe('what the machine is told', () => {
       const settings = firstSettings({ area: { name, timeZone: 'Europe/Berlin' }, administrators: { groups: ['agents-admins'], people: ['olivia@acme.test'] } })
       const spec = Spec.parse(specOf(row(settings), { ...newSecrets(at), signIn: 'secret', bucket: { accessKeyId: 'id', secretAccessKey: 'key' } }, of))
       const { settings: read } = hostedSettings(spec, HERE)
-      expect(read.areas.map(({ id, name }) => [id, name])).toEqual([[areaIdOf(name), name]])
+      // the one in which Nexgile looks whether the Runtime works stands last
+      expect(read.areas.map(({ id, name }) => [id, name])).toEqual([[areaIdOf(name), name], [CHECK_AREA, 'Does this Runtime work? (Nexgile)']])
       expect(read.areas[0]!.features).toEqual([...HOSTED_FEATURES])
       // whoever administers it can also install the first release, and confirm there a new key of the organisation
       const who = { groups: ['agents-admins'], people: ['olivia@acme.test'] }

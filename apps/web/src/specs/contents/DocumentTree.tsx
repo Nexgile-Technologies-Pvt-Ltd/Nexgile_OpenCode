@@ -173,8 +173,8 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
   const { tree, items } = state
   const { folders } = tree.tree
   const place = useMemo(() => ({ orgSlug, projectKey: project.key }), [orgSlug, project.key])
-  const featuresTitle = t(half === 'designs' ? 'specs.designMap.tree.features' : 'specs.features.navigator.title')
-  const nodes = useMemo(() => treeNodes(place, tree, items, half, featuresTitle), [place, tree, items, half, featuresTitle])
+  const names = useMemo(() => ({ features: t(half === 'designs' ? 'specs.designMap.tree.features' : 'specs.features.navigator.title'), changes: t('specs.tree.changes') }), [t, half])
+  const nodes = useMemo(() => treeNodes(place, tree, items, half, names), [place, tree, items, half, names])
   const open = useMemo(() => openAt(place, nodes, path), [place, nodes, path])
   const below = useMemo(() => (size > 0 ? countsBelow(nodes) : null), [size, nodes])
 

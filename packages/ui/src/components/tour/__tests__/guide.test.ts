@@ -9,6 +9,8 @@ import { addressOf, partsOf, type Tour } from '../tour.ts'
 type Place = { at: string; clicked: number; isMarked: boolean; brought: number }
 /** Where a place stands in the window, which is 800 pixels high. */
 let top = 100
+/** The part of the page that scrolls by itself, with the places in it; null: the whole page scrolls. */
+let part: { overflowY: string; top: number; bottom: number } | null = null
 /** What is on the page now: each selector that finds something. */
 let page = new Map<string, Place>()
 let tellChange = (): void => {}
@@ -21,9 +23,14 @@ const elementOf = (place: Place) => ({
   getBoundingClientRect: () => ({ width: 100, height: 20, top, bottom: top + 20, left: 0, right: 100 }),
   setAttribute: () => void (place.isMarked = true),
   removeAttribute: () => void (place.isMarked = false),
-  scrollIntoView: () => void (place.brought += 1),
+  scrollIntoView: () => { place.brought += 1; top = 100 },
   matches: () => true,
   focus: () => {},
+  get parentElement() {
+    if (!part) return null
+    const { overflowY, ...rect } = part
+    return { overflowY, scrollHeight: 2_000, clientHeight: 700, parentElement: null, getBoundingClientRect: () => rect }
+  },
   click: () => void (place.clicked += 1),
 })
 const elements = new WeakMap<Place, ReturnType<typeof elementOf>>()
@@ -34,13 +41,14 @@ beforeEach(() => {
   page = new Map()
   kept.clear()
   top = 100
+  part = null
   Object.assign(globalThis, {
     document: {
       body: {}, activeElement: null, documentElement: {},
       querySelectorAll: (selector: string) => [...page].filter(([one]) => one === selector).map(([, place]) => elements.get(place) ?? (elements.set(place, elementOf(place)), elements.get(place))),
     },
     window: { innerHeight: 800, innerWidth: 1280, addEventListener: () => {}, removeEventListener: () => {} },
-    getComputedStyle: () => ({ visibility: 'visible', scrollPaddingTop: 'auto' }),
+    getComputedStyle: (one: { overflowY?: string }) => ({ visibility: 'visible', scrollPaddingTop: 'auto', overflowY: one.overflowY ?? 'visible' }),
     sessionStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) },
     HTMLInputElement: class {}, HTMLElement: class {},
     MutationObserver: class {
@@ -282,23 +290,47 @@ describe('the way through a tour', () => {
     await it.settle()
     const brought = () => [page.get('#a')!.brought, page.get('#b')!.brought]
     expect(brought()).toEqual([1, 0])
-    const change = async (size: Record<string, number>) => { Object.assign(window, size); tellChange(); await it.settle() }
+    const change = async (size: Record<string, number>, ms?: number) => { Object.assign(window, size); tellChange(); await it.settle(ms) }
+    // once the page stands still, whoever scrolls away from the place is left alone
+    await it.settle(600)
+    top = 900
     await change({ innerHeight: 400 })
     expect(brought()).toEqual([1, 0])
     await change({ innerWidth: 640 })
-    await change({ innerWidth: 640 })
     expect(brought()).toEqual([2, 0])
+    // the page goes on moving for a moment, also without a word about it
+    top = 900
+    await it.settle(600)
+    expect(brought()).toEqual([3, 0])
+    top = 900
+    await change({ innerWidth: 640 }, 600)
+    expect(brought()).toEqual([3, 0])
     top = 100
     it.guide.next()
     await it.settle()
     await change({ innerWidth: 320 })
-    expect(brought()).toEqual([2, 0])
+    expect(brought()).toEqual([3, 0])
     // what is in a wide window would be under the card in a narrow one, where that stands from one side to the other
     top = 200
     await change({ innerWidth: 1280 })
-    expect(brought()).toEqual([2, 0])
+    expect(brought()).toEqual([3, 0])
     await change({ innerWidth: 390 })
-    expect(brought()).toEqual([2, 1])
+    expect(brought()).toEqual([3, 1])
+  })
+
+  test('a place that has gone under the bar of an app whose page scrolls by itself is brought back', async () => {
+    const it = open()
+    await it.settle()
+    it.guide.take('first')
+    await it.settle(600)
+    expect(page.get('#a')!.brought).toBe(0)
+    // 54 pixels of bar, and the page scrolls below it
+    part = { overflowY: 'auto', top: 54, bottom: 800 }
+    top = 40
+    Object.assign(window, { innerWidth: 640 })
+    tellChange()
+    await it.settle()
+    expect(page.get('#a')!.brought).toBe(1)
   })
 
   test('one address is another page for somebody else: the step of the page that is not theirs is left out, and one that comes back is found', async () => {

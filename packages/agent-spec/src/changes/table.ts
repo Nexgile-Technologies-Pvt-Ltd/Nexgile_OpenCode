@@ -9,7 +9,7 @@ import { compareDecimals } from '../schema/data.ts'
 import type { JudgeSeverity } from '../schema/judges.ts'
 import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
 import { USUAL_GROUPS_AT_ONCE, USUAL_PLANS, USUAL_SCRIPT_LIMITS, USUAL_VOTES, USUAL_WITHOUT_GAIN } from '../schema/workflows.ts'
-import { USUAL_WORKBENCH } from '../schema/workbench.ts'
+import { USUAL_TRIES_OF_CHECKS, USUAL_WAIT_FOR_CHECKS, USUAL_WORKBENCH } from '../schema/workbench.ts'
 import { PICTURE_KIND } from '../schema/written-files.ts'
 import {
   bringsIn, count, duration, flip, forAction, forOthers, gives, guards, ifMatters, largest, least, less, letsThrough, level, money, more, neutral, onTheWay, rank, smallest, unclear, whenDone, yes,
@@ -217,7 +217,7 @@ const rows = { limit: value(more(count)), behind: time(more(level((old) => (old 
 
 /** A folder, or a record that has files. */
 const FILE_PLACE = { covers: ['table', 'record'] }
-const callForm = (call: JsonObject): string => ('action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'ask_facts' in call ? 'ask_facts' : 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'files_in' in call ? 'files' : 'fetch' in call ? 'fetch' : 'put' in call ? 'put' : 'make_folder' in call ? 'make_folder' : 'remove_file' in call ? 'remove_file' : 'change' in call ? 'record' : 'table')
+const callForm = (call: JsonObject): string => ('git' in call ? 'git' : 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'ask_facts' in call ? 'ask_facts' : 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'files_in' in call ? 'files' : 'fetch' in call ? 'fetch' : 'put' in call ? 'put' : 'make_folder' in call ? 'make_folder' : 'remove_file' in call ? 'remove_file' : 'change' in call ? 'record' : 'table')
 
 const READ_CALL: Shape = {
   name: 'call',
@@ -254,6 +254,7 @@ const READ_CALL: Shape = {
       app: { name: 'call', fields: { ...APP, limit: value(more(count), optional) } },
       files: { name: 'call', fields: { files_in: value(unclear, FILE_PLACE), named: value(unclear, optional), limit: rows.limit } },
       fetch: { name: 'call', fields: { fetch: value(unclear), from: value(unclear, { ...optional, covers: ['table', 'record'] }) } },
+      git: { name: 'call', fields: { git: value(unclear), limit: value(more(count), optional) } },
     },
   },
 }
@@ -282,6 +283,8 @@ const ACTION_CALL: Shape = {
       },
       make_folder: { name: 'call', fields: { make_folder: value(unclear) } },
       remove_file: { name: 'call', fields: { remove_file: value(unclear), from: value(unclear, { ...optional, covers: ['table', 'record'] }) } },
+      // without it, only a branch gets more for which a pull request is open
+      git: { name: 'call', fields: { git: value(unclear), new_branch: value(gives(), { ...optional, only: true }) } },
     },
   },
 }
@@ -555,6 +558,9 @@ const WORKBENCH: Shape = {
         },
       },
     },
+    // the agent reads them, and what it makes of them can go there
+    repositories: { as: 'items', covers: ['connection', 'repository', 'from', 'branch'], like: (item) => `${String(item.connection)} ${String(item.repository)}`, one: gives(), optional: true },
+    checks: { as: 'group', risk: neutral, shape: { name: 'workbench.checks', fields: { within: time(neutral), tries: value(more(count), absent(USUAL_TRIES_OF_CHECKS)) } }, absent: () => ({ within: USUAL_WAIT_FOR_CHECKS, tries: USUAL_TRIES_OF_CHECKS }) },
     commands: value(neutral, absent(USUAL_WORKBENCH.commands)),
     command_seconds: value(neutral, absent(USUAL_WORKBENCH.command_seconds)),
     processors: value(neutral, absent(USUAL_WORKBENCH.processors)),
@@ -1053,7 +1059,7 @@ const MANIFEST: Shape = {
     keep_files: time(more(duration), optional),
   },
 }
-const CONNECTION: Shape = { name: 'connection', what: 'connection', fields: { kind: value(unclear), app: value(unclear, optional), base: value(unclear, optional), test_documents: { as: 'set', one: neutral, whole: neutral, optional: true }, sites: { as: 'set', one: gives(), whole: guards(), optional: true }, title: value(neutral, optional), description: optionalText, access: value(more(rank('person', 'itself'))) } }
+const CONNECTION: Shape = { name: 'connection', what: 'connection', fields: { kind: value(unclear), app: value(unclear, optional), base: value(unclear, optional), bases: { as: 'set', one: unclear, whole: unclear, optional: true }, label: value(unclear, optional), test_documents: { as: 'set', one: neutral, whole: neutral, optional: true }, sites: { as: 'set', one: gives(), whole: guards(), optional: true }, title: value(neutral, optional), description: optionalText, access: value(more(rank('person', 'itself'))) } }
 const MODEL: Shape = { name: 'model', what: 'model', fields: { description: optionalText, tested_with: value(neutral, optional), reserve: value(neutral, optional) } }
 const SKILL: Shape = {
   name: 'skill',

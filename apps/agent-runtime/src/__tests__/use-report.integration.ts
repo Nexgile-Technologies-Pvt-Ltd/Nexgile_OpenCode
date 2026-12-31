@@ -191,6 +191,12 @@ describe('a file', () => {
     const german = await file(ada, 'time=this_quarter&by=cost_centre&format=csv&language=de&columns=runs,cost,time_saved')
     expect(german.lines[0]).toBe('\ufeffVon;Bis;Kostenstelle;Name der Kostenstelle;Läufe;Kosten in USD;Gesparte Zeit in Stunden')
     expect(german.lines.slice(1).toSorted()).toEqual(['', "2026-10-01;2026-12-30;4100;Service;2;0,0075;0,25", "2026-10-01;2026-12-30;4200;\"'=Finance; and more\";2;0,0075;0,25"])
+    // what stands beside it has columns of its own there, and a file for a program stays as it is
+    const beside = await file(ada, 'time=this_quarter&beside=before&by=cost_centre&format=csv&language=en&columns=runs,cost,cost_per_run,cost_share')
+    expect(beside.lines[0]).toEndWith('Name of the cost centre,Runs,"Runs, 2026-07-01 to 2026-09-30",Cost in USD,"Cost in USD, 2026-07-01 to 2026-09-30",Cost of a run in USD,Of the cost in %')
+    expect(beside.lines.slice(1, 3).toSorted()[0]).toBe('2026-10-01,2026-12-30,4100,Service,2,2,0.0075,0.0075,0.00375,50')
+    expect((await file(finance, 'time=this_quarter&beside=before&by=cost_centre&format=csv')).lines[0]).toStartWith('from,to,cost_centre,cost_centre_title,runs,model_calls,')
+    expect((await file(ada, 'time=this_month&beside=year_ago&by=cost_centre&format=csv&language=en&columns=runs')).lines[0]).toEndWith(',Runs')
     expect((await file(ada, 'time=this_quarter&by=month&format=csv&language=en&separator=semicolon&columns=runs')).text).toBe('\ufeffFrom;Until;Month;Runs\r\n2026-10-01;2026-12-30;2026-11;3\r\n2026-10-01;2026-12-30;2026-12;1\r\n')
   })
 

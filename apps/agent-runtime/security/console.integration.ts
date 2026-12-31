@@ -153,8 +153,9 @@ test('R4 the numbers of things of another area, on every route: they are not the
       return { status: answer.status, said: JSON.stringify(answer.body).replaceAll(name, '#').replace(/"requestId":"[^"]*"/, '') }
     }))
     expect([id, foreign]).toEqual([id, missing])
-    // three routes have another way to say that there is nothing: an empty list, "somebody else was faster", and a test that is not there any more
+    // four routes have another way to say that there is nothing: an empty list, "somebody else was faster", and a test, or a set of tests, that is not there any more
     if (id === 'case_tests.withdraw') expect([...(await t.owner`select area_id as area from case_tests where id = ${thing}`)]).toEqual([{ area: 'finance' }])
+    else if (id === 'case_sets.delete') expect([...(await t.owner`select area_id as area from case_sets where id = ${thing}`)]).toEqual([{ area: 'finance' }])
     else if (id !== 'approvals.alike' && id !== 'troubles.note') expect([id, foreign!.status]).toEqual([id, 404])
   }
   expect(tried).toBeGreaterThan(20)

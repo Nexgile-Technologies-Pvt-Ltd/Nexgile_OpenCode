@@ -8,7 +8,7 @@
  * - A transition step that is over (RPL-3) proposes the states of its places, and a person says yes or no.
  * - The questions of the story: what somebody in France does today is answered with the rule of the old system, and for
  *   Germany with the new one (`list_live_features`); the search says the state in a place.
- * - Roles, another organisation, another project, the kill switch, the limits, bad input, 200 features in 100 places.
+ * - Roles, another organisation, another project, the kill switch, the limits, bad input, 1,000 features in 100 places.
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
@@ -697,26 +697,26 @@ describe('rights, the switch and the size', () => {
     expect(left!.n).toBe(0)
   })
 
-  test('200 features in 100 places are answered in a part of two seconds, set as one action, and taken back', async () => {
+  test('1,000 features in 100 places are answered in a part of two seconds, set as one action, and taken back', async () => {
     const s = await aShop([])
-    await w.t.admin`insert into spec_documents (id, org_id, project_id, kind, name, title, position, markdown, markdown_sha256, size_bytes) select gen_random_uuid(), ${A}, ${s.projectId}, 'feature', 'big-' || n, 'Feature ' || n, 'a' || lpad(n::text, 4, '0') || 'v', '', repeat('0', 64), 0 from generate_series(1, 200) n`
+    await w.t.admin`insert into spec_documents (id, org_id, project_id, kind, name, title, position, markdown, markdown_sha256, size_bytes) select gen_random_uuid(), ${A}, ${s.projectId}, 'feature', 'big-' || n, 'Feature ' || n, 'a' || lpad(n::text, 4, '0') || 'v', '', repeat('0', 64), 0 from generate_series(1, 1000) n`
     const t0 = await add(s, Array.from({ length: 100 }, (_, n) => `Site ${n}`))
-    expect(t0.features).toHaveLength(200)
-    const timed = async <T>(what: string, run: () => Promise<T>): Promise<T> => {
+    expect(t0.features).toHaveLength(1_000)
+    const timed = async <T>(what: string, run: () => Promise<T>, within = TWO): Promise<T> => {
       const from = performance.now()
       const out = await run()
       const ms = Math.round(performance.now() - from)
       console.log(`${what}: ${ms} ms`)
-      expect(ms).toBeLessThan(TWO)
+      expect(ms).toBeLessThan(within)
       return out
     }
-    // every other feature, and five states: each feature with several
-    const live = await timed('set 10,000 cells', async () => good(await set(s, { features: t0.features.filter((_, n) => n % 2 === 0).map((f) => f.id), places: t0.places.map((p) => p.id), state: 'live', since: '2026-12-01' })))
+    // 50,000 states in one press may take two seconds: every other feature live everywhere, then three more states, so that a feature has several
+    const live = await timed('set 50,000 cells', async () => good(await set(s, { features: t0.features.filter((_, n) => n % 2 === 0).map((f) => f.id), places: t0.places.map((p) => p.id), state: 'live', since: '2026-12-01' })), 2 * TWO)
     for (const [n, state] of (['pilot', 'not_planned', 'off'] as const).entries()) good(await set(s, { features: t0.features.map((f) => f.id), places: t0.places.slice(n * 20, n * 20 + 10).map((p) => p.id), state, ...(state === 'off' ? { since: '2026-12-02' } : {}) }))
-    const t = await timed('read 200 x 100', () => read(s))
-    expect(cells(t)).toHaveLength(100 * 100 + 100 * 30)
-    const back = await timed('undo', async () => good<{ undone: number; kept: number }>(await call(P.editor, 'specs.places.undo', { ...s, changeId: live.changes[0]!.id }, {})))
-    expect([back.undone, back.kept]).toEqual([7_000, 3_000])
+    const t = await timed('read 1,000 x 100', () => read(s))
+    expect(cells(t)).toHaveLength(500 * 100 + 500 * 30)
+    const back = await timed('undo', async () => good<{ undone: number; kept: number }>(await call(P.editor, 'specs.places.undo', { ...s, changeId: live.changes[0]!.id }, {})), 2 * TWO)
+    expect([back.undone, back.kept]).toEqual([35_000, 15_000])
     await timed('export', async () => good(await call(P.editor, 'specs.places.export', s)))
   })
 })

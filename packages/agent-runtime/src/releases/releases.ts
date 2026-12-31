@@ -14,13 +14,13 @@ import type { JsonObject } from '../contracts/index.ts'
 import { missingFor } from '../identity/needs.ts'
 import { isApprovedNow } from '../knowledge-bases/approval.ts'
 import { isOpenTo, mayWrite } from '../knowledge-bases/rights.ts'
-import { askersIn, broughtTo, cannotSearch } from '../knowledge-bases/users.ts'
+import { askersIn, broughtTo, cannotSearch, cannotSearchAny, groupAskersIn } from '../knowledge-bases/users.ts'
 import { CannotRun, OnlyAnotherVersion, type Releases } from '../interpreter/index.ts'
 import { asIfActive, consequencesFor, needsOf, type OtherNeed, type ToChooseFrom, without } from '../others/index.ts'
 import { EMBEDDING_ROLE, labelsInWords, type LevelsQuestion, type ModelChoice, reportValuesOf, type ReserveQuestion } from '../models/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, getBase, getRelease, hasTrouble, isAway, lastTrustChange, listActiveReleases, listConnections, listIdentities, listOutsideDomains, listReleases,
+  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, basesOfGroup, getBase, getRelease, hasTrouble, isAway, lastTrustChange, listActiveReleases, listConnections, listIdentities, listMailDesigns, listOutsideDomains, listReleases,
   listPackageUses, listReleasesInUse, listReleasesToUse, lockReleases, type PackageUse, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, settleTroubles, sha256, signReleaseAgain, wasReleaseActive, whyRetired, writePackageUses,
 } from '../store/index.ts'
 import { type LevelsAnswer, type LevelsHere, type ModelHere, type ModelInTests, modelsInTests, type OtherModel, otherModels, readReport, type ReportPart, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
@@ -28,7 +28,7 @@ import { followRelease } from '../triggers/rows.ts'
 import { asTried, draftDigest } from '../tries/draft.ts'
 import { problemsInArchive, sayProblem } from './check-archive.ts'
 import { compareArchives, type Comparison } from './compare.ts'
-import { asksOf, basesOf, codeOf, connectionsOf, featuresOf, labelsMissing, modelsOf, onWith, sortsTopics } from './check.ts'
+import { asksOf, basesOf, codeOf, connectionsOf, decidingOf, featuresOf, labelsMissing, modelsOf, onWith, sortsTopics } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { tellReleaseKeyEnds } from './key-ends.ts'
 import { type ConnectionNeed, needsOfConnection } from './needed.ts'
@@ -901,6 +901,19 @@ export class StoredReleases implements Releases {
         if (roles.length > 0) say('not_for_them', roles)
       }
     }
+    const deciding = decidingOf(pkg)
+    for (const { connection, group, askers: those } of groupAskersIn(pkg)) {
+      const open = (await basesOfGroup(tx, group)).filter((base) => isOpenTo(base, pkg.manifest.name))
+      const say = (base: string, why: BaseNeed['why'], who: readonly string[] = []) => void found.push({ base, connections: [connection], why, ...(who.length > 0 && { roles: [...who] }) })
+      // each one that it names has said above what it lacks
+      if (open.length === 0) {
+        if ('label' in group) say(group.label, 'no_label')
+        continue
+      }
+      if ('label' in group && deciding.has(connection)) for (const base of open) if (!(await isApprovedNow(tx, base, this.options.clock.now()))) say(base.id, 'not_approved')
+      const roles = cannotSearchAny(those, open)
+      if (roles.length > 0) for (const { id } of open) say(id, 'not_for_them', roles)
+    }
     return found
   }
 
@@ -924,11 +937,12 @@ export class StoredReleases implements Releases {
   private async asksOf(tx: AreaTx, pkg: AgentPackage): Promise<Missing['asks']> {
     const wants = asksOf(pkg)
     if (wants === null) return null
-    if (!this.options.features?.(tx.area).includes('flows')) return { isOff: true, kinds: [], domains: [], hasNoDomain: false }
+    if (!this.options.features?.(tx.area).includes('flows')) return { isOff: true, kinds: [], domains: [], hasNoDomain: false, designs: [] }
     const allowed = (await listOutsideDomains(tx)).filter(({ packages }) => packages === null || packages.includes(pkg.manifest.name)).map(({ domain }) => domain)
     const kinds = (await getOutsideRules(tx))?.kinds ?? []
-    const lacks = { isOff: false, kinds: wants.kinds.filter((kind) => !kinds.includes(kind)), domains: wants.domains.filter((domain) => !allowed.includes(domain)), hasNoDomain: wants.asksOutside && allowed.length === 0 }
-    return lacks.kinds.length + lacks.domains.length > 0 || lacks.hasNoDomain ? lacks : null
+    const here = wants.designs.length === 0 ? [] : (await listMailDesigns(tx)).map(({ name }) => name)
+    const lacks = { isOff: false, designs: wants.designs.filter((name) => !here.includes(name)), kinds: wants.kinds.filter((kind) => !kinds.includes(kind)), domains: wants.domains.filter((domain) => !allowed.includes(domain)), hasNoDomain: wants.asksOutside && allowed.length === 0 }
+    return lacks.kinds.length + lacks.domains.length + lacks.designs.length > 0 || lacks.hasNoDomain ? lacks : null
   }
 }
 
@@ -944,7 +958,8 @@ const sayUsers = (users: readonly string[] | undefined): string => (users ? ` ${
 
 /** For whoever wants to activate it: what somebody has to do first. */
 const sayBase = ({ base, why }: BaseNeed, name: string): string =>
-  why === 'not_there' ? `This release searches in the knowledge base "${base}", and there is none with this name in this area. Make it first.` : `This release searches in the knowledge base "${base}", and that one is not open to the package "${name}". Whoever owns the base puts the package on its list first.`
+  why === 'no_label' ? `This release searches in the knowledge bases with the label "${base}", and there is none in this area that is open to the package "${name}". Whoever owns a base gives it the label and puts the package on its list first.`
+  : why === 'not_there' ? `This release searches in the knowledge base "${base}", and there is none with this name in this area. Make it first.` : `This release searches in the knowledge base "${base}", and that one is not open to the package "${name}". Whoever owns the base puts the package on its list first.`
 
 /**
  * Of a release whose key nobody trusts any more: its open runs still have to know their steps, and its old ones their names. The digests of

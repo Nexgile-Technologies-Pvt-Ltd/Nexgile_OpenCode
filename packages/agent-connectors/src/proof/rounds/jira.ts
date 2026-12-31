@@ -1,4 +1,4 @@
-import type { Round } from '../round.ts'
+import { about, type Round } from '../round.ts'
 import { always, has, neededFields, ownField, TEXT } from './help.ts'
 
 /** Jira Cloud, and Jira on a server of the company. */
@@ -52,7 +52,7 @@ export const jira: Round = {
       const { kind: request } = pick(asked, (one: any) => !one.isPart, 'a kind of request')
       const made = await make('make-issue', { project: desk, kind: request, title: name('a request'), more: neededFields(await fields(`${desk}/${request}`), here) })
       const { comment } = await change('write-note', { issue: made.issue, text: name('a note') })
-      await read('read-comments', { issue: made.issue }, { has: (all: any[]) => all.some((one) => one.comment === comment && one.isInternal) })
+      await read('read-comments', { issue: made.issue }, { has: about(comment, (all: any[]) => all.some((one) => one.comment === comment && one.isInternal)) })
     })
     const gone = await make('make-issue', { project, kind, title: name('one that goes at once'), more: neededFields(own, here) })
     await change('delete-issue', { issue: gone.issue })

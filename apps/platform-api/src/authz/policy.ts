@@ -40,6 +40,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'secret.org.manage': ADMINS,
   'audit.read': ADMINS,
   'usage.read': ADMINS,
+  // CTL-1: budgets in money for the organisation and its people
+  'budget.manage': ADMINS,
   'api_token.service.manage': ADMINS,
   'billing.manage': OWNER,
   'org.sso.manage': OWNER,
@@ -47,11 +49,20 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'directory.sync': ADMINS,
   'workspace.create': WRITERS,
   'workspace.manage': ADMINS,
+  'machine.read': ADMINS,
+  'machine.manage': ADMINS,
+  'environment.read': ALL,
+  'environment.manage': ADMINS,
   'workspace.connect': 'resource',
   'workspace.secret.manage': 'resource',
+  'workspace.tasks.read': 'resource',
+  'workspace.tasks.run': 'resource',
+  'workspace.tasks.manage': 'resource',
   'specs.project.create': WRITERS,
   'specs.search': ALL,
   'automations.pause': ADMINS,
+  'wiki.manage': ADMINS,
+  'wiki.edit': WRITERS,
   // SAG-03: installing in a cloud workspace also needs access to the workspace (src/skills-library/routes.ts).
   'skills.read': ALL,
   'skills.publish': WRITERS,
@@ -79,6 +90,10 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   // ORG-3: a unit that they manage (studio/units/service.ts)
   'studio.unit.manage': WRITERS,
   'studio.people.manage': ADMINS,
+  // SCN-1
+  'security.read': ALL,
+  'security.write': WRITERS,
+  'security.manage': ADMINS,
   ...SPECS_RESOURCE_POLICY,
   // SAG-02: a project's files follow the project role, the organisation's files the organisation role (src/knowledge/authz.ts).
   'knowledge.read': 'resource',

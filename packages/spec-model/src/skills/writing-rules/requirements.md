@@ -3,7 +3,7 @@ name: requirements-writing-rules
 description: "How this project writes requirements: the sections of requirements.md, user stories, and acceptance criteria in EARS form. Read it before writing or changing a requirements document or the Expected Behaviour of a bug report."
 category: requirements
 rules: [requirements.write]
-version: 6
+version: 7
 ---
 
 # Requirements writing rules
@@ -89,6 +89,18 @@ A bug report (`bugfix.md`) keeps its own sections: Summary, Current Behaviour (w
 - Screens described in words ("a blue button at the top right"). Say what the person can do and see; the layout is design.
 - Open questions written as requirements. Ask them in the Introduction, and turn them into criteria once they are answered.
 - Copies of another spec's criteria. Cite them instead ("as Requirement 3 of the sign-in spec says").
+
+## In full depth
+
+This part holds where a project writes its requirements in full depth. Where another rule here says something else, this part wins.
+
+- **List the requirements first, then go case by case.** Read the sources, and list every requirement of the page. Then take one after another through the project's list of cases, and only then write it. Eight to fifteen criteria are usual; three mean that cases were forgotten. One that is left out for good is named as not needed, with the reason, not filled with a sentence that says nothing.
+- **What no source answers is an open question** at its requirement, with two or three possible answers and what each one means: a flag where you can give one, else a comment. It never becomes a sentence that sounds like a fact. When you need a value to go on, write the criterion with it, and say in the question that it is assumed.
+- **Each criterion names its source** where the tool or the answer asks for it: a sentence of a file, lines of code, the minute of a meeting, or "said by" and the person.
+- **A number has its unit, a time its limit.** Never "properly", "fast", "easily" or "user-friendly".
+- **The page of a feature has the same form** under `## Requirements`: a title with its number, the user story, the criteria. A page whose rules are one line each keeps them so when you change one; only a person asks for the new form.
+- **Asked to keep it short,** write short sentences, and say which cases you left out.
+- **A long page is written in parts** of a few whole requirements, so that nothing is cut in the middle.
 
 ## Before you finish
 

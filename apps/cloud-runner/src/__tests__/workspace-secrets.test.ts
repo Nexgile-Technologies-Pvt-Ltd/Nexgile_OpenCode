@@ -94,6 +94,28 @@ describe('workspace secrets', () => {
     expect(secrets.platformEnv()).toEqual({})
   }, 30_000) // the first import of @nexgile/shared/agent can take seconds on a cold transpiler cache
 
+  it('variables of the environment reach the commands too, a secret of the same name wins, and only secrets are masked (MCH-3)', async () => {
+    const { extraCommandEnvKey, getExtraCommandEnv, getSecretCommandEnv, setExtraCommandEnv, setPlainCommandEnv } = await import('@nexgile/shared/agent/extra-env')
+    const { buildClaudeSubprocessEnv } = await import('@nexgile/shared/agent')
+    try {
+      expect(extraCommandEnvKey()).toBeUndefined()
+      setPlainCommandEnv(() => ({ SHOP_REGION: 'north-by-north', DEPLOY_TOKEN: 'a-default' }))
+      const plain = extraCommandEnvKey()
+      setExtraCommandEnv(() => ({ DEPLOY_TOKEN: 'run04-secret-value-1234' }))
+      expect(extraCommandEnvKey()).not.toBe(plain)
+      expect(getExtraCommandEnv()).toEqual({ SHOP_REGION: 'north-by-north', DEPLOY_TOKEN: 'run04-secret-value-1234' })
+      expect(getSecretCommandEnv()).toEqual({ DEPLOY_TOKEN: 'run04-secret-value-1234' })
+      expect(buildClaudeSubprocessEnv({})).toMatchObject({ SHOP_REGION: 'north-by-north', DEPLOY_TOKEN: 'run04-secret-value-1234' })
+      // A provider that throws takes only its own variables away
+      setPlainCommandEnv(() => { throw new Error('no') })
+      expect(getExtraCommandEnv()).toEqual({ DEPLOY_TOKEN: 'run04-secret-value-1234' })
+    } finally {
+      setExtraCommandEnv(null)
+      setPlainCommandEnv(null)
+    }
+    expect(getExtraCommandEnv()).toEqual({})
+  }, 30_000)
+
   it('an answer without platformEnv (a platform from before #406) still parses, with none', async () => {
     const p = platformWith([() => Response.json({ env: { A: 'aaaa' }, version: '1' })])
     const secrets = createWorkspaceSecrets({ api: p.api, token: () => 'nrs_t', reserved: RESERVED })

@@ -4,11 +4,12 @@
  */
 import { TIMES_OF_USE, USE_BY, type UseKey, type UseLine, type UseSums } from '@nexgile/agent-runtime/store'
 import {
-  CSV_LANGUAGES, CSV_SEPARATORS, MONTH, USE_BESIDE, USE_COLUMNS, USE_TIMES, useColumnsForPrograms, useCsv, type UsageTitles, useTable, USUAL_USE_COLUMNS,
+  CSV_LANGUAGES, CSV_SEPARATORS, MONTH, USE_BESIDE, USE_COLUMNS, USE_TIMES, useColumnsForPrograms, useCsv, type UsageTitles, USUAL_USE_COLUMNS,
 } from '@nexgile/agent-runtime/usage'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { route } from '../http/routes.ts'
+import { CSV, fileName, tableOf, XLSX } from '../use/files.ts'
 import { ALL_COLUMNS, type AskedTime, namesPeople } from '../use/reports.ts'
 import { reportSheet } from '../use/sheet.ts'
 import { titlesOfUse } from '../use/titles.ts'
@@ -16,7 +17,6 @@ import { inPieces, maySeePeople, READS_USE } from './usage.ts'
 
 /** A page with more lines is of no use to anybody, and a file has all of them. */
 const MOST_LINES = 5_000
-const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 const Day = z.iso.date('is not a day such as 2026-12-30')
 const Title = z.string().nullable()
@@ -194,7 +194,7 @@ export const useReportRoutes = [
       /** Or two days of the time zone of the area, both of which are in the report. */
       from: Day.optional(),
       to: Day.optional(),
-      /** What stands beside it: the days right before, or the same days a year ago. */
+      /** What stands beside it: the days right before, or the same days a year ago. A file for people has it as columns of its own, and one for programs has it never. */
       beside: z.enum(['none', ...USE_BESIDE]).default('none'),
       by: By.default('agent'),
       /** Within each line of `by`. */
@@ -227,7 +227,7 @@ export const useReportRoutes = [
       await areaSettings.look()
       const known = await useReports.about(area, { about, beside }, { mayCut: format === 'json' })
       if (format !== 'json' && !known.isComplete) throw new HttpError('conflict', 'The record from before the area had these reports is still being counted, and a file with half of these days would look like all of it. Ask again in some minutes.', { reason: 'still_counting' })
-      const asked = await useReports.ask(area, { about, beside: format === 'json' ? beside : null, by, then, columns }, known)
+      const asked = await useReports.ask(area, { about, beside: isForPrograms ? null : beside, by, then, columns }, known)
       if (!asked.isReady) {
         const message = 'This report has so much in it that it takes a moment. It is being made: ask for the same again.'
         return Response.json(Making.parse({ isBeingMade: true, since: asked.since.toISOString(), message } satisfies z.input<typeof Making>), { status: 202, headers: { 'retry-after': '3' } })
@@ -236,9 +236,8 @@ export const useReportRoutes = [
       const titles = await titlesOfUse(runtime, area)
       const { days } = report
       if (format !== 'json') {
-        const table = useTable(report, { by, then, days, columns, titles, language: isForPrograms ? null : (language ?? 'en') })
-        const name = `use-${area}-${days.from}-${days.to}-by-${[by, then].filter((one) => one !== null).join('-').replaceAll('_', '-')}.${format}`
-        const headers = { 'content-type': format === 'xlsx' ? XLSX : 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="${name}"` }
+        const table = tableOf(report, { by, then, columns, titles, language: isForPrograms ? null : (language ?? 'en') })
+        const headers = { 'content-type': format === 'xlsx' ? XLSX : CSV, 'content-disposition': `attachment; filename="${fileName(area, days, { by, then }, format)}"` }
         return new Response(format === 'xlsx' ? reportSheet(table, { language: language ?? 'en', timeZone: known.timeZone }) : inPieces(useCsv(table, isForPrograms ? null : language!, query.separator)), { headers })
       }
       return Response.json(Report.parse({

@@ -61,7 +61,8 @@ describe('one connection from the first step to on for all', () => {
       await pass(12)
       const arrived = await check(kind, 'arrive')
       expect(arrived).toMatchObject({ state: 'passed', seen: { meetings: 1, speakers: 2 } })
-      expect(arrived.seen.after_minutes).toBeLessThan(15)
+      // below two minutes it is said in seconds
+      expect(arrived.seen.after_minutes ?? arrived.seen.after_seconds! / 60).toBeLessThan(15)
       expect(await check(kind, 'not_chosen', 'no')).toMatchObject({ state: 'failed', wrong: 'answered_no' })
       expect(await check(kind, 'not_chosen', 'yes')).toMatchObject({ state: 'passed', now: { state: 'trying', done: 5 } })
       expect(await check(kind, 'take_away')).toMatchObject({ state: 'waiting', wrong: 'still_signed_in' })
@@ -278,6 +279,18 @@ describe('the switch', () => {
     await flags.reread()
     expect([isOpen('slack', B), isOpen('teams', B), isOpen('slack', A)]).toEqual([true, true, false])
     for (const place of ['slack', 'teams'] as const) expect(await get(place)).toMatchObject({ state: 'on_for_some', organizations: 1, on: [{ organization: { id: B }, isByHand: true, isTry: false, since: null }] })
+  })
+
+  test('an organisation that was deleted is not counted among those that have it', async () => {
+    await prove('slack')
+    ok(await turn('slack', { on: true, orgSlug: slugs.A }))
+    ok(await turn('slack', { on: true, orgSlug: slugs.B }))
+    expect(await get('slack')).toMatchObject({ state: 'on_for_some', organizations: 2 })
+    await w.t.admin`update organizations set deleted_at = now() where id = ${B}`
+    expect(await get('slack')).toMatchObject({ state: 'on_for_some', organizations: 1, on: [{ organization: { id: A } }] })
+    ok(await turn('slack', { on: false, orgSlug: slugs.A }))
+    expect(await get('slack')).toMatchObject({ state: 'tried', organizations: 0, on: [] })
+    await w.t.admin`update organizations set deleted_at = null where id = ${B}`
   })
 
   test('what is no request is refused with the field, and changes nothing; an organisation that is not there is said', async () => {

@@ -11,6 +11,8 @@ import { type ServiceWorld, serviceWorld } from './world.ts'
 
 const DAY_MS = 86_400_000
 const OLGA = { kind: 'person', id: 'olga' } as const
+const CRM = { kind: 'access_key', id: 'key-crm' } as const
+const ALL = { read: ['customer'], write: ['customer'] }
 
 const PLACES: Array<'this database' | MemoryServiceName> = ['this database', ...MEMORY_SERVICE_NAMES]
 
@@ -123,6 +125,34 @@ describe.each(PLACES)('the memory is kept in %s', (where) => {
     expect(await recalled('C-1')).toEqual(['Pays at once.'])
     await settled()
     expect(await recalled('C-1', 'angry')).toEqual(['Pays at once.'])
+  })
+
+  test('what a program has written stands beside what the agent remembers, and is found, changed, deleted and forgotten like that', async () => {
+    const customer = (value: string) => ({ kind: 'customer', value })
+    const entry = (value: string, key: string, text: string) => ({ owner: customer(value), kind: 'agreement', text, key, source: 'CRM', at: null, until: null })
+    const send = async (...entries: Array<ReturnType<typeof entry>>) => {
+      const done = await one.programs.put('finance', CRM, ALL, entries)
+      await settled()
+      return done.map(({ is }) => is)
+    }
+    const reads = async (value: string, words: string | null = null) => (await recalled(value, words)).toSorted()
+    await keep('C-1', 'Has a dog.')
+    expect(await send(entry('C-1', 'crm-1', 'The shipping goes to the neighbour.'), entry('C-1', 'crm-2', 'Pays after 30 days.'), entry('C-2', 'crm-3', 'Pays at once.'))).toEqual(['kept', 'kept', 'kept'])
+    expect([await reads('C-1'), await reads('C-2')]).toEqual([['Has a dog.', 'Pays after 30 days.', 'The shipping goes to the neighbour.'], ['Pays at once.']])
+    // found as the first one in other words, among those of both
+    expect((await one.memory.recall(place('C-1'), 'delivery neighbour')).entries[0]!.text).toBe('The shipping goes to the neighbour.')
+    const found = await one.programs.find('finance', ALL, 'delivery neighbour', { owner: customer('C-1'), ownerKind: null, from: null }, 10)
+    expect(found.entries[0]!.text).toBe('The shipping goes to the neighbour.')
+    expect(await send(entry('C-1', 'crm-1', 'The shipping goes to the neighbour.'), entry('C-1', 'crm-2', 'Pays after 14 days.'))).toEqual(['known', 'changed'])
+    expect(await reads('C-1', 'pays')).toEqual(['Has a dog.', 'Pays after 14 days.', 'The shipping goes to the neighbour.'])
+    const [{ memory }] = (await w.sql`select id as memory from agent_memories where package = '' and subject = 'C-1'`) as [{ memory: string }]
+    expect(await one.desk.delete('finance', memory, { number: 1, version: 1 }, 'It is not true.', OLGA)).toBe('done')
+    await settled()
+    expect(await reads('C-1')).toEqual(['Has a dog.', 'Pays after 14 days.'])
+    expect(await one.desk.deleteSubject('finance', memory, 'She asked for it.', OLGA)).toMatchObject({ entries: 2 })
+    await deleteOnward(one.options, 'finance')
+    await settled()
+    expect([await reads('C-1'), await reads('C-2')]).toEqual([[], ['Pays at once.']])
   })
 
   test('"Forget this person" deletes what every agent has kept about them, and nothing about anybody else', async () => {

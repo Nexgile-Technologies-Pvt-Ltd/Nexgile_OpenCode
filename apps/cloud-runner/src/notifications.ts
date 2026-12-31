@@ -78,3 +78,18 @@ export function threadNotifier(deps: NotificationDeps): (n: ThreadNotification) 
     deps.emit([event])
   }
 }
+
+/** EVR-1: the `threadWaitOver` hook: which thread, and no more. */
+export function threadWaitOverNotifier(emit: NotificationDeps['emit'], now: () => number = Date.now): (over: { projectSlug?: string; threadId: string }) => void {
+  return ({ projectSlug, threadId }) =>
+    emit([
+      {
+        id: randomUUID(),
+        type: 'thread.wait_over',
+        at: new Date(now()).toISOString(),
+        threadId: threadId.slice(0, 200),
+        ...(RunnerProjectSlug.safeParse(projectSlug).success ? { projectSlug } : {}),
+        data: {},
+      },
+    ])
+}

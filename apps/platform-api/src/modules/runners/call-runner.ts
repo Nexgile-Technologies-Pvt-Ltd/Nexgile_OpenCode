@@ -59,7 +59,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
 import { WorkspaceUnavailableError } from './errors.ts'
 import type { RunnerServices, RunningRunner } from './index.ts'
-import type { RunnerEndpoint } from './provider.ts'
+import { proxyTo, type RunnerEndpoint } from './provider.ts'
 import { caFileReader } from './tls-ca-file.ts'
 
 export const DEFAULT_CALL_TIMEOUT_MS = 30_000
@@ -375,7 +375,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
       // Each call has its own timer; this one only bounds a request whose caller gave up.
       requestTimeout: MAX_CALL_TIMEOUT_MS,
       ...(ca ? { tlsCa: ca } : {}),
-      ...(o.dialProxy ? { proxy: o.dialProxy } : {}),
+      ...proxyTo(endpoint.rpcUrl, o.dialProxy),
     })
     const conn: Connection = { key, client, ready: Promise.resolve(), calls: 0, subscriptions: 0, idleTimer: null, closed: false, onClose: new Set() }
     conn.ready = new Promise<void>((resolve, reject) => {

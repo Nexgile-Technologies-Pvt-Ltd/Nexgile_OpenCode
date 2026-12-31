@@ -149,12 +149,15 @@ export async function lookAgain(tx: OrgTx, trackerId: string, only: 'all' | 'pro
     where org_id = ${tx.orgId} and tracker_id = ${trackerId} and (${all} or problems <> '[]'::jsonb or (${refused} and send_problems <> '[]'::jsonb))`
 }
 
-/** Links of work items of the project to a ticket at this address that are in no pair, the oldest first. */
+/**
+ * Links of work items of the project to a ticket at this address that are in no pair, the oldest first. Work that was taken over from
+ * the past (PAS-2) names the ticket that it was done for, and is kept in step with none: nothing of it is sent there.
+ */
 async function linksWithoutPair(tx: OrgTx, tracker: Pick<TrackerRow, 'projectId'>, start: string): Promise<Array<{ id: string; itemId: string; url: string }>> {
   return tx.named('trackers.pairs.missing')<{ id: string; itemId: string; url: string }>`
     select l.id, l.item_id as "itemId", l.ref->>'url' as url
     from work_item_links l join work_items w on w.id = l.item_id and w.org_id = l.org_id
-    where l.org_id = ${tx.orgId} and l.project_id = ${tracker.projectId} and l.kind = 'external' and l.unlinked_at is null and starts_with(lower(l.ref->>'url'), ${start}) and w.status <> 'canceled'
+    where l.org_id = ${tx.orgId} and l.project_id = ${tracker.projectId} and l.kind = 'external' and l.unlinked_at is null and starts_with(lower(l.ref->>'url'), ${start}) and w.status <> 'canceled' and not w.from_past
       and not exists (select 1 from tracker_links t where t.org_id = l.org_id and t.item_id = l.item_id)
     order by w.number, l.created_at, l.id`
 }

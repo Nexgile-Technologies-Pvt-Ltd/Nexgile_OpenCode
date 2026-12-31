@@ -3,7 +3,7 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RotateCw, X } from 'lucide-react'
 import type { KnowledgeFile } from '@nexgile/platform-client'
-import { SpecsProblemNotice } from '../components/parts'
+import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { StatusBadge } from './FileRow'
 import type { Unsent } from './useKnowledgeUpload'
@@ -18,7 +18,7 @@ const NAMED = 5
 export function UnsentFiles({ unsent }: { unsent: Unsent | null }) {
   const { t } = useTranslation()
   if (!unsent) return null
-  const { names, problem } = unsent
+  const { names, problem, isWaiting } = unsent
   return (
     <div role="alert" className="flex min-w-0 items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 py-2 ps-3 pe-1.5 text-label-sm" data-knowledge-unsent={names.length}>
       <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
@@ -28,7 +28,7 @@ export function UnsentFiles({ unsent }: { unsent: Unsent | null }) {
           {names.length > NAMED && <li>{t('specs.knowledge.strip.more', { count: names.length - NAMED })}</li>}
         </ul>
         <p>{t(problem.key, problem.values)}</p>
-        <button type="button" className="inline-flex min-h-6 items-center gap-1.5 rounded font-medium underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={unsent.again} data-knowledge-unsent-again=""><RotateCw aria-hidden="true" className="size-3.5" />{t('specs.knowledge.unsent.again')}</button>
+        <button type="button" className="inline-flex min-h-6 items-center gap-1.5 rounded font-medium underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={unsent.again} data-knowledge-unsent-again=""><RotateCw aria-hidden="true" className="size-3.5" />{t(isWaiting ? 'specs.knowledge.adding.tryNow' : 'specs.knowledge.unsent.again')}</button>
       </div>
       <button type="button" className="frame-button shrink-0" aria-label={t('specs.knowledge.strip.close')} title={t('specs.knowledge.strip.close')} onClick={unsent.drop} data-knowledge-unsent-close=""><X aria-hidden="true" /></button>
     </div>
@@ -36,20 +36,41 @@ export function UnsentFiles({ unsent }: { unsent: Unsent | null }) {
 }
 
 /** The files of a pick that were not sent, each with its reason; the others of the pick are uploaded. */
-export function LeftOutFiles({ problems, others }: { problems: readonly SpecsProblem[]; others: boolean }) {
+export function LeftOutFiles({ problems, others, onSeen }: { problems: readonly SpecsProblem[]; others: boolean; onSeen?(): void }) {
   const { t } = useTranslation()
   if (problems.length === 0) return null
   if (problems.length === 1 && !others) return <SpecsProblemNotice problem={problems[0]!} />
   return (
-    <div role="alert" className="flex min-w-0 flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm" data-knowledge-left-out="">
-      <p className="font-medium">{t('specs.knowledge.pick.leftOut', { count: problems.length })}</p>
-      <ul className="flex list-disc flex-col gap-1 ps-5 [overflow-wrap:anywhere]">
-        {problems.map((problem, index) => (
-          <li key={index}>{t(problem.key, problem.values)}</li>
-        ))}
-      </ul>
-      {others && <p>{t('specs.knowledge.pick.othersTaken')}</p>}
+    <div role="alert" className="flex min-w-0 items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 py-2 ps-3 pe-1.5 text-label-sm" data-knowledge-left-out="">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className="font-medium">{t('specs.knowledge.pick.leftOut', { count: problems.length })}</p>
+        <ul className="flex list-disc flex-col gap-1 ps-5 [overflow-wrap:anywhere]">
+          {problems.map((problem, index) => (
+            <li key={index}>{t(problem.key, problem.values)}</li>
+          ))}
+        </ul>
+        {others && <p>{t('specs.knowledge.pick.othersTaken')}</p>}
+      </div>
+      {onSeen && <button type="button" className="frame-button shrink-0" aria-label={t('specs.knowledge.strip.close')} title={t('specs.knowledge.strip.close')} onClick={onSeen} data-knowledge-left-out-close=""><X aria-hidden="true" /></button>}
     </div>
+  )
+}
+
+/** Files that are here already with the same content: each with the way to the one that is here. */
+export function SameFiles({ files, hrefOf, onAnyway, onSeen }: { files: ReadonlyArray<{ name: string; sameAs: { fileId: string; name: string } | null }>; hrefOf(file: Pick<KnowledgeFile, 'id'>): string; onAnyway(): void; onSeen?(): void }) {
+  const { t } = useTranslation()
+  if (files.length === 0) return null
+  return (
+    <section aria-label={t('specs.knowledge.adding.same.title')} className="flex min-w-0 items-start gap-2 rounded-md border border-border bg-foreground/[0.03] py-1.5 ps-3 pe-1.5 text-label-sm" data-knowledge-same={files.length}>
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-1 py-1">
+        <p>{t('specs.knowledge.adding.same.text', { count: files.length })}</p>
+        <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5">
+          {files.map(({ name, sameAs }, index) => <li key={index} className="min-w-0 wrap-anywhere">{sameAs ? <ShellLink href={hrefOf({ id: sameAs.fileId })} className="underline underline-offset-2">{sameAs.name}</ShellLink> : name}</li>)}
+        </ul>
+        <button type="button" className="inline-flex min-h-6 items-center rounded font-medium underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={onAnyway} data-knowledge-same-anyway="">{t('specs.knowledge.adding.same.anyway', { count: files.length })}</button>
+      </div>
+      {onSeen && <button type="button" className="frame-button shrink-0" aria-label={t('specs.knowledge.strip.close')} title={t('specs.knowledge.strip.close')} onClick={onSeen} data-knowledge-same-close=""><X aria-hidden="true" /></button>}
+    </section>
   )
 }
 

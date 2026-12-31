@@ -1,7 +1,7 @@
 package com.nexgile.runtime;
 
 import java.time.OffsetDateTime;
-import java.util.Map;
+import java.util.*;
 
 /**
  * Something that happened in a run: {@code run.done}, {@code run.failed}, {@code run.waits}, {@code step.done}, … New names can come, so leave out what you do not know.
@@ -13,22 +13,20 @@ public record RunEvent(String name, String runId, long number, OffsetDateTime at
     static String named(Map<String, Object> data) {
         var said = Json.object(data.get("event"));
         var type = String.valueOf(said.get("type"));
-        switch (type) {
-            case "run.finished" -> {
-                data.put("result", said.get("result"));
-                if ("done".equals(said.get("result"))) return "run.done";
-                data.put("code", Json.object(said.get("problem")).get("code"));
-                return "run.failed";
-            }
-            case "approval.asked", "question.asked" -> {
-                var what = type.replace(".asked", "");
-                data.putAll(Map.of("for", what, "id", said.get(what + "Id")));
-                data.put("until", said.get("deadline"));
-                return "run.waits";
-            }
-            case "approval.decided" -> data.putAll(Map.of("id", said.get("approvalId"), "result", said.get("result")));
-            default -> { if (said.containsKey("step")) data.put("step", said.get("step")); }
+        var what = type.replace(".asked", "");
+        if (type.equals("run.finished")) {
+            data.put("result", said.get("result"));
+            if ("done".equals(said.get("result"))) return "run.done";
+            data.put("code", Json.object(said.get("problem")).get("code"));
+            return "run.failed";
         }
+        if (Set.of("approval", "question").contains(what)) {
+            data.putAll(Map.of("for", what, "id", said.get(what + "Id")));
+            data.put("until", said.get("deadline"));
+            return "run.waits";
+        }
+        if (type.equals("approval.decided")) data.putAll(Map.of("id", said.get("approvalId"), "result", said.get("result")));
+        else if (said.containsKey("step")) data.put("step", said.get("step"));
         return type.equals("step.finished") ? "step." + said.get("result") : type;
     }
 }

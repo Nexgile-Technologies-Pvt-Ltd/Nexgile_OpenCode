@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { openPointKey, type FeatureRuleTests, type FeatureRuleView, type TestLimitSide } from '@nexgile/platform-client'
 import { ShellLink } from '../components/parts'
 import { openPointPath, testRunPath, testsPath } from '../paths'
+import { holding } from './model'
 import type { DecisionPlace } from './RuleDecision'
 
 const LINK = 'min-w-0 rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -19,8 +20,8 @@ const MISSING_KEYS: Readonly<Record<TestLimitSide, string>> = {
 }
 
 /** How many rules of the text have a test case, and how many were seen; null while no rule has a case. */
-export function testedCounts(rules: readonly Pick<FeatureRuleView, 'inText' | 'tests'>[]): { tested: number; seen: number; rules: number } | null {
-  const inText = rules.filter((r) => r.inText && r.tests)
+export function testedCounts(rules: readonly Pick<FeatureRuleView, 'inText' | 'tests' | 'hasCriteria'>[]): { tested: number; seen: number; rules: number } | null {
+  const inText = holding(rules).filter((r) => r.inText && r.tests)
   const tested = inText.filter((r) => r.tests!.cases > 0).length
   return tested === 0 ? null : { tested, seen: inText.filter((r) => r.tests!.seen?.state === 'seen').length, rules: inText.length }
 }

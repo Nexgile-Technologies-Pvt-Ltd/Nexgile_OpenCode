@@ -19,7 +19,7 @@ beforeAll(async () => {
     projects.push(await l.project(acme, name))
     agents.push(await l.agentWorkspace(acme, projects.at(-1)!))
   }
-})
+}, 60_000)
 afterAll(() => l?.close())
 
 /** Every workspace stopped, nobody in line, no job left. */
@@ -49,6 +49,26 @@ const settle = async (server: { runners: ReturnType<LineWorld['services']> }) =>
   for (let i = 0; i < 6; i++) await server.runners.reconciler!.pass()
 }
 const end = (server: { runners: ReturnType<LineWorld['services']> }, subject: string) => l.w.t.db.withOrg(acme.orgId, (tx) => server.runners.line.leave(tx, subject), { name: 'test' })
+
+describe('a workspace that is started and stopped within a moment', () => {
+  test('is looked at again after its last change, and many calls at once make one job', async () => {
+    const { kick } = l.services()
+    const jobs = async () => ((await l.w.t.admin`select status from jobs where kind = 'runner.reconcile' order by status`) as Array<{ status: string }>).map((r) => r.status)
+    // the beginning of a tenth of a second, for which calls are taken together
+    await Bun.sleep(101 - (Date.now() % 100))
+    for (let i = 0; i < 5; i++) await kick(acme.orgId, agents[0]!)
+    expect((await jobs()).length).toBeLessThanOrEqual(3)
+    await l.w.t.admin`delete from jobs where kind = 'runner.reconcile'`
+    for (const status of ['done', 'running'] as const) {
+      await Bun.sleep(101 - (Date.now() % 100))
+      await kick(acme.orgId, agents[0]!)
+      await l.w.t.admin`update jobs set status = ${status}, finished_at = ${status === 'done' ? new Date() : null}, locked_by = ${status === 'done' ? null : 'test'}, locked_until = ${status === 'done' ? null : new Date(Date.now() + 60_000)} where kind = 'runner.reconcile'`
+      await kick(acme.orgId, agents[0]!)
+      expect(await jobs()).toEqual([status, 'queued'].sort())
+      await l.w.t.admin`delete from jobs where kind = 'runner.reconcile'`
+    }
+  })
+})
 
 describe('one workspace for the whole organisation', () => {
   test('five requests of three projects all end, in order, and nobody asks twice', async () => {

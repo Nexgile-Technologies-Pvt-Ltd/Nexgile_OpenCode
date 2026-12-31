@@ -10,12 +10,10 @@ import type { Decimal } from '../contracts/json.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { isTimed, RUNS_WITH } from './run-asks.ts'
 import { BAD_RUN_STATES, roughOf, withOwnPlan } from './run-facts.ts'
-import type { UsagePayerKind } from './usage.ts'
+import { type AreaOfUse, askedModel, COMMA, eachName, isTime, keyOfRun, namesOf, SEAM, timeKey, TIMES_OF_USE, type UseBy, type UseKey } from './use-keys.ts'
 
-export const USE_BY = ['package', 'agent', 'workflow', 'release', 'model', 'person', 'cost_centre', 'day', 'week', 'month'] as const
-export type UseBy = (typeof USE_BY)[number]
-export const TIMES_OF_USE = ['day', 'week', 'month'] as const satisfies readonly UseBy[]
-const isTime = (by: UseBy | null): by is (typeof TIMES_OF_USE)[number] => (TIMES_OF_USE as readonly (UseBy | null)[]).includes(by)
+export { TIMES_OF_USE, USE_BY, type UseBy, type UseKey } from './use-keys.ts'
+
 /** One run can stand in several lines of these. */
 const inSeveral = (by: UseBy | null): by is 'agent' | 'model' => by === 'agent' || by === 'model'
 
@@ -98,21 +96,6 @@ export interface UseSums extends UsedUp {
   before: { costUsd: Decimal; runs: number | null } | null
 }
 
-/** What a line is about. */
-export type UseKey =
-  | { by: 'package'; package: string }
-  /** `agent` empty: a step without an agent. */
-  | { by: 'agent'; package: string; agent: string }
-  | { by: 'workflow'; package: string; workflow: string }
-  | { by: 'release'; package: string; release: string; version: string | null }
-  /** Both empty: no model was asked. */
-  | { by: 'model'; connection: string; model: string }
-  | { by: 'person'; kind: UsagePayerKind; id: string; name: string | null; email: string | null }
-  /** Empty: none. */
-  | { by: 'cost_centre'; costCentre: string }
-  /** The day, the Monday of the week, or the month as `2026-12`. */
-  | { by: 'day' | 'week' | 'month'; at: string }
-
 export interface UseLine {
   key: UseKey
   sums: UseSums
@@ -143,21 +126,8 @@ export async function knownUse(tx: AreaTx): Promise<UseKnown | null> {
     from usage_areas a where a.area_id = ${tx.area}`)
 }
 
-/** Between the parts of a key. No name can have it. */
-const SEAM = '\u001f'
-
 const days = (tx: AreaTx, day: SqlFragment, { from, to }: UseDays): SqlFragment => partOf(tx)`${day} between ${from}::text::date and ${to}::text::date`
 const dayNumber = (day: string): number => Date.parse(day) / 86_400_000
-
-/** The text of a day, of its week or of its month. */
-function timeKey(tx: AreaTx, by: (typeof TIMES_OF_USE)[number], day: SqlFragment): SqlFragment {
-  const part = partOf(tx)
-  switch (by) {
-    case 'day': return part`to_char(${day}, 'YYYY-MM-DD')`
-    case 'week': return part`to_char(date_trunc('week', ${day}), 'YYYY-MM-DD')`
-    case 'month': return part`to_char(${day}, 'YYYY-MM')`
-  }
-}
 
 /** On which day of `days` a day of `beside` stands: the first beside the first. Null: weeks or months do not lie beside each other. */
 function movedDay(tx: AreaTx, by: (typeof TIMES_OF_USE)[number], day: SqlFragment, { days: now, beside }: UseQuestion): SqlFragment | null {
@@ -189,35 +159,6 @@ function keyOfLine(tx: AreaTx, by: UseBy | null, day: SqlFragment): SqlFragment 
   }
 }
 
-/** What the area says about its days and its people, as values of a question over many runs. */
-interface AreaOfUse {
-  timeZone: string
-  /** From when on people are named. Null: they are not. */
-  namedSince: string | null
-}
-
-/** The same in the facts `f` of a run that began on `day`. Of an agent and of a model it is what stands before each of the names that `listOfRun` has. */
-function keyOfRun(tx: AreaTx, by: UseBy | null, day: SqlFragment, { namedSince }: AreaOfUse): SqlFragment {
-  const part = partOf(tx)
-  const isNamed = part`f.at >= ${namedSince ?? 'infinity'}::text::timestamptz`
-  switch (by) {
-    case null: return part`''`
-    case 'package': return part`f.package`
-    case 'agent': return part`f.package || ${SEAM}`
-    case 'workflow': return part`f.package || ${SEAM} || f.workflow`
-    case 'release': return part`f.package || ${SEAM} || f.release_id`
-    case 'model': return part`''`
-    // whoever the area did not name when the run began is not named here either. Of a run that goes on, it is looked up
-    case 'person': return part`case when f.payer_kind = 'key' then 'key' || ${SEAM} || f.payer when f.payer_kind = 'nobody' then 'nobody' || ${SEAM}
-      when f.payer_kind is not null then case when ${isNamed} then f.payer_kind || ${SEAM} || f.payer else 'people' || ${SEAM} end
-      when f.state in ('done', 'failed', 'canceled', 'overdue') then 'nobody' || ${SEAM}
-      when ${isNamed} or payer_now(f.area_id, f.run_id) !~ '^(person|gone)' then payer_now(f.area_id, f.run_id)
-      else 'people' || ${SEAM} end`
-    case 'cost_centre': return part`coalesce(f.cost_centre, '')`
-    default: return timeKey(tx, by, day)
-  }
-}
-
 /**
  * A run counts in each month in which it asked a model, as in the reports of a month, when the days are in one month and begin with it. In all other
  * days it counts on the day on which it began.
@@ -234,9 +175,6 @@ function countedRuns(tx: AreaTx, kinds: ReadonlyArray<UseBy | null>): SqlFragmen
   if (kinds.includes('agent') && kinds.includes('model')) return part`d.both_runs`
   return kinds.includes('agent') ? part`d.agent_runs` : kinds.includes('model') ? part`d.model_runs` : part`d.runs`
 }
-
-/** The first two are quick, and true for almost every run that asked one. */
-const askedModel = (tx: AreaTx): SqlFragment => partOf(tx)`(f.cost_usd > 0 or f.tokens_out > 0 or names_in_uses(f.uses, 'model:') <> '')`
 
 interface Place {
   /** 0: everything. 1: a line of `by`. 2: one within it. */
@@ -309,18 +247,13 @@ async function sumDays(tx: AreaTx, question: UseQuestion, countsRuns: boolean): 
   }]))
 }
 
-/** Between the names of a list, and between the parts by which the runs are added up first. As the seam, no name can have them. */
-const COMMA = '\u001d'
+/** Between the parts by which the runs are added up first. As the seam, no name can have it. */
 const FENCE = '\u001e'
 /** Whatever stands beside nothing. */
 const NOWHERE = '\u001c'
 
 /** The names of its agents or of its models, as one text. Empty: it has none, or it is about something else. */
 const listOfRun = (tx: AreaTx, by: UseBy | null): SqlFragment => (inSeveral(by) ? partOf(tx)`names_in_uses(f.uses, ${`${by}:`})` : partOf(tx)`''`)
-/** A row for each name in such a text `list`, and one for none. */
-const eachName = (tx: AreaTx, by: 'agent' | 'model', list: SqlFragment, name: SqlFragment): SqlFragment =>
-  partOf(tx)`cross join lateral unnest(case when ${list} = '' then array[${by === 'agent' ? '' : '/'}::text] else string_to_array(substr(${list}, 2), ${COMMA}) end) ${name}`
-
 /** What is added up of the runs that began in some days. */
 interface OfRuns {
   all: number
@@ -455,37 +388,5 @@ export async function sumUse(tx: AreaTx, question: UseQuestion): Promise<UseRepo
   return {
     total: sumsOf(''),
     lines: linesOf(by, known.filter(({ keys }) => keys.length === 1)).map(({ text, line }) => ({ ...line, lines: then ? linesOf(then, within.get(text) ?? []).map((one) => one.line) : [] })),
-  }
-}
-
-/** What the keys say, with the names that somebody or something has now. */
-async function namesOf(tx: AreaTx, keys: ReadonlyArray<{ by: UseBy; text: string }>): Promise<(by: UseBy, text: string) => UseKey> {
-  const sql = sqlOf(tx)
-  const behind = (is: (text: string) => boolean, by: UseBy): string => JSON.stringify([...new Set(keys.filter((key) => key.by === by && is(key.text)).map(({ text }) => text.split(SEAM)[1]!))])
-  const [people, programs, releases] = [behind((text) => text.startsWith('person'), 'person'), behind((text) => text.startsWith('key'), 'person'), behind(() => true, 'release')]
-  type Named = { id: string; name: string | null; email: string | null }
-  const read = async (ids: string, rows: () => Promise<readonly Named[]>): Promise<Map<string, Named>> => new Map(ids === '[]' ? [] : (await rows()).map((row) => [row.id, row]))
-  const persons = await read(people, () => sql<Named>`select id, name, email from people where id = any(array(select jsonb_array_elements_text(${people}::text::jsonb)))`)
-  const access = await read(programs, () => sql<Named>`select id, name, null as email from access_keys where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${programs}::text::jsonb)))`)
-  const versions = await read(releases, () => sql<Named>`select id, version as name, null as email from releases where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${releases}::text::jsonb)))`)
-  return (by, text) => {
-    const [first, second = ''] = text.split(SEAM) as [string, string?]
-    switch (by) {
-      case 'package': return { by, package: first }
-      case 'agent': return { by, package: first, agent: second }
-      case 'workflow': return { by, package: first, workflow: second }
-      case 'release': return { by, package: first, release: second, version: versions.get(second)?.name ?? null }
-      case 'model': {
-        // the name of a connection has no such sign, and that of a model can have many
-        const at = text.indexOf('/')
-        return { by, connection: text.slice(0, at), model: text.slice(at + 1) }
-      }
-      case 'person': {
-        const who = first === 'person' ? persons.get(second) : first === 'key' ? access.get(second) : undefined
-        return { by, kind: first as UsagePayerKind, id: second, name: who?.name ?? null, email: who?.email ?? null }
-      }
-      case 'cost_centre': return { by, costCentre: text }
-      default: return { by, at: text }
-    }
   }
 }

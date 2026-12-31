@@ -156,7 +156,7 @@ export function redirect(this: PiAgent, message: string, metadata?: RedirectMeta
   }
   this.debug(`Steering mid-stream: ${message.length} characters`);
   // Worded so the agent answers it and carries on with its task, as Claude Code does
-  const text = midTurnMessagesText([{ message, ...(metadata?.sender ? { sender: metadata.sender } : {}) }]);
+  const text = midTurnMessagesText([{ message, ...(metadata?.sender ? { sender: metadata.sender } : {}), ...(metadata?.note ? { note: metadata.note } : {}) }]);
   this.send({ type: 'steer', message: text });
   // Kept until the model reads it, so a Stop before then can hand it back (takePendingSteers)
   this.steers.sent({
@@ -164,6 +164,7 @@ export function redirect(this: PiAgent, message: string, metadata?: RedirectMeta
     text,
     ...(metadata?.messageId ? { messageId: metadata.messageId } : {}),
     ...(metadata?.sender ? { sender: metadata.sender } : {}),
+    ...(metadata?.note ? { note: metadata.note } : {}),
   });
   return true;
 }

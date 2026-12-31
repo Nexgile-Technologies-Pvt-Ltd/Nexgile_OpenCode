@@ -20,6 +20,7 @@ import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-mode
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
+import { HAIKU, offerModels, OPUS } from '../../../../test/helpers/offered-models.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
@@ -27,6 +28,7 @@ import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldA
 import { createAuditSink } from '../../../audit/sink.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import type { AppDeps } from '../../../http/deps.ts'
+import { useFullDepthSwitch } from '../../full-depth.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
 import { clearPersonAccessCache } from '../../../modules/git/person-access.ts'
 import { createRunnerServices, type RunnerServices } from '../../../modules/runners/index.ts'
@@ -62,9 +64,10 @@ let collab: CollabService
 let runner: FakeRunnerCalls
 let runners: RunnerServices
 let stops: Array<() => void> = []
+let aiSlug = ''
 let A = ''
 let B = ''
-const on = { looks: true, points: true, drafting: true }
+const on = { looks: true, points: true, drafting: true, depth: false }
 const P = {} as Record<'owner' | 'editor' | 'commenter' | 'anna' | 'viewer' | 'outsider', Person>
 const git = { [SHOP]: '', [MAIL]: '' } as Record<string, string>
 const registry = new JobRegistry()
@@ -142,7 +145,7 @@ beforeAll(async () => {
     await addMember(w, A, P[who], 'editor')
     await w.t.admin`update users set display_name = ${{ anna: 'Anna Arndt', editor: 'Eve Editor' }[who as string] ?? who} where id = ${P[who].userId}`
   }
-  const isEnabled: AppDeps['flags']['isEnabled'] = (key, who) => (key === 'specs.second_look' ? on.looks : key === 'specs.rule_decisions' ? on.points : key === 'specs.agent_drafting' ? on.drafting : w.deps.flags.isEnabled(key, who))
+  const isEnabled: AppDeps['flags']['isEnabled'] = (key, who) => (key === 'specs.second_look' ? on.looks : key === 'specs.rule_decisions' ? on.points : key === 'specs.agent_drafting' ? on.drafting : key === 'specs.full_depth' ? on.depth : w.deps.flags.isEnabled(key, who))
   const flags = Object.assign(Object.create(w.deps.flags) as AppDeps['flags'], { isEnabled })
   deps = { ...w.deps, flags, logger: log.logger, now: () => w.clock.now }
   app = w.app({ deps: { flags } })
@@ -150,7 +153,7 @@ beforeAll(async () => {
   await killed.start()
   off = w.app({ deps: { flags: killed } })
   queue = createJobQueue(w.t.db)
-  await shareAiConnection(app, P.owner, A)
+  aiSlug = (await shareAiConnection(app, P.owner, A)).slug
 
   const now = new Date()
   const installation = Bun.randomUUIDv7()
@@ -215,7 +218,7 @@ afterAll(async () => {
 beforeEach(async () => {
   gh.clearFaults()
   sharedTrees.clear()
-  Object.assign(on, { looks: true, points: true, drafting: true })
+  Object.assign(on, { looks: true, points: true, drafting: true, depth: false })
   script = null
   await w.t.admin`delete from jobs where status in ('queued', 'failed')`
   w.clock.now += 3_601_000
@@ -655,6 +658,29 @@ test('a look that failed says why and the result before it stays; one at work ca
   expect(answered(await app.call(P.editor, 'POST', s.url))).toEqual([409, 'job_running', null])
   expect((await app.call(P.commenter, 'POST', `${org()}/agent-jobs/${running.jobId}/cancel`)).status).toBe(200)
   expect(await read(s, P.editor)).toMatchObject({ state: 'failed', errorCode: 'canceled', mayStart: true })
+})
+
+test('TIM-3: a look takes the strong model, and the quick one when somebody says so; what it found names the model', async () => {
+  await offerModels(w.t.admin, A, aiSlug)
+  useFullDepthSwitch(() => on.depth)
+  try {
+    const s = await scene()
+    const started = requests.length
+    const before = await look(s)
+    expect([requests[started]!.model, before.result!.model]).toEqual([undefined, undefined])
+    on.depth = true
+    const l = await look(s, { reply: all(), usage: { model: OPUS, inputTokens: 1, outputTokens: 1, costUsd: 0.1 } } as never)
+    expect([requests[started + 1]!.model, l.result!.model]).toEqual([OPUS, OPUS])
+    script = () => all()
+    w.clock.now += 1_000
+    expect((await app.call(P.editor, 'POST', s.url, { model: 'quick' })).status).toBe(202)
+    await settle()
+    expect(requests[started + 2]!.model).toBe(HAIKU)
+    expect((await app.call(P.editor, 'POST', s.url, { model: 'cheap' })).status).toBe(400)
+  } finally {
+    useFullDepthSwitch(() => false)
+    await offerModels(w.t.admin, A, aiSlug, ['deepseek-chat'], null)
+  }
 })
 
 test('the job routes answer counts only, and after 90 days nothing of a look is left', async () => {

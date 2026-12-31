@@ -101,3 +101,13 @@ test('the field that the Runtime names', () => {
   }
   for (const [field, at] of Object.entries(places)) expect([field, placeOf(field)]).toEqual([field, at])
 })
+
+test('a secret of the area stays when something else is saved, and only where the way of signing has one', () => {
+  expect(value({ named: 'shop-key' })).toMatchObject({ secret: { named: 'shop-key' } })
+  expect(value({})).not.toHaveProperty('secret')
+  for (const form of ['access_key', 'certificate'] as const) expect(read({ ...BASE, form, named: 'shop-key', certificates: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----', names: 'a.test' }, input, true).value).not.toHaveProperty('secret')
+  const address = { package: 'shop', workflow: 'returns', title: 'Orders', isOwn: true, form: 'github' } as OneAddress['address']
+  const draft = draftOf({ address, value: value({ named: 'shop-key' }) as unknown as OneAddress['value'] }, input)
+  expect(draft.named).toBe('shop-key')
+  expect(isSame(draft, { ...draft, named: '' }, input, true)).toBe(false)
+})

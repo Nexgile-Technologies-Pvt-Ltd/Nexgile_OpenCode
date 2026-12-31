@@ -774,3 +774,27 @@ describe('GRN-2: the Questions card', () => {
     expect([reads, store.snapshot().problem?.key, store.snapshot().messages.length]).toEqual([1, 'specs.agent.chat.errors.featureDisabled', 2])
   })
 })
+
+describe('DPH-5: the check of an answer\'s pages', () => {
+  const depth = (state: 'working' | 'done', added = 0) => ({ id: OTHER, state, reason: null, pages: 1, requirements: 3, added, changed: 0, questions: 0, told: 0, missing: 0, notLooked: 0, costUsd: null, startedAt: AT, endedAt: null })
+
+  test('where it is goes to its answer only; the chat read again keeps what stands in the box and the problem that shows', async () => {
+    let reads = 0
+    const { store } = setup({ 'specs.agentChats.get': () => ({ chat: chat(), messages: [question('Write it.'), message({ status: 'done', text: `Read ${++reads}`, finishedAt: AT })] }) })
+    await store.readAgain()
+    expect(reads).toBe(0)
+    await store.open(CHAT)
+    store.putDepth(A, depth('working', 2))
+    store.putDepth('gone', depth('done'))
+    expect(store.snapshot().messages.map((m) => m.depth?.added)).toEqual([undefined, 2])
+    store.setDraft('And then')
+    store.showProblem({ key: 'specs.agent.chat.errors.featureDisabled' })
+    await store.readAgain()
+    const s = store.snapshot()
+    expect([reads, s.messages[1]!.text, s.draft, s.problem?.key]).toEqual([2, 'Read 2', 'And then', 'specs.agent.chat.errors.featureDisabled'])
+    store.stop()
+    store.putDepth(A, depth('done'))
+    await store.readAgain()
+    expect([reads, store.snapshot().messages[1]!.depth]).toEqual([2, undefined])
+  })
+})

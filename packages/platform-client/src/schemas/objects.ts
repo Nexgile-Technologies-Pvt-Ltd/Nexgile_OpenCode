@@ -3,6 +3,9 @@
  * example SAG-02's knowledge upload), and the storage usage of an organisation.
  *
  * POST /api/v1/orgs/:orgId/objects/:objectId/complete       objects.complete        the person who started the upload
+ * POST /api/v1/orgs/:orgId/objects/complete                 objects.completeMany    the same for up to 20 uploads (EAS-4)
+ * GET  /api/v1/orgs/:orgId/objects/:objectId/parts          objects.parts           the person who started the upload (EAS-4)
+ * PUT  /api/v1/orgs/:orgId/objects/:objectId/parts/:part    objects.part            the person who started the upload (EAS-4)
  * GET  /api/v1/orgs/:orgId/objects/:objectId                objects.get             the object class's read rule
  * GET  /api/v1/orgs/:orgId/objects/:objectId/download-url   objects.downloadUrl     the object class's read rule
  * GET  /api/v1/me/objects/:objectId/download-url            me.objects.downloadUrl  the owner of a personal export
@@ -35,6 +38,32 @@ export const ObjectSummary = z.strictObject({
 export type ObjectSummary = z.infer<typeof ObjectSummary>
 
 export const ObjectCompleted = z.strictObject({ object: z.strictObject({ id: Id, state: ObjectStateSchema }) })
+
+/** EAS-4: uploads that are finished together. */
+export const OBJECTS_COMPLETED_AT_ONCE = 20
+export const ObjectsCompleteBody = z.strictObject({ objectIds: z.array(Id).min(1).max(OBJECTS_COMPLETED_AT_ONCE) })
+/** Those that are uploads of the caller, in the order of the request; 404 when none is. */
+export const ObjectsCompleted = z.strictObject({ objects: z.array(ObjectCompleted.shape.object).max(OBJECTS_COMPLETED_AT_ONCE) })
+export type ObjectsCompleted = z.infer<typeof ObjectsCompleted>
+
+/**
+ * EAS-4: a file of at least `OBJECT_IN_PARTS_BYTES` is sent in parts, so that one that stopped goes on where it stopped. Every part but the
+ * last has `OBJECT_PART_BYTES`.
+ */
+export const OBJECT_PART_BYTES = 8 * 1024 * 1024
+export const OBJECT_IN_PARTS_BYTES = 2 * OBJECT_PART_BYTES
+export const OBJECT_PARTS_MAX = 10_000
+export const OBJECT_PART_TYPE = 'application/octet-stream'
+export const partsOfObject = (sizeBytes: number): number => Math.max(1, Math.ceil(sizeBytes / OBJECT_PART_BYTES))
+/** What has arrived of an upload: `here` holds the numbers of its parts, from 1. */
+export const ObjectParts = z.strictObject({
+  partBytes: z.number().int().min(1),
+  parts: z.number().int().min(1).max(OBJECT_PARTS_MAX),
+  here: z.array(z.number().int().min(1).max(OBJECT_PARTS_MAX)).max(OBJECT_PARTS_MAX),
+})
+export type ObjectParts = z.infer<typeof ObjectParts>
+export const ObjectPart = z.strictObject({ part: z.number().int().min(1).max(OBJECT_PARTS_MAX), sizeBytes: z.number().int().min(0).max(OBJECT_PART_BYTES) })
+export type ObjectPart = z.infer<typeof ObjectPart>
 
 export const DownloadLink = z.strictObject({
   /** A signed URL of the storage service. */
@@ -70,6 +99,39 @@ export const OBJECT_ROUTES = {
     auth: 'session',
     scope: 'org',
     idempotency: 'supported',
+  }),
+  'objects.completeMany': defineRoute({
+    id: 'objects.completeMany',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/objects/complete',
+    params: z.strictObject({ orgId: Id }),
+    body: ObjectsCompleteBody,
+    response: ObjectsCompleted,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'objects.parts': defineRoute({
+    id: 'objects.parts',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/objects/:objectId/parts',
+    params: OrgObjectParams,
+    response: ObjectParts,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'objects.part': defineRoute({
+    id: 'objects.part',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/objects/:objectId/parts/:part',
+    params: OrgObjectParams.extend({ part: z.coerce.number().int().min(1).max(OBJECT_PARTS_MAX) }),
+    /** Of the part, in small hex letters. */
+    query: z.strictObject({ sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
+    response: ObjectPart,
+    auth: 'session',
+    scope: 'org',
+    maxBodyBytes: OBJECT_PART_BYTES,
+    rawBody: { contentTypes: [OBJECT_PART_TYPE], timeoutSeconds: 600 },
   }),
   'objects.get': defineRoute({
     id: 'objects.get',

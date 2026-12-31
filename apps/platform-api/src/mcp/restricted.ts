@@ -64,6 +64,7 @@ export const RESTRICTED_TOOL_RULES: Readonly<Partial<Record<SpecsMcpToolName, Ru
   note_learning_patterns: 'nothing',
   propose_improvement: 'waits',
   record_topics: 'waits',
+  record_requirement_cases: 'waits',
   record_test_result: 'waits',
   file_bug: 'waits',
   check_platform_upgrade: withList('findings'),

@@ -90,10 +90,21 @@ export interface IngestRequest {
 
 export async function enqueueIngest(tx: OrgTx | (Tx & { orgId?: string }), input: IngestRequest): Promise<void> {
   const key = `knowledge-ingest:${input.fileId}:${input.version}${input.suffix ? `:${input.suffix}` : ''}`
+  const turn = input.synced ? 0 : await filesBefore(tx, input)
   await IN_TX.enqueue(
-    { kind: input.synced ? SYNC_INGEST_JOB : INGEST_JOB, orgId: input.orgId, payload: { fileId: input.fileId, version: input.version }, dedupeKey: key, maxAttempts: INGEST_MAX_ATTEMPTS, ...(input.runAt ? { runAt: input.runAt } : {}) },
+    { kind: input.synced ? SYNC_INGEST_JOB : INGEST_JOB, orgId: input.orgId, payload: { fileId: input.fileId, version: input.version }, dedupeKey: key, maxAttempts: INGEST_MAX_ATTEMPTS, turn, ...(input.runAt ? { runAt: input.runAt } : {}) },
     tx,
   )
+}
+
+/** EAS-4: how many other files of the person who added this version wait to be read. A hundred of one person's leave the others their turn. */
+async function filesBefore(tx: OrgTx | (Tx & { orgId?: string }), { orgId, fileId, version }: IngestRequest): Promise<number> {
+  const [row] = await tx.named('knowledge.ingest.turn')<{ files: number }>`
+    select count(*)::int as files from knowledge_files f
+      join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
+    where f.org_id = ${orgId} and f.status = 'processing' and f.id <> ${fileId}
+      and v.uploaded_by = (select uploaded_by from knowledge_versions where org_id = ${orgId} and file_id = ${fileId} and version = ${version})`
+  return row?.files ?? 0
 }
 
 /** SRC-5: the step `step` of a sync run, now or at `runAt`. */

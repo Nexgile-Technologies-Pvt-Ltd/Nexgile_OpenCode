@@ -2,7 +2,7 @@
  * LRN-2 (docs/specs/skills.md, "How often a skill is used"): the Skills page and the Use tab, on the
  * local stack. What is counted is put into the database as the server writes it; `skill-uses.integration.ts` tests the counting itself.
  *
- * - Every skill in one line by area, 18 or more in view at 1440 × 900; sort, search and filters stand in the address: a reload, a second tab
+ * - Every skill in one line by area, 11 or more in view at 1440 × 900 (18 until the larger rows of 30 December 2026); sort, search and filters stand in the address: a reload, a second tab
  *   and Back show the same; the three used most, the suggestion and **Not now**; 0 and 12,000 uses; the number is part of the row's name.
  * - A skill's page: twelve bars, a month under the pointer, the table, where it was used, ratings with their reasons, the history.
  * - Renamed, deleted and added again: the use stays. Another project has its own numbers. A Viewer sees the numbers, a private chat is named
@@ -120,9 +120,9 @@ test('one line for each skill by area with this month’s number; sort, search a
     await expect(page.locator('[data-skills-home] [data-row]')).toHaveCount(skills.length)
   })
 
-  await test.step('18 or more lines are in view at 1440 × 900', async () => {
+  await test.step('11 or more lines are in view at 1440 × 900', async () => {
     const inView = await page.locator('[data-skills-home] [data-row]').evaluateAll((rows) => rows.filter((row) => row.getBoundingClientRect().top >= 0 && row.getBoundingClientRect().bottom <= window.innerHeight).length)
-    expect(inView).toBeGreaterThanOrEqual(18)
+    expect(inView).toBeGreaterThanOrEqual(11)
   })
 
   await test.step('the three used most, and one that nobody uses', async () => {
@@ -383,7 +383,7 @@ test('a first visit: the skills that are there are in sight at once, the bar say
     await expect(page.locator('[data-skills-only]'), 'nobody used one, so no filter leaves some of them').toHaveCount(0)
     await expect(page.locator('[data-page-bar] [data-primary]')).toHaveText(en('specs.skills.page.newSkill'))
     const inView = await page.locator('[data-skills-home] [data-row]').evaluateAll((rows) => rows.filter((row) => row.getBoundingClientRect().bottom <= window.innerHeight).length)
-    expect(inView).toBeGreaterThanOrEqual(18)
+    expect(inView).toBeGreaterThanOrEqual(12)
     await expectNoSeriousViolations(page)
     await page.locator('main [data-word-tip-open]').click()
     await expect(tip(page)).toContainText(en('specs.help.word.skill.question'))

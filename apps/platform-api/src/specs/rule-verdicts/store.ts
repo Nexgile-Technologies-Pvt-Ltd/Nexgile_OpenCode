@@ -3,8 +3,9 @@
  * (`rule_verdict_jobs`; migration 0457). Whoever changes them holds the row of their run.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { CodeVerdict, RuleVerdictCounts, RuleVerdictReason, RuleVerdictState } from '@nexgile/platform-client'
+import type { CodeVerdict, ModelWord, RuleVerdictCounts, RuleVerdictReason, RuleVerdictState } from '@nexgile/platform-client'
 import type { RuleCourse } from '@nexgile/spec-model/rule-verdicts'
+import type { WorkModel } from '../recovery/step-models.ts'
 import { uuidArray } from '../work-items/rules.ts'
 
 export type VerdictState = 'check' | 'rewrite' | 'agrees' | 'person' | 'decided' | 'skipped'
@@ -213,18 +214,20 @@ export interface VerdictJobRow {
   costUsd: number | null
   answered: number
   error: string | null
+  /** TIM-3: the model that was given to it; null: the default. */
+  model: WorkModel | null
   createdAt: Date
   endedAt: Date | null
 }
 
 const JOB = (tx: OrgTx) => tx.fragment`
-  id, run_id as "runId", project_id as "projectId", agent_job_id as "agentJobId", kind, verdict_ids::text[] as "verdictIds", max_cost_usd::float8 as "maxCostUsd", cost_usd::float8 as "costUsd", answered, error,
+  id, run_id as "runId", project_id as "projectId", agent_job_id as "agentJobId", kind, verdict_ids::text[] as "verdictIds", max_cost_usd::float8 as "maxCostUsd", cost_usd::float8 as "costUsd", answered, error, model,
   created_at as "createdAt", ended_at as "endedAt"`
 
-export async function insertVerdictJob(tx: OrgTx, job: Pick<VerdictJobRow, 'id' | 'runId' | 'projectId' | 'kind' | 'verdictIds' | 'maxCostUsd'> & { agentJobId: string }, at: Date): Promise<void> {
+export async function insertVerdictJob(tx: OrgTx, job: Pick<VerdictJobRow, 'id' | 'runId' | 'projectId' | 'kind' | 'verdictIds' | 'maxCostUsd' | 'model'> & { agentJobId: string }, at: Date): Promise<void> {
   await tx.named('specs.rule_verdicts.job_insert')`
-    insert into rule_verdict_jobs (id, org_id, project_id, run_id, agent_job_id, kind, verdict_ids, max_cost_usd, created_at)
-    values (${job.id}, ${tx.orgId}, ${job.projectId}, ${job.runId}, ${job.agentJobId}, ${job.kind}, ${uuidArray(job.verdictIds)}::uuid[], ${job.maxCostUsd}, ${at})`
+    insert into rule_verdict_jobs (id, org_id, project_id, run_id, agent_job_id, kind, verdict_ids, max_cost_usd, model, created_at)
+    values (${job.id}, ${tx.orgId}, ${job.projectId}, ${job.runId}, ${job.agentJobId}, ${job.kind}, ${uuidArray(job.verdictIds)}::uuid[], ${job.maxCostUsd}, nullif((${{ v: job.model }}::jsonb) -> 'v', 'null'::jsonb), ${at})`
 }
 
 /** The work that this agent job is, while it is not over. */
@@ -257,8 +260,10 @@ export async function endVerdictJob(tx: OrgTx, id: string, end: { costUsd: numbe
 }
 
 /** What the checks of a run cost until now, and how many rules they were about. */
-export async function verdictCosts(tx: OrgTx, runId: string): Promise<{ jobs: number; rules: number; costUsd: number }> {
-  const [row] = await tx.named('specs.rule_verdicts.costs')<{ jobs: number; rules: number; costUsd: number }>`
-    select count(*)::int as jobs, coalesce(sum(cardinality(verdict_ids)), 0)::int as rules, coalesce(sum(cost_usd), 0)::float8 as "costUsd" from rule_verdict_jobs where org_id = ${tx.orgId} and run_id = ${runId} and ended_at is not null and answered > 0`
-  return row!
+export async function verdictCosts(tx: OrgTx, runId: string): Promise<{ jobs: number; rules: number; costUsd: number; /** TIM-3: the same by the word of the models. */ words: Array<{ word: ModelWord | null; rules: number; costUsd: number }> }> {
+  const rows = await tx.named('specs.rule_verdicts.costs')<{ word: ModelWord | null; jobs: number; rules: number; costUsd: number }>`
+    select model ->> 'word' as word, count(*)::int as jobs, coalesce(sum(cardinality(verdict_ids)), 0)::int as rules, coalesce(sum(cost_usd), 0)::float8 as "costUsd" from rule_verdict_jobs
+    where org_id = ${tx.orgId} and run_id = ${runId} and ended_at is not null and answered > 0 group by 1`
+  const sum = (of: (row: (typeof rows)[number]) => number) => rows.reduce((n, row) => n + of(row), 0)
+  return { jobs: sum((r) => r.jobs), rules: sum((r) => r.rules), costUsd: sum((r) => r.costUsd), words: rows.map(({ word, rules, costUsd }) => ({ word, rules, costUsd })) }
 }

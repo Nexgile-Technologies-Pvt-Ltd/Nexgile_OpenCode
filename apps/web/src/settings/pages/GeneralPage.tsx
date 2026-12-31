@@ -1,6 +1,6 @@
 /**
  * `/o/<slug>/settings/general` (WEB-07 step 2): the organisation's name and URL name (owners and admins change them;
- * everyone else reads them), its time zone (TRC-4, `OrgTimeZonePanel.tsx`), Transfer ownership (owners), Leave (every member) and Delete (owners, after typing the URL
+ * everyone else reads them), its time zone (TRC-4, `OrgTimeZonePanel.tsx`), what a message on a phone shows (EVR-1, `OrgPushPanel.tsx`), Transfer ownership (owners), Leave (every member) and Delete (owners, after typing the URL
  * name). The rules and the words of each refusal are in `general-model.ts`.
  *
  * After a new URL name is saved, the session is read again and the page moves to the new address; after a delete,
@@ -29,6 +29,7 @@ import { LeaveOrgDialog } from '../components/LeaveOrgDialog'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsCard } from '../components/SettingsCard'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
+import { OrgPushPanel } from '../OrgPushPanel'
 import { OrgTimeZonePanel } from '../OrgTimeZonePanel'
 import { settingsPath } from '../registry'
 import { deletedWelcomePath } from '../deleted-notice'
@@ -97,6 +98,7 @@ export default function GeneralPage() {
         </SettingsCard>
       )}
       <OrgTimeZonePanel key={org.orgId} canEdit={roleAllows(org.role, 'org.update')} />
+      <OrgPushPanel key={`${org.orgId}:push`} canEdit={roleAllows(org.role, 'org.update')} />
       {transferredTo && <Notice tone="info">{t('web.settings.general.transferred', { name: transferredTo })}</Notice>}
       {controls.canTransfer && (
         <SettingsCard id="settings-general-transfer" icon={UserRoundCog} title={t('web.settings.general.transferTitle')}>

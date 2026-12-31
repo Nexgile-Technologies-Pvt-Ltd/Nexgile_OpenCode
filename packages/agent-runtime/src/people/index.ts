@@ -21,13 +21,14 @@ export { fileMailer, MailDelayed, MailRefused, smtpMailer, type Mail, type Maile
 export { COLLECT_HARM_MS, COLLECT_MS, inboxLink, MOST_TRIES, type OutboxOptions } from './mail/outbox.ts'
 export {
   CODE_MS, CODES_PER_HOUR, FREE_TRIES, mayRenew, MOST_CODE_TRIES, OPEN_MS, OutsideDesk, standingOf,
-  type Added, type CodeSent, type Door, type Opened, type OutsideAnswer, type Page, type Renewed, type Standing,
+  type Added, type CodeSent, type Door, type Opened, type OutsideAnswer, type Page, type PageDesign, type Renewed, type Standing,
 } from './outside/desk.ts'
 export { domainOf, masked } from './outside/address.ts'
 export { addressesOf, kindOf, outsideOf, personAt, standsOf, type Waiting } from './outside/invite.ts'
 export { outsideLink } from './outside/outbox.ts'
 export { OutsideRules, type OutsideAllowed, type RuleResult } from './outside/rules.ts'
 export { PostgresQuestions } from './questions.ts'
+export { asPutOff, latestOf } from './later.ts'
 export { INBOX_REFUSALS, LONGEST_REASON, type InboxRefusal, type Refused, whyNotTaken } from './refusals.ts'
 export { EFFECT_WORDS, filesShown, shownText, type AskedBack } from './shown.ts'
 export { type MayAnswer, mayAnswerNow, mayDecideNow, type Seen, SEES_VALUES, seesAll, sightOfApproval, sightOfQuestion } from './sight.ts'

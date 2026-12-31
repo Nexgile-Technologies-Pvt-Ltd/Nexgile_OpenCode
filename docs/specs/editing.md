@@ -19,6 +19,8 @@ editor is SPC-03's (`apps/web/src/specs/editor/`); the service behind it (SPC-02
 - Edits are saved on the server within a moment. The Markdown copy of the document (what export, agents and
   `GET …/documents/:id/markdown` read) follows within 2 to 10 seconds. There is nothing to press: Ctrl+S (Cmd+S on macOS) says
   "Saved. What you write is saved by itself, a moment later.", where the browser would offer to store the web page as a file.
+  When the server is killed between the two, the next one that opens the document, for a person or for a change by the
+  program, writes the copy.
 
 ## The editor
 

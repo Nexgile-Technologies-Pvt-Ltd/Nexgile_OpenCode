@@ -4,6 +4,7 @@
  * missing credential fails the command instead of hanging it).
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { execFile } from 'node:child_process'
 import { startFailure } from '../../utils/start-failure'
 
@@ -30,6 +31,10 @@ export interface GitRunOptions {
   maxBuffer?: number
 }
 
+const settings = new AsyncLocalStorage<Readonly<Record<string, string>>>()
+/** Runs `work` with more variables for each `git` in it: whose name its commits get, where that is the person's (PRQ-6). */
+export const withGitEnv = <T>(env: Readonly<Record<string, string>>, work: () => Promise<T>): Promise<T> => settings.run(env, work)
+
 export function git(cwd: string, args: string[], options: GitRunOptions = {}): Promise<GitRun> {
   return new Promise((done) => {
     const child = execFile(
@@ -46,6 +51,7 @@ export function git(cwd: string, args: string[], options: GitRunOptions = {}): P
           ...process.env,
           GIT_TERMINAL_PROMPT: '0',
           GIT_PAGER: 'cat',
+          ...settings.getStore(),
         },
       },
       (error, stdout, stderr) => {

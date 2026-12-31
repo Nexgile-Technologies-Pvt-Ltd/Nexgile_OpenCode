@@ -243,6 +243,7 @@ describe('Secrets', () => {
     name: 'DEPLOY_TOKEN',
     kind: 'env',
     shareWithWorkspaces: true,
+    forBuilds: false,
     valueHint: '3456',
     createdAt: '2026-12-01T10:00:00.000Z',
     updatedAt: '2026-12-01T10:00:00.000Z',

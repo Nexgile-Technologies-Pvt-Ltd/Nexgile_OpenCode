@@ -60,6 +60,9 @@ interface Named {
   name: string
 }
 
+/** The columns of what is done: the status itself, and each of a project's own. */
+export const doneColumns = (statuses: readonly StatusChoice[]): string[] => ['done', ...statuses.filter((s) => s.id !== null && s.category === 'done').map((s) => s.value)]
+
 /** The columns folded until opened: the statuses of category Done and Canceled (WI-4: each of a project's own). */
 export function foldedColumns(field: BoardField, statuses: readonly StatusChoice[] = []): string[] {
   if (field !== 'status') return [...BOARD_FOLDED[field]]

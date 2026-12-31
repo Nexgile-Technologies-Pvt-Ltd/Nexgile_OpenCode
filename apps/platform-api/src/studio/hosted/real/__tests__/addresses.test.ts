@@ -19,10 +19,10 @@ describe('an address that a customer allows', () => {
 
 test('what a Runtime needs by itself stands in the list, each once, and the list is the same whoever added what first', () => {
   const own = ownAddresses({
-    studioAddress: 'https://app.example.com', region: { buckets: { address: 'https://s3.eu-central-1.example.net', usersAddress: '', region: 'eu-central-1', access: { accessKeyId: '', secretAccessKey: '' } } },
+    studioAddress: 'https://app.example.com', region: { buckets: { address: 'https://s3.eu-central-1.example.net', usersAddress: '', region: 'eu-central-1', access: { accessKeyId: '', secretAccessKey: '' } }, copies: { buckets: { address: 'https://copies.example.org:8443', usersAddress: '', region: 'eu-north-1', access: { accessKeyId: '', secretAccessKey: '' } } } },
     signIn: { issuer: 'https://login.acme.example/tenant', hosts: ['login.acme.example', 'keys.acme.example:8443'] },
   })
-  expect(own).toEqual([{ address: 'app.example.com', why: 'studio' }, { address: 's3.eu-central-1.example.net', why: 'files' }, { address: 'login.acme.example', why: 'sign_in' }, { address: 'keys.acme.example:8443', why: 'sign_in' }])
+  expect(own).toEqual([{ address: 'app.example.com', why: 'studio' }, { address: 's3.eu-central-1.example.net', why: 'files' }, { address: 'copies.example.org:8443', why: 'copies' }, { address: 'login.acme.example', why: 'sign_in' }, { address: 'keys.acme.example:8443', why: 'sign_in' }])
   expect(listOf(own, ['z.example', 'a.example', 'login.acme.example'])).toEqual(listOf(own, ['a.example', 'z.example']))
-  expect(ownAddresses({ studioAddress: 'http://localhost:4100', region: { buckets: null }, signIn: null })).toEqual([{ address: 'localhost:4100', why: 'studio' }])
+  expect(ownAddresses({ studioAddress: 'http://localhost:4100', region: { buckets: null, copies: { folder: '/tmp/copies' } }, signIn: null })).toEqual([{ address: 'localhost:4100', why: 'studio' }])
 })

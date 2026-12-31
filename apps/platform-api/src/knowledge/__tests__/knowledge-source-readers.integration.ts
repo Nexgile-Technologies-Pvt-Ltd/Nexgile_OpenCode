@@ -2,7 +2,7 @@
  * SRC-6.3 (#909): who may read a copied file is asked at its source, against PostgreSQL (../readers/, migrations of #909):
  *
  * - The permissions come with the copy, and no moment lets anybody in before. They are asked again before an answer when they
- *   are older than 60 minutes, for two seconds at most, and once a day for every file.
+ *   are older than 60 minutes (a file by itself: a minute), for two seconds at most, and once a day for every file.
  * - A source that does not answer, one file that fails, a group that is known, a run that was lost, a switch that is off.
  *
  * The document system is the one in memory (memory-connector.ts). ./knowledge-source-readers-http.integration.ts goes from a
@@ -206,6 +206,61 @@ describe('before an answer', () => {
     expect((await app.call(P.outsider, 'GET', `${org()}/knowledge/${ids.pay}`)).status).toBeGreaterThanOrEqual(403)
     expect((await app.call(null, 'GET', `${org()}/knowledge/${ids.pay}`)).status).toBe(401)
     expect(asked()).toEqual([])
+  })
+
+  // SWI-4 (#2274)
+  test('a file by itself is asked about when that is a minute old: a right that was taken away does not open it, nor what a group had', async () => {
+    m.put(doc('pay'), doc('plan'))
+    m.groups.set('HR', [them('viewer')])
+    says({ pay: only(them('editor'), them('viewer')), plan: only(them('editor'), team('HR')) })
+    const { sourceId, ids } = await copied()
+    // it was read with the copy
+    expect([await opens(P.viewer, ids.pay!), asked()]).toEqual([200, []])
+    await later(sourceId, 2)
+    says({ pay: only(them('editor')), plan: only(them('editor'), team('HR')) })
+    m.groups.set('HR', [])
+    expect((await finds(P.viewer)).names).toEqual(['pay.md', 'plan.md'])
+    expect(asked()).toEqual([])
+    expect([await opens(P.viewer, ids.pay!), await opens(P.viewer, ids.plan!), asked(), groupsRead()]).toEqual([404, 404, ['pay', 'plan'], ['HR']])
+    // and with that the search knows it too
+    expect((await finds(P.viewer)).names).toEqual([])
+    m.forget()
+    expect([await opens(P.editor, ids.pay!), await opens(P.editor, ids.plan!), asked()]).toEqual([200, 200, []])
+  })
+
+  test('the same document in two sources: each copy has the readers of its own place', async () => {
+    m.put(doc('pay'))
+    says({ pay: only(them('editor')) })
+    const closed = await copied()
+    const open = new MemoryConnector('memory')
+    open.put(doc('pay'))
+    const other = await connected({ readersRule: 'everyone', connectionId: await connection() })
+    await sync(other, { deps: depsWith([open]) })
+    await convert()
+    const [copy] = await files(other)
+    expect([await opens(P.editor, closed.ids.pay!), await opens(P.editor, copy!.id)]).toEqual([200, 200])
+    expect([await opens(P.viewer, closed.ids.pay!), await opens(P.viewer, copy!.id)]).toEqual([404, 200])
+    expect([(await finds(P.editor)).names.length, (await finds(P.viewer)).names]).toEqual([2, [copy!.name]])
+    // the one goes there, the other stays
+    m.remove('pay')
+    await sync(closed.sourceId, { deps: depsWith([m]) })
+    expect(await opens(P.viewer, copy!.id)).toBe(200)
+  })
+
+  test('a file by itself whose source is away or slow opens as of the last hour, and nothing is made older by it', async () => {
+    m.put(doc('pay'))
+    says({ pay: only(them('viewer')) })
+    const { sourceId, ids } = await copied()
+    await later(sourceId, 2)
+    m.who = () => Promise.reject(new ConnectorError('unavailable'))
+    expect([await opens(P.viewer, ids.pay!), await opens(P.editor, ids.pay!), await kept(sourceId)]).toEqual([200, 404, { pay: ['mirrored', null, 2] }])
+    m.who = (_file, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new ConnectorError('unavailable')), { once: true }))
+    const began = performance.now()
+    expect([await opens(P.viewer, ids.pay!), await opens(P.viewer, ids.pay!), await kept(sourceId)]).toEqual([200, 200, { pay: ['mirrored', null, 2] }])
+    // both share one wait
+    expect(performance.now() - began).toBeLessThan(3_500)
+    await later(sourceId, 61)
+    expect(await opens(P.viewer, ids.pay!)).toBe(503)
   })
 
   test('a source that does not answer in two seconds: its file is left out and named, the others are there, and nobody waits for it twice', async () => {

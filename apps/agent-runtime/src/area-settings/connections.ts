@@ -20,7 +20,7 @@ import type { Mirror } from '@nexgile/agent-runtime/connectors/web'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { type ConnectionNeed, sayNeeds } from '@nexgile/agent-runtime/releases'
 import { isPlaceOfPage, nameIn, SECRET_PLACES, type SecretPlace } from '@nexgile/agent-runtime/secrets'
-import { type AreaTx, deleteConnection, deleteSecret, deleteStoredSecret, forgetConnectionLook, lockReleases, putConnection } from '@nexgile/agent-runtime/store'
+import { type AreaTx, deleteConnection, deleteSecret, deleteStoredSecret, forgetConnectionLook, isConnectionCheckAtWork, lockReleases, type PersonInArea, putConnection } from '@nexgile/agent-runtime/store'
 import { mirrorSecret } from '@nexgile/agent-connectors/secrets'
 import { WELL_KNOWN_SERVERS, wellKnownAt, type WellKnownServer } from '@nexgile/agent-connectors/servers'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
@@ -61,9 +61,11 @@ export interface ServerRules {
   /** Also where its name leads now. `servers`: it stands for the machines that are listed in the DNS under this other name. */
   look(areaId: string, address: string, kind?: string, servers?: string): Promise<string | null>
 }
-/** An index of the company that is a database. In the words of the rules it is one. */
+/** A knowledge base has one of each of these. */
+const BY_BASE: readonly string[] = ['index', 'graph']
+/** An index of the company that is a database, or a graph. In the words of the rules it is one. */
 const DATABASE = 'database'
-const inWords = (kind: string, { encryptedBy }: Pick<NamedAddress, 'encryptedBy'>): string => (kind === 'index' && encryptedBy ? DATABASE : kind)
+const inWords = (kind: string, { encryptedBy }: Pick<NamedAddress, 'encryptedBy'>): string => ((kind === 'index' || kind === 'graph') && encryptedBy ? DATABASE : kind)
 
 /** Every address of the machines that are listed under this name. One that leads nowhere makes all of it unknown. */
 export type AskServers = (name: string) => Promise<string[]>
@@ -151,6 +153,8 @@ export interface AroundConnections extends AroundSecrets {
   activeReleases?: ActiveReleases
   /** What the rules of the organisation say to a model. Without it, nobody asks them when somebody chooses one. */
   modelRules?: ModelRules
+  /** Whom roles and addresses reach in the area. Without it, nobody asks whether they are there. */
+  peopleFor?(areaId: string, who: { roles: readonly string[]; people: readonly string[] }): Promise<PersonInArea[]>
 }
 
 export function connectionsKind({ areas, development, folder }: Pick<Settings, 'areas' | 'development' | 'folder'>, clock: Pick<Clock, 'now'>, rules: ServerRules = serverRules({ areas, development }), { needsOf, bring }: AroundConnections = {}): KeyedKind<ConnectionSettings> {
@@ -210,8 +214,10 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
       // each secret of the area has one name, and those of a worker have one of their own
       const isTaken = own !== undefined && others.some(({ moreSecrets = [] }) => moreSecrets.some(({ name }) => name === key))
       const taken = new Set(others.flatMap((one) => [one.name, ...secretNames(one)]))
+      const base = own && BY_BASE.includes(own.kind) ? others.find(({ kind, settings }) => kind === own.kind && settings.base === own.settings.base) : undefined
       const twice = (own?.moreSecrets ?? []).filter(({ name }) => taken.has(name))
       return [
+        ...(base ? [{ path: ['settings', 'base'], message: `is the knowledge base "${String(base.settings.base)}", which has its ${base.kind} at the connection "${base.name}" already` }] : []),
         ...(isTaken ? [{ path: [], message: `cannot be called "${key}": a secret of a worker has this name already` }] : []),
         ...twice.map(({ name, field }) => ({ path: ['secrets', field], message: `makes the name "${name}", which another connection or secret of this area has already` })),
         ...(Object.keys(would).length > MOST_CONNECTIONS ? [{ path: [], message: `would be connection ${MOST_CONNECTIONS + 1} of this area, and it can have ${MOST_CONNECTIONS}` }] : []),
@@ -223,6 +229,8 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
         return {
           hold: lockReleases,
           async problems(tx: AreaTx, { key: name, before, after }: { key: string; before: ConnectionSettings | undefined; after: ConnectionSettings | undefined }) {
+            // what the check has made over there would stay, and nobody would know where
+            if (!after && (await isConnectionCheckAtWork(tx, name, clock.now()))) return [{ path: [], message: `The connection "${name}" is being checked at the moment. Stop the check on its page first: then it takes away what it has made.` }]
             // what a release needs stays as it is, whatever else of the connection changes
             if (after && before?.kind === after.kind) return []
             const said = sayNeeds(name, await needsIn(tx, name), after?.kind ?? null)

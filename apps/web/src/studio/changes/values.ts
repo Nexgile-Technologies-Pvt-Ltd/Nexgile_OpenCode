@@ -470,10 +470,20 @@ export const reachedOf: Phrase = (value, say) => {
   const said = [...(itemsOf(sites).length > 0 ? [names(sites, say)] : []), ...(has(packages) ? [packagesOf(packages, say)] : [])]
   return said.length > 0 ? said.join('; ') : say.t('studio.changes.value.reachesNothing')
 }
+/** Which repository an agent works in, where that is, and with which branches. */
+export const repositoryOf: Phrase = (value, say) => {
+  const { connection, repository, from, branch } = fieldsOf(value)
+  return [
+    say.t('studio.changes.value.repository', { name: any(repository, say), connection: raw(connection) }),
+    ...(has(from) ? [say.t('studio.changes.value.repositoryFrom', { branch: any(from, say) })] : []),
+    ...(has(branch) ? [say.t('studio.changes.value.repositoryBranch', { branch: any(branch, say) })] : []),
+  ].join(', ')
+}
 /** What a workbench is like: what is installed on it, and what it reaches. */
 export const workbenchOf: Phrase = (value, say) => {
-  const { image, network } = fieldsOf(value)
-  return say.t('studio.changes.value.workbench', { image: word('image')(image, say), reaches: reachedOf(network, say) })
+  const { image, network, repositories } = fieldsOf(value)
+  const said = say.t('studio.changes.value.workbench', { image: word('image')(image, say), reaches: reachedOf(network, say) })
+  return itemsOf(repositories).length === 0 ? said : say.t('studio.changes.value.workbenchIn', { said, repositories: itemsOf(repositories).map((one) => repositoryOf(one, say)).join('; ') })
 }
 /** Of a script: what is not written is the usual one. */
 export const scriptLimits: Phrase = (value, say) => {

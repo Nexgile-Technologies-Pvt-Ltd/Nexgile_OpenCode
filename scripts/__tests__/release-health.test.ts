@@ -221,11 +221,12 @@ describe('docs/release.md "Before a stable release"', () => {
     return end === -1 ? rest : rest.slice(0, end)
   }
 
-  test('the go/no-go list has the 22 lines of DSK-16 step 1, the nine security lines among them, with Line, Evidence and Result', () => {
+  test('the go/no-go list has the 22 lines of DSK-16 step 1, the nine security lines among them, and the one of Specs in depth (MSR-4), with Line, Evidence and Result', () => {
     const rows = section('### The go/no-go list').split('\n').filter(line => line.startsWith('| '))
     expect(rows[0]).toBe('| Line | Evidence | Result |')
     const lines = rows.slice(1)
-    expect(lines).toHaveLength(22)
+    expect(lines).toHaveLength(22 + 1)
+    expect(lines.filter(row => row.includes('bun run specs:depth gate'))).toHaveLength(1)
     for (const row of lines) expect(row.endsWith('| |'), row).toBe(true)
     const nine = ['check-electron-support.ts --release', 'bun audit --audit-level=high --json', 'security bug', 'Expiry dates more than 90 days away',
       'Offline backups', 'acknowledged a test message within 48 hours', 'Sentry alert rules', 'network capture of DSK-08 step 7', 'THIRD_PARTY_LICENSES.txt']

@@ -57,6 +57,9 @@ export const isSamePage = (a: PageRef, b: PageRef): boolean => a.messageId === b
 /** Whether somebody can take it over now. */
 export const waits = (page: Pick<PageToTake, 'state'>): boolean => page.state === 'waits' || page.state === 'text_waits'
 
+/** Whether what it says can be read before it is a page of the project: of an own chat, or (WHL-3) of a run with a tree, which everybody reads. */
+export const mayReadPage = (page: Pick<PageToTake, 'of' | 'chatId' | 'mayRead'>): boolean => page.mayRead === true || (page.of === null && page.chatId !== null)
+
 export interface PageGroups {
   /** They wait, and somebody should look at them first. */
   flagged: PageToTake[]
@@ -95,6 +98,10 @@ const REASON_KEYS: Record<Exclude<PageFlagReason, 'said'>, string> = {
   sections: 'specs.takeOver.flag.sections',
   sources: 'specs.takeOver.flag.sources',
   twice: 'specs.takeOver.flag.twice',
+  asked: 'specs.takeOver.flag.asked',
+  told: 'specs.takeOver.flag.told',
+  cases: 'specs.takeOver.flag.cases',
+  unlooked: 'specs.takeOver.flag.unlooked',
 }
 
 export function flagWords(flag: PageFlag, t: T): string {
@@ -212,7 +219,9 @@ function keyFor(page: PageRef, text: string | undefined): string {
  */
 export async function takeOver(client: SpecsClient, orgId: string, page: PageToTake, own: OwnWords | null): Promise<Took> {
   if (page.state === 'text_waits') {
-    const { skipped } = await client.call('specs.suggestions.decide', { params: { orgId, documentId: page.created!.id }, body: { decision: 'accept', ids: page.suggestionIds } }, { idempotencyKey: createIdempotencyKey() })
+    // deciding twice changes nothing, so this route takes no key
+    const { decided, skipped } = await client.call('specs.suggestions.decide', { params: { orgId, documentId: page.created!.id }, body: { decision: 'accept', ids: page.suggestionIds } })
+    if (decided.length === 0 && skipped.every((s) => s.reason === 'already_decided')) return { is: 'there', ownWordsLeft: false }
     return { is: 'taken', short: skipped.filter((s) => s.reason !== 'already_decided').length, sourcesLeft: 0 }
   }
   const text = textToSend(own)

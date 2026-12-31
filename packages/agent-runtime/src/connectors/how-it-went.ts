@@ -2,7 +2,7 @@
 import type { NotDrafted } from '../knowledge-bases/drafts.ts'
 import type { NotSorted, SearchAnswer } from '../search/index.ts'
 
-const NOT_SORTED: Record<NotSorted, string> = {
+export const WHY_NO_MODEL: Record<NotSorted, string> = {
   no_model: 'no model is set up for that',
   away: 'the model that does it did not answer',
   late: 'the model that does it did not answer in time',
@@ -22,8 +22,11 @@ type Went = Pick<SearchAnswer, 'parts' | 'under' | 'underCount' | 'alike' | 'not
 
 /** Everything that was found fits less than the lowest score. */
 export const isAllUnder = (answer: Went | null): boolean => answer !== null && answer.parts.length === 0 && answer.underCount > 0
-export const nothingFits = (system: string, least: number): string =>
-  `Nothing in ${system} fits this question well enough: what comes nearest lies under its lowest score of ${least}, so you do not get it. Ask once more in a whole sentence and in other words. When that finds nothing either, say that you do not know.`
+/** `least`: null where several have a lowest score each. */
+export const nothingFits = (system: string, least: number | null): string =>
+  `Nothing in ${system} fits this question well enough: what comes nearest lies under ${least === null ? 'the lowest score there' : `its lowest score of ${least}`}, so you do not get it. Ask once more in a whole sentence and in other words. When that finds nothing either, say that you do not know.`
+
+export const inFirstOrder = (notSorted: NotSorted | null): string[] => (notSorted === null ? [] : [`The parts stand in their first order, because they were not read again: ${WHY_NO_MODEL[notSorted]}.`])
 
 export function howItWent(answer: Went, { least, notDrafted }: { least: number; notDrafted: NotDrafted | null }): string[] {
   const { underCount, alike, notSorted } = answer
@@ -31,7 +34,7 @@ export function howItWent(answer: Went, { least, notDrafted }: { least: number; 
   return [
     ...(underCount > 0 && !isAllUnder(answer) ? [`${isOne ? 'One more part lies' : `${underCount} more parts lie`} under the lowest score of ${least}, so you do not get ${isOne ? 'it' : 'them'}.`] : []),
     ...(alike.length > 0 ? [`${wasAlike ? 'One part made' : `${alike.length} parts made`} room for others because a better one says nearly the same.`] : []),
-    ...(notSorted !== null ? [`The parts stand in their first order, because they were not read again: ${NOT_SORTED[notSorted]}.`] : []),
+    ...inFirstOrder(notSorted),
     ...(notDrafted !== null && notDrafted !== 'for_decision' ? [`The question was searched without a drafted answer: ${NOT_DRAFTED[notDrafted]}.`] : []),
   ]
 }

@@ -55,14 +55,18 @@ export class MadeUpRelay {
   }
 
   private signed(method: string, path: string, body: string | Uint8Array, wrong: Wrong = {}, contentType = 'application/json', signal?: AbortSignal): Promise<Response> {
+    const headers = this.headersOf(method, path, body, wrong, contentType)
+    return this.app.fetch(`http://api.test${path}`, { method, headers, ...(method === 'GET' ? {} : { body: body as NonNullable<RequestInit['body']> }), ...(signal ? { signal } : {}) })
+  }
+
+  headersOf(method: string, path: string, body: string | Uint8Array, wrong: Wrong = {}, contentType = 'application/json'): Record<string, string> {
     const sha = (b: string | Uint8Array) => createHash('sha256').update(b).digest('hex')
     const time = String(wrong.time ?? this.clock.now)
     const nonce = wrong.nonce ?? randomBytes(16).toString('hex')
     const digest = wrong.digest ?? sha(wrong.signed?.body ?? body)
     const text = `nexgile-relay-1\n${wrong.signed?.method ?? method}\n${wrong.signed?.path ?? path}\n${time}\n${nonce}\n${digest}`
     const signature = sign(null, Buffer.from(text), wrong.key ?? this.keys.privateKey).toString('base64url')
-    const headers = { 'content-type': contentType, 'x-relay-id': wrong.relayId ?? this.relayId, 'x-relay-time': time, 'x-relay-nonce': nonce, 'x-relay-digest': digest, 'x-relay-signature': signature, ...wrong.headers }
-    return this.app.fetch(`http://api.test${path}`, { method, headers, ...(method === 'GET' ? {} : { body: body as NonNullable<RequestInit['body']> }), ...(signal ? { signal } : {}) })
+    return { 'content-type': contentType, 'x-relay-id': wrong.relayId ?? this.relayId, 'x-relay-time': time, 'x-relay-nonce': nonce, 'x-relay-digest': digest, 'x-relay-signature': signature, ...wrong.headers }
   }
 
   workBody(over: object = {}): string {

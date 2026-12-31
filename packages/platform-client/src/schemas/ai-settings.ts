@@ -138,6 +138,7 @@ const AiPrice = z.number().min(0).max(AI_MODEL_PRICE_MAX)
 /**
  * What a model on a server of the organisation's own can do and costs, which nobody but the organisation knows. A field
  * left out is taken as the workspaces do without it: 131,072 tokens of context, 8,192 for an answer, no pictures, 0 dollars.
+ * Of a provider's own models only the prices are kept (CTL-1): those of the organisation's contract, in place of the provider's list.
  */
 export const AiModelDetails = z.strictObject({
   /** Tokens of the question and the answer together. */

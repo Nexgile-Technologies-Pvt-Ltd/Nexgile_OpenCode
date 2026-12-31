@@ -157,7 +157,7 @@ It opens every run of every area with `encryptionKeys` and reads what came in, w
 bun run apps/agent-runtime/src/main.ts record export --area finance --case 0193… --with-personal-data --files ./0193-files --out 0193.jsonl
 ```
 
-The file has all runs of the case, for each sign the value behind it, what judges and people wrote about a run (`opinion`), and which of its values were replaced for a test (`case-test`). The papers that people sent lie in the new folder. A password or a key is named and not given out. The copy also names your employees and says how your rules work: go through it before you send something on. In Kubernetes, write into `/tmp` of one pod and fetch the file with `kubectl exec <pod> -- cat /tmp/0193.jsonl > 0193.jsonl`.
+The file has all runs of the case, for each sign the value behind it, what judges and people wrote about a run, about a call in it, about its conversation and in a [round](quality.md#judge-the-runs-that-you-choose) (`opinion`), and which of its values were replaced for a test (`case-test`). The papers that people sent lie in the new folder. A password or a key is named and not given out. The copy also names your employees and says how your rules work: go through it before you send something on. In Kubernetes, write into `/tmp` of one pod and fetch the file with `kubectl exec <pod> -- cat /tmp/0193.jsonl > 0193.jsonl`.
 
 **3. Delete them**, as the next section says, and give step 1 once more: it finds nothing.
 

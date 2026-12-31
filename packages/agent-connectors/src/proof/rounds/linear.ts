@@ -29,6 +29,7 @@ export const linear: Round = {
       await change('remove-link', { number })
       const other = await make('make-issue', { team, title: name('a second issue') })
       const { relation } = await change('relate-issues', { issue, kind: 'related', to: other.issue })
+      await read('read-issue', { issue })
       await change('unrelate-issues', { issue, relation })
     })
     // what is changed in the first three minutes belongs to the new issue, and nothing tells it

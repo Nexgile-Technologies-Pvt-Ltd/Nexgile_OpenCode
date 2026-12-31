@@ -1,0 +1,195 @@
+/**
+ * DOR-1 (#2306): the runner's side of a thread that somebody starts from outside the app. The platform decided already who may do it, where
+ * and for how much (`apps/platform-api/src/cowork/threads`); here the thread is made, and gets the later messages.
+ *
+ * - `start`: a thread in the workstream of the checkout's folder, in a worktree of its own. The same id again answers the first
+ *   thread, also after a restart, so that a call whose answer was lost starts nothing twice.
+ * - `send`: a later message goes to the thread as the words of its person, marked as from outside (`takePersonWords`). The same message
+ *   again changes nothing.
+ * - Refusals are codes (`OUTSIDE_THREAD_REFUSALS`), never thrown. Every answer says how the thread stands, as an event would.
+ *
+ * Its changes go to the platform with `outside-events.ts`. docs/cloud/threads-from-outside.md says how the whole works.
+ */
+import { readThreadsIndex } from '@nexgile/shared/threads'
+import {
+  outsideThreadChange,
+  outsideThreadTask,
+  outsideThreadTitle,
+  OUTSIDE_SHOWN_MAX,
+  readSendToOutside,
+  readStartOutside,
+  withOutsideFiles,
+  type OutsideFile,
+  type OutsideThreadChange,
+  type OutsideThreadRefusal,
+  type SendToOutsideThreadRequest,
+  type SendToOutsideThreadResult,
+  type StartOutsideThreadRequest,
+  type StartOutsideThreadResult,
+} from '@nexgile/shared/threads/outside'
+import { getProjectThreadsPath } from '@nexgile/shared/threads/storage'
+import type { ThreadRecord } from '@nexgile/shared/threads/types'
+import { MAX_BUDGET_USD, parseBudget } from '@nexgile/shared/threads/waits'
+import { loadWorkspaceProjects, type LoadedProject } from '@nexgile/shared/projects'
+import { savePastedFile } from './attached-files'
+import type { ProjectCoordinator } from './coordinator'
+import { ThreadStartRefusal } from './coordinator'
+import { ThreadTakesNoWords, type ThreadRunner } from './runner'
+
+/** Why no thread starts in a workstream now, as a refusal of the calls that start one for the platform. */
+export interface StartRefusal {
+  code: 'folder_missing' | 'folder_not_trusted' | 'paused' | 'daily_cap' | 'cost_limit'
+  message: string
+}
+
+export interface OutsideThreadsDeps {
+  root(workspaceId: string): string
+  /** Threads is on in the settings. */
+  threadsOn(): boolean
+  /** The platform switched work from outside off (`cloud.start_outside`). */
+  switchedOff(): boolean
+  /** The workstream of the checkout, made when there is none. */
+  projectOfCheckout(workspaceId: string, root: string, folder: string, repository: string): LoadedProject | StartRefusal
+  startRefusal(workspaceId: string, project: LoadedProject): Promise<StartRefusal | null>
+  dailyCapRefusal(): string | null
+  coordinator(): Pick<ProjectCoordinator, 'startOutsideThread'>
+  runner(): Pick<ThreadRunner, 'schedule' | 'sendFromPerson'>
+  log?: { info(message: string): void; warn(message: string): void }
+}
+
+interface Found {
+  project: LoadedProject
+  thread: ThreadRecord
+}
+
+/** One run for a key at a time: whoever asks for it meanwhile gets its answer. */
+function once<T>(running: Map<string, Promise<T>>, key: string, run: () => Promise<T>): Promise<T> {
+  const first = running.get(key)
+  if (first) return first
+  const mine = run().finally(() => running.delete(key))
+  running.set(key, mine)
+  return mine
+}
+
+const cut = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`)
+
+export class OutsideThreads {
+  /** Starts under way, by id: the same id at the same moment waits for the first. */
+  private readonly starting = new Map<string, Promise<StartOutsideThreadResult>>()
+  /** The same for messages, by thread and message. */
+  private readonly sending = new Map<string, Promise<SendToOutsideThreadResult>>()
+
+  constructor(private readonly deps: OutsideThreadsDeps) {}
+
+  async start(workspaceId: string, raw: unknown): Promise<StartOutsideThreadResult> {
+    const read = readStartOutside(raw)
+    if ('problem' in read) return this.refuse('invalid_input', `A thread from outside cannot start with this. ${read.problem}`)
+    return once(this.starting, `${workspaceId}/${read.request.id}`, () => this.startOnce(workspaceId, read.request))
+  }
+
+  async send(workspaceId: string, raw: unknown): Promise<SendToOutsideThreadResult> {
+    const read = readSendToOutside(raw)
+    if ('problem' in read) return this.refuse('invalid_input', `The thread cannot take this message. ${read.problem}`)
+    return once(this.sending, `${workspaceId}/${read.request.id}/${read.request.messageId}`, () => this.sendOnce(workspaceId, read.request))
+  }
+
+  private async sendOnce(workspaceId: string, request: SendToOutsideThreadRequest): Promise<SendToOutsideThreadResult> {
+    const root = this.deps.root(workspaceId)
+    const found = this.find(root, request.id)
+    if (!found) return this.refuse('thread_gone', 'The thread is no longer in the workspace.')
+    if (found.thread.outside!.taken?.includes(request.messageId)) return { ok: true, how: 'again', now: this.now(found) }
+    if (this.deps.switchedOff()) return this.refuse('feature_disabled', 'Work from outside the app is switched off.')
+    const { project, thread } = found
+    const { door, from, service, person } = request
+    try {
+      const files = this.saved(root, project, request.files)
+      const how = await this.deps.runner().sendFromPerson(workspaceId, project.config.id, thread.id, withOutsideFiles(request.text, files), {
+        author: person,
+        outside: { door, id: request.messageId, ...(from ? { from } : {}), ...(service ? { service: true } : {}) },
+      })
+      this.deps.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} has message ${request.messageId} from outside (${door}): ${how}`)
+      return { ok: true, how, now: this.now(this.find(root, request.id) ?? found) }
+    } catch (error) {
+      if (error instanceof ThreadTakesNoWords) return this.refuse(error.code, error.message)
+      throw error
+    }
+  }
+
+  private async startOnce(workspaceId: string, request: StartOutsideThreadRequest): Promise<StartOutsideThreadResult> {
+    const root = this.deps.root(workspaceId)
+    const same = this.find(root, request.id)
+    if (same) {
+      this.deps.log?.info(`[threads] ${same.project.config.slug}: ${request.id} from outside already has thread ${same.thread.id}`)
+      return { ok: true, now: this.now(same) }
+    }
+    if (this.deps.switchedOff()) return this.refuse('feature_disabled', 'Work from outside the app is switched off.')
+    if (!this.deps.threadsOn()) return this.refuse('threads_off', 'Threads is off in this workspace\'s settings.')
+    const budgetUsd = parseBudget(request.budgetUsd)
+    if (budgetUsd === undefined) return this.refuse('budget_invalid', `A budget is an amount in USD of at least $0.0001 and at most ${MAX_BUDGET_USD}.`)
+    const project = this.deps.projectOfCheckout(workspaceId, root, request.folder, request.repository)
+    if ('code' in project) return this.refuse(project.code, project.message)
+    const refusal = await this.deps.startRefusal(workspaceId, project)
+    if (refusal) return this.refuse(refusal.code, refusal.message)
+
+    const readOnly = request.permissionMode === 'safe'
+    const { config } = project
+    let threadId: string
+    try {
+      threadId = this.deps.coordinator().startOutsideThread(workspaceId, project, {
+        title: outsideThreadTitle(request.title, request.task),
+        task: outsideThreadTask(request, this.saved(root, project, request.files)),
+        outside: {
+          id: request.id,
+          door: request.door,
+          person: request.person,
+          ...(request.from ? { from: request.from } : {}),
+          ...(request.url && /^https?:\/\//i.test(request.url) ? { url: request.url } : {}),
+          ...(request.service ? { service: true } : {}),
+          text: cut(request.task.trim(), OUTSIDE_SHOWN_MAX),
+          ...(request.permissionMode ? { permissionMode: request.permissionMode } : {}),
+        },
+        budgetUsd,
+        ...(readOnly ? { mode: 'chat' as const } : {}),
+        ...(request.baseBranch ? { baseBranch: request.baseBranch } : {}),
+        ...(readOnly || request.openPullRequest === false ? { noPullRequest: true } : request.openPullRequest ? { opensPullRequest: true } : {}),
+        ...(request.sources ? { sources: [...new Set(request.sources)] } : {}),
+      }).threadId
+    } catch (error) {
+      // The daily cap was reached meanwhile, or the volume is full
+      if (error instanceof ThreadStartRefusal) return this.refuse(this.deps.dailyCapRefusal() ? 'daily_cap' : 'disk_full', error.message)
+      throw error
+    }
+    this.deps.log?.info(`[threads] ${config.slug}: ${request.id} from outside (${request.door}) started thread ${threadId}`)
+    // Its worktree takes a moment: who asked hears of the branch with the thread's first change
+    void this.deps.runner().schedule(workspaceId, config.id)
+    return { ok: true, now: this.now(this.find(root, request.id)!) }
+  }
+
+  private find(root: string, outsideId: string): Found | undefined {
+    for (const project of loadWorkspaceProjects(root)) {
+      let threads: ThreadRecord[]
+      try {
+        threads = readThreadsIndex(root, project.config.slug).threads
+      } catch {
+        continue // its threads cannot be read: that of another workstream may be
+      }
+      const thread = threads.find(th => th.outside?.id === outsideId)
+      if (thread) return { project, thread }
+    }
+    return undefined
+  }
+
+  private now({ project, thread }: Found): OutsideThreadChange {
+    return outsideThreadChange({ id: project.config.id, slug: project.config.slug }, thread, new Date())!
+  }
+
+  /** Puts the files beside those that people paste in the workstream's chat, where a thread may read, and answers their paths. */
+  private saved(root: string, project: LoadedProject, files: readonly OutsideFile[] = []): string[] {
+    return files.map(file => savePastedFile(getProjectThreadsPath(root, project.config.slug), file.name, file.data))
+  }
+
+  private refuse(code: OutsideThreadRefusal, message: string): { ok: false; code: OutsideThreadRefusal; message: string } {
+    this.deps.log?.info(`[threads] a call from outside was refused: ${code}`)
+    return { ok: false, code, message }
+  }
+}

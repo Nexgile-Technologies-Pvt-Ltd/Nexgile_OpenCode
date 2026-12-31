@@ -8,6 +8,7 @@ export function Refused({ failure: { error, isHeard } }: { failure: Failure }) {
   const { t } = useTexts()
   if (error === null) return <Notice kind="bad">{t(isHeard ? 'shell.notDone' : 'box.unsure')}</Notice>
   if (error.reason === 'changed') return <Notice kind="bad">{t('outside.changed')}</Notice>
+  if (error.reason === 'no_page') return <Notice kind="bad">{t('outside.front.wrong')}</Notice>
   if (error.reason === 'no_package') return <Notice kind="bad">{t('outside.domain.choose')}</Notice>
   return error.reason === 'no_domain' ? <Notice kind="bad">{t('outside.domain.wrong')}</Notice> : <ErrorWords error={error} />
 }

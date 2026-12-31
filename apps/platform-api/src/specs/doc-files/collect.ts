@@ -17,7 +17,6 @@
  * - A PDF of more text than its maker can hold is several volumes (BIG-1, `volumes.ts`), each with what belongs to its own documents.
  * - Where the code does something else today (QAL-2) stands below each such place, and as a list at the end (`code-today.ts`).
  */
-import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Db, OrgTx } from '@nexgile/db'
 import { ATTACHMENT_IMAGE_TYPES, COMMENT_MENTION, DOCUMENT_FILE_LIMITS, isAttachmentVideoType, type CommentAnchor, type DocumentFileFormat, type DocumentFilePart, type DocumentFileSet, type RequirementSource, type CodeToday } from '@nexgile/platform-client'
@@ -59,7 +58,7 @@ interface FileOptions {
 export interface DocumentsRequest extends FileOptions {
   /** PGE-7: everything on one page of this paper (one document only). */
   onePage?: 'a4' | 'letter'
-  of: { documentId: string } | Exclude<DocumentFileSet, { parityPlanId: string } | { cutoverPlanId: string }>
+  of: { documentId: string } | Exclude<DocumentFileSet, { parityPlanId: string } | { cutoverPlanId: string } | { recoveryRunId: string }>
 }
 /** A file of a parity plan's list (`parity.ts`). */
 export interface ParityRequest extends FileOptions {
@@ -71,11 +70,18 @@ export interface ParityRequest extends FileOptions {
 export interface CutoverRequest extends FileOptions {
   of: Extract<DocumentFileSet, { cutoverPlanId: string }>
 }
+/** A file of the report of a long run (`report.ts`). */
+export interface ReportRequest extends FileOptions {
+  of: Extract<DocumentFileSet, { recoveryRunId: string }>
+  /** Lines that the person did not get when they asked, because they may not open what these are from. */
+  closed?: number
+}
 /** What a file is made of: `spec_document_files.request`. */
-export type DocumentFileRequest = DocumentsRequest | ParityRequest | CutoverRequest
+export type DocumentFileRequest = DocumentsRequest | ParityRequest | CutoverRequest | ReportRequest
 
 export const isParity = (request: DocumentFileRequest): request is ParityRequest => 'parityPlanId' in request.of
 export const isCutover = (request: DocumentFileRequest): request is CutoverRequest => 'cutoverPlanId' in request.of
+export const isReport = (request: DocumentFileRequest): request is ReportRequest => 'recoveryRunId' in request.of
 
 export interface CollectEnv {
   db: Db
@@ -180,7 +186,6 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
   const made: Collected[] = []
   for (const [i, own] of volumes.entries()) {
     const at = `volume-${i + 1}`
-    await mkdir(join(folder, at))
     made.push(await collectParts(env, orgId, userId, projectId, request, { ...scope, parts: own }, { number: i + 1, all: volumes.length }, join(folder, at), t))
   }
   const sum = (of: (c: Collected) => number) => made.reduce((n, c) => n + of(c), 0)

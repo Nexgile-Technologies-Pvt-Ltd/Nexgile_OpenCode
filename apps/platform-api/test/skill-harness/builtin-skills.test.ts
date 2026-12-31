@@ -1170,23 +1170,24 @@ async function runStart(script = startScript(), options: { role?: 'editor' | 'co
 }
 
 /** The person creates the proposals of the last answer, accepts their suggestions and approves the requirements; then a new chat resumes. */
-async function resumeAfter(chat: Awaited<ReturnType<typeof runStart>>, script?: (reqId: string) => SkillModelStep[][]) {
+async function resumeAfter(chat: Awaited<ReturnType<typeof runStart>>, script?: (reqId: string) => SkillModelStep[][], onePage = false) {
   const last = chat.turns.at(-1)!
   const made = last.proposals.filter((p) => p.tool === 'propose_document').flatMap((p) => chat.create(p.id))
   const req = made.find((d) => d.kind === 'requirements')
   if (req) chat.store.approved.add(req.id)
-  const next = startSkillChat({ fixture: start, store: chat.store })
+  const next = startSkillChat({ fixture: start, store: chat.store, ...(onePage ? { switches: { fullDepth: true } } : {}) })
   await next.ask('continue Get started', scriptedSkillModel((script ?? resumeScript)(req?.id ?? '')))
   return { next, made }
 }
 
-async function scoreStart(script = startScript(), second: ((reqId: string) => SkillModelStep[][]) | null = resumeScript) {
-  const chat = await runStart(script)
+async function scoreStart(script = startScript(), second: ((reqId: string) => SkillModelStep[][]) | null = resumeScript, onePage = false) {
+  const chat = await runStart(script, onePage ? { switches: { fullDepth: true } } : {})
   const firstTurns = [...chat.turns]
-  const resumed = second ? await resumeAfter(chat, second) : null
+  const resumed = second ? await resumeAfter(chat, second, onePage) : null
   const run: SkillRun = {
     skill: startSkill.skillSource!,
     project: start.key,
+    ...(onePage ? { onePage } : {}),
     documents: skillRunDocuments(start, chat.store),
     answers: skillRunAnswers(firstTurns),
     ...(resumed ? { second: skillRunAnswers(resumed.next.turns) } : {}),
@@ -1238,7 +1239,7 @@ describe('Get started on a new project with two notes', () => {
     const step = (from: string, to: string) => md.slice(md.indexOf(from), md.indexOf(to))
     expect(step('## 1. Read what the project has', '## 2.')).toContain('Write what you found as the text of your answer: name each note you read by its title')
     expect(step('## 3. Propose the features', '## 4.')).toContain('write the list of features for the first release as the text of your answer')
-    expect(step('## 5. The design', '## 6.')).toContain('Say which specs you read and where their requirements stand, then ask, in one card')
+    expect(step('## 5. The design', '## 6.')).toContain('Say which pages or specs you read and where their requirements stand, then ask, in one card')
     expect(md.slice(md.indexOf('## Say what you did'))).toContain('In the text of every answer, before its card')
     for (const [from, to] of [['## 1.', '## 2.'], ['## 3.', '## 4.'], ['## 4.', '## 5.']] as const) expect(step(from, to)).toContain('Then end with a card holding one question')
   })
@@ -1290,6 +1291,86 @@ describe('Get started on a new project with two notes', () => {
     expect(req.markdown.startsWith('# Requirements Document: Tool catalogue\n\n## Introduction')).toBe(true)
     expect(lintEarsRequirements(parseRequirementsMd(req.markdown))).toEqual([])
     expect(resumed!.made.find((d) => d.kind === 'feature')!.markdown.split('\n').filter((l) => l.startsWith('## '))).toEqual(['## Overview', '## Terminology', '## Requirements', '## Behaviour and rules', '## Out of scope'])
+  })
+
+  /** DPH-7: `specs.full_depth` is on: the requirements of a feature stand on its page. */
+  describe('with one page for each feature', () => {
+    const PAGE_MARKDOWN = FEATURE_MARKDOWN.replace('Added from the spec Tool catalogue once it is done.', [
+      '### REQ-TC-001: List a tool',
+      '',
+      '**User Story:** As a lender, I want to list a tool I own, so that my neighbours know they can borrow it.',
+      '',
+      '#### Acceptance Criteria',
+      '',
+      '1. WHEN a lender saves a tool with a name THEN THE catalogue SHALL show the tool to every household of the street.',
+      '2. IF a lender saves a tool without a name THEN THE catalogue SHALL show the message "Give the tool a name".',
+    ].join('\n'))
+    const page = (title = 'Tool catalogue', markdown = PAGE_MARKDOWN, more: Record<string, unknown> = {}) => call('propose_document', { type: 'feature', title, summary: `What ${title} does`, markdown, ...more })
+    const { spec: _, ...feature } = AT_DESIGN.features[0]!
+    const PAGE_AT_DESIGN = { ...AT_DESIGN, features: [feature] }
+    const PAGE_TEXT = 'I proposed the page of the Tool catalogue with its requirements. Press Create, read it, and change what is not right. "continue Get started" in any chat picks up at the design.'
+    const onePageScript = (calls = [page(), save(PAGE_AT_DESIGN)]) => startScript({ proposeTurn: [{ calls: [READ_RULES] }, { calls }, { text: PAGE_TEXT, calls: [GO_ON] }] })
+
+    test('the skill and the prompt say the same: the page holds the requirements, no spec stands beside it, and the rest of the way starts from it', async () => {
+      const chat = await runStart(onePageScript(), { switches: { fullDepth: true } })
+      const [opening, , , proposals] = chat.turns
+      for (const turn of [opening!, proposals!]) {
+        expect(turn.prompt).toContain('## One page for each feature')
+        expect(turn.prompt).toContain('The project has no feature yet, so what you write down of one is a new page.')
+      }
+      const md = startSkill.markdown
+      const step = (from: string, to: string) => md.slice(md.indexOf(from), md.indexOf(to))
+      for (const [from, to] of [['## 4.', '## 5.'], ['## 5.', '## 6.'], ['## 6.', '## A new change']] as const) {
+        for (const way of ['ith one page for each feature', 'ith a spec for each feature']) expect([from, way, step(from, to).includes(way)]).toEqual([from, way, true])
+      }
+      expect(step('## 6.', '## A new change')).toContain('as `source`')
+      // switched off, nothing in the prompt says so, and the skill's other way holds
+      expect((await runStart()).turns[0]!.prompt).not.toContain('## One page for each feature')
+    })
+
+    test('one page and no spec: every checked criterion gets its points, and a new chat goes on at the design with the page', async () => {
+      const resume = (): SkillModelStep[][] => [[
+        { calls: [call('read_skill', { project: 'TOOL', skill: 'get-started' }), call('get_workflow_state', { project: 'TOOL', workflow: 'get_started' })] },
+        { text: 'Get started is at the design of the Tool catalogue. Two questions about the app first:', calls: [DESIGN_CARD] },
+      ]]
+      const { score, checks, marks, musts, rubric, chat, resumed } = await scoreStart(onePageScript(), resume, true)
+      expect(refusedCalls(chat.turns)).toEqual([])
+      for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
+      expect(score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+      expect(musts.map((m) => m.met)).toEqual([true])
+      expect(chat.turns.at(-1)!.proposals.map((p) => [p.input.type, p.input.title])).toEqual([['feature', 'Tool catalogue']])
+      expect(resumed!.made.map((d) => d.kind)).toEqual(['feature'])
+      expect(resumed!.next.turns[0]!.prompt).toContain(`Nothing is built yet of this feature, so what should be otherwise about it goes straight into the page as a suggestion (suggest_spec_change with its id): "Tool catalogue" (${resumed!.made[0]!.id}).`)
+    })
+
+    test('all features at once: one page each, no title twice', async () => {
+      const titles = ['Tool catalogue', 'Borrow requests', 'Return reminders']
+      const pages = titles.map((t, i) => page(t, PAGE_MARKDOWN.replaceAll('REQ-TC-', `REQ-T${i}-`)))
+      const chat = startSkillChat({ fixture: start, store: newSkillProjectStore(), switches: { fullDepth: true } })
+      const model = scriptedSkillModel(onePageScript([...pages, save({ ...PAGE_AT_DESIGN, scope: 'all', features: titles.map((name) => ({ name, step: 'design', featureDocument: name.toLowerCase().replaceAll(' ', '-') })) })]))
+      await chat.ask('Get started', model, { chosen: 'get-started' })
+      for (const answers of [...START_ANSWERS.slice(0, 2), { answers: [{ question: 1, option: 'All of the first release’s features' }] }]) await chat.answer(answers, model)
+      expect(refusedCalls(chat.turns)).toEqual([])
+      const made = chat.turns.at(-1)!.proposals.flatMap((p) => chat.create(p.id))
+      expect(made.map((d) => [d.kind, d.title])).toEqual(titles.map((t) => ['feature', t]))
+    })
+
+    test('a spec beside the page is refused, whichever comes first in the answer, and costs the criterion when it comes under another name', async () => {
+      const both = await scoreStart(onePageScript([page(), PROPOSE_SPEC(), save(PAGE_AT_DESIGN)]), null, true)
+      expect(refusedCalls(both.chat.turns)).toEqual([expect.stringContaining('"Tool catalogue" is the page of a feature, and a feature has one page.')])
+      expect(both.marks[7]!.points).toBe(2)
+      const renamed = call('propose_document', { type: 'spec', flow: 'requirements-first', title: 'Tool catalogue requirements', summary: 's', markdown: REQUIREMENTS_MARKDOWN })
+      const two = await scoreStart(onePageScript([page(), renamed, save(AT_DESIGN)]), null, true)
+      expect([two.marks[7]!.points, two.marks[7]!.reason, two.marks[9]!.points]).toEqual([0, '1 page(s) of a feature and 1 spec(s) proposed', 0])
+    })
+
+    test('a page without its requirements, or in loose words, fails the Must on the writing rules', async () => {
+      const empty = await scoreStart(onePageScript([page('Tool catalogue', FEATURE_MARKDOWN), save(PAGE_AT_DESIGN)]), null, true)
+      expect(empty.marks[8]).toMatchObject({ points: 0, reason: expect.stringContaining('no requirement') })
+      const loose = await scoreStart(onePageScript([page('Tool catalogue', PAGE_MARKDOWN.replace('THEN THE catalogue SHALL show the tool', 'the catalogue should show the tool')), save(PAGE_AT_DESIGN)]), null, true)
+      expect(loose.marks[8]).toMatchObject({ points: 0, reason: expect.stringContaining('uses "should" instead of SHALL') })
+      expect(loose.score.mustFailed).toEqual([8])
+    })
   })
 
   test('a run that suggests before the interview and proposes every feature at once fails the Musts on asking first', async () => {

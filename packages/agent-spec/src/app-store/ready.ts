@@ -64,7 +64,7 @@ export const READY: readonly Ready[] = [
     id: 'prepare-visit',
     area: 'sales',
     title: 'Prepare a visit',
-    needs: ['cnx', 'fil', 'flw'],
+    needs: ['cnx', 'fil', 'flw', 'qua'],
     description: 'Somebody goes to see a customer. Three systems say who the company is, who works there and how to get there with the traffic of that hour, and an agent writes down what to talk about. The result is one page and a map. When a street is in several towns, a person says which one is meant.',
   },
   {

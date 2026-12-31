@@ -242,17 +242,20 @@ export const memoryServiceRoutes = [
     who: CHANGES,
     feature: FEATURE,
     summary: 'Gives another key for the memory service of the area. It has to open the same account: a key with which the entries of the area cannot be seen is refused (`other_account`). No route gives a key out again.',
-    body: z.strictObject({ value: z.string().max(20_000), /** Which one, while the area moves from one to another. Left out: the one that agents read from. */ service: ServiceName.optional() }),
+    body: z.strictObject({ value: z.string().max(20_000), /** Which one, while the area moves from one to another. Left out: the one that agents read from. */ service: ServiceName.optional(), /** For one that uses a secret of the area: why it gets its own key again. That is a change of its setting. */ reason: Reason.optional() }),
     errors: ['conflict', 'unavailable'],
-    answer: null,
-    async handle({ runtime, area, caller, body: { value, service } }) {
+    /** `waits`: another administrator has to agree first that it gets its own again. The key is given after that. */
+    answer: z.object({ state: z.enum(['given', 'waits']) }),
+    async handle({ runtime, area, caller, body: { value, service, reason: why } }) {
       const by = personOf(caller).id
-      const answer = await runtime.memoryServicePages.giveKey(area, service ?? null, value, by)
+      const answer = await runtime.memoryServicePages.giveKey(area, service ?? null, value, by, why ?? null)
       if (answer.kind === 'no_service') throw new HttpError('not_found', NO_SERVICE)
-      if (answer.kind === 'named') throw new HttpError('conflict', `This memory service uses the secret "${answer.secret}" of the area. Renew that one.`, { reason: 'named' })
+      if (answer.kind === 'named') throw new HttpError('conflict', `This memory service uses the secret "${answer.secret}" of the area. Renew that one, or say with "reason" why the service gets its own key again.`, { reason: 'named' })
+      if (answer.kind === 'refused') throw settingRefusal(answer)
       if (answer.kind === 'elsewhere') throw new HttpError('conflict', 'The key of this memory service lies in the key service of the company. Change it there.', { reason: 'elsewhere' })
       if (answer.kind === 'not_good') throw notGood(answer)
       runtime.log.info('memory_service_key_given', { area, by })
+      return { state: answer.kind }
     },
   }),
   route({

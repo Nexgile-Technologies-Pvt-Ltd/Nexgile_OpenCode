@@ -61,8 +61,9 @@ const GUEST_TOKEN_SCOPES: ReadonlySet<ApiTokenScope> = new Set<ApiTokenScope>(['
 /** The scopes of a service token: without those that only make sense for somebody (Studio's, OPN-1). */
 export const SERVICE_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = API_TOKEN_SCOPES.filter(info => !info.personalOnly)
 
-/** The scopes to choose from while Studio takes tokens, or without its own while it does not (`studio.gaps.opn`). */
-export const offeredScopes = (scopes: readonly ApiTokenScopeInfo[], studio: boolean): readonly ApiTokenScopeInfo[] => (studio ? scopes : scopes.filter(info => info.area !== 'studio'))
+/** The scopes to choose from: Studio's while it takes tokens (`studio.gaps.opn`), and those of own machines while the organisation has these (`cloud.own_machines`). */
+export const offeredScopes = (scopes: readonly ApiTokenScopeInfo[], on: { studio: boolean; machines: boolean }): readonly ApiTokenScopeInfo[] =>
+  scopes.filter(({ area }) => (area !== 'studio' || on.studio) && (area !== 'machines' || on.machines))
 
 /** Where the person can have API tokens: an organisation they belong to, or one whose guest they are with a role on a project. */
 export interface TokenPlace {

@@ -90,7 +90,7 @@ test('no field of the format that names a file is forgotten', () => {
   const OWN = new Set(['id', 'name', 'step', 'result', 'event', 'after', 'from', 'to'])
   // these name something of the catalogue of ready connections or of the area, not of the package
   // and these something of the settings of an area: a label of a connection for models
-  const known = new Set<string>(['connections connections.app', 'connections connections.base', 'reads call.action', 'actions call.action', 'workflows triggers.start', 'agents .model_labels'])
+  const known = new Set<string>(['connections connections.app', 'connections connections.base', 'connections connections.bases', 'connections connections.label', 'reads call.action', 'actions call.action', 'workflows triggers.start', 'agents .model_labels'])
   // the design of an email is one of the organization, not of the package
   for (const part of ['actions', 'workflows']) known.add(`${part} mail.design`)
   // and these another package, or something of it, which is none of the files of this one

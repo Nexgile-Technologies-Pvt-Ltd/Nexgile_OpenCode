@@ -29,7 +29,7 @@ export const WORKSPACE_LINE_LIMITS = {
 } as const
 
 /** What asks for a workspace, in the words of the line. */
-export const WORKSPACE_WORK_KINDS = ['chat', 'draft', 'review', 'run', 'test', 'automation', 'session', 'studio', 'cloud', 'cowork', 'reading'] as const
+export const WORKSPACE_WORK_KINDS = ['chat', 'draft', 'review', 'run', 'test', 'automation', 'session', 'studio', 'cloud', 'cowork', 'reading', 'pull_request'] as const
 export type WorkspaceWorkKind = (typeof WORKSPACE_WORK_KINDS)[number]
 
 /** `plan`: as many workspaces run as the plan of the organisation allows. `capacity`: Nexgile's own machines are all in use. `turn`: somebody else is next. */
@@ -79,7 +79,8 @@ export const WorkspaceWork = z.strictObject({
 export const BusyWorkspace = z.strictObject({
   /** Says nothing about the workspace: to ask its people. */
   workspaceId: Id,
-  of: z.enum(['agent', 'studio', 'person']),
+  /** `build`: a machine that builds an environment (MCH-3); nobody works in it. */
+  of: z.enum(['agent', 'studio', 'person', 'build']),
   state: z.enum(['works', 'rests', 'stops']),
   since: Timestamp,
   /** Of a workspace in Cowork that the person may open: its name, and whose it is. */

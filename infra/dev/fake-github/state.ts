@@ -8,6 +8,9 @@ import type { FakeGitHubFixtures, FixtureAccount, FixtureInstallation, FixtureRe
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { accountLoginProblem } from './install-page.ts'
+import { LargeFiles } from './large-files.ts'
+import { PersonTokens, type UserToken } from './person-tokens.ts'
+import { Rulesets } from './rulesets.ts'
 import { bareRepoPath, branchSha, buildEmptyRepo, buildFixtureRepo, commits, git, isAncestor, listBranches, revParse } from './repos.ts'
 
 export const INSTALLATION_TOKEN_MINUTES = 60
@@ -20,8 +23,6 @@ export interface InstallationToken {
   /** Limited to these repositories (the `repositories` of the token request), or every one of the installation. */
   repositories?: string[]
 }
-
-export interface UserToken { token: string; login: string }
 
 export interface Pull {
   repo: string
@@ -47,6 +48,8 @@ export interface Pull {
   frozenHeadSha: string | null
   frozenBaseSha: string | null
   autoMerge: 'MERGE' | 'SQUASH' | 'REBASE' | null
+  /** PRQ-1: whose fork the branch is in (the commits are here all the same, as `refs/pull/<n>/head` has them at GitHub). */
+  fork?: string
   comments: PullComment[]
   reviews: PullReview[]
   reviewComments: ReviewComment[]
@@ -56,8 +59,29 @@ export interface Pull {
 export interface Issue { repo: string; number: number; id: number; title: string; body: string; author: string; labels?: string[]; createdAt: string }
 
 export interface PullComment { id: number; author: string; body: string; createdAt: string }
-export interface PullReview { id: number; author: string; state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED'; body: string; submittedAt: string }
-export interface ReviewComment { id: number; author: string; body: string; path: string; line: number; createdAt: string; resolved: boolean }
+export interface PullReview { id: number; author: string; state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED'; body: string; submittedAt: string; commitId?: string }
+export interface ReviewComment {
+  id: number
+  author: string
+  body: string
+  path: string
+  /** At `commitId`, in the file of `side`. */
+  line: number
+  createdAt: string
+  /** The conversation is closed (of its first comment). */
+  resolved: boolean
+  resolvedBy?: string
+  updatedAt?: string
+  side?: 'LEFT' | 'RIGHT'
+  startLine?: number | null
+  /** `file`: at the whole file. */
+  subject?: 'line' | 'file'
+  commitId?: string
+  reviewId?: number
+  /** The first comment of the conversation that this one answers in. */
+  answers?: number
+  reactions?: Array<{ id: number; content: string; login: string }>
+}
 
 export interface CheckRun {
   id: number
@@ -76,7 +100,7 @@ export interface CheckRun {
 
 export interface CommitStatus { id: number; repo: string; sha: string; state: 'error' | 'failure' | 'pending' | 'success'; context: string; description: string | null; targetUrl: string | null; createdAt: string }
 
-export type Actor = { kind: 'installation'; token: InstallationToken } | { kind: 'user'; user: FixtureUser }
+export type Actor = { kind: 'installation'; token: InstallationToken } | { kind: 'user'; user: FixtureUser; token?: UserToken }
 
 /** The accounts, repositories and installations the install page made (saved in `<data dir>/fake-github/installs.json`). */
 export interface PageInstalls {
@@ -98,9 +122,12 @@ export interface SavedWork {
 
 export class FakeState {
   readonly installationTokens = new Map<string, InstallationToken>()
-  readonly userTokens = new Map<string, UserToken>()
-  /** OAuth codes issued by the authorize page, one use each. */
-  readonly oauthCodes = new Map<string, string>()
+  /** PRQ-6: the tokens of people, and what they allowed (person-tokens.ts). */
+  readonly people: PersonTokens
+  /** PRQ-6: the rules of branches and tags (rulesets.ts). */
+  readonly rulesets = new Rulesets()
+  /** PRQ-6: the objects of Git LFS (large-files.ts). */
+  readonly largeFiles = new LargeFiles()
   readonly pulls: Pull[] = []
   readonly issues: Issue[] = []
   readonly checkRuns: CheckRun[] = []
@@ -121,7 +148,12 @@ export class FakeState {
    * @param repoRoot With it, a fixture repository whose bare repository is missing is built on first use (the
    *   `lazyRepos` option of `startFakeGitHub`, for tests with hundreds of repositories).
    */
-  constructor(readonly fixtures: FakeGitHubFixtures, readonly gitRoot: string, readonly now: () => number, private readonly repoRoot?: string) {}
+  constructor(readonly fixtures: FakeGitHubFixtures, readonly gitRoot: string, readonly now: () => number, private readonly repoRoot?: string) {
+    this.people = new PersonTokens(now)
+  }
+
+  /** The tokens of people by their text. */
+  get userTokens(): Map<string, UserToken> { return this.people.all }
 
   iso(): string { return new Date(this.now()).toISOString() }
   id(): number { return this.nextId++ }
@@ -215,9 +247,12 @@ export class FakeState {
   }
 
   createUserToken(login: string): UserToken {
-    const t = { token: `ghu_fake_${randomBytes(18).toString('hex')}`, login }
-    this.userTokens.set(t.token, t)
-    return t
+    return this.people.make(login)
+  }
+
+  /** A person's role on a repository as an admin of it set it, or null: the organisation's base role, which is write here. */
+  roleOf(login: string, fullName: string): string | null {
+    return this.collaboratorRoles.get(fullName.toLowerCase())?.get(login.toLowerCase()) ?? null
   }
 
   // ─── access ───────────────────────────────────────────────────────────
@@ -231,7 +266,8 @@ export class FakeState {
     }
     const seen = new Map<string, FixtureRepository>()
     for (const inst of this.userInstallations(actor.user.login)) for (const r of this.installationRepos(inst)) seen.set(r.fullName, r)
-    return [...seen.values()]
+    const only = actor.token?.scope?.repositories
+    return [...seen.values()].filter(r => !(r.private && this.roleOf(actor.user.login, r.fullName) === 'none') && (!only || only.includes(r.fullName.toLowerCase())))
   }
 
   canRead(actor: Actor, fullName: string): boolean {
@@ -240,8 +276,10 @@ export class FakeState {
 
   canWrite(actor: Actor, fullName: string, permission: 'contents' | 'pull_requests' | 'issues' | 'checks' | 'statuses' = 'contents'): boolean {
     if (!this.canRead(actor, fullName)) return false
-    if (actor.kind === 'user') return true
-    const p = actor.token.permissions[permission]
+    const rights = actor.kind === 'user' ? actor.token?.scope?.permissions : actor.token.permissions
+    if (actor.kind === 'user' && ['read', 'triage', 'none'].includes(this.roleOf(actor.user.login, fullName) ?? '')) return false
+    if (!rights) return true
+    const p = rights[permission]
     return p === 'write' || p === 'admin'
   }
 

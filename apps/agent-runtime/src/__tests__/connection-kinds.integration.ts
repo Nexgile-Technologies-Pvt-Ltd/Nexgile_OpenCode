@@ -11,6 +11,7 @@ import { readTool } from '@nexgile/agent-spec/mcp'
 import { DEV_TODOIST, type FakeApps, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
 import { DEV_SERVICELY, type FakeBusiness, startFakeBusiness, type World } from '../../../../infra/dev/fake-business.ts'
 import { KEY, type MadeUpServers, partsShop, startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
+import { DEV_GIT_TOKEN, type FakeGitHost, startFakeGitHost } from '../../../../infra/dev/fake-git-host.ts'
 import { DEV_SFTP, type FakeSftp, startFakeSftp } from '../../../../infra/dev/fake-sftp.ts'
 import type { PartsBase, Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
@@ -28,6 +29,7 @@ let apps: FakeApps
 let servers: MadeUpServers
 let files: FakeSftp
 let closeServers: () => Promise<void>
+let code: FakeGitHost
 let t: TestInstallation
 let program: Program
 let ada: TestCaller
@@ -37,6 +39,7 @@ let database: { host: string; port: number; database: string; user: string }
 beforeAll(async () => {
   ;[business, apps, { servers, close: closeServers }, files] = await Promise.all([startFakeBusiness({ port: 0 }), startFakeApps({ port: 0 }), startFakeOAuthMcp({ port: 0 }), startFakeSftp({ port: 0 })])
   world = business.openWorld()
+  code = startFakeGitHost()
   t = await createInstallation()
   program = await t.start({ parts: PARTS, fetch: undefined }, t.settings((text) => withFeatures('computers', 'connections', 'files', 'mcp', 'settings', 'web')(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, localhost]\n')))
   ada = await addPerson(program, 'Ada', { finance: ['administrator'] })
@@ -49,7 +52,7 @@ afterAll(async () => {
   await program?.stop()
   await t?.owner.unsafe(`drop table test_prices; drop owned by ${database.user}; drop role ${database.user}`)
   await t?.drop()
-  await Promise.all([business?.stop(), apps?.stop(), closeServers?.(), files?.stop()])
+  await Promise.all([business?.stop(), apps?.stop(), closeServers?.(), files?.stop(), code?.stop()])
 })
 
 const api = async (method: string, path: string, body?: unknown, who = ada) => {
@@ -124,6 +127,27 @@ test('a server for files, with a password and then with a key: the test says how
   expect(await save('robots', 'sftp', robot, { private_key: 'no-key-MARKER' })).toMatchObject({ status: 400 })
   expect(await save('robots', 'sftp', robot, { private_key: files.robotKey })).toMatchObject({ status: 200, secret: 'kept' })
   expect(await tested('robots')).toEqual([true, 'yes', 'yes', 'yes', 'yes', 'not_tested'])
+})
+
+test('a Git server, with a token: the test says which repositories are there, an agent reads an issue and pushes nothing that is not allowed', async () => {
+  const settings = { server: 'github', url: code.url, tls: 'off', repositories: ['acme/shop'] }
+  expect(await save('code', 'git', { ...settings, repositories: ['https://github.com/acme/shop'] }, null)).toMatchObject({ status: 400, error: { fields: [{ field: 'settings.repositories.0' }] } })
+  expect(await save('code', 'git', settings, {})).toMatchObject({ status: 400, error: { reason: 'wrong_secret', fields: [{ field: 'secret.token' }] } })
+  expect(await save('code', 'git', settings, { token: DEV_GIT_TOKEN })).toMatchObject({ status: 200, state: 'changed', secret: 'kept' })
+  expect(await get('code')).toMatchObject({ kind: 'git', from: 'page', settings, parts: [{ name: 'token', isRequired: true, isLong: false }], missing: [] })
+  expect(await tested('code')).toEqual([true, 'yes', 'not_tested', 'yes', 'yes', 'not_tested'])
+  expect(await read('code', { git: 'issue' }, { repository: 'acme/shop', issue: '214' })).toMatchObject({ number: '214', title: 'The price of a lamp is far too high' })
+  expect(await read('code', { git: 'issue' }, { repository: 'acme/prices', issue: '1' })).toBe('refused repository_not_allowed')
+  // where one more is allowed, a second administrator says yes
+  expect(await save('code', 'git', { ...settings, repositories: ['acme/shop', 'acme/none'] }, null)).toMatchObject({ state: 'waits' })
+  const { proposals } = await api('GET', '/settings/proposals', undefined, max)
+  const asked = proposals.find(({ name }: { name: string }) => name === 'connections.code')
+  expect(await api('POST', `/settings/proposals/${asked.id}/approve`, { digest: asked.digest }, max)).toMatchObject({ state: 'changed' })
+  expect(await tested('code')).toEqual([false, 'yes', 'not_tested', 'yes', 'no not_found', 'not_tested'])
+  expect(await save('code', 'git', settings, null)).toMatchObject({ state: 'changed', secret: 'kept' })
+  code.fault = 'refuses_token'
+  expect(await tested('code')).toEqual([false, 'yes', 'not_tested', 'no sign_in_needed', 'not_tested', 'not_tested'])
+  code.fault = null
 })
 
 test('a system of the catalogue: with a key, at a made-up copy that only tests may reach', async () => {
@@ -268,9 +292,9 @@ test('another kind under the same name leads elsewhere: a second administrator a
 test('no secret of any kind stands in an answer, in the log or in a row of the database', async () => {
   const { connections } = await api('GET', '/connections')
   const names = connections.map(({ name }: { name: string }) => name)
-  expect([...new Set(connections.map(({ kind }: { kind: string }) => kind))].sort()).toEqual(['app', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'])
+  expect([...new Set(connections.map(({ kind }: { kind: string }) => kind))].sort()).toEqual(['app', 'git', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'])
   const answers = [api('GET', '/connections'), api('GET', '/settings'), api('GET', '/settings/changes'), ...names.flatMap((name: string) => [get(name), ...['test', 'changes', 'uses'].map((what) => api(what === 'test' ? 'POST' : 'GET', `/connections/${name}/${what}`))])]
   const texts = [['an answer', JSON.stringify(await Promise.all(answers))], ['the log', JSON.stringify(t.lines)]]
   for await (const { table, text } of everyRow(t.owner)) texts.push([`the table ${table}`, text])
-  for (const secret of ['MARKER', KEY, DEV_SFTP.clerk.password, files.robotKey.split('\n')[2]!, DEV_SERVICELY.users['svc.agents'].password, DEV_TODOIST.personalToken('mia')]) expect(texts.filter(([, text]) => text!.includes(secret)).map(([where]) => where)).toEqual([])
+  for (const secret of ['MARKER', KEY, DEV_SFTP.clerk.password, files.robotKey.split('\n')[2]!, DEV_SERVICELY.users['svc.agents'].password, DEV_TODOIST.personalToken('mia'), DEV_GIT_TOKEN]) expect(texts.filter(([, text]) => text!.includes(secret)).map(([where]) => where)).toEqual([])
 })

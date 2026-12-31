@@ -4,7 +4,7 @@
  * ServiceNow (KDL-3) and for SharePoint (KDL-2) go this way.
  */
 import type { z } from 'zod'
-import { isBusy, TOO_MANY_CALLS, type JsonObject, type ToolCall, type ToolOutcome } from '../../contracts/index.ts'
+import { DAY_USED_UP, isBusy, TOO_MANY_CALLS, type JsonObject, type ToolCall, type ToolOutcome } from '../../contracts/index.ts'
 import { NoRoom } from '../../engine/large.ts'
 import type { Fetch } from '../../http/index.ts'
 import { cleaned, readable } from '../access.ts'
@@ -32,6 +32,8 @@ export interface HttpConnection {
   old?: OldSecret | null
   /** Where somebody has agreed: another token, after the system did not accept this one. */
   renew?(): Promise<string>
+  /** Where somebody has agreed: the token of the same account for another interface of the vendor, by what it is asked for with. */
+  tokenFor?(scope: string, refused: string | null): Promise<string>
   /** What the secret may do, when it is a token and its service has said so. */
   scope?: string | null
 }
@@ -45,6 +47,8 @@ export interface HttpWayOptions {
   /** `Network.fetch` of the program: with its proxy and the company's certificates. */
   fetch?: Fetch
   now?: () => Date
+  /** How many calls go out at once and within a second, by the connection. Two ways with the same ones stay below its limits together. */
+  gates?: Map<string, Gate>
 }
 
 /** What the settings of every kind of connection over HTTP say. */
@@ -64,6 +68,8 @@ export interface OpenSystem<S> {
   hide(secret: string): void
   /** What the access may do, in the words of the service that gave it. Null: nobody has said so. */
   scope(): Promise<string | null>
+  /** What a request to this address carries of the sign-in, for the one other program that asks this system itself: the service of the boxes, for Git. */
+  carries(url: string): Promise<Record<string, string>>
   /** Stands for the sign-in, so that something can be kept for its account: another secret or another person has another one. Nobody can read the secret out of it. */
   signedInAs: string
   /** The same system with other settings, such as a sign-in in the name of one person. The secret stays the one of the connection. */
@@ -88,6 +94,10 @@ export interface SendOptions {
   means?: Means
   /** The part of the system that it goes to, when each of them counts its calls for itself: "too many calls" of one does not hold up the others. */
   part?: string
+  /** It counts a day of its own too: when that is used up, the calls to the others go on. */
+  hasOwnDay?: boolean
+  /** It has a limit of its own for less than a day too: when the system asks for a pause there, the calls to the others go on. */
+  hasOwnLimit?: boolean
   /** The system takes only one such request in some time. */
   spaced?: Spaced | null
   /** Ends this request before the call is over. */
@@ -122,6 +132,8 @@ interface Under {
   place: Place
   /** The part of the system, for whoever signs in there: many systems count the calls of each account. */
   part: string
+  hasOwnDay: boolean
+  hasOwnLimit: boolean
   spaced: Spaced | null
   takesRedirects: boolean
   takesStatus: readonly number[]
@@ -134,7 +146,7 @@ type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs' 
 }
 
 export class HttpWay<S extends WaySettings> {
-  private readonly gates = new Map<string, Gate>()
+  private readonly gates: Map<string, Gate>
   private readonly signIns: SignIns
   private readonly lines: KnownLines
   private readonly fetch: Fetch
@@ -146,6 +158,7 @@ export class HttpWay<S extends WaySettings> {
   ) {
     this.fetch = options.fetch ?? globalThis.fetch
     this.now = options.now ?? (() => new Date())
+    this.gates = options.gates ?? new Map()
     this.signIns = new SignIns(this.fetch, this.now)
     this.lines = new KnownLines(this.now)
   }
@@ -187,9 +200,9 @@ export class HttpWay<S extends WaySettings> {
           let own: SignIn | null = null
           const signedInAs = digestOf(settings, secret, ownSecret)
           const signInOnce = (): SignIn => (own ??= this.signIns.of({ ...connection, settings }, call, name, hide))
-          const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false, takesStatus = [], prepares = false, means, part = '', spaced = null } = {}) => {
+          const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false, takesStatus = [], prepares = false, means, part = '', hasOwnDay = false, hasOwnLimit = false, spaced = null } = {}) => {
             const signIn: SignIn = withoutSignIn ? async () => null : signInOnce()
-            const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, takesStatus, means, part: `${signedInAs} ${part}`, spaced, mayWait: () => deadline.mayWaitMs, place, tell: way === 'write' && (isRead || prepares) ? tellAsked(isRead) : tell }
+            const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, takesStatus, means, part: `${signedInAs} ${part}`, hasOwnDay, hasOwnLimit, spaced, mayWait: () => deadline.mayWaitMs, place, tell: way === 'write' && (isRead || prepares) ? tellAsked(isRead) : tell }
             return this.sent(request, signIn, gate, settings, under, take)
           }
           return {
@@ -198,6 +211,11 @@ export class HttpWay<S extends WaySettings> {
             signal,
             hide,
             scope: async () => (await within(signInOnce()(), signal))?.scope ?? null,
+            carries: async (url) => {
+              const access = await within(signInOnce()(), signal)
+              if (access) secrets.push(...access.secrets)
+              return Object.fromEntries((access?.signed({ method: 'GET', url, headers: new Headers(), body: null }, this.now(), hide) ?? { headers: new Headers() }).headers)
+            },
             signedInAs,
             as: openWith,
             send,
@@ -258,7 +276,7 @@ export class HttpWay<S extends WaySettings> {
   }
 
   /** One request with its sign-in, behind the gate of the system. `take` gets a good answer. */
-  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, place, part, spaced, takesRedirects, takesStatus, means }: Under, take: Take<T>): Promise<T> {
+  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, place, part, hasOwnDay, hasOwnLimit, spaced, takesRedirects, takesStatus, means }: Under, take: Take<T>): Promise<T> {
     /** The secret that goes first was refused, and the other one of two is on its way. */
     let isOther = false
     /** With what this request goes once more after a no to its sign-in. */
@@ -289,8 +307,8 @@ export class HttpWay<S extends WaySettings> {
         place.isRefused = false
         if (!(taken instanceof CallFailure)) return taken.value
         if (taken.kind === 'refused') tell('refused')
-        if (taken.code === TOO_MANY_CALLS) gate.refused(place, taken.waitMs, part)
-        else if (taken.waitMs !== null) gate.pause(taken.waitMs, isBusy(taken.code) ? taken.code : undefined)
+        if (taken.code === TOO_MANY_CALLS) gate.refused(place, taken.waitMs, part, hasOwnLimit)
+        else if (taken.waitMs !== null) gate.pause(taken.waitMs, isBusy(taken.code) ? taken.code : undefined, hasOwnDay && taken.code === DAY_USED_UP ? part : undefined)
         const after = taken.kind === 'refused' && taken.code === SIGN_IN_NEEDED ? afterNo(access) : null
         if (!after) throw taken
         next = after

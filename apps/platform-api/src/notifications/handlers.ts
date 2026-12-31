@@ -39,7 +39,7 @@ export function notificationHandlers(deps: AppDeps): {
   'me.notificationPreferences.reset': HandlerDef<Routes['me.notificationPreferences.reset']>
   'me.notifications.stream': HandlerDef<Routes['me.notifications.stream']>
 } {
-  const inbox = new Inbox(deps.db)
+  const inbox = new Inbox(deps.db, deps.push.queue)
   const now = () => new Date(deps.now())
 
   return {

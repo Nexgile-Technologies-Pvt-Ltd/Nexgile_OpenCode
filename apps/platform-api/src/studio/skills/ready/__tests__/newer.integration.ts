@@ -136,6 +136,7 @@ describe('in a project', () => {
     expect([await s.copiesIn(other), await s.copiesIn(project)]).toMatchObject([[{ version: NEWEST }], [{ version: '1.0' }]])
     // the page counts the project once, and not its branch
     expect((await s.ready()).find(({ id }) => id === 'meeting-minutes')).toMatchObject({ projects: 1, older: 1 })
+    expect((await s.one('meeting-minutes')).copies.map(({ id }) => id)).toEqual([project])
   })
 
   test('nobody is offered anything for a skill of their own, for an unknown version, and for one that nobody can read', async () => {
@@ -144,6 +145,8 @@ describe('in a project', () => {
     await s.saveIn(project, Object.fromEntries(heads.map((said, at) => [`skills/own-${at}/SKILL.md`, `---\nname: own-${at}\ndescription: x\nmetadata:\n  nexgile-skill: ${said}\n---\n\nx\n`])))
     await s.saveIn(project, { 'skills/plain/SKILL.md': `---\nname: plain\ndescription: x\n---\n\nmetadata:\n  nexgile-skill: meeting-minutes 1.0 en\n` })
     expect((await s.copiesIn(project)).map(({ name, newer }) => [name, newer])).toEqual([['own-0', null], ['own-1', null]])
+    // one of a newer service: how much is different nobody can say here
+    expect((await s.one('meeting-minutes')).copies.map(({ name, version, newer, own }) => [name, version, newer, own])).toEqual([['own-0', '9.9', null, null]])
     const whys: Array<[string, number, string]> = [['own-0', 404, 'no_newer'], ['own-2', 409, 'no_copy'], ['plain', 409, 'no_copy'], ['not-there', 404, 'no_skill']]
     for (const [name, status, why] of whys) {
       const answer = await s.renew(project, name)
@@ -163,6 +166,7 @@ describe('in a project', () => {
     expect((await s.w.call(s.c.members.B.owner, 'GET', `${s.base}/projects/${project}/ready-skills/meeting-minutes`)).status).toBe(404)
     expect((await s.w.call(owner, 'POST', `${s.base}/projects/${project}/locks`, { path: SKILL, reason: 'Audit' })).status).toBe(201)
     expect(reason(await s.renew(project, 'meeting-minutes'))).toBe('locked')
+    await s.w.t.admin`delete from studio_project_locks where org_id = ${s.A}`
     expect((await s.folderIn(project, 'meeting-minutes'))['SKILL.md']).toBe(OLD)
   })
 
@@ -172,6 +176,54 @@ describe('in a project', () => {
     expect(answers.map(({ status }) => status).sort()).toEqual([200, 409])
     expect(reason(answers.find(({ status }) => status === 409)!)).toBe('newer_version')
     expect((await s.w.call(s.other, 'GET', `${s.base}/projects/${project}`)).body).toMatchObject({ version: 3 })
+  })
+})
+
+describe('what comes in is right', () => {
+  /** A shelf with a version after the newest one. `between` runs once, after the copy was read and before anything is written. */
+  const withNext = async (change: (files: Record<string, string>) => Record<string, string>, work: () => Promise<void>, between: () => Promise<unknown> = () => Promise.resolve()) => {
+    const real = READY_SKILLS.find(({ id }) => id === 'meeting-minutes')!
+    const now = change({ ...MINUTES.new.en, 'SKILL.md': NEW.replace(`meeting-minutes ${NEWEST}`, 'meeting-minutes 2.0') })
+    const content: ReadySkillFiles = { files: { en: now, de: MINUTES.new.de }, before: { '1.0': MINUTES.old, [NEWEST]: MINUTES.new }, cases: [] }
+    let left: (() => Promise<unknown>) | null = between
+    setReadyShelfForTests({
+      skills: [{ ...real, version: '2.0', changes: [{ version: '2.0', what: 'Another one' }, ...real.changes] }],
+      content: async () => { const run = left; left = null; await run?.(); return content },
+    })
+    try { await work() } finally { setReadyShelfForTests(null) }
+  }
+  const gone = Object.keys(MINUTES.old.en).find((path) => path !== 'SKILL.md')!
+
+  test('a file that the newer version does not have any more goes, and one that came with it is there', async () => {
+    const project = await withOld()
+    await withNext(({ [gone]: _, ...files }) => ({ ...files, 'references/new.md': '# New\n' }), async () => {
+      expect((await s.compare(project, 'meeting-minutes')).files.map(({ path, change }) => [path, change])).toEqual(expect.arrayContaining([[gone, 'gone'], ['references/new.md', 'new']]))
+      await took(project, { newest: '2.0' })
+      const files = await s.folderIn(project, 'meeting-minutes')
+      expect([gone in files, files['references/new.md']]).toEqual([false, '# New\n'])
+    })
+  })
+
+  test('who writes in the project between the look and the press is not joined by chance: the person looks again', async () => {
+    const project = await withOld()
+    let answer: Awaited<ReturnType<ReadyWorld['renew']>> | undefined
+    await withNext((files) => files, async () => { answer = await s.renew(project, 'meeting-minutes', { newest: '2.0' }) }, () => s.saveIn(project, { 'documents/meanwhile.md': '---\nid: meanwhile\ntitle: Meanwhile\n---\n\nx\n' }))
+    expect([answer!.status, reason(answer!), errorOf(answer!).details?.currentVersion]).toEqual([409, 'newer_version', 3])
+    expect((await s.folderIn(project, 'meeting-minutes'))['SKILL.md']).toBe(OLD)
+  })
+
+  test('an own head stays, also in the lines beside the one with the version, and it is the newest version all the same', async () => {
+    const project = await withOld((text) => text.replace('author: Nexgile', 'author: Our office'))
+    const newer = await s.compare(project, 'meeting-minutes')
+    await took(project, newer.own === 'against' ? { choices: [{ path: 'SKILL.md', side: 'own' }] } : {})
+    expect(headOf((await s.folderIn(project, 'meeting-minutes'))['SKILL.md']!).metadata).toEqual({ author: 'Our office', 'nexgile-skill': `meeting-minutes ${NEWEST} en` })
+  })
+
+  test('a copy whose head somebody broke is not renewed into something that no agent can read', async () => {
+    const project = await withOld((text) => text.replace(/^description: .*\n/m, ''))
+    const answer = await s.renew(project, 'meeting-minutes')
+    expect([answer.status, reason(answer), (errorOf(answer).details?.mistakes as Array<{ file: string }>)[0]?.file]).toEqual([400, 'skill', 'SKILL.md'])
+    expect((await s.copiesIn(project))[0]).toMatchObject({ version: '1.0' })
   })
 })
 
@@ -194,6 +246,7 @@ describe('in the library', () => {
     // whoever refuses it has the old one again, and can be offered the newer one again
     expect((await s.decide(skill.id, 2, { decision: 'refuse', reason: 'Not yet' })).status).toBe(200)
     expect((await s.get(skill.id)).skill.ready).toMatchObject({ version: '1.0', newer: NEWEST })
+    expect((await s.ready()).find(({ id }) => id === 'meeting-minutes')).toMatchObject({ library: 1, older: 1 })
   })
 
   test('a project that took it from the library gets the newer one from there, and is not offered it twice', async () => {

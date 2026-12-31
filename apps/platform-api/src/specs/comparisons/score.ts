@@ -120,72 +120,85 @@ function weigh(systems: ReadonlyArray<readonly Bag[]>, of: (f: Bag) => ReadonlyS
     return { words, having, sizes: words.map((list) => list.reduce((n, [, weight]) => n + weight, 0)) }
   })
 }
+/** Rows of a table that are worked out in one go; then other requests of this process have their turn: 1,000 features beside 1,000 are a million pairs. */
+const AT_ONCE = 25
+const breathe = () => new Promise<void>((resolve) => setImmediate(resolve))
+/** `row` for each of `list`, with room for others in between. */
+async function rowsOf<T, R>(list: readonly T[], row: (item: T, x: number) => R): Promise<R[]> {
+  const out: R[] = []
+  for (const [x, item] of list.entries()) {
+    out.push(row(item, x))
+    if (out.length % AT_ONCE === 0) await breathe()
+  }
+  return out
+}
+
 /**
  * How much of the words of two features both have, 0 to 1; of a feature that says less than `least`, that much counts as
- * said. Looked up from the words, so that 40,000 pairs do not go through all of theirs.
+ * said. Looked up from the words, so that a million pairs do not go through all of theirs.
  */
-function sharedWords(a: Weighed, b: Weighed, least = 0): Float64Array[] {
-  return a.words.map((list, x) => {
-    const both = new Float64Array(b.sizes.length)
+function sharedWords(a: Weighed, b: Weighed, least = 0): Promise<Float64Array[]> {
+  const sizes = Float64Array.from(b.sizes, (size) => Math.max(least, size))
+  return rowsOf(a.words, (list, x) => {
+    const both = new Float64Array(sizes.length)
     for (const [w, weight] of list) for (const y of b.having.get(w) ?? []) both[y]! += weight
-    return both.map((n, y) => (n === 0 ? 0 : n / Math.sqrt(Math.max(least, a.sizes[x]!) * Math.max(least, b.sizes[y]!))))
+    const size = Math.max(least, a.sizes[x]!)
+    for (let y = 0; y < both.length; y++) if (both[y]! > 0) both[y] = both[y]! / Math.sqrt(size * sizes[y]!)
+    return both
   })
 }
 
-/** How much nearer each pair is than its two features are to the rest of the other system; null where a vector is missing. */
-function nearer(a: readonly Bag[], b: readonly Bag[]): (x: number, y: number) => { near: number; nearer: number } | null {
-  const near = a.map((f) => b.map((g) => (f.vector && g.vector ? dot(f.vector, g.vector) : null)))
-  const sumOf = (list: ReadonlyArray<number | null>) => {
-    const read = list.filter((n) => n !== null)
-    return { sum: read.reduce((s, n) => s + n, 0), count: read.length }
-  }
-  const rows = near.map(sumOf)
-  const columns = b.map((_, y) => sumOf(near.map((row) => row[y]!)))
-  return (x, y) => {
-    const n = near[x]![y]!
-    if (n === null) return null
-    // a system with one feature has no rest: then what two texts about different things usually have
-    const rest = ({ sum, count }: { sum: number; count: number }) => (count > 1 ? (sum - n) / (count - 1) : USUAL)
-    return { near: n, nearer: n - (rest(rows[x]!) + rest(columns[y]!)) / 2 }
-  }
+/** How near each pair is (`near`), and how much nearer than its two features are to the rest of the other system (`nearer`); NaN where a vector is missing. */
+async function nearness(a: readonly Bag[], b: readonly Bag[]): Promise<{ near: Float64Array[]; nearer: (x: number, y: number) => number }> {
+  const near = await rowsOf(a, (f) => Float64Array.from(b, (g) => (f.vector && g.vector ? dot(f.vector, g.vector) : Number.NaN)))
+  const rows = near.map(() => ({ sum: 0, count: 0 }))
+  const columns = b.map(() => ({ sum: 0, count: 0 }))
+  near.forEach((row, x) =>
+    row.forEach((n, y) => {
+      if (Number.isNaN(n)) return
+      for (const of of [rows[x]!, columns[y]!]) {
+        of.sum += n
+        of.count++
+      }
+    }),
+  )
+  // a system with one feature has no rest: then what two texts about different things usually have
+  const rest = ({ sum, count }: { sum: number; count: number }, n: number) => (count > 1 ? (sum - n) / (count - 1) : USUAL)
+  return { near, nearer: (x, y) => near[x]![y]! - (rest(rows[x]!, near[x]![y]!) + rest(columns[y]!, near[x]![y]!)) / 2 }
 }
 
 /** The pairs of features of different systems that may be the same, the most alike first. */
-export function candidatePairs(systems: readonly ScoredSystem[], limit = Number.POSITIVE_INFINITY): CandidatePair[] {
-  const bags = systems.map((s) => ({ id: s.id, features: s.features.map(bagOf) }))
+export async function candidatePairs(systems: readonly ScoredSystem[], limit = Number.POSITIVE_INFINITY): Promise<CandidatePair[]> {
+  const bags: Array<{ id: string; features: Bag[] }> = []
+  for (const s of systems) bags.push({ id: s.id, features: await rowsOf(s.features, bagOf) })
   const words = weigh(bags.map((s) => s.features), (f) => f.words)
   const names = weigh(bags.map((s) => s.features), (f) => f.nameWords)
   const out: CandidatePair[] = []
-  bags.forEach((s, i) => {
+  for (const [i, s] of bags.entries()) {
     for (let j = i + 1; j < bags.length; j++) {
       const t = bags[j]!
-      const nearness = nearer(s.features, t.features)
-      const inCode = sharedWords(names[i]!, names[j]!)
-      const inWords = sharedWords(words[i]!, words[j]!, FEW_WORDS)
-      const partsOf = (x: number, y: number) => {
-        const near = nearness(x, y)
-        return {
-          name: s.features[x]!.name !== '' && s.features[x]!.name === t.features[y]!.name ? 1 : 0,
-          read: near !== null,
-          meaning: near && near.near >= LEAST_SIMILARITY ? between(near.nearer, NEARER.least, NEARER.most) : 0,
-          code: inCode[x]![y]!,
-          words: inWords[x]![y]!,
-        }
-      }
-      const scores = s.features.map((_f, x) =>
-        Float64Array.from(t.features, (_g, y) => {
-          const p = partsOf(x, y)
+      const { near, nearer } = await nearness(s.features, t.features)
+      const inCode = await sharedWords(names[i]!, names[j]!)
+      const inWords = await sharedWords(words[i]!, words[j]!, FEW_WORDS)
+      const isNamedAlike = (x: number, y: number) => s.features[x]!.name !== '' && s.features[x]!.name === t.features[y]!.name
+      const meaningOf = (x: number, y: number) => (near[x]![y]! >= LEAST_SIMILARITY ? between(nearer(x, y), NEARER.least, NEARER.most) : 0)
+      const scores = await rowsOf(s.features, (_f, x) => {
+        const row = new Float64Array(t.features.length)
+        const [read, code, said] = [near[x]!, inCode[x]!, inWords[x]!]
+        for (let y = 0; y < row.length; y++) {
           // without vectors, code and words have to say it alone
-          const told = p.read ? 0.75 * p.meaning + 0.25 * p.code + 0.25 * p.words : 0.6 * p.code + 1.6 * p.words
-          return Math.min(1, p.name ? Math.max(told + 0.2, LEAST_SCORE + 0.05) : told)
-        }),
-      )
-      const best = scores.map((row) => Math.max(...row))
-      const bestOf = t.features.map((_, y) => Math.max(...scores.map((row) => row[y]!)))
+          const told = Number.isNaN(read[y]!) ? 0.6 * code[y]! + 1.6 * said[y]! : 0.75 * meaningOf(x, y) + 0.25 * code[y]! + 0.25 * said[y]!
+          row[y] = Math.min(1, isNamedAlike(x, y) ? Math.max(told + 0.2, LEAST_SCORE + 0.05) : told)
+        }
+        return row
+      })
+      const best = scores.map((row) => row.reduce((most, n) => Math.max(most, n), Number.NEGATIVE_INFINITY))
+      const bestOf = new Float64Array(t.features.length).fill(Number.NEGATIVE_INFINITY)
+      for (const row of scores) for (let y = 0; y < row.length; y++) if (row[y]! > bestOf[y]!) bestOf[y] = row[y]!
       scores.forEach((row, x) =>
         row.forEach((score, y) => {
           if (score < LEAST_SCORE) return
-          const p = partsOf(x, y)
+          const p = { name: isNamedAlike(x, y) ? 1 : 0, meaning: meaningOf(x, y), code: inCode[x]![y]!, words: inWords[x]![y]! }
           if (!p.name && (score < best[x]! - NEARLY || score < bestOf[y]! - NEARLY)) return
           const [f, g] = [s.features[x]!, t.features[y]!]
           out.push({
@@ -198,6 +211,6 @@ export function candidatePairs(systems: readonly ScoredSystem[], limit = Number.
         }),
       )
     }
-  })
+  }
   return out.toSorted((p, q) => q.score - p.score).slice(0, limit)
 }

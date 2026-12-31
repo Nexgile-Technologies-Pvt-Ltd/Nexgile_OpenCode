@@ -129,8 +129,10 @@ export function createPromptHistoryEntry(opts: {
   threadId?: string;
   /** How that thread stood when this run went on in it (`inside_thread`): the result of the run before. */
   before?: ScheduledRunThread;
-  /** THR-20: what started the run when it was not its time: Run now, a script's wake link, a GitHub event. */
-  trigger?: 'run_now' | 'wake_link' | 'github';
+  /** THR-20: what started the run when it was not its time: Run now, a script's wake link, a GitHub event; AUT-1 `start`: something from outside. */
+  trigger?: 'run_now' | 'wake_link' | 'github' | 'start';
+  /** AUT-1: what came in: its number, its kind and its first words, and the platform's id of it. */
+  start?: { id: string; kind: string; number: number; title?: string };
   /** THR-20: the GitHub event the run was for (or skipped for). */
   event?: { kind: string; ref: string; url?: string; author?: string };
 }): Record<string, unknown> {
@@ -143,6 +145,7 @@ export function createPromptHistoryEntry(opts: {
     ...(opts.before ? { before: opts.before } : {}),
     ...(opts.trigger ? { trigger: opts.trigger } : {}),
     ...(opts.event ? { event: opts.event } : {}),
+    ...(opts.start ? { start: opts.start } : {}),
     ...(opts.prompt ? { prompt: opts.prompt.slice(0, HISTORY_FIELD_MAX_LENGTH) } : {}),
     ...(opts.error ? { error: opts.error.slice(0, HISTORY_FIELD_MAX_LENGTH) } : {}),
     ...(opts.skipped ? { skipped: opts.skipped.slice(0, HISTORY_FIELD_MAX_LENGTH) } : {}),

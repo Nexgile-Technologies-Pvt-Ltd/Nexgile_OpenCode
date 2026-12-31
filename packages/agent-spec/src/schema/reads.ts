@@ -11,7 +11,7 @@ export const DOCUMENT_USES = ['explain', 'decide'] as const
 export type DocumentUse = (typeof DOCUMENT_USES)[number]
 
 /** Whether the system says of such an answer that there is more than it holds. A search gives the best parts, so there always is. */
-const canBeCut = (call: ReadCall): boolean => 'columns' in call || 'files_in' in call || (('query' in call || 'action' in call) && 'limit' in call && call.limit !== undefined)
+const canBeCut = (call: ReadCall): boolean => 'columns' in call || 'files_in' in call || (('query' in call || 'action' in call || 'git' in call) && 'limit' in call && call.limit !== undefined)
 
 export const ReadSchema = z
   .strictObject({
@@ -39,7 +39,7 @@ export const ReadSchema = z
     if (('facts' in value.call || 'ask_facts' in value.call) && value.output.type !== 'array') ctx.addIssue({ code: 'custom', message: 'A read of facts gives a list: the facts, one after the other.', path: ['output', 'type'] })
     if ('page' in value.call && value.output.type !== 'array') ctx.addIssue({ code: 'custom', message: 'A page gives a list: its parts, one after the other.', path: ['output', 'type'] })
     if ('browse' in value.call && value.output.type !== 'object') ctx.addIssue({ code: 'custom', message: 'A browser gives one page: an object with "title", "address", "text" and "controls".', path: ['output', 'type'] })
-    if (value.needs_all && !canBeCut(value.call)) ctx.addIssue({ code: 'custom', message: 'Only a list with a "limit" can say that it needs all: rows of a table or of a query, entries of a ready connection, or files of a folder. Of this call nobody can say whether something is missing.', path: ['needs_all'] })
+    if (value.needs_all && !canBeCut(value.call)) ctx.addIssue({ code: 'custom', message: 'Only a list with a "limit" can say that it needs all: rows of a table or of a query, entries of a ready connection or of a Git server, or files of a folder. Of this call nobody can say whether something is missing.', path: ['needs_all'] })
     if (value.use === undefined) return
     if (!('search' in value.call)) ctx.addIssue({ code: 'custom', message: 'Only a read of documents ("search") says what its documents are for.', path: ['use'] })
     else if (value.use === 'decide' && (value.output.type !== 'array' || (value.output.minItems ?? 0) > 0)) ctx.addIssue({ code: 'custom', message: 'A read for a decision gives a list that can be empty: nobody may have approved what was found.', path: ['output'] })

@@ -54,9 +54,15 @@ export const PersonSignInSchema = TokenServiceSchema.extend(page)
 /**
  * What only the catalogue of ready connections says. `extra`: more for the address of the page. `saysNoRights`: what the service writes beside a
  * token about its rights cannot be used. `asksOtherwise`: nor can what was asked for, because the page has other words than the actions for what an
- * access may do. `asksInJson`: it takes no form. `knowsNoPkce`: it refuses the fields of PKCE.
+ * access may do. `asksInJson`: it takes no form. `knowsNoPkce`: it refuses the fields of PKCE. `elsewhere`: rights at another interface of the
+ * same vendor, which takes a token of its own. `forScope`: the call goes to such an interface, and this is what its token is asked for with.
+ * `rightsIn`: what it calls the rights of an access in place of "scope". `answerAt`: where the answer for a code can stand. `renewsItself`: an access is renewed with itself.
  */
-type OfCatalogue = { extra?: Readonly<Record<string, string>>; saysNoRights?: true; asksOtherwise?: true; asksInJson?: true; knowsNoPkce?: true }
+type OfCatalogue = { extra?: Readonly<Record<string, string>>; saysNoRights?: true; asksOtherwise?: true; asksInJson?: true; knowsNoPkce?: true; elsewhere?: Elsewhere; forScope?: string; rightsIn?: 'permissions'; answerAt?: readonly (string | number)[]; renewsItself?: RenewsItself }
+/** `begins`: how the catalogue writes such rights, "SharePoint:". `asked`: those of the settings, each with the words with which a person is asked for it. */
+export interface Elsewhere { begins: readonly string[]; asked: Readonly<Record<string, string>> }
+/** Two questions of a service that has no refresh token. Both are asked with GET, and what they need stands behind the "?". `afterMs`: how old an access has to be. */
+export interface RenewsItself { change: { url: string; grant: string }; renew: { url: string; grant: string }; afterMs: number }
 export type AppConsentSignIn = z.infer<typeof PersonSignInSchema> & OfCatalogue
 export const McpPersonSignInSchema = McpTokenServiceSchema.extend({
   ...page,

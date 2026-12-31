@@ -47,7 +47,6 @@ import { CheckAway } from './check-away.ts'
 import { DEPTH_MAX } from './depth.ts'
 import { countOf, type HarmCounts } from './harm/find-harms.ts'
 import { type HarmPolicy, holdsForHarm, looksForHarm, stricterHarm } from './harm/rules.ts'
-import { wholeSentences } from './harm/sentences.ts'
 import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
 import { type MeaningFinder, MeaningsAway } from './meaning/finder.ts'
 import { labelOf, wordsOfField } from './meaning/labels.ts'
@@ -58,9 +57,10 @@ import { lookForOrders, type Reading, read, readingOf } from '@nexgile/agent-spe
 import type { OutsideCheck, OutsideCheckAnswer, OutsideCheckRequest } from './outside-checks.ts'
 import { type ContentPolicy, kindsNotKept } from './policy.ts'
 import { Readable } from './readable.ts'
-import { settledTo } from './settled.ts'
-import { addressesIn, inAddress, signsIn, withoutForeignSigns } from './signs.ts'
+import { settledOfAnswer } from './settled-answer.ts'
+import { putValues, signsIn, withoutForeignSigns } from './signs.ts'
 import { standsIn } from './stands-in.ts'
+import { placesOfWords } from './words-there.ts'
 
 export interface ContentChecksOptions {
   values: HiddenValues
@@ -212,19 +212,6 @@ function wholeAs(kind: ContentShape, text: string): ContentHit[] {
   return value === '' ? [] : [{ kind, start, end: start + value.length, value }]
 }
 
-/** These words, wherever they stand in the text as words of their own. */
-function placesOf(words: readonly PersonalWord[], text: string): ContentHit[] {
-  const isPart = (character: string | undefined) => character !== undefined && /[\p{L}\p{N}]/u.test(character)
-  return words.flatMap(({ value, is }) => {
-    const hits: ContentHit[] = []
-    for (let start = value === '' ? -1 : text.indexOf(value); start !== -1; start = text.indexOf(value, start + value.length)) {
-      const end = start + value.length
-      if (!isPart(text[start - 1]) && !isPart(text[end])) hits.push({ kind: is, start, end, value })
-    }
-    return hits
-  })
-}
-
 /** The names of fields that a program gave: `customerName`, `order_id`, `KUNNR`, `Name`. A name that somebody wrote there looks otherwise. */
 const isNameOfField = (key: string): boolean => /^[\p{Ll}_$@#][\p{L}\p{N}_$.:-]*$/u.test(key) || /^[\p{Lu}\p{N}_]+$/u.test(key) || labelOf(key) !== null || besideWords(wordsOfField(key))
 
@@ -345,6 +332,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       signs: new Set(CONTENT_SHAPES.filter((kind) => CONTENT_PLACES.some((one) => policy.places[one][kind] !== 'let_through'))),
     }
     const saidWords = find.shapes ? (request.personalWords ?? []).filter(({ is }) => asked.has(is)) : []
+    const placesOfSaid = placesOfWords(saidWords)
     const readable = new Readable(policy.readable)
     const others = request.isBeginning || hides ? [] : outside.filter((other) => other.places.has(place) && (!(request.onlyOwn || request.forPerson) || other.isOwn) && !(request.onlyHere && other.isServer) && other.isFor?.(areaId, place, policy) !== false)
     const takesValues = others.some((other) => other.takesValues)
@@ -386,7 +374,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
           looked.hits = withMore(looked.text, looked.hits, aroundSigns(looked.text, wholeAs(is, looked.text)), asked)
           delete looked.toRead
         }
-        if (saidWords.length > 0 && !isKey) looked.hits = withMore(looked.text, looked.hits, aroundSigns(looked.text, placesOf(saidWords, looked.text)), asked)
+        if (saidWords.length > 0 && !isKey) looked.hits = withMore(looked.text, looked.hits, aroundSigns(looked.text, placesOfSaid(looked.text)), asked)
         if (written.length <= KEPT_LENGTH && kept.size < KEPT_MOST) kept.set(id, looked)
       }
       if (isOurs || (isKey && isNameOfField(written))) notForHarm.add(all.length)
@@ -553,18 +541,12 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     const known = wanted.size === 0 ? new Map<string, string>() : await values.valuesOf({ areaId, caseId }, [...wanted])
     const revealed: RevealedValue['revealed'] = []
     const unknown: RevealedValue['unknown'] = []
-    const withValues = (text: string, path: string): string => {
-      const signs = signsIn(text)
-      const isInAddress = addressesIn(text)
-      return atOnce(
-        replaceAt(text, signs, (i) => {
-          const { sign, kind, start } = signs[i]!
-          const real = kinds.includes(kind) ? known.get(sign) : undefined
-          ;(real === undefined ? unknown : revealed).push({ path, sign })
-          return real === undefined ? sign : isInAddress(start) ? inAddress(real) : real
-        }),
-      )
-    }
+    const withValues = (text: string, path: string): string =>
+      putValues(text, ({ sign, kind }) => {
+        const real = kinds.includes(kind) ? known.get(sign) : undefined
+        ;(real === undefined ? unknown : revealed).push({ path, sign })
+        return real
+      })
     const out = await inTurns(mapTexts(value, '', withValues), turns)
     return { value: out as Checked<T>, revealed, unknown }
   }
@@ -593,17 +575,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
   }
 
   async function settledIn(of: ContentOf, text: string): Promise<number | null> {
-    const { areaId } = of
-    const policy = await policyOf(areaId, of)
-    const rules = policy.places.to_system
-    // what such a check says about the whole text can take all of it back
-    if (outside.some((other) => other.isOwn && other.places.has('to_system') && other.isFor?.(areaId, 'to_system', policy) !== false && other.onlyMarks?.(areaId, 'to_system', policy) !== true)) return null
-    const changes = (rule: ContentRule) => rule !== 'let_through' && rule !== 'note'
-    const to = settledTo(text, {
-      kinds: new Set(CONTENT_SHAPES.filter((kind) => changes(rules[kind]) && (!policy.shownToPeople.includes(kind) || policy.notKept.includes(kind)))),
-      own: policy.own.filter((rule) => changes(rule.places.to_system)),
-    })
-    return to !== null && holdsForHarm(policy.harm, 'to_system') ? Math.min(to, wholeSentences(text)) : to
+    return settledOfAnswer(text, { policy: await policyOf(of.areaId, of), outside, areaId: of.areaId })
   }
 
   async function knownIn({ areaId, caseId, value }: CaseRef & { value: Json }): Promise<string[]> {

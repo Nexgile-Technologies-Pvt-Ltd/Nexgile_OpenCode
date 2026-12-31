@@ -5,12 +5,14 @@
  * Whoever is looked for comes from the session. No route has a field for it.
  */
 import { heldHarms } from '../content-checks/harm/held.ts'
-import { type AreaActor, countEntriesOf, countMemoryProposals, forgetHiddenValues, listEntriesOf, listMemoriesAbout, listOlderVersions, type MemoryAbout, type MemoryEntryKey, type MemoryEntryRow } from '../store/index.ts'
+import { addAreaEvent } from '../record/index.ts'
+import { type AreaActor, type AreaTx, countEntriesOf, countMemoryProposals, deleteMemoryProposals, endObjection, forgetHiddenValues, getObjection, listEntriesOf, listMemoriesAbout, listOlderVersions, type MemoryAbout, type MemoryEntryKey, type MemoryEntryRow, putObjection } from '../store/index.ts'
 import { type BegunDeletion, beginDeletion } from './deletions.ts'
 import { type MemoryDeed, type MemoryDesk, type ShownListed, shownListed } from './desk.ts'
 import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import { type AgentMemoryOptions, subjectOutside, subjectsOf } from './memory.ts'
+import { ownProgramFields, spelledFor } from './owners.ts'
 import { ProposalDesk, type ShownProposal } from './proposal-desk.ts'
 
 /**
@@ -38,7 +40,7 @@ export interface OwnValue {
 
 export interface OwnEntry extends ShownListed {
   /** What stood there before, the newest first. */
-  older: Array<Pick<MemoryEntryRow, 'version' | 'text' | 'person' | 'at'> & { caseKey: string | null }>
+  older: Array<Pick<MemoryEntryRow, 'version' | 'text' | 'person' | 'at' | 'keyName' | 'source' | 'saidAt'> & { caseKey: string | null }>
 }
 
 /** `harmful`: it can hurt people. `marked`: it looks like an order to an agent. */
@@ -78,7 +80,7 @@ export class OwnMemory {
   }
 
   /** What is kept about them, what was written last first. One more than `limit` when there are more. */
-  async list(areaId: string, person: OwnPerson, { after, limit }: { after: ({ at: Date } & MemoryEntryKey) | null; limit: number }): Promise<{ values: OwnValue[]; entries: OwnEntry[]; count: number; held: number; agents: number }> {
+  async list(areaId: string, person: OwnPerson, { after, limit }: { after: ({ at: Date } & MemoryEntryKey) | null; limit: number }): Promise<{ values: OwnValue[]; entries: OwnEntry[]; count: number; held: number; agents: number; /** Since when they want nothing more remembered. */ objectedAt: Date | null }> {
     const { store, clock } = this.options
     const values = ownValues(this.options.peopleOf(areaId), person)
     const about = await this.aboutOf(areaId, values)
@@ -91,10 +93,11 @@ export class OwnMemory {
       const older = Map.groupBy(await listOlderVersions(tx, rows.filter(({ version }) => version > 1).map(({ id, number }) => ({ memory: id, number }))), ({ memory, number }) => `${memory} ${number}`)
       return {
         values,
-        entries: rows.map((row) => ({ ...shownListed(row), older: (older.get(`${row.id} ${row.number}`) ?? []).map(({ version, text, person: by, at, caseKey }) => ({ version, text, person: by, at, caseKey })) })),
+        entries: rows.map((row) => ({ ...shownListed(row), older: (older.get(`${row.id} ${row.number}`) ?? []).map(({ version, text, person: by, at, caseKey, keyName, source, saidAt }) => ({ version, text, person: by, at, caseKey, keyName, source, saidAt })) })),
         count: counts.reduce((sum, one) => sum + one.entries, 0),
         held: counts.reduce((sum, one) => sum + one.held, 0),
-        agents: new Set(memories.filter(({ id }) => filled.has(id)).map((one) => `${one.package}/${one.agent}`)).size,
+        agents: new Set(memories.filter((one) => filled.has(one.id) && one.package !== '').map((one) => `${one.package}/${one.agent}`)).size,
+        objectedAt: await this.objectedAt(tx, person, about),
       }
     }, 'memory.own')
   }
@@ -111,14 +114,16 @@ export class OwnMemory {
     return deed.is === 'refused' ? 'done' : deed.is === 'held' ? 'held' : 'gone'
   }
 
-  /** How many entries are about them, and how many proposals. */
-  async count(areaId: string, person: OwnPerson): Promise<{ entries: number; proposals: number }> {
-    const memories = await this.memoriesOf(areaId, person)
-    if (memories.length === 0) return { entries: 0, proposals: 0 }
+  /** How many entries are about them, how many proposals, and since when they want nothing more remembered. */
+  async count(areaId: string, person: OwnPerson): Promise<{ entries: number; proposals: number; objectedAt: Date | null }> {
     const { store, clock } = this.options
+    const about = await this.aboutOf(areaId, ownValues(this.options.peopleOf(areaId), person))
     return store.inArea(areaId, async (tx) => {
       const now = clock.now()
-      return { entries: (await countEntriesOf(tx, memories, now)).reduce((sum, { entries }) => sum + entries, 0), proposals: await countMemoryProposals(tx, { package: null, agent: null, memories }, now) }
+      const memories = (await listMemoriesAbout(tx, about)).map(({ id }) => id)
+      const objectedAt = await this.objectedAt(tx, person, about)
+      if (memories.length === 0) return { entries: 0, proposals: 0, objectedAt }
+      return { entries: (await countEntriesOf(tx, memories, now)).reduce((sum, { entries }) => sum + entries, 0), proposals: await countMemoryProposals(tx, { package: null, agent: null, memories }, now), objectedAt }
     }, 'memory.own')
   }
 
@@ -154,6 +159,44 @@ export class OwnMemory {
     return memories.length === 0 ? null : beginDeletion(this.options, areaId, { memories }, { what: 'own', reason: '', actor })
   }
 
+  /**
+   * From now on neither an agent nor a program writes anything new about them. What is there stays until they delete it, and what waits for the yes of
+   * somebody else goes. `unknown`: the area has no field that says who they are, so nobody could keep to it.
+   */
+  async object(areaId: string, person: OwnPerson, actor: AreaActor & { id: string }): Promise<'done' | 'there' | 'unknown'> {
+    const { store, clock } = this.options
+    const about = await this.aboutOf(areaId, ownValues(this.options.peopleOf(areaId), person))
+    if (about.length === 0) return 'unknown'
+    return store.inArea(areaId, async (tx) => {
+      const before = await getObjection(tx, person.id)
+      // pressed twice at the same moment, the second one waits here and adds nothing
+      const added = await putObjection(tx, person.id, about, before?.at ?? clock.now())
+      if (before || added === 0) return 'there'
+      const proposals = await deleteMemoryProposals(tx, (await listMemoriesAbout(tx, about)).map(({ id }) => id))
+      await addAreaEvent(tx, clock, { type: 'memory.objected', v: 1, actor, details: { ...(proposals > 0 && { proposals }), own: true } })
+      return 'done'
+    }, 'memory.object')
+  }
+
+  /** Something may be remembered about them again. False: they had not objected. */
+  async endObjection(areaId: string, person: OwnPerson, actor: AreaActor & { id: string }): Promise<boolean> {
+    const { store, clock } = this.options
+    return store.inArea(areaId, async (tx) => {
+      if (!(await endObjection(tx, person.id))) return false
+      await addAreaEvent(tx, clock, { type: 'memory.objection_ended', v: 1, actor, details: { own: true } })
+      return true
+    }, 'memory.end_objection')
+  }
+
+  /** Whoever has another address since then, or came into another group, has objected under that one too. */
+  private async objectedAt(tx: AreaTx, person: OwnPerson, about: readonly MemoryAbout[]): Promise<Date | null> {
+    const objection = await getObjection(tx, person.id)
+    if (!objection) return null
+    const known = new Set(objection.values.map(({ field, subject }) => `${field} ${subject}`))
+    if (about.some(({ field, subject }) => !known.has(`${field} ${subject}`))) await putObjection(tx, person.id, about, objection.at)
+    return objection.at
+  }
+
   private async memoriesOf(areaId: string, person: OwnPerson): Promise<string[]> {
     const about = await this.aboutOf(areaId, ownValues(this.options.peopleOf(areaId), person))
     return (await this.options.store.inArea(areaId, (tx) => listMemoriesAbout(tx, about), 'memory.own')).map(({ id }) => id)
@@ -166,11 +209,14 @@ export class OwnMemory {
   /** As the values stand in the database: an address that the area hides is there as its digest alone. */
   private async aboutOf(areaId: string, values: readonly OwnValue[]): Promise<MemoryAbout[]> {
     const found: MemoryAbout[] = []
+    const rules = this.options.rulesOf?.(areaId) ?? null
     for (const { field, value, by } of values) {
       const subject = await subjectOutside(this.options, areaId, value)
       // the content checks have made another value of it: that one may be somebody else's
       if (!subject.isHidden && subject.value !== value) continue
-      for (const one of subjectsOf(this.sealer, areaId, field, subject)) found.push({ field, subject: one, anyCase: by === 'email' })
+      for (const of of [field, ...(rules ? ownProgramFields(rules, field, by) : [])]) {
+        for (const one of subjectsOf(this.sealer, areaId, of, { ...subject, value: spelledFor(of, subject.value) })) found.push({ field: of, subject: one, anyCase: by === 'email' })
+      }
     }
     return found
   }

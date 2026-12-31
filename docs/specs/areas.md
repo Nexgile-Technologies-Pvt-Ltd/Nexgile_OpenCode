@@ -67,6 +67,8 @@ exist: it says the same whether the thing exists or not.
 - **Numbers of work items have gaps** (SHOP-1, SHOP-3), because the project counts all of them.
 - **The agent** answers from what the person sees, in the chat and in a coding tool over MCP. It is not
   offered the code: the project's repositories are for people with a role on the whole project.
+- **The report of a long run** is that of the pages in their part: how much is in these and what is to be decided about them, without what
+  the code says, what the run cost or any other page ([the report](recovery-runs.md#the-page)).
 - **Tokens, MCP sign-ins and the API** of the person give the same as the app.
 
 ## What can this person see?

@@ -22,8 +22,11 @@ export interface ProductPlace {
   alsoRead?: true;
 }
 export interface ProductSource {
-  kind: 'repository' | 'document' | 'recording' | 'tickets' | 'message' | 'other';
+  /** `page`, `description`, `answers`: of a product without code, a page of the project, its description, and what somebody answered in Get started. */
+  kind: 'repository' | 'document' | 'recording' | 'tickets' | 'message' | 'page' | 'description' | 'answers' | 'other';
   fileId: string | null;
+  /** Of a page. */
+  documentId?: string;
   title: string;
   at: string | null;
 }
@@ -32,7 +35,7 @@ export interface ProductDifference {
   short: string;
   text: string;
 }
-export type ProductFeatureChange = 'added' | 'name' | 'sentence' | 'code' | 'moved' | 'joined' | 'divided' | 'left_out' | 'taken_back';
+export type ProductFeatureChange = 'added' | 'name' | 'sentence' | 'code' | 'moved' | 'joined' | 'divided' | 'left_out' | 'taken_back' | 'release';
 
 export interface ProductFeature {
   id: string;
@@ -54,6 +57,10 @@ export interface ProductFeature {
   changedBy: 'person' | 'agent' | null;
   approvedAt: string | null;
   version: number;
+  /** WHL-7: it comes after the first release, so its page says what it is for and has no requirement. */
+  later?: true;
+  /** WHL-7: no source asks for it, and why the agent thinks that people will expect it (empty: it did not say). */
+  idea?: string;
 }
 
 type Of = { id: string; version: number };
@@ -65,6 +72,7 @@ export type ProductTreeChange =
   | ({ do: 'divide'; where: 'under' | 'beside'; parts: Array<{ name: string; sentence?: string; places?: Array<{ repository: string; path: string }> }> } & Of)
   | ({ do: 'leave_out'; reason?: string } & Of)
   | ({ do: 'take_back' } & Of)
+  | ({ do: 'release'; later: boolean } & Of)
   | ({ do: 'add'; name: string; sentence: string } & Under);
 
 export type ProductTreeRefusal = 'gone' | 'version' | 'approved' | 'cycle' | 'too_deep' | 'too_many' | 'code_taken' | 'parent_left_out' | 'two_pages' | 'place_gone' | 'no_change';
@@ -204,6 +212,25 @@ class Draft<F extends ProductFeature> {
     return own;
   }
 
+  private release(id: string, later: boolean, isSaid: boolean): void {
+    const own = this.byId.get(id)!;
+    if (!!own.later === later) return;
+    if (own.approvedAt !== null) throw new Refused('approved', own);
+    this.set(id, {}, isSaid ? 'release' : undefined);
+    const { later: _, ...rest } = this.byId.get(id)!;
+    this.byId.set(id, (later ? { ...rest, later: true } : rest) as F);
+  }
+
+  /** After the first release, with everything under it. */
+  putLater(id: string, isSaid = true): void {
+    for (const f of branchOf(this.all, id)) this.release(f.id, true, isSaid);
+  }
+
+  /** Into the first release, with the ones above it, which hold it. */
+  putFirst(id: string, isSaid = true): void {
+    for (const f of [this.byId.get(id)!, ...aboveOf(this.byId, this.byId.get(id)!.parentId)]) this.release(f.id, false, isSaid);
+  }
+
   /** Writes what is other of a feature; `what` marks it for a reader. */
   set(id: string, next: Partial<ProductFeature>, what?: ProductFeatureChange): F {
     const was = this.byId.get(id)!;
@@ -309,6 +336,7 @@ function make<F extends ProductFeature>(draft: Draft<F>, change: ProductTreeChan
     draft.fits(change.parentId, 1);
     const added = draft.add({ parentId: change.parentId?.toLowerCase() ?? null, name: change.name, sentence: change.sentence });
     draft.place(added.id, change);
+    if (change.parentId !== null && draft.byId.get(change.parentId.toLowerCase())!.later) draft.putLater(added.id, false);
     return;
   }
   const own = draft.open(change);
@@ -338,6 +366,7 @@ function make<F extends ProductFeature>(draft: Draft<F>, change: ProductTreeChan
       if (parentId !== before) {
         draft.recode(own.id, wasUnder);
         draft.number(partsOf(draft.all).get(before) ?? []);
+        if (parentId !== null && draft.byId.get(parentId)!.later) draft.putLater(own.id, false);
       }
       return;
     }
@@ -358,14 +387,20 @@ function make<F extends ProductFeature>(draft: Draft<F>, change: ProductTreeChan
         {
           sentence: cut([into.sentence, own.sentence || own.name].filter((s) => s !== '').join('; '), limits.sentenceChars),
           places: placesOfBoth(into.places, own.places, limits.places),
-          sources: together(into.sources, own.sources, (a, b) => a.title === b.title && a.fileId === b.fileId && a.at === b.at, limits.sources),
+          sources: together(into.sources, own.sources, (a, b) => a.kind === b.kind && a.title === b.title && a.fileId === b.fileId && a.documentId === b.documentId && a.at === b.at, limits.sources),
           differences: together(into.differences, own.differences, (a, b) => a.text === b.text, limits.differences),
           files: into.files + own.files,
-          requirements: known ? requirementsOf(into) + requirementsOf(own) : null,
+          requirements: known ? expected(into) + expected(own) : null,
           documentId: into.documentId ?? own.documentId,
         },
         'joined',
       );
+      // what one of them has to do in the first release belongs there, and what a source asks for is no idea
+      if (into.later && [own, ...children].some((f) => !f.later)) draft.putFirst(into.id, false);
+      if (own.idea === undefined && into.idea !== undefined) {
+        const { idea: _, ...asked } = draft.byId.get(into.id)!;
+        draft.byId.set(into.id, asked as F);
+      }
       for (const part of children) {
         draft.set(part.id, {}, 'moved');
         draft.place(part.id, { parentId: into.id });
@@ -394,8 +429,8 @@ function make<F extends ProductFeature>(draft: Draft<F>, change: ProductTreeChan
         rest = rest.filter((p) => !taken.includes(p));
         const own1 = Math.min(files, taken.reduce((n, p) => n + p.files, 0));
         files -= own1;
-        const added = draft.add({ parentId, name: part.name, sentence: part.sentence ?? '', places: taken, sources: own.sources, files: own1 });
-        given += requirementsOf(added);
+        const added = draft.add({ parentId, name: part.name, sentence: part.sentence ?? '', places: taken, sources: own.sources, files: own1, ...(own.later ? { later: true } : {}), ...(own.idea === undefined ? {} : { idea: own.idea }) });
+        given += expected(added);
         draft.place(added.id, after === undefined ? { parentId } : { parentId, after });
         if (after !== undefined) after = added.id;
       }
@@ -405,6 +440,12 @@ function make<F extends ProductFeature>(draft: Draft<F>, change: ProductTreeChan
     case 'leave_out': {
       if (own.state === 'left_out') return void (change.reason !== undefined && change.reason !== own.reason && draft.set(own.id, { reason: change.reason }));
       for (const f of draft.openBranch(own.id)) if (f.state === 'in') draft.set(f.id, f.id === own.id ? { state: 'left_out', reason: change.reason ?? null, leftWith: null } : { state: 'left_out', reason: null, leftWith: own.id }, 'left_out');
+      return;
+    }
+    case 'release': {
+      draft.openBranch(own.id);
+      if (change.later) draft.putLater(own.id);
+      else draft.putFirst(own.id);
       return;
     }
     case 'take_back': {
@@ -500,14 +541,21 @@ export interface ProductTreeRates {
  */
 export const ASSUMED_TREE_RATES: ProductTreeRates = { criteria: 8, lowUsd: 0.035, highUsd: 0.07, minutes: 2, helpers: 6, basis: 'assumed' };
 
+export type ProductTreeWord = 'strong' | 'recommended' | 'quick';
 /** What a word for the model does to the cost and the time of a requirement, compared with Strong. */
-export const TREE_MODEL_FACTORS = { strong: { usd: 1, minutes: 1 }, recommended: { usd: 0.8, minutes: 0.9 }, quick: { usd: 0.25, minutes: 0.5 } } as const;
+export type ProductTreeFactors = Record<ProductTreeWord, { usd: number; minutes: number }>;
+/** The same while nobody knows what the models cost. */
+export const TREE_MODEL_FACTORS: ProductTreeFactors = { strong: { usd: 1, minutes: 1 }, recommended: { usd: 0.8, minutes: 0.9 }, quick: { usd: 0.25, minutes: 0.5 } };
 
+/** What a page of a later feature takes, compared with one requirement. */
+const LATER_PAGE = 0.5;
 const LEAST_REQUIREMENTS = 3;
 const MOST_REQUIREMENTS = 40;
 
-/** How many requirements a feature will have: what the agent expects, or a guess that grows with its files, and ever more slowly. */
-export const requirementsOf = (f: Pick<ProductFeature, 'requirements' | 'files'>): number => f.requirements ?? Math.min(MOST_REQUIREMENTS, Math.max(LEAST_REQUIREMENTS, Math.round(1 + Math.sqrt(f.files))));
+/** How many requirements a feature will have one day: what the agent expects, or a guess that grows with its files, and ever more slowly. */
+const expected = (f: Pick<ProductFeature, 'requirements' | 'files'>): number => f.requirements ?? Math.min(MOST_REQUIREMENTS, Math.max(LEAST_REQUIREMENTS, Math.round(1 + Math.sqrt(f.files))));
+/** How many a feature gets now: none when it comes after the first release. */
+export const requirementsOf = (f: Pick<ProductFeature, 'requirements' | 'files' | 'later'>): number => (f.later ? 0 : expected(f));
 
 export interface ProductTreeEstimate {
   /** Pages of features, which are the features that are in. */
@@ -523,10 +571,19 @@ export interface ProductTreeEstimate {
 
 const cents = (usd: number) => Math.round(usd * 100) / 100;
 
-/** What the features that are in, and that nobody approved yet, will be when they are written. `shared`: parts that several features use. */
-export function treeEstimate(features: readonly ProductFeature[], o: { rates: ProductTreeRates; shared: number; model: keyof typeof TREE_MODEL_FACTORS }): ProductTreeEstimate {
-  const { rates, model } = o;
-  const factor = TREE_MODEL_FACTORS[model];
+export interface ProductTreeWork {
+  /** Those of Strong. */
+  rates: ProductTreeRates;
+  factors: ProductTreeFactors;
+  model: ProductTreeWord;
+  /** Parts that several features use. */
+  shared: number;
+}
+
+/** What the features that are in, and that nobody approved yet, will be when they are written. */
+export function treeEstimate(features: readonly ProductFeature[], o: ProductTreeWork): ProductTreeEstimate {
+  const { rates } = o;
+  const factor = o.factors[o.model];
   const open = features.filter((f) => f.state === 'in' && f.approvedAt === null);
   const byId = new Map(features.map((f) => [f.id, f]));
   const families = new Map<string, number>();
@@ -537,21 +594,23 @@ export function treeEstimate(features: readonly ProductFeature[], o: { rates: Pr
     const top = aboveOf(byId, f.id).at(-1)?.id ?? f.id;
     families.set(top, (families.get(top) ?? 0) + own);
   }
+  // a page of what comes later is short, and still somebody writes it
+  const later = open.filter((f) => f.later).length * LATER_PAGE;
   // a family is written by one helper, so the largest of them takes its time however many there are
-  const turns = Math.max(requirements / rates.helpers, ...families.values(), 0);
+  const turns = Math.max((requirements + later) / rates.helpers, ...families.values(), later > 0 ? LATER_PAGE : 0);
   return {
     pages: open.length,
     requirements,
     criteria: Math.round(requirements * rates.criteria),
     designs: open.length === 0 ? 0 : families.size + o.shared,
     minutes: Math.ceil(turns * rates.minutes * factor.minutes),
-    lowUsd: cents(requirements * rates.lowUsd * factor.usd),
-    highUsd: cents(requirements * rates.highUsd * factor.usd),
+    lowUsd: cents((requirements + later) * rates.lowUsd * factor.usd),
+    highUsd: cents((requirements + later) * rates.highUsd * factor.usd),
   };
 }
 
 /** The families, in the order of the tree, whose cost a budget holds one after another; what does not fit is passed over. */
-export function familiesWithin<F extends ProductFeature>(features: readonly F[], budgetUsd: number, o: { rates: ProductTreeRates; shared: number; model: keyof typeof TREE_MODEL_FACTORS }): F[] {
+export function familiesWithin<F extends ProductFeature>(features: readonly F[], budgetUsd: number, o: ProductTreeWork): F[] {
   const parts = partsOf(features);
   // in cents, so that three amounts that make up a budget fit in it
   let left = Math.round(budgetUsd * 100);

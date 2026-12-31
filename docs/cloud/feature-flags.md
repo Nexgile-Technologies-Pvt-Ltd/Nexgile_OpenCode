@@ -45,7 +45,8 @@ microseconds and never waits on the database.
 ([new-parts.md](../agents/new-parts.md#new-parts-of-an-organisation)). `standing(key, orgId)` says how a part stands before the
 organisation says anything: `on` (the steps above say on), `open` (`open` of the rules names the organisation, the environment or
 everybody), or `closed`. What the organisation chose is in `org_studio_parts` and counts only for what is not closed: a part that is
-`on` is off once they turned it off, and one that is `open` is on once they turned it on. So nothing that an organisation says opens what
+`on` is off once they turned it off, and one that is `open` is on once they turned it on. What an organisation began with
+([on from the start](../agents/new-parts.md#on-from-the-start)) stands there too (`from_start`), and is `on` for it without a rule. So nothing that an organisation says opens what
 Nexgile has closed, and `enabled: false` and `denyOrgs` always win. `holds(key, { orgId })` is for a rule that somebody made with a part,
 such as a lock: it holds while the part is on, and also once the organisation turned it off itself.
 
@@ -66,7 +67,7 @@ instance keeps the last ones it read; an instance that never read them uses the 
 |---|---|
 | HTTP routes | the binder refuses a route in a flag's `gates.routes` with 403 `feature_disabled` and `details.flag`, after the membership check (someone outside the organisation still gets 404) |
 | Gateway RPC channels | a call the channel policy allows, on a channel in `gates.rpcChannels`, is answered `{ type: 'response', error: { code: 'FEATURE_DISABLED', message, data: { flag } } }` and not forwarded; these refusals never close the connection |
-| Inside the runner | PLT-15's heartbeat answer carries `disabledFeatures`: the keys that are off for the workspace's organisation (RUN-08's `isFeatureDisabled`, for example RUN-06's browser and the scheduler) |
+| Inside the runner | PLT-15's heartbeat answer carries `disabledFeatures`: the keys that are off for the workspace's organisation (RUN-08's `isFeatureDisabled`, for example RUN-06's browser and the scheduler), and `enabledFeatures`: of the features that a runner keeps off until they are opened (`RUNNER_ROLLOUT_FLAGS`, for example `cloud.desktop_screen`), those that are on |
 | The first sign-in | `cloud.signup` and `cloud.beta_allowlist` (`src/beta/allowlist.ts`) |
 | Starting a runner | `cloud.runner.wake` in `RunnerServices.requestRunning` |
 | Spec co-editing | `specs.coediting` in the collaboration ticket route (every ticket `read`) and in each room every 10 s (write connections turn read-only, reason `feature_disabled`), `src/specs/collab/` |

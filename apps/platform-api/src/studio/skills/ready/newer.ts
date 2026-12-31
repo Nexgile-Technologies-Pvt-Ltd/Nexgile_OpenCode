@@ -10,7 +10,6 @@ import type { OrgTx } from '@nexgile/db'
 import type { StudioReadyNewer, StudioReadyTakeNewer, StudioReadyTakeNewerIn, StudioSaved, StudioSkill } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { ApiError } from '../../../http/errors.ts'
-import { refuseChange } from '../../branches/check.ts'
 import { holdProject, openProject, saveVersion } from '../../projects/service.ts'
 import { noText, type Writer } from '../../texts/service.ts'
 import * as texts from '../../texts/store.ts'
@@ -120,7 +119,6 @@ export async function takeNewerInProject(env: SkillsEnv, orgId: string, by: Writ
   const deleted = [...found.mine.keys()].filter((path) => !after.has(path)).map((path) => `${folder}${path}`)
   return inProject(env, orgId, by, 'studio.ready.take_newer_in', async (tx) => {
     const project = await holdProject(tx, projectId)
-    await refuseChange(env, tx, by, projectId, 'project')
     if (base !== project.version) throw newerProject(base, project.version)
     const saved = await saveVersion(env, tx, by, projectId, { base, message, files, deleted })
     await record(env, tx, by, projectId, { skill: sayCopy(found.newest), from: found.copy.version, version: saved.version.version, agents: 0 })

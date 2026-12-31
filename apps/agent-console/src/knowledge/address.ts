@@ -24,8 +24,8 @@ export const questionsPath = (area: string, base: string, asked: Asked = {}): st
 /** One measurement. An email to the owner leads there (`packages/agent-runtime/src/people/mail/texts.ts`). */
 export const measurementPath = (area: string, base: string, number: number, asked: Asked = {}): string => withQuery(areaPath(area, 'knowledge-bases', base, 'test', String(number)), asked)
 
-/** What stands behind the facts of a base: those that wait for a person, the names that can mean the same thing, the kinds of things, and one document. `''`: the facts themselves. */
-export const FACT_PARTS = ['waiting', 'names', 'kinds'] as const
+/** What stands behind the facts of a base: those that wait for a person, the names that can mean the same thing, the kinds of things, the Neo4j of the company, and what was changed there. `''`: the facts themselves. */
+export const FACT_PARTS = ['waiting', 'names', 'kinds', 'graph', 'changes'] as const
 export type FactPart = '' | (typeof FACT_PARTS)[number]
 export const factsPath = (area: string, base: string, part: FactPart = '', asked: Asked = {}): string => withQuery(areaPath(area, 'knowledge-bases', base, 'facts', ...(part === '' ? [] : [part])), asked)
 

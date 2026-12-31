@@ -39,16 +39,18 @@ export type FileTarget =
   | { of: 'parity'; projectId: string; planId: string }
   /** A plan for a switch-over, or one run of it (RPL-5). */
   | { of: 'cutover'; projectId: string; planId: string; runId?: string }
+  /** The report of a long run (WHL-5). */
+  | { of: 'report'; projectId: string; runId: string }
 
 const SPEC_KINDS: ReadonlySet<SpecDocumentKind> = new Set(['requirements', 'bugfix', 'design', 'tasks'])
 const REQUIREMENT_KINDS: ReadonlySet<SpecDocumentKind> = new Set(['requirements', 'bugfix'])
 
 const CODE_KINDS: ReadonlySet<SpecDocumentKind> = new Set(['requirements', 'bugfix', 'design', 'feature', 'product', 'system_design'])
 
-/** What can be ticked; nothing for a parity plan or a switch-over. Approvals and what the code does are for the people of the project, approvals are of specs, and sources are of requirements. */
+/** What can be ticked; nothing for a parity plan, a switch-over or the report of a run. Approvals and what the code does are for the people of the project, approvals are of specs, and sources are of requirements. */
 export function partsFor(target: FileTarget): readonly DocumentFilePart[] {
   // it is a list, and all of it
-  if (target.of === 'parity' || target.of === 'cutover') return []
+  if (target.of === 'parity' || target.of === 'cutover' || target.of === 'report') return []
   const holds = (page: ReadonlySet<CombinedDownloadModule>, kinds: ReadonlySet<SpecDocumentKind>) =>
     target.of === 'spec' || (target.of === 'document' ? kinds.has(target.kind) : target.modules.some((m) => page.has(m)))
   const ofSpecs: ReadonlySet<CombinedDownloadModule> = new Set(['requirements', 'specs', 'complete'])
@@ -67,7 +69,7 @@ export const partsAtFirst = (target: FileTarget): ReadonlySet<DocumentFilePart> 
 
 /** The project whose variants a file can be made for; null where its documents have none (SCP-10). */
 export const variantsOf = (target: FileTarget): string | null =>
-  target.of === 'parity' || target.of === 'cutover' || (target.of === 'document' && !target.variants) ? null : target.projectId
+  target.of === 'parity' || target.of === 'cutover' || target.of === 'report' || (target.of === 'document' && !target.variants) ? null : target.projectId
 
 /** What is about the common text only, so not in the file of one variant. */
 export const isOfCommonText = (part: DocumentFilePart): boolean => part === 'comments' || part === 'suggestions'
@@ -78,7 +80,7 @@ export function askForFile(client: Pick<PlatformClient, 'call'>, orgId: string, 
   const include = choice.include.filter((part) => !hasVariant || !isOfCommonText(part))
   const options = { format: choice.format, include, timeZone: browserTimeZone() ?? 'UTC', ...(hasVariant ? { variant: [...choice.variant!] } : {}) }
   if (target.of === 'document') return client.call('specs.documentFiles.createForDocument', { params: { orgId, documentId: target.documentId }, body: choice.onePage ? { ...options, include: [], onePage: choice.onePage } : options }, { idempotencyKey })
-  const of = target.of === 'spec' ? { specId: target.specId } : target.of === 'parity' ? { parityPlanId: target.planId } : target.of === 'cutover' ? { cutoverPlanId: target.planId, ...(target.runId ? { runId: target.runId } : {}) } : { module: choice.module ?? target.modules[0], ...(target.specIds ? { specIds: [...target.specIds] } : {}), ...(target.folder ? { folderId: target.folder.id } : {}) }
+  const of = target.of === 'spec' ? { specId: target.specId } : target.of === 'parity' ? { parityPlanId: target.planId } : target.of === 'cutover' ? { cutoverPlanId: target.planId, ...(target.runId ? { runId: target.runId } : {}) } : target.of === 'report' ? { recoveryRunId: target.runId } : { module: choice.module ?? target.modules[0], ...(target.specIds ? { specIds: [...target.specIds] } : {}), ...(target.folder ? { folderId: target.folder.id } : {}) }
   return client.call('specs.documentFiles.create', { params: { orgId, projectId: target.projectId }, body: { ...options, of } }, { idempotencyKey })
 }
 

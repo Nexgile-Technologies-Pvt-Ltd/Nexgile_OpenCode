@@ -5,20 +5,25 @@
  *   bun scripts/dev-notify.ts --org <orgId or slug> --user <email> --type <type> [--data <json>]
  *
  * It calls PLT-12's `notify()` in the organisation's transaction, so the notification reaches the inbox, the live stream
- * and (when the person's email switch is on) the email outbox like a product's would. `--data` is a JSON object laid
+ * the email outbox (when the person's email switch is on) and their phone (when `cloud.push` is on) like a product's would. `--data` is a JSON object laid
  * over the type's defaults (`thread.*` and `workspace.failed` take the person's first workspace in the organisation).
  * It refuses to run unless NEXGILE_ENV is `development` or `test`, and both that and an unknown `--type` are checked
  * before the database is opened. Prints one JSON line on stdout. Exit code 0 when sent, 1 when refused, 2 for usage.
  */
 import { ConfigError, loadConfig } from '../src/config.ts'
 import { connectDatabase } from '../src/database.ts'
+import { createJobQueue } from '@nexgile/db'
 import { registerAutomationResolvers } from '../src/automations/authz.ts'
 import { dbAuthorizer, ResourceGrantRegistry } from '../src/authz/authorize.ts'
+import { FlagService } from '../src/flags/flags.ts'
+import { dbFlagSource } from '../src/flags/store.ts'
 import { registerKnowledgeResolvers } from '../src/knowledge/authz.ts'
 import { workspaceGrantResolver } from '../src/modules/runners/access.ts'
 import { isNotificationType, type NotificationType } from '../src/notifications/catalogue.ts'
 import { DEV_NOTIFY_REFUSED, devNotify, devNotifyTypes } from '../src/notifications/dev-notify.ts'
 import { createNotifier } from '../src/notifications/notify.ts'
+import { PUSH_FLAG, PushQueue } from '../src/notifications/push/queue.ts'
+import { createLogger } from '../src/observability/logger.ts'
 import { registerSpecsResolvers } from '../src/specs/authz.ts'
 import { registerFindingResolver } from '../src/specs/finding-access.ts'
 import { registerTestsResolvers } from '../src/testing/authz.ts'
@@ -134,11 +139,15 @@ export async function runDevNotifyScript(
   }
   try {
     const now = options.now ?? (() => new Date())
+    // EVR-1: as the service does, for the organisations that have messages on phones
+    const flags = new FlagService({ env: config.env, source: dbFlagSource(db), logger: createLogger({ env: config.env, version: 'dev-notify', level: 'error', format: 'json', write: () => undefined }) })
+    await flags.refresh()
     // Only the invitation is sensitive, and the script refuses it: nothing here is encrypted.
     const notifier = createNotifier({
       authorizer: dbAuthorizer(db, { grants: devNotifyGrants() }),
       encryptForOrg: () => Promise.reject(new Error('dev-notify: no notification this script sends is encrypted')),
       now: () => now().getTime(),
+      push: new PushQueue({ jobs: createJobQueue(db), isOn: (orgId, userId) => flags.isEnabled(PUSH_FLAG, { orgId, ...(userId ? { userId } : {}) }), now: () => now().getTime() }),
     })
     const sent = await devNotify({ db, notifier }, { ...args, now: now() })
     if ('problem' in sent) {

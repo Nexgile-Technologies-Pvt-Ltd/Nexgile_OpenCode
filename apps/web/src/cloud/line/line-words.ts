@@ -79,6 +79,7 @@ const KINDS: Readonly<Record<WorkspaceWorkKind, string>> = {
   cloud: 'cloud.line.kind.cloud',
   cowork: 'cloud.line.kind.cowork',
   reading: 'cloud.line.kind.reading',
+  pull_request: 'cloud.line.kind.pullRequest',
 }
 /** What a newer platform names and this page has no words for is work of an agent. */
 export const kindWords = (kind: WorkspaceWorkKind, t: Translate): string => t(KINDS[kind] ?? 'cloud.line.kind.other')
@@ -95,9 +96,10 @@ export function workPlace(work: Pick<WorkspaceWork, 'project' | 'person' | 'mine
   return [...(work.project ? [apart(work.project.name)] : []), ...(who ? [who] : []), sinceWords(work.since, now, t, locale)]
 }
 
-/** What a workspace is, when no work of it is told: its name in Cowork, or that an agent works there. */
+/** What a workspace is, when no work of it is told: its name in Cowork, that an agent works there, or that an environment is built there. */
 export function workspaceWords(workspace: Pick<BusyWorkspace, 'of' | 'state' | 'name' | 'project'>, t: Translate): string {
   if (workspace.of === 'person') return workspace.name ?? t('cloud.line.busy.somebodys')
+  if (workspace.of === 'build') return t('cloud.line.busy.build')
   if (workspace.state !== 'works') return t(workspace.of === 'studio' ? 'cloud.line.busy.studioAgent' : 'cloud.line.busy.agent')
   return t(workspace.of === 'studio' ? 'cloud.line.busy.studioWorks' : 'cloud.line.busy.agentWorks')
 }

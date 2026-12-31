@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { contractSpec, runProviderContract } from '../provider-contract.ts'
+import { runVolumeCopiesContract, type CopiesHarness } from '../volume-copies-contract.ts'
 import { RESOURCE_CLASSES, volumeSpec, type ResourceClass, type RunnerSpec } from '../provider.ts'
 import { runSnapshotContract } from '../volume-snapshots-contract.ts'
 import { snapshotTags } from '../volume-snapshots.ts'
@@ -79,7 +80,7 @@ async function rejection(p: Promise<unknown>): Promise<HostedProviderError> {
 
 // ── The shared suites ─────────────────────────────────────────────────────────────────────────────────────────
 
-runProviderContract('hosted (mock host)', async () => {
+const contractHarness = async (): Promise<CopiesHarness | { skip: string }> => {
   const { host, provider } = make()
   return {
     provider,
@@ -93,7 +94,10 @@ runProviderContract('hosted (mock host)', async () => {
       },
     },
   }
-})
+}
+
+runProviderContract('hosted (mock host)', contractHarness)
+runVolumeCopiesContract('hosted (mock host)', contractHarness)
 
 runSnapshotContract('hosted (mock host)', async () => {
   const { host, provider } = make()
@@ -404,6 +408,9 @@ describe('HostedRunnerProvider: snapshots', () => {
     const target = Bun.randomUUIDv7()
     const { volumeRef: restored } = await provider.restoreVolume(snap, { workspaceId: target })
     expect(host.volumes.get(restored)).toMatchObject({ encryptionKeyId: 'stub-test-key-data', sizeGiB: RESOURCE_CLASSES.small.diskGiB, labels: { 'nexgile.workspace': target, 'nexgile.restored-from': snap.id } })
+    // A workspace of a larger size that starts from the same snapshot gets its own size (MCH-3)
+    const { volumeRef: larger } = await provider.restoreVolume(snap, { workspaceId: Bun.randomUUIDv7(), sizeGiB: RESOURCE_CLASSES.large.diskGiB })
+    expect(host.volumes.get(larger)).toMatchObject({ sizeGiB: RESOURCE_CLASSES.large.diskGiB })
   })
 
   test('a host failure while snapshotting is a SnapshotError, and deleting a snapshot waits for the host', async () => {

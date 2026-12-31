@@ -100,9 +100,19 @@ describe('the card while it writes', () => {
     expect(words(html)).toContain('Now: Write them , 9 of 14')
     expect(html.match(/data-todo-line="/g)).toHaveLength(3)
     expect(words(html)).toContain('You can close this page. What is written stays, and you get a message when it is done.')
-    // one word for one thing: the button at the question box says the same
-    expect(words(html)).not.toContain('Cancel')
     expect(html).not.toContain('data-work-page=')
+  })
+
+  test('one Stop: at the question box there is one only when the text of the answer may have pushed the card away', () => {
+    expect(chat(running)).not.toContain('data-chat-cancel')
+    const long = chat({ ...running, text: 'Nine of the fourteen are written.' })
+    expect(long).toContain('data-chat-cancel')
+    // one word for one thing
+    expect(words(long)).not.toContain('Cancel')
+    // while it only waits for the code there is no card yet, so the box has the one Stop
+    const waits = chat(answer({ work: work({ pages: [] }), codeRead: { main: 1, onDemand: 0, opened: [], wait: { state: 'getting', at: at(1) } } }))
+    expect(waits).not.toContain('data-answer-work')
+    expect(waits).toContain('data-chat-cancel')
   })
 
   test('without a list: the page has its line; nothing yet: only the time', () => {

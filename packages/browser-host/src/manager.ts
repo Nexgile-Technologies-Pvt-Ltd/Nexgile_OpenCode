@@ -686,7 +686,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       steps: instance => instance.steps.list(),
       redact: text => this.accounts.redact(text),
       dir: sessionId => join(this.sessionArtifactsDir(sessionId), 'film'),
-      openPage: options.openFilmPage ?? (async () => openFilmPage(await this.chromium.get(), this.log)),
+      openPage: () => this.openFilmPage(),
       log: this.log,
     })
     this.tracing = new BrowserTracing<HeadlessInstance>({
@@ -2636,6 +2636,11 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   }
 
   /** CWK-5: films the chat's browsers, also those that it opens later. */
+  /** A hidden page that puts a film together: this host's own films, and those of the workspace's screen (MCH-7). */
+  async openFilmPage(): Promise<FilmPage> {
+    return this.options.openFilmPage ? this.options.openFilmPage() : openFilmPage(await this.chromium.get(), this.log)
+  }
+
   async startFilm(sessionId: string): Promise<void> {
     await this.films.start(sessionId, [...this.instances.values()].filter(instance => instance.live && (instance.boundSessionId ?? instance.ownerSessionId) === sessionId))
   }

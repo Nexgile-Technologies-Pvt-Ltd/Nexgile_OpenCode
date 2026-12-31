@@ -34,6 +34,8 @@ import { offerLinking } from '../connections/pressed-place'
 import { pasteMarkdown } from '../markdown-paste'
 import { MODEL_WORD_NAMES } from '../model-words/model-words'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
+import { FromPastMark, PAST_CHIP } from '../views/FromPastMark'
+import { phasesFor } from '../views/model/from-past'
 import { AssumptionList } from './ItemAssumptions'
 import { ItemCode } from './ItemCode'
 import type { ItemContextState } from './ItemContext'
@@ -199,6 +201,7 @@ function ItemTitle({ item, heading: Heading, canChange, tasksHref, onChange }: {
         </Heading>
       )}
       {may && <span id={`${id}-hint`} hidden>{t('specs.workItems.fields.titleHint')}</span>}
+      {item.fromPast && <FromPastMark className={`w-fit ${PAST_CHIP}`} />}
       {isOwned && tasksHref && <ShellLink href={tasksHref} className="w-fit text-label-sm text-secondary underline underline-offset-2" data-item-task-link="">{t('specs.workItems.page.setByTask', { task: item.taskRef?.taskId ?? '' })}</ShellLink>}
       <SetInJira item={item} field="title" />
     </div>
@@ -370,7 +373,7 @@ export function ItemScreen(props: ItemScreenProps) {
               canChange={canChange}
               saving={saving}
               people={assignees}
-              phases={phases}
+              phases={phasesFor(phases, item)}
               modelWords={props.modelWords}
               me={me}
               onChange={props.onChange}

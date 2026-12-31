@@ -355,7 +355,9 @@ test('OLD-6: two words for each other, somebody who edits meanwhile, two people 
     await fillIn(page, [['letter', to]])
     await expect(page.locator('[data-words-look="1"]')).toBeVisible()
   }
-  await Promise.all([press(editor, 'try').click(), press(second, 'try').click()])
+  // In the page: Playwright's own click waits until nothing moves, and by then the page of the second one has heard of the first change and rightly offers no button
+  await expect(press(second, 'try')).toBeEnabled()
+  await Promise.all([editor, second].map((page) => press(page, 'try').evaluate((button: HTMLElement) => button.click())))
   await expect(editor.locator('[data-words-other], [data-words-change-state="trial"]').first()).toBeVisible()
   await expect(second.locator('[data-words-other], [data-words-change-state="trial"]').first()).toBeVisible()
   const [mine, ...rest] = await list()

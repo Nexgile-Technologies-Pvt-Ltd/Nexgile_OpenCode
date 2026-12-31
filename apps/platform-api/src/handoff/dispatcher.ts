@@ -43,6 +43,7 @@ import { threadRunStepsSchema, workItemThreadSteps, workItemThreadTry } from '@n
 import { workItemThreadChange, WORK_ITEM_THREAD_REFUSALS, type StartWorkItemThreadRequest, type StartWorkItemThreadResult } from '@nexgile/shared/threads/work-items'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
+import { BUDGET_ENDED } from '../modules/usage/runner-spending.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../modules/runners/control.ts'
 import { WorkspaceUnavailableError } from '../modules/runners/errors.ts'
@@ -287,6 +288,7 @@ export function endForCallError(err: unknown): FinishInput | null {
       if (err.detail && WAKE_REFUSED.has(err.detail)) return { status: 'refused', errorCode: 'workspace_unavailable', errorMessage: err.message, commentOnItem: true }
       return null
     }
+    if (err.detail === BUDGET_ENDED) return { status: 'refused', errorCode: 'quota_exceeded', errorMessage: err.message, commentOnItem: true }
     if (err.reason === 'refused' || err.reason === 'runner_error') return { status: 'failed', errorCode: 'start_failed', errorMessage: err.message, commentOnItem: true }
     return null
   }

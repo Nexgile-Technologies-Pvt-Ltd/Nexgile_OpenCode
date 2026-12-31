@@ -182,15 +182,22 @@ export interface WrittenTitles {
   /** What is counted: numbered requirements when the page has some, else its parts. */
   unit: 'requirements' | 'parts';
   titles: string[];
+  /** Of a page whose requirements are counted: its other parts that are one of `planned`, such as its overview and its open questions. */
+  parts: string[];
 }
+
+const OPEN_QUESTIONS = new Set(['open questions', 'open points', 'offene fragen', 'offene punkte', 'questions ouvertes', 'points ouverts']);
+/** Whether a title that was planned names a part of a page and no requirement: "Overview", "Open questions". */
+export const isPartOfPage = (title: string): boolean => OPEN_QUESTIONS.has(titleKeyOf(title)) || featurePageSectionOf(title) !== null;
 
 /**
  * The titles that stand in a text: of its requirements when it has some, else of its parts (the highest headings of which there is more than one), and any other heading that is
  * one of `planned`.
  */
 export function writtenTitles(markdown: string, kind: string, planned: readonly string[] = []): WrittenTitles {
-  const requirements = casedRequirementsOf(markdown, kind === 'spec' ? 'requirements' : kind);
-  if (requirements.length > 0) return { unit: 'requirements', titles: requirements.map((r) => r.title || r.anchor) };
+  const requirements = casedRequirementsOf(markdown, kind === 'spec' ? 'requirements' : kind).map((r) => r.title || r.anchor);
+  const counted = new Set(requirements.map(titleKeyOf));
+  if (counted.size > 0 && planned.every((title) => counted.has(titleKeyOf(title)))) return { unit: 'requirements', titles: requirements, parts: [] };
   const headings = piecesOf(markdown).filter((p) => p.level > 0);
   const top = [1, 2, 3].find((level) => headings.filter((h) => h.level === level).length > (level === 1 ? 1 : 0)) ?? 1;
   const keys = new Set(planned.map(titleKeyOf));
@@ -201,7 +208,7 @@ export function writtenTitles(markdown: string, kind: string, planned: readonly 
     const key = titleKeyOf(h.title);
     let end = i + 1;
     while (end < headings.length && headings[end]!.level > h.level) end++;
-    if ((h.level === top || keys.has(key)) && !titles.has(key) && headings.slice(i, end).some((p) => isWritten(bodyOf(p.lines)))) titles.set(key, h.title);
+    if ((keys.has(key) || (h.level === top && counted.size === 0)) && !counted.has(key) && !titles.has(key) && headings.slice(i, end).some((p) => isWritten(bodyOf(p.lines)))) titles.set(key, h.title);
   });
-  return { unit: 'parts', titles: [...titles.values()] };
+  return counted.size > 0 ? { unit: 'requirements', titles: requirements, parts: [...titles.values()] } : { unit: 'parts', titles: [...titles.values()], parts: [] };
 }

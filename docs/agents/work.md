@@ -51,7 +51,7 @@ A message to an agent is no case. A request that comes from a conversation leads
 
 ## About me
 
-In an area with the part [`memory`](memory.md#what-is-kept-about-me), everybody finds here what agents remember about them from earlier cases. They put an entry right, delete it, delete all of it, or save it as a file.
+In an area with the part [`memory`](memory.md#what-is-kept-about-me), everybody finds here what agents and programs have kept about them. They put an entry right, delete it, delete all of it, or save it as a file.
 
 ## Name, colour and sign
 

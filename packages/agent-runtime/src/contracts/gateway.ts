@@ -49,6 +49,11 @@ export interface ActionRequest extends AskedAsHelper {
    * said no before that, or nobody answered, they are asked anew. Leave it out for an agent: it gets the same no however often it asks.
    */
   retries?: number
+  /**
+   * How long the run waits for a person; null: for ever. Whoever is asked can say yes for a later time before that. Left out: whoever asks does not
+   * wait so long, and the yes is for now.
+   */
+  waitsUntil?: string | null
   /** Which try of its step this is, from the second one on. The record says then how each of them has failed, and not the first one alone. */
   nth?: number
 }

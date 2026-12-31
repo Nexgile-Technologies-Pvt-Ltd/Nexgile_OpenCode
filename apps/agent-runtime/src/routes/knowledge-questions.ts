@@ -475,13 +475,22 @@ export const knowledgeQuestionRoutes = [
     path: '/api/v1/areas/:area/runs/:run/searches/:receipt',
     who,
     feature,
-    summary: 'What a run has asked a knowledge base, so that somebody can ask the same once more: the question, the version of then, and for whom. For whoever may see what this search has answered.',
+    summary: 'What a run has asked a knowledge base, or several as one, so that somebody can ask the same once more: the question, the version of then, and for whom. For whoever may see what this search has answered.',
     params: RunPath.extend({ /** Of the read, as the record of the run names it. */ receipt: Id }),
     answer: z.object({
-      base: z.string(),
+      /** Null: it was asked in several that are searched as one, the `group`. */
+      base: z.string().nullable(),
       /** Null: nothing was in the base then, or it was searched in an index of the company. */
       version: z.int().nullable(),
-      /** The documents stood in an index of the company, which has no versions. What stands there today may be something else. */
+      group: z.object({
+        /** Null: the package names the bases one by one. */
+        label: z.string().nullable(),
+        /** Those of today that are for the caller. */
+        bases: z.array(z.string()),
+        /** Of those that gave an answer then, and are for the caller. */
+        versions: z.record(z.string(), z.int()),
+      }).nullable(),
+      /** The documents stood in an index of the company, which has no versions. What stands there today may be something else. Of a group: one of its bases is searched there. */
       inIndex: z.boolean(),
       question: z.string(),
       /** What the read of the package says itself. Null: as the settings of the base say it. */

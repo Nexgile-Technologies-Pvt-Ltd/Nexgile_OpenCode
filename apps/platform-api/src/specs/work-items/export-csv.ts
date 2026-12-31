@@ -157,9 +157,15 @@ export function exportValue(column: WorkItemTableColumn, item: WorkItemListItem,
   }
 }
 
+/** PAS-2: the last column of a file with work from before the project was planned here; a file without any has it not. */
+export const FROM_PAST_HEADER_KEY = 'specs.pastWork.mark'
+const YES = 'specs.pastWork.exportYes'
+
 /** The whole file: the header row and one row per item. */
 export function workItemsCsv(columns: readonly WorkItemTableColumn[], items: readonly WorkItemListItem[], names: ExportNames, words: Words = englishWords, separator?: CsvSeparator): string {
-  return csvFile([columns.map((c) => words(EXPORT_HEADER_KEYS[c])), ...items.map((item) => columns.map((c) => exportValue(c, item, names, words)))], separator)
+  const past = items.some((item) => item.fromPast)
+  const header = [...columns.map((c) => words(EXPORT_HEADER_KEYS[c])), ...(past ? [words(FROM_PAST_HEADER_KEY)] : [])]
+  return csvFile([header, ...items.map((item) => [...columns.map((c) => exportValue(c, item, names, words)), ...(past ? [item.fromPast ? words(YES) : null] : [])])], separator)
 }
 
 /** The file's name: the project's key and today's date (`NEX-work-items-2027-03-14.csv`). */

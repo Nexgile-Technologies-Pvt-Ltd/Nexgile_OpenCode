@@ -1,7 +1,7 @@
 /**
  * `areas/<area>/cost`: what the calls of models cost, day by day and by agent, workflow and model. The days stand in the address (docs/agents/console.md).
  * In an area with limits, those that are nearest to their end stand beside it, and `areas/<area>/cost/budgets`, where they all stood before, leads to
- * the page Limits. In one with the reports of its use, the page shows a month (`usage/pages/MonthOfCost.tsx`), and the days when the address asks for them.
+ * the page Limits. In one with the reports of its use, the page shows those (`usage/pages/Use.tsx`), and the days when the address asks for them.
  */
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { CHOICES, daysOf, MOST_DAYS, periodOf, type Cost as Sum, type Costs, type Period } from '../agents/cost.ts'
@@ -16,9 +16,9 @@ import { Section } from '../inbox/pages/parts.tsx'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
 import { ANY_MODEL, type Filter } from '../runs/filter.ts'
-import { MonthOfCost } from '../usage/pages/MonthOfCost.tsx'
+import { asksForDays } from '../usage/asked.ts'
 import { RunsOf } from '../usage/pages/RunsOf.tsx'
-import { asksForDays } from '../usage/report.ts'
+import { Use } from '../usage/pages/Use.tsx'
 import { runsPath } from '../usage/runs.ts'
 import { Button } from '../ui/Button.tsx'
 import { FIELD } from '../ui/field.ts'
@@ -44,17 +44,25 @@ export function Cost(props: ConsolePageProps) {
   }, [isMoved])
   if (isMoved) return null
   if (!area.features?.includes('usage') || asksForDays(address.query())) return <DaysOfCost {...props} />
+  return <Use area={area} me={me} around={({ report, cards }) => <AroundUse area={area} report={report} cards={cards} />} />
+}
+
+function AroundUse({ area, report, cards }: { area: AreaOfMe; report: ReactNode; cards: ReactNode }) {
+  const hasLimits = area.features?.includes('budgets') ?? false
+  const known = useAnswer('budgets.list', { params: { area: area.id } }, { waits: !hasLimits })
+  const isStopped = known.data?.budgets.some((budget) => stoppedParts(budget).length > 0) ?? false
+  const card = hasLimits && <LimitsCard area={area} known={known} />
   return (
-    <MonthOfCost
-      area={area}
-      me={me}
-      around={({ month, beside, end }) => (
-        <WithLimits area={area} beside={beside} end={end}>
-          <NearLimits area={area.id} />
-          <div>{month}</div>
-        </WithLimits>
-      )}
-    />
+    <div className="space-y-6">
+      {/* what holds something back has to be known before the numbers */}
+      {hasLimits && isStopped && <div className="max-w-xl">{card}</div>}
+      <NearLimits area={area.id} />
+      <div>{report}</div>
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        {cards}
+        {!isStopped && card}
+      </div>
+    </div>
   )
 }
 
@@ -116,34 +124,24 @@ interface AroundCost {
   children: ReactNode
   /** Below the cost. */
   end: ReactNode
-  /** Beside it. On a narrow page it comes last. */
-  beside?: ReactNode
 }
 
 const WithLimits = (props: AroundCost) => (props.area.features?.includes('budgets') ? <BesideLimits {...props} /> : <AroundTheCost {...props} />)
 
 /** What holds something back has to be known first, so on a narrow page it stands above the cost. */
-function BesideLimits({ area, children, end, beside }: AroundCost) {
+function BesideLimits({ area, children, end }: AroundCost) {
   const known = useAnswer('budgets.list', { params: { area: area.id } })
   const isStopped = known.data?.budgets.some((budget) => stoppedParts(budget).length > 0) ?? false
   const card = <LimitsCard area={area} known={known} />
   return (
-    <Beside first={isStopped && card} hasFirst={isStopped} after={<div className="space-y-4">{!isStopped && card}{beside}</div>}>
+    <Beside first={isStopped && card} hasFirst={isStopped} after={!isStopped && card}>
       {children}
       {end}
     </Beside>
   )
 }
 
-function AroundTheCost({ children, end, beside }: AroundCost) {
-  if (beside) {
-    return (
-      <Beside after={beside}>
-        {children}
-        {end}
-      </Beside>
-    )
-  }
+function AroundTheCost({ children, end }: AroundCost) {
   return (
     <div className="max-w-3xl space-y-8">
       {children}

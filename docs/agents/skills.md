@@ -82,6 +82,36 @@ What the program writes is gone afterwards. The model reads the texts among it.
 **Where no box is, or nobody has turned code on in the area**, a program can be read and does not run. The agent hears why, and that it must not guess
 what the program would have given. A package with such a skill can be installed there and works on.
 
+## Ready skills
+
+Studio brings 25 skills for work that every company has, in English and in German: invoices, Excel, Word, PowerPoint and PDF files, minutes, letters to customers, answers to complaints, offers side by side, plain language, translation,
+summaries, contracts, travel costs, checks of data, research with sources, rules as tables, questions to a database, tickets, test plans, plans of a project, weekly reports, job advertisements and the first weeks of somebody new. We wrote every
+word and every program of them. They come with Studio, so nothing is fetched from the internet, and you may use and change them under [our licence](../../LICENSE).
+
+**Skills**, then **Ready skills** shows them. Search in English or German, or choose an area. What opens below a skill says when to use it, which files it has, what an agent needs for it, and the ten cases that test it. You can read every file before
+you take it.
+
+| You want to | Then |
+| --- | --- |
+| See whether it helps | **Try it** makes a small project of your own with one agent that has the skill, and opens a chat with it. Pressing it again opens the same project |
+| Use it in a project | **Take it**, then **Into a project.** The agents that you choose read it when a task fits. For real work the project needs a [release](releases.md), and somebody else approves that as always |
+| Give it to all projects | **Take it**, then **Into the library.** [Somebody else looks at it](#somebody-else-looks-at-it), and then every project can take it |
+
+Before you take one into a project, Studio says what its agents cannot do yet and the skill needs: files that they may write, tables that they may ask, or something to look things up in. You can take it all the same.
+
+**The copy is yours.** Change its words, put your logo into its template, give it another name. Two projects that take the same skill have two copies, and nobody changes the one of somebody else.
+
+**When we make a skill better**, Studio has a newer version of it after an update. The card, the project and the library say so, and **See the difference** shows both side by side. What you changed yourself stays. Where the newer version changed
+the same place, you say whose words count. Nothing changes before somebody takes it. A copy that a project took from the library gets its newer version from there.
+
+Which version a copy is of stands in the head of its `SKILL.md`, as `nexgile-skill: meeting-minutes 1.1 en`. Without this line it is a skill like every other, and Studio offers no newer version.
+
+**Ten of them have a program**, for example one that adds up an invoice. The page marks it with *runs in the sealed box*: it runs [there](sealed-box.md) and nowhere else, without a network. Where a Runtime has no such box, the skill says how to
+do the same by hand.
+
+**Are they any good?** Each skill has ten cases, and they run with a model once with the skill and once without it. The page shows both numbers, the two models and the day. Where nobody has measured a version yet, it says that too,
+and so far that is so for all of them. A skill that turns out to make its cases less than 15 points of 100 better is taken out again. The ten cases also stand in the small project of **Try it**, so you can run them with your own model there ([Test an agent](tests.md)).
+
 ## The library of your organisation
 
 **Skills** on the start page of Studio holds what is written once for all projects: a skill with its files, or a [shared text](shared-texts.md), which is a
@@ -95,6 +125,7 @@ skill without any. An owner, an admin or an editor puts one in and takes it into
 | **Take in a zip** | A zip with one skill or several, or a file `SKILL.md`. Your browser opens it |
 | **From Git** | A folder of a connected repository, with a branch, a tag or a commit. Studio shows every skill below it. What comes in is the commit that you looked at, whatever is pushed meanwhile |
 | **From an address** | The link to a repository of somebody else that everybody can read ([below](#from-an-address)) |
+| **Ready skills** | One of the skills that come with Studio ([Ready skills](#ready-skills)) |
 
 Before anything comes in you see each skill with its files, its size and its programs, and what Studio does not take over: a field in the head that the format does
 not know, a link, what a system keeps for itself. A skill with a mistake, such as a file of more than 1 MB, two `SKILL.md`, or a file that Git LFS keeps
@@ -191,6 +222,7 @@ of its unit and of units below it can take it. **Share with…** offers no other
 | The routes `studio.skills.*` | `packages/platform-client/src/schemas/studio-skills.ts`, [Studio for programs](studio-for-programs.md) |
 | The library | `apps/platform-api/src/studio/skills`, on top of the shared texts in `apps/platform-api/src/studio/texts` and `packages/db/migrations/0512_studio_skills.sql` |
 | Skills from an address, and the look once a day | `apps/platform-api/src/studio/skills/from`, `packages/platform-client/src/schemas/studio-skill-source-routes.ts` and `packages/db/migrations/0575_studio_skill_sources.sql`. The job is `studio.skills.follow` |
+| The ready skills | Their texts, programs and cases stand in `packages/agent-spec/ready-skills`. After a change run `bun packages/agent-spec/scripts/ready-skills.ts`, which says how to make a new version. `ready-skills-measure.ts` beside it measures them with your own key. The routes `studio.readySkills.*` are in `packages/platform-client/src/schemas/studio-ready-skills.ts` and `apps/platform-api/src/studio/skills/ready` |
 | The two tools of an agent | `packages/agent-runtime/src/agent-step/skills.ts` |
 
-The library, with files, approval and sharing, is behind the [switch](new-parts.md) `studio.gaps.lib`. Without it, the shared texts are as they were.
+The library, with files, approval and sharing, and the ready skills are behind the [switch](new-parts.md) `studio.gaps.lib`. Without it, the shared texts are as they were.

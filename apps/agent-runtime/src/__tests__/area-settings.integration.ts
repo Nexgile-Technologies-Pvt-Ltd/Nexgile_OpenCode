@@ -13,6 +13,7 @@ import type { Part } from '../parts.ts'
 import type { PartsBase, Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { readSettings } from '../settings.ts'
+import { withPartsHere } from './all-parts.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { activate } from './orders.ts'
 import { nightly } from './schedule-things.ts'
@@ -50,7 +51,7 @@ interface World {
 }
 const world = (...more: string[]): Promise<World> => worldOf(lines(...more))
 async function worldOf(change: (text: string) => string, parts: typeof ONLY_SETTINGS | undefined = ONLY_SETTINGS): Promise<World> {
-  const t = await createInstallation(change)
+  const t = await createInstallation(change, undefined, { off: ['outside_index'] }) // the one that is turned on a page here
   installed.push(t)
   t.env.MODEL_KEY = SECRET
   const program = await t.start({ parts })
@@ -236,7 +237,7 @@ describe('two copies of the program with one database', () => {
   test('50 changes: each one works on both within five seconds, and a program that is off keeps what the file says', async () => {
     const { t, program, ada, max } = await world()
     const second = await t.start({ parts: ONLY_SETTINGS })
-    const off = await t.start({ parts: ONLY_SETTINGS }, t.settings((text) => text.replace('    features: [settings]\n', '')))
+    const off = await t.start({ parts: ONLY_SETTINGS }, t.settings((text) => text.replace('    features: [settings]\n', ''), ['settings']))
     const took: number[] = []
     for (let i = 0; i < 50; i++) {
       const [here, there] = i % 2 === 0 ? [program, second] : [second, program]
@@ -355,6 +356,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   doorRequestsPerMinute: { value: 30 },
   eventAddresses: { key: 'nights_returns__k3f9a2xy', value: { title: 'Returned orders', sign: { form: 'shopify' }, take: ['refunds/create'], input: { order: { value: 'R-1' } } } }, // gitleaks:allow: a test value, not a secret (OPS-05)
   fileDays: { value: 60 },
+  guards: { key: 'shop', value: { rules: { data: [{ kinds: ['card'], places: ['input'], then: 'refuse' }] } } },
   improvesIn: { value: 'trials' },
   memoryServices: { key: 'mem0', value: { address: 'https://api.mem0.ai', key: { vault: 'agents/memory#key' }, textsLeaveTheNetwork: true } },
   modelConnections: { key: 'more', value: { kind: 'openai-compatible', address: 'https://more.example.com/v1', key: 'stored' } },
@@ -363,11 +365,13 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   observationDays: { value: 30 },
   pageOwners: { value: ['finance-lead'] },
   parts: { key: 'outside_index', value: true },
+  reports: { key: 'each-monday', value: { what: { time: 'last_week', beside: 'before', by: 'cost_centre', then: 'agent' }, each: 'monday', at: '07:00', to: { by: 'email', roles: ['administrator'], as: 'xlsx', language: 'en' } } },
   quality: { key: 'clerk', value: { package: 'help-desk', agent: 'clerk', judges: [{ ready: 'tone', version: 1 }], percent: 5, atMost: 20, money: '1.00' } },
   qualityRounds: { value: { money: '2.50' } },
   runQuestions: { value: { model: 'main', money: '0.50' } },
   secrets: { key: 'shop-key', value: { title: 'Shop key', about: 'Orders of the web shop', owner: 'administrator', renewBy: '2027-06-30' } },
   schedules: { key: 'nights_returns__k3f9a2xy', value: { title: 'Each night', at: ['0 2 * * *'], timeZone: 'Europe/Berlin', input: { order: { time: 'day' } } } }, // gitleaks:allow: a test value, not a secret (OPS-05)
+  tellsUse: { value: 'numbers' },
   tellsWhoChanged: { value: true },
   testsFromCases: { value: false },
   usage: { value: { months: 12, byPerson: false } },
@@ -480,11 +484,11 @@ describe('the way back into a file', () => {
 
     // with the file alone: the switch is off, so no change from the Console holds there
     writeFileSync(to, written.replace('    features: [settings]\n', ''))
-    const alone = await t.start({ parts: ONLY_SETTINGS }, readSettings(to, t.env))
+    const alone = await t.start({ parts: ONLY_SETTINGS }, withPartsHere(readSettings(to, t.env), ['outside_index']))
     for (const name of Object.keys(SETTINGS_OF_PAGES) as SettingOfPages[]) expect([name, alone.runtime.areaSettings.of('finance', name)]).toEqual([name, program.runtime.areaSettings.of('finance', name)] as never)
     // and with the switch on, too: the file and the Console say the same
     writeFileSync(to, written)
-    const both = await t.start({ parts: ONLY_SETTINGS }, readSettings(to, t.env))
+    const both = await t.start({ parts: ONLY_SETTINGS }, withPartsHere(readSettings(to, t.env), ['outside_index']))
     for (const name of Object.keys(SETTINGS_OF_PAGES) as SettingOfPages[]) expect([name, both.runtime.areaSettings.of('finance', name)]).toEqual([name, program.runtime.areaSettings.of('finance', name)] as never)
 
     // what does not hold is said, and left out

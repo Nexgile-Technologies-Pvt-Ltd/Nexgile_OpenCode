@@ -6,8 +6,9 @@
  * never the workspace: a project they cannot open is not named, not even as one that is there.
  *
  * Who a runner may ask for (`worksHere`): somebody on the workspace's access list now, who is its owner, was connected to it
- * in the last 24 hours, or asked for a cloud run in it that runs or ended in the last 24 hours. A runner that was taken over
- * by what runs in it can so not read as a colleague who has a place in the workspace and is not there.
+ * in the last 24 hours, or asked for a cloud run or a thread from outside (DOR-1) in it that works or ended in the last 24
+ * hours. A runner that was taken over by what runs in it can so not read as a colleague who has a place in the workspace and
+ * is not there.
  *
  * Every call with such an access is checked again (`coworkCall`, from mcp/route.ts): the operator's switch
  * (`specs.cowork_connected`), the organisation's setting (`settings.specs.cowork`), and that the person still has a role on
@@ -45,7 +46,7 @@ export async function offBy(flags: CoworkDeps['flags'], tx: OrgTx, userId: strin
 }
 
 /** Whether a runner may ask for something as this person: see the head of this file. */
-async function worksHere(tx: OrgTx, workspaceId: string, userId: string, now: Date): Promise<boolean> {
+export async function worksHere(tx: OrgTx, workspaceId: string, userId: string, now: Date): Promise<boolean> {
   const role = await workspaceRoleFor(tx, workspaceId, userId)
   if (role === null) return false
   if (role === 'owner') return true
@@ -56,7 +57,10 @@ async function worksHere(tx: OrgTx, workspaceId: string, userId: string, now: Da
         where c.org_id = ${tx.orgId} and c.workspace_id = ${workspaceId} and c.user_id = ${userId} and (c.closed_at is null or c.closed_at > ${since}))
       or exists (
         select 1 from work_item_runs r
-        where r.org_id = ${tx.orgId} and r.workspace_id = ${workspaceId} and r.requested_by = ${userId} and (r.finished_at is null or r.finished_at > ${since})) as present`
+        where r.org_id = ${tx.orgId} and r.workspace_id = ${workspaceId} and r.requested_by = ${userId} and (r.finished_at is null or r.finished_at > ${since}))
+      or exists (
+        select 1 from cowork_threads t
+        where t.org_id = ${tx.orgId} and t.workspace_id = ${workspaceId} and t.acts_for = ${userId} and t.is_followed and (t.ended_at is null or t.ended_at > ${since})) as present`
   return row?.present === true
 }
 

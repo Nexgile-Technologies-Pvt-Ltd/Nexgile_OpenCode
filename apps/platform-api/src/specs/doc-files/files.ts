@@ -24,11 +24,12 @@ import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import type { PersonScopeCheck } from '../agent-jobs/person-scope.ts'
 import type { SpecsCheck } from '../authz.ts'
-import { collectFile, hasRole, isCutover, isParity, resolveScope, type CollectEnv, type DocumentFileRequest } from './collect.ts'
+import { collectFile, hasRole, isCutover, isParity, isReport, resolveScope, type CollectEnv, type DocumentFileRequest } from './collect.ts'
 import type { DocFileJob, DocFileMade } from '../../doc-files/content.ts'
 import { inMakerFolder, MakerFailed, runMaker, type RunMakerOptions } from '../../doc-files/run-maker.ts'
 import { collectCutoverFile, cutoverScope } from './cutover.ts'
 import { checkParityDownload, collectParityFile, parityScope } from './parity.ts'
+import { checkReportDownload, collectReportFile, reportScope } from './report.ts'
 import { templateObject } from './template.ts'
 import { zipVolumes } from './volumes.ts'
 import { translator } from './words.ts'
@@ -129,6 +130,7 @@ export async function requestFile(tx: OrgTx, env: Pick<DocumentFilesEnv, 'check'
   const wanted: DocumentFileRequest = { ...request, include }
   if (isParity(wanted)) wanted.oldRules = (await parityScope(tx, env, userId, projectId, wanted.of)).viewer.old
   else if (isCutover(wanted)) await cutoverScope(tx, env, userId, projectId, wanted.of)
+  else if (isReport(wanted)) wanted.closed = (await reportScope(tx, env, userId, projectId, wanted.of)).closed
   else await resolveScope(tx, env.check, userId, projectId, wanted, translator())
   const at = new Date(env.now())
   // one at a time for each person, so the count holds
@@ -166,6 +168,7 @@ export async function fileToDownload(tx: OrgTx, check: SpecsCheck, userId: strin
   if (!row.objectId) throw new ApiError('conflict', 'The file is not ready.', { details: { reason: 'object_not_ready' } })
   if (isParity(row.request)) await checkParityDownload(tx, { check, now: () => nowMs }, userId, row.projectId, row.request)
   else if (isCutover(row.request)) await cutoverScope(tx, { check }, userId, row.projectId, row.request.of)
+  else if (isReport(row.request)) await checkReportDownload(tx, { check }, userId, row.projectId, row.request)
   const { of } = row.request
   await check(tx, { userId, source: 'person' }, 'document.read', 'documentId' in of ? { projectId: row.projectId, documentId: of.documentId, shared: true } : { projectId: row.projectId })
   return row.objectId
@@ -229,7 +232,9 @@ async function make(env: DocumentFilesEnv, orgId: string, row: FileRow, signal: 
       ? await collectParityFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, translator())
       : isCutover(row.request)
         ? await collectCutoverFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, translator())
-        : await collectFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, translator())
+        : isReport(row.request)
+          ? await collectReportFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, translator())
+          : await collectFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, translator())
     const volumes = collected.volumes?.map((volume) => join(folder, volume))
     for (const own of volumes ?? [folder]) {
       await addTemplate(env, orgId, own)
@@ -263,7 +268,7 @@ async function make(env: DocumentFilesEnv, orgId: string, row: FileRow, signal: 
           ...('documentId' in of ? { objectType: 'spec_document', objectId: of.documentId } : 'specId' in of ? { objectType: 'spec', objectId: of.specId, specId: of.specId } : { objectType: 'spec_project', objectId: row.projectId }),
           source: 'person',
           actorUserId: row.requestedBy,
-          data: { project_id: row.projectId, format: row.request.format, include: row.request.include, documents: collected.documents, bytes: file.size, ...(isParity(row.request) ? { parity_plan_id: row.request.of.parityPlanId, old_rules: row.request.oldRules === true } : {}), ...(isCutover(row.request) ? { cutover_plan_id: row.request.of.cutoverPlanId } : {}) },
+          data: { project_id: row.projectId, format: row.request.format, include: row.request.include, documents: collected.documents, bytes: file.size, ...(isParity(row.request) ? { parity_plan_id: row.request.of.parityPlanId, old_rules: row.request.oldRules === true } : {}), ...(isCutover(row.request) ? { cutover_plan_id: row.request.of.cutoverPlanId } : {}), ...(isReport(row.request) ? { recovery_run_id: row.request.of.recoveryRunId } : {}) },
         })
         await tell(env, tx, row, 'specs.document_file.ready')
       },
@@ -294,9 +299,9 @@ async function fail(env: DocumentFilesEnv, orgId: string, row: FileRow, failure:
   )
 }
 
-/** Tells the person about a page's set, a parity plan's list or a switch-over: they do not wait for one on the page, as for a document or a spec. */
+/** Tells the person about a page's set, a parity plan's list, a switch-over or the report of a run: they do not wait for one on the page, as for a document or a spec. */
 async function tell(env: DocumentFilesEnv, tx: OrgTx, row: FileRow, type: 'specs.document_file.ready' | 'specs.document_file.failed'): Promise<void> {
-  if (!('module' in row.request.of) && !isParity(row.request) && !isCutover(row.request)) return
+  if (!('module' in row.request.of) && !isParity(row.request) && !isCutover(row.request) && !isReport(row.request)) return
   const [project] = await tx.named('specs.document_files.project_key')<{ key: string }>`select key from spec_projects where org_id = ${tx.orgId} and id = ${row.projectId}`
   if (!project) return
   await env.notifier.notify(tx, { type, orgId: tx.orgId, recipients: [row.requestedBy], payload: { projectKey: project.key, projectId: row.projectId, fileId: row.id }, dedupeKey: `document_file:${row.id}` })

@@ -49,6 +49,12 @@ export async function countRuns(tx: AreaTx): Promise<number> {
   return one(await sqlOf(tx)<{ runs: number }>`select count(*)::float8 as runs from runs where area_id = ${tx.area}`)!.runs
 }
 
+/** How many runs of each state began since then. */
+export async function countRunsSince(tx: AreaTx, since: Date): Promise<Record<string, number>> {
+  const rows = all(await sqlOf(tx)<{ state: string; runs: number }>`select state, count(*)::float8 as runs from runs where area_id = ${tx.area} and created_at >= ${since} group by state order by state`)
+  return Object.fromEntries(rows.map(({ state, runs }) => [state, runs]))
+}
+
 export type HeldIn = 'run' | 'step' | 'action' | 'approval' | 'question' | 'answer' | 'file' | 'read' | 'wait' | 'tag' | 'document'
 
 export interface HeldValue {

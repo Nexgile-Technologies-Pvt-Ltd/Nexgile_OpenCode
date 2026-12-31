@@ -29,7 +29,8 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useFlagOffByDefault } from '../../shell/flags'
+import { takeAhead } from '../../shell/read-ahead'
 import { currentPath, navigateShell, onEveryMove } from '../../shell/router'
 import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -65,10 +66,10 @@ import { addToChat, addToChatShown } from '../agent/chat/add-to-chat'
 import { refOfItem } from '../agent/chat/references'
 import type { CellActions, ItemChange, TableLookups } from './cells'
 import { FiltersBar, type ContextTargetsSource } from './FiltersBar'
-import { BOARD_FOLDED, BOARD_PAGE, boardColumns, boardField, CARD_FIELDS, cardsInOrder, foldedColumns, lanesOf } from './model/board-model'
+import { BOARD_FOLDED, BOARD_PAGE, boardColumns, boardField, CARD_FIELDS, cardsInOrder, doneColumns, foldedColumns, lanesOf } from './model/board-model'
 import { createLiveBatcher, eventKind } from './model/live'
 import { COLUMNS, DEFAULT_COLUMNS, fieldsFor, LIST_COLUMNS, MY_WORK_CHOICES, MY_WORK_COLUMNS, nextSort, TABLE_COLUMNS, toggleColumn, type CellEdit, type ColumnChoice, type TableColumnId } from './model/columns'
-import { BUILT_IN_KINDS, builtInState, DEFAULT_BUILT_IN, EMPTY_VIEW_STATE, isBuiltIn, MY_WORK_DEFAULT, readViewSearch, sameQuery, savedQueryOf, unscheduledFilters, viewSearch, type ViewKind, type ViewState } from './model/query-url'
+import { BUILT_IN_KINDS, builtInState, DEFAULT_BUILT_IN, EMPTY_VIEW_STATE, isBuiltIn, MY_WORK_DEFAULT, readViewSearch, sameQuery, savedQueryOf, unscheduledFilters, viewSearch, withFilter, type ViewKind, type ViewState } from './model/query-url'
 import { layoutRoadmap, shiftAnchor, todayOf, windowFilter, windowOf } from './model/roadmap-layout'
 import { hasOwnQuery, layoutOf, openSaved, otherLook, savedFoldsOf, viewChanged } from './model/saved-views'
 import { keepFolds, readingOrder, type ListGroup } from './model/by-phase'
@@ -76,12 +77,15 @@ import { NONE, rowsOf, withProjectRows, type Section, type Stray } from './model
 import { clickRow, headerState, NO_SELECTION, selectedInOrder, toggleAll, type Selection } from './model/selection'
 import { TableStore, type MoveTarget, type TableClient, type TableSnapshot } from './model/table-store'
 import { ListView } from './ListView'
+import { askedFor, dayToShow, isFolded, mayHavePast, narrows, phasesFor, phasesToDraw, withoutFilters } from './model/from-past'
 import { MoveToPhaseDialog } from './MoveToPhaseDialog'
+import { PastFold } from './PastFold'
 import { PhasesDialog } from './PhasesDialog'
 import { RoadmapView, type ScheduleChange } from './RoadmapView'
 import { groupName, TableView, type TableRow } from './TableView'
 import { ViewsBar } from './ViewsBar'
 import { useNeighbours } from './use-neighbours'
+import { usePastFound } from './use-past-found'
 import { useWorkList } from './use-work-list'
 import { WorkBar } from './WorkBar'
 import { pickerKinds } from '../items/context-model'
@@ -118,7 +122,8 @@ export interface ViewsStores {
 export function storesFor(client: TableClient, scope: { orgId: string; projectId: string | null }, kind: ViewKind): ViewsStores {
   if (kind === 'board') return { main: new TableStore(client, scope, { pageSize: BOARD_PAGE, firstSections: BOARD_FIRST_COLUMNS, keepsPlace: false }), unscheduled: null }
   if (kind === 'roadmap') return { main: new TableStore(client, scope, { readAll: true, keepsPlace: false }), unscheduled: new TableStore(client, scope, { pageSize: UNSCHEDULED_PAGE, keepsPlace: false }) }
-  return { main: new TableStore(client, scope), unscheduled: null }
+  const { projectId } = scope
+  return { main: new TableStore(client, scope, projectId ? { phaseGroups: () => takeAhead(client, 'phaseGroups', projectId) } : {}), unscheduled: null }
 }
 
 /** The tab and the heading of each kind of view. */
@@ -155,6 +160,8 @@ export interface ViewsWorkspaceProps {
   kind?: ViewKind
   /** The project's phases with their dates and order (the roadmap's lanes and bands, the phases dialog). */
   phases?: readonly WorkItemPhase[]
+  /** PAS-2: so many items of the project were taken over from before. */
+  pastCount?: number
   /** WRK-4: whether they were read; the list waits for them, because they decide what is folded. */
   phasesRead?: boolean
   /** They could not be read: the page says so, instead of offering to make the first ones. */
@@ -201,7 +208,8 @@ function withoutDefault(state: ViewState): ViewState {
 /** The view the bar shows as open when the page shows a built-in's own state without naming it. */
 function implicitView(state: ViewState, kind: ViewKind, myWork: boolean): string {
   if (myWork) return sameQuery(state, MY_WORK_DEFAULT) ? 'open' : ''
-  const bare = sameQuery(state, EMPTY_VIEW_STATE) && !state.group && !state.lanes && !state.zoom
+  // work from before that is unfolded is no filter
+  const bare = !narrows(state.filters) && sameQuery({ ...state, filters: {} }, EMPTY_VIEW_STATE) && !state.group && !state.lanes && !state.zoom
   return bare ? DEFAULT_BUILT_IN[kind] : ''
 }
 
@@ -215,8 +223,9 @@ export function refusalWords(error: unknown, t: (key: string, values?: Record<st
 
 export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const { t } = useTranslation()
-  const { org, project, client, lookups } = props
+  const { org, project, client, lookups: allNames } = props
   const myWork = project === null
+  const projectId = project?.id ?? null
   const kind: ViewKind = myWork ? 'table' : (props.kind ?? 'table')
   const id = useId()
   const stores = useMemo(() => props.stores ?? storesFor(client, { orgId: org.orgId, projectId: project?.id ?? null }, kind), [props.stores, client, org.orgId, project?.id, kind])
@@ -241,7 +250,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   // SAG-08: Check against code, under the heading of a project's list
   const [askedCheck, setAskedCheck] = useState(() => (myWork ? null : checkOf(props.search ?? currentSearch())))
   const [checking, setChecking] = useState(askedCheck !== null)
-  const checkSpecs = useMemo(() => [...lookups.specs].map(([specId, s]) => ({ id: specId, name: s.name })).sort((a, b) => a.name.localeCompare(b.name)), [lookups.specs])
+  const checkSpecs = useMemo(() => [...allNames.specs].map(([specId, s]) => ({ id: specId, name: s.name })).sort((a, b) => a.name.localeCompare(b.name)), [allNames.specs])
   const closeCheck = () => {
     setChecking(false)
     setAskedCheck(null)
@@ -265,7 +274,30 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const [columns, setColumns] = useState<ColumnChoice[]>(() => plainColumns(columnsOf(first.state.look)))
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set(kind === 'board' ? BOARD_FOLDED[boardField(first.state.group)] : []))
   // WI-4: the project's statuses as choices (the built-in ones until read, and on "My work")
-  const statusList = myWork ? null : (lookups.statuses ?? null)
+  const statusList = myWork ? null : (allNames.statuses ?? null)
+  // PAS-2: work from before is folded away, and its phases with it, unless something of today stands in one
+  const isFullDepth = useFlagOffByDefault('specs.full_depth', org.orgId) === 'on'
+  const pastCount = (project && props.pastCount) || 0
+  const allPhases: TableLookups['phases'] = props.phases ?? allNames.phases
+  const pastPhases = useMemo(() => new Set(allPhases.flatMap((p) => (p.fromPast ? [p.id] : []))), [allPhases])
+  const heldPhases = useMemo(() => {
+    const held = new Set<string>()
+    if (pastPhases.size === 0) return ''
+    for (const s of [...snap.sections, ...sideSnap.sections]) {
+      if (s.value && pastPhases.has(s.value) && (s.count ?? s.items.length) > 0) held.add(s.value)
+      for (const i of s.items) if (i.phaseId && pastPhases.has(i.phaseId)) held.add(i.phaseId)
+    }
+    return [...held].sort().join(' ')
+  }, [pastPhases, snap.sections, sideSnap.sections])
+  const drawn = useCallback(<P extends TableLookups['phases'][number]>(of: readonly P[]) => phasesToDraw(of, state.filters, new Set(heldPhases.split(' '))), [state.filters, heldPhases])
+  const lookups = useMemo((): TableLookups => {
+    const shown = drawn(allNames.phases)
+    return shown === allNames.phases ? allNames : { ...allNames, phases: shown }
+  }, [allNames, drawn])
+  const isPastFolded = isFolded(state.filters, allPhases)
+  const [knewNone] = useState(() => props.phasesRead === true && !props.pastCount)
+  const hasPast = mayHavePast({ count: pastCount, isFullDepth, knewNone })
+  const asked = useMemo(() => (myWork ? state.filters : askedFor(state.filters, allPhases, hasPast)), [myWork, state.filters, allPhases, hasPast])
   const { t: tr } = useTranslation()
   const statusChoiceList = useMemo(() => statusChoices(statusList, tr, { order: 'board' }), [statusList, tr])
   const bulkStatuses = useMemo(() => statusChoices(statusList, tr, { canceled: false }), [statusList, tr])
@@ -489,16 +521,18 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const zoom = state.zoom ?? 'month'
   const today = props.today ?? todayOf()
   const [anchor, setAnchor] = useState(today)
+  /** The day at the left of the chart, when it is not to open on today. */
+  const [startsAt, setStartsAt] = useState<string | null>(null)
   const roadWindow = useMemo(() => windowOf(zoom, anchor), [zoom, anchor])
   const asList = isByPhase && state.look === 'list'
   const tableFields = useMemo(() => fieldsFor(columns.map((c) => c.id), state.sort, asList ? LIST_FIELDS : []), [columns, state.sort, asList])
   const boardFields = useMemo(() => [...new Set([...CARD_FIELDS, ...(lanes === 'spec' ? (['specId'] as const) : [])])], [lanes])
-  const phases = props.phases ?? lookups.phases
-  const listPhases = props.phases ?? NO_PHASES
+  const listPhases = useMemo(() => (props.phases ? drawn(props.phases) : NO_PHASES), [props.phases, drawn])
+  const phases = props.phases ? listPhases : lookups.phases
   const phasesRead = props.phasesRead ?? true
   const phasesFailed = props.phasesFailed ?? false
   // A project without phases has nothing to put them under: the plain list
-  const group = myWork ? null : kind === 'board' ? field : kind === 'roadmap' ? null : asList && state.group === 'phase' && phases.length === 0 ? null : state.group
+  const group = myWork ? null : kind === 'board' ? field : kind === 'roadmap' ? null : asList && state.group === 'phase' && !allPhases.some((p) => !p.fromPast || !isPastFolded) ? null : state.group
   // a project's own statuses are the board's columns and the table's status groups: those wait until they are read
   const statusesUnread = !myWork && lookups.statuses === null && (kind === 'board' ? field === 'status' : kind === 'table' && group === 'status')
   const phasesUnread = asList && state.group === 'phase' && !phasesRead
@@ -531,7 +565,8 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     group,
     viewId: open?.id ?? null,
     savedFolds,
-    isFiltered: Object.keys(state.filters).length > 0,
+    isFiltered: narrows(state.filters),
+    isPastFolded,
     phases: listPhases,
     lookups,
     statuses: statusChoiceList,
@@ -546,11 +581,18 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     store.readingOrder = asList ? (sections) => readingOrder(sections, group, listPhases, today) : null
   }, [store, asList, group, listPhases, today])
   const dates = kind === 'roadmap' ? windowFilter(roadWindow, state.filters.dates) : null
+  /** The board's columns that the work from before opened, and those that the person opened. */
+  const openedForPast = useRef(new Set<string>())
+  const openedByHand = useRef(new Set<string>())
+  /** The column that the board brings into sight: Done stands at its far end. */
+  const [inSight, setInSight] = useState<string | null>(null)
   // a board's columns field changed: its own folded columns
   const lastField = useRef(field)
   useEffect(() => {
     if (kind !== 'board' || lastField.current === field) return
     lastField.current = field
+    openedForPast.current.clear()
+    openedByHand.current.clear()
     setCollapsed(new Set(foldedColumns(field, statusChoiceList)))
   }, [kind, field, statusChoiceList])
   // WI-4: the columns of a project's own Done and Canceled statuses start folded, once each (read after the page opened)
@@ -562,15 +604,55 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     for (const v of fresh) foldedOwn.current.add(v)
     setCollapsed((was) => new Set([...was, ...fresh]))
   }, [kind, field, statusChoiceList])
+  // PAS-2: the work from before is done: whoever asks for it sees it with that one press, and the columns fold again with it
+  const showsPast = state.filters.fromPast !== undefined
+  useEffect(() => {
+    if (kind !== 'board' || field !== 'status') return
+    const opened = openedForPast.current
+    const done = doneColumns(statusChoiceList)
+    setInSight(showsPast ? (done[0] ?? null) : null)
+    if (!showsPast) {
+      if (opened.size === 0) return
+      const again = [...opened].filter((v) => !openedByHand.current.has(v))
+      opened.clear()
+      return setCollapsed((was) => new Set([...was, ...again]))
+    }
+    const fresh = done.filter((v) => !opened.has(v))
+    if (fresh.length === 0) return
+    for (const v of fresh) opened.add(v)
+    setCollapsed((was) => new Set([...was].filter((v) => !fresh.includes(v))))
+  }, [kind, field, showsPast, statusChoiceList])
+  // and on the roadmap its months, which are long gone; without it the months of today again
+  const isAtPast = useRef(false)
+  useEffect(() => {
+    if (kind !== 'roadmap' || isAtPast.current === showsPast) return
+    // the phases are read after the page opened
+    if (showsPast && !allPhases.some((p) => p.fromPast)) return
+    isAtPast.current = showsPast
+    const day = showsPast ? dayToShow(allPhases) : null
+    setStartsAt(day)
+    setAnchor(day ?? today)
+  }, [kind, showsPast, allPhases, today])
   useEffect(() => {
     if (pending) return
-    if (kind === 'board') store.setQuery({ filters: state.filters, sort: ['order'], group, fields: boardFields }, collapsed)
+    if (kind === 'board') store.setQuery({ filters: asked, sort: ['order'], group, fields: boardFields }, collapsed)
     else if (kind === 'roadmap') {
       // a window outside the view's own dates filter shows nothing: an impossible range reads nothing
-      store.setQuery({ filters: state.filters, sort: ['start_date'], group: null, fields: ROADMAP_FIELDS, extra: { dates: dates ?? '1970-01-01..1970-01-01' } }, new Set())
-      side?.setQuery({ filters: unscheduledFilters(state.filters), sort: [], group: null, fields: ['title', 'status', 'phaseId'], extra: { dated: false } }, new Set())
-    } else if (!phasesUnread) store.setQuery({ filters: state.filters, sort: state.sort, group, fields: tableFields }, folded)
-  }, [store, side, kind, state.filters, state.sort, group, tableFields, boardFields, dates, collapsed, folded, phasesUnread, pending])
+      store.setQuery({ filters: asked, sort: ['start_date'], group: null, fields: ROADMAP_FIELDS, extra: { dates: dates ?? '1970-01-01..1970-01-01' } }, new Set())
+      side?.setQuery({ filters: unscheduledFilters(asked), sort: [], group: null, fields: ['title', 'status', 'phaseId'], extra: { dated: false } }, new Set())
+    } else if (!phasesUnread) store.setQuery({ filters: asked, sort: state.sort, group, fields: tableFields }, folded)
+  }, [store, side, kind, state.filters.dates, asked, state.sort, group, tableFields, boardFields, dates, collapsed, folded, phasesUnread, pending])
+  const pastFound = usePastFound(client, org.orgId, projectId, state.filters, pastCount)
+  // Taken over or taken back by somebody: hundreds of rows came or went, and nothing names them one by one
+  const pastNow = props.phasesRead === false ? null : `${pastCount} ${[...pastPhases].join(' ')}`
+  const pastSeen = useRef<string | null>(null)
+  useEffect(() => {
+    const before = pastSeen.current
+    pastSeen.current = pastNow
+    if (before === null || pastNow === null || before === pastNow) return
+    void store.refresh()
+    void side?.refresh()
+  }, [store, side, pastNow])
   const queryKey = `${viewSearch({ ...state, view: null })}`
   useEffect(() => {
     setSelection(NO_SELECTION)
@@ -654,13 +736,12 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     if (side && isNews.includes(true)) for (const s of [store, side]) void s.recheck(new Set([item.id]))
   }
   const modelWords = useModelWords(client, org.orgId, project?.id ?? null)
-  const itemLookups = useMemo((): ItemLookups | null => project && { people: lookups.people, assignees: lookups.assignees ?? lookups.people, specs: lookups.specs, statuses: lookups.statuses ?? null, phases: lookups.phases, modelWords }, [project, lookups, modelWords])
+  const itemLookups = useMemo((): ItemLookups | null => project && { people: allNames.people, assignees: allNames.assignees ?? allNames.people, specs: allNames.specs, statuses: allNames.statuses ?? null, phases: allNames.phases, modelWords }, [project, allNames, modelWords])
 
   // ── live updates ────────────────────────────────────────────────────────────
   const [paused, setPaused] = useState(false)
   const latest = useRef({ stores, onPhasesChanged: props.onPhasesChanged, onStatusesChanged: props.onStatusesChanged, phasesAgain })
   latest.current = { stores, onPhasesChanged: props.onPhasesChanged, onStatusesChanged: props.onStatusesChanged, phasesAgain }
-  const projectId = project?.id ?? null
   useEffect(() => {
     if (!projectId) return
     const batcher = createLiveBatcher((batch) => {
@@ -790,7 +871,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         ? snap.status === 'ready' && snap.total === 0
         : false
   // "My work"'s own default (not Done or Canceled) is not a filter the person chose
-  const filtered = Object.keys(state.filters).length > 0 && !(myWork && sameQuery(state, MY_WORK_DEFAULT))
+  const filtered = narrows(state.filters) && !(myWork && sameQuery(state, MY_WORK_DEFAULT))
   // WRK-4: phases without an item stand there all the same, each with its own New item
   const isNothing = empty && !waiting && !(asList && group !== null && workList.groups.length > 0)
   // HLP-3: an empty project says what this place is for, and a filter that finds nothing what was looked for
@@ -801,7 +882,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const title = myWork ? t('specs.views.myWork.listTitle') : t(KIND_TITLES[kind])
   // WI-6: Export CSV on a project's table (the file is the view as it is when the button is pressed)
   const csv = mayExport(kind, project, props.exportClient)
-  const csvExport = useCsvExport(csv && project && props.exportClient ? { client: props.exportClient, orgId: org.orgId, project, state, columns: columns.map((c) => c.id) } : null)
+  const csvExport = useCsvExport(csv && project && props.exportClient ? { client: props.exportClient, orgId: org.orgId, project, state: { ...state, filters: asked }, columns: columns.map((c) => c.id) } : null)
   const builtIns = myWork
     ? [{ id: 'open', label: t('specs.views.builtIns.open') }, { id: 'all', label: t('specs.views.builtIns.allMine') }]
     : [
@@ -843,6 +924,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           exportCsv={csv ? { status: csvExport.status, run: csvExport.run } : null}
           check={seesLess(project) ? null : { isOpen: checking, toggle: () => (checking ? closeCheck() : setChecking(true)) }}
           onPhases={canChangePhases ? () => setManaging(true) : null}
+          hasPast={pastCount > 0}
         />,
         props.bar.slot,
       )}
@@ -904,6 +986,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         statuses={myWork ? null : (lookups.statuses ?? null)}
         {...(isQuiet ? { quiet: { look: kind === 'table' ? { isList: asList, onChange: changeLook } : null } } : {})}
       />}
+      {project && (pastCount > 0 || state.filters.fromPast) && <PastFold count={pastFound} shows={state.filters.fromPast} onChange={(fromPast) => setState(withFilter(state, 'fromPast', fromPast))} />}
       {paused && <div data-live-paused=""><Notice tone="info">{t('specs.views.liveUpdatesPaused')}</Notice></div>}
       {failure && (
         // in sight also far down in a long list, where the change was made
@@ -945,7 +1028,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       {snap.truncated && <Notice tone="info">{t('specs.views.groupsTruncated')}</Notice>}
       {isBare && props.whenEmpty}
       <FoundSaid isFiltered={filtered} words={snap.status !== 'ready' || waiting ? null : findsNothing || left === null ? '' : isNothing ? t('specs.workItems.list.noMatch') : t('specs.views.total', { count: left })} />
-      {findsNothing && <NothingFound words={state.filters.q} filters={filterNames(state.filters, t)} isMine={state.filters.assignee?.includes('me') === true} onClear={() => setState({ ...state, filters: {} })} />}
+      {findsNothing && <NothingFound words={state.filters.q} filters={filterNames(state.filters, t)} isMine={state.filters.assignee?.includes('me') === true} onClear={() => setState({ ...state, filters: withoutFilters(state.filters) })} />}
       {isNothing && !isBare && !findsNothing && (
         <p className="flex flex-col items-center gap-3 rounded-lg border border-border bg-sunken px-4 py-7 text-center text-label text-muted-foreground" data-work-items-empty="">
           <ListTodo aria-hidden="true" className="size-10 rounded-xl bg-accent-tint p-2.5 text-accent" />
@@ -1031,7 +1114,11 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           saving={snap.saving}
           shown={openKey}
           folded={collapsed}
-          onToggleColumn={(columnId) => setCollapsed((s) => toggled(s, columnId))}
+          inSight={inSight}
+          onToggleColumn={(columnId) => {
+            openedByHand.current[collapsed.has(columnId) ? 'add' : 'delete'](columnId)
+            setCollapsed((s) => toggled(s, columnId))
+          }}
           onLoadMore={(sectionId) => void store.loadMore(sectionId)}
           onMove={onMove}
         />
@@ -1055,7 +1142,11 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             saving={new Set([...snap.saving, ...sideSnap.saving])}
             onZoom={(z) => setState({ ...state, zoom: z })}
             onLanes={(l) => setState({ ...state, lanes: l })}
-            onShift={(dir) => setAnchor((a) => (dir === 0 ? today : shiftAnchor(zoom, a, dir)))}
+            startsAt={startsAt}
+            onShift={(dir) => {
+              setStartsAt(null)
+              setAnchor((a) => (dir === 0 ? today : shiftAnchor(zoom, a, dir)))
+            }}
             onSchedule={onSchedule}
             orgSlug={org.slug}
             shown={openKey}
@@ -1122,7 +1213,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             count={selectedIds.length}
             busy={snap.bulkBusy}
             people={lookups.assignees ?? lookups.people}
-            phases={lookups.phases}
+            phases={phasesFor(lookups.phases, null)}
             statuses={bulkStatuses}
             onApply={(set) => {
               setBulkDone(null)
@@ -1148,7 +1239,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       {managing && project && props.phases && (
         <PhasesDialog client={client} orgId={org.orgId} projectId={project.id} phases={props.phases} onChanged={() => props.onPhasesChanged?.()} onClose={() => setManaging(false)} />
       )}
-      {movingItem && <MoveToPhaseDialog item={movingItem} phases={phases} onMove={(phaseId) => void workList.onMoveToPhase(movingItem, phaseId)} onClose={() => setMovingItem(null)} />}
+      {movingItem && <MoveToPhaseDialog item={movingItem} phases={phasesFor(phases, movingItem)} onMove={(phaseId) => void workList.onMoveToPhase(movingItem, phaseId)} onClose={() => setMovingItem(null)} />}
       {doneDialog}
       {nextRun.dialog}
       {blocking && (

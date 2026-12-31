@@ -388,7 +388,7 @@ test('with a thousand entries the page is there within a second, also while they
   for (let n = 0; n < 20; n++) {
     const at = Date.now()
     await page.goto(`${bench.address}/areas/${area}/memory`)
-    await expect(main(page).getByRole('listitem').filter({ hasText: 'customer_id' }).first()).toBeVisible()
+    await expect(main(page).getByRole('row').filter({ hasText: 'customer_id' }).first()).toBeVisible()
     await expect(card(page, 'Where memory is kept')).toContainText('entries stand there')
     times.push(Date.now() - at)
   }

@@ -5,7 +5,7 @@
  * `writeTree` is how an agent that read the product stores what it found: the whole tree at once, in the place of the one before.
  */
 import type { OrgTx } from '@nexgile/db'
-import { RECOVERY_TREE_LIMITS, type RecoveryChangedBy, type RecoveryTreeLeftOut, type RecoveryTreeRead, type RecoveryTreeShared } from '@nexgile/platform-client'
+import { RECOVERY_TREE_LIMITS, type RecoveryChangedBy, type RecoveryTreeLeftOut, type RecoveryTreeQuestion, type RecoveryTreeRead, type RecoveryTreeShared } from '@nexgile/platform-client'
 import { inOrder, type ProductFeature } from '@nexgile/spec-model/product-tree'
 import { uuidArray } from '../work-items/rules.ts'
 import type { RunRow } from './store.ts'
@@ -15,24 +15,51 @@ export interface TreeBeside {
   read: RecoveryTreeRead[]
   leftOut: RecoveryTreeLeftOut[]
   shared: RecoveryTreeShared[]
+  /** WHL-7, of a product without code: the questions whose answer changes the tree, and what nobody wrote. */
+  questions?: TreeQuestionRow[]
+  needs?: string[]
+}
+
+export interface TreeQuestionRow extends Omit<RecoveryTreeQuestion, 'answer'> {
+  answer: {
+    /** Null: in own words, which are in `text`. */
+    option: number | null
+    text: string
+    userId: string
+    at: string
+    /** What it had the agent change (`recovery_tree_changes`); null: the tree was so already, or nothing of it could be changed any more. */
+    askId: string | null
+  } | null
 }
 
 type RunRef = Pick<RunRow, 'id' | 'projectId'>
 
 const FEATURE = (tx: OrgTx) => tx.fragment`
-  f.id, f.parent_id as "parentId", f.position, f.code, f.name, f.sentence, f.places, f.sources, f.differences, f.files, f.requirements, f.state, f.reason, f.left_with as "leftWith",
+  f.id, f.parent_id as "parentId", f.position, f.code, f.name, f.sentence, f.places, f.sources, f.differences, f.files, f.requirements, f.later, f.idea, f.state, f.reason, f.left_with as "leftWith",
   (select d.id from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null) as "documentId", f.changed, f.changed_by as "changedBy", f.approved_at as "approvedAt", f.version`
 
 /** The features of a run, each after the one it is under. */
 export async function readFeatures(tx: OrgTx, runId: string): Promise<ProductFeature[]> {
-  const rows = await tx.named('specs.recovery.features')<Omit<ProductFeature, 'approvedAt'> & { approvedAt: Date | null }>`
+  const rows = await tx.named('specs.recovery.features')<Omit<ProductFeature, 'approvedAt' | 'later' | 'idea'> & { approvedAt: Date | null; later: boolean; idea: string | null }>`
     select ${FEATURE(tx)} from recovery_features f where f.org_id = ${tx.orgId} and f.run_id = ${runId}`
-  return inOrder(rows.map((f): ProductFeature => ({ ...f, approvedAt: f.approvedAt?.toISOString() ?? null }))).map((o) => o.feature)
+  return inOrder(rows.map(({ later, idea, ...f }): ProductFeature => ({ ...f, approvedAt: f.approvedAt?.toISOString() ?? null, ...(later ? { later: true } : {}), ...(idea === null ? {} : { idea }) }))).map((o) => o.feature)
 }
 
 export async function readBeside(tx: OrgTx, runId: string): Promise<TreeBeside> {
   const [row] = await tx.named('specs.recovery.tree')<{ tree: Partial<TreeBeside> | null }>`select tree from recovery_runs where org_id = ${tx.orgId} and id = ${runId}`
-  return { read: row?.tree?.read ?? [], leftOut: row?.tree?.leftOut ?? [], shared: row?.tree?.shared ?? [] }
+  const { read = [], leftOut = [], shared = [], questions, needs } = row?.tree ?? {}
+  return { read, leftOut, shared, ...(questions ? { questions } : {}), ...(needs ? { needs } : {}) }
+}
+
+/** The questions with an answer more, or with one taken back. The caller holds the run's row. */
+export async function writeQuestions(tx: OrgTx, runId: string, questions: readonly TreeQuestionRow[], at: Date): Promise<void> {
+  await tx.named('specs.recovery.tree_questions')`
+    update recovery_runs set tree = jsonb_set(tree, '{questions}', (${{ v: questions }}::jsonb) -> 'v'), updated_at = ${at} where org_id = ${tx.orgId} and id = ${runId} and tree is not null`
+}
+
+/** What was read and what is left out, as the plan of a reading knows it before anybody made a tree (WHL-1): the run has no version of a tree yet. */
+export async function writeBeside(tx: OrgTx, runId: string, beside: TreeBeside, at: Date): Promise<void> {
+  await tx.named('specs.recovery.tree_beside')`update recovery_runs set tree = ${beside}::jsonb, updated_at = ${at} where org_id = ${tx.orgId} and id = ${runId} and tree_version = 0`
 }
 
 /** Rows of one statement: with the many places of large features it stays a few megabytes. */
@@ -42,15 +69,15 @@ const FEATURES_AT_ONCE = 200
 export async function putFeatures(tx: OrgTx, run: RunRef, features: readonly ProductFeature[], at: Date): Promise<void> {
   for (let i = 0; i < features.length; i += FEATURES_AT_ONCE) {
     await tx.named('specs.recovery.features_put')`
-      insert into recovery_features as f (id, org_id, project_id, run_id, parent_id, position, code, name, sentence, places, sources, differences, files, requirements, state, reason, left_with, document_id, changed, changed_by, approved_at, version, created_at, updated_at)
-      select w.id, ${tx.orgId}, ${run.projectId}, ${run.id}, w."parentId", w.position, w.code, w.name, w.sentence, w.places, w.sources, w.differences, w.files, w.requirements, w.state, w.reason, w."leftWith", d.id,
+      insert into recovery_features as f (id, org_id, project_id, run_id, parent_id, position, code, name, sentence, places, sources, differences, files, requirements, later, idea, state, reason, left_with, document_id, changed, changed_by, approved_at, version, created_at, updated_at)
+      select w.id, ${tx.orgId}, ${run.projectId}, ${run.id}, w."parentId", w.position, w.code, w.name, w.sentence, w.places, w.sources, w.differences, w.files, w.requirements, coalesce(w.later, false), w.idea, w.state, w.reason, w."leftWith", d.id,
         array(select jsonb_array_elements_text(w.changed)), w."changedBy", w."approvedAt", w.version, ${at}, ${at}
       from jsonb_to_recordset((${{ v: features.slice(i, i + FEATURES_AT_ONCE) }}::jsonb) -> 'v')
-        as w(id uuid, "parentId" uuid, position int, code text, name text, sentence text, places jsonb, sources jsonb, differences jsonb, files int, requirements int, state text, reason text, "leftWith" uuid, "documentId" uuid, changed jsonb, "changedBy" text, "approvedAt" timestamptz, version int)
+        as w(id uuid, "parentId" uuid, position int, code text, name text, sentence text, places jsonb, sources jsonb, differences jsonb, files int, requirements int, later boolean, idea text, state text, reason text, "leftWith" uuid, "documentId" uuid, changed jsonb, "changedBy" text, "approvedAt" timestamptz, version int)
         -- a page that was deleted while the agent read has no row any more
         left join spec_documents d on d.org_id = ${tx.orgId} and d.project_id = ${run.projectId} and d.id = w."documentId"
       on conflict (id) do update set parent_id = excluded.parent_id, position = excluded.position, code = excluded.code, name = excluded.name, sentence = excluded.sentence, places = excluded.places,
-        sources = excluded.sources, differences = excluded.differences, files = excluded.files, requirements = excluded.requirements, state = excluded.state, reason = excluded.reason, left_with = excluded.left_with,
+        sources = excluded.sources, differences = excluded.differences, files = excluded.files, requirements = excluded.requirements, later = excluded.later, idea = excluded.idea, state = excluded.state, reason = excluded.reason, left_with = excluded.left_with,
         document_id = excluded.document_id, changed = excluded.changed, changed_by = excluded.changed_by, approved_at = excluded.approved_at, version = excluded.version, updated_at = excluded.updated_at
       where f.org_id = ${tx.orgId} and f.run_id = ${run.id}`
   }
@@ -76,8 +103,8 @@ export async function writeTree(tx: OrgTx, run: RunRef, tree: TreeBeside & { fea
   await tx.named('specs.recovery.tree_changes_clear')`delete from recovery_tree_changes where org_id = ${tx.orgId} and run_id = ${run.id}`
   await tx.named('specs.recovery.features_clear')`delete from recovery_features where org_id = ${tx.orgId} and run_id = ${run.id}`
   await putFeatures(tx, run, tree.features, at)
-  const { read, leftOut, shared } = tree
-  await tx.named('specs.recovery.tree_write')`update recovery_runs set tree = ${{ read, leftOut, shared }}::jsonb where org_id = ${tx.orgId} and id = ${run.id}`
+  const { read, leftOut, shared, questions, needs } = tree
+  await tx.named('specs.recovery.tree_write')`update recovery_runs set tree = ${{ read, leftOut, shared, ...(questions ? { questions } : {}), ...(needs ? { needs } : {}) }}::jsonb where org_id = ${tx.orgId} and id = ${run.id}`
   return nextTreeVersion(tx, run.id, at)
 }
 
@@ -185,6 +212,11 @@ export async function endAsk(tx: OrgTx, runId: string, id: string, end: AskEnd, 
 export async function readNewestAsk(tx: OrgTx, runId: string): Promise<TreeChangeRow | null> {
   const [row] = await tx.named('specs.recovery.tree_ask')<TreeChangeRow>`
     select ${CHANGE(tx)} from recovery_tree_changes where org_id = ${tx.orgId} and run_id = ${runId} and ask is not null order by created_at desc, id desc limit 1`
+  return row ?? null
+}
+
+export async function readAsk(tx: OrgTx, runId: string, id: string): Promise<TreeChangeRow | null> {
+  const [row] = await tx.named('specs.recovery.tree_ask_one')<TreeChangeRow>`select ${CHANGE(tx)} from recovery_tree_changes where org_id = ${tx.orgId} and run_id = ${runId} and id = ${id}`
   return row ?? null
 }
 

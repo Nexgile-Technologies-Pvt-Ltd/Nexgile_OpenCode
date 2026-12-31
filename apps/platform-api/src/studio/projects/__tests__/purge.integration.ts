@@ -130,12 +130,23 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   const tried = s`from (select id, row_number() over (order by id) as i from studio_tries where project_id = ${id}) t`
   await s`insert into studio_try_steps (org_id, try_id, key_hash, place, change, step_encrypted) select ${org}, id, sha256(id::text::bytea), 1, 1, 'x' ${tried} where i <= ${n('studio_try_steps')}`
   await s`insert into studio_try_said (org_id, try_id, number, said_encrypted, said_at) select ${org}, id, 1, 'x', ${at} ${tried} where i <= ${n('studio_try_said')}`
+  await s`insert into studio_try_days (org_id, project_id, day, kind, number) select ${org}, ${id}, current_date, 'try', 1 from generate_series(1, ${n('studio_try_days')})`
   await s`insert into studio_rounds (org_id, id, project_id, users, wishes, turns, at_once, seed, usd)
     select org_id, id, project_id, '[{}]', '[{}]', 1, 1, 1, 1 from studio_runtime_orders where project_id = ${id} limit ${n('studio_rounds')}`
   const round = s`from (select id, row_number() over (order by id) as i from studio_rounds where project_id = ${id}) w`
   await s`insert into studio_round_talks (org_id, round_id, place, result, ended, turns, cost_usd, talk_encrypted) select ${org}, id, 0, 'good', 'has_it', 1, 0, 'x' ${round} where i <= ${n('studio_round_talks')}`
   await s`insert into studio_wrong_looks (org_id, id, project_id, area, days, usd) select org_id, id, project_id, 'finance', 14, 1 from studio_runtime_orders where project_id = ${id} limit ${n('studio_wrong_looks')}`
   await s`insert into studio_improvements (org_id, id, project_id, area, group_id, ways, usd, about_encrypted) select org_id, id, project_id, 'finance', id, 3, 1, 'x' from studio_runtime_orders where project_id = ${id} limit ${n('studio_improvements')}`
+  const [watch, finding] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  await s`insert into studio_agent_watches (org_id, id, project_id, runtime_id, area, package, agent, is_on, every, month_usd, set_at)
+    select ${org}, case when i = 1 then ${watch}::uuid else gen_random_uuid() end, ${id}, ${runtime}, 'finance', 'refund', 'agent-' || i, false, 'day', 20, ${at} from generate_series(1, ${n('studio_agent_watches')}::int) i`
+  await s`insert into studio_watch_months (org_id, watch_id, project_id, month, usd) select ${org}, ${watch}, ${id}, date '2000-01-01' + i * interval '1 month', 1 from generate_series(1, ${n('studio_watch_months')}::int) i`
+  await s`insert into studio_findings (org_id, id, project_id, runtime_id, area, group_id, name_encrypted, kind, cause, severity, because, state, first_at, last_at, cases, is_money, versions, examples, opened_at, changed_at)
+    select ${org}, case when i = 1 then ${finding}::uuid else gen_random_uuid() end, ${id}, ${runtime}, 'finance', gen_random_uuid(), 'x', 'value', 'rule', 'low', '{few}', 'new', ${at}, ${at}, 1, false, '[]', '[]', ${at}, ${at}
+    from generate_series(1, ${n('studio_findings')}::int) i`
+  await s`insert into studio_finding_days (org_id, finding_id, project_id, day, cases) select ${org}, ${finding}, ${id}, date '2020-01-01' + i, 1 from generate_series(1, ${n('studio_finding_days')}::int) i`
+  await s`insert into studio_finding_runs (org_id, project_id, runtime_id, area, agent, day, runs) select ${org}, ${id}, ${runtime}, 'finance', 'refund', date '2020-01-01' + i, 1 from generate_series(1, ${n('studio_finding_runs')}::int) i`
+  await s`insert into studio_finding_events (org_id, id, finding_id, project_id, at, what) select ${org}, gen_random_uuid(), ${finding}, ${id}, ${at}, 'opened' from generate_series(1, ${n('studio_finding_events')}::int) i`
   await s`insert into studio_improve_decisions (org_id, id, project_id, improvement_id, area, group_id, decision, body_encrypted, decided_at)
     select ${org}, gen_random_uuid(), ${id}, gen_random_uuid(), 'finance', gen_random_uuid(), 'refused', 'x', ${at} from generate_series(1, ${n('studio_improve_decisions')}::int)`
   await s`insert into studio_answer_marks (org_id, id, project_id, tool_hash, is_right, about, said_encrypted, version, at)

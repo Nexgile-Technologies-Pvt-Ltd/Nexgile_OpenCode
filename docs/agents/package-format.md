@@ -297,6 +297,14 @@ timeout: 5m
 | `workbench.network.packages.npm` |  | list: text | Packages for Node: ["typescript", "@acme/*"]. |
 | `workbench.network.packages.pypi` |  | list: text | Packages for Python: ["pandas"]. |
 | `workbench.network.packages.maven` |  | list: text | Packages for Java, with their group: ["org.apache.commons:commons-lang3"]. |
+| `workbench.repositories` |  | list: fields | Git repositories that lie in /work when the agent begins, each in a folder with its name. The agent works on a branch of its own. A push and a pull request are actions of the business map, with their limits and approvals, and the key of the server is never on the workbench. |
+| `workbench.repositories[].connection` | yes | text | A connection of the kind "git" in connections.yaml. The settings of the area say there which server it is, which repositories agents may work in, and how their branches begin. |
+| `workbench.repositories[].repository` | yes | text | The name of the repository, as the server has it: "acme/shop". It can come from the run: "${input.repository}". A list there gives several. |
+| `workbench.repositories[].from` |  | text | The branch from which the agent begins, and into which its pull request goes. The main branch of the repository when nothing is written, or when the run has no value for it. |
+| `workbench.repositories[].branch` |  | text | How the branch of the agent is called: "agent/issue-${input.number}". It begins as the area says. When nothing is written, the agent finds a name. |
+| `workbench.checks` |  | fields | What happens after a push while the server tests it: how long the agent waits, and how often it repairs. "2h" and 3 when nothing is written. |
+| `workbench.checks.within` | yes | text | How long the agent waits for the checks of one push: "2h". The workbench is closed meanwhile and costs nothing. After it, the agent hears that nobody has answered. |
+| `workbench.checks.tries` |  | whole number | How often the agent may repair what a red check has found, and push again. After it, a push is refused, and a person goes on. 3 when nothing is written. |
 | `workbench.commands` |  | whole number | The most commands of one step. 200 when nothing is written. |
 | `workbench.command_seconds` |  | whole number | The longest time of one command. One that needs longer is ended, and the agent hears it. 600 when nothing is written. |
 | `workbench.processors` |  | whole number | 2 when nothing is written. |
@@ -813,7 +821,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `mail.texts.de.fields.<name>.help` |  | text | The sentence below the field, in this language. |
 | `mail.texts.de.fields.<name>.options` |  | by name: text | What the person reads for each choice, by its value. |
 | `mail.allow` |  | list: `amount`, `person`, `text` | Kinds of values that may stand in this email: "amount", "person" for what is personal, "text" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word. |
-| `mail.design` |  | text | The design of the organization in which people outside get this email and see the page behind it, by its name. Without it, or where an area has none of this name: the one that the area has chosen. |
+| `mail.design` |  | text | The design of the organization that this email has, and for people outside the page behind it too, by its name. Without it, or where an area has none of this name: the one that the area has chosen. |
 | `outside` |  | fields | People outside the company who may answer, without an account. They need "mail". |
 | `outside.people` | yes | list: fields | Who is asked. Without "enough", the answer of one of them is enough. |
 | `outside.people[].email` | yes | text | The address, from the case or fixed: "${steps.offer.output.contact}". The area says which domains are possible. |
@@ -1054,6 +1062,14 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `workbench.network.packages.npm` |  | list: text | Packages for Node: ["typescript", "@acme/*"]. |
 | `workbench.network.packages.pypi` |  | list: text | Packages for Python: ["pandas"]. |
 | `workbench.network.packages.maven` |  | list: text | Packages for Java, with their group: ["org.apache.commons:commons-lang3"]. |
+| `workbench.repositories` |  | list: fields | Git repositories that lie in /work when the agent begins, each in a folder with its name. The agent works on a branch of its own. A push and a pull request are actions of the business map, with their limits and approvals, and the key of the server is never on the workbench. |
+| `workbench.repositories[].connection` | yes | text | A connection of the kind "git" in connections.yaml. The settings of the area say there which server it is, which repositories agents may work in, and how their branches begin. |
+| `workbench.repositories[].repository` | yes | text | The name of the repository, as the server has it: "acme/shop". It can come from the run: "${input.repository}". A list there gives several. |
+| `workbench.repositories[].from` |  | text | The branch from which the agent begins, and into which its pull request goes. The main branch of the repository when nothing is written, or when the run has no value for it. |
+| `workbench.repositories[].branch` |  | text | How the branch of the agent is called: "agent/issue-${input.number}". It begins as the area says. When nothing is written, the agent finds a name. |
+| `workbench.checks` |  | fields | What happens after a push while the server tests it: how long the agent waits, and how often it repairs. "2h" and 3 when nothing is written. |
+| `workbench.checks.within` | yes | text | How long the agent waits for the checks of one push: "2h". The workbench is closed meanwhile and costs nothing. After it, the agent hears that nobody has answered. |
+| `workbench.checks.tries` |  | whole number | How often the agent may repair what a red check has found, and push again. After it, a push is refused, and a person goes on. 3 when nothing is written. |
 | `workbench.commands` |  | whole number | The most commands of one step. 200 when nothing is written. |
 | `workbench.command_seconds` |  | whole number | The longest time of one command. One that needs longer is ended, and the agent hears it. 600 when nothing is written. |
 | `workbench.processors` |  | whole number | 2 when nothing is written. |
@@ -1713,7 +1729,7 @@ reason: The rule decides, and the amount is below 500 euros.
 | `mail.texts.de.no` |  | text | The words of the link below the button, for whoever says no: "No, something is wrong". It opens the page too. |
 | `mail.texts.de.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
 | `mail.allow` |  | list: `amount`, `person`, `text` | Kinds of values that may stand in this email: "amount", "person" for what is personal, "text" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word. |
-| `mail.design` |  | text | The design of the organization in which people outside get this email and see the page behind it, by its name. Without it, or where an area has none of this name: the one that the area has chosen. |
+| `mail.design` |  | text | The design of the organization that this email has, and for people outside the page behind it too, by its name. Without it, or where an area has none of this name: the one that the area has chosen. |
 | `outside` |  | fields | People outside the company who may answer, without an account. They need "mail". |
 | `outside.people` | yes | list: fields | Who is asked. Without "enough", the answer of one of them is enough. |
 | `outside.people[].email` | yes | text | The address, from the case or fixed: "${steps.offer.output.contact}". The area says which domains are possible. |
@@ -2042,9 +2058,11 @@ connections:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `connections` | yes | by name: fields | The business systems by name. The settings of the area say where each one is and with which account. |
-| `connections.<name>.kind` | yes | `http`, `mcp`, `a2a`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge`, `web`, `sftp`, `tables` | How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area allows, with a search, their pages and a browser. "sftp" is a server that keeps files in folders. "tables" are the tables of this package, in the folder tables/, that came as files: agents answer questions about them, and they need no address and no account. |
+| `connections.<name>.kind` | yes | `http`, `mcp`, `a2a`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge`, `web`, `sftp`, `git`, `tables` | How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area allows, with a search, their pages and a browser. "sftp" is a server that keeps files in folders. "tables" are the tables of this package, in the folder tables/, that came as files: agents answer questions about them, and they need no address and no account. |
 | `connections.<name>.app` |  | text | For the kind "app": which system of the catalogue it is, such as "todoist". |
 | `connections.<name>.base` |  | text | For the kind "knowledge": the name of the knowledge base in the area, such as "refund-rules". |
+| `connections.<name>.bases` |  | list: text | For the kind "knowledge", in place of "base": several knowledge bases of the area that are searched as one, such as [travel, it-help, purchasing]. Up to four are all asked. Of more, the Runtime chooses for each question those whose descriptions fit it. |
+| `connections.<name>.label` |  | text | For the kind "knowledge", in place of "base": all knowledge bases of the area that carry this label are searched as one, such as "service". One that gets the label later is searched from then on, when it lets this package search in it. |
 | `connections.<name>.test_documents` |  | list: text | For the kind "knowledge": the documents of this package, by their names in the folder documents/, that stand in for the knowledge base when somebody tries a draft and in tests. Nothing else of the package reads them. |
 | `connections.<name>.sites` |  | list: text | For the kind "web": only these sites, as "customs.example.com", or "*.example.com" for everything below it. A site that the area does not allow is not reached by standing here. Without this field, every site that the area allows. |
 | `connections.<name>.title` |  | text | A short name for people, in any language. |
@@ -2610,6 +2628,7 @@ For a connection of the kind `knowledge`, a document says less. A base is approv
 | `text` | yes | text | Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere. |
 | `changed_at` |  | moment | When this version was made. When the test begins, if nothing is written. |
 | `seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
+| `base` |  | text | For a connection that searches several knowledge bases as one: in which of them it stands. In the first one when nothing is written, or in one that is called like the label. |
 | `key` |  | text | Its key, when a step "keep-in-knowledge" of this package has brought it before: "ticket-2091". The step finds it by that, and may replace it. |
 | `fields` |  | by name: text or number or `true`, `false` or list: text or number or `true`, `false` | What is known about it beside its text, for a read with "where": "country: [DE, AT]". |
 | `facts` |  | list: fields | What it says about the things of the company, for a read with "ask_facts". A person has approved all of it. Its kinds of things and links are those of the base in this test. |

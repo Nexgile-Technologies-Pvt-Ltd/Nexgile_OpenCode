@@ -24,8 +24,9 @@ With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafa
 | Made-up warehouses, with `--features=connections` | http://127.0.0.1:4160/_dev | `infra/dev/fake-warehouses.ts`: a Snowflake, a Databricks, a BigQuery and a Redshift on the five ports after it, and a DynamoDB on 4171, each with the same small shop. The page says what to type into the form of a database ([databases.md](databases.md)). With `--features=connections,settings` an administrator of `finance` connects them |
 | Made-up website, with `--features=knowledge` | http://127.0.0.1:4166 | `infra/dev/fake-website.ts`: a help site with guides, circles, odd addresses and a part behind a sign-in, which a knowledge base reads ([websites as a source](knowledge-bases.md#websites-as-a-source)). Below `/app/`, `/parts/0`, `/shop` and `/odd/…` stand pages that show their text only after their scripts have run (`infra/dev/fake-drawn-site.ts`): with `--boxes`, gVisor and the image `nexgile/agent-browser:dev` a source opens them in a browser. http://127.0.0.1:4166/_dev lists what to change on it, or how to switch it off |
 | Made-up document systems, with `--features=knowledge` | http://127.0.0.1:4172/_dev | `infra/dev/fake-document-company.ts`: a SharePoint, a Google Drive, a Confluence and a Notion with the documents of an IT service, which a knowledge base reads ([document-systems.md](document-systems.md)). The area `finance` has a connection to each, and the test people have an account there ([below](#the-made-up-document-systems)) |
+| Made-up Git server, with `--boxes --features=web,workbench,connections` | http://127.0.0.1:4174/acme/shop | `infra/dev/fake-git-host.ts`: a server that answers as GitHub does, with the repositories of a shop, an issue and checks, for agents that work in repositories ([below](#an-agent-that-repairs-a-mistake-in-a-repository)) |
 | Made-up memory services, with `--features=memory` | http://127.0.0.1:4173/_dev | `infra/dev/fake-memories.ts`: a Bedrock AgentCore, an Azure AI Foundry, a Vertex AI Memory Bank with its Sessions, and a Mem0, where an area can keep what its agents remember ([memory.md](memory.md#a-memory-service-of-another-company)). The page says what to type into **Where memories lie**. With `--features=memory,settings` an administrator of `finance` connects them ([below](#the-made-up-memory-services)) |
-| Made-up indexes, with `--features=knowledge,outside_index` | http://127.0.0.1:4180/_dev | `infra/dev/fake-indexes.ts`: a Qdrant, an Azure AI Search, an OpenSearch, a Vertex AI Search, a RAG Engine, a Neo4j, a SingleStore and an ArangoDB on the eight ports after it, each with the handbook of a help desk that a company has cut into parts already. The page says what to type into **Where the index of a knowledge base lies** ([company-index.md](company-index.md#connect-one-on-a-page)). With `--features=knowledge,outside_index,settings` an administrator of `finance` connects them |
+| Made-up indexes, with `--features=knowledge` and `outside_index` or `knowledge_facts` | http://127.0.0.1:4180/_dev | `infra/dev/fake-indexes.ts`: a Qdrant, an Azure AI Search, an OpenSearch, a Vertex AI Search, a RAG Engine, a Neo4j, a SingleStore and an ArangoDB on the eight ports after it, each with the handbook of a help desk that a company has cut into parts already. The page says what to type into **Where the index of a knowledge base lies** ([company-index.md](company-index.md#connect-one-on-a-page)). With `--features=knowledge,outside_index,settings` an administrator of `finance` connects them. The Neo4j also has two machines, two halls and a person of a plant, for [the facts of a knowledge base](knowledge-facts.md#in-a-neo4j-of-your-own) |
 | Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode: sign in here ([console.md](console.md)). It passes `/api`, `/sign-in` and `/sign-out` on to the Runtime |
 | Sealed boxes | http://127.0.0.1:4155 | With `--boxes` only: `apps/agent-runtime/src/main.ts boxes serve`, which has Docker make a box for each program. An administrator of the area allows code on the page **Sealed box** |
 | PostgreSQL | 127.0.0.1:5443 | A cluster of its own in `infra/.data/agents-pg`, with the Runtime's database `agent_runtime` and the made-up database `stockly` ([below](#stockly-a-made-up-database)) |
@@ -67,7 +68,7 @@ At each start the command writes the Runtime's settings to `infra/.data/agents-r
 
 | Area | administrator | operator | builder | approver | auditor | Other roles |
 | --- | --- | --- | --- | --- | --- | --- |
-| `finance` | `owner@acme.test`, `admin@acme.test` | `admin@acme.test` | `editor@acme.test` | `owner@acme.test`, `admin@acme.test` | `viewer@acme.test` | `finance-lead`: `owner@acme.test`. `finance-head`: `admin@acme.test`. `shipping-lead`: `owner@acme.test`. `shipping-head`: `admin@acme.test`. `employee`: everybody except `admin@acme.test`. `member@acme.test` has only this one |
+| `finance` | `owner@acme.test`, `admin@acme.test` | `admin@acme.test` | `editor@acme.test` | `owner@acme.test`, `admin@acme.test` | `viewer@acme.test` | `finance-lead`: `owner@acme.test`. `finance-head`: `admin@acme.test`. `shipping-lead`: `owner@acme.test`. `shipping-head`: `admin@acme.test`. `buyer`: `owner@acme.test`. `employee`: everybody except `admin@acme.test`. `member@acme.test` has only this one |
 | `support` | `owner@globex.test` | `owner@globex.test` | `member@globex.test` | `owner@globex.test` | `viewer@globex.test` | none |
 
 With `--studio`, Olivia Owner and Adam Admin administer `support` too: what the page **Studio** decides holds in every area, so only whoever administers all of them decides it.
@@ -414,6 +415,24 @@ bun infra/dev/made-up-data-clerk.ts infra/.data/delivery.zip
 
 Nothing answers at the site `files.example.test` of its connection. Packages would come from the public place for Python, and only `charset-normalizer`. The example installs none.
 
+## An agent that repairs a mistake in a repository
+
+`packages/agent-spec/fixtures/v1/small-repair` begins with an issue and ends with a pull request ([repositories.md](repositories.md)): the agent gets a copy of the repository on a workbench, writes a test that fails, repairs the mistake, and asks before anything leaves. The scripted model plays it, and `infra/dev/fake-git-host.ts` on port 4174 is the Git server: it answers as GitHub does, with the repositories `acme/shop` and `acme/prices`. It needs Docker with gVisor and one image:
+
+```sh
+docker build -f infra/agent-runtime/workbench/Dockerfile --build-arg TOOLS=node -t nexgile/agent-workbench-node:dev .
+bun run agents:dev --detach --boxes --features=files,web,workbench,connections
+bun packages/adk/src/cli/main.ts sign packages/agent-spec/fixtures/v1/small-repair --released-by person:mia@acme.test \
+  --key-file infra/.data/agents-releases.pem --out infra/.data/agents-releases/finance/small-repair.tar.gz
+```
+
+1. Sign in to the Console as Adam Admin, activate the release under **Releases**, and start "Repair the mistake of an issue" under **Starts** with the repository `acme/shop` and the issue `214`.
+2. Sign in as Olivia Owner, who is in the team of the shop. The question "Open a pull request" stands in the inbox and beside the work under **Workbench**, with the lines that change.
+3. After a yes the server checks for 20 seconds, and no box is there meanwhile. The first checks are red, because the text of the shop still has the old price. The agent repairs that and pushes once more.
+4. http://127.0.0.1:4174/acme/shop shows the pull request as somebody sees it there.
+
+http://127.0.0.1:4174/_dev lists what the server has and who asked for what. `POST /_dev/fault` with `{ "fault": "down" }`, `"slow"`, `"loses_answers"` or `"refuses_token"` makes it fail, `null` ends that, and `POST /_dev/comment` with `{ "repository": "acme/shop", "number": "215", "text": "…" }` writes a comment as a person would.
+
 ## The made-up document systems
 
 `bun run agents:dev --features=knowledge` starts `infra/dev/fake-document-company.ts` on port 4172: a SharePoint, a Google Drive, a Confluence and a Notion with the documents of an IT service. The Runtime reaches them under their real names, such as `graph.microsoft.com`, through this program as a proxy (`otherProxies` of the [network](runtime.md)) and with the certificate of an authority of its own in `infra/.data/agents-documents`. So nothing goes to the real ones as long as this feature is on. With `channels` beside it, the same proxy leads to the made-up Teams, Slack and Telegram.
@@ -531,6 +550,7 @@ const reader = stocklyUrl('postgres://postgres@127.0.0.1:5433/my_stockly', 'read
 | 4166 | `NEXGILE_DEV_WEBSITE_PORT` |
 | 4172 | `NEXGILE_DEV_DOCUMENT_COMPANY_PORT` |
 | 4173 | `NEXGILE_DEV_MEMORIES_PORT` |
+| 4174 | `NEXGILE_DEV_GIT_HOST_PORT` |
 | 4180 | `NEXGILE_DEV_INDEXES_PORT` |
 | 5182 | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | `NEXGILE_DEV_AGENTS_PG_PORT` |
@@ -538,7 +558,7 @@ const reader = stocklyUrl('postgres://postgres@127.0.0.1:5433/my_stockly', 'read
 The shell comes first, then `infra/.env.local`, then the port of the table. When a port is taken, the command says which one and prints the settings for a second clone, ready to copy:
 
 ```sh
-NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_MADE_UP_WEB_PORT=4258 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_DOCUMENT_COMPANY_PORT=4272 NEXGILE_DEV_MEMORIES_PORT=4273 NEXGILE_DEV_INDEXES_PORT=4280 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
+NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_MADE_UP_WEB_PORT=4258 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_DOCUMENT_COMPANY_PORT=4272 NEXGILE_DEV_MEMORIES_PORT=4273 NEXGILE_DEV_GIT_HOST_PORT=4274 NEXGILE_DEV_INDEXES_PORT=4280 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
 ```
 
 `stop` and `status` know the ports of the start that they belong to: they need the variables only for a new start. Each clone stops only what it started itself.

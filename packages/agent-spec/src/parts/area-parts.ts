@@ -66,7 +66,7 @@ export const AREA_PARTS = {
   },
   connections: {
     title: { en: 'Connections', de: 'Verbindungen' },
-    does: { en: 'An administrator connects business systems on a page, without a file.', de: 'Ein Administrator verbindet Geschäftssysteme auf einer Seite, ohne eine Datei.' },
+    does: { en: 'An administrator connects business systems on a page, without a file. The page “Secrets” has the secrets that several places share, and renews one for all of them.', de: 'Ein Administrator verbindet Geschäftssysteme auf einer Seite, ohne eine Datei. Die Seite „Geheimnisse“ hat die Geheimnisse, die sich mehrere Stellen teilen, und erneuert eines für alle.' },
     beside: ['settings'],
     leaves: { to: 'places', what: { en: 'What agents ask and change goes to the systems that an administrator connects.', de: 'Was Agenten fragen und ändern, geht an die Systeme, die jemand mit der Rolle „Verwaltung“ verbindet.' } },
     tried: { with: 'made_up', on: '2026-12-29', how: { en: 'Databases with the real servers in containers. The ready connections with made-up services that refuse what the documents of the vendors refuse, not with a real account yet.', de: 'Datenbanken mit den echten Servern in Containern. Die fertigen Verbindungen mit nachgebauten Diensten, die ablehnen, was die Dokumente der Anbieter ablehnen, noch nicht mit einem echten Konto.' } },
@@ -89,7 +89,7 @@ export const AREA_PARTS = {
   },
   flows: {
     title: { en: 'People outside and repeated runs', de: 'Personen außerhalb und wiederholte Läufe' },
-    does: { en: 'People outside answer by email, without an account. An operator repeats a run from one of its steps. A package works with flows and agents of another one.', de: 'Personen außerhalb antworten per E-Mail, ohne Konto. Wer die Rolle „Betrieb“ hat, wiederholt einen Lauf ab einem seiner Schritte. Ein Paket arbeitet mit Abläufen und Agenten eines anderen.' },
+    does: { en: 'People outside answer by email, without an account, and emails have the design of your organisation. An operator repeats a run from one of its steps. A package works with flows and agents of another one.', de: 'Personen außerhalb antworten per E-Mail, ohne Konto, und E-Mails haben die Gestaltung Ihrer Organisation. Wer die Rolle „Betrieb“ hat, wiederholt einen Lauf ab einem seiner Schritte. Ein Paket arbeitet mit Abläufen und Agenten eines anderen.' },
     needs: [{ kind: 'mail', must: false, why: { en: 'for questions to people outside', de: 'für Fragen an Personen außerhalb' } }],
     leaves: { to: 'places', what: { en: 'Emails go to people outside at the domains that an administrator allows, with the values that may stand in them.', de: 'E-Mails gehen an Personen außerhalb bei den Domains, die jemand mit der Rolle „Verwaltung“ erlaubt, mit den Werten, die darin stehen dürfen.' } },
     tried: { with: 'made_up', on: '2026-12-29', how: { en: 'The emails with a made-up mail server, all else with the real Runtime and its database.', de: 'Die E-Mails mit einem nachgebauten Mailserver, alles andere mit der echten Runtime und ihrer Datenbank.' } },
@@ -115,8 +115,8 @@ export const AREA_PARTS = {
     does: { en: 'A knowledge base keeps what its documents say about the things of the company, and answers questions that go from one to the next.', de: 'Eine Wissensbasis behält, was ihre Dokumente über die Dinge der Firma sagen, und beantwortet Fragen, die von einem zum nächsten führen.' },
     under: ['knowledge'],
     needs: [{ kind: 'model', roles: ['search-draft', 'main'], must: true, why: { en: 'to read the facts out of the documents', de: 'um die Tatsachen aus den Dokumenten zu lesen' } }],
-    leaves: TO_THE_MODELS({ en: 'The documents that somebody chooses, and the questions, go to the model that reads them.', de: 'Die Dokumente, die jemand auswählt, und die Fragen gehen an das Modell, das sie liest.' }),
-    tried: { with: 'account', on: '2026-12-29', how: { en: 'Two models of a vendor read 20 documents with 40 facts and answered 40 questions about them, over a real account.', de: 'Zwei Modelle eines Anbieters lasen 20 Dokumente mit 40 Tatsachen und beantworteten 40 Fragen dazu, über ein echtes Konto.' } },
+    leaves: TO_THE_MODELS({ en: 'The documents that somebody chooses, and the questions, go to the model that reads them. The facts also go to a Neo4j of yours, when an administrator connects one for them.', de: 'Die Dokumente, die jemand auswählt, und die Fragen gehen an das Modell, das sie liest. Die Tatsachen gehen auch in ein Neo4j von Ihnen, wenn jemand mit der Rolle „Verwaltung“ eines dafür verbindet.' }),
+    tried: { with: 'account', on: '2026-12-30', how: { en: 'Two models of a vendor read 20 documents with 40 facts and answered 40 questions about them, over a real account. The facts in a real Neo4j on our own machine, not in a hosted one yet.', de: 'Zwei Modelle eines Anbieters lasen 20 Dokumente mit 40 Tatsachen und beantworteten 40 Fragen dazu, über ein echtes Konto. Die Tatsachen in einem echten Neo4j auf unserem eigenen Rechner, noch nicht in einem gemieteten.' } },
     guide: 'knowledge-facts',
   },
   mcp: {
@@ -236,8 +236,8 @@ export const AREA_PARTS = {
     guide: 'tours',
   },
   usage: {
-    title: { en: 'Reports of what agents cost', de: 'Berichte darüber, was Agenten kosten' },
-    does: { en: 'What each month cost, for each person, program or cost centre. Finance gets a file, or reads it with a key that can do nothing else.', de: 'Was jeder Monat gekostet hat, je Person, Programm oder Kostenstelle. Die Buchhaltung bekommt eine Datei oder liest es mit einem Schlüssel, der sonst nichts kann.' },
+    title: { en: 'Reports of the use of agents', de: 'Berichte über die Nutzung der Agenten' },
+    does: { en: 'What any days cost, how fast agents were and how many runs failed, for each person, program or cost centre. Finance gets a file, or reads it with a key that can do nothing else.', de: 'Was beliebige Tage gekostet haben, wie schnell Agenten waren und wie viele Läufe gescheitert sind, je Person, Programm oder Kostenstelle. Die Buchhaltung bekommt eine Datei oder liest es mit einem Schlüssel, der sonst nichts kann.' },
     beside: ['settings'],
     tried: { with: 'program', on: '2026-12-28', how: ONLY_THE_RUNTIME },
     guide: 'usage',

@@ -11,7 +11,7 @@
  *
  * `PUT` creates (201) or replaces (200). With `If-None-Match: *` (the client's `ifNoneMatch: '*'`) it only creates and
  * answers 412 `precondition_failed` when the name exists. A replace keeps `shareWithWorkspaces` and `expiresAt` when
- * they are left out; `expiresAt: null` removes the expiry.
+ * they are left out; `expiresAt: null` removes the expiry. `forBuilds` is kept too, unless the secret is no `env` secret any more.
  *
  * Name rules (also checked by the server, `secretNameProblem`): `env` secrets are environment variable names
  * (`^[A-Z_][A-Z0-9_]{0,127}$`), other kinds `^[a-z0-9][a-z0-9._-]{0,127}$`; names the platform sets for runners are
@@ -68,6 +68,8 @@ export const SecretMeta = z.strictObject({
   name: z.string().max(128),
   kind: SecretKindSchema,
   shareWithWorkspaces: z.boolean(),
+  /** MCH-3: the machines that build environments get it too (`env` secrets of an organisation only). */
+  forBuilds: z.boolean(),
   /** The last 4 characters of a value of at least 16 characters; null otherwise. */
   valueHint: z.string().max(16).nullable(),
   createdAt: Timestamp,
@@ -89,6 +91,11 @@ export const PutSecretBody = z.strictObject({
   kind: SecretKindSchema,
   /** Organisation secrets only: give it to every workspace's runner too. */
   shareWithWorkspaces: z.boolean().optional(),
+  /**
+   * `env` secrets of an organisation only (MCH-3): give it to the machines that build environments too. A build gets no other secret, uses it for
+   * its steps, and fails when it stands on the disk at the end.
+   */
+  forBuilds: z.boolean().optional(),
   /** When runners stop receiving it; must be in the future. Null removes the expiry. */
   expiresAt: z.iso.datetime({ offset: true }).nullable().optional(),
 })

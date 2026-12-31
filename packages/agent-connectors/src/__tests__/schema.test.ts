@@ -114,6 +114,10 @@ function withAsks(a: Record<string, any>): Record<string, any>[] {
 const withTerms = (a: Record<string, any>): Record<string, any> => (a.leaves_record = { after: 'run', stays: ['task'], docs: 'https://todoist.com/terms', about: { en: 'It may not be kept.', de: 'Es darf nicht bleiben.' } })
 
 const REFUSED: Array<[string, Change, string]> = [
+  ['a system that gets a text by itself', (a) => { Object.assign(fileIn(a), { fetches: ['task'], code: 'x' }) }, 'actions.finish-task.fetches: "task" is no file of an action with "code".'],
+  ['a file that the system gets by itself, and a request that has no place for its address', (a) => { fileIn(a).fetches = ['paper'] }, 'actions.finish-task.fetches: "paper" is no file of an action with "code".'],
+  ['words for a picture that is a text', (a) => { fileIn(a).told_of = { task: 'paper' } }, 'actions.finish-task.told_of.task: Name a field with "format: file", and the field with its words.'],
+  ['words for a picture in a field that is not there', (a) => { fileIn(a).told_of = { paper: 'words' } }, 'actions.finish-task.told_of.paper: Name a field with "format: file", and the field with its words.'],
   ['a read that asks a person first', (a) => { a.actions['read-task'].asks_first = [{ because: 'public' }] }, 'actions.read-task.asks_first: It changes nothing, so nobody has to say yes.'],
   ['a read that shows what would come of it', (a) => { a.actions['read-task'].shows = 'what-comes' }, 'actions.read-task.shows: It changes nothing, so nobody has to see before what it would do.'],
   ['a function that shows it with a name that is none', (a) => { a.actions['make-task'].shows = 'What comes' }, 'actions.make-task.shows'],
@@ -168,6 +172,7 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a SOAP message with GET', (a) => { withSoap(a).method = 'GET' }, 'actions.make-task.request.body: A SOAP message is a "POST"'],
   ['a change with GET', (a) => { a.actions['make-task'].request = { method: 'GET', path: '/x' }; a.actions['make-task'].repeat = 'never' }, 'A "GET" changes nothing.'],
   ['a change that nobody can see, and that is found again', (a) => { Object.assign(a.actions['make-task'], { repeat: 'look', unseen: true }) }, 'What is found again leaves something to see.'],
+  ['a change that nobody can see without a field that is not there', (a) => { a.actions['make-task'].unseen = { without: ['page'] } }, 'actions.make-task.unseen.without: The input has no field "page".'],
   ['a read that nobody can see', (a) => { a.actions['read-task'].unseen = true }, 'there is nothing to see'],
   ['a read with DELETE', (a) => { a.actions['read-task'].request.method = 'DELETE' }, 'A "DELETE" may change something.'],
   ['a key that is not sent', (a) => { a.actions['finish-task'].request.body.commands[0].uuid = 'fixed' }, 'The request sends no key.'],
@@ -251,7 +256,7 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a sender that nobody writes down', (a) => { withToken(a); delete a.settings.sender }, 'starts.task-finished.event.token.email: "settings" has no field "sender".'],
   ['an event by the name of nothing', (a) => { delete withToken(a).account }, 'Say in "account" where the event names it.'],
   ['a service account that nobody knows by its id', (a) => { withServiceAccount(a); delete a.starts['task-finished'].event.account_by }, 'write "account_by: name"'],
-  ['a setting that can be missing in a request', (a) => { withToken(a); a.actions['read-task'].request.query = { x: '${settings.topic}' } }, 'The setting "topic" can be missing, so it can stand nowhere but in "event" of a start, or beside a key or a program when there is another way to sign in.'],
+  ['a setting that can be missing in a request', (a) => { withToken(a); a.actions['read-task'].request.query = { x: '${settings.topic}' } }, 'The setting "topic" can be missing, so it can stand nowhere but in "event" of a start, in "own_tokens" and the address of such an interface, or beside a key or a program when there is another way to sign in.'],
   ['a setting that can be missing in an address', (a) => { withToken(a); a.addresses.api = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
   ['a setting that can be missing in a page for people', (a) => { withToken(a).page = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
   ['events that are asked for at an address that is not there', (a) => { withToken(a).renew.request.at = 'files' }, 'starts.task-finished.event.renew.request.at: "addresses" has no "files".'],

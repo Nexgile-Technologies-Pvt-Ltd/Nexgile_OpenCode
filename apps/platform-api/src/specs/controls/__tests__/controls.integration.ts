@@ -323,6 +323,36 @@ describe('the state of a control', () => {
     expect(await standing(at, ids[0]!)).toEqual(['covered_proved'])
   })
 
+  test('a requirement of a feature is proved when each of its criteria is (DPH-1)', async () => {
+    const projectId = await aProject()
+    const { at, ids } = await aList(projectId)
+    const feature = crypto.randomUUID()
+    const text = '# Sign-in\n\n## Requirements\n\n### REQ-SIG-001: Second factor\n\n**User Story:** As a person, I want to be safe.\n\n#### Acceptance Criteria\n\n1. THE SYSTEM SHALL ask for a second factor.\n2. THE SYSTEM SHALL say when it was wrong.\n\n- REQ-SIG-002 A sign-in is recorded.\n'
+    await w.t.admin`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes) values (${feature}, ${A}, ${projectId}, 'feature', 'sign-in-deep', 'Sign-in', ${text}, ${'0'.repeat(64)}, ${text.length})`
+    const { items } = (await w.call(P.editor, 'GET', `${org()}/documents/${feature}/rules`)).body as { items: Array<{ id: string; ref: string }> }
+    const rule = (ref: string) => items.find((r) => r.ref === ref)!.id
+    const tested = async (ref: string) => {
+      const res = await w.call(P.editor, 'POST', `${base(projectId)}/test-cases`, { title: `Checks ${ref}`, steps: [{ action: 'Do it', expected: 'It works' }], status: 'active' })
+      expect(res.status).toBe(201)
+      expect((await w.call(P.editor, 'PUT', `${org()}/test-cases/${res.body.testCase.id}/rules/${rule(ref)}`)).status).toBe(200)
+      return res.body.testCase.id as string
+    }
+    const at_ = { id: feature, specId: '', slug: '' }
+    await link(at, ids[0]!, at_, 'REQ-SIG-001')
+    await link(at, ids[1]!, at_, 'AC-SIG-001.1')
+    expect(await standing(at, ids[0]!)).toEqual(['covered_no_proof', 'not_tested'])
+    const first = await tested('AC-SIG-001.1')
+    await aRun(projectId, { [first]: 'pass' })
+    // the one criterion holds, and the requirement waits for the other
+    expect(await standing(at, ids[1]!)).toEqual(['covered_proved'])
+    expect(await standing(at, ids[0]!)).toEqual(['covered_no_proof', 'not_tested'])
+    const second = await tested('AC-SIG-001.2')
+    await aRun(projectId, { [second]: 'pass' })
+    expect(await standing(at, ids[0]!)).toEqual(['covered_proved'])
+    await aRun(projectId, { [second]: 'fail' })
+    expect((await control(at, ids[0]!)).state).not.toBe('covered_proved')
+  })
+
   test('is never typed: a person says only that a control is not relevant, and why', async () => {
     const projectId = await aProject()
     const { at, ids } = await aList(projectId)

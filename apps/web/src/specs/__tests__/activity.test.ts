@@ -53,6 +53,15 @@ describe('activityWords', () => {
     expect(made('specs.spec.created', {}, { objectType: 'spec', objectId: SPEC })).toBe('Alice created Dark mode toggle')
   })
 
+  test('PAS-2: the work that is already done: who corrected it, made work items of it or took them back, and how many', () => {
+    const did = (data: Record<string, unknown>) => say(entry({ verb: 'specs.past_work.changed', objectType: 'past_work', data }))
+    expect(did({ change: 'corrected' })).toBe('Alice corrected the work that is already done')
+    expect(did({ change: 'taken_over', items: 1_140, phases: 7 })).toBe('Alice made work items of the work that is already done: 1,140')
+    expect(did({ change: 'taken_back', items: 96, phases: 7 })).toBe('Alice took back work items of the work that is already done: 96')
+    expect(did({ change: 'started' })).toBe('Alice worked on reading the work that is already done from the history of the code')
+    expect(did({ change: 'toString' })).toBe(did({ change: 'started' }))
+  })
+
   test('a suggestion names the spec of its document; entries that follow each other and say the same are one row with their number', () => {
     const accepted = (id: string, over: Partial<SpecActivityEntry> = {}) => entry({ id, verb: 'specs.suggestion.accepted', objectType: 'spec_suggestion', objectId: id, ...over })
     expect(say(accepted('1', { specId: SPEC }))).toBe('Alice accepted a suggested change in Dark mode toggle')

@@ -9,7 +9,7 @@
 
 import type { ComputerUseMouseButton, ComputerUseScrollDirection, ComputerUseWindow } from '@nexgile/shared/computer-use/types'
 import { run, type ComputerUseDriver } from './driver'
-import type { KeyCombo } from './keys'
+import type { KeyCombo } from '@nexgile/shared/computer-use/keys'
 
 /** macOS virtual key codes for named keys (System Events `key code`). */
 const KEY_CODES: Record<string, number> = {

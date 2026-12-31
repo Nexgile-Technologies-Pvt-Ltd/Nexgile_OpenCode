@@ -81,11 +81,7 @@ class Time:
     def sleep(self, seconds: float) -> None:
         if seconds >= self.left():
             raise TookTooLong("It was not done in the time that was given.")
-        stop = current_stop.get()
-        if stop is None:
-            time.sleep(seconds)
-        else:
-            stop.sleep(seconds)
+        (current_stop.get() or time).sleep(seconds)
 
 
 def as_json(value: Any) -> str:
@@ -111,13 +107,11 @@ def retry_after(said: str | None) -> float | None:
     """The seconds of `Retry-After`, which can also be a day and a time."""
     if said is None:
         return None
-    try:
+    with contextlib.suppress(ValueError):
         return max(0.0, float(said))
-    except ValueError:
-        try:
-            return max(0.0, (parsedate_to_datetime(said) - datetime.now(timezone.utc)).total_seconds())
-        except (ValueError, TypeError):
-            return None
+    with contextlib.suppress(ValueError, TypeError):
+        return max(0.0, (parsedate_to_datetime(said) - datetime.now(timezone.utc)).total_seconds())
+    return None
 
 
 def is_once(method: str, headers: Mapping[str, str]) -> bool:
@@ -128,9 +122,7 @@ class Answer:
     """An answer whose body is not read yet. It is closed with `with`."""
 
     def __init__(self, connection: http.client.HTTPConnection, response: http.client.HTTPResponse) -> None:
-        self._connection = connection
-        self.response = response
-        self.status = response.status
+        self._connection, self.response, self.status = connection, response, response.status
         self.kind = (response.headers.get("Content-Type") or "").split(";")[0].strip()
 
     def __enter__(self) -> Answer:

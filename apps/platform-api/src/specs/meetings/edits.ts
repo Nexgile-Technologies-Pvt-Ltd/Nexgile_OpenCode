@@ -7,10 +7,14 @@
  * - Only the words that differ are marked, so that a new number is one word to accept (`rewordLine`).
  * - A new statement goes below the requirement it belongs to, with the next free number. A page without a fitting one gets a requirement
  *   of its own for it, and a feature a rule in the section where its others are, unless it belongs to a requirement in full depth there.
+ * - SOU-4: a requirement that is made for a decision comes with every criterion the decision needs (`more`), so that nobody accepts half
+ *   of it. What a page is not about is a line of its list of that, and no rule.
  */
 import { proposeSuggestion, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
+import { isOutsideHeading } from '@nexgile/spec-model/feature-template'
 import { featureRuleSectionOf, plainRuleText, ruleNames, statementsOf as statementsOfRules, type FeatureRuleSection } from '@nexgile/spec-model/feature-rules'
+import { countedCriteria } from '@nexgile/spec-model/requirement-form'
 import { criterionIdFor, requirementHeadingText, writtenCriterionId, type RequirementIdStyle } from '@nexgile/spec-model/requirement-ids'
 import { rulesWithValues } from '@nexgile/spec-model/rule-values'
 import { sameAnchorWords, sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
@@ -63,6 +67,8 @@ export interface PageChange {
   text: string
   /** The name of a requirement that is made for a new statement. */
   title: string
+  /** Further criteria, which come with it when a list is made for it; an item of a list that is there comes alone. */
+  more?: readonly string[]
 }
 
 export interface PageStyle {
@@ -78,7 +84,14 @@ export type NotWritten = 'changed' | 'there'
 export interface PageEdit {
   write: SuggestionWriter
   /** The place that the words of the meeting are the source of; null when none is left. */
-  source: { anchor: string; text: string } | null
+  source: Place | null
+  /** The place of each of `more` that came with it; null for one that the page says already. Absent: they did not come with it. */
+  more?: Array<Place | null>
+}
+
+interface Place {
+  anchor: string
+  text: string
 }
 
 /** One line of plain words: what an agent wrote becomes no heading, link or list of its own. */
@@ -109,6 +122,8 @@ export function pageEdit(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDoc
   const statements = statementsOf(markdown, kind)
   const text = asStatement(change.text)
   if (change.kind !== 'remove' && saysIt(statements, text)) return 'there'
+  const outside = change.kind === 'add' ? outsideHeading(statements, change.at) : undefined
+  if (outside) return outsideLine(live, adapter, kind, markdown, outside, text)
   if (change.kind === 'add') return kind === 'feature' && !isInRequirement(markdown, change.at) ? newRule(markdown, statements, change.at, text, style) : newStatement(live, adapter, kind, markdown, statements, { ...change, text }, style)
   const statement = standing(statements, change.at, change.was)
   // one that is gone needs no taking out
@@ -158,6 +173,27 @@ function newRule(markdown: string, statements: readonly Statement[], at: string 
   return place ? { write: blocksWriter(place), source: ruleId ? { anchor: ruleId, text } : null } : 'changed'
 }
 
+/** The heading above what a page is not about, when that is the place. */
+export const outsideHeading = (statements: readonly Statement[], at: string | null): Statement | undefined => statements.find((s) => s.id === at && s.isHeading && isOutsideHeading(s.text))
+
+/** A line in the list of what a page is not about. */
+function outsideLine(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumentKind, markdown: string, heading: Statement, text: string): PageEdit | NotWritten {
+  const lines = markdown.split(/\r?\n/)
+  const end = lines.findIndex((l, i) => i > heading.line && /^\s{0,3}#{1,6}\s/.test(l))
+  const items = lines.flatMap((l, i) => { const item = i > heading.line && (end === -1 || i < end) ? /^[-*+]\s+(.*)$/.exec(l) : null; return item ? [{ line: i, mark: l[0]!, text: item[1]! }] : [] })
+  if (items.some((i) => sameAnchorWords(i.text, text))) return 'there'
+  const last = items.at(-1)
+  const doc = adapter.read(live, kind)
+  const block = textBlocks(live, adapter, kind).of(last?.line ?? heading.line)
+  if (!block) return 'changed'
+  if (!last) {
+    const at = doc.resolve(block.pos + 1).after(1)
+    return { write: blocksWriter(() => ({ from: at, to: at, markdown: `- ${text}\n` })), source: null }
+  }
+  const line = lineAt(doc, block.pos)
+  return line && line.letters.length > 0 ? { write: offerWriter({ change: 'insert', text: `\n${last.mark} ${text}` }, { from: line.start, to: line.letters.at(-1)!.pos + 1 }), source: null } : 'changed'
+}
+
 /** The first letter as the start of a name. */
 const asTitle = (text: string): string => text.replace(/^\p{Ll}/u, (c) => c.toUpperCase()).replace(/(?<![.:])[.:]+$/, '')
 
@@ -178,10 +214,10 @@ function newStatement(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocume
     const block = textBlocks(live, adapter, kind).of(last.line - 1)
     const line = block && lineAt(doc, block.pos)
     if (!line || line.letters.length === 0) return 'changed'
-    const lines = markdown.split(/\r?\n/)
+    const [lines, counted] = [markdown, countedCriteria(markdown)].map((text) => text.split(/\r?\n/)) as [string[], string[]]
     const written = lines[last.line - 1]!
     const bullet = /^\s*([-*+])\s/.exec(written)?.[1]
-    const numberOf = (c: SourceAnchor) => Number((c.of === undefined ? /(?<!\d)(\d+)(?:~\d+)?$/.exec(c.id) : /^\s*(\d+)[.)]/.exec(lines[c.line - 1]!))?.[1] ?? 0)
+    const numberOf = (c: SourceAnchor) => Number((c.of === undefined ? /(?<!\d)(\d+)(?:~\d+)?$/.exec(c.id) : /^\s*(\d+)[.)]/.exec(counted[c.line - 1]!))?.[1] ?? 0)
     const item = Math.max(0, ...beside.map(numberOf)) + 1
     const id = requirement ? criterionIdFor(requirement.id, item) : `${/^\D*/.exec(last.id)![0]}${item}`
     // a page that writes the id of each statement gets one here too, in the same signs
@@ -191,16 +227,24 @@ function newStatement(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocume
   }
   if (kind !== 'requirements' && !requirement) return { write: blocksWriter((now) => ({ from: now.content.size, to: now.content.size, markdown: `- ${text}\n` })), source: null }
   const heading = (level: number) => `${'#'.repeat(level)} ${EARS_LANGUAGES[language].headings.criteria.text}`
+  // the first criteria of a requirement: all that it needs
+  const fresh = [text, ...(change.more ?? []).map(asStatement)].map((words, i, all) => (i > 0 && (words === '' || saysIt(statements, words) || all.findIndex((o) => sameAnchorWords(o, words)) < i) ? null : words))
+  const kept = fresh.filter((words) => words !== null)
+  const list = kept.map((words, i) => `${i + 1}. ${words}\n`).join('')
+  const placesIn = (requirementId: string): Pick<PageEdit, 'source' | 'more'> => {
+    const [source, ...more] = fresh.map((words) => (words === null ? null : { anchor: criterionIdFor(requirementId, kept.indexOf(words) + 1), text: words }))
+    return { source: source!, more }
+  }
   if (requirement) {
     const section = sectionOf(doc, requirement.id)
     if (!section) return 'changed'
     const at = section.at(-1)!.to
     const level = Math.min(6, (/^\s*(#+)/.exec(markdown.split(/\r?\n/)[requirement.line - 1]!)?.[1]!.length ?? 3) + 1)
-    return { write: blocksWriter(() => ({ from: at, to: at, markdown: `${heading(level)}\n\n1. ${text}\n` })), source: { anchor: criterionIdFor(requirement.id, 1), text } }
+    return { write: blocksWriter(() => ({ from: at, to: at, markdown: `${heading(level)}\n\n${list}` })), ...placesIn(requirement.id) }
   }
   const next = newRequirementAt(doc, requirementIds, language)
   return {
-    write: blocksWriter(() => ({ from: next.at, to: next.at, markdown: `${'#'.repeat(next.level)} ${requirementHeadingText(next.id, asTitle(change.title), language)}\n\n${heading(next.level + 1)}\n\n1. ${text}\n` })),
-    source: { anchor: criterionIdFor(next.id, 1), text },
+    write: blocksWriter(() => ({ from: next.at, to: next.at, markdown: `${'#'.repeat(next.level)} ${requirementHeadingText(next.id, asTitle(change.title), language)}\n\n${heading(next.level + 1)}\n\n${list}` })),
+    ...placesIn(next.id),
   }
 }

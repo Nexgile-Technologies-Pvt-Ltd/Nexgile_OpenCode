@@ -16,6 +16,7 @@ import { workItemPath } from '../paths'
 import { projectKeyOf } from './cells'
 import { prStateOf, waitingOn } from './model/board-model'
 import { statusLabel } from '../items/statuses'
+import { FromPastMark } from './FromPastMark'
 import { RewordedMark } from './RewordedMark'
 
 export interface BoardCardProps {
@@ -76,6 +77,7 @@ export function CardFace({ item, orgSlug, isCopy = false }: { item: WorkItemList
             {t('specs.views.board.pullRequest', { state: t(PR_STATE_KEYS[pr]) })}
           </span>
         )}
+        {item.fromPast && <FromPastMark className="rounded-sm bg-foreground/5 px-1.5" />}
         {(item.rewordedCriteria?.length ?? 0) > 0 && item.status !== 'canceled' && <RewordedMark criteria={item.rewordedCriteria!} className="rounded-sm bg-info-tint px-1.5 text-info" />}
         {waits > 0 && (
           <span className="rounded-sm border border-info px-1.5 text-info" data-card-waits={waits}>

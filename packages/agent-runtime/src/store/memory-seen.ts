@@ -3,7 +3,7 @@
  * person, what people delete together, and what has to stay for a legal case. Triggers keep `agent_memory_state` (migration `memory_seen`).
  */
 import { all, one, sqlOf, type AreaTx } from './internal.ts'
-import type { MemoryEntryRow, MemoryRow } from './agent-memory.ts'
+import { type MemoryEntryRow, type MemoryRow, originColumns } from './agent-memory.ts'
 
 const DAY_MS = 86_400_000
 
@@ -57,7 +57,7 @@ export interface MemoryEntryListed extends MemoryRow, Omit<MemoryEntryRow, 'reas
 export async function listIdleMemory(tx: AreaTx, { before, now, after = null, limit }: { before: Date; now: Date; after?: ({ since: Date } & MemoryEntryKey) | null; limit: number }): Promise<MemoryEntryListed[]> {
   return all(await sqlOf(tx)<MemoryEntryListed>`
     select m.id, m.package, m.agent, nullif(m.field, '') as field, m.subject, s.number, s.version, e.text, e.person, e.run_id as "runId", c.key as "caseKey",
-      s.changed_at as at, s.until, s.used_at as "usedAt", s.idle_since as "idleSince", memory_is_held(s.area_id, s.memory_id, s.number) as "isHeld"
+      s.changed_at as at, s.until, s.used_at as "usedAt", s.idle_since as "idleSince", memory_is_held(s.area_id, s.memory_id, s.number) as "isHeld", ${originColumns(tx)}
     from agent_memory_state s join agent_memories m on m.area_id = s.area_id and m.id = s.memory_id
       join agent_memory_entries e on e.area_id = s.area_id and e.memory_id = s.memory_id and e.number = s.number and e.version = s.version
       left join runs r on r.area_id = e.area_id and r.id = e.run_id left join cases c on c.area_id = r.area_id and c.id = r.case_id
@@ -95,7 +95,7 @@ export async function listEntriesOf(tx: AreaTx, memoryIds: readonly string[], { 
   if (memoryIds.length === 0) return []
   return all(await sqlOf(tx)<MemoryEntryListed>`
     select m.id, m.package, m.agent, nullif(m.field, '') as field, m.subject, s.number, s.version, e.text, e.person, e.run_id as "runId", c.key as "caseKey",
-      s.changed_at as at, s.until, s.used_at as "usedAt", s.idle_since as "idleSince", memory_is_held(s.area_id, s.memory_id, s.number) as "isHeld"
+      s.changed_at as at, s.until, s.used_at as "usedAt", s.idle_since as "idleSince", memory_is_held(s.area_id, s.memory_id, s.number) as "isHeld", ${originColumns(tx)}
     from agent_memory_state s join agent_memories m on m.area_id = s.area_id and m.id = s.memory_id
       join agent_memory_entries e on e.area_id = s.area_id and e.memory_id = s.memory_id and e.number = s.number and e.version = s.version
       left join runs r on r.area_id = e.area_id and r.id = e.run_id left join cases c on c.area_id = r.area_id and c.id = r.case_id
@@ -116,7 +116,7 @@ export async function countEntriesOf(tx: AreaTx, memoryIds: readonly string[], n
 export async function listOlderVersions(tx: AreaTx, entries: readonly MemoryEntryKey[]): Promise<Array<MemoryEntryRow & { memory: string; caseKey: string | null }>> {
   if (entries.length === 0) return []
   return all(await sqlOf(tx)<MemoryEntryRow & { memory: string; caseKey: string | null }>`
-    select e.memory_id as memory, e.number, e.version, e.text, e.person, e.reason, e.run_id as "runId", e.agreed_by as "agreedBy", c.key as "caseKey", e.written_at as at, e.until
+    select e.memory_id as memory, e.number, e.version, e.text, e.person, e.reason, e.run_id as "runId", e.agreed_by as "agreedBy", c.key as "caseKey", e.written_at as at, e.until, ${originColumns(tx)}
     from jsonb_to_recordset(${JSON.stringify(entries)}::text::jsonb) as k(memory text, number int)
       join agent_memory_state s on s.area_id = ${tx.area} and s.memory_id = k.memory and s.number = k.number
       join agent_memory_entries e on e.area_id = s.area_id and e.memory_id = s.memory_id and e.number = s.number and e.version < s.version

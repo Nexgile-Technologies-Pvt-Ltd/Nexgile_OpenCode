@@ -9,6 +9,8 @@
  * none can be read the run fails, and with `paused` when recovery runs were switched off meanwhile. The plan is written only while
  * the run still waits for it.
  *
+ * WHL-1: a run that makes a tree has no areas yet: its plan is what is to be read (reading-plan.ts).
+ *
  * `specs.recovery.compare` runs once a run ended: for each area that is done, how many of its files are different at the
  * head of the default branch from the commit they were read at (a file that is gone and one that came count too), so that
  * documents which may be behind their code can be found. Unknown stays null: a commit or a list that is not there whole is
@@ -29,11 +31,18 @@ import { listOfCommit } from '../design-docs/tree-store.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { unusedFiles } from '../unused-code/service.ts'
 import { findRunMap, type RunMapEnv } from './draw-map.ts'
+import type { HiddenFromAgent } from '../design-docs/agent-ignore.ts'
+import type { PersonScopeCheck } from '../agent-jobs/person-scope.ts'
 import { areaFinder, LeftOutFiles, planRepository, type PlanFile, type PlannedArea } from './plan.ts'
+import { planReading, type ReadingPlan } from './reading-plan.ts'
+import { insertReadings } from './reading-store.ts'
 import { RECOVERY_COMPARE_ATTEMPTS, RECOVERY_COMPARE_JOB, RECOVERY_PLAN_ATTEMPTS, RECOVERY_PLAN_JOB, said } from './service.ts'
 import type { RunMap } from './run-map.ts'
 import { areaWords } from './source-words.ts'
 import { insertAreas, readAreas, readRun, writeChangedFiles, writePlanned, writeRun, writeRunMap, type AreaRow, type NewArea, type RunRow } from './store.ts'
+import { storedLeftOut } from './stored-tree.ts'
+import { writeBeside } from './tree-store.ts'
+import { enqueueWork } from './work-store.ts'
 
 export interface RecoveryPlanEnv extends CoverageEnv, OwnersFileEnv {
   audit: AuditSink
@@ -42,6 +51,12 @@ export interface RecoveryPlanEnv extends CoverageEnv, OwnersFileEnv {
   /** The kill switch `specs.unused_code`: while it is off, nothing is left out for being unused. */
   unusedEnabled: (orgId: string) => boolean
   map: RunMapEnv
+  /** WHL-1: what `.nexgileignore` keeps from agents. */
+  hidden: (host: GitHostClient, ref: RepoRef, repo: ProjectRepository) => Promise<HiddenFromAgent>
+  /** BRN-4: what a person may have the agent read. */
+  personScope: PersonScopeCheck
+  /** Whether Knowledge is on for a person. */
+  knowledgeOn: (who: { orgId: string; userId: string }) => boolean
 }
 
 /** Between two looks at a list of files that is still being read. */
@@ -72,7 +87,7 @@ export function planFiles(tree: Pick<RepositoryTree, 'files'>, targets: Readonly
 }
 
 /** Waits for a host that may answer later; else says why the repository is not read (also of `feature-rechecks/look.ts`). */
-export function errorOrWait(env: Pick<CoverageEnv, 'now' | 'logger'>, repo: Pick<ProjectRepository, 'id'>, err: unknown, job: Pick<JobContext, 'attempt' | 'maxAttempts'>, event = 'specs.recovery.repository_failed'): RecoveryError {
+export function errorOrWait(env: Pick<CoverageEnv, 'now' | 'logger'>, repo: Pick<ProjectRepository, 'id'>, err: unknown, job: Pick<JobContext, 'attempt' | 'maxAttempts'>, event = 'specs.recovery.repository_failed'): Exclude<RecoveryError, 'no_code' | 'no_source'> {
   if (err instanceof RetryJobAt) throw err
   const now = env.now()
   const f = failureOf(err, now)
@@ -95,6 +110,10 @@ export async function planRun(env: RecoveryPlanEnv, orgId: string, runId: string
   )
   if (!read) return
   const { run, project } = read
+  if (run.way === 'tree') {
+    const plan = await planReading(env, orgId, run, project, job)
+    return endReadingPlan(env, orgId, runId, { ...plan, map: plan.error || plan.isNew ? null : await mapOrNone(env, orgId, run, job) })
+  }
   const leavesUnused = !run.withUnused && env.unusedEnabled(orgId)
   const chosen = run.repositoryIds ? project.repositories.filter((r) => run.repositoryIds!.includes(r.id)) : project.repositories.filter((r) => !r.forkOf)
   const repositories: RecoveryRepository[] = []
@@ -169,6 +188,26 @@ async function endPlanning(env: RecoveryPlanEnv, orgId: string, runId: string, e
   )
 }
 
+/** WHL-1: writes what is to be read, or why there is nothing, unless the run was stopped meanwhile. */
+async function endReadingPlan(env: RecoveryPlanEnv, orgId: string, runId: string, plan: ReadingPlan & { map: RunMap | null }): Promise<void> {
+  const at = new Date(env.now())
+  await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const run = await readRun(tx, runId, { lock: true })
+      if (run?.state !== 'planning') return
+      await writePlanned(tx, run.id, plan.repositories, at, plan.isNew)
+      await writeBeside(tx, run.id, { read: plan.read, leftOut: storedLeftOut(plan.leftOut, new Map(plan.repositories.map((r) => [r.id, r.fullName]))), shared: [] }, at)
+      await insertReadings(tx, run, plan.readings, at)
+      if (plan.map) await writeRunMap(tx, run.id, plan.map, at)
+      await writeRun(tx, { ...run, state: plan.error ? 'failed' : 'reading', error: plan.error, endedAt: plan.error ? at : null }, at)
+      if (plan.error) return said(tx, env, null, run, 'plan_failed')
+      await enqueueWork(tx, run.id, 'reading', at)
+    },
+    { name: 'specs.recovery.reading_plan' },
+  )
+}
+
 // ---- once a run ended ----
 
 /** The files that differ between a commit and the head's tree; null when one of the two lists is not there whole. */
@@ -188,19 +227,23 @@ async function changedSince(db: Db, host: GitHostClient, ref: RepoRef, gitReposi
   return changed
 }
 
+type Place = Pick<AreaRow, 'id' | 'state' | 'repositoryId' | 'commitSha' | 'paths'>
+
 export async function compareRun(env: RecoveryPlanEnv, orgId: string, runId: string, job: Pick<JobContext, 'attempt' | 'maxAttempts'>): Promise<void> {
   const read = await env.db.withOrg(
     orgId,
     async (tx) => {
       const run = await readRun(tx, runId)
       if (!run?.endedAt) return null
-      return { project: await readProject(tx, run.projectId), areas: (await readAreas(tx, runId)).filter((a) => a.repositoryId && a.commitSha) }
+      // a branch of a tree has places in other repositories too (WHL-1)
+      const places = (await readAreas(tx, runId, { codeOnly: true })).flatMap(({ id, state, repositoryId, commitSha, paths, branch }): Place[] => [{ id, state, repositoryId, commitSha, paths }, ...(branch?.others ?? []).map((o) => ({ id, state, repositoryId: o.repositoryId, commitSha: o.commitSha, paths: o.paths }))])
+      return { project: await readProject(tx, run.projectId), areas: places.filter((a) => a.repositoryId && a.commitSha) }
     },
     { name: 'specs.recovery.compare_read' },
   )
   if (!read) return
   const { project, areas } = read
-  const counts: Array<{ id: string; files: number }> = []
+  const counts = new Map<string, number>()
   for (const repo of project.repositories) {
     const of = areas.filter((a) => a.repositoryId === repo.id)
     if (!of.some((a) => a.state === 'done') || unreadable(env, orgId, repo)) continue
@@ -213,7 +256,7 @@ export async function compareRun(env: RecoveryPlanEnv, orgId: string, runId: str
         return !file || (isFile(file) && leftOutOf(path, file, excluded) === null)
       }
       // every area of the repository, so that a file is counted in its own area only
-      const areaOf = areaFinder<AreaRow>(of)
+      const areaOf = areaFinder<Place>(of)
       const commits = new Set(of.filter((a) => a.state === 'done').map((a) => a.commitSha!))
       for (const commit of commits) {
         const changed = await changedSince(env.db, env.host(orgId, repo), { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }, repo.gitRepositoryId, commit, tree)
@@ -223,13 +266,13 @@ export async function compareRun(env: RecoveryPlanEnv, orgId: string, runId: str
           const area = isCode(path) ? areaOf(path) : null
           if (area) files.set(area.id, (files.get(area.id) ?? 0) + 1)
         }
-        for (const a of of) if (a.state === 'done' && a.commitSha === commit) counts.push({ id: a.id, files: files.get(a.id) ?? 0 })
+        for (const a of of) if (a.state === 'done' && a.commitSha === commit) counts.set(a.id, (counts.get(a.id) ?? 0) + (files.get(a.id) ?? 0))
       }
     } catch (err) {
       errorOrWait(env, repo, err, job)
     }
   }
-  await env.db.withOrg(orgId, (tx) => writeChangedFiles(tx, counts), { name: 'specs.recovery.compare_write' })
+  await env.db.withOrg(orgId, (tx) => writeChangedFiles(tx, [...counts].map(([id, files]) => ({ id, files }))), { name: 'specs.recovery.compare_write' })
 }
 
 export function registerRecoveryJobs(registry: JobRegistry, env: () => RecoveryPlanEnv): void {

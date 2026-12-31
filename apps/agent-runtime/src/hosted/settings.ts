@@ -5,7 +5,7 @@
  * - **The customer's own part**: areas, roles, models, mail and whatever else a settings file has, as docs/agents/runtime.md describes it. It is checked here, by the same program that uses
  *   it. A secret in it is a name (`{ env: ERP_KEY }`) whose value the customer gave beside it. It reads no file and no other variable of this machine: those are the place's.
  */
-import { parseDocument } from 'yaml'
+import { isMap, isNode, parseDocument, stringify } from 'yaml'
 import { z } from 'zod'
 import { parseSettings, type Settings, SettingsError, type SettingsProblem } from '../settings.ts'
 import { CHECK_KEY } from './check-release.ts'
@@ -26,7 +26,7 @@ export const OBJECTS_PREFIX = 'runtime/'
 const Name = z.string().min(1).max(200)
 const Secret = z.string().min(1).max(20_000)
 
-export const SignIn = z.strictObject({
+export const SignIn = z.object({
   issuer: z.string().min(1).max(500),
   clientId: Name,
   /** Null: the client proves itself by PKCE alone. */
@@ -35,8 +35,42 @@ export const SignIn = z.strictObject({
   scopes: z.array(Name).max(30),
 })
 
-/** Everything that the platform sends to the machine (`HostedSpec` of apps/platform-api/src/studio/hosted/real/spec.ts). */
-export const Spec = z.strictObject({
+const BucketAt = z.object({ endpoint: z.string().max(500), region: Name, name: Name, accessKeyId: Name, secretAccessKey: Secret })
+
+/** Where the copies of this Runtime lie, and the keys that open them (RDY-7). The first one seals what is new. */
+export const Copies = z.object({
+  /** A folder: only on a computer for development. */
+  place: z.union([z.object({ bucket: BucketAt }), z.object({ folder: z.string().min(1).max(1_000) })]),
+  keys: z.array(z.object({ id: z.string().min(1).max(63), key: z.string().regex(/^[A-Za-z0-9+/]{43}=$/) })).min(1).max(50),
+})
+
+/** What lies on the volume when the machine begins with it (RDY-7). */
+export const Begin = z.discriminatedUnion('kind', [
+  /** Nothing: the database is made. */
+  z.object({ kind: z.literal('new') }),
+  /** The database of before. When it is not there, nothing is made, and the platform hears of it. */
+  z.object({ kind: z.literal('there') }),
+  /** Nothing, or what this very restore has brought there already. */
+  z.object({
+    kind: z.literal('copy'),
+    /** Of this restore. */
+    id: z.uuid(),
+    /** The whole copy from which it begins, and the one whose point it is when that is a later one. */
+    base: z.uuid(),
+    point: z.uuid(),
+    /** `point`: the moment of `point`. `end`: as far as the log goes. */
+    to: z.union([z.object({ kind: z.literal('point') }), z.object({ kind: z.literal('end') }), z.object({ kind: z.literal('at'), at: z.iso.datetime() })]),
+  }),
+])
+
+/**
+ * What the machine is for (RDY-7). `work`: the Runtime itself. The others stand beside it, with a database that was brought back from the copies:
+ * `look`: people look into it. Nothing in it works, and nothing can be changed. `try`: the platform sees whether everything is there and the Runtime works with it.
+ */
+export const USES = ['work', 'look', 'try'] as const
+
+/** Everything that the platform sends to the machine (`HostedSpec` of apps/platform-api/src/studio/hosted/real/spec.ts). What a machine of before does not know, it leaves out: the platform can be newer. */
+export const Spec = z.object({
   /** Counts up with every change. */
   generation: z.int().min(1),
   /** The Runtime does not run, and nothing in it changes: before the last export, for one. */
@@ -46,22 +80,28 @@ export const Spec = z.strictObject({
   /** The logins of the database are worked out from it, so that no file on the volume has one. */
   seed: z.string().regex(/^[\w-]{43}$/),
   /** The first one encrypts what is new. */
-  encryptionKeys: z.array(z.strictObject({ id: z.string().min(1).max(63), key: z.string().regex(/^[A-Za-z0-9+/]{43}=$/) })).min(1).max(20),
+  encryptionKeys: z.array(z.object({ id: z.string().min(1).max(63), key: z.string().regex(/^[A-Za-z0-9+/]{43}=$/) })).min(1).max(20),
   /** Null: the files lie in a folder of the volume. Only on a computer for development. */
-  bucket: z.strictObject({ endpoint: z.string().max(500), region: Name, name: Name, accessKeyId: Name, secretAccessKey: Secret }).nullable(),
+  bucket: BucketAt.nullable(),
   /** Null: the customer did not say yet how their people sign in. Then the machine waits, and nobody comes in. */
   signIn: SignIn.nullable(),
-  studio: z.strictObject({
+  studio: z.object({
     address: z.string().min(1).max(500),
     /** Connects the Runtime with Studio, once. Null: it is connected. */
     code: z.string().min(1).max(200).nullable(),
     /** Of the organisation: whose releases are taken. */
-    keys: z.array(z.strictObject({ name: Name, publicKey: z.string().min(1).max(2_000) })).max(100),
+    keys: z.array(z.object({ name: Name, publicKey: z.string().min(1).max(2_000) })).max(100),
   }),
   /** The customer's own part, as YAML. */
   settings: z.string().max(1_000_000),
   /** Its secrets, by name. */
   secrets: z.record(z.string().regex(SECRET_NAME), Secret).refine((all) => Object.keys(all).length <= 200, 'has more than 200'),
+  /** Null: there are none. Only on a computer for development. */
+  copies: Copies.nullable().default(null),
+  begin: Begin.default({ kind: 'new' }),
+  use: z.enum(USES).default('work'),
+  /** Where the sign-in service sends people back, when it does not know this address. */
+  signInBack: z.string().min(1).max(600).nullable().default(null),
 })
 export type Spec = z.infer<typeof Spec>
 
@@ -128,13 +168,16 @@ export function hostedSettings(spec: Spec, here: Here): { settings: Settings; en
     address: spec.address,
     listen: `127.0.0.1:${here.port}`,
     database: { url: { env: ENV.database }, ownerUrl: { env: ENV.owner } },
-    objects: spec.bucket
+    // a machine beside the Runtime writes into its own folder, and reads the bucket (copies/files.ts)
+    objects: spec.bucket && spec.use === 'work'
       ? { s3: { bucket: spec.bucket.name, region: spec.bucket.region, endpoint: spec.bucket.endpoint, prefix: OBJECTS_PREFIX, accessKeyId: { env: ENV.bucketId }, secretAccessKey: { env: ENV.bucketKey } } }
       : { folder: here.objectsFolder },
     encryptionKeys: spec.encryptionKeys.map(({ id }, i) => ({ id, key: { env: `${ENV.key}${i}` } })),
     signIn: signInOf(spec),
     studio: { ...(isGroup(own.studio) && own.studio), address: spec.studio.address },
     releases: { keys: [...spec.studio.keys, { name: CHECK_KEY_NAME, publicKey: CHECK_KEY }] },
+    // a machine beside the Runtime calls nobody. How people sign in there does not go this way (machine.ts)
+    ...(spec.use !== 'work' && { network: { only: [] } }),
   }, null, 2)
   const at = { folder: here.folder, env }
   // what is wrong in the customer's part is said of that part alone
@@ -159,4 +202,36 @@ function signInOf({ signIn }: Spec): object {
 export function administratorsOf({ areas }: Pick<Settings, 'areas'>): { groups: string[]; people: string[] } {
   const holders = areas.flatMap(({ roles }) => (roles.administrator ? [roles.administrator] : []))
   return { groups: [...new Set(holders.flatMap(({ groups }) => groups))], people: [...new Set(holders.flatMap(({ people }) => people.map((one) => one.toLowerCase())))] }
+}
+
+/** The name under which a Runtime of the customer's own finds the secret of its sign-in. */
+const SIGN_IN_SECRET = 'SIGN_IN_SECRET'
+/**
+ * For a Runtime of the customer's own: their part as they wrote it, with their comments, and what stays the same there: Studio, whose signature counts, and how people sign in. Where it is, its database, its
+ * files and its keys they write themselves. `secrets`: the names of those that it needs.
+ */
+export function settingsToTake({ settings, secrets, signIn, studio }: Pick<Spec, 'settings' | 'secrets' | 'signIn' | 'studio'>): { text: string; secrets: string[] } {
+  const { clientSecret = null, ...rest } = signIn ?? {}
+  const ours = {
+    ...(signIn && { signIn: { ...rest, ...(clientSecret !== null && { clientSecret: { env: SIGN_IN_SECRET } }) } }),
+    releases: { keys: studio.keys },
+  }
+  const { text, isIn } = withAddress(settings.endsWith('\n') || settings === '' ? settings : `${settings}\n`, studio.address)
+  return {
+    text: `${text}\n# What was the same for the Runtime at Nexgile\n${stringify({ ...(!isIn && { studio: { address: studio.address } }), ...ours }, { lineWidth: 0 })}`,
+    secrets: [...Object.keys(secrets), ...(clientSecret === null ? [] : [SIGN_IN_SECRET])].sort(),
+  }
+}
+
+/** Their own group `studio` gets the address as its first line, and nothing else of the text changes. */
+function withAddress(text: string, address: string): { text: string; isIn: boolean } {
+  const group: unknown = parseDocument(text).get('studio', true)
+  if (!isNode(group) || !group.range) return { text, isIn: false }
+  const at = group.range[0]
+  const line = `address: ${JSON.stringify(address)}`
+  // a group with nothing in it yet
+  if (!isMap(group)) return { text: `${text.slice(0, at)}\n  ${line}${text.slice(at)}`, isIn: true }
+  if (group.flow) return { text: `${text.slice(0, at + 1)} ${line}${group.items.length > 0 ? ',' : ' '}${text.slice(at + 1)}`, isIn: true }
+  const indent = ' '.repeat(at - (text.lastIndexOf('\n', at - 1) + 1))
+  return { text: `${text.slice(0, at)}${line}\n${indent}${text.slice(at)}`, isIn: true }
 }

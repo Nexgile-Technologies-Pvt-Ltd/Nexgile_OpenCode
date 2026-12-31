@@ -30,18 +30,18 @@ import type { Logger } from '../../observability/logger.ts'
 import { isNotificationType, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../catalogue.ts'
 import { mayStillTell, noteTold, type ToldResult } from '../../feedback/told.ts'
 import { unpackEncrypted, type DecryptForOrg } from '../email-data.ts'
-import { guestReceives } from '../guests.ts'
-import { partMayReceive } from '../parts.ts'
 import type { NotificationMetrics } from '../metrics.ts'
+import { orgWords, type OrgWords } from '../org-words.ts'
 import { channelEnabled, preferencesFor, uuidArray } from '../preferences.ts'
 import { INVITATION_EMAILS_PER_DAY, invitationEmailsSent, isInvitationEmail } from './invitation-limit.ts'
+import { goneSince, mayStillHave } from '../still.ts'
 import { EmailPermanentError, EmailTransientError, errorText, fromNamed, nameOf, type EmailProvider } from './provider.ts'
 import { suppressionOf, suppressIn } from './suppressions.ts'
 import { EMAILS_PER_PERSON_HOUR } from '../../config.ts'
 import { TemplateLinkError } from './templates/html.ts'
 import { renderDigest, renderEmail, type DigestItem } from './templates/index.ts'
 import { signUnsubscribeToken, type UnsubscribeScope } from '../unsubscribe-token.ts'
-import { emailTranslator, type EmailDetail, type RenderContext, type RenderedEmail } from './templates/layout.ts'
+import { emailTranslator, type RenderContext, type RenderedEmail } from './templates/layout.ts'
 
 export const EMAIL_LIMITS = {
   /** Another number only on a developer's stack: `PLATFORM_EMAIL_MAX_PER_PERSON_HOUR`. */
@@ -120,16 +120,6 @@ interface UnsubscribeLinks {
   /** Null for an email with one link of its own. */
   pageAll: string | null
   headers: Record<string, string>
-}
-
-interface OrgInfo {
-  name: string
-  slug: string
-  /** A person's personal space (ADR 0014): its emails say "your personal space", not its stored name. */
-  personal: boolean
-  detail: EmailDetail
-  /** False where the organisation uses no AI: its emails offer no agent. */
-  usesAi: boolean
 }
 
 const HOUR = 3_600_000
@@ -212,17 +202,6 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     else o.log.info(result === 'sent' ? 'Email sent' : 'Email not sent now', fields)
   }
 
-  /** The organisation of an email; null when it is deleted, unless the type is sent for a deleted one (OPS-07). */
-  async function orgInfo(tx: OrgTx, type: NotificationType): Promise<OrgInfo | null> {
-    const deletedToo = notificationTypeSpec(type).sentForDeletedOrg === true
-    const [org] = await tx.named('email.org')<{ name: string; slug: string; personal: boolean; detail: string | null; uses_ai: boolean }>`
-      select name, slug, personal, settings->'notifications'->>'emailDetail' as detail,
-        not exists (select from org_ai_policies p where p.org_id = organizations.id and not p.uses_ai) as uses_ai
-      from organizations where id = ${tx.orgId} and (deleted_at is null or ${deletedToo})`
-    if (!org) return null
-    return { name: org.name, slug: org.slug, personal: org.personal, detail: org.detail === 'minimal' ? 'minimal' : 'full', usesAi: org.uses_ai }
-  }
-
   async function dataOf(tx: OrgTx, row: OutboxRow): Promise<unknown> {
     if (row.data_encrypted) {
       const plain = await o.decryptForOrg(tx, { label: 'email-outbox', id: row.id }, unpackEncrypted(new Uint8Array(row.data_encrypted)))
@@ -238,39 +217,24 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     const data = await dataOf(tx, row)
     let guest = false
     if (row.user_id) {
-      const [member] = await tx.named('email.member')<{ role: string }>`select role from memberships where org_id = ${tx.orgId} and user_id = ${row.user_id}`
-      const through = member ? null : await guestReceives(tx, o.authorizer, row.user_id, type, spec.payload.parse(data))
-      if (!member && !through) return { ok: false, status: 'cancelled', reason: 'not_a_member' }
-      guest = through === 'document'
+      const may = await mayStillHave(tx, o.authorizer, row.user_id, type, data)
+      if (!may.ok && may.reason === 'not_a_member') return { ok: false, status: 'cancelled', reason: may.reason }
       const [person] = await tx.named('email.person')<{ primary_email: string | null; email_verified: boolean }>`
         select primary_email::text as primary_email, email_verified from users where id = ${row.user_id} and deleted_at is null and disabled_at is null`
       if (!person || !person.email_verified || !person.primary_email) return { ok: false, status: 'cancelled', reason: 'address_not_verified' }
       if (person.primary_email.toLowerCase() !== row.to_address.toLowerCase()) return { ok: false, status: 'cancelled', reason: 'address_changed' }
       if (!channelEnabled(type, 'email', tx.orgId, await preferencesFor(tx, [row.user_id], type))) return { ok: false, status: 'cancelled', reason: 'email_turned_off' }
-      if (spec.resource && member) {
-        const payload = spec.payload.parse(data)
-        const decision = await o.authorizer.check(tx, { kind: 'user', userId: row.user_id, sessionId: 'notifier' }, spec.resource.action, { orgId: tx.orgId, resource: spec.resource.of(payload as never, tx.orgId) })
-        if (!decision.allow && !(await partMayReceive(tx, row.user_id, type, payload))) return { ok: false, status: 'cancelled', reason: 'no_access' }
-      }
+      if (!may.ok) return { ok: false, status: 'cancelled', reason: may.reason }
+      guest = may.guest
     }
     if (type === 'feedback.live') {
       // the theme came back, or the person's address was deleted since
       const may = await mayStillTell(tx, (data as NotificationPayload<'feedback.live'>).toldId, row.to_address)
       if (!may.ok) return { ok: false, status: 'cancelled', reason: may.reason }
     }
-    if (type === 'automations.run_waits') {
-      // somebody has approved or rejected all of it since, or the run ended (QAL-1)
-      const { runId } = data as NotificationPayload<typeof type>
-      const [waits] = await tx.named('email.automation_call_waits')<{ id: string }>`
-        select id from automation_pending_calls where org_id = ${tx.orgId} and run_id = ${runId}::uuid and status = 'pending' limit 1`
-      if (!waits) return { ok: false, status: 'cancelled', reason: 'nothing_waits' }
-    }
-    if (type === 'specs.suggestion.proposed' && (data as NotificationPayload<typeof type>).reason === 'proposed') {
-      // the email tells of all that was suggested there in its window: somebody has decided the last one since (QAL-1)
-      const { documentId } = data as NotificationPayload<typeof type>
-      const [waiting] = await tx.named('email.suggestions_waiting')<{ id: string }>`
-        select id from spec_suggestions where org_id = ${tx.orgId} and document_id = ${documentId}::uuid and status = 'pending' and source <> 'person' limit 1`
-      if (!waiting) return { ok: false, status: 'cancelled', reason: 'suggestions_decided' }
+    if (type === 'automations.run_waits' || type === 'specs.suggestion.proposed') {
+      const gone = await goneSince(tx, type, data, { userId: row.user_id, since: now })
+      if (gone) return { ok: false, status: 'cancelled', reason: gone }
     }
     if (type === 'setup.step_ending') {
       // taken back, finished, or given 7 more days since
@@ -381,11 +345,12 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
       return
     }
 
-    let org: OrgInfo | null = null
+    let org: OrgWords | null = null
     let leaderCheck: Check
     try {
       ;({ org, leaderCheck } = await o.db.withOrg(row.org_id, async (tx) => {
-        const info = await orgInfo(tx, type)
+        // OPS-07: a type that is sent for a deleted one
+        const info = await orgWords(tx, notificationTypeSpec(type).sentForDeletedOrg === true)
         if (!info) return { org: null, leaderCheck: { ok: false, status: 'cancelled', reason: 'organization_deleted' } as Check }
         return { org: info, leaderCheck: await check(tx, row, type, now) }
       }, { name: 'email.check' }))

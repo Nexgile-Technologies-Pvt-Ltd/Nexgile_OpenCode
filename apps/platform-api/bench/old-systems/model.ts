@@ -13,6 +13,10 @@ export interface ModelOptions {
   prices: [number, number]
   /** A folder that keeps the answers: the same question to the same model is not paid for twice. */
   keep: string | null
+  /** The longest answer in tokens, with what the model thinks (32,000 when absent). */
+  maxTokens?: number
+  /** Fields that a request has besides: how much the model thinks, in the words of the vendor. */
+  extra?: Record<string, unknown>
 }
 
 export interface Answered {
@@ -23,11 +27,11 @@ export interface Answered {
 }
 
 const TRIES = 4
-/** Half of what an agent job may take. */
-const ANSWER_MS = 300_000
+/** A little less than what an agent job may take. */
+const ANSWER_MS = 540_000
 
 export async function askModel(o: ModelOptions, prompt: string): Promise<Answered> {
-  const kept = o.keep === null ? null : Bun.file(join(o.keep, `${new Bun.CryptoHasher('sha256').update(JSON.stringify([o.address, o.model, prompt])).digest('hex')}.json`))
+  const kept = o.keep === null ? null : Bun.file(join(o.keep, `${new Bun.CryptoHasher('sha256').update(JSON.stringify([o.address, o.model, prompt, ...(o.maxTokens || o.extra ? [o.maxTokens ?? null, o.extra ?? null] : [])])).digest('hex')}.json`))
   if (await kept?.exists()) return (await kept!.json()) as Answered
   const answered = await ask(o, prompt)
   if (kept) await Bun.write(kept, JSON.stringify(answered))
@@ -38,7 +42,7 @@ async function ask(o: ModelOptions, prompt: string): Promise<Answered> {
   const anthropic = o.kind === 'anthropic'
   const url = `${o.address.replace(/\/$/, '')}${anthropic ? '/v1/messages' : '/chat/completions'}`
   const headers: Record<string, string> = { 'content-type': 'application/json', ...(anthropic ? { 'x-api-key': o.key, 'anthropic-version': '2023-06-01' } : { authorization: `Bearer ${o.key}` }) }
-  const body = JSON.stringify({ model: o.model, max_tokens: 32_000, messages: [{ role: 'user', content: prompt }] })
+  const body = JSON.stringify({ model: o.model, max_tokens: o.maxTokens ?? 32_000, messages: [{ role: 'user', content: prompt }], ...o.extra })
   for (let tries = 1; ; tries++) {
     const said = await once(url, headers, body)
     if ('json' in said) {

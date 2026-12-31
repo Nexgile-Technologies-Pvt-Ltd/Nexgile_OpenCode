@@ -107,7 +107,10 @@ export interface KeyedKind<Value> extends Common<Value> {
   readonly keyed: true
   /** What a key looks like: `^…$`. */
   readonly key: RegExp
+  /** What holds without a change. */
   ofFile(areaId: string): Readonly<Record<string, Value>>
+  /** Whether the file says it. Without this, it says everything that `ofFile` has. */
+  isInFile?(areaId: string, key: string): boolean
   /** As above. `would` has all of them, with the change of `key` in it. */
   needs?(areaId: string, would: Readonly<Record<string, Value>>, now: (name: string) => unknown, key: string): SettingProblem[]
   /** Asked before the database is held, because what it looks at can lie outside of it. A change that takes something away from a user is refused with what `problems` says. */
@@ -150,7 +153,7 @@ export function kindOf(kinds: SettingKinds, name: string): NamedKind | null {
 export function inFile({ kind, key }: Pick<NamedKind, 'kind' | 'key'>, areaId: string): { value: unknown } | undefined {
   if (!kind.keyed) return kind.isInFile(areaId) ? { value: kind.ofFile(areaId) } : undefined
   const all = kind.ofFile(areaId)
-  return Object.hasOwn(all, key!) ? { value: all[key!] } : undefined
+  return Object.hasOwn(all, key!) && (kind.isInFile?.(areaId, key!) ?? true) ? { value: all[key!] } : undefined
 }
 
 /** A value of a page that takes the place of what the file says under the same name. */
@@ -162,7 +165,9 @@ export const isOfFileAlone = (named: Pick<NamedKind, 'kind' | 'key'>, areaId: st
 
 /** What holds without any change: what the file says, or what the program takes when it says nothing. Undefined: nothing. */
 export function withoutChange({ kind, key }: Pick<NamedKind, 'kind' | 'key'>, areaId: string): { value: unknown } | undefined {
-  return kind.keyed ? inFile({ kind, key }, areaId) : { value: kind.ofFile(areaId) }
+  if (!kind.keyed) return { value: kind.ofFile(areaId) }
+  const all = kind.ofFile(areaId)
+  return Object.hasOwn(all, key!) ? { value: all[key!] } : undefined
 }
 
 /** What a value from a page may not be looser than. Undefined: it may be anything. */

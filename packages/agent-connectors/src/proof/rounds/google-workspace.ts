@@ -1,6 +1,6 @@
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { Round } from '../round.ts'
-import { filesRound, GUEST, MAILBOX } from './files.ts'
+import { filesRound, GUEST, MAILBOX, whom } from './files.ts'
 import { always, has } from './help.ts'
 
 const PERSON: DataSchema = { type: 'string', format: 'email' }
@@ -17,6 +17,13 @@ const made = (mimeType: string) => ({
 /** The mails go to the account itself, and into its bin at the end. Nobody can make a spreadsheet or a template with an action, so the round does so by itself. */
 export const googleWorkspace: Round = {
   asks: { colleague: GUEST, mailbox: MAILBOX },
+  mailboxIn: 'person',
+  there: {
+    'find-events': (_, { day }) => ({ from: day(-30), until: day(60) }),
+    'find-free-times': ({ mailbox, colleague, mail }, { day }) => ({ people: whom(mailbox, colleague, mail) && [whom(mailbox, colleague, mail)], minutes: 30, from: day(1), until: day(3), zone: 'UTC' }),
+    ...Object.fromEntries(['list-tabs', 'read-rows'].map((name) => [name, ({ file, type }: Readonly<Record<string, any>>) => (/spreadsheet/.test(type ?? '') ? { file } : null)])),
+    'find-places': ({ file, type }) => (/\.(document|presentation)$/.test(type ?? '') ? { template: file } : null),
+  },
   back: {
     'make-folder': ({ file }, { person }) => ['trash-file', { file, person }],
     'put-file': ({ file }, { person }) => ['trash-file', { file, person }],

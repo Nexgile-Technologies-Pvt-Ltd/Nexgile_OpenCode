@@ -11,6 +11,7 @@ import type { Program } from '../program.ts'
 import type { Fetch } from '../sign-in/service.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { BY_SHOP, shopFiles } from './event-address-things.ts'
+import { order } from './keyed-system.ts'
 import { TEAMS } from './made-up-channels.ts'
 import { activate } from './orders.ts'
 import { createInstallation, quietSignInService, type TestInstallation, withFeatures } from './test-program.ts'
@@ -26,6 +27,8 @@ let apps: FakeApps
 let teams: World
 let t: TestInstallation
 let program: Program
+/** A second copy of the program, that never looks at the settings by itself: a real one does it every two seconds, and is asked in between. */
+let copy: Program
 let ada: TestCaller
 /** The keys that the vendor of the models takes. */
 const good = new Set(['model-key-1', 'model-key-2'])
@@ -50,6 +53,7 @@ beforeAll(async () => {
   const isOfSignIn = (url: unknown): boolean => String(url).startsWith('https://sign-in.example.com')
   const fetchAll: Fetch = (url, init) => (isOfSignIn(url) ? quietSignInService(url, init) : fetch(url as string, init as RequestInit))
   program = await t.start({ fetch: fetchAll, channels: { madeUp: teams.url } })
+  copy = await t.start({ fetch: fetchAll, channels: { madeUp: teams.url }, parts: () => [] })
   ada = await addPerson(program, 'Ada', { finance: ['administrator', 'operator'] })
   await activate(program, shopFiles(), 'finance', 'shop')
 }, 90_000)
@@ -122,6 +126,17 @@ describe('a memory service', () => {
     expect(await api('PUT', `${SERVICE}-key`, { value: 'm0-first' })).toMatchObject({ status: 409, error: { reason: 'named' } })
     await deleteRefused('memory-key', 'the memory service "mem0"')
   })
+  test('has a key of its own again when somebody types one and says why, and one that does not open the account changes nothing', async () => {
+    const reason = 'It gets its own again'
+    expect(await api('PUT', `${SERVICE}-key`, { value: 'm0-nobodys', reason })).toMatchObject({ status: 400 })
+    expect((await api('GET', SERVICE)).service).toMatchObject({ key: 'named', secret: 'memory-key' })
+    expect(await api('PUT', `${SERVICE}-key`, { value: 'm0-again', reason })).toMatchObject({ status: 200, state: 'given' })
+    expect((await api('GET', SERVICE)).service).toMatchObject({ key: 'kept', secret: null })
+    expect(await usesOf('memory-key')).toEqual([])
+    // and it can go the other way as often as somebody likes
+    expect(await api('POST', '/secrets/memory-key/use', { place: 'memoryServices.mem0', ...why })).toMatchObject({ status: 200 })
+    expect((await api('GET', SERVICE)).service).toMatchObject({ key: 'named', secret: 'memory-key' })
+  })
 })
 
 describe('an MCP server', () => {
@@ -184,14 +199,16 @@ describe('a channel', () => {
 
 describe('an address for events', () => {
   const PLACE = 'eventAddresses.shop_returns_shop'
-  const send = async (secret: string) => {
+  const send = async (secret: string, by = program) => {
     const body = JSON.stringify({ type: 'order.returned', id: `A-${crypto.randomUUID().slice(0, 8)}` })
     const headers = { 'content-type': 'application/json', 'x-shop-id': crypto.randomUUID(), 'x-shop-signature': `sha256=${createHmac('sha256', secret).update(body).digest('hex')}` }
-    return (await fetch(`${program.url}/api/v1/events/finance.${BY_SHOP}`, { method: 'POST', headers, body })).status
+    return (await fetch(`${by.url}/api/v1/events/finance.${BY_SHOP}`, { method: 'POST', headers, body })).status
   }
   test('checks signatures with it, and takes both while its sender changes to the new one', async () => {
     const value = { sign: { form: 'hmac', header: 'x-shop-signature', before: 'sha256=' }, event: 'body.type', id: 'headers.x-shop-id', input: { order: { from: 'body.id' }, note: { value: 'none' } } }
     expect(await api('PUT', `/settings/${PLACE}`, { value, replaces: null, reason: 'The shop is new' })).toMatchObject({ status: 200 })
+    await make('signing-short', 'too-short')
+    expect((await api('POST', '/secrets/signing-short/use', { place: PLACE, ...why })).error).toMatchObject({ reason: 'wrong_value', message: 'The secret "signing-short" does not fit here. Somebody could find it out by trying: it needs at least 24 bytes.' })
     await make('signing', SIGNING[0])
     expect(await api('POST', '/secrets/signing/use', { place: PLACE, ...why })).toMatchObject({ status: 200, proposal: null })
     expect(await usesOf('signing')).toMatchObject([{ id: PLACE, of: 'event_address', page: BY_SHOP, takesOld: true }])
@@ -210,9 +227,92 @@ describe('an address for events', () => {
   })
 })
 
+describe('Another copy of the program has not looked at the settings since', () => {
+  const known = () => copy.runtime.areaSettings.look()
+  const changeOf = async (path: string) => (await api('GET', path)).change ?? null
+  /** Changes something with the one copy, and says how the other one does right after it. */
+  const after = async <T>(change: () => Promise<{ status: number }>, look: () => Promise<T>): Promise<T> => {
+    await known()
+    expect((await change()).status).toBeOneOf([200, 201])
+    return look()
+  }
+  test('and its list has what was made and what was deleted a moment ago', async () => {
+    const names = async () => Object.fromEntries((await call(copy, ada, 'GET', '/api/v1/areas/finance/secrets')).body.secrets.map(({ name, hasValue }: { name: string; hasValue: boolean }) => [name, hasValue]))
+    const isThere = async () => [(await names())['a-moment-ago'], (await call(copy, ada, 'GET', '/api/v1/areas/finance/secrets/a-moment-ago')).status]
+    expect(await after(() => api('POST', '/secrets', { name: 'a-moment-ago', value: 'some-value-of-it', ...why }), isThere)).toEqual([true, 200])
+    expect(await after(() => api('DELETE', '/secrets/a-moment-ago', why), isThere)).toEqual([undefined, 404])
+    // whoever needs the value has it as soon, without that anybody has opened the page
+    const read = () => copy.runtime.secrets.readPlace('finance', 'whoever', { source: 'named', reference: 'just-made' }, 'nothing works')
+    expect(await after(() => api('POST', '/secrets', { name: 'just-made', value: 'some-value-of-it', ...why }), read)).toBe('some-value-of-it')
+  })
+  test('and a call of it is never without a secret, whichever way a connection changes to another one', async () => {
+    const shop = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => Response.json({ number: 'A-7' }, { status: /^Bearer key-of-the-shop-[1-3]$/.test(request.headers.get('authorization') ?? '') ? 200 : 401 }) })
+    const save = async (more: object) => api('PUT', '/connections/stock', { kind: 'http', settings: { url: `http://127.0.0.1:${shop.port}`, sign_in: 'bearer' }, secret: null, test: false, replaces: await changeOf('/connections/stock'), ...why, ...more })
+    const orders = () => order(copy, 'finance', 'stock')
+    await make('stock-key', 'key-of-the-shop-2')
+    // one that is new, its own given a name, another one of the area, its own again and the one of before deleted
+    expect(await after(() => save({ secret: { token: 'key-of-the-shop-1' } }), orders)).toBe('A-7')
+    expect(await after(() => api('POST', '/secrets/move', { from: 'connections.stock', name: 'was-its-own', ...why }), orders)).toBe('A-7')
+    expect(await after(() => api('POST', '/secrets/stock-key/use', { place: 'connections.stock', ...why }), orders)).toBe('A-7')
+    expect(await after(async () => (await save({ secret: { token: 'key-of-the-shop-3' } }), api('DELETE', '/secrets/stock-key', why)), orders)).toBe('A-7')
+    await shop.stop(true)
+  })
+  test('and a secret that was given for another address never goes to the one of before', async () => {
+    const got: Array<[from: string, key: string | null]> = []
+    const system = (name: string) => Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => (got.push([name, request.headers.get('authorization')]), Response.json({ number: name })) })
+    const [first, second] = [system('first'), system('second')]
+    const save = async ({ port }: { port?: number | undefined }, secret: string) => api('PUT', '/connections/moves-house', { kind: 'http', settings: { url: `http://127.0.0.1:${port}`, sign_in: 'bearer' }, secret: { token: secret }, test: false, replaces: await changeOf('/connections/moves-house'), ...why })
+    expect(await after(() => save(first, 'for-the-first'), () => order(copy, 'finance', 'moves-house'))).toBe('first')
+    const { status, change, proposal } = { change: null, proposal: null, ...(await save(second, 'for-the-second')) }
+    expect([status, change === null && proposal === null]).toEqual([200, false])
+    got.length = 0
+    await order(copy, 'finance', 'moves-house')
+    expect(got.filter(([name, key]) => (name === 'first') !== (key === 'Bearer for-the-first'))).toEqual([])
+    await Promise.all([first.stop(true), second.stop(true)])
+  })
+  test('and it asks a model with the key of now', async () => {
+    const value = { kind: 'openai-compatible', address: `${vendors.address}/v1`, key: 'stored' }
+    const says = async () => (await copy.runtime.models.call({ areaId: 'finance', releaseDigest: 'made-up', role: 'main', instructions: 'x', messages: [{ role: 'user', text: 'Hello' }], tools: [], maxOutputTokens: 100 })).kind
+    const save = async (more: object) => api('PUT', '/models/connections/ours', { value, keys: null, replaces: await changeOf('/models/connections/ours'), reason: 'Our models', ...more })
+    good.add('model-key-3')
+    expect(await after(() => save({ keys: { key: 'model-key-2' } }), says)).toBe('answer')
+    expect(await after(() => api('POST', '/secrets/move', { from: 'modelConnections.ours#key', name: 'model-key-now', ...why }), says)).toBe('answer')
+    expect(await after(async () => (await save({ keys: { key: 'model-key-3' } }), api('DELETE', '/secrets/model-key-now', why)), says)).toBe('answer')
+  })
+  test('and its bot signs in with the secret of now', async () => {
+    const bot = async () => {
+      await copy.runtime.channels.lookAtBot('finance', 'teams')
+      return (await t.owner`select state from channels where area_id = 'finance' and kind = 'teams'`)[0].state
+    }
+    const save = async (more: object) => api('PUT', '/channels/teams', { settings: TEAMS, secrets: {}, replaces: await changeOf('/channels/teams'), reason: 'We work in Teams', ...more })
+    expect(await after(() => save({ secrets: { secret: DEV_ENTRA.bot.clientSecret } }), bot)).toBe('works')
+    expect(await after(() => api('POST', '/secrets/move', { from: 'channels.teams#secret', name: 'bot-secret-now', ...why }), bot)).toBe('works')
+    expect(await after(async () => (await save({ secrets: { secret: DEV_ENTRA.bot.clientSecret } }), api('DELETE', '/secrets/bot-secret-now', why)), bot)).toBe('works')
+  })
+})
+
+test('no place uses a secret that its system refuses, and one that nobody can ask now uses it all the same', async () => {
+  await make('wrong-everywhere', 'nobody-takes-this-one')
+  const use = async (place: string) => {
+    const { status, error } = await api('POST', '/secrets/wrong-everywhere/use', { place, ...why })
+    return [status, error?.reason, error?.message.startsWith('The place refuses the secret "wrong-everywhere".')]
+  }
+  const shop = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => new Response('{}', { status: request.headers.get('authorization') === 'Bearer the-right-one' ? 200 : 401 }) })
+  const http = async (name: string, url: string) => expect(await api('PUT', `/connections/${name}`, { kind: 'http', settings: { url, sign_in: 'bearer', test_path: '/me' }, secret: { token: 'the-right-one' }, test: false, replaces: null, ...why })).toMatchObject({ status: 200 })
+  await http('shop-there', `http://127.0.0.1:${shop.port}`)
+  for (const place of ['connections.shop-there', 'connections.parts', 'modelConnections.ours#key', 'memoryServices.mem0', 'channels.teams#secret']) expect([place, ...(await use(place))]).toEqual([place, 400, 'wrong_value', true])
+  // nothing has changed for the place, and nobody else is told
+  expect(await api('POST', '/connections/shop-there/test', {})).toMatchObject({ ok: true })
+  expect(await usesOf('wrong-everywhere')).toEqual([])
+  await shop.stop(true)
+  await http('shop-away', `http://127.0.0.1:${shop.port}`)
+  expect(await use('connections.shop-away')).toEqual([200, undefined, undefined])
+  expect(await usesOf('wrong-everywhere')).toMatchObject([{ id: 'connections.shop-away' }])
+})
+
 test('no value of these tests stands in an answer, in the log or in the database', async () => {
-  const values = ['model-key-1', 'model-key-2', 'm0-first', 'm0-again', 'm0-nobodys', 'an-old-key', 'a-wrong-key', MCP_KEY, 'not-the-secret-of-this-bot', 'still-not-the-right-one', DEV_ENTRA.bot.clientSecret, ...SIGNING]
-  const answers = JSON.stringify([await api('GET', '/secrets?limit=200'), ...(await Promise.all(['model-key', 'memory-key', 'parts-key', 'bot-secret', 'signing'].map(async (name) => [await api('GET', `/secrets/${name}`), await api('GET', `/secrets/${name}/history`)])))])
+  const values = ['nobody-takes-this-one', 'the-right-one', 'model-key-1', 'model-key-2', 'm0-first', 'm0-again', 'm0-nobodys', 'an-old-key', 'a-wrong-key', MCP_KEY, 'not-the-secret-of-this-bot', 'still-not-the-right-one', DEV_ENTRA.bot.clientSecret, ...SIGNING]
+  const answers = JSON.stringify([await api('GET', '/secrets?limit=200'), ...(await Promise.all(['model-key', 'memory-key', 'parts-key', 'bot-secret', 'signing', 'wrong-everywhere'].map(async (name) => [await api('GET', `/secrets/${name}`), await api('GET', `/secrets/${name}/history`)])))])
   const log = JSON.stringify(t.lines)
   const tables = (await t.owner`select table_schema as s, table_name as n from information_schema.tables where table_schema not in ('pg_catalog', 'information_schema') and table_type = 'BASE TABLE'`) as Array<{ s: string; n: string }>
   for (const value of values) {

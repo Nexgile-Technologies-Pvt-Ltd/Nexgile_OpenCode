@@ -38,8 +38,8 @@ test('a person finds a memory, corrects an entry, deletes one and then all of it
   const { body } = await call(program, eve, 'GET', one)
   expect(body).toMatchObject({ package: 'refund', agent: 'helper', about: { value: 'C-1' } })
   expect(body.entries[0]).toEqual({ number: 1, isHeld: false, versions: [
-    { version: 2, text: 'Wants mail.', at: expect.any(String), until: expect.any(String), run: null, by: { id: ann.id, name: 'Ann' }, agreedBy: null, reason: 'She called.' },
-    { version: 1, text: 'Wants letters on paper.', at: expect.any(String), until: expect.any(String), run: null, by: { id: 'test', name: null }, agreedBy: null, reason: expect.any(String) },
+    { version: 2, text: 'Wants mail.', at: expect.any(String), until: expect.any(String), run: null, kind: null, program: null, by: { id: ann.id, name: 'Ann' }, agreedBy: null, reason: 'She called.' },
+    { version: 1, text: 'Wants letters on paper.', at: expect.any(String), until: expect.any(String), run: null, kind: null, program: null, by: { id: 'test', name: null }, agreedBy: null, reason: expect.any(String) },
   ] })
   expect(await wrong('PUT', `${one}/entries/1`, { version: 1, text: 'x', reason: 'y' })).toEqual([409, 'changed'])
   expect(await wrong('POST', `${one}/entries/1/delete`, { version: 1, reason: 'y' })).toEqual([409, 'changed'])

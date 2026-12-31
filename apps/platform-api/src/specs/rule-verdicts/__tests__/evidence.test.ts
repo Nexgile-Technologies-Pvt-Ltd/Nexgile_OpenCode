@@ -81,6 +81,11 @@ describe('the rules of a proposed feature', () => {
     expect(first!.evidence.map((e) => [e.path, e.from, e.to, e.isTest])).toEqual([['a.cbl', 1, 2, false], ['b.cbl', 1, 2, false]])
     expect(second!.evidence).toEqual([])
   })
+  test('of a requirement in full depth the criteria, each with its own lines and its place among all rules; not the title', () => {
+    const markdown = '# Age\n\n## Requirements\n\n### REQ-AGE-001: Who is taken\n\n**User Story:** As a clerk, I want to know.\n\n#### Acceptance Criteria\n\n1. Over 65 is refused.\n2. Below 16 is refused.\n\n## Behaviour and rules\n\n- REQ-AGE-002: A refusal says why.\n'
+    const read = rulesOfProposal({ markdown, sources: [source('AC-AGE-001.2'), source('REQ-AGE-001')] } as never)
+    expect(read.map((r) => [r.position, r.anchor, r.text, r.evidence.length])).toEqual([[1, 'AC-AGE-001.1', 'Over 65 is refused.', 0], [2, 'AC-AGE-001.2', 'Below 16 is refused.', 1], [3, 'REQ-AGE-002', 'A refusal says why.', 0]])
+  })
   test('without lines that turned out wrong or are gone; those of a test are marked', () => {
     expect(of([source('REQ-AGE-001', { state: 'wrong' }), source('REQ-AGE-001', { state: 'gone' })])[0]!.evidence).toEqual([])
     expect(of([source('REQ-AGE-001', { test: { state: 'on' } })])[0]!.evidence[0]!.isTest).toBe(true)

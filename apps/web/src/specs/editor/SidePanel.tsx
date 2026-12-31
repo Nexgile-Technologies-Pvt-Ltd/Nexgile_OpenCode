@@ -10,6 +10,8 @@ import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShellSearch } from '../../shell/router'
 import { closeSheetOver } from '../components/sheet-address'
+import { DEPTH_PANEL_ID } from '../depth/depth-view'
+import { usePageCases } from '../depth/use-page-cases'
 import { isShown, useSpecSidePanelRequest, useSpecSidePanels, type SpecDocumentContext, type SpecSidePanel } from './registries'
 import { reportEditorProblem } from './report'
 
@@ -31,6 +33,12 @@ export class PanelBoundary extends Component<{ id: string; fallback: ReactNode; 
 export function shownPanels(panels: readonly SpecSidePanel[], ctx: SpecDocumentContext): SpecSidePanel[] {
   const shown = panels.filter(panel => isShown(panel, ctx, (error, id) => reportEditorProblem(error, 'panel', id)))
   return shown.map((panel, index) => ({ panel, index })).sort((a, b) => (a.panel.order ?? 100) - (b.panel.order ?? 100) || a.index - b.index).map(entry => entry.panel)
+}
+
+/** The same for the page around: the cases of its requirements have a panel only where it has some (DPH-6). */
+export function useShownPanels(ctx: SpecDocumentContext): SpecSidePanel[] {
+  const hasCases = usePageCases() !== null
+  return shownPanels(useSpecSidePanels(), ctx).filter(({ id }) => hasCases || id !== DEPTH_PANEL_ID)
 }
 
 /** A sheet beside the text hides the panels; after this time it is gone and they have their place again. */
@@ -64,7 +72,7 @@ export function goToPanel(panel: HTMLElement | null): void {
 /** The panel of a document without the frame. `onReveal`: a tab was asked for, so the panel has to be seen. */
 export function SidePanel({ ctx, onReveal }: { ctx: SpecDocumentContext; onReveal?: () => void }) {
   const { t } = useTranslation()
-  const panels = shownPanels(useSpecSidePanels(), ctx)
+  const panels = useShownPanels(ctx)
   // the tab the address asks for (`openOnLoad`), else the first one
   const [chosen, setChosen] = useState<string | null>(() => (typeof window === 'undefined' ? null : (panels.find(panel => panel.openOnLoad?.(window.location.search))?.id ?? null)))
   // `showSpecSidePanel`: requests made after this panel was drawn open their tab

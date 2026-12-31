@@ -70,7 +70,7 @@ export interface KnowledgeTreeProps {
   /** What can be done to what a row stands for; `inFolder`: the folder it is in, undefined where nobody knows. */
   actionsOf(row: KnowledgeRow, inFolder: string | null | undefined): readonly RowAction[]
   /** Files from the computer were dropped on a row. */
-  onFiles(files: File[], into: NewPlace): void
+  onFiles(files: DataTransfer, into: NewPlace): void
 }
 
 const REFUSED: Record<MoveRefusal, string> = {
@@ -175,7 +175,7 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
     return last < 0 ? [...own, ...steps] : [...own.slice(0, last), ...steps, ...own.slice(last)]
   }
 
-  const takeFiles = (row: KnowledgeRow, files: File[]) => {
+  const takeFiles = (row: KnowledgeRow, files: DataTransfer) => {
     const into = placeAt(rows, row) ?? { isPrivate: false, folderId: null }
     if (into.folderId !== null) toggle(folderKey(into.isPrivate ? ONLY_YOU : OURS, into.folderId), true)
     p.onFiles(files, into)

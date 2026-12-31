@@ -2108,9 +2108,10 @@ export function shouldAllowToolInMode(
         includeDecide: true,
         // Same for the read-only Office add-in tools (office_list_documents / office_get_context).
         includeOffice: true,
-        // The code graph tools and the history of lines only read.
+        // The code graph tools, the history of lines and the wiki of the repository only read.
         includeCodeGraph: true,
         includeCodeHistory: true,
+        includeRepositoryWiki: true,
         // fetch_large_file only puts a file's own content in the place of its pointer.
         includeLargeFiles: true,
         // ask_helpers starts agents that only read (LIV-3).

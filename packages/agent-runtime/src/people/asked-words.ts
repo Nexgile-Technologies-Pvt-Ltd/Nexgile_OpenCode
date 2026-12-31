@@ -67,7 +67,7 @@ export function askedWords({ asks: { mail, outside }, at, values, deadline, time
   try {
     const first = languagesOf(mail)[0]!
     const { subject, text } = written(first)
-    const words: AskedWords = { mail: { subject, text: withFacts(text, facts(first)), kinds } }
+    const words: AskedWords = { mail: { subject, text: withFacts(text, facts(first)), kinds, ...(mail.design !== undefined && { design: mail.design }) } }
     if (!outside) return { ok: true, words }
     const people = outside.people.map((person, index): OutsidePerson => {
       const { language, words: own } = wordsFor(mail, person.language === undefined ? null : value(`outside.people.${index}.language`))

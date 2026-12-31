@@ -946,6 +946,18 @@ export const RPC_CHANNELS = {
     AGAIN: 'codeReading:again',
   },
   /**
+   * MCH-3: the build of an environment on a machine without people (protocol/environment-build.ts), answered only by a
+   * cloud runner and called only by platform-api's environments service.
+   */
+  environmentBuild: {
+    // (workspaceId, EnvironmentBuildRequest) → EnvironmentBuildStatus
+    START: 'environmentBuild:start',
+    // (workspaceId, { buildId, after? }) → EnvironmentBuildStatus
+    STATUS: 'environmentBuild:status',
+    // (workspaceId, { buildId }) → EnvironmentBuildStatus
+    STOP: 'environmentBuild:stop',
+  },
+  /**
    * RPO-10: the code of a release of the project (a branch, tag or commit) beside the default branches
    * (protocol/code-releases.ts), answered only by a cloud runner and called only by platform-api's specs-agent service.
    */
@@ -969,6 +981,24 @@ export const RPC_CHANNELS = {
     LINES: 'codeHistory:lines',
     // (workspaceId, MergedWorkRequest) → MergedWorkAnswer
     MERGED: 'codeHistory:merged',
+  },
+  /**
+   * The workspace's machine stands still while its volume is copied for a thread (MCH-1: protocol/machine.ts), answered only
+   * by a cloud runner and called only by platform-api's thread-machines service.
+   */
+  machine: {
+    // (MachineHoldRequest) → MachineHoldAnswer
+    HOLD: 'machine:hold',
+    // ({ id }) → MachineReleaseAnswer
+    RELEASE: 'machine:release',
+  },
+  /**
+   * SHW-1: which app of the workspace answers on a port, and whose it is, before platform-api makes a preview address for
+   * it; answered only by a cloud runner and called only by platform-api's previews service.
+   */
+  previews: {
+    // (PreviewDescribeArgs) → PreviewDescribeResult (platform-client/internal preview-calls.ts)
+    DESCRIBE: 'previews:describe',
   },
   /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
   workbench: {
@@ -1078,6 +1108,21 @@ export const RPC_CHANNELS = {
     INPUT: 'browser-pane:input',
     SET_VIEW_SIZE: 'browser-pane:set-view-size',
     FRAME: 'browser-pane:frame',
+  },
+  /** The screen of a cloud workspace for programs that are no web page (MCH-7): the runner serves these; the desktop has none */
+  screen: {
+    STATE: 'screen:state',
+    START: 'screen:start',
+    STOP: 'screen:stop',
+    TAKEOVER: 'screen:takeover',
+    SET_SIZE: 'screen:set-size',
+    COPY: 'screen:copy',
+    WATCH: 'screen:watch',
+    UNWATCH: 'screen:unwatch',
+    FRAME_ACK: 'screen:frame-ack',
+    INPUT: 'screen:input',
+    STATE_CHANGED: 'screen:state-changed',
+    FRAME: 'screen:frame',
   },
   /** Cookie import into the built-in browser (issue #74) */
   browserCookies: {
@@ -1205,6 +1250,8 @@ export const RPC_CHANNELS = {
     UPDATE_SCHEDULE: 'automations:updateSchedule',
     /** THR-20: Run now: one run of a scheduled task at once (a project's starts a thread while Threads is on). */
     RUN_SCHEDULE_NOW: 'automations:runScheduleNow',
+    /** AUT-1: what came in from outside starts runs of tasks (workspaceId, TaskStart[]) → { results: TaskStartResult[] }; the platform alone calls it. */
+    START_TASKS: 'automations:startTasks',
     CHANGED: 'automations:changed',
   },
   hooks: {
@@ -1375,6 +1422,12 @@ export const RPC_CHANNELS = {
     KEEP_ATTEMPT: 'threads:keepAttempt',
     /** HND-02: a thread for a work item (Run in cloud from platform-api's handoff service; HND-03 on the desktop). */
     START_WORK_ITEM_THREAD: 'threads:startWorkItemThread',
+    /** EVR-1: what a thread waits for now, and one of the answers it suggests (from a message on a phone, by platform-api's push service). */
+    GET_WAIT: 'threads:getWait',
+    ANSWER_WAIT: 'threads:answerWait',
+    /** DOR-1: a thread that somebody starts from outside the app, and a later message for it (platform-api's cowork-doors service). */
+    START_OUTSIDE_THREAD: 'threads:startOutsideThread',
+    SEND_TO_OUTSIDE_THREAD: 'threads:sendToOutsideThread',
   },
   pages: {
     GET: 'pages:get',

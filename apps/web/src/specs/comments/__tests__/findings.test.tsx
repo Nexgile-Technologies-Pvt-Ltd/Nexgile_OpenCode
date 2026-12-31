@@ -57,10 +57,10 @@ describe('the numbers', () => {
 
 describe('how a person looks at them', () => {
   test('the address says it and keeps its other parameters; what is usual is not written', () => {
-    const view: FindingsView = { kind: 'missing', hidden: true, order: 'text' }
-    expect(searchWithView('?thread=abc', view)).toBe('?thread=abc&findings=missing&marks=off&order=text')
-    expect(viewOfSearch('?thread=abc&findings=missing&marks=off&order=text')).toEqual(view)
-    expect(searchWithView('?findings=missing&marks=off&order=text&x=1', ALL_FINDINGS)).toBe('?x=1')
+    const view: FindingsView = { kind: 'missing', hidden: true, order: 'text', isUnfolded: true }
+    expect(searchWithView('?thread=abc', view)).toBe('?thread=abc&findings=missing&marks=off&order=text&flags=open')
+    expect(viewOfSearch('?thread=abc&findings=missing&marks=off&order=text&flags=open')).toEqual(view)
+    expect(searchWithView('?findings=missing&marks=off&order=text&flags=open&x=1', ALL_FINDINGS)).toBe('?x=1')
     expect(searchWithView('?findings=missing', ALL_FINDINGS)).toBe('')
   })
 
@@ -69,9 +69,9 @@ describe('how a person looks at them', () => {
   })
 
   test('a kind that nothing is left of is not looked for, and nothing is hidden without a finding', () => {
-    const view: FindingsView = { kind: 'missing', hidden: true, order: 'text' }
-    expect(viewFor(view, countKinds([finding('unclear')]))).toEqual({ kind: null, hidden: true, order: 'text' })
-    expect(viewFor(view, countKinds([thread()]))).toEqual({ kind: null, hidden: false, order: 'text' })
+    const view: FindingsView = { kind: 'missing', hidden: true, order: 'text', isUnfolded: false }
+    expect(viewFor(view, countKinds([finding('unclear')]))).toEqual({ kind: null, hidden: true, order: 'text', isUnfolded: false })
+    expect(viewFor(view, countKinds([thread()]))).toEqual({ kind: null, hidden: false, order: 'text', isUnfolded: false })
     expect(viewFor(view, countKinds([finding('missing')]))).toEqual(view)
   })
 })

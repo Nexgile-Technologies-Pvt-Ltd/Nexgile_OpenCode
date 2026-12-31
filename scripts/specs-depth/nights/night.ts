@@ -10,6 +10,7 @@ import { PRODUCT_OF, spentOf, TITLES, type PartState, type RunState } from '../r
 import { RUN_PARTS, type AnswerSheet, type RunExport, type RunPart } from '../shape.ts'
 import { NUMBER_IDS, type NumberId } from '../targets.ts'
 import { pack } from './pack.ts'
+import { spreadsOf } from './spread.ts'
 import { COUNTED, type CountedProduct, type Night, type NightNumber, type NightPart } from './shape.ts'
 
 /** The part whose export stands for each product, the first one that is there. */
@@ -44,6 +45,16 @@ const partOf = (part: RunPart, state: PartState | undefined): NightPart => {
 }
 
 const without = ({ id: _id, title: _title, meaning: _meaning, by: _by, evidence: _evidence, ...rest }: DepthNumber): NightNumber => rest
+
+/** With how far each part may move by itself. Criteria for each requirement are criteria among requirements. */
+export function withSpread(id: NumberId, number: NightNumber, evidence: (id: NumberId) => readonly Evidence[]): NightNumber {
+  if (number.unit !== 'share' && number.unit !== 'average') return number
+  const runs = number.parts.map((p) => p.run)
+  const judged = (of: NumberId) => evidence(of).filter((e) => !e.why?.startsWith('not judged'))
+  const spreads = id === 'criteriaPerRequirement' ? spreadsOf(runs, judged('criteria'), judged(id)) : spreadsOf(runs, judged(id))
+  const rounded = (x: number) => Math.round(x * 100) / 100
+  return { ...number, parts: number.parts.map((p, i) => (spreads[i] === null ? p : { ...p, spread: rounded(spreads[i]!) })) }
+}
 
 export interface NightOptions extends Pick<CountOptions, 'judge' | 'budgetUsd' | 'sampleSize'> {
   sheet: (product: ProductId) => AnswerSheet | null
@@ -98,7 +109,7 @@ export async function makeNight(run: RunState, exports: Partial<Record<RunPart, 
     judgeUsd: counted.judge?.usd ?? 0,
     parts: RUN_PARTS.map((p) => partOf(p, run.parts[p])),
     products: counted.runs.map((r, i) => ({ ...r, key: chosen[i]!.key })),
-    numbers: Object.fromEntries(NUMBER_IDS.map((id) => [id, without(numbers[id])])) as Night['numbers'],
+    numbers: Object.fromEntries(NUMBER_IDS.map((id) => [id, withSpread(id, without(numbers[id]), (of) => numbers[of].evidence)])) as Night['numbers'],
     since: null,
     evidence: pack(Object.fromEntries(NUMBER_IDS.map((id) => [id, numbers[id].evidence])) as Record<NumberId, Evidence[]>),
   }

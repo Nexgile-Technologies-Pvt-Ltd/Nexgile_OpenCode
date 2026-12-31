@@ -734,7 +734,7 @@ describe('a place in the code (WHL-2)', () => {
   })
 
   test('which files belong to a place', () => {
-    expect([isInPlace('/', 'a/b.ts'), isInPlace('a/', 'a/b/c.ts'), isInPlace('a/', 'ab/c.ts'), isInPlace('a/*', 'a/b.ts'), isInPlace('a/*', 'a/b/c.ts'), isInPlace('a/b.ts', 'a/b.ts'), isInPlace('a/b.ts', 'a/b.tsx')]).toEqual([true, true, false, true, false, true, false])
+    expect([isInPlace('/', 'a/b.ts'), isInPlace('a/', 'a/b/c.ts'), isInPlace('a/', 'ab/c.ts'), isInPlace('a/*', 'a/b.ts'), isInPlace('a/*', 'a/b/c.ts'), isInPlace('a/b.ts', 'a/b.ts'), isInPlace('a/b.ts', 'a/b.tsx'), isInPlace('*', 'a.ts'), isInPlace('*', 'a/b.ts')]).toEqual([true, true, false, true, false, true, false, true, false])
   })
 })
 

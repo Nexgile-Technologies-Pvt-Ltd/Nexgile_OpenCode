@@ -327,7 +327,7 @@ const tokenOf = ({ settings }: Pick<BaseRow, 'settings'>, rebuild: RebuildRow | 
   createHash('sha256').update(JSON.stringify([settings, rebuild?.settings ?? null, rebuild?.madeAt.toISOString() ?? null])).digest('hex').slice(0, 24)
 
 /** Each part with the words of the question that stand in it, and with what somebody has said of it. */
-function shownFor(question: string, marks: readonly Mark[], times: ReadonlyMap<number, Date>): (part: FoundPart) => FoundInBase {
+export function shownFor(question: string, marks: readonly Mark[], times: ReadonlyMap<number, Date>): (part: FoundPart) => FoundInBase {
   const words = [...new Set(tellingWords(searchWords(question)))]
   const finder = new Finder(words)
   return ({ of, alsoIn, number, place, text, by, inWords, inMeaning, likeness, score }) => ({

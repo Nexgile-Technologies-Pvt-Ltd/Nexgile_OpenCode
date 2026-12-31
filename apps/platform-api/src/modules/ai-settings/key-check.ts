@@ -22,9 +22,11 @@ const RESULT_OF: Readonly<Record<ChatFailure, AiKeyCheck['result']>> = {
   credentials: 'credentials', balance: 'balance', limited: 'limited', model: 'model', filtered: 'works', too_long: 'works', timeout: 'no_answer', provider: 'no_answer',
 }
 
-async function toAsk(deps: AppDeps, tx: OrgTx, connectionId: string) {
+async function toAsk(deps: AppDeps, tx: OrgTx, connectionId: string, userId: string) {
+  // It is a call to a model like every other one
+  await deps.usage.budgets.requireRoom(tx, { userId, work: 'chat' })
   const [row] = await tx.named('ai_settings.key_check')<Connection>`
-    select id, preset_id, provider_type, base_url, models, default_model, key_ciphertext from org_ai_connections
+    select id, preset_id, provider_type, base_url, models, default_model, model_details, key_ciphertext from org_ai_connections
     where org_id = ${tx.orgId} and id = ${connectionId}`
   if (!row) throw new ApiError('not_found')
   const selected = selectChatModel([row], (await readAiPolicy(tx)).allowedModels)
@@ -33,10 +35,10 @@ async function toAsk(deps: AppDeps, tx: OrgTx, connectionId: string) {
 
 export async function checkKey(deps: AppDeps, about: { orgId: string; connectionId: string; userId: string }, signal: AbortSignal, seconds = AI_KEY_CHECK_SECONDS): Promise<AiKeyCheck> {
   const { orgId, connectionId, userId } = about
-  const selected = await deps.db.withOrg(orgId, tx => toAsk(deps, tx, connectionId), { userId, name: 'ai_settings.key_check' })
+  const selected = await deps.db.withOrg(orgId, tx => toAsk(deps, tx, connectionId, userId), { userId, name: 'ai_settings.key_check' })
   if (!selected) return { result: 'not_tried', model: null }
-  const { model, asked, apiKey, row } = selected
-  const count = (usage: Parameters<typeof recordTokens>[2]) => recordTokens(deps, { orgId, userId, model, turnId: crypto.randomUUID() }, usage)
+  const { model, asked, priced, apiKey, row } = selected
+  const count = (usage: Parameters<typeof recordTokens>[2]) => recordTokens(deps, { orgId, userId, model, priced, turnId: crypto.randomUUID() }, usage)
   try {
     const { usage } = await askModel(asked, QUESTION, { instructions: INSTRUCTIONS, apiKey, signal: AbortSignal.any([signal, AbortSignal.timeout(seconds * 1000)]), onText: () => {} })
     await count(usage)

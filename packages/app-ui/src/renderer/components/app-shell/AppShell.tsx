@@ -126,6 +126,7 @@ import { useWaitingFor } from "@/hooks/useWaitingFor"
 import { useTerminalListSync } from "@/hooks/useTerminalListSync"
 import { useChannelAvailable } from "@/hooks/useChannelAvailable"
 import { useBrowserPaneSync } from "@/hooks/useBrowserPaneSync"
+import { useWorkspaceScreenSync } from "@/hooks/useWorkspaceScreenSync"
 import { ensureSessionMessagesLoadedAtom } from "@/atoms/sessions"
 import { AppShellProvider, WORKSPACE_SETTINGS_CHANGED_EVENT, type AppShellContextType } from "@/context/AppShellContext"
 import { EscapeInterruptProvider, useEscapeInterrupt } from "@/context/EscapeInterruptContext"
@@ -509,6 +510,8 @@ function AppShellContent({
   React.useEffect(() => { if (terminalSwitchedOff) noteTerminalSwitchedOff() }, [terminalSwitchedOff])
   // Desktop: browser state for the composer's status, and the agent's browser opens the session's pane
   useBrowserPaneSync(!isAutoCompact)
+  // The web app: the workspace's screen for programs, and the panel of the chat whose agent uses it
+  useWorkspaceScreenSync()
   const [statusBarVisible, setStatusBarVisible] = useAtom(statusBarVisibleAtom)
   const showTitleBarActions = isSessionsNavigation(navState) && navState.viewMode !== "board" && !!navState.details
   // A host's own control at the window's top right (the web's notification bell, WEB-15): in the compact top bar,

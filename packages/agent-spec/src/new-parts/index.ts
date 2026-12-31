@@ -89,9 +89,11 @@ const ONE_FOR_DATA = new RegExp(`\\b(${FUNCTIONS_FOR_DATA.join('|')})\\s*\\(`)
 /** The kinds of a connection, and the fields that only one of them has. */
 const KINDS: Readonly<Record<string, { group: NewPartsGroup; fields: readonly string[] }>> = {
   app: { group: 'cnx', fields: ['app'] },
-  knowledge: { group: 'kbs', fields: ['base', 'test_documents'] },
+  knowledge: { group: 'kbs', fields: ['base', 'bases', 'label', 'test_documents'] },
   web: { group: 'cnx', fields: ['sites'] },
   sftp: { group: 'fil', fields: [] },
+  // repositories in which an agent works (TOL-5)
+  git: { group: 'cnx', fields: [] },
   // the tables of a project that came as files (DAT-6)
   tables: { group: 'dat', fields: [] },
   a2a: { group: 'opn', fields: [] },
@@ -131,6 +133,8 @@ export const waysGroup = (ids: readonly string[], path: StepPath): string => (pa
 const WAYS: Readonly<Record<string, NewPartsGroup>> = {
   'call.action': 'cnx', 'call.browse': 'cnx', 'call.page': 'cnx', 'call.prompt': 'cnx', 'call.resource': 'cnx', 'call.question': 'dat', 'call.ask_facts': 'kbs', 'call.skill': 'opn',
   'call.files_in': 'fil', 'call.fetch': 'fil', 'call.put': 'fil', 'call.make_folder': 'fil', 'call.remove_file': 'fil',
+  // what an agent does in a repository (TOL-5)
+  'call.git': 'cnx',
   'answer.file': 'fil', 'answer.xml': 'cnx', 'answer.text': 'cnx', 'answer.csv': 'cnx', 'key.connection': 'cnx', 'start.app': 'cnx', 'result.rows_of': 'fil',
 }
 /** The same for one of several forms, such as "An action of a ready connection". */

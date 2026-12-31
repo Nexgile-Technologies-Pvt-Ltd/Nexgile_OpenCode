@@ -102,6 +102,13 @@ describe('into the library', () => {
     const named = await s.takenIn('summaries', { title: 'Another one', name: 'our-summaries' })
     expect(named.skill).toMatchObject({ name: 'our-summaries', ready: { id: 'summaries' } })
     expect(valueOfFile('skills/our-summaries/SKILL.md', bytesOfWords(named.shown.text))).toMatchObject({ name: 'our-summaries' })
+    // the same press of somebody else is not the one of before: they hear that it is there
+    expect(reason(await s.takeIn('summaries', {}, s.other))).toBe('name_taken')
+  })
+
+  test('whoever takes it answers for it, or whom they name', async () => {
+    const [own, named] = [await s.takenIn('summaries'), await s.takenIn('translation', { owner: { role: 'Office' } })]
+    expect([own.skill.owner, named.skill.owner]).toMatchObject([{ person: { id: s.c.members.A.editor.userId } }, { role: 'Office' }])
   })
 
   test('refused: a version that is not there any more, a wrong name, a viewer, and another organisation', async () => {
@@ -182,6 +189,13 @@ describe('into a project', () => {
     await s.saveIn(project, Object.fromEntries(Array.from({ length: PACKAGE_LIMITS.skills - there }, (_, at) => own(at))))
     const full = await s.takeInto(project, 'summaries')
     expect([full.status, errorOf(full).code, errorOf(full).details?.limit]).toEqual([422, 'limit_reached', 'studio_package_skills'])
+
+    const other = await s.leave()
+    const many = Array.from({ length: PACKAGE_LIMITS.alwaysRead }, (_, at) => own(at))
+    await s.saveIn(other, { ...Object.fromEntries(many), [AGENT]: `${(await s.filesIn(other))[AGENT]}\nalways_read: [${many.map((_, at) => `own-${at}`).join(', ')}]\n` })
+    const always = await s.takeInto(other, 'summaries', { always: ['request-reader'] })
+    expect([always.status, errorOf(always).details]).toEqual([422, { limit: 'studio_always_read', max: PACKAGE_LIMITS.alwaysRead, file: AGENT }])
+    expect((await s.takeInto(other, 'summaries', { agents: ['request-reader'] })).status).toBe(200)
   })
 
   test('a lock and a protected branch refuse it like every other change', async () => {
@@ -197,18 +211,22 @@ describe('into a project', () => {
     const { branches } = (await s.w.call(owner, 'GET', `${s.base}/projects/${project}/branches`)).body as { branches: Array<{ id: string; name: string }> }
     const { id: projectId } = branches.find(({ name }) => name === 'release')!
     await s.w.t.admin`update studio_branches set is_protected = true where org_id = ${s.A}`
-    const refused = await s.takeInto(projectId, 'summaries')
-    expect([refused.status, reason(refused)]).toEqual([409, 'protected'])
+    // that nobody may change it is said first: another press would not help
+    for (const body of [{}, { base: 99 }]) {
+      const refused = await s.takeInto(projectId, 'summaries', body)
+      expect([refused.status, reason(refused)]).toEqual([409, 'protected'])
+    }
     expect(await s.copiesIn(projectId)).toEqual([])
   })
 
   test('who could read it, and what each agent can do beside it', async () => {
-    const { helper, asker } = {
+    const { helper, asker, leader } = {
       helper: 'id: helper\ntitle: Helper\nrole: You help.\ninstructions: Help.\nmodel: main\nmode: read\ntools: [read:handbook]\nskills: [summaries]\nwrite_files: { kinds: [docx, xlsx] }\noutput: { type: object, properties: { answer: { type: string } } }\nbudget: { money: { amount: "0.10", currency: EUR } }\nmax_model_calls: 3\n',
+      leader: 'id: leader\ntitle: Leader\nrole: You lead.\ninstructions: Lead.\nmodel: main\nmode: read\ntools: []\nteam: { agents: [helper], tools: [read:handbook] }\noutput: { type: object, properties: { answer: { type: string } } }\nbudget: { money: { amount: "0.10", currency: EUR } }\nmax_model_calls: 3\n',
       asker: 'id: asker\ntitle: Asker\nrole: You ask.\ninstructions: Ask.\nmodel: main\nmode: read\ntools: [read:figures]\nalways_read: [summaries]\nskills: [summaries, translation]\noutput: { type: object, properties: { answer: { type: string } } }\nbudget: { money: { amount: "0.10", currency: EUR } }\nmax_model_calls: 3\n',
     }
     const project = await s.leave([
-      { path: 'agents/helper.yaml', content: helper }, { path: 'agents/asker.yaml', content: asker }, { path: 'agents/draft.yaml', content: '[]\n' },
+      { path: 'agents/helper.yaml', content: helper }, { path: 'agents/asker.yaml', content: asker }, { path: 'agents/leader.yaml', content: leader }, { path: 'agents/draft.yaml', content: '[]\n' },
       { path: 'ontology/reads/handbook.yaml', content: 'id: handbook\nconnection: documents\ncall: { search: "${input.question}" }\n' }, { path: 'ontology/reads/figures.yaml', content: 'id: figures\nconnection: figures\ncall: { question: { objects: [order] } }\n' },
       { path: 'skills/summaries/SKILL.md', content: '---\nname: summaries\ndescription: x\n---\n\nx\n' },
     ])
@@ -218,6 +236,7 @@ describe('into a project', () => {
       agents: [
         { id: 'asker', title: 'Asker', always: ['summaries'], whenNeeded: ['translation'], writes: [], tables: true, sources: false },
         { id: 'helper', title: 'Helper', always: [], whenNeeded: ['summaries'], writes: ['docx', 'xlsx'], tables: false, sources: true },
+        { id: 'leader', title: 'Leader', always: [], whenNeeded: [], writes: [], tables: false, sources: true },
       ],
     })
     expect((await readers(s.c.members.A.viewer)).mayChange).toBe(false)
@@ -235,9 +254,17 @@ describe('trying one', () => {
     expect([again.project.id, again.wasThere]).toEqual([first.project.id, true])
     expect((await s.tried('reading-invoices', 'en')).project.id).not.toBe(first.project.id)
     // a project of another person is theirs
-    expect((await s.tried('reading-invoices', 'de', s.other)).wasThere).toBe(false)
+    const theirs = await s.tried('reading-invoices', 'de', s.other)
+    expect(theirs.wasThere).toBe(false)
+    // also when they opened it for everybody
+    await s.w.t.admin`update studio_projects set access = 'everyone' where id = ${theirs.project.id}`
+    expect((await s.tried('reading-invoices', 'de')).project.id).toBe(first.project.id)
     // and one that is deleted is gone
     expect((await s.w.call(s.c.members.A.editor, 'DELETE', `${s.base}/projects/${first.project.id}`)).status).toBeLessThan(300)
+    const next = await s.tried('reading-invoices', 'de')
+    expect(next.wasThere).toBe(false)
+    // without the skill in it, or with an older version of it, there is nothing to try there
+    await s.saveIn(next.project.id, {}, Object.keys(await s.filesIn(next.project.id)).filter((path) => path.startsWith('skills/')))
     expect((await s.tried('reading-invoices', 'de')).wasThere).toBe(false)
   })
 

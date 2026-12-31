@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
-import { asked, canLook, type Given, given, goneOf, headersIn, kindOfText, missingIn, NAME, nameFor, problemWords, sameAddress, type Service, signInOf, turned, usesOwnClient, type WellKnown, wrongFields } from '../words.ts'
+import { asked, canLook, type Given, given, goneOf, headersIn, kindOfText, missingIn, NAME, nameFor, problemWords, sameAddress, type Service, signInOf, turned, usesOwnClient, usesSecret, type WellKnown, wrongFields } from '../words.ts'
 
 const service = (program: Service['program'], person: Service['person'] = program): Service => ({ issuer: 'https://sign-in.acme.test', host: 'sign-in.acme.test', program, person, scopes: [] })
 const DOCUMENT = service('document')
@@ -111,4 +111,15 @@ test('what is chosen, and what of it the server does not have any more', () => {
   expect(turned(['a'], ['b', 'a'], true)).toEqual(['a', 'b'])
   expect(turned(['a', 'b'], ['a'], false)).toEqual(['b'])
   expect(goneOf(['a', 'b'], ['b', 'c'])).toEqual(['a'])
+})
+
+test('with a secret of the area nothing is typed, and the server is asked when the connection is saved', () => {
+  const shared = { ...given('key'), named: 'shop-key', key: 'typed before' }
+  expect(signInOf(shared, null)).toEqual({ way: 'key', secret: null })
+  expect([missingIn(shared, null), missingIn({ ...shared, named: null, key: '' }, null)]).toEqual([[], ['signIn.secret']])
+  expect([canLook(shared, null), canLook({ ...shared, named: null }, null)]).toEqual([false, true])
+  // a way without a secret does not use it
+  expect([canLook({ ...shared, way: 'none' }, null), usesSecret({ ...shared, way: 'none' }, null)]).toEqual([true, false])
+  const own = { ...given('program'), isOwnClient: true, clientId: 'agents', named: 'shop-key' }
+  expect([usesSecret(own, null), missingIn(own, null), usesSecret(given('program'), null)]).toEqual([true, [], false])
 })

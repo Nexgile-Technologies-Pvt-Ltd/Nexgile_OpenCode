@@ -25,6 +25,7 @@ import { lockOrgHandoff, noRoomFor } from './limits.ts'
 import { checkMayWait, checkWorkspace, enqueueRunJobs, enqueueWaitingCheck, runActive, runAuditDetails, runTarget, type HandoffEnv } from './service.ts'
 import { makeSteps } from './steps.ts'
 import { activeRunOfItem, isFinal, itemIdsOf, itemKeyOf, readRun, type RunRow } from './store.ts'
+import { requireBudget } from '../modules/usage/budget-gate.ts'
 
 /** Why a run takes no change: it has no steps (an old one, or one that only reads), its thread is gone, its pull request is merged, or it had as many rounds as may be. */
 export type ChangeRefusal = 'no_steps' | 'no_thread' | 'merged' | 'rounds'
@@ -80,6 +81,7 @@ export async function askForChange(env: HandoffEnv, tx: OrgTx, input: AskForChan
   if (!items.some((row) => !CLOSED.has(row.status))) {
     throw new ApiError('item_closed', `${itemKeyOf(run)} is ${run.itemStatus === 'canceled' ? 'canceled' : 'done'}: its run takes no more changes.`, { details: { status: run.itemStatus ?? 'done' } })
   }
+  await requireBudget(tx, { userId: input.userId, work: 'cloud_run' })
   await lockOrgHandoff(tx)
   for (const id of itemIdsOf(run)) {
     const other = await activeRunOfItem(tx, id)

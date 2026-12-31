@@ -8,7 +8,7 @@
 import type { MailLanguage } from '../schema/asks.ts'
 import { type CleanHtml, cleanMailHtml, escapedText, escapedValue, isElement, type MailNode, sheetText, styleText } from './clean.ts'
 import { type Colour, contrastOf, INK, readableOn, readColour, WHITE, wordsOn, writeColour } from './colours.ts'
-import type { Declaration } from './css.ts'
+import { type Declaration, pixelsOf, type Rule } from './css.ts'
 import { bytesOfBase64, type DesignPicture, MAIL_DESIGN_LIMITS, type MailDesign, type MailPlace, textsOf } from './design.ts'
 
 export interface DesignedWords {
@@ -131,19 +131,56 @@ const classOfTag = (tag: string): string => `d-${tag}`
 const classOfName = (name: string): string => `c-${name}`
 const plainLink: Declaration[] = [{ name: 'text-decoration', value: 'underline', isImportant: false }]
 
+/** Below it, everything has room on every telephone. */
+const ROOM = 240
+/**
+ * What is as wide as an email on a computer (`<table width="600">`) gets narrower where there is less room. Without this a telephone cuts the text at its
+ * right side, or makes everything too small to read. `max-width` does it in every program but Outlook on Windows, where the email keeps its width. In the
+ * cell of another table it does nothing, so there a rule for narrow screens (`FITS`) says it once more. Null: it needs nothing.
+ */
+function fitting(style: readonly Declaration[], attribute?: string): { style: Declaration[]; width: number } | null {
+  const last = (of: string) => style.findLast(({ name }) => name === of)
+  const [own, most] = [last('width'), last('max-width')]
+  const width = pixelsOf(own?.value ?? attribute ?? '')
+  if (width === null || width <= ROOM || (most && pixelsOf(most.value) === null)) return null
+  const least = Math.min(width, (most && pixelsOf(most.value)) ?? width)
+  return {
+    width: Math.ceil(least),
+    style: [
+      ...style.filter(({ name }) => name !== 'width' && name !== 'max-width'),
+      ...(own || least < width ? [{ name: 'width', value: `${least}px`, isImportant: own?.isImportant ?? false }] : []), { name: 'max-width', value: '100%', isImportant: most?.isImportant ?? false },
+    ],
+  }
+}
+const FITS: Declaration[] = [{ name: 'width', value: '100%', isImportant: true }]
+/** From this screen on there is room for it, with a little around it. */
+const roomFor = (width: number): number => width + 40
+/** The width of a cell is a wish, and its table decides. */
+const isCell = (tag: string | null): boolean => tag === 'td' || tag === 'th' || tag === 'tr'
+function fittingRules(rule: Rule): Rule[] {
+  const fits = rule.selectors.every(({ tag }) => isCell(tag)) ? null : fitting(rule.declarations)
+  return fits === null ? [rule] : [{ ...rule, declarations: fits.style }, { ...rule, declarations: FITS, when: { ...rule.when, most: Math.min(rule.when.most ?? Number.POSITIVE_INFINITY, roomFor(fits.width)) } }]
+}
+
 function drawOwn(drawing: Drawing, { nodes, rules, hasDark }: CleanHtml): string {
   const { design, words } = drawing
   const tags = new Set(rules.flatMap(({ selectors }) => selectors.flatMap(({ tag }) => tag ?? [])))
+  /** The widths beside the text that get narrower. */
+  const widths = new Set<number>()
   const draw = (node: MailNode): string => {
     if ('text' in node) return escapedText(node.text)
     if ('place' in node) return drawPlace(node.place, drawing)
-    const { tag, attributes, classes, style, children } = node
+    const { tag, attributes, classes, children } = node
+    const fits = isCell(tag) || tag === 'img' ? null : fitting(node.style, attributes.width)
+    if (fits) widths.add(fits.width)
+    // the rule for narrow screens has to be stronger than the width beside the text
+    const style = fits?.style.map((one) => (one.name === 'width' ? { ...one, isImportant: false } : one)) ?? node.style
     if (tag === 'img') {
       const name = attributes.src!.slice('picture:'.length)
       return drawPicture(name, name === 'logo' ? design.logo : design.pictures?.[name], drawing, { ...(attributes.alt !== undefined && { alt: attributes.alt }), ...(attributes.width !== undefined && { width: attributes.width }), style: styleText(style.filter(({ name: one }) => !/^(?:display|width|max-width|height|vertical-align)$/.test(one))) })
     }
     const is = CLOSES.has(tag) && holdsBlock(node) ? 'div' : tag
-    const names = [...classes.map(classOfName), ...(tags.has(tag) ? [classOfTag(tag)] : [])]
+    const names = [...classes.map(classOfName), ...(tags.has(tag) ? [classOfTag(tag)] : []), ...(fits ? [`nx-w${fits.width}`] : [])]
     const ground = style.findLast(({ name }) => name === 'background-color')?.value
     const all = Object.entries({
       ...attributes, ...(names.length > 0 && { class: names.join(' ') }), ...(ground !== undefined && /^(?:table|tr|td|th)$/.test(tag) && { bgcolor: ground }), ...(tag === 'a' && { target: '_blank' }),
@@ -152,8 +189,9 @@ function drawOwn(drawing: Drawing, { nodes, rules, hasDark }: CleanHtml): string
     return `<${is}${all.map(([name, value]) => ` ${name}="${escapedValue(value)}"`).join('')}>${tag === 'br' || tag === 'hr' ? '' : `${children.map(draw).join('')}</${is}>`}`
   }
   // a selector has a tag, a class, or both of one element
-  const style = sheetText(rules, (tag, className) => `${tag === null ? '' : `.${classOfTag(tag)}`}${className === null ? '' : `.${classOfName(className)}`}`)
+  const own = sheetText(rules.flatMap(fittingRules), (tag, className) => `${tag === null ? '' : `.${classOfTag(tag)}`}${className === null ? '' : `.${classOfName(className)}`}`)
   const body = `<div style="color:${writeColour(INK)};font-family:${FONT};font-size:16px;line-height:1.5;overflow-wrap:anywhere">${nodes.map(draw).join('')}</div>`
+  const style = [...(own === '' ? [] : [own]), ...[...widths].map((width) => `@media (max-width:${roomFor(width)}px){.nx-w${width}{${styleText(FITS)}}}`)].join('\n')
   return page(words, { style, hasDark, body, ground: '#ffffff' })
 }
 

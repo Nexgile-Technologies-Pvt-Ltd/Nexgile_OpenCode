@@ -95,6 +95,7 @@ import { answerProblemKey, isEmptyAnswer, problemIsAt, problemPlace, questionToA
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, plainClick } from './answer-changes'
 import { appliedLine, applyLabel, confirmCopy, createdHref, isWrittenPage, itemChangeLine, itemChangesNote, linkedParts, madeLinks, mayApply, mayTakeBack, pressProposal, proposalLine, takenBackLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
+import { ProposalFlags } from './ProposalFlags'
 import { ProposedStructure } from './ProposedStructure'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
@@ -122,6 +123,8 @@ import { modelsSourceFor, useModels, type ModelsClient, type ModelsState } from 
 import { ModelPicker } from './ModelPicker'
 import { NothingWritten } from './NothingWritten'
 import { WorkEnd } from './WorkCard'
+import { LookLine } from '../../depth-check/LookLine'
+import { useLookOfChat, type ChatLook } from '../../depth-check/useLookOfChat'
 import { endedEarly, endWords, isNothingWritten, workNow } from './work'
 
 export const CHAT_PANEL_ID = 'agent-chat'
@@ -149,6 +152,8 @@ export interface AskAgentViewProps {
   onApplyAll?(messageId: string, proposalIds: readonly string[]): void
   /** BIG-2 (`specs.full_depth`): Create makes a new page with its text, and the page can be read whole before that. */
   withText?: boolean
+  /** DPH-5: what a person can do about the check of an answer's pages; absent: its line is read only. */
+  look?: ChatLook | undefined
   /** Takes back what a card made or changed, where nobody worked on it since. */
   onTakeBack?(messageId: string, proposalId: string): void
   /** DOC-7: sends this request of a button of an answer. */
@@ -707,6 +712,7 @@ function ProposalCard({
   testsWrite,
   problem,
   locale,
+  orgId,
   onApply,
   onTakeBack,
   onAskConfirm,
@@ -724,6 +730,7 @@ function ProposalCard({
   /** TST-2: the person may create test cases (Create drafts). */
   testsWrite?: boolean | null | undefined
   locale: string
+  orgId?: string | undefined
   onApply(messageId: string, proposalId: string): void
   onTakeBack?: AskAgentViewProps['onTakeBack']
   onAskConfirm?: AskAgentViewProps['onAskConfirm']
@@ -778,6 +785,11 @@ function ProposalCard({
           {t(proposal.phase.id ? 'specs.agent.chat.proposal.phase' : 'specs.agent.chat.proposal.newPhase', { name: proposal.phase.name })}
         </p>
       )}
+      {proposal.kind === 'document' && proposal.feature && !proposal.change && (
+        <p className="break-words text-label-sm text-foreground/70" data-proposal-feature={proposal.feature.id}>
+          {t('specs.agent.chat.proposal.changesFeature', { feature: proposal.feature.title })}
+        </p>
+      )}
       {proposal.kind === 'document' && proposal.folder && !proposal.change && (
         <p className="break-words text-label-sm text-foreground/70" data-proposal-folder="">
           {t('specs.agent.chat.proposal.inFolder', { path: proposal.folder.join(' / ') })}
@@ -810,6 +822,7 @@ function ProposalCard({
           </div>
         </details>
       )}
+      {proposal.kind === 'document' && !applied && orgId && <ProposalFlags message={message} proposal={proposal} orgId={orgId} />}
       {/* KB-4: a note that links work items proposed with it: they are created first for the links to open them */}
       {proposal.kind === 'document' && proposal.documentType === 'note' && !applied && agentChatProposalLinks(proposal.markdown).length > 0 && (
         <p className="text-label-sm text-foreground/70" data-proposal-links="">
@@ -924,6 +937,10 @@ export function inChatOrder(messages: readonly AgentChatMessage[]): AgentChatMes
   return [...out, ...waiting]
 }
 
+/** What the agent did already stays in sight, whatever it waits for now. An answer that only waits, for the code or in line, says that alone. */
+const isProgressShown = (message: AgentChatMessage): boolean =>
+  !(message.status === 'streaming' && isGettingCode(message)) || message.todo != null || (message.stepCount ?? 0) > 0 || (message.helpers?.length ?? 0) > 0
+
 function Message({ message, props }: { message: AgentChatMessage; props: AskAgentViewProps }) {
   const { t } = useTranslation()
   if (message.role === 'person') return <PersonMessage message={message} props={props} />
@@ -936,8 +953,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
   const text = visibleAnswerText(message.text, streaming)
   const gettingCode = streaming && isGettingCode(message)
   const lineCard = streaming && isInLine(message) ? props.line?.own : null
-  // what the agent did already stays in sight, whatever it waits for now
-  const hasProgress = !gettingCode || message.todo != null || (message.stepCount ?? 0) > 0 || (message.helpers?.length ?? 0) > 0
+  const hasProgress = isProgressShown(message)
   const together = createdTogether(message)
   const pages = props.withText && props.place ? message.proposals.filter(isWrittenPage).length : 0
   const createAll = ((together.length > 0 && props.onApplyAll) || pages > 1) && (
@@ -1036,6 +1052,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           {t('specs.agent.chat.skills.used', { count: message.skills.length, titles: skillTitles(message.skills, (title) => t('specs.agent.chat.skills.deleted', { title })).join(', ') })}
         </p>
       )}
+      {!streaming && message.depth && <LookLine check={message.depth} actions={props.look?.(message.id)} locale={props.locale} />}
       {!streaming && <AnswerChanges message={message} place={props.place} {...(props.onFollow ? { onFollow: props.onFollow } : {})} />}
       {cardsInOrder(message.proposals).map((p) => (
         <Fragment key={p.id}>
@@ -1047,6 +1064,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
             testsWrite={props.state.testsWrite}
             problem={problemIsAt(props.state.problem, message.id, p.id) ? props.state.problem : null}
             locale={props.locale}
+            orgId={props.orgId}
             onApply={props.onApply}
             onTakeBack={props.onTakeBack}
             onAskConfirm={props.onAskConfirm}
@@ -1317,7 +1335,9 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   const isQuiet = isDocked && isUnderWay && !tooLong && !waiting && !failed && !gone && chars < AGENT_CHAT_LIMITS.messageChars * 0.8
   // TIM-4: the card of an answer that waits in line has the way to end it
   const inLine = streaming !== null && isInLine(streaming) && !!props.line?.own
-  const working = streaming && !(inLine && !props.progress?.connectingAgain) && (
+  // TIM-1: the card of longer work says it, with its own Stop right above the box. Once there is text under the card it may have scrolled away
+  const isSaidOnCard = streaming !== null && workNow(streaming) !== null && isProgressShown(streaming) && props.progress?.onStop !== undefined && streaming.text === '' && !props.progress.connectingAgain
+  const working = streaming && !isSaidOnCard && !(inLine && !props.progress?.connectingAgain) && (
     <div className="flex items-center gap-2" data-chat-streaming="">
       <span className="text-label-sm text-foreground/70" role={props.progress ? 'status' : undefined} data-chat-connecting-again={props.progress?.connectingAgain || undefined}>
         {t(props.progress?.connectingAgain ? 'specs.agent.chat.progress.connectingAgain' : streaming.summary ? 'specs.agent.chat.summary.writing' : 'specs.agent.chat.answering')}
@@ -1408,6 +1428,8 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
           ))}
         </ol>
       )}
+      {/* before the long list of an empty chat, else nobody sees it there */}
+      {props.line?.below}
       {props.starters && !props.setup && !state.opening && state.chatId === null && state.messages.length === 0 && (
         <SpecStarters
           draft={state.draft}
@@ -1439,7 +1461,6 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
         {/* the place in line is read out from beside its card */}
         {inLine ? '' : openingLiveWords(state.messages, t)}
       </p>
-      {props.line?.below}
       {!isDocked && working}
       {goOn && memory?.memory?.continuedIn && <WentOn chat={memory.memory.continuedIn} onOpen={props.onOpen} />}
       {goOn && !isFull && <GoOnOffer {...goOn} messageCount={state.messages.length} locale={props.locale} />}
@@ -1815,6 +1836,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   // AGT-6: Share, for a person whose role may comment, while sharing is on
   // BIG-2: a page arrives with its text
   const withText = useSetFlag('specs.full_depth', changes?.orgId ?? pick?.orgId ?? null)
+  const look = useLookOfChat(store, state, withText ? changes?.client : undefined, changes?.orgId ?? null)
   const sharingOn = useFlag('specs.agent_chat_sharing', share?.orgId ?? null) && !!share?.canShare
   const [sharing, setSharing] = useState<string | null>(null)
   const [picking, setPicking] = useState<{ at: number | null } | null>(null)
@@ -2074,6 +2096,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         onApply={(messageId, proposalId) => void create(messageId, proposalId)}
         onApplyAll={(messageId, proposalIds) => void createAll(messageId, proposalIds)}
         withText={withText}
+        look={look}
         onTakeBack={(messageId, proposalId) => void store.takeBack(messageId, proposalId)}
         onAsk={(text) => void store.ask(text)}
         onTell={() => question.current?.focus()}
@@ -2098,7 +2121,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         {...(changes?.onFollow ? { onFollow: changes.onFollow } : {})}
         questionRef={boxRef}
         {...(layout ? { layout } : {})}
-        {...(pick ? { orgId: pick.orgId } : {})}
+        {...(pick || changes ? { orgId: (pick ?? changes)!.orgId } : {})}
         referencesOn={referencesOn}
         filesOn={filesOn}
         onOpenPicker={(at) => setPicking({ at })}

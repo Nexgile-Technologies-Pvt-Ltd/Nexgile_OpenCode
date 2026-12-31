@@ -52,3 +52,6 @@ know stands there as open.
 
 - Say that something works because it stands in a plan. You wrote cases. Nobody has done them yet.
 - Tests on a system with real data that change or delete something, without saying so in big letters and asking first.
+
+**Language:** write in the one that is asked for. When nobody names one, take the one in which the person writes to you, also for the headings and for the words of the
+forms in this folder.

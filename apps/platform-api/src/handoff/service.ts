@@ -33,6 +33,7 @@ import type { AuditDetailsOf } from '../audit/catalogue.ts'
 import type { AuditSink } from '../audit/sink.ts'
 import { enqueueLookNow } from '../automations/actions/queue.ts'
 import type { HandoffConfig } from '../config.ts'
+import { heldThreads, ROOM_JOB as THREADS_ROOM_JOB } from '../cowork/threads/store.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RunnerCallDeps } from '../modules/runners/call-runner.ts'
 import { workspaceRoleFor } from '../modules/runners/access.ts'
@@ -57,6 +58,7 @@ import type { RunPullRequests } from './pull-requests.ts'
 import { closeSteps, makeSteps } from './steps.ts'
 import { activeRunOfItem, heldRuns, isFinal, itemKeyOf, itemKeysOf, readRun, roundAskedAt, runActor, waitingRuns, type RunRow } from './store.ts'
 import { repositoryArchived } from './workspaces.ts'
+import { requireBudget } from '../modules/usage/budget-gate.ts'
 
 export const DISPATCH_JOB = 'handoff.dispatch'
 export const WATCHDOG_JOB = 'handoff.watchdog'
@@ -206,7 +208,7 @@ export function budgetBounds(config: Pick<HandoffConfig, 'defaultBudgetUsd' | 'm
 }
 
 /** The budget a run keeps (the default when none is given, rounded to cents); 422 `budget_invalid` unless above 0 and at most the maximum. */
-function runBudget(bounds: { defaultBudgetUsd: number; maxBudgetUsd: number }, budgetUsd: number | undefined): number {
+export function runBudget(bounds: { defaultBudgetUsd: number; maxBudgetUsd: number }, budgetUsd: number | undefined): number {
   const max = bounds.maxBudgetUsd
   const budget = Math.round((budgetUsd ?? bounds.defaultBudgetUsd) * 100) / 100
   if (!Number.isFinite(budget) || !(budget > 0) || budget > max) {
@@ -263,9 +265,10 @@ export async function enqueueWatchdog(tx: OrgTx, runId: string, deadline: number
   await IN_TX.enqueue({ kind: WATCHDOG_JOB, payload: { runId, deadline, round }, dedupeKey, maxAttempts: 3, runAt: new Date(deadline) }, tx)
 }
 
-/** A run of the organisation takes no place any more: the ones that a limit held may start. In the transaction that ended it. */
+/** A run or a thread from outside takes no place any more: the ones that a limit held may start. In the transaction that ended it. */
 export async function roomFreed(tx: OrgTx, reason: string): Promise<void> {
   if ((await heldRuns(tx, 1)).length > 0) await IN_TX.enqueue({ kind: ROOM_JOB, payload: { orgId: tx.orgId }, dedupeKey: `handoff-room:${reason}`, maxAttempts: 3 }, tx)
+  if ((await heldThreads(tx, 1)).length > 0) await IN_TX.enqueue({ kind: THREADS_ROOM_JOB, payload: { orgId: tx.orgId }, dedupeKey: `cowork-threads-room:${reason}`, maxAttempts: 3 }, tx)
 }
 
 /** The next look at what a queued run waits for, in the transaction that made or looked at it. */
@@ -428,6 +431,7 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
   const waitsFor = open.filter((key) => !forced.includes(key)).slice(0, 1000)
   const waits = !input.force && waitsFor.length > 0
   if (input.source === 'person' && !input.rateChecked) await checkPersonRate(env, tx, input.requestedBy, nowMs)
+  await requireBudget(tx, { userId: input.requestedBy, work: 'cloud_run' })
   // one that waits for other work takes no place yet: it looks for one when that is done
   const room = waits ? null : await noRoomFor(config, tx, budget, nowMs)
   if (room && input.source === 'automation' && !input.byLabel) refuseForRoom(env, tx.orgId, room)
@@ -550,6 +554,7 @@ export async function createCloudTaskRun(env: HandoffEnv, tx: OrgTx, input: Crea
   if (repository.archived) throw repositoryArchived([repository.fullName])
 
   const nowMs = env.now()
+  await requireBudget(tx, { userId: input.requestedBy, work: 'cloud_run' })
   await lockOrgHandoff(tx)
   const room = await noRoomFor(config, tx, budget, nowMs)
   if (room) refuseForRoom(env, tx.orgId, room)

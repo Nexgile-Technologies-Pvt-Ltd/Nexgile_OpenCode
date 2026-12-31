@@ -93,6 +93,8 @@ registerNotificationLink('workspace.asked_for', (_item, org) => orgPath(org, '/a
 // company's directory to the page where the owners make the next one
 registerNotificationLink('api_token.expiring', (item, org) => (item.payload.directory === true ? orgPath(org, '/settings/sso') : payloadString(item, 'kind') === 'service' ? orgPath(org, '/settings/api-tokens') : '/account/api-tokens'))
 registerNotificationLink('quota.warning', (_item, org) => orgPath(org, '/settings/usage'))
+registerNotificationLink('budget.organization', (_item, org) => orgPath(org, '/settings/usage'))
+registerNotificationLink('budget.person', () => '/account/usage')
 registerNotificationLink('member.joined', (_item, org) => orgPath(org, '/settings/members'))
 registerNotificationLink('setup.handover_finished', (_item, org) => orgPath(org, '/settings/setup'))
 registerNotificationLink('setup.handover_ending', (_item, org) => orgPath(org, '/settings/setup'))
@@ -104,7 +106,14 @@ registerNotificationLink('role_request.accepted', (_item, org) => orgPath(org, '
 registerNotificationLink('member.access_ending', (_item, org) => orgPath(org, '/settings/members'))
 registerNotificationLink('billing.payment_failed', (_item, org) => orgPath(org, '/settings/billing'))
 registerNotificationLink('git.', (_item, org) => orgPath(org, '/settings/git'))
+// PRQ-6: a person's own account, not the organisation's connection
+registerNotificationLink('git.account_needed', () => '/account/git-accounts')
 registerNotificationLink('ai.', (_item, org) => orgPath(org, '/settings/ai'))
+// SCN-1: the one finding, or those of the repository
+registerNotificationLink('security.', (item, org) => {
+  const [finding, repository] = [payloadString(item, 'findingId'), payloadString(item, 'repositoryId')]
+  return orgPath(org, `/agents/security${finding ? `/${enc(finding)}` : repository ? `?repository=${enc(repository)}` : ''}`)
+})
 registerNotificationLink('knowledge.connection_ending', (_item, org) => orgPath(org, '/settings/connections'))
 registerNotificationLink('knowledge.relay_away', (_item, org) => orgPath(org, '/settings/connections'))
 registerNotificationLink('org.suspended', (_item, org) => orgPath(org, '/agents'))

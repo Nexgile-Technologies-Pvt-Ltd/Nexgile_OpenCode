@@ -12,6 +12,9 @@
  * person adds and removes one by one, have no switch (PLT-06). RPO-9: while `cloud.git_relay` is on, a Git server inside the company's network, which a relay there reaches
  * (`RelayGitDialog.tsx`); its card says how that relay does (`RelayedConnection.tsx`), and is read again while the page is open.
  *
+ * PRQ-1: while `cloud.auto_review` is on, each repository of a host whose pull requests can be reviewed has the switch of the automatic review
+ * (`ReviewSwitch.tsx`), which owners and admins press and everybody else reads.
+ *
  * A colleague who was handed this step (`org.handedStep`, docs/cloud/setup.md) sees what is connected and connects a host;
  * the repositories, removing a connection and the rules below stay with the organisation's people.
  *
@@ -29,7 +32,7 @@ import { canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-
 import { InstallButton } from '../../cloud/agents/InstallButton'
 import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
-import { flagsStore, useFlag } from '../../shell/flags'
+import { flagsStore, useFlag, useSetFlag } from '../../shell/flags'
 import { hostNameKey } from '../../shell/git-host-name'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../shell/ShellLink'
@@ -38,8 +41,11 @@ import { navigateShell } from '../../shell/router'
 import { hasRoute } from '../../account/AccountLayout'
 import { ConfirmByTyping } from '../components/ConfirmByTyping'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { CommitNamesPanel } from '../CommitNamesPanel'
 import { PersonAccessPanel } from '../PersonAccessPanel'
 import { RepositoryTemplatesPanel } from '../RepositoryTemplatesPanel'
+import { choiceOf, useReviewRepositories, type ReviewRepositories } from '../review-repositories'
+import { ReviewSwitch } from '../ReviewSwitch'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListEmpty } from '../components/SettingsList'
@@ -86,6 +92,8 @@ const HOSTS = {
 } as const
 type DialogHost = keyof typeof HOSTS
 const DIALOG_HOSTS = Object.keys(HOSTS) as DialogHost[]
+/** The hosts whose pull requests are reviewed by themselves (PRQ-1): the platform's `REVIEW_PROVIDERS`. */
+const REVIEWED: ReadonlySet<GitInstallation['provider']> = new Set(['github'])
 /** The host whose dialog a connection was made in; null for GitHub, whose App is installed there. */
 const dialogHostOf = ({ provider, connection }: GitInstallation): DialogHost | null => (connection?.relay ? 'relay' : provider === 'github' ? null : provider)
 
@@ -104,6 +112,8 @@ export default function GitPage() {
   const { canManage } = gitControls(org.role)
   const handed = org.handedStep !== undefined
   const usesAi = useFlag('cloud.ai', org.orgId)
+  const reviewOn = useSetFlag('cloud.auto_review', org.orgId) && !handed
+  const reviews = useReviewRepositories(org.orgId, reviewOn)
   const wayBack = useWayBack(org.slug)
   const [returned] = useState(() => installReturnOf(window.location.search))
   const [installations, setInstallations] = useState<GitInstallation[] | null>(null)
@@ -111,8 +121,10 @@ export default function GitPage() {
   const [round, setRound] = useState(0)
   const [removing, setRemoving] = useState<GitInstallation | null>(null)
   const [removed, setRemoved] = useState<Removed | null>(null)
+  // behind rollout flags (RPO-9, PRQ-6): offered only once the platform answered that they are on
   useFlag('cloud.git_relay', org.orgId)
-  // behind a rollout flag (RPO-9): offered only once the platform answered that it is on
+  useFlag('cloud.person_commits', org.orgId)
+  const names = flagsStore.isSetOn(org.orgId, 'cloud.person_commits')
   const on: Record<DialogHost, boolean> = { gitlab: true, generic: true, azure_devops: useFlag('cloud.azure_devops', org.orgId), bitbucket: useFlag('cloud.bitbucket', org.orgId), relay: flagsStore.isSetOn(org.orgId, 'cloud.git_relay') }
   // a relay is chosen from the organisation's own, which stay with its people
   const offered = DIALOG_HOSTS.filter(host => on[host] && !(handed && host === 'relay'))
@@ -278,6 +290,7 @@ export default function GitPage() {
             name={connectionName(inst, installations, t)}
             canManage={canManage}
             relaysOn={on.relay}
+            reviews={reviewOn && REVIEWED.has(inst.provider) ? reviews : null}
             onRemove={() => setRemoving(inst)}
             onRefreshed={refreshCards}
             onReplace={host ? () => setConnecting({ host, replacing: inst }) : undefined}
@@ -288,6 +301,9 @@ export default function GitPage() {
 
       {/* SCP-9: what new repositories start from; read again when a connection was removed */}
       {!handed && installations && installations.length > 0 && hasRoute('specs.repositoryTemplates.list') && <RepositoryTemplatesPanel key={installations.length} />}
+
+      {/* PRQ-6: whose name stands on what agents commit */}
+      {!handed && names && hasRoute('git.settings.get') && <CommitNamesPanel canEdit={canManage} />}
 
       {/* BRN-4: whose access the agent reads with */}
       {!handed && usesAi && hasRoute('git.settings.get') && <PersonAccessPanel canEdit={canManage} />}
@@ -371,12 +387,14 @@ function ConnectedHosts({ installations }: { installations: readonly GitInstalla
 }
 
 /** One installation: what it is, its repositories, and (owners and admins) Refresh list and Remove. */
-function InstallationSection({ inst, name, canManage, relaysOn, onRemove, onRefreshed, onReplace, onHooks }: {
+function InstallationSection({ inst, name, canManage, relaysOn, reviews, onRemove, onRefreshed, onReplace, onHooks }: {
   inst: GitInstallation
   /** What its buttons call it: with its host, where another connection has the same name. */
   name: string
   canManage: boolean
   relaysOn: boolean
+  /** The automatic review of its repositories; null where there is none. */
+  reviews: ReviewRepositories | null
   onRemove(): void
   /** "Refresh list" may have changed what the card says: the right to push, or that the host refuses the sign-in. */
   onRefreshed(): void
@@ -499,6 +517,13 @@ function InstallationSection({ inst, name, canManage, relaysOn, onRemove, onRefr
         </span>
       ),
     },
+    ...(reviews
+      ? [{
+          key: 'review',
+          header: t('web.settings.git.review.column'),
+          cell: (r: Repository) => <ReviewSwitch repository={r} choice={reviews.choices && choiceOf(reviews.choices, r.id)} canEdit={canManage} isBusy={reviews.busy.has(r.id)} onChange={next => void reviews.change(r.id, next)} />,
+        }]
+      : []),
     { key: 'pushed', header: t('web.settings.git.columnPushed'), wideOnly: true, cell: r => (r.pushedAt ? formatDate(r.pushedAt, locale) ?? '' : '') },
     ...(isListed
       ? [{
@@ -578,6 +603,13 @@ function InstallationSection({ inst, name, canManage, relaysOn, onRemove, onRefr
           {wait.left > 0 && <p role="status" className="text-label-sm text-foreground/70" data-sync-wait="">{t('web.settings.git.syncWait', { count: Math.ceil(wait.left / 60) })}</p>}
           {syncNotice && wait.left === 0 && <p role="status" className="text-label-sm text-foreground/70">{t('web.settings.git.syncQueued', { host: t(hostNameKey(inst.provider)) })}</p>}
           <ProblemNotice problem={problem} />
+          {reviews && !inst.suspended && (
+            <div className="flex flex-col items-start gap-2 text-label-sm text-secondary" data-review-help="">
+              <p>{t(canManage ? 'web.settings.git.review.help' : 'web.settings.git.review.helpReader')}</p>
+              {reviews.problem && <ProblemNotice problem={reviews.problem} inline />}
+              {reviews.problem && !reviews.choices && <SecondaryButton onClick={reviews.retry}>{t('cloud.common.retry')}</SecondaryButton>}
+            </div>
+          )}
           {inst.connection && relay && <RelayedConnection connection={{ ...inst.connection, relay }} isOn={relaysOn} now={serverNow()} />}
           {inst.connection && host && host !== 'relay' && (
             <ConnectionCredential connection={inst.connection} kind={t(host === 'azure_devops' ? METHOD_KEYS[inst.connection.signIn].label : 'web.settings.git.bitbucket.token')} now={serverNow()} scoped={host === 'azure_devops' && pushesByScope(inst.connection)} />

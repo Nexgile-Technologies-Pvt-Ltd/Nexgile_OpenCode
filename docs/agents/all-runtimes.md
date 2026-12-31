@@ -55,6 +55,69 @@ their role there may see. In an area without the [new part](new-parts.md) `runs`
 
 Without the setting the numbers are plain, and Studio does not know the address: the name of a server inside a company does not go out by itself.
 
+## Reports for any days
+
+Press **Reports for any days** on the page. `/o/<organisation>/studio/all-runtimes/use` answers "what did the agents of all Runtimes cost in the last quarter, by
+cost centre and then by agent, and how fast were they?". It is the report that [each Runtime has for one area](usage.md#any-days), over all of them.
+The tab beside it, [who builds](who-builds.md), is about the people who make the agents.
+
+- **The time**: today, yesterday, this and last week, the last 7, 30 and 90 days, this and last month and quarter, the last 6 and 12 months, or two days. The names
+  go by the time zone of the organisation. A run counts on the day on which it began, in the time zone of its area.
+- **Compared with** the time before, the year before, or nothing.
+- **By** Runtime, area, unit, package, agent, workflow, release, model, person, cost centre, day, week or month, **then by** a second one. A run with two agents, or
+  with two models, stands in the lines of both and once in the sum. So two of agent, workflow, release and model never go together: which agent used which model
+  says the Console of the Runtime.
+- **Columns**: runs, conversations, people, tokens, cost, times, errors, runs that asked a person, scores and saved time. The browser remembers them, and they are
+  in the files too.
+- **A file** for a spreadsheet, with commas or for Excel. The [record](../cloud/audit-log.md) says who took it, and for which days.
+
+The address keeps everything but the columns, so a link shows the same report to somebody else, of what they may see.
+
+Middle, average and 95 of 100 come from sums of rough times, as in a Runtime: at most one of 100 beside the exact ones. The mean of two means never stands here.
+
+### What a Runtime tells for it
+
+By itself, only [what the page above has](#what-a-runtime-tells-and-what-it-keeps-back): runs, failed runs, cost and scores of each package. The report says "Not told"
+for all else, and names the areas below **What some areas do not tell**. An administrator of an area decides what more leaves the network, in the Console under
+**Studio**, **What Studio gets to know of the use**, with a reason, or in the settings file as [`tellsUse`](area-settings.md#which-settings):
+
+| `tellsUse` | Studio gets for each day |
+| --- | --- |
+| `no`, as without it | Nothing more |
+| `numbers` | Conversations, tokens, times, runs that asked a person and saved time: by agent, workflow, release, model and cost centre |
+| `people` | Also for whom it was: the name and the email address of each person, and the names of programs |
+
+- **More than before needs a second administrator**, less holds at once. What the settings file says is the most that the page of the Console can allow. Every change stands
+  in the [record of the area](record.md).
+- **With `numbers`, Studio never gets a name**, nor anything else that tells two people apart. So the column People says "Not told": nobody can count a person once over several days without knowing who
+  it is.
+- **With `people`**, only an Owner or an Admin sees the lines of single people, in the page, the file and the route. In some countries a works council has to agree before a company looks at what single people do. Ask it before you choose this.
+- **No text leaves the Runtime**: no question, no answer, no title of a case. The messages have fields for ids, names, days, times and numbers, and Studio refuses all else.
+- What `studio.keepsBack` names stays back here too.
+- Less than before also counts for the days before: the Runtime sends those days again without it, and Studio keeps only the newest.
+
+The Runtime sends whole days, about every five minutes and only those that changed. A day replaces what Studio had of it, so twice counts once. After you allow more, it sends the days
+before as well, a few with each message, up to 400 days back.
+
+### When something is missing
+
+**Numbers are missing here** names each Runtime that was not heard for a part of these days, when it was heard last, and from which day on its numbers are not in the
+report. They come as soon as it is back. Of a Runtime whose key was taken back they never come, and the report says that too. A number that nobody tells is "Not told", never 0, and stays empty
+in a file.
+
+### For finance programs
+
+The same report with an [API token](../cloud/api-tokens.md) of somebody who sees it:
+
+```sh
+curl -H "Authorization: Bearer ngp_…" \
+  "https://app.example.com/api/v1/orgs/<organisation>/studio/all-runtimes/use/file?time=last_quarter&by=cost_centre&then=agent"
+```
+
+`time`, or `from` and `to`; `beside` (`before`, `year_ago` or `nothing`), `by`, `then`; `as` (`csv` or `xlsx`). Without `separator`, the file is for a program and never changes its form: `from`, `to`, the columns of `by`
+and `then`, and then those of [a Runtime's own file](usage.md#a-report-for-any-days), from `runs` to `saved_minutes`. A name that an area does not tell is `(not told)`, and a number that it does not tell is empty.
+A new column comes at the end. `/use` instead of `/use/file` answers JSON, with at most 1,000 lines and 5,000 within them.
+
 ## The email on Mondays
 
 Press **Email on Mondays**. Each Monday from 06:00 UTC you get the sums of the seven days until Sunday beside those of the week before, how many Runtimes are not

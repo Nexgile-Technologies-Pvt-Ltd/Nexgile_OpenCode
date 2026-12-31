@@ -42,6 +42,7 @@ stateDiagram-v2
     running --> stopping: desired stopped (api_stop, idle, repository_removed, owner_left, suspended)
     running --> starting: crash_restart
     running --> failed: crash_loop
+    note left of failed: on a customer's machine also machine_away, machine_removed
     stopping --> stopped: runner stopped (volume kept)
     stopped --> starting: wake (api_start, connect, scheduled, github_event, gitlab_event, azure_devops_event, platform_call)
     failed --> starting: Start pressed, or a platform_call for a project agent's workspace (restart_count reset)
@@ -58,7 +59,7 @@ stateDiagram-v2
 | `running` | Ready. Every pass checks the provider's status; a runner that is not running is a crash |
 | `stopping` | `stop` with `RUNNER_STOP_GRACE_SECONDS`, so RUN-01 can flush and RUN-08 save its tasks. A runner that has not stopped after 5 minutes is removed (`runner_stop_forced`) |
 | `stopped` | No runner (or a stopped one kept for its wake); the volume is kept |
-| `failed` | Gave up: `start_timeout`, `provider_error` or `crash_loop`. `desired_state` becomes `stopped`, so a connection does not wake it; the owner presses Start. A project agent's workspace, which is on nobody's screen, starts again with the next question or job, from one minute after it failed |
+| `failed` | Gave up: `start_timeout`, `provider_error` or `crash_loop`; on a machine of the organisation also `machine_away` and `machine_removed` ([own-machines.md](own-machines.md)). `desired_state` becomes `stopped`, so a connection does not wake it; the owner presses Start. A project agent's workspace, which is on nobody's screen, starts again with the next question or job, from one minute after it failed |
 | `deleting`, `deleted` | The runner is removed at once; the volume, the workspace's secrets and its keys after `WORKSPACE_VOLUME_RETENTION_DAYS` (default 7) by `runner.volume_delete` |
 
 **Crashes.** A `running` runner whose provider status is not `running` is restarted as a new runner instance
@@ -182,8 +183,9 @@ evaluation 91 of 100 estimates were right within a factor of two.
 people who are only in that project, such as guests) say how many workspaces run and may run, how many requests wait, the person's own
 requests with their place and about how long it takes, and the workspaces that are in use (`line/who.ts`). What the list says about others:
 
-- Work that a project shows its people anyway (jobs, long runs, tests, sessions with lost programs, cloud runs) comes with its title and the
-  name of its person, for whoever may open that project. For everybody else it is only "an agent, since 14:05".
+- Work that a project shows its people anyway (jobs, long runs, tests, sessions with lost programs, cloud runs) comes with the name of its person,
+  for whoever may open that project. For everybody else it is only "an agent, since 14:05". Only own work has a title: not everybody in a project
+  may read every page of it.
 - A question to an agent and an answer of Studio's assistant belong to one person. Others see that one is answered, never whose, about what
   or its id. A workspace of Cowork shows its name and owner to whoever may see it in the list of workspaces.
 - A guest gets the numbers and their own requests, not the list.
@@ -351,6 +353,44 @@ bootstrap token (delivered as a file, never logged), RUN-09's security profile a
 `FakeRunnerProvider` (`providers/fake.ts`) keeps runners in memory, reports `running` right after `start`, counts
 calls per method and has failure switches for tests. It is the `test` default.
 
+### Copies of a volume, for threads
+
+`RunnerProvider.copies` (`volume-copies.ts`, MCH-1) copies the volume of a workspace while it runs, so that the machine of a
+thread starts with all of its files. It is not `VolumeSnapshots`, which makes backups: a copy is there within seconds, serves
+the threads that start close together, and goes afterwards. Why it is built this way:
+[ADR 0045](../adr/0045-a-thread-machine-is-a-hidden-workspace.md).
+
+A copy is made in steps, because the workspace must not write in one of them:
+
+1. `begin(copyRef, { orgId, workspaceId })` does what can be done while the workspace works.
+2. platform-api asks the runner to hold still (`machine:hold`,
+   [the runner's README](../../apps/cloud-runner/README.md#the-volume-of-a-thread-mch-1)). Every program of the workspace
+   stands still between two writes, so that a copy of this moment is what the disk would be after a power cut. Git and
+   databases are built to open that.
+3. `cut()` ends with the content of this moment fixed. The runner lets the programs go on.
+4. `settled()` waits until the copy can be used.
+
+If the runner had to let go before the cut had ended (`holdMaxMs`), the copy is deleted and made again.
+
+| | Docker | Fly.io | Kubernetes |
+| --- | --- | --- | --- |
+| The copy | a volume `nexgile-copy-<id>` with the files | a fork of the volume (`source_volume_id`) | a `VolumeSnapshot` |
+| What `begin` does | copies all files, then what changed, until little is left | nothing | nothing |
+| What `cut` does | copies the last changes | creates the fork | creates the snapshot and waits until the storage has taken it |
+| The volume of a thread | an overlay on the copy: all threads read the same files, and each one keeps what it changes | a fork of the copy | a claim with the snapshot as its source |
+| When the copy can go | when the last volume made from it is gone (`neededUntil: 'volume_deleted'`) | once the threads have started | once the threads have started |
+| What the copy holds | only what a thread gets | the whole disk; the runner of the thread removes the rest first | as Fly.io |
+
+**What was not proven.** Fly.io and Kubernetes were tested against their doubles (`providers/fly-fake-api.ts`, the fake API
+server of `kubernetes-host.test.ts`) and not in an account. Fly.io documents that a fork copies the blocks of a volume, but
+not at which moment of the call the content is fixed. The hold covers the whole call, so it is safe if that moment lies within
+it. `VolumeSnapshots` cannot serve threads there: a snapshot that is asked for is made in the background at a time nobody
+is told.
+
+`ensureVolume` takes `from: { copyRef }`. A copy, and a volume made from one, carry the labels of this platform, and
+`listCopies()` answers only for them, so that the daily clean-up never sees those of another installation.
+`volume-copies-contract.ts` is the suite that every binding passes.
+
 The production adapter for staging and production is `HostedRunnerProvider` (`providers/hosted.ts`, OPS-11), written
 against a provider-neutral `RunnerHost`; `RUNNER_PROVIDER=kubernetes` binds it to the runners' Kubernetes cluster
 (`providers/kubernetes-host.ts`, OPS-11 M2). See [runner-hosting.md](runner-hosting.md).
@@ -469,6 +509,9 @@ select at, from_state, to_state, reason from workspace_events where workspace_id
 - `provider_error`: the provider kept failing (`runner_provider_error` names the method). Fix the host (Docker daemon,
   a missing image, the network).
 - `crash_loop`: the runner crashed `RUNNER_MAX_RESTARTS` times in 10 minutes.
+- `machine_away`: the workspace runs on a machine that the organisation connected itself, and that had no connection while the workspace started. It starts
+  when somebody presses Start after the machine is back ([own-machines.md](own-machines.md)).
+- `machine_removed`: that machine was removed from the organisation. The workspace cannot start any more and can only be deleted.
 
 Then the owner (or an organisation admin) presses Start (`POST …/start`), which resets `restart_count`. Nothing wakes a
 failed workspace by itself.

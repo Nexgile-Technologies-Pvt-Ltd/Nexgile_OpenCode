@@ -11,7 +11,7 @@ import type { ComponentType, LazyExoticComponent } from 'react'
 import { i18n } from '@nexgile/shared/i18n'
 import { lazyCode as lazy } from '@nexgile/ui/lazy-part'
 import type { FlagKey } from '@nexgile/platform-client'
-import { loadAppStrings, loadStudioStrings, withSpecsStrings } from '../app-strings'
+import { loadAppStrings, loadStudioStrings, withSecurityStrings, withSpecsStrings } from '../app-strings'
 import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
 import { GUEST_INVITE_PATH } from '../guest/paths'
 import { SETUP_STEP_PATH } from '../setup-step/steps'
@@ -34,6 +34,7 @@ export type ShellRouteName =
   | 'orgNew'
   | 'oauthDone'
   | 'invite'
+  | 'preview'
   | 'guestInvite'
   | 'guestHome'
   | 'guestDocument'
@@ -44,7 +45,10 @@ export type ShellRouteName =
   | 'connectionTries'
   | 'connectionTry'
   | 'tryLink'
+  | 'readyProject'
+  | 'improveLink'
   | 'givenProjects'
+  | 'hostedRuntimes'
   | 'setupStep'
   | 'account'
   | 'accountTab'
@@ -57,6 +61,7 @@ export type ShellRouteName =
   | 'agentsNew'
   | 'workspace'
   | 'workspaceCreation'
+  | 'security'
   | 'orgSettingsHome'
   | 'orgSettings'
   | 'specs'
@@ -114,6 +119,7 @@ const loadHome = () => import('../home/HomePage')
 const HomePage = lazy(loadHome)
 const loadCowork = () => import('../cloud/agents/CoworkPage')
 const CoworkPage = lazy(loadCowork)
+const SecurityPage = lazy(withSecurityStrings(i18n, () => import('../cloud/security/SecurityPage')))
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
 const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage').then(module => ({ default: module.WorkspaceCreationPage })))
 
@@ -138,7 +144,9 @@ async function loadStudio() {
 }
 const StudioArea = lazy(loadStudio)
 const TryLinkPage = lazy(async () => ({ default: (await loadStudio()).TryLinkPage }))
+const ImproveLinkPage = lazy(async () => ({ default: (await loadStudio()).ImproveLinkPage }))
 const GivenProjectsPage = lazy(async () => ({ default: (await loadStudio()).GivenProjectsPage }))
+const HostedRuntimesPage = lazy(async () => ({ default: (await loadStudio()).HostedRuntimesPage }))
 
 // Code and translations only. No project reads, workspace creation or runner
 // connections until the chosen product actually renders.
@@ -200,10 +208,18 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'runLink', pattern: '/run/:runId', page: RunLinkPage, signIn: true, area: 'specs' },
   // MDL-4: from the models of a Runtime to a conversation with them, which names the package and not the project
   { name: 'tryLink', pattern: '/try-models', page: TryLinkPage, signIn: true, area: 'studio' },
+  // APP-1: from the Console of a Runtime to a ready project, for whoever is in one organisation or in several
+  { name: 'readyProject', pattern: '/ready-projects/:readyId', page: lazy(() => import('./ReadyProjectRedirect')), signIn: true, area: 'studio' },
+  // EVA-4: from the low marks of a round of judging to what goes wrong most with the agents of a package
+  { name: 'improveLink', pattern: '/improve-agent', page: ImproveLinkPage, signIn: true, area: 'studio' },
   // LIB-4: what organisations sent for all others, for the people at Nexgile who check it. For everybody else there is no such page
   { name: 'givenProjects', pattern: '/given-projects', page: GivenProjectsPage, signIn: true, area: 'studio' },
+  // RDY-8: the hosted Runtimes of all organisations, for the people of Nexgile who run and support them. For everybody else there is no such page
+  { name: 'hostedRuntimes', pattern: '/hosted-runtimes', page: HostedRuntimesPage, signIn: true, area: 'studio' },
   // A step of an organisation's setup handed to a colleague (docs/cloud/setup.md): the link of the email
   { name: 'setupStep', pattern: SETUP_STEP_PATH, page: lazy(() => import('../setup-step/SetupStepPage')), signIn: false, area: 'settings' },
+  // SHW-1: the way to an app that runs in somebody's workspace; signed out it offers the sign-in itself
+  { name: 'preview', pattern: '/previews/:name', page: lazy(() => import('../previews/PreviewPage')), signIn: false, area: 'workspace' },
   // WEB-15's account area: WEB-03's page is its first tab (profile); the other tabs are /account/<tab>
   { name: 'account', pattern: '/account', page: AccountLayout, signIn: true, area: 'account' },
   { name: 'accountTab', pattern: '/account/:tab', page: AccountLayout, signIn: true, area: 'account' },
@@ -225,6 +241,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   // A creation's own tab (WEB-09's Open in browser): the workspace page above with only the creation's view, on the
   // same runner connection (on the development server: /__dev/runner/creation)
   { name: 'workspaceCreation', pattern: '/o/:orgSlug/agents/w/:workspaceId/creation', page: WorkspaceCreationPage, signIn: true, area: 'frames', fullScreen: true },
+  // SCN-1: what is weak in the code, and one finding (docs/cloud/security-findings.md)
+  { name: 'security', pattern: '/o/:orgSlug/agents/security/*', page: SecurityPage, signIn: true, area: 'agents', flag: 'cloud.findings', flagOffByDefault: true },
   // WEB-07's settings frame: its pages register in settings/pages/index.ts (WEB-07, WEB-16, WEB-17, WEB-18, OPS-07
   // data, PLT-18 sso, SPC pages); PLT-05's install callback lands on its Git page
   { name: 'orgSettingsHome', pattern: '/o/:orgSlug/settings', page: lazy(() => import('./OrgRedirect').then(module => ({ default: module.OrgSettingsRedirect }))), signIn: true, area: 'settings' },

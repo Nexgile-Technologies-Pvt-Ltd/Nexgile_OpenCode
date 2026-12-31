@@ -77,6 +77,8 @@ export const SESSION_PERSISTENT_FIELDS = [
   'specReviews',
   // A turn is under way: a start that finds it knows the turn was cut off (unfinished-turn.ts)
   'turnInFlight',
+  // The agent was told the first page of its repository's wiki, and its memory still has it (stored only then)
+  'isWikiTold',
   // Sharing
   'sharedUrl', 'sharedId',
   // Plan execution
@@ -235,6 +237,8 @@ export interface SessionConfig {
   specReviews?: Record<string, SpecReviewRecord>;
   /** A turn is under way, since `startedAt` (ms), in the process `pid`; still there after a start means it was cut off. */
   turnInFlight?: { startedAt: number; pid: number };
+  /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
+  isWikiTold?: boolean;
   /**
    * Pending plan execution state - tracks "Accept & Compact" flow.
    * When set, indicates a plan needs to be executed after compaction completes.
@@ -294,6 +298,8 @@ export interface SessionConfig {
     timestamp?: number;
     /** 1 for a session an automation created from a user event; +1 per automation-created hop. */
     depth?: number;
+    /** AUT-1: the platform's id of what came in from outside and started it: the same start again finds this session. */
+    startId?: string;
   };
   /** Workspace-scoped project id this session belongs to (undefined = unbound). */
   projectId?: string;
@@ -414,6 +420,8 @@ export interface SessionHeader {
   specReviews?: Record<string, SpecReviewRecord>;
   /** A turn is under way, since `startedAt` (ms), in the process `pid`; still there after a start means it was cut off. */
   turnInFlight?: { startedAt: number; pid: number };
+  /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
+  isWikiTold?: boolean;
   /**
    * Pending plan execution state - tracks "Accept & Compact" flow.
    * When set, indicates a plan needs to be executed after compaction completes.
@@ -448,6 +456,8 @@ export interface SessionHeader {
     timestamp?: number;
     /** 1 for a session an automation created from a user event; +1 per automation-created hop. */
     depth?: number;
+    /** AUT-1: the platform's id of what came in from outside and started it: the same start again finds this session. */
+    startId?: string;
   };
   /** Workspace-scoped project id this session belongs to (undefined = unbound). */
   projectId?: string;
@@ -566,6 +576,8 @@ export interface SessionMetadata {
   specReviews?: Record<string, SpecReviewRecord>;
   /** A turn is under way, since `startedAt` (ms), in the process `pid`; still there after a start means it was cut off. */
   turnInFlight?: { startedAt: number; pid: number };
+  /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
+  isWikiTold?: boolean;
   /** ID of last message user has read - for unread detection */
   lastReadMessageId?: string;
   /** ID of the last final (non-intermediate) assistant message - for unread detection */

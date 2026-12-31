@@ -9,7 +9,7 @@ import { isActive } from './model'
 import { agentJobStoreFor } from './store'
 
 /** The work whose result is suggestions in the document. */
-const SUGGESTING_KINDS = ['draft', 'refine', 'analyze_requirements'] as const satisfies readonly AgentJobKindName[]
+const SUGGESTING_KINDS = ['draft', 'refine', 'analyze_requirements', 'requirement_form'] as const satisfies readonly AgentJobKindName[]
 
 export function AgentAtWorkLine({ job, file }: { job: Pick<AgentJob, 'status' | 'requestedByName'> | null | undefined; file: string }) {
   const { t } = useTranslation()

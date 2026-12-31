@@ -9,12 +9,14 @@ export const CHANGE_GROUPS = {
   keys: PROOFS.keys,
   roles: PROOFS.roles,
   releases: PROOFS.releases,
+  /** Of a Runtime that Nexgile runs for its customer (RDY-8): whom an administrator let look inside, and what they looked at. */
+  help: ['help.opened', 'help.refused', 'help.ended', 'help.looked'],
 } as const satisfies Record<string, readonly string[]>
 export type ChangeGroup = keyof typeof CHANGE_GROUPS
 export const CHANGE_GROUP_IDS = Object.keys(CHANGE_GROUPS) as ChangeGroup[]
 type ChangeType = (typeof CHANGE_GROUPS)[ChangeGroup][number]
 
-export const CHANGE_KINDS = ['setting', 'settings_file', 'rules', 'rules_ended', 'role_given', 'role_taken', 'key_made', 'key_ended', 'secret_given', 'secret_removed', 'old_secret_ended', 'encryption_key', 'release'] as const
+export const CHANGE_KINDS = ['setting', 'settings_file', 'rules', 'rules_ended', 'role_given', 'role_taken', 'key_made', 'key_ended', 'secret_given', 'secret_removed', 'old_secret_ended', 'encryption_key', 'release', 'help_opened', 'help_refused', 'help_ended', 'help_looked'] as const
 export type ChangeKind = (typeof CHANGE_KINDS)[number]
 
 export interface ShownChange {
@@ -59,6 +61,10 @@ const READ: Record<ChangeType, (details: Details, name: string | null) => Pick<S
   'alert.secrets_removed': (d) => ({ kind: 'secret_removed', about: text(d.alert), more: null }),
   'encryption_key.changed': (d) => ({ kind: 'encryption_key', about: null, more: text(d.key) }),
   'release.activated': (d) => ({ kind: 'release', about: text(d.package), more: text(d.version) }),
+  'help.opened': (d) => ({ kind: 'help_opened', about: text(d.person), more: d.withTexts === true ? 'texts' : 'numbers' }),
+  'help.refused': (d) => ({ kind: 'help_refused', about: text(d.person), more: null }),
+  'help.ended': (d) => ({ kind: 'help_ended', about: text(d.person), more: text(d.why) }),
+  'help.looked': (d) => ({ kind: 'help_looked', about: text(d.person), more: [text(d.what), text(d.about)].filter((one) => one !== null).join(' ') || null }),
 }
 
 /** Whoever brings in the rules of the organisation stands in the details: `studio`, or `server:` with the name that was given there. */

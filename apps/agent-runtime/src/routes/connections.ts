@@ -82,7 +82,7 @@ const agreedBy = (standing: readonly Standing[]): string[] => standing.flatMap((
 
 const Named = z.object({ id: z.string(), title: z.string() })
 /** What the record of the area says about a connection: `connection.<one of these>`. */
-const CONNECTION_CHANGES = ['account_connected', 'account_taken_back', 'secret_stored', 'secret_removed', 'secret_end_set', 'old_secret_ended'] as const
+const CONNECTION_CHANGES = ['account_connected', 'account_taken_back', 'secret_stored', 'secret_removed', 'secret_end_set', 'old_secret_ended', 'check_started'] as const
 /** What the changes of its settings say, as somebody reads them. `given_back`: from then on the settings file has it again. */
 const SETTING_CHANGES = ['added', 'changed', 'removed', 'taken_over', 'given_back'] as const
 const CHANGES = 50
@@ -90,7 +90,7 @@ const WAITING = 20
 export const notThere = (): HttpError => new HttpError('not_found', 'The area has no such connection.')
 
 /** An agent of another platform has a page of its own (other-agents.ts). */
-const KINDS = ['app', 'document_system', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'] as const
+const KINDS = ['app', 'document_system', 'git', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'] as const
 const FIELD_TYPES = ['text', 'number', 'choice', 'long_text', 'yes', 'list', 'words', 'group', 'entries'] as const
 /**
  * What a page asks for. `list`: several texts. `words`: names with a value each. `group`: fields of its own, which are there together or not at all.
@@ -253,6 +253,9 @@ const notRight = ({ code, message }: ConnectionTest): HttpError =>
   new HttpError('conflict', `Nothing was kept, because the test of this database went wrong. ${message ?? ''}`.trimEnd(), { reason: code === 'too_many_rights' ? 'too_many_rights' : 'test_failed', fields: [{ field: 'settings', message: message ?? 'does not work' }] })
 export const onlyInFile = (): HttpError => new HttpError('conflict', 'In this area only the settings file of the installation names connections: the part "settings" is off.', { reason: 'only_in_file' })
 
+/** The knowledge base of each connection to an index of the company, or to a Neo4j in which facts lie. */
+const basesOfConnections = async ({ indexDesk, graphDesk }: Runtime, area: string): Promise<Map<string, { id: string; title: string }>> => new Map([...(await indexDesk.bases(area)), ...(await graphDesk.bases(area))])
+
 /** Saves a connection and its secret, for each kind that a page saves with its settings as a whole. */
 export async function saveConnection(runtime: Runtime, area: string, connection: ConnectionToSave): Promise<z.infer<typeof WasSaved>> {
   if (!hasFeature(runtime.settings, area, 'settings')) throw onlyInFile()
@@ -309,7 +312,9 @@ export const connectionRoutes = [
           test: z.boolean().optional(),
           /** Of a database, a document system or an index of the company, what people call it: `Oracle`. */
           system: z.string().nullable().optional(),
-          /** The titles of the packages that new runs take and that work with it, and of the knowledge bases that read something with it. Of an index of the company, the title of its knowledge base. */
+          /** When a check tried everything with the account of a ready connection, as the connection is now (`connections.check.look`). Null: none has. */
+          checkedAt: Time.nullable().optional(),
+          /** The titles of the packages that new runs take and that work with it, and of the knowledge bases that read something with it. Of an index of the company and of a Neo4j with facts, the title of its knowledge base. */
           usedBy: z.array(z.string()).optional(),
         }),
       ),
@@ -319,14 +324,16 @@ export const connectionRoutes = [
       timeZone: z.string(),
       /** The area is for tests: an action of a ready connection that is for tests can be tried on its page (`connections.tries.start`). */
       isForTests: z.boolean(),
+      /** The address of Studio, whose app store has ready projects for some of these systems. Null: the settings file names none. */
+      studio: z.string().nullable(),
     }),
     async handle({ runtime, area }) {
       const { connections, unused } = await runtime.keptSecrets.list(area)
       const isForTests = runtime.settings.areas.some(({ id, forTests }) => id === area && forTests)
       const isOn = hasFeature(runtime.settings, area, 'connections')
-      const [standing, states, indexes, packages, identities, bases] = isOn
-        ? await Promise.all([runtime.readyConnections.list(area), runtime.repairs.list(area), runtime.indexDesk.bases(area), runtime.releases.inUseWithState(area, { active: true }), runtime.store.inArea(area, (tx) => listIdentities(tx), 'connections.list'), hasFeature(runtime.settings, area, 'knowledge') ? runtime.sourcesOfBases.basesByConnection(area) : new Map<string, string[]>()])
-        : [[], new Map<string, RepairState>(), new Map<string, { title: string }>(), [], [], new Map<string, string[]>()]
+      const [standing, states, indexes, packages, identities, bases, checked] = isOn
+        ? await Promise.all([runtime.readyConnections.list(area), runtime.repairs.list(area), basesOfConnections(runtime, area), runtime.releases.inUseWithState(area, { active: true }), runtime.store.inArea(area, (tx) => listIdentities(tx), 'connections.list'), hasFeature(runtime.settings, area, 'knowledge') ? runtime.sourcesOfBases.basesByConnection(area) : new Map<string, string[]>(), runtime.readyConnections.checked(area)])
+        : [[], new Map<string, RepairState>(), new Map<string, { title: string }>(), [], [], new Map<string, string[]>(), new Map<string, Date>()]
       const [users, all] = [usersOfConnections(packages, identities), await runtime.savedConnections.overview(area)]
       const given = connections.flatMap(({ secret, functionSecrets, eventSecret }) => [secret, eventSecret, ...functionSecrets].flatMap((one) => one?.kept ?? []))
       const names = await namesIn(runtime, area, [...[...unused, ...given].map(({ changedBy }) => changedBy), ...agreedBy(standing), ...testedBy([...states.values()])])
@@ -340,7 +347,7 @@ export const connectionRoutes = [
       const ready = new Map(standing.map((one) => [one.connection, readyOf(one, names)]))
       const kept = <T extends { changedBy: string }>(one: T) => ({ ...one, changedBy: { id: one.changedBy, name: names.get(one.changedBy) ?? null } })
       const secretOf = <T extends ShownSecret>(one: T) => ({ ...one, kept: one.kept && kept(one.kept) })
-      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : [...(users.get(one.name) ?? []), ...(bases.get(one.name) ?? [])] }) })), unused: unused.map(kept), timeZone: zoneOf(runtime, area), isForTests }
+      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(ready.has(one.name) && { checkedAt: checked.get(one.name) ?? null }), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : [...(users.get(one.name) ?? []), ...(bases.get(one.name) ?? [])] }) })), unused: unused.map(kept), timeZone: zoneOf(runtime, area), isForTests, studio: runtime.settings.studio?.address ?? null }
     },
   }),
   route({
@@ -489,7 +496,7 @@ export const connectionRoutes = [
       runs: z.array(z.object({ id: Id, workflow: z.string(), workflowTitle: z.string().nullable(), since: Time })),
       /** The knowledge bases that read something with it. */
       bases: z.array(Named),
-      /** The knowledge base that is searched in this index of the company, or keeps its vectors there. Null: it is no such connection. */
+      /** The knowledge base that is searched in this index of the company, or keeps its vectors there, or whose facts lie in this Neo4j or are asked together with it. Null: it is no such connection. */
       index: Named.nullable(),
     }),
     async handle({ runtime, area, caller, params: { connection } }) {
@@ -511,7 +518,7 @@ export const connectionRoutes = [
         })),
         runs: found.waiting.map(({ id, package: name, workflow, since }) => ({ id, workflow, workflowTitle: titleOf.workflow(name, workflow), since })),
         bases: hasFeature(settings, area, 'knowledge') ? await runtime.sourcesOfBases.basesOf(area, connection) : [],
-        index: (await runtime.indexDesk.bases(area)).get(connection) ?? null,
+        index: (await basesOfConnections(runtime, area)).get(connection) ?? null,
       }
     },
   }),
@@ -584,6 +591,7 @@ export const connectionRoutes = [
       // what waited for the secret goes on now: an account that works again, a system that is to be told the secret of its events, or an index
       await runtime.appAsker.hurryConnection(area, connection)
       await runtime.indexDesk.hurryConnection(area, connection)
+      await runtime.graphDesk.hurryConnection(area, connection)
       runtime.log.info('secret_stored', { area, connection, by: actor.id })
       return { wasCut: result.wasCut }
     },

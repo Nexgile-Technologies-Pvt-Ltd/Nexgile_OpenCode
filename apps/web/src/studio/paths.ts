@@ -7,7 +7,14 @@
  *   runtimes                       the connected Runtimes (STU-12); `#<id>` opens the page at one of them
  *   runtimes/trial                 the Runtime that Nexgile runs for a first try (HST-1)
  *   runtimes/hosted                the Runtime that Nexgile runs for real work (RDY-6)
+ *   runtimes/hosted/state          how often it was there, each break, and what it takes beside its limits (RDY-8)
+ *   runtimes/hosted/copies         its backups, restores and updates, of which `?search=` finds some (RDY-7)
+ *   runtimes/hosted/move           everything of it as one file, and the way to an own Runtime (RDY-7)
  *   all-runtimes                   what works in all of them, what it costs and who answers (OBS-5); `days` and `search` in the query
+ *   all-runtimes/use               the use of all agents for any days (SEE-4); everything that somebody chose in the query
+ *   builders                       who builds, for any days (SEE-4); everything that somebody chose in the query
+ *   findings                       the mistakes that agents make again and again (EVA-7), of which `?search=`, `?state=`, `?severity=`, `?kind=` and `?project=` find some
+ *   findings/:projectId/:findingId one of them: how bad it is, the change that was tried, its history, and how often the work of its agent is looked at
  *   agents                         every agent of every project (#1770), of which `?search=`, `?does=` and `?stage=` find some, and the filters of `agents/register/filters.ts` (LIB-1)
  *   agents/:projectId/:agent       one of them: who answers for it, where it works, its versions, its tests and its cost (LIB-1)
  *   agents/outside/new             the form for an agent of another platform
@@ -53,7 +60,7 @@ export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
 /** Where a copy of a ready skill stands. */
 export type ReadyCopyAt = { in: 'library'; textId: string } | { in: 'project'; projectId: string; name: string }
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'hosted' } | { page: 'allRuntimes' } | { page: 'programs' } | { page: 'mailDesign'; designId: string } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'skillsAddress' } | { page: 'readySkills'; readyId: string | null } | { page: 'newerReadySkill'; at: ReadyCopyAt } | { page: 'skillsTogether'; textId: string } | { page: 'newerSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'hosted' } | { page: 'hostedState' } | { page: 'hostedCopies' } | { page: 'hostedMove' } | { page: 'allRuntimes' } | { page: 'allRuntimesUse' } | { page: 'builders' } | { page: 'programs' } | { page: 'mailDesign'; designId: string } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'findings' } | { page: 'finding'; projectId: string; findingId: string } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'skillsAddress' } | { page: 'readySkills'; readyId: string | null } | { page: 'newerReadySkill'; at: ReadyCopyAt } | { page: 'skillsTogether'; textId: string } | { page: 'newerSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
@@ -68,10 +75,20 @@ export function matchStudioRoute(rest: string): StudioRoute {
   if (rest === 'runtimes' || rest === 'runtimes/') return { page: 'runtimes' }
   if (rest === 'runtimes/trial' || rest === 'runtimes/trial/') return { page: 'trial' }
   if (rest === 'runtimes/hosted' || rest === 'runtimes/hosted/') return { page: 'hosted' }
+  if (rest === 'runtimes/hosted/state' || rest === 'runtimes/hosted/state/') return { page: 'hostedState' }
+  if (rest === 'runtimes/hosted/copies' || rest === 'runtimes/hosted/copies/') return { page: 'hostedCopies' }
+  if (rest === 'runtimes/hosted/move' || rest === 'runtimes/hosted/move/') return { page: 'hostedMove' }
   if (rest === 'all-runtimes' || rest === 'all-runtimes/') return { page: 'allRuntimes' }
+  if (rest === 'all-runtimes/use' || rest === 'all-runtimes/use/') return { page: 'allRuntimesUse' }
+  if (rest === 'builders' || rest === 'builders/') return { page: 'builders' }
   if (rest === 'content-rules' || rest === 'content-rules/') return { page: 'contentRules' }
   if (rest === 'content-rules/try' || rest === 'content-rules/try/') return { page: 'contentRulesTry' }
   if (rest === 'programs' || rest === 'programs/') return { page: 'programs' }
+  if (parts[0] === 'findings') {
+    const [, projectId, findingId] = parts
+    if (parts.length === 1) return { page: 'findings' }
+    return parts.length === 3 && isId(projectId!) && isId(findingId!) ? { page: 'finding', projectId: projectId!.toLowerCase(), findingId: findingId!.toLowerCase() } : { page: 'notFound' }
+  }
   if (parts[0] === 'agents') {
     const [, first, second] = parts
     if (parts.length === 1) return { page: 'agents' }
@@ -138,6 +155,8 @@ export const studioSearchPath = (orgSlug: string, search: string, unitId: string
 export const studioStartPath = (orgSlug: string): string => `${studioPath(orgSlug)}/start`
 /** The list of the designs for emails, in the settings of the organisation. */
 export const mailDesignsPath = (orgSlug: string): string => `/o/${encodeURIComponent(orgSlug)}/settings/mail-designs`
+/** The key that signs them. */
+export const mailDesignKeyPath = (orgSlug: string): string => `${mailDesignsPath(orgSlug)}?page=key`
 export const mailDesignPath = (orgSlug: string, designId: string): string => `${studioPath(orgSlug)}/mail-designs/${designId}`
 export const studioAccessPath = (orgSlug: string): string => `${studioPath(orgSlug)}/access`
 export const studioPersonPath = (orgSlug: string, userId: string): string => `${studioAccessPath(orgSlug)}/people/${userId}`
@@ -147,6 +166,9 @@ export const studioUnitsPath = (orgSlug: string, unitId: string | null = null): 
 export const studioRuntimesPath = (orgSlug: string): string => `${studioPath(orgSlug)}/runtimes`
 export const studioTrialPath = (orgSlug: string): string => `${studioRuntimesPath(orgSlug)}/trial`
 export const studioHostedPath = (orgSlug: string): string => `${studioRuntimesPath(orgSlug)}/hosted`
+export const studioHostedStatePath = (orgSlug: string): string => `${studioHostedPath(orgSlug)}/state`
+export const studioHostedCopiesPath = (orgSlug: string): string => `${studioHostedPath(orgSlug)}/copies`
+export const studioHostedMovePath = (orgSlug: string): string => `${studioHostedPath(orgSlug)}/move`
 export const studioProgramsPath = (orgSlug: string): string => `${studioPath(orgSlug)}/programs`
 
 type Place = Readonly<Record<string, string | null | undefined>>
@@ -161,6 +183,12 @@ export const studioRulesTryPath = (orgSlug: string, place: Place = {}): string =
 /** `place`: what is searched there. */
 export const studioRuntimePath = (orgSlug: string, runtimeId: string): string => `${studioRuntimesPath(orgSlug)}#${runtimeId}`
 export const studioAllRuntimesPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/all-runtimes${queryOf(place)}`
+/** `place`: the time, what stands beside it, the groupings and the columns. */
+export const studioUsePath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/all-runtimes/use${queryOf(place).replaceAll('%2C', ',')}`
+export const studioBuildersPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/builders${queryOf(place).replaceAll('%2C', ',')}`
+/** `place`: what is searched there. */
+export const studioFindingsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/findings${queryOf(place)}`
+export const studioFindingPath = (orgSlug: string, projectId: string, findingId: string): string => `${studioPath(orgSlug)}/findings/${projectId}/${findingId}`
 export const studioAgentsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/agents${queryOf(place)}`
 export const studioAgentPath = (orgSlug: string, projectId: string, agent: string): string => `${studioAgentsPath(orgSlug)}/${projectId}/${encodeURIComponent(agent)}`
 export const studioNewOutsideAgentPath = (orgSlug: string): string => `${studioAgentsPath(orgSlug)}/outside/new`

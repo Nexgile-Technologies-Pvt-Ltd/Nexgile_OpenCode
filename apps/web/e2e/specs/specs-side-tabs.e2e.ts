@@ -15,7 +15,7 @@
  */
 import type { Locator, Page } from '@playwright/test'
 import type { SpecCommentThread } from '@nexgile/platform-client'
-import { isPassingTab, SIDE_TABS as ALL_TABS, type SideTab } from '../../src/specs/editor/side-panel-places.ts'
+import { isOfferedTab, SIDE_TABS as ALL_TABS, type SideTab } from '../../src/specs/editor/side-panel-places.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
@@ -28,7 +28,7 @@ import { addProjectMember, clientOf, createProject, createSpec, expect, openShow
 import { editorContent, seedDocument, selectText, untilStored } from './support/spec-editor.ts'
 
 /** The four that every document has. "A value changed" comes and goes (`specs-value-changes.e2e.ts`). */
-const SIDE_TABS = ALL_TABS.filter((one) => !isPassingTab(one))
+const SIDE_TABS = ALL_TABS.filter((one) => !isOfferedTab(one))
 
 const EDDIE = 'editor@acme.test'
 const VICTOR = 'viewer@acme.test'
@@ -543,6 +543,50 @@ test.describe('the four tabs beside a document', () => {
     await expect(thread(page)).toContainText('Yes, up to the moment of paying.')
     await expect(thread(page)).toBeInViewport()
     await expect(page.locator('[data-frame-said]')).toHaveText(en('specs.frame.tabShown', { tab: en('specs.frame.comments') }))
+  })
+
+  test('in a long text the line of a comment stays where it is when the text gives way to the comment, and when it takes the width again', async ({ page, browser, specsTeam }) => {
+    test.setTimeout(120_000)
+    const long = 'Whoever comes back after a while finds the basket as it was, with every price that has changed marked, and may take a thing out or keep it, whichever they like better at that moment of the day.'
+    const steps = Array.from({ length: 12 }, (_, i) => [`### Requirement ${i + 1}: Step ${i + 1}`, '', `**User Story:** As a customer, I want step ${i + 1}. ${long}`, '', '#### Acceptance Criteria', '', `1. WHEN a price has changed THE SYSTEM SHALL say so ${i + 1} times. ${long}`, '']).flat()
+    const one = await shop(await specsTeam(browser, TEAM), ['# Requirements Document', '', '## Introduction', '', 'Customers find their basket again.', '', '## Requirements', '', ...steps].join('\n'))
+    const said = await comment(one, EDDIE, 'say so 8 times', 'How often?')
+    await page.setViewportSize(WIDE)
+    await openShown(page, one.team, one.url(), ready(page))
+    await expect(editorContent(page).getByText(en('specs.tests.criterion.none'))).toHaveCount(12)
+    const words = editorContent(page).getByText('say so 8 times').first()
+    /** Where the marked words begin on the screen, and how wide the text is. */
+    const now = () => page.evaluate((id) => {
+      const text = document.querySelector('[data-spec-editor-content]')!
+      return { y: document.querySelector(`[data-comment-marker="${id}"]`)!.getBoundingClientRect().y, width: text.clientWidth }
+    }, said.id)
+    for (const height of [500, 160]) {
+      await words.evaluate((element, y) => element.closest('[data-frame-scroll]')!.scrollBy(0, element.getBoundingClientRect().y - y), height)
+      const before = await steady(now, 300)
+      await mark(page, said.id).click()
+      await expect(beside(page)).toContainText('How often?')
+      const open = await steady(now, 300)
+      expect(open.width).toBeLessThan(before.width)
+      expect(Math.abs(open.y - before.y), `the mark went from ${before.y} to ${open.y}`).toBeLessThan(2)
+      await page.locator('[data-comment-close]').click()
+      await expect(beside(page)).toHaveCount(0)
+      const closed = await steady(now, 300)
+      expect(closed.width).toBe(before.width)
+      expect(Math.abs(closed.y - open.y), `the mark went from ${open.y} to ${closed.y}`).toBeLessThan(2)
+    }
+    // Its line is not in sight any more: the first line that is stays
+    await mark(page, said.id).click()
+    await expect(beside(page)).toContainText('How often?')
+    const third = editorContent(page).getByText('Requirement 3: Step 3').first()
+    await third.evaluate((element) => { const pane = element.closest('[data-frame-scroll]')!; pane.scrollBy(0, element.getBoundingClientRect().y - pane.getBoundingClientRect().y - 4) })
+    await expect(mark(page, said.id)).not.toBeInViewport()
+    const read = async () => ({ y: (await third.boundingBox())!.y, width: (await now()).width })
+    const before = await steady(read, 300)
+    await page.locator('[data-comment-close]').evaluate((button: HTMLElement) => button.click())
+    await expect(beside(page)).toHaveCount(0)
+    const after = await steady(read, 300)
+    expect(after.width).toBeGreaterThan(before.width)
+    expect(Math.abs(after.y - before.y), `the heading went from ${before.y} to ${after.y}`).toBeLessThan(2)
   })
 
   test('the normal way: read a comment, answer it, open the suggestion, accept it, see it in History', async ({ page, browser, specsTeam }) => {

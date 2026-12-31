@@ -19,7 +19,7 @@ import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import type { ComputerUseMouseButton, ComputerUseScrollDirection, ComputerUseTypeResult, ComputerUseWindow } from '@nexgile/shared/computer-use/types'
 import { run, type ComputerUseDriver } from './driver'
-import type { KeyCombo } from './keys'
+import type { KeyCombo } from '@nexgile/shared/computer-use/keys'
 
 export const WIN32_HELPER_SOURCE = String.raw`
 using System;

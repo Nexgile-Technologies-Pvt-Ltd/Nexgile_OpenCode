@@ -226,7 +226,7 @@ export async function githubWorld(opts: { statelessTokens?: boolean; previousSec
         fake.webhookSecret,
         ...(opts.previousSecret ? [opts.previousSecret] : []),
         ...fake.state.installationTokens.keys(),
-        ...fake.state.userTokens.keys(),
+        ...fake.state.people.issued,
         ...jwts,
         // Any 40-character run of the private key's base64.
         ...pemBody.filter((l) => l.length >= 40).map((l) => l.slice(0, 40)),
@@ -241,7 +241,7 @@ export async function githubWorld(opts: { statelessTokens?: boolean; previousSec
         for (const t of texts) {
           for (const s of secrets) if (t.includes(s)) found.push(`${where}: ${s.slice(0, 8)}…`)
           // No installation or user token of any shape, even one this world did not see issued.
-          const m = /\bgh[su]_(?!\[REDACTED)[A-Za-z0-9_]{8}/.exec(t)
+          const m = /\bgh[sur]_(?!\[REDACTED)[A-Za-z0-9_]{8}/.exec(t)
           if (m) found.push(`${where}: a token shape ${m[0].slice(0, 8)}…`)
         }
       }

@@ -120,6 +120,7 @@ export const KIND_KEYS: Readonly<Record<HandoverKind, string>> = {
   feature_retirement: 'specs.handover.kinds.featureRetirement',
   merge_row: 'specs.handover.kinds.mergeRow',
   rule_check: 'specs.handover.kinds.ruleCheck',
+  code_finding: 'specs.handover.kinds.codeFinding',
   security_contact: 'specs.handover.kinds.securityContact',
   request_contact: 'specs.handover.kinds.requestContact',
   saved_view: 'specs.handover.kinds.savedView',

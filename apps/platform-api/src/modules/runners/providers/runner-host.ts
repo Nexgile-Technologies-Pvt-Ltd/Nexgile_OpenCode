@@ -90,6 +90,19 @@ export interface HostSnapshot {
   tags: Record<string, string>
 }
 
+/** A copy of a volume that volumes of threads are made from (MCH-1): a fork on Fly.io, a VolumeSnapshot on Kubernetes. */
+export interface HostCopy {
+  name: string
+  /** ISO 8601. */
+  createdAt: string
+  /** The moment of the copy is over: what is written to the volume from now on is not in it. */
+  isCut: boolean
+  /** A volume can be made from it. */
+  isReady: boolean
+  /** Why the host gave up. */
+  failed?: string
+}
+
 export interface RunnerHost {
   readonly name: string
   /** The region this host creates volumes and snapshots in. */
@@ -131,4 +144,18 @@ export interface RunnerHost {
   /** A new volume from a snapshot; `conflict` when the volume exists. */
   restoreSnapshot(restore: { snapshotName: string; volume: HostVolume }, c: HostCall): Promise<HostVolume>
   copySnapshot(copy: { snapshotName: string; region: string; name: string }, c: HostCall): Promise<HostSnapshot>
+
+  /** How long the workspace may have to stand still until a copy is cut. */
+  readonly copyHoldMaxMs: number
+  /** `not_found` when the volume does not exist, `conflict` when a copy of that name exists. */
+  createCopy(copy: { name: string; volumeName: string }, c: HostCall): Promise<HostCopy>
+  getCopy(name: string, c: HostCall): Promise<HostCopy | null>
+  /** The copies that this platform made, and no other's on the same host. */
+  listCopies(c: HostCall): Promise<HostCopy[]>
+  /** `not_found` when there is none; `unavailable` while it cannot be deleted yet. */
+  deleteCopy(name: string, c: HostCall): Promise<void>
+  /** A new volume from a copy, at least as large as asked for and as the copy; `conflict` when the volume exists, `not_found` without the copy. */
+  createVolumeFromCopy(from: { copyName: string; volume: HostVolume }, c: HostCall): Promise<HostVolume>
+  /** Hosts that make the volume first and enlarge it then: finishes what a crash left between the two. */
+  growVolume?(name: string, sizeGiB: number, c: HostCall): Promise<void>
 }

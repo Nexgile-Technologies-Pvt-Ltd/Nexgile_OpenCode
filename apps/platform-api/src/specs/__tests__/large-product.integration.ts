@@ -2,9 +2,12 @@
  * BIG-1 on PostgreSQL: how long a project with 1,000 features and 1,000 designs takes (docs/specs/features.md, "Limits").
  *
  * - What its pages read, and the search: under a second each, for nineteen answers of twenty (`test/helpers/large-product-pages.ts`).
+ * - The same pages right after an import wrote all of it, when PostgreSQL has no numbers of the rows yet: within two seconds each. A read whose
+ *   plan is bad then takes twenty, and nothing says so to whoever only looks at a page that is a minute old.
  * - What goes on in the background: the export, a Word file of every requirement, and the comparison with its code. Under a
  *   minute each, with 12,000 rules that have lines of code behind them, and a Git host that takes 40 ms for each file: when files
  *   are read one after the other the comparison is over its time.
+ * - A copy of all of it, for which the person waits, and the home page of the copy, which reads its 50,000 rules for the first time.
  *
  * A budget is some times what it takes here, so that a slower machine passes and a list that asks once for each of its
  * entries does not. That the number of statements does not grow: `project-room.integration.ts`. In a browser:
@@ -12,7 +15,8 @@
  */
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
-import { FeatureRecheck, LatestFeatureRecheck, ROUTES, type SpecDocumentFile } from '@nexgile/platform-client'
+import { LATE_STATISTICS, lateStatistics } from '@nexgile/db/src/testing.ts'
+import { FeatureRecheck, LatestFeatureRecheck, PROJECT_COPY_PARTS, ROUTES, type SpecDocumentFile } from '@nexgile/platform-client'
 import { unzipSync } from 'fflate'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../test/helpers/two-orgs.ts'
 import { LARGE_PRODUCT_PAGES, LARGE_PRODUCT_SEARCH_MS, LARGE_PRODUCT_SEARCHES, largeProductPath } from '../../../test/helpers/large-product-pages.ts'
@@ -123,6 +127,32 @@ test('what its pages read, and the search, stay quick', async () => {
   expect(slow).toEqual([])
 })
 
+/** Of an answer while PostgreSQL knows nothing of the rows. */
+const JUST_WRITTEN_MS = 2_000
+
+for (const known of LATE_STATISTICS) {
+  test(`right after an import, when PostgreSQL knows ${known === 'none' ? 'nothing of the tables' : 'the tables as empty'}, no page waits`, async () => {
+    const tables = ['feature_rules', 'requirement_sources', 'requirement_source_code', 'spec_documents', 'spec_document_versions', 'spec_document_links', 'spec_document_mentions', 'spec_design_components', 'spec_feature_links', 'specs', 'spec_comment_threads', 'spec_comments', 'work_items']
+    await lateStatistics(w.t.admin, known, tables)
+    try {
+      const slow: string[] = []
+      for (const [page, routes] of Object.entries(LARGE_PRODUCT_PAGES)) {
+        for (const [id, budget] of Object.entries(routes)) {
+          w.clock.now += 1_000
+          const from = performance.now()
+          const res = await get(largeProductPath(ROUTES[id as keyof typeof ROUTES].path, A, projectId, product.featureIds[37]!))
+          const ms = Math.round(performance.now() - from)
+          if (res.status !== 200 || ms > Math.max(JUST_WRITTEN_MS, budget)) slow.push(`${page}, ${id}: ${res.status} after ${ms} ms`)
+        }
+      }
+      expect(slow).toEqual([])
+    } finally {
+      for (const table of tables) await w.t.admin`alter table ${w.t.admin(table)} reset (autovacuum_enabled)`
+      await w.t.admin`analyze`
+    }
+  })
+}
+
 /** Runs the waiting jobs of a kind, as the worker does. */
 async function runJobs(kind: string): Promise<void> {
   await w.t.admin`update jobs set run_at = now() where kind = ${kind} and status = 'queued'`
@@ -157,6 +187,39 @@ test('one Word file of every requirement is made in under a minute', async () =>
 
 /** What a feature's code says; a change of `limit` is one of the rules. */
 const code = (name: string, limit: number) => Array.from({ length: REQUIREMENTS_PER_FEATURE }, (_, i) => `export function rule${i}_${name}(entries: number): boolean {\n  return entries > ${i === 0 ? limit : 10 * i}\n}\n`).join('\n')
+
+test('a copy of all of it is there in seconds, with its tree, links, search and rules, and its home page opens', async () => {
+  const made = await timed('a copy', 25, () => w.call(P.owner, 'POST', of('/copy'), { name: 'Shop two', key: 'LARGE2', visibility: 'private', parts: [...PROJECT_COPY_PARTS] }))
+  expect([made.status, made.body?.error ?? null]).toEqual([201, null])
+  const { project, copy } = ROUTES['specs.projects.copy'].response.parse(made.body)
+  expect(copy).toMatchObject({ status: 'done', failedPart: null })
+  const home = await timed('the home page of the copy', 10, () => w.call(P.owner, 'GET', `${org()}/spec-projects/${project.id}/home`))
+  expect([home.status, home.body?.error ?? null]).toEqual([200, null])
+  // what stands beside the texts is what the project it comes from has
+  const of1 = async (id: string) =>
+    Object.fromEntries(
+      await Promise.all(
+        (
+          [
+            ['features', `select count(*)::int as n from spec_documents where project_id = $1 and kind = 'feature' and deleted_at is null`],
+            ['designs', `select count(*)::int as n from spec_documents where project_id = $1 and kind = 'system_design' and deleted_at is null`],
+            ['documents with a version', `select count(distinct v.document_id)::int as n from spec_document_versions v join spec_documents d on d.org_id = v.org_id and d.id = v.document_id and d.spec_id is null where v.project_id = $1`],
+            ['features under a feature', `select count(*)::int as n from spec_documents where project_id = $1 and parent_id is not null`],
+            ['rules', `select count(*)::int as n from feature_rules where project_id = $1`],
+            ['links between documents', `select count(*)::int as n from spec_document_links where project_id = $1 and target_document_id is not null`],
+            ['mentions', `select count(*)::int as n from spec_document_mentions where project_id = $1`],
+            ['components', `select count(*)::int as n from spec_design_components where project_id = $1`],
+            ['parts of the search', `select count(*)::int as n from spec_search_chunks c join spec_documents d on d.org_id = c.org_id and d.id = c.document_id where c.project_id = $1 and d.kind in ('feature', 'system_design', 'product', 'steering')`],
+          ] as const
+        ).map(async ([name, q]) => [name, ((await w.t.admin.unsafe(q, [id])) as Array<{ n: number }>)[0]!.n]),
+      ),
+    )
+  const [from, to] = [await of1(projectId), await of1(project.id)]
+  expect(to).toEqual(from)
+  expect(to).toMatchObject({ features: FEATURES, designs: FEATURES })
+  const found = await w.call(P.owner, 'GET', `${org()}/specs-search?${new URLSearchParams({ q: 'project:LARGE2 BR-731' })}`)
+  expect([found.status, found.body?.items?.length > 0]).toEqual([200, true])
+})
 
 test('the comparison with its code, 12,000 rules with lines behind them and 200 changed files, takes under a minute', async () => {
   const path = (i: number) => `src/part-${i % 40}/feature-${i}.ts`

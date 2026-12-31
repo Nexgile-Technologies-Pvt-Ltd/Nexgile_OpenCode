@@ -13,6 +13,10 @@ export type Thing = Answer<'knowledge_facts.things'>['things'][number]
 export type NamePair = Answer<'knowledge_facts.pairs'>['pairs'][number]
 export type FactsAnswer = Answer<'knowledge_facts.ask'>
 export type FoundThing = FactsAnswer['answers'][number]
+/** On the way to an answer. One that stands in a graph of the company has no document. */
+export type FactOfAnswer = FactsAnswer['facts'][number]
+/** Which two things a fact links, whoever says it. */
+export type Linked = Pick<Fact, 'id' | 'from' | 'link' | 'to'>
 type Named = Pick<Thing, 'kind' | 'name'>
 /** What the words of the page need to know of the base. */
 export type Kinds = Pick<FactsView, 'kinds' | 'links'>
@@ -33,10 +37,17 @@ export function linkWords({ links }: Pick<Kinds, 'links'>, id: string, isBack = 
   return visible(!isBack ? link.title : link.back === '' ? `← ${link.title}` : link.back)
 }
 
+/** The base with what of a graph of the company is asked together with its facts (KNW-4), for the words of an answer. */
+export const withTheirs = <T extends Pick<FactsView, 'kinds' | 'links' | 'theirs'>>(view: T): T => (view.theirs === null ? view : { ...view, kinds: [...view.kinds, ...view.theirs.kinds], links: [...view.links, ...view.theirs.links] })
+/** A node of such a graph: the base has nothing about it by itself. */
+export const isTheirs = (thing: string): boolean => thing.startsWith('n:')
+/** `Hall: 3, Since: 2019`: what the graph of the company says about both things and the relation between them, as far as agents may see it. */
+export const saidThere = ({ graph }: Partial<Pick<FactOfAnswer, 'graph'>>): string => (graph ? [graph.from, graph.link, graph.to].flatMap((values) => Object.entries(values).map(([name, value]) => `${visible(name)}: ${visible(value)}`)).join(', ') : '')
+
 export interface FactSource {
   /** On the page, from 1. */
   number: number
-  fact: Fact
+  fact: FactOfAnswer
 }
 /** The facts of an answer, each with the number of its source: the ones of the first answer first. A fact that carries several answers has one number. */
 export function sourcesOf({ answers, facts }: Pick<FactsAnswer, 'answers' | 'facts'>): Map<string, FactSource> {
@@ -49,12 +60,14 @@ export function sourcesOf({ answers, facts }: Pick<FactsAnswer, 'answers' | 'fac
 /** Why a question got no answer. */
 export const CANNOT: Record<NonNullable<FactsAnswer['cannot']>, TextKey> = {
   no_facts: 'bases.facts.cannot.noFacts', no_name: 'bases.facts.cannot.noName', cannot: 'bases.facts.cannot.cannot', bad_path: 'bases.facts.cannot.badPath', nothing: 'bases.facts.cannot.nothing',
-  too_many: 'bases.facts.cannot.tooMany', too_long: 'bases.facts.cannot.tooLong', not_asked: 'bases.facts.cannot.notAsked',
+  too_many: 'bases.facts.cannot.tooMany', too_long: 'bases.facts.cannot.tooLong', not_asked: 'bases.facts.cannot.notAsked', graph_away: 'bases.facts.cannot.graphAway',
 }
 /** Why the model was not asked, or gave no answer. */
 export const NOT_ASKED: Record<NonNullable<FactsAnswer['why']>, TextKey> = {
   no_model: 'bases.facts.why.noModel', no_price: 'bases.facts.why.noPrice', no_money: 'bases.facts.why.noMoney', away: 'bases.facts.why.away', late: 'bases.facts.why.away', kept: 'bases.facts.why.kept', for_decision: 'bases.facts.why.away',
 }
+/** Why something of the graph of the company can be missing in an answer. */
+export const MISSING: Record<NonNullable<FactsAnswer['missing']>, TextKey> = { away: 'bases.facts.missing.away', kept: 'bases.facts.missing.kept' }
 /** Why a reading waits. */
 export const WAITS: Record<NonNullable<FactReading['why']>, TextKey> = {
   person: 'bases.facts.waits.person', no_money: 'bases.facts.waits.noMoney', no_model: 'bases.facts.why.noModel', no_price: 'bases.facts.why.noPrice', away: 'bases.facts.waits.away', full: 'bases.facts.waits.full',
@@ -94,7 +107,7 @@ export interface Drawn {
  * Where each thing stands: the one that somebody looks at in the middle, what its facts lead to on one side and what leads to it on the other. The way of an answer goes on from
  * there, link after link. `most`: so many fit beside each other on a level. The things of the way come first.
  */
-export function drawnOf(map: Kinds, centre: Named & { id: string }, around: readonly Fact[], way: readonly Fact[], most: number): Drawn {
+export function drawnOf(map: Kinds, centre: Named & { id: string }, around: readonly Linked[], way: readonly Linked[], most: number): Drawn {
   const onWay = new Set([centre.id])
   const named = new Map<string, Named>([[centre.id, centre]])
   for (const { from, to } of [...way, ...around]) for (const side of [from, to]) if (!named.has(side.id)) named.set(side.id, side)

@@ -14,6 +14,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ListSearch } from '../components/ListSearch'
 import { useSettled } from '../components/kept-room'
+import { useFilling } from '../components/filling-list'
 import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
@@ -145,6 +146,8 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
   }
   const shown = words.length > 0 ? rows.filter((r) => keep.has(r.key)) : rows
   const above = folder ? folderPath(folders!, folder.parentId) : []
+  const listed = folder ? shown.filter((r) => r.folder?.id !== folder.id) : shown
+  const drawn = useFilling(listed.length)
   const top = folder ? (rows[0]?.level ?? 1) : 1
 
   const line = (row: PartRow) => {
@@ -234,7 +237,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
             <FoundSaid isFiltered={words.length > 0} words={headings.left > 0 ? null : shown.length === 0 ? '' : t('specs.contents.index.found', { count: shown.length })} />
             {headings.error !== null && <SpecsProblemNotice problem={contentsProblem(headings.error)} onRetry={headings.retry} />}
             <ol className="flex min-w-0 flex-col gap-2 [--index-step:0.5rem] sm:[--index-step:1.5rem] rounded-xl border border-border bg-raised p-4 text-label shadow-lift-1 sm:p-6 print:border-0 print:p-0 print:shadow-none" data-index-rows={shown.length} data-index-reading={headings.left}>
-              {(folder ? shown.filter((r) => r.folder?.id !== folder.id) : shown).map(line)}
+              {listed.slice(0, drawn).map(line)}
             </ol>
             {words.length > 0 && shown.length === 0 && headings.left === 0 && <NothingFound words={text} onClear={() => look('')} />}
           </>

@@ -15,6 +15,6 @@ export { setWorktreeSubmodules, type WorktreeSubmodules } from './services/codin
 export { setGitHubApiBase, graphqlEndpoint, type GitHubApiBase } from './services/pr-watch/remote-url'
 export { setGitHubViewerLogin } from './threads/github'
 export { setThreadGitHost, type ThreadGitHost } from './threads/git-host'
-export { ThreadGitHub, GitHubCliError, runCommand, type CommandRunner, type PrAddress } from './threads/github'
+export { ThreadGitHub, GitHubCliError, runCommand, type CommandRunner, type PrAddress, type PrToCreate, type PullRequestBy } from './threads/github'
 export { setExtraRemoteHosts, type ExtraRemoteHost, type RepoCoordinates } from './services/pr-watch/remote-url'
 export { setMergeRequestWatchClient, type MergeRequestWatchClient, type WatchedPr } from './services/pr-watch/registry'

@@ -47,9 +47,9 @@ describe('a read', () => {
     const list = { type: 'array', items: { type: 'object', properties: { id: { type: 'string' } } } }
     const needs = (call: object, output: object = list) => ({ ...read, call, output, needs_all: true })
     for (const call of [
-      { table: 't', columns: { id: 'ID' }, limit: 5 }, { query: 'select id as "id" from t', limit: 5 }, { action: 'find-tasks', version: '1', limit: 5 }, { files_in: 'in', limit: 5 },
+      { table: 't', columns: { id: 'ID' }, limit: 5 }, { query: 'select id as "id" from t', limit: 5 }, { action: 'find-tasks', version: '1', limit: 5 }, { files_in: 'in', limit: 5 }, { git: 'pull_requests', limit: 5 },
     ]) valid(ReadSchema, needs(call))
-    const NO = 'Only a list with a "limit" can say that it needs all: rows of a table or of a query, entries of a ready connection, or files of a folder. Of this call nobody can say whether something is missing.'
+    const NO = 'Only a list with a "limit" can say that it needs all: rows of a table or of a query, entries of a ready connection or of a Git server, or files of a folder. Of this call nobody can say whether something is missing.'
     for (const call of [
       { method: 'GET', path: '/invoices' }, { method: 'GET', path: '/invoices', query: { limit: '5' } }, { action: 'find-tasks', version: '1' }, { search: 'refunds', limit: 5 }, { function: 'find', version: '1' },
     ]) expect(onlyProblem(ReadSchema, needs(call), 'needs_all')).toBe(NO)

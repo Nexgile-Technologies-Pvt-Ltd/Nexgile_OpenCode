@@ -213,10 +213,12 @@ export interface OffBranchEnv extends CoverageEnv {
 /**
  * What is wrong with the links of a proposed design: against the project's first connected repository for the links
  * without a name, and against each repository the others name (see the file comment). Null without a code link.
+ * `documents`: files of documents that a link may name although no repository has them (yet).
  */
-export async function designLinkProblems(env: OffBranchEnv, input: { orgId: string; projectId: string; userId: string; name: string; markdown: string }): Promise<DesignLinkProblems | null> {
-  const { orgId, projectId, userId } = input
-  const links = linksOf(input.markdown)
+export async function designLinkProblems(env: OffBranchEnv, input: { orgId: string; projectId: string; userId: string; name: string; markdown: string; documents?: ReadonlySet<string> }): Promise<DesignLinkProblems | null> {
+  const { orgId, projectId, userId, documents } = input
+  // (such a file is named from the root of the repository, so where the design itself is makes no difference)
+  const links = linksOf(input.markdown).filter((l) => !documents || l.referencePath !== null || !documents.has(resolveLink(l, '', new Map())?.targetPath ?? ''))
   if (links.length === 0) return null
   const repositories = await env.db.withOrg(orgId, (tx) => projectRepositories(tx, projectId), { name: 'specs.design_docs.proposal_links.repository' })
   /** A repository's tree; null when it cannot be read, or not for the person who asks. */

@@ -81,6 +81,26 @@ describe('an own HTML', () => {
     expect(html).toContain('<div style="color:#333333"><p dir="auto"')
     expect(html).toContain('<h2>Is this price right?</h2><div><table role="presentation"')
   })
+  test('what is as wide as a computer screen gets narrower on a telephone, also through a class; cells, pictures and what is small stay', () => {
+    const html = drawMail(own(`<style>.wrap{width:640px;max-width:600px;color:#333333}.half{width:300px}td.half{width:300px}.small{width:120px}</style>
+      <table width="600" style="color:#333333"><tr><td width="400">${OWN}</td></tr></table><div class="wrap" style="width:37.5em">a</div><p class="half small">b</p>
+      <table width="100%" style="max-width:560px"><tr><td>c</td></tr></table><table width="600" style="width:100%;max-width:580px"><tr><td>d</td></tr></table><table width="200"><tr><td>e</td></tr></table>`), words, asData)
+    expect(html).toContain('<table width="600" class="nx-w600" style="color:#333333;max-width:100%">')
+    expect(html).toContain('@media (max-width:640px){.nx-w600{width:100%!important}}')
+    // also when the width beside the text is a strong one, and when it stands in a table
+    const strong = drawMail(own('<table width="600"><tr><td><table style="width: 560px !important"><tr><td>{{text}}{{button}}{{no}}{{who}}{{address}}</td></tr></table></td></tr></table>'), words, asData)
+    expect(strong).toContain('<table class="nx-w560" style="width:560px;max-width:100%">')
+    expect(strong).toContain('@media (max-width:640px){.nx-w600{width:100%!important}}\n@media (max-width:600px){.nx-w560{width:100%!important}}')
+    expect(html).toContain('<td width="400" class="d-td">')
+    expect(html).toContain('.c-wrap{color:#333333;width:600px;max-width:100%}\n@media (max-width:640px){.c-wrap{width:100%!important}}')
+    expect(html).toContain('<div class="c-wrap nx-w600" style="width:600px;max-width:100%">')
+    expect(html).toContain('.c-half{width:300px;max-width:100%}')
+    expect(html).toContain('td.c-half{width:300px}'.replace('td', '.d-td'))
+    expect(html).toContain('.c-small{width:120px}')
+    expect(html).toContain('<table width="100%" style="max-width:560px">')
+    expect(html).toContain('<table width="600" style="width:100%;max-width:580px">')
+    expect(html).toContain('<table width="200">')
+  })
   test('has the logo, the header and the footer of the language where it wants them', () => {
     const html = drawMail(own(`<img src="logo.png" width="200" style="border-radius:4px"> {{logo}} {{header}} ${OWN} {{footer}}`), { ...words, language: 'de' }, asData)
     expect(html).toContain(`<img src="data:image/png;base64,${POINT}" alt="Northwind" width="200"`)

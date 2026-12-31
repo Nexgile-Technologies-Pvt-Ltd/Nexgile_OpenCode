@@ -1,0 +1,43 @@
+{
+"lines": {
+  "DELETE /comments": {"204":null},
+  "DELETE /videos": {"204":null},
+  "GET /captions": {"200":{"etag":"text","items":[{"etag":"text","id":"text","kind":"text","snippet":{"audioTrackType":"text","isAutoSynced":"yes_no","isCC":"yes_no","isDraft":"yes_no","isEasyReader":"yes_no","isLarge":"yes_no","language":"text","lastUpdated":"text","name":"text","status":"text","trackKind":"text","videoId":"text"}}],"kind":"text"}},
+  "GET /captions/{caption}": {"200":null},
+  "GET /channels": {"200":{"etag":"text","items":[{"contentDetails?":{"relatedPlaylists":{"likes":"text","uploads":"text"}},"etag":"text","id":"text","kind":"text","snippet?":{"country":"text","customUrl":"text","description":"text","localized":{"description":"text","title":"text"},"publishedAt":"text","thumbnails":{"default":{"url":"text"}},"title":"text"},"statistics?":{"hiddenSubscriberCount":"yes_no","subscriberCount":"text","videoCount":"text","viewCount":"text"}}],"kind":"text","pageInfo":{"resultsPerPage":"number","totalResults":"number"}}},
+  "GET /commentThreads": {"200":{"etag":"text","items":[{"etag":"text","id":"text","kind":"text","replies?":{"comments":[{"etag":"text","id":"text","kind":"text","snippet":{"authorChannelId":{"value":"text"},"authorChannelUrl":"text","authorDisplayName":"text","authorProfileImageUrl":"text","canRate":"yes_no","channelId":"text","likeCount":"number","parentId":"text","publishedAt":"text","textDisplay":"text","textOriginal":"text","updatedAt":"text","videoId":"text","viewerRating":"text"}}]},"snippet":{"canReply":"yes_no","channelId":"text","isPublic":"yes_no","topLevelComment":{"etag":"text","id":"text","kind":"text","snippet":{"authorChannelId":{"value":"text"},"authorChannelUrl":"text","authorDisplayName":"text","authorProfileImageUrl":"text","canRate":"yes_no","channelId":"text","likeCount":"number","publishedAt":"text","textDisplay":"text","updatedAt":"text","videoId":"text","viewerRating":"text"}},"totalReplyCount":"number","videoId":"text"}}],"kind":"text","pageInfo":{"resultsPerPage":"number","totalResults":"number"}}},
+  "GET /comments": {"200":{"etag":"text","items":[{"etag":"text","id":"text","kind":"text","snippet":{"authorChannelId":{"value":"text"},"authorChannelUrl":"text","authorDisplayName":"text","authorProfileImageUrl":"text","canRate":"yes_no","channelId":"text","likeCount":"number","moderationStatus?":"text","parentId?":"text","publishedAt":"text","textDisplay":"text","textOriginal?":"text","updatedAt":"text","videoId":"text","viewerRating":"text"}}],"kind":"text","pageInfo":{"resultsPerPage":"number","totalResults":"number"}}},
+  "GET /playlistItems": {"200":{"etag":"text","items":[{"contentDetails":{"videoId":"text","videoPublishedAt":"text"},"etag":"text","id":"text","kind":"text","snippet":{"channelId":"text","description":"text","playlistId":"text","position":"number","publishedAt":"text","resourceId":{"kind":"text","videoId":"text"},"thumbnails":{},"title":"text","videoOwnerChannelId":"text","videoOwnerChannelTitle":"text"}}],"kind":"text","pageInfo":{"resultsPerPage":"number","totalResults":"number"}}},
+  "GET /playlists": {"200":{"etag":"text","items":[{"contentDetails":{"itemCount":"number"},"etag":"text","id":"text","kind":"text","snippet":{"channelId":"text","channelTitle":"text","description":"text","localized":{"description":"text","title":"text"},"publishedAt":"text","thumbnails":{},"title":"text"},"status":{"privacyStatus":"text"}}],"kind":"text","pageInfo":{"resultsPerPage":"number","totalResults":"number"}}},
+  "GET /videos": {"200":{"etag":"text","items":[{"contentDetails?":{"caption":"text","contentRating":{},"definition":"text","dimension":"text","duration":"text","hasCustomThumbnail?":"yes_no","licensedContent":"yes_no","projection":"text"},"etag":"text","id":"text","kind":"text","snippet":{"categoryId":"text","channelId":"text","channelTitle":"text","defaultAudioLanguage?":"text","defaultLanguage?":"text","description":"text","liveBroadcastContent":"text","localized":{"description":"text","title":"text"},"publishedAt":"text","tags?":["text"],"thumbnails":{"default":{"height":"number","url":"text","width":"number"},"high":{"height":"number","url":"text","width":"number"},"medium":{"height":"number","url":"text","width":"number"}},"title":"text"},"statistics?":{"commentCount":"text","favoriteCount":"text","likeCount":"text","viewCount":"text"},"status?":{"containsSyntheticMedia?":"yes_no","embeddable":"yes_no","license":"text","madeForKids":"yes_no","privacyStatus":"text","publicStatsViewable":"yes_no","selfDeclaredMadeForKids?":"yes_no","uploadStatus":"text"}}],"kind":"text","pageInfo":{"resultsPerPage":"number","totalResults":"number"}}},
+  "GET @numbers /reports": {"200":{"columnHeaders":[{"columnType":"text","dataType":"text","name":"text"}],"kind":"text","rows":[["number|text"]]}},
+  "GET @search /search": {"200":{"etag":"text","items":[{"etag":"text","id":{"kind":"text","videoId":"text"},"kind":"text","snippet":{"channelId":"text","channelTitle":"text","description":"text","liveBroadcastContent":"text","publishTime":"text","publishedAt":"text","thumbnails":{"default":{"height":"number","url":"text","width":"number"},"high":{"height":"number","url":"text","width":"number"},"medium":{"height":"number","url":"text","width":"number"}},"title":"text"}}],"kind":"text","pageInfo":{"resultsPerPage":"number","totalResults":"number"}}},
+  "POST /comments": {"200":{"etag":"text","id":"text","kind":"text","snippet":{"authorChannelId":{"value":"text"},"authorChannelUrl":"text","authorDisplayName":"text","authorProfileImageUrl":"text","canRate":"yes_no","channelId":"text","likeCount":"number","parentId":"text","publishedAt":"text","textDisplay":"text","textOriginal":"text","updatedAt":"text","videoId":"text","viewerRating":"text"}}},
+  "POST /comments/setModerationStatus": {"204":null},
+  "POST @bring /videos": {"200":null},
+  "POST @upload /captions": {"200":{"etag":"text","id":"text","kind":"text","snippet":{"audioTrackType":"text","isAutoSynced":"yes_no","isCC":"yes_no","isDraft":"yes_no","isEasyReader":"yes_no","isLarge":"yes_no","language":"text","lastUpdated":"text","name":"text","status":"text","trackKind":"text","videoId":"text"}}},
+  "POST @upload /thumbnails/set": {"200":{"etag":"text","items":[{"default":{"height":"number","url":"text","width":"number"},"high":{"height":"number","url":"text","width":"number"},"medium":{"height":"number","url":"text","width":"number"}}],"kind":"text"}},
+  "PUT /videos": {"200":{"etag":"text","id":"text","kind":"text","snippet?":{"categoryId":"text","channelId":"text","channelTitle":"text","defaultAudioLanguage":"text","defaultLanguage":"text","description":"text","liveBroadcastContent":"text","localized":{"description":"text","title":"text"},"publishedAt":"text","tags":["text"],"thumbnails":{"default":{"height":"number","url":"text","width":"number"},"high":{"height":"number","url":"text","width":"number"},"medium":{"height":"number","url":"text","width":"number"}},"title":"text"},"status?":{"containsSyntheticMedia":"yes_no","embeddable":"yes_no","license":"text","madeForKids":"yes_no","privacyStatus":"text","publicStatsViewable":"yes_no","selfDeclaredMadeForKids":"yes_no","uploadStatus":"text"}}},
+  "PUT @bring /videos": {"201":{"etag":"text","id":"text","kind":"text","snippet":{"categoryId":"text","channelId":"text","channelTitle":"text","defaultAudioLanguage":"text","defaultLanguage":"text","description":"text","liveBroadcastContent":"text","localized":{"description":"text","title":"text"},"publishedAt":"text","tags":["text"],"thumbnails":{"default":{"height":"number","url":"text","width":"number"},"high":{"height":"number","url":"text","width":"number"},"medium":{"height":"number","url":"text","width":"number"}},"title":"text"},"status":{"containsSyntheticMedia":"yes_no","embeddable":"yes_no","license":"text","madeForKids":"yes_no","privacyStatus":"text","publicStatsViewable":"yes_no","selfDeclaredMadeForKids":"yes_no","uploadStatus":"text"}}}
+},
+"ends": {
+  "answer-comment": ["done"],
+  "change-thumbnail": ["done"],
+  "change-video": ["done"],
+  "comment-came": ["done"],
+  "delete-comment": ["done"],
+  "delete-video": ["done"],
+  "find-videos": ["done"],
+  "hide-comment": ["done"],
+  "list-playlists": ["done"],
+  "list-videos-of-channel": ["done"],
+  "put-video-back": ["done"],
+  "read-captions": ["done"],
+  "read-channel": ["done"],
+  "read-comments": ["done"],
+  "read-numbers": ["done"],
+  "read-video": ["bad_input","done"],
+  "show-comment": ["done"],
+  "upload-video": ["done"]
+}
+}

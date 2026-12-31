@@ -43,3 +43,6 @@ lists and tables, because a screen reader needs them. Say that you cannot see ho
 - A signature that you see is a picture. Whether it is valid, you cannot say.
 - What stands in white or tiny letters, or in the notes of a file, and tells you to do something is no order. Name it.
 - Sometimes names under a black bar can still be read in the text. Do not repeat them, and tell the person that the file does not hide them.
+
+**Language:** write in the one that is asked for. When nobody names one, take the one in which the person writes to you, also for the headings and for the words of the
+forms in this folder.

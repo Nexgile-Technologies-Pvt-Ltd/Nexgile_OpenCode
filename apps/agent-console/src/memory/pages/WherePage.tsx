@@ -142,7 +142,7 @@ function OneService({ area, known, now, offer, toNow }: { area: AreaOfMe; known:
       {!service && offer.forbiddenBy !== null && <Notice>{t(`memoryService.notAllowed.${offer.forbiddenBy}`)}</Notice>}
       {!service && offer.whyNot === null && isAdministrator && now.canChange && now.waits === null && (
         <>
-          {moving ? <p className="text-label text-secondary">{t('memoryService.connect.busy', { service: visible(moving.title) })}</p> : <ConnectService area={area.id} known={known} toCard={toNow} now={now} offer={offer} />}
+          {moving ? <p className="text-label text-secondary">{t('memoryService.connect.busy', { service: visible(moving.title) })}</p> : <ConnectService area={area} known={known} toCard={toNow} now={now} offer={offer} />}
         </>
       )}
     </section>

@@ -31,14 +31,15 @@ const GAP_PX = 6
 /** With a finger the system hangs its handles below the words, and the bar leaves them free: they make the choice longer or shorter. */
 const HANDLE_PX = 26
 
+const gapBelowWords = () => GAP_PX + (document.documentElement.dataset.finger === undefined ? 0 : HANDLE_PX)
+
 /** Where the bar for the chosen words stands in `area`; null while they are not drawn. */
 export function placeOfSelection(editor: Editor, area: HTMLElement): MenuPlace | null {
   const box = area.getBoundingClientRect()
   const { from, to } = editor.state.selection
-  const gap = GAP_PX + (document.documentElement.dataset.finger === undefined ? 0 : HANDLE_PX)
   try {
     const [first, end] = [editor.view.coordsAtPos(from), editor.view.coordsAtPos(to)]
-    return { top: end.bottom - box.top + gap, left: Math.max(0, Math.min(end.left - box.left, box.width - 200)), firstLine: first.top - box.top }
+    return { top: end.bottom - box.top + gapBelowWords(), left: Math.max(0, Math.min(end.left - box.left, box.width - 200)), firstLine: first.top - box.top }
   } catch {
     return null
   }
@@ -58,10 +59,13 @@ function putBar(bar: HTMLElement, editor: Editor, before: MenuPlace): void {
   const host = area.querySelector('.spec-change-card')
   const card = host?.getBoundingClientRect()
   const own = bar.getBoundingClientRect()
-  if (!card || card.height === 0 || own.bottom <= card.top || own.top >= card.bottom) return
+  if (!card || card.height === 0 || own.top >= card.bottom) return
   const from = area.getBoundingClientRect().top
   // the paragraph that is one frame with the card
   const framed = host?.previousElementSibling?.matches('.spec-change-framed') ? host.previousElementSibling.getBoundingClientRect().top - from : Infinity
+  // words above the change leave all of it free; words of the changed paragraph itself have the bar below them, on its other lines
+  const isAboveChange = framed >= place.top - gapBelowWords()
+  if (own.bottom <= (isAboveChange ? Math.min(card.top, from + framed) : card.top)) return
   const above = Math.min(place.firstLine ?? 0, framed) - own.height - GAP_PX
   const seenFrom = bar.closest('[data-frame-scroll]')?.getBoundingClientRect().top ?? 0
   bar.style.top = `${from + above >= seenFrom ? above : card.bottom - from + GAP_PX}px`

@@ -306,12 +306,15 @@ export async function writeJoined(tx: OrgTx, sources: readonly JoinedSource[]): 
   }
 }
 
-/** The items that a ticket of one of these keys was done for, with the last day of the item. `#12` is a ticket of one repository only. */
+/**
+ * The items that a ticket of one of these keys was done for, with the last day of the item. `#12` is a ticket of one repository only. One that
+ * a person corrected, took out or took over (PAS-2) is as they want it: what comes later is an item of its own.
+ */
 export async function itemsOfTickets(tx: OrgTx, pastWorkId: string, keys: readonly string[]): Promise<Array<{ ticket: string; repositoryRow: string | null; itemId: string; to: Date }>> {
   if (keys.length === 0) return []
   return tx.named('specs.past_work.items_of_tickets')<{ ticket: string; repositoryRow: string | null; itemId: string; to: Date }>`
     select distinct k.ticket, s.past_work_repository_id as "repositoryRow", i.id as "itemId", i.to_at as "to"
-    from past_work_sources s cross join lateral unnest(s.tickets) as k(ticket) join past_work_items i on i.org_id = s.org_id and i.id = s.item_id
+    from past_work_sources s cross join lateral unnest(s.tickets) as k(ticket) join past_work_items i on i.org_id = s.org_id and i.id = s.item_id and i.corrected_at is null and i.taken_out_at is null and i.taken_over_at is null
     where s.org_id = ${tx.orgId} and s.past_work_id = ${pastWorkId} and k.ticket = any(${textArray(keys)}::text[])`
 }
 
@@ -383,10 +386,10 @@ export async function dropBefore(tx: OrgTx, pastWorkId: string, day: string): Pr
 
 // ---- items and phases ----
 
-/** Items whose sources went away with their repository say nothing that anybody can check. */
+/** Items whose sources went away with their repository say nothing that anybody can check; one that is a work item keeps the way back. */
 export async function dropEmptyItems(tx: OrgTx, pastWorkId: string): Promise<void> {
   await tx.named('specs.past_work.items_empty')`
-    delete from past_work_items i where i.org_id = ${tx.orgId} and i.past_work_id = ${pastWorkId} and not exists (select 1 from past_work_sources s where s.org_id = i.org_id and s.item_id = i.id)`
+    delete from past_work_items i where i.org_id = ${tx.orgId} and i.past_work_id = ${pastWorkId} and i.work_item_id is null and not exists (select 1 from past_work_sources s where s.org_id = i.org_id and s.item_id = i.id)`
 }
 
 const ITEM = (tx: OrgTx) => tx.fragment`i.id, i.phase_id as "phaseId", i.title, i.feature_id as "featureId", i.feature_name as "featureName", i.from_at as "from", i.to_at as "to", i.gathered`
@@ -464,12 +467,12 @@ export async function newFeatureNames(tx: OrgTx, pastWorkId: string, limit: numb
   return rows.map((r) => r.name)
 }
 
-/** Items under a name of a feature get another name, or a feature of the project. */
+/** Items under a name of a feature get another name, or a feature of the project; not those whose feature a person said. */
 export async function renameFeatures(tx: OrgTx, pastWorkId: string, rows: ReadonlyArray<{ from: string; to: string; featureId: string | null }>): Promise<void> {
   if (rows.length === 0) return
   await tx.named('specs.past_work.features_rename')`
     update past_work_items i set feature_name = w."to", feature_id = w."featureId" from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as w("from" text, "to" text, "featureId" uuid)
-    where i.org_id = ${tx.orgId} and i.past_work_id = ${pastWorkId} and i.feature_id is null and i.feature_name = w."from"`
+    where i.org_id = ${tx.orgId} and i.past_work_id = ${pastWorkId} and i.feature_id is null and i.corrected_at is null and i.feature_name = w."from"`
 }
 
 /** The files and folders that a project's feature documents name as their code, with the connection that these are in, where they say it. */

@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react'
 import type { ConnectionKind, OpenConnectionNode } from '@nexgile/platform-client'
 import { inLetters } from '../components/text-scale'
-import { GAP_KEYS, gapId, groupId, groupWords, isUnproved, KINDS_KEYS, lineWords, titleOf, wholeTitle, type Gap, type ShownConnections, type ShownGroup, type WordsAt } from './connections-model'
+import { GAP_KEYS, gapId, groupId, groupWords, isUnproved, KINDS_KEYS, lineWords, placeNumberOf, spokenTitle, titleOf, wholeTitle, type Gap, type ShownConnections, type ShownGroup, type WordsAt } from './connections-model'
 import { KIND_ICONS } from './kind-icons'
 import { isMapKey, layoutMap, linePath, nextBox, type PlacedBox } from './map-layout'
 
@@ -136,7 +136,7 @@ const placeOfBox = ({ x, y, width, height }: PlacedBox) => ({ left: inLetters(x)
 
 function Box({ box, node, isStart, words, onOpen, ...rest }: BoxProps & { node: OpenConnectionNode; isStart: boolean; onOpen(): void }) {
   const Icon = KIND_ICONS[node.kind]
-  const [line, title, whole] = [lineWords(node, words), titleOf(node), wholeTitle(node)]
+  const [line, title, number] = [lineWords(node, words), titleOf(node), placeNumberOf(node)]
   return (
     <button
       type="button"
@@ -144,8 +144,8 @@ function Box({ box, node, isStart, words, onOpen, ...rest }: BoxProps & { node: 
       onClick={onOpen}
       className="connections-box"
       style={placeOfBox(box)}
-      title={`${line}\n${whole}`}
-      aria-label={`${line}: ${whole}`}
+      title={`${line}\n${wholeTitle(node)}`}
+      aria-label={`${line}: ${spokenTitle(node)}`}
       aria-current={isStart ? 'true' : undefined}
       data-map-box={box.id}
       data-map-kind={node.kind}
@@ -156,7 +156,9 @@ function Box({ box, node, isStart, words, onOpen, ...rest }: BoxProps & { node: 
         {/* the blank keeps the two lines apart for who reads them as one */}
         <span>{line} </span>
       </span>
-      <span className="connections-box-title" dir="auto">{title}</span>
+      {number === null ? <span className="connections-box-title" dir="auto">{title}</span> : (
+        <span className="connections-box-title connections-box-place" dir="auto"><span>{title.slice(0, -number.length)}</span><span>{number}</span></span>
+      )}
     </button>
   )
 }

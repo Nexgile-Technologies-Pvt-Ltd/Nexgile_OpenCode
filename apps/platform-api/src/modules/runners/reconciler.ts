@@ -20,6 +20,11 @@
  * `sweepOrphans` (every 10 minutes, `runner.orphans`) removes runners the provider still has without an active runner
  * instance, and RUN-09's egress gateways of workspaces with none, once it has seen them for
  * RUNNER_ORPHAN_GRACE_SECONDS. The image of each new runner instance comes from the `runner_image` setting (image.ts).
+ *
+ * A workspace on a machine of its organisation (MCH-9, machines.ts) is led through the same states by the provider of that machine. While the machine is
+ * away nothing is asked of it and nothing counts as an error: one that runs goes on running, one that starts ends `failed` with `machine_away` after the
+ * start timeout, one that stops waits, and one that is deleted is deleted, with what is left there written down. Once the machine was removed, what should
+ * run ends `failed` with `machine_removed`, and what should stop or go does so at once. The metrics and alerts of our own runners leave these out.
  */
 import type { Db, JobQueue, OrgTx } from '@nexgile/db'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
@@ -31,11 +36,13 @@ import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { issueBootstrapCredential } from './credentials.ts'
+import { type ChooseDisk, DISK_START_TRIES, setDiskStart } from './disk-start.ts'
 import { runnerEnvContext, runnerSpec } from './env.ts'
 import { AGENT_NETWORK_REST_MINUTES, idleVerdict, workspaceActivitySource, type IdleVerdict, type WorkspaceActivitySource } from './idle.ts'
 import { imageChoice, readRunnerImageSetting } from './image.ts'
 import { afterCrash, CRASH_WINDOW_MS, nextStep, providerBackoffSeconds, STOP_FORCE_MS } from './lifecycle.ts'
-import type { RunnerProvider, RunnerStatus } from './provider.ts'
+import type { InOrg, MachineOf, MachineRunners } from './machines.ts'
+import { RunnersAwayError, type RunnerProvider, type RunnerSpec, type RunnerStatus } from './provider.ts'
 import { plainRequest, type Line } from './line/line.ts'
 import type { ReadinessChecks } from './readiness.ts'
 import {
@@ -63,6 +70,7 @@ import {
   type InstanceRow,
   type WorkspaceRow,
 } from './store.ts'
+import { VolumeCopyError } from './volume-copies.ts'
 
 export const RECONCILE_JOB = 'runner.reconcile'
 export const RECONCILE_ALL_JOB = 'runner.reconcile_all'
@@ -108,6 +116,8 @@ async function call<T>(method: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
+const errorText = (err: unknown): string => redactSecretsInText(err instanceof Error ? err.message : String(err)).slice(0, 500)
+
 export type RunnerMetrics = Pick<
   HttpMetrics,
   'runnersRunning' | 'runnersByState' | 'runnerStartSeconds' | 'runnerWakeSeconds' | 'runnerFailures' | 'runnerRestarts' | 'runnerProviderErrors' | 'runnerOrphansRemoved' | 'runnerHeartbeatAge' | 'capacityRejected'
@@ -115,7 +125,10 @@ export type RunnerMetrics = Pick<
 
 export interface ReconcilerOptions {
   db: Db
-  provider: RunnerProvider
+  /** The deployment's. Null: no workspace runs in our cloud here, and those that should are left alone. */
+  provider: RunnerProvider | null
+  /** MCH-9: the runners on machines of organisations. */
+  machines?: MachineRunners
   config: PlatformConfig
   logger: Logger
   metrics: RunnerMetrics
@@ -124,7 +137,7 @@ export interface ReconcilerOptions {
   readiness: ReadinessChecks
   queue: JobQueue
   now: () => number
-  /** The image of a new runner instance; by default the `runner_image` setting's choice, else RUNNER_IMAGE (image.ts). */
+  /** The image of a new runner instance in our cloud; by default the `runner_image` setting's choice, else RUNNER_IMAGE (image.ts). A machine has its own. */
   imageFor?: (ws: WorkspaceRow) => Promise<string>
   /** Workspaces one pass reconciles at once (default 8). */
   concurrency?: number
@@ -139,6 +152,8 @@ export interface ReconcilerOptions {
   line?: () => Pick<Line, 'isOn' | 'ask' | 'freed'>
   /** Called in the transaction that makes a workspace `failed` (PLT-12 tells its owner and the organisation's admins). */
   onFailed?: (tx: OrgTx, ws: WorkspaceRow, reason: WorkspaceFailureReason, at: Date) => Promise<void>
+  /** MCH-3: the build whose disk a new workspace begins with (disk-start.ts). Without it every disk begins empty. */
+  chooseDisk?: ChooseDisk
 }
 
 /** What `idleCheck` did. */
@@ -154,19 +169,51 @@ export interface OrphanSweepResult {
   resources: { seen: number; orphans: number; removed: number }
 }
 
+const isMachineProblem = (err: unknown): boolean => String((err as { details?: { reason?: unknown } }).details?.reason ?? '').startsWith('machine_')
+
 /** Steps one `reconcileOne` takes at most (pending → provisioning → starting → create → start → running is 5). */
 const MAX_STEPS = 12
 
 export class Reconciler {
   private readonly stopsInFlight = new Map<string, Promise<void>>()
-  private readonly imageFor: (ws: WorkspaceRow) => Promise<string>
+  private readonly cloudImageFor: (ws: WorkspaceRow) => Promise<string>
   /** Orphans by `runner:<provider ref>` or `resources:<workspace id>`: when this process first saw them. */
   private readonly orphanSeen = new Map<string, number>()
   /** Scheduled wakes refused for the running limit: not tried again before this time. */
   private readonly wakeDeferred = new Map<string, number>()
 
   constructor(private readonly o: ReconcilerOptions) {
-    this.imageFor = o.imageFor ?? (async (ws) => imageChoice(await readRunnerImageSetting(o.db, o.logger, o.config.env), ws.id, o.config.runners.image).image)
+    this.cloudImageFor = o.imageFor ?? (async (ws) => imageChoice(await readRunnerImageSetting(o.db, o.logger, o.config.env), ws.id, o.config.runners.image).image)
+  }
+
+  /** What runs this workspace. `drive` is only called for one that has it. */
+  private of(ws: Pick<WorkspaceRow, 'orgId' | 'ownMachineId'>): RunnerProvider {
+    const provider = ws.ownMachineId ? this.o.machines?.providerFor({ orgId: ws.orgId, machineId: ws.ownMachineId }) : this.o.provider
+    if (!provider) throw new Error('reconciler: nothing runs this workspace here')
+    return provider
+  }
+
+  private async imageFor(tx: OrgTx, ws: WorkspaceRow): Promise<string> {
+    if (!ws.ownMachineId) return this.cloudImageFor(ws)
+    const { image } = await this.o.machines!.presenceOf(tx, ws.ownMachineId)
+    // it is pulled first; the machine says so when it is there
+    if (!image) throw new ProviderCallError('image', new RunnersAwayError('the machine has no runner image yet'))
+    return image
+  }
+
+  /** Removes a runner; one on a machine that is away as soon as it is back. */
+  private async remove(tx: OrgTx, ws: WorkspaceRow, ref: string): Promise<void> {
+    if (!ws.ownMachineId) return this.of(ws).delete(ref)
+    const machine = { orgId: ws.orgId, machineId: ws.ownMachineId }
+    const here: InOrg = (fn) => fn(tx)
+    if ((await this.o.machines!.removeThere(here, machine, 'runner', ref)) === 'later') await this.o.machines!.removeThere(here, machine, 'resources', ws.id)
+  }
+
+  /** Counts and logs a provider call that failed. Those of a customer's machine are in its own numbers (`own_machine_calls_total`). */
+  private providerError(ws: Pick<WorkspaceRow, 'id' | 'ownMachineId'>, method: string, err: unknown, message = 'A runner provider call failed'): void {
+    if (ws.ownMachineId && err instanceof RunnersAwayError) return
+    if (!ws.ownMachineId) this.o.metrics.runnerProviderErrors.inc({ method })
+    this.o.logger.warn(message, { event: 'runner_provider_error', method, workspace_id: ws.id, ...(ws.ownMachineId && { machine_id: ws.ownMachineId }), error_message: errorText(err) })
   }
 
   private get startTimeoutMs(): number {
@@ -272,7 +319,8 @@ export class Reconciler {
         const code = err instanceof Error && 'code' in err ? String((err as { code: unknown }).code) : 'error'
         // The organisation's running limit, the environment's (OPS-13), OPS-16's `cloud.runner.wake` switched off, or
         // the workspace or its organisation suspended (OPS-13): tried again 5 minutes later.
-        const deferred = code === 'quota_exceeded' || code === 'capacity_full' || code === 'feature_disabled' || code === 'workspace_suspended' || code === 'org_suspended'
+        // MCH-9: or its machine is away, or has no room (409).
+        const deferred = code === 'quota_exceeded' || (code === 'conflict' && isMachineProblem(err)) || code === 'capacity_full' || code === 'feature_disabled' || code === 'workspace_suspended' || code === 'org_suspended'
         if (deferred) this.wakeDeferred.set(w.id, at.getTime() + WAKE_DEFER_MS)
         this.o.logger.warn('A scheduled wake was not done', {
           event: 'workspace_scheduled_wake_refused',
@@ -300,10 +348,10 @@ export class Reconciler {
     const active = new Map<string, string[]>()
     const idle: Array<{ orgId: string; id: string; lastActiveAt: Date | null }> = []
     const candidates = await runningWorkspaces(this.o.db)
-    if (this.o.provider.registers ?? true) {
+    if (this.o.provider?.registers ?? true) {
       // PLT-15: the oldest heartbeat among running workspaces (from readiness when none came yet).
       let oldest = 0
-      for (const w of candidates) oldest = Math.max(oldest, at.getTime() - (w.lastHeartbeatAt ?? w.readyAt ?? w.stateChangedAt).getTime())
+      for (const w of candidates) if (!w.isElsewhere) oldest = Math.max(oldest, at.getTime() - (w.lastHeartbeatAt ?? w.readyAt ?? w.stateChangedAt).getTime())
       this.o.metrics.runnerHeartbeatAge.set(Math.round(oldest / 1000))
     }
     let next = 0
@@ -361,9 +409,37 @@ export class Reconciler {
    * not an orphan. Each removed runner writes `runner.orphan_removed`; volumes are never touched.
    */
   async sweepOrphans(): Promise<OrphanSweepResult> {
+    const result: OrphanSweepResult = { runners: { seen: 0, orphans: 0, removed: 0 }, resources: { seen: 0, orphans: 0, removed: 0 } }
+    const current = new Set<string>()
+    // MCH-9: each machine that has a connection, with what was left there; one that fails keeps nobody else from it
+    const { machines } = this.o
+    const connected = machines ? await machines.connected() : []
+    let next = 0
+    const worker = async () => {
+      for (;;) {
+        const machine = connected[next++]
+        if (!machine) return
+        try {
+          await machines!.tidy(machine)
+          await this.sweepOf(machines!.providerFor(machine), machine, result, current)
+        } catch (err) {
+          if (err instanceof RunnersAwayError) continue
+          this.o.logger.warn('The runners of a machine could not be looked through', { event: 'runner_orphan_sweep_failed', machine_id: machine.machineId, error_message: errorText(err) })
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(this.o.concurrency ?? 8, connected.length) }, worker))
+    if (this.o.provider) await this.sweepOf(this.o.provider, null, result, current)
+    // Orphans that went away on their own (adopted, removed elsewhere) start their grace again if they come back.
+    for (const key of [...this.orphanSeen.keys()]) if (!current.has(key)) this.orphanSeen.delete(key)
+    return result
+  }
+
+  /** `machine`: the machine of an organisation that this provider is for. What it says of its runners counts only for workspaces that lie on it. */
+  private async sweepOf(provider: RunnerProvider, machine: MachineOf | null, result: OrphanSweepResult, current: Set<string>): Promise<void> {
     const at = this.o.now()
     const graceMs = this.o.config.runners.orphanGraceSeconds * 1000
-    const provider = this.o.provider
+    const place = machine ? `${machine.machineId}/` : ''
     const managed = await provider.listManaged()
     const resources = provider.listWorkspaceResources && provider.deleteWorkspaceResources ? await provider.listWorkspaceResources() : []
     const facts = await orphanFacts(
@@ -371,9 +447,14 @@ export class Reconciler {
       managed.map((m) => m.runnerInstanceId),
       [...managed.map((m) => m.workspaceId), ...resources],
     )
-    const result: OrphanSweepResult = { runners: { seen: managed.length, orphans: 0, removed: 0 }, resources: { seen: resources.length, orphans: 0, removed: 0 } }
-    const current = new Set<string>()
-    const overdue = (key: string, since: number | null): boolean => {
+    if (machine) {
+      for (const [id, w] of facts.workspaces) if (w.orgId !== machine.orgId || w.ownMachineId !== machine.machineId) facts.workspaces.delete(id)
+      for (const [id, i] of facts.instances) if (!facts.workspaces.has(i.workspaceId)) facts.instances.delete(id)
+    }
+    result.runners.seen += managed.length
+    result.resources.seen += resources.length
+    const overdue = (what: string, since: number | null): boolean => {
+      const key = `${place}${what}`
       current.add(key)
       const first = this.orphanSeen.get(key) ?? at
       this.orphanSeen.set(key, first)
@@ -389,14 +470,13 @@ export class Reconciler {
       try {
         await provider.delete(m.providerRef)
       } catch (err) {
-        this.o.metrics.runnerProviderErrors.inc({ method: 'delete' })
-        this.o.logger.warn('A runner provider call failed', { event: 'runner_provider_error', method: 'delete', workspace_id: m.workspaceId, error_message: redactSecretsInText(err instanceof Error ? err.message : String(err)).slice(0, 500) })
+        this.providerError({ id: m.workspaceId, ownMachineId: machine?.machineId ?? null }, 'delete', err)
         continue
       }
-      this.orphanSeen.delete(`runner:${m.providerRef}`)
+      this.orphanSeen.delete(`${place}runner:${m.providerRef}`)
       result.runners.removed++
-      this.o.metrics.runnerOrphansRemoved.inc()
-      const orgId = ws?.orgId ?? inst?.orgId ?? null
+      if (!machine) this.o.metrics.runnerOrphansRemoved.inc()
+      const orgId = machine?.orgId ?? ws?.orgId ?? inst?.orgId ?? null
       this.o.logger.warn('A runner without an active runner instance was removed', { event: 'runner_orphan_removed', org_id: orgId, workspace_id: m.workspaceId, runner_instance_id: m.runnerInstanceId, provider: provider.name })
       await this.o.auditSink.record({
         action: 'runner.orphan_removed',
@@ -418,17 +498,13 @@ export class Reconciler {
       try {
         await provider.deleteWorkspaceResources!(workspaceId)
       } catch (err) {
-        this.o.metrics.runnerProviderErrors.inc({ method: 'deleteWorkspaceResources' })
-        this.o.logger.warn('A runner provider call failed', { event: 'runner_provider_error', method: 'deleteWorkspaceResources', workspace_id: workspaceId, error_message: redactSecretsInText(err instanceof Error ? err.message : String(err)).slice(0, 500) })
+        this.providerError({ id: workspaceId, ownMachineId: machine?.machineId ?? null }, 'deleteWorkspaceResources', err)
         continue
       }
-      this.orphanSeen.delete(`resources:${workspaceId}`)
+      this.orphanSeen.delete(`${place}resources:${workspaceId}`)
       result.resources.removed++
-      this.o.logger.info("A workspace's egress resources were removed: it has no active runner", { event: 'runner_workspace_resources_removed', org_id: ws?.orgId ?? null, workspace_id: workspaceId, provider: provider.name })
+      this.o.logger.info("A workspace's egress resources were removed: it has no active runner", { event: 'runner_workspace_resources_removed', org_id: machine?.orgId ?? ws?.orgId ?? null, workspace_id: workspaceId, provider: provider.name })
     }
-    // Orphans that went away on their own (adopted, removed elsewhere) start their grace again if they come back.
-    for (const key of [...this.orphanSeen.keys()]) if (!current.has(key)) this.orphanSeen.delete(key)
-    return result
   }
 
   private async step(orgId: string, workspaceId: string): Promise<StepResult> {
@@ -439,16 +515,25 @@ export class Reconciler {
         if (!(await tryLockWorkspace(tx, workspaceId))) return 'busy'
         const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
         if (!ws || ws.state === 'deleted') return 'gone'
+        if (ws.ownMachineId ? !this.o.machines : !this.o.provider) return 'settled'
         const starting = ws.state === 'starting' || ws.state === 'provisioning'
         const timedOut = at.getTime() - ws.stateChangedAt.getTime() >= this.startTimeoutFor(ws)
         if (starting && ws.desiredState === 'running' && ws.providerErrors > 0 && timedOut) return this.fail(tx, ws, 'provider_error', at)
+        const machine = ws.ownMachineId ? (await this.o.machines!.presenceOf(tx, ws.ownMachineId)).presence : null
+        if (machine === 'removed') {
+          const ended = await this.withoutMachine(tx, ws, at)
+          if (ended) return ended
+        }
         if (ws.retryAt && ws.retryAt.getTime() > at.getTime()) return 'backoff'
         try {
+          if (machine === 'away' && nextStep(ws.state, ws.desiredState).kind === 'drive' && ws.state !== 'deleting') throw new ProviderCallError('status', new RunnersAwayError())
           return await this.drive(tx, ws, at)
         } catch (err) {
           if (!(err instanceof ProviderCallError)) throw err
+          // MCH-9: nobody can say how it is there. What runs goes on, and what stops or starts is asked again with each pass.
+          if (err.cause instanceof RunnersAwayError) return starting && ws.desiredState === 'running' && timedOut ? this.fail(tx, ws, 'machine_away', at) : 'backoff'
           const errors = ws.providerErrors + 1
-          this.o.metrics.runnerProviderErrors.inc({ method: err.method })
+          if (!ws.ownMachineId) this.o.metrics.runnerProviderErrors.inc({ method: err.method })
           this.o.logger.warn('A runner provider call failed', {
             event: 'runner_provider_error',
             method: err.method,
@@ -465,6 +550,22 @@ export class Reconciler {
       },
       { name: 'runners.reconcile', silentMs: PROVIDER_SILENCE_MS },
     )
+  }
+
+  /** Its machine was removed: what should run cannot, and what is there is its owner's. Null: the state has nothing to do with the machine. */
+  private async withoutMachine(tx: OrgTx, ws: WorkspaceRow, at: Date): Promise<StepResult | null> {
+    if (ws.desiredState === 'deleted' || nextStep(ws.state, ws.desiredState).kind === 'none') return null
+    if (ws.state === 'stopped' || ws.state === 'failed') {
+      await setDesiredState(tx, ws.id, 'stopped', 'machine_removed')
+      return 'settled'
+    }
+    if (ws.desiredState === 'running' || ws.state === 'provisioning') return this.fail(tx, ws, 'machine_removed', at)
+    if (ws.state !== 'stopping') return null
+    const inst = await activeInstance(tx, ws.id)
+    const reason = ws.stateReason ?? 'api_stop'
+    if (inst) await stopInstance(tx, inst.id, reason, at)
+    await this.move(tx, ws, 'stopped', reason, at, { providerRef: null })
+    return 'settled'
   }
 
   private log(ws: WorkspaceRow, to: string, reason: string | null): void {
@@ -488,6 +589,7 @@ export class Reconciler {
           await this.move(tx, ws, 'deleting', ws.desiredReason ?? 'api_delete', at)
           return 'again'
         case 'provisioning':
+          await this.chooseDisk(tx, ws)
           await this.move(tx, ws, 'provisioning', ws.desiredReason ?? 'created', at)
           return 'again'
         case 'stopped':
@@ -499,8 +601,11 @@ export class Reconciler {
         case 'starting': {
           // A reserved Cowork workspace starts from stopped with no volume. Its first
           // driveStarting ensures the volume, and needs the same key as provision().
-          if (!ws.volumeRef && !ws.providerRef) await this.o.keys.createWorkspaceKey(ws.orgId, ws.id)
-          const image = await this.imageFor(ws)
+          if (!ws.volumeRef && !ws.providerRef) {
+            await this.o.keys.createWorkspaceKey(ws.orgId, ws.id)
+            await this.chooseDisk(tx, ws)
+          }
+          const image = await this.imageFor(tx, ws)
           await insertInstance(tx, { id: Bun.randomUUIDv7(), workspaceId: ws.id, resourceClass: ws.resourceClass, image, at })
           await this.move(tx, ws, 'starting', ws.desiredReason ?? 'api_start', at, { image })
           return 'again'
@@ -525,12 +630,48 @@ export class Reconciler {
     }
   }
 
+  /** The step before a workspace gets its volume: with what its disk begins. A choice that fails costs time later, never the start. */
+  private async chooseDisk(tx: OrgTx, ws: WorkspaceRow): Promise<void> {
+    if (!this.o.chooseDisk || ws.volumeRef) return
+    await tx.named('runners.disk_choice_begin')`savepoint disk_choice`
+    try {
+      const buildId = await this.o.chooseDisk(tx, ws)
+      await setDiskStart(tx, ws.id, buildId)
+      if (buildId) this.o.logger.info('The disk of a new workspace begins as the one of a build', { event: 'workspace_disk_chosen', org_id: ws.orgId, workspace_id: ws.id, build_id: buildId })
+      await tx.named('runners.disk_choice_end')`release savepoint disk_choice`
+    } catch (err) {
+      await tx.named('runners.disk_choice_undo')`rollback to savepoint disk_choice`
+      this.o.logger.warn('The build that a workspace begins with could not be chosen: its disk begins empty', { event: 'workspace_disk_choice_failed', org_id: ws.orgId, workspace_id: ws.id, error_message: redactSecretsInText(err instanceof Error ? err.message : String(err)).slice(0, 300) })
+    }
+  }
+
+  /** The workspace's volume. Null: none could be made of the copy, so the next step makes an empty one. */
+  private async volume(tx: OrgTx, ws: WorkspaceRow, spec: RunnerSpec): Promise<string | null> {
+    const provider = this.of(ws)
+    try {
+      return (await call('ensureVolume', () => provider.ensureVolume(spec))).volumeRef
+    } catch (err) {
+      if (!spec.volume.from || !(err instanceof ProviderCallError)) throw err
+      const isGone = err.cause instanceof VolumeCopyError && err.cause.code === 'copy_missing'
+      if (!isGone && ws.providerErrors + 1 < DISK_START_TRIES) throw err
+      // What the host may have made of the copy meanwhile belongs to the machine of the build: a runner that begins empty would refuse it.
+      if (!isGone && provider.volumeRefOf) await call('deleteVolume', () => provider.deleteVolume(provider.volumeRefOf!(ws.id)))
+      await setDiskStart(tx, ws.id, null)
+      this.o.logger.warn('No volume could be made of the copy of a build: the disk begins empty', {
+        event: 'workspace_disk_start_lost', org_id: ws.orgId, workspace_id: ws.id, copy: spec.volume.from.copyRef, reason: isGone ? 'copy_missing' : 'provider_error',
+        error_message: redactSecretsInText(err.cause instanceof Error ? err.cause.message : String(err.cause)).slice(0, 300),
+      })
+      return null
+    }
+  }
+
   /** provisioning: the volume and the workspace's protector key (PLT-09), then the first runner instance. */
   private async provision(tx: OrgTx, ws: WorkspaceRow, at: Date): Promise<StepResult> {
     const id = Bun.randomUUIDv7()
-    const image = await this.imageFor(ws)
-    const spec = runnerSpec(this.o.config, this.o.provider, ws, { id, image }, await runnerEnvContext(tx, ws, id, this.o.logger))
-    const { volumeRef } = await call('ensureVolume', () => this.o.provider.ensureVolume(spec))
+    const image = await this.imageFor(tx, ws)
+    const spec = runnerSpec(this.o.config, this.of(ws), ws, { id, image }, await runnerEnvContext(tx, ws, id, this.o.logger))
+    const volumeRef = await this.volume(tx, ws, spec)
+    if (volumeRef === null) return 'again'
     await this.o.keys.createWorkspaceKey(ws.orgId, ws.id)
     await insertInstance(tx, { id, workspaceId: ws.id, resourceClass: ws.resourceClass, image, at })
     await this.move(tx, ws, 'starting', 'provisioned', at, { volumeRef, image })
@@ -538,7 +679,7 @@ export class Reconciler {
   }
 
   private async ready(tx: OrgTx, ws: WorkspaceRow, inst: InstanceRow, providerRef: string, status: RunnerStatus): Promise<boolean> {
-    const registers = this.o.provider.registers ?? true
+    const registers = this.of(ws).registers ?? true
     for (const [name, check] of this.o.readiness.entries()) {
       try {
         if (!(await check({ orgId: ws.orgId, workspaceId: ws.id, runnerInstanceId: inst.id, providerRef, status, tx, registers }))) return false
@@ -554,11 +695,11 @@ export class Reconciler {
   private async driveStarting(tx: OrgTx, ws: WorkspaceRow, at: Date): Promise<StepResult> {
     const inst = await activeInstance(tx, ws.id)
     if (!inst) {
-      await insertInstance(tx, { id: Bun.randomUUIDv7(), workspaceId: ws.id, resourceClass: ws.resourceClass, image: await this.imageFor(ws), at })
+      await insertInstance(tx, { id: Bun.randomUUIDv7(), workspaceId: ws.id, resourceClass: ws.resourceClass, image: await this.imageFor(tx, ws), at })
       return 'again'
     }
     if (!inst.providerRef) {
-      const managed = await call('listManaged', () => this.o.provider.listManaged())
+      const managed = await call('listManaged', () => this.of(ws).listManaged())
       const adopted = managed.find((m) => m.runnerInstanceId === inst.id && m.workspaceId === ws.id)
       let providerRef: string
       let started = false
@@ -566,44 +707,44 @@ export class Reconciler {
         providerRef = adopted.providerRef
         this.o.logger.info('Runner adopted after a restart', { event: 'runner_adopted', workspace_id: ws.id, runner_instance_id: inst.id })
       } else {
-        const spec = runnerSpec(this.o.config, this.o.provider, ws, inst, await runnerEnvContext(tx, ws, inst.id, this.o.logger))
+        const spec = runnerSpec(this.o.config, this.of(ws), ws, inst, await runnerEnvContext(tx, ws, inst.id, this.o.logger))
         // PLT-15: the spec's bootstrap token works once it is stored, in a transaction of its own (this step still
         // holds the workspace row), so the runner can register as soon as it starts.
         await issueBootstrapCredential(this.o.db, ws.orgId, { workspaceId: ws.id, runnerInstanceId: inst.id, token: spec.bootstrapToken, at })
         if (ws.providerRef) {
-          providerRef = (await call('wake', () => this.o.provider.wake(ws.providerRef as string, spec))).providerRef
+          providerRef = (await call('wake', () => this.of(ws).wake(ws.providerRef as string, spec))).providerRef
           started = true
         } else {
-          const { volumeRef } = await call('ensureVolume', () => this.o.provider.ensureVolume(spec))
+          const volumeRef = await this.volume(tx, ws, spec)
+          if (volumeRef === null) return 'again'
           if (volumeRef !== ws.volumeRef) await setRefs(tx, ws.id, { volumeRef })
-          providerRef = (await call('create', () => this.o.provider.create(spec))).providerRef
+          providerRef = (await call('create', () => this.of(ws).create(spec))).providerRef
         }
       }
       // Saved before `start`, so a failed start (or a crash now) never leads to a second create for this instance.
       await setInstanceStarted(tx, inst.id, providerRef, at)
       await setRefs(tx, ws.id, { providerRef })
-      if (!started) await call('start', () => this.o.provider.start(providerRef))
+      if (!started) await call('start', () => this.of(ws).start(providerRef))
       return 'again'
     }
     const providerRef = inst.providerRef
-    const status = await call('status', () => this.o.provider.status(providerRef))
+    const status = await call('status', () => this.of(ws).status(providerRef))
     if (status.phase === 'running' && (await this.ready(tx, ws, inst, providerRef, status))) {
       await setInstanceReady(tx, inst.id, at)
       const seconds = (at.getTime() - inst.createdAt.getTime()) / 1000
-      if (ws.stateReason === 'provisioned') this.o.metrics.runnerStartSeconds.observe(undefined, seconds)
+      if (ws.ownMachineId) this.o.logger.info('A runner started on a machine of its organisation', { event: 'own_machine_runner_started', workspace_id: ws.id, machine_id: ws.ownMachineId, seconds })
+      else if (ws.stateReason === 'provisioned') this.o.metrics.runnerStartSeconds.observe(undefined, seconds)
       else this.o.metrics.runnerWakeSeconds.observe(undefined, seconds)
       await this.move(tx, ws, 'running', 'ready', at, { nextWakeAt: null })
-      if (this.o.provider.onRunning) {
-        try {
-          await this.o.provider.onRunning(providerRef)
-        } catch (err) {
-          this.o.logger.warn('The provider failed after the runner became running', { event: 'runner_provider_error', method: 'onRunning', workspace_id: ws.id, error_message: redactSecretsInText(err instanceof Error ? err.message : String(err)).slice(0, 500) })
-        }
+      try {
+        await this.of(ws).onRunning?.(providerRef)
+      } catch (err) {
+        this.providerError(ws, 'onRunning', err, 'The provider failed after the runner became running')
       }
       return 'settled'
     }
     if (at.getTime() - ws.stateChangedAt.getTime() >= this.startTimeoutFor(ws)) return this.fail(tx, ws, 'start_timeout', at)
-    if (status.phase === 'created' || status.phase === 'stopped') await call('start', () => this.o.provider.start(providerRef))
+    if (status.phase === 'created' || status.phase === 'stopped') await call('start', () => this.of(ws).start(providerRef))
     return 'poll'
   }
 
@@ -611,16 +752,16 @@ export class Reconciler {
   private async checkRunning(tx: OrgTx, ws: WorkspaceRow, at: Date): Promise<StepResult> {
     const inst = await activeInstance(tx, ws.id)
     const ref = inst?.providerRef ?? null
-    const status: RunnerStatus = ref ? await call('status', () => this.o.provider.status(ref)) : { phase: 'absent' }
+    const status: RunnerStatus = ref ? await call('status', () => this.of(ws).status(ref)) : { phase: 'absent' }
     if (status.phase === 'running') return 'settled'
     const restarts = await countCrashRestarts(tx, ws.id, new Date(at.getTime() - CRASH_WINDOW_MS))
     if (inst) await stopInstance(tx, inst.id, 'crash', at, status.exitCode ?? null)
     this.o.logger.warn('A runner stopped while its workspace should run', { event: 'runner_crashed', org_id: ws.orgId, workspace_id: ws.id, runner_instance_id: inst?.id ?? null, phase: status.phase, exit_code: status.exitCode ?? null, restarts_in_window: restarts })
     if (afterCrash(restarts, this.o.config.runners.maxRestarts) === 'crash_loop') return this.fail(tx, ws, 'crash_loop', at, restarts)
-    const image = await this.imageFor(ws)
+    const image = await this.imageFor(tx, ws)
     await insertInstance(tx, { id: Bun.randomUUIDv7(), workspaceId: ws.id, resourceClass: ws.resourceClass, image, at })
     await this.move(tx, ws, 'starting', 'crash_restart', at, { restartCount: ws.restartCount + 1, image })
-    this.o.metrics.runnerRestarts.inc()
+    if (!ws.ownMachineId) this.o.metrics.runnerRestarts.inc()
     return 'again'
   }
 
@@ -636,23 +777,20 @@ export class Reconciler {
     }
     if (!this.stopsInFlight.has(ref)) {
       const graceSeconds = this.o.config.runners.stopGraceSeconds
-      const running = this.o.provider
+      const running = this.of(ws)
         .stop(ref, { graceSeconds })
-        .catch((err: unknown) => {
-          this.o.metrics.runnerProviderErrors.inc({ method: 'stop' })
-          this.o.logger.warn('A runner provider call failed', { event: 'runner_provider_error', method: 'stop', workspace_id: ws.id, error_message: redactSecretsInText(err instanceof Error ? err.message : String(err)).slice(0, 500) })
-        })
+        .catch((err: unknown) => this.providerError(ws, 'stop', err))
         .finally(() => this.stopsInFlight.delete(ref))
       this.stopsInFlight.set(ref, running)
     }
-    const status = await call('status', () => this.o.provider.status(ref))
+    const status = await call('status', () => this.of(ws).status(ref))
     if (status.phase === 'stopped' || status.phase === 'absent' || status.phase === 'failed') {
       if (inst) await stopInstance(tx, inst.id, reason, at, status.exitCode ?? null)
       await this.move(tx, ws, 'stopped', reason, at)
       return 'settled'
     }
     if (at.getTime() - ws.stateChangedAt.getTime() >= STOP_FORCE_MS) {
-      await call('delete', () => this.o.provider.delete(ref))
+      await call('delete', () => this.remove(tx, ws, ref))
       this.o.logger.warn('A runner did not stop in 5 minutes and was removed (the volume stays)', { event: 'runner_stop_forced', org_id: ws.orgId, workspace_id: ws.id, runner_instance_id: inst?.id ?? null })
       if (inst) await stopInstance(tx, inst.id, 'stop_forced', at)
       await this.move(tx, ws, 'stopped', reason, at, { providerRef: null })
@@ -665,7 +803,7 @@ export class Reconciler {
   private async driveDeleting(tx: OrgTx, ws: WorkspaceRow, at: Date): Promise<StepResult> {
     const inst = await activeInstance(tx, ws.id)
     const ref = inst?.providerRef ?? ws.providerRef
-    if (ref) await call('delete', () => this.o.provider.delete(ref))
+    if (ref) await call('delete', () => this.remove(tx, ws, ref))
     if (inst) await stopInstance(tx, inst.id, 'deleted', at)
     await this.move(tx, ws, 'deleted', ws.stateReason ?? 'api_delete', at, { deletedAt: at, providerRef: null })
     await this.o.queue.enqueue(
@@ -673,7 +811,8 @@ export class Reconciler {
         kind: VOLUME_DELETE_JOB,
         // Each deletion has a job of its own: a workspace may be restored and deleted again before the first one runs
         payload: { workspace_id: ws.id, deleted_at: at.toISOString() },
-        runAt: new Date(at.getTime() + this.o.config.runners.volumeRetentionDays * 86_400_000),
+        // The disk of a build's machine is copied by then, or worth nothing: nobody asks for it back
+        runAt: new Date(at.getTime() + (ws.kind === 'environment_build' ? 0 : this.o.config.runners.volumeRetentionDays * 86_400_000)),
         dedupeKey: `${VOLUME_DELETE_JOB}:${ws.id}:${at.getTime()}`,
       },
       tx,
@@ -688,16 +827,15 @@ export class Reconciler {
     let removed = ref === null
     if (ref) {
       try {
-        await this.o.provider.delete(ref)
+        await this.remove(tx, ws, ref)
         removed = true
       } catch (err) {
-        this.o.metrics.runnerProviderErrors.inc({ method: 'delete' })
-        this.o.logger.warn('A runner provider call failed', { event: 'runner_provider_error', method: 'delete', workspace_id: ws.id, error_message: redactSecretsInText(err instanceof Error ? err.message : String(err)).slice(0, 500) })
+        this.providerError(ws, 'delete', err)
       }
     }
     if (inst) await stopInstance(tx, inst.id, reason, at)
     await this.move(tx, ws, 'failed', reason, at, { desiredState: 'stopped', ...(removed ? { providerRef: null } : {}) })
-    this.o.metrics.runnerFailures.inc({ reason })
+    if (!ws.ownMachineId) this.o.metrics.runnerFailures.inc({ reason })
     this.o.logger.warn('A workspace ended failed', { event: 'runner_failed', org_id: ws.orgId, workspace_id: ws.id, reason, restarts })
     await this.o.auditSink.record(
       {
@@ -710,7 +848,8 @@ export class Reconciler {
       },
       tx,
     )
-    if (this.o.onFailed) await this.o.onFailed(tx, ws, reason, at)
+    // Whoever looks after environments hears of the build, not of its machine
+    if (this.o.onFailed && ws.kind !== 'environment_build') await this.o.onFailed(tx, ws, reason, at)
     return 'settled'
   }
 }

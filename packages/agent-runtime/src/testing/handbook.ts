@@ -17,6 +17,8 @@ export interface HandbookOptions {
   documents?: Readonly<Record<string, string>>
   /** The knowledge base of the area in which it searches, in place of documents of its own. */
   base?: string
+  /** Several bases that are searched as one: these, or all with a label. */
+  group?: { bases: readonly string[] } | { label: string }
   /** Only the documents for which these are true. The workflow has a `country` in its input, too. */
   where?: readonly DocumentCondition[]
   /** Null: the read leaves it out, so the base says how many parts there are. */
@@ -32,12 +34,13 @@ export interface HandbookOptions {
 }
 
 /** The files of the package. Its workflow `ask` takes a `question` and ends with what was `found`. */
-export function handbookFiles({ by = 'both', base, documents = base === undefined ? HANDBOOK : {}, use = 'explain', name = 'handbook', access = 'itself', where, limit = 3, search = '${input.question}', openTo = [] }: HandbookOptions = {}): Map<string, Uint8Array> {
+export function handbookFiles({ by = 'both', base, group, documents = base === undefined && group === undefined ? HANDBOOK : {}, use = 'explain', name = 'handbook', access = 'itself', where, limit = 3, search = '${input.question}', openTo = [] }: HandbookOptions = {}): Map<string, Uint8Array> {
   const workflow = name === 'handbook' ? 'ask' : `ask-${name}`
   const roles = `[${openTo.map((role) => `role:${role}`).join(', ')}]`
+  const place = base !== undefined ? `knowledge, base: ${base}` : group === undefined ? 'documents' : 'label' in group ? `knowledge, label: ${group.label}` : `knowledge, bases: [${group.bases.join(', ')}]`
   const files: Record<string, string> = {
     'agent-package.yaml': `format: nexgile.agents/v1\nname: ${name}\nversion: "1.0.0"\ntitle: Handbook\ndescription: Looks into the handbook of a company.\nowner: role:finance-lead\n`,
-    'connections.yaml': `connections:\n  papers: { kind: ${base === undefined ? 'documents' : `knowledge, base: ${base}`}, title: The handbook, access: ${access} }\n`,
+    'connections.yaml': `connections:\n  papers: { kind: ${place}, title: The handbook, access: ${access} }\n`,
     'ontology/reads/look-up.yaml': `id: look-up
 title: Look into the handbook
 connection: papers
@@ -49,8 +52,8 @@ output:
   maxItems: ${limit ?? 50}
   items:
     type: object
-    properties: { title: { type: string }, address: { type: string }, version: { type: string }, place: { type: string }, text: { type: string } }
-    required: [title, address, version, place, text]
+    properties: { title: { type: string }, address: { type: string }, version: { type: string }, place: { type: string }, text: { type: string }${group ? ', base: { type: string }' : ''} }
+    required: [title, address, version, place, text${group ? ', base' : ''}]
 state: approved
 source: { kind: document, ref: documents/ }
 owner: role:finance-lead

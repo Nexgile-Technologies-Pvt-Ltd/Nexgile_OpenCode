@@ -485,6 +485,7 @@ export async function createPoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
   if (count >= L.perProject) throw new ApiError('limit_reached', `A project has at most ${L.perProject} open points, decided ones included.`, { details: { limit: 'open_points', max: L.perProject } })
   const rule = body.kind === 'behaviour' ? await ruleWithCode(tx, project.id, body.ruleId!, now) : null
   if (body.kind === 'behaviour' && !rule?.text) throw invalid('body.ruleId', 'must be a rule in the text of a feature of this project')
+  if (rule?.hasCriteria) throw new ApiError('conflict', 'The criteria of this requirement say what holds. Ask about the one that looks wrong.', { details: { reason: 'has_criteria' } })
   if (!body.evenIfThere) {
     const there = assumption
       ? ((await assumptionsByQuestion(tx, project.id)).get(openQuestionKey(body.title)) ?? null)

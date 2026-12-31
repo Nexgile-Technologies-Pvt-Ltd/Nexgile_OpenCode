@@ -69,6 +69,8 @@ describe('three of eight have to say yes', () => {
     ])
     expect(await events(asked, 'question.answered')).toHaveLength(1)
     expect((await events(asked, 'outside.sent')).filter(({ details }) => details.kind === 'settled')).toHaveLength(4)
+    // and the end of each of the others too
+    expect((await events(asked, 'outside.ended')).map(({ details }) => details.result)).toEqual(Array(4).fill('not_needed'))
   })
 
   test('six no: three cannot say yes any more, so it ends with a no, and nobody has to press anything', async () => {
@@ -403,6 +405,20 @@ describe('one more person', () => {
       expect(o.sentTo('new@supplier.test')).toHaveLength(1)
       expect(JSON.stringify(await o.w.events(asked.runId))).not.toContain('new@supplier.test')
       expect(await add(asked, 'sam')).toEqual({ kind: 'not_asked', why: 'twice' })
+    } finally {
+      o.w.deps.content = before
+    }
+  })
+
+  test('a name that a rule of the area refuses is not taken, and nobody more is asked', async () => {
+    const policy = parseContentPolicy({ places: { input: { iban: 'refuse' } } })
+    const before = o.w.deps.content
+    const asked = await askEight()
+    o.w.deps.content = createContentChecks({ values: new MemoryHiddenValues(), policyOf: () => policy })
+    try {
+      expect(await add(asked, 'sam', { name: 'Payee DE89 3704 0044 0532 0130 00' })).toMatchObject({ kind: 'refused', problem: { code: 'content_refused' } })
+      expect(await o.rows(asked)).toHaveLength(8)
+      expect(await add(asked, 'sam')).toMatchObject({ kind: 'done' })
     } finally {
       o.w.deps.content = before
     }

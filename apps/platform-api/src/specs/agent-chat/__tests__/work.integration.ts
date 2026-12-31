@@ -343,6 +343,9 @@ async function look(messageId: string): Promise<void> {
   for (const { payload } of due) await registry.get(AGENT_CHAT_WATCHDOG_JOB)!.handler(payload, ctx)
 }
 
+/** DPH-5: how often somebody is asked to look whether the pages of an answer are complete. */
+const looksAt = async ({ messageId }: { messageId: string }) => ((await w.t.admin`select count(*)::int as n from jobs where kind = 'specs.depth_check.start' and payload ->> 'messageId' = ${messageId}`) as Array<{ n: number }>)[0]!.n
+
 const metric = (outcome: string) => Number(api.deps.metrics.registry.render().split('\n').find((l) => l.startsWith(`specs_agent_chat_writing_total{outcome="${outcome}"}`))?.split(' ').at(-1) ?? 0)
 
 // ── the tests ───────────────────────────────────────────────────────────────
@@ -382,6 +385,8 @@ describe('a request to write goes on until all is written', () => {
     expect(metric('written')).toBe(written + 1)
     const [audit] = (await w.t.admin`select details from audit_events where action = 'specs.agent_chat.turn_finished' and target_id = ${a.chatId}`) as Array<{ details: Record<string, unknown> }>
     expect(audit?.details).toMatchObject({ parts: 4, work_ended: 'done' })
+    // a second agent looks at the page once all of it is there
+    expect(await looksAt(a)).toBe(1)
   })
 
   test('the page of its person hears of the cost, of the card and of what is written while it runs, and at the end the same as a page that is opened then', async () => {
@@ -425,6 +430,24 @@ describe('a request to write goes on until all is written', () => {
     const last = AgentChatDoneEvent.parse(events.at(-1)!.data).message
     expect(last).toEqual(await shown(P.editor, a))
     expect(failures).toEqual([])
+  })
+
+  test('words that ask to write are told to the agent as such, unless the person said in another way how to work', async () => {
+    const TOLD = '## The person asks you to write'
+    const once: Model = async (t) => {
+      await t.call('propose_document', page('Told how to work', pieceOf(0, 1), { outline: TITLES.slice(0, 1) }))
+      t.done('It is there.', 0.01)
+    }
+    const a = await asked(P.editor, once)
+    await ended(P.editor, a)
+    expect(partsOf(a.messageId)[0]!.prompt).toContain(TOLD)
+    expect(partsOf(a.messageId)[0]!.prompt.indexOf(TOLD)).toBeLessThan(partsOf(a.messageId)[0]!.prompt.indexOf('## The question'))
+    for (const [text, extra] of [['What does the matching of invoices do?', {}], ['Write a page about the matching of invoices', { planOnly: true }]] as const) {
+      const chatId = await newChat(P.editor, async (t) => t.done('An answer.', 0.01))
+      const messageId = await sent(P.editor, chatId, text, extra)
+      await ended(P.editor, { chatId, messageId })
+      expect(partsOf(messageId)[0]!.prompt).not.toContain(TOLD)
+    }
   })
 
   test('two pieces at the same moment both arrive, and a piece that comes twice is there once', async () => {
@@ -664,6 +687,8 @@ describe('where it ends, and what it says then', () => {
     expect(titlesOf(cards(m)[0]!.markdown).length).toBeGreaterThanOrEqual(2)
     await Bun.sleep(200)
     expect((await row(a.messageId)).work?.part).toBe(3)
+    // whoever stops the writing wants nothing more to be spent on it
+    expect(await looksAt(a)).toBe(0)
   })
 
   test('questions to the person end it: they answer, and it is no part that waits', async () => {
@@ -738,6 +763,23 @@ describe('something does not answer', () => {
     expect(titlesOf(cards(m)[0]!.markdown)).toEqual(TITLES.slice(0, 4))
     expect(cancels.filter((x) => x.chatId === a.chatId)).toHaveLength(1)
     expect(partsOf(a.messageId).at(-1)!.prompt).toContain('Your last turn was cut off in the middle')
+  })
+
+  test('the server is gone before the first word: another one asks again, and the person waits for the same answer', async () => {
+    const a = await asked(P.editor, async (t) => {
+      if (t.part === 1) {
+        nobodyHolds = true
+        return
+      }
+      await t.call('propose_document', page('Gone at once', pieceOf(0, 2), { outline: TITLES.slice(0, 2) }))
+      t.done('Both are there.', 0.05)
+    })
+    ahead = 95_000
+    await look(a.messageId)
+    nobodyHolds = false
+    const m = await ended(P.editor, a)
+    expect(m).toMatchObject({ status: 'done', work: { part: 2, endedWhy: 'done', pages: [{ written: 2, planned: 2 }] } })
+    expect(partsOf(a.messageId)).toHaveLength(2)
   })
 
   test('a word of a part that is over changes nothing', async () => {
@@ -831,7 +873,7 @@ describe('in a page that exists', () => {
       t.over(0.02)
     }, 'Write three more requirements into the document Payments')
     const m = await ended(P.editor, a)
-    expect(m).toMatchObject({ status: 'done', work: { endedWhy: 'done', pages: [{ documentId: requirementsId, proposalId: null, unit: 'requirements', written: 3, planned: 3, left: [] }] } })
+    expect(m).toMatchObject({ status: 'done', work: { endedWhy: 'done', pages: [{ title: 'Payments', documentId: requirementsId, proposalId: null, unit: 'requirements', written: 3, planned: 3, left: [] }] } })
     const small = await asked(P.editor, async (t) => {
       const made = await t.call('suggest_spec_change', { document: requirementsId, kind: 'replace', quote: { exact: 'I want pay an invoice' }, text: 'I want to pay an invoice', note: 'Plain words' })
       expect(made.isError, made.text).toBe(false)
@@ -940,6 +982,7 @@ describe('without it', () => {
     }
     const question = await asked(P.editor, once, 'What does the matching of invoices do?')
     expect((await ended(P.editor, question)).work).toBeUndefined()
+    expect(await looksAt(question)).toBe(0)
     const viewer = await asked(P.viewer, once)
     expect((await ended(P.viewer, viewer)).work).toBeUndefined()
     await flip(false)
@@ -957,6 +1000,7 @@ describe('without it', () => {
       expect(partsOf(off.messageId)[0]!.part).toBeUndefined()
       expect(partsOf(off.messageId)[0]!.prompt).not.toContain('goesOn')
       expect(titlesOf(cards(m)[0]!.markdown)).toEqual(TITLES.slice(0, 4))
+      expect(await looksAt(off)).toBe(0)
     } finally {
       await flip(true)
     }

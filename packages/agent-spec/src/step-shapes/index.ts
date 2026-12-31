@@ -89,7 +89,7 @@ export function outputOfStep(pkg: Parts, step: Step): DataSchema | null {
     }
     case 'workbench': {
       const agent = own(pkg.agents, step.agent)
-      return agent ? outputOfWorkbench(agent) : null
+      return agent ? outputOfWorkbench(agent, step.workbench) : null
     }
     case 'workflow':
       return step.package === undefined ? null : (step.expects.output ?? null)

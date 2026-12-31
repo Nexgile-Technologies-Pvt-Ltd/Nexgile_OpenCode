@@ -1,9 +1,9 @@
 /** WHL-2: what the page of the product's tree works out for itself: its rows, keys and moves, the branches that somebody ticks, and the numbers. */
 import { describe, expect, test } from 'bun:test'
-import type { RecoveryFeature, RecoveryTreeChange } from '@nexgile/platform-client'
+import { RECOVERY_UNREAD_KINDS, type RecoveryFeature, type RecoveryTreeChange } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { again, arrowMove, asksForTree, budgetEnough, budgetFirst, changed, costRange, differencesOf, doneWords, dropOn, isUnsent, leftOutOf, localProblem, markOf, planOf, readWords, refusedBefore, roughly, ticked, ticks, timeRoughly, todoOf, toWrite, treeKey, treeProblem, treeRows, treeSize, wantedWords, withChanges, type Chosen } from '../product-tree'
-import { bigTree, refusedWith, tree, treeRun } from './tree-fixtures'
+import { again, answerWords, arrowMove, asksForTree, budgetEnough, budgetFirst, changed, costRange, differencesOf, doneWords, dropOn, ideasOf, isUnsent, leftName, leftOutOf, localProblem, markOf, planOf, questionShown, readWords, refusedBefore, releasesOf, roughly, ticked, ticks, timeRoughly, todoOf, toWrite, treeKey, treeProblem, treeRows, treeSize, wantedWords, withChanges, type Chosen } from '../product-tree'
+import { bigTree, newTree, refusedWith, tree, treeRun } from './tree-fixtures'
 
 const shop = tree()
 const { features } = shop
@@ -17,7 +17,7 @@ const under = (list: readonly RecoveryFeature[], code: string | null) => {
   return list.filter((f) => f.parentId === parent).sort((a, b) => a.position - b.position).map((f) => f.name)
 }
 const make = (list: readonly RecoveryFeature[], change: RecoveryTreeChange): RecoveryFeature[] => {
-  const made = changed(list, { key: 'k', change })
+  const made = changed(list, { key: 'k', changes: [change] })
   if (!made.ok) throw new Error(made.reason)
   return made.features
 }
@@ -199,15 +199,47 @@ describe('what it will be', () => {
   })
 })
 
+describe('a product without code', () => {
+  const list = newTree().features
+  const of = (code: string) => list.find((f) => f.code === code)!
+  test('ideas are left out by their top, and never with something that somebody asked for', () => {
+    expect(ideasOf(list).map((f) => f.code)).toEqual(['LOG'])
+    // a person put an asked for feature under the idea
+    const moved = make(list, { do: 'move', id: of('SUP').id, version: 1, parentId: of('LOG').id })
+    expect(ideasOf(moved).map((f) => f.code)).toEqual(['LOG-E'])
+    expect(ideasOf(make(list, { do: 'leave_out', id: of('LOG').id, version: 1 }))).toEqual([])
+    expect(ideasOf(tree().features)).toEqual([])
+    expect(releasesOf(list)).toEqual({ first: 8, later: 1, ideas: 2 })
+  })
+  test('the question that shows is the chosen one, else the first that is open and was not passed over', () => {
+    const questions = newTree().questions!
+    expect(questionShown(questions, null, new Set())!.id).toBe('q1')
+    expect(questionShown(questions, null, new Set(['q1']))!.id).toBe('q2')
+    expect(questionShown(questions, 'q3', new Set())!.id).toBe('q3')
+    expect(questionShown(questions, null, new Set(['q1', 'q2']))).toBeNull()
+    expect(questions.map(answerWords)).toEqual([null, null, 'Whoever ordered'])
+  })
+  test('the day of a document is said as exactly as the document says it', () => {
+    const much = (date: string, kind: 'knowledge' | 'page' = 'knowledge') => readWords({ kind, id: null, name: 'x', files: 1, read: 1, why: null, date }, t, true).much
+    expect([much('2026-11-24'), much('2025-03-01'), much('2025-03'), much('2019-01-01'), much('2019'), much('2026-12-01', 'page')]).toEqual(['Nov 24, 2026', 'March 2025', 'March 2025', '2019', '2019', 'Dec 1, 2026'])
+  })
+  test('every change is said, and what one press changes is made whole or not at all', () => {
+    const later: RecoveryTreeChange = { do: 'release', id: of('SUP').id, version: 1, later: true }
+    expect([doneWords(later, list, list, t), wantedWords(later, list, t), doneWords({ ...later, later: false }, list, list, t)]).toEqual(['“Keeping the suppliers” comes later now.', 'Put “Keeping the suppliers” off to later', '“Keeping the suppliers” is in the first release now.'])
+    const both = changed(list, { key: 'k', changes: [later, { do: 'leave_out', id: of('LOG').id, version: 7 }] })
+    expect(both).toMatchObject({ ok: false, reason: 'version' })
+  })
+})
+
 describe('changes on their way', () => {
   const add: RecoveryTreeChange = { do: 'add', parentId: null, name: 'Gift cards', sentence: 'Buy and redeem' }
   test('show at once, and one that does not fit any more shows no more', () => {
     const rename: RecoveryTreeChange = { do: 'rename', id: by('CAT').id, version: 1, name: 'Find a product' }
-    const now = withChanges(features, [{ key: 'a', change: rename }, { key: 'b', change: add }])
+    const now = withChanges(features, [{ key: 'a', changes: [rename] }, { key: 'b', changes: [add] }])
     expect([now.find((f) => f.code === 'CAT')!.name, now.at(-1)!.name, isUnsent(now.at(-1)!.id)]).toEqual(['Find a product', 'Gift cards', true])
     // somebody else changed the same feature
     const theirs = make(features, { do: 'rename', id: by('CAT').id, version: 1, name: 'Theirs' })
-    expect(withChanges(theirs, [{ key: 'a', change: rename }]).find((f) => f.code === 'CAT')!.name).toBe('Theirs')
+    expect(withChanges(theirs, [{ key: 'a', changes: [rename] }]).find((f) => f.code === 'CAT')!.name).toBe('Theirs')
     expect(make(theirs, again(rename, theirs)).find((f) => f.code === 'CAT')!.name).toBe('Find a product')
     const join: RecoveryTreeChange = { do: 'join', id: by('AST').id, version: 1, into: by('CAT').id, intoVersion: 1 }
     expect(again(join, theirs)).toEqual({ ...join, intoVersion: 2 })
@@ -259,6 +291,17 @@ describe('words', () => {
     expect(words.map((w) => w.much)).toEqual(['All read', '2023, 24 pages', '18 min', 'All read', '7 of 9 read'])
     expect(words.at(-1)!.why).toBe('The rest has no text that can be read.')
     expect(readWords({ kind: 'repository', id: null, name: 'acme/old', files: 40, read: 0, why: 'no_access' }, t)).toEqual({ much: 'Not read', why: 'The connection may not read the rest.' })
+    // what nobody could open has no number of files, and is not "all read"
+    expect(readWords({ kind: 'repository', id: null, name: 'acme/closed', files: 0, read: 0, why: 'no_access' }, t)).toEqual({ much: 'Not read', why: 'It could not be opened with the rights of the person who started the run.' })
+    expect(readWords({ kind: 'knowledge', id: null, name: 'Knowledge', files: 3, read: 0, why: 'no_access' }, t)).toEqual({ much: 'Not read', why: 'Only some people may open them, and everybody of the project sees this tree.' })
+    expect(readWords({ kind: 'repository', id: null, name: 'acme/empty', files: 0, read: 0, why: null }, t)).toEqual({ much: 'All read', why: null })
+  })
+  test('of what is left out: the words of the agent, else what the files are', () => {
+    expect(leftName({ text: 'Gift cards' }, t)).toBe('Gift cards')
+    expect(leftName({ text: 'Gift cards are planned, but no code does them yet.' }, t)).toBe('Gift cards are planned, but no code does them yet')
+    expect(leftName({ text: 'ギフトカード。' }, t)).toBe('ギフトカード')
+    expect(new Set(RECOVERY_UNREAD_KINDS.map((kind) => leftName({ text: '', kind }, t))).size).toBe(RECOVERY_UNREAD_KINDS.length)
+    for (const kind of [...RECOVERY_UNREAD_KINDS, undefined]) expect(leftName({ text: '', kind }, t)).not.toMatch(/^$|specs\./)
   })
   test('of what somebody changed: one word on the chip, all of it for who asks', () => {
     const list = (words: string[]) => words.join(' and ')

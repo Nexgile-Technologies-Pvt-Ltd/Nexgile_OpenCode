@@ -272,7 +272,7 @@ test('who gave an approval can still be checked: a forged first yes stays a prob
       await endAndForget([scope])
       expect(await check()).toEqual(before)
       const events = (await w.record.read({ areaId: 'finance', runId: scope.runId, after: 0, limit: 100 })).map(({ event }) => event)
-      expect(events.filter(({ type }) => type === 'approval.said')).toEqual((isForged ? ['ada'] : ['ben', 'ada']).map((person, index, all): RunEvent => ({ type: 'approval.said', v: 2, approvalId, requestKey: 'pay', person, answer: 'yes', role: 'finance-lead', moreNeeded: all.length - 1 - index, reason: null, saw: '', channel: null })))
+      expect(events.filter(({ type }) => type === 'approval.said')).toEqual((isForged ? ['ada'] : ['ben', 'ada']).map((person, index, all): RunEvent => ({ type: 'approval.said', v: 3, approvalId, requestKey: 'pay', person, answer: 'yes', role: 'finance-lead', moreNeeded: all.length - 1 - index, reason: null, saw: '', channel: null, goesAt: null })))
       w.people.clock.forward(DAY_MS)
     }
   } finally {

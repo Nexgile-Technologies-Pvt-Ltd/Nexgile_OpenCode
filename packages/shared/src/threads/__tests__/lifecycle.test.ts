@@ -16,6 +16,7 @@ import {
   resumeRefusal,
   resumeText,
   RUNNING_ELSEWHERE_REFUSAL,
+  waitsOver,
   type NoticeView,
 } from '../lifecycle.ts'
 import { DEFAULT_PROJECT_NOTIFICATIONS } from '../project-settings.ts'
@@ -81,6 +82,26 @@ describe('notifications', () => {
 
   it('the first look tells nothing', () => {
     expect(projectNotices(undefined, noticeSnapshot([base({ needsYou: true })], []), [], DEFAULT_PROJECT_NOTIFICATIONS, away)).toEqual([])
+  })
+
+  it('EVR-1: a thread that waited and does not any more, however that came', () => {
+    const over = (before: ThreadRecord[] | undefined, after: ThreadRecord[]) => waitsOver(before && noticeSnapshot(before, []), noticeSnapshot(after, []))
+    const asks = base({ running: true, needsYou: true, asks: [{ id: 'a1', kind: 'bash', command: 'npm test', at: AT } as never] })
+    const asked = base({ lastReport: { at: AT, report: { ...report('blocked'), question: { text: 'Yes?', suggestions: ['Yes', 'No'] } } } })
+    // allowed, answered, resolved, deleted
+    expect(over([asks], [working])).toEqual(['t1'])
+    expect(over([asked], [{ ...asked, running: true }])).toEqual(['t1'])
+    expect(over([asked], [{ ...asked, personSaid: [{ text: 'Yes', at: '2026-11-11T10:05:00.000Z' }] }])).toEqual(['t1'])
+    expect(over([asks], [{ ...asks, resolvedAt: AT }])).toEqual(['t1'])
+    expect(over([asks], [])).toEqual(['t1'])
+    // it still waits, also for something else; or it never did
+    expect(over([asks], [asks])).toEqual([])
+    expect(over([asks], [{ ...asks, asks: [{ id: 'a2', kind: 'bash', command: 'npm run build', at: AT } as never] }])).toEqual([])
+    expect(over([working], [base({ lastReport: { at: AT, report: report('finished') } })])).toEqual([])
+    expect(over([working], [asks])).toEqual([])
+    // the first look says nothing, and only the thread that changed is named
+    expect(over(undefined, [working])).toEqual([])
+    expect(over([asks, { ...asks, id: 't2' }], [working, { ...asks, id: 't2' }])).toEqual(['t1'])
   })
 
   it('a thread that needs the person or hit an error, unless its project is on screen', () => {

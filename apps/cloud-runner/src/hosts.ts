@@ -21,11 +21,16 @@ export const RUNNER_HOSTS: readonly RunnerHost[] = [
   { hook: 'keepThreadsAwake', runner: 'installed', note: 'The activity tracker (RUN-08): a thread that keeps the computer awake keeps the runner busy, so an idle stop waits.' },
   { hook: 'onSessionStarted, onSessionStopped', runner: 'installed', note: 'The activity tracker (RUN-08): a session\'s turn keeps the runner busy.' },
   { hook: 'notifyThreads', runner: 'installed', note: 'Runner events to PLT-15 (RUN-08), turned into notifications by PLT-12 and shown by WEB-15.' },
+  { hook: 'threadWaitOver', runner: 'installed', note: 'Runner-only: a thread does not wait on the person any more, as the runner event `thread.wait_over` (EVR-1), which takes the message about it off their phone. The desktop installs none.' },
   { hook: 'workItemThreadChanged', runner: 'installed', note: 'Runner-only: a work item thread\'s changes as the runner event `work_item_thread.changed` (HND-02), which moves the item on the platform. The desktop installs none.' },
   { hook: 'workItemThreadStepsChanged', runner: 'installed', note: 'Runner-only: the steps of a work item thread\'s run as the runner event `work_item_thread.steps` (CWK-2). The desktop installs none.' },
   { hook: 'workItemThreadTried', runner: 'installed', note: 'Runner-only: how a work item thread\'s change was tried out in the running application, as the runner event `work_item_thread.tried` (CWK-4), and the film of it in parts (CWK-5, `run-films.ts`). The desktop installs none.' },
+  { hook: 'taskRunChanged', runner: 'installed', note: 'Runner-only: how a run stands that something from outside started, as the runner event `task_start.changed` (AUT-1, `task-starts.ts`). The desktop installs none.' },
+  { hook: 'outsideThreadChanged', runner: 'installed', note: 'Runner-only: the changes of a thread that somebody started from outside the app, as the runner event `outside_thread.changed` (DOR-1). The desktop installs none.' },
+  { hook: 'outsideThreadsOff', runner: 'installed', note: 'Runner-only: whether the platform switched work from outside the app off (`cloud.start_outside`, DOR-1). The desktop installs none.' },
   { hook: 'setBrowserPaneManager, setProjectFolderResolver', runner: 'installed', note: 'The agent\'s browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session\'s workspace.' },
-  { hook: 'setChromeBrowserBridge, setBrowserPaneFnsOverride, setComputerUseHost, setArtifactWebHost', runner: 'not installed', note: 'The person\'s Chrome, computer use and the desktop\'s artifact web host are not offered.' },
+  { hook: 'setChromeBrowserBridge, setBrowserPaneFnsOverride, setArtifactWebHost', runner: 'not installed', note: 'The person\'s Chrome and the desktop\'s artifact web host are not offered.' },
+  { hook: 'setComputerUseHost', runner: 'installed', note: 'The workspace\'s own screen (MCH-7): `screen/computer-use-host.ts`, set by index.ts once the switch `cloud.desktop_screen` gives the workspace one.' },
   { hook: 'setPageThumbnailer, setArtifactThumbnailer, setArtifactVisualExporter, setArtifactRenderChecker', runner: 'installed', note: 'Sealed pages on a Chromium of their own (RUN-15): `artifacts.ts` `installRunnerArtifactHosts`, set up by index.ts with the session manager; posters push the same events as on desktop.' },
   { hook: 'setDevServerHost', runner: 'installed', note: 'The runner\'s terminals (RUN-07): `terminal.ts`, set by index.ts; the `dev_server` tool, thread apps and a project\'s Run start their commands in terminals in the sandbox.' },
   { hook: 'setOsSecretProtector', runner: 'installed', note: 'The cloud secret protector (RUN-04), registered by index.ts before the engine reads the store.' },
@@ -40,12 +45,19 @@ export interface RunnerHostHooks {
   onSessionStopped: () => void
   keepThreadsAwake: (on: boolean) => void
   notifyThreads: NonNullable<Hooks['notifyThreads']>
+  /** EVR-1: threads that wait on nobody any more. */
+  threadWaitOver?: NonNullable<Hooks['threadWaitOver']>
   /** HND-02: work item threads' changes to the platform. */
   workItemThreadChanged?: NonNullable<Hooks['workItemThreadChanged']>
   /** CWK-2: the steps of their runs. */
   workItemThreadStepsChanged?: NonNullable<Hooks['workItemThreadStepsChanged']>
   /** CWK-4: how their changes were tried out. */
   workItemThreadTried?: NonNullable<Hooks['workItemThreadTried']>
+  /** AUT-1: how the runs stand that something from outside started. */
+  taskRunChanged?: NonNullable<Hooks['taskRunChanged']>
+  /** DOR-1: the changes of threads from outside the app, and whether such work is switched off. */
+  outsideThreadChanged?: NonNullable<Hooks['outsideThreadChanged']>
+  outsideThreadsOff?: NonNullable<Hooks['outsideThreadsOff']>
 }
 
 /**
@@ -62,8 +74,12 @@ export function installRunnerHosts(_sessionManager: unknown, platform: PlatformS
       platform.captureError?.(err)
     },
     ...(runner ? { onSessionStarted: runner.onSessionStarted, onSessionStopped: runner.onSessionStopped, notifyThreads: runner.notifyThreads } : {}),
+    ...(runner?.threadWaitOver ? { threadWaitOver: runner.threadWaitOver } : {}),
     ...(runner?.workItemThreadChanged ? { workItemThreadChanged: runner.workItemThreadChanged } : {}),
     ...(runner?.workItemThreadStepsChanged ? { workItemThreadStepsChanged: runner.workItemThreadStepsChanged } : {}),
     ...(runner?.workItemThreadTried ? { workItemThreadTried: runner.workItemThreadTried } : {}),
+    ...(runner?.taskRunChanged ? { taskRunChanged: runner.taskRunChanged } : {}),
+    ...(runner?.outsideThreadChanged ? { outsideThreadChanged: runner.outsideThreadChanged } : {}),
+    ...(runner?.outsideThreadsOff ? { outsideThreadsOff: runner.outsideThreadsOff } : {}),
   })
 }

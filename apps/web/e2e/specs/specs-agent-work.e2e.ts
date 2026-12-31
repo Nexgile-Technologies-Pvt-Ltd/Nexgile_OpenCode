@@ -174,11 +174,20 @@ test('TIM-1: stopped with the keyboard it says what is there and what is missing
   if (shots) await answer(ana).screenshot({ path: `${shots}/stopped.png` })
   await reloadShown(ana, team, end(ana))
 
+  const goOn = end(ana).locator('[data-work-go-on]')
+  // the server is in trouble: it says so, what is written and the button stay
+  team.people[ANA]!.consoleGuard.allow('the server responded with a status of 500')
+  await ana.route('**/agent-chats/*/messages', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }))
+  await goOn.click()
+  await expect(chat(ana).locator('[data-chat-problem]')).toBeVisible({ timeout: 30_000 })
+  await expect(goOn).toBeEnabled()
+  await expect(end(ana)).toContainText('9 of 14 requirements written')
+  await ana.unroute('**/agent-chats/*/messages')
+
   await ana.route('**/agent-chats/*/messages', async (route) => {
     await new Promise((done) => setTimeout(done, 2_000))
     await route.continue()
   })
-  const goOn = end(ana).locator('[data-work-go-on]')
   await goOn.dblclick()
   await expect(goOn).toBeDisabled()
   await expect(chat(ana).locator('[data-chat-message="person"]').last()).toContainText('Go on with what is missing.', { timeout: 15_000 })

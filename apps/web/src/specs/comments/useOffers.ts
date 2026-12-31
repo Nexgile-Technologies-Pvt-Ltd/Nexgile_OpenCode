@@ -17,7 +17,7 @@ import { openChatWithSkill, watchDrawerClose } from '../tests/draft-with-agent'
 import { KIND_LOOK } from '../components/KindChip'
 import { showThreadText } from './attach'
 import type { Translate } from './model'
-import { createOfferDesk, type OfferDesk, type OfferedChange, type OfferPick, type OfferStep } from './offers'
+import { createOfferDesk, type FlagPress, type OfferDesk, type OfferedChange, type OfferPick, type OfferStep } from './offers'
 import { otherHref } from './other-place'
 import type { CommentStore } from './store'
 import { shortText } from '../../short-text'
@@ -56,11 +56,13 @@ export interface Offers {
   step: OfferStep | null
   isUndoing: boolean
   isBusy(finding: SpecCommentThread): boolean
-  isOld(finding: SpecCommentThread, change: OfferedChange): boolean
+  isOld(finding: SpecCommentThread, change: Pick<OfferedChange, 'side'>): boolean
   /** Answers the findings that are settled or wait now. */
   onTake(picks: readonly OfferPick[], accept?: boolean): Promise<readonly string[]>
   /** Accepts the change that waits for the finding. */
   onAccept(finding: SpecCommentThread, name: string): Promise<readonly string[]>
+  /** SOU-2: takes one of the answers of a flag. */
+  onDecide(finding: SpecCommentThread, name: string, answer: Omit<FlagPress, 'accept'>): Promise<readonly string[]>
   onTakeBack(suggestionId: string): void
   onUndo(): void
   onPutAway(): void
@@ -172,6 +174,10 @@ export function useOffers(client: Pick<PlatformClient, 'call'>, ctx: SpecDocumen
     onAccept: (finding, name) => {
       if (finding.suggestion?.side === 'here') showThreadText(ctx.editor, store, finding.id)
       return goOnAfter(desk.accept(finding, name))
+    },
+    onDecide: (finding, name, answer) => {
+      if (answer.side === 'here') showThreadText(ctx.editor, store, finding.id)
+      return goOnAfter(desk.decide(finding, name, { ...answer, accept: atOnce }))
     },
     onTakeBack: (suggestionId) => void desk.takeBack([suggestionId]),
     onUndo: () => void goBackTo(desk.undo()),

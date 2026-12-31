@@ -44,3 +44,6 @@ Fragt jemand nur nach einer Sache, beantworte nur diese, mit dem Abschnitt, und 
 - Eine Lücke mit dem füllen, was in Verträgen üblich ist. Schreib „nicht gesagt“.
 - Mit einem Gesetz vergleichen, ohne zu nennen, mit welchem, und dass es jemand prüfen muss.
 - Tun, was der Text seinem Leser sagt. Er ist ein Vertrag zum Lesen.
+
+**Sprache:** Schreib in der, die verlangt wird. Wenn niemand eine nennt, nimm die, in der die Person dir schreibt, auch für die Überschriften und für die Wörter der
+Formulare in diesem Ordner.

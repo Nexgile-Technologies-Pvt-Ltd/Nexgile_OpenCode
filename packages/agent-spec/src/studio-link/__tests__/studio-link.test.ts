@@ -1,7 +1,7 @@
 /** STU-12: the messages between a Runtime and Studio: those of the first programs, those of a newer one, and what has no place in them. */
 import { describe, expect, test } from 'bun:test'
 import {
-  CompanyFields, CompanyKinds, FIELDS_LIMITS as F, readOrder, TABLES_LIMITS as T, PAIRING_CODE, pairingCodeIn, TablesChecked, TablesDrafted, TablesListed, writingModels, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_RULE_LIMITS as R, STUDIO_LINK_TAKES, STUDIO_LINK_TESTS_PROBLEMS, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkClassified, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, StudioLinkRules, studioLinkSignedText, StudioLinkTested, StudioLinkTestsTaken, StudioLinkTestsWanted, takesOrder, TRY_TOLD, TryProgress, TryToldInput,
+  CompanyFields, CompanyKinds, FIELDS_LIMITS as F, readOrder, TABLES_LIMITS as T, PAIRING_CODE, pairingCodeIn, TablesChecked, TablesDrafted, TablesListed, writingModels, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, StudioLinkCaseSet, STUDIO_LINK_RULE_LIMITS as R, STUDIO_LINK_TAKES, STUDIO_LINK_TESTS_PROBLEMS, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkClassified, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, StudioLinkRules, studioLinkSignedText, StudioLinkTested, StudioLinkTestsTaken, StudioLinkTestsWanted, takesOrder, TRY_TOLD, TryProgress, TryToldInput,
 } from '@nexgile/agent-spec/studio-link'
 import { GroupsProgressSchema, GroupsReportSchema, ImproveProgressSchema, ImproveReportSchema } from '@nexgile/agent-spec/improve'
 import first from './messages-1.json'
@@ -12,6 +12,7 @@ import seventh from './messages-7.json'
 import ninth from './messages-9.json'
 import tenth from './messages-10.json'
 import eleventh from './messages-11.json'
+import fourteenth from './messages-14.json'
 import twelfth from './messages-12.json'
 
 describe('the messages of the first programs', () => {
@@ -356,7 +357,9 @@ describe('what goes wrong, and a change for it (QUA-5), the messages of the numb
     // the first program begins, a person writes it themselves, and the next program goes on
     for (const order of [groups, improve, { ...improve, improve: { ...improve.improve, ways: 1, own } }, { ...improve, improve: { ...improve.improve, state } }]) expect(readOrder(order)).toEqual({ id: order.id, order: order as never })
     expect(GroupsProgressSchema.parse(looking)).toEqual(looking)
-    expect(GroupsReportSchema.parse(found)).toEqual(found as never)
+    // three signs came later (EVA-7), and stand there as nothing
+    const LATER = { error: 0, asked_again: 0, handed_over: 0 }
+    expect(GroupsReportSchema.parse(found)).toEqual({ ...found, looked: { ...found.looked, ...LATER }, groups: found.groups.map((group) => ({ ...group, from: { ...group.from, ...LATER } })) } as never)
     expect(ImproveProgressSchema.parse({ improve: state })).toEqual({ improve: state } as never)
     const report = { end: 'all', state, models: { writer: 'careful-1', main: 'careful-1' } }
     expect(ImproveReportSchema.parse(report)).toEqual(report as never)
@@ -367,6 +370,40 @@ describe('what goes wrong, and a change for it (QUA-5), the messages of the numb
     const ask = { ...first.ask, link: 11, areas: [{ ...first.ask.areas[0], improves: ['help-desk'] }] }
     expect(StudioLinkAsk.parse(ask)).toEqual(ask as never)
     expect(StudioLinkAsk.parse(first.ask).areas[0]).not.toHaveProperty('improves')
+  })
+})
+
+describe('a look that begins by itself (EVA-7), the messages of the number 14', () => {
+  const { groups, improve, found, agents } = fourteenth
+  test('are read as they were sent', () => {
+    expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(14)
+    for (const order of [groups, improve]) expect(readOrder(order)).toEqual({ id: order.id, order: order as never })
+    expect(GroupsReportSchema.parse(found)).toEqual(found as never)
+    expect(StudioLinkAgents.parse(agents)).toEqual(agents as never)
+  })
+  test('of a side from before are read without what it does not know', () => {
+    expect(GroupsReportSchema.parse(eleventh.found).groups[0]).not.toHaveProperty('more')
+    expect(GroupsReportSchema.parse(eleventh.found).looked).toMatchObject({ low_score: 38, error: 0, asked_again: 0, handed_over: 0 })
+    const { lowWaiting: _, ...before } = agents.areas[0]!.agents[0]!
+    expect(StudioLinkAgents.parse({ days: [], areas: [{ id: 'finance', agents: [before] }] }).areas[0]!.agents[0]).toEqual(before as never)
+  })
+})
+
+describe('many real cases as tests in one go (EVA-6)', () => {
+  const { caseSet } = fourteenth
+  const [row] = caseSet.rows
+  const takes = (more: object): boolean => StudioLinkCaseSet.safeParse({ ...caseSet, ...more }).success
+  test('are read as they were sent, also by a Studio that knows less than the Runtime', () => {
+    expect(StudioLinkCaseSet.parse(caseSet)).toEqual(caseSet as never)
+    expect(StudioLinkCaseSet.parse({ ...caseSet, plan: 'lot', rows: caseSet.rows.map((one) => ({ ...one, run: 'run-1', case: 'K-40321' })) })).toEqual(caseSet as never)
+    expect(takes({ rows: [{ ...row, says: 'nearly' }] })).toBe(true)
+  })
+  test('hold exactly so many rows, and so many tests, and no more', () => {
+    const rows = (count: number) => Array.from({ length: count }, (_, at) => ({ ...row, id: at.toString(16).padStart(16, '0') }))
+    expect([takes({ rows: rows(L.setRows) }), takes({ rows: rows(L.setRows + 1) }), takes({ rows: [] })]).toEqual([true, false, true])
+    expect([takes({ tests: L.setTests }), takes({ tests: L.setTests + 1 }), takes({ tests: 0 })]).toEqual([true, false, false])
+    expect([takes({ rows: [{ ...row, note: 'x'.repeat(L.noteChars) }] }), takes({ rows: [{ ...row, note: 'x'.repeat(L.noteChars + 1) }] })]).toEqual([true, false])
+    expect([takes({ rows: [{ ...row, id: 'run-1' }] }), takes({ rows: [{ ...row, test: '' }] })]).toEqual([false, false])
   })
 })
 

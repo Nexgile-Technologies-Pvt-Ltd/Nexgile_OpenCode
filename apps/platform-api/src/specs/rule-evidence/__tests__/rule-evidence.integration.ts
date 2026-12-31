@@ -31,6 +31,7 @@ import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { loadSkillFixture, repositoryFileText } from '../../../../test/skill-harness/fixtures.ts'
 import { evidenceFor, featureMarkdown, SHOP_FEATURES } from '../../../../test/skill-harness/reverse-engineering.ts'
+import { readAllRules } from '../../../../test/helpers/skills-read.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { insertToken } from '../../../modules/api-tokens/store.ts'
@@ -201,14 +202,14 @@ interface Turn {
   token: string
 }
 
-/** A streaming answer of the editor's chat in a project (of `chatId`, when given), with the project's skills read. */
+/** A streaming answer of the editor's chat in a project (of `chatId`, when given), with the project's rules read. */
 async function aTurn(projectId: string, chatId?: string): Promise<Turn> {
   const chat = chatId ?? Bun.randomUUIDv7()
   const messageId = Bun.randomUUIDv7()
   if (!chatId) await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chat}, ${A}, ${projectId}, ${P.editor.userId})`
   await w.t.admin`
-    insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd, skill_reads) values (${messageId}, ${A}, ${chat}, 'agent', 'streaming', 0.5,
-      (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null))`
+    insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chat}, 'agent', 'streaming', 0.5)`
+  await readAllRules(w.t.db, A, projectId, { chatId: chat, messageId })
   const issued = await issueInternalAgentToken(w.t.db, { userId: P.editor.userId, orgId: A, projectId, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId: chat, messageId } })
   return { chatId: chat, messageId, token: issued.accessToken }
 }

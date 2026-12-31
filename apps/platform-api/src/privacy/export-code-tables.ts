@@ -108,10 +108,10 @@ export const CODE_TABLE_FILES: Record<string, TableFile> = {
   },
   past_work_phases: {
     columns: [
-      'id', 'org_id', 'project_id', 'past_work_id', 'name', 'from_at', 'to_at', 'created_at',
+      'id', 'org_id', 'project_id', 'past_work_id', 'name', 'from_at', 'to_at', 'corrected_at', 'made_phase_id', 'created_at',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_past_work_phases')<Row>`
-        select t.id, t.org_id, t.project_id, t.past_work_id, t.name, t.from_at, t.to_at, t.created_at
+        select t.id, t.org_id, t.project_id, t.past_work_id, t.name, t.from_at, t.to_at, t.corrected_at, t.made_phase_id, t.created_at
         from past_work_phases t
         where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
@@ -119,10 +119,12 @@ export const CODE_TABLE_FILES: Record<string, TableFile> = {
   },
   past_work_items: {
     columns: [
-      'id', 'org_id', 'project_id', 'past_work_id', 'phase_id', 'title', 'feature_id', 'feature_name', 'from_at', 'to_at', 'created_at',
+      'id', 'org_id', 'project_id', 'past_work_id', 'phase_id', 'title', 'feature_id', 'feature_name', 'from_at', 'to_at', 'corrected_at',
+      'taken_out_at', 'taken_over_at', 'work_item_id', 'created_at',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_past_work_items')<Row>`
-        select t.id, t.org_id, t.project_id, t.past_work_id, t.phase_id, t.title, t.feature_id, t.feature_name, t.from_at, t.to_at, t.created_at
+        select t.id, t.org_id, t.project_id, t.past_work_id, t.phase_id, t.title, t.feature_id, t.feature_name, t.from_at, t.to_at, t.corrected_at,
+          t.taken_out_at, t.taken_over_at, t.work_item_id, t.created_at
         from past_work_items t
         where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)

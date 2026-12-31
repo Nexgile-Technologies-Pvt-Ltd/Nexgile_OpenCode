@@ -60,6 +60,8 @@ export const HANDOVER_KINDS = [
   'feature_retirement',
   'merge_row',
   'rule_check',
+  /** A finding of the page Security (SCN-1). Its title is the name of the repository: not everybody who hands work on may see findings. */
+  'code_finding',
   'security_contact',
   'request_contact',
   'saved_view',

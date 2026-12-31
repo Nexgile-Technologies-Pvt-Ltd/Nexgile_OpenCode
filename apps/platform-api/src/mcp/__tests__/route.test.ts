@@ -15,6 +15,9 @@ import { MCP_CORS_ALLOWED_HEADERS, MCP_REQUESTS_PER_IP_PER_MINUTE } from '../gat
 import { SPECS_MCP_INSTRUCTIONS } from '../instructions.ts'
 import { GRANT, INSPECTOR, initialize, ORG, setup, USER, type Setup } from './helpers.ts'
 
+/** What somebody else's tool may see here: no organisation of these people has wikis of its repositories (WIS-3). */
+const OUTSIDE = SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(n) && n !== 'read_repository_wiki')
+
 describe('POST /mcp before the tools', () => {
   let s: Setup
   beforeEach(async () => {
@@ -167,7 +170,7 @@ describe('POST /mcp: a stateless server per request', () => {
 
     const list = await s.request({ body: { jsonrpc: '2.0', id: 2, method: 'tools/list' } })
     const tools = ((await list.json()) as { result: { tools: Array<{ name: string; annotations: Record<string, unknown>; inputSchema: unknown }> } }).result.tools
-    expect(tools.map((t) => t.name)).toEqual(SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(n)))
+    expect(tools.map((t) => t.name)).toEqual(OUTSIDE)
     expect(tools[0]!.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: false })
 
     const call = await s.request({ body: { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'whoami', arguments: {} } } })
@@ -279,7 +282,7 @@ describe('POST /mcp with the SDK client', () => {
       expect(client.getServerVersion()).toEqual({ name: SPECS_MCP_SERVER_NAME, version: '1.2.3' })
       expect(client.getInstructions()).toBe(SPECS_MCP_INSTRUCTIONS)
       const { tools } = await client.listTools()
-      expect(tools.map((t) => t.name)).toEqual(SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(n)))
+      expect(tools.map((t) => t.name)).toEqual(OUTSIDE)
       const result = await client.callTool({ name: 'whoami', arguments: {} })
       expect(result.structuredContent).toMatchObject({ user: { email: 'dana@acme.test' } })
       expect(s.store.recorded).toEqual([{ name: 'sdk-test', version: '0.1.0' }])

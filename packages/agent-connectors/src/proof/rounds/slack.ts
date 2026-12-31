@@ -1,5 +1,5 @@
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import type { Round } from '../round.ts'
+import { about, type Round } from '../round.ts'
 import { has, TEXT } from './help.ts'
 
 const TS: DataSchema = { type: 'string', maxLength: 20 }
@@ -30,13 +30,13 @@ export const slack: Round = {
     const channel = given('channel')
     const { person } = await read('find-person', { mail: given('mail') })
     const { message } = await make('send-message', { channel, text: name('a message & more <b>'), call: [person] })
-    await read('read-messages', { channel }, { has: (all: any[]) => all.some((one) => one.message === message && one.text.endsWith(name('a message & more <b>'))) })
+    await read('read-messages', { channel }, { has: about(message, (all: any[]) => all.some((one) => one.message === message && one.text.endsWith(name('a message & more <b>')))) })
     const answer = await make('answer-in-thread', { channel, thread: message, text: name('an answer') })
     await read('read-thread', { channel, thread: message }, { has: has('message', answer.message) })
     await make('message-person', { person, text: name('for you') })
     await read('find-messages', { words: name('a message') }, { within: '5m', has: has('message', message) })
     const { file: put } = await make('put-file', { channel, file: file('Nexgile check.txt', TEXT, name('a file')), title: name('a file'), text: name('a file') })
-    await read('read-messages', { channel }, { within: '1m', has: (all: any[]) => all.some((one) => one.files?.some((one: any) => one.file === put)) })
+    await read('read-messages', { channel }, { within: '1m', has: about(put, (all: any[]) => all.some((one) => one.files?.some((one: any) => one.file === put))) })
     await refused('read-messages', { channel: 'C0NOWHERE99' }, 'not_found')
   },
 }

@@ -18,7 +18,7 @@ import { THREAD_ASK_ANSWERS, type ThreadAskAnswer } from '@nexgile/shared/thread
 import { isThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
-import { authorOf } from '../message-author'
+import { authorOf, personBehind } from '../message-author'
 import { configureThreadsService, getThreadsService, threadsServiceStarted } from '../../threads/service'
 import { sessionRuntimeHooks, setSessionRuntimeHooks } from '../../sessions/session-manager/runtime'
 import { setThreadSessionTools } from '../../sessions/session-manager/project-tools'
@@ -236,6 +236,7 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     setSessionTools: setThreadSessionTools,
     // THR-23: a project's notifications (the desktop app's native ones), and where the person is.
     notify: (notification) => sessionRuntimeHooks.notifyThreads?.(notification),
+    waitOver: (over) => sessionRuntimeHooks.threadWaitOver?.(over),
     focus: () => sessionRuntimeHooks.threadsFocus?.() ?? { focused: false, clientId: null },
     // HND-02: a work item thread's changes, for the platform (only the cloud runner installs the hook, maybe after
     // the service was made, so it is read at each change).
@@ -250,6 +251,15 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     get workItemTried() {
       return sessionRuntimeHooks.workItemThreadTried
     },
+    // AUT-1: how the runs stand that something from outside started
+    get taskRunChanged() {
+      return sessionRuntimeHooks.taskRunChanged
+    },
+    // DOR-1: the changes of a thread from outside the app, for the platform, and whether such work is switched off there
+    get outsideChanged() {
+      return sessionRuntimeHooks.outsideThreadChanged
+    },
+    outsideOff: () => sessionRuntimeHooks.outsideThreadsOff?.() ?? false,
     // ART-47: each project's status board.
     statusBoards: true,
     // THR-20: a GitHub event a project's scheduled task's trigger matched runs the task.
@@ -280,9 +290,20 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
         trigger: input.trigger ?? 'schedule',
         ...(input.scriptText ? { scriptText: input.scriptText } : {}),
         ...(input.event ? { event: input.event } : {}),
+        ...(input.start ? { start: input.start } : {}),
         ...(input.runMode ? { runMode: input.runMode } : {}),
       })
     },
+    // AUT-1: the thread that a start from outside has already, and whether that thread has it for good.
+    threadOfStart: async ({ workspaceId, projectId, taskId, start }) => {
+      if (!getThreadsSettings().enabled) return null
+      const service = getThreadsService()
+      // Whether a chat has it is only to be seen in its messages, which are not in memory after a restart
+      for (const chat of service.startChats(workspaceId, projectId, taskId)) await deps.sessionManager.getSession(chat)
+      return service.startedFor(workspaceId, projectId, taskId, start)
+    },
+    tellThreadRun: ({ workspaceId, ...asked }) => getThreadsService().taskRunEvents?.tell(workspaceId, asked),
+    startKeptIn: ({ workspaceId, projectId, threadId, start }) => getThreadsService().startKeptIn(workspaceId, projectId, threadId, start),
   })
   wakeLinkRunner = {
     run: (input) => {
@@ -529,12 +550,12 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   threadAction(RPC_CHANNELS.threads.RETRY_SETUP, (ws, p, t) => getThreadsService().runner.retrySetup(ws, p, t))
   threadAction(RPC_CHANNELS.threads.START_ANYWAY, (ws, p, t) => getThreadsService().runner.startAnyway(ws, p, t))
   // THR-15: a PR card's button, checked against the buttons the thread shows now.
-  server.handle(RPC_CHANNELS.threads.PR_ACTION, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, action: unknown) => {
+  server.handle(RPC_CHANNELS.threads.PR_ACTION, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, action: unknown) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
     if (!isThreadPrButton(action)) throw new Error(`Not a pull request button: ${String(action)}`)
-    return getThreadsService().runner.prAction(workspace.id, projectIdOrSlug, threadId, action)
+    return getThreadsService().runner.prAction(workspace.id, projectIdOrSlug, threadId, action, personBehind(ctx.principal))
   })
 
   // THR-16: a PR card's switch. Only the page sends these: Merge when ready is the person's choice.

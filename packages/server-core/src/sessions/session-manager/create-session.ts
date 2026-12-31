@@ -5,7 +5,7 @@
  * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
  */
 
-import { setPermissionMode, parsePermissionMode, hydratePreviousPermissionMode } from '@nexgile/shared/agent'
+import { clampPermissionMode, setPermissionMode, parsePermissionMode, hydratePreviousPermissionMode, type PermissionMode } from '@nexgile/shared/agent'
 import { resolveSessionConnection, resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { getDefaultThinkingLevel, resolveNewSessionThinkingLevel } from '@nexgile/shared/config'
 import { getWorkspaceByNameOrId, loadConfigDefaults } from '@nexgile/shared/config'
@@ -78,7 +78,8 @@ export async function createSession(
   this: SessionManager,
   workspaceId: string,
   options?: import('@nexgile/shared/protocol').CreateSessionOptions,
-  internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string },
+  /** `permissionModeAtMost`: a looser mode, wherever it comes from, is lowered to this one. */
+  internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: import('./managed-session').ManagedSession['triggeredBy']; permissionModeAtMost?: PermissionMode },
 ): Promise<Session> {
   const workspace = getWorkspaceByNameOrId(workspaceId)
   if (!workspace) {
@@ -121,11 +122,13 @@ export async function createSession(
   }
   // An organization's managed default (issue #79) takes precedence over the workspace and app defaults.
   // Whoever asks for Bypass permissions gets Auto where the organization forbids it.
-  const defaultPermissionMode = permittedPermissionMode(getManagedSettings(), requestedPermissionMode
+  const resolvedPermissionMode = permittedPermissionMode(getManagedSettings(), requestedPermissionMode
     ?? getManagedSettings().defaultPermissionMode
     ?? projectDefaults?.permissionMode
     ?? wsConfig?.defaults?.permissionMode
     ?? globalDefaults.workspaceDefaults.permissionMode)
+  const atMost = (mode: PermissionMode): PermissionMode => (internal?.permissionModeAtMost ? clampPermissionMode(mode, internal.permissionModeAtMost) : mode)
+  const defaultPermissionMode = atMost(resolvedPermissionMode)
 
   const userDefaultWorkingDir = wsConfig?.defaults?.workingDirectory || undefined
   // Resolve thinking level with caller-first precedence, matching permissionMode above:
@@ -462,6 +465,8 @@ export async function createSession(
     enabledSourceSlugs: options?.enabledSourceSlugs,
     // Cloud runner (RUN-06): the member who created it over RPC; a subtask or branch keeps its parent's
     startedBy: internal?.startedBy ?? (inheritFromSessionId ? this.sessions.get(inheritFromSessionId)?.startedBy : undefined),
+    // An automation's chat says so from its first write, so that a run whose app was killed right then is found again (AUT-1)
+    triggeredBy: internal?.triggeredBy,
   })
 
   // Branch: copy messages from source session up to and including the branch point
@@ -578,7 +583,7 @@ export async function createSession(
   // A project's thread or coordinator keeps the mode its project chose (never a branch of one)
   if (options?.modeLocked && !validatedBranch) managed.modeLocked = true
   if (customAgent) {
-    if (customAgent.permissions?.mode && !options?.permissionMode) managed.permissionMode = permittedPermissionMode(getManagedSettings(), customAgent.permissions.mode)
+    if (customAgent.permissions?.mode && !options?.permissionMode) managed.permissionMode = atMost(permittedPermissionMode(getManagedSettings(), customAgent.permissions.mode))
     if (customAgent.model && !options?.model) managed.model = customAgent.model
     if (!options?.enabledSourceSlugs) managed.enabledSourceSlugs = withAgentSources(managed.enabledSourceSlugs, customAgent)
     sessionLog.info(`Session ${storedSession.id}: custom agent "${customAgent.id}" (${customAgent.scope})`)

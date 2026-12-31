@@ -105,6 +105,12 @@ describe('runs that somebody chooses', () => {
     const { reasons, others } = await get(people.olga, `/quality/rounds/${round.id}/reasons`)
     expect(reasons.map(({ judge, text, pieces, lowest }: any) => [judge.id, text, pieces, lowest])).toEqual([['judge:letters/polite', 'It sends the customer away.', 3, 2], ['ready:tone@1', 'It sends the customer away.', 3, 2]])
     expect(others).toBe(0)
+    // the two with the lowest marks stand beside it with their names
+    for (const { runs: named } of reasons) {
+      expect(named).toHaveLength(2)
+      for (const { run, caseKey } of named) expect([runs.slice(9).includes(run), /^ticket-/.test(caseKey)]).toEqual([true, true])
+    }
+    expect((await get(people.olga, `/quality/rounds/${round.id}`)).improve).toEqual({ studio: null, whyNot: 'not_taken' })
     expect((await get(people.olga, `/quality/rounds/${round.id}/runs?reason=${encodeURIComponent(reasons[0].id)}`)).runs).toHaveLength(3)
     // what stands in the record of the area names no filter, no title and no words
     const events = await rows(t.owner`select type, details from area_events where type like 'quality.round%' order by at, number`)
@@ -148,6 +154,21 @@ describe('runs that somebody chooses', () => {
     expect(await look({ filter: { from: '2020-01-01', to: '2020-01-02' } })).toMatchObject({ found: 0, able: 0, runs: 0, pieces: 0, leftOut: {} })
     // a number that is no run of this area counts as nothing
     expect(await look({ runs: ['nobody-knows-it'] })).toMatchObject({ found: 0, runs: 0 })
+  })
+
+  test('that went wrong are found by the filter. Their agent has written nothing, so there is no result, and nobody pays for one', async () => {
+    await begin()
+    await answered(program, people.olga, letters(2))
+    // longer than the answer may be, however often it is asked
+    world.writes = () => 'x'.repeat(2_001)
+    const { runId } = await send(people.olga, 'POST', '/workflows/letter/runs', { input: { number: 'ticket-long', letter: 'a long one' } }, 201)
+    await until('the run went wrong', async () => (await get(people.olga, `/runs/${runId}`)).state === 'failed')
+    const filter = { state: 'failed', last: '24h' }
+    expect(await look({ filter })).toMatchObject({ found: 1, able: 1, runs: 1 })
+    const { id } = await start({ filter, judges: JUDGES })
+    expect((await over(id)).round).toMatchObject({ state: 'done', judged: 0, noResult: 1, average: null, costUsd: '0' })
+    expect((await get(people.olga, `/quality/rounds/${id}/runs`)).runs).toMatchObject([{ run: runId, state: 'none', problem: 'nothing_written', score: null }])
+    expect(world.asked).toEqual([])
   })
 
   test('whose release cannot be read any more are left out, and one that goes while it waits has no result', async () => {
@@ -428,6 +449,15 @@ describe('who may do and read what', () => {
       await send(caller, 'DELETE', `/quality/rounds/${id}`, undefined, 403)
     }
     for (const [method, path, sent] of [['POST', '', body], ['POST', '/look', { filter: {} }], ['POST', `/${id}/stop`, undefined], ['PATCH', `/${id}`, { name: 'x', was: 'y' }], ['DELETE', `/${id}`, undefined]] as const) await send(otto, method, `/quality/rounds${path}`, sent, 404)
+    // whoever may start one of their own does not change the round of somebody else, and an administrator does
+    const { name } = (await get(people.olga, `/quality/rounds/${id}`)).round
+    for (const caller of [people.bo, builds]) {
+      expect((await get(caller, `/quality/rounds/${id}`)).round).toMatchObject({ name, mayChange: false })
+      await send(caller, 'PATCH', `/quality/rounds/${id}`, { name: 'Mine now', was: name }, 403)
+      await send(caller, 'DELETE', `/quality/rounds/${id}`, undefined, 403)
+    }
+    await send(people.ada, 'PATCH', `/quality/rounds/${id}`, { name: 'Of Ada', was: name })
+    expect((await get(people.olga, `/quality/rounds/${id}`)).round).toMatchObject({ name: 'Of Ada', mayChange: true })
     // a round of the other area is not here, also for somebody with a role in both
     const both = await addPerson(program, 'Nina', { finance: ['operator'], sales: ['operator'] })
     expect((await call(program, both, 'GET', `/api/v1/areas/sales/quality/rounds/${id}`)).status).toBe(404)

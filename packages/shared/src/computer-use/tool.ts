@@ -5,11 +5,15 @@
  * backend) also go to the model as an image block.
  */
 
+import { join } from 'node:path';
 import { saveBinaryResponse } from '../utils/binary-detection.ts';
 import {
   COMPUTER_USE_ACTIONS,
+  COMPUTER_USE_FILM_ACTIONS,
   COMPUTER_USE_SCREENSHOT_TITLE,
   COMPUTER_USE_READ_ONLY_ACTIONS,
+  COMPUTER_USE_TARGET_CHARS,
+  screenFilmBlock,
   type ComputerUseAction,
   type ComputerUseFns,
   type ComputerUseRequest,
@@ -24,12 +28,14 @@ export function isReadOnlyComputerUseInput(input: unknown): boolean {
 /** Validate and narrow raw tool input. */
 export function parseComputerUseRequest(input: Record<string, unknown>): ComputerUseRequest {
   const action = input.action;
-  if (typeof action !== 'string' || !(COMPUTER_USE_ACTIONS as readonly string[]).includes(action)) {
+  const known: readonly string[] = [...COMPUTER_USE_ACTIONS, ...COMPUTER_USE_FILM_ACTIONS];
+  if (typeof action !== 'string' || !known.includes(action)) {
     throw new Error(`"action" must be one of: ${COMPUTER_USE_ACTIONS.join(', ')}.`);
   }
   const str = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : undefined);
   const num = (key: string) => (typeof input[key] === 'number' ? (input[key] as number) : undefined);
   const direction = str('direction');
+  const target = str('target')?.replace(/\s+/g, ' ').trim();
   return {
     action: action as ComputerUseAction,
     app: str('app')?.trim() || undefined,
@@ -42,6 +48,7 @@ export function parseComputerUseRequest(input: Record<string, unknown>): Compute
     amount: num('amount'),
     text: str('text'),
     keys: str('keys'),
+    target: target ? [...target].slice(0, COMPUTER_USE_TARGET_CHARS).join('') : undefined,
   };
 }
 
@@ -100,6 +107,7 @@ export async function runComputerUseTool(options: {
   try {
     const request = parseComputerUseRequest(options.input);
     const result = await options.fns.execute(request);
+    if (result.film) return { text: `${result.text}\n\n${screenFilmBlock(result.film, join)}`, isError: false };
     if (!result.image) return { text: result.text, isError: false };
 
     let text = result.text;

@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_CLASS_ROUTES, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
+import { ENVIRONMENT_ROUTES, FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_CLASS_ROUTES, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup, BUDGET_ROUTES, STUDIO_USE_ROUTES } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -92,19 +92,20 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
     enforcedIn: 'studio/content-rules/for-runtimes.ts (what a connected Runtime hears)',
   },
   qua: {
-    about: 'Quality: judges, marks and samples, before and after a release. While it is off, no Runtime can propose a test out of a real case either: it keeps them, and sends them later.',
+    about: 'Quality: judges, marks and samples, before and after a release. While it is off, no look at the work of an agent begins by itself, and no Runtime can propose a test out of a real case either: it keeps them, and sends them later.',
     routes: [
       'studio.judges.list', 'studio.judges.create', 'studio.judges.get', 'studio.judges.write', 'studio.judges.version', 'studio.judges.delete',
       'studio.judges.answers', 'studio.judges.addAnswers', 'studio.judges.answer', 'studio.judges.mark', 'studio.judges.deleteAnswer',
       'studio.judges.ofProject', 'studio.judges.use', 'studio.judges.takeAll', 'studio.judges.setSeverity', 'studio.judges.severity', 'studio.judges.measure', 'studio.judges.stop',
       'studio.caseTests.list', 'studio.caseTests.get', 'studio.caseTests.take', 'studio.caseTests.decline',
       'studio.testReports.list', 'studio.testReports.get', 'studio.testReports.file',
-      ...Object.keys(STUDIO_ROUND_ROUTES), ...Object.keys(STUDIO_IMPROVE_ROUTES),
+      ...Object.keys(STUDIO_ROUND_ROUTES), ...Object.keys(STUDIO_IMPROVE_ROUTES), ...Object.keys(STUDIO_FINDING_ROUTES),
     ],
+    enforcedIn: 'studio/improve/looking.ts (what begins by itself)',
   },
   obs: {
     about: 'Operations: what agents do and cost, and who hears when something is wrong. One page over all connected Runtimes, with who answers for their agents, and an email each Monday for those who want it.',
-    routes: Object.keys(STUDIO_ALL_RUNTIMES_ROUTES), enforcedIn: 'studio/all-runtimes/weekly.ts (the email)',
+    routes: Object.keys({ ...STUDIO_ALL_RUNTIMES_ROUTES, ...STUDIO_USE_ROUTES, ...STUDIO_BUILDERS_ROUTES }), enforcedIn: 'studio/all-runtimes/weekly.ts (the email)',
   },
   org: {
     about: 'Large organisations: units, rights for each project and budgets. While it is off, nobody makes a project that only some people see, or changes who sees one, and one that is there stays shut. Nobody locks a project or a part of it either, and what is locked can be changed, because nobody could unlock it. Nobody changes the units of the organisation either, and what belongs to one stays there: whoever works in a unit still makes new projects in it.',
@@ -123,7 +124,7 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   mem: { about: 'Memory: what agents remember, and the pages that show it.', routes: [] },
   hst: {
     about: 'Hosted Runtime: a first try on a Runtime that nobody has to install, and one for real work that Nexgile runs. Each also needs a place to run, which the settings of the installation name (STUDIO_TRIALS_PROVIDER, STUDIO_HOSTED_REAL). While it is off, nobody asks for a trial or opens one, and one that is there sleeps until its last day, when it is deleted; and nobody orders or changes a Runtime for real work, while one that is there goes on.',
-    routes: [...Object.keys(STUDIO_TRIAL_ROUTES), ...Object.keys(STUDIO_HOSTED_ROUTES)],
+    routes: [...Object.keys(STUDIO_TRIAL_ROUTES), ...Object.keys(STUDIO_HOSTED_ROUTES), ...Object.keys(STUDIO_HOSTED_WATCH_ROUTES)],
     enforcedIn: 'studio/hosted (the address of a trial, and the jobs)',
   },
 }
@@ -182,6 +183,33 @@ export const FLAGS = [
     gates: { routes: ['ai.cowork', 'ai.cowork.models'] },
   },
   {
+    key: 'cloud.findings',
+    description: 'The page Security in Cowork: one list of what is weak in the code of an organisation, from every source, with its repair (SCN-1). Off: the page and its routes are not there, and no source brings anything into the list; what is in it stays.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-30',
+    expires: '2027-06-27',
+    gates: {
+      routes: [
+        'security.findings.list', 'security.findings.get', 'security.findings.state', 'security.findings.assign', 'security.findings.severity', 'security.groups.list', 'security.numbers.get', 'security.file.get', 'security.file.take',
+        'security.settings.get', 'security.settings.set',
+      ],
+    },
+    enforcedIn: 'security/findings/take.ts (what sources bring), follow.ts (what Git hosts tell) and tell.ts (messages, and the end of an acceptance)',
+  },
+  {
+    key: 'cloud.environments',
+    description: 'Environments that are built ahead in Cowork (MCH-3): what the code of a repository needs is built on a machine without people, and new workspaces start with it. Off: the page and its routes are not there, a build that runs is stopped, none begins, and new workspaces start with an empty disk; what was built stays.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-30',
+    expires: '2027-06-27',
+    gates: { routes: Object.keys(ENVIRONMENT_ROUTES) },
+    enforcedIn: 'environments/advance.ts (builds that run), environments/due.ts (builds that begin by themselves), environments/choose.ts (what a new workspace starts with)',
+  },
+  {
     key: 'cloud.runner.wake',
     description: 'Starting and waking a stopped workspace (the start route, opening it, scheduled and GitHub wakes, platform calls). Running runners continue.',
     owner: OWNER,
@@ -200,6 +228,32 @@ export const FLAGS = [
     created: CREATED,
     gates: { routes: ['ai.cowork'], rpcChannels: [C.sessions.CREATE, C.sessions.SEND_MESSAGE, C.threads.SEND_MESSAGE] },
     enforcedIn: 'the runner, through the heartbeat (scheduled runs and automatic resumes, RUN-08)',
+  },
+  {
+    key: 'cloud.start_outside',
+    description:
+      'Work in Cowork that starts outside the app (DOR-1): the API, other AI tools, chat programs, comments on pull requests and the terminal program start threads, send them messages and follow them. Off: nothing starts and no message is taken; threads that work go on, and can be read and stopped.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    enforcedIn: 'cowork/threads/service.ts and dispatcher.ts (every start and every message, whatever the door), and the runner, through the heartbeat (packages/server-core/src/threads/outside.ts)',
+  },
+  {
+    key: 'cloud.task_starts',
+    description:
+      'What starts a scheduled task of a Cowork workspace from outside (#2299): its address, that any tool can send a message to, what came in for it, and starting it again. Off: the page of a task, its schedule and its runs are as before; an address answers 403 and nothing starts; addresses and messages stay.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-30',
+    expires: '2027-06-20',
+    gates: { routes: ['tasks.list', 'tasks.read', 'tasks.address.make', 'tasks.address.update', 'tasks.address.remove', 'tasks.messages.list', 'tasks.messages.read', 'tasks.messages.again'] },
+    enforcedIn:
+      'the route gates above, `isOn` of cowork/task-starts (receive.ts: a message is refused, once its address proved to be one; start.ts: messages that came before wait; runner.ts: no tasks are kept), and apps/cloud-runner/src/task-starts.ts from the heartbeat (the tasks and the runs are not told). `cloud.tasks.start` stops the starts too',
   },
   {
     key: 'cloud.browser_tool',
@@ -287,6 +341,105 @@ export const FLAGS = [
     expires: '2027-06-20',
     enforcedIn:
       'relay/service.ts (requireGit), relay/git.ts (GitRelay: every request), relay/workspace-git.ts, modules/git/relay-connection.ts (requireGitRelay, through modules/git/connections.ts), and modules/git/token-credentials.ts, per organisation',
+  },
+  {
+    key: 'cloud.person_commits',
+    description:
+      "Commits and pull requests in the person's name (PRQ-6): while on for an organisation, its Owners and Admins choose under Settings, Git whose name stands on what agents commit: our bot's, our bot's with the person beside it, or the person's, who links their account at the Git server for it. Off by default, because with the last choice the access of people to their Git servers is kept: it is turned on for one organisation at a time. Off: every commit and pull request is our bot's as before, no page offers another choice, no account can be linked for it and no access that is kept is used; the accounts stay until their person or the organisation takes them away.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-30',
+    expires: '2027-06-20',
+    needsAi: true,
+    enforcedIn: 'modules/git/person/service.ts (PersonGit.choiceOf, which every use asks) and modules/git/identity-handlers.ts (the choice, 403 feature_disabled), per organisation',
+  },
+  {
+    key: 'cloud.private_network',
+    description:
+      "Systems inside customers' networks for the programs in their workspaces (MCH-12): while on for an organisation, a relay of theirs says which package servers, APIs and databases its file offers, an Owner or Admin opens each one for workspaces or repositories under Settings, Network access, and the commands there reach it by its ordinary name. Off by default, because it lets commands into a customer's network: it is turned on for one organisation at a time, and needs specs.knowledge_relay and specs.knowledge_connections. Off: 403 feature_disabled for the page and for a relay's list, a workspace hears of no system, and a connection that is open is ended within 20 seconds with a sentence that says why. What was opened for whom stays.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-30',
+    expires: '2027-06-27',
+    gates: { routes: ['network.systems.list', 'network.systems.setAccess', 'network.systems.uses'] },
+    enforcedIn: 'relay/systems/service.ts (requireOn, forRunner), relay/systems/tunnels.ts (each connection when it is opened, and every 20 seconds) and relay/systems/sockets.ts, per organisation',
+  },
+  {
+    key: 'cloud.own_machines',
+    description:
+      "Machines that an organisation connects itself (MCH-9, docs/cloud/own-machines.md): while on for an organisation, its Owners and Admins pair machines in their own network, and a new workspace can run on one of them, with its code and its disk there. Off by default: it is turned on for one organisation at a time, after its steps on #2294. Off: 403 feature_disabled for every route of the machines and for a new workspace on one, a program is told so and tries again later, and a workspace that is on such a machine cannot be reached until the switch is on again. Nothing on the machine is deleted.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-30',
+    expires: '2027-06-27',
+    gates: { routes: ['machines.list', 'machines.keys.create', 'machines.keys.withdraw', 'machines.get', 'machines.update', 'machines.remove', 'machines.people.add', 'machines.people.remove', 'workspaces.places'] },
+    enforcedIn:
+      'modules/own-machines/service.ts (pairing, a new workspace on a machine), modules/own-machines/doors.ts (the connection of a program, looked at again every 10 seconds), per organisation',
+  },
+  {
+    key: 'cloud.auto_review',
+    description:
+      "The automatic review of pull requests (PRQ-1): in the repositories that an Owner or Admin chose, an agent that only reads looks at each new pull request and each new commit, a second one checks what it found, and what holds stands as comments beside the lines, with a summary and a check run. It never approves and never asks for changes. Off by default. Off: no review starts, one that runs is stopped, the routes answer 403 feature_disabled, and Settings and the pull request cards do not mention it. What was written on GitHub, what was found and which repositories were chosen stay.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-30',
+    expires: '2027-06-27',
+    needsAi: true,
+    gates: { routes: ['reviews.repositories.list', 'reviews.repositories.update', 'reviews.get', 'reviews.again', 'reviews.findings.update', 'reviews.findings.fix'] },
+    enforcedIn: 'review/pull-request-job.ts (each pull request), review/run.ts (each step of a review), per organisation',
+  },
+  {
+    key: 'cloud.person_budgets',
+    description:
+      'Budgets in money (CTL-1): while on for an organisation, its Owners and Admins say what the organisation and each person may spend in a day, a week or a month, whoever pays the model, and each use of a model is counted for them. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes, nothing is counted in money for a person and no budget holds; what was counted before stays. When it is turned on, the use of the two months before is copied once.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-30',
+    expires: '2027-06-27',
+    gates: { routes: Object.keys(BUDGET_ROUTES) },
+    enforcedIn: 'modules/usage/budgets.ts (createBudgetService: every question about a budget, the heartbeat answer and runner.spend), per organisation; the web app through useFlag',
+  },
+  {
+    key: 'cloud.previews',
+    description:
+      "Preview addresses (SHW-1): an app that runs in a workspace gets an address of its own, which people of the organisation open after they signed in. Off by default until the preview domain and its certificate are there (PLATFORM_PREVIEWS_ADDRESS); it is turned on for one organisation at a time. While it is off nobody makes an address, those that were made lead nobody to an app (within seconds, also for who has one open), and the runners refuse what still comes; when it is on again they work as before.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-30',
+    expires: '2027-06-20',
+    gates: { routes: ['previews.create', 'previews.list', 'previews.end'] },
+    enforcedIn: 'modules/previews/door.ts and handlers.ts (previews.open), and the runner, through the heartbeat (apps/cloud-runner/src/previews.ts)',
+  },
+  {
+    key: 'cloud.push',
+    description:
+      "Messages on a phone or a computer while the web app is closed, and the app put on a phone (EVR-1): a person allows them in a browser under Account, Notifications, chooses which kinds and when it is quiet, and answers a question with two short answers in the message itself. For a person it is on as soon as it is on for one of their organisations; only the messages of those are sent. Off: no page offers it, the browser takes its service worker away at the next visit, 403 feature_disabled for the settings of an organisation and for an answer, and nothing is sent, not even what waited.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-30',
+    expires: '2027-06-28',
+    gates: { routes: ['orgs.push.get', 'orgs.push.set', 'orgs.pushMessages.answer'] },
+    enforcedIn: 'notifications/push/handlers.ts (the routes of a person), notifications/push/queue.ts (whether a message is made) and notifications/push/sender.ts (again before it is sent), per organisation',
+  },
+  {
+    key: 'cloud.repository_wiki',
+    description:
+      'A wiki for each repository, written by the agent, that keeps itself up to date (WIS-3): pages that say what the code is, how its parts work together, how to start and test it and where to begin, with the lines behind each sentence; after a push the pages whose lines changed are written again. Off: no page can be read or written, no thread or program is given one, and nothing is asked of a model; the pages stay.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-30',
+    expires: '2027-06-27',
+    gates: { routes: ['wiki.list', 'wiki.org.get', 'wiki.org.put', 'wiki.get', 'wiki.page.get', 'wiki.search', 'wiki.write', 'wiki.stop', 'wiki.settings.put', 'wiki.delete', 'wiki.page.put', 'wiki.page.decide', 'wiki.pullRequest'] },
+    enforcedIn: 'the route gates above, wiki/jobs.ts (nothing is begun, and a run stands still), wiki/pushes.ts (no push is noted), wiki/runner-routes.ts and the runner (repository-wiki.ts: a chat is told nothing and has no tool), and mcp/tools/read-repository-wiki.ts (not listed, feature_disabled)',
   },
   {
     key: 'specs.enabled',
@@ -645,6 +798,8 @@ export const FLAGS = [
       routes: [
         'specs.knowledge.org.upload',
         'specs.knowledge.project.upload',
+        'specs.knowledge.org.checkFiles',
+        'specs.knowledge.project.checkFiles',
         'specs.knowledge.org.createNote',
         'specs.knowledge.project.createNote',
         'specs.knowledge.retry',
@@ -1697,8 +1852,8 @@ export const FLAGS = [
     defaultOn: true,
     needsAi: true,
     created: '2026-12-28',
-    gates: { routes: ['specs.meetings.get', 'specs.meetings.read', 'specs.meetings.update', 'specs.meetings.suggest'] },
-    enforcedIn: 'the four route gates above, specs/meetings/reading.ts (the next part of a long meeting), specs/meetings/kind.ts (what an agent found) and specs/home-waits/read.ts (what waits)',
+    gates: { routes: ['specs.meetings.get', 'specs.meetings.read', 'specs.meetings.update', 'specs.meetings.suggest', 'specs.meetings.cases', 'specs.meetings.answer', 'specs.meetings.ask'] },
+    enforcedIn: 'the route gates above, specs/meetings/reading.ts (the next part of a long meeting), specs/meetings/kind.ts and cases.ts (what an agent found) and specs/home-waits/read.ts (what waits)',
   },
   {
     key: 'specs.requirement_sources',
@@ -2537,7 +2692,7 @@ export const FLAGS = [
     defaultOn: true,
     needsAi: true,
     created: '2026-12-23',
-    gates: { routes: ['specs.recovery.create', 'specs.recovery.setBudget', 'specs.recovery.start', 'specs.recovery.pause', 'specs.recovery.continue', 'specs.recovery.stop', 'specs.recovery.updateArea', 'specs.recovery.splitArea', 'specs.recovery.mergeAreas', 'specs.recovery.tree.change', 'specs.recovery.tree.undo', 'specs.recovery.tree.ask', 'specs.recovery.tree.approve'] },
+    gates: { routes: ['specs.recovery.create', 'specs.recovery.setBudget', 'specs.recovery.setModel', 'specs.recovery.start', 'specs.recovery.pause', 'specs.recovery.continue', 'specs.recovery.stop', 'specs.recovery.updateArea', 'specs.recovery.splitArea', 'specs.recovery.mergeAreas', 'specs.recovery.tree.change', 'specs.recovery.tree.undo', 'specs.recovery.tree.ask', 'specs.recovery.tree.answer', 'specs.recovery.tree.approve', 'specs.recovery.report.weigh'] },
     enforcedIn: 'the route gates above, specs/recovery/routes.ts (the answers say that nothing may be changed) and specs/recovery/jobs.ts (the plan)',
   },
   {
@@ -2712,16 +2867,16 @@ export const FLAGS = [
   {
     key: 'specs.full_depth',
     description:
-      'Specs in full depth (#2219): stories and numbered criteria on feature pages, the list of cases, one run over the whole product from one approval, sources and flags at each sentence, and each automation offered at the moment when it would have helped. Off: pages, runs, offers and the agent work as before; what was written with it stays readable.',
+      'Specs in full depth (#2219): stories and numbered criteria on feature pages, the list of cases, how complete each page is, one run over the whole product from one approval, sources and flags at each sentence, and each automation offered at the moment when it would have helped. Off: pages, runs, offers and the agent work as before; what was written with it stays readable.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     needsAi: true,
     created: '2026-12-30',
     expires: '2027-06-25',
-    gates: { routes: ['specs.requirementCases.put', 'specs.requirementCases.reset', 'specs.orgRequirementCases.put', 'specs.orgRequirementCases.reset', 'specs.caseStates.put', 'specs.features.numbers', 'specs.recovery.tree.change', 'specs.recovery.tree.undo', 'specs.recovery.tree.ask', 'specs.recovery.tree.approve', 'specs.valueChanges.list', 'specs.valueChanges.get', 'specs.valueChanges.change', 'specs.valueChanges.flag', 'specs.valueChanges.other', 'specs.valueChanges.item', 'specs.automations.answerOffer', 'specs.automations.tryOffer', 'specs.automations.closeOffer', 'specs.pastWork.start', 'workspaces.line', 'specs.projects.workspaceLine', 'workspaces.line.ask', 'specs.agentChats.changeWaiting', 'specs.pagesToTake.ofChat', 'specs.pagesToTake.ofRun', 'specs.pagesToTake.get'] },
+    gates: { routes: ['specs.requirementCases.put', 'specs.requirementCases.reset', 'specs.orgRequirementCases.put', 'specs.orgRequirementCases.reset', 'specs.caseStates.put', 'specs.features.numbers', 'specs.recovery.setModel', 'specs.recovery.tree.change', 'specs.recovery.tree.undo', 'specs.recovery.tree.ask', 'specs.recovery.tree.answer', 'specs.recovery.tree.approve', 'specs.valueChanges.list', 'specs.valueChanges.get', 'specs.valueChanges.change', 'specs.valueChanges.flag', 'specs.valueChanges.other', 'specs.valueChanges.item', 'specs.recovery.work.get', 'specs.recovery.work.pages', 'specs.recovery.report.get', 'specs.recovery.report.decide', 'specs.recovery.report.ask', 'specs.recovery.report.order', 'specs.recovery.report.change', 'specs.recovery.report.weigh', 'specs.automations.answerOffer', 'specs.automations.tryOffer', 'specs.automations.closeOffer', 'specs.pastWork.start', 'specs.pastWork.correct', 'specs.pastWork.takeOver', 'specs.pastWork.makeItems', 'workspaces.line', 'specs.projects.workspaceLine', 'workspaces.line.ask', 'specs.agentChats.changeWaiting', 'specs.pagesToTake.ofChat', 'specs.pagesToTake.ofRun', 'specs.pagesToTake.get', 'specs.pagesToTake.getOfRun', 'specs.flags.proposed', 'specs.flags.decide', 'specs.meetings.cases', 'specs.meetings.answer', 'specs.meetings.ask'] },
     enforcedIn:
-      'the route gates above (DPH-3: the list of cases; EAS-1: how complete each feature is; WHL-2: the tree of a run; BIG-2: the pages that wait for a person; TIM-4: who is busy, asking them, changing a question that waits; SOU-3: a value that changed), `fullDepthOn` of specs/full-depth.ts, which the pages and the agent ask, specs/templates.ts and specs/project-docs.ts (DPH-2: the template of a feature and what a new one starts with), specs/agent-chat/turns.ts, specs/agent-chat/recovery-turn.ts and mcp/tools/propose.ts (what the agent is told of it, and the form of the page it proposes), knowledge/private/service.ts (a page that becomes a feature), specs/recovery/routes.ts and tree-ask.ts (WHL-2: the tree of a run says that nothing may be changed, and an answer of the agent changes nothing any more), specs/agent-chat/service.ts, turns.ts and go-on.ts (TIM-1: a request to write goes on over several parts of its answer), specs/design-map/routes.ts ("Update from the code": the names, the words of the arrows, and arrows between repositories), modules/runners/line/line.ts (TIM-4: requests wait in line for a workspace), and SWI-1: automations/offers/service.ts (`offersOn`: nothing is offered) and automations/triggers/index.ts (no moment of a push is noted), and specs/recovery (SOU-1: what a long run reads beside the code), specs/agent-chat/turns.ts (the same order of trust in the chat), and specs/past-work (PAS-1: what the answers let a person do, each repository, each agent job and its answer), and specs/agent-chat/with-text.ts (BIG-2: Create makes a page with its text), and specs/value-changes/notice.ts, work.ts and kind.ts (SOU-3: no change is noticed, a job stops, no agent is asked)',
+      'the route gates above (DPH-3: the list of cases; EAS-1 and DPH-6: how complete each feature is, also in the tree of the documents, on the home of a project and before an approval; WHL-2: the tree of a run; WHL-4: a run while it works; WHL-5: its report; BIG-2: the pages that wait for a person; TIM-4: who is busy, asking them, changing a question that waits; SOU-3: a value that changed; SOU-4: what a decision of a meeting needs), `fullDepthOn` of specs/full-depth.ts, which the pages and the agent ask, specs/templates.ts and specs/project-docs.ts (DPH-2: the template of a feature and what a new one starts with), specs/agent-chat/turns.ts, specs/agent-chat/recovery-turn.ts and mcp/tools/propose.ts (what the agent is told of it, and the form of the page it proposes), mcp/tools/requirement-cases.ts, read-spec-document.ts and list-spec-documents.ts (DPH-6: the cases of a page and how complete it is, for an agent), knowledge/private/service.ts (a page that becomes a feature), specs/recovery/routes.ts and reading.ts (WHL-1: a new run reads the whole product and begins with one tree of its features), specs/recovery/routes.ts and tree-ask.ts (WHL-2: the tree of a run says that nothing may be changed, and an answer of the agent changes nothing any more), specs/recovery/service.ts, notices.ts and report-weigh.ts (WHL-5: the end of a run has its report ordered, and its message says what is in it), specs/agent-chat/service.ts, turns.ts and go-on.ts (TIM-1: a request to write goes on over several parts of its answer), specs/design-map/routes.ts ("Update from the code": the names, the words of the arrows, and arrows between repositories), modules/runners/line/line.ts (TIM-4: requests wait in line for a workspace), and SWI-1: automations/offers/service.ts (`offersOn`: nothing is offered) and automations/triggers/index.ts (no moment of a push is noted), and specs/recovery (SOU-1: what a long run reads beside the code), specs/agent-chat/turns.ts (the same order of trust in the chat), and specs/past-work (PAS-1: what the answers let a person do, each repository, each agent job and its answer; PAS-2: it is not corrected and no work item is made of it, and what was made can go back), and specs/agent-chat/with-text.ts (BIG-2: Create makes a page with its text), and specs/recovery/step-models.ts (TIM-3: a run, a second look and the sorting of code take a model for each step), and specs/value-changes/notice.ts, work.ts and kind.ts (SOU-3: no change is noticed, a job stops, no agent is asked), and mcp/tools/propose.ts, specs/agent-chat/service.ts and specs/agent-chat/turns.ts (SOU-2: the flags that go with a proposed page, making them with the page, and what the agent is told of them), and specs/meetings (SOU-4: no agent goes through the cases of a decision, its criteria are neither shown nor taken over with it, and the agent that reads a meeting is asked as before)',
   },
   {
     key: 'specs.submodules',
@@ -2876,6 +3031,18 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-09',
     enforcedIn: 'modules/gateway/index.ts (the token upgrade, and a 10 s check of open token connections)',
+  },
+  {
+    key: 'cloud.desktop_screen',
+    description:
+      "A workspace's screen for programs that are no web page (MCH-7): the X server in the runner, the Screen panel beside the Browser panel, and the agent's computer_use tool in cloud chats. Off by default until the owner opens it. While it is off no program finds a screen, and one that runs ends with the programs on it.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-30',
+    expires: '2027-06-20',
+    gates: { rpcChannels: [C.screen.START, C.screen.TAKEOVER, C.screen.SET_SIZE, C.screen.COPY, C.screen.WATCH, C.screen.INPUT] },
+    enforcedIn: 'the runner, through the heartbeat (apps/cloud-runner/src/screen/screen.ts)',
   },
   {
     key: 'studio.enabled',

@@ -2,6 +2,8 @@
 
 A backup brings the database back to an older moment. The business systems do not go back with it: a refund that was booked after the backup is still booked, and the Runtime no longer knows. This page says what to keep a copy of, how to bring it back, and why no action leaves the Runtime until an operator has compared the two.
 
+It is about a Runtime of your own. Of [one that Nexgile hosts](hosted-runtime.md#backups-and-restore), Nexgile keeps the copies and brings one back when you ask for it. What an operator does afterwards is the same.
+
 - [What to keep](#what-to-keep)
   - [A copy with pg_dump](#a-copy-with-pg_dump)
 - [Bring it back](#bring-it-back)
@@ -46,6 +48,13 @@ pg_restore --no-owner --no-comments --exit-on-error --dbname "$NEW_OWNER_URL" ag
 ```
 
 The roles `nexgile_agents` and that of the owner are there already, with the names of before: [step 2 of the installation](install.md#2-make-two-logins-for-the-database) makes them on another server. Has the old database the extension [`vector`](search.md), an administrator makes it in the new one first: `create extension vector`.
+
+Does the new database belong to a login of another name? Then leave out the two rules of the search that name the one of before. The next `migrate`, which step 4 below does too, makes them again with the new name:
+
+```sh
+pg_restore --list agents.dump | grep -v ' POLICY .* found_by_words ' > agents.list
+pg_restore --use-list agents.list --no-owner --no-comments --exit-on-error --dbname "$NEW_OWNER_URL" agents.dump
+```
 
 The file holds everything that is in the database. Delete it when nobody needs it any more.
 
@@ -144,9 +153,11 @@ What was to be **sent** when the copy was made has most likely gone out since. S
 | Approvals and questions on a card in a chat program | They are open again, because an answer since the copy is lost. Everybody who is asked gets a new card, and the old one says that there is a newer one. A yes to something that was done already does nothing a second time |
 | Emails to [people outside](outside-answers.md) | They count as sent, and the record says that nobody knows it for sure (`unsure`). The reminder at half of the time brings the same words again. New ones leave when the area is open |
 | Calls of [webhooks](programs.md) and messages of [alerts](alerts.md) | They wait until the area is open. A call has the same `webhook-id` as before, so that the other side can [leave out what it has](programs.md). A run that ends again after the restore is told again |
+| A [check of a connection](check-a-connection.md#from-the-page-of-a-connection) that was at work | It waits until the area is open. Then it takes away what the copy knows that it had made, and begins anew |
 | Entries for a [memory service](memory.md#a-memory-service-of-another-company) of another company | The service is asked for each one first, for up to two minutes. Only what is not there is sent |
 | Copies of conversations [at Vertex AI Sessions](conversations.md#kept-at-vertex-ai-sessions-too) | The Runtime looks there first, and sends only what is not there. What was said since the copy was made stands there still: it comes back as something that was added there, and the next message takes it along. A conversation there that the copy does not know is deleted when the area is open |
 | Vectors of a knowledge base in [a store of the company](company-index.md#an-index-that-the-runtime-writes) | All of them are written once more, and until then the database of the Runtime answers. A document that came after the copy leaves vectors behind there: numbers without a text and a name, which no search shows |
+| Facts of a knowledge base in [a Neo4j of your own](knowledge-facts.md#in-a-neo4j-of-your-own) | The relations of the Runtime there are taken away and written once more, and its nodes are brought to what the copy says. Until then the database of the Runtime answers. A node of the Runtime that the copy does not know goes too, unless one of your own relations leads to it: then a person says whose it is. What somebody had changed there, and nobody had decided about, is written over. A graph that was only connected after the copy is not known any more: connect it again, and delete the nodes of before whose `id` begins with another key |
 | Emails to your own people about what waits for them | They get them again, because it waits for them again |
 
 After the area was opened, each action is still looked for first, for 60 days: an approval from before the restore can come late.

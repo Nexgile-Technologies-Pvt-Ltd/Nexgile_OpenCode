@@ -45,6 +45,7 @@ describe('which list', () => {
       { list: expect.stringMatching(/^fabrikam\.sharepoint\.com,[\w-]+,[\w-]+\/[\w-]+$/), name: 'Approvals', about: null, site: 'Finance', link: APPROVALS },
       { list: expect.any(String), name: 'Suppliers & co 😀', about: null, site: 'Finance', link: `${FINANCE}/Lists/${encodeURIComponent('Suppliers & co 😀')}` },
     ])
+    await w.signInForSites('mia')
     expect(await w.out('find-lists', { site: 'https://fabrikam.sharepoint.com/sites/everybody' }, {}).catch((error: Error) => error.message)).toContain('not_allowed')
   })
   test('by its number, its address, and that of a page of it', async () => {
@@ -210,6 +211,16 @@ describe('changing', () => {
     expect(await w.out('change-list-item', { list: APPROVALS, item, more: { Status: 'Approved', Amount: '5.00' } })).toEqual({ item, title: 'one', link })
     expect(w.asked.filter((one) => !one.startsWith('GET'))).toEqual([])
     expect(await w.out('change-list-item', { list: APPROVALS, item, more: { Title: 'two' } })).toMatchObject({ title: 'two' })
+  })
+  test('done while the system says that something broke there: nobody hears of another version, and the next try says that it is done', async () => {
+    const [item] = await lines({ Title: 'one', Status: 'Open' }) as [string]
+    const input = { list: APPROVALS, item, more: { Status: 'Approved' } }
+    w.onTheWay(async ([method], send) => { const answer = await send(); return method === 'PATCH' ? new Response('{}', { status: 500 }) : answer })
+    const { call, written } = w.callOf('change-list-item', input)
+    expect(await w.connector.write(call)).toMatchObject({ kind: 'not_known', code: 'server_error' })
+    w.onTheWay((_, send) => send())
+    expect(await w.done('change-list-item', input, { known: written() })).toMatchObject({ kind: 'done' })
+    expect(items()).toMatchObject([{ Status: 'Approved' }])
   })
   test('only while the entry is as it was read', async () => {
     const [item] = await lines({ Title: 'one', Status: 'Open' }) as [string]
