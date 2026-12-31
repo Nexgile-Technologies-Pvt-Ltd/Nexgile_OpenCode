@@ -17,6 +17,7 @@ import { START_TEXT_MAX, type HomeDraft } from './draft'
 import { PRODUCTS } from './products'
 import { startProduct } from './start-product'
 import { isAboutOldSystem, type HomeProduct } from './suggest-product'
+import { UseSign } from '../budgets/OwnUse'
 
 export function StartBox({ orgId, orgSlug, draft, files, code, onText, product, slim }: {
   orgId: string
@@ -84,6 +85,7 @@ export function StartBox({ orgId, orgSlug, draft, files, code, onText, product, 
             </div>
           )}
           <p id={`${id}-reason`} role="status" data-home-reason={product ?? ''}>{reason ? t(reason) : slim ? '' : t('web.home.box.hint')}</p>
+          <UseSign orgId={orgId} slug={orgSlug} works={[product === 'specs' || product === 'studio' ? product : 'chat']} className="home-sign" />
           <button type="submit" className="home-button" data-area={product ?? 'agents'} data-home-start="">
             {words ? t(words.start) : t('web.home.box.start')}
             <ArrowRight aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />

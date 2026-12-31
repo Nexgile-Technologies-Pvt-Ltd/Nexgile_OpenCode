@@ -4109,6 +4109,19 @@ async function aBudget(ctx: TwoOrgContext): Promise<string> {
   return id
 }
 
+/** What A's owner used in a chat of a workspace of A, with the name of the chat (CTL-12). */
+async function anOwnUse(ctx: TwoOrgContext) {
+  const ws = await aWorkspace(ctx)
+  const { userId } = ctx.members.A.owner
+  const [sessionId, title, at] = [`session-of-a-${++n}`, `A secret chat ${n}`, new Date(ctx.world.clock.now)]
+  await ctx.world.t.admin`insert into spend_entries (org_id, key, at, user_id, workspace_id, session_id, work, model, connection_kind, microusd)
+    values (${A(ctx)}, ${sessionId}, ${at}, ${userId}, ${ws.id}, ${sessionId}, 'chat', ${`model-of-a-${n}`}, 'byok', 1000000)`
+  await ctx.world.t.admin`insert into spend_places (org_id, user_id, workspace_id, session_id, title, at) values (${A(ctx)}, ${userId}, ${ws.id}, ${sessionId}, ${title}, ${at})`
+  await ctx.world.t.admin`insert into spend_buckets (org_id, subject, at, work, slot, microusd) values (${A(ctx)}, ${`user:${userId}`}, ${new Date(Math.floor(at.getTime() / 900_000) * 900_000)}, 'chat', 0, 1000000)
+    on conflict (org_id, subject, at, work, slot) do update set microusd = spend_buckets.microusd + 1000000`
+  return { workspaceId: ws.id, sessionId, userId, ids: [ws.id, ws.name, sessionId, title, `model-of-a-${n}`] }
+}
+
 /** An own role of A (CTL-3) that its viewer has. */
 async function anOwnRole(ctx: TwoOrgContext) {
   const { admin } = ctx.world.t
@@ -7675,6 +7688,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'budgets.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aBudget(ctx)] }) },
   'budgets.people': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: [await aBudget(ctx), ctx.members.A.viewer.userId] }) },
   'budgets.mine': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aBudget(ctx)] }) },
+  'budgets.use': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { period: 'day' } }, ids: (await anOwnUse(ctx)).ids }) },
+  'budgets.places': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { period: 'day' } }, ids: (await anOwnUse(ctx)).ids }) },
+  'budgets.chat': {
+    setup: async (ctx) => {
+      const { workspaceId, sessionId, ids } = await anOwnUse(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { workspaceId, sessionId } }, ids, mixed: { params: { orgId: B(ctx) }, query: { workspaceId, sessionId } } }
+    },
+  },
+  'budgets.each': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: [(await anOwnUse(ctx)).userId] }) },
   'budgets.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { scope: 'each_person', work: 'all', period: 'day', amountUsd: 0 } }, ids: [] }) },
   'budgets.update': {
     setup: async (ctx) => {

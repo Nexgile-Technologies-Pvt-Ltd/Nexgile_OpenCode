@@ -6,6 +6,7 @@
 import { ACTIVITY_ROUTES } from './schemas/activity.ts'
 import { AGENT_LIMITS_ROUTES } from './schemas/agent-limits.ts'
 import { BUDGET_ROUTES } from './schemas/budgets.ts'
+import { OWN_USE_ROUTES } from './schemas/own-use.ts'
 import { DIRECTORY_ROUTES } from './schemas/directory.ts'
 import { AI_SETTINGS_ROUTES } from './schemas/ai-settings.ts'
 import { DICTATION_ROUTES } from './schemas/dictation.ts'
@@ -476,6 +477,7 @@ export const ROUTES = {
   ...DICTATION_ROUTES,
   ...AGENT_LIMITS_ROUTES,
   ...BUDGET_ROUTES,
+  ...OWN_USE_ROUTES,
   ...OWN_ROLE_ROUTES,
   ...DIRECTORY_ROUTES,
   ...STUDIO_AREA_ROUTES,

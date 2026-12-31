@@ -608,11 +608,20 @@ export const TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   spend_entries: {
-    columns: ['org_id', 'key', 'at', 'user_id', 'workspace_id', 'session_id', 'thread_id', 'work', 'model', 'connection_kind', 'microusd', 'priced', 'purse_id', 'recorded_at'],
+    columns: ['org_id', 'key', 'at', 'user_id', 'workspace_id', 'session_id', 'thread_id', 'work', 'model', 'connection_kind', 'microusd', 'priced', 'purse_id', 'recorded_at', 'work_ms'],
     page: (tx, after, limit) => tx.named('privacy.export_t_spend_entries')<Row>`
-      select org_id, key, at, user_id, workspace_id, session_id, thread_id, work, model, connection_kind, microusd, priced, purse_id, recorded_at
+      select org_id, key, at, user_id, workspace_id, session_id, thread_id, work, model, connection_kind, microusd, priced, purse_id, recorded_at, work_ms
       from spend_entries where org_id = ${tx.orgId} and (${afterId(after, 'key')}::text is null or key > ${afterId(after, 'key')}::text)
       order by key limit ${limit}`,
+  },
+  // CTL-12 (#2392): what the chats are called in which people used something
+  spend_places: {
+    columns: ['org_id', 'user_id', 'workspace_id', 'session_id', 'thread_id', 'runner_project_id', 'title', 'at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spend_places')<Row>`
+      select org_id, user_id, workspace_id, session_id, thread_id, runner_project_id, title, at
+      from spend_places where org_id = ${tx.orgId} and (${afterId(after, 'user_id')}::uuid is null
+        or (user_id, workspace_id, session_id) > (${afterId(after, 'user_id')}::uuid, ${afterId(after, 'workspace_id')}::uuid, ${afterId(after, 'session_id')}::text))
+      order by user_id, workspace_id, session_id limit ${limit}`,
   },
   spend_buckets: {
     columns: ['org_id', 'subject', 'at', 'work', 'slot', 'microusd'],
@@ -751,7 +760,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
   },
   personal: {
     // profile.json, identities.json, sign-in-sessions.json
-    users: ['id', 'primary_email', 'email_verified', 'display_name', 'work_area', 'accepts_at_once', 'created_at', 'last_sign_in_at'],
+    users: ['id', 'primary_email', 'email_verified', 'display_name', 'work_area', 'accepts_at_once', 'quiet_use_sign', 'created_at', 'last_sign_in_at'],
     user_identities: ['id', 'user_id', 'provider', 'subject', 'email', 'created_at'],
     // git-identities.json (BRN-4), only when the person linked an account
     user_git_identities: ['user_id', 'provider', 'host_user_id', 'login', 'display_name', 'commit_email', 'linked_at', 'updated_at'],
@@ -972,6 +981,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     relay_system_uses: ['org_id', 'system_name', 'workspace_name', 'person', 'first_at', 'last_at', 'connections', 'requests', 'bytes_up', 'bytes_down'],
     // thread-machines.json (MCH-1's part, modules/runners/threads/privacy.ts): the machines of threads that the person started or asked to keep
     thread_machines: ['org_id', 'parent_id', 'thread_id', 'started_by', 'kept_by', 'created_at', 'over_at', 'kept_at', 'gone_at'],
+    // what-i-used.json (CTL-12's part, modules/usage/privacy.ts): what the person used, by day, chat and model
+    spend_entries: ['org_id', 'at', 'user_id', 'work', 'model', 'workspace_id', 'session_id', 'thread_id', 'microusd', 'work_ms'],
+    spend_places: ['org_id', 'user_id', 'workspace_id', 'session_id', 'thread_id', 'runner_project_id', 'title', 'at'],
     // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
     work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
     // test-comments.json, test-results.json, test-bugs.json and work-reasons.json (QAL-4's part, testing/privacy.ts): what the person wrote while they tested, and their reasons

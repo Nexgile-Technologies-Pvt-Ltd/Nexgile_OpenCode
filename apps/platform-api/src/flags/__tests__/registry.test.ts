@@ -950,12 +950,16 @@ describe('the registry', () => {
       'audit.seal',
       'audit.seal.prove',
       // CTL-1: budgets in money (what a runner asks answers "not on" by itself)
+      'budgets.chat',
       'budgets.create',
       'budgets.delete',
+      'budgets.each',
       'budgets.list',
       'budgets.mine',
       'budgets.people',
+      'budgets.places',
       'budgets.update',
+      'budgets.use',
       // CLI-5: a chat that goes on in the cloud (what is on its way can be thrown away while it is off)
       'chatMoves.ask',
       'chatMoves.begin',

@@ -2511,6 +2511,9 @@ The base tables:
   keeps its row, so that nobody writes over what somebody else noted meanwhile. `studio_registry_value_history`: what each note was, the last 50 of one. Notes about an agent of a
   project have `project_access`, and go with the project. `doors` on `studio_runtime_agents`: how people reach an agent there beside the Console, as the Runtime tells it. Expand
   only: new tables and a column that can be null.
+- `0711_own_use.sql` (CTL-12, [budgets in money](budgets.md#what-a-person-used)) adds `spend_entries.work_ms`, how long an agent worked (a turn that ended has a row
+  of its own, without costs), and, on the tenant convention, `spend_places`: what each chat is called in which a person used something. Expand only.
+- `0712_own_use_index.sql` (CTL-12) builds the index of `spend_entries` by chat, concurrently. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -58,12 +58,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `billing.plans.list` (GET /api/v1/orgs/:orgId/billing/plans) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.portal` (POST /api/v1/orgs/:orgId/billing/portal) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.webhook` (POST /api/v1/webhooks/billing/:provider) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `budgets.chat` (GET /api/v1/orgs/:orgId/budgets/mine/chat) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.create` (POST /api/v1/orgs/:orgId/budgets) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.delete` (DELETE /api/v1/orgs/:orgId/budgets/:budgetId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
+| `budgets.each` (GET /api/v1/orgs/:orgId/budgets/each) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.list` (GET /api/v1/orgs/:orgId/budgets) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.mine` (GET /api/v1/orgs/:orgId/budgets/mine) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.people` (GET /api/v1/orgs/:orgId/budgets/people) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
+| `budgets.places` (GET /api/v1/orgs/:orgId/budgets/mine/places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.update` (PATCH /api/v1/orgs/:orgId/budgets/:budgetId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
+| `budgets.use` (GET /api/v1/orgs/:orgId/budgets/mine/use) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `callbackHosts.add` (POST /api/v1/orgs/:orgId/callback-hosts) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `callbackHosts.list` (GET /api/v1/orgs/:orgId/callback-hosts) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `callbackHosts.remove` (DELETE /api/v1/orgs/:orgId/callback-hosts/:hostId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |

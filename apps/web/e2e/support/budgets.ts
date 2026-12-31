@@ -13,6 +13,8 @@ export interface MadeUpUse {
   model?: string
   priced?: boolean
   minutesAgo?: number
+  /** Where it was (CTL-12): the chat, its name, and how long its agent worked. */
+  chat?: { workspaceId: string; sessionId: string; threadId?: string; runnerProjectId?: string; title?: string; seconds?: number }
 }
 
 export async function seedSpend(org: { id: string }, uses: readonly MadeUpUse[]): Promise<void> {

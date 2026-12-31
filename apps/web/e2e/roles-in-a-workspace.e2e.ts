@@ -47,7 +47,7 @@ const openWorkspace = (page: Page, org: TestOrg, workspace: Workspace, at?: stri
 
 async function newChat(page: Page): Promise<void> {
   // the first page of the workspace is there: until then its own address may still come
-  await expect(composer(page)).toBeVisible({ timeout: 60_000 })
+  await expect(composer(page).or(page.getByTestId('project-chat-input')).first()).toBeVisible({ timeout: 60_000 })
   const before = route(page)
   await page.keyboard.press('Alt+n')
   await expect.poll(() => route(page), { timeout: 30_000 }).not.toBe(before)

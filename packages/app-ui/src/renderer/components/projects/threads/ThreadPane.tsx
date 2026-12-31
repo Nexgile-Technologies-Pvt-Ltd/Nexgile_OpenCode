@@ -40,7 +40,7 @@ import { appendRestoredInput } from '@/lib/input-text'
 import type { ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { AppShellProvider, useAppShellContext, useOptionalAppShellContext, type AppShellContextType } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
-import { threadMachinesOfHost, useRightsAllow } from '@/host'
+import { ownUseOfHost, threadMachinesOfHost, useRightsAllow } from '@/host'
 import { useMessageBox } from '@/hooks/useMessageBox'
 import { useReconnectCount } from '@/hooks/useReconnectCount'
 import { hasOpenOverlay } from '@/lib/overlay-detection'
@@ -151,6 +151,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   onStop: (threadId: string) => void
 }) {
   const { t } = useTranslation()
+  const OwnUsePart = ownUseOfHost()?.Part
   const titleId = useId()
   const isPhone = !!useOptionalAppShellContext()?.isCompactMode
   const state = threadState(thread)
@@ -259,6 +260,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
       {/* THR-10: what it waits for; its spend, and Approve / Deny at its budget. */}
       <ThreadWaitsLine thread={thread} threads={threads} ways />
       {thread.budget && <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
+      {!!thread.budget?.spentUsd && OwnUsePart && <OwnUsePart of={{ threadId: thread.id, ...(thread.sessionId ? { sessionId: thread.sessionId } : {}) }} cost={thread.budget.spentUsd} className="px-1" />}
       {thread.rewound && <ThreadRewoundLine thread={thread} undo={{ workspaceId, projectSlug, disabled: held }} />}
       {!thread.machine && asksYou}
       {/* THR-13: its other repositories and folders, and its folder request (Allow reading / Allow changes / Deny). */}
@@ -595,6 +597,7 @@ function ThreadSteps({ workspaceId, projectSlug, thread }: { workspaceId: string
  */
 function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection, readOnly }: { workspaceId: string; projectSlug: string; thread: ThreadRecord; threadsConnection?: string; readOnly?: boolean }) {
   const { t } = useTranslation()
+  const OwnUseSign = ownUseOfHost()?.Sign
   const [text, setText] = useState('')
   const { sends, typed, spellCheck } = useMessageBox()
   const [sending, setSending] = useState(false)
@@ -635,7 +638,7 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection,
             sendTestId="thread-pane-send"
           />
         }
-        toolbarEnd={!readOnly ? <ThreadModelPicker workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} inheritedConnection={threadsConnection} /> : undefined}
+        toolbarEnd={!readOnly ? <>{OwnUseSign && <OwnUseSign work="thread" isWorking={!!thread.running} />}<ThreadModelPicker workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} inheritedConnection={threadsConnection} /></> : undefined}
         toolbarTestId="thread-profile"
       >
         <ComposerTextarea

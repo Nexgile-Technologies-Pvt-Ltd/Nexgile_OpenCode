@@ -255,6 +255,7 @@ import { configureCoworkThreads } from './cowork/threads/service.ts'
 import { registerTaskAddressesExportPart } from './cowork/task-starts/privacy.ts'
 import { registerWorkspaceLineExportPart } from './modules/runners/line/privacy.ts'
 import { registerThreadMachinesExportPart } from './modules/runners/threads/privacy.ts'
+import { registerOwnUseExportPart } from './modules/usage/privacy.ts'
 import { registerTestsExportPart } from './testing/privacy.ts'
 import { registerQuestionAnswersExportPart } from './specs/question-sets/export.ts'
 import { registerPlanWordsExportPart } from './specs/plan-words-export.ts'
@@ -1493,6 +1494,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSourceSignInsExportPart()
     // MCH-1: the machines of threads that a person started or asked to keep
     registerThreadMachinesExportPart()
+    registerOwnUseExportPart()
     registerTestsExportPart()
     // SCN-1: the list of findings, and what a person said about them
     registerSecurityExportParts(deps.git)

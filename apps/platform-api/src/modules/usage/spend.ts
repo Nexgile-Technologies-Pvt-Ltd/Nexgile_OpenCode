@@ -6,7 +6,7 @@
  * so that a budget for this month counts the whole month.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { SpendWork } from '@nexgile/platform-client'
+import { OWN_USE_DAYS_KEPT, type SpendWork } from '@nexgile/platform-client'
 import { quarterOf } from './local-days.ts'
 import { ROLLUP_SLOTS } from './record.ts'
 
@@ -34,8 +34,13 @@ export const personSubject = (userId: string): string => `user:${userId}`
 /** The model of an entry for what a workspace used and never reported. */
 export const UNREPORTED = '(not reported)'
 export const gapKey = (purseId: string): string => `purse:${purseId}`
+/** How long the rows of `spend_entries` are kept (`usage.retention`). */
+export const ENTRY_DAYS = OWN_USE_DAYS_KEPT
 /** How far back the use from before the switch is copied: a month that goes on, and the one before it. */
 export const HISTORY_DAYS = 62
+
+/** A turn is not longer than this: more is a clock that was set, or somebody's hand. */
+const LONGEST_TURN_MS = 86_400_000
 
 /** One organisation's spending at a time: whoever decides, or changes what was decided on, holds this until its transaction ends. */
 export async function lockSpend(tx: OrgTx): Promise<void> {
@@ -79,6 +84,14 @@ export async function recordSpend(tx: OrgTx, input: SpendInput): Promise<boolean
   const back = input.purseId ? await countInPurse(tx, input.purseId, input.microusd) : null
   await addToBuckets(tx, [...(back ? [back] : []), input], back ? 0 : undefined)
   return true
+}
+
+/** How long an agent worked in a turn that ended (CTL-12). It costs nothing: what the turn cost came with the use of its model. */
+export async function recordTurn(tx: OrgTx, turn: { key: string; at: Date; userId: string | null; workspaceId: string; sessionId: string; threadId: string | null; work: SpendWork; model: string | null; ms: number }): Promise<void> {
+  await tx.named('spend.turn')`
+    insert into spend_entries (org_id, key, at, user_id, workspace_id, session_id, thread_id, work, model, connection_kind, microusd, work_ms)
+    values (${tx.orgId}, ${turn.key}, ${turn.at}, ${turn.userId}::uuid, ${turn.workspaceId}, ${turn.sessionId}, ${turn.threadId}, ${turn.work}, ${turn.model?.slice(0, 200) || 'unknown'}, 'byok', 0, ${Math.min(turn.ms, LONGEST_TURN_MS)})
+    on conflict (org_id, key) do nothing`
 }
 
 /** What came as use from a purse: the runner holds that much less. What was counted as never reported is reported after all: what to take away again. */

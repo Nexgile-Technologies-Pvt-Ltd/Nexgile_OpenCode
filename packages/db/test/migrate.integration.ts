@@ -633,6 +633,7 @@ describe('bun run db:migrate', () => {
       'spend_entries',
       'spend_notices',
       'spend_orgs',
+      'spend_places',
       'spend_purses',
       'sso_break_glass_uses',
       'sso_saml_assertions',

@@ -17,6 +17,7 @@ import { newThreadsId, updateThreads, updateThreadsIndex, type ThreadRecord } fr
 import {
   appClosedThreadsOf,
   githubRepoOfFolder,
+  placeOfChat,
   scheduledMatchers,
   threadsActivity,
   threadsProjects,
@@ -64,6 +65,18 @@ describe('RUN-08 threads read-outs', () => {
     expect(projects.map(p => p.projectId).sort()).toEqual([shop.id, notes.id].sort())
     expect(projects.find(p => p.projectId === shop.id)).toMatchObject({ slug: shop.slug, workspaceRootPath: root, folder })
     expect(projects.find(p => p.projectId === notes.id)?.folder).toBeUndefined()
+  })
+
+  it('says which thread a chat is and in which project it works, also of the coordinator and of a thread that moved to a folder; nothing for a chat of its own', () => {
+    const shop = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const notes = createProject(root, { name: 'Notes' })
+    const login = thread(shop.slug, { sessionId: 'chat-of-login' })
+    const moved = thread(shop.slug, { sessionId: 'chat-that-moved', movedToFolderAt: new Date().toISOString() } as never)
+    expect(placeOfChat('chat-of-login', shop.id)).toEqual({ threadId: login.id, projectSlug: shop.slug })
+    expect(placeOfChat('chat-that-moved', shop.id)).toEqual({ threadId: moved.id, projectSlug: shop.slug })
+    expect(placeOfChat('coordinator', notes.id)).toEqual({ projectSlug: notes.slug })
+    expect(placeOfChat('somewhere')).toEqual({})
+    expect(placeOfChat('somewhere', 'a-project-that-is-gone')).toEqual({})
   })
 
   it('counts threads whose record says running, not resolved ones, and none of a paused project', () => {

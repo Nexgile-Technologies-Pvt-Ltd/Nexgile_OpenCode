@@ -441,6 +441,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.roles.right.organisation.export.opens': 'team',
   'web.roles.right.secrets.manage.opens': 'team',
   'web.roles.switchedOff': 'team',
+  'web.budgets.each.notShown': 'team',
   'web.budgets.form.personGone': 'team',
   'web.budgets.form.scope.organisation': 'team',
   'web.budgets.form.warnHint': 'team',

@@ -27,7 +27,7 @@ import { createUsageMetrics, type UsageMetrics } from './metrics.ts'
 import { createQuotaService, type QuotaService } from './quotas.ts'
 import { createUsageRecorder, type UsageRecorder } from './record.ts'
 import { planRunnerQuota } from './runner-quota.ts'
-import { storageUsageSink, usageRunnerEventSink } from './sinks.ts'
+import { ownUseRunnerEventSink, storageUsageSink, usageRunnerEventSink } from './sinks.ts'
 import { evaluateLimits, type WarningDeps } from './warnings.ts'
 
 export interface UsageServices {
@@ -84,6 +84,15 @@ export function createUsageServices(o: UsageServicesOptions): UsageServices {
   })
   const budgets = createBudgetService({ db: o.db, on: o.budgetsOn ?? (() => false), notifier: o.notifier, auditSink: o.auditSink, log: o.logger, metrics, now })
   const aiUse = createAiUseRecorder({ recorder, budgets, now })
+  // After AI usage on a platform connection, the AI spending limit is compared at once (byok is never limited).
+  const usedModels = usageRunnerEventSink(
+    recorder,
+    async (tx: OrgTx, kind) => {
+      if (kind === 'platform') await evaluateLimits(warningDeps, tx)
+    },
+    aiUse,
+  )
+  const endedTurns = ownUseRunnerEventSink(budgets)
   const warningDeps: WarningDeps = { db: o.db, quotas, notifier: o.notifier, log: o.logger, metrics, stops: o.config.usage.quotaStops, now }
   return {
     recorder,
@@ -92,14 +101,10 @@ export function createUsageServices(o: UsageServicesOptions): UsageServices {
     quotas,
     metrics,
     runnerQuota: planRunnerQuota(quotas),
-    // After AI usage on a platform connection, the AI spending limit is compared at once (byok is never limited).
-    runnerEventSink: usageRunnerEventSink(
-      recorder,
-      async (tx: OrgTx, kind) => {
-        if (kind === 'platform') await evaluateLimits(warningDeps, tx)
-      },
-      aiUse,
-    ),
+    runnerEventSink: async (event, ctx) => {
+      await usedModels(event, ctx)
+      await endedTurns(event, ctx)
+    },
     storageSink: storageUsageSink({ db: o.db, recorder, classes, now }),
     // PLT-04 counts members plus open invitations, without the one being accepted or replaced (its SeatCheck), and
     // answers a refusal with its own 402 (`details.limit: 'members'`, which the invite page reads); the metric, the

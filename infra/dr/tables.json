@@ -1673,6 +1673,9 @@
   "spend_orgs": {
     "optional": true
   },
+  "spend_places": {
+    "optional": true
+  },
   "spend_purses": {
     "optional": true
   },

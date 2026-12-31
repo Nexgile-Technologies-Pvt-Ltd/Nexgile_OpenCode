@@ -245,6 +245,8 @@ export async function ownBudgetsJson(tx: OrgTx, userId: string, rows: readonly B
     }),
     today: { usedUsd: toUsd(sum(today)), byWork: worksJson(today) },
     month: { usedUsd: toUsd(sum(month)), byWork: worksJson(month) },
+    onTheWayUsd: toUsd(sum(ways.filter((w) => w.userId === userId))),
+    asOf: now.toISOString(),
     timeZone,
   }
 }

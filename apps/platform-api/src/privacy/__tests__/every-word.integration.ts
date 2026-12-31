@@ -29,6 +29,7 @@ import { registerSourceSignInsExportPart } from '../../modules/person-sources/pr
 import { registerWorkspaceLineExportPart } from '../../modules/runners/line/privacy.ts'
 import { registerInnerSystemsExportPart } from '../../relay/systems/privacy.ts'
 import { registerThreadMachinesExportPart } from '../../modules/runners/threads/privacy.ts'
+import { registerOwnUseExportPart } from '../../modules/usage/privacy.ts'
 import { registerArrivingMeetingsExportPart } from '../../knowledge/meetings/export.ts'
 import { registerKnowledgeWordsExportPart } from '../../knowledge/own-words-export.ts'
 import { registerPrivateAreaExportPart } from '../../knowledge/private/export.ts'
@@ -102,6 +103,7 @@ beforeAll(async () => {
   registerSourceSignInsExportPart()
   registerInnerSystemsExportPart()
   registerThreadMachinesExportPart()
+  registerOwnUseExportPart()
   registerTestsExportPart()
   registerQuestionAnswersExportPart()
   registerPlanWordsExportPart()
