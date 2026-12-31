@@ -468,9 +468,9 @@ const PROBLEM_KEYS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, Readonly
     policy_blocked: 'web.settings.connections.slack.blocked',
   },
   teams: { app_unknown: 'web.settings.connections.teams.appUnknown' },
-  teams_meetings: { app_unknown: 'web.settings.connections.teams.appUnknown', credential_refused: 'web.settings.connections.meetings.secretRefused' },
+  teams_meetings: { app_unknown: 'web.settings.connections.teams.appUnknown', credential_refused: 'web.settings.connections.meetings.secretRefused', policy_blocked: 'web.settings.connections.meetings.blocked' },
   zoom_meetings: { credential_refused: 'web.settings.connections.meetings.clientRefused' },
-  google_meet: { credential_refused: 'web.settings.connections.meetings.clientRefused' },
+  google_meet: { credential_refused: 'web.settings.connections.meetings.clientRefused', api_disabled: 'web.settings.connections.meetings.apisOff' },
   azure_devops: {
     app_unknown: 'web.settings.git.azure.problem.appUnknown',
     credential_refused: 'web.settings.connections.azureDevOps.refused',

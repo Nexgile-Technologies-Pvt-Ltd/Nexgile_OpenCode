@@ -4,7 +4,7 @@ import { formatNumber } from '../../format'
 import { problemKey } from '../../settings/pages/connection-model'
 import { reasonOf, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { WHY } from './why'
+import { whySet } from './why'
 
 export const TRIES_PATH = '/operate/connections'
 export const tryPath = (place: TryPlace): string => `${TRIES_PATH}/${place}`
@@ -74,7 +74,7 @@ export function wrongKey(wrong: string, place: TryPlace): string {
   return `specs.tries.wrong.${WRONGS.has(wrong) ? wrong : 'other'}`
 }
 export const WHY_PLACES = ['first', 'second', 'third'] as const
-export const whyKeys = (wrong: string): string[] => WHY_PLACES.map((n) => `specs.tries.why.${WRONGS.has(wrong) ? WHY[wrong as TryWrong] : WHY.other}.${n}`)
+export const whyKeys = (wrong: string, place: TryPlace): string[] => WHY_PLACES.map((n) => `specs.tries.why.${whySet(WRONGS.has(wrong) ? (wrong as TryWrong) : 'other', place)}.${n}`)
 
 export const SEEN = [
   'places', 'rights_missing', 'rights_too_many', 'own_account', 'people', 'choices', 'meetings', 'speakers', 'after_minutes', 'after_seconds', 'took_minutes', 'took_seconds', 'sound_minutes', 'sound_seconds', 'recordings', 'megabytes', 'recordings_deleted', 'recordings_kept', 'files',

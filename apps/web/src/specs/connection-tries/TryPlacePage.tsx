@@ -314,7 +314,7 @@ function Step({ client, one, step, n, actions }: { client: SpecsClient; one: Con
               {theirs && <p className="wrap-anywhere" data-step-theirs="">{t('specs.tries.theirWords', { system })} <code dir="ltr" className="font-mono text-caption">{theirs}</code></p>}
               <p>{t('specs.tries.usually')}</p>
               <ul className="flex list-disc flex-col gap-0.5 ps-5" data-step-why="">
-                {whyKeys(step.wrong).map((key) => <li key={key} className="wrap-anywhere">{t(key)}</li>)}
+                {whyKeys(step.wrong, one.place).map((key) => <li key={key} className="wrap-anywhere">{t(key)}</li>)}
               </ul>
             </div>
           )}
