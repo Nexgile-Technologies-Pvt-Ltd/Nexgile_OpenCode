@@ -11,7 +11,7 @@ import type { Answer, Person } from '../../../../test/helpers/two-orgs.ts'
 import { REFUND } from '../../ontology/__tests__/map-world.ts'
 import { MadeUpRuntime } from '../../runtimes/__tests__/made-up-runtime.ts'
 import { unitsWorld, type UnitsWorld } from '../../units/__tests__/units-world.ts'
-import { EIGHT, part, type Row } from './made-up-runs.ts'
+import { EIGHT, idOf, part, type Row } from './made-up-runs.ts'
 
 export { DIGEST, EIGHT, idOf, part, row, type Row, runTest } from './made-up-runs.ts'
 

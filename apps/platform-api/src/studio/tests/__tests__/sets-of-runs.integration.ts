@@ -322,6 +322,8 @@ test('a branch has the set too, with everything that was decided, and goes its o
 test('a search finds a run by its letter, its title and what people of the Runtime wrote', async () => {
   const { project, set } = await w.withSet()
   const found = async (words: string) => (await w.cases(project, set, `?search=${encodeURIComponent(words)}`)).cases.map(({ id }) => id)
+  // a test report leads to a run by its number
+  expect(await found(idOf(3))).toEqual([idOf(3)])
   expect(await found('order 3')).toEqual([idOf(3)])
   expect(await found('106.00 euros')).toEqual([idOf(6)])
   expect(await found('paid twice')).toEqual([idOf(5)])

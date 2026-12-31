@@ -24,7 +24,7 @@ import { Untouched } from '../tests/Untouched'
 import { Needs, Warnings } from './Needs'
 import type { ReleasesProps } from './Overview'
 import { LABEL, Marks, Part, Refused, Step, useStep, WordsField } from './parts'
-import { Report } from './Report'
+import { Report, rowHrefOf } from './Report'
 import { Again, OtherSignature, type OnAsked } from './Again'
 import { Scripts } from './Scripts'
 import { Sign } from './Sign'
@@ -317,7 +317,7 @@ export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, head
       <Different client={client} params={params} orgSlug={orgSlug} details={details} newest={newest} onRead={onCompared} />
       {!forTests && (
         <Part title={t('studio.releases.report.title')} name="report">
-          {report ? <Report orgId={params.orgId} report={report} version={release.version} onAllow={allow} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
+          {report ? <Report orgId={params.orgId} report={report} version={release.version} onAllow={allow} rowHref={rowHrefOf(orgSlug, params.projectId)} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
         </Part>
       )}
       {isLive && !forTests && <NotTested client={client} params={params} report={report} onRead={onTestsRead} />}

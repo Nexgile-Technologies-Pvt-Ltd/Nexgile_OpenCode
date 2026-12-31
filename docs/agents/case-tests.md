@@ -80,6 +80,8 @@ A program makes the set in the background; 300 runs take it a few seconds. When 
 
 ## In Studio
 
+A test that was made alone is proposed by itself, as this section says. A set of [many at once](#many-at-once) becomes a [test set of the project](test-sets.md#sets-of-real-runs), in which people go through the runs.
+
 The project of the package has a section **Tests from real cases** on its page [Tests](test-sets.md), which says how many wait. It shows the made-up test alone: Studio never gets the real case, nor who asked and who agreed.
 
 - **Which project it is.** The one that made the release with which the case ran, by the digest of the release. A release that was not made here goes to the project whose package has this name. A Runtime of a [unit](units.md) reaches the projects of that unit and those of the whole organisation, and no other.
