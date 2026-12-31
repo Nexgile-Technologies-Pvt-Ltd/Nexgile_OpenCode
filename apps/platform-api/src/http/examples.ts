@@ -21,7 +21,7 @@ const VALUES: Readonly<Record<string, readonly unknown[]>> = {
   cardAddress: ['https://agents.example.test/.well-known/agent-card.json'], url: ['https://git.example.test/acme/refund'], fullName: ['acme/refund'], branch: ['main'], provider: ['github'],
   content: ['id: refund-allowed\ntitle: When a refund is allowed\n', 'aWQ6IHJlZnVuZC1hbGxvd2VkCg=='], search: ['refund'], tag: ['finance'], tags: ['finance'], key: ['refund-allowed'], code: ['missing'],
   fix: ['Add the field "owner" to ontology/rules/refund-allowed.yaml.'], platform: ['A platform of our partner'], purpose: ['Answers questions about invoices.'], sees: ['Invoices of the last two years.'],
-  ref: ['refund-policy.pdf'], field: ['amount'], column: ['Amount'], value: ['1200.00'], day: ['2026-12-28'], runtime: ['Finance'], project: ['Refunds'], folder: ['Finance'], group: ['Finance'],
+  ref: ['refund-policy.pdf'], field: ['amount'], column: ['Amount'], value: ['1200.00'], day: ['2026-12-28'], month: ['2026-12'], email: ['eddie.editor@acme.test'], runtime: ['Finance'], project: ['Refunds'], folder: ['Finance'], group: ['Finance'],
   excerpt: ['Thank you for your letter.'], answerId: ['answer-1'], caseId: ['small-refund'], caseTitle: ['A small refund'], ranIn: ['nexgile-agents 0.1.0'], entry: ['rule/refund-allowed'], base: [12, '12'], projectVersion: [13],
   files: [14], sizeBytes: [18_204], bytes: [18_204], total: [1], limit: [50], number: [3], runs: [42], count: [1], line: [14], cases: [12], days: [90], place: ['page 2'], part: ['rules'], method: ['GET'],
 }
@@ -56,7 +56,7 @@ function textFor(schema: JsonSchema, name: string, around: string): string | und
   const within = WITHIN.find((one) => one.around.test(around))?.values[name]
   const shapes: Record<string, string> = { uuid: idFor(name === 'id' ? around : name), 'date-time': AT, date: '2026-12-28', email: 'eddie.editor@acme.test', uri: 'https://agents.example.test/refund', base64: 'aWQ6IHJlZnVuZAo=' }
   const ofShape = shapes[String(schema.format)]
-  const choices = [...(ofShape === undefined ? [] : [ofShape]), ...(within === undefined ? [] : [within]), ...(VALUES[name] ?? []), 'refund', 'Refunds', '12', HEX.slice(0, 16), HEX, 'https://agents.example.test/refund', 'aWQ6IHJlZnVuZAo=']
+  const choices = [...(ofShape === undefined ? [] : [ofShape]), ...(within === undefined ? [] : [within]), ...(VALUES[name] ?? []), 'refund', 'Refunds', '12', HEX.slice(0, 16), HEX, 'https://agents.example.test/refund', 'aWQ6IHJlZnVuZAo=', '1.2', '2026-12-28', '2026-12']
   return choices.find((choice): choice is string => typeof choice === 'string' && textFits(choice, schema))
 }
 

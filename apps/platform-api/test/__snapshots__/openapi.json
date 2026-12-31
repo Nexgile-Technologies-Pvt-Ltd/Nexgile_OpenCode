@@ -96558,6 +96558,7 @@
     "/api/v1/orgs/{orgId}/studio/hosted/copies": {
       "get": {
         "operationId": "studio.hosted.copies",
+        "summary": "The last copy of the hosted Runtime, the moments to which it can go back, the last tried restore, and when it gets its updates.",
         "security": [
           {
             "bearerAuth": [
@@ -98407,6 +98408,7 @@
     "/api/v1/orgs/{orgId}/studio/hosted/copies/history": {
       "get": {
         "operationId": "studio.hosted.copiesHistory",
+        "summary": "Every copy, restore, update or export of the hosted Runtime, the newest first.",
         "security": [
           {
             "bearerAuth": [
@@ -99463,6 +99465,7 @@
     "/api/v1/orgs/{orgId}/studio/hosted/help": {
       "get": {
         "operationId": "studio.hosted.doors",
+        "summary": "Everybody of Nexgile who was ever allowed to look inside the hosted Runtime, and when.",
         "security": [
           {
             "bearerAuth": [
@@ -99720,7 +99723,7 @@
                       "id": "01a2b3c4-7a10-705b-8552-8505b5528500",
                       "person": {
                         "name": "Eddie Editor",
-                        "email": "refund"
+                        "email": "eddie.editor@acme.test"
                       },
                       "reason": "The auditors read it until Friday.",
                       "withTexts": false,
@@ -99773,6 +99776,7 @@
     "/api/v1/orgs/{orgId}/studio/hosted/state": {
       "get": {
         "operationId": "studio.hosted.state",
+        "summary": "Whether the hosted Runtime is there now, how often it was in the last months, what it takes beside its limits, and who of Nexgile may look inside.",
         "security": [
           {
             "bearerAuth": [
@@ -100669,6 +100673,130 @@
                     "hasSupport"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "hostedId": "01a2b3c4-7a10-7ee1-8d4e-73ee1d4e7300",
+                  "now": "up",
+                  "since": "2026-12-28T09:30:00.000Z",
+                  "measuredAt": "2026-12-28T09:30:00.000Z",
+                  "places": [
+                    "refund"
+                  ],
+                  "promise": 1,
+                  "months": [
+                    {
+                      "month": "2026-12",
+                      "uptime": 1,
+                      "up": 1,
+                      "down": 1,
+                      "partly": 1,
+                      "planned": 1,
+                      "asked": 1,
+                      "stopped": 1,
+                      "breaks": 1,
+                      "isWhole": false
+                    }
+                  ],
+                  "days": [
+                    {
+                      "day": "2026-12-28",
+                      "uptime": 1,
+                      "up": 1,
+                      "down": 1,
+                      "partly": 1,
+                      "planned": 1,
+                      "asked": 1,
+                      "stopped": 1
+                    }
+                  ],
+                  "lastBreak": {
+                    "id": "01a2b3c4-7a10-7766-875a-5576675a5500",
+                    "from": "2026-12-28T09:30:00.000Z",
+                    "until": "2026-12-28T09:30:00.000Z",
+                    "minutes": 1,
+                    "what": "page",
+                    "places": [
+                      "refund"
+                    ],
+                    "cause": "no_room",
+                    "why": "refund",
+                    "done": "refund",
+                    "writtenAt": "2026-12-28T09:30:00.000Z"
+                  },
+                  "planned": [
+                    {
+                      "id": "01a2b3c4-7a10-7e28-8fe1-dbe28fe1db00",
+                      "from": "2026-12-28T09:30:00.000Z",
+                      "until": "2026-12-28T09:30:00.000Z",
+                      "note": "Asked by the finance team."
+                    }
+                  ],
+                  "used": {
+                    "at": "2026-12-28T09:30:00.000Z",
+                    "runs": {
+                      "now": 1,
+                      "most": 1,
+                      "peak": 1,
+                      "waiting": 1
+                    },
+                    "storage": {
+                      "now": 1,
+                      "most": 1
+                    },
+                    "people": {
+                      "now": 1,
+                      "most": 1
+                    },
+                    "calls": {
+                      "now": 1,
+                      "most": 1,
+                      "refused": 1
+                    }
+                  },
+                  "sizes": [
+                    {
+                      "size": "small",
+                      "runs": 42,
+                      "storage": 1,
+                      "people": 1,
+                      "calls": 1
+                    }
+                  ],
+                  "told": null,
+                  "doors": [
+                    {
+                      "id": "01a2b3c4-7a10-705b-8552-8505b5528500",
+                      "person": {
+                        "name": "Eddie Editor",
+                        "email": "eddie.editor@acme.test"
+                      },
+                      "reason": "The auditors read it until Friday.",
+                      "withTexts": false,
+                      "areas": [
+                        "refund"
+                      ],
+                      "hours": 1,
+                      "state": "asked",
+                      "askedBy": {
+                        "id": "01a2b3c4-7a10-7d58-8cff-63d58cff6300",
+                        "name": "Eddie Editor"
+                      },
+                      "askedAt": "2026-12-28T09:30:00.000Z",
+                      "openedAt": "2026-12-28T09:30:00.000Z",
+                      "until": "2026-12-28T09:30:00.000Z",
+                      "endedAt": null,
+                      "endedWhy": "owner",
+                      "looks": 1,
+                      "lookedAt": "2026-12-28T09:30:00.000Z"
+                    }
+                  ],
+                  "areas": [
+                    {
+                      "id": "refund-allowed",
+                      "name": "refund"
+                    }
+                  ],
+                  "hasSupport": false
                 }
               }
             }
@@ -100699,6 +100827,7 @@
     "/api/v1/orgs/{orgId}/studio/hosted/state/breaks": {
       "get": {
         "operationId": "studio.hosted.breaks",
+        "summary": "Each time that the hosted Runtime was not there, the newest first.",
         "security": [
           {
             "bearerAuth": [
@@ -100944,6 +101073,7 @@
     "/api/v1/orgs/{orgId}/studio/hosted/state/months/{month}": {
       "get": {
         "operationId": "studio.hosted.measurements",
+        "summary": "The raw measurements of a month as a table, to work out yourself how often the hosted Runtime was there.",
         "security": [
           {
             "bearerAuth": [
@@ -100973,7 +101103,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])$"
-            }
+            },
+            "example": "2026-12"
           }
         ],
         "responses": {
@@ -107494,6 +107625,7 @@
                       "part": "lib",
                       "standing": "open",
                       "isOn": true,
+                      "fromStart": false,
                       "lacks": null,
                       "turned": {
                         "isOn": true,
@@ -122126,7 +122258,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/improve/changes": {
       "post": {
         "operationId": "studio.improve.start",
-        "summary": "Let a change be written and tried for one of these groups, or try one that you wrote.",
+        "summary": "Let a change be written and tried for one of these groups or findings, or try one that you wrote.",
         "security": [
           {
             "bearerAuth": [
@@ -122514,8 +122646,9 @@
                 "additionalProperties": false
               },
               "example": {
+                "findingId": "01a2b3c4-7a10-7c3e-8a55-3f0c5d2e9b72",
                 "version": 13,
-                "usd": "12"
+                "usd": "1.00"
               }
             }
           }
@@ -135938,6 +136071,19 @@
                     "copies"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "version": 13,
+                  "copies": [
+                    {
+                      "name": "refund",
+                      "readyId": "refund",
+                      "version": "1.2",
+                      "language": "en",
+                      "newer": "1.2",
+                      "own": 1
+                    }
+                  ]
                 }
               }
             }
@@ -136310,6 +136456,12 @@
                   "base"
                 ],
                 "additionalProperties": false
+              },
+              "example": {
+                "readyId": "refund",
+                "version": "1.2",
+                "language": "en",
+                "base": 12
               }
             }
           }
@@ -136515,6 +136667,35 @@
                     "own"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "readyId": "refund",
+                  "language": "en",
+                  "version": "1.2",
+                  "newest": "1.2",
+                  "changes": [
+                    {
+                      "version": "1.2",
+                      "what": "refund"
+                    }
+                  ],
+                  "base": 12,
+                  "title": "Refunds",
+                  "files": [
+                    {
+                      "path": "ontology/rules/refund-allowed.yaml",
+                      "change": "new",
+                      "added": 1,
+                      "removed": 1,
+                      "own": "none",
+                      "isProgram": false,
+                      "before": "refund",
+                      "after": "refund",
+                      "kept": "refund",
+                      "isLong": false
+                    }
+                  ],
+                  "own": "none"
                 }
               }
             }
@@ -136887,6 +137068,10 @@
                   "base"
                 ],
                 "additionalProperties": false
+              },
+              "example": {
+                "newest": "1.2",
+                "base": 12
               }
             }
           }
@@ -167683,6 +167868,54 @@
                     "library"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "skills": [
+                    {
+                      "id": "refund-allowed",
+                      "version": "1.2",
+                      "areas": [
+                        "files"
+                      ],
+                      "words": {
+                        "en": {
+                          "title": "Refunds",
+                          "line": "refund",
+                          "when": "refund"
+                        },
+                        "de": {
+                          "title": "Refunds",
+                          "line": "refund",
+                          "when": "refund"
+                        }
+                      },
+                      "search": "refund",
+                      "needs": {
+                        "sees": false,
+                        "tables": false,
+                        "sources": false,
+                        "writes": [
+                          "docx"
+                        ]
+                      },
+                      "programs": [
+                        "refund"
+                      ],
+                      "cases": 12,
+                      "measured": {
+                        "model": "careful-1",
+                        "judge": "friendly-answer",
+                        "day": "2026-12-28",
+                        "of": 1,
+                        "with": 1,
+                        "without": 1
+                      },
+                      "library": 1,
+                      "projects": 1,
+                      "older": 1
+                    }
+                  ],
+                  "library": 1
                 }
               }
             }
@@ -168233,6 +168466,115 @@
                     "copies"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "skill": {
+                    "id": "refund-allowed",
+                    "version": "1.2",
+                    "areas": [
+                      "files"
+                    ],
+                    "words": {
+                      "en": {
+                        "title": "Refunds",
+                        "line": "refund",
+                        "when": "refund"
+                      },
+                      "de": {
+                        "title": "Refunds",
+                        "line": "refund",
+                        "when": "refund"
+                      }
+                    },
+                    "search": "refund",
+                    "needs": {
+                      "sees": false,
+                      "tables": false,
+                      "sources": false,
+                      "writes": [
+                        "docx"
+                      ]
+                    },
+                    "programs": [
+                      "refund"
+                    ],
+                    "cases": 12,
+                    "measured": {
+                      "model": "careful-1",
+                      "judge": "friendly-answer",
+                      "day": "2026-12-28",
+                      "of": 1,
+                      "with": 1,
+                      "without": 1
+                    },
+                    "library": 1,
+                    "projects": 1,
+                    "older": 1
+                  },
+                  "changes": [
+                    {
+                      "version": "1.2",
+                      "what": "refund"
+                    }
+                  ],
+                  "files": {
+                    "en": [
+                      {
+                        "path": "ontology/rules/refund-allowed.yaml",
+                        "sizeBytes": 18204,
+                        "sha256": "3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                        "isProgram": false,
+                        "runsIn": "python",
+                        "content": "id: refund-allowed\ntitle: When a refund is allowed\n"
+                      }
+                    ],
+                    "de": [
+                      {
+                        "path": "ontology/rules/refund-allowed.yaml",
+                        "sizeBytes": 18204,
+                        "sha256": "3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                        "isProgram": false,
+                        "runsIn": "python",
+                        "content": "id: refund-allowed\ntitle: When a refund is allowed\n"
+                      }
+                    ]
+                  },
+                  "cases": [
+                    {
+                      "title": "Refunds",
+                      "in": "refund",
+                      "says": "refund",
+                      "files": [
+                        {
+                          "name": "refund",
+                          "text": "Only a paid invoice can be refunded."
+                        }
+                      ],
+                      "has": [
+                        "refund"
+                      ],
+                      "hasNot": [
+                        "refund"
+                      ],
+                      "judge": [
+                        "friendly-answer"
+                      ]
+                    }
+                  ],
+                  "copies": [
+                    {
+                      "name": "refund",
+                      "readyId": "refund",
+                      "version": "1.2",
+                      "language": "en",
+                      "newer": "1.2",
+                      "own": 1,
+                      "in": "library",
+                      "id": "01a2b3c4-7a10-7af4-8076-d3af4076d300",
+                      "title": "Refunds",
+                      "mayChange": false
+                    }
+                  ]
                 }
               }
             }
@@ -169762,6 +170104,10 @@
                   "language"
                 ],
                 "additionalProperties": false
+              },
+              "example": {
+                "version": "1.2",
+                "language": "en"
               }
             }
           }
@@ -187188,6 +187534,35 @@
                     "own"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "readyId": "refund",
+                  "language": "en",
+                  "version": "1.2",
+                  "newest": "1.2",
+                  "changes": [
+                    {
+                      "version": "1.2",
+                      "what": "refund"
+                    }
+                  ],
+                  "base": 12,
+                  "title": "Refunds",
+                  "files": [
+                    {
+                      "path": "ontology/rules/refund-allowed.yaml",
+                      "change": "new",
+                      "added": 1,
+                      "removed": 1,
+                      "own": "none",
+                      "isProgram": false,
+                      "before": "refund",
+                      "after": "refund",
+                      "kept": "refund",
+                      "isLong": false
+                    }
+                  ],
+                  "own": "none"
                 }
               }
             }
@@ -188687,6 +189062,10 @@
                   "base"
                 ],
                 "additionalProperties": false
+              },
+              "example": {
+                "newest": "1.2",
+                "base": 12
               }
             }
           }
