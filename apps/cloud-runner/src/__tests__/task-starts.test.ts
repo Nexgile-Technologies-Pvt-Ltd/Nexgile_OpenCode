@@ -278,6 +278,30 @@ describe('the limits of the tasks (AUT-5)', () => {
     expect(said()[2]).toEqual([undefined, undefined])
   })
 
+  it('at once when a person changed one: resolves when the platform heard it, after a call that is under way', async () => {
+    let slow = () => {}
+    answers = [takes(), takes(), async () => { await new Promise<void>((resolve) => { slow = resolve }); return takes()() }, takes(), takes()]
+    const one = limited()
+    one.start()
+    await until(() => calls.length === 2)
+    await Bun.sleep(5)
+    one.changed()
+    await until(() => calls.length === 3)
+    full = [{ ...hour, heard: 7 }]
+    let isTold = false
+    const telling = one.tell().then(() => void (isTold = true))
+    await Bun.sleep(10)
+    expect([isTold, calls.length]).toEqual([false, 3])
+    slow()
+    await telling
+    expect(said()[3]).toEqual([{ by: 'hour', until: until20, waits: false, skips: 40, heard: 7 }, null])
+    RunnerTasksRequest.parse(calls[3]!.body)
+    // one that is stopped tells nothing, and holds nobody up
+    one.stop()
+    await one.tell()
+    expect(calls.length).toBe(4)
+  })
+
   it('nothing is told a second time when no task is full', async () => {
     full = []
     answers = [takes()]

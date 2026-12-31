@@ -51,7 +51,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'Cloud workspaces: chats, terminal, browser, files, AI connections',
     pages: [
       'cloud/workspaces-and-runners', 'cloud/working-in-a-workspace', 'cloud/browser-and-terminal', 'cloud/screen', 'cloud/previews', 'cloud/files-in-the-browser',
-      'cloud/features-in-the-browser', 'cloud/inner-systems', 'cloud/scheduled-tasks', 'cloud/start-a-task', 'cloud/threads-from-outside', 'cloud/sources', 'cloud/ai-connections', 'cloud/organisation-ai', 'cloud/secrets-and-keys', 'cloud/own-machines', 'cloud/environments',
+      'cloud/features-in-the-browser', 'cloud/inner-systems', 'cloud/scheduled-tasks', 'cloud/start-a-task', 'cloud/task-limits', 'cloud/threads-from-outside', 'cloud/sources', 'cloud/ai-connections', 'cloud/organisation-ai', 'cloud/secrets-and-keys', 'cloud/own-machines', 'cloud/environments',
     ],
     routes: ['workspaces', 'threadMachines', 'environments', 'machines', 'tasks', 'starts', 'runner', 'network', 'previews', 'fileTransfers', 'ai', 'sourceSignIns', 'secrets', 'objects', 'storage', 'specs.agentModels', 'specs.modelWords'],
     channels: [

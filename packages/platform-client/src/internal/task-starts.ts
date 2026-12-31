@@ -46,6 +46,8 @@ export const RunnerTask = z.strictObject({
       waits: z.boolean(),
       /** So many may be skipped before the task switches itself off, for which its workspace has to be up. Null: it never does. */
       skips: z.number().int().min(0).max(1_000_000).nullable(),
+      /** Of the messages that the platform skipped by itself so many are counted in `skips` already; absent: none. */
+      heard: z.number().int().min(0).optional(),
     })
     .nullable()
     .optional(),

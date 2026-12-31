@@ -511,8 +511,9 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'workspace.task_full': ({ by, count, until }, { locale }) => {
     const key = TASK_FULL_KEYS.get(by)
     if (!key || typeof count !== 'number') return null
-    if (typeof until === 'string' && (by === 'hour' || by === 'day' || by === 'month')) return { key: `${key}.until`, values: { count, when: formatDateTime(until, { locale }) } }
-    return { key: `${key}.plain`, values: { count } }
+    const when = typeof until === 'string' && (by === 'hour' || by === 'day' || by === 'month') ? formatDateTime(until, { locale }) : null
+    const values: NotificationDetail['values'] = when ? { count, when } : { count }
+    return { key: `${key}.${when ? 'until' : 'plain'}`, values }
   },
   'workspace.task_off': ({ why, count }) => (typeof count === 'number' && (why === 'skipped' || why === 'failed') ? { key: `web.notifications.inbox.taskOff.${why}`, values: { count } } : null),
   'budget.organization': budgetDetail,

@@ -4,6 +4,7 @@
  */
 import { createJobQueue } from '@nexgile/db'
 import type { RunnerTask } from '@nexgile/platform-client/internal'
+import type { FullTask } from '@nexgile/shared/automations/task-limits'
 import type { HeldTask, TaskStart, TaskStartResult } from '@nexgile/shared/threads/task-starts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -41,6 +42,9 @@ export class FakeWorkspaces {
   /** The tasks that take their starts later (AUT-5): their starts get no result. */
   held: (workspaceId: string, starts: TaskStart[]) => HeldTask[] = () => []
 
+  /** The tasks that a limit holds back after the call (AUT-5). */
+  full: (workspaceId: string) => FullTask[] = () => []
+
   /** Before the first call reaches a workspace: a test with real machines starts it here. */
   reach: (target: { orgId: string; workspaceId: string }) => Promise<unknown> = async () => {}
 
@@ -64,7 +68,7 @@ export class FakeWorkspaces {
         return result
       })
       await this.after(workspaceId, starts as TaskStart[])
-      return { results, held }
+      return { results, held, full: this.full(workspaceId) }
     })
   }
   numbers = (workspaceId: string, taskId?: string): number[] => (this.runs.get(workspaceId) ?? []).filter((s) => !taskId || s.taskId === taskId).map((s) => s.number)

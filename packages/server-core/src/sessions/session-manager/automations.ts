@@ -330,6 +330,7 @@ export async function runScheduledTask(
     })
     if (admission && !admission.ok) {
       const { by, until, waits, words: skipped, isFirst } = admission
+      if (by === 'off') throw new ScheduledTaskRefusal('task_off', 'The scheduled task switched itself off')
       if (isFirst) await writeHistory({ matcherId: input.taskId, ok: true, prompt, skipped })
       return { skipped, limit: { by, until: until === null ? null : new Date(until).toISOString(), waits } }
     }

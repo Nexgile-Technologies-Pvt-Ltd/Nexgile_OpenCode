@@ -339,6 +339,26 @@ describe('it switches itself off, and its file comes a moment later', () => {
   })
 })
 
+describe('between the decision to switch off and automations.json', () => {
+  it('nothing starts any more and nothing more is counted, also when the file cannot be written', async () => {
+    const w = fresh({ perHour: 1, offAfter: 2 })
+    w.run()
+    w.beforeOff = async () => { throw new Error('the disk is full') }
+    w.ask()
+    w.ask()
+    expect(w.ask()).toMatchObject({ ok: false, by: 'off', waits: false, isFirst: false })
+    // the next hour has room, and it stays off all the same
+    w.now += HOUR
+    expect(w.ask()).toMatchObject({ ok: false, by: 'off' })
+    w.beforeOff = undefined
+    w.now += MINUTE
+    w.ledger.look()
+    await Bun.sleep(0)
+    expect(w.view().off).toMatchObject({ why: 'skipped', count: 2 })
+    expect(w.view().skipped.day).toBe(2)
+  })
+})
+
 describe('starts that wait', () => {
   it('begin in the next hour, in their order, as many as there is room for', async () => {
     const w = fresh({ perHour: 2, whenFull: 'wait', atOnce: null })

@@ -5,7 +5,7 @@
  * Only the fields that somebody typed in are theirs: the others follow what the workspace says, also while the form is open. When somebody
  * else changed one that was typed in, the page says so before anything goes over it.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert, Hourglass, Info, PauseCircle } from 'lucide-react'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
@@ -27,8 +27,8 @@ export interface TaskLimitsPartProps {
   workspaceId: string
   taskId: string
   limits: TaskLimitsState
-  /** Messages that the platform skipped by itself since the task began, and those that wait there. */
-  outside?: { skipped: number; waiting: number } | null
+  /** Messages that the platform skipped by itself since the task began, those that wait there, and whether it has an address. */
+  outside?: { skipped: number; waiting: number; hasAddress: boolean } | null
 }
 
 /** Above the page of a task that is off: that it did that itself, and why. */
@@ -75,8 +75,10 @@ export function Problem({ children, ...rest }: { children: ReactNode; id?: strin
   )
 }
 
-function Limits({ workspaceId, taskId, limits: state, outside = null, view }: TaskLimitsPartProps & { view: TaskLimitsView }) {
+function Limits({ workspaceId, taskId, limits: state, outside = null, view: said }: TaskLimitsPartProps & { view: TaskLimitsView }) {
   const { t, i18n } = useTranslation()
+  // it got its address just now: the workspace hears of it with the first message, and has the stricter standards from then on
+  const view = useMemo(() => (outside?.hasAddress && !said.chosen && said.outside ? { ...said, limits: said.outside } : said), [said, outside?.hasAddress])
   const { limits } = view
   const mayChange = useRoleAllows(RPC_CHANNELS.automations.SET_LIMITS)
   const mayRaise = useRoleAllows(RPC_CHANNELS.automations.RAISE_LIMITS)

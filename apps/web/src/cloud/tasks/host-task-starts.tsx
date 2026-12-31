@@ -22,8 +22,8 @@ export function hostTaskStarts({ orgId, workspaceId, client = platform }: { orgI
     useOn: () => useSetFlag('cloud.task_starts', orgId),
     useOutside(taskId) {
       const { overview } = useTaskPage(usePart(taskId).store)
-      const [skipped, waiting] = [overview?.skipped, overview?.waiting?.count ?? 0]
-      return useMemo(() => (skipped === undefined ? null : { skipped, waiting }), [skipped, waiting])
+      const [skipped, waiting, hasAddress] = [overview?.skipped, overview?.waiting?.count ?? 0, !!overview?.address]
+      return useMemo(() => (skipped === undefined ? null : { skipped, waiting, hasAddress }), [skipped, waiting, hasAddress])
     },
     Address({ taskId }) {
       const part = usePart(taskId)

@@ -166,8 +166,8 @@ export interface TaskLedgerDeps {
 export type Admission =
   /** `runUsd`: what the run may cost, null for no limit. `began`: where it works. `release`: it did not begin after all; `failed`: because of an error. */
   | { ok: true; runUsd: number | null; began: (place: RunPlace & { continued?: boolean }) => void; release: (failed?: boolean) => void }
-  /** `isFirst`: the first one that this limit held back in the hour, for the history. */
-  | { ok: false; by: TaskLimitName; until: number | null; waits: boolean; words: string; isFirst: boolean };
+  /** `isFirst`: the first one that this limit held back in the hour, for the history. `off`: it switched itself off just now, and automations.json does not say so yet. */
+  | { ok: false; by: TaskLimitName | 'off'; until: number | null; waits: boolean; words: string; isFirst: boolean };
 
 /** After this time the message says how many starts were skipped. */
 export const TELL_AFTER_MS = 60_000;
@@ -473,6 +473,7 @@ export class TaskLedger {
     if (!entry) return this.withoutLedger(task);
     if (isOutside && isTimed(task)) entry.outside = true;
     this.settleOff(task, entry, now);
+    if (entry.off && !entry.off.done) return { ok: false, by: 'off', until: null, waits: false, words: 'the task switched itself off', isFirst: false };
     this.prune(entry, now);
     const waited = start.waited === undefined ? undefined : entry.waiting?.find((other) => other.id === start.waited);
     if (waited?.counted !== undefined) {
@@ -881,7 +882,7 @@ export class TaskLedger {
       if (!full) return [];
       const { offAfter } = this.limitsOf(task, entry);
       const skips = full.waits || offAfter === null ? null : Math.max(0, offAfter - (entry.row?.skipped ?? 0));
-      return [{ taskId: task.id, by: full.by, until: full.until === null ? null : new Date(full.until).toISOString(), waits: full.waits, skips }];
+      return [{ taskId: task.id, by: full.by, until: full.until === null ? null : new Date(full.until).toISOString(), waits: full.waits, skips, ...(entry.platformSkips ? { heard: entry.platformSkips } : {}) }];
     });
   }
 

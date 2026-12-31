@@ -43,6 +43,8 @@ interface Workspace {
 const PUSH_MS = 400
 /** After threads of a project changed. */
 const LOOK_MS = 300
+/** So long a person waits at most until the platform heard of the limits that they changed. */
+const TELL_MS = 2_000
 
 // ---- the tasks of automations.json ----
 
@@ -250,10 +252,29 @@ export class WorkspaceLimits {
 
   private tellFull(): void {
     if (!sessionRuntimeHooks.taskFullChanged) return
-    const full = JSON.stringify(this.ledger.full().map(({ skips: _skips, ...task }) => task))
+    const full = this.fullNow()
     if (full === this.toldFull) return
     this.toldFull = full
-    sessionRuntimeHooks.taskFullChanged(this.workspace.id)
+    void sessionRuntimeHooks.taskFullChanged(this.workspace.id)
+  }
+
+  private fullNow(): string {
+    return JSON.stringify(this.ledger.full().map(({ skips: _skips, heard: _heard, ...task }) => task))
+  }
+
+  /** A person changed a limit: when they hear that it is saved, the next message is treated by it. A platform that is away holds nobody up. */
+  async changedByPerson(): Promise<void> {
+    if (!sessionRuntimeHooks.taskFullChanged) return
+    this.toldFull = this.fullNow()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<void>(resolve => { timer = setTimeout(resolve, TELL_MS) })
+    try {
+      await Promise.race([sessionRuntimeHooks.taskFullChanged(this.workspace.id, true), late])
+    } catch (error) {
+      sessionLog.warn('[task-limits] the platform did not hear of a changed limit:', error)
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   /** A turn ended, or threads of a project changed: a moment later the tasks concerned are looked at. */
@@ -396,19 +417,22 @@ export async function setTaskLimits(this: SessionManager, workspaceId: string, t
   const seen = taskLimitsSchema.parse(from)
   const workspace = workspaceOf(workspaceId)
   if (typeof taskId !== 'string' || !taskId) throw new Error('No task named')
-  const { ledger } = await limitsOfWorkspace.call(this, workspace)
+  const workspaceLimits = await limitsOfWorkspace.call(this, workspace)
+  const { ledger } = workspaceLimits
   const { updateAutomationsFile } = await import('../../handlers/rpc/automations')
   await updateAutomationsFile(workspace.rootPath, config => {
     const matcher = Object.values(config.automations ?? {}).flat().find(m => m?.id === taskId)
     const now = ledger.view(taskId)
     if (!matcher || !now) throw new Error('Task not found')
-    if (!same(now.limits, seen)) throw new CodedError('TASK_LIMITS_CHANGED', 'Somebody changed the limits of this task meanwhile. Look at them again.')
+    // a task that got its address just now is not known here as one yet, but its page is right
+    if (!same(now.limits, seen) && !(now.outside && !now.chosen && same(now.outside, seen))) throw new CodedError('TASK_LIMITS_CHANGED', 'Somebody changed the limits of this task meanwhile. Look at them again.')
     const chosen = { ...next, ...(next.runUsd === null ? {} : { runUsd: Math.round(next.runUsd * 100) / 100 }), ...(next.monthUsd === null ? {} : { monthUsd: Math.round(next.monthUsd * 100) / 100 }) }
     matcher.limits = chosen
     return { changed: true, result: undefined }
   })
   ledger.chosen(taskId)
   this.broadcastAutomationsChanged(workspace.id)
+  await workspaceLimits.changedByPerson()
   const view = ledger.view(taskId)
   if (!view) throw new Error('Task not found')
   return view
@@ -420,8 +444,10 @@ export async function raiseTaskLimits(this: SessionManager, workspaceId: string,
   const workspace = workspaceOf(workspaceId)
   const task = limitedTasks(workspace.rootPath)?.find(other => other.id === taskId)
   if (!task) throw new Error('Task not found')
-  const { ledger } = await limitsOfWorkspace.call(this, workspace)
+  const workspaceLimits = await limitsOfWorkspace.call(this, workspace)
+  const { ledger } = workspaceLimits
   ledger.raise(task, next, by)
+  await workspaceLimits.changedByPerson()
   const view = ledger.view(task.id)
   if (!view) throw new Error('Task not found')
   return view

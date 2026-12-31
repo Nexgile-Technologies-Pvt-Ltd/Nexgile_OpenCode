@@ -10,7 +10,7 @@
  * Pure and browser-safe: the platform, the cloud runner and the task's page use it.
  */
 
-import type { TaskLimitName } from '../automations/task-limits.ts'
+import type { FullTask, TaskLimitName } from '../automations/task-limits.ts'
 import { THREADS_TITLE_MAX } from './types.ts'
 
 /** What can start a task from outside. */
@@ -79,6 +79,8 @@ export interface HeldTask {
 export interface TaskStartsAnswer {
   results: TaskStartResult[]
   held: HeldTask[]
+  /** Of the tasks that were asked, those that a limit holds back now: the platform keeps to it at once. */
+  full: FullTask[]
 }
 
 /** What the workspace tells the platform of a run that a start began, each time it changes. */

@@ -26,7 +26,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await s?.close()
 })
-const plain = { answer: () => null, held: () => [] as HeldTask[] }
+const plain = { answer: () => null, held: () => [] as HeldTask[], full: () => [] }
 afterEach(() => void Object.assign(s.spaces, plain))
 
 const overview = async (ws: string, id = 't1') => TaskOverview.parse((await s.call(s.P.owner, 'GET', s.path(ws, id))).body)
@@ -146,6 +146,20 @@ describe('a task that skips', () => {
     await s.tell(ws, [task(id, { enabled: false, limit: null })])
     expect((await s.send(url, {})).status).toBe(409)
   })
+  test('a number from before the last skips says how many it knows of, and the others are taken off', async () => {
+    const { ws, url, say } = await fresh(full({ skips: 5 }))
+    for (let i = 0; i < 3; i++) await s.send(url, { i })
+    // the workspace counted before it heard of these three, then after it heard of two of them
+    await say(full({ skips: 5 }))
+    expect((await s.send(url, {})).body.skipped).toBe(true)
+    await say(full({ skips: 3, heard: 2 }))
+    expect((await s.send(url, {})).body.skipped).toBe(true)
+    expect((await s.send(url, {})).body.skipped).toBeUndefined()
+    expect((await overview(ws)).skipped).toBe(5)
+    // one that knows of more than are here (a task that came back) takes nothing off
+    await say(full({ skips: 1, heard: 900 }))
+    expect([(await s.send(url, {})).body.skipped, (await s.send(url, {})).body.skipped]).toEqual([true, undefined])
+  })
   test('many at the same moment around that number: never one more than it is skipped here', async () => {
     const { ws, url } = await fresh(full({ skips: 25 }))
     const answers = await Promise.all(Array.from({ length: 60 }, (_, i) => s.send(url, { i })))
@@ -170,6 +184,7 @@ describe('a task that skips', () => {
     const { ws, url } = await fresh()
     for (let i = 0; i < 45; i++) await s.send(url, { i })
     s.spaces.answer = (start) => (start.number <= 2 ? null : { id: start.id, state: 'skipped', reason: 'limit of the task', limit: { by: 'month', until: inMs(5 * 24 * HOUR) } })
+    s.spaces.full = () => [{ taskId: 't1', by: 'month', until: inMs(5 * 24 * HOUR), waits: false, skips: null }]
     await s.jobs()
     expect(s.spaces.runner.calls.filter((c) => c.target.workspaceId === ws && c.channel === 'automations:startTasks')).toHaveLength(1)
     expect((await states(ws)).map(([, state, reason]) => `${state} ${reason}`)).toEqual([...Array(2).fill('working null'), ...Array(43).fill('skipped limit_month')])
@@ -348,7 +363,7 @@ function counting(ws: string, limits: ChosenTaskLimits) {
   start()
   const say = async () => {
     const limit = ledger.full()[0]
-    const answer = RunnerTasksResponse.parse((await s.tell(ws, [task('t1', { enabled: the.enabled, limit: limit ? { by: limit.by, until: limit.until, waits: limit.waits, skips: limit.skips } : null })])).body)
+    const answer = RunnerTasksResponse.parse((await s.tell(ws, [task('t1', { enabled: the.enabled, limit: limit ? { by: limit.by, until: limit.until, waits: limit.waits, skips: limit.skips, ...(limit.heard ? { heard: limit.heard } : {}) } : null })])).body)
     ledger.heardOfPlatform({ addresses: answer.addresses!, skipped: answer.skipped! })
     for (const { kind, why, by, count, until } of notices.splice(0)) await s.tellEvent(ws, 'task_limits.reached', { taskId: 't1', kind, why, by, count, until }, { title: 'Task t1' })
   }
@@ -360,6 +375,7 @@ function counting(ws: string, limits: ChosenTaskLimits) {
       if (!the.enabled) { runs.set(one.id, { id: one.id, state: 'refused', code: 'task_off', message: 'off' }); continue }
       const admission = ledger.admit(the, { trigger: 'start' })
       if (!admission.ok) {
+        if (admission.by === 'off') { runs.set(one.id, { id: one.id, state: 'refused', code: 'task_off', message: 'off' }); continue }
         if (admission.waits) return [{ taskId: 't1', by: admission.by, until: admission.until === null ? null : new Date(admission.until).toISOString() }]
         runs.set(one.id, { id: one.id, state: 'skipped', reason: admission.words, limit: { by: admission.by, until: admission.until === null ? null : new Date(admission.until).toISOString() } })
         continue
@@ -372,6 +388,7 @@ function counting(ws: string, limits: ChosenTaskLimits) {
     return []
   }
   s.spaces.answer = (one) => runs.get(one.id)!
+  s.spaces.full = () => ledger.full()
   const began = () => [...runs.values()].filter((r) => r.state === 'started').length
   const end = () => { for (const [id, stand] of stands) stands.set(id, { ...stand, working: false, settled: true }) }
   return { the, say, start, began, end, ledger: () => ledger, close: () => rmSync(root, { recursive: true, force: true }) }
@@ -436,6 +453,26 @@ describe('with the counting of a workspace', () => {
     expect([answers.filter((status) => status === 202).length, answers.filter((status) => status === 409).length]).toEqual([31, 69])
     expect((await told(ws)).map((r) => [r.type, r.payload.count])).toEqual([['workspace.task_off', 30]])
     w.close()
+  })
+  test('whenever the two hear of each other, it is off after exactly so many, and nobody hears another number', async () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      let state = seed
+      const chance = (of: number) => (state = (state * 48_271) % 2_147_483_647) % of === 0
+      const { ws, url } = await fresh()
+      const w = counting(ws, { perHour: 1, perDay: null, atOnce: null, monthUsd: null, runUsd: null, offAfter: 6 })
+      await w.say()
+      for (let i = 0; i < 60 && w.the.enabled; i++) {
+        await s.send(url, { i })
+        if (chance(2)) await s.jobs()
+        if (chance(3)) await w.say()
+        if (chance(5)) w.start()
+      }
+      await s.jobs()
+      await w.say()
+      expect([seed, w.began(), w.the.enabled]).toEqual([seed, 1, false])
+      expect((await told(ws)).map((r) => [r.type, r.payload.count])).toEqual([['workspace.task_off', 6]])
+      w.close()
+    }
   })
   test('they wait: all of them run, no hour has more than its number, and in their order', async () => {
     const { ws, url } = await fresh()

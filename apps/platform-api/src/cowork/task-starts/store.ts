@@ -80,11 +80,22 @@ export function fullNow({ by, at, until, waits, skips }: FullColumns, now: numbe
   return { reason: skippedBy(by, until), by: by === 'at_once' && !waits ? 'zero' : fullBy(by, until), until: new Date(end), waits, skips }
 }
 
+export interface SaidFull {
+  by: string
+  until: Date | null
+  waits: boolean
+  /** So many may be skipped before the task switches itself off, counted with `heard` of those that were skipped here. */
+  skips: number | null
+  heard: number
+}
+/** Messages that were skipped here after the workspace counted are no longer to be had. */
+const SKIPS_LEFT = (tx: OrgTx, skips: ReturnType<OrgTx['fragment']>, heard: ReturnType<OrgTx['fragment']>) => tx.fragment`case when ${skips} is null then null else greatest(0, ${skips} - greatest(0, t.limit_skipped - ${heard})) end`
+
 /** What a workspace said of a limit while it took messages (`automations:startTasks`); what it told of its tasks after `since` is newer. */
-export async function setFull(tx: OrgTx, { workspaceId, taskId }: TaskKey, full: { by: string; until: Date | null; waits: boolean }, since: Date, now: Date): Promise<void> {
+export async function setFull(tx: OrgTx, { workspaceId, taskId }: TaskKey, full: SaidFull, since: Date, now: Date): Promise<void> {
   await tx.named('cowork.task_full')`
-    update cowork_tasks set full_by = ${full.by}, full_at = ${now}, full_until = ${full.until}, full_waits = ${full.waits}, full_skips = null
-    where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and (full_at is null or full_at < ${since}) and (full_by, full_until, full_waits) is distinct from (${full.by}::text, ${full.until}::timestamptz, ${full.waits}::boolean)`
+    update cowork_tasks t set full_by = ${full.by}, full_at = ${now}, full_until = ${full.until}, full_waits = ${full.waits}, full_skips = ${SKIPS_LEFT(tx, tx.fragment`${full.skips}::int`, tx.fragment`${full.heard}::bigint`)}
+    where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and (full_at is null or full_at < ${since})`
 }
 
 /** Messages were skipped here: the workspace counts them when it is up. */
@@ -168,7 +179,7 @@ export async function putTasks(tx: OrgTx, workspaceId: string, tasks: readonly R
   const rows = tasks.map((t) => ({
     task_id: t.id, name: t.name, project_id: t.project?.id ?? null, project_slug: t.project?.slug ?? null, project_name: t.project?.name ?? null, enabled: t.enabled, runs: t.runs, uses: t.uses,
     // said of all tasks or of none: a workspace from before the limits says nothing
-    said: t.limit !== undefined, full_by: t.limit?.by ?? null, full_until: t.limit?.until ?? null, full_waits: t.limit?.waits ?? false, full_skips: t.limit?.skips ?? null,
+    said: t.limit !== undefined, full_by: t.limit?.by ?? null, full_until: t.limit?.until ?? null, full_waits: t.limit?.waits ?? false, full_skips: t.limit?.skips ?? null, heard: t.limit?.heard ?? 0,
   }))
   // all of them at once and in one order: the runner of before and the one that takes over can tell theirs at the same moment
   await tx.named('cowork.tasks_lock')`select 1 from cowork_tasks where org_id = ${tx.orgId} and workspace_id = ${workspaceId} order by task_id for no key update`
@@ -182,8 +193,8 @@ export async function putTasks(tx: OrgTx, workspaceId: string, tasks: readonly R
     where (t.name, t.project_id, t.project_slug, t.project_name, t.enabled, t.runs, t.uses, t.gone_at)
       is distinct from (excluded.name, excluded.project_id, excluded.project_slug, excluded.project_name, excluded.enabled, excluded.runs, excluded.uses, null::timestamptz)`
   await tx.named('cowork.tasks_full')`
-    update cowork_tasks t set full_by = n.full_by, full_at = ${now}, full_until = n.full_until, full_waits = n.full_waits, full_skips = n.full_skips
-    from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as n (task_id text, said boolean, full_by text, full_until timestamptz, full_waits boolean, full_skips integer)
+    update cowork_tasks t set full_by = n.full_by, full_at = ${now}, full_until = n.full_until, full_waits = n.full_waits, full_skips = ${SKIPS_LEFT(tx, tx.fragment`n.full_skips`, tx.fragment`n.heard`)}
+    from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as n (task_id text, said boolean, full_by text, full_until timestamptz, full_waits boolean, full_skips integer, heard bigint)
     where t.org_id = ${tx.orgId} and t.workspace_id = ${workspaceId} and t.task_id = n.task_id and n.said and (n.full_by is not null or t.full_by is not null)`
   const gone = await tx.named('cowork.tasks_gone')`
     update cowork_tasks set gone_at = ${now}, updated_at = ${now}

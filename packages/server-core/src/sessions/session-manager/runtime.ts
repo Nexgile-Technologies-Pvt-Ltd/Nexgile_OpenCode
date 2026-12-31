@@ -67,8 +67,11 @@ export interface SessionRuntimeHooks {
   taskLimitReached?: (notice: import('@nexgile/shared/automations/task-limits').TaskLimitNotice & { workspaceId: string }) => void
   /** AUT-5: a person changed the limits of a task, or raised them for today: the cloud runner writes it to the audit log. */
   taskLimitsSet?: (change: { workspaceId: string; taskId: string; change: 'set' | 'raised' | 'raise_ended'; limits: import('@nexgile/shared/automations/task-limits').TaskLimits; by?: string }) => void
-  /** AUT-5: which tasks are full is different now: the cloud runner tells the platform, which then keeps back what comes in. */
-  taskFullChanged?: (workspaceId: string) => void
+  /**
+   * AUT-5: which tasks are full is different now: the cloud runner tells the platform, which then keeps back what comes in. `now`: a person changed
+   * a limit and waits for the answer, which comes when the platform keeps to it.
+   */
+  taskFullChanged?: (workspaceId: string, now?: boolean) => void | Promise<void>
   /** DOR-1: a thread that somebody started from outside the app changed (`threads/outside-events.ts`). Only the cloud runner sets it. */
   outsideThreadChanged?: (changed: import('../../threads/outside-events').OutsideThreadChanged) => void
   /** DOR-1: whether the platform switched work from outside the app off. */

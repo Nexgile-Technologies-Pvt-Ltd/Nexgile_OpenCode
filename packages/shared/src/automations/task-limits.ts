@@ -358,6 +358,8 @@ export interface FullTask {
   waits: boolean
   /** So many starts may be skipped before the task switches itself off, for which its workspace has to be up. Null: it never does. */
   skips: number | null
+  /** Of what the platform skipped by itself since the task began so many are counted in `skips` already; absent: none. */
+  heard?: number
 }
 
 /** A message to the task's owner. */

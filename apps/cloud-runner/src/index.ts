@@ -1441,7 +1441,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       // AUT-5: the limits of the tasks
       taskLimitReached: taskLimitNotifier({ emit: emitTaskEvents }),
       taskLimitsSet: taskLimitsSetNotifier({ emit: emitTaskEvents }),
-      taskFullChanged: () => taskStarts?.changed(),
+      taskFullChanged: (_workspaceId, now) => (now ? taskStarts?.tell() : taskStarts?.changed()),
     })
     setSearchPlatform(platform)
     setImageProcessor(platform.imageProcessor)

@@ -225068,7 +225068,8 @@
                                 "rights",
                                 "owner_left",
                                 "unreachable",
-                                "old_version"
+                                "old_version",
+                                "limit"
                               ]
                             },
                             "since": {
@@ -225101,6 +225102,11 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "skipped": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     },
                     "messages": {
                       "maxItems": 10,
@@ -225187,6 +225193,11 @@
                                   "task_gone",
                                   "waited_too_long",
                                   "rights",
+                                  "limit_hour",
+                                  "limit_day",
+                                  "limit_month",
+                                  "limit_zero",
+                                  "limit_unknown",
                                   "other"
                                 ]
                               },
@@ -225379,6 +225390,7 @@
                     "task",
                     "address",
                     "waiting",
+                    "skipped",
                     "messages",
                     "more",
                     "known",
@@ -226272,6 +226284,11 @@
                                   "task_gone",
                                   "waited_too_long",
                                   "rights",
+                                  "limit_hour",
+                                  "limit_day",
+                                  "limit_month",
+                                  "limit_zero",
+                                  "limit_unknown",
                                   "other"
                                 ]
                               },
@@ -226607,6 +226624,11 @@
                                 "task_gone",
                                 "waited_too_long",
                                 "rights",
+                                "limit_hour",
+                                "limit_day",
+                                "limit_month",
+                                "limit_zero",
+                                "limit_unknown",
                                 "other"
                               ]
                             },
@@ -226960,6 +226982,11 @@
                                 "task_gone",
                                 "waited_too_long",
                                 "rights",
+                                "limit_hour",
+                                "limit_day",
+                                "limit_month",
+                                "limit_zero",
+                                "limit_unknown",
                                 "other"
                               ]
                             },

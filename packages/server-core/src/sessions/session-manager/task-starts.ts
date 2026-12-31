@@ -52,6 +52,7 @@ export async function startTasks(this: SessionManager, workspaceId: string, star
 async function startInOrder(this: SessionManager, workspaceId: string, starts: readonly unknown[], until: number): Promise<TaskStartsAnswer> {
   const results: TaskStartResult[] = []
   const held = new Map<string, HeldTask>()
+  const asked = new Set<string>()
   for (const value of starts) {
     if (Date.now() >= until) break
     const parsed = parseTaskStart(value)
@@ -61,6 +62,7 @@ async function startInOrder(this: SessionManager, workspaceId: string, starts: r
       continue
     }
     const { skippedBefore, ...start } = parsed
+    asked.add(start.taskId)
     if (held.has(start.taskId)) continue
     if (skippedBefore) await this.heardOfSkips(workspaceId, start.taskId, skippedBefore)
     const result = await startOne.call(this, workspaceId, start)
@@ -69,9 +71,7 @@ async function startInOrder(this: SessionManager, workspaceId: string, starts: r
     if ('taskId' in result) held.set(result.taskId, result)
     else results.push(result)
   }
-  // the platform hears at once how it stands now: what a person raised meanwhile, and how many more may be skipped
-  if (held.size > 0 || results.some(result => result.state === 'skipped' && result.limit)) sessionRuntimeHooks.taskFullChanged?.(workspaceId)
-  return { results, held: [...held.values()] }
+  return { results, held: [...held.values()], full: (this.fullTasks(workspaceId) ?? []).filter(task => asked.has(task.taskId)) }
 }
 
 /** One start's result, or null while it is on its way. A `HeldTask`: the task takes it later. */

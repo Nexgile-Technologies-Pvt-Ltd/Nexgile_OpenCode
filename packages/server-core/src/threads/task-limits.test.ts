@@ -28,6 +28,8 @@ let workspaceId: string
 let project: LoadedProject['config']
 let notices: TaskLimitNotice[]
 let fullTold: number
+/** The platform, when a person changed a limit. */
+let tellNow: () => Promise<void>
 const apps: Array<{ manager: SessionManager }> = []
 const savedHooks = { ...sessionRuntimeHooks }
 
@@ -42,6 +44,7 @@ beforeEach(() => {
   project = createProject(root, { name: 'Shop', workingDirectory: join(dir, 'shop') })
   notices = []
   fullTold = 0
+  tellNow = async () => {}
   disk.clear()
   cost.clear()
 })
@@ -83,7 +86,6 @@ function app(settings: Partial<ThreadsSettings> = {}) {
     settings: () => ({ ...DEFAULT_THREADS_SETTINGS, enabled: true, defaultIsolation: 'folder', ...settings }),
     onChanged: () => {},
     tasksChanged: (id, projectId) => manager.threadsOfTasksChanged(id, projectId),
-    spentUsd: (id: string) => cost.get(id) ?? 0,
     sessions: {
       createSession: async () => {
         const id = `s${++made}`
@@ -103,7 +105,10 @@ function app(settings: Partial<ThreadsSettings> = {}) {
     threadOfStart: async ({ workspaceId: ws, projectId, taskId, start }) => service.startedFor(ws, projectId, taskId, start),
     startKeptIn: ({ workspaceId: ws, projectId, threadId, start }) => service.startKeptIn(ws, projectId, threadId, start),
     taskLimitReached: notice => { notices.push(notice) },
-    taskFullChanged: () => { fullTold++ },
+    taskFullChanged: (_workspace, now) => {
+      fullTold++
+      if (now) return tellNow()
+    },
   })
   apps.push({ manager })
   /** The thread's turn ended with a report. */
@@ -149,8 +154,8 @@ describe('every way in which a task starts goes through its limits', () => {
     expect(await view()).toMatchObject({ kind: 'outside', use: { hour: { runs: 4 }, working: 4 }, skipped: { hour: 16 }, full: { by: 'hour' } })
     for (const limits of manager.taskLimitsOf.values()) limits.close()
     expect(notices).toEqual([expect.objectContaining({ workspaceId, taskId: 'task1', projectId: project.id, projectSlug: project.slug, kind: 'skipped', by: 'hour', count: 16 })])
-    // each of the two answers that a limit was in
-    expect(fullTold).toBe(2)
+    // the platform keeps to it from this answer on
+    expect(b.full).toEqual([{ taskId: 'task1', by: 'hour', until: expect.any(String), waits: false, skips: null }])
   })
 
   it('Run now, a wake link, a message, its time and a test share one count', async () => {
@@ -289,6 +294,8 @@ describe('starts that wait', () => {
     expect(await starts(a, b, c, d)).toEqual({
       results: [expect.objectContaining({ id: a.id, state: 'started' }), expect.objectContaining({ id: c.id, state: 'started' })],
       held: [{ taskId: 'task1', by: 'hour', until: expect.any(String) }],
+      // task2 has room, and the platform hears nothing of tasks that it did not ask about
+      full: [{ taskId: 'task1', by: 'hour', until: expect.any(String), waits: true, skips: null }],
     })
     // the start that was held is its own again, not a second one
     expect((await starts(a)).results[0]).toMatchObject({ state: 'started', repeated: true })
@@ -301,9 +308,10 @@ describe('starts that wait', () => {
     await manager.heardOfTaskStarts(workspaceId, { addresses: ['task1'], skipped: [] })
     await starts(startOf())
     expect(manager.fullTasks(workspaceId)).toEqual([{ taskId: 'task1', by: 'hour', until: expect.any(String), waits: false, skips: 30 }])
-    expect(fullTold).toBe(0)
-    expect(states(await starts(startOf({ skippedBefore: { total: 28, by: 'hour' } })))).toEqual(['skipped'])
-    expect([fullTold, manager.fullTasks(workspaceId)![0]!.skips, (await view()).skipped.hour]).toEqual([1, 1, 29])
+    const answer = await starts(startOf({ skippedBefore: { total: 28, by: 'hour' } }))
+    expect(states(answer)).toEqual(['skipped'])
+    expect(answer.full).toEqual([{ taskId: 'task1', by: 'hour', until: expect.any(String), waits: false, skips: 1, heard: 28 }])
+    expect((await view()).skipped.hour).toBe(29)
     // it is no part of what the run is asked with
     expect(states(await starts(startOf({ skippedBefore: { total: 28, by: 'hour' } })))).toEqual(['skipped'])
     await until(async () => (await view()).off !== null)
@@ -439,6 +447,40 @@ describe('the limits that somebody chooses', () => {
     expect(await run()).toMatchObject({ limit: { by: 'hour', waits: true } })
   })
 
+  it('saved, raised and ended: the answer comes when the platform keeps to it, and a platform that is away holds nobody up', async () => {
+    writeTasks(matcher({ limits: { perHour: 1 } }))
+    const { manager, view, run } = app()
+    await run()
+    const seen: Array<string | undefined> = []
+    let answer = () => {}
+    tellNow = () => new Promise<void>(resolve => {
+      seen.push(manager.fullTasks(workspaceId)![0]?.by)
+      answer = resolve
+    })
+    for (const work of [
+      async () => manager.raiseTaskLimits(workspaceId, 'task1', { perHour: 3 }),
+      async () => manager.raiseTaskLimits(workspaceId, 'task1', null),
+      async () => manager.setTaskLimits(workspaceId, 'task1', { ...(await view()).limits, perHour: 7 }, (await view()).limits),
+    ]) {
+      const told = seen.length
+      let isDone = false
+      const saving = work().then(() => void (isDone = true))
+      await until(() => seen.length > told)
+      await Bun.sleep(20)
+      expect(isDone).toBe(false)
+      answer()
+      await saving
+    }
+    // what the platform would hear each time: room, none, room
+    expect(seen).toEqual([undefined, 'hour', undefined])
+    tellNow = async () => { throw new Error('away') }
+    expect((await manager.raiseTaskLimits(workspaceId, 'task1', { perHour: 9 })).raised).toMatchObject({ perHour: 9 })
+    tellNow = () => new Promise(() => {})
+    const began = Date.now()
+    expect((await manager.raiseTaskLimits(workspaceId, 'task1', null)).raised).toBeNull()
+    expect(Date.now() - began).toBeLessThan(3_500)
+  })
+
   it('two people at the same moment: the second one is told, and nothing is overwritten', async () => {
     writeTasks(matcher())
     const { manager, view } = app()
@@ -447,6 +489,16 @@ describe('the limits that somebody chooses', () => {
     expect(both.map(result => result.status)).toEqual(['fulfilled', 'rejected'])
     expect((both[1] as PromiseRejectedResult).reason).toMatchObject({ code: 'TASK_LIMITS_CHANGED' })
     expect((await view()).limits.perHour).toBe(1)
+  })
+
+  it('a task that got its address just now: its page shows the stricter standards, and what is chosen beside them is saved', async () => {
+    writeTasks(matcher())
+    const { manager, view } = app()
+    const { limits, outside } = await view()
+    expect([limits.perHour, outside!.perHour]).toEqual([12, 6])
+    expect((await manager.setTaskLimits(workspaceId, 'task1', { ...outside!, perDay: 9 }, outside)).limits).toMatchObject({ perHour: 6, perDay: 9 })
+    // from then on somebody chose them, and only they count as seen
+    await expect(manager.setTaskLimits(workspaceId, 'task1', next, outside)).rejects.toMatchObject({ code: 'TASK_LIMITS_CHANGED' })
   })
 
   it('what is no limit is refused, and so is a task that is not there', async () => {

@@ -65,6 +65,8 @@ export interface TaskStarts {
   start(): void
   /** The automations changed. */
   changed(): void
+  /** The same at once; resolves when the platform has heard it, or cannot now. */
+  tell(): Promise<void>
   stop(): void
 }
 
@@ -76,7 +78,7 @@ const nameOf = (name: string, otherwise: string): string => {
   return (line.length > NAME_CHARS ? `${line.slice(0, NAME_CHARS - 1).toWellFormed()}…` : line) || otherwise
 }
 
-const limitOf = ({ by, until, waits, skips }: FullTask): NonNullable<RunnerTask['limit']> => ({ by, until, waits, skips })
+const limitOf = ({ taskId: _taskId, ...limit }: FullTask): NonNullable<RunnerTask['limit']> => limit
 
 /** What one call sends: at most as many tasks as the platform keeps, and as many bytes as the route takes. `full`: null when it says nothing of limits. */
 export function tasksBody(tasks: readonly StartableTask[], full: readonly FullTask[] | null = null): { tasks: RunnerTask[] } {
@@ -98,6 +100,8 @@ export function createTaskStarts(options: TaskStartsOptions): TaskStarts {
   const scale = options.timeScale ?? 1
   let timer: ReturnType<typeof setTimeout> | undefined
   let sending = false
+  /** The call that is under way. */
+  let call: Promise<void> = Promise.resolve()
   /** Something changed while a call was under way. */
   let again = false
   let stopped = true
@@ -109,7 +113,7 @@ export function createTaskStarts(options: TaskStartsOptions): TaskStarts {
   const later = (ms: number): void => {
     clearTimeout(timer)
     if (stopped) return
-    timer = setTimeout(() => { void send() }, ms * scale)
+    timer = setTimeout(() => { call = send() }, ms * scale)
     timer.unref?.()
   }
 
@@ -166,11 +170,18 @@ export function createTaskStarts(options: TaskStartsOptions): TaskStarts {
   return {
     start() {
       stopped = false
-      void send()
+      call = send()
     },
     changed() {
       if (sending) again = true
       else later(AFTER_CHANGE_MS)
+    },
+    async tell() {
+      // one that began before does not say it yet
+      while (sending) await call
+      if (stopped || off) return
+      clearTimeout(timer)
+      await (call = send())
     },
     stop() {
       stopped = true
