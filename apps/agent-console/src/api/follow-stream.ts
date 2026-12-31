@@ -58,15 +58,24 @@ export function follow<Event extends Numbered>(source: Source<Event>, after: num
 
   /** Reads one stream to its end. False: something on the way holds it back, or it is dead. */
   async function readStream(): Promise<boolean> {
+    // One signal of its own, which hears both. Safari forgets what `AbortSignal.any` makes while the answer is still read: a
+    // stream that is dead, or that nobody follows any more, would stay open there
     const end = new AbortController()
-    let timer = setTimeout(() => end.abort(), firstMs)
+    const close = (): void => end.abort()
+    signal.addEventListener('abort', close)
+    let isDead = false
+    const giveUp = (): void => {
+      isDead = true
+      end.abort()
+    }
+    let timer = setTimeout(giveUp, firstMs)
     let hasCome = false
     try {
-      const body = await source.open(last, AbortSignal.any([signal, end.signal]))
+      const body = await source.open(last, end.signal)
       for await (const events of eventsIn<Event>(body)) {
         hasCome = true
         clearTimeout(timer)
-        timer = setTimeout(() => end.abort(), silentMs)
+        timer = setTimeout(giveUp, silentMs)
         take(events)
       }
     } catch (error) {
@@ -74,8 +83,9 @@ export function follow<Event extends Numbered>(source: Source<Event>, after: num
       if (source.means(error) !== 'cut') throw error
     } finally {
       clearTimeout(timer)
+      signal.removeEventListener('abort', close)
     }
-    return hasCome && !end.signal.aborted
+    return hasCome && !isDead
   }
 
   async function run(): Promise<void> {
