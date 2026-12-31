@@ -16667,6 +16667,7 @@ export interface ApiRoutes {
           } | null
           text: string | null
           kind: string | null
+          agent: string | null
         }>
       }>
       next: string | null
@@ -16687,6 +16688,7 @@ export interface ApiRoutes {
         title: string
         field: string | null
       }>
+      timeZone: string
     }
   }
   /** What an agent would get from its memory at this moment for this sentence, in this order, with the score of each entry and with what it does not get because of its rights. Nothing is kept by it, and nothing counts as read. */
@@ -16715,7 +16717,7 @@ export interface ApiRoutes {
             source: string
           } | null
         } | null
-        by: string | null
+        by: "words" | "meaning" | "both" | null
         score: {
           score: number
           fits: number | null
@@ -16734,7 +16736,7 @@ export interface ApiRoutes {
         } | null
       }>
       all: number
-      without: string | null
+      without: "no_model" | "not_ready" | "away" | "late" | "kept" | "no_vector" | "only_codes" | "too_many" | "service_away" | null
       leftOut: Array<{
         kind: string | null
         entries: number

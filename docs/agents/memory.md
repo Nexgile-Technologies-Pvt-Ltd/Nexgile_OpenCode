@@ -292,7 +292,7 @@ Two agents that each remember the same sentence are no mistake, because each of 
 
 ### What was done lately
 
-With `features: [memory]` the Runtime writes down each time an agent, a program or a person does something with the memory of the area, and what it deletes by itself. An operator or an auditor sees it in numbers, for the last 24 hours by the hour and for the last 7 or 30 days by the day, all together and for each agent, and as a list of the last calls.
+With `features: [memory]` the Runtime writes down each time an agent, a program or a person does something with the memory of the area, and what it deletes by itself. An operator or an auditor sees it on the page **Memory** under **Activity**, in numbers, for the last 24 hours by the hour and for the last 7 or 30 days by the day, all together and for each agent, and as a list of the **Last calls**. A press on a number shows it in the chart, and **In numbers** has the same as a table.
 
 | What | Counts |
 | --- | --- |
@@ -308,7 +308,7 @@ The Runtime keeps the lines for 35 days. A line has no text, and not what an age
 
 ### Trying what an agent gets
 
-An operator or an auditor can ask the memory as an agent does. They choose the agent, say whose memory it is, such as the number of a customer, and write a sentence. They see what the agent would get at this moment, in the same order, with the score of each entry: how well it fits the sentence, times its [weight](#what-an-entry-is-and-how-much-it-weighs), times its age. Below stands how many entries the agent does not get, because it may not have entries of their kind.
+An operator or an auditor can ask the memory as an agent does, with the card **Try it** below the entries or on the page of the same name. They choose the agent, say whose memory it is, such as the number of a customer, and write a sentence. They see what the agent would get at this moment, in the same order, with the score of each entry: how well it fits the sentence, times its [weight](#what-an-entry-is-and-how-much-it-weighs), times its age. Below stands how many entries the agent does not get, because it may not have entries of their kind. What they have typed stands in no address, because it can be the number of a customer.
 
 It is the same way that a run takes, so a run that asks the same a second later gets the same. With the key of a case, what programs have written about this case comes to it. Nothing is kept by a try: no line is written, and no entry counts as read. Where the area compares meanings, the sentence goes to the model of the area, as in a run. As an API: `POST /api/v1/areas/{area}/memory-try`.
 

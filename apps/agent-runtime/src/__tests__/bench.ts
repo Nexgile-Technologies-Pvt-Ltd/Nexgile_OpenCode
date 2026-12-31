@@ -65,7 +65,8 @@ import { freePort } from './free-port.ts'
 import { MIA, officeKey, officeLine } from './google-office.ts'
 import { kindDaysOf, manyPieces, moveToYesterday } from './quality-kinds-scene.ts'
 import { daysOf, manyLow, runsOf, serviceIn } from './quality-scene.ts'
-import { QualityWorld } from './quality-world.ts'
+import { lettersIn as writerIn, QualityWorld } from './quality-world.ts'
+import { memoryLetters } from './proposing-letters.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
 import { pressIn, shownIn } from './cards-there.ts'
 import { type GivenIndex, INDEX_AREAS, INDEX_OF_FILE, indexOfFile, type MadeUpDatabase, MadeUpIndexes } from './made-up-indexes.ts'
@@ -621,20 +622,34 @@ const PROGRAM_MEMORIES = ['switchboard', 'numbered-letters', 'scrapbook']
 const KIND_AREAS = ['cabinet', 'thousand-drawers', 'cabinet-pressed']
 // and those in whose memory the nightly look finds what is wrong: for all tests, with a model, and where nobody looks
 const [REPAIR_AREA, NOBODY_LOOKS] = ['darning', 'bare-shelf']
+// and those that show what was done with the memory lately: for all tests, with a thousand calls, and where nothing was done
+const CALL_AREAS = ['logbook-room', 'logbook-busy', 'logbook-still']
+// and those where people try what an agent gets: with a model for the meaning, and without one
+const TRIED_AREAS = ['asking-room', 'asking-by-words']
 /** The access key of each program there, by its area and its name. */
 const memoryKeys = new Map<string, ReturnType<typeof addKey>>()
 MOVING_AREAS.push(...CLOUD_AREAS, ONLY_MEM0, ...SESSION_AREAS)
-MEMORY_AREAS.push(...MOVING_AREAS, ...PROGRAM_MEMORIES, ...KIND_AREAS, REPAIR_AREA, NOBODY_LOOKS)
+MEMORY_AREAS.push(...MOVING_AREAS, ...PROGRAM_MEMORIES, ...KIND_AREAS, REPAIR_AREA, NOBODY_LOOKS, ...CALL_AREAS, ...TRIED_AREAS)
 BOOKING_AREAS.push(...MEMORY_AREAS)
 const memoryService = madeUpMem0({ keys: { 'm0-first': 'first', 'm0-again': 'first', 'm0-other': 'other' } })
 await memoryService.service.open()
 const memoryClouds = { agentcore: MADE_UP_CLOUD_MEMORIES.agentcore(), azurefoundry: MADE_UP_CLOUD_MEMORIES.azurefoundry(), vertex: MADE_UP_CLOUD_MEMORIES.vertex() }
 for (const one of Object.values(memoryClouds)) await one.service.open()
-for (const area of ['folklore', 'legends', REPAIR_AREA, FACT_AREA, ...INDEX_AREAS]) MODEL_AREAS[area] = MODEL_AREAS.papyrus!
+for (const area of ['folklore', 'legends', 'asking-room', REPAIR_AREA, FACT_AREA, ...INDEX_AREAS]) MODEL_AREAS[area] = MODEL_AREAS.papyrus!
 const KINDS_THERE = ', kinds: { warranty: { words: [warranty], importance: high, roles: [operator], agents: [refund/letter-reader] }, date: { fades: month } }, weight: { fades: year }'
 const REPAIRS_THERE = ', kinds: { warranty: { words: [warranty], roles: [operator] } }, health: { days: 30, usd: 1 }'
-const peopleIn = (area: string): string => (MEMORY_AREAS.includes(area) ? '    memory: { people: { employee_email: email, employee_id: { group: "staff-*" } }MORE }\n'.replace('MORE', area === ONLY_MEM0 ? ', services: [mem0]' : KIND_AREAS.includes(area) ? KINDS_THERE : area === REPAIR_AREA ? REPAIRS_THERE : area === NOBODY_LOOKS ? ', health: false' : '') : '')
+const CALLS_THERE = ', kinds: { warranty: { words: [warranty], roles: [operator] } }, health: false'
+/** The agent `letters/writer` has neither prices nor plans, and of the people only operators see the plans and the warranties. */
+const TRIED_THERE = ', kinds: { warranty: { words: [warranty], importance: high, roles: [operator] }, price: { words: [price], agents: [plans/planner] }, strategy: { words: [strategy], roles: [operator], agents: [plans/planner] } }, weight: { fades: month }, health: false'
+const peopleIn = (area: string): string => (MEMORY_AREAS.includes(area) ? '    memory: { people: { employee_email: email, employee_id: { group: "staff-*" } }MORE }\n'.replace('MORE', area === ONLY_MEM0 ? ', services: [mem0]' : KIND_AREAS.includes(area) ? KINDS_THERE : area === REPAIR_AREA ? REPAIRS_THERE : area === NOBODY_LOOKS ? ', health: false' : CALL_AREAS.includes(area) ? CALLS_THERE : TRIED_AREAS.includes(area) ? TRIED_THERE : '') : '')
 const withLetters = new Map<string, Promise<unknown>>()
+const withWriter = new Map<string, Promise<unknown>>()
+/** What agents do with their memory. */
+const memoryOfAgents = (): StoredAgentMemory => {
+  const { runtime } = program!
+  const { store, clock, content, settings } = runtime
+  return new StoredAgentMemory({ store, clock, content, keys: settings.encryptionKeys, search: runtime.search.memory, services: runtime.memoryServices.services, onWritten: (area) => (runtime.search.memoryWritten(), runtime.memoryServices.ring(area)), rulesOf: memoryRules(settings) })
+}
 /** The example "letters". A run of "Letters of a day" also takes the number of the last letter by its name, so that its record says what it found. */
 const lettersIn = async (area: string): Promise<void> => {
   const change = { 'workflows/letters-of-a-day.yaml': ['output:\n', 'output:\n  before: ${kept.last-letter}\n'] as [string, string] }
@@ -1728,9 +1743,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** `document` and `approvedPage` of approved-page.ts: a document that nobody has approved, and one that somebody has. */
   /** What an agent has kept in runs before: `{ value, texts, field, agent }`, and `kinds` with what each text is. Gives the id of the memory. */
   async remembered({ area = 'finance', value = null, field = 'customer_id', agent = 'letter-reader', name = 'refund', texts, kinds = [], days = 90, replaces }) {
-    const { runtime } = program!
-    const { store, clock, content, settings } = runtime
-    const memory = new StoredAgentMemory({ store, clock, content, keys: settings.encryptionKeys, search: runtime.search.memory, services: runtime.memoryServices.services, onWritten: (area) => (runtime.search.memoryWritten(), runtime.memoryServices.ring(area)), rulesOf: memoryRules(settings) })
+    const { store } = program!.runtime
+    const memory = memoryOfAgents()
     let id = ''
     const scope = await scopeOf(program!, await openRun(program!, { area }), area)
     for (const [index, text] of (texts as string[]).entries()) {
@@ -1742,6 +1756,33 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     // nothing stands in it yet: something was only found for it
     if (id === '') id = (await store.inArea(area, (tx) => holdMemory(tx, { package: name, agent, field: value === null ? null : field, subjects: [value ?? ''], tryCase: null }, `memory-${crypto.randomUUID()}`)))!.id
     return { id, run: scope.runId }
+  },
+  /** An agent looks into its memory in a run of its own, or wants to keep `keeps` there. Gives the run and what became of it. */
+  async looked({ area = 'logbook-room', value = null, field = 'customer_id', agent = 'letter-reader', name = 'refund', words = null, keeps }) {
+    const scope = await scopeOf(program!, await openRun(program!, { area }), area)
+    const place = { scope, package: name, agent, about: value === null ? null : { field, value } }
+    if (keeps !== undefined) return { run: scope.runId, did: await memoryOfAgents().remember(place, { text: keeps, kind: null, replaces: null, keepMs: 86_400_000, requestKey: 'looked', observationIds: [], personalReads: [] }) }
+    return { run: scope.runId, texts: (await memoryOfAgents().recall(place, words, { requestKey: 'looked' })).entries.map(({ text }) => text) }
+  },
+  /** What was done before: each of `rows` is `{ hoursAgo, did, by, why, count, package, agent, times }`, and `times` of them stand there, a second after each other. */
+  async calledBefore({ area = 'logbook-room', rows }: { area?: string; rows: Array<Record<string, unknown>> }) {
+    for (const { hoursAgo = 0, did = 'read', by = 'agent', why = '', count = 1, package: name = 'refund', agent = 'letter-reader', times = 1 } of rows) {
+      await installation.owner`insert into agent_memory_calls (area_id, id, at, by, who, package, agent, did, why, count)
+        select ${area}, gen_random_uuid(), now() - make_interval(hours => ${hoursAgo as number}, secs => n), ${by as string}, ${by === 'person' || by === 'program' ? 'somebody' : null}, ${name as string}, ${agent as string}, ${did as string}, ${why as string}, ${count as number} from generate_series(1, ${times as number}) n`
+    }
+    return {}
+  },
+  /** Nothing was done with the memory of the area, and nothing is in it. */
+  async callsForgotten({ area = 'logbook-room' }) {
+    await installation.owner`delete from agent_memories where area_id = ${area}`
+    await installation.owner`delete from agent_memory_calls where area_id = ${area}`
+    return {}
+  },
+  /** The package `letters`, whose agent `writer` has a memory of each customer, is active in the area. */
+  async withWriter({ area }) {
+    if (!withWriter.has(area)) withWriter.set(area, writerIn(program!, memoryLetters(), area))
+    await withWriter.get(area)
+    return {}
   },
   /**
    * What a program sends into the memory of the area, with an access key of its own, so that a second call with this name is the same program. `entries`: as

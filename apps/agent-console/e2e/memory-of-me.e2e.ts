@@ -190,7 +190,7 @@ test('an operator sees how the memory grows, finds what is kept about themselves
   const page = await open(bench, context, { groups: [`staff-${number}`] })
   await page.setViewportSize({ width: 1440, height: 1000 })
   const parts = main(page).getByRole('navigation', { name: 'Parts of the memory' })
-  await expect(parts.getByRole('link')).toHaveText(['All entries', 'To repair', 'Waits for a yes', 'What is kept about me', 'Values of workflows'])
+  await expect(parts.getByRole('link')).toHaveText(['All entries', 'To repair', 'Activity', 'Try it', 'Waits for a yes', 'What is kept about me', 'Values of workflows'])
   const growth = main(page).getByRole('region', { name: 'How it grows' })
   const chart = growth.getByRole('img')
   await expect(chart).toHaveAttribute('aria-label', /^What of the memory of today was there at the end of each month, from \w+ \d{4} with \d+ entries to \w+ \d{4} with \d+\./)

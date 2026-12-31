@@ -9,7 +9,7 @@ import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, GivenTime, Id, reason, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
-import { About, aboutOf, assertHere, CHANGERS, EntryCursor, entryCursor, FEATURE, FromProgram, fromProgram, HELD, Memory, OWN, ownPerson, peopleOf, READERS, viewerOf, WeightNow, weightNow, zoneOf } from './memory-shared.ts'
+import { About, aboutOf, assertHere, CHANGERS, EntryCursor, entryCursor, FEATURE, FoundBy, FromProgram, fromProgram, HELD, Memory, OnlyWords, OWN, ownPerson, peopleOf, READERS, viewerOf, WeightNow, weightNow, zoneOf } from './memory-shared.ts'
 import { Proposal, proposalOf } from './memory-proposals.ts'
 import { ChangedBy, namesIn, personOf } from './people.ts'
 
@@ -205,7 +205,7 @@ export const memoryRoutes = [
     answer: z.object({
       entries: z.array(z.object({
         ...Listed,
-        found: z.enum(['words', 'meaning', 'both']),
+        found: FoundBy,
         /** How much it says the same as the question, up to 1. Null: only its words were found. */
         likeness: z.number().nullable(),
       })),
@@ -216,7 +216,7 @@ export const memoryRoutes = [
        * did not answer, or not in time. `kept`: the rules of the area keep the question from it. `service_away`: the area keeps its memory in a service of another company, which did not answer in time. `no_vector`: it has nothing for this question.
        * `only_codes`: the question has only numbers and signs. `too_many`: the database has no index for that many entries. Null: the meaning was compared, too.
        */
-      without: z.enum(['no_model', 'not_ready', 'away', 'late', 'kept', 'no_vector', 'only_codes', 'too_many', 'service_away']).nullable(),
+      without: OnlyWords.nullable(),
       /** The memories whose subject has these words in its name, such as the number of a customer. The first ten. */
       about: z.array(z.object({ ...Memory, entries: z.number(), changedAt: Time })),
       moreAbout: z.boolean(),

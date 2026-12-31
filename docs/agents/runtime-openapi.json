@@ -134448,6 +134448,12 @@
                                     "string",
                                     "null"
                                   ]
+                                },
+                                "agent": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 }
                               },
                               "required": [
@@ -134457,7 +134463,8 @@
                                 "version",
                                 "about",
                                 "text",
-                                "kind"
+                                "kind",
+                                "agent"
                               ],
                               "additionalProperties": false
                             }
@@ -134638,10 +134645,14 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "timeZone": {
+                      "type": "string"
                     }
                   },
                   "required": [
-                    "agents"
+                    "agents",
+                    "timeZone"
                   ],
                   "additionalProperties": false
                 }
@@ -134862,9 +134873,18 @@
                             ]
                           },
                           "by": {
-                            "type": [
-                              "string",
-                              "null"
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "words",
+                                  "meaning",
+                                  "both"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "score": {
@@ -134973,9 +134993,24 @@
                       "type": "number"
                     },
                     "without": {
-                      "type": [
-                        "string",
-                        "null"
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "no_model",
+                            "not_ready",
+                            "away",
+                            "late",
+                            "kept",
+                            "no_vector",
+                            "only_codes",
+                            "too_many",
+                            "service_away"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
                     },
                     "leftOut": {
