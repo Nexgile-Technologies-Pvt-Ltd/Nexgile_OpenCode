@@ -55,6 +55,15 @@ test('on the page of a system with up to 190 actions, a sentence in the words of
   }
 })
 
+test('on the page of one system the way back comes first only for whoever asks for it', () => {
+  const first = (app: string, text: string) => new CatalogueSearch(SUMMARIES.filter(({ id }) => id === app)).find(text, { kinds: ['action'], most: 1, inOne: true })[0]?.id
+  for (const [app, text, does] of [
+    ['salesforce', 'give the records of Ben to Olivia', 'hand-over-records'], ['salesforce', 'give the records back to Ben', 'give-records-back'],
+    ['microsoft-365', 'archive the team', 'archive-team'], ['microsoft-365', 'bring the archived team back', 'bring-team-back'], ['microsoft-365', 'das archivierte Team wieder öffnen', 'bring-team-back'],
+    ['github', 'open the pull request again', 'reopen-pull-request'], ['github', 'open a pull request', 'make-pull-request'],
+  ] as const) expect([text, first(app, text)]).toEqual([text, does])
+})
+
 test('finds it for tasks that nobody looked at when the words were written', () => {
   const tasks = (
     [

@@ -963,8 +963,8 @@ actions:
     title: { en: List commits, de: Commits auflisten }
     about: { en: 'The newest first. "path" gives only those that have touched this file or folder.', de: 'Die neuesten zuerst. „path“ gibt nur die, die diese Datei oder diesen Ordner berührt haben.' }
     words:
-      en: [history of a file, who has changed this, what is new in the code, last changes, git log, blame, show the last commits, newest commits, what was changed in the last days]
-      de: [Geschichte einer Datei, wer hat das geändert, was ist neu im Code, letzte Änderungen, Git-Log, Blame, die letzten Commits zeigen, neueste Commits, was wurde in den letzten Tagen geändert]
+      en: [latest changes of a file, history of a file, who has changed this, what is new in the code, last changes, git log, blame, show the last commits, newest commits, what was changed in the last days]
+      de: [letzte Änderungen an einer Datei, Geschichte einer Datei, wer hat das geändert, was ist neu im Code, letzte Änderungen, Git-Log, Blame, die letzten Commits zeigen, neueste Commits, was wurde in den letzten Tagen geändert]
     docs: https://docs.github.com/en/rest/commits/commits#list-commits
     changes: false
     right: *files
@@ -1286,8 +1286,8 @@ actions:
     title: { en: Comment at a line of a pull request, de: Eine Zeile eines Pull Requests kommentieren }
     about: { en: "At a line that the pull request shows, at several, or without a line to the whole file. Never an approval.", de: "Zu einer Zeile, die der Pull Request zeigt, zu mehreren oder ohne Zeile zur ganzen Datei. Nie eine Zustimmung." }
     words:
-      en: [review comment, remark to the code, comment on a line, point at a mistake in a change, comment on a line of code]
-      de: [Review-Kommentar, Anmerkung zum Code, Zeile kommentieren, auf einen Fehler in einer Änderung hinweisen, eine Zeile Code kommentieren]
+      en: [leave a remark at a line, review comment, remark to the code, comment on a line, point at a mistake in a change, comment on a line of code]
+      de: [bei einer Zeile etwas anmerken, Review-Kommentar, Anmerkung zum Code, Zeile kommentieren, auf einen Fehler in einer Änderung hinweisen, eine Zeile Code kommentieren]
     docs: https://docs.github.com/en/rest/pulls/comments#create-a-review-comment-for-a-pull-request
     changes: true
     undo: delete-review-comment

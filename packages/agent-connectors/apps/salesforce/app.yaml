@@ -3451,8 +3451,8 @@ actions:
       en: "Each change of its stage, amount, day or probability, with the time and the person."
       de: "Jede Änderung von Phase, Betrag, Tag oder Wahrscheinlichkeit mit Zeit und Person."
     words:
-      en: [how long has it been in this stage, history of an opportunity, when did the amount change, how did the deal move on, show the history of the stages of a deal]
-      de: [wie lange schon in dieser Phase, Verlauf einer Opportunity, wann hat sich der Betrag geändert, wie ging es mit dem Geschäft voran, den Verlauf der Phasen zeigen]
+      en: [how did a deal move through its stages, how long has it been in this stage, history of an opportunity, when did the amount change, how did the deal move on, show the history of the stages of a deal]
+      de: [durch welche Phasen ist eine Chance gegangen, wie lange schon in dieser Phase, Verlauf einer Opportunity, wann hat sich der Betrag geändert, wie ging es mit dem Geschäft voran, den Verlauf der Phasen zeigen]
     docs: https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_opportunityhistory.htm
     changes: false
     right: api

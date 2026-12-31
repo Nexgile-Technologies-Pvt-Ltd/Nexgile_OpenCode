@@ -188,6 +188,15 @@ describe('forgetting a person', () => {
     expect(await world.read('find-contacts', { words: 'Kim Kunde' })).toMatchObject([{ mail: 'kim.kunde@northwind.test' }])
     await world.notDone('forget-person', { contact: id }, /./)
   })
+
+  test('the made-up copy gives nobody the address of somebody who is forgotten', async () => {
+    const mails = () => (world.state().contacts as Array<{ id: string; email: string }>).map(({ email }) => email).filter((email) => email.endsWith('@many.test'))
+    const [first] = ((await world.apps.do('hubspot', 'people', { count: 2 })) as { contacts: [string, string] }).contacts
+    const gone = (world.state().contacts as Array<{ id: string; email: string }>).find(({ id }) => id === first)!.email
+    await world.done('forget-person', { contact: first }, { agreed: await world.shown('forget-person', { contact: first }) })
+    await world.apps.do('hubspot', 'people', { count: 1 })
+    expect([mails().length, new Set(mails()).size, mails().includes(gone)]).toEqual([2, 2, false])
+  })
   test('whose answer is lost is found', async () => {
     expect((await world.lost('forget-person', { contact: kim() }, { method: 'POST', path: 'gdpr-delete', times: 3 })).found).toMatchObject({ kind: 'found' })
   })

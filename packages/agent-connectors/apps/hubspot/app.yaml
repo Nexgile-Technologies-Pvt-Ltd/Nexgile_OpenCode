@@ -3181,8 +3181,8 @@ actions:
     added: 2026-12-31
     title: { en: "Read who is in a list", de: "Lesen, wer in einer Liste ist" }
     words:
-      en: [members of a list, who gets the newsletter, people of a segment]
-      de: [Mitglieder einer Liste, wer bekommt den Newsletter, Personen eines Segments]
+      en: [which people are on a list, members of a list, who gets the newsletter, people of a segment]
+      de: [welche Leute stehen auf einer Liste, Mitglieder einer Liste, wer bekommt den Newsletter, Personen eines Segments]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/lists/guide
     changes: false
     right: [crm.lists.read, crm.objects.contacts.read]
