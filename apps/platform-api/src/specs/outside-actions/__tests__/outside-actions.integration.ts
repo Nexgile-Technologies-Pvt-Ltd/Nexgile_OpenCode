@@ -623,6 +623,48 @@ describe('what a list is made from', () => {
     void s
   })
 
+  test('no AI connection, or the agents of the day are paid for: it says so at once, and no list is left behind', async () => {
+    const s = await shop()
+    const [kept] = (await w.t.admin`select default_connection_slug as slug from org_ai_policies where org_id = ${A}`) as [{ slug: string }]
+    await w.t.admin`update org_ai_policies set default_connection_slug = null where org_id = ${A}`
+    try {
+      expect(refusal(await call(P.editor, 'POST', lists(), { from: 'meeting', fileId: s.meeting }))[1]).toBe('agent_not_ready')
+      expect((await listed()).lists).toEqual([])
+    } finally {
+      await w.t.admin`update org_ai_policies set default_connection_slug = ${kept.slug} where org_id = ${A}`
+    }
+    // a list that is there keeps what it has, and can be looked at again once there is money
+    const { l } = await meetingList(s)
+    const [spent] = (await w.t.admin`select id, cost_usd from agent_jobs where org_id = ${A} order by created_at desc limit 1`) as [{ id: string; cost_usd: string | null }]
+    await w.t.admin`update agent_jobs set cost_usd = 100000 where id = ${spent.id}`
+    try {
+      const over = await call(P.editor, 'POST', lists(), { from: 'meeting', fileId: s.meeting })
+      expect([over.status, over.body.error.code]).toEqual([402, 'quota_exceeded'])
+      expect(await list(l.id)).toMatchObject({ state: 'ready', problem: null, canLook: true, counts: { entries: 5, waiting: 5 } })
+    } finally {
+      await w.t.admin`update agent_jobs set cost_usd = ${spent.cost_usd} where id = ${spent.id}`
+    }
+    expect((await look({ from: 'meeting', fileId: s.meeting })).state).toBe('ready')
+  })
+
+  test('a meeting in German; a file that only holds a table', async () => {
+    const s = await shop()
+    const german = await meetingFile([{ path: ['00:02:05'], text: 'Jürgen Müller: Ab Montag gilt für Erstattungen die Grenze von 300 Euro, „ohne Prüfung“.' }], 'Wöchentliche Besprechung.vtt')
+    agent.script = (prompt) => answer([{ do: 'ticket_create', where: nameIn(prompt, 'project', 'SHOP'), title: 'Grenze für Erstattungen ändern', text: 'Ab Montag gilt die Grenze von 300 Euro „ohne Prüfung“.', quote: 'gilt für Erstattungen die Grenze von 300 Euro' }])
+    const l = await look({ from: 'meeting', fileId: german })
+    expect(l).toMatchObject({ title: 'Wöchentliche Besprechung.vtt', entries: [{ content: { title: 'Grenze für Erstattungen ändern' }, source: { second: 126 } }] })
+    await approve(entriesOf(l))
+    await work()
+    expect(cloud.see((await list(l.id)).entries[0]!.result!.key!)).toMatchObject({ title: 'Grenze für Erstattungen ändern', text: 'Ab Montag gilt die Grenze von 300 Euro „ohne Prüfung“.' })
+    const table = await meetingFile([{ path: ['Limits'], text: '| Kind | Limit |\n| --- | --- |\n| Refund | 300 euros |' }], 'Limits.xlsx')
+    agent.script = (prompt) => {
+      expect(prompt).toContain('| Refund | 300 euros |')
+      return answer([{ ...ticket(prompt), quote: 'Refund | 300 euros' }])
+    }
+    expect((await look({ from: 'meeting', fileId: table })).entries).toMatchObject([{ content: { title: 'Raise the limit' }, source: { name: 'Limits.xlsx', second: null } }])
+    void s
+  })
+
   test('a meeting without words, one in Japanese, and one with a page more than fits', async () => {
     const s = await shop()
     const empty = await meetingFile([{ path: [], text: ' ' }], 'Empty.vtt')
