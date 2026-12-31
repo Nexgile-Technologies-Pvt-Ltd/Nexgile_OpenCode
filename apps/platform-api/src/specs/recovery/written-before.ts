@@ -425,9 +425,10 @@ export function knownDifferences(features: readonly PlacedFeature[], now: CodeNo
     return !there.has(key) && [...placesOfFile(path!)].some((place) => unread.has(fileKey(repositoryId!, place)))
   }
   const files = filesOfPlaces(paged.flatMap((f) => f.places.map((p) => [f.code, p] as const)), now.repositories)
+  // the pages that name a file which is another one now, or is gone
+  const others = new Set([...told.pages].flatMap(([key, by]) => (isAsBefore(key) || isUnread(key) ? [] : [...by.keys()])))
   const isWholeAsBefore = (f: PlacedFeature): boolean =>
-    f.places.every((p) => now.compared.has(p.repositoryId)) && (files.get(f.code) ?? []).every(isAsBefore) && f.sources.every((s) => isRead(s, now, told))
-    && ![...told.pages].some(([key, by]) => by.has(pageOf.get(f.page!)!) && !isAsBefore(key) && !isUnread(key))
+    f.places.every((p) => now.compared.has(p.repositoryId)) && (files.get(f.code) ?? []).every(isAsBefore) && f.sources.every((s) => isRead(s, now, told)) && !others.has(pageOf.get(f.page!)!)
   for (const f of paged) {
     const known = f.differs.flatMap(({ a, b, rests }, i) => {
       const areAsBefore = rests !== null && rests.sources.every((s) => isRead(s, now, told)) && rests.files.every(({ repositoryId, path }) => now.compared.has(repositoryId) && isAsBefore(fileKey(repositoryId, path)))

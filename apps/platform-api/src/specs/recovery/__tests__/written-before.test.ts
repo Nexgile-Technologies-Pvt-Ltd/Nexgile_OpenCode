@@ -108,6 +108,16 @@ describe('what differed already when the pages were written', () => {
     expect(known(basket(BOTH), now({ compared: new Set() }))).toEqual({})
     expect(known(basket([]))).toEqual({})
   })
+
+  test('90,000 files that pages name, and 1,000 features with ten differences each, take no time that anybody notices', () => {
+    const code = Array.from({ length: 90_000 }, (_, i) => `src/a${i % 1_000}/b${i % 7}/file${i}.ts`)
+    const features = Array.from({ length: 1_000 }, (_, i) => feature(`F${i}`, [at(`src/a${i}/`)], { page: `P${i}`, sources: [HANDBOOK], differs: Array.from({ length: 10 }, (_, k) => (k % 2 ? differs([], { b: null }) : differs([`src/a${i}/b${i % 7}/file${i}.ts`]))) }))
+    const t = { ...told({}), pages: new Map(code.map((path, i) => [`shop:${path}`, new Map([[`d${i % 1_000}`, 1]])])) }
+    const from = performance.now()
+    const all = knownDifferences(features, now({ repositories: [{ repositoryId: 'shop', code }], changed: new Set(['shop:src/a0/b0/file0.ts']) }), t, new Map(features.map((_, i) => [`P${i}`, `d${i}`])), [])
+    expect([all.size, all.get('F1')?.size, all.has('F0')]).toEqual([999, 10, false])
+    expect(performance.now() - from).toBeLessThan(2_000)
+  })
 })
 
 describe('what pages tell already', () => {
