@@ -353,7 +353,7 @@ The query runs in the function `spec_search_languages` (first migration `0076_sp
 so the GIN index serves `@@` under row-level security, reading only the rows of the calling transaction's organisation and
 of the projects its caller names. The index holds the organisation of each chunk beside its words, so a small organisation
 is answered from its own chunks, whatever the others on the same installation wrote (#1629). The target is 300 ms at the 95th percentile with 200,000 chunks in one organisation;
-`search.integration.ts` measures it over 100 searches of one to four words taken from real text (common words
+`search.integration.ts` measures it over 500 searches of one to four words taken from real text (common words
 included, with and without filters) and prints the plan. A word in a large share of the chunks is the slow case, since
 every chunk holding it is ranked: the function keeps each row's index copy in the row for that reason
 ([../runbooks/specs-search-slow.md](../runbooks/specs-search-slow.md)).

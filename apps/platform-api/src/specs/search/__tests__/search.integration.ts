@@ -832,7 +832,7 @@ async function corpus(): Promise<string[]> {
 }
 
 describe('timings (200,000 chunks)', () => {
-  test('100 searches of one to four words, with and without filters, in an organisation of 200,000 chunks: p95 under 300 ms, through the GIN index', async () => {
+  test('500 searches of one to four words, with and without filters, in an organisation of 200,000 chunks: p95 under 300 ms, through the GIN index', async () => {
     const perfOwner = await app.signIn(`srq-perf-${Date.now().toString(36)}@a.test`)
     const org = await createOrg(app, perfOwner, 'Search timings', `srq-perf-${Date.now().toString(36)}`)
     const projects: Made[] = []
@@ -879,8 +879,9 @@ describe('timings (200,000 chunks)', () => {
     const next = random(14)
     const words = (s: string) => (s.match(/[A-Za-z]{4,}/g) ?? []).map((x) => x.toLowerCase()).filter((x) => !STOP.has(x))
     const filters = ['in:documents', `project:${projects[3]!.key}`, 'in:comments is:open', 'kind:requirements', 'in:comments']
+    // their words are drawn from our own documentation, which changes every day, and a word of every third passage takes longest: of only 100, p95 was between 207 and 303 ms by who was drawn
     const queries: string[] = []
-    while (queries.length < 110) {
+    while (queries.length < 510) {
       const ws = words(sentences[Math.floor(next() * sentences.length)]!)
       const size = 1 + (queries.length % 4)
       if (ws.length < size) continue
@@ -888,7 +889,7 @@ describe('timings (200,000 chunks)', () => {
       const text = ws.slice(start, start + size).join(' ')
       queries.push(queries.length % 3 === 2 ? `${filters[queries.length % filters.length]} ${text}` : text)
     }
-    // ten to warm the caches, as a running database has them; then the 100 measured
+    // ten to warm the caches, as a running database has them; then the 500 measured
     for (const q of queries.slice(0, 10)) expect((await search(perfOwner, q, {}, { orgId: org.id })).status).toBe(200)
     const times: number[] = []
     let results = 0
@@ -902,7 +903,7 @@ describe('timings (200,000 chunks)', () => {
     times.sort((a, b) => a - b)
     const p = (q: number) => times[Math.min(times.length - 1, Math.ceil(q * times.length) - 1)]!
     console.log(
-      `[spc-14] 100 searches over ${count!.n} chunks (avg ${count!.chars} chars, seeded in ${(seedMs / 1000).toFixed(1)} s): p50 ${p(0.5).toFixed(1)} ms, p95 ${p(0.95).toFixed(1)} ms, max ${times[times.length - 1]!.toFixed(1)} ms, ${(results / 100).toFixed(1)} results a search (${machine})`,
+      `[spc-14] ${times.length} searches over ${count!.n} chunks (avg ${count!.chars} chars, seeded in ${(seedMs / 1000).toFixed(1)} s): p50 ${p(0.5).toFixed(1)} ms, p95 ${p(0.95).toFixed(1)} ms, max ${times[times.length - 1]!.toFixed(1)} ms, ${(results / times.length).toFixed(1)} results a search (${machine})`,
     )
 
     // QAL-2: a question of which one word stands nowhere, so that what holds the most of the others is looked for
