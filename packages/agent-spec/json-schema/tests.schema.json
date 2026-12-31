@@ -1374,7 +1374,7 @@
             "max_bytes": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 52428800,
+              "maximum": 104857600,
               "description": "The largest file, in bytes."
             },
             "types": {
@@ -1860,7 +1860,7 @@
             },
             "only": {
               "minItems": 1,
-              "maxItems": 20,
+              "maxItems": 30,
               "type": "array",
               "items": {
                 "type": "string",
@@ -1884,10 +1884,20 @@
                   "bank_code",
                   "ip_address",
                   "mac_address",
-                  "location"
+                  "location",
+                  "link",
+                  "date",
+                  "time",
+                  "age",
+                  "device_number",
+                  "town",
+                  "country",
+                  "region",
+                  "organisation",
+                  "job"
                 ]
               },
-              "description": "What is looked for: \"email\", \"iban\". All personal data and all keys when nothing is written."
+              "description": "What is looked for: \"email\", \"iban\". All personal data and all keys when nothing is written, without \"date\", \"time\", \"age\", \"link\", \"device_number\", \"town\", \"country\", \"region\", \"organisation\" and \"job\": those are named one by one."
             }
           },
           "required": [

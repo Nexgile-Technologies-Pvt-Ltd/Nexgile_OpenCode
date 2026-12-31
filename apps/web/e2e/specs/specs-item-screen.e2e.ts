@@ -19,7 +19,7 @@ import { en } from '../support/session-checks.ts'
 import { addToItem, chooseIn, drawsItsList, inItemMenu, itemField, itemRow, itemRows, setItemField, shownDay } from './support/item-screen.ts'
 import { sharedChat, systemSql } from './support/shared-chats.ts'
 import { editorSpec, seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, isInDepth, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const VICTOR = 'viewer@acme.test'
@@ -326,7 +326,7 @@ test.describe('a work item says first what has to be done', () => {
     await expectNoSeriousViolations(page)
   })
 
-  test('Connections stands in the line above, the search in its menu; Link something opens the form at the right', async ({ browser, specsTeam }) => {
+  test('Connections stands in the line above, the search in its menu or in the header; Link something opens the form at the right', async ({ browser, specsTeam }) => {
     test.setTimeout(120_000)
     const { team, path, make } = await shop(await specsTeam(browser, TEAM))
     await make({ title: 'Nothing hangs on it', description: { acceptance: ['It is there'] } })
@@ -336,7 +336,11 @@ test.describe('a work item says first what has to be done', () => {
     const bar = page.locator('[data-page-bar]')
     await expect(bar.locator('[data-bar-action]')).toHaveText([en('specs.connections.action'), en('specs.agent.drawer.button')])
     await bar.locator('[data-page-bar-menu]').click()
-    await expect(page.locator('[data-page-bar-entries] [data-bar-entry="search"]')).toBeVisible()
+    // with the depth on, the search stands in the header of the window and not twice
+    const isInHeader = await isInDepth(team)
+    await expect(page.locator('[data-page-bar-entries] [role="menuitem"]').first()).toBeVisible()
+    await expect(page.locator('[data-page-bar-entries] [data-bar-entry="search"]')).toHaveCount(isInHeader ? 0 : 1)
+    await expect(page.locator('[data-search-input]')).toHaveCount(isInHeader ? 1 : 0)
     await page.keyboard.press('Escape')
     await bar.locator('[data-connections-button]').click()
     await page.locator('[data-connections-link]').click()

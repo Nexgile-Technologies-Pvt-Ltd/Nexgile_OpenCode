@@ -1,7 +1,8 @@
 /** What somebody writes into the form of an address for events, and the setting that becomes of it, and back (FLW-2, #2063). */
 import { describe, expect, test } from 'bun:test'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
-import { type AddressDraft, type AddressValue, draftOf, emptyDraft, isSame, NO_FIELD, type OneAddress, placeOf, read } from '../form.ts'
+import type { FormChoices } from '../../choices/chosen.ts'
+import { type AddressDraft, type AddressValue, type ChoiceDraft, draftOf, emptyDraft, isSame, NO_FIELD, NO_WORD, type OneAddress, placeOf, read } from '../form.ts'
 
 const input = {
   type: 'object',
@@ -98,6 +99,7 @@ test('the field that the Runtime names', () => {
   const places = {
     '': 'workflow', value: 'workflow', 'value.sign': 'sign.form', 'value.sign.header': 'sign.header', 'value.sign.certificates.0': 'sign.certificates', 'value.sign.certificate.names.1': 'sign.certificate.names', 'take.1': 'take', 'value.event': 'event',
     'input.order': 'input.order', 'value.input.order.from': 'input.order', 'input.order.or': 'input.order', 'input.papers.value.0': 'input.papers.0', input: 'input', 'value.most.perMinute': 'most.perMinute', keepDays: 'keepDays',
+    'connections.supplier': 'connections.supplier', 'value.connections.supplier.key': 'connections.supplier', 'value.connections.supplier.from': 'connections.supplier.from', 'value.connections.supplier.keys.berlin': 'connections.supplier.keys',
   }
   for (const [field, at] of Object.entries(places)) expect([field, placeOf(field)]).toEqual([field, at])
 })
@@ -110,4 +112,39 @@ test('a secret of the area stays when something else is saved, and only where th
   const draft = draftOf({ address, value: value({ named: 'shop-key' }) as unknown as OneAddress['value'] }, input)
   expect(draft.named).toBe('shop-key')
   expect(isSame(draft, { ...draft, named: '' }, input, true)).toBe(false)
+})
+
+describe('which of several connections the run of an event works with', () => {
+  const choice = (key: string) => ({ key, title: null, leadsTo: null, for: null, isForYou: true })
+  const choices = [{ name: 'supplier', title: null, usual: null, choices: [choice('north'), choice('south')] }, { name: 'ledger', title: null, usual: 'de', choices: [choice('de'), choice('at')] }] as unknown as FormChoices[]
+  const byWord = (part: Partial<ChoiceDraft> = {}): ChoiceDraft => ({ by: 'word', key: '', place: ' body.branch ', words: [{ word: ' berlin ', key: 'south' }, { word: 'oslo', key: 'north' }, NO_WORD], ...part })
+  const written = (connections: AddressDraft['connections']) => read({ ...BASE, connections }, input, true, choices)
+  const wrongOf = (supplier: ChoiceDraft) => Object.fromEntries([...written({ supplier }).problems].filter(([at]) => at.startsWith('connections')))
+
+  test('always the same one, or the one that belongs to a word of the message', () => {
+    expect(written({ supplier: { by: 'key', key: 'south', place: '', words: [NO_WORD] } }).value!.connections).toEqual({ supplier: { key: 'south' } })
+    const value = written({ supplier: byWord() }).value!
+    expect(value.connections).toEqual({ supplier: { from: 'body.branch', keys: { berlin: 'south', oslo: 'north' } } })
+    // and it comes back into the form as it was kept
+    const address = { package: 'shop', workflow: 'returns', title: 'Orders', isOwn: true, form: 'github' } as OneAddress['address']
+    const draft = draftOf({ address, value: value as unknown as OneAddress['value'] }, input)
+    expect(read(draft, input, true, choices).value!.connections).toEqual(value.connections)
+    expect(isSame(draft, { ...draft, connections: { supplier: byWord() } }, input, true, choices)).toBe(true)
+    expect(isSame(draft, { ...draft, connections: { supplier: byWord({ place: 'body.town' }) } }, input, true, choices)).toBe(false)
+  })
+  test('without a usual one somebody has to choose, because nobody is there when the event comes', () => {
+    expect([...written({}).problems]).toEqual([['connections.supplier', 'starts.form.choice.missing']])
+    expect(read(BASE, input, true).value).not.toHaveProperty('connections')
+  })
+  test('what is half written says so at its place', () => {
+    expect(wrongOf({ by: 'key', key: '', place: '', words: [] })).toEqual({ 'connections.supplier': 'starts.form.choice.missing' })
+    expect(wrongOf({ by: 'key', key: 'gone', place: '', words: [] })).toEqual({ 'connections.supplier': 'starts.form.choice.wrong' })
+    expect(wrongOf(byWord({ place: ' ', words: [NO_WORD] }))).toEqual({ 'connections.supplier.from': 'addresses.form.place.missing', 'connections.supplier.keys': 'addresses.choice.words.missing' })
+    expect(wrongOf(byWord({ words: [{ word: 'berlin', key: 'south' }, { word: 'berlin ', key: 'north' }] }))).toEqual({ 'connections.supplier.keys': 'addresses.choice.words.twice' })
+    for (const half of [{ word: 'berlin', key: '' }, { word: '', key: 'south' }, { word: 'berlin', key: 'gone' }]) expect(wrongOf(byWord({ words: [half] }))).toEqual({ 'connections.supplier.keys': 'addresses.choice.words.half' })
+  })
+  test('a name that the workflow has no more stays until somebody takes it out', () => {
+    const gone = read({ ...BASE, connections: { old: { by: 'key', key: 'south', place: '', words: [NO_WORD] } } }, input, true, [])
+    expect(gone.value!.connections).toEqual({ old: { key: 'south' } })
+  })
 })

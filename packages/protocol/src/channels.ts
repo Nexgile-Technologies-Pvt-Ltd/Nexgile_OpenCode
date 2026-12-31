@@ -1030,7 +1030,19 @@ export const RPC_CHANNELS = {
     LINK: 'previews:link',
   },
   /**
-   * Chats that move here from a person's computer (CLI-5); answered only by a cloud runner and called only by platform-api's
+   * The editor in the browser (SHW-6), one for each person; answered only by a cloud runner and called only by platform-api's web-editor service.
+   * The arguments and answers are in platform-client/internal web-editor-calls.ts.
+   */
+  webEditor: {
+    // (WebEditorOpenArgs) → WebEditorOpenResult: starts a person's editor, or opens a file in the one that runs
+    OPEN: 'webEditor:open',
+    // (WebEditorPersonArgs) → WebEditorStatus: how a person's editor is
+    STATE: 'webEditor:state',
+    // (WebEditorPersonArgs) → WebEditorStatus: ends it
+    CLOSE: 'webEditor:close',
+  },
+  /**
+   * Chats that move here from a person's computer (CLI-5) and to it (CLI-6); answered only by a cloud runner and called only by platform-api's
    * chat-moves service. The arguments and answers are in platform-client/internal chat-moves.ts.
    */
   chatMoves: {
@@ -1040,6 +1052,12 @@ export const RPC_CHANNELS = {
     TAKE: 'chatMoves:take',
     // (ChatMovesDropArgs) → ChatMovesDropResult: takes away what a move that did not end has made
     DROP: 'chatMoves:drop',
+    // (ChatMovesLookArgs) → ChatMovesLookResult: what a chat of the workspace is, for a computer that wants it
+    LOOK: 'chatMoves:look',
+    // (ChatMovesGiveArgs) → ChatMovesGiveResult: makes the file of a chat and stores it; answers at once how far that is
+    GIVE: 'chatMoves:give',
+    // (ChatMovesGoneArgs) → ChatMovesGoneResult: the chat is on the person's computer, and the one here says so
+    GONE: 'chatMoves:gone',
   },
   /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
   workbench: {
@@ -1496,6 +1514,8 @@ export const RPC_CHANNELS = {
     SEND_TO_OUTSIDE_THREAD: 'threads:sendToOutsideThread',
     /** DOR-2: its chat in pages, or the files that it changed. */
     READ_OUTSIDE_THREAD: 'threads:readOutsideThread',
+    /** DOR-4: the answer to what it asks to approve, from a chat program (platform-api's cowork-chat service). */
+    ANSWER_OUTSIDE_ASK: 'threads:answerOutsideAsk',
   },
   pages: {
     GET: 'pages:get',
@@ -1696,6 +1716,28 @@ export const RPC_CHANNELS = {
     STOP: 'chatToCloud:stop',
     /** Push: the overview */
     CHANGED: 'chatToCloud:changed',
+  },
+  /**
+   * A chat of a cloud workspace comes to this computer (CLI-6: shared `chat-moves/to-computer.ts`). Local only, also in a window of a cloud
+   * workspace: the folders, their Git and the cloud account are on this computer.
+   */
+  chatToComputer: {
+    /** () → ToComputerOverview: the organisations that offer it, and the chats that are on their way */
+    GET_OVERVIEW: 'chatToComputer:getOverview',
+    /** (CloudChat) → ToComputerAnswer: what would come and where it can go on, without bringing anything */
+    LOOK: 'chatToComputer:look',
+    /** (CloudChat, folder) → FolderAnswer: what another folder of this computer is to it */
+    FOLDER: 'chatToComputer:folder',
+    /** (BringRequest) → ComingChat */
+    BRING: 'chatToComputer:bring',
+    /** (id) → ComingChat | null: tries again where it stopped */
+    GO_ON: 'chatToComputer:goOn',
+    /** (id) → ComingChat | null: the agent does not end its step first, it stops now */
+    STOP_STEP: 'chatToComputer:stopStep',
+    /** (id) → ComingChat | null: null when nothing of it is left; otherwise the chat is here already */
+    STOP: 'chatToComputer:stop',
+    /** Push: the overview */
+    CHANGED: 'chatToComputer:changed',
   },
   /**
    * The desktop's Work items (HND-03, #435): the signed-in person's items from Nexgile Cloud through the workspace's

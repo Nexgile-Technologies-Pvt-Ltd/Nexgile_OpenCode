@@ -60,7 +60,7 @@ async function begin(env: ReleaseEnv, tx: OrgTx, actor: StudioActor, projectId: 
   // a run that ended without a report, or that somebody stopped, says nothing about this version
   const last = await lastRun(env, tx, projectId)
   if (last?.version === version && (last.state === 'waiting' || last.state === 'running' || last.state === 'done')) return { state: 'started', isNew: false, run: last }
-  if (!hasTests && (await casesOfRelease(tx, await openProject(tx, projectId))).locked.length === 0) return not('no_tests', 'The package has no tests, and the project has neither locked cases nor real runs that it tests with.')
+  if (!hasTests && (await casesOfRelease(tx, await openProject(tx, projectId))).locked.length === 0) return not('no_tests', 'The package has no tests, and the project has neither locked cases nor other cases of test sets that run with a release.')
   if ('why' in where) return not(where.why, where.message)
   if (last && (last.state === 'waiting' || last.state === 'running')) {
     return not('others_run', `The tests of version ${last.version} run at the moment, and a project has one run at a time. Wait for them or stop them, then start those of version ${version}.`, last)

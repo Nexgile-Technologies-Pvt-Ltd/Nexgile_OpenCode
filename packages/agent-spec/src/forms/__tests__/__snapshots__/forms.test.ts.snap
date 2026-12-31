@@ -241,6 +241,20 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "array",
     "object",
   ],
+  "agents output.properties.payments.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "agents output.properties.payments.items.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
   "agents output.properties.prices.items": [
     "string",
     "integer",
@@ -440,6 +454,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "search",
     "facts",
     "ask_facts",
+    "ask_web",
     "page",
     "browse",
     "function",
@@ -639,6 +654,20 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "array",
     "object",
   ],
+  "reads output.properties.sources.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "reads output.properties.sources.items.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
   "reads source": [
     "kind",
     "list",
@@ -772,6 +801,12 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "expr",
   ],
   "rules table.rows.*.when.status": [
+    "one",
+    "list",
+    "more",
+    "expr",
+  ],
+  "rules table.rows.*.when.supplier": [
     "one",
     "list",
     "more",

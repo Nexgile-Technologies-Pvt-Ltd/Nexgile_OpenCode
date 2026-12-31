@@ -118,6 +118,8 @@ test('it is offered where people talk with agents, and an administrator switches
   expect([sessions(), (await pageOf(first)).messages.length]).toEqual([[], 4])
   expect((await at()).service).toMatchObject({ state: 'used', talks: null })
   expect((await mia.ask('GET', '/work')).body.alsoAt).toBeNull()
+  // and on again with the whole setting: agents read from this service already, and the page has seen no other one whose place it takes
+  expect(await connect({ talks: true, instead: null })).toMatchObject({ status: 200, body: { state: 'connected' } })
 })
 
 test('it is switched on while the service is connected, stays on when somebody connects it once more, and a deleted conversation and the way back leave nothing there', async () => {

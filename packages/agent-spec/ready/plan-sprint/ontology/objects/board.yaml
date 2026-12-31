@@ -1,0 +1,12 @@
+id: board
+title: Board
+description: Where a team sees its work.
+key: [board]
+fields:
+  board: { type: string, title: Its number }
+  name: { type: string, title: Name }
+  kind: { type: string, title: "With sprints, or a flow of work without them" }
+state: approved
+source: { kind: service, ref: jira, place: list-boards }
+owner: role:product-owner
+valid: { from: 2026-01-01, until: null }

@@ -39,12 +39,13 @@ interface MadeUp {
   startedBy?: { kind: store.StarterKind; id: string }
   parentRunId?: string
   subject?: string
+  connections?: Record<string, { key: string; connection: string }>
 }
-async function addRun({ id, at, key = `case of ${id}`, workflow = 'refund', releaseId = releases.one, startedBy = { kind: 'event', id: 'letters' }, parentRunId, subject }: MadeUp): Promise<string> {
+async function addRun({ id, at, key = `case of ${id}`, workflow = 'refund', releaseId = releases.one, startedBy = { kind: 'event', id: 'letters' }, parentRunId, subject, connections }: MadeUp): Promise<string> {
   const made = new Date(at)
   await inFinance(async (tx) => {
     const { caseId } = await store.takeCase(tx, { package: 'refunds', workflow, key, caseId: `case-${id}`, runId: id, until: new Date(made.getTime() + 1000), at: made })
-    await store.addRun(tx, { id, caseId, releaseId, package: 'refunds', workflow, state: 'queued', startedBy, input: { inline: {} }, at: made, ...(parentRunId && { parentRunId }), ...(subject && { subject }) })
+    await store.addRun(tx, { id, caseId, releaseId, package: 'refunds', workflow, state: 'queued', startedBy, input: { inline: {} }, at: made, ...(parentRunId && { parentRunId }), ...(subject && { subject }), ...(connections && { connections }) })
   })
   return id
 }
@@ -247,6 +248,8 @@ interface Known {
   agents: string[]
   /** Of the message that it answers. */
   turn: { channel: string | null; language: string | null } | null
+  /** The account of the supplier with which it works. Null: there was nothing to choose. */
+  supplier: string | null
 }
 const FINAL: readonly RunState[] = store.FINAL_RUN_STATES
 
@@ -273,7 +276,7 @@ describe('the numbers above a list', () => {
         firstWordMs: random() < 0.4 ? null : Math.floor(random() * 9_000), tokens: random() < 0.15 ? null : { input: Math.floor(random() * 4) * 1_500, output: Math.floor(random() * 4) * 111 },
         personMs: random() < 0.1 ? null : random() < 0.6 ? 0 : Math.floor(random() * 90_000_000), toolCalls: 0, savedUsd: random() < 0.3 ? null : Math.floor(random() * 9 - 2) / 1000,
         scores: random() < 0.3 ? Array.from({ length: 1 + below(2) }, () => 1 + below(5)) : [], otherScore: random() < 0.2 ? 1 : null, thinking: random() < 0.4 ? null : below(4) * 700,
-        marks: (['good', 'bad'] as const).filter(() => random() < 0.2),
+        supplier: ([null, 'south', 'north'] as const)[i % 3]!, marks: (['good', 'bad'] as const).filter(() => random() < 0.2),
         finds: ['value/iban', 'rule/promises-return', 'own/Say a, b'].filter(() => random() < 0.15).map((rule) => ({ rule, severity: pick(['low', 'high', 'critical'] as const) })), file: pick(['ready', 'gone', null, null, null]), turn: null, package: pick(['refunds', 'refunds', 'letters']), agents: ['clerk', ...(random() < 0.3 ? ['helper'] : [])],
       }
       if (one.workflow === 'chat:clerk') one.turn = { channel: pick([null, 'slack', 'teams']), language: pick([null, 'de', 'en', 'fr']) }
@@ -285,7 +288,7 @@ describe('the numbers above a list', () => {
       }
       if (one.state === 'failed' || one.state === 'overdue') one.error = one.state === 'overdue' ? 'overdue' : pick(['timeout', 'limit'])
       known.push(one)
-      await addRun({ id, at: at.toISOString(), ...(one.caseId === `case-${id}` && { key: one.key }), workflow: one.workflow, releaseId: one.releaseId, startedBy, ...(parent && { parentRunId: parent.id }) })
+      await addRun({ id, at: at.toISOString(), ...(one.caseId === `case-${id}` && { key: one.key }), workflow: one.workflow, releaseId: one.releaseId, startedBy, ...(parent && { parentRunId: parent.id }), ...(one.supplier && { connections: { supplier: { key: one.supplier, connection: `supplier-${one.supplier}` } } }) })
       if (forPerson) {
         await owner.begin(async (sql) => {
           await sql`set local session_replication_role = replica`
@@ -355,6 +358,7 @@ if (file) await sql`insert into files (area_id, id, run_id, case_id, state, name
       case 'workflow': return some(ask.any, [run.workflow])
       case 'agent': return some(ask.any, run.agents)
       case 'tool': return some(ask.any, run.tools)
+      case 'choice': return ask.any.some((one) => (one.package ?? run.package) === run.package && one.connection === 'supplier' && one.key === run.supplier)
       case 'state': return ask.any.includes(run.state)
       case 'startedBy': return ask.any.includes(run.startedBy.kind)
       case 'costCentre': return ask.any.includes(run.centre)
@@ -448,6 +452,7 @@ if (file) await sql`insert into files (area_id, id, run_id, case_id, state, name
     tag: () => ({ by: 'tag', any: some(['look again', 'a, b']) }), model: () => ({ by: 'model', any: some(['house/large', 'house/small', 'none/x', ...(random() < 0.2 ? [store.ANY_MODEL] : [])]) }), case: () => ({ by: 'case', any: some(known.slice(0, 12)).map(({ caseId }) => caseId) }),
     conversation: () => ({ by: 'conversation', any: some(known.filter(({ turn }) => turn !== null)).map(({ caseId }) => `talk-${caseId}`) }), workflow: () => ({ by: 'workflow', any: partsAsked(['refund', 'reminder', 'chat:clerk']) }),
     agent: () => ({ by: 'agent', any: partsAsked(['helper', 'other']) }), tool: () => ({ by: 'tool', any: partsAsked(['list-invoices', 'pay', 'write']) }), state: () => ({ by: 'state', any: some(['done', 'failed', 'waiting', 'canceled'] as const) }),
+    choice: () => ({ by: 'choice', any: some(['north', 'south', 'west']).map((key) => ({ connection: pick(['supplier', 'supplier', 'ledger']), key, ...(random() < 0.6 && { package: pick(['refunds', 'refunds', 'letters']) }) })) }),
     startedBy: () => ({ by: 'startedBy', any: some(['person', 'api', 'schedule', 'event', 'workflow'] as const) }), costCentre: () => ({ by: 'costCentre', any: some([null, '4711', '4712']) }), channel: () => ({ by: 'channel', any: some([null, 'slack', 'teams']) }),
     language: () => ({ by: 'language', any: some([null, 'de', 'en']) }), who: () => ({ by: 'who', any: some([{ kind: 'person', id: 'ada' }, { kind: 'person', id: 'ben' }, { kind: 'api', id: 'key-1' }] as const) }), has: () => ({ by: 'has', any: some(store.RUN_HAS) }),
     events: () => ({ by: 'events', any: some(['content.checked', 'rule.decided', 'run.stopped']) }), mark: () => ({ by: 'mark', any: some(['good', 'bad'] as const) }), workedMs: () => ({ by: 'workedMs', ...numbersAsked(30_000) }),
@@ -540,7 +545,7 @@ asks: [{ ...ASKS[kinds[turn % kinds.length]!](), ...(Math.floor(turn++ / kinds.l
       expect(await store.sumRunUses(tx, {})).toEqual([])
       expect((await store.factsOfRuns(tx, ['r-007'])).size).toBe(0)
       expect(await store.oldestRunAt(tx, {})).toBeNull()
-      expect(await store.listRunChoices(tx, {})).toEqual({ workflows: [], releases: [], startedBy: [], hasInner: false, forPeople: [], errors: [], agents: [], tools: [], models: [], costCentres: [], channels: [], languages: [], rules: [], tags: [] })
+      expect(await store.listRunChoices(tx, {})).toEqual({ workflows: [], releases: [], startedBy: [], hasInner: false, forPeople: [], errors: [], agents: [], tools: [], choices: [], models: [], costCentres: [], channels: [], languages: [], rules: [], tags: [] })
     })
   })
 
@@ -550,6 +555,7 @@ asks: [{ ...ASKS[kinds[turn % kinds.length]!](), ...(Math.floor(turn++ / kinds.l
     const sorted = <T>(list: Iterable<T>): T[] => [...new Set(list)].sort()
     expect(sorted(choices.tools.map(({ name }) => name))).toEqual(sorted(own.flatMap(({ tools }) => tools)))
     expect(choices.rules).toEqual(sorted(own.flatMap(({ finds }) => finds.map(({ rule }) => rule))))
+    expect(sorted(choices.choices.map(({ package: name, connection, key }) => `${name}/${connection}:${key}`))).toEqual(sorted(own.flatMap(({ supplier }) => (supplier ? [`refunds/supplier:${supplier}`] : []))))
     expect(sorted(choices.errors)).toEqual(sorted(own.flatMap(({ error }) => error ?? [])))
     expect(sorted(choices.models)).toEqual(sorted(own.map(({ model }) => `house/${model}`)))
     expect(sorted(choices.costCentres.map(String))).toEqual(sorted(own.map(({ centre }) => String(centre))))

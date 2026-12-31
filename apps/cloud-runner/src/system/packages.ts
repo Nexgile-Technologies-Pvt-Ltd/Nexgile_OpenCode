@@ -77,6 +77,19 @@ export function askedFor(status: string, image: string, states: string): string[
   return [...there.keys()].filter(name => !before.has(name) && !automatic.has(name)).sort()
 }
 
+/** With their versions, those that the image does not have in the same one. */
+export function besideImage(status: string, image: string, states: string): Array<{ name: string; version: string; isAsked: boolean }> {
+  const versions = (text: string) => new Map(text.split('\n\n').flatMap(entry => {
+    const [name, version] = [/^Package: (.+)$/m.exec(entry)?.[1], /^Version: (.+)$/m.exec(entry)?.[1]]
+    return name && version ? [[name, version] as const] : []
+  }))
+  const [now, before, asked] = [versions(status), versions(image), new Set(askedFor(status, image, states))]
+  return [...installed(status).keys()].flatMap(name => {
+    const version = now.get(name)
+    return version && before.get(name) !== version ? [{ name, version, isAsked: asked.has(name) }] : []
+  })
+}
+
 export class SystemPackages {
   private readonly program: string
   private readonly scale: number
@@ -86,7 +99,9 @@ export class SystemPackages {
   private readonly looker: ReturnType<typeof setInterval>
   private isOn = false
   private isReady = false
+  private isFirstLook = false
   private isEnding = false
+  private lastLook: Promise<unknown> = Promise.resolve()
   /** Steps run one after the other. */
   private last: Promise<unknown> = Promise.resolve()
   private waiting: string[] = []
@@ -130,7 +145,7 @@ export class SystemPackages {
   state(): SystemPackagesState {
     const working = this.waiting[0]
     return {
-      status: !this.isOn ? 'off' : this.unsupported ? 'unsupported' : working || !this.isReady ? 'working' : 'ready',
+      status: !this.isOn ? 'off' : this.unsupported ? 'unsupported' : working || !this.isReady || this.isFirstLook ? 'working' : 'ready',
       ...(this.isOn && (this.unsupported ?? this.reason) ? { reason: this.unsupported ?? this.reason } : {}),
       names: this.isOn ? this.names : [],
       ...(working ? { working } : {}),
@@ -231,8 +246,8 @@ export class SystemPackages {
       } catch (error) {
         this.reason = error instanceof Error ? error.message.slice(0, 600) : String(error)
       } finally {
-        this.waiting.shift()
-        await this.look()
+        // "Ready" is said with the names of now, not with those of before the step
+        await this.look(true).finally(() => this.waiting.shift())
         this.tell()
       }
     })
@@ -258,13 +273,14 @@ export class SystemPackages {
       }
       if (why) throw new Error(why)
       this.isReady = this.isOn
+      this.isFirstLook = this.isOn
       logEvent('system_packages.start', { result: 'ok', ms: Date.now() - started })
     } catch (error) {
       rmSync(this.ready, { force: true })
       this.unsupported = SYSTEM_MESSAGES.unusable
       logEvent('system_packages.start', { result: 'failed', reason: error instanceof Error ? error.message.slice(0, 300) : String(error) }, 'error')
     }
-    await this.look()
+    await this.look().finally(() => { this.isFirstLook = false })
     this.tell()
   }
 
@@ -309,12 +325,33 @@ export class SystemPackages {
     })
   }
 
+  /** What was installed so far, for the build of an environment. */
+  async installed(): Promise<Array<{ name: string; version: string; isAsked: boolean }>> {
+    if (!existsSync(join(this.o.folder, 'var/.nexgile/status'))) return []
+    const [status, image, states] = await this.lists()
+    return besideImage(status, image, states)
+  }
+
+  private async lists(): Promise<[status: string, image: string, states: string]> {
+    const [status, image, states] = await Promise.all(['var/lib/dpkg/status', 'var/.nexgile/status', 'var/lib/apt/extended_states'].map(path => this.read(path)))
+    return [status!, image!, states!]
+  }
+
   // -- What is there -----------------------------------------------------------------
 
-  /** Commands install things too: a look at the list of packages is enough to see it. */
-  private async look(): Promise<void> {
+  /**
+   * Commands install things too: a look at the list of packages is enough to see it. One look after the other: a step that
+   * ends while the clock's look still counts the bytes waits for the names that this one found.
+   */
+  private look(isEndOfStep = false): Promise<void> {
+    const look = this.lastLook.then(() => this.lookNow(isEndOfStep))
+    this.lastLook = look.catch(() => undefined)
+    return look
+  }
+
+  private async lookNow(isEndOfStep: boolean): Promise<void> {
     if (!this.isReady) return
-    if (this.waiting.length === 0 && !this.isWhole()) {
+    if (this.waiting.length === (isEndOfStep ? 1 : 0) && !this.isWhole()) {
       logEvent('system_packages.start', { result: 'broken', reason: 'a command took away what every command needs' }, 'warn')
       this.isReady = false
       // Not awaited: a step that looks would wait for the one after it
@@ -326,9 +363,9 @@ export class SystemPackages {
     const seen = at ? `${at.ino}:${at.mtimeNs}:${at.size}` : ''
     if (seen === this.seen) return
     this.seen = seen
-    const [status, image, states] = await Promise.all(['var/lib/dpkg/status', 'var/.nexgile/status', 'var/lib/apt/extended_states'].map(path => this.read(path)))
+    const [status, image, states] = await this.lists()
     const bytes = at ? await this.taken() : 0
-    this.names = at ? askedFor(status!, image!, states!) : []
+    this.names = at ? askedFor(status, image, states) : []
     this.bytes = bytes
     this.tell()
   }

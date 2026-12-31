@@ -65,13 +65,19 @@ export interface MemoryCheckOptions {
   waitMs: number
   pause(ms: number): Promise<unknown>
   now(): number
-  /** Ends it in the middle. What was written is deleted all the same. */
+  /** It finds within one owner alone, and is not asked about the whole area. */
+  findsWithinOwner?: boolean
+  /** It may give only so many entries and not say so: its long list is long in any case. */
+  isLongAlways?: boolean
+  /** Ends it in the middle. What was written is deleted all the same, when `ask` sends its requests with `untilTidy`. */
   signal?: AbortSignal
 }
 
 /** So long the service has time to show what it was told. */
 const SHOWS_WITHIN_MS = 10_000
 const LOOK_EVERY_MS = 250
+/** So long somebody may still have the list of before. */
+const SHOWS_OTHERS_MS = 2_500
 const SIDE_BY_SIDE = 6
 /** A service that answers slowly gets fewer entries for its long list. */
 const MANY = 120
@@ -87,6 +93,14 @@ const QUESTION = 'In which language does the customer want letters?'
 const SIGNS = ' "Straße" \\ <b>fett</b>\tמה שלומך 北京 👩‍🔧🇪🇺 %20 & {"a": null}\n\n  a second line, '
 /** As long as an entry can be, with every kind of sign, and blanks inside. */
 const HARD = `Begins${SIGNS.repeat(40)}`.slice(0, 1_990).toWellFormed().trimEnd() + ' and ends.'
+
+/** So long a check that was ended has time to take away what it has written. */
+const TIDIES_WITHIN_MS = 20_000
+/** The signal for the requests of a check: its own one, and when that has ended it, one that gives it the time to delete what it has written. */
+export function untilTidy(signal: AbortSignal): () => AbortSignal {
+  let ending: AbortSignal | null = null
+  return () => (signal.aborted ? (ending ??= AbortSignal.timeout(TIDIES_WITHIN_MS)) : signal)
+}
 
 class Stopped extends Error {
   readonly because: 'away' | 'key'
@@ -128,7 +142,7 @@ class Checker {
   private readonly area = `nexgile-check-${random(24)}`
   private readonly otherArea = `nexgile-check-${random(24)}`
   /** Everything that was written, by its area. */
-  private readonly written: Array<{ area: string; id: string }> = []
+  private written: Array<{ area: string; id: string }> = []
   private readonly owners = { first: random(40), second: random(40), third: random(40) }
   /** What the first entry says now, as `read` has shown it. */
   private says = FIRST
@@ -247,6 +261,8 @@ class Checker {
     // the same owner in another area
     const elsewhere = await this.write(this.otherArea, this.entry(first, FIRST))
     if (hardId === null || other === null || elsewhere === null) return
+    // a service that shows an entry a little later has not lost it
+    await Promise.all([this.appears(other), this.appears(elsewhere, this.otherArea)])
     const now = { one: id, hard: hardId, other, elsewhere }
     await this.apart(now)
     await this.list(now, one)
@@ -254,9 +270,22 @@ class Checker {
     await this.pages()
     this.right('write')
     await this.delete(hardId, first)
-    for (const key of ['wrong', 'none'] as const) await this.locked(key, id, one)
+    let mine = id
+    for (const key of ['wrong', 'none'] as const) {
+      // what is not as it was at this point was changed or taken away before, and not with this key. So it gets a new one
+      let before = await this.read(mine)
+      if (before !== null && !this.isAsBefore(before)) {
+        mine = (await this.write(this.area, { ...one, text: this.says })) ?? mine
+        await this.appears(mine)
+        before = await this.read(mine)
+      }
+      await this.locked(key, mine, one, this.isAsBefore(before))
+    }
     const more = await this.write(this.area, this.entry(first, HARD))
-    if (more !== null) await this.forget({ ...now, more })
+    if (more !== null) {
+      await this.appears(more)
+      await this.forget({ ...now, one: mine, more })
+    }
     for (const id of ['read', 'change', 'delete', 'owners', 'areas'] as const) this.right(id)
     this.time()
   }
@@ -285,6 +314,11 @@ class Checker {
     else if (shown.text !== text) this.wrong(check, `makes another text out of what it is given: ${otherText(text, shown.text)}`)
     else return true
     return false
+  }
+
+  /** Waits until an entry can be read. What does not come in time is a mistake of whatever is looked at next. */
+  private appears(id: string, area = this.area): Promise<boolean> {
+    return this.soon(async () => (await this.read(id, area)) !== 'gone')
   }
 
   private async twice(id: string, entry: NewMemory): Promise<void> {
@@ -344,7 +378,8 @@ class Checker {
     })
     if (ids === null) return
     if (!isFound) this.wrong('find', 'does not find an entry by a question that is about it')
-    const [few, everywhere, ofSecond] = [await finds(1, first), await finds(10), await finds(10, second)]
+    const isEverywhere = this.options.findsWithinOwner !== true
+    const [few, everywhere, ofSecond] = [await finds(1, first), isEverywhere ? await finds(10) : null, await finds(10, second)]
     for (const got of [ids as string[], idsOf(ofSecond)]) if (got.includes(now.elsewhere)) this.wrong('areas', '"find" finds an entry of another area')
     if ((ids as string[]).includes(now.other) || idsOf(ofSecond).includes(now.one)) this.wrong('owners', '"find" finds an entry of another owner')
     if (idsOf(few).length > 1) this.wrong('find', 'gives more entries than "most" says')
@@ -365,7 +400,7 @@ class Checker {
   private async pages(): Promise<void> {
     if (!this.has('list')) return void this.found.set('pages', { is: 'missing', problem: 'There is no list.' })
     const { third } = this.owners
-    const count = this.times.toSorted((one, other) => one - other)[this.times.length >> 1]! <= QUICK_MS ? MANY : FEW
+    const count = this.options.isLongAlways === true || this.times.toSorted((one, other) => one - other)[this.times.length >> 1]! <= QUICK_MS ? MANY : FEW
     const rest = Array.from({ length: count }, (_, at) => this.entry(third, `Fact ${at + 1} about a third made-up customer.`))
     const ids: string[] = []
     await Promise.all(Array.from({ length: SIDE_BY_SIDE }, async () => {
@@ -389,6 +424,7 @@ class Checker {
 
   private async delete(id: string, owner: string): Promise<void> {
     if ((await this.value(memoryCalls.delete(this.area, id), this.done)) === null) return
+    this.written = this.written.filter((one) => one.id !== id)
     let isGone: boolean | null = null
     await this.soon(async () => (isGone = await this.isGone(id)) !== false)
     if (isGone === false) return this.wrong('delete', `still shows an entry ${SHOWS_WITHIN_MS / 1000} seconds after it was deleted`)
@@ -399,7 +435,8 @@ class Checker {
   }
 
   /** Every call with a key that is not the right one, or with none. */
-  private async locked(key: 'wrong' | 'none', id: string, entry: NewMemory): Promise<void> {
+  private isAsBefore = (got: KeptMemory | 'gone' | null): boolean => got !== null && got !== 'gone' && got.text === this.says
+  private async locked(key: 'wrong' | 'none', id: string, entry: NewMemory, wasThere: boolean): Promise<void> {
     const { first } = this.owners
     const check = key === 'wrong' ? 'wrong_key' : 'no_key'
     const calls = [
@@ -408,10 +445,12 @@ class Checker {
     ].filter(({ call }) => this.has(call))
     for (const request of calls) {
       const { status } = await this.ask(request, key)
+      // it does not have this call, and nobody has asked for it before
+      if (request.call === 'forget' && status !== null && isLeftOut('forget', status)) continue
       if (status !== 401 && status !== 403) this.wrong(check, `answers ${status ?? 'nothing'} to ${quoted(request.call)}${key === 'none' ? ' without a key' : ''}, must be 401`)
     }
     const after = await this.read(id)
-    if (after !== null && (after === 'gone' || after.text !== this.says)) this.wrong(check, `does the work all the same: somebody ${key === 'none' ? 'without a key' : 'with another key'} has changed or deleted an entry`)
+    if (wasThere && after !== null && !this.isAsBefore(after)) this.wrong(check, `does the work all the same: somebody ${key === 'none' ? 'without a key' : 'with another key'} has changed or deleted an entry`)
     this.right(check)
   }
 
@@ -448,19 +487,50 @@ class Checker {
 
   /** Nothing of the check stays. What the service does not do is written down already. */
   async tidy(): Promise<void> {
-    const send = (request: MemoryRequest) => this.send(request, 'right').catch(() => null)
     if (this.written.length === 0) return
     if (this.found.get('forget')?.is === 'ok') {
-      await Promise.all([...Object.values(this.owners).map((owner) => send(memoryCalls.forget(this.area, owner))), send(memoryCalls.forget(this.otherArea, this.owners.first))])
+      await Promise.all(this.places().map(({ area, owner }) => this.quietly(memoryCalls.forget(area, owner))))
       return
     }
-    const rest = [...this.written]
+    let rest = this.written
+    for (let before = Infinity; rest.length > 0 && rest.length < before; ) {
+      // a service that finds an entry only in a list, and shows not all of it, has the others when the first ones are gone
+      if (before !== Infinity) await this.options.pause(SHOWS_OTHERS_MS)
+      before = rest.length
+      rest = await this.stays(rest)
+    }
+    // those whose answer was lost have no id here
+    const strays = this.has('list') ? (await Promise.all(this.places().map((place) => this.strays(place)))).flat() : []
+    if (strays.length === 0) return
+    await this.options.pause(SHOWS_OTHERS_MS)
+    await this.stays(strays)
+  }
+  /** Where the check has written. */
+  private places = (): Array<{ area: string; owner: string }> => [...Object.values(this.owners).map((owner) => ({ area: this.area, owner })), { area: this.otherArea, owner: this.owners.first }]
+  private quietly = (request: MemoryRequest): Promise<MemoryAnswer | null> => this.send(request, 'right').catch(() => null)
+  /** Deletes these, and gives those that it could not. */
+  private async stays(some: Array<{ area: string; id: string }>): Promise<Array<{ area: string; id: string }>> {
+    const [left, stays] = [[...some], [] as typeof some]
     await Promise.all(Array.from({ length: SIDE_BY_SIDE }, async () => {
-      for (let next = rest.pop(); next !== undefined; next = rest.pop()) await send(memoryCalls.delete(next.area, next.id))
+      for (let one = left.pop(); one !== undefined; one = left.pop()) if (!isDone(await this.quietly(memoryCalls.delete(one.area, one.id)))) stays.push(one)
     }))
+    return stays
+  }
+  private async strays({ area, owner }: { area: string; owner: string }): Promise<Array<{ area: string; id: string }>> {
+    const found: Array<{ area: string; id: string }> = []
+    let after: string | null = null
+    for (let page = 0; page === 0 || (after !== null && page < MANY); page++) {
+      const answer: MemoryAnswer | null = await this.quietly(memoryCalls.list(area, { owner }, after))
+      const read = answer !== null && answer.status !== null && isDone(answer) ? readMemoryPage(answer.json) : null
+      if (!read?.ok) break
+      found.push(...read.value.entries.map(({ id }) => ({ area, id })))
+      after = read.value.next
+    }
+    return found
   }
 }
 
+const isDone = (answer: { status: number | null } | null): boolean => answer !== null && answer.status !== null && answer.status >= 200 && answer.status <= 299
 const idsOf = (found: Array<{ id: string }> | 'gone' | null): string[] => (Array.isArray(found) ? found.map(({ id }) => id) : [])
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`
 

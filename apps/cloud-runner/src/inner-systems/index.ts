@@ -60,6 +60,11 @@ export class InnerSystems {
     this.folder.prepare()
   }
 
+  /** The file with the certificates of the relays' own authorities; it is there while there are any. */
+  get certificates(): string {
+    return this.folder.files.authorities
+  }
+
   /** Every answer of the heartbeat says it, so a fetch that failed is tried again with the next one. */
   onHeartbeat(version: string | undefined): Promise<void> {
     this.fetching ??= this.follow(version).finally(() => (this.fetching = null))

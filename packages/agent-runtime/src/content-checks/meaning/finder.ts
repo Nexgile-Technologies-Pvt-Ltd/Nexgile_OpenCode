@@ -1,7 +1,7 @@
 /**
- * Asks the small models for names, addresses and user names, and for what can hurt people. They work in a process of its own (`worker.ts`), because it computes on the thread
- * that asks, and because a text that ends or hangs it must not end the Runtime. The process starts with the first text and ends when nobody
- * asked for a while. No text goes into an error, a line of the log or a metric, and none leaves the machine.
+ * Asks the small models for names, addresses and user names, for towns, organisations and jobs, and for what can hurt people. They work in a
+ * process of their own (`worker.ts`), because it computes on the thread that asks, and because a text that ends or hangs it must not end the
+ * Runtime. The process starts with the first text and ends when nobody asked for a while. No text goes into an error, a line of the log or a metric, and none leaves the machine.
  *
  * When the process cannot work, nothing that has to be looked at goes on: `MeaningsAway`. The engine tries such a step again, with longer and
  * longer pauses, until it can.
@@ -11,7 +11,8 @@ import { freeMemoryBytes, residentBytes } from '@nexgile/text-vectors/memory'
 import { NotNow } from '../../contracts/index.ts'
 import type { FoundMeaning } from './find-meanings.ts'
 import type { HarmCounts } from '../harm/find-harms.ts'
-import { type FinderAnswer, type FinderRequest, fromNumbers, type LooksFor } from './protocol.ts'
+import type { FoundPlace } from '../places/find-places.ts'
+import { type FinderAnswer, type FinderRequest, fromNumbers, type LooksFor, placesFromNumbers } from './protocol.ts'
 
 /** Why it cannot work here now. */
 export type WhyAway = 'too_little_memory' | 'does_not_start' | 'closed'
@@ -21,7 +22,7 @@ const WORDS: Readonly<Record<WhyAway, string>> = {
   closed: 'the program is stopping',
 }
 
-const SOUGHT: Readonly<Record<LooksFor, string>> = { meanings: 'Names and addresses', harms: 'Hate, threats, sexual content and self-harm' }
+const SOUGHT: Readonly<Record<LooksFor, string>> = { meanings: 'Names and addresses', places: 'Towns, countries, regions, organisations and jobs', harms: 'Hate, threats, sexual content and self-harm' }
 
 /** The process cannot look now, so the text did not go on. It passes: when memory is free again, the process starts. */
 export class MeaningsAway extends NotNow {
@@ -33,6 +34,8 @@ export class MeaningsAway extends NotNow {
 export interface MeaningFinder {
   /** What each text holds, in the order of the texts. Rejects with `MeaningsAway` when it cannot be said now. */
   find(texts: readonly string[], signal?: AbortSignal): Promise<ReadonlyArray<readonly FoundMeaning[]>>
+  /** The towns, countries, regions, organisations and jobs of each text, in the same order. Of one place in a text there can be several finds, the likeliest kind first. */
+  places(texts: readonly string[], signal?: AbortSignal): Promise<ReadonlyArray<readonly FoundPlace[]>>
   /** How many sentences of each text can hurt people, by subject and level. The same order, and the same reasons to reject. */
   harms(texts: readonly string[], signal?: AbortSignal): Promise<readonly HarmCounts[]>
   /** Null when it can work here, and why not. */
@@ -54,7 +57,7 @@ export interface MeaningFinderOptions {
   onStart?: (pid: number) => void
 }
 
-/** The process takes about 130 MB, and up to 200 MB with a document of a million characters. */
+/** The process takes about 130 MB, 25 MB more with towns and jobs, and up to 245 MB with a document of a million characters. */
 const NEEDS_BYTES = 250 * 1024 * 1024
 const MAX_BYTES = 1024 * 1024 * 1024
 /** So many characters go to the process in one line. A single longer text goes alone. */
@@ -290,6 +293,7 @@ export function processMeaningFinder(options: MeaningFinderOptions = {}): Meanin
 
   return {
     find: async (texts, signal) => (await look('meanings', texts, signal)).map(fromNumbers),
+    places: async (texts, signal) => (await look('places', texts, signal)).map(placesFromNumbers),
     harms: (texts, signal) => look('harms', texts, signal),
     async whyNot() {
       try {

@@ -60,6 +60,8 @@ export interface InnerRule {
   what: string
   /** Who may: folders. */
   by: string[]
+  /** Single files that may too, for a reason of their own. */
+  also?: string[]
   why: string
 }
 
@@ -78,6 +80,9 @@ export const INNER_RULES: InnerRule[] = [
     what: 'packages/agent-runtime/src/connectors',
     // apps/agent-runtime makes the connectors and hands them to the gateway
     by: ['packages/agent-runtime/src/gateway', 'apps/agent-runtime/src'],
+    // a memory service is no business system: an administrator has connected it for the whole area, and no agent calls it. These two take the client of MCP, and the
+    // words for a line that breaks (#2166)
+    also: ['packages/agent-runtime/src/agent-memory/service/http.ts', 'packages/agent-runtime/src/agent-memory/service/mcp/server.ts'],
     why: 'only the gateway calls a business system',
   },
   {
@@ -424,8 +429,8 @@ export function scopeProblems(root: string, { rules = RULES, inner = INNER_RULES
         /** Whether the import is of this folder, or of this package. */
         const isOf = (what: string): boolean => (file !== null && within(file, what)) || (!name.startsWith('.') && from === what)
         const complain = (rest: string) => problems.add(`${path}:${line}: imports ${JSON.stringify(written)}${rest}`)
-        for (const { what, by, why } of inner) {
-          if (isOf(what) && ![what, ...by].some(one => within(path, one))) complain(`, but ${why}. Only ${by.length === 0 ? 'tests' : by.join(' and ')} may import ${what}`)
+        for (const { what, by, also = [], why } of inner) {
+          if (isOf(what) && ![what, ...by, ...also].some(one => within(path, one))) complain(`, but ${why}. Only ${by.length === 0 ? 'tests' : by.join(' and ')} may import ${what}`)
         }
         for (const { path: closed, may, why } of selfContained) {
           if (within(path, closed) && ![closed, ...may].some(isOf)) complain(`, but ${why}. Beside its own files, ${closed} may import ${may.length === 0 ? 'nothing' : `only ${may.join(' and ')}`}`)

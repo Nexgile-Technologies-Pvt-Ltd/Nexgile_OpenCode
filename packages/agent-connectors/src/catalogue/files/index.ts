@@ -3,6 +3,7 @@ import type { AppDescription } from '../../schema/index.ts'
 import type { ShownExamples } from '../example.ts'
 
 export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDescription }>>> = {
+  "algolia": () => import('./algolia.ts'),
   "apollo": () => import('./apollo.ts'),
   "arxiv": () => import('./arxiv.ts'),
   "asana": () => import('./asana.ts'),
@@ -11,6 +12,7 @@ export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDesc
   "clickup": () => import('./clickup.ts'),
   "confluence": () => import('./confluence.ts'),
   "confluence-data-center": () => import('./confluence-data-center.ts'),
+  "contentful": () => import('./contentful.ts'),
   "discord": () => import('./discord.ts'),
   "docusign": () => import('./docusign.ts'),
   "dropbox": () => import('./dropbox.ts'),
@@ -29,6 +31,7 @@ export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDesc
   "linear": () => import('./linear.ts'),
   "linkedin": () => import('./linkedin.ts'),
   "microsoft-365": () => import('./microsoft-365.ts'),
+  "n8n": () => import('./n8n.ts'),
   "notion": () => import('./notion.ts'),
   "salesforce": () => import('./salesforce.ts'),
   "sap-s4hana": () => import('./sap-s4hana.ts'),
@@ -46,6 +49,7 @@ export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDesc
 }
 
 export const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: ShownExamples }>>> = {
+  "algolia": () => import('./algolia.examples.ts'),
   "apollo": () => import('./apollo.examples.ts'),
   "arxiv": () => import('./arxiv.examples.ts'),
   "asana": () => import('./asana.examples.ts'),
@@ -54,6 +58,7 @@ export const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: Sho
   "clickup": () => import('./clickup.examples.ts'),
   "confluence": () => import('./confluence.examples.ts'),
   "confluence-data-center": () => import('./confluence-data-center.examples.ts'),
+  "contentful": () => import('./contentful.examples.ts'),
   "discord": () => import('./discord.examples.ts'),
   "docusign": () => import('./docusign.examples.ts'),
   "dropbox": () => import('./dropbox.examples.ts'),
@@ -72,6 +77,7 @@ export const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: Sho
   "linear": () => import('./linear.examples.ts'),
   "linkedin": () => import('./linkedin.examples.ts'),
   "microsoft-365": () => import('./microsoft-365.examples.ts'),
+  "n8n": () => import('./n8n.examples.ts'),
   "notion": () => import('./notion.examples.ts'),
   "salesforce": () => import('./salesforce.examples.ts'),
   "sap-s4hana": () => import('./sap-s4hana.examples.ts'),

@@ -6,7 +6,7 @@
  * Nothing of a text is kept here. The values that are hidden go to `values`, and whoever calls this decides where that is.
  */
 import { severerOf, type Severity, severityOfHarm, severityOfRule } from '@nexgile/agent-spec/content-rules'
-import type { ContentAllowed, ContentAnswer, ContentPlace, Json, PersonalWord } from '../contracts/index.ts'
+import { CONTENT_MEANINGS, type ContentAllowed, type ContentAnswer, type ContentChecks, type ContentPlace, type Json, type PersonalWord } from '../contracts/index.ts'
 import { CheckAway } from '../content-checks/check-away.ts'
 import { createContentChecks } from '../content-checks/checks.ts'
 import { type SaysTopics, tryFit } from '../content-checks/alone/try-fit.ts'
@@ -177,6 +177,9 @@ class Guarding {
   private refused = false
   private holdsOrder: boolean
 
+  /** For what needs only the values of the talk. */
+  private readonly checks: ContentChecks
+
   constructor(
     private readonly call: GuardCall,
     private readonly options: GuardOptions,
@@ -184,6 +187,7 @@ class Guarding {
   ) {
     this.allowed = (call.allowed ?? []).filter((one): one is ContentAllowed => !one.startsWith('tool:') && one !== 'order')
     this.holdsOrder = call.holdsOrder === true
+    this.checks = createContentChecks({ values: options.values, policyOf: () => policy })
   }
 
   async answer(): Promise<GuardAnswer> {
@@ -211,12 +215,13 @@ class Guarding {
     return checked as T
   }
 
-  /** The names and addresses that this talk has hidden so far, by their signs. A single word is no name wherever it stands: `Will`, `Rose`. */
+  /** The names, addresses and whatever else only its meaning gives away that this talk has hidden so far, by their signs. A single word is no name wherever it stands: `Will`, `Rose`. */
   private async names(): Promise<NamesOfTalk> {
     const all = await this.options.values.allOf(this.options.ref)
     return new Map([...all].flatMap(([sign, value]): Array<[string, PersonalWord]> => {
-      const is = signsIn(sign)[0]?.kind
-      return (is === 'name' || is === 'address' || is === 'user_name') && (is === 'user_name' || /\p{L}[\s,]+\S*\p{L}/u.test(value)) ? [[sign, { value, is }]] : []
+      const kind = signsIn(sign)[0]?.kind
+      const is = CONTENT_MEANINGS.find((one) => one === kind)
+      return is !== undefined && (is === 'user_name' || /\p{L}[\s,]+\S*\p{L}/u.test(value)) ? [[sign, { value, is }]] : []
     }))
   }
 
@@ -319,14 +324,15 @@ class Guarding {
     const { name, values, onlyReads = false } = this.call.tool!
     const { ref } = this.options
     const at = (path: string): string => `/tool/values${path}`
-    const wanted = await this.mended(values ?? {})
+    const { inputs } = await this.checks.daysInSigns!({ ...ref, value: { text: '', inputs: [await this.mended<Json>(values ?? {})] } })
+    const wanted = inputs[0]!
     const looked = await this.lookedAll(wanted, async () => {
       const checked = await this.look<Json>('to_system', wanted, at)
       return this.refused ? null : { checked }
     }, ({ checked }) => checked)
     if (looked === null) return this.end(null)
     const { checked } = looked
-    const { value, unknown } = await createContentChecks({ values: this.options.values, policyOf: () => this.policy }).reveal({ ...ref, value: checked })
+    const { value, unknown } = await this.checks.reveal({ ...ref, value: checked })
     if (unknown.length > 0) {
       const at0 = [...new Set(unknown.map(({ path }) => at(path)))]
       this.finds.add({ what: 'sign', kind: 'not_known', name: null, rule: 'refuse', severity: 'high', count: unknown.length, at: at0 })
@@ -357,7 +363,7 @@ class Guarding {
   private async reply(): Promise<GuardAnswer> {
     const { text = '', isBeginning = false, restore = false } = this.call
     const { ref, outside = [] } = this.options
-    const written = await this.mended(text)
+    const { text: written } = await this.checks.daysInSigns!({ ...ref, value: { text: await this.mended(text), inputs: [] } })
     const settled = isBeginning ? settledBySentence(written, { policy: this.policy, outside, areaId: ref.areaId }) : null
     if (isBeginning && (settled === null || settled === 0)) return this.end({ text: '' }, undefined, { settled: 0 })
     const said = settled === null ? written : written.slice(0, settled)

@@ -307,6 +307,8 @@ export interface PermissionsContext {
   workspaceRootPath: string;
   /** Active source slugs for source-specific rules */
   activeSourceSlugs?: string[];
+  /** Commands that this session may run although it only reads (`session-limits.ts`): their beginnings, word by word. */
+  readCommands?: readonly string[];
 }
 
 // ============================================================
@@ -829,6 +831,12 @@ class PermissionsConfigCache {
       }
     }
 
+    // What somebody said only reads, for this session (AUT-6)
+    for (const command of context.readCommands ?? []) {
+      const source = `^${command.trim().split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')}(?=\\s|$)`;
+      merged.readOnlyBashPatterns.push({ regex: new RegExp(source), source, comment: 'A command that this thread may run to read' });
+    }
+
     // The preset's rules come last: the workspace's own rules are checked first.
     const preset = wsConfig?.preset ?? defaultConfig?.preset;
     if (preset) {
@@ -1050,7 +1058,7 @@ class PermissionsConfigCache {
 
   private buildCacheKey(context: PermissionsContext): string {
     const sources = context.activeSourceSlugs?.sort().join(',') ?? '';
-    return `${context.workspaceRootPath}::${sources}`;
+    return `${context.workspaceRootPath}::${sources}${context.readCommands?.length ? `::${JSON.stringify(context.readCommands)}` : ''}`;
   }
 
   /**

@@ -40,9 +40,9 @@ export const PULL_REQUEST_LIMITS = {
   bodyChars: 100_000,
 } as const
 
-const Sha = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, { message: 'the whole id of a commit' })
+export const PullRequestSha = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, { message: 'the whole id of a commit' })
 const whole = z.number().int().min(0)
-const Number_ = z.coerce.number().int().min(1).max(2_147_483_647)
+export const PullRequestNumber = z.coerce.number().int().min(1).max(2_147_483_647)
 const Text = z.string().max(1_000)
 const Path = z.string().min(1).max(4_096)
 
@@ -73,7 +73,7 @@ const Author = z.strictObject({
 export type PullRequestAuthor = z.infer<typeof Author>
 
 const Entry = z.strictObject({
-  repository: Repository, number: Number_, title: Text, url: z.string().max(2_048), state: z.enum(PULL_REQUEST_STATES), author: Author, checks: z.enum(PULL_REQUEST_CHECKS), review: z.enum(PULL_REQUEST_REVIEWS),
+  repository: Repository, number: PullRequestNumber, title: Text, url: z.string().max(2_048), state: z.enum(PULL_REQUEST_STATES), author: Author, checks: z.enum(PULL_REQUEST_CHECKS), review: z.enum(PULL_REQUEST_REVIEWS),
   waitsForMe: z.boolean(), additions: whole.nullable(), deletions: whole.nullable(), files: whole.nullable(), openedAt: Timestamp.nullable(), changedAt: Timestamp.nullable(),
 })
 export type PullRequestEntry = z.infer<typeof Entry>
@@ -114,8 +114,8 @@ export type PullRequestCheck = z.infer<typeof Check>
 
 export const PullRequestPageAnswer = z.strictObject({
   repository: Repository.extend({ url: z.string().max(2_048).nullable() }),
-  number: Number_, title: Text, url: z.string().max(2_048), state: z.enum(PULL_REQUEST_STATES), author: Author,
-  head: Sha, headRef: Text, baseRef: Text,
+  number: PullRequestNumber, title: Text, url: z.string().max(2_048), state: z.enum(PULL_REQUEST_STATES), author: Author,
+  head: PullRequestSha, headRef: Text, baseRef: Text,
   body: z.string().max(PULL_REQUEST_LIMITS.bodyChars), isBodyCut: z.boolean(),
   checks: z.array(Check).max(500), checksAre: z.enum(PULL_REQUEST_CHECKS), review: z.enum(PULL_REQUEST_REVIEWS), reviewers: z.array(Reviewer).max(500),
   /** How many approvals a merge waits for; null: the Git host says no number. */
@@ -130,7 +130,7 @@ export const PullRequestPageAnswer = z.strictObject({
 export type PullRequestPageAnswer = z.infer<typeof PullRequestPageAnswer>
 
 export const PullRequestCommitsAnswer = z.strictObject({
-  commits: z.array(z.strictObject({ sha: Sha, title: Text, author: z.string().max(320).nullable(), at: Timestamp.nullable() })).max(PULL_REQUEST_LIMITS.commits),
+  commits: z.array(z.strictObject({ sha: PullRequestSha, title: Text, author: z.string().max(320).nullable(), at: Timestamp.nullable() })).max(PULL_REQUEST_LIMITS.commits),
   isMore: z.boolean(),
   known: PullRequestPageAnswer.shape.known,
 })
@@ -159,7 +159,7 @@ const ChangedFile = z.strictObject({
 export type PullRequestFile = z.infer<typeof ChangedFile>
 
 export const PullRequestFilesAnswer = z.strictObject({
-  head: Sha,
+  head: PullRequestSha,
   files: z.array(ChangedFile).max(PULL_REQUEST_LIMITS.files),
   /** There are more than these. */
   isMore: z.boolean(),
@@ -170,7 +170,7 @@ export const PullRequestFilesAnswer = z.strictObject({
 export type PullRequestFilesAnswer = z.infer<typeof PullRequestFilesAnswer>
 
 export const PullRequestDifferencesAnswer = z.strictObject({
-  head: Sha,
+  head: PullRequestSha,
   /** `difference`: the hunks of a unified diff. `isCut`: the file has more than fits here. */
   files: z.array(z.strictObject({ file: whole, path: Path, difference: z.string().nullable(), isCut: z.boolean() })).max(PULL_REQUEST_LIMITS.differencesAtOnce),
 })
@@ -178,7 +178,7 @@ export type PullRequestDifferencesAnswer = z.infer<typeof PullRequestDifferences
 
 const Side = z.enum(['old', 'new'])
 export const PullRequestSearchAnswer = z.strictObject({
-  head: Sha,
+  head: PullRequestSha,
   /** `line` null: the name of the file has the words. */
   hits: z.array(z.strictObject({ file: whole, side: Side, line: z.number().int().min(1).nullable(), text: z.string().max(300) })).max(PULL_REQUEST_LIMITS.searchHits),
   isMore: z.boolean(),
@@ -186,9 +186,9 @@ export const PullRequestSearchAnswer = z.strictObject({
 export type PullRequestSearchAnswer = z.infer<typeof PullRequestSearchAnswer>
 
 /** Lines of the difference that show a sentence. */
-const Place = z.strictObject({ path: Path, side: Side, from: z.number().int().min(1), to: z.number().int().min(1) })
-export type PullRequestPlace = z.infer<typeof Place>
-const Said = z.strictObject({ text: z.string().min(1).max(600), places: z.array(Place).min(1).max(6) })
+export const PullRequestPlace = z.strictObject({ path: Path, side: Side, from: z.number().int().min(1), to: z.number().int().min(1) })
+export type PullRequestPlace = z.infer<typeof PullRequestPlace>
+const Said = z.strictObject({ text: z.string().min(1).max(600), places: z.array(PullRequestPlace).min(1).max(6) })
 export type PullRequestSaid = z.infer<typeof Said>
 
 /**
@@ -203,7 +203,7 @@ export const PullRequestExplanation = z.strictObject({
   state: z.enum(['none', 'writing', 'written', 'failed']),
   problem: z.enum(PULL_REQUEST_EXPLANATION_PROBLEMS).nullable(),
   /** The commit that the words were written for; null: there are none. Another one than was asked about: of an earlier one, what its lines still show. */
-  head: Sha.nullable(),
+  head: PullRequestSha.nullable(),
   what: z.array(Said).max(20),
   /** In what order to read, in groups that belong together. */
   order: z.array(z.strictObject({ name: z.string().min(1).max(80), why: z.string().max(300), paths: z.array(Path).min(1).max(PULL_REQUEST_LIMITS.files) })).max(30),
@@ -218,17 +218,17 @@ export type PullRequestExplanation = z.infer<typeof PullRequestExplanation>
 const ExplanationAnswer = z.strictObject({ explanation: PullRequestExplanation })
 
 export const PullRequestReadFilesBody = z.strictObject({
-  head: Sha,
+  head: PullRequestSha,
   files: z.array(z.strictObject({ path: Path, digest: z.string().min(1).max(64) })).min(1).max(PULL_REQUEST_LIMITS.files),
   isRead: z.boolean(),
 })
 export type PullRequestReadFilesBody = z.infer<typeof PullRequestReadFilesBody>
-export const PullRequestExplainBody = z.strictObject({ head: Sha, /** Write it once more, also when it is there. */ isAgain: z.boolean().default(false) })
+export const PullRequestExplainBody = z.strictObject({ head: PullRequestSha, /** Write it once more, also when it is there. */ isAgain: z.boolean().default(false) })
 export type PullRequestExplainBody = z.infer<typeof PullRequestExplainBody>
 
 const Org = z.strictObject({ orgId: Id })
-const One = z.strictObject({ orgId: Id, repositoryId: Id, number: Number_ })
-const AtHead = z.strictObject({ head: Sha })
+const One = z.strictObject({ orgId: Id, repositoryId: Id, number: PullRequestNumber })
+const AtHead = z.strictObject({ head: PullRequestSha })
 const FileNumbers = z.string().regex(/^\d{1,4}(?:,\d{1,4}){0,19}$/, { message: `at most ${PULL_REQUEST_LIMITS.differencesAtOnce} numbers of files, with a comma between them` }).transform((s) => [...new Set(s.split(',').map(Number))])
 const at = '/api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number'
 const reads = { auth: 'session_or_token', scopes: ['pull_requests:read'], scope: 'org' } as const
@@ -248,7 +248,7 @@ export const PULL_REQUESTS_ROUTES = {
   /** The one that has this address at its Git host. */
   'pullRequests.find': defineRoute({
     id: 'pullRequests.find', method: 'GET', path: '/api/v1/orgs/:orgId/pull-requests/find', params: Org, query: z.strictObject({ url: z.string().trim().min(8).max(2_048) }),
-    response: z.strictObject({ repositoryId: Id, number: Number_ }), ...reads,
+    response: z.strictObject({ repositoryId: Id, number: PullRequestNumber }), ...reads,
   }),
   'pullRequests.get': defineRoute({ id: 'pullRequests.get', method: 'GET', path: at, params: One, response: PullRequestPageAnswer, answerSeconds: 30, ...reads }),
   'pullRequests.commits': defineRoute({ id: 'pullRequests.commits', method: 'GET', path: `${at}/commits`, params: One, query: AtHead, response: PullRequestCommitsAnswer, answerSeconds: 60, ...reads }),

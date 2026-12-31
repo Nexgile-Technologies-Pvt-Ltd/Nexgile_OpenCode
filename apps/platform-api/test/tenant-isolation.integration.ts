@@ -46,6 +46,8 @@ beforeAll(async () => {
   // A route behind a rollout flag is reached, not refused for the flag. The closed beta stays off: it would let none of these people in.
   for (const flag of FLAGS.filter((f) => !f.killSwitch && f.key !== 'cloud.beta_allowlist')) await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${flag.key}, ${{ enabled: true, percent: 100 }}::jsonb, now(), 'test')`
   await w.deps.flags.refresh()
+  // CTL-4: as the service does at its start; before, nobody is let in who might be refused
+  await w.deps.addressLists.reread()
   ctx = await twoOrgs(w, 'iso')
   // as main.ts does: the routes of threads, and of the hosts that hear of them
   configureCoworkThreads(coworkThreadsEnvOf(w.deps))

@@ -25,8 +25,9 @@ export const InvitableRoleSchema = z.enum(INVITABLE_ROLES)
  * `studio.project.view` (STU-1): every member sees Studio's projects.
  * `environment.read` (MCH-3): every member sees which environments there are and how old their builds are, not what the builds printed.
  * `security.read` (SCN-1): every member sees the security findings of the repositories that they may open.
+ * `incidents.read` (AUT-6): every member sees what an agent found out about the alarms of the Specs projects that they may read.
  */
-const EVERY_MEMBER = ['org.read', 'member.list', 'member.leave', 'repo.list', 'workspace.list', 'environment.read', 'specs.search', 'skills.read', 'skills.install', 'studio.project.view', 'security.read'] as const
+const EVERY_MEMBER = ['org.read', 'member.list', 'member.leave', 'repo.list', 'workspace.list', 'environment.read', 'specs.search', 'skills.read', 'skills.install', 'studio.project.view', 'security.read', 'incidents.read'] as const
 const ADMINS = [
   'org.update',
   'member.invite',
@@ -34,6 +35,8 @@ const ADMINS = [
   'member.role.update',
   // CTL-3: the organisation's own roles: make them, and say who has which
   'role.manage',
+  // CTL-6: the named sets of rules: make them, and say where each one holds
+  'rules.manage',
   // SGN-2: see every guest, end their access, and set the rules for them
   'guest.manage',
   'git.installation.manage',
@@ -48,6 +51,8 @@ const ADMINS = [
   // CTL-1: say what the organisation and its people may spend
   'budget.manage',
   'api_token.service.manage',
+  // CTL-4: from which addresses the organisation is reached
+  'org.addresses.manage',
   // the company's directory over SCIM: its token has this role; a person never calls it
   'directory.sync',
   'workspace.manage',
@@ -78,14 +83,16 @@ const ADMINS = [
   'studio.people.manage',
   // SCN-1: who may accept a security finding, and who is told of a new one
   'security.manage',
+  // AUT-6: set up an agent that looks into alarms; its threads have the rights of whoever does
+  'incidents.manage',
 ] as const
 
 /** Creating a workspace (PLT-07), changing a page of a repository's wiki (WIS-3), asking a database of the organisation (WIS-4) and a spec project (SPC-01), publishing a skill (SAG-03), building in Studio (STU-1), saying who sees a project there that they manage (ORG-1), locking it (ORG-4), looking after a unit that they manage (ORG-3) and saying what becomes of a security finding (SCN-1): every role but the view-only one. `specs.work`: the role in a spec project counts as it is, not as a Viewer's at most. `cowork.*`: what somebody does in a workspace that they were let into (CTL-3, rights.ts). */
-const WRITERS = ['workspace.create', 'cowork.approve', 'cowork.browser.sign_ins', 'cowork.browser.use', 'cowork.comment', 'cowork.files.change', 'cowork.merge', 'cowork.settings', 'cowork.sources.use', 'cowork.terminal', 'cowork.threads.start', 'specs.work', 'data.ask', 'wiki.edit', 'specs.project.create', 'skills.publish', 'studio.project.create', 'studio.package.edit', 'studio.project.lock', 'studio.project.share', 'studio.unit.manage', 'security.write'] as const
+const WRITERS = ['workspace.create', 'cowork.approve', 'cowork.browser.sign_ins', 'cowork.browser.use', 'cowork.comment', 'cowork.files.change', 'cowork.merge', 'incidents.write', 'cowork.settings', 'cowork.sources.use', 'cowork.terminal', 'cowork.threads.start', 'specs.work', 'data.ask', 'wiki.edit', 'specs.project.create', 'skills.publish', 'studio.project.create', 'studio.package.edit', 'studio.project.lock', 'studio.project.share', 'studio.unit.manage', 'security.write'] as const
 
 /** The actions each role has on its organisation without a resource grant, sorted. */
 export const ROLE_ACTIONS: Readonly<Record<OrgRole, readonly string[]>> = {
-  owner: [...EVERY_MEMBER, ...ADMINS, ...WRITERS, 'org.delete', 'org.restore', 'org.transfer', 'billing.manage', 'org.sso.manage', 'studio.store.give', 'studio.hosted.order', 'test_data.real'].sort(),
+  owner: [...EVERY_MEMBER, ...ADMINS, ...WRITERS, 'org.delete', 'org.restore', 'org.transfer', 'billing.manage', 'org.sso.manage', 'studio.store.give', 'review.approvals.unlock', 'studio.hosted.order', 'test_data.real'].sort(),
   admin: [...EVERY_MEMBER, ...ADMINS, ...WRITERS].sort(),
   editor: [...EVERY_MEMBER, ...WRITERS].sort(),
   viewer: [...EVERY_MEMBER].sort(),

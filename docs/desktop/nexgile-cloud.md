@@ -86,6 +86,11 @@ organisation of the person has the switch `cloud.handoff` on, and the chat has a
 chat](../cloud/move-a-chat.md) says what goes along, what stays and how it is sent; [For the
 person](../cloud/move-a-chat.md#for-the-person) describes the panel.
 
+**Bring it back** at the card of such a chat, **Go on on my computer** in a window of a cloud workspace, and a link of the
+web app open the question that brings a chat of the cloud to this computer: into the chat that it came from, in a folder of
+its own beside yours, in yours while nothing is open in it, or in a new one ([Back to the
+computer](../cloud/move-a-chat.md#back-to-the-computer)).
+
 ## The Work items view
 
 **Work items** appears in the sidebar while the active workspace has the `nexgile-specs` source. Without a
@@ -217,6 +222,7 @@ lists is sent, and nothing else.
 | `<CONFIG_DIR>/work-items-outbox.json` | Changes waiting to be sent: workspace, organisation, item key, status or pull request address, request id, times. No brief, comment or reason. Mode 0600; deleted at sign-out once empty. |
 | `<CONFIG_DIR>/work-items-runs.json` | The runs started here: item key and id, project, thread or spec task, the status the run last set, linked pull requests. No text. Mode 0600. |
 | `<CONFIG_DIR>/chat-moves/` | Chats that are on their way to a cloud workspace: for each a small record (workspaces, chat, size, how far it is) and the packed file until it is there. Mode 0600; both are deleted when the chat is there or was stopped. What arrived stands in the chat itself. |
+| `<CONFIG_DIR>/chats-from-cloud/` | The same for chats that come from the cloud: a record and the file while it is loaded, and in `taking` what is needed to take back a move that did not end. Mode 0600; deleted when the chat is here or was stopped. |
 
 `CONFIG_DIR` is `~/.nexgile-opencode` unless `NEXGILE_CONFIG_DIR` is set. Tokens are kept only in the app's
 encrypted credential store.

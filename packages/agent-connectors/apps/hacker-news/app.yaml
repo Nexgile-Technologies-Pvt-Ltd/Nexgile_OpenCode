@@ -7,7 +7,8 @@ words:
   en: [news, technology news, startups, programmers, software news, what do developers say, discussion, opinions, comments, front page, Ask HN, Show HN, Y Combinator, trends, market research]
   de: [Nachrichten, Neuigkeiten aus der Technik, Start-ups, Programmierer, Neues über Software, was sagen Entwickler, Diskussion, Meinungen, Kommentare, Startseite, Ask HN, Show HN, Y Combinator, Trends, Marktforschung]
 docs: { url: "https://github.com/HackerNews/API", read: 2026-12-31 }
-tried_with: made_up_service
+tried_with: real_account
+tried: { on: 2026-12-31, version: "v0" }
 addresses:
   # https://github.com/HackerNews/API#uri-and-versioning
   api: https://hacker-news.firebaseio.com/v0

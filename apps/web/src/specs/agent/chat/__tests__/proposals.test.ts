@@ -53,6 +53,9 @@ describe('what a proposal says', () => {
     expect(proposalLine(document({ documentType: 'feature', title: 'Shopping list', markdown: '# Shopping list\n\nNothing yet.\n' }), en, true)).toBe('New feature document: Shopping list')
     // RUL-1: lines of code
     expect(proposalLine(document({ evidenceCount: 1 }), en)).toBe('New system design document: Billing service · with 1 piece of evidence from the code')
+    // RUL-2: concluded where the code was read, or from files alone
+    expect(proposalLine(document({ evidenceCount: 1, concludedCount: 2 }), en)).toEndWith(' · with 1 piece of evidence from the code · 2 rules concluded, not read in the code')
+    expect(proposalLine(document({ sourceCount: 2, concludedCount: 7 }), en)).toEndWith(' · with 2 sources · 7 rules concluded, with no source named')
     expect(proposalLine(document({ sourceCount: 2, evidenceCount: 40 }), en)).toBe('New system design document: Billing service · with 2 sources · with 40 pieces of evidence from the code')
     expect(proposalLine(rename, en)).toBe('Rename the work item AGT-7 Lock after five tries to Lock after 5 tries')
     expect(proposalLine(move, en)).toBe('Move AGT-7 Lock after five tries under AGT-2 Sign-in')
@@ -277,6 +280,14 @@ describe('WI-2: a set of work item changes', () => {
     expect(itemChangesNote(changes({ changes: all.changes.slice(2) }), en)).toBe(
       'When you press Apply changes, these items are canceled, all together and as you. A merged item is canceled, and both discussions name the item the work goes on in. A canceled item can be restored.',
     )
+  })
+
+  test('WLK-6: lines for a Done when: how many, and that what stands there stays; no word of a phase', () => {
+    const lines = changes({ changes: [{ item: ref(21, 'Reading streaks'), version: 3, addDoneWhen: ['One.', 'Two.'], reason: 'r' }, { item: ref(22, 'Old idea'), version: 1, addDoneWhen: ['One.'], reason: 'r' }] })
+    expect(lines.changes.map((c) => itemChangeLine(c, en))).toEqual(['gets 2 new lines under “Done when”:', 'gets a new line under “Done when”:'])
+    const note = 'When you press Apply changes, the lines are written under “Done when” as you. What stands there stays.'
+    expect(itemChangesNote(lines, en)).toBe(note)
+    expect(itemChangesNote(changes({ changes: [...changes().changes.slice(0, 1), ...lines.changes.slice(1)] }), en)).toBe(`When you press Apply changes, these phases are set, all together and as you. ${note}`)
   })
 
   test('once applied: the keys changed (the proposal\'s own when an older answer has no list)', () => {

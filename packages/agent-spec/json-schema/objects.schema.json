@@ -210,7 +210,7 @@
             "max_bytes": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 52428800,
+              "maximum": 104857600,
               "description": "The largest file, in bytes."
             },
             "types": {
@@ -847,7 +847,7 @@
             "max_bytes": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 52428800,
+              "maximum": 104857600,
               "description": "The largest file, in bytes."
             },
             "types": {

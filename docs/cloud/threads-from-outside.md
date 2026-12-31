@@ -1,6 +1,6 @@
 # Threads that start outside the app
 
-A person can start work in Cowork without opening the app: with [an API token](api-threads.md), from another AI tool, from a chat program, with a
+A person can start work in Cowork without opening the app: with [an API token](api-threads.md), from [another AI tool](threads-from-other-tools.md), from a [chat program](chat-programs.md), with a
 comment on a pull request, in the terminal, or from a page of the platform such as [Security](security-findings.md#an-agent-repairs-it). Each of
 these ways is a **door**. All doors use one part of the platform, so the rights, the limits, the states and the record are the same
 for each of them (DOR-1, #2306).
@@ -66,6 +66,8 @@ A caller that may use only some workspaces (`workspaces`) gets none made.
 - **The mode only narrows:** `safe` reads and changes nothing, `ask` asks before each change, `guarded` works as the threads of the
   workstream do.
 - **No door approves, merges or raises a limit.**
+- **No chains.** A thread that came from outside may start one more through a door, and that one starts none (`COWORK_THREAD_LIMITS.levels`,
+  409 with `reason: too_deep`). The row knows its level and the thread it was started in ([no chains](threads-from-other-tools.md#the-rules)).
 - **The same key starts one thread.** A door takes a key that says which event it was, such as the channel and the message. The same
   key again answers the first thread.
 

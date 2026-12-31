@@ -29,8 +29,8 @@ export interface PullRequestsEnv {
   models: WikiModels
   /** Whether the organisation uses AI. */
   isAiOn: (orgId: string) => boolean
-  /** For the pictures. */
-  files: (orgId: string, repository: RequestsPlace) => Pick<GitHostClient, 'readFileAt' | 'getBranchHead'>
+  /** For the pictures, and for the files that a question is about. */
+  files: (orgId: string, repository: RequestsPlace) => Pick<GitHostClient, 'readFileAt' | 'getBranchHead' | 'getCommit' | 'readTreeListing'>
 }
 
 export function pullRequestsEnv(deps: AppDeps): PullRequestsEnv {

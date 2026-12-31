@@ -1,5 +1,5 @@
 /** Words that somebody knows already to say something about a person: a system said so, or they stood in the talk before. */
-import type { PersonalWord } from '../contracts/index.ts'
+import type { ContentShape, PersonalWord } from '../contracts/index.ts'
 import type { ContentHit } from './kinds.ts'
 
 const PART = /[\p{L}\p{N}]/u
@@ -30,4 +30,16 @@ export function placesOfWords(words: readonly PersonalWord[]): (text: string) =>
     for (const word of others) for (let start = text.indexOf(word.value); start !== -1; start = text.indexOf(word.value, start + word.value.length)) take(word, start)
     return hits
   }
+}
+
+const WITH_A_CAPITAL = /^[^\p{L}\p{N}]*[\p{Lu}\p{Lt}\p{Lo}]/u
+
+/**
+ * Whether these words say enough by themselves to be looked for in every other text beside the one that gave them away. One word such as `Rain` or `admin` is mostly a word of
+ * the language there, so it is hidden only where something around it says that it is somebody. A script without capitals has them in every word.
+ */
+export function saysEnough(kind: ContentShape, words: string): boolean {
+  if (kind === 'user_name') return /[^\p{L}\p{M}]/u.test(words)
+  if (words.split(/[\s,]+/).filter((word) => WITH_A_CAPITAL.test(word)).length >= 2) return true
+  return kind === 'address' && /\p{N}/u.test(words) && /\p{L}{3}/u.test(words)
 }

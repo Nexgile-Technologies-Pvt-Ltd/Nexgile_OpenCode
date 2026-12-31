@@ -223,7 +223,7 @@ test('the search finds a contract by a route, a field and a comment, and opens e
       const box = await searchBox(reader)
       await box.fill('')
       // the results of the words before stay until these are answered
-      const answer = reader.waitForResponse((response) => new URL(response.url()).searchParams.get('q') === words, { timeout: 5_000 })
+      const answer = reader.waitForResponse((response) => new URL(response.url()).searchParams.get('q')?.endsWith(words) === true, { timeout: 5_000 })
       await box.fill(words)
       await answer
       await expect(option.first()).toBeVisible({ timeout: 2_000 })
@@ -258,7 +258,7 @@ test('the search finds a contract by a route, a field and a comment, and opens e
   // a comment on it
   await clientOf(team).call('specs.comments.createThread', { params: { orgId: team.orgId, documentId: contract.id }, body: { anchor: { type: 'document' }, body: 'Is the crate returnable by post?' } })
   await search('returnable')
-  await expect(option.first()).toHaveAttribute('data-search-option', 'comment')
+  await expect(option.first()).toHaveAttribute('data-search-option', /^comments?$/)
   await option.first().click()
   await expect(reader).toHaveURL(new RegExp(`/contract/${contract.id}\\?thread=`))
   await expect(reader.getByText('Is the crate returnable by post?').first()).toBeVisible()

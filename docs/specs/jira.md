@@ -8,7 +8,7 @@ choose. A ticket can also [give the agent work](../cloud/agents-in-tickets.md). 
 
 Work items of **Azure DevOps Boards** are copied, imported and followed in the same way:
 [Tickets from Azure DevOps Boards](azure-boards.md) says what is different there. The same goes for **GitHub Issues** and **GitLab
-Issues**: [Tickets from GitHub Issues and GitLab Issues](github-gitlab-issues.md). An export of **ServiceNow** or **Rally** is imported
+Issues** ([Tickets from GitHub Issues and GitLab Issues](github-gitlab-issues.md)) and for **Linear** ([Tickets from Linear](linear.md)). An export of **ServiceNow** or **Rally** is imported
 [as a file](skills.md#an-export-of-servicenow-or-rally).
 
 The service is the "Tickets from Jira" section of

@@ -7,6 +7,7 @@
  */
 import { ERROR_CODES } from '@nexgile/platform-client'
 import { FileGone } from '../host/files/file-gone'
+import { ruleSetWords } from '../rule-sets/refusal'
 import { codeOf, detailNumber, detailString, invalidFields, invalidPaths, isHandledBySession, isUnanswered, reasonOf, requestIdOf, retryAfterOf, statusOf, tooLongLimit } from '../shell/errors'
 import { personalDataErrorKey } from './personal-data/model'
 import { limitWords, planWords, refusalWords } from './refusal-words'
@@ -104,7 +105,7 @@ export function specsProblem(error: unknown): SpecsProblem {
     }
   }
   // a reason that no page has words of its own for, whatever the code is that it came with
-  const refusal = refusalWords(error)
+  const refusal = refusalWords(error) ?? ruleSetWords(error)
   if (refusal) return { ...refusal, ...(status === 403 || code === 'forbidden' ? { notAllowed: true } : {}) }
   // DSI-6: personal data in a text the page sends
   const personalData = personalDataErrorKey(error)

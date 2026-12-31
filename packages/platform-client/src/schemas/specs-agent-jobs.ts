@@ -66,6 +66,8 @@ export const AGENT_JOB_ERRORS = {
   budget_ended: 'specs.agent.errors.budgetEnded',
   /** The model or the runner failed the turn (`errorDetail` holds the provider's or runner's code only). */
   turn_failed: 'specs.agent.errors.turnFailed',
+  /** The agent's calls failed again and again, one after another, so it was stopped. */
+  mistakes: 'specs.agent.errors.mistakes',
   /** The turn reached the job's cost cap and was stopped. */
   cost_limit: 'specs.agent.errors.costLimit',
   /** The turn ran past `SPECS_AGENT_JOB_TIMEOUT_MS`. */

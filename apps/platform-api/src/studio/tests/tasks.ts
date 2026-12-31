@@ -15,11 +15,13 @@ import {
 } from '@nexgile/agent-spec/make-tests'
 import { teamsOf } from '@nexgile/agent-spec/one-agent'
 import { checkData, filePath, partOfPath, TestSchema, type AgentPackage, type PackageJudge, type PackageTest } from '@nexgile/agent-spec/schema'
-import { readReport, START_RULES } from '@nexgile/agent-spec/test-report'
-import { STUDIO_CASE_TEST_LIMITS, STUDIO_TESTS_LIMITS as L, type StudioCaseTest, type StudioPastLooked, type StudioPastSample, type StudioSetTests, type StudioTested, type StudioTestResults, type StudioTests, type StudioTestsMade } from '@nexgile/platform-client'
+import { readReport, START_RULES, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { STUDIO_CASE_TEST_LIMITS, STUDIO_TESTS_LIMITS as L, type StudioCaseTest, type StudioPastLooked, type StudioPastSample, type StudioSetTests, type StudioSetWithRelease, type StudioTested, type StudioTestResults, type StudioTests, type StudioTestsMade } from '@nexgile/platform-client'
 import { findInText } from '@nexgile/shared/personal-data'
 import { findingJson } from '../reading/finding.ts'
+import { isJudgeTask, type JudgeResultOf, type JudgeTask, runJudgeTask } from '../judges/tasks.ts'
 import { isModelTask, type ModelResultOf, type ModelTask, runModelTask } from '../pick-model/tasks.ts'
+import { casesWithRelease, type RunsWithRelease, type SetOfRelease } from './release-cases.ts'
 import { problemOfDecision } from './runs/merge.ts'
 import { isRunsTask, runRunsTask, type RunsResult, type RunsTask, testsOfRuns } from './runs/tasks.ts'
 
@@ -40,6 +42,7 @@ export interface ReadyCase {
 export type TestsTask =
   | RunsTask
   | ModelTask
+  | JudgeTask
   /** What the page shows of a project's tests. */
   | { task: 'overview'; files: Texts; sets: Array<{ id: string; tests: StudioSetTests; open: ReadyCase[]; locked: ReadyCase[] }>; withLocked: boolean }
   /** What is in a file of settled cases, and with a reading: which cases it gives. `all`: every one of them, to keep them. */
@@ -60,6 +63,10 @@ export type TestsTask =
   | { task: 'change'; files: Texts; edits: ProposedEdit[] }
   /** Cases as tests of the package. */
   | { task: 'tests'; files: Texts; sets: Array<{ id: string; tests: StudioSetTests; cases: ReadyCase[] }> }
+  /** Those of them that run with the tests of a release (#2412). */
+  | { task: 'release'; files: Texts; sets: SetOfRelease[] }
+  /** What of one set runs with a release, and what would if all of it did. `report`: the newest one, which says with how many models the tests run. */
+  | { task: 'with_release'; files: Texts; sets: SetOfRelease[]; set: string; report: Uint8Array | null; hasActive: boolean }
 
 export interface Overview {
   package: StudioTests['package']
@@ -123,10 +130,18 @@ export interface Judging {
   seesPeople: string | null
 }
 
+/** What runs with a release beside the files of the package, each as a test. `from`: which case each of them is. */
+export interface ReleaseTests extends Pick<RunsWithRelease, 'noRoom'> {
+  tests: PackageTest[]
+  from: Array<{ setId: string; caseId: string; isOpen: boolean }>
+}
+
 export type TestsResult<T extends TestsTask> = T extends RunsTask
   ? RunsResult<T>
   : T extends ModelTask
   ? ModelResultOf<T>
+  : T extends JudgeTask
+  ? JudgeResultOf<T>
   : T extends { task: 'overview' }
   ? Overview
   : T extends { task: 'past' }
@@ -145,7 +160,11 @@ export type TestsResult<T extends TestsTask> = T extends RunsTask
                 ? PlacedCase
                 : T extends { task: 'change' }
                   ? ChangedFile[] | null
-                  : { tests: PackageTest[]; /** Which case each of them is of. */ from: Array<{ setId: string; caseId: string }> }
+                  : T extends { task: 'release' }
+                    ? ReleaseTests
+                    : T extends { task: 'with_release' }
+                      ? Omit<StudioSetWithRelease, 'last'>
+                      : { tests: PackageTest[]; /** Which case each of them is of. */ from: Array<{ setId: string; caseId: string }> }
 
 const find: PersonalFinder = (text) => findInText(text)
 const encoder = new TextEncoder()
@@ -159,6 +178,7 @@ export async function runTestsTask<T extends TestsTask>(task: T): Promise<TestsR
 export async function runTestsTask(task: TestsTask): Promise<unknown> {
   if (isRunsTask(task)) return runRunsTask(task, (files) => open(files).pkg)
   if (isModelTask(task)) return runModelTask(task, (files) => open(files).pkg)
+  if (isJudgeTask(task)) return runJudgeTask(task, (files) => open(files).pkg)
   switch (task.task) {
     case 'overview':
       return overview(task)
@@ -180,6 +200,13 @@ export async function runTestsTask(task: TestsTask): Promise<unknown> {
       const done = applyEdits(new Map(task.files.map(([path, content]) => [path, bytesOfWords(content)])), task.edits)
       return done.ok ? done.changed : null
     }
+    case 'release': {
+      const { pkg } = open(task.files)
+      const { runs: all, noRoom } = casesWithRelease(task.sets, (tests, one) => testsOf(pkg, tests, [one])[0] ?? null)
+      return { tests: withOwnNames(all.map(({ test }) => test)), from: all.map(({ setId, caseId, isOpen }) => ({ setId, caseId, isOpen })), noRoom }
+    }
+    case 'with_release':
+      return withRelease(task)
     case 'tests': {
       const { pkg } = open(task.files)
       const made = task.sets.flatMap(({ id: setId, tests, cases }) => cases.flatMap((one) => testsOf(pkg, tests, [one]).map((test) => ({ test, setId, caseId: one.id }))))
@@ -204,24 +231,50 @@ function withOwnNames(tests: readonly PackageTest[]): PackageTest[] {
   })
 }
 
+/** How often the tests of a release run each case: with all models, in the active version too, and once more with one agent in the place of a team, as `test --release` does. */
+const timesOf = (pkg: AgentPackage, report: TestReportFile | null, hasActive: boolean): number =>
+  START_RULES.runs * ((report?.parts.length ?? 1) * (hasActive ? 2 : 1) + (teamsOf(pkg).length > 0 ? 1 : 0))
+const reportIn = (bytes: Uint8Array | null): TestReportFile | null => {
+  const read = bytes && readReport(bytes)
+  return read?.ok ? read.report : null
+}
+
+function withRelease({ files, sets, set: id, report, hasActive }: Extract<TestsTask, { task: 'with_release' }>): Omit<StudioSetWithRelease, 'last'> {
+  const { pkg } = open(files)
+  const made = new Map<ReadyCase, PackageTest | null>()
+  const asTest = (tests: StudioSetTests, one: ReadyCase): PackageTest | null => {
+    if (!made.has(one)) made.set(one, testsOf(pkg, tests, [one])[0] ?? null)
+    return made.get(one)!
+  }
+  const set = sets.find((one) => one.id === id)!
+  const now = casesWithRelease(sets, asTest)
+  const own = now.runs.filter(({ setId }) => setId === id)
+  const all = set.tests.kind === 'runs' ? null : casesWithRelease(sets.map((one) => (one === set ? { ...one, all: true } : one)), asTest)
+  return {
+    ready: set.cases.length,
+    locked: own.filter(({ isOpen }) => !isOpen).length, open: own.filter(({ isOpen }) => isOpen).length, noRoom: now.noRoom[id] ?? 0,
+    notThere: set.cases.filter((one) => asTest(set.tests, one) === null).length,
+    ifAll: all && { open: all.runs.filter(({ setId, isOpen }) => setId === id && isOpen).length, noRoom: all.noRoom[id] ?? 0 },
+    times: timesOf(pkg, reportIn(report), hasActive),
+    inAll: now.runs.length,
+  }
+}
+
 // ── judges ───────────────────────────────────────────────────────────────────
 
 function judging({ files, locked, report: bytes, hasActive, before = null }: Extract<TestsTask, { task: 'judging' }>): Judging {
   const { pkg } = open(files)
   const tests = [...Object.values(pkg.tests), ...(locked as unknown as PackageTest[])]
   const planned = plannedJudges(pkg, tests)
-  const read = bytes && readReport(bytes)
-  const report = read?.ok ? read.report : null
+  const report = reportIn(bytes)
   const last = costOfEach((report?.parts ?? []).flatMap(({ cases }) => cases.flatMap(({ runs }) => runs.flatMap(({ judges = [] }) => judges.map(({ judge, asked, cost_usd: costUsd }) => ({ judge, asked, costUsd }))))))
   const [proposal, then] = [proposeJudges(pkg), before && open(before).pkg]
-  // as `test --release` runs them: all cases with each model, in the active version too, and once more with one agent in the place of a team
-  const rounds = (report?.parts.length ?? 1) * (hasActive ? 2 : 1) + (teamsOf(pkg).length > 0 ? 1 : 0)
   return {
     judges: files.flatMap(([path]) => (path.startsWith('judges/') && path.endsWith('.yaml') ? [path.slice(7, -5)] : [])).map((name) => ({
       name, file: Object.hasOwn(pkg.judges, name) ? pkg.judges[name]! : null, tests: tests.filter(({ expect }) => expect.judges?.some(({ judge }) => judge === name)).length,
     })),
     tests: new Set(planned.flatMap(({ tests: ids }) => ids)).size,
-    runs: START_RULES.runs * rounds,
+    runs: timesOf(pkg, report, hasActive),
     planned: planned.map(({ judge: { id }, tests: ids }) => ({ judge: id, answers: ids.length, each: Object.hasOwn(last, id) ? last[id]! : null })),
     last, proposal, isNew: then ? [...newSince(proposal, then)] : [], said: Object.values(then?.judges ?? {}).flatMap(({ id, severity }) => (severity ? [id] : [])), seesPeople: seesPeople(pkg),
     titles: Object.fromEntries(Object.values(pkg.agents).map(({ id, title }) => [id, title])),

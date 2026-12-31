@@ -591,6 +591,7 @@ output: { type: object, properties: { text: ${TEXT} }, required: [text] }
 budget: { money: { amount: "5.00", currency: EUR } }
 max_model_calls: 20
 calculate: { seconds: 5 }
+lists: { as: table }
 sources: { every_sentence: true, below: say_so }
 `
     /** What a call says of the system of this connection: a path, or a function of the worker with the same name. */

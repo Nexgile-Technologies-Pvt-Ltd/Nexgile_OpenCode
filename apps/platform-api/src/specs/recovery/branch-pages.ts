@@ -180,8 +180,8 @@ export function branchState(area: Pick<AreaRow, 'branch'>, tree: readonly TreePa
   return { pages, written: own, left: pagesLeft(pages, own).filter((p) => p.kind !== 'product' || !said.has(p.featureId)) }
 }
 
-/** How long the answers of each branch of a run worked until `at`. */
-async function workedOf(tx: OrgTx, runId: string, at: Date): Promise<Map<string, number>> {
+/** How long the answers of each area of a run worked until `at`: not while the run was paused, nor while a try that failed rested. */
+export async function workedOf(tx: OrgTx, runId: string, at: Date): Promise<Map<string, number>> {
   const rows = await tx.named('specs.recovery.branch_worked')<{ areaId: string; ms: number }>`
     select area_id as "areaId", greatest(0, sum(extract(epoch from coalesce(finished_at, ${at}) - started_at)) * 1000)::float8 as ms from recovery_jobs
     where org_id = ${tx.orgId} and run_id = ${runId} and area_id is not null group by area_id`

@@ -22,7 +22,7 @@ import { designPageTemplateLines } from '@nexgile/spec-model/design-pages'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { buildFeatureDesignPrompt, designNote, FEATURE_DESIGN_LIMITS, parseDesignReasons, parseOpenPoints, tellsOfChange, type DesignPart, type FinishedSpec } from '@nexgile/spec-model/feature-design'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
-import { notLookedAt, withoutUnsettled, withUnsettled, type Unsettled } from '@nexgile/spec-model/unsettled'
+import { notLookedAt, withoutFlagKeys, withoutUnsettled, withUnsettled, type Unsettled } from '@nexgile/spec-model/unsettled'
 import { bodyOfMarkdown, frontMatterOfMarkdown } from '@nexgile/spec-editor/front-matter'
 import { ApiError } from '../../http/errors.ts'
 import { planSuggestions, type SuggestionPlan } from '../agent-jobs/block-diff.ts'
@@ -117,26 +117,39 @@ async function rejectedOf(tx: OrgTx, documentId: string, specIds: readonly strin
   return rows.map((row) => row.text).filter((text) => text.trim() !== '')
 }
 
+interface OpenPoints {
+  flags: readonly Unsettled[]
+  language: SpecLanguage
+  /** The text of an answer without the keys by which it knows the points. */
+  read?(text: string): string
+}
+const NONE_OPEN: OpenPoints = { flags: [], language: 'en' }
+
 /** What is open about the feature, as the beginning of its design says it now. An answer that says nothing of a point does not hide it. */
-async function openPointsOf(tx: OrgTx, job: Pick<AgentJobRow, 'requestedBy' | 'projectId'>, of: { featureId: string; isPlanned: boolean }, reply: string): Promise<{ flags: Unsettled[]; language: SpecLanguage }> {
+async function openPointsOf(tx: OrgTx, job: Pick<AgentJobRow, 'requestedBy' | 'projectId'>, of: { featureId: string; isPlanned: boolean }, reply: string): Promise<OpenPoints> {
   const { language } = await projectWritingStandard(tx, job.projectId)
   const [feature] = await tx.named('specs.feature_designs.open_points')<{ name: string; title: string; markdown: string }>`select name, title, markdown from spec_documents where org_id = ${tx.orgId} and id = ${of.featureId} and deleted_at is null`
-  if (!feature || !job.requestedBy) return { flags: [], language }
+  if (!feature || !job.requestedBy) return { ...NONE_OPEN, language }
   const said = parseOpenPoints(reply)
   const page = { title: feature.title, address: featureAddress(feature.name) }
   const none = { today: notLookedAt(language), otherwise: notLookedAt(language) }
-  const open = (await flagsOfDocument(tx, job.requestedBy, job.projectId, of.featureId, feature.markdown)).filter((f) => f.decision === null)
-  return { flags: open.map((f) => ({ question: f.question, page, number: f.number, ...(said.get(f.key) ?? none), isNew: of.isPlanned })), language }
+  const all = await flagsOfDocument(tx, job.requestedBy, job.projectId, of.featureId, feature.markdown)
+  const read = (text: string) => withoutFlagKeys(text, all)
+  const flags = all.flatMap((f): Unsettled[] => {
+    const { today, otherwise } = said.get(f.key) ?? none
+    return f.decision === null ? [{ question: f.question, page, number: f.number, today: read(today), otherwise: read(otherwise), isNew: of.isPlanned }] : []
+  })
+  return { flags, language, read }
 }
 
 /** The front matter of the design stays as it is, whatever the answer made of it: the scope and the feature are not the agent's to change. */
 const withFrontMatterOf = (base: string, reply: string): string => `${frontMatterOfMarkdown(base) ? base.slice(0, base.length - bodyOfMarkdown(base).length) : ''}${bodyOfMarkdown(reply).replace(/^\s+/, '')}`
 
 /** The suggestions that say what is, each with where it is from; those that tell of the change are left out. Pure. */
-export function plannedOf(base: string, reply: string, specs: DesignContext['specs'], isPlanned = false, open: { flags: readonly Unsettled[]; language: SpecLanguage } = { flags: [], language: 'en' }): SuggestionPlan {
+export function plannedOf(base: string, reply: string, specs: DesignContext['specs'], isPlanned = false, open: OpenPoints = NONE_OPEN): SuggestionPlan {
   const parsed = explainSpecAgentDocumentReply(reply)
   if (!parsed.ok) throw new Error('the answer holds no document')
-  const plan = planSuggestions({ base, reply: withUnsettled(withFrontMatterOf(base, parsed.markdown), open.flags, open.language), kind: 'system_design' })
+  const plan = planSuggestions({ base, reply: withUnsettled(withFrontMatterOf(base, open.read?.(parsed.markdown) ?? parsed.markdown), open.flags, open.language), kind: 'system_design' })
   const reasons = parseDesignReasons(reply, specs.length)
   const suggestions = plan.suggestions.flatMap((planned) => {
     const before = plan.baseKeys.slice(planned.hunk.baseFrom, planned.hunk.baseTo).join('\n\n')

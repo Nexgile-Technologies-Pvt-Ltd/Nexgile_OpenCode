@@ -52,6 +52,8 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   commands: 'shared',
   common: 'shared',
   crash: 'shared',
+  // The card of an answer to a question about data, in a chat and on a page that was kept.
+  dataAnswer: 'shared',
   datatable: 'shared',
   debug: 'shared',
   deliverables: 'shared',
@@ -555,6 +557,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // SEE-6: the kinds of actions and targets of the audit log, what stands above its list, the lines worth a look and the state of the seal: the page and the PDF say the same.
   'web.settings.people.file.*': 'apps/platform-api/src/modules/orgs/people/file.ts',
   'web.settings.people.way.*': 'apps/platform-api/src/modules/orgs/people/file.ts',
+  // CTL-13: a kind of personal data in a rule for messages, by its id.
+  'web.settings.messages.personal.*': 'apps/web/src/settings/pages/message-rules/model.ts',
   // SEE-5: what several are changed to, why somebody stays, what a filter of a column says and what somebody looks after.
   'web.settings.people.change.*': 'apps/web/src/settings/pages/people/words.ts',
   'web.settings.people.does.*': 'apps/web/src/settings/pages/people/words.ts',
@@ -584,6 +588,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // SCN-1: what a finding is about, and the two kinds of files that the list is written into.
   'web.security.area.*': 'apps/web/src/cloud/security/words.ts',
   'web.security.write.*': 'apps/web/src/cloud/security/FileDialogs.tsx',
+  'web.security.batch.by.*': 'apps/web/src/cloud/security/group-words.ts',
   // WIS-4: the databases that a chat can ask: the fields of each kind with their help and their mistakes, how an account signs in, what became of a question, and what a chat gets of a column.
   'web.data.fields.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
   'web.data.hints.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
@@ -600,6 +605,19 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.data.people.of.*': 'apps/web/src/cloud/data/PeopleCard.tsx',
   'web.data.people.hint.*': 'apps/web/src/cloud/data/PeopleCard.tsx',
   'web.data.record.state.*': 'apps/web/src/cloud/data/RecordCard.tsx',
+  'web.data.no.*': 'apps/web/src/cloud/data/kept.ts',
+  'web.data.full.*': 'apps/web/src/cloud/data/kept.ts',
+  'web.data.kept.*': 'apps/web/src/cloud/data/kept.ts',
+  'web.data.clock.state.*': 'apps/web/src/cloud/data/kept.ts',
+  'web.data.clock.run.*': 'apps/web/src/cloud/data/kept.ts',
+  'web.data.clock.run.left_out.*': 'apps/web/src/cloud/data/kept.ts',
+  'web.data.clock.every.*': 'apps/web/src/cloud/data/ScheduleDialog.tsx',
+  'web.data.clock.away.*': 'apps/web/src/cloud/data/ScheduleDialog.tsx',
+  'web.data.clock.stopped.*': 'apps/web/src/cloud/data/KeptPage.tsx',
+  'web.data.page.opens.*': 'apps/web/src/cloud/data/KeptPage.tsx',
+  'web.data.page.choice.*': 'apps/web/src/cloud/data/KeptPage.tsx',
+  'web.data.notes.of.*': 'apps/web/src/cloud/data/NotesCard.tsx',
+  'web.data.notes.said.*': 'apps/web/src/cloud/data/NotesCard.tsx',
   'web.notifications.inbox.findings.*': 'apps/web/src/notifications/catalogue.ts',
   // EVR-1: the kinds of messages, what a message shows, and a device by what it is, what became of it and why it was taken off.
   'web.notifications.push.kinds.*': 'apps/web/src/account/push/KindsCard.tsx',
@@ -726,6 +744,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.changes.say.*': 'apps/web/src/studio/changes/sentences.ts',
   'studio.changes.unknown.*': 'apps/web/src/studio/changes/sentences.ts',
   'studio.changes.word.*': 'apps/web/src/studio/changes/values.ts',
+  'studio.changes.value.listsAt.*': 'apps/web/src/studio/changes/values.ts',
   'studio.canvas.computer.signIn.*': 'apps/web/src/studio/canvas/facts.ts',
   'studio.canvas.what.write.*': 'apps/web/src/studio/canvas/facts.ts',
   // FLW-9: what an email of an approval says, by its part.
@@ -796,6 +815,10 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.contentRules.harm.role.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
   'studio.contentRules.harm.rule.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
   'studio.contentRules.harm.says.*': 'apps/web/src/studio/content-rules/Harmful.tsx',
+  // GRD-7: what a model still reads of a hidden date and of a hidden link.
+  'studio.contentRules.hiddenAs.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.hiddenAs.date.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.hiddenAs.link.*': 'apps/web/src/studio/content-rules/words.ts',
   // GRD-4: rules in words that a model judges, by what follows, where they hold and why a text was not judged.
   'studio.contentRules.judged.away.*': 'apps/web/src/studio/content-rules/AgainstStandards.tsx',
   'studio.contentRules.judged.cost.*': 'apps/web/src/studio/content-rules/judged-words.ts',
@@ -814,6 +837,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.contentRules.marks.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.marks.then.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.memory.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.runs.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.models.*': 'apps/web/src/studio/content-rules/Models.tsx',
   'studio.contentRules.where.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.notHeld.*': 'apps/web/src/studio/content-rules/words.ts',
@@ -836,6 +860,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.contentRules.sets.proofState.*': 'apps/web/src/studio/content-rules/SetPage.tsx',
   'studio.contentRules.sets.repair.*': 'apps/web/src/studio/content-rules/RuleParts.tsx',
   'studio.contentRules.sets.report.*': 'apps/web/src/studio/content-rules/SetPage.tsx',
+  'studio.contentRules.sets.request.answer.*': 'apps/web/src/studio/content-rules/TimeReportPage.tsx',
+  'studio.contentRules.sets.request.what.*': 'apps/web/src/studio/content-rules/TimeReportPage.tsx',
   'studio.contentRules.sets.says.*': 'apps/web/src/studio/content-rules/SetPage.tsx',
   'studio.contentRules.sets.state.*': 'apps/web/src/studio/content-rules/SetPage.tsx',
   'studio.contentRules.sets.time.*': 'apps/web/src/studio/content-rules/TimeReportPage.tsx',
@@ -902,6 +928,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.edit.state.*': 'apps/web/src/studio/edit/EditNotes.tsx',
   'studio.edit.both.*': 'apps/web/src/studio/edit/EditNotes.tsx',
   'studio.edit.step.*': 'apps/web/src/studio/edit/StepPanel.tsx',
+  'studio.edit.web.*': 'apps/web/src/studio/edit/WebRow.tsx',
   'studio.edit.newTemplate.kinds.*': 'apps/web/src/studio/edit/NewTemplateDialog.tsx',
   'studio.edit.places.state.*': 'apps/web/src/studio/edit/TemplatePlaces.tsx',
   'studio.edit.parts.*': 'apps/web/src/studio/edit/PartsPanel.tsx',
@@ -929,6 +956,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.judges.lines.*': 'apps/web/src/studio/judges/JudgeForm.tsx',
   'studio.judges.looksAt.*': 'apps/web/src/studio/judges/words.ts',
   'studio.judges.page.*': 'apps/web/src/studio/judges/JudgeFacts.tsx',
+  'studio.judges.program.begin.*': 'apps/web/src/studio/judges/program-draft.ts',
+  'studio.judges.program.value.kinds.*': 'apps/web/src/studio/judges/ProgramValues.tsx',
   'studio.judges.realWork.*': 'apps/web/src/studio/judges/JudgeForm.tsx',
   'studio.judges.sees.*': 'apps/web/src/studio/judges/JudgeForm.tsx',
   'studio.judges.texts.*': 'apps/web/src/studio/judges/AddAnswers.tsx',

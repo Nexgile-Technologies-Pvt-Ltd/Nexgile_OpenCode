@@ -2,6 +2,7 @@
  * CLI-5: a Git host, a folder on the computer and one in the cloud, made with real Git, and a move between them. For the
  * tests of this folder.
  */
+import { expect } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -10,6 +11,7 @@ import { dirname, join } from 'node:path'
 import type { KeyDecision, MoveKeyFinding, PackedFolder } from '@nexgile/shared/chat-moves/types'
 import { closeFolders, commitsToAskFor, lookAtFolder, openFolders, packFolder } from '../folders'
 import { choosePlace, differences, makeFolder, makeSubmodule } from '../git-apply'
+import { packedFolder } from '../manifest'
 import { PackReader, PackWriter } from '../pack-file'
 
 export const top = realpathSync(mkdtempSync(join(tmpdir(), 'chat-move-')))
@@ -149,7 +151,9 @@ export async function move(w: World, options: { answers?: Record<string, KeyDeci
   }
   const bytes = await writer.finish({ folders: packed })
   const reader = await PackReader.open(path)
-  const folders = (reader.manifest as { folders: PackedFolder[] }).folders
+  const { folders } = reader.manifest as { folders: PackedFolder[] }
+  // The other side reads it through this, which drops in silence what it does not know
+  expect(packedFolder.array().parse(folders) as PackedFolder[]).toEqual(folders)
   const made: string[] = []
   for (const folder of folders) {
     if (folder.at) {

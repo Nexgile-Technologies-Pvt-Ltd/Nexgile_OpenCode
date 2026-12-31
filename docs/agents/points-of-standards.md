@@ -1,6 +1,6 @@
-# Every point of the standards, and of the laws of the United States and Singapore
+# Every point of the standards, and of the laws of the United States, Singapore and Australia
 
-The [ready sets](rules-for-laws.md) for SOC 2, ISO 27001, PCI DSS, the CCPA, FedRAMP, MAS and the PDPA of Singapore name every point of their standard or law that asks for something, also those that
+The [ready sets](rules-for-laws.md) for SOC 2, ISO 27001, PCI DSS, the CCPA, FedRAMP, MAS, the PDPA of Singapore and the four for Australia name every point of their standard or law that asks for something, also those that
 have nothing to do with agents. Each one is in one of four lists:
 
 | List | What it means |
@@ -11,7 +11,7 @@ have nothing to do with agents. Each one is in one of four lists:
 | Not touched | It has nothing to do with what an agent does |
 
 **This helps you to prepare. It is no approval, no certificate and no advice,** and it replaces no auditor. The team of Nexgile OpenCode read the standards on
-30 December 2026, and the laws and rules of the United States and Singapore on 31 December 2026. No lawyer and no auditor has checked the lists.
+30 December 2026, and those of the United States, Singapore and Australia on 31 December 2026. No lawyer and no auditor has checked the lists.
 
 The words are ours. The texts of ISO and of the PCI Security Standards Council are protected and stand nowhere in this repository: take them from there. Each
 table counts as its standard does. A point can be met by several rules, and then the strictest list counts: what has to be set stands under "To be set", also
@@ -1145,4 +1145,378 @@ The sections of [the act](https://sso.agc.gov.sg/Act/PDPA2012) that ask an organ
 | 48D | Nobody who works for you passes data on without a right to it | Held by the product | What leaves is looked at; Only people with a role get in; Everything is recorded |
 | 48E | Nobody who works for you uses data without a right to it | Held by the product | Everything is recorded |
 | 48F | Nobody finds out again whom data without names is about | To be done by you |  |
+<!-- end -->
+
+## Privacy Act, Australia
+
+Out of [the act](https://www.legislation.gov.au/C2004A03712/latest/text). `APP-6.1` is the first clause of the sixth principle, and `s26WH` a section of the act.
+
+<!-- points: privacy-au -->
+37 points: 15 held by the product, 4 to be set, 18 to be done by you, 0 not touched.
+
+| Point | In our words | List | Rules |
+| --- | --- | --- | --- |
+| APP-1.2 | You have rules and steps so that these principles are kept, and people can complain | To be done by you | Somebody answers for the data |
+| APP-1.3 | You have a privacy policy that is clear and up to date, with everything that has to stand in it | To be done by you | People are told before their data is collected |
+| APP-1.5 | Everybody can get the privacy policy without paying for it | To be done by you | People are told before their data is collected |
+| APP-1.7 | When a program decides about people, or does a great part of it, your privacy policy says so | To be done by you | Your privacy policy says what programs decide |
+| APP-1.8 | The policy names the data that such programs use, and which kinds of decisions they make alone or help with | To be done by you | Your privacy policy says what programs decide |
+| APP-2.1 | People can deal with you without their name, or under another one, where that works | To be done by you |  |
+| APP-3.1 | You collect only the data that you need for your work | To be done by you | Data is used only for what people were told |
+| APP-3.3 | You collect data on health, origin, beliefs and the like only with a yes, or where a law allows it | To be done by you | Data is used only for what people were told |
+| APP-3.5 | You collect data in a fair way that the law allows | To be done by you |  |
+| APP-3.6 | You ask the person themselves, unless that does not work | To be done by you |  |
+| APP-4.1 | When you get data that you did not ask for, you find out whether you may have it | To be done by you |  |
+| APP-4.3 | Data that you may not have is destroyed, or its names are | Held by the product | People are deleted when they ask |
+| APP-5.1 | People hear who collects their data, for what, and who gets it | To be done by you | People are told before their data is collected; People know that a machine takes part |
+| APP-6.1 | You use and pass on data only for what it was collected for, or where a rule allows more | Held by the product | Only people with a role get in; What leaves is looked at; Data is used only for what people were told |
+| APP-6.5 | You note it when data goes to the police or to another office of that kind | Held by the product | Everything is recorded |
+| APP-7.1 | You use data for advertising only under the conditions of this principle | To be done by you |  |
+| APP-7.6 | Whoever wants no advertising gets none, and hears where you have their data from | Held by the product | Each request of a person is followed to its end |
+| APP-8.1 | Before data goes abroad you make sure that it is protected there as here | To be done by you | You know what your suppliers promise; You know in which country the data lies |
+| s16C | You answer for what somebody abroad does with the data that you gave them | To be done by you | You know in which country the data lies |
+| APP-9.1 | You do not use a number of the government, such as the one on a Medicare card, as your own number | Held by the product | No model reads more than it needs |
+| APP-9.2 | You use and pass on such a number only where a rule allows it | Held by the product | No model reads more than it needs; What leaves is looked at |
+| APP-10.1 | What you collect is right, complete and up to date | Held by the product | What comes in is checked first |
+| APP-10.2 | What you use and pass on is right, complete, up to date and to the point | Held by the product | What comes in is checked first; A decision can be explained |
+| APP-11.1 | Data is protected against misuse, loss, and everybody who has no right to it | To be set | Everything is recorded; Only people with a role get in; An agent can do only what its package says; Passwords and keys are encrypted; No key reaches a model; Orders in a text do nothing; Every line is encrypted |
+| APP-11.2 | Data that nobody needs any more is destroyed, or its names are | To be set | People are deleted when they ask; Nothing is kept for ever |
+| APP-12.1 | Whoever asks gets to see the data that you have about them | Held by the product | People get what is kept about them; Each request of a person is followed to its end; Nobody gets or deletes data before it is clear who asks |
+| APP-12.4 | An office answers within 30 days, and a company in a time that is fair | To be set | Requests are answered in time |
+| APP-12.9 | Whoever is refused gets the reason in writing, and hears where to complain | Held by the product | Each request of a person is followed to its end |
+| APP-13.1 | Wrong data is put right, also when nobody has asked | Held by the product | Each request of a person is followed to its end |
+| APP-13.2 | Those who got the wrong data hear of it when the person asks for that | Held by the product | Each request of a person is followed to its end |
+| APP-13.4 | When you do not change something, the person can have their own words put beside it | Held by the product | Each request of a person is followed to its end |
+| APP-13.5 | An office answers a wish for a change within 30 days, and nobody pays for it | To be set | Requests are answered in time |
+| s17 | Tax file numbers are used, kept and destroyed as their own rule says | Held by the product | No model reads more than it needs; What leaves is looked at |
+| s26WH | When data may have been lost, you find out within 30 days whether it can do grave harm | Held by the product | A person can stop it; There is a plan for an incident |
+| s26WK | The commissioner gets a statement as soon as you know of such a loss | To be done by you | There is a plan for an incident |
+| s26WL | The people themselves hear of it, or you publish it when you cannot reach them | To be done by you | There is a plan for an incident |
+| s26WR | When the commissioner asks you to tell people, you do it | To be done by you | There is a plan for an incident |
+<!-- end -->
+
+## ISM
+
+Out of [the manual](https://www.cyber.gov.au/ism), edition of December 2026. `ISM-2113` is the number of a control, and `Chapter-5` stands for all controls of the fifth chapter that touch no agent.
+
+<!-- points: ism -->
+161 points: 44 held by the product, 36 to be set, 74 to be done by you, 7 not touched.
+
+| Point | In our words | List | Rules |
+| --- | --- | --- | --- |
+| Chapter-1 | Roles: who answers for security, from the board to the owner of each system. 37 more controls | To be done by you |  |
+| ISM-0027 | Somebody with the right for it has allowed the system to be used. For all but TOP SECRET | To be done by you |  |
+| ISM-1968 | The Director-General of ASD has allowed the system to be used. Only for TOP SECRET | To be done by you |  |
+| ISM-1203 | The threats and risks of each system are written down | To be done by you |  |
+| ISM-1526 | The owner of a system watches how safe it is, all the time | To be done by you | Somebody reads the alerts |
+| ISM-2021 | A system collects and keeps no more data than it needs | To be set | People are deleted when they ask; Nothing is kept for ever |
+| Chapter-2 | Incidents: how they are found, told, handled, and kept in a register. 15 more controls | To be done by you |  |
+| ISM-0123 | Whoever finds an incident tells the person responsible for security at once | To be done by you | There is a plan for an incident |
+| ISM-0125 | There is a register of all incidents | To be done by you | There is a plan for an incident |
+| ISM-0133 | When data has got to a wrong place, its owner hears of it and access is cut | Held by the product | A person can stop it; There is a plan for an incident |
+| ISM-0140 | ASD hears of an incident as soon as possible | To be done by you | There is a plan for an incident |
+| ISM-0576 | There are rules for handling incidents, and a plan that is kept up to date | To be done by you | There is a plan for an incident |
+| ISM-1880 | Customers and the public hear in good time when data of customers was touched | To be done by you | There is a plan for an incident |
+| Chapter-3 | Buying: which suppliers you take, and what stands in the contracts with them. 28 more controls | To be done by you |  |
+| ISM-0072 | What a supplier has to do for the safety of data stands in the contract | To be done by you | You know what your suppliers promise |
+| ISM-0141 | A supplier has to tell of an incident as soon as possible, and the contract says to whom | To be done by you | You know what your suppliers promise |
+| ISM-1395 | Everybody who gets your data protects it well enough | To be done by you | You know what your suppliers promise |
+| ISM-1529 | Only a cloud for you alone or for a closed group. For SECRET and TOP SECRET | To be done by you |  |
+| ISM-1570 | The provider of a cloud service has an IRAP assessment after the newest manual. For all but TOP SECRET | To be done by you | You know what your suppliers promise |
+| ISM-1571 | You have the right to check whether a supplier does what the contract says | To be done by you | You know what your suppliers promise |
+| ISM-1572 | The contract says in which regions data is kept, worked on and sent | To be done by you | You know in which country the data lies |
+| ISM-1573 | You can get at all logs about your data and your services | To be done by you | You know what your suppliers promise |
+| ISM-1574 | You can take your data along to another provider without losing any | To be done by you | You can leave a supplier |
+| ISM-1575 | A provider tells you a month before a service ends | To be done by you | You know what your suppliers promise; You can leave a supplier |
+| ISM-1637 | There is a register of all cloud services that you use | To be done by you | You know what your suppliers promise |
+| ISM-1793 | Whoever runs your systems has an IRAP assessment after the newest manual. For all but TOP SECRET | To be done by you | You know what your suppliers promise |
+| ISM-2168 | The contract names the AI models of a service with their versions, and how early you hear of a change | Held by the product | There is a list of agents, models and systems; You know what your suppliers promise |
+| Chapter-4 | Papers: the strategy and the plans that each system needs. 5 more controls | To be done by you |  |
+| ISM-0041 | Each system has a security plan with its purpose, its boundary and the controls that hold for it | To be done by you |  |
+| ISM-0043 | Each system has a plan for incidents | To be done by you | There is a plan for an incident |
+| ISM-0912 | Each system has a plan for changes: how they are asked for, approved and written down | Held by the product | Every change of a setting is recorded; Every change is tested and approved |
+| ISM-1163 | Each system has a plan for finding weak spots all the time and repairing them | To be done by you |  |
+| ISM-1563 | After an assessment there is a report of the assessor | To be done by you |  |
+| ISM-1564 | After an assessment there is a plan of what is repaired, and by when | To be done by you |  |
+| Chapter-5 | Buildings: doors, locks and rooms for machines. 19 controls | Not touched |  |
+| Chapter-6 | People: what everybody has to be taught, and what they may put on the internet. 15 more controls | To be done by you |  |
+| ISM-0252 | People are taught about security each year | To be done by you |  |
+| ISM-2074 | There are rules for how people may use AI | To be done by you |  |
+| Chapter-7 | Cables: colours, labels, conduits and what they give off. 53 controls | Not touched |  |
+| Chapter-8 | Telephones, video conferences and printers. 33 controls | Not touched |  |
+| Chapter-9 | Phones and laptops, at home and on a journey. 51 controls | Not touched |  |
+| Chapter-10 | Products with an official evaluation, and how they are delivered. 5 controls | Not touched |  |
+| Chapter-11 | Machines: registers, labels, repairs, and what happens to them at the end. 35 controls | Not touched |  |
+| Chapter-12 | Disks and memory sticks: labels, cleaning and destruction. 56 controls | Not touched |  |
+| Chapter-13 | Hardening of operating systems, office programs, browsers and directories. 154 more controls | To be done by you |  |
+| ISM-2112 | AI that works with classified data cannot get at public sources by itself. From OFFICIAL: Sensitive on | To be set | Nexgile calls only the hosts that you name |
+| ISM-2113 | A person agrees before AI does something sensitive or of great effect | Held by the product | A second person says yes; People can ask a person to decide |
+| ISM-2114 | It is known how AI usually behaves, and somebody sees when it does not | To be set | Somebody is told when something is wrong; Somebody reads the alerts |
+| ISM-2169 | AI is set up so that your data trains no model | To be done by you | Your data trains no model of others |
+| ISM-1978 | What servers on the internet note about security goes to one place | To be set | The record goes to your own log system |
+| ISM-1979 | What all other servers note about security goes to one place | To be set | The record goes to your own log system |
+| Chapter-14 | Access: accounts, passwords, second factors and sessions. 89 more controls | To be done by you |  |
+| ISM-0407 | It is written down who may get in, who agreed, and when | Held by the product | Every role has somebody who gave it |
+| ISM-0414 | Everybody who uses a system can be told apart | Held by the product | Everybody has a name of their own |
+| ISM-0415 | Accounts that several people share are rare, and it is still known who used them | Held by the product | Everybody has a name of their own |
+| ISM-0405 | Somebody checks a wish for access when it is made for the first time | Held by the product | Every role has somebody who gave it |
+| ISM-1852 | People can get at no more than their work needs | Held by the product | An agent can do only what its package says |
+| ISM-1566 | What people do with their access is noted in one place | To be set | Everything is recorded; The record goes to your own log system |
+| ISM-1507 | Somebody checks a wish for the rights of an administrator when it is made for the first time | Held by the product | Every role has somebody who gave it |
+| ISM-1508 | Administrators have no more rights than their work needs | Held by the product | An agent can do only what its package says |
+| ISM-1509 | What administrators do is noted in one place | To be set | Every change of a setting is recorded; The record goes to your own log system |
+| ISM-1650 | Every change of accounts and groups of administrators is noted in one place | To be set | Every role has somebody who gave it; The record goes to your own log system |
+| ISM-2133 | Each AI agent has an identity of its own, apart from people and from other agents | Held by the product | Everything is recorded; There is a list of agents, models and systems |
+| ISM-2134 | There is a register of all AI agents, and somebody checks it | Held by the product | There is a list of agents, models and systems |
+| ISM-2135 | The register says of each agent who owns it, what it is for, and what it can get at | Held by the product | There is a list of agents, models and systems |
+| ISM-0430 | Whoever no longer needs access loses it on the same day | To be set | Whoever stays away loses their rights |
+| ISM-1591 | Whoever does harm loses access as soon as it is seen | Held by the product | A person can stop it |
+| ISM-1404 | Access that nobody has used for 45 days is switched off | To be set | Whoever stays away loses their rights |
+| ISM-1648 | Rights of an administrator that nobody has used for 45 days are switched off | To be set | Whoever stays away loses their rights |
+| ISM-1647 | Rights of an administrator end after 12 months, unless somebody looks at them again | To be done by you | Somebody looks at all roles twice a year |
+| ISM-1546 | Nobody gets in without signing in | Held by the product | Everybody has a name of their own |
+| ISM-0974 | Everybody signs in with a second factor | To be done by you | Everybody needs a second factor to sign in |
+| ISM-1173 | Administrators sign in with a second factor | To be done by you | Everybody needs a second factor to sign in |
+| ISM-1504 | Whoever gets at sensitive data over the internet signs in with a second factor | To be done by you | Everybody needs a second factor to sign in |
+| ISM-1682 | The second factor cannot be taken by a false page | To be done by you | Everybody needs a second factor to sign in |
+| ISM-0428 | A session is locked after 15 minutes without a person, and after 12 hours in any case | To be set | Everybody signs in again after some hours; Whoever does nothing signs in again |
+| ISM-0853 | Sessions end at least once a day | To be set | Everybody signs in again after some hours |
+| ISM-1402 | Passwords and keys that are stored are encrypted or cannot be read back | Held by the product | Passwords and keys are encrypted |
+| ISM-1590 | A password is changed when somebody else may know it | To be done by you |  |
+| ISM-2141 | Programs use keys that live for a short time | To be done by you |  |
+| ISM-2142 | Keys of programs that stay are kept and managed in one place | Held by the product | Passwords and keys are encrypted |
+| ISM-2143 | No two programs, and no test and real system, share a key | Held by the product | Tests never touch real work |
+| ISM-2144 | The key of a program is changed when somebody else may know it | To be done by you |  |
+| ISM-2145 | Passwords of people who do not need them any more stop working | To be set | Whoever stays away loses their rights |
+| ISM-2146 | Keys of programs that nobody needs any more stop working | To be set | Keys that nobody uses are taken away |
+| Chapter-15 | Running systems: weak spots, updates and copies for safety. 66 more controls | To be done by you |  |
+| ISM-1511 | Data, programs and settings are copied, and the copies are kept | To be done by you |  |
+| ISM-1515 | Somebody tries to restore a copy, to one common point in time | To be done by you | A restore was tried this quarter |
+| ISM-2151 | Nobody can change or delete a copy before its time is over | To be done by you |  |
+| ISM-2172 | There are rules for how weak spots are found and repaired | To be done by you | The newest version is installed |
+| ISM-2183 | A weak spot that somebody uses against you is covered in an hour and repaired in a day | To be done by you | The newest version is installed |
+| ISM-2185 | One with a known attack on an exposed system is covered in four hours and repaired in a day | To be done by you | The newest version is installed |
+| ISM-2187 | A critical one on an exposed system is covered in four hours and repaired in two days | To be done by you | The newest version is installed |
+| ISM-2188 | A critical one on any other system is repaired within seven days | To be done by you | The newest version is installed |
+| ISM-2190 | Any other one is repaired within two weeks | To be done by you | The newest version is installed |
+| Chapter-16 | Watching: logs in one place, what is read in them, and scans for weak spots. 24 more controls | To be done by you |  |
+| ISM-0585 | A log says when, who, what and on which machine | Held by the product | Everything is recorded |
+| ISM-0988 | All logs take their time from an exact clock, and several clocks agree | To be set | The clocks agree |
+| ISM-1228 | Events are looked at in good time, so that an incident is seen | To be set | Somebody is told when something is wrong; Somebody reads the alerts |
+| ISM-1405 | There is one place for all logs | To be set | The record goes to your own log system |
+| ISM-1815 | Nobody can change or delete a log | To be set | Nobody changes the record unseen; The signed lists are copied elsewhere |
+| ISM-1907 | Logs of servers inside your network are read in good time | To be done by you | Somebody reads the alerts |
+| ISM-1959 | Logs have one form that programs can read | Held by the product | Everything is recorded |
+| ISM-1983 | A log goes to the one place as soon as something happened | To be set | The record goes to your own log system |
+| ISM-1984 | Logs are encrypted on their way | To be set | Every line is encrypted |
+| ISM-1985 | Only people with the right for it read logs | Held by the product | An auditor reads and changes nothing |
+| ISM-1988 | Logs stay for at least 12 months and can be searched | To be set | The record stays long enough |
+| Chapter-17 | Software: how it is written, built, tested and delivered, also with AI in it. 104 more controls | To be done by you |  |
+| ISM-0400 | Development, tests and real use are apart from each other | Held by the product | Tests never touch real work |
+| ISM-0402 | Software is tested for weak spots before each release | To be done by you |  |
+| ISM-1240 | Whatever comes from the internet is checked before it is used | Held by the product | What comes in is checked first |
+| ISM-1276 | No question to a database is put together out of what somebody typed | Held by the product | What comes in is checked first |
+| ISM-1419 | Software is changed only where it is developed | Held by the product | Every change is tested and approved |
+| ISM-1420 | Real data is not used in tests, unless these are protected as well | Held by the product | Tests never touch real work |
+| ISM-1817 | A program that wants data over the internet says who it is and has a right to it | Held by the product | Everybody has a name of their own; An agent can do only what its package says |
+| ISM-1818 | A program that changes data over the internet says who it is and has a right to it | Held by the product | Everybody has a name of their own; An agent can do only what its package says |
+| ISM-1910 | Calls of an interface over the internet are noted in one place | To be set | Everything is recorded; The record goes to your own log system |
+| ISM-1911 | Software notes in one place what counts for security, and when it breaks down | To be set | The record goes to your own log system |
+| ISM-1924 | Texts that want to mislead a model are found | Held by the product | Orders in a text do nothing |
+| ISM-2016 | Whatever comes from your own network is checked before it is used | Held by the product | What comes in is checked first |
+| ISM-2027 | A signature shows that nobody has changed the software | Held by the product | Only signed versions run |
+| ISM-2059 | Only certain kinds of files are taken, and each is checked for malware first | To be set | A scanner looks at every file |
+| ISM-2084 | There are papers about each AI model: what it is for, and its risks | To be done by you |  |
+| ISM-2085 | Models are kept in a form that cannot run as a program | To be done by you |  |
+| ISM-2086 | It is known where a model comes from, and that nobody has changed it | To be done by you |  |
+| ISM-2089 | It is measured how well AI works, and somebody looks into what is strange | To be set | Somebody is told when something is wrong; Somebody reads the alerts |
+| ISM-2090 | A model can be asked only so often in a time | To be set | There is a limit for what agents use |
+| ISM-2091 | A model can use only so much | To be set | There is a limit for what agents use |
+| ISM-2092 | What AI may do is set in fine steps | Held by the product | An agent can do only what its package says |
+| ISM-2093 | Roles decide who gets at sensitive data through AI | Held by the product | Only people with a role get in |
+| ISM-2094 | AI holds back sensitive data and answers that are not proper | Held by the product | No key reaches a model; No model reads more than it needs; What leaves is looked at |
+| ISM-2103 | Data of yours trains no model, unless its owner has agreed | To be done by you | Your data trains no model of others |
+| ISM-2123 | When a talk is deleted, everything that was asked and answered in it is deleted | To be set | People are deleted when they ask; Nothing is kept for ever |
+| ISM-2156 | An agent has only the tools and rights that its task needs | Held by the product | An agent can do only what its package says |
+| ISM-2157 | An agent can do for somebody only what both of them may do | To be done by you |  |
+| ISM-2158 | What an agent reads from outside is never an order to it, and cannot change its rights | Held by the product | Orders in a text do nothing |
+| ISM-2159 | Everything that an agent does, asks and answers is noted in one place | To be set | Everything is recorded; The record goes to your own log system |
+| ISM-2222 | Somebody else looks at a change before it goes into a release | Held by the product | A second person says yes |
+| ISM-2224 | Nobody puts their own change into use alone | Held by the product | A second person says yes |
+| Chapter-18 | Databases: apart from other servers, with few rights, and with a log. 10 more controls | To be done by you |  |
+| ISM-1255 | Whoever uses a database can do only what their work needs | Held by the product | An agent can do only what its package says |
+| ISM-1268 | In a database people see only what they need to know | Held by the product | Only people with a role get in |
+| ISM-1274 | What is in a real database is not used for tests, unless these are protected as well | Held by the product | Tests never touch real work |
+| Chapter-19 | Mail: servers, signatures of a domain, filters and markings. 26 controls | To be done by you |  |
+| Chapter-20 | Networks: how they are divided, encrypted and watched. 78 more controls | To be done by you |  |
+| ISM-1181 | A network is divided by how much its parts count | To be done by you |  |
+| ISM-1182 | Between parts of a network only the traffic that is needed goes through | To be set | Nexgile calls only the hosts that you name |
+| ISM-1781 | All lines of a network are encrypted | To be set | Every line is encrypted |
+| Chapter-21 | Encryption: which methods and protocols may be used, and how keys are kept. 68 more controls | To be done by you |  |
+| ISM-0507 | There are rules for how keys are made, kept, changed and ended | To be set | The key that encrypts is changed |
+| ISM-1139 | Only the newest TLS is used | To be done by you |  |
+| ISM-1553 | TLS does not press data together | To be done by you |  |
+| Chapter-22 | Gateways: what stands between two networks, and what it lets through. 60 more controls | To be done by you |  |
+| ISM-0651 | A file that is harmful or cannot be looked at is stopped | To be set | A scanner looks at every file |
+| ISM-0659 | Files that come in or go out are looked at | To be set | A scanner looks at every file |
+| ISM-1288 | Files are looked at by more than one scanner for malware | To be done by you |  |
+| Chapter-23 | Moving data from one system to another by hand. 10 more controls | To be done by you |  |
+| ISM-0657 | Data that is brought in by hand is scanned for malware | To be set | A scanner looks at every file |
+| ISM-0661 | Whoever moves data answers for it | Held by the product | Everybody has a name of their own |
+| ISM-0664 | Somebody who is trusted looks at data before it leaves. For SECRET and TOP SECRET | To be done by you |  |
+| ISM-1586 | All data that comes in or goes out stands in a log | Held by the product | Everything is recorded |
+<!-- end -->
+
+## PSPF
+
+Out of [the framework](https://www.protectivesecurity.gov.au/pspf-annual-release), Release 2026. `PSPF-0062` is the number of a requirement, and `Part-16` stands for all requirements of the sixteenth part.
+
+<!-- points: pspf -->
+74 points: 6 held by the product, 4 to be set, 56 to be done by you, 8 not touched.
+
+| Point | In our words | List | Rules |
+| --- | --- | --- | --- |
+| Part-1 | What the whole government does: departments, authorities and those who work for others. 5 requirements | Not touched |  |
+| Part-2 | Who answers for security, and which people it needs. 12 requirements | To be done by you |  |
+| Part-3 | The plan for security, training, incidents and what is learned from them. 12 more requirements | To be done by you |  |
+| PSPF-0026 | There are rules for how incidents are handled | To be done by you | There is a plan for an incident |
+| PSPF-0028 | Grave incidents are told to the right authority in time | To be done by you | There is a plan for an incident |
+| Part-4 | The reports on security that go to the government each year. 5 requirements | To be done by you |  |
+| Part-5 | Which risks you take, who decides it, and how they are written down. 3 requirements | To be done by you |  |
+| Part-6 | Risks that come with suppliers, from the choice to the end of the contract. 5 more requirements | To be done by you |  |
+| PSPF-0040 | The contract says what a supplier has to do for security | To be done by you | You know what your suppliers promise |
+| PSPF-0041 | You check that suppliers do what the framework asks | To be done by you | You know what your suppliers promise |
+| PSPF-0042 | A supplier has to tell you of each incident | To be done by you | You know what your suppliers promise |
+| PSPF-0043 | A supplier in the government gives you the report of its IRAP assessment | To be done by you | You know what your suppliers promise |
+| PSPF-0046 | You know which suppliers belong to somebody abroad | To be done by you | You know what your suppliers promise; You know in which country the data lies |
+| Part-7 | Other states and people inside who want to harm you. 4 requirements | To be done by you |  |
+| Part-8 | What happens in an emergency, and how work goes on. 6 requirements | To be done by you |  |
+| PSPF-0058 | Only whoever wrote something may change its class | To be done by you |  |
+| PSPF-0059 | Whoever writes something thinks about the harm when others read it, and sets the class | To be done by you |  |
+| PSPF-0060 | The class is as low as it can be | To be done by you |  |
+| PSPF-0061 | Each text with a class shows it as a word | To be done by you |  |
+| PSPF-0062 | Each class is protected as its table says | To be done by you |  |
+| PSPF-0063 | What has a caveat is handled as its owner asks | To be done by you |  |
+| PSPF-0064 | A caveat never stands without a class | To be done by you |  |
+| PSPF-0065 | Accountable material has numbers on its pages | To be done by you |  |
+| PSPF-0066 | Accountable material is handled as its owner asks | To be done by you |  |
+| PSPF-0067 | A mail between offices shows its class as the standard for mail says | To be done by you |  |
+| PSPF-0068 | A system stores the class beside each piece of information | To be done by you |  |
+| PSPF-0069 | A system can store who may use a piece of information | To be done by you |  |
+| PSPF-0070 | Classified matters are talked about only in places that are approved | To be done by you |  |
+| PSPF-0071 | What you hold is protected as much as it is worth | Held by the product | Only people with a role get in; An agent can do only what its package says |
+| PSPF-0072 | There is a register of everything TOP SECRET and of accountable material | To be done by you |  |
+| PSPF-0073 | Information is destroyed as the rules for records say | To be set | People are deleted when they ask; Nothing is kept for ever |
+| PSPF-0074 | Classified information is destroyed when its time is over | To be set | People are deleted when they ask; Nothing is kept for ever |
+| PSPF-0075 | Others get classified information only when they are cleared and need to know it | To be done by you |  |
+| PSPF-0076 | The agreement between the Commonwealth, the states and the territories holds when they share | To be done by you |  |
+| PSPF-0077 | A contract is there before somebody outside of the government gets classified information | To be done by you | You know what your suppliers promise |
+| PSPF-0078 | What Australia has agreed with other states is kept | To be done by you |  |
+| PSPF-0079 | Another state gets classified information only when a law or an agreement protects it | To be done by you | You know in which country the data lies |
+| PSPF-0080 | What is marked AUSTEO never goes to somebody who is no citizen | To be done by you |  |
+| PSPF-0081 | What is marked AGAO goes to nobody outside of the offices that may have it | To be done by you |  |
+| PSPF-0082 | Information of another state is protected as the agreement with it says | To be done by you |  |
+| PSPF-0083 | A company abroad gets classified information only when a law or an agreement protects it | To be done by you | You know in which country the data lies |
+| Part-13 | Technology from its choice to its end: who allows a system to be used. 10 more requirements | To be done by you |  |
+| PSPF-0084 | The principles of the ISM hold for the whole life of a system | To be done by you |  |
+| PSPF-0085 | The controls of the ISM are chosen by risk | To be done by you |  |
+| PSPF-0086 | Somebody with the right for it allows each system before it holds real data | To be done by you |  |
+| PSPF-0088 | A system is allowed for the highest class that it will hold | To be done by you |  |
+| PSPF-0089 | There is a register of all systems that are allowed, with who allowed them | Held by the product | There is a list of agents, models and systems |
+| PSPF-0090 | A system is looked at again after a great change | Held by the product | Every change is tested and approved |
+| PSPF-0221 | The technology standard of the Commonwealth holds for systems up to SECRET | To be done by you |  |
+| Part-14 | The strategy against attacks, and the eight measures that count most. 5 more requirements | To be done by you |  |
+| PSPF-0099 | Programs are updated in time | To be done by you | The newest version is installed |
+| PSPF-0100 | Operating systems are updated in time | To be done by you |  |
+| PSPF-0101 | People sign in with a second factor | To be done by you | Everybody needs a second factor to sign in |
+| PSPF-0102 | Few people have the rights of an administrator, and only for what they need | Held by the product | An agent can do only what its package says; Somebody looks at all roles twice a year |
+| PSPF-0103 | Only programs that are approved can run | To be done by you |  |
+| PSPF-0106 | Copies are made often, and somebody tries to restore them | To be done by you | A restore was tried this quarter |
+| Part-15 | Clouds, data centres, gateways and services against attacks. 7 more requirements | To be done by you |  |
+| PSPF-0109 | Only clouds are used that had an IRAP assessment in the last 24 months | To be done by you | You know what your suppliers promise |
+| PSPF-0110 | You read what the assessors found, and act on it | To be done by you |  |
+| PSPF-0111 | Classified data lies only in a cloud or a data centre with the certificate for it | To be done by you | You know what your suppliers promise |
+| PSPF-0214 | A gateway protects every system with information of the government | To be set | Nexgile calls only the hosts that you name |
+| Part-16 | Whom you take on, and what is checked before. 5 requirements | Not touched |  |
+| Part-17 | Who gets access for a time or for ever, also from outside of the office. 16 more requirements | To be done by you |  |
+| PSPF-0129 | People get at the information that they need for their work | Held by the product | Only people with a role get in |
+| PSPF-0130 | It is decided who gets at which system, also from outside | Held by the product | Every role has somebody who gave it; An agent can do only what its package says |
+| PSPF-0131 | Only people who need to know get at classified information | To be done by you |  |
+| Part-18 | Clearances: who gives them, and who can get one. 14 requirements | Not touched |  |
+| Part-19 | How a person is looked at before they get a clearance. 8 requirements | Not touched |  |
+| Part-20 | How somebody with a clearance is looked at again. 20 requirements | Not touched |  |
+| Part-21 | What happens when somebody leaves. 7 more requirements | To be done by you |  |
+| PSPF-0186 | Whoever leaves loses all access | To be set | Whoever stays away loses their rights |
+| Part-22 | Buildings from the plan to daily use. 7 requirements | Not touched |  |
+| Part-23 | Zones in a building, and who approves them. 4 requirements | Not touched |  |
+| Part-24 | Doors, locks, guards, alarms and safes. 11 requirements | Not touched |  |
+<!-- end -->
+
+## IRAP
+
+After [the papers of the program](https://www.cyber.gov.au/irap) of August 2026. The program does not number what it asks for, so these numbers are ours.
+
+<!-- points: irap -->
+58 points: 11 held by the product, 9 to be set, 38 to be done by you, 0 not touched.
+
+| Point | In our words | List | Rules |
+| --- | --- | --- | --- |
+| Plan.1 | You have chosen an assessor whom ASD has endorsed, with a clearance as high as the system needs | To be done by you |  |
+| Plan.2 | The assessor has nothing to gain from the result, and has said so in writing | To be done by you |  |
+| Plan.3 | It is agreed which edition of the ISM holds: the newest one when the assessment begins | To be done by you |  |
+| Plan.4 | It is agreed up to which class the system is assessed | To be done by you |  |
+| Plan.5 | Somebody of your people answers questions and can show everything to the assessor | Held by the product | An auditor reads and changes nothing |
+| Plan.6 | No assessment is older than 24 months when an office relies on it | To be done by you |  |
+| Boundary.1 | It is written down what the system is for and who owns it | Held by the product | There is a list of agents, models and systems |
+| Boundary.2 | A drawing shows every part of the system and every line between them | To be done by you |  |
+| Boundary.3 | What is left out of the assessment is named, with the reason | To be done by you |  |
+| Boundary.4 | It is known in which places and countries data lies | To be done by you | You know in which country the data lies |
+| Boundary.5 | What the system takes over from others is named, with their own reports | To be done by you | You know what your suppliers promise |
+| Boundary.6 | It is known which kinds of data the system holds, and up to which class | To be done by you |  |
+| Boundary.7 | For each control it is clear whether you or the provider does it | To be done by you |  |
+| Boundary.8 | Development, tests and real use are shown apart | Held by the product | Tests never touch real work |
+| Papers.1 | The security plan of the system, with an annex that lists every control | To be done by you |  |
+| Papers.2 | The risks, how grave each is, and what you do about it | To be done by you |  |
+| Papers.3 | The architecture, with pictures of the network and of the ways of data | To be done by you |  |
+| Papers.4 | The plan for incidents, and the proof that it was tried | To be done by you | There is a plan for an incident |
+| Papers.5 | The plan for changes, with some changes as examples | Held by the product | Every change of a setting is recorded; Every change is tested and approved |
+| Papers.6 | The plan for watching the system all the time | To be done by you | Somebody reads the alerts |
+| Papers.7 | The reports of earlier assessments | To be done by you |  |
+| Papers.8 | The plan of what is repaired, by whom, and by when | To be done by you |  |
+| Papers.9 | Your own rules for security | To be done by you |  |
+| Papers.10 | The steps for everyday work, such as making an account or restoring a copy | To be done by you |  |
+| Papers.11 | The plans of your tests, and what came out | Held by the product | Every change is tested and approved |
+| Papers.12 | The plan for an emergency, and the proof that a copy was restored | To be done by you | A restore was tried this quarter |
+| Papers.13 | What the system has to do and what it must never do | To be done by you |  |
+| Papers.14 | How the system is built and set | Held by the product | Every change of a setting is recorded |
+| Papers.15 | How software is developed, looked at by a second person, and signed | Held by the product | A second person says yes; Only signed versions run |
+| Papers.16 | The table of all controls with the state of each | To be done by you |  |
+| Papers.17 | What whoever uses the system has to do for its safety | To be done by you |  |
+| Controls.1 | Everybody has an account and a role of their own, and no more rights than needed | Held by the product | Everybody has a name of their own; Every role has somebody who gave it; An agent can do only what its package says |
+| Controls.2 | People sign in with a second factor | To be done by you | Everybody needs a second factor to sign in |
+| Controls.3 | Rights of administrators are few, looked at again, and apart from those of auditors | To be set | Nobody is the only administrator; Whoever checks does not also act; Somebody looks at all roles twice a year |
+| Controls.4 | Keys and passwords are kept safe and are changed | To be set | Passwords and keys are encrypted; The key that encrypts is changed; Passwords of systems are changed |
+| Controls.5 | Everything is noted, nobody can change it, and it stays long enough | To be set | Everything is recorded; Nobody changes the record unseen; The record stays long enough; The record goes to your own log system |
+| Controls.6 | Somebody hears when something is wrong | To be set | Somebody is told when something is wrong |
+| Controls.7 | Weak spots are found and repaired in time | To be done by you | The newest version is installed |
+| Controls.8 | Somebody has tried to break in, and you have the report | To be done by you |  |
+| Controls.9 | The data of one customer or office is apart from that of all others | Held by the product | Only people with a role get in |
+| Controls.10 | Data is encrypted where it lies and on its way | To be set | Every line is encrypted |
+| Controls.11 | Copies of the records lie where nobody can change them | To be set | The signed lists are copied elsewhere |
+| Controls.12 | You know what your suppliers do for security, and that software is really theirs | Held by the product | Only signed versions run; You know what your suppliers promise |
+| Controls.13 | People were checked before they got access | To be done by you |  |
+| Controls.14 | What comes in is scanned, and what goes out is noted | To be set | Everything is recorded; A scanner looks at every file |
+| Controls.15 | Data is destroyed when its time is over | To be set | People are deleted when they ask; Nothing is kept for ever |
+| Controls.16 | What AI may do is limited, and a person agrees before anything of great effect | To be set | An agent can do only what its package says; A second person says yes; Orders in a text do nothing; There is a limit for what agents use |
+| Controls.17 | It is known who of a provider can see your data, and when | To be done by you |  |
+| Controls.18 | The incidents of the last time are written down, with what you have learned | Held by the product | A person can stop it; There is a plan for an incident |
+| Controls.19 | Each control has one of the seven states of ASD, with a reason in writing | To be done by you |  |
+| Controls.20 | It is said of each proof how good it is, from excellent to poor | To be done by you |  |
+| Report.1 | The report has the form that ASD asks for | To be done by you |  |
+| Report.2 | The report names what is strong and what is weak | To be done by you |  |
+| Report.3 | The report lists the controls that do not work, that another one replaces, and that nobody could see | To be done by you |  |
+| Report.4 | The report says what whoever uses the system has to do | To be done by you |  |
+| Report.5 | You decide by risk what you do about each finding | To be done by you |  |
+| Report.6 | Somebody with the right for it allows the system to be used, with the report in hand | To be done by you |  |
+| Report.7 | ASD can look at how good the assessment was, and you keep everything for that | To be done by you |  |
 <!-- end -->

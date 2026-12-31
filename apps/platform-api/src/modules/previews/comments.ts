@@ -107,7 +107,7 @@ export class PreviewComments {
   private async take(request: Request, name: string, meta: DoorMeta): Promise<Response> {
     const { deps } = this.door.o
     if (request.headers.get('origin') !== this.origin) return refuse(403, 'from_elsewhere', 'This came from another address.')
-    const visitor = await this.visitorOf(request.headers.get('authorization'), name)
+    const visitor = await this.visitorOf(request, name, meta)
     if (!visitor?.person) return refuse(401, 'not_signed_in', 'You are signed out, or this preview ended.')
     let body: z.infer<typeof Body>
     try {
@@ -163,11 +163,11 @@ export class PreviewComments {
   }
 
   /** The pass behind the token is asked again: whoever may not open the preview any more writes nothing. */
-  private async visitorOf(header: string | null, name: string): Promise<Visitor | null> {
+  private async visitorOf(request: Request, name: string, meta: DoorMeta): Promise<Visitor | null> {
     const { deps } = this.door.o
-    const token = /^Bearer ([\w.-]{1,4096})$/.exec(header ?? '')?.[1]
+    const token = /^Bearer ([\w.-]{1,4096})$/.exec(request.headers.get('authorization') ?? '')?.[1]
     if (!token) return null
     const claims = await jwtVerify(token, createLocalJWKSet(await deps.keys.signing.jwks()), { issuer: deps.config.publicOrigin, audience: this.origin, typ: COMMENT_TOKEN_TYP, algorithms: ['EdDSA'], currentDate: new Date(deps.now()) }).then(({ payload }) => Claims.safeParse(payload).data, () => undefined)
-    return claims?.sub === name ? this.door.visitorOfHash(name, Buffer.from(claims.pass, 'base64url')) : null
+    return claims?.sub === name ? this.door.visitorOfHash(name, Buffer.from(claims.pass, 'base64url'), this.door.from(request, meta)) : null
   }
 }

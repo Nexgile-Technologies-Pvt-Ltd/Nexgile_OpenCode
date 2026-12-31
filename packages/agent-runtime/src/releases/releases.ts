@@ -10,6 +10,7 @@ import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { otherCalls, withAsked } from '@nexgile/agent-spec/others'
 import { type AgentPackage, daysOfFiles } from '@nexgile/agent-spec/schema'
 import { pause } from '../clock/index.ts'
+import { choicesOf } from '../connection-choices/index.ts'
 import type { JsonObject } from '../contracts/index.ts'
 import type { CallWay } from '../schedules/call.ts'
 import { archiveOfCall, asCalled } from '../schedules/call-release.ts'
@@ -936,9 +937,14 @@ export class StoredReleases implements Releases {
     const access = missingFor([pkg], await listIdentities(tx), this.options.isForTests(tx.area) ? connectionsOf(pkg) : [])
     const roles = new Set(Object.keys(this.options.models(tx.area)))
     const leftOut = this.options.leftOut?.(tx.area) ?? []
+    const choices = choicesOf(this.options.choices?.(tx.area) ?? {}, pkg.manifest.name)
+    const isThere = (name: string): boolean => {
+      const those = choices.get(name)
+      return (those ? Object.values(those.choices).map(({ connection }) => connection) : [name]).every((one) => there.get(one) === kindOf(pkg, name))
+    }
     const { needed, reserves } = modelsOf(pkg)
     if (sortsTopics(pkg) && !needed.includes(JUDGE_ROLE) && !roles.has(EMBEDDING_ROLE)) needed.push(JUDGE_ROLE)
-    return { connections: connectionsOf(pkg).filter((name) => there.get(name) !== kindOf(pkg, name) && !leftOut.includes(name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), labels: labelsMissing(pkg, this.options.lacksLabels ? (role, asked) => this.options.lacksLabels!(tx.area, role, asked) : () => []), tools: await this.toolsMissing(tx, pkg, [...needed, ...reserves]), access, asks: await this.asksOf(tx, pkg), features: this.featuresOff(tx.area, pkg), bases: await this.basesMissing(tx, pkg), accounts: (await this.options.accounts?.(tx, pkg)) ?? [], others: await this.othersMissing(tx, pkg) }
+    return { connections: connectionsOf(pkg).filter((name) => !isThere(name) && !leftOut.includes(name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), labels: labelsMissing(pkg, this.options.lacksLabels ? (role, asked) => this.options.lacksLabels!(tx.area, role, asked) : () => []), tools: await this.toolsMissing(tx, pkg, [...needed, ...reserves]), access, asks: await this.asksOf(tx, pkg), features: this.featuresOff(tx.area, pkg), bases: await this.basesMissing(tx, pkg), accounts: (await this.options.accounts?.(tx, pkg)) ?? [], others: await this.othersMissing(tx, pkg) }
   }
 
   private async toolsMissing(tx: AreaTx, pkg: AgentPackage, roles: readonly string[]): Promise<ToolsMissing[]> {

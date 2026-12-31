@@ -14,7 +14,7 @@ import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { liveFeatures } from '../feature-tree.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { said } from './events.ts'
-import { SEEN_ITEMS } from './reads.ts'
+import { SEEN_ITEMS, WORK_OF } from './reads.ts'
 import { datesFromSources, datesOfPhases, moveSources, type PastWorkRow, type Visible } from './store.ts'
 
 const L = PAST_WORK_LIMITS
@@ -45,8 +45,8 @@ const changedSince = (names: readonly string[]) => refused('changed', 'Somebody 
 /** The items in the order they were named, as they are now: 404 for one that the person does not see, 409 for one that is not as they saw it. */
 async function itemsAsSeen(tx: OrgTx, past: PastWorkRow, visible: Visible, seen: readonly Seen[]): Promise<ItemSeen[]> {
   const rows = await tx.named('specs.past_work.items_seen')<ItemSeen>`
-    select v.id, v.version, v.title, v.phase_id as "phaseId", v.feature_id as "featureId", v.feature_name as "featureName", v.work_item_id as "workItemId"
-    from ${SEEN_ITEMS(tx, past.id, visible)} v where v.id = any(${uuidArray(seen.map((s) => s.id))}::uuid[])`
+    select v.id, v.version, coalesce(w.title, v.title) as title, v.phase_id as "phaseId", v.feature_id as "featureId", v.feature_name as "featureName", v.work_item_id as "workItemId"
+    from ${SEEN_ITEMS(tx, past.id, visible)} v ${WORK_OF(tx)} where v.id = any(${uuidArray(seen.map((s) => s.id))}::uuid[])`
   const byId = new Map(rows.map((r) => [r.id, r]))
   // one that somebody joined with another since is not there any more: its title is not known here
   const gone = seen.filter((s) => !byId.has(s.id)).length

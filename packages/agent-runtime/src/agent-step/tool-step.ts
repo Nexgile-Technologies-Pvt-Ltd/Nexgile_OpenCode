@@ -7,10 +7,12 @@
  * of the tool or of its connection is a refusal that the model reads, because it can go on with other tools.
  */
 
+import type { Lists } from '@nexgile/agent-spec/schema'
 import { type ActionGateway, type ActionRequest, type ActionResult, approvalSignal, busyPauseMs, callersOf, DAY_USED_UP, isBusy, longestBusyMs, type DurableContext, type Json, type JsonObject, NOBODY_ANSWERED, NotNow, notNowPauseMs, questionSignal, type SourceDocument, type Stops, workerSignal,  } from '../contracts/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import type { AnswerFile } from './calculate-step.ts'
-import { markAsData, shorten } from './data-text.ts'
+import { markAsData, MAX_TOOL_TEXT, shorten } from './data-text.ts'
+import { fitsShort } from './short-lists.ts'
 import { TOOL_OPTIONS } from './steps.ts'
 
 /** How often one call may go to a person, for example when the data changed after each approval. */
@@ -64,6 +66,8 @@ export interface ToolStepInput {
   keepsOutput?: boolean
   /** How the model reads the answer. Left out: as JSON. */
   tells?: (output: Json) => string
+  /** How the agent wants its lists: a long answer that is short enough in that form is told whole. */
+  lists?: Lists
   /** The programs of the step get the whole answer as a file, and what this says about it. */
   keepsFile?: (output: Json) => Promise<AnswerFile>
   /** When the time of the run is over: a person is not waited for any longer. */
@@ -138,7 +142,7 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
 }
 
 /** `again`: the call was held back here, and the stop may be over. `waitedMs`: for its system. `hasBegun`: the other system is at it already. */
-async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, keepsOutput = false, keepsFile, tells, enough, isEnded }: ToolStepInput, request: ActionRequest, key: string, again: boolean, waitedMs = 0, hasBegun = false): Promise<SavedAct> {
+async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, keepsOutput = false, keepsFile, tells, lists, enough, isEnded }: ToolStepInput, request: ActionRequest, key: string, again: boolean, waitedMs = 0, hasBegun = false): Promise<SavedAct> {
   const { scope, requestKey, agentId } = request
   // Only what stops the whole run is asked here: the gateway knows the tool, and asks before each call. A stop of an agent that asked holds its helper too
   const agents = agentId === null ? [] : [agentId, ...callersOf(request)].map((id) => ({ agentId: id }))
@@ -170,7 +174,7 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, ke
       const receipt = result.kind === 'done' ? result.receipt : null
       const documents = !keepsDocuments ? {} : result.kind === 'done' ? { documents: result.documents ?? [] } : result.code === 'not_for_case' ? { notForCase: result.message } : {}
       const output = !keepsOutput ? {} : result.kind === 'done' ? { output: result.output } : { problem: `${result.message} (${result.code})` }
-      return { kind: 'told', text: tell(result, request, tells), isError: result.kind !== 'done', receipt, ms, ...documents, ...output, ...(keepsFile && result.kind === 'done' && { file: await keepsFile(result.output) }) } satisfies ToolOutcome as unknown as Json
+      return { kind: 'told', text: tell(result, request, tells, lists), isError: result.kind !== 'done', receipt, ms, ...documents, ...output, ...(keepsFile && result.kind === 'done' && { file: await keepsFile(result.output) }) } satisfies ToolOutcome as unknown as Json
     },
     TOOL_OPTIONS,
   )
@@ -178,13 +182,14 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, ke
 }
 
 /** The result as the model reads it. Whatever a business system wrote is marked as data. */
-function tell(result: Exclude<ActionResult, { kind: 'unknown' | 'waiting' | 'needs_access' | 'needs_worker' }>, request: ActionRequest, tells?: ToolStepInput['tells']): string {
+function tell(result: Exclude<ActionResult, { kind: 'unknown' | 'waiting' | 'needs_access' | 'needs_worker' }>, request: ActionRequest, tells?: ToolStepInput['tells'], lists?: Lists): string {
   const source = `${request.tool.kind} ${request.tool.id}`
   switch (result.kind) {
     case 'done': {
       const text = tells ? tells(result.output) : typeof result.output === 'string' ? result.output : JSON.stringify(result.output, null, 2)
       const keptAs = `${request.tool.kind === 'read' ? 'observation' : 'receipt'} ${result.receipt}`
-      const data = markAsData(source, shorten(text, `The full text is kept as ${keptAs}.`).text)
+      const isWhole = text.length > MAX_TOOL_TEXT && !tells && fitsShort(result.output, lists)
+      const data = markAsData(source, isWhole ? text : shorten(text, `The full text is kept as ${keptAs}.`).text)
       // these words are ours, so they stand outside of the data
       return result.notes ? `${data}\nAbout this answer:\n${result.notes.map((note) => `- ${note}`).join('\n')}` : data
     }

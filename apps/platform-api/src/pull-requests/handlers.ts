@@ -14,8 +14,7 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
-import { filesSwitchOf } from '../specs/repo-sync/hosts.ts'
-import { mayRead, openRepositories } from './access.ts'
+import { mayRead, openRepositories, repositoryFor } from './access.ts'
 import { pullRequestAt } from './address.ts'
 import { pullRequestsEnv, type PullRequestsEnv } from './env.ts'
 import { explanationView, isForgotten, NOTHING_YET, orderExplanation } from './explain/run.ts'
@@ -50,8 +49,7 @@ function decodeCursor(sort: string, cursor: string | undefined): store.Wanted['a
   throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
 }
 
-export function pullRequestHandlers(deps: AppDeps, env: PullRequestsEnv = pullRequestsEnv(deps)): { [Id in PullRequestRouteId]: HandlerDef<Routes[Id]> } {
-  const reader = new PullRequestReader(env)
+export function pullRequestHandlers(deps: AppDeps, env: PullRequestsEnv = pullRequestsEnv(deps), reader = new PullRequestReader(env)): { [Id in PullRequestRouteId]: HandlerDef<Routes[Id]> } {
   /** The person who asks; null: a service token. */
   const asker = (ctx: RequestContext): string | null => {
     ctx.responseHeaders.set('Cache-Control', 'no-store')
@@ -61,16 +59,7 @@ export function pullRequestHandlers(deps: AppDeps, env: PullRequestsEnv = pullRe
     deps.db.withOrg(orgId, run, { name: `pull_requests.${name}`, ...(userId ? { userId } : {}) })
   const accountsOf = (tx: OrgTx, userId: string | null): Promise<OwnAccounts> => (userId ? ownAccounts(tx, userId, env.gitHubUrl) : Promise.resolve({ accounts: [], unknownAt: [] }))
 
-  /** The repository, when the person may open it; else 404. */
-  const repositoryOf = async (ctx: RequestContext, params: { orgId: string; repositoryId: string }): Promise<store.RepositoryRow> => {
-    const userId = asker(ctx)
-    if (!(await mayRead(env, { orgId: params.orgId, userId }, params.repositoryId))) throw notThere()
-    const repository = await inOrg(params.orgId, userId, 'repository', (tx) => store.repositoryById(tx, params.repositoryId, env.gitHubUrl))
-    if (!repository) throw notThere()
-    const flag = filesSwitchOf(repository.provider)
-    if (flag && !env.isHostOn(params.orgId, repository.provider)) throw new ApiError('feature_disabled', 'Reading repositories of this Git host is switched off for now.', { details: { flag } })
-    return repository
-  }
+  const repositoryOf = (ctx: RequestContext, params: { orgId: string; repositoryId: string }): Promise<store.RepositoryRow> => repositoryFor(env, { orgId: params.orgId, userId: asker(ctx) }, params.repositoryId)
   const lookNow = async (orgId: string, userId: string | null, open: readonly string[] | null) =>
     lookView(await inOrg(orgId, userId, 'look', (tx) => store.lookOf(tx, providersOf(env, orgId), new Date(env.now()))), open)
 
@@ -210,7 +199,7 @@ export function pullRequestHandlers(deps: AppDeps, env: PullRequestsEnv = pullRe
         const { row, request } = await reader.at(orgId, repository, params.number, body.head)
         if (request.headSha !== body.head) throw headMoved(request.headSha)
         // nothing is kept of it: with a model it is written the next time somebody opens the page
-        if (!(await env.models.of(orgId, null, userId))) return { explanation: { ...NOTHING_YET, state: 'failed' as const, problem: 'no_model' as const } }
+        if (!(await env.models.of(orgId, null, { userId, repositoryIds: [repository.id] }))) return { explanation: { ...NOTHING_YET, state: 'failed' as const, problem: 'no_model' as const } }
         const rows = await inOrg(orgId, userId, 'explain', async (tx) => {
           const { id, isAsked } = await askFor(tx, row.id, body.head, { userId, isAgain: body.isAgain, at: new Date(env.now()) })
           if (isAsked) {

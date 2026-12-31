@@ -6,8 +6,10 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import type { Readable } from '@nexgile/agent-spec/file-kinds'
 import { isDiskFull } from '@nexgile/file-readers/office-run'
 import type { FileSink } from 'bun'
+import { BLOCK, FILE_BYTES } from './asked.ts'
 import { NO_ROOM_ON_DISK, NoRoomOnDisk } from './disk.ts'
 import { comesSecond, endFirst, roomInContainer, usedByAll } from './memory.ts'
 
@@ -33,8 +35,20 @@ export type OwnProcessAnswer =
    */
   | { ok: false; why: 'too_much' | 'no_room' | 'broken'; said?: string }
 
-/** What the process works on: all of it, or a way to read it piece by piece, for something large that shall not lie in this program as a whole. */
-export type GivenBytes = Uint8Array | (() => AsyncIterable<Uint8Array>)
+/** What the process works on: all of it, or a file of which the process asks for the places that it needs (`givenFile`), so that a large one never lies in this program as a whole. */
+export type GivenBytes = Uint8Array | Readable
+export const isAskedFor = (bytes: GivenBytes): bytes is Readable => !(bytes instanceof Uint8Array)
+/** All of it, for whoever cannot do with less. */
+export const allOf = async (bytes: GivenBytes): Promise<Uint8Array> => (isAskedFor(bytes) ? bytes.read(0, bytes.size) : bytes)
+/** Something that stands before a file, and the file behind it, as one. */
+export const behind = (head: Uint8Array, file: GivenBytes): Readable => ({
+  size: head.length + (isAskedFor(file) ? file.size : file.length),
+  async read(from, to) {
+    const [start, end] = [Math.max(0, from - head.length), Math.max(0, to - head.length)]
+    const rest = end === 0 ? new Uint8Array(0) : isAskedFor(file) ? await file.read(start, end) : file.subarray(start, end)
+    return from >= head.length ? rest : new Uint8Array(Buffer.concat([head.subarray(from, to), rest]))
+  },
+})
 
 /** The same for whoever needs all bytes at hand, such as a service that gets them in one request. */
 export interface WorksOnBytes {
@@ -43,7 +57,7 @@ export interface WorksOnBytes {
 
 export interface OwnProcess {
   /**
-   * Rejects when the signal ends it, when the pieces cannot be read, and when somebody else tells its process to stop, also at the second time.
+   * Rejects when the signal ends it, when the file cannot be read, and when somebody else tells its process to stop, also at the second time.
    * With `NoRoomOnDisk` when one that starts others had no room to write.
    */
   run(bytes: GivenBytes, options?: RunOptions): Promise<OwnProcessAnswer>
@@ -80,20 +94,49 @@ function noFolder(error: unknown): null {
   return null
 }
 
-/** The process takes no more: it has ended. */
-class NotTaken extends Error {}
+/** A line of the answer never begins so: it is JSON, or a number. */
+const ASKS = 0x3f
+const LINE_END = 0x0a
+const LONGEST_QUESTION = 40
 
-/** One piece after the other, each when the one before it was taken. */
-async function give(pieces: AsyncIterable<Uint8Array>, into: FileSink): Promise<void> {
-  for await (const piece of pieces) {
-    try {
-      void into.write(piece)
-      await into.flush()
-    } catch (error) {
-      throw new NotTaken('The process has ended', { cause: error })
+/** The process asks for something that is no place of the file. */
+class NoSuchPlace extends Error {}
+
+/** What the process says, and the bytes of the file for which it asks in between. It hears of no other file, and gets no more at a time than one block. */
+async function answering(said: ReadableStream<Uint8Array>, file: Readable, into: FileSink): Promise<string> {
+  const letters = new TextDecoder()
+  let answer = ''
+  /** The question that has begun. Null: this line is one of the answer, or none has begun. */
+  let question: string | null = null
+  let isLineBegin = true
+  for await (const piece of said as unknown as AsyncIterable<Uint8Array>) {
+    for (let at = 0; at < piece.length; ) {
+      if (isLineBegin && piece[at] === ASKS) question = ''
+      const end = piece.indexOf(LINE_END, at)
+      const line = piece.subarray(at, end < 0 ? piece.length : end + 1)
+      isLineBegin = end >= 0
+      at += line.length
+      if (question === null) {
+        answer += letters.decode(line, { stream: true })
+        continue
+      }
+      question += Buffer.from(line).toString('latin1')
+      if (question.length > LONGEST_QUESTION) throw new NoSuchPlace()
+      if (!isLineBegin) continue
+      const [, from, to] = /^\?(\d{1,15}) (\d{1,15})\n$/.exec(question)?.map(Number) ?? []
+      question = null
+      if (from === undefined || to === undefined || from >= to || to > file.size || to - from > BLOCK) throw new NoSuchPlace()
+      const bytes = await file.read(from, to)
+      if (bytes.length !== to - from) throw new Error('The file has other bytes than it said.')
+      try {
+        void into.write(bytes)
+        await into.flush()
+      } catch {
+        // it has ended, and what it has said before still comes
+      }
     }
   }
-  await Promise.resolve(into.end()).catch(() => {})
+  return answer + letters.decode()
 }
 
 /** One that is at work. All of this program share the memory of one container, whatever they do. */
@@ -169,8 +212,8 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
     const process = Bun.spawn([globalThis.process.execPath, child, ...args], {
       // away from the settings of the program for Bun, and without anything that the program knows
       cwd: dirname(child),
-      env: { ...env, BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0', ...(globalThis.process.env.SystemRoot ? { SystemRoot: globalThis.process.env.SystemRoot } : {}), ...(folder && { PATH: globalThis.process.env.PATH ?? '/usr/bin:/bin', TMPDIR: folder }) },
-      stdin: typeof bytes === 'function' ? 'pipe' : bytes, stdout: 'pipe', stderr: 'ignore', detached: startsOthers && HAS_GROUPS,
+      env: { ...env, ...(isAskedFor(bytes) && { [FILE_BYTES]: String(bytes.size) }), BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0', ...(globalThis.process.env.SystemRoot ? { SystemRoot: globalThis.process.env.SystemRoot } : {}), ...(folder && { PATH: globalThis.process.env.PATH ?? '/usr/bin:/bin', TMPDIR: folder }) },
+      stdin: bytes instanceof Uint8Array ? bytes : 'pipe', stdout: 'pipe', stderr: 'ignore', detached: startsOthers && HAS_GROUPS,
     })
     const kill = () => {
       try {
@@ -180,7 +223,7 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
         // all of them are gone
       }
     }
-    let ended: 'too_much' | 'no_room' | 'canceled' | null = null
+    let ended: 'too_much' | 'no_room' | 'canceled' | 'broken' | null = null
     const end = (why: NonNullable<typeof ended>) => {
       ended ??= why
       atWork.delete(one)
@@ -195,22 +238,19 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
     const cancel = () => end('canceled')
     signal?.addEventListener('abort', cancel, { once: true })
     let lost: { why: unknown } | null = null
-    const giving = typeof bytes !== 'function' ? null : give(bytes(), process.stdin as FileSink).catch((error: unknown) => {
-      // it has ended before it had all of them, and its answer or its end says why
-      if (error instanceof NotTaken) return
-      lost = { why: error }
-      kill()
-    })
     try {
-      const said = await new Response(process.stdout).text()
+      const said = !isAskedFor(bytes) ? await new Response(process.stdout).text() : await answering(process.stdout, bytes, process.stdin as FileSink).catch((error: unknown) => {
+        if (!(error instanceof NoSuchPlace)) lost = { why: error }
+        end('broken')
+        return ''
+      })
       const code = await process.exited
-      await giving
       if (lost !== null) throw (lost as { why: unknown }).why
       signal?.throwIfAborted()
       // nobody here has ended it: that was the system, which had no memory left
       const before = said !== '' && { said }
       if (ended === null && process.signalCode === 'SIGKILL') return { ok: false, why: 'no_room', ...before }
-      if (ended === 'too_much' || ended === 'no_room') return { ok: false, why: ended, ...before }
+      if (ended === 'too_much' || ended === 'no_room' || ended === 'broken') return { ok: false, why: ended, ...before }
       if (TOLD_TO_STOP.has(process.signalCode)) return 'told_to_stop'
       if (startsOthers && code === NO_ROOM_ON_DISK) throw new NoRoomOnDisk()
       return code === 0 ? { ok: true, said } : { ok: false, why: 'broken', ...before }

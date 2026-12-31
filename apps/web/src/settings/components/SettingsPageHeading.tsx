@@ -17,7 +17,7 @@ export function SettingsPageHeading({ title, children }: { title: ReactNode; chi
 
 /** Fill the space beside the settings navigation, with consistent gutters on every page. */
 export function SettingsColumn({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`flex w-full max-w-full flex-col gap-6 px-4 py-6 font-sans text-foreground md:px-8 md:py-8 ${className}`}>{children}</div>
+  return <div className={`flex w-full max-w-full flex-col gap-6 p-4 font-sans text-foreground ${className}`}>{children}</div>
 }
 
 /** A titled part of a page. */

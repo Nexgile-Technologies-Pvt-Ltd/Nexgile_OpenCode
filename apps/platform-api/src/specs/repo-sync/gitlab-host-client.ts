@@ -34,7 +34,8 @@
  *   commit is `not_fast_forward` (never forced).
  * - `findOpenPullRequest`: `GET /merge_requests?source_branch&target_branch&state=opened`; `openPullRequest`:
  *   `POST /merge_requests` (`description` is SPC-13's body; a 409 for an open one of the branch finds that one);
- *   `updatePullRequestBody`: `PUT /merge_requests/:iid` with `description`. A merge request's number is its `iid`.
+ *   `updatePullRequestBody`: `PUT /merge_requests/:iid` with `description`; `closePullRequest` (BLD-9): the same with
+ *   `state_event: close`. A merge request's number is its `iid`.
  * - `assertCanWrite`: the export needs the `api` scope. The scopes PLT-06's validation recorded are enough when they
  *   name `api`; otherwise `GET /personal_access_tokens/self` says, and a GitLab without that endpoint is left to
  *   answer the first write (the commit) with 403 `insufficient_scope`, before anything is written.
@@ -198,7 +199,7 @@ interface GitLabCompare {
 type GitLabDiff = Record<'old_path' | 'new_path' | 'a_mode' | 'b_mode' | 'diff' | 'new_file' | 'renamed_file' | 'deleted_file', unknown>
 
 /** GitLab's words for a refusal: `message` or `error` (strings, arrays or field maps), at most 300 characters. */
-function gitlabMessage(res: SafeResponse): string {
+export function gitlabMessage(res: SafeResponse): string {
   let body: unknown = null
   try {
     body = res.json()
@@ -813,6 +814,10 @@ export class GitLabHostClient implements GitHostClient, FollowedHost, RequestsTo
 
   async updatePullRequestBody(_repo: RepoRef, number: number, body: string): Promise<void> {
     await this.call({ op: 'merge_requests.update', method: 'PUT', path: `/merge_requests/${number}`, json: { description: body } })
+  }
+
+  async closePullRequest(_repo: RepoRef, number: number): Promise<void> {
+    await this.call({ op: 'merge_requests.update', method: 'PUT', path: `/merge_requests/${number}`, json: { state_event: 'close' } })
   }
 
   async readPullRequest(_repo: RepoRef, number: number): Promise<PullRequestState | null> {

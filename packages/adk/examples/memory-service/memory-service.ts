@@ -8,10 +8,12 @@ if (MEMORY_KEY.length < 16) throw new Error('Set MEMORY_KEY to a key of at least
 
 // ── Your own memory goes here: a database, a graph, a service that you have. This one keeps everything in a file ──
 type Entry = { id: string; area: string; key: string; owner: string; memory: string; text: string; until: string }
-const entries = new Map<string, Entry>(existsSync(MEMORY_FILE) ? JSON.parse(readFileSync(MEMORY_FILE, 'utf8')) : [])
-function save(): void {
-  writeFileSync(`${MEMORY_FILE}.new`, JSON.stringify([...entries]))
+let entries = new Map<string, Entry>(existsSync(MEMORY_FILE) ? JSON.parse(readFileSync(MEMORY_FILE, 'utf8')) : [])
+/** First the file, then the memory: what could not be written counts for nothing. */
+function save(changed: typeof entries): void {
+  writeFileSync(`${MEMORY_FILE}.new`, JSON.stringify([...changed]))
   renameSync(`${MEMORY_FILE}.new`, MEMORY_FILE)
+  entries = changed
 }
 const wordsOf = (text: string): Set<string> => new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu))
 function likeness(question: string, text: string): number {
@@ -29,8 +31,7 @@ const calls: Record<string, (asked: Asked) => Answer> = {
   // write: with a key that is there already, it is the same entry
   'POST entries': ({ area, body: { key, owner, memory, text, until } }) => {
     const id = within(area, owner).find((one) => one.key === key)?.id ?? randomUUID()
-    entries.set(id, { id, area, key, owner, memory, text, until })
-    save()
+    save(new Map(entries).set(id, { id, area, key, owner, memory, text, until }))
     return [201, { id }]
   },
   'POST find': ({ area, body: { question, most, owner, memory } }) => {
@@ -47,20 +48,17 @@ const calls: Record<string, (asked: Asked) => Answer> = {
   'PUT entries': ({ area, id, body: { text, until } }) => {
     const one = entries.get(id)
     if (one?.area !== area) return [404]
-    entries.set(id, { ...one, text, until })
-    save()
+    save(new Map(entries).set(id, { ...one, text, until }))
     return [204]
   },
   'DELETE entries': ({ area, id }) => {
     if (entries.get(id)?.area !== area) return [404]
-    entries.delete(id)
-    save()
+    save(new Map([...entries].filter(([other]) => other !== id)))
     return [204]
   },
   // forget everything about one owner
   'DELETE owners': ({ area, id: owner }) => {
-    for (const { id } of within(area, owner)) entries.delete(id)
-    save()
+    save(new Map([...entries].filter(([, one]) => one.area !== area || one.owner !== owner)))
     return [204]
   },
 }
@@ -78,7 +76,9 @@ async function answer(request: IncomingMessage): Promise<Answer> {
   return call({ area, id, query, body: text === '' ? {} : JSON.parse(text) })
 }
 createServer((request, response) => {
-  answer(request).catch((): Answer => [400]).then(([status, json]) => {
+  // 400 is a mistake of the one who asks. Everything else, such as a full disk, is one of this service: the Runtime asks again
+  const failed = ({ name }: Error): Answer => [/^(Syntax|Type|URI)Error$/.test(name) ? 400 : 500]
+  answer(request).catch(failed).then(([status, json]) => {
     response.writeHead(status, { 'content-type': 'application/json' }).end(json === undefined ? '' : JSON.stringify(json))
   })
 }).listen(Number(PORT), () => console.log(`The memory service listens on http://localhost:${PORT}`))

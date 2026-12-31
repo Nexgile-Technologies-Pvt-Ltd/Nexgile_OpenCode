@@ -14,12 +14,12 @@ const JUDGES: Judges = { 'Promises a return': /guaranteed/i, 'No discount above 
 /** Promises a return is critical, the discount high, and to play down a risk medium. */
 const RULES = { judged: { sets: { finance: ['promises-return', 'plays-down-risk'] }, own: [DISCOUNT], places: ['input', 'to_system'] } }
 
-function setUp(policy: object, options: Parameters<typeof scriptedJudge>[1] & { judges?: Judges; outside?: OutsideCheck[]; labelsOf?: (area: string) => Promise<string[]>; remembers?: boolean } = {}) {
-  const { judges = JUDGES, outside = [], labelsOf, remembers, ...more } = options
+function setUp(policy: object, options: Parameters<typeof scriptedJudge>[1] & { judges?: Judges; outside?: OutsideCheck[]; labelsOf?: (area: string) => Promise<string[]>; remembers?: boolean; isOn?: () => boolean } = {}) {
+  const { judges = JUDGES, outside = [], labelsOf, remembers, isOn, ...more } = options
   const { models, requests } = scriptedJudge(judges, more)
   const parsed = parseContentPolicy(policy)
   const logged: object[] = []
-  const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => parsed, outside: [...outside, judgedCheck({ models, ...(labelsOf && { labelsOf }), ...(remembers === false && { remembers }), onJudged: (what) => void logged.push(what) })] })
+  const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => parsed, outside: [...outside, judgedCheck({ models, ...(isOn && { isOn }), ...(labelsOf && { labelsOf }), ...(remembers === false && { remembers }), onJudged: (what) => void logged.push(what) })] })
   return { requests, logged, policy: parsed, check: <T extends Json>(value: T, place: ContentPlace = 'input', request: Partial<Omit<ContentRequest, 'value'>> = {}) => checks.check<T>({ ...AT, place, value, ...request }) }
 }
 const said = (answer: { checks?: ReadonlyArray<{ check: string; says: string }> }) => (answer.checks ?? []).map(({ check, says }) => `${check}: ${says}`)
@@ -76,6 +76,16 @@ describe('what follows', () => {
     const answer = await check('The purchase price of Bluebird is 5.')
     expect(answer.found.find(({ by }) => by === 'Price list')).toMatchObject({ severity: 'critical' })
     expect(answer.found.find(({ by }) => by === 'Code name')).not.toHaveProperty('severity')
+    expect(answer.verdict).toBe('refuse')
+  })
+  test('and what follows for them is what the table says for their severity', async () => {
+    const own = [{ name: 'Price list', words: ['purchase price'], severity: 'medium', then: 'by_severity' }]
+    const topics = [{ name: 'Lawsuits', about: 'Somebody speaks about a lawsuit.', severity: 'medium', then: 'by_severity' }]
+    const verdicts = await Promise.all((['note', 'warn', 'ask', 'refuse'] as const).map(async (medium) => {
+      const { check, policy } = setUp({ own, topics, severity: { then: { low: 'note', medium, high: 'refuse', critical: 'refuse' } } })
+      return [(await check('The purchase price is 5.')).verdict, policy.topics[0]!.then]
+    }))
+    expect(verdicts).toEqual([['pass', 'note'], ['pass', 'note'], ['ask', 'approval'], ['refuse', 'refuse']])
   })
 })
 
@@ -100,6 +110,11 @@ describe('what the model gets', () => {
     expect((await check(value, 'to_model', { notForHarm: ['instructions', 'tools'] })).verdict).toBe('pass')
     expect(readQuestion(requests[0]!).sentences).toEqual(['Hello there, what do you have?'])
   })
+  test('nothing where the area has the part for it switched off, whatever its rules say', async () => {
+    const { requests, check } = setUp(RULES, { isOn: () => false })
+    expect((await check('The return is guaranteed.')).verdict).toBe('pass')
+    expect(requests).toEqual([])
+  })
   test('the labels that the models of the area need', async () => {
     const { check, requests } = setUp(RULES, { labelsOf: async (area) => (area === 'finance' ? ['eu'] : []) })
     await check('Good morning.', 'input', { modelLabels: ['no-training'] })
@@ -115,6 +130,12 @@ describe('what the model gets', () => {
     await anew.check('You get 15 percent off.')
     await anew.check('You get 15 percent off.')
     expect(anew.requests).toHaveLength(2)
+  })
+  test('a text that came while the model was away is judged as soon as it comes again', async () => {
+    const { requests, check } = setUp(RULES, { before: (_request, call) => (call === 1 ? failed() : undefined) })
+    expect((await check('The return is guaranteed.')).verdict).toBe('ask')
+    expect(said(await check('The return is guaranteed.'))).toEqual(['Promises a return: refuse'])
+    expect(requests).toHaveLength(2)
   })
   test('the same words of somebody else are judged anew, because the model hears whose they are', async () => {
     const { check, requests } = setUp({ judged: { own: [DISCOUNT], places: ['input', 'to_system'] } })
@@ -166,6 +187,12 @@ describe('while nobody can judge', () => {
     const long = Array.from({ length: 1_500 }, (_, i) => (i === 3 ? 'The return is guaranteed.' : `This is sentence number ${i} of a long text about the garden.`)).join(' ')
     const { check } = setUp({ judged: { ...RULES.judged, away: 'go_on' } }, { before: (_request: ModelRequest, call: number) => (call === 2 ? failed() : undefined) })
     expect((await check(long)).verdict).toBe('refuse')
+  })
+  test('an answer is shown while it is written only where no judgement of it could hold it back', () => {
+    const { models } = scriptedJudge(JUDGES)
+    const mayShow = (then: string, away: string) =>
+      judgedCheck({ models }).onlyMarks!('finance', 'to_system', parseContentPolicy({ judged: { ...RULES.judged, away }, severity: { then: { low: 'note', medium: 'warn', high: then, critical: then } } }))
+    expect([mayShow('warn', 'go_on'), mayShow('ask', 'go_on'), mayShow('refuse', 'go_on'), mayShow('warn', 'ask')]).toEqual([true, false, false, false])
   })
   test('an answer that is none is one that is away', async () => {
     const { check } = setUp(RULES, { before: () => answered('Sure!') })

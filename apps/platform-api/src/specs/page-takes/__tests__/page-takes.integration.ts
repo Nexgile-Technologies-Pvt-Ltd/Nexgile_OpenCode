@@ -478,6 +478,18 @@ describe('Undo', () => {
       if (res.status !== status) throw new Error(`${method} ${path} answered ${res.status} ${res.text}`)
       return res.body
     }
+    const item = async (): Promise<string> => (await call(P.owner, 'POST', `/spec-projects/${projectId}/work-items`, { title: 'Keep the basket' }, 201)).id
+    const pastWork = Bun.randomUUIDv7()
+    await w.t.admin`insert into past_work (id, org_id, project_id, state, budget_usd, ended_at) values (${pastWork}, ${A}, ${projectId}, 'done', 3, now())`
+    /** A finished item of the past that belongs to the page, and is a work item. */
+    const finished = async (id: string, how: { isToday?: boolean; isByHand?: boolean } = {}) => {
+      const [itemId, corrected] = [await item(), how.isByHand ? new Date() : null]
+      await w.t.admin`update work_items set status = 'done', from_past = ${!how.isToday} where id = ${itemId}`
+      await w.t.admin`insert into work_item_context_links (id, org_id, project_id, item_id, kind, document_id) values (gen_random_uuid(), ${A}, ${projectId}, ${itemId}, 'document', ${id})`
+      await w.t.admin`
+        insert into past_work_items (id, org_id, project_id, past_work_id, title, feature_id, feature_name, from_at, to_at, corrected_at, taken_over_at, work_item_id)
+        values (gen_random_uuid(), ${A}, ${projectId}, ${pastWork}, 'Keep the basket', ${id}, 'Basket', now(), now(), ${corrected}, now(), ${itemId})`
+    }
     const cases: Array<{ name: string; did: Did; stays: string[] }> = [
       { name: 'text', stays: ['text'], did: (id) => collab.applyServerChange(A, id, { kind: 'import' }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${adapter.toMarkdown(doc, kind)}\nOne sentence more.\n`, kind, 'server')) },
       { name: 'title', stays: ['text'], did: (id) => call(P.other, 'PATCH', `/documents/${id}`, { title: 'Another title' }) },
@@ -500,6 +512,12 @@ describe('Undo', () => {
       } },
       // whatever wrote it: other words than those of the press are not thrown away
       { name: 'program', stays: ['text'], did: (id) => collab.applyServerChange(A, id, { kind: 'system', ref: 'rule_numbers' } as never, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${adapter.toMarkdown(doc, kind)}\nOne sentence more.\n`, kind, 'server')) },
+      // finished work of the past that has the name of the feature went to its page by itself, and is without it as it was before
+      { name: 'finished', stays: [], did: (id) => finished(id) },
+      // somebody works on it again
+      { name: 'today', stays: ['work'], did: (id) => finished(id, { isToday: true }) },
+      { name: 'corrected', stays: ['used'], did: (id) => finished(id, { isByHand: true }) },
+      { name: 'planned', stays: ['work'], did: async (id) => call(P.other, 'POST', `/work-items/${await item()}/context`, { kind: 'document', targetId: id }, 201) },
       { name: 'nothing', stays: [], did: async () => undefined },
     ]
     const answer = await proposed(projectId, cases.map((k) => page(k.name)))
@@ -518,7 +536,7 @@ describe('Undo', () => {
     // the cards of those that went wait again, those of the others say what they made
     const list = await call(P.editor, 'GET', `/agent-chats/${answer.chatId}/pages`)
     const waits = (list.items as Array<{ title: string; state: string }>).filter((p) => p.state === 'waits').map((p) => p.title).sort()
-    expect(waits).toEqual(['Page agent', 'Page nothing', 'Page opened', 'Page read'])
+    expect(waits).toEqual(['Page agent', 'Page finished', 'Page nothing', 'Page opened', 'Page read'])
   })
 
   test('the numbers that the platform gives to requirements after the press are nobody\'s work: the pages go, those that name each other too', async () => {

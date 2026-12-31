@@ -24,6 +24,8 @@ export interface RepositoryRow {
   htmlUrl: string
   /** Where its host is, as `person_git_accounts` has it. */
   baseUrl: string
+  /** Only a customer's relay reaches the host (RPO-9). */
+  isRelayed: boolean
 }
 
 const uuids = (tx: OrgTx, ids: readonly string[]) => tx.fragment`${`{${ids.join(',')}}`}::uuid[]`
@@ -34,10 +36,11 @@ const keptOr = (text: string | null | undefined, max: number): string | null => 
 /** `c.base_url` of a repository's connection; GitHub has one address. */
 const place = (tx: OrgTx, gitHubUrl: string) => tx.fragment`
   repositories r join git_installations i on i.org_id = r.org_id and i.id = r.installation_id and i.removed_at is null
-  left join lateral (select rtrim(case when r.provider = 'github' then ${gitHubUrl}::text else (select t.base_url from git_token_credentials t where t.org_id = r.org_id and t.installation_id = r.installation_id) end, '/') as base_url) c on true`
+  left join git_token_credentials t on t.org_id = r.org_id and t.installation_id = r.installation_id and r.provider <> 'github'
+  cross join lateral (select rtrim(case when r.provider = 'github' then ${gitHubUrl}::text else t.base_url end, '/') as base_url, t.relay_source is not null as is_relayed) c`
 
 const repositoryColumns = (tx: OrgTx) => tx.fragment`
-  r.id, r.installation_id as "installationId", r.provider, r.full_name as "fullName", r.default_branch as "defaultBranch", r.html_url as "htmlUrl", coalesce(c.base_url, '') as "baseUrl"`
+  r.id, r.installation_id as "installationId", r.provider, r.full_name as "fullName", r.default_branch as "defaultBranch", r.html_url as "htmlUrl", coalesce(c.base_url, '') as "baseUrl", c.is_relayed as "isRelayed"`
 
 /** Null: it is not there, was taken away, or is on no host that has pull requests. */
 export async function repositoryById(tx: OrgTx, id: string, gitHubUrl: string): Promise<RepositoryRow | null> {
@@ -437,6 +440,11 @@ export async function countOpen(tx: OrgTx, who: Whose, o: Pick<Wanted, 'reposito
 export async function repositoriesInList(tx: OrgTx): Promise<string[]> {
   return (await tx.named('pull_requests.in_list')<{ id: string }>`
     select repository_id as id from pull_requests where org_id = ${tx.orgId} and closed_at is null union select repository_id from pull_request_repositories where org_id = ${tx.orgId} and problem is not null order by 1`).map((r) => r.id)
+}
+
+/** What was read of it is old: somebody just did something there. */
+export async function noteChanged(tx: OrgTx, id: string): Promise<void> {
+  await tx.named('pull_requests.noted')`update pull_requests set is_stale = true where org_id = ${tx.orgId} and id = ${id}`
 }
 
 /** Whose agent opened this one. */

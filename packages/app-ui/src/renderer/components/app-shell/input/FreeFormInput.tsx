@@ -1,7 +1,7 @@
 import { useInputSettings } from '@/hooks/useInputSettings'
 import * as React from 'react'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
-import { useDictationHost, useRoleAllows } from '@/host'
+import { ownUseOfHost, useDictationHost, useRoleAllows } from '@/host'
 import type { HostDictation } from '@/dictation/source'
 import { useTranslation } from "react-i18next"
 import { toast } from 'sonner'
@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/slash-command-menu'
 import { useCustomAgents } from '@/hooks/useCustomAgents'
 import { useCustomModes } from '@/hooks/useCustomModes'
+import { useListedModes } from '@/hooks/useListedModes'
 import { useSlashMenuSources } from '@/hooks/useSlashMenuSources'
 import type { McpPromptGroup } from '@nexgile/shared/protocol'
 import { useSessionProjectTools } from '@/hooks/useSessionProjectTools'
@@ -117,7 +118,7 @@ import { useModelPickerState } from './useModelPickerState'
 import { ComposerSourcesChip } from './ComposerSourcesChip'
 import { useModeShortcuts } from './mode-shortcuts'
 import { useModeText } from './mode-text'
-import { getAllModes, listedModes, normalizeSessionModeSlug } from '@nexgile/shared/modes'
+import { normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { isSkillAvailableInMode } from '@nexgile/shared/skills/mode-availability'
 import type { SpecType } from '@nexgile/shared/specs/types'
 import { CraftyComposerChip } from '@/components/crafty/CraftyComposerChip'
@@ -412,6 +413,7 @@ export function FreeFormInput({
   onRequestExpand,
 }: FreeFormInputProps) {
   const { t } = useTranslation()
+  const OwnUseSign = ownUseOfHost()?.Sign
 
   // Default placeholders (i18n-aware). Desktop shows one plain prompt; compact (touch) layouts
   // rotate through tips that make sense there.
@@ -959,13 +961,13 @@ export function FreeFormInput({
   // Custom modes and changed built-in texts (MSH-05): Global and this folder's .nexgilemodes
   const { customModes } = useCustomModes(onModeChange ? workspaceId : null, workingDirectory)
   // Next Mode / Previous Mode act on the focused composer (the mode button they belonged to is gone)
-  const listedSessionModes = React.useMemo(() => listedModes(getAllModes(customModes)), [customModes])
+  const listedSessionModes = useListedModes(customModes)
   useModeShortcuts(listedSessionModes, sessionModeSlug, onModeChange, isFocusedPanel && !disabled)
   const slashSessionModes = React.useMemo<SlashModeItem[]>(
-    () => (onModeChange ? listedModes(getAllModes(customModes)).map(mode => ({ slug: mode.slug, name: modeText.name(mode), description: modeText.description(mode) })) : []),
+    () => (onModeChange ? listedSessionModes.map(mode => ({ slug: mode.slug, name: modeText.name(mode), description: modeText.description(mode) })) : []),
     // modeText is rebuilt each render; its output only changes with the language
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [onModeChange, customModes, t],
+    [onModeChange, listedSessionModes, t],
   )
   const inlineSlash = useInlineSlashCommand({
     inputRef: richInputRef,
@@ -2580,6 +2582,9 @@ export function FreeFormInput({
 
           {/* The session's goal while one is in force (Claude Code's "◎ /goal active"); opens its status */}
           <GoalChip sessionId={sessionId} isProcessing={isProcessing} />
+
+          {/* How much is left of the person's budget, from its warning on (CTL-12) */}
+          {OwnUseSign && <OwnUseSign work="chat" isCompact={!!compactMode} isWorking={isProcessing} />}
 
           {/* Context usage meter, right of the permission chip: a quiet ring that opens the /context card
               (as Claude Code's), and from 80% the chip with the percent that compacts. Percent text is

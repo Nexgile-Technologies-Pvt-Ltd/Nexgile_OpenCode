@@ -5,6 +5,7 @@
  * - Signed out: the same words for every name, also one that no preview has. Whose it is, only somebody who may know it reads.
  * - The first visit: whose app it is, and what it learns about the visitor. An app can look like anything, also like our sign-in.
  * - Not shared with this person, who is in the organisation: whom to ask.
+ * - Shared, and the organisation is not reached from where they are (CTL-4): that, and whom to ask.
  * - Anything else, such as another organisation's: there is no preview here.
  * - With a password, where the organisation lets apps be shared that way: the question for it stands beside each of these answers, whatever the name, so
  *   it says nothing about one. Whoever comes in by it needs no account.
@@ -18,10 +19,12 @@ import { loadSignInMethods } from '../pages/email-sign-in'
 import { otherAccountUrl } from '../pages/invitation-link'
 import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { shortName } from '../shell/display'
-import { codeOf, isHandledBySession, retryAfterOf } from '../shell/errors'
+import { type Refusal, refusalOf } from '../shell/address-refusals'
+import { codeOf, detailsOf, isHandledBySession, retryAfterOf } from '../shell/errors'
 import { LoadingScreen } from '../shell/LoadingScreen'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
+import { RefusedWords } from '../shell/RefusedWords'
 import { safeReturnTo, signInPathFor } from '../shell/return-to'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
@@ -29,7 +32,7 @@ import { sessionStore, useSession } from '../shell/session'
 import { AcceptScreen, SessionErrorScreen } from '../shell/SignedInRoute'
 
 type Asked = Exclude<OpenPreviewResponse, { state: 'open' }>
-export type PreviewLook = { status: 'signedOut' } | { status: 'gone' } | { status: 'failed' } | ({ status: 'asked' } & Asked)
+export type PreviewLook = { status: 'signedOut' } | { status: 'refused'; refusal: Refusal } | { status: 'gone' } | { status: 'failed' } | ({ status: 'asked' } & Asked)
 
 /** The path of the app that was asked for, as the door of the previews sends it along. */
 export function pathAskedFor(search: string): string {
@@ -66,6 +69,7 @@ export default function PreviewPage({ params }: ShellPageProps) {
       return null
     } catch (failure) {
       if (isHandledBySession(failure)) return null
+      if (codeOf(failure) === 'address_refused') return { status: 'refused', refusal: refusalOf(detailsOf(failure)) }
       return { status: codeOf(failure) === 'not_found' ? 'gone' : 'failed' }
     }
   }, [name, path])
@@ -94,10 +98,17 @@ export default function PreviewPage({ params }: ShellPageProps) {
       else {
         setPassword(typed)
         setByPassword({ status: 'asked', ...answer })
+        setBusy(false)
       }
       return null
     } catch (failure) {
       const code = codeOf(failure)
+      if (code === 'address_refused') {
+        setPassword(typed)
+        setByPassword({ status: 'refused', refusal: refusalOf(detailsOf(failure)) })
+        setBusy(false)
+        return null
+      }
       if (code === 'rate_limited') return t('web.preview.password.tooOften', { count: Math.max(1, Math.ceil(retryAfterOf(failure) / 60)) })
       return code === 'forbidden' || code === 'validation_failed' ? wrong : t('web.preview.password.failed')
     }
@@ -109,7 +120,7 @@ export default function PreviewPage({ params }: ShellPageProps) {
         onMain={() => {
           setBusy(true)
           // The password was changed, or the preview ended, while they read: they type it again
-          void unlock(password, true).then(why => { if (why) { setByPassword(null); setPassword(null); setBusy(false) } })
+          void unlock(password, byPassword.status === 'asked').then(why => { if (why) { setByPassword(null); setPassword(null); setBusy(false) } })
         }}
       />
     )
@@ -124,7 +135,7 @@ export default function PreviewPage({ params }: ShellPageProps) {
     <PreviewCard
       look={look} email={session?.user.email ?? undefined} visitor={session?.user.displayName ?? null} isBusy={isBusy}
       onMain={() => {
-        if (look.status === 'failed') return setRound(n => n + 1)
+        if (look.status === 'failed' || look.status === 'refused') return setRound(n => n + 1)
         setBusy(true)
         void open(true).then(next => { if (next) { setLook(next); setBusy(false) } })
       }}
@@ -166,8 +177,14 @@ export function PreviewCard({ look, email, visitor = null, isBusy = false, isGue
   return (
     <div className="flex min-h-full flex-col items-center justify-center px-4 py-10 font-sans text-foreground">
       <div className="flex w-full max-w-lg flex-col items-center gap-3 rounded-lg border border-border bg-foreground/[0.02] px-6 py-8 text-center" data-preview={asked?.state ?? look.status}>
-        <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none wrap-anywhere">{title}</h1>
-        <p className="max-w-md text-label text-foreground/65 wrap-anywhere">{text}</p>
+        {look.status === 'refused'
+          ? <RefusedWords {...look.refusal} heading={(refused) => <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none wrap-anywhere">{refused}</h1>} />
+          : (
+              <>
+                <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none wrap-anywhere">{title}</h1>
+                <p className="max-w-md text-label text-foreground/65 wrap-anywhere">{text}</p>
+              </>
+            )}
         {asked?.state === 'first' && (
           <dl className="grid w-full max-w-md grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-md border border-border bg-background px-4 py-3 text-start text-label-sm">
             <dt className="text-foreground/65">{t('web.preview.first.address')}</dt>
@@ -182,9 +199,9 @@ export function PreviewCard({ look, email, visitor = null, isBusy = false, isGue
             <dd className="wrap-anywhere">{asked.namesVisitors && !isGuest ? t('web.preview.first.yourName', { name: visitor ?? email ?? '' }) : t('web.preview.first.nothing')}</dd>
           </dl>
         )}
-        {(look.status === 'signedOut' || look.status === 'failed' || asked?.state === 'first') && (
+        {(look.status === 'signedOut' || look.status === 'failed' || look.status === 'refused' || asked?.state === 'first') && (
           <PrimaryButton onClick={onMain} disabled={isBusy}>
-            {t(look.status === 'signedOut' ? 'web.signIn.continue' : look.status === 'failed' ? 'web.shell.retry' : 'web.preview.first.open')}
+            {t(look.status === 'signedOut' ? 'web.signIn.continue' : look.status === 'refused' ? 'web.addressRefused.again' : look.status === 'failed' ? 'web.shell.retry' : 'web.preview.first.open')}
           </PrimaryButton>
         )}
         {isOther && email && (

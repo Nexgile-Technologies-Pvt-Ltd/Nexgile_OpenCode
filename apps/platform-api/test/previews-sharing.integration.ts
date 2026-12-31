@@ -185,6 +185,63 @@ describe('the rules of the organisation', () => {
     expect(row!.details).toMatchObject({ ...PREVIEW_RULES, ended: 0 })
   })
 
+  test('a set of rules lets whoever it holds for share less far, from the moment on when it is given', async () => {
+    const { owner, admin, editor, viewer } = people()
+    await rules({})
+    const flag = async (on: boolean) => {
+      await all.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.rule_sets', ${{ enabled: on, percent: 100 }}::jsonb, now(), 'test')
+        on conflict (key) do update set rules = excluded.rules, updated_at = now()`
+      for (let i = 0; i < 2; i++) await all.app.deps.flags.refresh()
+    }
+    await flag(true)
+    const set = async (name: string, sharing: string, to: unknown[]) => {
+      const made = await all.app.call(admin, 'POST', `${org()}/rule-sets`, { name, rules: { sharing } })
+      expect(made.status).toBe(201)
+      expect((await all.app.call(admin, 'POST', `${org()}/rule-sets/${made.body.id}/places`, { to })).status).toBeLessThan(300)
+      later()
+      return made.body.id as string
+    }
+    const group = Bun.randomUUIDv7()
+    await all.w.t.admin`insert into org_groups (id, org_id, name, created_by) values (${group}, ${all.ctx.orgA.id}, 'Outside help', ${owner.userId})`
+    await all.w.t.admin`insert into org_group_members (org_id, group_id, user_id) values (${all.ctx.orgA.id}, ${group}, ${editor.userId})`
+    const [mine, theirs, here] = [await newApp(), await newApp({}, editor), await newApp({ audience: 'workspace' }, editor)]
+    const { cookie } = await all.enter(theirs, admin)
+    expect((await all.go(theirs, '/', { cookie, headers: PAGE })).status).toBe(200)
+
+    const strict = await set('Strict', 'workspace', [{ kind: 'group', id: group }])
+    // Whoever had it open is out, the workspace's people come in to what was for them, and the app of the owner is as before
+    expect((await all.go(theirs, '/', { cookie, headers: PAGE })).status).toBe(303)
+    expect([await statusFor(admin, theirs.name), await statusFor(viewer, here.name), await statusFor(admin, mine.name)]).toEqual(['404', 'first', 'first'])
+    expect([(await listOf(editor)).may.audiences, (await listOf(owner)).may.audiences]).toEqual([['workspace'], ['workspace', 'people', 'org']])
+    const more = await change(editor, here, { audience: 'org' })
+    expect([more.status, more.body.error.message, more.body.error.details]).toEqual([
+      403, 'Your organisation does not let you share an app with so many people (set of rules: Strict).', expect.objectContaining({ reason: 'preview_rules', audiences: ['workspace'] }),
+    ])
+    // The address stands for whoever made it: the owner does not open it wider either
+    expect((await change(owner, here, { audience: 'org' })).status).toBe(403)
+    // Without a word it goes as far as it may
+    const less = await newApp({}, editor)
+    expect((await listOf(editor)).previews.find(({ id }) => id === less.id)!.audience).toBe('workspace')
+    // What the door refuses is off the lists a little later, and says why it ended
+    await sweepPreviews(all.app.deps)
+    expect((await listOf(owner)).previews.map(({ id }) => id)).not.toContain(theirs.id)
+    expect((await listOf(owner)).previews.map(({ id }) => id)).toEqual(expect.arrayContaining([mine.id, here.id, less.id]))
+    expect(await audits(theirs.id, 'preview.ended')).toEqual([expect.objectContaining({ actor_type: 'system', details: expect.objectContaining({ reason: 'rules' }) })])
+
+    // For the whole workspace: nobody shares anything there, the owner neither
+    const nobody = await set('Nothing leaves', 'nobody', [{ kind: 'workspace', id: workspaceId }])
+    expect((await listOf(owner)).may.audiences).toEqual([])
+    const refused = await all.app.call(owner, 'POST', `${org()}/workspaces/${workspaceId}/previews`, { port: PORT, sessionId: CHAT })
+    expect([refused.status, refused.body.error.message]).toEqual([403, 'Your organisation does not let you share the apps of this workspace (set of rules: Nothing leaves).'])
+    expect(await statusFor(admin, mine.name)).toBe('404')
+    for (const id of [strict, nobody]) expect((await all.app.call(admin, 'DELETE', `${org()}/rule-sets/${id}?expectedVersion=1&evenInUse=true`)).status).toBe(204)
+    later()
+    // An address that ended does not come back; without the sets a new one goes as far as before
+    expect([await statusFor(admin, mine.name), await statusFor(admin, (await newApp({}, editor)).name)]).toEqual(['404', 'first'])
+    await flag(false)
+    await all.app.call(admin, 'POST', `${org()}/previews/end`, { all: true })
+  })
+
   test('hold for the owner and the editors of a workspace, also when somebody else changes the address, and end what goes further', async () => {
     const { owner, editor } = people()
     const [ofOwner, ofEditor] = [await newApp(), await newApp({}, editor)]

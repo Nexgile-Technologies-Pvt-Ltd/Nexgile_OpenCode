@@ -165,6 +165,7 @@ The work ends when all that was planned is there. It ends earlier, and says why,
 | the agents of the organisation may not cost more today, or the plan has nothing left this month | the same, or wait for the next day |
 | you may no longer write in the project, or signed out on all devices | sign in again, or ask an admin of the project |
 | nothing new came of it, twice in a row | say what it should do differently |
+| its steps failed 20 times one after another, and nothing was written in between | **Go on**, or choose another model. The number is the "Error & Repetition Limit" of the AI connection, when it has one |
 | the AI model or the workspace did not answer several times | **Go on** later |
 
 **Go on** keeps the pages: the agent reads what is there and writes what is missing on the same card.
@@ -188,6 +189,9 @@ With the rollout switch `specs.full_depth` on (BIG-2) a page that the agent wrot
   **Decide** and **Read** open it, with the other pages beside it and **Accept this page** always in reach at the foot. After it the next page that
   waits opens. The way there: **Read the page** on the card of a proposal, **Read all … pages** at the end of an answer, **Read the pages and take them
   over** on a long run.
+- **Pages that were there before a run.** A long run does not write the overview of the system or a page of the product again when the project has it: it
+  suggests on it what is new. These pages stand under **Changes on 1 page that was there before**, with how many changes wait and a link to them, until
+  somebody decided them (`there` of `GET …/recovery-runs/:runId/pages`).
 - **Nothing is forgotten.** A chat with pages that you did not take over yet is a line under [Waits for you](getting-started.md#waits-for-you) on the project's home, with
   the number of its pages; **Read** opens the list. So is a run that wrote the whole product, for the person who started it.
 - **All without a flag at once** (BIG-3). **Accept all without a flag, 11 pages** takes over every page of the list that has no flag, without a dialog. "Without a

@@ -11,7 +11,7 @@ export type FailedAs = 'away' | 'time_up' | 'refused' | 'unknown' | 'other' | 'c
 const AWAY: ReadonlySet<string> = new Set([
   ...NOBODY_ANSWERED, 'server_error', 'too_many_calls', 'day_used_up', 'unavailable', 'settings_away', 'away', 'unreachable', 'overloaded', 'rate_limited', 'busy', 'proxy_refused', 'files_wait', 'places_closed', 'no_worker',
 ])
-const TIME_UP: ReadonlySet<string> = new Set(['timeout', 'overdue', 'not_in_time', 'took_too_long', 'run_overdue'])
+const TIME_UP: ReadonlySet<string> = new Set(['timeout', 'overdue', 'not_in_time', 'took_too_long', 'run_overdue', 'still_at_work'])
 
 /** Of the gateway, all but the check that could not be made and the data that has changed: a new run decides by the data of now. */
 const BY_THE_GATEWAY: Readonly<Record<Refusal, FailedAs>> = {

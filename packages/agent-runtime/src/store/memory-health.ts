@@ -280,11 +280,18 @@ export async function hasHiddenOwners(tx: AreaTx): Promise<boolean> {
   return (await sqlOf(tx)`select 1 from agent_memories where area_id = ${tx.area} and subject like 'hidden:%' limit 1`).length > 0
 }
 
-/** People who have left, by their ids, with what a sign-in said about them last. Somebody with an address that another person has now is not among them. */
+/**
+ * People who have left, by their ids, with what a sign-in said about them last: the sign-in service has closed their account, or an administrator of this area
+ * has said it and they have no role here since then. Somebody with an address that another person has now is not among them.
+ */
 export async function listPeopleWhoLeft(tx: AreaTx, { after, most }: { after: string | null; most: number }): Promise<Array<{ id: string; email: string | null; groups: string[] }>> {
   return all(await sqlOf(tx)<{ id: string; email: string | null; groups: string[] }>`
+    with said as (
+      select e.details ->> 'person' as id from area_events e where e.area_id = ${tx.area} and e.type = 'role.taken' and e.type in ('role.given', 'role.taken') and e.details ->> 'hasLeft' = 'true'
+        and not exists (select from area_events g where g.area_id = e.area_id and g.type = 'role.given' and g.type in ('role.given', 'role.taken') and g.details ->> 'person' = e.details ->> 'person' and g.number > e.number)
+    )
     select p.id, p.email, coalesce((select array_to_json(i.groups) from sign_ins i where i.person_id = p.id order by i.checked_at desc limit 1), '[]'::json) as groups from people p
-    where p.deactivated_at is not null and (${after}::text is null or p.id > ${after}) and not exists (select from people o where o.id <> p.id and o.deactivated_at is null and lower(o.email) = lower(p.email))
+    where (p.deactivated_at is not null or (p.id in (select id from said) and not exists (select from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id))) and (${after}::text is null or p.id > ${after}) and not exists (select from people o where o.id <> p.id and o.deactivated_at is null and lower(o.email) = lower(p.email))
     order by p.id limit ${most}`)
 }
 

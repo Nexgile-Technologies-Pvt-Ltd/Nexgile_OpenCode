@@ -73,7 +73,9 @@ export function joined(page: Pick<KeptPage, 'lines' | 'width' | 'height' | 'angl
   }
   for (const { piece } of placed) if (piece.kind !== 'print' && piece.kind !== 'table') used.add(piece)
 
-  const kept = lines.map((cells) => cells.map((cell) => cell.filter(({ word, on }) => word.corrected !== undefined || !on.some((piece) => used.has(piece) && isSaidBy(piece, word))).map(({ word }) => word)))
+  const labels = new Set<KeptWord>(placed.filter(({ piece }) => used.has(piece)).flatMap((one) => labelOf(one, lines.map((cells) => cells.flat().map(({ word }) => ({ word, ...level({ x: word.x * scale, y: word.y * scale }), h: word.h * scale }))))))
+  const isGone = ({ word, on }: { word: KeptWord; on: readonly KeptPiece[] }): boolean => word.corrected === undefined && (labels.has(word) || on.some((piece) => used.has(piece) && isSaidBy(piece, word)))
+  const kept = lines.map((cells) => cells.map((cell) => cell.filter((one) => !isGone(one)).map(({ word }) => word)))
   const out: Array<{ line: JoinedLine; u: number; v: number; from: number; to: number }> = kept.flatMap((cells) => {
     const words = cells.flat()
     if (words.length === 0) return []
@@ -123,14 +125,43 @@ export function countOfJoined(lines: readonly JoinedLine[]): { words: number; un
   return { words, unsure, certainty: letters === 0 ? 0 : certain / letters }
 }
 
+/** What is printed beside a box to tick, or above a chart, is said by the box and by the chart: the words of the line that say exactly this. */
+function labelOf({ piece, v }: { piece: KeptPiece; v: number }, lines: ReadonlyArray<ReadonlyArray<{ word: KeptWord; v: number; h: number }>>): KeptWord[] {
+  const label = piece.kind === 'tick' ? plain(piece.text) : piece.kind === 'chart' ? plain(piece.chart.title) : ''
+  if (label === '') return []
+  const isBeside = (at: number, h: number): boolean => (piece.kind === 'tick' ? Math.abs(at - v) <= Math.max(piece.place.h, h) : at < v && v - at <= piece.place.h / 2 + 4 * h)
+  for (const words of lines)
+    for (const [first, { v: at, h }] of words.entries()) {
+      if (!isBeside(at, h)) continue
+      let said = ''
+      for (let last = first; last < words.length && said.length < label.length; last++) {
+        said += plain(words[last]!.word.text)
+        if (said === label) return words.slice(first, last + 1).map(({ word }) => word)
+      }
+    }
+  return []
+}
+
 /** Whether the piece says this word already, or the word is what the first reading made of the piece. */
 function isSaidBy(piece: KeptPiece, word: KeptWord): boolean {
-  if (WHOLE.includes(piece.kind) || !word.isSure) return true
+  // a box to tick is no letter either
+  if (WHOLE.includes(piece.kind) || piece.kind === 'tick' || !word.isSure) return true
   if (piece.kind === 'signature') return false
   const own = plain(word.text)
-  return own === '' || plain(saidOf(piece).join(' ')).includes(own)
+  // what stands in brackets is said about it
+  const said = saidOf(piece).join(' ').replace(/\[[^\]]*\]/g, ' ')
+  return own === '' || plain(said).includes(own) || said.split(/\s+/).some((one) => isAlmost(own, plain(one)))
 }
-const plain = (text: string): string => text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+/** Letters and digits alone. The two readings do not see the same accents: one of them may not know the language. */
+const plain = (text: string): string => text.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+/** A longer word with one other letter is the same ink, read twice. A number with one other digit is another number. */
+function isAlmost(one: string, other: string): boolean {
+  const [long, short] = one.length >= other.length ? [one, other] : [other, one]
+  if (short.length < 5 || long.length - short.length > 1 || /\p{N}/u.test(one + other)) return false
+  let same = 0
+  while (same < short.length && long[same] === short[same]) same++
+  return long.slice(same + 1) === short.slice(long.length === short.length ? same + 1 : same)
+}
 const lengthOf = (words: ReadonlyArray<{ word: KeptWord }>): number => words.reduce((sum, { word }) => sum + plain(word.text).length, 0)
 const averageOf = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length
 

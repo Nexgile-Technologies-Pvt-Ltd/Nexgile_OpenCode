@@ -114,6 +114,8 @@ export interface WebPlatformClientOptions {
   onSsoRequired?(signInUrl: string): void
   /** Called on every 403 `legal_not_accepted` (OPS-14). */
   onLegalNotAccepted?(): void
+  /** Called on every 403 `address_refused` (CTL-4) with what it says and the address that was asked. */
+  onAddressRefused?(details: unknown, url: string): void
   /** Whether a fresh CSRF token is that of the person whose page this is; by default nobody asks. */
   isSamePerson?(me: unknown): boolean
   /** Tests pass their own. */
@@ -156,10 +158,11 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
         // so that the notice after the sign-in goes away once the same request went well (`refused-request.ts`)
         if (reauth !== null) noteRefused(init.method, url)
       }
-      else if (res.status === 403 && (options.onOrgSuspended || options.onSsoRequired || options.onLegalNotAccepted)) {
+      else if (res.status === 403 && (options.onOrgSuspended || options.onSsoRequired || options.onLegalNotAccepted || options.onAddressRefused)) {
         const error = await errorOf(res)
         if (error?.code === 'org_suspended') options.onOrgSuspended?.()
         else if (error?.code === 'legal_not_accepted') options.onLegalNotAccepted?.()
+        else if (error?.code === 'address_refused') options.onAddressRefused?.(error.details, url)
         else if (error?.code === 'sso_required') {
           const url = ssoSignInUrl(error.details)
           if (url) options.onSsoRequired?.(url)
@@ -179,6 +182,7 @@ let unauthorizedHandler: (reauthUrl: string | null) => void = () => {}
 let orgSuspendedHandler: () => void = () => {}
 let ssoRequiredHandler: (signInUrl: string) => void = () => {}
 let legalNotAcceptedHandler: () => void = () => {}
+let addressRefusedHandler: (details: unknown, url: string) => void = () => {}
 let samePersonHandler: (me: unknown) => boolean = () => true
 
 /** `session.ts` installs what a 401 does (one handler for the tab). */
@@ -201,6 +205,11 @@ export function setLegalNotAcceptedHandler(handler: () => void): void {
   legalNotAcceptedHandler = handler
 }
 
+/** `session.ts` installs what a 403 `address_refused` does (CTL-4). */
+export function setAddressRefusedHandler(handler: (details: unknown, url: string) => void): void {
+  addressRefusedHandler = handler
+}
+
 /** `session.ts` installs whose page this is. */
 export function setSamePersonHandler(handler: (me: unknown) => boolean): void {
   samePersonHandler = handler
@@ -213,6 +222,7 @@ const tabClient = askingClient(noticingClient(createWebPlatformClient({
   onOrgSuspended: () => orgSuspendedHandler(),
   onSsoRequired: url => ssoRequiredHandler(url),
   onLegalNotAccepted: () => legalNotAcceptedHandler(),
+  onAddressRefused: (details, url) => addressRefusedHandler(details, url),
   isSamePerson,
 })))
 let tabToken: string | null = null

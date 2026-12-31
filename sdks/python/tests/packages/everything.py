@@ -649,7 +649,16 @@ def everything(w: Steps) -> Mapping[str, Value]:
         ),
         budget=money("0.50", "EUR"), budget_tokens=100_000, timeout="10m", on_failure="stop",
     )  # fmt: skip
-    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[bench], when=True, on_failure="stop")
+    more = w.workflow(
+        "more",
+        "everything",
+        {"orderId": "b"},
+        description="Then.",
+        after=[bench],
+        when=True,
+        connections={"finance": "second"},
+        on_failure="stop",
+    )
     w.end("closed", id="over", description="Last.", after=[more], when=True, state="done", message=f"Closed {w.input.orderId}.")
     with w.on_failure():
         w.end("failed", state="failed")
@@ -695,7 +704,12 @@ package = agent_package(
     description="Every field of the format at least once.\nIt is no sensible process.\n",
     owner=MIA,
     content_rules=content.rules(
-        data=[content.data("name", "birth_date", places=["from_outside", "to_model"], then="hide"), content.data("iban", then="refuse")],
+        data=[
+            content.data("name", "birth_date", places=["from_outside", "to_model"], then="hide"),
+            content.data("iban", then="refuse"),
+            content.data("date", "link", places=["to_model"], then="hide"),
+        ],
+        hidden_as=content.hidden_as(date="moved", link="person"),
         own=[content.own("Price list", words=["Preisliste 2027", "price list 2027"], pattern="K-[0-9]{6}", places=["to_system"], then="ask", severity="critical")],
         topics=[
             content.topic(

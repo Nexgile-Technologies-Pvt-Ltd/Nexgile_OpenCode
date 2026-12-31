@@ -62,6 +62,8 @@
   min-width: 0;
   gap: .5rem;
 }
+.shell-search { flex: none; }
+.shell-search:empty { display: none; }
 .shell-tools [data-notification-bell], .shell-tools [data-help-menu] {
   flex: none;
   height: 2.375rem;
@@ -140,6 +142,13 @@
   .shell-header [data-product-link][aria-current] { background: none; color: var(--accent-text); }
   .shell-header [data-product-link='specs'][aria-current] { color: var(--product-specs); }
   .shell-header [data-product-link='studio'][aria-current] { color: var(--product-studio); }
+  /* A low window, such as one of a laptop at 200 %: the name of a product stands beside its picture, and the page has the line that this saves */
+  @media (max-height: 30rem) {
+    [data-shell-frame]:has(.product-nav) { padding-bottom: calc(2.8125rem + env(safe-area-inset-bottom)); }
+    :root:not(.has-keyboard):has(.product-nav) { --host-bottom-bar: 2.8125rem; }
+    .shell-header .product-nav { padding-block: 0 env(safe-area-inset-bottom); }
+    .shell-header [data-product-link] { min-height: 2.75rem; flex-direction: row; gap: .375rem; }
+  }
   .shell-tools nav::before { display: none; }
   .shell-name { font-size: .925rem; }
   .shell-tools [data-org-switcher] { max-width: 44vw; gap: .25rem; padding-inline: .5rem; }
@@ -158,4 +167,9 @@
   .shell-tools [data-org-switcher] > span { display: none; }
   .shell-bar { padding-inline: .5rem; column-gap: .25rem; }
   .shell-brand:has(> .shell-beta) .shell-name { display: none; }
+}
+
+/* The smallest window has no room for the name of the product beside the search of Specs (EAS-5): the sign stays, and the header is one line. */
+@media (max-width: 22rem) {
+  .shell-bar:has([data-header-search]) .shell-name { display: none; }
 }

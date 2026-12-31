@@ -56,10 +56,10 @@ const INSTRUCTIONS = [
   'Write in the language of the title and the text of the pull request, and in English when you cannot tell.',
 ].join('\n')
 
-const CLOSING = /<(\/?)(title|text|commits|files|file)\b/gi
+const CLOSING = /<(\/?)(title|text|commits|files|file|names|source|marked|earlier|question)\b/gi
 /** Nobody closes a tag from inside. */
-const inside = (text: string): string => text.replace(CLOSING, '<$1\u200b$2')
-const attribute = (text: string): string => inside(text).replaceAll('"', "'").replace(/[\r\n]+/g, ' ')
+export const inside = (text: string): string => text.replace(CLOSING, '<$1\u200b$2')
+export const attribute = (text: string): string => inside(text).replaceAll('"', "'").replace(/[\r\n]+/g, ' ')
 
 /** The lines of a file with their numbers; what does not fit any more is left out from the end. */
 function shown(hunks: readonly Hunk[], max: number): { text: string; isCut: boolean } {
@@ -81,12 +81,19 @@ function shown(hunks: readonly Hunk[], max: number): { text: string; isCut: bool
 const plain = (hunks: readonly Hunk[]): string => hunks.flatMap((h) => h.lines.map((l) => l.text)).join('\n')
 
 /** Null: there is nothing in it that a model could explain. */
-export function questionOf(about: AboutRequest, files: readonly Change[], groups: readonly ChangeGroup[], limits: Partial<Record<keyof typeof QUESTION_LIMITS, number>> = {}): ExplainQuestion | null {
+export function questionOf(about: AboutRequest, files: readonly Change[], groups: readonly ChangeGroup[], limits: Partial<ChangeLimits> = {}): ExplainQuestion | null {
+  const { text, shown, ...more } = changeText(about, files, groups, limits)
+  return shown === 0 ? null : { instructions: INSTRUCTIONS, message: more.mask(text), ...more }
+}
+
+export type ChangeLimits = Record<Exclude<keyof typeof QUESTION_LIMITS, 'answerTokens'>, number>
+
+/** The change as a model reads it, with its keys and passwords: `mask` takes them out. `shown`: files whose lines are in it. */
+export function changeText(about: AboutRequest, files: readonly Change[], groups: readonly ChangeGroup[], limits: Partial<ChangeLimits> = {}): Pick<ExplainQuestion, 'leftOut' | 'mask'> & { text: string; shown: number } {
   const max = { ...QUESTION_LIMITS, ...limits }
   const order = groups.flatMap((g) => g.files)
   const place = new Map(order.map((file, i) => [file, i]))
   const read = files.flatMap((file, i) => (file.quiet === null && file.patch !== null ? [{ i, file, hunks: parsePatch(file.patch) }] : [])).filter(({ hunks }) => hunks.length > 0)
-  if (read.length === 0) return null
   const mask = maskWith(secretsIn([
     ...read.map(({ file, hunks }) => ({ path: file.path, text: plain(hunks) })),
     { path: 'text.md', text: `${about.title}\n${about.body}\n${about.commits.map((c) => c.title).join('\n')}` },
@@ -110,7 +117,7 @@ export function questionOf(about: AboutRequest, files: readonly Change[], groups
     return `${f.previousPath ? `${f.previousPath} -> ` : ''}${f.path} (${f.status}${f.additions === null && f.deletions === null ? '' : `, +${f.additions ?? 0} -${f.deletions ?? 0}`}${why})`
   }
   const cut = (text: string, chars: number) => (text.length > chars ? `${text.slice(0, chars).toWellFormed()} …` : text)
-  const message = [
+  const text = [
     `<title>${inside(cut(about.title, 1_000))}</title>`,
     `From the branch ${attribute(cut(about.headRef, 300))} into ${attribute(cut(about.baseRef, 300))}.`,
     `<text>\n${inside(cut(about.body.trim(), max.textChars)) || '(none)'}\n</text>`,
@@ -118,5 +125,5 @@ export function questionOf(about: AboutRequest, files: readonly Change[], groups
     `<files>\n${order.slice(0, max.names).map((i) => inside(nameOf(i))).join('\n')}${order.length > max.names ? `\n… and ${order.length - max.names} more` : ''}\n</files>`,
     ...[...picked.entries()].sort(([a], [b]) => place.get(a)! - place.get(b)!).map(([i, text]) => `<file path="${attribute(files[i]!.path)}">\n${inside(text)}\n</file>`),
   ].join('\n\n')
-  return { instructions: INSTRUCTIONS, message: mask(message), leftOut, mask }
+  return { text, shown: read.length, leftOut, mask }
 }

@@ -76,7 +76,8 @@ export const findParts = read('find-parts', {
   source: FOUND,
 })
 
-export const readManual = read('read-manual', { connection: 'manuals', call: ({ input }) => ({ search: input.partId, limit: 3 }), use: 'explain', input: PART_ID, output: list('text'), state: 'approved', ...OWNED, source: FOUND })
+/** "pages" is what a search of the web looks for when nobody says it, and the other three stand in ./customs-news.ts. */
+export const readManual = read('read-manual', { connection: 'manuals', call: ({ input }) => ({ search: input.partId, limit: 3, finds: 'pages' }), use: 'explain', input: PART_ID, output: list('text'), state: 'approved', ...OWNED, source: FOUND })
 
 /** Each way to compare a question with the documents of the package. The third one stands in the package with every field. */
 export const [byItsWords, byItsMeaning] = (['words', 'meaning'] as const).map((by) =>
@@ -177,14 +178,14 @@ export const readChecks = read('read-checks', { connection: 'code', call: { git:
 export const pushBranch = action('push-branch', { ...COMMON, connection: 'code', input: { ...PART_ID, ...REPOSITORY }, call: { git: 'push', newBranch: true }, approval: { when: 'never', reason: 'It is a branch of its own.' }, source: FOUND })
 /** An agent with repositories wherever it works. */
 export const mender = agent('mender', {
-  role: 'You repair.', instructions: 'Look first.', model: 'main', mode: 'act', tools: [pushBranch], input: PART_ID, output: { done: 'boolean' }, budget: { money: money('0.10', 'EUR') }, maxModelCalls: 2,
+  role: 'You repair.', instructions: 'Look first.', model: 'main', mode: 'act', tools: [pushBranch], lists: { as: 'json', input: 'table', tools: 'itself', knowledge: 'json', answer: 'itself' }, input: PART_ID, output: { done: 'boolean' }, budget: { money: money('0.10', 'EUR') }, maxModelCalls: 2,
   workbench: { image: 'general', repositories: [{ connection: 'code', repository: 'acme/shop', from: 'main', branch: 'agent/${input.partId}' }], checks: { within: '1h', tries: 1 }, keep: '1d' },
 })
 
 /** An agent of another package that may change something, as a helper of an agent that may too. */
 const elsewhere = otherAgent('store-room', 'packer', { release: '~2', input: { part: 'text' }, output: { done: 'boolean' }, changes: true })
 export const asker = agent('asker', {
-  role: 'You ask.', instructions: 'Ask the packer.', model: 'main', mode: 'act', tools: [], team: { helpers: [elsewhere] }, input: { part: 'text' }, output: { done: 'boolean' }, budget: { money: money('0.10', 'EUR') }, maxModelCalls: 2,
+  role: 'You ask.', instructions: 'Ask the packer.', model: 'main', mode: 'act', tools: [], lists: { as: 'table', input: 'itself', tools: 'json', knowledge: 'table' }, team: { helpers: [elsewhere] }, input: { part: 'text' }, output: { done: 'boolean' }, budget: { money: money('0.10', 'EUR') }, maxModelCalls: 2,
 })
 const partFeed = template('part.xml', '<Part id="{{partId}}"/>')
 export const keeper = agent('keeper', {
@@ -197,6 +198,7 @@ export const keeper = agent('keeper', {
   input: PART_ID,
   output: { there: 'boolean' },
   chat: { openTo: [role('employee')], timeZone: 'UTC', keep: '1d', maxTurns: 5, budget: { money: money('0.50', 'EUR') }, history: { older: 'left_out' }, examples: ['Is the part there?'] },
+  lists: { as: 'itself', input: 'json', tools: 'table', knowledge: 'itself', answer: 'json' },
   budget: { money: money('0.10', 'EUR') },
   maxModelCalls: 5,
 })
@@ -307,6 +309,7 @@ export default agentPackage({
       { kinds: ['secret'], places: ['to_system'], then: 'refuse' },
       { kinds: ['card'], places: ['input'], then: 'ask' },
     ],
+    hiddenAs: { date: 'year', link: 'whole' },
     own: (['note', 'hide', 'ask', 'refuse', 'by_severity'] as const).map((then) => ({ name: `Words to ${then}`, words: [`word to ${then}`], then, severity: 'medium' as const })),
     topics: (['note', 'approval', 'refuse'] as const).map((then) => ({ name: `What to ${then}`, about: `Something that this package wants to ${then}.`, then })),
     harm: (['low', 'medium', 'high'] as const).map((level, index) => ({ kinds: CONTENT_HARMS, level, then: (['note', 'ask', 'refuse'] as const)[index]! })),

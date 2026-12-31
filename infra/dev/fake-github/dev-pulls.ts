@@ -5,6 +5,7 @@
  * | Route (no auth)                                            | Changes                         | Webhook sent                         |
  * |------------------------------------------------------------|---------------------------------|--------------------------------------|
  * | `POST /_dev/pulls/:owner/:repo` `{ title, body?, head, base?, draft?, labels?, files?, fork? }` → `{ number }` | a new open PR (the head branch is made from the base with one empty commit when it does not exist, and gets `files` as one more commit; `fork` is the account whose fork the branch is in, PRQ-1) | `pull_request` `opened` |
+ * | `POST /_dev/pulls/:owner/:repo/before` `{ number, title, body?, head, author?, createdAt, mergedAt, headSha, baseSha, mergeSha }` | a PR that was merged before, whose commits are in the repository already (AUT-6, `infra/dev/fake-incidents`) | nothing |
  * | `POST /_dev/pulls/:owner/:repo/:number/edit` `{ title?, body? }` | the title or body           | `pull_request` `edited`              |
  * | `POST /_dev/pulls/:owner/:repo/:number/ready`              | draft off                       | `pull_request` `ready_for_review`    |
  * | `POST /_dev/pulls/:owner/:repo/:number/draft`              | draft on (PRQ-1)                | `pull_request` `converted_to_draft`  |
@@ -12,6 +13,7 @@
  * | `POST /_dev/pulls/:owner/:repo/:number/checks` `{ conclusion: 'pending' \| 'success' \| 'failure' }` | the check run `ci` on the head | `check_suite` `completed` (`requested` for pending) |
  * | `POST /_dev/pulls/:owner/:repo/:number/reviews` `{ state: 'APPROVED' \| 'CHANGES_REQUESTED', body?, login? }` | a review (of the first fixture user by default) | `pull_request_review` `submitted` |
  * | `POST /_dev/pulls/:owner/:repo/:number/ask` `{ reviewers: string[] }` | who is asked for a review, by login or `team/<slug>` (PRQ-4) | `pull_request` `review_requested` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/needs` `{ approvals }` | how many approvals the base branch asks for (PRQ-5) | nothing |
  * | `POST /_dev/pulls/:owner/:repo/:number/close`              | closed, not merged              | `pull_request` `closed`, `merged: false` |
  * | `POST /_dev/pulls/:owner/:repo/:number/reopen`             | open again (not a merged one)   | `pull_request` `reopened`            |
  * | `POST /_dev/pulls/:owner/:repo/:number/revert` `{ draft? }` → `{ number }` of the new one | what the Revert button of a merged pull request makes: `Revert "<title>"`, the text `Reverts <owner>/<repo>#<number>`, the branch `revert-<number>-<head>` | `pull_request` `opened` |
@@ -204,6 +206,16 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     if (typeof body.fork === 'string' && body.fork) p.fork = body.fork
     return send(ctx, 'pull_request', pullRequestPayload(s, p, 'opened', b, ctx.author), p.number)
   }
+  if (seg.length === 5 && seg[4] === 'before') {
+    const text = (name: string): string => (typeof body[name] === 'string' ? (body[name] as string) : '')
+    const wanted = ['title', 'head', 'headSha', 'baseSha', 'mergeSha'].filter((name) => !text(name))
+    if (wanted.length > 0 || !Number.isSafeInteger(body.number) || Number.isNaN(Date.parse(text('mergedAt')))) return json({ message: `these are needed: number, mergedAt, ${wanted.join(', ')}` }, 400)
+    const added = s.addMergedPull(repo.fullName, {
+      number: body.number as number, title: text('title'), body: text('body'), head: text('head'), base: repo.defaultBranch, author: text('author') || ctx.author, createdAt: text('createdAt') || text('mergedAt'), mergedAt: text('mergedAt'),
+      headSha: text('headSha'), baseSha: text('baseSha'), mergeSha: text('mergeSha'),
+    })
+    return json({ number: added.number }, 201)
+  }
   const p = /^[1-9]\d*$/.test(seg[4] ?? '') ? s.pull(repo.fullName, Number(seg[4])) : undefined
   if (!p) return json({ message: `${repo.fullName} has no pull request ${seg[4]}` }, 404)
   const what = seg[5]
@@ -317,6 +329,10 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     }
     const payload = { action: 'created', issue, comment: { ...issueCommentJson(s, p, c, b), user }, repository: repoJson(s, repoRow, b), sender: user, ...(installation ? { installation } : {}) }
     return send(ctx, 'issue_comment', payload, p.number)
+  }
+  if (what === 'needs') {
+    p.needs = typeof body.approvals === 'number' ? body.approvals : 0
+    return json({ needs: p.needs })
   }
   if (what === 'merge') {
     const method = body.method === 'squash' || body.method === 'rebase' ? body.method : 'merge'

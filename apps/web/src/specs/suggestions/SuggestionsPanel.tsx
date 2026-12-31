@@ -195,7 +195,7 @@ function Badge({ record, chatHref, hidesModels }: { record: Pick<Suggestion, 'so
 
 function Texts({ record }: { record: Suggestion }) {
   const { t } = useTranslation()
-  const words = shortChange(shownText(record.beforeText, t), shownText(record.afterText, t))
+  const words = shortChange(shownText(record.beforeText, t, record.afterText), shownText(record.afterText, t, record.beforeText))
   return (
     <span className="flex min-w-0 flex-col gap-0.5 text-left text-label-sm">
       {record.beforeText !== '' && (

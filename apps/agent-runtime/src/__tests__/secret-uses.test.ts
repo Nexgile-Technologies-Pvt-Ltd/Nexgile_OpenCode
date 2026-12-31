@@ -35,12 +35,14 @@ const ON_PAGES: Array<[of: UseOf, setting: string, value: JsonObject, parts: Arr
   // it is signed with a secret of the area alone, so there is none of its own
   ['report', 'reports.costs', { what: { time: 'last_week', by: 'agent' }, each: 'monday', at: '07:00', to: { by: 'webhook', address: 'https://bi.example.com/use', secret: { named: 'other-key' } } }, [null], []], // gitleaks:allow: a test value, not a secret (OPS-05)
   ['memory', 'memoryServices.mem0', { address: 'https://api.mem0.ai', key: 'stored', textsLeaveTheNetwork: true }, [null], ['api.mem0.ai']],
+  ['outside_place', 'outsidePlaces.e2b', { key: { named: 'other-key' }, leavesTheNetwork: true, template: 'nexgile-box' }, [null], ['api.e2b.app']], // gitleaks:allow: a test value, not a secret (OPS-05)
+  ['outside_place', 'outsidePlaces.browserbase', { key: { named: 'other-key' }, leavesTheNetwork: true, region: 'eu-central-1' }, [null], ['api.browserbase.com']], // gitleaks:allow: a test value, not a secret (OPS-05)
   // its key never lies in the setting itself, so the place that it has before is another secret of the area
   ['page_service', 'pageServices.azure-document-intelligence', { address: 'https://pages.cognitiveservices.azure.com', key: { named: 'other-key' }, priceOf1000: '10.00', pagesLeaveTheNetwork: true }, [null], ['pages.cognitiveservices.azure.com']], // gitleaks:allow: a test value, not a secret (OPS-05)
 ]
 
 /** The settings file with a secret of the area in every place that takes one. */
-const FILE = `${SOUND.replace(/^( {4})timeZone: Europe\/Berlin\n/m, `$&    features: [connections, settings, mcp, a2a, models, chat, channels, event_addresses, memory, usage, web, computers]
+const FILE = `${SOUND.replace(/^( {4})timeZone: Europe\/Berlin\n/m, `$&    features: [connections, settings, mcp, a2a, models, chat, channels, event_addresses, memory, usage, web, computers, sealed_box]
     secrets: { shop-key: { place: stored } }
     connections:
       shop: { kind: http, settings: { url: https://shop.example.com/v1, sign_in: bearer }, secret: { named: shop-key } }
@@ -70,7 +72,7 @@ models:
     finance:
       main: { connection: house, model: large }
 `
-const read = (text = SOUND.replace(/^( {4})timeZone: /gm, '$1features: [connections, settings, mcp, a2a, models, chat, channels, event_addresses, memory, usage, web, computers]\n$1timeZone: ')) => parseSettings(text, { folder: '/tmp', env: ENV })
+const read = (text = SOUND.replace(/^( {4})timeZone: /gm, '$1features: [connections, settings, mcp, a2a, models, chat, channels, event_addresses, memory, usage, web, computers, sealed_box]\n$1timeZone: ')) => parseSettings(text, { folder: '/tmp', env: ENV })
 const usesIn = (settings = read()): { uses: SecretUses; kinds: ReturnType<typeof areaSettingKinds> } => {
   const kinds = areaSettingKinds(settings)
   return { kinds, uses: new SecretUses(settings, () => kinds as never) }
@@ -81,7 +83,7 @@ describe('on a page', () => {
     const { kinds, uses } = usesIn()
     const [id, key] = [setting.slice(0, setting.indexOf('.')) as SettingWithSecrets, setting.slice(setting.indexOf('.') + 1)]
     // with secrets of its own there is nobody to tell
-    expect(uses.inValue('finance', setting, own).map(({ secret }) => secret)).toEqual(of === 'report' || of === 'page_service' ? ['other-key'] : [])
+    expect(uses.inValue('finance', setting, own).map(({ secret }) => secret)).toEqual(of === 'report' || of === 'page_service' || of === 'outside_place' ? ['other-key'] : [])
     expect(kinds[id].read('finance', own as never, key)).toMatchObject({ ok: true })
     for (const part of parts) {
       const value = withSecretAt(setting, part, own, NAMED)!
@@ -151,7 +153,7 @@ const READERS = [
   'apps/agent-runtime/src/area-settings/channels.ts', 'apps/agent-runtime/src/area-settings/connections.ts', 'apps/agent-runtime/src/channel-programs.ts', 'apps/agent-runtime/src/cloud-check-settings.ts', 'apps/agent-runtime/src/connectors-part.ts',
   'apps/agent-runtime/src/event-secrets.ts', 'apps/agent-runtime/src/hash-keys.ts', 'apps/agent-runtime/src/routes/memory-services.ts',
   'packages/agent-runtime/src/agent-memory/service/settings.ts', 'packages/agent-runtime/src/event-addresses/setting.ts', 'packages/agent-runtime/src/models/settings.ts',
-  'packages/agent-runtime/src/recognition/pieces/services/settings.ts', 'packages/agent-runtime/src/usage/planned.ts',
+  'packages/agent-runtime/src/outside-places/settings.ts', 'packages/agent-runtime/src/recognition/pieces/services/settings.ts', 'packages/agent-runtime/src/usage/planned.ts',
 ]
 test('no other part of the settings reads one', async () => {
   const root = join(import.meta.dir, '../../../..')
@@ -159,7 +161,7 @@ test('no other part of the settings reads one', async () => {
   for (const folder of ['apps/agent-runtime/src', 'packages/agent-runtime/src']) {
     for await (const file of new Glob('**/*.ts').scan(join(root, folder))) {
       if (file.includes('__tests__/') || file.startsWith('secrets/')) continue
-      if (/\b(secretPlace|outerPlace|namedPlace|isPlaceOfPage)\b/.test(await Bun.file(join(root, folder, file)).text())) found.push(`${folder}/${file}`)
+      if (/\b(secretPlace|outerPlace|namedPlace|serviceKeyPlace|isPlaceOfPage)\b/.test(await Bun.file(join(root, folder, file)).text())) found.push(`${folder}/${file}`)
     }
   }
   expect(found.toSorted()).toEqual(READERS)

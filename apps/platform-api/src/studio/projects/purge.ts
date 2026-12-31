@@ -156,6 +156,13 @@ export const PARTS: readonly Part[] = [
         select ctid from studio_model_tries where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    // each up to a few megabytes, encrypted
+    table: 'studio_judge_tries', rows: 5,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_judge_tries')`
+      delete from studio_judge_tries where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_judge_tries where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_finding_events', rows: 500,
     go: (tx, id, rows) => tx.named('studio.projects.purge_finding_events')`
       delete from studio_finding_events where org_id = ${tx.orgId} and ctid = any(array(
@@ -404,7 +411,8 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
       delete from studio_mail_design_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_mail_design_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
-    table: 'studio_judge_versions', rows: 500,
+    // each with a program of up to 256 KB
+    table: 'studio_judge_versions', rows: 100,
     go: (tx, rows) => tx.named('studio.org.purge_judges')`
       delete from studio_judge_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_judge_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },

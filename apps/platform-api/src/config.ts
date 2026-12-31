@@ -22,7 +22,7 @@ import { isIP } from 'node:net'
 import { resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
 import { searchUrlProblem, SPEC_AGENT_WEB_SEARCH_URL_DEFAULT } from '@nexgile/shared/specs/agent-web'
-import { RESOURCE_CLASS_NAMES, type ResourceClassName } from '@nexgile/platform-client'
+import { PLAIN_RESOURCE_CLASS_NAMES, type PlainResourceClassName } from '@nexgile/platform-client'
 import { parseCidr } from './http/safe-fetch.ts'
 import { KNOWLEDGE_ENV, knowledgeConfigOf, type KnowledgeConfig } from './knowledge/config.ts'
 import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
@@ -30,6 +30,7 @@ import { kekIdOf } from './modules/keys/kek-id.ts'
 import { isKmsKeyId, KMS_KEY_ID_FORMS } from './modules/keys/kms-ids.ts'
 import { loadDockerRunnerSecurity } from './modules/runners/providers/docker-security.ts'
 import { loadRunnerPodSecurity } from './modules/runners/providers/hosted-security.ts'
+import type { KubernetesGraphics } from './modules/runners/providers/kubernetes-host.ts'
 import { loadRunnerCa } from './modules/runners/providers/runner-ca.ts'
 import { type HostedConfig, parseHosted } from './studio/hosted/real/settings.ts'
 import { parsePreviews, type PreviewsConfig } from './modules/previews/settings.ts'
@@ -104,6 +105,12 @@ export const KUBERNETES_RUNNER_SETTINGS = [
   'RUNNER_K8S_NODE_PROFILES',
   'RUNNER_K8S_GUEST_USER_NAMESPACES',
   'RUNNER_K8S_HOST_POOL',
+  'RUNNER_K8S_GPU_CARD',
+  'RUNNER_K8S_GPU_RESOURCE',
+  'RUNNER_K8S_GPU_POOL',
+  'RUNNER_K8S_GPU_RUNTIME_CLASS',
+  'RUNNER_K8S_GPU_LIBRARIES_IMAGE',
+  'RUNNER_K8S_GPU_LIBRARIES_FOLDER',
   'RUNNER_TLS_CA_KEY_FILE',
 ] as const
 
@@ -272,6 +279,8 @@ export interface PlatformConfig {
   platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
   /** SOURCES_FAKE_URL (CTL-7): where the made-up sources of a developer's machine answer for people who sign in to them themselves (`infra/dev/fake-oauth-mcp.ts`). */
   sourcesFakeUrl: string | null
+  /** CHAT_PROGRAMS_FAKE_URL (DOR-5): where the made-up chat programs of a developer's machine answer (`infra/dev/fake-apps.ts`). */
+  chatProgramsFakeUrl: string | null
   /** Workspaces and their runners (PLT-07): the provider, the runner image, timings and the default limits. */
   runners: RunnersConfig
   ownMachines: OwnMachinesConfig
@@ -634,9 +643,13 @@ export interface RunnersConfig {
    * RUNNER_HOUR_PRICES_USD (MCH-1), such as `small:0.02,medium:0.04,large:0.08`: what an hour of a machine of each size costs, for the
    * cost of each thread on the card of the thread and on the usage page. Null (unset): they show the time only.
    */
-  hourPrices: Readonly<Record<ResourceClassName, number>> | null
+  hourPrices: Readonly<Record<PlainResourceClassName, number>> | null
   /** RUNNER_OTLP_ENDPOINT: the collector runners send telemetry to (RUN-12, `NEXGILE_RUNNER_OTLP_ENDPOINT`); unset by default. */
   otlpEndpoint: string | null
+  /** RUNNER_LAYERS_URL: a mirror of the programs that a workspace fetches when somebody asks for them (SHW-6, `NEXGILE_RUNNER_LAYERS_URL`); null: from their publishers. */
+  layersUrl: string | null
+  /** RUNNER_EXTENSION_STORE_URL: the store that the editor in the browser takes its extensions from (SHW-6, `NEXGILE_RUNNER_EXTENSION_STORE_URL`), in the form of Open VSX; null: Open VSX. */
+  extensionStoreUrl: string | null
   /**
    * RUNNER_TLS_CA_FILE: a PEM file of the certificate authorities a runner's wss:// RPC endpoint must chain to, for
    * PLT-15's `callRunner` (OPS-11 sets it with the runner certificates). Unset (development and test, where the
@@ -758,6 +771,13 @@ export interface KubernetesRunnerConfig {
   guestUserNamespaces: boolean
   /** RUNNER_K8S_HOST_POOL: the runner pool's label and taint, `key=value`; default `nexgile.com/host-pool=runners`; `none` in development and test. */
   hostPool: { key: string; value: string } | null
+  /**
+   * MCH-10, the nodes with graphics cards, for workspaces of the size `gpu`; null without RUNNER_K8S_GPU_CARD (what a card is: `NVIDIA L4, 24` with its memory in
+   * GiB). RUNNER_K8S_GPU_RESOURCE: how the cluster counts them (default `nvidia.com/gpu`). RUNNER_K8S_GPU_POOL: their label and taint (default
+   * `nexgile.com/host-pool=runners-gpu`; `none` in development and test). RUNNER_K8S_GPU_RUNTIME_CLASS: where the runners' own passes no card on.
+   * RUNNER_K8S_GPU_LIBRARIES_IMAGE and _FOLDER: more libraries than those of the driver.
+   */
+  graphics: KubernetesGraphics | null
   /** RUNNER_TLS_CA_FILE: the runner CA's certificate (required with this provider). */
   caCertFile: string
   /** RUNNER_TLS_CA_KEY_FILE: the runner CA's private key (PEM); platform-api issues each runner's RPC certificate with it. */
@@ -1391,6 +1411,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'BITBUCKET_FAKE_URL',
   'OPEN_GIT_FAKE_URL',
   'SOURCES_FAKE_URL',
+  'CHAT_PROGRAMS_FAKE_URL',
   'PLATFORM_SSO_DNS_RESOLVER',
   'PLATFORM_SSO_DNS_SERVERS',
   'PLATFORM_SSO_ENFORCEMENT_OFF',
@@ -1647,6 +1668,8 @@ const EnvSchema = z.object({
   SPECS_MAX_VERSIONS_PER_DOCUMENT: int(10, 1_000_000).default(5000),
   ...KNOWLEDGE_ENV,
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
+  RUNNER_LAYERS_URL: z.string().max(2048).optional(),
+  RUNNER_EXTENSION_STORE_URL: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   OWN_MACHINES_DIR: z.string().max(500).optional(),
   DICTATION_MODEL_DIR: z.string().max(500).optional(),
@@ -1671,6 +1694,12 @@ const EnvSchema = z.object({
   RUNNER_K8S_NODE_PROFILES: z.string().max(40).optional(),
   RUNNER_K8S_GUEST_USER_NAMESPACES: z.string().max(10).optional(),
   RUNNER_K8S_HOST_POOL: z.string().max(400).optional(),
+  RUNNER_K8S_GPU_CARD: z.string().max(200).optional(),
+  RUNNER_K8S_GPU_RESOURCE: z.string().max(400).optional(),
+  RUNNER_K8S_GPU_POOL: z.string().max(400).optional(),
+  RUNNER_K8S_GPU_RUNTIME_CLASS: z.string().max(100).optional(),
+  RUNNER_K8S_GPU_LIBRARIES_IMAGE: z.string().max(512).optional(),
+  RUNNER_K8S_GPU_LIBRARIES_FOLDER: z.string().max(400).optional(),
   RUNNER_FLY_API_URL: z.string().max(2048).optional(),
   RUNNER_FLY_API_TOKEN_FILE: z.string().max(4096).optional(),
   RUNNER_FLY_EGRESS_API_TOKEN_FILE: z.string().max(4096).optional(),
@@ -1720,6 +1749,7 @@ const EnvSchema = z.object({
   AZURE_DEVOPS_FAKE_URL: z.string().max(200).optional(),
   BITBUCKET_FAKE_URL: z.string().max(200).optional(),
   SOURCES_FAKE_URL: z.string().max(200).optional(),
+  CHAT_PROGRAMS_FAKE_URL: z.string().max(200).optional(),
   OPEN_GIT_FAKE_URL: z.string().max(200).optional(),
   PLATFORM_SSO_DNS_RESOLVER: z.enum(SSO_DNS_RESOLVERS, { message: `must be one of ${SSO_DNS_RESOLVERS.join(', ')}` }).default('system'),
   PLATFORM_SSO_DNS_SERVERS: z.string().max(4096).optional(),
@@ -1776,9 +1806,9 @@ function parseHourPrices(value: string | undefined, problems: string[]): Runners
   if (!value?.trim()) return null
   const parts = value.split(',')
   const prices = new Map(parts.map((part) => part.split(':').map((text) => text.trim()) as [string, string | undefined]))
-  const of = (name: ResourceClassName) => (/^\d{1,4}(\.\d{1,6})?$/.test(prices.get(name) ?? '') ? Number(prices.get(name)) : null)
+  const of = (name: PlainResourceClassName) => (/^\d{1,4}(\.\d{1,6})?$/.test(prices.get(name) ?? '') ? Number(prices.get(name)) : null)
   const [small, medium, large] = [of('small'), of('medium'), of('large')]
-  if (small === null || medium === null || large === null || parts.length !== RESOURCE_CLASS_NAMES.length) {
+  if (small === null || medium === null || large === null || parts.length !== PLAIN_RESOURCE_CLASS_NAMES.length) {
     problems.push('RUNNER_HOUR_PRICES_USD must hold a price in US dollars for an hour of every size, such as small:0.02,medium:0.04,large:0.08')
     return null
   }
@@ -1856,6 +1886,18 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     }
   }
 
+  const placeOf = (key: 'RUNNER_LAYERS_URL' | 'RUNNER_EXTENSION_STORE_URL'): string | null => {
+    const text = e[key]?.trim()
+    if (!text) return null
+    const url = URL.parse(text)
+    if (!url || (url.protocol !== 'https:' && !(!strict && url.protocol === 'http:')) || url.search || url.hash) problems.push(`${key}: must be an https address without a query`)
+    else if (url.username || url.password) problems.push(`${key}: must not contain a user name or password`)
+    else return url.href.replace(/\/+$/, '')
+    return null
+  }
+  const layersUrl = placeOf('RUNNER_LAYERS_URL')
+  const extensionStoreUrl = placeOf('RUNNER_EXTENSION_STORE_URL')
+
   const egressPrivateAllow = (e.RUNNER_EGRESS_PRIVATE_ALLOW ?? '')
     .split(',')
     .map((x) => x.trim().toLowerCase())
@@ -1917,6 +1959,8 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     volumeRetentionDays: e.WORKSPACE_VOLUME_RETENTION_DAYS,
     hourPrices: parseHourPrices(e.RUNNER_HOUR_PRICES_USD, problems),
     otlpEndpoint,
+    layersUrl,
+    extensionStoreUrl,
     tlsCaFile,
     dialProxy,
     runtimeClass,
@@ -2162,6 +2206,35 @@ function parseKubernetesRunner(
     else hostPool = { key: m[1] as string, value: m[5] as string }
   }
 
+  let graphics: KubernetesRunnerConfig['graphics'] = null
+  if (e.RUNNER_K8S_GPU_CARD === undefined) {
+    const others = KUBERNETES_RUNNER_SETTINGS.filter((s) => s.startsWith('RUNNER_K8S_GPU_') && e[s] !== undefined)
+    if (others.length > 0) problems.push(`${others.join(', ')}: only with RUNNER_K8S_GPU_CARD (which graphics card the nodes have, such as "NVIDIA L4, 24")`)
+  } else {
+    const card = /^([^\p{Cc}]{1,100}?)\s*,\s*([1-9]\d{0,4})$/u.exec(e.RUNNER_K8S_GPU_CARD.trim())
+    if (!card) problems.push('RUNNER_K8S_GPU_CARD: must be the name of the card and its memory in GiB, such as "NVIDIA L4, 24"')
+    const resource = e.RUNNER_K8S_GPU_RESOURCE?.trim() ?? 'nvidia.com/gpu'
+    if (!/^[a-z0-9]([-a-z0-9.]*[a-z0-9])?\/[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$/.test(resource)) problems.push('RUNNER_K8S_GPU_RESOURCE: must be the name of a resource, such as nvidia.com/gpu')
+    const pair = K8S_LABEL_PAIR.exec(e.RUNNER_K8S_GPU_POOL?.trim() ?? 'nexgile.com/host-pool=runners-gpu')
+    const isAnyNode = e.RUNNER_K8S_GPU_POOL?.trim() === 'none'
+    if (isAnyNode && strict) problems.push(`RUNNER_K8S_GPU_POOL: none is for development and test only; in ${env} the nodes with graphics cards are a pool of their own`)
+    if (!isAnyNode && !pair) problems.push('RUNNER_K8S_GPU_POOL: must be key=value (a node label and its NoSchedule taint, such as nexgile.com/host-pool=runners-gpu) or none')
+    const runtime = e.RUNNER_K8S_GPU_RUNTIME_CLASS?.trim() ?? null
+    if (runtime !== null && !K8S_NAME.test(runtime)) problems.push('RUNNER_K8S_GPU_RUNTIME_CLASS: is not a Kubernetes runtime class name (lower-case letters, digits and -, at most 63)')
+    else if (strict && runtime !== null && UNSANDBOXED_RUNTIME_CLASSES.includes(runtime)) problems.push(`RUNNER_K8S_GPU_RUNTIME_CLASS: ${runtime} runs a runner on the node's own kernel and is for a local cluster only, not ${env}`)
+    const image = e.RUNNER_K8S_GPU_LIBRARIES_IMAGE?.trim() ?? null
+    if (image !== null && !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(\/[a-z0-9]+([._-]+[a-z0-9]+)*)+@sha256:[0-9a-f]{64}$/.test(image)) problems.push('RUNNER_K8S_GPU_LIBRARIES_IMAGE: must be an image by its digest (registry/path@sha256:<64 hex>)')
+    const folder = e.RUNNER_K8S_GPU_LIBRARIES_FOLDER?.trim().replace(/^\/+|\/+$/g, '') || null
+    if (folder !== null && (image === null || !/^[\w.+-]+(\/[\w.+-]+)*$/.test(folder) || folder.split('/').includes('..'))) problems.push('RUNNER_K8S_GPU_LIBRARIES_FOLDER: must be a folder of RUNNER_K8S_GPU_LIBRARIES_IMAGE')
+    graphics = {
+      card: { name: card?.[1] ?? '', memoryMiB: Number(card?.[2]) * 1_024 },
+      resource,
+      pool: pair && { key: pair[1] as string, value: pair[5] as string },
+      runtimeClass: runtime === o.runtimeClass ? null : runtime,
+      libraries: image === null ? null : { image, folder },
+    }
+  }
+
   let platformUrl = ''
   const rawPlatform = e.RUNNER_K8S_PLATFORM_URL?.trim()
   if (!rawPlatform) problems.push("RUNNER_K8S_PLATFORM_URL: required with RUNNER_PROVIDER=kubernetes (platform-api's internal listener as a runner pod reaches it, such as https://platform-api.nexgile-platform-api.svc.cluster.local:8081)")
@@ -2218,6 +2291,7 @@ function parseKubernetesRunner(
     nodeProfiles,
     guestUserNamespaces,
     hostPool,
+    graphics,
     caCertFile: o.tlsCaFile,
     caKeyFile,
     runnerDomain: `${service}.${namespace}.svc.${clusterDomain}`,
@@ -2459,7 +2533,7 @@ function parseInboundMail(e: z.infer<typeof EnvSchema>, problems: string[]): Inb
 }
 
 /** The address of a made-up service, for development and tests only; null: the real ones are called. */
-function fakeUrlOf(e: z.infer<typeof EnvSchema>, name: 'AZURE_DEVOPS_FAKE_URL' | 'BITBUCKET_FAKE_URL' | 'OPEN_GIT_FAKE_URL' | 'SOURCES_FAKE_URL', what: string, port: number, problems: string[]): string | null {
+function fakeUrlOf(e: z.infer<typeof EnvSchema>, name: 'AZURE_DEVOPS_FAKE_URL' | 'BITBUCKET_FAKE_URL' | 'OPEN_GIT_FAKE_URL' | 'SOURCES_FAKE_URL' | 'CHAT_PROGRAMS_FAKE_URL', what: string, port: number, problems: string[]): string | null {
   const fake = e[name]?.trim() || null
   if (fake !== null && e.NEXGILE_ENV !== 'development' && e.NEXGILE_ENV !== 'test') problems.push(`${name}: refused in ${e.NEXGILE_ENV} (it is for development and tests: the made-up ${what})`)
   else if (fake !== null && !/^http:\/\/[^\s/@]+\/?$/.test(fake)) problems.push(`${name}: must be an http address without a path, such as http://127.0.0.1:${port}`)
@@ -3239,6 +3313,9 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const hosted = parseHosted({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners, readFile: (path) => readFileSync(path, 'utf8') }, problems)
   const previews = parsePreviews({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin }, problems)
   const gitHosts = parseGitHosts(e, problems)
+  // before the problems are told: one that is found while the answer is put together would be told to nobody
+  const sourcesFakeUrl = fakeUrlOf(e, 'SOURCES_FAKE_URL', 'sources', 4130, problems)
+  const chatProgramsFakeUrl = fakeUrlOf(e, 'CHAT_PROGRAMS_FAKE_URL', 'chat programs', 4145, problems)
   const dataHosts: DataHostsConfig = { allowPrivateAddresses: rangesOf(e, 'PLATFORM_ALLOW_PRIVATE_DATA_HOSTS', problems) }
   const ownMachines = parseOwnMachines(e, problems, process.cwd())
   const directModelFakeUrl = fakeModelUrl(e, 'PLATFORM_DIRECT_MODEL_FAKE_URL', problems)
@@ -3304,7 +3381,8 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     github,
     storage,
     platformSecrets: Object.freeze(Object.fromEntries(PLATFORM_SECRET_NAMES.map((name) => [name, e[name] ?? null])) as Record<PlatformSecretName, string | null>),
-    sourcesFakeUrl: fakeUrlOf(e, 'SOURCES_FAKE_URL', 'sources', 4130, problems),
+    sourcesFakeUrl,
+    chatProgramsFakeUrl,
     runners,
     abuse,
     backups: { volumeSnapshots: e.BACKUP_VOLUME_SNAPSHOTS ?? false, region: e.BACKUP_REGION ?? null },
@@ -3567,6 +3645,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_versions_auto_idle_seconds: config.specsCollab.versionsAutoIdleSeconds,
     specs_versions_auto_max_seconds: config.specsCollab.versionsAutoMaxSeconds,
     runner_otlp_endpoint_set: config.runners.otlpEndpoint !== null,
+    runner_layers_url_set: config.runners.layersUrl !== null,
+    runner_extension_store_url_set: config.runners.extensionStoreUrl !== null,
     runner_tls_ca_file_set: config.runners.tlsCaFile !== null,
     runner_egress_private_allow: config.runners.egressPrivateAllow,
     // Email: the provider and where it sends, never PLATFORM_SMTP_URL (it holds the password).
@@ -3653,6 +3733,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
             ...(config.runners.kubernetes.guestUserNamespaces ? ["a privileged init container sets the pod's guest kernel (RUNNER_K8S_GUEST_USER_NAMESPACES)"] : []),
           ],
           runner_k8s_host_pool: config.runners.kubernetes.hostPool ? `${config.runners.kubernetes.hostPool.key}=${config.runners.kubernetes.hostPool.value}` : 'none',
+          runner_k8s_gpu_card: config.runners.kubernetes.graphics?.card.name ?? 'none',
           runner_k8s_platform_url: config.runners.kubernetes.platformUrl,
           runner_k8s_image_repository: config.runners.kubernetes.imageRepository,
         }

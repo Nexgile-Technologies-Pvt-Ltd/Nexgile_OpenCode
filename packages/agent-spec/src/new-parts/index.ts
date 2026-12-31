@@ -36,12 +36,12 @@ type Groups = NewPartsGroup | readonly NewPartsGroup[]
 const FIELDS: Partial<Record<PartName, Readonly<Record<string, Groups>>>> = {
   manifest: { content_rules: 'saf', keep_files: 'fil' },
   agents: {
-    always_read: 'lib', calculate: 'sbx', chat: 'cht', 'memory.propose': 'mem', model_labels: 'mdl', open_to: 'flw', prompts: 'cnx', sign_of_life: 'lib', sources: 'saf', temperature: 'mdl', top_p: 'mdl', workbench: 'sbx', write_files: 'fil',
+    always_read: 'lib', calculate: 'sbx', chat: 'cht', lists: 'flw', 'memory.propose': 'mem', model_labels: 'mdl', open_to: 'flw', prompts: 'cnx', sign_of_life: 'lib', sources: 'saf', temperature: 'mdl', top_p: 'mdl', workbench: 'sbx', write_files: 'fil',
     'team.helpers.*.expects': 'flw', 'team.helpers.*.package': 'flw', 'team.helpers.*.release': 'flw',
   },
-  workflows: { kept: 'mem', open_to: 'flw', safe_again: 'flw', 'triggers.*.try_again': 'flw', 'steps.*.expects': 'flw', 'steps.*.mail': 'flw', 'steps.*.outside': 'flw', 'steps.*.package': 'flw', 'steps.*.release': 'flw', 'steps.*.sources': 'saf' },
+  workflows: { kept: 'mem', open_to: 'flw', safe_again: 'flw', 'triggers.*.try_again': 'flw', 'steps.*.connections': 'cnx', 'steps.*.expects': 'flw', 'steps.*.mail': 'flw', 'steps.*.outside': 'flw', 'steps.*.package': 'flw', 'steps.*.release': 'flw', 'steps.*.sources': 'saf' },
   objects: { questions: 'dat', 'fields.*.agents_may': 'dat', 'fields.*.also': 'dat', 'fields.*.examples': 'dat', 'fields.*.value_words': 'dat' },
-  reads: { needs_all: 'dat', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx', 'call[search].by': 'kbs', 'call[search].where': 'kbs', 'call[table].whole_table': 'dat' },
+  reads: { needs_all: 'dat', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx', 'call[search].by': 'kbs', 'call[search].where': 'kbs', 'call[search].finds': 'cnx', 'call[search].since': 'cnx', 'call[search].until': 'cnx', 'call[search].country': 'cnx', 'call[search].language': 'cnx', 'call[table].whole_table': 'dat' },
   actions: { 'approval.mail': 'flw', 'approval.outside': 'flw', 'approval.own.only': 'cht', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx' },
   documents: { fields: 'kbs' },
   rules: { version: 'flw', 'table.order': 'flw', 'table.variants': 'flw' },
@@ -80,7 +80,7 @@ export function groupsOfField(part: PartName, path: StepPath, way?: string): rea
 /** The functions of an expression that came with the steps that give data another shape (FLW-3). */
 export const FUNCTIONS_FOR_DATA = [
   'merge', 'group', 'group_sum', 'chunk', 'flatten', 'keys', 'values', 'date_add', 'working_days_between', 'month_start', 'month_end', 'format_date', 'parse_date', 'hash', 'base64_encode', 'base64_decode', 'url_encode', 'url_decode',
-  'parse_json', 'parse_csv', 'to_csv', 'format_number', 'parse_number',
+  'parse_json', 'parse_csv', 'to_csv', 'to_short_table', 'parse_short_table', 'format_number', 'parse_number',
 ] as const
 /** The same for a function of an expression. */
 export const groupsOfFunction = (name: string): readonly NewPartsGroup[] | undefined => ((FUNCTIONS_FOR_DATA as readonly string[]).includes(name) ? ['flw'] : undefined)
@@ -131,7 +131,7 @@ export const waysGroup = (ids: readonly string[], path: StepPath): string => (pa
 
 /** By the word that stands for all forms of a place (`waysGroup`) and the form. */
 const WAYS: Readonly<Record<string, NewPartsGroup>> = {
-  'call.action': 'cnx', 'call.browse': 'cnx', 'call.page': 'cnx', 'call.prompt': 'cnx', 'call.resource': 'cnx', 'call.question': 'dat', 'call.ask_facts': 'kbs', 'call.skill': 'opn',
+  'call.action': 'cnx', 'call.browse': 'cnx', 'call.page': 'cnx', 'call.prompt': 'cnx', 'call.resource': 'cnx', 'call.question': 'dat', 'call.ask_facts': 'kbs', 'call.ask_web': 'cnx', 'call.skill': 'opn',
   'call.files_in': 'fil', 'call.fetch': 'fil', 'call.put': 'fil', 'call.make_folder': 'fil', 'call.remove_file': 'fil',
   // what an agent does in a repository (TOL-5)
   'call.git': 'cnx',

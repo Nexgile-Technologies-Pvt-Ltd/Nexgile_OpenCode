@@ -19,11 +19,26 @@ export function bodyOf({ settings, password }: { settings: object; password: str
   const form = DATA_FORMS[system].ways.find(({ way }) => way === said) ?? DATA_FORMS[system].ways[0]!
   const known = new Set([...DATA_FORMS[system].fields, ...form.fields].map((field) => field.name).concat('tls', 'port'))
   const first = form.secret[0]!.name
-  const isSeveral = form.way === 'key_pair'
+  const isSeveral = form.secret.length > 1
   return {
     name, system, way: form.way, settings: Object.fromEntries(Object.entries(all).filter(([key]) => known.has(key))) as DataConnectionBody['settings'],
     secret: isSeveral && password.startsWith('{') ? (JSON.parse(password) as Record<string, string>) : { [first]: password },
   }
+}
+
+/** A way to sign in, from what the page sends to the rows: made, checked, opened and asked. What opens the door stands in no answer. */
+export async function goesTheWay({ x }: Pick<SystemWorld, 'x'>, body: DataConnectionBody, { schema = 'sales', before }: { schema?: string; before?(id: string): Promise<unknown> } = {}): Promise<DataConnection> {
+  const { connection: { id } } = await x.call(x.P.admin, 'POST', x.at(), body, 201)
+  await before?.(id)
+  await x.work()
+  const open = await x.change(id, { seen: { schemas: [schema], tables: [] } })
+  expect(open.proof!.steps.filter(({ state }) => state === 'no')).toEqual([])
+  expect({ way: open.settings?.sign_in, state: open.state, onlyReads: open.proof!.onlyReads }).toEqual({ way: body.way, state: 'ready', onlyReads: true })
+  const { answer, ...question } = await x.ask(id, 'select id from orders order by id')
+  expect({ state: question.state, rows: answer?.rows.slice(0, 3).map(([one]) => Number(one)) }, question.message ?? '').toEqual({ state: 'ok', rows: [1, 2, 3] })
+  const said = JSON.stringify([open, question])
+  for (const value of Object.values(body.secret)) expect(said).not.toContain(value.trim().split('\n').at(-2) ?? value)
+  return open
 }
 
 export function systemTests(title: DataSystem, open: () => Promise<{ shop: AnyShop; close(): Promise<void> }>, more?: (world: () => SystemWorld) => void): void {

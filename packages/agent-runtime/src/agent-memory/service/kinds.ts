@@ -7,8 +7,9 @@ import type { Fetch } from '../../http/index.ts'
 import { agentCore } from './agentcore.ts'
 import { azureFoundry } from './azure-foundry.ts'
 import type { ServiceIdentities, SignInWay } from './identities.ts'
+import { toolsAsService, type ToolsOptions, tryTools } from './mcp/tools.ts'
 import { mem0 } from './mem0.ts'
-import { ownService, tryOwnService } from './own-service.ts'
+import { overHttp, ownService, type OwnServiceOptions, tryOwnService } from './own-service.ts'
 import type { MemoryService } from './service.ts'
 import type { MemoryServiceSettings } from './settings.ts'
 import { supermemory } from './supermemory.ts'
@@ -20,7 +21,7 @@ import { vertexSessions } from './vertex-sessions.ts'
 
 /** What an administrator says about the place in the service, beside its address. */
 export interface ServiceField {
-  name: 'region' | 'memory' | 'store' | 'project' | 'engine' | 'tenant' | 'client'
+  name: 'region' | 'memory' | 'store' | 'project' | 'engine' | 'tenant' | 'client' | 'header'
   form: RegExp
   /** What is wrong with one that has another form. */
   message: string
@@ -72,11 +73,13 @@ export interface MemoryServiceKind {
   isNamedByHost?: true
   /** It can lack some of its calls, when an administrator has said that this is fine (`MemoryServiceSettings.without`). */
   mayLack?: true
+  /** It has tools, and an administrator joins them with the calls of a memory service (`MemoryServiceSettings.join`). */
+  joins?: true
   /** The address of these settings. */
   addressOf(settings: MemoryServiceSettings): string
   open(options: OpenOptions): MemoryService
   /** How it is tried before anybody connects it. Left out: as `trial.ts` does it. */
-  trial?(options: OpenOptions, how: { waitMs: number; clock: Clock; signal: AbortSignal }): Promise<Trial>
+  trial?(options: OpenOptions, how: { waitMs: number; clock: Clock; signal: AbortSignal; /** What nobody has said about its answers is to be found out. */ mayLearn: boolean }): Promise<Trial>
   /** It can keep the conversations of an area too, where an administrator wants that. */
   talks?: { title: string; open(options: OpenOptions): TalkService }
 }
@@ -98,7 +101,9 @@ const engineIn = ({ settings, key, fetch, identities }: OpenOptions): VertexOpti
   signIn: identities.ofGoogle({ key: settings.signIn === 'key' ? key : null }),
 })
 
-const ownIn = ({ settings, key, fetch }: OpenOptions) => ({ address: settings.address!.replace(/\/$/, ''), key, fetch, without: settings.without ?? [] })
+const ownIn = ({ settings, key, fetch }: OpenOptions): OwnServiceOptions => ({ door: overHttp({ address: settings.address!.replace(/\/$/, ''), key, fetch }), without: settings.without ?? [] })
+
+const toolsIn = ({ settings, key, identities }: OpenOptions): ToolsOptions => ({ address: settings.address!, ...(settings.place?.header !== undefined && { header: settings.place.header }), join: settings.join!, key, servers: identities.servers, clock: identities.servers.parts.clock })
 
 export const MEMORY_SERVICES = {
   mem0: {
@@ -164,6 +169,17 @@ export const MEMORY_SERVICES = {
     addressOf: ({ address }) => address!,
     open: (options) => ownService(ownIn(options)),
     trial: (options, how) => tryOwnService(ownIn(options), how),
+  },
+  mcp: {
+    title: 'MCP server', vendor: null, address: null, addressExample: 'https://memory.acme.example/mcp', needsAddress: true,
+    fields: [{ name: 'header', form: /^(?!(mcp-.*|accept|content-type|content-length|host|connection|cookie|transfer-encoding|origin|user-agent)$)[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/i, message: 'use the name of the header that has the key, such as X-Api-Key. Left out, the key goes as "Authorization: Bearer"', example: 'X-Api-Key', optionalWith: ['key'] }],
+    signIn: ['key'], keyAt: null,
+    // no tool says who may see an entry: what belongs to whom stands in a line of its text, and the Runtime looks at that
+    promises: { owner: 'here', ends: 'here', area: 'here', foundAfter: null, ownFacts: null },
+    isNamedByHost: true, joins: true,
+    addressOf: ({ address }) => address!,
+    open: (options) => ownService(toolsAsService(toolsIn(options))),
+    trial: (options, how) => tryTools(toolsIn(options), how),
   },
 } as const satisfies Record<string, MemoryServiceKind>
 export type MemoryServiceName = keyof typeof MEMORY_SERVICES

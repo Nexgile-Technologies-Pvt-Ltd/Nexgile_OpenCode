@@ -18,7 +18,7 @@ export const DOCUMENTS: RecoveryStartRead[] = [
 export const SCAN = text(0xc4, 'Scan of a form.pdf', { read: 0, why: 'no_text', amount: { unit: 'pages', count: 2 }, leave: null })
 export const manyDocuments = (n: number): RecoveryStartRead[] => Array.from({ length: n }, (_, i) => text(0x1000 + i, `Page ${i + 1} of the handbook.md`))
 
-export const START: RecoveryStart = { repositories: [SHOP_CODE], read: [], tickets: [], hasSource: true, language: 'en', agent: null, hasMachines: true, last: null }
+export const START: RecoveryStart = { repositories: [SHOP_CODE], read: [], tickets: [], hasSource: true, language: 'en', agent: null, hasMachines: true, last: null, waiting: null }
 export const STARTS = {
   one: START,
   /** Several repositories, one of them of an old system, and documents. */
@@ -28,6 +28,8 @@ export const STARTS = {
   most: { ...START, read: manyDocuments(RECOVERY_TREE_LIMITS.read) },
   /** Two projects of the one tracker, and one of another. */
   tickets: { ...START, tickets: [{ id: treeId(0xd1), kind: 'jira_cloud', key: 'SHOP', count: 1_240 }, { id: treeId(0xd2), kind: 'jira_cloud', key: 'APP', count: 1 }, { id: treeId(0xd3), kind: 'azure_devops', key: 'Shop', count: 40 }] },
+  /** Pages of an earlier run that nobody took over. */
+  waiting: { ...START, waiting: { runId: treeId(0xd8), pages: 1_037 } },
   new: { ...START, repositories: [], read: [DESCRIPTION, ...DOCUMENTS], language: 'de', hasMachines: false },
   nothing: { ...START, repositories: [], hasSource: false },
   noAgent: { ...START, agent: 'no_default_connection' },

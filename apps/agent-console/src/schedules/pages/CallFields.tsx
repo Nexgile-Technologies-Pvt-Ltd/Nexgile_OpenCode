@@ -56,32 +56,36 @@ export function CallFields({ draft, choices, wrongOf, set }: CallPartProps) {
   }
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,12rem)_8rem_minmax(0,1fr)]">
-        <Field field="call.connection" label={t('schedules.call.connection')} error={wrongOf('call.connection')}>
-          {(shared) => (
-            <select {...shared} value={connection} onChange={(event) => set('call.connection', { connection: event.target.value })}>
-              <option value="">{t('schedules.call.connection.choose')}</option>
-              {connection !== '' && !chosen && <option value={connection}>{connection}</option>}
-              {connections.map(({ name, trouble }) => (
-                <option key={name} value={name} disabled={trouble !== null && name !== connection}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field field="call.method" label={t('schedules.call.method')} error={wrongOf('call.method')}>
-          {(shared) => (
-            <select {...shared} value={method} onChange={(event) => set('call.method', { method: event.target.value as CallMethod })}>
-              {METHODS.map((one) => (
-                <option key={one}>{one}</option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field field="call.path" label={t('schedules.call.path')} error={wrongOf('call.path')}>
-          {(shared) => <input {...shared} ref={pathField} type="text" dir="ltr" spellCheck={false} autoComplete="off" autoCapitalize="none" maxLength={2000} placeholder={EXAMPLE.path} value={path} onChange={(event) => onPath(event.target.value)} className={`${shared.className} ${MONO}`} />}
-        </Field>
+      <div className="@container">
+        <div className="grid gap-3 @xs:grid-cols-[minmax(0,1fr)_8rem] @[34rem]:grid-cols-[minmax(0,12rem)_7.5rem_minmax(0,1fr)]">
+          <Field field="call.connection" label={t('schedules.call.connection')} error={wrongOf('call.connection')}>
+            {(shared) => (
+              <select {...shared} value={connection} onChange={(event) => set('call.connection', { connection: event.target.value })}>
+                <option value="">{t('schedules.call.connection.choose')}</option>
+                {connection !== '' && !chosen && <option value={connection}>{connection}</option>}
+                {connections.map(({ name, trouble }) => (
+                  <option key={name} value={name} disabled={trouble !== null && name !== connection}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field field="call.method" label={t('schedules.call.method')} error={wrongOf('call.method')}>
+            {(shared) => (
+              <select {...shared} value={method} onChange={(event) => set('call.method', { method: event.target.value as CallMethod })}>
+                {METHODS.map((one) => (
+                  <option key={one}>{one}</option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <div className="@xs:col-span-2 @[34rem]:col-span-1">
+            <Field field="call.path" label={t('schedules.call.path')} error={wrongOf('call.path')}>
+              {(shared) => <input {...shared} ref={pathField} type="text" dir="ltr" spellCheck={false} autoComplete="off" autoCapitalize="none" maxLength={2000} placeholder={EXAMPLE.path} value={path} onChange={(event) => onPath(event.target.value)} className={`${shared.className} ${MONO}`} />}
+            </Field>
+          </div>
+        </div>
       </div>
       {chosen && <p className="text-label text-secondary wrap-anywhere">{t('schedules.call.address', { address: visible(wholeAddress(chosen.address, path.trim())) })}</p>}
       {isChange && !mayChangeOutside && <p className="text-label text-secondary">{callMakers.length === 0 ? t('schedules.call.method.nobody') : t('schedules.call.method.who', { roles: callMakers.map((role) => roleName({ t }, role)).join(', ') })}</p>}
@@ -162,7 +166,7 @@ export function CallAnswer({ draft: { from, to, within }, wrongOf, set }: Omit<C
   const { t } = useTexts()
   const [expects, late] = [wrongOf('call.expects'), wrongOf('call.within')]
   const number = (label: string, value: string, isWrong: boolean, error: string, write: (value: string) => void) => (
-    <input inputMode="numeric" maxLength={4} aria-label={label} aria-invalid={isWrong} aria-describedby={isWrong ? error : undefined} value={value} onChange={(event) => write(event.target.value)} className={`w-20 ${SMALL}`} />
+    <input inputMode="numeric" maxLength={4} aria-label={label} aria-invalid={isWrong} aria-describedby={isWrong ? error : undefined} value={value} onChange={(event) => write(event.target.value)} className={`w-16 ${SMALL}`} />
   )
   return (
     <div className="grid gap-3 text-label sm:grid-cols-2">

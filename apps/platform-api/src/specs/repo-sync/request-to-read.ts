@@ -28,6 +28,8 @@ export interface HostCheck {
   name: string
   state: 'passed' | 'failed' | 'pending' | 'skipped'
   url: string | null
+  /** Skipped because somebody or something stopped it: nobody knows what it would have said. */
+  isStopped?: true
 }
 
 /** One of the open pull requests, as a list of the host shows it. */
@@ -118,7 +120,7 @@ export function checkOf(c: PrCheck): HostCheck {
   const isDone = c.__typename === 'StatusContext' || c.status?.toUpperCase() === 'COMPLETED'
   const state = !isDone || said === 'PENDING' || said === 'EXPECTED' || said === '' ? 'pending' : said === 'SUCCESS' ? 'passed' : said === 'SKIPPED' || said === 'NEUTRAL' || said === 'CANCELLED' || said === 'STALE' ? 'skipped' : 'failed'
   const url = c.detailsUrl ?? c.targetUrl ?? null
-  return { name: c.name ?? c.context ?? 'check', state, url: url && /^https?:\/\//i.test(url) ? url : null }
+  return { name: c.name ?? c.context ?? 'check', state, url: url && /^https?:\/\//i.test(url) ? url : null, ...(state === 'skipped' && (said === 'CANCELLED' || said === 'STALE') ? { isStopped: true as const } : {}) }
 }
 
 /** The checks and the review in the words that a card of a pull request has. */
@@ -208,9 +210,10 @@ export function bitbucketReviewersOf(pr: Record<string, unknown>): HostReviewer[
   return [...found.values()]
 }
 
-/** `reviewers` of a pull request of Bitbucket Data Center. */
+/** `reviewers` of a pull request of Bitbucket Data Center, and those of its `participants` who said something without being asked. */
 export function bitbucketServerReviewersOf(pr: Record<string, unknown>): HostReviewer[] {
-  return (Array.isArray(pr.reviewers) ? pr.reviewers : []).flatMap((one) => {
+  const others = (Array.isArray(pr.participants) ? pr.participants : []).filter((one) => obj(one).status === 'APPROVED' || obj(one).status === 'NEEDS_WORK')
+  return [...(Array.isArray(pr.reviewers) ? pr.reviewers : []), ...others].flatMap((one) => {
     const r = obj(one)
     const user = obj(r.user)
     const person = personOf(user.id, user.name, user.displayName)

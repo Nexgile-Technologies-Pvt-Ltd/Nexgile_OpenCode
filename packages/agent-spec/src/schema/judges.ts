@@ -91,7 +91,7 @@ export const JudgeCheckSchema = z
     z.strictObject({ kind: z.literal('steps'), max: z.int().min(0).max(PACKAGE_LIMITS.toolCalls).describe('So many calls of tools one agent may make at most in one piece of work.') }),
     z.strictObject({
       kind: z.literal('personal_data'),
-      only: z.array(z.enum(JUDGE_PERSONAL)).min(1).max(JUDGE_PERSONAL.length).describe('What is looked for: "email", "iban". All personal data and all keys when nothing is written.').optional(),
+      only: z.array(z.enum(JUDGE_PERSONAL)).min(1).max(JUDGE_PERSONAL.length).describe('What is looked for: "email", "iban". All personal data and all keys when nothing is written, without "date", "time", "age", "link", "device_number", "town", "country", "region", "organisation" and "job": those are named one by one.').optional(),
     }),
     z.strictObject({ kind: z.literal('time'), max: DurationSchema.describe('The longest time from the question to the answer: "30s". The time in which a person or another system was waited for does not count.') }),
     z.strictObject({ kind: z.literal('cost'), max: PositiveDecimalSchema.describe('What the models of the agents may cost at most in this run, in US dollars, as text: "0.05".') }),

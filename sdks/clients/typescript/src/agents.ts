@@ -37,6 +37,11 @@ export interface BeginOptions extends SendOptions {
   webhook?: string
 }
 
+export interface AgentOptions {
+  /** Which connection of the area to work with, where an administrator has set up several under one name: `{ supplier: 'south' }`. It holds for everything that is begun with this agent (docs/agents/connection-choices.md). */
+  connections?: Record<string, string>
+}
+
 const SETTLED = new Set(['input-required', 'completed', 'failed', 'canceled', 'rejected'])
 const VERSION = { 'a2a-version': '1.0' }
 const stateIn = ({ state }: RawTask['status']): string => state.replace('TASK_STATE_', '').toLowerCase().replaceAll('_', '-')
@@ -114,13 +119,18 @@ export class Task {
 
 /** What stands under "They ask ours" in the Console. It wants the key of a platform that asks our agents, or a token of the sign-in service. */
 export class Agent {
-  constructor(readonly area: Area, readonly name: string) {}
+  readonly #chosen: Record<string, string>
+
+  constructor(readonly area: Area, readonly name: string, { connections = {} }: AgentOptions = {}) {
+    const chosen = Object.entries(connections).map((one) => one.join('=')).join(', ')
+    this.#chosen = chosen === '' ? {} : { 'nexgile-connections': chosen }
+  }
 
   /** @internal */
   path = (below: string): string => `/a2a/${encodeURIComponent(this.area.name)}/${encodeURIComponent(this.name)}${below}`
 
   /** @internal */
-  ask = <T>(method: string, below: string, asked: Asked = {}): Promise<T> => this.area.line.ask<T>(method, this.path(below), { ...asked, headers: { ...VERSION, 'idempotency-key': crypto.randomUUID() } })
+  ask = <T>(method: string, below: string, asked: Asked = {}): Promise<T> => this.area.line.ask<T>(method, this.path(below), { ...asked, headers: { ...asked.headers, ...VERSION, 'idempotency-key': crypto.randomUUID() } })
 
   /** Hands words or the fields of the input to the agent, and waits until it is done or asks something. */
   async send(said: string | Record<string, unknown>, { signal, limitMs, ...more }: SendOptions = {}, task?: Task): Promise<Task> {
@@ -135,7 +145,7 @@ export class Agent {
     for (const [field, file] of Object.entries(files)) parts.push({ raw: base64(new Uint8Array(await file.arrayBuffer())), filename: file.name, metadata: { field } })
     const message = { messageId, role: 'ROLE_USER', parts, ...(task && { taskId: task.id }), ...(contextId !== undefined && { contextId }) }
     const configuration = { returnImmediately: true, ...(webhook !== undefined && { taskPushNotificationConfig: { url: webhook } }) }
-    return new Task(this, (await this.ask<{ task: RawTask }>('POST', '/message:send', { signal, limitMs, body: { message, configuration } })).task)
+    return new Task(this, (await this.ask<{ task: RawTask }>('POST', '/message:send', { signal, limitMs, body: { message, configuration }, headers: this.#chosen })).task)
   }
 
   /** A task that was begun before. */

@@ -12,11 +12,11 @@ const TIMES = ['last', 'from', 'to'] as const
 /** These go to the route as numbers. */
 const NUMBERS = ['longerThanMs', 'endedWithinHours', 'moreTokensThan', 'fewerTokensThan', 'moreThinkingThan', 'firstWordOverMs', 'scoreFrom', 'scoreTo'] as const
 const TEXTS = [
-  'search', 'state', 'release', 'who', 'startedBy', 'model', 'longerThanMs', 'dearerThanUsd', 'error', 'proof', 'has', 'costCentre', 'tag', 'moreTokensThan', 'fewerTokensThan', 'moreThinkingThan', 'firstWordOverMs',
+  'search', 'state', 'release', 'choice', 'who', 'startedBy', 'model', 'longerThanMs', 'dearerThanUsd', 'error', 'proof', 'has', 'costCentre', 'tag', 'moreTokensThan', 'fewerTokensThan', 'moreThinkingThan', 'firstWordOverMs',
   'scoreFrom', 'scoreTo', 'mark', 'severity', 'rule', 'channel', 'language', 'conversation', 'case',
 ] as const
 /** What can be asked the other way round, by its name in `not`: all runs but these. Each of them can have several values, and `has` has a sign of its own for that. */
-export const NEGATABLE = ['package', 'workflow', 'agent', 'release', 'state', 'who', 'startedBy', 'model', 'tool', 'error', 'tag', 'costCentre', 'proof', 'conversation', 'case', 'mark', 'channel', 'language', 'severity', 'rule'] as const
+export const NEGATABLE = ['package', 'workflow', 'agent', 'release', 'choice', 'state', 'who', 'startedBy', 'model', 'tool', 'error', 'tag', 'costCentre', 'proof', 'conversation', 'case', 'mark', 'channel', 'language', 'severity', 'rule'] as const
 export type Negatable = (typeof NEGATABLE)[number]
 export const FIELDS = [...TIMES, ...IN_PACKAGE, ...TEXTS, 'endedWithinHours', 'not'] as const
 export type Field = (typeof FIELDS)[number]

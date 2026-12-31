@@ -104,8 +104,8 @@ describe('what the editor shows', () => {
   // the methods of an expression: one line of the file of the examples for each
   const methods = [...textOf(EXPRESSIONS).matchAll(/^  \['([A-Za-z]+)\.([A-Za-z0-9]+)', \(input\) => (.+)\],$/gm)].map((match) => ({ of: match[1]!, method: match[2]!, code: match[3]!, at: match.index + match[0].indexOf(match[3]!) }))
 
-  test('the file of the examples has a line for each of the 96 methods of an expression', () => {
-    expect(methods.length).toBe(96)
+  test('the file of the examples has a line for each of the 98 methods of an expression', () => {
+    expect(methods.length).toBe(98)
   })
 
   for (const { of, method, code, at } of methods) {

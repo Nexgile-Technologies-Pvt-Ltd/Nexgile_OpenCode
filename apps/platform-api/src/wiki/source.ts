@@ -87,7 +87,8 @@ export async function headOf({ host, ref, repository }: Connected): Promise<{ co
   throw new SourceError('no_branch')
 }
 
-async function entriesAt(env: SourceEnv, { orgId, host, ref, repository }: Connected, at: { commitSha: string; treeSha: string }): Promise<GitTreeEntry[]> {
+/** Every entry of a commit's tree, whatever the rules say of it. */
+export async function entriesAt(env: Pick<SourceEnv, 'db'>, { orgId, host, ref, repository }: Connected, at: { commitSha: string; treeSha: string }): Promise<GitTreeEntry[]> {
   if (!host.readTreePage) return (await listOfCommit(env.db, host, ref, repository.id, at)).entries
   const kept = await loadTree(env.db, { orgId, gitRepositoryId: repository.id, commitSha: at.commitSha })
   // one that was made from a comparison does not know the blob of each file

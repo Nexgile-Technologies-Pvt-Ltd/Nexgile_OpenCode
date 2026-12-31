@@ -98,6 +98,7 @@ import {
   type SpecAgentChatUsage,
   saysModelAway,
   SPEC_AGENT_BUDGET_ENDED,
+  SPEC_AGENT_MISTAKES,
   SPEC_AGENT_MODEL_AWAY,
 } from '@nexgile/shared/specs/agent-chat-runner'
 import { checkSpecAgentChatHelperStop, specAgentHelpersSourceSlug, type SpecAgentChatHelperStopped } from '@nexgile/shared/specs/agent-helpers'
@@ -108,9 +109,10 @@ import { AgentHelpers, type AgentHelpersOptions } from './agent-helpers'
 import { AgentSteps, type AgentToolEvent } from './agent-steps'
 import { quotedCodeDifferences } from './quoted-code'
 import { personBehind } from '../message-author'
+import { specsWork } from '../../sessions/session-manager/turn-persons'
 import { keepSpecAgentSessionApart, SPEC_AGENT_SESSION_NAMES, sweepSpecAgentSessions } from './spec-agent-sessions'
 import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, saveSpecsMcpToken, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
-import { TurnEndedAtBudget, waitForTurnReply } from './tasks'
+import { TurnEndedAtBudget, TurnEndedAtMistakes, waitForTurnReply } from './tasks'
 
 export { probeSpecsMcp, type McpProbe }
 
@@ -213,6 +215,7 @@ export const readGitCommit: CommitReader = (folder) =>
 /** A short code for a failed turn, never the error's text (which may quote the model or a provider). */
 function failureDetail(err: unknown): string {
   if (err instanceof TurnEndedAtBudget) return SPEC_AGENT_BUDGET_ENDED
+  if (err instanceof TurnEndedAtMistakes) return SPEC_AGENT_MISTAKES
   const message = err instanceof Error ? err.message : ''
   if (/stalled/i.test(message)) return 'turn_stalled'
   if (/timed out/i.test(message)) return 'turn_timeout'
@@ -427,7 +430,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       keepIdle(kept, req.idleMs ?? SPEC_AGENT_CHAT_IDLE_MS)
       throw canceled()
     }
-    sessions.setWork?.(kept.sessionId, { kind: 'specs', goesOnBy: 'sender', ...(askedBy ? { askedBy } : {}) })
+    sessions.setWork?.(kept.sessionId, specsWork(askedBy))
     return runTurn(clientId, workspaceId, engineWorkspaceId, kept, req, { continued, reachable, ...(askedBy ? { askedBy } : {}) })
   }
 

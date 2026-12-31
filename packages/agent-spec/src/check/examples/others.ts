@@ -45,6 +45,7 @@ const byCountry = (small: string, large: string, before: string): Example['chang
 state: approved
 source: { kind: document, ref: refund-policy.pdf, place: page 2`),
 ]
+const LAMPS = 'agents/help.yaml'
 const LEAD = 'agents/lead.yaml'
 const CLERK = 'agents/clerk.yaml'
 const WRITE_NOTE = 'ontology/actions/write-note.yaml'
@@ -801,6 +802,45 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
     repair: [employees('find-orders')],
   },
   {
+    code: 'PUBLIC_FOR_OTHERS', name: 'for-visitors-and-employees-at-once', base: 'lamp-help', at: { file: LAMPS, path: 'chat.open_to' },
+    changes: [swap(LAMPS, 'open_to: [role:visitor]', 'open_to: [role:visitor, role:employee]'), swap('policies/lamp-help.cedar', 'principal in Role::"visitor",', 'principal,')],
+  },
+  {
+    code: 'PUBLIC_HAS_MORE', name: 'what-one-visitor-says-reaches-the-next', base: 'lamp-help', at: { file: LAMPS, path: 'memory' },
+    changes: [swap(LAMPS, 'output:\n  type: object', 'memory: { what: What visitors like, keep: 30d }\noutput:\n  type: object')],
+  },
+  {
+    code: 'PUBLIC_TOOL', name: 'a-tool-that-nobody-named', base: 'lamp-help', at: { file: LAMPS, path: 'tools[3]' },
+    changes: [swap(LAMPS, '      - { use: rule:sending-costs }\n', '')],
+  },
+  {
+    code: 'PUBLIC_WITHOUT_PROOF', name: 'everybody-sees-every-order', base: 'lamp-help', at: { file: LAMPS, path: 'chat.public.tools[1]' },
+    changes: [swap(LAMPS, '{ use: read:get-order, proof: { email: email } }', '{ use: read:get-order }')],
+  },
+  {
+    code: 'PUBLIC_MAYBE_PERSONAL', name: 'a-telephone-number-that-nobody-marked', base: 'lamp-help', at: { file: LAMPS, path: 'chat.public.tools[2]' },
+    changes: [
+      swap(LAMPS, 'proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }', '}'),
+      swap('ontology/reads/get-parcel.yaml', '    customerNumber: { type: string }\n  required: [parcelId, place, customerNumber]', '    phone: { type: string }\n  required: [parcelId, place, phone]'),
+    ],
+  },
+  {
+    code: 'PUBLIC_PROOF', name: 'a-field-that-the-shop-does-not-give', base: 'lamp-help', at: { file: LAMPS, path: 'chat.public.tools[1].proof.email' },
+    changes: [swap(LAMPS, 'proof: { email: email }', 'proof: { email: customer.email }')],
+  },
+  {
+    code: 'PUBLIC_HAND_OVER', name: 'the-case-needs-a-number-too', base: 'lamp-help', at: { file: LAMPS, path: 'chat.public.hand_over.workflow' },
+    changes: [swap('workflows/service.yaml', '  required: [contact, message]', '  required: [contact, message, talk]'), swap(LAMPS, 'message: message, talk: talk }', 'message: message }')],
+  },
+  {
+    code: 'PUBLIC_WORDS_MISSING', name: 'no-questions-in-german', base: 'lamp-help', at: { file: LAMPS, path: 'chat.public.texts.de' },
+    changes: [swap(LAMPS, '        questions: [Wo ist meine Bestellung?, Wie wechsle ich eine Birne?, Wie schicke ich eine Lampe zurück?, Was kostet der Versand?]\n', '')],
+  },
+  {
+    code: 'VISITOR_DECIDES', name: 'visitors-answer-the-questions-of-the-company', base: 'lamp-help', at: { file: 'workflows/service.yaml', path: 'steps[0].to' },
+    changes: [swap('workflows/service.yaml', '    to: role:service\n', '    to: role:visitor\n')],
+  },
+  {
     code: 'TEAM_GIVES_TOO_MUCH', name: 'a-reader-gets-the-right-to-write', base: 'credit', at: { file: LEAD, path: 'team.helpers[0].hands_over[0]' },
     changes: [swap(LEAD, '{ agent: payments }', '{ agent: payments, hands_over: [customer] }')],
   },
@@ -934,6 +974,11 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'NO_SENTENCES_TO_HOLD', name: 'an-amount-and-one-of-four-words', base: 'refund', at: { file: READER, path: 'sources' },
     changes: [swap(READER, 'budget:\n', 'sources: { every_sentence: true }\nbudget:\n')],
+  },
+  {
+    code: 'NO_LIST_IN_ANSWER', name: 'an-amount-in-the-short-form', base: 'refund', at: { file: READER, path: 'lists.answer' },
+    changes: [swap(READER, 'budget:\n', 'lists: { as: itself, answer: table }\nbudget:\n')],
+    repair: [swap(READER, 'lists: { as: itself, answer: table }', 'lists: { as: itself }')],
   },
   {
     code: 'TEXT_IN_BOTH_LISTS', name: 'always-and-when-needed', base: 'refund', at: { file: READER, path: 'skills[0]' },

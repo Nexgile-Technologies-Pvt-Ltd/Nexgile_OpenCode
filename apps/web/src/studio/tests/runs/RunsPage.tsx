@@ -17,6 +17,7 @@ import { Refused, Section } from '../parts'
 import { CASE_LISTS, type CaseList } from '../place'
 import { useSaveSet } from '../SaveSet'
 import { useCases, type Cases } from '../use-cases'
+import { WithRelease } from '../WithRelease'
 import { mainField } from './end'
 import { IntoProject } from './IntoProject'
 import { Replaced } from './Replaced'
@@ -98,6 +99,7 @@ export function RunsPage({ client, params, hrefOf, onMove, heading, set, list, s
               if (isNew) void onReload()
             }}
           />
+          <WithRelease {...{ client, params, set, hrefOf, onMove, mayDecide }} hasQuality onSaid={onSay} />
           {mayDecide && set.cases.ready + set.locked > 0 && <LockForm client={client} params={params} set={set} onLocked={(words) => { onSay(words); onChanged() }} />}
         </div>
       </div>

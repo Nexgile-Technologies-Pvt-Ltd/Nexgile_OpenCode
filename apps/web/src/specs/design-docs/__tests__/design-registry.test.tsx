@@ -8,13 +8,13 @@
 import { describe, expect, test } from 'bun:test'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { parseSpecMarkdown, serializeSpecDoc, specSchema } from '@nexgile/spec-editor'
+import { N, parseSpecMarkdown, serializeSpecDoc, specSchema } from '@nexgile/spec-editor'
 import { parseItemMention } from '@nexgile/spec-editor/mentions'
 import { DESIGN_BLOCK_ERROR_CODES, DESIGN_BLOCK_LIMITS, PART_KINDS, integrationMissing, parseDesignBlock, type DesignBlockError, type IntegrationBlock } from '@nexgile/spec-model/design-blocks'
 import { INTEGRATION_QUESTIONS, type DesignComponentDefinition, type DesignComponentEntry, type DesignDocumentSummary, type MentionTarget } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { matchSpecsRoute } from '../../paths'
-import { blockErrorText, blockNamesOf, BlockNames, isDesignBlockFence } from '../DesignBlockView'
+import { blockErrorText, blockNamesOf, BlockNames, isDesignBlockFence, isTakenOut } from '../DesignBlockView'
 import { categoryProblem, checkCategory } from '../DesignCategoriesSettings'
 import { DefinitionCard } from '../DesignComponentPage'
 import { categoryGroups, ComponentList, DecisionLog, IntegrationList } from '../DesignPage'
@@ -206,6 +206,29 @@ describe('the cards', () => {
     ] as DesignComponentEntry[]
     expect([...namesOutside(entries, DOC)]).toEqual([['billingservice', 1], ['invoice', 1]])
     expect(namesOutside(null, DOC).size).toBe(0)
+  })
+
+  test('a block that a suggestion takes out does not define its name beside the one that takes its place (WLK-6)', () => {
+    const schema = specSchema('system_design')
+    const block = (suggestion: string | null) => {
+      const node = schema.nodes[N.specCodeBlock]!.create({ info: 'component', suggestion }, schema.text('name: WebShop'))
+      node.check()
+      return node
+    }
+    expect([null, 'insert:a', 'delete:a'].map((one) => isTakenOut(block(one)))).toEqual([false, false, true])
+
+    const names = new BlockNames()
+    const card = (taken: boolean) => ({ key: 'webshop', isTakenOut: taken, showNames: () => {} })
+    const [before, after] = [card(true), card(false)]
+    names.views.add(before as never)
+    names.views.add(after as never)
+    expect(names.count('webshop')).toBe(1)
+    // the suggestion is rejected: both stand there for a moment, and another document that has the name counts as ever
+    before.isTakenOut = false
+    expect(names.count('webshop')).toBe(2)
+    before.isTakenOut = true
+    names.setRemote(new Map([['webshop', 1]]))
+    expect(names.count('webshop')).toBe(2)
   })
 
   test('the room in the card of each component that reads is told once, and again when a card or its name changes (MAP-5)', () => {

@@ -19,6 +19,7 @@ import {
   SPECS_PAGES_TO_TAKE_ROUTES,
   SPECS_RECOVERY_REPORT_ROUTES,
   SPECS_RECOVERY_ROUTES,
+  SPECS_RECOVERY_TREE_ROUTES,
   type AgentChatQuestion,
   type AskReportLinesBody,
   type DecideReportLineBody,
@@ -135,7 +136,7 @@ beforeEach(async () => {
 
 // ---- helpers ----
 
-const ROUTES = { ...SPECS_RECOVERY_ROUTES, ...SPECS_PAGES_TO_TAKE_ROUTES, ...SPECS_RECOVERY_REPORT_ROUTES, ...SPECS_OPEN_POINT_ROUTES }
+const ROUTES = { ...SPECS_RECOVERY_ROUTES, ...SPECS_RECOVERY_TREE_ROUTES, ...SPECS_PAGES_TO_TAKE_ROUTES, ...SPECS_RECOVERY_REPORT_ROUTES, ...SPECS_OPEN_POINT_ROUTES }
 type Ids = { projectId: string; runId: string }
 async function call(who: Person | null, name: keyof typeof ROUTES, params: Partial<Ids> & { projectId: string; orgId?: string; number?: string }, body?: unknown, via: WorldApp = on): Promise<Answer> {
   const r = ROUTES[name]
@@ -169,7 +170,7 @@ const pointsIn = async (ids: Ids) => Number(((await w.t.admin`select count(*)::i
 interface Page {
   title: string
   markdown: string
-  kind?: 'feature' | 'system_design'
+  kind?: 'feature' | 'system_design' | 'product'
   /** Somebody took it over. */
   taken?: boolean
   /** Flags that stand at its sentences: comments where somebody took it over, else with the page that waits. */
@@ -327,6 +328,35 @@ const FULL: Left = {
 // ---- tests ----
 
 describe('what the report says (WHL-5)', () => {
+  test('WLK-1: the pages about the product are counted beside the features and the designs, so all of them together are the pages that wait and those that were taken over', async () => {
+    const { written } = await get(await aRun({ ...FULL, pages: [...FULL.pages!, { title: 'Goals', markdown: '## Overview\n\nWhy we build it.\n', kind: 'product' }] }))
+    expect(written).toMatchObject({ features: 3, designs: 1, products: 1, requirements: 3, taken: 1, waiting: 4, gone: 0 })
+  })
+
+  test('the start of the next run names the pages that nobody took over: it would write them once more', async () => {
+    const waiting = async (ids: Ids, who = P.editor) => (await ok<{ start: { waiting: unknown } | null }>(await call(who, 'specs.recovery.known', ids))).start?.waiting
+    const first = await aRun(FULL)
+    expect(await waiting(first)).toEqual({ runId: first.runId, pages: (await get(first)).written.waiting })
+    // somebody made one of them by hand meanwhile, under the same name
+    await inOrg((tx) => createProjectDoc(tx, sctx, by(P.editor), first.projectId, { kind: 'feature', name: 'cart', title: 'Cart', markdown: '## Overview\n\nThe same.\n' } as never))
+    expect(await waiting(first)).toEqual({ runId: first.runId, pages: 2 })
+    // the newest run that left some; one that is not over, or whose pages were all taken, has none
+    const second = await aRun({ pages: [{ title: 'Search', markdown: `## Overview\n\nFinds.\n\n${CRITERIA}` }] }, first)
+    expect(await waiting(first)).toEqual({ runId: second.runId, pages: 1 })
+    const third = await aRun({ pages: [{ title: 'Stock', markdown: `## Overview\n\nCounts.\n\n${CRITERIA}`, taken: true }] }, first)
+    const paused = await aRun({ state: 'paused', pages: [{ title: 'Orders', markdown: `## Overview\n\nSends.\n\n${CRITERIA}` }] }, first)
+    expect([third.runId, paused.runId]).not.toContain(second.runId)
+    expect(await waiting(first)).toEqual({ runId: second.runId, pages: 1 })
+    // the pages of a system that is replaced are written by runs of their own
+    const system = Bun.randomUUIDv7()
+    const [code] = await w.t.admin<Array<{ id: string }>>`select id from spec_project_repositories where project_id = ${first.projectId}`
+    await w.t.admin`insert into old_systems (id, org_id, project_id, name, created_by) values (${system}, ${A}, ${first.projectId}, 'Order desk', ${P.owner.userId})`
+    await w.t.admin`insert into old_system_repositories (id, org_id, project_id, system_id, repository_id) values (${Bun.randomUUIDv7()}, ${A}, ${first.projectId}, ${system}, ${code!.id})`
+    await w.t.admin`update recovery_runs set repository_ids = array[${code!.id}::uuid] where project_id = ${first.projectId}`
+    expect(await waiting(first)).toBeNull()
+    expect(await waiting(await aRun({}))).toBeNull()
+  })
+
   test('its lines from everything the run left, its numbers from the pages, with the names of their sources', async () => {
     const ids = await aRun(FULL)
     const report = await get(ids)
@@ -336,7 +366,7 @@ describe('what the report says (WHL-5)', () => {
       early: null,
       minutes: 52,
       costUsd: 7.8,
-      written: { features: 3, designs: 1, requirements: 3, criteria: 9, edges: 6, parts: null, taken: 1, waiting: 3, gone: 0 },
+      written: { features: 3, designs: 1, products: 0, requirements: 3, criteria: 9, edges: 6, parts: null, taken: 1, waiting: 3, gone: 0 },
       checked: null,
       counts: { differs: { open: 5, asked: 0, decided: 0 }, nobody: { open: 2, asked: 0, decided: 0 } },
       leftOut: [{ why: 'tools', text: 'Scripts that build the shop', files: 7 }],
@@ -469,7 +499,8 @@ describe('the flags of its pages (SOU-2)', () => {
   })
 
   test('each is a line with both sides, once for all pages; what the promises and the tree say of it is not said again', async () => {
-    const ids = await aRun({ pages: PAGES, promises: [HANDBOOK, GIFTS], differences: [{ kind: 'differs', short: 'The handbook says 14 days, the code 30', text: 'The handbook gives 14 days to send something back, the code 30.' }, { kind: 'unclear', short: 'Who gets a voucher', text: 'Nobody can tell which customers get a voucher.' }] })
+    // the tree names its files behind each: their numbers are none of the difference
+    const ids = await aRun({ pages: PAGES, promises: [HANDBOOK, GIFTS], differences: [{ kind: 'differs', short: 'The handbook says 14 days, the code 30', text: 'The handbook gives 14 days to send something back, the code 30. (02-at-a-glance.md; services/orders/src/refund-amount.ts)' }, { kind: 'unclear', short: 'Who gets a voucher', text: 'Nobody can tell which customers get a voucher.' }] })
     const report = await get(ids)
     expect(report.lines.map((l) => [l.id.split(':')[0], l.kind, l.title]).toSorted()).toEqual([
       ['flag', 'contradicts', 'Who pays it back?'],
@@ -492,6 +523,23 @@ describe('the flags of its pages (SOU-2)', () => {
     // one that waits with its page is decided here, and its page says so at once
     expect(named(report, 'Who pays it back')).toMatchObject({ does: 'waiting', threadId: null, page: { title: 'Refunds', documentId: null } })
     expect(named(report, ASKS.says).sides).toEqual([expect.objectContaining({ who: 'agent', says: ASKS.says }), expect.objectContaining({ who: 'page' })])
+  })
+
+  test('a difference that a page asks about as if nobody knew stays a difference: the report never says that all agree', async () => {
+    const asks: Flagged = { ...DAYS, kind: 'missing', question: 'For how many days?', says: 'The handbook gives 14 days, the code 30.', quote: null }
+    const says = { short: 'The handbook says 14 days', text: 'The handbook gives 14 days, the code 30. (02-at-a-glance.md; services/orders/src/refund-amount.ts)' }
+    const kinds = async (left: Parameters<typeof aRun>[0]) => {
+      const report = await get(await aRun(left))
+      return [report.lines.map((l) => [l.id.split(':')[0], l.kind, l.title]).toSorted(), report.counts.differs.open, report.counts.nobody.open]
+    }
+    for (const taken of [true, false]) {
+      const pages = [{ ...PAGES[0]!, taken, flags: [asks, ASKS] }]
+      expect(await kinds({ pages, differences: [{ kind: 'differs', ...says }] })).toEqual([[['flag', 'differs', 'For how many days?'], ['flag', 'missing', ASKS.says]], 1, 1])
+      expect(await kinds({ pages, differences: [{ kind: 'contradicts', ...says }] })).toEqual([[['flag', 'contradicts', 'For how many days?'], ['flag', 'missing', ASKS.says]], 1, 1])
+      // what the tree did not know either is a question, and so is one of another page
+      expect(await kinds({ pages, differences: [{ kind: 'unclear', ...says }] })).toEqual([[['flag', 'missing', 'For how many days?'], ['flag', 'missing', ASKS.says]], 0, 2])
+    }
+    expect(await kinds({ pages: [{ ...PAGES[1]!, flags: [asks] }], differences: [{ kind: 'differs', ...says }] })).toEqual([[['flag', 'missing', 'For how many days?'], ['tree', 'differs', 'The handbook gives 14 days, the code 30.']], 1, 1])
   })
 
   test('two on one page that rest on the same words are two', async () => {
@@ -1321,7 +1369,7 @@ describe('who may what (WHL-5)', () => {
       isPart: true,
       minutes: null,
       costUsd: null,
-      written: { features: 1, designs: 0, requirements: 1, criteria: 3, taken: 1, waiting: 0, parts: null },
+      written: { features: 1, designs: 0, products: 0, requirements: 1, criteria: 3, taken: 1, waiting: 0, parts: null },
       checked: null,
       leftOut: [],
       before: null,
@@ -1608,7 +1656,7 @@ describe('the report as a file', () => {
     expect(file.fileName).toMatch(/^rp\d+-report\.docx$/)
     const word = await wordFile(bytes)
     const said = word.text
-    for (const words of ['Shop: Report of the run', '3 feature pages and 1 design page, written in 52 minutes for $7.80', HANDBOOK.quote, 'handbook.md, Paying back', 'Kim said so on the phone', 'Who may cancel an order', 'Only the support team', 'Scripts that build the shop', '7 files']) expect(said).toContain(words)
+    for (const words of ['Shop: Report of the run', '3 feature pages and 1 design page, written in 52 minutes of work for $7.80', HANDBOOK.quote, 'handbook.md, Paying back', 'Kim said so on the phone', 'Who may cancel an order', 'Only the support team', 'Scripts that build the shop', '7 files']) expect(said).toContain(words)
     expect(said).not.toMatch(/specs\.recovery|undefined|\{\{|NaN/)
     const pdf = await made(P.editor, await ask(P.editor, ids, 'pdf'))
     const text = plainText((await pdfFile(pdf.bytes)).text).replace(/\s+/g, ' ')

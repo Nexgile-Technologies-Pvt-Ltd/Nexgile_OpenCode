@@ -1,4 +1,4 @@
-/** The four trackers that tickets can live in, and what an epic, a story and a task usually are in each. */
+/** The trackers that tickets can live in, and what an epic, a story and a task usually are in each. */
 import { isTrackerKind, ticketKindOf, type KnowledgeConnection, type TrackerConnectionKind, type WorkItemTicketKind } from '@nexgile/platform-client'
 
 export interface TrackerHome {
@@ -33,7 +33,14 @@ export const TRACKER_HOMES: readonly TrackerHome[] = [
     kind: 'gitlab', name: 'specs.trackers.where.gitlabName', hint: 'specs.trackers.where.gitlab', connects: 'gitlab_issues',
     levels: levels('specs.trackers.where.type.epic', 'specs.trackers.where.type.issue', 'specs.trackers.where.type.task'),
   },
+  {
+    kind: 'linear', name: 'specs.trackers.where.linearName', hint: 'specs.trackers.where.linear', connects: 'linear',
+    levels: levels('specs.trackers.where.type.issueWithSubIssues', 'specs.trackers.where.type.issue', 'specs.trackers.where.type.subIssue'),
+  },
 ]
+
+/** Those to choose from. `linear`: whether it can be connected (`cloud.ticket_agents`); one that is connected stays when that is turned off. */
+export const homesToChoose = (linear: boolean, connected?: ReadonlySet<WorkItemTicketKind> | null): readonly TrackerHome[] => TRACKER_HOMES.filter((home) => home.kind !== 'linear' || linear || connected?.has('linear') === true)
 
 /** The trackers that the organisation has a connection to, whatever its state: a project is chosen, or the reason said, there. */
 export const connectedHomes = (connections: ReadonlyArray<Pick<KnowledgeConnection, 'kind'>>): ReadonlySet<WorkItemTicketKind> =>

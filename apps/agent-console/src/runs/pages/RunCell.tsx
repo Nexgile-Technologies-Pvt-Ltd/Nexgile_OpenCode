@@ -6,10 +6,11 @@ import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { SeverityMark } from '../../ui/SeverityMark.tsx'
 import type { ColumnId, Row, RowsBy } from '../arranged.ts'
-import { centreWords, errorWords, languageName, numberIn, shortId } from '../find-words.ts'
+import { centreWords, choiceWords, errorWords, languageName, numberIn, shortId } from '../find-words.ts'
 import { NONE } from '../filter.ts'
 import { amountIn, lengthIn } from '../lengths.ts'
 import { nameOfRun, workflowOfRun } from '../name.ts'
+import { isOfCall } from '../of-call.ts'
 import type { Times } from '../times.ts'
 import { StateMark } from './StateMark.tsx'
 
@@ -79,11 +80,12 @@ export function RunCell({ column, row, by, times, others }: CellProps) {
     case 'agent': return (
       <>
         <First words={row.workflows.map((workflow) => nameOfWorkflow(t, row, workflow))} />
-        {!others.has('package') && row.packages.length === 1 && <span className="block text-secondary">{visible(row.packages[0]!.id)}</span>}
+        {!others.has('package') && row.packages.length === 1 && !isOfCall({ package: row.packages[0]!.id }) && <span className="block text-secondary">{visible(row.packages[0]!.id)}</span>}
       </>
     )
     case 'package': return names(row.packages)
-    case 'version': return <First words={row.versions.map(({ version }) => version)} />
+    // the program itself has made the release of a call, and its number says nothing to a person
+    case 'version': return <First words={row.versions.map(({ version }) => version).filter((version) => !version.includes('+call.'))} />
     case 'agents': return names(row.agents)
     case 'models': return <First words={row.models.map((model) => visible(model.slice(model.indexOf('/') + 1)))} />
     case 'tools': return <First words={row.tools.map(({ id, title, tookMs }) => `${visible(title ?? id)}${tookMs > 0 ? ` ${length(tookMs)}` : ''}`)} />
@@ -103,6 +105,7 @@ export function RunCell({ column, row, by, times, others }: CellProps) {
     case 'person': return <First words={row.people.map(({ name }) => (name === null ? t('runs.find.who.gone') : visible(name)))} />
     case 'tags': return <First words={row.tags.map(visible)} />
     case 'cost_centre': return <First words={row.costCentres.map((centre) => centreWords(texts, centre))} />
+    case 'choices': return <First words={row.choices.map((choice) => choiceWords(texts, choice))} />
     case 'channel': return <First words={row.channels.filter((one) => one !== NONE).map((one) => channelName(texts, one))} />
     case 'language': return <First words={row.languages.filter((one) => one !== NONE).map((one) => languageName(language, one))} />
     case 'files': return row.files === 0 ? <None /> : count(row.files)

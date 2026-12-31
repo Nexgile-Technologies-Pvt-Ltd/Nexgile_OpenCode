@@ -8,6 +8,7 @@ import { plainOf } from './features.ts'
 import { type Labelled, labelledIn, type LabelledValue } from './labels.ts'
 import { withPlainFields } from './plain-fields.ts'
 import { chanceOf, chancesOf, hitsOf, type Weights } from './model.ts'
+import { WINDOW, windowEnd } from './windows.ts'
 import { type Word, wordsOf } from './words.ts'
 
 export const MEANING_KINDS = ['name', 'address', 'user_name'] as const
@@ -132,9 +133,6 @@ function titleAt(words: readonly Word[], i: number): number {
 
 const isLoud = (word: Word | undefined): boolean => word !== undefined && word.text.length > 1 && LETTER.test(word.text) && word.text === word.text.toUpperCase()
 
-/** A long text is read in windows of so many characters: about a twentieth of a second each. */
-const WINDOW = 20_000
-
 /** The names of the windows before. */
 interface Seen {
   words: Set<string>
@@ -171,17 +169,6 @@ export function* findInWindows(text: string, weights: Weights): Generator<void, 
     yield
   }
   return found
-}
-
-/** At the end of a paragraph, of a line or at least of a word. */
-function windowEnd(text: string, from: number): number {
-  if (text.length - from <= WINDOW) return text.length
-  const part = text.slice(from, from + WINDOW)
-  for (const end of ['\n\n', '\n', '. ', ' ']) {
-    const at = part.lastIndexOf(end)
-    if (at > WINDOW / 2) return from + at + end.length
-  }
-  return from + WINDOW
 }
 
 function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>, seen: Seen): FoundMeaning[] {

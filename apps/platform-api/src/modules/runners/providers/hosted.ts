@@ -26,10 +26,11 @@
  *   lists the object.
  * - Nothing secret is logged: the token, the private key and env values never reach the logger or an error message.
  */
+import type { GraphicsCardKind } from '@nexgile/platform-client/schemas/own-machines'
 import type { NexgileEnv } from '../../../config.ts'
 import type { Logger } from '../../../observability/logger.ts'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { RESOURCE_CLASSES, type ManagedRunner, type RunnerPhase, type RunnerProvider, type RunnerSpec, type RunnerStatus } from '../provider.ts'
+import { largestDiskGiB, RESOURCE_CLASSES, type ManagedRunner, type RunnerPhase, type RunnerProvider, type RunnerSpec, type RunnerStatus } from '../provider.ts'
 import {
   checkRegion,
   checkRestoreSize,
@@ -131,6 +132,7 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
   private readonly deleteConfirmMs: number
   private readonly pollMs: number
   private readonly volumeMaxGiB: number
+  private readonly largestDiskGiB: number
   readonly copies: HostedVolumeCopies
   constructor(private readonly o: HostedRunnerProviderOptions) {
     if (!['development', 'test', 'staging', 'production'].includes(o.env)) throw new Error(`the hosted runner provider runs in development, test, staging or production, not ${String(o.env)}`)
@@ -153,10 +155,14 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
     this.callTimeoutMs = o.callTimeoutMs ?? 30_000
     this.deleteConfirmMs = o.deleteConfirmMs ?? 120_000
     this.pollMs = o.pollMs ?? 500
-    this.volumeMaxGiB = o.volumeMaxGiB ?? 50
-    const largest = Math.max(...Object.values(RESOURCE_CLASSES).map((c) => c.diskGiB))
-    if (this.volumeMaxGiB < largest) throw new Error(`volumeMaxGiB must hold the largest resource class (${largest} GiB)`)
+    this.largestDiskGiB = largestDiskGiB(this.card !== null)
+    this.volumeMaxGiB = o.volumeMaxGiB ?? Math.max(50, this.largestDiskGiB)
+    if (this.volumeMaxGiB < this.largestDiskGiB) throw new Error(`volumeMaxGiB must hold the largest resource class (${this.largestDiskGiB} GiB)`)
     this.copies = new HostedVolumeCopies({ host: o.host, call: (method, fn) => this.call(method, fn), volumeNameOf, codeOf: (err) => (err instanceof HostedProviderError ? err.code : null), pollMs: this.pollMs, deleteConfirmMs: this.deleteConfirmMs })
+  }
+
+  get card(): GraphicsCardKind | null {
+    return this.o.host.card ?? null
   }
 
   reachableFromRunner(url: string): string {
@@ -218,6 +224,7 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
             volume: { name: volumeNameOf(spec.workspaceId), mountPath: '/data' },
             secrets: { names: [bootName, tlsName], mountPath: BOOTSTRAP_MOUNT },
             security: this.o.security,
+            ...(spec.resourceClass === 'gpu' && { hasCard: true as const }),
           },
           c,
         ),
@@ -331,7 +338,7 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
     const orgId = found.tags['nexgile:org-id'] ?? ''
     const volume: HostVolume = {
       name,
-      sizeGiB: target.sizeGiB ?? source?.sizeGiB ?? Math.max(...Object.values(RESOURCE_CLASSES).map((c) => c.diskGiB)),
+      sizeGiB: target.sizeGiB ?? source?.sizeGiB ?? this.largestDiskGiB,
       encryptionKeyId: this.o.encryptionKeyId,
       labels: { 'nexgile.managed': '1', 'nexgile.org': orgId, 'nexgile.workspace': target.workspaceId, 'nexgile.restored-from': found.name },
     }
@@ -416,6 +423,7 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
     }
     for (const [field, value] of [['orgId', spec.orgId], ['workspaceId', spec.workspaceId], ['runnerInstanceId', spec.runnerInstanceId]] as const) if (!ID.test(value)) bad(`${field} is not an id`)
     if (!(spec.resourceClass in RESOURCE_CLASSES)) bad('unknown resource class')
+    if (spec.resourceClass === 'gpu' && !this.card) bad('this host has no graphics cards')
     const digest = spec.image.startsWith(`${this.o.imageRepository}@`) ? spec.image.slice(this.o.imageRepository.length + 1) : null
     if (!digest || !/^sha256:[0-9a-f]{64}$/.test(digest)) bad(`the image must be ${this.o.imageRepository}@sha256:<64 hex>`)
     for (const [key, value] of Object.entries(spec.env)) {

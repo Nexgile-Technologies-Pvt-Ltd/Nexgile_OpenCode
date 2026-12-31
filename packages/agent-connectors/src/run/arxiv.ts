@@ -143,7 +143,7 @@ async function factsOf(parts: Asks, value: Json | undefined): Promise<JsonObject
 
 /** `cs:cs:AI` is "cs.AI", and `physics:hep-th` is "hep-th". What stands for a whole archive with parts is one of them no more. https://info.arxiv.org/help/oa/index.html */
 async function subjectsIn({ ask }: Asks): Promise<Array<{ subject: string; name: string; field: string }>> {
-  const { value }: Pick<AskedAnswer, 'value'> = await ask({ at: 'subjects', method: 'GET', path: '/', query: { verb: 'ListSets' } }, {}, { asXml: true })
+  const { value }: Pick<AskedAnswer, 'value'> = await ask({ at: 'subjects', method: 'GET', path: '/oai', query: { verb: 'ListSets' } }, {}, { asXml: true })
   const sets = isObject(value) && isObject(value.ListSets) ? many(value.ListSets.set).filter(isObject).map(({ setSpec, setName }) => ({ at: (textAt(setSpec) ?? '').split(':'), name: textAt(setName) ?? '' })) : []
   const fields = new Map(sets.filter(({ at }) => at.length === 1).map(({ at, name }) => [at[0]!, name]))
   const hasParts = new Set(sets.filter(({ at }) => at.length === 3).map(({ at }) => at[1]!))

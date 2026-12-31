@@ -99,12 +99,20 @@ test('a new call: from a whole address to the first call at once, kept, called b
   const id = new URL(page.url()).searchParams.get('open')!
   await expect(row(page, id)).toContainText('Send the turnover of the dayPOST /v2/reports/day · stock')
   await expect(row(page, id)).toContainText('Every working day at 06:30')
-  await stock([{ status: 503, body: 'Service Unavailable' }, { status: 200, body: '{"token":"made-up-stock-9f2kd83jx7"}' }])
+  await stock([{ status: 503, body: 'Service Unavailable' }])
   await bench.tell('due', { area: 'telegraph', schedule: id })
   await expect(calls(page).getByRole('row')).toHaveCount(3, { timeout: 45_000 })
   await expect(calls(page)).toContainText('503 not as expected')
   await expect(calls(page)).toContainText('Service Unavailable')
+  // nobody knows whether the service did it, and its run says whose it is
+  await expect(calls(page)).toContainText('That leaves open whether it happened.')
   await expectAccessible(page)
+  await calls(page).getByRole('link', { name: /^Run of/ }).first().click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(new RegExp(`^Send the turnover of the day · ${id.slice(-8)} 20`))
+  await expect(main(page)).not.toContainText('call._')
+  await expect(main(page)).toContainText('The clock started “Call an address”.')
+  await main(page).getByRole('link', { name: 'its schedule' }).click()
+  await expect(calls(page).getByRole('row')).toHaveCount(3)
 })
 
 test('the form says at its place what does not fit, and the Runtime what it alone knows', async ({ context, bench }) => {
@@ -181,6 +189,26 @@ test('the form says at its place what does not fit, and the Runtime what it alon
   await expect(calls(page)).not.toContainText('9f2kd83jx7')
   await fits(page)
   await expectAccessible(page)
+})
+
+test('the next five times go on while the page stays open', async ({ context, bench }) => {
+  const { page, api } = await open(bench, context, 'semaphore')
+  const id = await make(api, 'openlong')
+  const soon = new Date(Date.now() + 8000).toISOString()
+  let asked = 0
+  // the first answer says that one of them is a few seconds away
+  await page.route('**/schedules/look', async (route) => {
+    const answer = await route.fetch()
+    if (asked++ > 0) return await route.fulfill({ response: answer })
+    const { next: [, ...others], ...more } = await answer.json()
+    await route.fulfill({ response: answer, json: { ...more, next: [{ at: soon, leftOut: null }, ...others] } })
+  })
+  await page.goto(`${bench.address}/areas/semaphore/starts/clock?open=${id}`)
+  const first = next(page).first().locator('time')
+  await expect(first).toHaveAttribute('datetime', soon)
+  await expect(first).not.toHaveAttribute('datetime', soon, { timeout: 20_000 })
+  await expect(next(page)).toHaveCount(5)
+  expect(asked).toBe(2)
 })
 
 test('an operator pauses it, lets it go on and calls it once more, an auditor only reads, and neither sees more than their role may', async ({ context, bench, browser }) => {

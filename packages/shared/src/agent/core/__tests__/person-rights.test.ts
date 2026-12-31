@@ -1,6 +1,6 @@
 /** CTL-3: what the agent does for somebody only when they may do it themselves. */
 import { afterEach, describe, expect, it } from 'bun:test'
-import { mergesChange, personRefusal, personToolRefusal, setPersonRights, stillMay, type PersonAct } from '../person-rights.ts'
+import { approvesChange, mergesChange, personRefusal, personToolRefusal, setPersonRights, stillMay, type PersonAct } from '../person-rights.ts'
 
 afterEach(() => setPersonRights(null))
 
@@ -116,5 +116,75 @@ describe('what is asked of the host', () => {
     expect(stillMay('mia', 'merge')).toBe('no')
     host(['merge'], false)
     expect(stillMay('mia', 'merge')).toBe('later')
+  })
+})
+
+describe('a command that approves a change (PRQ-9)', () => {
+  it.each([
+    'gh pr review 12 --approve',
+    'gh pr review --approve --body "fine"',
+    'gh pr review 12 -a',
+    'gh pr review 12 -ab "fine"',
+    'gh pr review 12 --approve=true',
+    'gh -R acme/shop pr review 12 --approve',
+    'cd shop && GH_DEBUG=1 gh pr review 12 --approve',
+    'bash -c "gh pr review 12 --approve"',
+    'echo $(gh pr review 12 --approve)',
+    'gh api -X POST repos/acme/shop/pulls/12/reviews -f event=APPROVE',
+    'gh api repos/acme/shop/pulls/12/reviews --input - <<< \'{"event":"APPROVE"}\'',
+    'gh api repos/acme/shop/pulls/12/reviews/7/events -f event=APPROVE',
+    `gh api graphql -f query='mutation { addPullRequestReview(input: {pullRequestId: "x", event: APPROVE}) { clientMutationId } }'`,
+    `curl -X POST -d '{"event":"APPROVE"}' https://api.github.com/repos/acme/shop/pulls/12/reviews`,
+    'glab mr approve 3',
+    'glab mr note 3 -m "/approve"',
+    'glab api -X POST projects/7/merge_requests/3/approve',
+    'curl -X POST https://git.example.test/api/v4/projects/7/merge_requests/3/approve?sha=abc',
+    'az repos pr set-vote --id 3 --vote approve',
+    'az repos pr set-vote --id 3 --vote=approve-with-suggestions',
+    `curl -X PUT -d '{"vote": 10}' https://dev.azure.com/acme/shop/_apis/git/repositories/shop/pullRequests/3/reviewers/me?api-version=7.1`,
+    'curl -X POST https://api.bitbucket.org/2.0/repositories/acme/shop/pullrequests/3/approve',
+    `curl -X PUT -d '{"status":"APPROVED"}' https://git.example.test/rest/api/latest/projects/A/repos/shop/pull-requests/3/participants/bot`,
+  ])('%s', (command) => expect(approvesChange(command)).toBe(true))
+
+  it.each([
+    '',
+    'gh pr review 12 --comment --body "somebody has to approve it"',
+    'gh pr review 12 --request-changes -b "no"',
+    'gh pr review 12 --approve=false',
+    'gh pr comment 12 --body "please approve"',
+    'gh pr view 12 --json reviewDecision',
+    'gh api repos/acme/shop/pulls/12/reviews',
+    `gh api repos/acme/shop/pulls/12/reviews -f event=COMMENT -f body="approve"`,
+    'glab mr view 3',
+    'glab mr note 3 -m "ready to approve"',
+    'glab api projects/7/merge_requests/3/approvals',
+    'az repos pr set-vote --id 3 --vote wait-for-author',
+    'echo "gh pr review --approve"',
+    'git commit -m "gh pr review --approve"',
+    'grep -rn "APPROVE" src',
+  ])('not %s', (command) => expect(approvesChange(command)).toBe(false))
+})
+
+describe('an approval by the agent (PRQ-9)', () => {
+  const host = (approvals?: () => string | undefined) => setPersonRights({ behind: () => ['a'], refusal: () => undefined, known: () => true, ...(approvals ? { approvals } : {}) })
+
+  it('is refused where the host says so, whoever asked', () => {
+    host(() => 'never')
+    expect(personToolRefusal('s', { command: 'gh pr review 12 --approve' })).toBe('never')
+    expect(personToolRefusal('s', { command: 'gh pr review 12 --comment -b ok' })).toBeUndefined()
+    expect(personToolRefusal('s', { source: 'git', tool: 'approve_merge_request', input: {} })).toBe('never')
+    expect(personToolRefusal('s', { source: 'git', tool: 'pull_request_review_write', input: { method: 'create', event: 'APPROVE' } })).toBe('never')
+    expect(personToolRefusal('s', { source: 'git', tool: 'pull_request_review_write', input: { method: 'create', event: 'COMMENT', body: 'APPROVE' } })).toBeUndefined()
+    expect(personToolRefusal('s', { source: 'git', tool: 'vote_pull_request', input: { vote: 10 } })).toBe('never')
+    expect(personToolRefusal('s', { source: 'tickets', tool: 'approve_invoice', input: { status: 'approved' } })).toBeUndefined()
+  })
+
+  it('is not looked at with the switch off, nor on the desktop', () => {
+    host(() => undefined)
+    expect(personToolRefusal('s', { command: 'gh pr review 12 --approve' })).toBeUndefined()
+    host()
+    expect(personToolRefusal('s', { command: 'gh pr review 12 --approve' })).toBeUndefined()
+    setPersonRights(null)
+    expect(personToolRefusal('s', { command: 'gh pr review 12 --approve' })).toBeUndefined()
   })
 })

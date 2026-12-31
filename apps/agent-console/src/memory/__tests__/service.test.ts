@@ -3,14 +3,14 @@ import { describe, expect, test } from 'bun:test'
 import { callsNow, draftFor, everyMs, fieldsOf, isServiceUsed, type Kept, keyOf, mayGiveUp, missingIn, needsAddress, type Offer, promisesOf, servicesOf, type SignInWay, titleOf, usedOf, whereOf } from '../service.ts'
 
 const PROMISES: Offer['promises'] = { owner: 'there', ends: 'there', area: 'there', foundAfter: null, ownFacts: 'infer' }
-const OFFER: Offer = { id: 'mem0', title: 'Mem0', vendor: 'Mem0', address: 'https://api.mem0.ai', addressExample: 'https://api.mem0.ai', needsAddress: false, fields: [], signIn: ['key'], keyAt: 'https://app.mem0.ai', keyForm: null, promises: PROMISES, mayLack: false, talks: null, change: null, whyNot: null, forbiddenBy: null }
+const OFFER: Offer = { id: 'mem0', title: 'Mem0', vendor: 'Mem0', address: 'https://api.mem0.ai', addressExample: 'https://api.mem0.ai', needsAddress: false, fields: [], signIn: ['key'], keyAt: 'https://app.mem0.ai', keyForm: null, promises: PROMISES, mayLack: false, joins: false, talks: null, change: null, whyNot: null, forbiddenBy: null }
 const field = (name: Offer['fields'][number]['name'], more: Partial<Offer['fields'][number]> = {}): Offer['fields'][number] => ({ name, example: 'x', choices: [], onlyWith: null, optionalWith: [], ...more })
 /** One that signs in with a role, and with a key asks for more. */
 const CLOUD: Offer = { ...OFFER, id: 'cloud', address: null, needsAddress: true, fields: [field('store'), field('tenant', { onlyWith: ['key'] }), field('client', { optionalWith: ['machine', 'workload'] })], signIn: ['machine', 'workload', 'key'] }
 /** Its address comes out of the region. */
 const REGIONAL: Offer = { ...OFFER, id: 'regional', address: null, fields: [field('region')], signIn: ['machine', 'key'] }
 const kept = (more: Partial<Kept> = {}): Kept => ({
-  id: 'mem0', title: 'Mem0', address: 'https://api.mem0.ai', place: {}, signIn: 'key', promises: PROMISES, without: [], tried: null, state: 'used', since: '2026-12-28T10:00:00.000Z', counts: { there: 1, waiting: 0, kept: 0, changed: 0, deleting: 0 }, key: 'kept', secret: null, keyGivenAt: null, away: null, change: null, isBroken: false, talks: null, ...more,
+  id: 'mem0', title: 'Mem0', address: 'https://api.mem0.ai', place: {}, signIn: 'key', promises: PROMISES, without: [], join: null, tried: null, state: 'used', since: '2026-12-28T10:00:00.000Z', counts: { there: 1, waiting: 0, kept: 0, changed: 0, deleting: 0 }, key: 'kept', secret: null, keyGivenAt: null, away: null, change: null, isBroken: false, talks: null, ...more,
 })
 const now = (service: Kept | null, ...others: Kept[]) => ({ service, others })
 const AWAY = { since: '2026-12-28T10:00:00.000Z', why: 'It answers 503.' }

@@ -142,11 +142,8 @@ export function helperName(t: (key: string, values?: Record<string, unknown>) =>
   return kind === 'designs' ? t('specs.recovery.work.helper.designsOf', { name }) : name
 }
 
-/** Whole minutes from its start to its end, or to the answer of the server; under a minute is 0. */
-export function minutesOf({ startedAt, endedAt }: Pick<RecoveryHelper, 'startedAt' | 'endedAt'>, at: string): number | null {
-  if (startedAt === null) return null
-  return Math.max(0, Math.floor((Date.parse(endedAt ?? at) - Date.parse(startedAt)) / 60_000))
-}
+/** Whole minutes that it worked, null before it began; under a minute is 0. An hour of pause is no hour of work. */
+export const minutesOf = ({ startedAt, workedMs }: Pick<RecoveryHelper, 'startedAt' | 'workedMs'>): number | null => (startedAt === null ? null : Math.floor(workedMs / 60_000))
 
 /** What an ended helper left, from the finished pages; null: the list does not have all of them, and a part is not told as the whole. */
 export function leftBy(helper: Pick<RecoveryHelper, 'areaId' | 'pages'>, pages: RecoveryWorkPages | null): { pages: number; requirements: number } | null {
@@ -159,8 +156,8 @@ export function leftBy(helper: Pick<RecoveryHelper, 'areaId' | 'pages'>, pages: 
 export interface TodoLine {
   step: TodoStep
   state: TodoState
-  /** So many of so many, for a step that is counted. */
-  of?: { done: number; all: number }
+  /** So many of so many, for a step that is counted; `inFamilies`: one helper does the step for a whole family of features. */
+  of?: { done: number; all: number; inFamilies?: true }
 }
 
 /**
@@ -178,7 +175,7 @@ export function todoNow(run: Pick<RecoveryRun, 'way' | 'pages' | 'map' | 'areas'
   const mapOpen = run.map?.state === 'found' || run.map?.state === 'drawing'
   const designs: TodoLine[] =
     design.total > 0
-      ? [{ step: 'design', state: design.ended >= design.total && !mapOpen ? 'done' : (run.pages?.running ?? 0) > 0 || design.ended > 0 || mapOpen ? 'now' : 'open', of: { done: design.ended, all: design.total } }]
+      ? [{ step: 'design', state: design.ended >= design.total && !mapOpen ? 'done' : (run.pages?.running ?? 0) > 0 || design.ended > 0 || mapOpen ? 'now' : 'open', of: { done: design.ended, all: design.total, ...(run.isNew ? { inFamilies: true as const } : {}) } }]
       : []
   const list: TodoLine[] = [
     { step: 'read', state: 'done' },

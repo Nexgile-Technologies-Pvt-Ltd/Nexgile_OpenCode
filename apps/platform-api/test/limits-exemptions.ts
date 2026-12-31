@@ -440,6 +440,13 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'and brings the answers, each request signed with its own key. It is counted for itself (LINK_REQUESTS_PER_MINUTE), and over that it ' +
       'answers 429 with Retry-After: the program tries again, and nothing that it tells is lost.',
   })),
+  {
+    route: 'chatPrograms.hear',
+    bound: 'webhook',
+    reason:
+      'What people write to the bot in a chat program (DOR-4). Each program is counted for itself (CHAT_EVENTS_PER_MINUTE), and over that it answers 429 with ' +
+      'Retry-After: the chat program sends the event again, or shows the person that it did not arrive. A dropped one would be a task that nobody hears of.',
+  },
   // The company's directory sends its people and groups one by one, thousands on the first day: no person calls these routes, only a
   // service token of its own scope, which has 1,800 requests a minute (modules/api-tokens/auth.ts). An organisation keeps at most
   // 50,000 people and 2,000 groups of it.

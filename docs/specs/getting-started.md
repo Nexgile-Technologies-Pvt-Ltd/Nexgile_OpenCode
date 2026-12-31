@@ -280,8 +280,10 @@ it (**Add knowledge**, in the menu with the three dots). The home answers three 
 
   For a new product, press **Start planning** ([Start with the agent](#start-with-the-agent)), or choose the **Get
   started** skill (type "/" in the agent's box) and ask "Get started".
-- **Nothing says yet what this product does.** With `specs.full_depth`, while the project has code and no feature has a page, Editors and above see here
-  **Write down what the product does**, the [one start](recovery-runs.md#the-start) for the whole product.
+- **Nothing says yet what this product does.** With `specs.full_depth`, while the project has code or documents of its own and no feature has a page,
+  Editors and above see here **Write down what the product does**, the [one start](recovery-runs.md#the-start) for the whole product. In a project with
+  code it stands in the place of **Start planning**. With documents only, **Start planning** stands before it: that way asks you first what the documents
+  leave open.
 - **Suggested next steps.** Up to six buttons for what the project needs next. Each one shows only to people with the
   right to act on it.
 
@@ -300,7 +302,8 @@ it (**Add knowledge**, in the menu with the three dots). The home answers three 
   agent, and confirmed by a person ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)). It is there once
   somebody or the agent said so of a rule.
 - **Recent activity**, at the end, says who did what, newest first. Entries that follow each other and say the same
-  are one line with their number.
+  are one line with their number. With `specs.full_depth`, more than three things that somebody added or changed in one go, such as
+  the files of a folder, are one line too: it names the newest and says how many more there are.
 
 The home is read again when something changes in the project, when you come back to the tab, and every minute.
 
@@ -349,12 +352,14 @@ The order is always the same, for everybody and for the agent:
    without a test, a source that changed, a design that is out of date, work that was begun with other words, a page that is ready for approval; in this order. After
    them an [old system](old-systems.md) whose next step waits for a person, for everybody who may edit the project's documents. It
    is not there while an agent works on it and when its steps go on by themselves; experts who still answer do not hide it. Where the code
-   and the old handbook differ, the line says how many differences wait. Once its rules are published, only what is to be decided waits.
+   and the old handbook differ, the line says how many differences wait. Once its rules are published, only what is to be decided waits. So does the
+   reading of [the work already done](work-items.md#the-page) that you started, while it is paused and goes on only when you say so.
 5. **Only a proposal**: [pages that the agent wrote](ask-the-agent.md#take-over-what-the-agent-wrote) in a chat of yours and that are
    not in the project yet, one line for each chat, for five weeks and unless you archive it; suggestions of other people and of the agent, what **Check against code** proposes, and what
    [the agents learned](skills.md#deciding-about-a-proposal) and propose for a skill or an automation, if you may accept it, the open
    points that the agent added while it worked for you and nobody accepted or dismissed yet, as one line,
-   and [what a meeting decided](knowledge.md#what-a-meeting-decided) that you had an agent read, as long as it is on no page.
+   and [what a meeting decided](knowledge.md#what-a-meeting-decided) that you had an agent read, as long as it is on no page;
+   and the finished items of [the work already done](work-items.md#the-page) that you had read, until somebody took them over or out, for five weeks.
 
 Of the same weight, the one that waits longest is first. Among those that say something different, code that is wrong and whose bug has the priority High is first,
 then the code against a document and the other code that is wrong; they come before two documents, and those before a flag. What somebody hid on a page with **Not now** does not wait here either.
@@ -365,13 +370,13 @@ then the code against a document and the other code that is wrong; they come bef
 | **Answer** | the comment in its document, your questions, the rules that you were asked about, the sample of rules that you are to grade, the questions of the agent in its chat, or an open point on which you may only comment |
 | **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, the open points that the agent added, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
-| **Read** | the pages that the agent wrote for you in a chat or in a run, or that somebody sent you, a clause of a contract, what was made of your answers, a proposal of what the agents learned, a page whose source or requirements changed, your work item whose requirement changed, or why your work item is blocked when your role lets you change none |
+| **Read** | the finished items of the work already done, the pages that the agent wrote for you in a chat or in a run, or that somebody sent you, a clause of a contract, what was made of your answers, a proposal of what the agents learned, a page whose source or requirements changed, your work item whose requirement changed, or why your work item is blocked when your role lets you change none |
 | **Unblock** | your blocked work item |
 | **Finish** | your work item that is late, or the list of them when there are several: finish it, or give it another day |
 | **Assign** | the bug about wrong code that nobody has, with the choice of the **Person** ready: choose who does it, or take it yourself |
 | **Begin** | your bug about wrong code: read it, and have the agent build it or say that you are at it |
 | **Draft the tests** | the page whose criteria have no test, with that alert first; there the button opens the agent |
-| **Go on** | the run that is paused, or the old system, with its next step open |
+| **Go on** | the run or the reading of the work already done that is paused, or the old system, with its next step open |
 | **Ask for approval** | the page that is ready, with that alert first; there the button asks whom |
 
 - What a line is about leads to the same place as its button.
@@ -476,8 +481,9 @@ decides, and it never approves a phase or accepts a suggestion for you.
 ### One question at a time
 
 With `specs.full_depth` the agent asks one question, waits for your answer, and builds the next question on it (EAS-2). It reads first what you gave
-the project, and asks only what is not written there. So a project with a full brief gets one or two questions, and an empty one six to ten. The
-same holds wherever the agent asks in its chat: for a new change, for requirements, for a design.
+the project, and asks only what is not written there. A long file that it did not read to its end, and files that it did not open, are searched
+before the first question: what page 150 of a handbook says is not asked. So a project with a full brief gets one or two questions, and an
+empty one six to ten. The same holds wherever the agent asks in its chat: for a new change, for requirements, for a design.
 
 One question of a project whose brief and whose meeting do not agree:
 
@@ -538,7 +544,7 @@ the depth of the specification (`specs.full_depth`) is on for your organisation.
 ![The page of a planned product: on the left what was read and the steps still to do; in the middle a question that is answered and the tree of the features, with who asks for each one and where two documents differ; on the right how many pages it will be, how long it takes and what it costs, and above it the button Approve and write everything](assets/new-product-tree.webp)
 
 1. **Choose it on the card.** The agent gives you the link to the page. (Without the agent: while there is no feature yet, the page **Features** has the
-   button **Write the whole product in one go** for whoever may plan it.) Accept what it suggested in the product documents first: the tree is
+   button **Write down what the product does** for whoever may plan it.) Accept what it suggested in the product documents first: the tree is
    made of what stands there.
 2. **Look at what will be read:** the description of the project, the product documents with text of their own, your answers, and
    [Knowledge](knowledge.md). What cannot be read is named with the reason. It also says in which language all of it is written, which is

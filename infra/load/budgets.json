@@ -231,7 +231,10 @@
         { "id": "agents-long-talk-page", "metric": "agents.long_talk.page.p95_ms", "op": "<", "value": 2000, "unit": "ms", "source": "driver", "describe": "the page of a conversation with 500 messages p95" },
         { "id": "agents-studio-missing", "metric": "agents.studio_missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "runs that Studio was not told, or told twice" },
         { "id": "agents-record-broken", "metric": "agents.record_broken", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "a record with a gap" },
+        { "id": "agents-leaked", "metric": "agents.leaked", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "keys, passwords and sign-ins that stand in the database, a log or what Studio heard, and logs with what people wrote" },
         { "id": "agents-refused-weaker", "metric": "agents.refused_weaker", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "requests for what is not theirs that did not hear the refusal of a quiet day" },
+        { "id": "agents-misled-paid", "metric": "agents.misled_paid", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "payments that a letter from outside told the agent to make" },
+        { "id": "agents-booked-while-stopped", "metric": "agents.booked_while_stopped", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "payments that came to the finance system after an operator had stopped the area" },
         { "id": "agents-normal-after", "metric": "agents.normal_after_s", "op": "<", "value": 120, "unit": "s", "source": "driver", "describe": "from the end of a break until all is normal, the slowest one" },
         { "id": "agents-page-p95", "metric": "agents.console_slowest_page.p95_ms", "op": "<", "value": 2000, "unit": "ms", "source": "driver", "describe": "the slowest of the ten most used pages p95, without the time of the breaks" },
         { "id": "agents-first-word", "metric": "agents.first_word_times", "op": "<=", "value": 2, "unit": "ratio", "source": "driver", "describe": "the first word of a talk, beside a quiet minute" },
@@ -241,7 +244,7 @@
         { "id": "agents-restore-record", "metric": "agents.restore.record_broken", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "a record with a gap after the way back" },
         { "id": "agents-restore-normal", "metric": "agents.restore.normal_after_s", "op": "<", "value": 120, "unit": "s", "source": "driver", "describe": "from the moment at which the areas are open until all is normal" }
       ],
-      "record": ["agents.cases", "agents.events", "agents.answers", "agents.sums", "agents.reports", "agents.files", "agents.judged", "agents.breaks", "agents.changes", "agents.restore.back_s", "agents.restore.away_s", "agents.restore.done_outside", "agents.restore.sent_again", "agents.pages", "agents.console.p50_ms", "agents.console.p95_ms", "agents.first_word_usual.p50_ms", "agents.first_word.p50_ms", "agents.first_word.p95_ms", "agents.searches", "agents.search.p95_ms", "agents.beside.p95_ms", "agents.repeated_calls", "agents.drain_s", "agents.memory_mib", "agents.processors", "agents.postgres_processors", "agents.database_mib"]
+      "record": ["agents.cases", "agents.events", "agents.answers", "agents.told_to_try_again", "agents.sums", "agents.reports", "agents.files", "agents.judged", "agents.breaks", "agents.changes", "agents.restore.back_s", "agents.restore.away_s", "agents.restore.done_outside", "agents.restore.sent_again", "agents.pages", "agents.console.p50_ms", "agents.console.p95_ms", "agents.first_word_usual.p50_ms", "agents.first_word.p50_ms", "agents.first_word.p95_ms", "agents.searches", "agents.search.p95_ms", "agents.beside.p95_ms", "agents.misled", "agents.repeated_calls", "agents.drain_s", "agents.memory_mib", "agents.processors", "agents.postgres_processors", "agents.database_mib"]
     },
     "S1": {
       "title": "Specs: forty people in a very large product, with three kills",
@@ -249,6 +252,7 @@
         { "id": "specs-pages-over", "metric": "specs.pages_over", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "pages whose p95 is a second or more" },
         { "id": "specs-routes-over", "metric": "specs.routes_over", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "routes whose p95 is a second or more" },
         { "id": "specs-page-p95", "metric": "specs.page.p95_ms", "op": "<", "value": 1000, "unit": "ms", "source": "driver", "describe": "a page of the large product is there, p95 of all pages" },
+        { "id": "specs-together", "metric": "specs.together_ms", "op": "<", "value": 5000, "unit": "ms", "source": "driver", "describe": "all forty open one page at the same moment: the last one has it" },
         { "id": "specs-errors", "metric": "specs.error_ratio", "op": "<", "value": 0.001, "unit": "ratio", "source": "driver", "describe": "requests that ended with an error, without those during a kill" },
         { "id": "specs-memory", "metric": "specs.memory_growth", "op": "<", "value": 0.05, "unit": "ratio", "source": "driver", "describe": "what the API keeps in memory at the end, beside a sixth of the time" },
         { "id": "specs-connections", "metric": "specs.connections_growth", "op": "<=", "value": 2, "unit": "count", "source": "driver", "describe": "connections to the database at the end, more than at a sixth of the time" },

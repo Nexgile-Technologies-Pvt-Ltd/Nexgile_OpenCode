@@ -10,7 +10,7 @@ interface Settled extends Standing {
 }
 
 export interface SettleDetails {
-  because: 'merged' | 'branch' | 'repair_ended'
+  because: 'merged' | 'branch' | 'repair_ended' | 'taken_out'
   branch?: string
   commit?: string | null
 }

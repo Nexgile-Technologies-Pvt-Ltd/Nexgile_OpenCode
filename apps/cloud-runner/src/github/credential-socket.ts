@@ -22,6 +22,7 @@
  *   `{ "op": "commit" }` says that a hook refused a commit for want of an account, and answers `{}`.
  * - Any other `op` (RUN-19's `api` included) is `bad_request`: the runner's GitLab client takes its token from
  *   `GitHostTokens` in the runner's own memory, so no socket hands a GitLab API token to a command.
+ * - When the socket was closed between the connection and the request (`renewSocket`): `{ "error": "closed" }`.
  * - When the broker has no valid token: `{ "error": "unavailable", "message": <the broker's text> }`.
  * - Limits: one line of at most 4 KiB, read within 2 s, at most 32 connections at once; anything else gets
  *   `{ "error": "bad_request" }` and the connection is closed. A client keeps its side open until the answer
@@ -29,7 +30,7 @@
  *
  * Each request is one `git.credential_request` line (op, host, repository, result), never the token.
  */
-import { chmodSync, lstatSync, mkdirSync, unlinkSync } from 'node:fs'
+import { chmodSync, lstatSync, mkdirSync, renameSync, unlinkSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
 import { dirname } from 'node:path'
 import { z } from 'zod'
@@ -101,7 +102,7 @@ export async function startCredentialSocket(opts: CredentialSocketOptions): Prom
   let open = 0
 
   mkdirSync(dirname(opts.path), { recursive: true, mode: 0o700 })
-  removeStaleSocket(opts.path)
+  isSocketThere(opts.path)
 
   const log = (fields: { op: string; host?: string; repository?: string | null; result: Result; reason?: string }) => {
     logEvent('git.credential_request', {
@@ -235,8 +236,8 @@ export async function startCredentialSocket(opts: CredentialSocketOptions): Prom
     const handle = (line: string) => {
       if (done) return
       clearTimeout(timer)
-      // one that connected before the socket was closed gets no token after it
-      if (isClosed) return finish({ error: 'unavailable', message: UNAVAILABLE_MESSAGE })
+      // One that connected before the socket was closed gets no token after it: `git-credential-nexgile` asks again at the address
+      if (isClosed) return finish({ error: 'closed' })
       socket.pause()
       void answer(line).then(finish, () => finish({ error: 'bad_request' }))
     }
@@ -259,14 +260,21 @@ export async function startCredentialSocket(opts: CredentialSocketOptions): Prom
 
   let isClosed = false
   const server: Server = createServer({ allowHalfOpen: true }, onConnection)
+  // It listens under a name of its own and then takes the address in one step, also from the socket before it: whoever asks finds
+  // either the old one or the new one, never nothing. And Bun removes the name that a server listened on when it closes: the end
+  // of the old one must not take the address away.
+  const ownName = `${opts.path}.${(++sockets).toString(36)}`
+  if (isSocketThere(ownName)) unlinkSync(ownName)
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
-    server.listen(opts.path, () => {
+    server.listen(ownName, () => {
       server.off('error', reject)
       resolve()
     })
   })
-  chmodSync(opts.path, 0o600)
+  chmodSync(ownName, 0o600)
+  const { ino } = lstatSync(ownName)
+  renameSync(ownName, opts.path)
   logEvent('git.credential_socket', { result: 'listening', path: opts.path })
 
   return {
@@ -276,19 +284,25 @@ export async function startCredentialSocket(opts: CredentialSocketOptions): Prom
       // Bun does not always call close's callback once the last connection is gone; do not wait for it long.
       const timer = setTimeout(resolve, 200)
       server.close(() => { clearTimeout(timer); resolve() })
-      try { unlinkSync(opts.path) } catch { /* already gone */ }
+      try {
+        // the address may be another socket's by now
+        if (lstatSync(opts.path).ino === ino) unlinkSync(opts.path)
+      } catch { /* already gone */ }
     }),
   }
 }
 
-/** A socket left by a runner that was killed; anything else at that path is not touched. */
-function removeStaleSocket(path: string): void {
+/** How many this process has opened: no two of them have the same name of their own. */
+let sockets = 0
+
+/** Whether a socket is there, such as the one of a runner that was killed; anything else at that path is not touched. */
+function isSocketThere(path: string): boolean {
   let stat
   try {
     stat = lstatSync(path)
   } catch {
-    return
+    return false
   }
   if (!stat.isSocket()) throw new Error(`NEXGILE_GIT_CREDENTIAL_SOCKET: ${path} exists and is not a socket`)
-  unlinkSync(path)
+  return true
 }

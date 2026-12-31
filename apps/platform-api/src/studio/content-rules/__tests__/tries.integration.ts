@@ -365,7 +365,7 @@ describe('texts at the edges', () => {
     await s.signed(NAMES)
     const { deps } = s.r.m.w
     const away = async () => Promise.reject(new MeaningsAway('too_little_memory'))
-    deps.meaningFinder = { find: away, harms: away, whyNot: async () => 'too_little_memory', close: async () => undefined }
+    deps.meaningFinder = { find: away, harms: away, places: away, whyNot: async () => 'too_little_memory', close: async () => undefined }
     try {
       const { tried } = await s.tried(LETTER)
       expect(tried.gaps).toEqual([{ gap: 'names', why: 'too_little_memory' }])

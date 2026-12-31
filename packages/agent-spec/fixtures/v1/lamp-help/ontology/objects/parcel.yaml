@@ -1,0 +1,12 @@
+id: parcel
+title: Parcel
+description: One box of an order, and who has it now.
+key: [parcelId]
+fields:
+  parcelId: { type: string, title: Number of the parcel }
+  place: { type: string, title: Where it was seen last }
+  customerNumber: { type: string, title: Number of the customer, personal: true }
+state: approved
+source: { kind: service, ref: shop, place: "GET /parcels/{parcelId}" }
+owner: role:service-head
+valid: { from: 2026-01-01, until: null }

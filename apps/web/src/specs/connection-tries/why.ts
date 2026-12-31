@@ -79,6 +79,7 @@ export const WHY = {
   personal_token: 'credential',
   other_workspace: 'credential',
   api_disabled: 'api_off',
+  client_credentials_off: 'rights_of_app',
   policy_blocked: 'policy',
   account_lacks: 'account',
   places_closed: 'place',

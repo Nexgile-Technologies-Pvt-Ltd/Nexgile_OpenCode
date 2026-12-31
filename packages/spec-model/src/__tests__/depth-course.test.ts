@@ -122,6 +122,16 @@ describe('the course of a requirement', () => {
     for (const [filled, said] of [[{ do: 'nothing', why: 'The auditor says ten, and so does the page.' }, 'The auditor says ten, and so does the page.'], [criteria, ''], [{ do: 'change', where: 'a1', text: 'ten years', from: { where: 'S2', words: 'ten years' } }, '']] as const) expect(afterFill(c, fillOf({}, { 0: filled }), o).findings[0]).toMatchObject({ is: 'told', said })
     expect(afterFill(c, fillOf({}, { 0: { do: 'question', question: { question: 'Seven or ten?', why: '', answers: [], who: null } } }), o).findings[0]).toMatchObject({ is: 'question' })
   })
+  test('WLK-1: two sources that differ are told nobody once a person decided which one holds', () => {
+    const differ: LookedFinding = { kind: 'sources_differ', where: 'S1', words: 'seven years', other: { where: 'S2', words: 'ten years' }, why: 'Two times.' }
+    const c = withFindings(afterLook(newCourse(['limits']), look({ limits: answered }), o), [differ])
+    expect(afterFill(c, fillOf({}, { 0: { do: 'decided', where: 'S3', words: 'Ten years, as the auditor requires' } }), o)).toMatchObject({ step: 'done', findings: [{ is: 'none', said: '"Ten years, as the auditor requires"' }] })
+    const change = { do: 'change' as const, where: 'a1', text: 'It keeps them for ten years', from: { where: 'S3', words: 'Ten years' } }
+    expect(afterFill(c, fillOf({}, { 0: { ...change, isDecided: true } }), o).findings[0]).toMatchObject({ is: 'changed' })
+    expect(afterFill(c, fillOf({}, { 0: change }), o).findings[0]).toMatchObject({ is: 'told' })
+    // the words of a person stay theirs
+    expect(afterFill(c, fillOf({}, { 0: { ...change, isDecided: true } }), { ...o, mayChange: () => false }).findings[0]).toMatchObject({ is: 'told', offer: { where: 'a1' } })
+  })
   test('one agent alone does not talk away what the words bring up', () => {
     const likely = { ...o, isLikely: (id: string) => id === 'limits' }
     const no: LookedCase = { is: 'not_needed', why: 'No number.' }

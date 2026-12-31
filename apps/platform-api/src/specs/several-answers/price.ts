@@ -50,7 +50,7 @@ export interface NamedPrice {
   /** For each model, its answer and its judgement; null without a price. */
   each: Array<number | null>
   all: number | null
-  /** One answer of the first of them. */
+  /** One answer, on average of the models that have a price: the page of the answers divides by the same afterwards. */
   one: number | null
 }
 
@@ -69,7 +69,8 @@ export function priceOfSeveral(models: readonly PricedModel[], chars: number, wr
   // it reads the answers and what each judge wrote of them
   const said = models.length * (SHOWN + written.judgement / 3)
   const result = price && costOf(price, { read: said + OWN, cached: reads - OWN, written: written.result })
-  const one = price && costOf(price, { read: reads, cached: 0, written: written.answer })
+  const answers = models.flatMap((m) => (m.price ? [costOf(m.price, { read: reads, cached: 0, written: written.answer })] : []))
+  const one = answers.length === 0 ? null : answers.reduce((sum, n) => sum + n, 0) / answers.length
   const all = result === null || each.includes(null) ? null : each.reduce<number>((sum, n) => sum + n!, result)
   return { each: each.map(usd), all: usd(all), one: usd(one) }
 }

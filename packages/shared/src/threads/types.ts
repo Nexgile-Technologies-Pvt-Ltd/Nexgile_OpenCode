@@ -26,6 +26,7 @@ import { THINKING_LEVEL_IDS } from '../agent/thinking-levels.ts'
 import { REPLY_QUOTE_MAX } from '../sessions/reply-to.ts'
 import type { RequestsBy } from './pull-requests.ts'
 import { threadMachineSchema, threadMemoryNoteSchema, threadWorksOnSchema, type ThreadMachinesOffer } from './machines.ts'
+import { incidentReportSchema } from './incident-report.ts'
 import { runModelsSchema } from './run-models.ts'
 import { threadRunStepsSchema } from './run-steps.ts'
 import { BOT_REASONS } from '../git/person-git.ts'
@@ -151,7 +152,7 @@ export const threadReportSchema = z.object({
 export type ThreadReport = z.infer<typeof threadReportSchema>
 
 /** Why a thread stopped without reporting (the reference's `threadStopReasonSchema`, the reasons used here). */
-export const threadStopReasonSchema = z.enum(['person', 'coordinator', 'app_closed', 'cost_limit', 'error', 'paused', 'rewound', 'archived'])
+export const threadStopReasonSchema = z.enum(['person', 'coordinator', 'app_closed', 'cost_limit', 'error', 'paused', 'rewound', 'archived', 'rules'])
 export type ThreadStopReason = z.infer<typeof threadStopReasonSchema>
 
 /**
@@ -417,7 +418,7 @@ export const threadDoneWhenTurnSchema = z.object({ at: isoTime, lines: z.array(n
 export const THREAD_PERSON_SAID_KEPT = 10
 export const THREAD_PERSON_SAID_MAX = 2_000
 /** CTL-1: which budget in money is used up, as a project's files say it: without its amount, which is one person's to know. */
-export const threadBudgetEndSchema = z.object({ scope: z.enum(['organization', 'person']), work: z.string().max(40), period: z.enum(['day', 'week', 'month']), resetsAt: isoTime, timeZone: z.string().max(100), person: z.string().max(100).optional(), isCut: z.boolean().optional() })
+export const threadBudgetEndSchema = z.object({ scope: z.enum(['organization', 'person', 'group']), work: z.string().max(40), period: z.enum(['day', 'week', 'month']), resetsAt: isoTime, timeZone: z.string().max(100), person: z.string().max(100).optional(), isCut: z.boolean().optional() })
 /** THR-24: a thread trying its failed request again by itself; CTL-1 (`budget`): one that waits because a budget in money is used up. */
 export const THREAD_RETRY_KINDS = ['failed', 'provider_limit', 'budget'] as const
 export const threadRetrySchema = z.object({
@@ -519,6 +520,16 @@ export const threadRewoundSchema = z.object({
   }).optional().catch(undefined),
 })
 export type ThreadRewound = z.infer<typeof threadRewoundSchema>
+
+/** CTL-6: a set of rules says how many threads of the workspace work at the same time, and there is no place for this one now. */
+export const threadHeldBackSchema = z.object({
+  atOnce: z.number().int().min(0),
+  /** The sets that say so. */
+  sets: z.array(z.string().max(200)).max(200),
+  /** What waits for the machine of a thread that has one of its own (`NoteBody` of threads/far/protocol.ts). */
+  waits: z.array(z.record(z.string(), z.unknown())).max(50).optional(),
+})
+export type ThreadHeldBack = z.infer<typeof threadHeldBackSchema>
 
 /** One thread of a project (the reference's `threadRecordSchema`, the fields OpenCode uses). */
 /** THR-17: an attempts card has 2 to 4 attempts at one task. */
@@ -625,6 +636,10 @@ export const threadRecordSchema = z.object({
   lastReport: z.object({ at: isoTime, report: threadReportSchema }).optional(),
   /** Why it stopped without reporting; cleared when it works again. */
   stopped: z.object({ reason: threadStopReasonSchema, at: isoTime, why: z.string().optional() }).optional(),
+  /** CTL-6: what it comes from (`SessionWork.from`): the named sets of rules of the people, the scheduled task or the door behind it hold for it. */
+  from: z.array(nonEmpty.max(200)).max(200).optional().catch(undefined),
+  /** CTL-6: it waits, because a set of rules says how many threads of the workspace work at the same time. `sets`: which ones say so. */
+  heldBack: threadHeldBackSchema.optional().catch(undefined),
   /** RUN-08: when the cloud runner resumed it by itself after a stop cut it off, oldest first (the last 10). */
   autoResumes: z.array(isoTime).max(10).optional().catch(undefined),
   /**
@@ -703,6 +718,13 @@ export const threadRecordSchema = z.object({
     /** DOR-7: the door shows the steps of its plan, which are its to-do list as it stands (`outsidePlanOf`). */
     tellsPlan: z.boolean().optional().catch(undefined),
     plan: z.array(z.object({ text: nonEmpty, state: z.enum(['waits', 'now', 'done']) })).optional().catch(undefined),
+    /** AUT-6: it looks into an alarm, and what it found out so far (`readIncidentReport`). */
+    tellsIncident: z.boolean().optional().catch(undefined),
+    incident: incidentReportSchema.optional().catch(undefined),
+    /** The only secrets that its commands get, by name. One that cannot be read is none at all. */
+    secrets: z.array(nonEmpty).optional().catch([]),
+    /** Commands that only read, which it may run in the mode `safe` too. */
+    readCommands: z.array(nonEmpty).optional().catch(undefined),
   }).optional().catch(undefined),
   /**
    * CWK-2: the steps of its cloud run, in the round it is in (`run-steps.ts`); a run without steps has none. They are sent to the

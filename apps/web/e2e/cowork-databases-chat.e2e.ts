@@ -7,11 +7,13 @@
  * - With the switch off a new chat has no such tool and no such view.
  * - The container is killed in the middle of a question and right after one, and its line to the platform is away for a minute: each question has one end, none
  *   is asked twice, and the chat goes on.
+ * - A chat knows the databases of its person and no other one, not even its name. Stop ends the question at the database too. After the workspace slept it is asked again.
  */
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { allMessagesText, autoModeVerdict, isAutoModeReview, lastMessageRole, lastUserText, offeredToolName, toolResultTexts, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
+import { asked, newChat, panel, recordOf, say, shot, words } from './support/databases-page.ts'
 import { bodyOf, change, closeShop, connect, openShop, setDatabases, type Shop } from './support/databases.ts'
 import { inContainer } from './support/door.ts'
 import { containerOf, killRunner, withoutNetwork } from './support/killed-runner.ts'
@@ -21,7 +23,7 @@ import { STAGING_DIR } from './support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { holds } from './support/waits.ts'
-import { allowFakeGithubFavicon, createReadyWorkspace, deleteWorkspaces, shareModel } from './support/workspace.ts'
+import { allowFakeGithubFavicon, asOwner, createReadyWorkspace, deleteWorkspaces, shareModel } from './support/workspace.ts'
 
 let shop: Shop | undefined
 test.beforeEach(async () => {
@@ -40,30 +42,8 @@ test.afterEach(async ({ page, org }) => {
   shop = undefined
 })
 
-const words = (key: string, values?: Record<string, string | number>) => en(`web.data.${key}`, values)
-const panel = (page: Page) => page.locator('[data-databases-panel]')
-const asked = (page: Page, title: string) => panel(page).locator('[data-question]').filter({ hasText: title })
-async function newChat(page: Page, project: string): Promise<void> {
-  await page.goto(project)
-  await page.getByTestId('project-threads-button').click({ timeout: 30_000 })
-  await page.getByTestId('threads-panel-new-chat').click({ timeout: 10_000 })
-  await expect(page.locator('[contenteditable="true"]').first()).toHaveText('')
-}
-async function say(page: Page, text: string): Promise<void> {
-  const box = page.locator('[contenteditable="true"]').first()
-  await expect(box).toBeVisible({ timeout: 30_000 })
-  await box.click()
-  await page.keyboard.type(text)
-  await page.keyboard.press('Enter')
-}
 /** As long as the connection lets it. */
 const MINUTES = 'SELECT count(*) AS n FROM sales.orders a CROSS JOIN sales.orders b CROSS JOIN (SELECT id FROM sales.orders LIMIT 1000) c'
-/** What was asked, the newest first. */
-const recordOf = async (page: Page, org: TestOrg, connectionId: string) => (await platformClient(page.request).call('data.questions', { params: { orgId: org.id, connectionId }, query: {} })).items
-async function shot(page: Page, name: string): Promise<void> {
-  const folder = process.env.SHOTS
-  if (folder) await page.screenshot({ path: `${folder}/${name}.png` })
-}
 
 test('@slow a chat asks a database, and the panel beside it shows what was asked', async ({ page, org, fakeGithub, scriptedModel, consoleGuard, requestGuard }) => {
   test.setTimeout(420_000)
@@ -121,11 +101,11 @@ test('@slow a chat asks a database, and the panel beside it shows what was asked
   await expect(asked(page, 'SELECT email')).toContainText(words('reason.hidden_column'))
   await expect(asked(page, 'DELETE FROM')).toContainText(words('reason.writes'))
   await expect(asked(page, 'join over 4 years')).toContainText(words('reason.bytes'))
-  await shot(page, 'chat-light')
+  await shot(page, 'chat-light', false)
   for (const colorScheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme })
     await expectNoSeriousViolations(page)
-    if (colorScheme === 'dark') await shot(page, 'chat-dark')
+    if (colorScheme === 'dark') await shot(page, 'chat-dark', false)
   }
   await asked(page, 'SELECT email').locator('[data-open-question]').click()
   await expect(asked(page, 'SELECT email').locator('[data-statement]')).toHaveText('SELECT email FROM sales.customers')
@@ -221,4 +201,65 @@ test('@slow a runner that is killed while it asks, and one whose line is away fo
   await please('ask fifth quickly')
   await isOver('fifth')
   expect((await recordOf(page, org, id)).map(({ title, state }) => `${title} ${state === 'failed' ? 'stopped' : state}`)).toEqual(['fifth ok', 'fourth stopped', 'third ok', 'second ok', 'first stopped'])
+})
+
+test('@slow a chat knows what its person may ask, Stop ends the question at the database, and after the workspace slept it is asked again', async ({ page, org, addMember, fakeGithub, scriptedModel, consoleGuard, requestGuard }) => {
+  test.setTimeout(600_000)
+  allowFakeGithubFavicon(consoleGuard)
+  requestGuard.allow('https://host.docker.internal:4112')
+  consoleGuard.allow(/WebSocket|ERR_|status of (403|404|409|5\d\d)/)
+  await setDatabases(page.request, org, true)
+  const { id } = await connect(page.request, org, bodyOf(shop!, { about: 'What the shop sold.' }))
+  await change(page.request, org, id, { seen: { schemas: ['sales'], tables: [] }, limits: { bytes: 1e14, personDayBytes: 1e14, seconds: 60, rows: 100, asksWithoutEstimate: false } })
+  const { id: closed } = await connect(page.request, org, bodyOf(shop!, { name: 'salaries', about: 'What everybody earns.' }))
+  await change(page.request, org, closed, { seen: { schemas: ['hr'], tables: [] }, audience: { of: 'people', people: [] } })
+  const userId = await addMember(org, 'editor@acme.test', 'editor')
+
+  const heard: string[] = []
+  const scripted = await scriptedModel((body): FakeTurn | undefined => {
+    if (isAutoModeReview(body)) return { content: autoModeVerdict('allow') }
+    const [, step] = /Step (one|two|three)/.exec(lastUserText(body)) ?? []
+    const [list, askTool] = ['database_list', 'database_ask'].map((name) => offeredToolName(body, new RegExp(`${name}$`)))
+    if (!step || !list || !askTool) return undefined
+    const results = lastMessageRole(body) === 'tool' ? toolResultTexts(body) : []
+    heard.push(allMessagesText(body), ...results)
+    const askFor = (database: string, title: string, sql: string): FakeTurn => ({ toolCalls: [{ name: askTool, arguments: { database, title, sql } }] })
+    if (step === 'one') {
+      if (results.length === 0) return { toolCalls: [{ name: list, arguments: {} }] }
+      if (results.length === 1) return askFor('salaries', 'a guess', 'SELECT * FROM hr.people')
+    }
+    if (step === 'two' && results.length === 0) return askFor('sales', 'the long one', MINUTES)
+    if (step === 'three' && results.length === 0) return askFor('sales', 'after the sleep', 'SELECT count(*) AS n FROM sales.orders')
+    return { content: `Step ${step} is over.` }
+  }, { reply: 'Ready.' })
+  await shareModel(org, scripted)
+  const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: scripted, guard: consoleGuard }, { repository: 'shop-demo' })
+  const project = page.url()
+  await asOwner(org, (client) => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: workspace.id, userId }, body: { role: 'editor' } }))
+  const asEditor = async () => { await page.goto('about:blank'); await signInAs(page, 'editor@acme.test', '/account') }
+  const isOver = (step: string) => expect(page.getByText(`Step ${step} is over.`).first()).toBeVisible({ timeout: 120_000 })
+  const inRecord = async (title: string) => (await platformClient(page.request).call('data.questions', { params: { orgId: org.id, connectionId: id }, query: {} })).items.filter((one) => one.title === title).map(({ state }) => state).join()
+
+  await asEditor()
+  await newChat(page, project)
+  await say(page, 'Step one: which databases are there?')
+  await isOver('one')
+  expect(heard.join('\n')).toContain('What the shop sold.')
+  expect(heard.join('\n')).not.toMatch(/What everybody earns|4711|Made Up/)
+  expect(heard.at(-1)).toMatch(/no database|not a database|is not there|no such/i)
+
+  await say(page, 'Step two: something long.')
+  await expect.poll(() => inRecord('the long one'), { timeout: 60_000 }).toBe('running')
+  await page.getByRole('button', { name: en('chat.stopResponse') }).first().click()
+  await expect.poll(() => inRecord('the long one'), { timeout: 15_000 }).toBe('stopped')
+  await expect(asked(page, 'the long one')).toContainText(words('reason.stopped'), { timeout: 30_000 })
+
+  await asOwner(org, (client) => client.call('workspaces.stop', { params: { orgId: org.id, workspaceId: workspace.id } }))
+  await expect.poll(() => containerOf(workspace.id), { timeout: 90_000 }).toBe('')
+  await asOwner(org, (client) => client.call('workspaces.start', { params: { orgId: org.id, workspaceId: workspace.id } }))
+  await expect.poll(() => containerOf(workspace.id), { timeout: 90_000 }).not.toBe('')
+  await expect(async () => { await newChat(page, project) }).toPass({ timeout: 120_000 })
+  await say(page, 'Step three: and now?')
+  await isOver('three')
+  expect(await inRecord('after the sleep')).toBe('ok')
 })

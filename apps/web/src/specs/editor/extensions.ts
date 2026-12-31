@@ -79,6 +79,7 @@ import { isSuggesting } from '../suggestions/suggest-remote'
 import type { AttachmentUploadDeps } from './attachments/upload'
 import { linkPickerKeysPlugin } from '../design-docs/CodeLinkPicker'
 import { linkOpeningPlugin } from '../design-docs/link-opening'
+import { codeReferenceNamesPlugin } from '../design-docs/CodeReferenceNames'
 import { linkStatusPlugin } from '../design-docs/LinkStatusDecorations'
 import { mentionChipsPlugin } from '../design-docs/MentionChips'
 import { componentTriggerPlugin, mentionTriggerPlugin } from '../design-docs/MentionPicker'
@@ -512,6 +513,8 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         ...(hasScopeMarks(setup.kind) ? [scopeMarksPlugin()] : []),
         // SCP-14: the goals a requirement serves (empty until they are read)
         ...(hasGoalMarks(setup.kind) ? [goalMarksPlugin()] : []),
+        // DGN-3: a reference to code reads as its file and its lines
+        codeReferenceNamesPlugin(),
         // SPC-09: the statuses of code links (empty until the links are read) and Ctrl+Alt+K's link picker
         linkStatusPlugin(setup.kind, setup.t),
         // #1728: a press on a link opens what it leads to, or says why there is nothing

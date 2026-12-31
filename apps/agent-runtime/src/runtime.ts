@@ -18,7 +18,7 @@ import type { TaskFollower } from '@nexgile/agent-runtime/connectors/a2a'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks'
 import type { AreaAccess, ConnectionRepairs, ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
-import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/contracts'
+import type { Clock, ContentChecks, ModelClient, ServiceState } from '@nexgile/agent-runtime/contracts'
 import type { Conversations, LiveTalks } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Gateway } from '@nexgile/agent-runtime/gateway'
@@ -30,7 +30,7 @@ import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
 import type { BaseSearching, GroupDesk, GroupMeasurements, GroupSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
 import type { FactGraphDesk, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
-import type { KnowledgeSources } from '@nexgile/agent-runtime/knowledge-sources'
+import type { KnowledgeSources, NoticeDoor } from '@nexgile/agent-runtime/knowledge-sources'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { ToolHandler } from '@nexgile/agent-runtime/ready-tool'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
@@ -39,6 +39,7 @@ import type { PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { PlanDesk } from '@nexgile/agent-runtime/plans'
 import type { QualityDesk, RoundDesk } from '@nexgile/agent-runtime/quality'
 import type { RunFileDesk } from '@nexgile/agent-runtime/run-files'
+import type { ReadingTests } from '@nexgile/agent-runtime/recognition'
 import type { RingPages } from './page-reading/part.ts'
 import type { PageReaders } from './page-reading/readers.ts'
 import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
@@ -89,6 +90,8 @@ import type { ModelsBefore } from './models-before.ts'
 import type { PriceDates } from './price-dates.ts'
 import type { Programs } from './programs-part.ts'
 import type { MemoryServicePages, MemoryServicesInProgram } from './memory-services.ts'
+import type { OrganizationAbove } from './area-settings/memory-services.ts'
+import type { OutsidePlaces } from '@nexgile/agent-runtime/outside-places'
 import type { SearchInProgram } from './search-part.ts'
 import type { ReplayClock } from './recording/clock.ts'
 import type { Tape } from './recording/tape.ts'
@@ -151,6 +154,12 @@ export interface Runtime {
   readonly memory: MemoryDesk
   /** Where it is kept: in this database, or in a service of another company (MEM-3). */
   readonly memoryServices: MemoryServicesInProgram
+  /** The own service that makes sealed boxes, computers and workbenches. Null: the settings name none. */
+  readonly boxes: { state(): Promise<ServiceState | null> } | null
+  /** Where code and browsers of the areas run outside of this network (APP-4). */
+  readonly outsidePlaces: OutsidePlaces
+  /** What the rules of the organisation say of such a place. */
+  readonly outsideAbove: OrganizationAbove
   readonly memoryServicePages: MemoryServicePages
   /** What the nightly look has found in it, and what people do about that (REM-3). */
   readonly memoryRepairs: MemoryRepairs
@@ -241,6 +250,8 @@ export interface Runtime {
   readonly pageReaders: PageReaders
   /** A person has asked for pages of a file: they are read now, and not with the next look. */
   readonly readPagesNext: RingPages
+  /** How well the pages of an area are read, measured with made-up ones. `ring`: somebody has begun one, and it does not wait for the next look. */
+  readonly readingTests: { tests: ReadingTests; ring(areaId: string): void }
   /** What people and programs hand in to begin a run with. */
   readonly files: FileDesk
   /** The only way in which a run begins, unless a step of another run starts it or somebody repeats one. */
@@ -327,6 +338,8 @@ export interface Runtime {
   readonly factsChangedThere: FactGraphDesk
   /** The websites and the places in document systems that they read again by themselves. */
   readonly sourcesOfBases: KnowledgeSources
+  /** Where document systems say that something was changed in what a source reads (KNW-7). */
+  readonly notices: NoticeDoor
   /** SharePoint, Google Drive, Confluence and Notion, with the accounts of the connections. */
   readonly documentSystems: Pick<DocumentSystemsOfAreas, 'connectionsOf'>
   /** The connection with Nexgile Studio. Null: the settings name none. */

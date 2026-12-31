@@ -21,7 +21,7 @@ With `--reads-only` it makes nothing. It looks at what the account has: a list g
 
 - **Take an account that is there for tests.** Most vendors give one for nothing: a sandbox, a developer edition, a free workspace. The check makes things, changes them and deletes them.
 - **It changes only what it has made itself.** Each thing is called "Nexgile check" and a number, such as `Nexgile check 480213 a task`. A change of something that has neither this name nor a number from this check is refused inside the program, before a request goes out.
-- **It begins only when you type the name of the account** that it has signed in to. Any other word ends it, and nothing was changed.
+- **It begins only when you type the name of the account** that it has signed in to. Any other word ends it, and nothing was changed. A system that knows no accounts, such as arXiv or Hacker News, is only read, so there it begins at once.
 
 ## What it asks
 

@@ -2,9 +2,9 @@
  * The form of a connection to a ready system. The Runtime says which settings the kind has. What this one system wants beside them, such as the name of the
  * site, how somebody signs in there, and what of it an area can allow, its description says (docs/agents/ready-connections.md).
  */
-import { openIn } from '@nexgile/agent-connectors/rights'
+import { openedByFirst, openIn } from '@nexgile/agent-connectors/rights'
 import type { AppDescription, Words as Said } from '@nexgile/agent-connectors/schema'
-import { fieldProblems, isInstalled, isKeyMadeThere, mailboxesOf, secretsOfWay, type SignInWay, waysOf } from '@nexgile/agent-connectors/settings'
+import { fieldProblems, hostSettings, isInstalled, isKeyMadeThere, mailboxesOf, secretsOfWay, type SignInWay, waysOf } from '@nexgile/agent-connectors/settings'
 import { type Draft, emptyDraft, type Form, type FormField, linesOf, PEOPLE, type SecretPart } from '../http-services/form.ts'
 import { type FormWords, INSTALLED, KEY_THERE, NO_WORDS, OF_APP, partWords } from '../http-services/words.ts'
 
@@ -14,6 +14,8 @@ const OF_SYSTEM = 'fields'
 const USER = 'user'
 /** What goes out without the yes of a person, although the catalogue wants one first. */
 const ASKS_NOBODY = 'asks_nobody'
+/** Who has signed the certificate of a server of the company. A system that only its maker runs has none. */
+const AUTHORITY = 'ca'
 
 export function formOfApp(form: Form, app: AppDescription): Form {
   const own = Object.entries(app.settings ?? {}).map(([name, { optional = false }]) => ({ name, type: 'text' as const, isRequired: !optional, longest: 200 }))
@@ -27,14 +29,19 @@ export function formOfApp(form: Form, app: AppDescription): Form {
     })
   return {
     ...form,
-    fields: [...(own.length === 0 ? [] : [{ name: OF_SYSTEM, type: 'group' as const, isRequired: true, fields: own }]), ...form.fields.filter(({ name }) => !['actions', 'starts', ASKS_NOBODY].includes(name))],
+    fields: [...(own.length === 0 ? [] : [{ name: OF_SYSTEM, type: 'group' as const, isRequired: true, fields: own }]), ...form.fields.filter(({ name }) => !['actions', 'starts', ASKS_NOBODY, ...(hostSettings(app).length === 0 ? [AUTHORITY] : [])].includes(name))],
     signIn: ways.flatMap((way) => form.signIn.filter((one) => one.way === way).map((one) => ({ ...one, fields: fieldsOf(way, one.fields) }))),
     needsFor: (way) => (ways.includes(way) ? fieldProblems(app, {}, way as SignInWay).map(({ field }) => `${OF_SYSTEM}.${field}`) : []),
     // the key of a service account is a file that nobody locks with a password
     secretsOf: (way): SecretPart[] => (ways.includes(way) ? secretsOfWay(app, way as SignInWay).filter(({ name }) => name !== 'key_password' || !(way === 'service_account' || isKeyMadeThere(app, way as SignInWay))) : []),
   }
 }
-export const draftForApp = (form: Form, app: AppDescription): Draft => ({ ...emptyDraft(form), more: { app: app.id } })
+/** Where a smaller key opens some of the actions, a connection begins with these. */
+export function draftForApp(form: Form, app: AppDescription): Draft {
+  const draft: Draft = { ...emptyDraft(form), more: { app: app.id } }
+  const first = openedByFirst(app)
+  return first === null ? draft : withRules(draft, { actions: new Set(first), starts: new Set() })
+}
 
 /** Something that a system wants only so that it can tell by itself what is new. */
 const isOnlyForEvents = ({ starts = {} }: AppDescription, setting: string): boolean => Object.values(starts).some(({ event }) => event !== undefined && JSON.stringify(event).includes(setting))
@@ -64,6 +71,7 @@ export function wordsOfApp(app: AppDescription, language: 'en' | 'de'): FormWord
       return OF_APP.field(place)
     },
     part(part) {
+      if (part.name === 'signing_key' && typeof key?.as === 'object' && 'signs' in key.as && key.as.signs) return say(key.as.signs.title)
       // the key of a service account is a file of the system, and no private key that somebody has made
       if (part.name === 'key' && part.isLong) return service_account && !certificate ? say(service_account.title) : partWords(part)
       return part.isLong || part.name === 'secret' || part.name === 'key_password' || !key ? partWords(part) : say(key.title)

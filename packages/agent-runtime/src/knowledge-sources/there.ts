@@ -108,7 +108,7 @@ export function linesOf(items: readonly SourceChange[]): ListedLines {
  * What says whether a file has to be read again. Its folder is none of it: one that was only moved has the same text. Null: the system says no version, so nobody knows without its bytes.
  */
 export const markOfVersion = ({ version, title, type }: Pick<FileThere, 'version' | 'title' | 'type'>): string | null => (version === null ? null : sha256('version', version, title, type).slice(0, 40))
-export const markOfBytes = ({ title, type }: Pick<FileThere, 'title' | 'type'>, bytes: Uint8Array): string => sha256('bytes', createHash('sha256').update(bytes).digest('hex'), title, type).slice(0, 40)
+export const markOfDigest = ({ title, type }: Pick<FileThere, 'title' | 'type'>, digest: string): string => sha256('bytes', digest, title, type).slice(0, 40)
 
 interface FolderOfSource {
   id: string
@@ -176,6 +176,24 @@ export function placedFiles(files: readonly FileThere[], folders: readonly Folde
     return folder === null ? [] : [{ ...file, folder, isSharedAnew }]
   })
   return { files: placed, hasPlace: topFolder === null || byId.has(topFolder) }
+}
+
+/**
+ * Whether one of these changes is about a file below the chosen folder, or about who may read one (KNW-7). A system says what is new in a whole library, and most of that is about other folders.
+ * `files` and `folders`: as the last listing has left them.
+ */
+export function isAbout(items: readonly SourceChange[], { files, folders, topFolder }: { files: readonly FileThere[]; folders: readonly FolderOfSource[]; topFolder: string }): boolean {
+  const lines = linesOf(items)
+  const named = new Set([...lines.files, ...lines.folders].map(({ id }) => id).concat(lines.gone))
+  if (named.has(topFolder)) return true
+  const foldersNow = new Map(folders.map((folder) => [folder.id, { ...folder, isSharedAnew: false }]))
+  const filesNow = new Map(files.map((file) => [file.id, file]))
+  for (const id of lines.gone) for (const all of [foldersNow, filesNow]) all.delete(id)
+  for (const folder of lines.folders) foldersNow.set(folder.id, { ...folder, isSharedAnew: lines.shared.includes(folder.id) })
+  for (const file of lines.files) filesNow.set(file.id, file)
+  const before = new Map(placedFiles(files, folders.map((folder) => ({ ...folder, isSharedAnew: false })), topFolder).files.map((file) => [file.id, file]))
+  const now = placedFiles([...filesNow.values()], [...foldersNow.values()], topFolder).files
+  return now.length !== before.size || now.some((file) => ((was) => !was || named.has(file.id) || file.isSharedAnew || file.folder.join('/') !== was.folder.join('/'))(before.get(file.id)))
 }
 export const folderWords = (folder: readonly string[]): string | null => (folder.length === 0 ? null : folder.join(' / ').slice(0, 2_000))
 

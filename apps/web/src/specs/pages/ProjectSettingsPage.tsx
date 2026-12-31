@@ -214,86 +214,89 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="settings" bar={<SettingsBar org={org} project={project} client={client} controls={controls} />}>
-      <div className="flex min-w-0 flex-col gap-3 md:flex-row md:items-start md:gap-6" data-project-settings={tab}>
-        <nav aria-label={t('specs.project.settings.label')} className="max-md:rounded-md max-md:bg-background md:rounded-xl md:border md:border-border md:bg-raised md:shadow-lift-1 sticky top-0 z-10 flex min-w-0 flex-col md:top-4 md:max-h-[calc(100dvh-6rem)] md:w-52 md:shrink-0 lg:w-56">
-          {/* the bar right above says it */}
-          <label className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm font-medium md:hidden">
-            <span className="sr-only">{t('specs.project.settings.label')}</span>
-            <select
-              className="min-h-11 w-full rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm"
-              value={tab}
-              onChange={event => {
-                const next = tabs.find(item => item === event.target.value)
-                if (next) navigateShell(projectSettingsPath(org.slug, project.key, next), { byLink: true })
-              }}
-              data-settings-section=""
-            >
-              {!opened && <option value={tab}>{t(SETTINGS_TAB_KEYS[tab])}</option>}
+      {/* Beside the settings only where both have room: with large letters the menu alone would fill the page */}
+      <div className="@container min-w-0">
+        <div className="flex min-w-0 flex-col gap-3 md:@[30rem]:flex-row md:@[30rem]:items-start md:@[30rem]:gap-6" data-project-settings={tab}>
+          <nav aria-label={t('specs.project.settings.label')} className="sticky top-0 z-10 flex min-w-0 flex-col rounded-md bg-background md:@[30rem]:top-4 md:@[30rem]:max-h-[calc(100dvh-6rem)] md:@[30rem]:w-52 md:@[30rem]:shrink-0 md:@[30rem]:rounded-xl md:@[30rem]:border md:@[30rem]:border-border md:@[30rem]:bg-raised md:@[30rem]:shadow-lift-1 lg:@[30rem]:w-56">
+            {/* the bar right above says it */}
+            <label className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm font-medium md:@[30rem]:hidden">
+              <span className="sr-only">{t('specs.project.settings.label')}</span>
+              <select
+                className="min-h-11 w-full rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm"
+                value={tab}
+                onChange={event => {
+                  const next = tabs.find(item => item === event.target.value)
+                  if (next) navigateShell(projectSettingsPath(org.slug, project.key, next), { byLink: true })
+                }}
+                data-settings-section=""
+              >
+                {!opened && <option value={tab}>{t(SETTINGS_TAB_KEYS[tab])}</option>}
+                {groups.map(group => (
+                  <optgroup key={group.id} label={t(group.titleKey)}>
+                    {group.tabs.map(item => <option key={item} value={item}>{t(SETTINGS_TAB_KEYS[item])}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+            <div ref={navList} data-specs-segments="spacious" className="hidden min-h-0 overflow-x-hidden overflow-y-auto [scrollbar-width:thin] md:@[30rem]:block md:@[30rem]:rounded-t-none">
               {groups.map(group => (
-                <optgroup key={group.id} label={t(group.titleKey)}>
-                  {group.tabs.map(item => <option key={item} value={item}>{t(SETTINGS_TAB_KEYS[item])}</option>)}
-                </optgroup>
+                <div key={group.id} className="not-first:mt-3" data-settings-group={group.id}>
+                  <p id={`${id}-${group.id}`} className="px-3 pt-1 pb-1.5 text-label-sm text-foreground/70">{t(group.titleKey)}</p>
+                  <ul aria-labelledby={`${id}-${group.id}`} className="flex w-full flex-col gap-0.5">
+                    {group.tabs.map(item => {
+                      const Icon = SETTINGS_TAB_ICONS[item]
+                      const active = item === tab
+                      return (
+                        <li key={item}>
+                          <ShellLink
+                            href={projectSettingsPath(org.slug, project.key, item)}
+                            aria-current={active ? 'page' : undefined}
+                            data-settings-tab={item}
+                            className={`flex min-h-9 items-center gap-2.5 border-s-2 px-2.5 py-1.5 text-label-sm whitespace-nowrap no-underline focus-visible:ring-inset md:whitespace-normal ${active ? 'border-accent bg-accent-tint font-semibold text-accent' : 'border-transparent font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
+                          >
+                            <Icon aria-hidden="true" className="size-4 shrink-0" />
+                            <span className="min-w-0 wrap-anywhere">{t(SETTINGS_TAB_KEYS[item])}</span>
+                          </ShellLink>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
               ))}
-            </select>
-          </label>
-          <div ref={navList} data-specs-segments="spacious" className="hidden min-h-0 overflow-x-hidden overflow-y-auto [scrollbar-width:thin] md:block md:rounded-t-none">
-            {groups.map(group => (
-              <div key={group.id} className="not-first:mt-3" data-settings-group={group.id}>
-                <p id={`${id}-${group.id}`} className="px-3 pt-1 pb-1.5 text-label-sm text-foreground/70">{t(group.titleKey)}</p>
-                <ul aria-labelledby={`${id}-${group.id}`} className="flex w-full flex-col gap-0.5">
-                  {group.tabs.map(item => {
-                    const Icon = SETTINGS_TAB_ICONS[item]
-                    const active = item === tab
-                    return (
-                      <li key={item}>
-                        <ShellLink
-                          href={projectSettingsPath(org.slug, project.key, item)}
-                          aria-current={active ? 'page' : undefined}
-                          data-settings-tab={item}
-                          className={`flex min-h-9 items-center gap-2.5 border-s-2 px-2.5 py-1.5 text-label-sm whitespace-nowrap no-underline focus-visible:ring-inset md:whitespace-normal ${active ? 'border-accent bg-accent-tint font-semibold text-accent' : 'border-transparent font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
-                        >
-                          <Icon aria-hidden="true" className="size-4 shrink-0" />
-                          <span className="min-w-0 wrap-anywhere">{t(SETTINGS_TAB_KEYS[item])}</span>
-                        </ShellLink>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
-            ))}
+            </div>
+          </nav>
+          <div className={`${SPECS_PANEL} @container min-w-0 flex-1 p-4 sm:p-5`}>
+            {openedBy && (
+              <section className="flex min-w-0 flex-col gap-2">
+                <h2 className="text-title">{t(SETTINGS_TAB_KEYS[tab])}</h2>
+                <ClosedToRole org={org} project={project} client={client} opens={openedBy} />
+              </section>
+            )}
+            {opened === 'general' && <GeneralSettings org={org} project={project} client={client} controls={controls} />}
+            {opened === 'members' && <MembersSettings org={org} project={project} client={client} onProjectChanged={() => void controls.reload()} />}
+            {opened === 'parts' && <AreasSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+            {opened === 'guests' && <GuestsSettings org={org} project={project} client={client} />}
+            {opened === 'repositories' && (projectAllows(project, 'repositories.manage') ? <RepositoriesSettings org={org} project={project} client={client} /> : <ConnectedRepositories org={org} project={project} client={client} />)}
+            {opened === 'pull-requests' && <PullRequestSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+            {/* an agent checks for differences; what new code no document names is found without one */}
+            {opened === 'drift-checks' && (usesAi ? <DriftSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} /> : <NewCodeNotices org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />)}
+            {opened === 'feedback-form' && <FeedbackFormSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+            {opened === 'templates' && <TemplatesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+            {opened === 'terms' && <TermsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+            {opened === 'variants' && <VariantsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+            {opened === 'approvals' && <ApprovalsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+            {opened === 'statuses' && <StatusesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+            {opened === 'design-categories' && <DesignCategoriesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+            {opened === 'test-accounts' && <TestAccountsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+            {opened === 'standards' && <ProjectStandardsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+            {opened === 'security-contacts' && <SecurityContactsSettings org={org} project={project} client={client} onChanged={() => void controls.reload()} />}
+            {opened === 'requests' && <RequestSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+            {opened === 'programmes' && <ProgrammesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+            {opened === 'tickets' && <TrackersSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+            {opened === 'figma' && <FigmaSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+            {opened === 'publishing' && <PublishingSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+            {opened === 'urgent-fixes' && <UrgentFixSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           </div>
-        </nav>
-        <div className={`${SPECS_PANEL} @container min-w-0 flex-1 p-4 sm:p-5`}>
-          {openedBy && (
-            <section className="flex min-w-0 flex-col gap-2">
-              <h2 className="text-title">{t(SETTINGS_TAB_KEYS[tab])}</h2>
-              <ClosedToRole org={org} project={project} client={client} opens={openedBy} />
-            </section>
-          )}
-          {opened === 'general' && <GeneralSettings org={org} project={project} client={client} controls={controls} />}
-          {opened === 'members' && <MembersSettings org={org} project={project} client={client} onProjectChanged={() => void controls.reload()} />}
-          {opened === 'parts' && <AreasSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {opened === 'guests' && <GuestsSettings org={org} project={project} client={client} />}
-          {opened === 'repositories' && (projectAllows(project, 'repositories.manage') ? <RepositoriesSettings org={org} project={project} client={client} /> : <ConnectedRepositories org={org} project={project} client={client} />)}
-          {opened === 'pull-requests' && <PullRequestSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {/* an agent checks for differences; what new code no document names is found without one */}
-          {opened === 'drift-checks' && (usesAi ? <DriftSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} /> : <NewCodeNotices org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />)}
-          {opened === 'feedback-form' && <FeedbackFormSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {opened === 'templates' && <TemplatesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {opened === 'terms' && <TermsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {opened === 'variants' && <VariantsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {opened === 'approvals' && <ApprovalsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {opened === 'statuses' && <StatusesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {opened === 'design-categories' && <DesignCategoriesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {opened === 'test-accounts' && <TestAccountsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {opened === 'standards' && <ProjectStandardsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {opened === 'security-contacts' && <SecurityContactsSettings org={org} project={project} client={client} onChanged={() => void controls.reload()} />}
-          {opened === 'requests' && <RequestSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {opened === 'programmes' && <ProgrammesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {opened === 'tickets' && <TrackersSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {opened === 'figma' && <FigmaSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {opened === 'publishing' && <PublishingSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {opened === 'urgent-fixes' && <UrgentFixSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
         </div>
       </div>
     </ProjectFrame>

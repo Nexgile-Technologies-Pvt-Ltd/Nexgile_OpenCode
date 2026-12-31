@@ -1,6 +1,7 @@
 /** CTL-7 (#2387): who chooses, who signs in, whose sign-in a call has, and how each of them ends. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { DESK_CLIENT, DESK_PEOPLE, deskKey } from '../../../../../../infra/dev/fake-oauth-mcp/tickets.ts'
+import { HOME, OFFICE, onlyFromOffice } from '../../../../test/helpers/address-list.ts'
 import { A, API, app, ask, askStates, at, audits, B, beginIn, bootstrapTokenOf, call, choose, choosesThere, clear, closeWorld, comesBack, desk, deskUrl, flip, FLAG, isThere, KEYED, limits, log, look, MCP, me, mine, noOf, ok, openWorld, P, report, shared, signIn, sources, states, Talk, tryReport, w, whyNot } from './world.ts'
 
 beforeAll(() => openWorld('persons'))
@@ -65,10 +66,10 @@ describe('a call goes out as the person whom it serves', () => {
     await signIn(P.admin, id, 'mia')
     // the same address twice is one source: the second choice was for the first one's
     expect(keyed).toBe(id)
-    const res = await ask(ws.session, { source: id, for: person(P.admin), path: '/echo?a=1', headers: { authorization: 'Bearer mine', cookie: 'x=1', 'x-nexgile-person': 'x', 'x-forwarded-for': '1.2.3.4', 'X-Own': 'kept' } })
+    const res = await ask(ws.session, { source: id, for: person(P.admin), path: '/echo?a=1', headers: { authorization: 'Bearer mine', cookie: 'x=1', 'x-nexgile-person': 'x', 'x-nexgile-cowork-thread': 't', 'x-forwarded-for': '1.2.3.4', 'X-Own': 'kept' } })
     const text = await res.text()
     const { headers } = JSON.parse(text) as { headers: Record<string, string | undefined> }
-    expect<unknown>([headers.authorization, headers.cookie, headers['x-nexgile-person'], headers['x-forwarded-for'], headers['x-own']]).toEqual(['Bearer [hidden]', undefined, undefined, undefined, 'kept'])
+    expect<unknown>([headers.authorization, headers.cookie, headers['x-nexgile-person'], headers['x-nexgile-cowork-thread'], headers['x-forwarded-for'], headers['x-own']]).toEqual(['Bearer [hidden]', undefined, undefined, undefined, undefined, 'kept'])
     expect(res.headers.get('x-asked-with')).toBe('Bearer [hidden]')
     expect(text).not.toContain('made-up-access')
     const cookie = await ask(ws.session, { source: id, for: person(P.admin), path: '/me' })
@@ -427,6 +428,20 @@ describe('an administrator chooses', () => {
     expect((await me(P.viewer, 'POST', `/${A}/${id}`, {})).status).toBe(404)
     expect((await me(null, 'GET')).status).toBe(401)
     expect(await mine(P.viewer)).toEqual([])
+    // CTL-4: from an address that the organisation did not list, its sources are not in the list, and nobody signs in or out there
+    await flip('cloud.ip_list', true)
+    await onlyFromOffice(w, A, 'on', [app])
+    try {
+      const from = (ip: string, who: typeof P.editor, method: string, path = '', body?: unknown) => app.call(who, method, `/api/v1/me/source-sign-ins${path}`, body, { 'x-test-ip': ip })
+      const listed = async (ip: string) => (ok(await from(ip, P.editor, 'GET')).items as Array<{ id: string }>).some((one) => one.id === id)
+      expect([await listed(HOME), await listed(OFFICE)]).toEqual([false, true])
+      for (const [method, body] of [['POST', {}], ['DELETE', undefined]] as const) {
+        expect((await from(HOME, P.editor, method, `/${A}/${id}`, body)).body.error.code).toBe('address_refused')
+        expect((await from(HOME, P.outsider, method, `/${A}/${id}`, body)).body.error.code).toBe('not_found')
+      }
+    } finally {
+      await onlyFromOffice(w, A, null, [app])
+    }
     // an administrator who is not in the workspace
     await w.t.admin`delete from workspace_access where workspace_id = ${ws.id} and user_id = ${P.admin.userId}`
     expect((await call('PUT', at(ws, 'tickets'), { mode: 'all', version: 1 }, P.admin)).status).toBe(404)

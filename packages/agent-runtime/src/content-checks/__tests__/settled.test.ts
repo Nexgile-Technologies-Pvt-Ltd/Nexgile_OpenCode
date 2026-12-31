@@ -1,10 +1,11 @@
 /** What a person reads while a model still writes (CHT-2): nothing that an area hides shows, not for a moment and not in part, wherever the text is cut. */
 import { describe, expect, test } from 'bun:test'
-import { CONTENT_MEANINGS, CONTENT_SHAPES, type ContentShape, type ModelAnswer } from '../../contracts/index.ts'
+import { CONTENT_MEANINGS, type ContentShape, type ModelAnswer, USUAL_SHAPES } from '../../contracts/index.ts'
 import { type ContentPolicy, createContentChecks, judgedCheck, MemoryHiddenValues, parseContentPolicy, topicCheck } from '../index.ts'
 import { brokenAt } from '../harm/__tests__/ways-to-write.ts'
 import { scriptedJudge } from '../judged/__tests__/scripted-judge.ts'
-import { numberSamples } from './number-samples.ts'
+import { chosenTexts } from './chosen-texts.ts'
+import { MORE_FORMS, numberSamples } from './number-samples.ts'
 import { Maker, randomFrom, testSet } from './test-set.ts'
 import { openAt, unfinished } from '../unfinished.ts'
 
@@ -14,7 +15,7 @@ const STREAMS = Number(process.env.STREAMS ?? 160)
 const CARD = '4006 7346 9252 3202'
 const IBAN = 'DE59 6474 3673 4820 9907 88'
 
-const BY_SHAPE = CONTENT_SHAPES.filter((kind) => !(CONTENT_MEANINGS as readonly ContentShape[]).includes(kind))
+const BY_SHAPE = USUAL_SHAPES.filter((kind) => !(CONTENT_MEANINGS as readonly ContentShape[]).includes(kind))
 const OWN = [
   { name: 'Code names', words: ['Project Falcon', 'Falkenhorst', 'Café Noir', '北京 项目', '秘密'] },
   { name: 'Customer number', pattern: 'K-[0-9]{6}' },
@@ -206,6 +207,32 @@ describe('what a person may read', () => {
     expect(asked()).toBe(0)
     await checks.check(at)
     expect(asked()).toBe(1)
+  })
+})
+
+describe('kinds that are found by choice (GRD-7)', () => {
+  const by = (...kinds: ContentShape[]): ContentPolicy => parseContentPolicy({ shownToPeople: [], places: { to_system: Object.fromEntries(kinds.map((kind) => [kind, 'hide'])) } })
+
+  test.each(['time', 'age', 'link'] as const)('%s: cut at every place, nothing shows that is hidden in the end', async (kind) => {
+    for (const { text } of chosenTexts().filter((one, i) => one.kind === kind && i % 5 === 0)) await everyCut(`${text} And so on.`, by(kind))
+  }, 60_000)
+
+  test('numbers of devices, and those of the countries that came with them', async () => {
+    const kinds = by('device_number', 'tax_id', 'national_id', 'health_id', 'passport', 'driving_licence')
+    for (const { text } of numberSamples(new Maker(randomFrom(7)), 1, MORE_FORMS)) await everyCut(`${text} And so on.`, kinds)
+  }, 60_000)
+
+  test('a time that goes on in words waits for the last of them', async () => {
+    expect(await reader(by('time')).shown('Come at half past ')).toBe('')
+    expect(await reader(by('time')).shown('Come to our office in the town, where many people work each day, at half past ten and ')).toStartWith('Come to our office in the town')
+  })
+
+  test('nothing before the end where days are hidden or moved: one that a model has worked out is known when the answer is whole', async () => {
+    const at = async (policy: ContentPolicy) => createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => policy }).settledTo!(AT, 'Hello all ')
+    expect(await at(by('date'))).toBeNull()
+    expect(await at(parseContentPolicy({ places: { to_model: { date: 'hide' } }, hiddenAs: { date: 'moved' } }))).toBeNull()
+    // the sign of a hidden day says nothing, so nobody works another one out
+    expect(await at(parseContentPolicy({ places: { to_model: { date: 'hide' } } }))).toBe(10)
   })
 })
 

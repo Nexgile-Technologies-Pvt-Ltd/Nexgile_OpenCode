@@ -5,6 +5,7 @@ import { AnswerSourcesSchema } from './answer-sources.ts'
 import { type DataSchema, DataSchemaSchema, type ObjectData, ObjectDataSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { CallersSchema, type OfOther, type OfOwn, otherFields, otherProblem } from './others.ts'
+import { PublicSchema } from './public-agents.ts'
 import { SHEET_KINDS } from './sheet-kinds.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, TitleSchema, noneTwice, reference, text } from './text.ts'
 import { DurationSchema, type Json, JsonSchema, MoneySchema, TemplateSchema, TimeZoneSchema } from './values.ts'
@@ -280,6 +281,7 @@ export const ChatSchema = z.strictObject({
     .superRefine(noneTwice)
     .describe('What it may put beside the chat, with versions: [chart, table, document]. A program takes the numbers from what was read. Without it, it answers in words.')
     .optional(),
+  public: PublicSchema.describe('Only for an agent that is made for people without an account, on a website. Then "open_to" is [role:visitor], and nobody reaches it before an administrator of the area has opened it, with a reason.').optional(),
 })
 export type Chat = z.infer<typeof ChatSchema>
 
@@ -288,6 +290,31 @@ export const SignOfLifeSchema = z.strictObject({
   question: text({ max: PACKAGE_LIMITS.signOfLife }).describe('A question that every version of the agent can answer in one sentence, such as "Which refunds do you take care of?". No names, no numbers of cases and nothing secret: it goes to the model each time.'),
 })
 export type SignOfLife = z.infer<typeof SignOfLifeSchema>
+
+/** How a list stands in what a model reads: as JSON, in a short form with the names of the fields only once, or in the one of both that is better for it. */
+export const LIST_FORMS = ['json', 'table', 'itself'] as const
+export type ListForm = (typeof LIST_FORMS)[number]
+/** Where lists stand in what a model reads and writes. */
+export const LIST_PLACES = ['input', 'tools', 'knowledge', 'answer'] as const
+export type ListPlace = (typeof LIST_PLACES)[number]
+
+export const ListsSchema = z
+  .strictObject({
+    as: z.enum(LIST_FORMS).describe('"json": as JSON, with the names of the fields at every entry. "table": in a short form, with the names once and one line for each entry. "itself": the short form for lists of similar objects with more than ten entries, and JSON for all others.').optional(),
+    input: z.enum(LIST_FORMS).describe('Only for what a step gives to the agent. Without it, "as" holds.').optional(),
+    tools: z.enum(LIST_FORMS).describe('Only for what its tools and helpers answer. Without it, "as" holds.').optional(),
+    knowledge: z.enum(LIST_FORMS).describe('Only for the objects and rules of the package that it is told about. Without it, "as" holds.').optional(),
+    answer: z.enum(LIST_FORMS).describe('Only for its own answer. "table" asks the model for the short form, "itself" lets it choose, and "json" takes nothing but JSON. Either is read back and checked against "output". Without it, "as" holds, and the model may choose.').optional(),
+  })
+  .refine((lists) => Object.values(lists).some((form) => form !== undefined), { error: 'Say at least how lists stand everywhere: { as: itself }.' })
+export type Lists = z.infer<typeof ListsSchema>
+/** The form at one place. Without the field, everything is JSON, as before. */
+export const listFormAt = (lists: Lists | undefined, place: ListPlace): ListForm => {
+  if (!lists) return 'json'
+  // nobody has asked for an answer in the short form, so the model may choose
+  if (place === 'answer') return lists.answer ?? (lists.as === 'table' ? 'itself' : (lists.as ?? 'json'))
+  return lists[place] ?? lists.as ?? 'json'
+}
 
 /** In quotes, as every number with a point in this format. */
 export const TemperatureSchema = z
@@ -336,6 +363,7 @@ export const AgentSchema = z
     write_files: WriteFilesSchema.describe('The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. A file with the name of an earlier one of the case is its next version. The area has to work with files.').optional(),
     input: ObjectDataSchema.describe('What a step gives to the agent. Without it, the agent gets only its instructions.').optional(),
     output: ObjectDataSchema.describe('The shape of the answer. An answer of another shape is refused.'),
+    lists: ListsSchema.describe('How lists stand in what the model reads: as JSON, or in a short form that needs fewer tokens. For all places, or for one of them. Only the text for the model is another one: what is kept and shown stays as it is. Without it, everything is JSON.').optional(),
     sources: AnswerSourcesSchema.describe('Whether every sentence of its answer has to rest on what it has read, and what becomes of an answer with too few of them. It holds for the texts of an answer, and in a conversation for each message of the agent.').optional(),
     chat: ChatSchema.describe('Only for an agent that people talk with: who may do it, how long a conversation is kept, and what it may cost. An action that it can use there needs a limit or an approval.').optional(),
     team: TeamSchema.describe('Only for an agent that asks others: its helpers, and what they may do.').optional(),

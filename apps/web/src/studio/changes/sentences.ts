@@ -54,7 +54,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('example.also example.query example.question number.also number.day number.object number.unit object.questions.also object.questions.connection object.questions.time_zone object_field.also object_field.examples', PLAIN),
   ...all('link.from.object link.to.object manifest.name manifest.title manifest.version model.reserve model.tested_with object.table object_field.column', PLAIN),
   ...all('read.connection read.object step.action step.agent step.connection step.event step.function step.model step.read step.result step.rule step.script step.template step.title', PLAIN),
-  ...all('agent.open_to step.package step.release workflow.open_to', PLAIN),
+  ...all('agent.open_to step.connections step.package step.release workflow.open_to', PLAIN),
   ...all('step.version step.workflow test.action test.agent test.expect.judge test.expect.result test.rule test.title test.workflow trigger.time_zone trigger.title', PLAIN),
   ...all('workflow.time_zone workflow.title', PLAIN),
   // the sentence says it all
@@ -65,6 +65,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('agent_call.message call.xml model.description policy policy.statement row.note document.body fact.words script skill.body skill.description step.by step.content step.description step.goal step.message step.question step.text test.description', TEXT),
   ...all('action.limit.reason approval.reason workflow.description', TEXT),
   ...all('mail.subject mail.text mail.page', TEXT),
+  ...all('public.words.closed public.words.data public.words.greeting public.words.other_way', TEXT),
   ...all('call.answer call.body call.soap mail.fields test.expect.alike test.start wish.start', DATA),
   // numbers, times and money
   ...all('agent.budget.money agent.chat.budget.money step.budget.money step.worker.budget.money workflow.budget.money', { as: v.money }),
@@ -101,7 +102,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('test.kept test.expect.kept', { as: v.keptInTest }),
   ...all('trigger.case_key trigger.input trigger.with workflow.case.key workflow.output', { as: v.any }),
   ...all('row.when', { as: v.cell }),
-  ...all('browser.browse browser.steps call.about call.page call.fetch call.make_folder call.name call.named call.put call.remove_file', { as: v.any }),
+  ...all('browser.browse browser.steps call.about call.ask_web call.country call.language call.page call.since call.until call.fetch call.make_folder call.name call.named call.put call.remove_file', { as: v.any }),
   ...all('call.files_in call.from call.into', { as: v.filePlace }),
   ...all('call.where', { as: v.where }),
   ...all('link.when', { as: v.linkWhen }),
@@ -111,6 +112,12 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('mail.texts.en mail.texts.de', { as: inside('subject', v.any) }),
   ...all('mail.allow', { as: v.word('inMail') }),
   ...all('mail.button mail.design mail.no', PLAIN),
+  // an agent for people without an account
+  ...all('agent.chat.public agent.chat.public.look', {}),
+  ...all('public.texts.en public.texts.de', { as: inside('name', v.any) }),
+  ...all('public.words.name public.words.questions public.look.color public.look.sign agent.chat.public.privacy public.hand_over.workflow public.hand_over.contact public.hand_over.message public.hand_over.talk', PLAIN),
+  ...all('agent.chat.public.hand_over', { as: inside('workflow', v.plain) }),
+  ...all('agent.chat.public.tools', { as: v.visitorTool }),
   ...all('mail.facts', { as: v.mailFact }),
   ...all('outside.people', { as: v.outsidePerson }),
   ...all('outside.files', { as: v.any }),
@@ -120,6 +127,10 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // rules for texts
   ...all('content_rules.data content_rules.harm content_rules.own content_rules.topics', { as: v.textRule }),
   ['content_rules.orders_wait', {}],
+  // what is left to read of a hidden date and link (GRD-7)
+  ['content_rules.hidden_as', {}],
+  ['hidden_as.date', { as: v.word('hiddenDate') }],
+  ['hidden_as.link', { as: v.word('hiddenLink') }],
   // what an agent is there for, and texts without sense (GRD-5)
   ['content_rules.only_topics', { as: v.topicNames }],
   ['content_rules.sense', {}],
@@ -153,6 +164,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('agent.mode', { as: v.word('mode') }),
   ...all('agent_call.asks_back', { as: v.word('asksBack') }),
   ...all('call.by', { as: v.word('searchBy') }),
+  ...all('call.finds', { as: v.word('finds') }),
   ...all('call.change', { as: v.word('change') }),
   ...all('connection.access', { as: v.word('access') }),
   ...all('connection.kind', { as: v.word('connection') }),
@@ -208,6 +220,8 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['agent.memory', { as: v.memory }],
   ['agent.memory.propose', { as: v.proposes }],
   ...all('agent.sources step.sources', { as: v.sourcesOfAnswer }),
+  ...all('agent.lists', { as: v.formsOfLists }),
+  ...all('agent.lists.as agent.lists.input agent.lists.tools agent.lists.knowledge agent.lists.answer', { as: v.word('lists') }),
   ...all('agent.sources.least step.sources.least', { as: v.share }),
   ...all('agent.sources.below step.sources.below', { as: v.word('sourcesBelow') }),
   ['agent.prompts', { as: v.prompt }],

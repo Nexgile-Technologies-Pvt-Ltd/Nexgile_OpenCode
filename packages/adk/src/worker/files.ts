@@ -21,7 +21,7 @@ export interface CallFiles {
    */
   read(file: string): Promise<CallFile>
   /**
-   * Hands a file over that the function has made, of 50 MB at most. What it gives stands for the file in the output, at a field with the format "file". One that is in no output is deleted.
+   * Hands a file over that the function has made, of 50 MB at most, or as much as the area takes when that is more: 100 MB. What it gives stands for the file in the output, at a field with the format "file". One that is in no output is deleted.
    *
    * @example
    * return { letter: await files.give({ name: 'letter.pdf', bytes }) }

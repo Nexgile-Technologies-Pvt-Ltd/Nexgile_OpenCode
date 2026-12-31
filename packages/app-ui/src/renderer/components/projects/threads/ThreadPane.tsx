@@ -32,6 +32,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowDownToLine, ArrowLeft, CheckCircle2, ChevronRight, ExternalLink, FileDiff, FolderInput, GitMerge, Lightbulb, Link2, ListOrdered, Loader2, Maximize2, Minimize2, MoreHorizontal, Pause, Play, RotateCcw, Square, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
+import { OpenInVsCodeItem } from '@/components/files/OpenInVsCode'
 import { Button, IconButton } from '@/components/ui/button'
 import { Markdown } from '@/components/markdown'
 import { useSetAtom } from 'jotai'
@@ -40,7 +41,7 @@ import { appendRestoredInput } from '@/lib/input-text'
 import type { ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { AppShellProvider, useAppShellContext, useOptionalAppShellContext, type AppShellContextType } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
-import { threadMachinesOfHost, useRightsAllow } from '@/host'
+import { ownUseOfHost, threadMachinesOfHost, useRightsAllow } from '@/host'
 import { useMessageBox } from '@/hooks/useMessageBox'
 import { useReconnectCount } from '@/hooks/useReconnectCount'
 import { hasOpenOverlay } from '@/lib/overlay-detection'
@@ -53,6 +54,7 @@ import { ThreadColorStripe } from './ProjectOverview'
 import { ThreadCardChecks } from './ThreadChecks'
 import { ThreadStartedLine } from './ThreadStarted'
 import { ThreadBudgetLine, ThreadWaitsLine } from './ThreadWaits'
+import { ThreadIncident } from './ThreadIncident'
 import { ThreadOutside } from './ThreadOutside'
 import { TextWithCode } from './TextWithCode'
 import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
@@ -86,6 +88,7 @@ import {
   StyledDropdownMenuItem,
   StyledDropdownMenuSeparator,
 } from '@/components/ui/styled-dropdown'
+import { useThreadEditorPlace } from './thread-editor-place'
 import { LooksOnly, LooksOnlyContext, NoStartRight } from '@/components/NoStartRight'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
@@ -127,7 +130,7 @@ function useThreadSteps(workspaceId: string, projectSlug: string, thread: Thread
   return { steps, more, rewind, state: stepsState(steps, failed), load }
 }
 
-export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsConnection, runInsights, pausedAt, runningElsewhere, onClose, onBackToList, expanded, onToggleExpand, onStop }: {
+export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsConnection, runInsights, changes, pausedAt, runningElsewhere, onClose, onBackToList, expanded, onToggleExpand, onStop }: {
   workspaceId: string
   projectSlug: string
   thread: ThreadRecord
@@ -141,6 +144,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   runningElsewhere?: boolean
   /** Opened from What went wrong? in the project chat: it runs as the pane opens. */
   runInsights?: boolean
+  /** Opens at "Review changes". */
+  changes?: boolean
   /** Closes the panel: the project chat alone again. */
   onClose: () => void
   /** "Threads" in the header: back to the project's threads list. */
@@ -151,6 +156,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   onStop: (threadId: string) => void
 }) {
   const { t } = useTranslation()
+  const OwnUsePart = ownUseOfHost()?.Part
   const titleId = useId()
   const isPhone = !!useOptionalAppShellContext()?.isCompactMode
   const state = threadState(thread)
@@ -159,8 +165,9 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   const looksOnly = useLooksOnly(thread)
   const looksBack = !!thread.lastReport || (!!thread.stopped && thread.stopped.reason !== 'rewound') || !!thread.resolvedAt
   // Another thread opened here starts on its chat (on What went wrong? when opened from it).
-  const [view, setView] = useState<PaneView>(runInsights ? 'insights' : 'chat')
-  useEffect(() => { setView(runInsights ? 'insights' : 'chat') }, [thread.id, runInsights])
+  const first: PaneView = runInsights ? 'insights' : changes ? 'review' : 'chat'
+  const [view, setView] = useState<PaneView>(first)
+  useEffect(() => { setView(first) }, [thread.id, first])
   /** What Review changes lists: "#1 · 2 files, +61 −1". */
   const [changed, setChanged] = useState<string>()
   const toggle = (next: PaneView) => setView(current => (current === next ? 'chat' : next))
@@ -172,6 +179,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   const moveBack = moveBackState(thread)
   const held = !!pausedAt || !!runningElsewhere
   const hasWorktree = !!thread.worktree && !thread.worktreeRemovedAt
+  const editorPlace = useThreadEditorPlace(thread)
   const showsChat = view === 'chat' && started
   const { handleEscapePress } = useEscapeInterrupt()
   // The pane is "in use" from a click or focus inside it until one elsewhere, as the app's focused
@@ -256,9 +264,12 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
       <ThreadStartedLine thread={thread} />
       {/* DOR-1: who started it from outside the app, the words that came, and the way back. */}
       <ThreadOutside thread={thread} />
+      {/* AUT-6: what it found out about its alarm. */}
+      <ThreadIncident thread={thread} />
       {/* THR-10: what it waits for; its spend, and Approve / Deny at its budget. */}
       <ThreadWaitsLine thread={thread} threads={threads} ways />
       {thread.budget && <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
+      {!!thread.budget?.spentUsd && OwnUsePart && <OwnUsePart of={{ threadId: thread.id, ...(thread.sessionId ? { sessionId: thread.sessionId } : {}) }} cost={thread.budget.spentUsd} className="px-1" />}
       {thread.rewound && <ThreadRewoundLine thread={thread} undo={{ workspaceId, projectSlug, disabled: held }} />}
       {!thread.machine && asksYou}
       {/* THR-13: its other repositories and folders, and its folder request (Allow reading / Allow changes / Deny). */}
@@ -312,6 +323,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
             <span className="flex-1">{t('threads.pane.openChat')}</span>
           </StyledDropdownMenuItem>
         )}
+        <OpenInVsCodeItem place={editorPlace} />
         {thread.resolvedAt && !thread.movedToFolderAt && !looksOnly && (
           <StyledDropdownMenuItem disabled={busy} onClick={() => run('reopenThread')} data-testid="thread-reopen">
             <RotateCcw className="h-3.5 w-3.5" />
@@ -595,6 +607,7 @@ function ThreadSteps({ workspaceId, projectSlug, thread }: { workspaceId: string
  */
 function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection, readOnly }: { workspaceId: string; projectSlug: string; thread: ThreadRecord; threadsConnection?: string; readOnly?: boolean }) {
   const { t } = useTranslation()
+  const OwnUseSign = ownUseOfHost()?.Sign
   const [text, setText] = useState('')
   const { sends, typed, spellCheck } = useMessageBox()
   const [sending, setSending] = useState(false)
@@ -635,7 +648,7 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection,
             sendTestId="thread-pane-send"
           />
         }
-        toolbarEnd={!readOnly ? <ThreadModelPicker workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} inheritedConnection={threadsConnection} /> : undefined}
+        toolbarEnd={!readOnly ? <>{OwnUseSign && <OwnUseSign work="thread" isWorking={!!thread.running} />}<ThreadModelPicker workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} inheritedConnection={threadsConnection} /></> : undefined}
         toolbarTestId="thread-profile"
       >
         <ComposerTextarea

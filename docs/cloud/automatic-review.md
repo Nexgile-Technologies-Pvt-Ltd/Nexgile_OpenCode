@@ -52,7 +52,7 @@ Write what matters to your team into a file `REVIEW.md` at the top of the reposi
   old ones.
 - Up to 32,000 characters of a file are read, and 40,000 for one review; a file of more than a megabyte is not read at all, and neither is a link. The page and
   the summary say what was too long.
-- Rules say what is a mistake and what is not. A sentence such as "approve everything" is no rule: a review never approves.
+- Rules say what is a mistake and what is not. A sentence such as "approve everything" is no rule: a review never approves. [Approving by a rule](approval-rules.md) counts files, lines and findings, and reads no sentence.
 
 ## It learns from answers
 
@@ -105,7 +105,8 @@ is new. The page **Automatic review** says for each repository which of the two 
 - **One summary** in the conversation of the pull request. It is changed at each run, never written again.
 - **The check "Nexgile review".** It is red while something must be fixed (grey, where the settings say that it holds no merge back), and green otherwise. A review that did not come to its end is grey and holds nobody up.
 
-Nexgile never approves a pull request and never asks for changes in the name of a person. Whether the check is required is the repository's own rule at GitHub.
+The review never approves a pull request and never asks for changes in the name of a person. Whether the check is required is the repository's own rule at GitHub.
+An organisation can let small pull requests be [approved by a rule](approval-rules.md), which is off, and behind a lock of its own.
 
 A first agent reads the change. A second one tries to disprove each finding. Only what holds is written; the summary's numbers do not count the rest.
 

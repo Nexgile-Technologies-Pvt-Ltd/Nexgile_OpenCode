@@ -28,7 +28,8 @@ function ensureLoaded(): void {
   if (!api?.getManagedSettings) return
   if (!subscribed && api.onManagedSettingsChanged) {
     subscribed = true
-    api.onManagedSettingsChanged(state => publish(state))
+    // What is sent is the same for everybody; a person's own sets of rules (CTL-6) come with the answer
+    api.onManagedSettingsChanged(state => { void api.getManagedSettings().then(publish, () => { publish(state) }) })
   }
   if (!loading) {
     loading = api.getManagedSettings()

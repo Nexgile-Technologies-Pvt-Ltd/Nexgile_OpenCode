@@ -9,7 +9,7 @@
  *
  * Pure and browser-safe.
  */
-import { answerNow, caseLines, cut, DATA, DEPTH_CHARS, keyOf, listOf, oneLine, pageLines, string, type AskedCase, type DepthPage } from './depth-shown.ts';
+import { answerNow, caseLines, cut, DATA, DEPTH_CHARS, keyOf, listOf, oneLine, pageLines, placesOf, type AskedCase, type DepthPage } from './depth-shown.ts';
 import { escapeUntrustedData } from './untrusted.ts';
 
 /** What somebody says of one case of a requirement. */
@@ -82,10 +82,11 @@ export interface DepthProof {
   held: Set<string>;
 }
 
-export function parseDepthProof(reply: string, input: { claims: readonly DepthClaim[] }): DepthProof | null {
+export function parseDepthProof(reply: string, input: { page: DepthPage; claims: readonly DepthClaim[] }): DepthProof | null {
   const list = listOf(reply, DEPTH_PROOF_LANGUAGE, 'claims');
   if (!list) return null;
   const known = new Set(input.claims.map((c) => c.key));
+  const places = placesOf(input.page);
   const refused = new Map<string, string>();
   const held = new Set<string>();
   const seen = new Set<string>();
@@ -93,7 +94,7 @@ export function parseDepthProof(reply: string, input: { claims: readonly DepthCl
     const key = keyOf(entry.claim);
     if (!known.has(key) || seen.has(key)) continue;
     seen.add(key);
-    const why = string(entry.why);
+    const why = places.say(entry.why);
     if (entry.holds === false && why) refused.set(key, why);
     else if (entry.holds === true) held.add(key);
   }

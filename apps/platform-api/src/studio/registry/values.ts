@@ -188,21 +188,24 @@ export async function write(env: RegistryEnv, tx: OrgTx, by: Writer, reader: Rea
   }
 
   const rows = new Map((await db.valuesOf(tx, refs)).map((row) => [`${db.refOfRow(row)} ${row.nameKey}`, row]))
-  const stale: Array<{ name: string; by: db.ValueRow | null }> = []
-  const next = wanted.flatMap(({ of, field, name, kept, revision }): db.NewValue[] => {
+  const stale: Array<{ nth: number; name: string; by: db.ValueRow | null; field: db.FieldRow | null }> = []
+  const next = wanted.flatMap(({ of, field, name, kept, revision }, nth): db.NewValue[] => {
     const nameKey = field?.nameKey ?? registryKeyOf(name)
     const now = rows.get(`${db.refKey(of)} ${nameKey}`) ?? null
     if (isSameValue(now ?? EMPTY, kept)) return []
     // whoever saw nothing there writes over nothing when somebody took it away meanwhile, or long ago
     const sawIt = revision === null || revision === (now?.revision ?? 0) || (revision === 0 && isEmpty(now ?? EMPTY))
-    if (!sawIt) stale.push({ name: 'outsideId' in of ? outside.get(of.outsideId)!.name : of.agent, by: now })
+    if (!sawIt) stale.push({ nth, field, name: 'outsideId' in of ? outside.get(of.outsideId)!.name : of.agent, by: now })
     return [{
       id: now?.id ?? Bun.randomUUIDv7(), projectId: 'outsideId' in of ? null : of.projectId, agent: 'outsideId' in of ? null : of.agent, outsideId: 'outsideId' in of ? of.outsideId : null,
       name: field?.name ?? now?.name ?? name, nameKey, vals: kept.vals, personId: kept.personId, revision: (now?.revision ?? 0) + 1,
     }]
   })
   if (stale.length > 0) {
-    const details: StudioRegistryConflict = { reason: 'changed', agents: stale.slice(0, 20).map(({ name, by: now }) => ({ name, by: now && person(now.changedBy, now.changedByName) })), total: stale.length }
+    const details: StudioRegistryConflict = {
+      reason: 'changed', agents: stale.slice(0, 20).map(({ name, by: now }) => ({ name, by: now && person(now.changedBy, now.changedByName) })), total: stale.length,
+      notes: stale.map(({ nth, by: now, field }, index) => ({ nth, revision: now?.revision ?? 0, ...(index < 20 && { value: now && valueJson(noteNow(now, field, () => true), V.shown) }) })),
+    }
     throw new ApiError('conflict', 'Somebody noted something else there meanwhile. Nothing was changed. Look at what is there now, then do it again.', { details })
   }
 

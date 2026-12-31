@@ -102,7 +102,7 @@ test('the model goes away: the words still find it, people are told, and the vec
 }, 60_000)
 
 test('an area without this part has no such page', async () => {
-  const other = await createInstallation()
+  const other = await createInstallation(undefined, undefined, { off: ['memory'] })
   try {
     const old = await other.start({ parts: () => [] })
     const { status, body } = await call(old, await addPerson(old, 'Ann', { finance: ['operator'] }), 'GET', `${PATH}?search=x`)

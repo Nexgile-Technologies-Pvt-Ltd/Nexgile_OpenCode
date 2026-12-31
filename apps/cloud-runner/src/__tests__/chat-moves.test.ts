@@ -53,6 +53,12 @@ afterEach(() => {
   for (const line of lines.filter(line => !line.includes('trust.'))) expect(line).not.toMatch(/Why is the|shop-demo|voucher|notes-of-ana|\/cloud\/|\/tmp\/|nrs_/)
 })
 
+/** What only a chat that joins or leaves needs: `chat-moves-out.test.ts` has the real one. */
+const outEngine = (): Omit<ChatMovesEngine, 'waitForSessionsLoaded' | 'hasMovedChat' | 'makeMovedChat' | 'deleteSession'> => ({
+  foldersOfChat: () => null, partnerOfMoves: async () => null, joinMovedChat: async () => {}, forgetMove: async () => {}, tellBeside: async () => {},
+  chatToMove: async () => null, endStep: async () => true, markChatMoved: async () => {},
+})
+
 interface Made { id: string; workspaceId: string; person: string | undefined; chat: NewChat; messages: number }
 type Answer = (offset: number, call: number) => Response | Promise<Response> | null
 
@@ -66,6 +72,7 @@ function runnerOf(w: World, options: { checkouts?: Array<Partial<ConnectedChecko
   const engine: ChatMovesEngine & { breaks?: Error } = {
     waitForSessionsLoaded: async () => {},
     hasMovedChat: id => made.some(one => one.id === id),
+    ...outEngine(),
     async makeMovedChat(workspaceId, chat, person) {
       if (engine.breaks) throw engine.breaks
       const folder = join(w.dir, 'chats', chat.id)
@@ -367,7 +374,8 @@ describe('once', () => {
 })
 
 describe('the channels', () => {
-  function served(moves: Pick<RunnerChatMoves, 'prepare' | 'take' | 'drop'> | null) {
+  function served(asked: Pick<RunnerChatMoves, 'prepare' | 'take' | 'drop'> | null) {
+    const moves = asked && { ...asked, out: { look: async () => ({ look: null }), give: async () => ({ state: 'packing' as const }), gone: async () => ({ isTold: true }) } }
     const handlers = new Map<string, HandlerFn>()
     registerChatMoveHandlers({ handle: (channel: string, handler: HandlerFn) => handlers.set(channel, handler) } as unknown as RpcServer, moves)
     const ctx = (sub?: string) => ({ principal: { kind: 'platform', service: 'chat-moves', ...(sub ? { actingFor: { sub } } : {}) } }) as unknown as RequestContext

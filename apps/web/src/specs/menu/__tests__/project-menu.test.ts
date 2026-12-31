@@ -118,6 +118,8 @@ describe('the place of a page', () => {
       if (place.id === 'compareSystems') expect([route.page, placeOf(route), featureToolOf(route)]).toEqual(['compareSystems', null, null])
       // WHL-6: the one start writes requirements, and is marked there
       else if (place.id === 'wholeProduct') expect([route.page, placeOf(route, true)]).toEqual(['recovery', 'specs'])
+      // NXT-1: what is to be done in connected systems comes from the work, and is marked there
+      else if (place.id === 'outsideActions') expect([route.page, placeOf(route)]).toEqual(['outsideActions', 'items'])
       else expect([place.id, isTool ? featureToolOf(route) : placeOf(route)]).toEqual([place.id, place.id])
       // EAS-1: without `specs.full_depth` those pages belong to the features, as before
       if (isTool && place.id !== 'compareSystems') expect(placeOf(route)).toBe('features')

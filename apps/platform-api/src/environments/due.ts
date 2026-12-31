@@ -8,7 +8,7 @@ import type { EnvironmentBuildCause } from '@nexgile/platform-client'
 import type { AuditActorType } from '../audit/sink.ts'
 import { orgSuspended } from '../modules/runners/store.ts'
 import { ENVIRONMENTS_ACTOR, type EnvironmentsEnv } from './env.ts'
-import { insertBuild, readEnvironmentRow, type BuildRow, type NewBuild } from './store.ts'
+import { insertBuild, readEnvironmentRow, repositoriesOfEnvironments, type BuildRow, type NewBuild } from './store.ts'
 import { nextNight } from './times.ts'
 
 const NOT_NOW_MS = 15 * 60_000
@@ -45,8 +45,8 @@ async function beginDue(env: EnvironmentsEnv, tx: OrgTx, environmentId: string, 
   if (isNight) await tx.named('environments.next_night')`update environments set next_night_at = ${nextNight(e.id, e.timeZone, at)} where org_id = ${tx.orgId} and id = ${e.id}`
   const [removed] = await tx.named('environments.removed_repository')`
     select 1 from environment_repositories er join repositories r on r.org_id = er.org_id and r.id = er.repository_id where er.org_id = ${tx.orgId} and er.environment_id = ${e.id} and r.removed_at is not null`
-  // Switched off, or without a repository that can be read: nothing fails night after night. What was wanted is kept for when it can be done.
-  if (!env.machines || !env.flagOn(tx.orgId) || removed || (await orgSuspended(tx))) {
+  // Switched off, without a repository that can be read, or kept out of our cloud: nothing fails night after night. What was wanted is kept for when it can be done.
+  if (!env.machines || !env.flagOn(tx.orgId) || removed || (await orgSuspended(tx)) || (await isKeptOut(env.machines, tx, e.id))) {
     if (isWanted) await tx.named('environments.wanted_later')`update environments set wanted_at = ${new Date(at.getTime() + NOT_NOW_MS)} where org_id = ${tx.orgId} and id = ${e.id}`
     return false
   }
@@ -54,6 +54,15 @@ async function beginDue(env: EnvironmentsEnv, tx: OrgTx, environmentId: string, 
     ? { cause: e.wantedCause, causeRepository: e.wantedRepository, causePath: e.wantedPath, causeCommit: e.wantedCommit, at }
     : { cause: 'nightly', at })
   return build !== null
+}
+
+/** The last build said that a rule keeps its code on the organisation's own machines (MCH-10), and the rule is still there. */
+async function isKeptOut(machines: NonNullable<EnvironmentsEnv['machines']>, tx: OrgTx, environmentId: string): Promise<boolean> {
+  const [last] = await tx.named('environments.last_failure')<{ code: string | null }>`
+    select error_code as code from environment_builds where org_id = ${tx.orgId} and environment_id = ${environmentId} order by number desc limit 1`
+  if (last?.code !== 'own_machines_only') return false
+  const repositories = (await repositoriesOfEnvironments(tx, [environmentId])).get(environmentId) ?? []
+  return !(await machines.mayLieInCloud(tx, repositories.map((r) => r.id)))
 }
 
 /** Who asked, for the audit log: a person's request, or the platform itself. */

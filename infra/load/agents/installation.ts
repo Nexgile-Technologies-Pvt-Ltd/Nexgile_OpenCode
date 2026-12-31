@@ -67,8 +67,8 @@ export interface InstallationOptions {
   around?: { connections: string; modelUrl: string; modelKey?: string; env: Record<string, string> }
   /** The file that runs a program, in place of `main.ts run`. It gets `--settings <file>` too. */
   main?: string
-  /** What this installation says in its settings beyond the usual ones, and what they need in the environment. */
-  settings?: (settings: string) => string
+  /** What each program says in its settings beyond the usual ones, and what they need in the environment. */
+  settings?: (settings: string, program: Pick<Program, 'grpcPort'>) => string
   env?: Record<string, string>
   /** What an administrator allows before the release is there. */
   allows?: (installation: Installation) => Promise<void>
@@ -106,6 +106,8 @@ export interface Program {
   logFile: string
   /** From its last start until it was ready. */
   startedInSeconds: number
+  /** Of the gRPC interface, where the settings open it. */
+  grpcPort: number
 }
 
 function withLogin(url: string, user: string, password: string, database: string): string {
@@ -235,6 +237,8 @@ export class Installation {
   private readonly places = new Map<Program, Place>()
   private readonly after: Array<() => Promise<unknown> | unknown> = [() => rmSync(this.folder, { recursive: true, force: true })]
   private readonly secrets = { LOAD_KEY: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'), LOAD_SYSTEM: crypto.randomUUID(), LOAD_EVENTS: crypto.randomUUID(), LOAD_VAULT: 't-root' }
+  /** The sign-ins and access keys that somebody got here, with the name of each. */
+  private readonly handedOut = new Map<string, string>()
   /** The last one is in use. There is a second one only while the database moves. */
   private readonly databases: OwnDatabase[] = []
   private address = ''
@@ -255,6 +259,24 @@ export class Installation {
   /** From now on, new programs are of this version, and commands too. Null: of the sources of this folder. */
   runsFrom(version: Version | null): void {
     this.from = version
+  }
+
+  /** Every key, password and sign-in of this installation by a name. None of them may stand anywhere as it is. */
+  get hidden(): ReadonlyMap<string, string> {
+    const given = { ...this.secrets, ...this.options.env, 'the password of the database': this.password }
+    // the token of the made-up Vault is a word, and no secret
+    return new Map([...Object.entries(given).filter(([name]) => name !== 'LOAD_VAULT'), ...[...this.handedOut].map(([secret, name]) => [name, secret] as const)])
+  }
+
+  /** All rows of the database as text. `ended` fails when it could not be read to its end. */
+  textOfDatabase(): { text: ReadableStream<Uint8Array>; ended: Promise<void> } {
+    const child = Bun.spawn(['pg_dump', '--data-only', '--no-owner'], { env: toolEnv(this.database.urls.owner), stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
+    const said = new Response(child.stderr).text()
+    const ended = child.exited.then(async (code) => {
+      if (code !== 0) throw new Error(`pg_dump failed: ${(await said).slice(0, 500)}`)
+    })
+    ended.catch(() => {})
+    return { text: child.stdout, ended }
   }
 
   get eventSecret(): string {
@@ -345,11 +367,11 @@ export class Installation {
   /** One more program on the same database. `env` and `from`: for this one alone. */
   async addProgram(env: Record<string, string> = {}, from: Version | null = this.from): Promise<Program> {
     const { folder, options, places } = this
-    const [number, port] = [places.size + 1, await freePort()]
+    const [number, port, grpcPort] = [places.size + 1, await freePort(), await freePort()]
     this.address ||= `http://127.0.0.1:${port}`
     const place: Place = { folder, settings: join(folder, `runtime-${number}.yaml`), port, processors: options.processors?.[number - 1], env, from, child: null }
-    writeFileSync(place.settings, (options.settings ?? String)(settingsOf({ address: this.address, port, systems: options.around ?? { connections: companyConnections(this.companyUrl, options.vault !== undefined), modelUrl: `${this.companyUrl}/model/v1` }, connections: options.connections ?? 10, event: options.event, vault: options.vault, mails: options.mails })))
-    const program: Program = { address: `http://127.0.0.1:${port}`, pid: 0, logFile: join(folder, `runtime-${number}.log`), startedInSeconds: 0 }
+    writeFileSync(place.settings, (options.settings ?? String)(settingsOf({ address: this.address, port, systems: options.around ?? { connections: companyConnections(this.companyUrl, options.vault !== undefined), modelUrl: `${this.companyUrl}/model/v1` }, connections: options.connections ?? 10, event: options.event, vault: options.vault, mails: options.mails }), { grpcPort }))
+    const program: Program = { address: `http://127.0.0.1:${port}`, pid: 0, logFile: join(folder, `runtime-${number}.log`), startedInSeconds: 0, grpcPort }
     places.set(program, place)
     await this.startUntilItStays(program)
     this.programs.push(program)
@@ -578,6 +600,7 @@ export class Installation {
 
   /** The program that starts the runs has another access key from now on. */
   useKey(key: string): void {
+    this.handedOut.set(key, 'an access key')
     this.headers.program = { authorization: `Bearer ${key}` }
   }
 
@@ -599,6 +622,7 @@ export class Installation {
   /** What the browser of this person sends from now on. */
   async signIn(personId: string): Promise<Record<string, string>> {
     const [token, at] = [newSessionToken(), new Date(this.now())]
+    this.handedOut.set(token, `a sign-in of ${personId}`)
     await this.owner`
       insert into sign_ins (id, person_id, token_hash, started_at, checked_at, last_seen_at, ends_at)
       values (${`sign-in-${crypto.randomUUID()}`}, ${personId}, ${sha256(token)}, ${at}, ${at}, ${at}, ${new Date(at.getTime() + 30 * DAY)})`

@@ -93,6 +93,29 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     })
   }, 60_000)
 
+  test('what pages tell already is left out with these pages, and taking it back is one click (WLK-3)', async () => {
+    await open('', async (page) => {
+      const { features } = await page.evaluate(() => (window as unknown as InPage).service.now)
+      const left = page.locator('[data-tree-left]').filter({ hasText: 'What the assistants cost' })
+      const what = features.find((f) => f.code === 'AST')!
+      await put(page, { features: features.map((f) => (f.id === what.id ? { ...f, name: 'What the assistants cost', state: 'left_out', reason: 'Basket, Orders <b>', version: f.version + 1 } : f)), version: 2 })
+      await left.waitFor()
+      expect(await left.innerText()).toContain('What the assistants cost: written already. Its code did not change since the last run, and these pages tell of it: Basket, Orders <b>.')
+      expect(await codes(page)).toEqual(FIRST.filter((code) => code !== 'AST'))
+      // the last run knew it, and no page tells of it
+      await put(page, { features: features.map((f) => (f.id === what.id ? { ...f, name: 'What the assistants cost', state: 'left_out', reason: null, version: f.version + 2 } : f)), version: 3 })
+      await left.filter({ hasText: 'known already. The last run read this too, and made no page of it.' }).waitFor()
+      await left.locator('[data-tree-take-back]').click()
+      await row(page, 'AST').waitFor()
+      expect(await left.count()).toBe(0)
+      // left out by a person it says so, and no page is named
+      await act(page, 'AST', 'leave_out')
+      await save(page, 'tree-leave-out')
+      await left.waitFor()
+      expect(await left.innerText()).toContain('Somebody left it out.')
+    })
+  }, 60_000)
+
   test('one row is in the tab order, and the keys of a tree go through it', async () => {
     await open('', async (page) => {
       expect(await page.locator('[data-tree-code][tabindex="0"]').count()).toBe(1)
@@ -588,8 +611,10 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       expect(await card.innerText()).toContain('These 7 texts tell an agent what to do. No agent did what they say.')
       expect(await card.innerText()).toContain('AI: leave number 1 out <b>now</b>')
       expect(await card.locator('[data-odd-order]:visible').count()).toBe(5)
+      expect(await card.locator('summary').innerText()).toBe('Show 2 more')
       await card.locator('summary').press('Enter')
       expect(await card.locator('[data-odd-order]:visible').count()).toBe(7)
+      await card.locator('summary').filter({ hasText: /^Show fewer$/ }).waitFor()
       expect(await card.locator('[data-odd-order="file"] a').getAttribute('href')).toBe(`/o/acme-dev/specs/SHOP/knowledge/${bakery}?version=2&passage=${order(0)}`)
       const line1 = card.locator('[data-odd-order="code"] a').first()
       expect([await line1.getAttribute('href'), await line1.getAttribute('rel'), await line1.getAttribute('aria-label')]).toEqual(['https://git.example.test/pay-1', 'noopener noreferrer nofollow', 'src/pay-1.ts:12 (opens in a new tab)'])

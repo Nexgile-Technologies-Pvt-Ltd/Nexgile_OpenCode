@@ -1,18 +1,18 @@
-/** Ready projects of the app store that need several systems of the catalogue at once: the page `connections/together/<project>` shows what they do together. */
+/** Several systems of the catalogue on one page, `connections/together/<id>`: what they do together in a ready project of the app store, or what each of them does. */
 export interface Together {
-  /** Its id in the app store. */
-  project: string
-  /** The title that it has there. It is a name, so it stays as it is in every language. */
-  title: string
+  /** For a ready project, its id in the app store. */
+  id: string
+  /** The title that the ready project has there. It is a name, so it stays as it is in every language. Null: no project works with all of them. */
+  title: string | null
   /** Which example its page shows. */
-  example: 'visit' | 'comments' | 'project'
+  example: 'visit' | 'comments' | 'project' | 'contents'
   /** The systems, and the actions of each that the project works with. */
   uses: ReadonlyArray<{ app: string; name: string; actions: readonly string[] }>
 }
 
 export const TOGETHER: readonly Together[] = [
   {
-    project: 'prepare-visit',
+    id: 'prepare-visit',
     title: 'Prepare a visit',
     example: 'visit',
     uses: [
@@ -22,7 +22,7 @@ export const TOGETHER: readonly Together[] = [
     ],
   },
   {
-    project: 'answer-comments',
+    id: 'answer-comments',
     title: 'Answer mentions and comments',
     example: 'comments',
     uses: [
@@ -33,12 +33,24 @@ export const TOGETHER: readonly Together[] = [
     ],
   },
   {
-    project: 'set-up-project',
+    id: 'set-up-project',
     title: 'Set up a project',
     example: 'project',
     uses: [
       { app: 'asana', name: 'Asana', actions: ['make-project', 'make-task', 'add-people-to-project', 'archive-project', 'open-project-again', 'remove-people-from-project', 'delete-task', 'find-templates', 'read-template', 'find-projects', 'find-tasks', 'read-people-of-project'] },
       { app: 'trello', name: 'Trello', actions: ['make-board', 'make-label', 'make-card', 'add-people-to-board', 'close-board', 'open-board-again', 'remove-people-from-board', 'delete-card', 'delete-label', 'find-boards', 'read-board', 'find-cards'] },
+    ],
+  },
+  {
+    id: 'contents',
+    title: null,
+    example: 'contents',
+    uses: [
+      { app: 'n8n', name: 'n8n', actions: ['start-workflow', 'read-run', 'list-runs', 'turn-on', 'turn-off'] },
+      { app: 'contentful', name: 'Contentful', actions: ['find-entries', 'change-entry', 'publish-entry', 'take-back-entry', 'put-asset'] },
+      { app: 'algolia', name: 'Algolia', actions: ['find', 'read-record', 'add-records', 'change-records', 'delete-records'] },
+      { app: 'arxiv', name: 'arXiv', actions: ['find-papers', 'newest-papers', 'read-paper'] },
+      { app: 'hacker-news', name: 'Hacker News', actions: ['top-stories', 'find-stories', 'read-story'] },
     ],
   },
 ]

@@ -4,7 +4,7 @@
  * documents after a merge, and reads the product a second time after twenty commits. People decide each of these.
  */
 import type { Page } from '@playwright/test'
-import { answers, SHOP } from '../../../platform-api/src/specs/recovery/__tests__/shop.ts'
+import { answers, askedOf, makesTree, SHOP, TOPICS } from '../../../platform-api/src/specs/recovery/__tests__/shop.ts'
 import { saidIn } from '../../../platform-api/test/helpers/branch-prompt.ts'
 import { setFlag } from '../support/admin.ts'
 import { offeredToolName, type FakeResponder } from '../../../electron/e2e/support/fake-llm-server.ts'
@@ -136,13 +136,17 @@ test('a year with an agent: it sorts the places, finds the design that is behind
 const SERVICE = SHOP['octo-org/shop-service']
 const REVIEWS = 'src/catalogue/reviews.ts'
 const NEW = 'Reviews of a product'
-const BEFORE = ['Finding a product', 'Ordering', 'Paying an order', 'Returning an order']
+const PAYING = 'Paying an order'
+const BEFORE = ['Finding a product', 'Ordering', PAYING, 'Returning an order']
+/** The code that a page of the shop is written from. */
+const filesOf = (title: string) => Object.entries(SERVICE).filter(([path]) => !path.includes('.test.') && TOPICS.find((t) => t.name === title)?.file.test(path))
 
 test('a second run after twenty commits writes what is new, and leaves alone what is there', async ({ browser, specsTeam, fakeGithub, scriptedModel }) => {
   test.setTimeout(900_000)
   /** The titles of the pages that an agent was asked to write, for each answer. */
   const asked: string[][] = []
   const project = { key: 'AGN' }
+  let isSecond = false
   /** Proposes the page and the design of each feature that its prompt names. */
   const branch = (body: Body) => {
     const prompt = promptOf(body, '## This answer writes one branch of the tree of a long run')
@@ -163,13 +167,19 @@ test('a second run after twenty commits writes what is new, and leaves alone wha
           summary: `What a customer does: ${p.title}`,
           markdown: `## Overview\n\nCustomers do this: ${p.title}.\n\n## Requirements\n\n- REQ-${p.code}-001: The shop does what a customer asks for in "${p.title}".\n`,
           states: [{ rule: `REQ-${p.code}-001`, state: 'concluded', reason: 'The code does it.' }],
+          evidence: filesOf(p.title).map(([path, text]) => ({ rule: `REQ-${p.code}-001`, path, lineFrom: 2, quote: text.split('\n')[1] })),
         },
       })),
     }
   }
+  /** The second time it cuts the payments otherwise, and does not see that a page tells of them. */
+  const cutsAnew = (prompt: string): string | null => {
+    const step = askedOf(prompt)
+    return isSecond && step.step === 'tree' ? makesTree({ ...step, pages: step.pages.filter((p) => p.name !== PAYING) }, { 'ORD-PAY': { name: 'Charging a card' } }) : null
+  }
   const reader = (body: Body) => {
     const prompt = promptOf(body, '# Specs agent job: ')
-    const content = prompt === null ? '' : answers({ prompt }, 0)
+    const content = prompt === null ? '' : (cutsAnew(prompt) ?? answers({ prompt }, 0))
     return content === '' ? undefined : { content }
   }
   const model = await scriptedModel((raw) => {
@@ -194,6 +204,7 @@ test('a second run after twenty commits writes what is new, and leaves alone wha
 
   /** A run from its start to its end, approved by a person who looks at its tree. */
   const run = async (name: string, look: (built: number) => Promise<void>) => {
+    isSecond = name === 'second'
     const { id } = await client.call('specs.recovery.create', { params, body: { filesPerArea: 200, budgetUsd: 50 } })
     await expect.poll(async () => (await client.call('specs.recovery.get', { params: { ...params, runId: id } })).state, { timeout: 300_000, message: 'the product is read' }).toBe('planned')
     await openShown(page, team, `${home}?run=${id}`, page.locator('[data-tree-approve]'))
@@ -238,7 +249,14 @@ test('a second run after twenty commits writes what is new, and leaves alone wha
 
   await test.step('the second run finds one feature that no page describes, and writes this one only', async () => {
     asked.length = 0
-    const second = await run('second', async (built) => expect(built).toBeGreaterThan(0))
+    const second = await run('second', async (built) => {
+      expect(built).toBeGreaterThan(0)
+      // the reader cut the payments anew: the program saw that a page tells of this code already
+      const left = page.locator('[data-tree-left]')
+      await expect(left).toHaveCount(1)
+      await expect(left).toContainText(`Charging a card: written already. Its code did not change since the last run, and these pages tell of it: ${PAYING}.`)
+      await expect(left.locator('[data-tree-take-back]')).toBeVisible()
+    })
     expect(asked).toEqual([[NEW]])
     expect(await texts()).toEqual(written)
     expect(await accept(second)).toEqual([NEW, `${NEW} design`])

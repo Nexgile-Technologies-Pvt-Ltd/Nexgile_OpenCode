@@ -4,6 +4,8 @@ What agents remember lies in the database of the Runtime, or in a [memory servic
 
 You do not have to wait for us, and we do not have to know your memory.
 
+Does your memory have an MCP server already? Then it may need no service in front of it: the Runtime can use [the tools of an MCP server](memory.md#the-tools-of-an-mcp-server) directly.
+
 - [The first ten minutes](#the-first-ten-minutes)
 - [The seven calls](#the-seven-calls)
 - [What the service has to hold](#what-the-service-has-to-hold)
@@ -101,7 +103,7 @@ A later version of this page can add fields to a request. Pass over the ones tha
 3. **Areas apart.** Nothing of one area ever stands in the answer to another one, not even when somebody asks for its `id`.
 4. **A text stays as it is.** Give back every character that was given: line breaks, blanks, emoji, `<b>`. No model may write another sentence out of it, because a person may have agreed to exactly this one.
 5. **The same key is the same entry.** When an entry comes a second time with a key that is there already, write over it and give the same `id`. So nothing stands there twice when an answer was lost on the way.
-6. **What is deleted is gone.** After `delete` and `forget`, `read` answers `404`, and `list` and `find` do not have the entry any more. The Runtime asks again, and only then a person counts as forgotten. Delete it in your backups and copies as your company's rules say.
+6. **What is deleted is gone.** After `delete` and `forget`, `read` answers `404`, and `list` and `find` do not have the entry any more. The Runtime asks again, and only then a person counts as forgotten. Answer when it is written down, not before: what comes back after a restart was not deleted. Delete it in your backups and copies as your company's rules say.
 7. **Pages.** Give as many entries on a page as you like. When there are more, `next` is a text or a number, and comes back as `after`. On the last page it is `null`.
 8. **The best one first.** `find` gives at most `most` entries. `likeness` is a number from 0 to 1. Without it, the order counts.
 9. **Time.** A step of an agent waits two seconds for `list` and `find`, or as long as `memory.waitSeconds` of the area says. After that the agent goes on with the copy in the database.
@@ -150,7 +152,7 @@ answers in time                           ok
 
 - The key is in the file, or in the variable `NEXGILE_MEMORY_KEY`. It is in no line of the answer, and neither is anything that your service has answered.
 - `--seconds 5` says that the area waits five seconds, `--header "X-Tenant: acme"` sends something along that a gateway wants, and `--json` prints everything for a program. With a mistake the command ends with 1, so a pipeline can use it.
-- A certificate of your company's own authority counts when this machine trusts it, or with `NODE_EXTRA_CA_CERTS`.
+- A certificate of your company's own authority counts when this machine trusts it, or with `NODE_EXTRA_CA_CERTS`. The Runtime has such authorities in `network.certificates` of its settings.
 
 The page **Where memories lie** makes the same check before it connects the service, and does not connect one with a mistake.
 
@@ -167,6 +169,8 @@ areas:
       services: [own]        # only this one. Left out: every service that the Runtime knows
       waitSeconds: 2
 ```
+
+To try it on your computer first, start the [local stack](local-stack.md) with `bun run agents:dev --features=memory,settings`: its area **Finance** may lead to `http://localhost:8080`.
 
 From then on everything is as with [every other service](memory.md#what-holds-then): the entries go there, the database keeps the book and a copy, what the rules of the area hide stays here, and everything can be brought back. The page shows the address, when the service was tried the last time, and what came out. **Try it again** makes the check once more, for example after you have changed something.
 
@@ -187,10 +191,12 @@ if (MEMORY_KEY.length < 16) throw new Error('Set MEMORY_KEY to a key of at least
 
 // ── Your own memory goes here: a database, a graph, a service that you have. This one keeps everything in a file ──
 type Entry = { id: string; area: string; key: string; owner: string; memory: string; text: string; until: string }
-const entries = new Map<string, Entry>(existsSync(MEMORY_FILE) ? JSON.parse(readFileSync(MEMORY_FILE, 'utf8')) : [])
-function save(): void {
-  writeFileSync(`${MEMORY_FILE}.new`, JSON.stringify([...entries]))
+let entries = new Map<string, Entry>(existsSync(MEMORY_FILE) ? JSON.parse(readFileSync(MEMORY_FILE, 'utf8')) : [])
+/** First the file, then the memory: what could not be written counts for nothing. */
+function save(changed: typeof entries): void {
+  writeFileSync(`${MEMORY_FILE}.new`, JSON.stringify([...changed]))
   renameSync(`${MEMORY_FILE}.new`, MEMORY_FILE)
+  entries = changed
 }
 const wordsOf = (text: string): Set<string> => new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu))
 function likeness(question: string, text: string): number {
@@ -208,8 +214,7 @@ const calls: Record<string, (asked: Asked) => Answer> = {
   // write: with a key that is there already, it is the same entry
   'POST entries': ({ area, body: { key, owner, memory, text, until } }) => {
     const id = within(area, owner).find((one) => one.key === key)?.id ?? randomUUID()
-    entries.set(id, { id, area, key, owner, memory, text, until })
-    save()
+    save(new Map(entries).set(id, { id, area, key, owner, memory, text, until }))
     return [201, { id }]
   },
   'POST find': ({ area, body: { question, most, owner, memory } }) => {
@@ -226,20 +231,17 @@ const calls: Record<string, (asked: Asked) => Answer> = {
   'PUT entries': ({ area, id, body: { text, until } }) => {
     const one = entries.get(id)
     if (one?.area !== area) return [404]
-    entries.set(id, { ...one, text, until })
-    save()
+    save(new Map(entries).set(id, { ...one, text, until }))
     return [204]
   },
   'DELETE entries': ({ area, id }) => {
     if (entries.get(id)?.area !== area) return [404]
-    entries.delete(id)
-    save()
+    save(new Map([...entries].filter(([other]) => other !== id)))
     return [204]
   },
   // forget everything about one owner
   'DELETE owners': ({ area, id: owner }) => {
-    for (const { id } of within(area, owner)) entries.delete(id)
-    save()
+    save(new Map([...entries].filter(([, one]) => one.area !== area || one.owner !== owner)))
     return [204]
   },
 }
@@ -257,7 +259,9 @@ async function answer(request: IncomingMessage): Promise<Answer> {
   return call({ area, id, query, body: text === '' ? {} : JSON.parse(text) })
 }
 createServer((request, response) => {
-  answer(request).catch((): Answer => [400]).then(([status, json]) => {
+  // 400 is a mistake of the one who asks. Everything else, such as a full disk, is one of this service: the Runtime asks again
+  const failed = ({ name }: Error): Answer => [/^(Syntax|Type|URI)Error$/.test(name) ? 400 : 500]
+  answer(request).catch(failed).then(([status, json]) => {
     response.writeHead(status, { 'content-type': 'application/json' }).end(json === undefined ? '' : JSON.stringify(json))
   })
 }).listen(Number(PORT), () => console.log(`The memory service listens on http://localhost:${PORT}`))
@@ -285,10 +289,12 @@ if len(KEY) < 16:
 one_at_a_time = threading.Lock()
 entries = json.load(open(FILE, encoding="utf-8")) if os.path.exists(FILE) else {}
 
-def save():
+def save(changed):  # first the file, then the memory: what could not be written counts for nothing
+    global entries
     with open(FILE + ".new", "w", encoding="utf-8") as file:
-        json.dump(entries, file)
+        json.dump(changed, file)
     os.replace(FILE + ".new", FILE)
+    entries = changed
 
 def likeness(question, text):
     asked, there = (set(re.findall(r"\w+", some.lower())) for some in (question, text))
@@ -302,8 +308,7 @@ PAGE = 100
 
 def write(area, _id, _query, body):  # with a key that is there already, it is the same entry
     id = next((one["id"] for one in within(area, body["owner"]) if one["key"] == body["key"]), None) or str(uuid.uuid4())
-    entries[id] = {"id": id, "area": area, **{name: body[name] for name in ("key", "owner", "memory", "text", "until")}}
-    save()
+    save({**entries, id: {"id": id, "area": area, **{name: body[name] for name in ("key", "owner", "memory", "text", "until")}}})
     return 201, {"id": id}
 
 def find(area, _id, _query, body):
@@ -320,17 +325,12 @@ def read_or_list(area, id, query, _body):
 def change_or_delete(area, id, _query, body):
     if id not in entries or entries[id]["area"] != area:
         return 404, None
-    if body:
-        entries[id] = {**entries[id], "text": body["text"], "until": body["until"]}
-    else:
-        del entries[id]
-    save()
+    others = {other: one for other, one in entries.items() if other != id}
+    save({**others, id: {**entries[id], "text": body["text"], "until": body["until"]}} if body else others)
     return 204, None
 
 def forget(area, owner, _query, _body):  # everything about one owner
-    for one in within(area, owner):
-        del entries[one["id"]]
-    save()
+    save({id: one for id, one in entries.items() if (one["area"], one["owner"]) != (area, owner)})
     return 204, None
 
 CALLS = {("POST", "entries"): write, ("POST", "find"): find, ("GET", "entries"): read_or_list, ("PUT", "entries"): change_or_delete, ("DELETE", "entries"): change_or_delete, ("DELETE", "owners"): forget}
@@ -354,8 +354,10 @@ class Handler(BaseHTTPRequestHandler):
     def handle_any(self):
         try:
             status, value = self.answer()
-        except (KeyError, TypeError, ValueError):
+        except (AttributeError, KeyError, TypeError, ValueError):  # a mistake of the one who asks
             status, value = 400, None
+        except OSError:  # one of this service, such as a full disk: the Runtime asks again
+            status, value = 500, None
         sent = b"" if value is None else json.dumps(value).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")

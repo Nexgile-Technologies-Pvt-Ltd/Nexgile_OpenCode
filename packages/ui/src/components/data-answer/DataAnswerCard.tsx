@@ -1,0 +1,137 @@
+/**
+ * The answer to a question about data (WIS-5, docs/cloud/data-questions.md): the number with its unit, the time it is about, the change, a chart, why, the statement,
+ * what it read, and the notes that it went by. It says whether the number was counted in two ways, in words and not by colour alone. The same card stands in a chat
+ * and on a page that was kept; what can be done with it is given from outside (`actions`).
+ */
+import * as React from 'react'
+import { useTranslation } from 'react-i18next'
+import { ChevronRight, Download, FileSpreadsheet, FileText } from 'lucide-react'
+import type { AnswerCard } from '@nexgile/shared/databases/answer'
+import { cn } from '../../lib/utils'
+import { downloadBytes } from '../canvas/canvas-export'
+import { fileStem } from '../canvas/canvas-spec'
+import { csvFileText } from '../charts/chart-spec'
+import { tableToCsv, tableXlsxBytes, type ExportColumn } from '../markdown/table-export'
+import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '../ui/StyledDropdown'
+import { AnswerChart } from './AnswerChart'
+import { changeOf, isSafe, numberInWords, priceInWords, sizeInWords, unitBeside } from './answer-format'
+
+/** The look of the buttons of the card. The first thing to do is `strong`. */
+export const ANSWER_BUTTON = 'motion-press inline-flex min-h-8 items-center gap-1.5 rounded-md border border-border bg-raised px-3 text-label font-medium text-foreground hover:bg-fill-hover disabled:pointer-events-none disabled:opacity-60 in-data-compact:min-h-11 [&_svg]:size-3.5'
+export const ANSWER_BUTTON_STRONG = 'motion-press inline-flex min-h-8 items-center gap-1.5 rounded-md bg-accent-solid px-3 text-label font-medium text-on-accent hover:brightness-95 disabled:pointer-events-none disabled:opacity-60 in-data-compact:min-h-11 [&_svg]:size-3.5'
+
+export interface DataAnswerCardProps {
+  card: AnswerCard
+  /** The buttons before "As a file". */
+  actions?: React.ReactNode
+  /** Beside the pill, such as "kept on 3 January". */
+  said?: React.ReactNode
+  /** A page of its own shows the question as its title. */
+  hasTitle?: boolean
+  className?: string
+}
+
+const CHECKS = { same: 'bg-success-tint text-success', differs: 'bg-info-tint text-info', none: 'bg-fill-selected text-secondary' } as const
+/** Longer ones are closed at first. */
+const OPEN_LINES = 12
+
+export function DataAnswerCard({ card, actions, said, hasTitle = false, className }: DataAnswerCardProps) {
+  const { t, i18n } = useTranslation()
+  const language = i18n.resolvedLanguage ?? i18n.language
+  const { kind, value, unit, check, points, why, notes } = card
+  const row = card.look?.row ?? 'all'
+  const change = changeOf(card, language)
+  const beside = unitBeside(unit)
+  const time = [card.period, card.dataUntil && t('dataAnswer.asOf', { time: card.dataUntil })].filter(Boolean).join(', ')
+  const facts = [
+    ...(card.tables.length > 0 ? [card.tables.join(', ')] : []),
+    ...(card.bytes === null ? [] : [t('dataAnswer.read', { size: sizeInWords(card.bytes, language) })]),
+    ...(card.usd === null ? [] : [priceInWords(card.usd, language)]),
+    ...(card.askedAt === null ? [] : [t('dataAnswer.askedAt', { time: new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(card.askedAt)) })]),
+  ]
+  return (
+    <figure className={cn('m-0 flex min-w-0 flex-col gap-2', className)} aria-label={card.question} data-answer-card={kind} data-checked={check.state}>
+      <div className="@container flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-raised p-4 text-foreground">
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
+            {kind === 'number' && value !== null
+              ? <div className="text-[1.75rem] leading-tight font-semibold tracking-tight wrap-anywhere" title={value} data-answer-number={value}>{numberInWords(value, unit, language)}{beside !== null && ` ${beside}`}</div>
+              : <div className="text-title font-semibold wrap-anywhere" data-answer-title="">{kind === 'nothing' ? t('dataAnswer.doesNotSay') : hasTitle ? (beside ?? t('dataAnswer.rows')) : card.question}</div>}
+            {(time !== '' || change !== null) && <div className="text-label text-secondary wrap-anywhere" data-answer-time="">{[time, change && t(change.key, change.values)].filter(Boolean).join(' · ')}</div>}
+          </div>
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {said}
+            {kind !== 'nothing' && <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-medium', CHECKS[check.state])} data-answer-check={check.state}>{t(`dataAnswer.check.${check.state}`)}</span>}
+          </span>
+        </div>
+        {points && <AnswerChart points={points} unit={unit} row={row} language={language} title={card.question} />}
+        {why !== null && <div className="text-body wrap-anywhere" data-answer-why="">{why}</div>}
+        {check.state === 'differs' && check.value !== null && <div className="text-label text-secondary wrap-anywhere" data-answer-differs="">{t('dataAnswer.other', { value: numberInWords(check.value, unit, language) })}{check.because !== null && ` ${check.because}`}</div>}
+        {(check.state === 'none' || (check.state === 'differs' && check.value === null)) && check.because !== null && <div className="text-label text-secondary wrap-anywhere" data-answer-because="">{check.because}</div>}
+        {card.statement !== null && <Statement statement={card.statement} check={check} />}
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
+            {actions}
+            {kind !== 'nothing' && <AsFile card={card} />}
+          </div>
+          {facts.length > 0 && <div className="min-w-0 text-label-sm text-secondary wrap-anywhere" data-answer-facts="">{facts.join(', ')}</div>}
+        </div>
+      </div>
+      {notes.length > 0 && (
+        <div role="list" className="flex flex-col gap-0.5 text-label-sm text-secondary" data-answer-notes="">
+          {notes.map(({ about, note, by }, at) => <div role="listitem" key={at} className="wrap-anywhere">{t(by === null ? 'dataAnswer.noteOfNobody' : 'dataAnswer.note', { about, note, name: by ?? '' })}</div>)}
+        </div>
+      )}
+    </figure>
+  )
+}
+
+function Statement({ statement, check }: { statement: string; check: AnswerCard['check'] }) {
+  const { t } = useTranslation()
+  const [isOpen, setOpen] = React.useState(statement.split('\n').length <= OPEN_LINES)
+  return (
+    <details open={isOpen} onToggle={({ currentTarget }) => setOpen(currentTarget.open)} className="group/statement min-w-0" data-answer-statement="">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-sm text-label font-medium focus-visible:outline-2 focus-visible:outline-focus-ring [&::-webkit-details-marker]:hidden">
+        <ChevronRight aria-hidden className="size-3.5 transition-transform group-open/statement:rotate-90 motion-reduce:transition-none" />{t('dataAnswer.statement')}
+      </summary>
+      <Sql>{statement}</Sql>
+      {check.statement !== null && (
+        <>
+          <div className="mt-2 text-label-sm text-secondary wrap-anywhere" data-answer-how="">{check.how === null ? t('dataAnswer.secondWay') : t('dataAnswer.secondWayBy', { how: check.how })}</div>
+          <Sql>{check.statement}</Sql>
+        </>
+      )}
+    </details>
+  )
+}
+/** Long ones scroll, with the keyboard too. */
+const Sql = ({ children }: { children: string }) => <pre dir="ltr" tabIndex={0} className="m-0 mt-1.5 max-h-72 overflow-auto rounded-md border border-subtle bg-sunken px-3 py-2 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere text-foreground focus-visible:outline-2 focus-visible:outline-focus-ring">{children}</pre>
+
+/** What the file has: each row of the chart, or the one number. A number with more digits than a program keeps stays a text. */
+export function rowsForFile(card: Pick<AnswerCard, 'points' | 'look' | 'unit' | 'value' | 'period'>): { columns: ExportColumn[]; rows: Array<Record<string, unknown>> } {
+  const { points, look, unit, value } = card
+  const cell = (text: string | null) => (text === null ? null : isSafe(text) ? Number(text) : text)
+  const name = unit ?? look?.valueColumn ?? 'value'
+  if (points === null) return { columns: [{ key: 'value', label: name, type: 'number' }], rows: [{ value: cell(value) }] }
+  const series = points.series.map((one, at) => ({ key: `v${at}`, label: one.name || name, type: 'number', values: one.values }))
+  return { columns: [{ key: 'label', label: look?.labelColumn ?? '', type: 'text' }, ...series.map(({ key, label, type }) => ({ key, label, type }))], rows: points.labels.map((label, at) => ({ label, ...Object.fromEntries(series.map(({ key, values }) => [key, cell(values[at] ?? null)])) })) }
+}
+
+function AsFile({ card }: { card: AnswerCard }) {
+  const { t } = useTranslation()
+  const stem = fileStem(card.question, 'answer')
+  const save = (kind: 'xlsx' | 'csv') => {
+    const { columns, rows } = rowsForFile(card)
+    if (kind === 'xlsx') downloadBytes(tableXlsxBytes(columns, rows), `${stem}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    else downloadBytes(csvFileText(tableToCsv(columns, rows)), `${stem}.csv`, 'text/csv')
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><button type="button" className={ANSWER_BUTTON} data-answer-file=""><Download aria-hidden />{t('dataAnswer.asFile')}</button></DropdownMenuTrigger>
+      <StyledDropdownMenuContent sideOffset={6} align="start" style={{ zIndex: 'var(--z-floating-menu, 400)' }}>
+        <StyledDropdownMenuItem onSelect={() => save('xlsx')} data-file-kind="xlsx"><FileSpreadsheet />{t('dataAnswer.excel')}</StyledDropdownMenuItem>
+        <StyledDropdownMenuItem onSelect={() => save('csv')} data-file-kind="csv"><FileText />{t('dataAnswer.csv')}</StyledDropdownMenuItem>
+      </StyledDropdownMenuContent>
+    </DropdownMenu>
+  )
+}

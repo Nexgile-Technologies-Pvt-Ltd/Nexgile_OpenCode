@@ -186,14 +186,14 @@ test('an admin sets budgets too; an editor and a viewer see only their own use; 
     await expect(theirs.getByRole('heading', { level: 1, name: en('web.settings.usage.title') })).toBeVisible()
     await expect(card(theirs)).toHaveCount(0)
     await theirs.getByRole('link', { name: b('ownUse') }).click()
-    await expect(theirs).toHaveURL(/\/account\/usage$/)
+    await expect(theirs).toHaveURL(new RegExp(`/account/usage\\?space=${org.slug}$`))
     const own = theirs.locator(`[data-account-usage-of="${org.slug}"]`)
     await expect(own.locator('[data-own-budget="all"] [data-own-used]')).toHaveText(used)
     // of the organisation's amount they learn nothing
     await expect(own).not.toContainText('777')
     if (email === 'editor@acme.test') {
       await expect(own.locator('[data-own-budget="all"]')).toHaveAttribute('data-own-state', 'warned')
-      await expect(own.locator('[data-own-use="month"] [data-own-work="transcription"]')).toContainText('2')
+      await expect(own.locator('[data-use-by="work"] [data-use-line="transcription"]')).toContainText('2')
       for (const colorScheme of ['dark', 'light'] as const) {
         await theirs.emulateMedia({ colorScheme })
         await expectNoSeriousViolations(theirs)
@@ -478,7 +478,7 @@ test('the price that an organisation agreed on with a provider is entered at the
   expect(items.find(c => c.id === connection.id)?.modelDetails).toEqual({ 'gpt-5.2': { inputPrice: 0.9, outputPrice: 8 } })
 })
 
-test('the switch off: the page of the usage is as before, and nothing asks for budgets', async ({ page, org }) => {
+test('the switch off: the page of the usage is as before, and nothing asks for budgets', async ({ page, org, signInNew }) => {
   const asked: string[] = []
   page.on('request', (request) => { if (/^\/api\/.*\/budgets(\/|$)/.test(new URL(request.url()).pathname)) asked.push(request.url()) })
   await page.goto(usagePage(org))
@@ -488,9 +488,12 @@ test('the switch off: the page of the usage is as before, and nothing asks for b
   await expect(page.getByRole('link', { name: b('ownUse') })).toHaveCount(0)
   await expect(page.getByText(b('title'), { exact: true })).toHaveCount(0)
   await shot(page, 'usage-switched-off')
-  await page.goto('/account')
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-  await expect(page.getByRole('link', { name: en('web.account.tabs.usage') })).toHaveCount(0)
-  expect(asked).toEqual([])
   await expect(platformClient(page.request).call('budgets.list', { params: { orgId: org.id } })).rejects.toMatchObject({ status: 403 })
+  // Account is of all spaces of a person: somebody who has one alone, without the switch
+  await signInNew(page, `budgets-off-${Date.now().toString(36)}@example.test`)
+  await platformClient(page.request).call('me.personalSpace.create', {})
+  await page.goto('/account')
+  await expect(page.getByRole('tab', { name: en('web.account.tabs.notifications') })).toBeVisible()
+  await expect(page.getByRole('tab', { name: en('web.account.tabs.usage') })).toHaveCount(0)
+  expect(asked).toEqual([])
 })

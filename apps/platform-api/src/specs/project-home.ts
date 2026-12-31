@@ -113,7 +113,7 @@ import { expertInterviewsOn } from './expert-interviews/env.ts'
 import { openedHandlers } from './opened.ts'
 import { questionSetsOn } from './question-sets/flag.ts'
 import { RECOVERY_FLAG } from './recovery/service.ts'
-import { lacksWholeProduct } from './recovery/whole-product.ts'
+import { isWholeProductWritten, lacksWholeProduct } from './recovery/whole-product.ts'
 import { ruleChecksOn } from './rule-checks/service.ts'
 import { coverageOn, sourceCounts } from './source-coverage.ts'
 import { dayOf, URGENT_FIXES_FLAG } from './urgent-fixes/store.ts'
@@ -137,13 +137,16 @@ export async function hasLiveSpec(tx: OrgTx, projectId: string): Promise<boolean
   return rows.length > 0
 }
 
-/** Whether the project has a page that says what to build: a spec, or, where a feature has one page (DPH-7, `onePage`), a feature. */
+/**
+ * Whether the project has a page that says what to build: a spec, or, where a feature has one page (DPH-7, `onePage`), a feature. A run that writes
+ * them all, or did, counts too (WHL-6): they wait to be taken over, and nobody is told to begin with the first one.
+ */
 export async function hasFirstPage(tx: OrgTx, projectId: string, onePage: boolean): Promise<boolean> {
   if (await hasLiveSpec(tx, projectId)) return true
   if (!onePage) return false
   const rows = await tx.named('specs.home.any_feature')<{ one: number }>`
     select 1 as one from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and deleted_at is null limit 1`
-  return rows.length > 0
+  return rows.length > 0 || (await isWholeProductWritten(tx, projectId))
 }
 
 async function hasRepository(tx: OrgTx, projectId: string): Promise<boolean> {
@@ -351,7 +354,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
             areas: allowed.has('document.suggest') && deps.flags.isEnabled(AREAS_FLAG, { orgId, userId }) ? await areaStepsFor(tx, project.id) : null,
             rules: deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId, userId }) ? await markedRules(tx, project.id, new Date(deps.now())) : null,
             sources: coverageOn(deps.flags, orgId, userId) ? await sourceCounts(tx, project.id) : null,
-            ...(offersStart && (await lacksWholeProduct(tx, project.id)) ? { lacksWholeProduct: true as const } : {}),
+            ...(offersStart && (await lacksWholeProduct(tx, { userId, projectId: project.id }, deps.flags.isEnabled('specs.knowledge', { orgId, userId }))) ? { lacksWholeProduct: true as const } : {}),
           }
         }
         const env = { db: deps.db, now: deps.now, logger: ctx.log }

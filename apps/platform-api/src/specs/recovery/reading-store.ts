@@ -16,6 +16,11 @@ export interface ReadingPart {
   /** Of the code: the files that the reader sees, and those beside them that nobody opens. */
   files?: string[]
   rest?: string[]
+  /**
+   * WLK-3: those of both that changed since the last run (written-before.ts). Absent: there was none, or nobody can say. Of documents: those of the
+   * repositories, each with its connection in front (`fileKey`).
+   */
+  changed?: string[]
   /** The files are shown whole, not as outlines. */
   isWhole?: boolean
   /** A half of a part whose answers could not be used: one more bad answer divides it again. */
@@ -98,7 +103,8 @@ export async function readReadingHeads(tx: OrgTx, runId: string): Promise<Readin
 export async function filesOfTheTree(tx: OrgTx, runId: string): Promise<Set<string>> {
   const rows = await tx.named('specs.recovery.tree_files')<{ id: string }>`
     select p ->> 'id' as id from recovery_readings r cross join lateral jsonb_array_elements(r.part -> 'pieces') p
-    where r.org_id = ${tx.orgId} and r.run_id = ${runId} and r.kind = 'documents' and p ->> 'kind' = 'knowledge' group by 1 having bool_and(r.state = 'done')`
+    where r.org_id = ${tx.orgId} and r.run_id = ${runId} and r.kind = 'documents' and p ->> 'kind' = 'knowledge' group by 1
+    having bool_and(r.state = 'done') and bool_or((p ->> 'isLast')::boolean)`
   return new Set(rows.map((r) => r.id))
 }
 

@@ -32,6 +32,7 @@ import { doingWords, helperName, leftBy, minutesOf, needsOf, PAUSED_WORK_REFRESH
 import { LINE_SHEET, LineButton, LineChip, lineSheet, useStateWords, type LinePlace } from './RunReportLines'
 import { LineSheet } from './RunReportSheet'
 import { useAskLine, useReportStore, useSaid } from './use-report-store'
+import { runWords } from './tree-words'
 
 /** Rows of the list of pages, and questions, before somebody asks for more. */
 const PAGES_SHOWN = 8
@@ -144,11 +145,11 @@ function useHelperPress(client: SpecsClient, params: RunParams, store: RunWorkSt
 type HelperPress = Omit<ReturnType<typeof useHelperPress>, 'problem'> & { mayPlan: boolean }
 
 /** One helper: what it writes, for how long, what it does now, and how far it is. */
-function HelperCard({ helper, isNew, work, pages, press }: { helper: RecoveryHelper; isNew: boolean; work: RecoveryWork; pages: RecoveryWorkPages | null; press: HelperPress }) {
+function HelperCard({ helper, isNew, pages, press }: { helper: RecoveryHelper; isNew: boolean; pages: RecoveryWorkPages | null; press: HelperPress }) {
   const { t } = useTranslation()
   const { state, doing, failed, error } = helper
   const name = helperName(t, helper, isNew)
-  const minutes = minutesOf(helper, work.at)
+  const minutes = minutesOf(helper)
   const left = state === 'done' ? leftBy(helper, pages) : null
   const said = doing ? doingWords(doing, isNew) : null
   const may = pressOf(helper, press.mayPlan)
@@ -167,7 +168,7 @@ function HelperCard({ helper, isNew, work, pages, press }: { helper: RecoveryHel
         ? [t('specs.recovery.work.left.pages', { count: left.pages, number: formatNumber(left.pages) }), t('specs.recovery.work.left.requirements', { count: left.requirements, number: formatNumber(left.requirements) })].join(', ')
         : helper.pages > 0 ? t('specs.recovery.work.left.pages', { count: helper.pages, number: formatNumber(helper.pages) }) : t('specs.recovery.work.left.done')
       : state === 'failed'
-        ? t(areaErrorKey(error ?? 'turn_failed', helper.kind !== 'features' ? 'page' : helper.wanted === null ? 'area' : 'branch'))
+        ? runWords(t, 'tree')(areaErrorKey(error ?? 'turn_failed', helper.kind !== 'features' ? 'page' : helper.wanted === null ? 'area' : 'branch'))
         : failed > 0 ? t('specs.recovery.work.again', { count: failed, number: formatNumber(failed) }) : t('specs.recovery.work.waiting')
   return (
     <li ref={card} tabIndex={-1} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-1.5 px-3.5 py-3 text-label-sm outline-none`} data-work-helper={helper.id} data-work-helper-state={state} data-work-doing={doing?.what}>
@@ -203,7 +204,7 @@ function Helpers({ isNew, work, pages, press, onShowAreas }: { isNew: boolean; w
         <h3 id={id} className="text-label-lg font-semibold">{running === 0 ? t('specs.recovery.work.helpers.none') : t('specs.recovery.work.helpers.title', { count: running, number: formatNumber(running) })}</h3>
         {helpers.length > 1 && <p className="text-label-sm text-foreground/70">{t('specs.recovery.work.helpers.know')}</p>}
       </div>
-      {helpers.length > 0 && <ul className="grid min-w-0 gap-3 @md:grid-cols-2 @2xl:grid-cols-3">{helpers.map((h) => <HelperCard key={h.id} helper={h} isNew={isNew} work={work} pages={pages} press={press} />)}</ul>}
+      {helpers.length > 0 && <ul className="grid min-w-0 gap-3 @md:grid-cols-2 @2xl:grid-cols-3">{helpers.map((h) => <HelperCard key={h.id} helper={h} isNew={isNew} pages={pages} press={press} />)}</ul>}
       {others.length > 0 && (
         <p className="text-label-sm text-foreground/70" data-work-more={others.reduce((n, state) => n + more[state], 0)}>
           {t('specs.recovery.work.more.lead')} {others.map((state) => t(`specs.recovery.work.more.${state}`, { count: more[state], number: formatNumber(more[state]) })).join(', ')}.
@@ -333,7 +334,7 @@ function ToDo({ run, work, userId }: { run: RecoveryRun; work: RecoveryWork; use
     <Card title={t('specs.recovery.tree.todo.title')} data-work-todo="">
       <ol className="flex min-w-0 flex-col gap-2 text-label-sm">
         {steps.map(({ step, state, of }) => {
-          const side = of && of.all > 0 && !(state === 'done' && of.done === of.all) ? t('specs.recovery.work.of', { done: formatNumber(of.done), all: formatNumber(of.all) }) : step === 'agree' && run.startedBy ? (run.startedBy.id === userId ? t('specs.recovery.tree.todo.you') : person(run.startedBy)) : null
+          const side = of && of.all > 0 && !(state === 'done' && of.done === of.all) ? t(of.inFamilies ? 'specs.recovery.work.ofFamilies' : 'specs.recovery.work.of', { done: formatNumber(of.done), all: formatNumber(of.all), count: of.all }) : step === 'agree' && run.startedBy ? (run.startedBy.id === userId ? t('specs.recovery.tree.todo.you') : person(run.startedBy)) : null
           return (
             <li key={step} className="flex min-w-0 items-start gap-2" data-work-step={step} data-work-step-state={state}>
               <span className="flex h-[1.5em] shrink-0 items-center">{state === 'done' ? <CircleCheck aria-hidden="true" className="size-4 text-success" /> : state === 'now' ? run.state === 'paused' ? <Circle aria-hidden="true" className="size-4 text-accent" /> : <GoesOn /> : <Circle aria-hidden="true" className="size-4 text-foreground/50" />}</span>

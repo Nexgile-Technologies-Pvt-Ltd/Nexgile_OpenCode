@@ -708,7 +708,7 @@ function WalkedPoint({ org, project, number, client }: { org: CurrentOrg; projec
       <div className="flex min-w-0 flex-col gap-4">
         <PointsNav at={at} current={open?.kind === 'oddity' ? 'oddities' : 'points'} />
         <div className="@container min-w-0">
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 pointer-coarse:gap-y-2.5">
             <ShellLink href={back} className="w-fit text-label-sm underline underline-offset-2" data-points-back="">{t(isOfOddities ? 'specs.oddities.page.back' : 'specs.openPoints.page.back')}</ShellLink>
             {!isEmpty && <WalkSteps state={state} label={t(isOfOddities ? 'specs.oddities.title' : 'specs.openPoints.title')} title={open?.number === number ? open.title : null} onPress={(way) => walk.press(way)} />}
           </div>

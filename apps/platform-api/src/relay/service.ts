@@ -56,7 +56,7 @@ import { textArray } from '../modules/oauth/clients.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../notifications/email-data.ts'
 import type { Logger } from '../observability/logger.ts'
-import { hashOfCode, newPairingCode } from '../signed-link/pairing.ts'
+import { hashOfCode, isMakerHere, newPairingCode } from '../signed-link/pairing.ts'
 import type { TrackerRelayPort } from './asked.ts'
 import { GIT_RELAY_FLAG, GitRelay } from './git.ts'
 import { GitStreams, type Part } from './git-stream.ts'
@@ -218,7 +218,7 @@ export class RelayService implements RelayPort {
     const code = newPairingCode()
     const expiresAt = new Date(this.deps.now() + RELAY_LIMITS.codeMinutes * 60_000)
     const [relay] = await tx.named('relay.set_code')<{ paired: boolean }>`
-      update relays set code_hash = ${hashOfCode(code)}, code_expires_at = ${expiresAt} where org_id = ${tx.orgId} and connection_id = ${connectionId} returning public_key is not null as paired`
+      update relays set code_hash = ${hashOfCode(code)}, code_expires_at = ${expiresAt}, code_made_by = ${maker.userId} where org_id = ${tx.orgId} and connection_id = ${connectionId} returning public_key is not null as paired`
     if (!relay) throw new ApiError('not_found')
     await this.deps.auditSink.record(
       {
@@ -248,11 +248,11 @@ export class RelayService implements RelayPort {
       async (tx) => {
         const [found] = await tx.named('relay.by_code')<{ orgId: string; id: string }>`
           select r.org_id as "orgId", r.id from relays r join organizations o on o.id = r.org_id
-          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null for update of r`
+          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null and ${isMakerHere(tx)} for update of r`
         if (!found) return null
         this.requireOn(found.orgId)
         const [row] = await tx.named('relay.pair')<{ connectionId: string; again: boolean }>`
-          update relays r set code_hash = null, code_expires_at = null, public_key = ${body.publicKey}, paired_at = ${at}, version = ${body.version}, last_seen_at = null, told_at = null, refused = null
+          update relays r set code_hash = null, code_expires_at = null, code_made_by = null, public_key = ${body.publicKey}, paired_at = ${at}, version = ${body.version}, last_seen_at = null, told_at = null, refused = null
           from relays before where r.org_id = ${found.orgId} and r.id = ${found.id} and before.org_id = r.org_id and before.id = r.id
           returning r.connection_id as "connectionId", before.public_key is not null as again`
         // what the program before had taken is the new one's now

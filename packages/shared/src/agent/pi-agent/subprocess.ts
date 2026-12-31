@@ -20,7 +20,7 @@ import type { ProjectPromptContext } from '../../projects/types.ts'
 import { getCredentialManager } from '../../credentials/manager.ts'
 import { getSessionToolProxyDefs } from '../backend/pi/session-tool-defs.ts'
 import { PI_TOOLS_NOT_FOR_HELPERS } from '../core/helper-tools.ts'
-import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isThreadSession, isUnwatchedSession, sessionTriesOut, threadHasRunSteps, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
+import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isThreadSession, isUnwatchedSession, mistakeLimitOf, sessionTriesOut, threadHasRunSteps, threadLooksIntoAlarm, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
 import { SESSION_BACKEND_TOOL_NAMES, type SessionMemoryPolicy } from '@nexgile/session-tools-core'
 import type { McpClientPool, ProxyToolDef } from '../../mcp/mcp-pool.ts'
 import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
@@ -33,11 +33,13 @@ import { describeRunToolScript, RUN_TOOL_SCRIPT_INPUT_SCHEMA, type ScriptTool } 
 import { join } from 'path'
 import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
 import { PI_BACKEND_SESSION_TOOL_NAMES } from './helpers.ts'
-import { PiAgent, buildPiSubprocessEnv } from '../pi-agent.ts'
+import { NO_RULES_TOLD, PiAgent, buildPiSubprocessEnv } from '../pi-agent.ts'
 import { directToKeyProxy, getAgentKeyBroker, KEY_PROXY_HOSTS_ENV, KEY_PROXY_PLACEHOLDER_AWS_SECRET, KEY_PROXY_URL_ENV, KeyBrokerRefusal, keyProxyChatGptKey, keyProxyCopilotToken, type AgentKeyGrant } from '../key-broker.ts'
 import { bedrockRuntimeEndpoint, type ProviderOptions } from '../../config/provider-options.ts'
 import { VERTEX_DEFAULT_REGION, vertexEndpoint } from '../../config/provider-catalog.ts'
 import { COMMAND_ENV_DENY_ENV } from '../../sandbox/command-env.ts'
+import { forChat } from '../../rule-sets/in-force.ts'
+import { getSecretCommandEnv } from '../extra-env.ts'
 
 /**
  * Look up the bound project (if any) and return a snapshot for system-prompt injection.
@@ -284,7 +286,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   // Derive AWS env vars from the piAuth credential (single fetch, no race).
   const awsEnv = this.buildAwsEnv(piAuth, runtime);
   const providerEnv = await this.buildProviderEnv(runtime);
-  const env = buildPiSubprocessEnv({ envOverrides: this.config.envOverrides, awsEnv, providerEnv, sessionDir });
+  const env = forChat(this.config.session?.id, () => buildPiSubprocessEnv({ envOverrides: this.config.envOverrides, awsEnv, providerEnv, sessionDir }));
+  this.secretsGiven = forChat(this.config.session?.id, () => Object.keys(getSecretCommandEnv()));
   if (keyGrant) Object.assign(env, keyProxyEnv(env, keyGrant));
 
   // Ended while the credentials were read: nobody would stop the process
@@ -360,6 +363,11 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   const plansFolderPath = getSessionPlansPath(this.config.workspace.rootPath, sessionId);
   const workingDirectory = this.config.session?.workingDirectory || cwd;
 
+  // Profile model settings (PRV-04): temperature, verbosity, rate limit, custom model info; and the error limit, which a Specs agent has without a profile
+  const ownSettings = this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.modelSettings : undefined;
+  const mistakeLimit = mistakeLimitOf(sessionId, ownSettings);
+  const modelSettings = mistakeLimit > 0 ? { ...ownSettings, consecutiveMistakeLimit: mistakeLimit } : ownSettings;
+
   // Send init command (flat structure matching subprocess InboundMessage type)
   this.send({
     type: 'init',
@@ -388,8 +396,7 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     customModels: runtime.customModels,
     // Provider-specific options (PRV-02): applied to each request by the subprocess
     providerOptions,
-    // Profile model settings (PRV-04): temperature, verbosity, rate limit, custom model info
-    modelSettings: this.config.connectionSlug ? getLlmConnection(this.config.connectionSlug)?.modelSettings : undefined,
+    modelSettings,
     autoCompactWindow: this.config.autoCompactWindow,
     // Default terminal profile (#32): the bash tool runs commands in this shell.
     shellProfile: this.shellProfile ?? undefined,
@@ -399,6 +406,10 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     branchFromSessionPath: this.config.session?.branchFromSessionPath,
     branchFromSdkTurnId: this.config.session?.branchFromSdkTurnId,
   });
+
+  // Before it is asked for anything: which addresses its commands may reach (CTL-6)
+  this.rulesTold = NO_RULES_TOLD;
+  this.rulesChanged();
 
   // Wait for subprocess to report ready
   await this.subprocessReady;
@@ -434,6 +445,8 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
     includeThreadReport: isThreadSession(this.config.session?.id),
     // CWK-2: its cloud run has steps
     includeRunSteps: threadHasRunSteps(this.config.session?.id),
+    // AUT-6: it looks into an alarm
+    includeIncident: threadLooksIntoAlarm(this.config.session?.id),
     // CWK-4: its change can be tried out here; or this is the agent that tries one
     includeTryItOut: threadTriesOut(this.config.session?.id),
     includeTryOut: sessionTriesOut(this.config.session?.id),

@@ -4,7 +4,7 @@
  * that afterwards nothing of it may be missing or there twice.
  */
 import { ROUTES, type AnyRouteDef } from '@nexgile/platform-client'
-import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
+import { isEventAbout, subscribeProjectEvents, type ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import type * as Y from 'yjs'
 import { connectClient, ownText, until, type Client, type CollabStack, type StackPerson } from '../../../apps/platform-api/scripts/collab-harness.ts'
 import { LARGE_PRODUCT_SEARCHES } from '../../../apps/platform-api/test/helpers/large-product-pages.ts'
@@ -13,7 +13,7 @@ import { lookSoon } from '../../../apps/web/src/specs/hooks/looks-in-a-row.ts'
 import { pickWeighted } from '../driver/pace.ts'
 import { eventSourceOf } from './event-source.ts'
 import type { Book, Side } from './measure.ts'
-import { filled, weightOf, type Places, type RecordedPage, type RecordedRequest } from './pages.ts'
+import { aboutOf, filled, isSum, weightOf, type Places, type RecordedPage, type RecordedRequest } from './pages.ts'
 import type { Product } from './product.ts'
 
 /** So many routes at once when somebody looks around. */
@@ -149,9 +149,9 @@ export class Walker {
    * One request with the tries of the web app. `expected`: answers that are right besides those below 400. `isUnread`: all of the
    * answer is waited for, but nobody reads it: forty browsers do that on forty machines, not on this one.
    */
-  async ask<T = any>(route: string, method: string, path: string, options: { body?: unknown; expected?: readonly number[]; isUnread?: boolean } = {}): Promise<Answered<T> | null> {
-    const { person, side, address, origin, book, ip } = this.input
-    const { body, expected = [], isUnread = false } = options
+  async ask<T = any>(route: string, method: string, path: string, options: { body?: unknown; expected?: readonly number[]; isUnread?: boolean; side?: Side } = {}): Promise<Answered<T> | null> {
+    const { person, address, origin, book, ip } = this.input
+    const { body, expected = [], isUnread = false, side = this.input.side } = options
     const key = method === 'POST' && (ROUTES as Record<string, AnyRouteDef | undefined>)[route]?.idempotency === 'supported' ? Bun.randomUUIDv7() : null
     const tries = method === 'GET' || key ? TRIES : 1
     for (let n = 1; ; n++) {
@@ -190,7 +190,7 @@ export class Walker {
   }
 
   /** Opens a page as the browser does, each request after the one that it waited for: in a new tab, or from the page before. Answers whether all of it came. */
-  async open(page: RecordedPage, chosen: { feature?: string } = {}): Promise<boolean> {
+  async open(page: RecordedPage, chosen: { feature?: string } = {}, side: Side = this.input.side): Promise<boolean> {
     const places = this.places(chosen)
     const from = performance.now()
     let isWhole = true
@@ -203,11 +203,11 @@ export class Walker {
       const before = one.after === null ? null : ended[one.after]
       ended.push((async () => {
         await before
-        if (!(await this.askFor(one, places))) isWhole = false
+        if (!(await this.askFor(one, places, side))) isWhole = false
       })())
     }
     await Promise.all(ended)
-    this.input.book.opened(this.input.side, page.name, from, isWhole)
+    this.input.book.opened(side, page.name, from, isWhole)
     this.shown = { page, places }
     this.hold(page.document === null ? null : places[page.document])
     return isWhole
@@ -216,37 +216,48 @@ export class Walker {
   /** What an open page does all the time: it hears of each change in the project, and asks again for what it shows. Answers how to end it. */
   private listen(): () => void {
     const { product: { orgId, projectId }, person, origin, address, ip } = this.input
-    let isLooking = false
-    const looks = lookSoon(() => {
-      // one that comes while the last one goes on looks after it
-      if (isLooking) return looks.soon()
-      isLooking = true
-      void this.lookAgain().finally(() => {
-        isLooking = false
+    // one connection for all that the page shows, as in the browser: `subscribeProjectEvents` shares it
+    const EventSource = eventSourceOf({ ...authHeaders(person, origin), 'x-forwarded-for': ip })
+    const isAbout = (event: ProjectEvent) => {
+      const about = this.shown && aboutOf(this.shown.page, this.shown.places)
+      return !about || isEventAbout(event, about)
+    }
+    const ends = [false, true].map((forSums) => {
+      let isLooking = false
+      const looks = lookSoon(() => {
+        // one that comes while the last one goes on looks after it
+        if (isLooking) return looks.soon()
+        isLooking = true
+        void this.lookAgain(forSums).finally(() => {
+          isLooking = false
+        })
       })
-    })
-    let wasDropped = false
-    const stream = subscribeProjectEvents(orgId, projectId, looks.soon, {
-      ...ALWAYS_SEEN, baseUrl: address, EventSource: eventSourceOf({ ...authHeaders(person, origin), 'x-forwarded-for': ip }), random: this.input.random,
-      onStatus: (status) => {
-        if (status === 'reconnecting') wasDropped = true
-        else if (status === 'open' && wasDropped) {
-          wasDropped = false
-          looks.soon()
-        }
-      },
+      let wasDropped = false
+      const stream = subscribeProjectEvents(orgId, projectId, looks.soon, {
+        ...ALWAYS_SEEN, baseUrl: address, EventSource, random: this.input.random, isAbout: forSums ? () => false : isAbout,
+        onStatus: (status) => {
+          if (status === 'reconnecting') wasDropped = true
+          else if (status === 'open' && wasDropped) {
+            wasDropped = false
+            looks.soon()
+          }
+        },
+      })
+      return () => {
+        looks.stop()
+        stream.close()
+      }
     })
     return () => {
-      looks.stop()
-      stream.close()
+      for (const end of ends) end()
       this.hold(null)
     }
   }
 
-  private async lookAgain(): Promise<void> {
+  private async lookAgain(forSums: boolean): Promise<void> {
     if (!this.shown) return
     const { page, places } = this.shown
-    await Promise.all(page.again.map((one) => this.askFor(one, places)))
+    await Promise.all(page.again.filter(({ route }) => isSum(page, route) === forSums).map((one) => this.askFor(one, places)))
   }
 
   /** The editor of a page keeps its document open, also for somebody who only reads. */
@@ -271,9 +282,9 @@ export class Walker {
   }
 
   /** One question of a page. Answers whether it came; what is not for this role is left out, and that is right. */
-  private async askFor({ route, path }: RecordedRequest, places: Places): Promise<boolean> {
+  private async askFor({ route, path }: RecordedRequest, places: Places, side?: Side): Promise<boolean> {
     if (this.notMine.has(route)) return true
-    const answer = await this.ask(route, 'GET', filled(path, places), { isUnread: true })
+    const answer = await this.ask(route, 'GET', filled(path, places), { isUnread: true, side })
     return answer !== null && answer.status < 400
   }
 

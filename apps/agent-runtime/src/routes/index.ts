@@ -21,6 +21,7 @@ import { connectionCheckRoutes } from './connection-checks.ts'
 import { connectionProofRoutes } from './connection-proofs.ts'
 import { connectionTableRoutes } from './connection-tables.ts'
 import { connectionTryRoutes } from './connection-tries.ts'
+import { connectionChoiceRoutes } from './connection-choices.ts'
 import { connectionRoutes } from './connections.ts'
 import { mcpServerRoutes } from './mcp-servers.ts'
 import { otherAgentRoutes } from './other-agents.ts'
@@ -30,6 +31,8 @@ import { decisionRoutes } from './decision.ts'
 import { doorRoutes } from './door.ts'
 import { readyCodeRoutes } from './ready-code.ts'
 import { filePageRoutes } from './file-pages.ts'
+import { outsidePlaceRoutes } from './outside-places.ts'
+import { pageReadingRoutes } from './page-reading.ts'
 import { fileVersionRoutes } from './file-versions.ts'
 import { areaFileRoutes } from './area-files.ts'
 import { fileLinkRoutes } from './file-links.ts'
@@ -48,6 +51,7 @@ import { knowledgeFactRoutes } from './knowledge-facts.ts'
 import { wholeFactRoutes } from './knowledge-facts-whole.ts'
 import { knowledgeGroupRoutes } from './knowledge-groups.ts'
 import { knowledgeQuestionRoutes } from './knowledge-questions.ts'
+import { knowledgeScanRoutes } from './knowledge-scans.ts'
 import { knowledgeSourceRoutes } from './knowledge-sources.ts'
 import { keptValueRoutes } from './kept-values.ts'
 import { libraryRoutes } from './libraries.ts'
@@ -62,6 +66,7 @@ import { modelConnectionRoutes } from './model-connections.ts'
 import { modelMakerRoutes } from './model-makers.ts'
 import { modelRoutes } from './models.ts'
 import { newPartRoutes } from './new-parts.ts'
+import { noticeRoutes } from './notices.ts'
 import { myConnectionRoutes } from './my-connections.ts'
 import { mailDesignRoutes } from './mail-designs.ts'
 import { outsideRoutes } from './outside.ts'
@@ -118,6 +123,7 @@ export const ROUTES: readonly Route[] = [
   ...signInRoutes,
   ...meRoutes,
   ...connectionRoutes,
+  ...connectionChoiceRoutes,
   ...secretRoutes,
   ...connectionTryRoutes,
   ...connectionCheckRoutes,
@@ -165,6 +171,7 @@ export const ROUTES: readonly Route[] = [
   ...sourceRoutes,
   ...pageRoutes,
   ...knowledgeBaseRoutes,
+  ...knowledgeScanRoutes,
   ...knowledgeIndexRoutes,
   ...knowledgeGraphRoutes,
   ...knowledgeGroupRoutes,
@@ -172,6 +179,7 @@ export const ROUTES: readonly Route[] = [
   ...knowledgeFactRoutes,
   ...wholeFactRoutes,
   ...knowledgeSourceRoutes,
+  ...noticeRoutes,
   ...memoryRoutes,
   ...memoryActivityRoutes,
   ...memoryHealthRoutes,
@@ -197,6 +205,8 @@ export const ROUTES: readonly Route[] = [
   ...fileRoutes,
   ...fileLinkRoutes,
   ...filePageRoutes,
+  ...outsidePlaceRoutes,
+  ...pageReadingRoutes,
   ...fileVersionRoutes,
   ...conversationRoutes,
   ...sheetRoutes,

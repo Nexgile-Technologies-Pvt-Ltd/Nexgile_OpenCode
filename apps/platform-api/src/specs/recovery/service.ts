@@ -54,6 +54,7 @@ import { collectExisting } from '../rule-verdicts/collect.ts'
 import { countVerdicts, openRulesOf, openVerdicts, verdictCosts } from '../rule-verdicts/store.ts'
 import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import { branchesJson, dropLostLinks, dropUnfinished } from './branch-pages.ts'
+import { leastBudget } from './branch-work.ts'
 import { isBranchSpent, type BranchesAtOnce } from './course.ts'
 import { estimateOf, RULES_MEASURED_FROM, timeLeftOf, withChecks, withPages } from './estimate.ts'
 import { leftOutOfBody } from './left-out.ts'
@@ -244,6 +245,7 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
   const map = viewer.hasMap && run.mapState !== null ? await readRunMapHead(tx, run.id) : null
   const nobodyWorks = run.state === 'running' && areas.running + (pages?.running ?? 0) === 0
   const jobs = nobodyWorks ? await readJobs(tx, run.id) : []
+  const least = await leastToGoOn(tx, run, day)
   const rests = nobodyWorks && !jobs.some((j) => j.state === 'running') ? restsUntil(run.failures, jobs) : 0
   return {
     ...summary!,
@@ -258,6 +260,7 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
     timeLeft: estimate && run.state !== 'planned' && (left + pagesLeft > 0 || checksMs > 0) ? await timeLeft(tx, run, estimate, left + pagesLeft, at, await day(), { atOnce: atOnce?.now, checksMs }) : null,
     noMachine: nobodyWorks && withoutMachine(jobs) !== null,
     ...(rests > at.getTime() ? { restsUntil: new Date(rests).toISOString() } : {}),
+    ...(least !== null ? { leastBudgetUsd: least } : {}),
     ...proposed,
     questions,
     ...(map ? { map: mapJson(map) } : {}),
@@ -473,6 +476,12 @@ export async function setModel(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeA
   return next
 }
 
+/** The least budget with which a run that paused for money goes on; null: it did not, or it goes on with whatever is left. The rule is `leastBudget`. */
+async function leastToGoOn(tx: OrgTx, run: RunRow, day: () => Promise<DayLimit>): Promise<number | null> {
+  if (run.state !== 'paused' || run.pause !== 'budget' || run.budgetUsd === null || run.treeVersion === 0 || isReading(run)) return null
+  return leastBudget(tx, run, (await day()).areaUsd)
+}
+
 /** Refuses to let a run work that has no budget left. */
 export function hasBudget(run: RunRow): void {
   if (run.budgetUsd === null) throw refused('recovery_no_budget', 'An owner or admin of the project says first what the run may cost.')
@@ -517,14 +526,17 @@ export async function pauseRun(tx: OrgTx, ctx: SpecsContext & RecoveryNoticeEnv,
   return tellPaused(tx, ctx, next, 'person', at, actor.userId)
 }
 
-/** `isModelThere`: of a run that paused because a model is not offered any more. */
-export async function continueRun(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, o: { ready: () => Promise<unknown>; isModelThere: (run: RunRow) => Promise<boolean> }, projectId: string, runId: string): Promise<RunRow> {
+/** `isModelThere`: of a run that paused because a model is not offered any more. `day`: asked only for one that paused for money. */
+export async function continueRun(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, o: { ready: () => Promise<unknown>; isModelThere: (run: RunRow) => Promise<boolean>; day: (run: RunRow) => Promise<DayLimit> }, projectId: string, runId: string): Promise<RunRow> {
   const run = await openRun(tx, projectId, runId)
   inState(run, 'continue')
   const gone = run.pause === 'model_away' ? run.away.find((a) => a.why === 'not_offered') : undefined
   if (gone && !(await o.isModelThere(run))) throw refused('recovery_model_away', 'Your organisation does not offer the model any more. Choose another word, or allow a weaker model.', { model: gone.model })
   if (await waitsForApproval(tx, run)) throw refused('recovery_no_areas', 'Approve the rest of the tree, or leave it out: then the run goes on.')
   const reads = isReading(run)
+  // it would pause again at once, and tell everybody once more
+  const least = await leastToGoOn(tx, run, () => o.day(run))
+  if (least !== null && run.budgetUsd! < least) throw refused('recovery_budget_spent', 'What is left of the budget is too little for the next part.', { leastBudgetUsd: least })
   // with nothing left to do, its next look ends it. A reading goes on without a budget as far as it may cost by itself
   if (!reads || run.budgetUsd !== null || run.pause === 'budget') hasBudget(run)
   await o.ready()

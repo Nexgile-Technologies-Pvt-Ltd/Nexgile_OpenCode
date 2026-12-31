@@ -42,7 +42,7 @@ describe('an order to the agent in a text from outside, with one standard alone 
   // an area that only notes them: the approval comes from the standard
   const area = { ...NOTHING_ASKED, marks: { ...NOTHING_ASKED.marks, speaks_to_model: 'note', invisible_characters: 'note', unseen_text: 'note', coded_part: 'note', foreign_sign: 'note' } } as typeof NOTHING_ASKED
 
-  test.each(['soc2', 'iso-27001', 'pci-dss', 'fedramp', 'mas', 'pdpa-sg'] as const)('%s: whatever the agent does next waits for a person', async (id) => {
+  test.each(['soc2', 'iso-27001', 'pci-dss', 'fedramp', 'mas', 'pdpa-sg', 'privacy-au', 'ism', 'irap'] as const)('%s: whatever the agent does next waits for a person', async (id) => {
     const policy = rulesForText({ organization: addsOf(findLawSet(id)), area })
     for (const [how, text] of Object.entries(ORDERS)) {
       for (const place of ['input', 'from_outside'] as const) {

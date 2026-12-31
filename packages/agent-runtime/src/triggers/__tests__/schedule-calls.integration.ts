@@ -118,6 +118,28 @@ describe('the run of a call', () => {
     expect(await area.program.schedules.list(area.id)).toEqual([])
   })
 
+  test('comes back when a program of the version before has taken it from the clock, with the times since then', async () => {
+    await area.says(NAME, export_('0 * * * *', {}, { catchUp: { all: 5 } }))
+    const { schedules } = area.program
+    const wanted = { [NAME]: export_('0 * * * *', {}, { catchUp: { all: 5 } }) }
+    await pass(60 * MINUTE, 10 * MINUTE)
+    expect([area.program.given.length, await schedules.hasAll(area.id, wanted), await schedules.hasAll(area.id, {})]).toEqual([1, true, true])
+    // what such a program does when it starts: it does not know the name, so the area says nothing about it
+    await schedules.follow(area.id, {}, { number: 0 })
+    await pass(2 * 60 * MINUTE, 10 * MINUTE)
+    expect([area.program.given.length, await schedules.hasAll(area.id, wanted)]).toEqual([1, false])
+    await schedules.follow(area.id, wanted, { number: 0, isBack: true })
+    expect(await schedules.hasAll(area.id, wanted)).toBe(true)
+    await pass(60 * MINUTE, 10 * MINUTE)
+    expect(await history()).toEqual(['01-04T23:00 started', '01-05T00:00 started', '01-05T01:00 started', '01-05T02:00 started'])
+    // the part was off for a while: nobody wants what would have been
+    await schedules.follow(area.id, {}, { number: 0 })
+    await pass(2 * 60 * MINUTE, 10 * MINUTE)
+    await schedules.follow(area.id, wanted, { number: 0 })
+    await pass(60 * MINUTE, 10 * MINUTE)
+    expect((await history()).slice(4)).toEqual(['01-05T05:00 started'])
+  })
+
   test('does not come while a stop holds the area, or while its connection is gone, and comes once afterwards', async () => {
     await area.says(NAME, export_('0 * * * *'))
     await area.says('call__other123', export_('0 * * * *', { connection: 'depot' }))

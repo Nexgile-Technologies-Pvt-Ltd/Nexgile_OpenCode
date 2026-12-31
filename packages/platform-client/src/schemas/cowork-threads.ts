@@ -9,7 +9,7 @@ import { z } from 'zod'
 import { Id, Timestamp } from './common.ts'
 
 /** Where a thread came from. */
-export const COWORK_THREAD_DOORS = ['api', 'mcp', 'slack', 'teams', 'comment', 'cli', 'security', 'ticket'] as const
+export const COWORK_THREAD_DOORS = ['api', 'mcp', 'slack', 'teams', 'comment', 'cli', 'security', 'ticket', 'alert'] as const
 export type CoworkThreadDoor = (typeof COWORK_THREAD_DOORS)[number]
 
 /**
@@ -71,6 +71,8 @@ export const COWORK_THREAD_LIMITS = {
   planStep: 200,
   sources: 100,
   page: 100,
+  /** A thread from outside is the first level; one that such a thread starts from its workspace is the second, and starts no other (DOR-3). */
+  levels: 2,
 } as const
 
 /**
@@ -144,6 +146,8 @@ export const CoworkThread = z.strictObject({
   pullRequest: CoworkThreadPullRequest.nullable(),
   budgetUsd: z.number(),
   costUsd: z.number(),
+  /** False: its model has no price. Then `costUsd` says nothing, and the budget does not stop it. */
+  costKnown: z.boolean(),
   createdAt: Timestamp,
   startedAt: Timestamp.nullable(),
   /** Of one that has an end now. */

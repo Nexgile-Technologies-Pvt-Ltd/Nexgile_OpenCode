@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SystemPackagesState } from '@nexgile/shared/protocol'
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
-import { askedFor, SYSTEM_MESSAGES, SystemPackages, whyFailed } from '../packages.ts'
+import { askedFor, besideImage, SYSTEM_MESSAGES, SystemPackages, whyFailed } from '../packages.ts'
 
 const entry = (name: string, size = 10, status = 'install ok installed') => `Package: ${name}\nStatus: ${status}\nInstalled-Size: ${size}\nVersion: 1\n`
 const auto = (name: string) => `Package: ${name}\nArchitecture: amd64\nAuto-Installed: 1\n`
@@ -140,6 +140,23 @@ describe.skipIf(process.platform === 'win32')('the system packages of a workspac
     expect(told.at(-1)!.names).toEqual(['postgresql-client'])
   })
 
+  it('are not said to be ready with the names of before, also when the clock looked a moment earlier', async () => {
+    const packages = make()
+    await packages.setOn(true)
+    // Counting the bytes takes a while in a real folder
+    Object.assign(packages, { taken: () => Bun.sleep(300).then(() => 1) })
+    writeFileSync(join(root, 'wait'), '')
+    packages.add(['jq'])
+    await until(() => log().includes('apt-get install -y -q jq'))
+    install(['jq'])
+    // The clock looks every 200 ms here: the step ends while that look still counts
+    await Bun.sleep(250)
+    told = []
+    rmSync(join(root, 'wait'))
+    await until(() => told.some(state => state.status === 'ready'))
+    expect(told.filter(state => state.status === 'ready').map(state => state.names)).toEqual([['jq']])
+  })
+
   it('say why it did not work, until the next time', async () => {
     const packages = make()
     await packages.setOn(true)
@@ -247,5 +264,8 @@ describe('what apt says', () => {
     const there = [entry('bash'), entry('jq'), entry('tree'), entry('libx'), entry('gone', 1, 'deinstall ok config-files'), entry('half', 1, 'install ok half-configured')].join('\n')
     expect(askedFor(there, image, auto('libx'))).toEqual(['tree'])
     expect(askedFor('', '', '')).toEqual([])
+    const withVersion = (name: string, version: string, state = 'installed') => `Package: ${name}\nStatus: install ok ${state}\nInstalled-Size: 1\nVersion: ${version}`
+    const [now, before] = [[withVersion('bash', '5.2-1'), withVersion('libc6', '2.41-2'), withVersion('tree', '2.2-1'), withVersion('libtree', '1'), withVersion('gone', '1', 'config-files')], [withVersion('bash', '5.2-1'), withVersion('libc6', '2.41-1')]].map(all => all.join('\n\n'))
+    expect(besideImage(now!, before!, 'Package: libtree\nAuto-Installed: 1\n')).toEqual([{ name: 'libc6', version: '2.41-2', isAsked: false }, { name: 'tree', version: '2.2-1', isAsked: true }, { name: 'libtree', version: '1', isAsked: false }])
   })
 })

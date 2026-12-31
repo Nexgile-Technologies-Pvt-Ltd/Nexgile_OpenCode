@@ -5,7 +5,7 @@ import { ChevronDown, ChevronsUp, ChevronUp, CircleCheck, CircleDot, CircleSlash
 import type { CodeFindingRow, CodeFindingSeverity, CodeFindingState } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
-import { securityProblem } from './problems'
+import { type SecurityProblem, securityProblem } from './problems'
 import { severityWord, stateWords } from './words'
 
 export { CARD, FIELD, FOCUS, LABEL, LINK } from '../looks'
@@ -47,4 +47,4 @@ export function NotRead({ error, reading, onRetry }: { error: unknown; reading: 
 }
 
 /** Why something that somebody pressed did not happen. */
-export const Refused = ({ error }: { error: unknown }): ReactNode => (error === null ? null : <div data-refused=""><RequestError problem={securityProblem(error)} /></div>)
+export const Refused = ({ error, problem }: { error: unknown; problem?: SecurityProblem }): ReactNode => (error === null ? null : <div data-refused=""><RequestError problem={problem ?? securityProblem(error)} /></div>)

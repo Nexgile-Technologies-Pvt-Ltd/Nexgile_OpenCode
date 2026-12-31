@@ -18,7 +18,7 @@ import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { chatSubject } from '../../modules/runners/line/subjects.ts'
 import { useFullDepthSwitch } from '../full-depth.ts'
 import { createProjectDoc } from '../project-docs.ts'
-import { decidedMeanwhile, decidedSince } from '../recovery/decided.ts'
+import { decidedMeanwhile, decidedOfProject, decidedSince } from '../recovery/decided.ts'
 import { quoteKeyOf } from '../recovery/source-store.ts'
 import { insertAreas, insertRun, readRun, writeRun } from '../recovery/store.ts'
 import { TREE_LIMITS } from '../recovery/tree-service.ts'
@@ -241,6 +241,18 @@ describe('who works on what (WHL-4)', () => {
     expect(now.helpers[0]).toMatchObject({ name: 'Area 21', wanted: null, pages: 0, done: 0 })
   })
 
+  test('the time of a helper is that of its work: an hour of pause between two tries is not in it (#2222)', async () => {
+    const ids = await aRun([{ name: 'Ordering', state: 'done' }, { name: 'Paying', state: 'running' }, { name: 'Stock', state: 'waiting', error: 'turn_failed' }, { name: 'Mail', state: 'waiting' }])
+    // its first try, five minutes long, ended an hour before the one that works now
+    const before = (minutes: number) => new Date(w.clock.now - minutes * 60_000)
+    const first = await answer(ids, { areaId: ids.areas[1]!, kind: 'area', ended: before(70), failed: 'turn_failed' })
+    await w.t.admin`update recovery_jobs set started_at = ${before(75)} where message_id = ${first}`
+    await w.t.admin`update recovery_areas set started_at = ${before(75)} where id = ${ids.areas[1]!}`
+    await answer(ids, { areaId: null, kind: 'map', ended: null })
+    const now = await work(ids)
+    expect(now.helpers.map((h) => [h.name ?? h.kind, h.workedMs / 60_000]).toSorted()).toEqual([['Mail', 0], ['Ordering', 1], ['Paying', 15], ['Stock', 3], ['map', 10]])
+  })
+
   test('one area; all wait; all ended; a page of the design', async () => {
     expect((await work(await aRun([{ state: 'running', steps: [{ tool: 'whoami', from: 1, to: null }] }]))).helpers).toHaveLength(1)
     const waits = await work(await aRun(Array.from({ length: 8 }, (): Area => ({ state: 'waiting' }))))
@@ -437,6 +449,35 @@ describe('what waits for people while it works (WHL-4)', () => {
       expect(await meanwhile('p2')).toBe('')
       useFullDepthSwitch(() => false)
       expect([await all(), await meanwhile('p1')]).toEqual([[], ''])
+    } finally {
+      useFullDepthSwitch(() => false)
+    }
+  })
+
+  test('WLK-1: what the project decided under Open points before is told as well, though no page of the run rests on it; a side that is closed to the person is not', async () => {
+    useFullDepthSwitch((orgId) => orgId === A)
+    try {
+      const ids = await asked()
+      const [job] = await w.t.admin<{ id: string }[]>`select id from recovery_jobs where message_id = ${ids.messages[1]!}`
+      const turn = { jobId: job!.id, runId: ids.runId, projectId: ids.projectId }
+      const all = () => inOrg((tx) => decidedSince(tx, turn, P.editor.userId, null))
+      const point = async (number: number, kind: string, state: string, at: number | null, more: { decision?: string; assumed?: string } = {}) => {
+        const id = Bun.randomUUIDv7()
+        await w.t.admin`insert into open_points (id, org_id, project_id, number, kind, state, title, decision, assumed, decided_by, decided_at, source, created_by)
+          values (${id}, ${A}, ${ids.projectId}, ${number}, ${kind}, ${state}, ${`Question ${number}`}, ${more.decision ?? null}, ${more.assumed ?? null}, ${at === null ? null : P.second.userId}, ${at === null ? null : new Date(at)}, 'person', ${P.second.userId})`
+        return id
+      }
+      await point(41, 'contradiction', 'open', null)
+      await point(42, 'contradiction', 'dismissed', w.clock.now)
+      expect(await all()).toEqual([])
+      await point(43, 'contradiction', 'decided', w.clock.now - 60_000, { decision: 'At most 2 percent.' })
+      await point(44, 'assumption', 'confirmed', w.clock.now, { assumed: 'Five people at most.', decision: 'Five people at most.' })
+      expect((await all()).map((d) => [d.point, d.title, d.holds])).toEqual([['OP-44', 'Question 44', 'Five people at most.'], ['OP-43', 'Question 43', 'At most 2 percent.']])
+      // one of the run is told once
+      const question = (await report(ids)).lines.find((l) => l.title === ASKS.text)!
+      ok(await call(P.second, 'specs.recovery.report.decide', ids, { line: question.id, seen: question.seen, choice: 'other', optionId: 'b' }))
+      expect((await all()).map((d) => d.holds)).toEqual(['Nobody', 'Five people at most.', 'At most 2 percent.'])
+      expect(await inOrg((tx) => decidedOfProject(tx, ids.projectId, P.editor.userId, { since: new Date(w.clock.now - 30_000), but: new Set(['OP-44']) }))).toMatchObject([{ holds: 'Nobody' }])
     } finally {
       useFullDepthSwitch(() => false)
     }

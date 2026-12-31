@@ -89,11 +89,13 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   const kind: string = found.hit.kind
   // DGN-2: an answer that writes a page of the system's design suggests in that page alone
   const page = pageWorkOf(agentTurnOf(ctx))
-  if (page) await (isSystemPage(page) ? onlyOnPage(deps, found.org.id, page, found.hit.id) : onlyInDesigns(deps, found.org.id, ctx.principal.userId, page, found.hit.id))
+  let read = (text: string) => text
+  if (page && isSystemPage(page)) await onlyOnPage(deps, found.org.id, page, found.hit.id)
+  else if (page) read = await onlyInDesigns(deps, found.org.id, ctx.principal.userId, page, found.hit.id)
   // WHL-7: and one that writes the pages of a new product, in those pages
   const product = agentTurnOf(ctx)?.recovery?.area?.branch?.product
   if (product) await onlyInProduct(deps, ctx, found.org.id, product, found.hit.id)
-  const { text, said: markers } = await documentText(deps, ctx, 'suggest_spec_change', { org: found.org, projectId: found.hit.projectId }, given.text ?? '', kind === 'knowledge')
+  const { text, said: markers } = await documentText(deps, ctx, 'suggest_spec_change', { org: found.org, projectId: found.hit.projectId }, read(given.text ?? ''), kind === 'knowledge')
   const isDeep = fullDepthOn(deps.app.flags, found.org.id, ctx.principal.userId)
   // DPH-4: a heading is never the rest of the quoted line, so a text that begins with one stands on lines of its own
   const isOwnLines = isDeep && given.kind === 'insert' && given.quote !== undefined && STARTS_WITH_HEADING.test(text)

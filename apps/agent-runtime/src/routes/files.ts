@@ -9,6 +9,7 @@ import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { type Found, GivenFile, givenFile, savedAs, viewOfFile } from '../inbox/given-file.ts'
+import { readableFile } from '../inbox/readable-file.ts'
 import { MAY_START, rolesOf, seesAllRuns } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
 
@@ -93,6 +94,8 @@ export const fileRoutes = [
     async handle(ctx) {
       const { runtime, area, caller, request, query } = ctx
       const by = await giverOf(runtime, caller, area)
+      // another copy of the Runtime may have changed how large a file can be a moment ago
+      await runtime.areaSettings.look()
       const begun = await runtime.files.begin({ areaId: area, by, ...query, size: query.size ?? lengthOf(request) })
       if (begun.kind === 'refused') throw refusedFile(begun)
       return afterBytes(ctx, by, begun.file.id, 0)
@@ -132,14 +135,20 @@ export const fileRoutes = [
     method: 'GET',
     path: `${FILES}/:file`,
     who: { kind: 'any_role', programKey: ['files', 'start'] },
-    summary: 'What a file is, and how much of it is here: one with which a run began or will begin, or one that a person gave with an answer. For whoever sees the input or the answer, or decides or answers something that names the file. Before that, for whoever handed it in.',
+    summary: 'What a file is, and how much of it is here: one with which a run began or will begin, or one that a person gave with an answer. For whoever sees the input or the answer, or decides or answers something that names the file. Before that, for whoever handed it in. Of a knowledge base, for whoever may read the document that is made of it.',
     params: FilePath,
-    answer: GivenFile,
+    answer: GivenFile.extend({
+      /** A document of a knowledge base is made of it: in which version it is opened there. Null: it is no file of a base. */
+      base: z.object({ id: z.string(), title: z.string(), document: z.object({ name: z.string(), title: z.string(), version: z.int(), /** Whether that version is the one that answers. */ isNow: z.boolean() }) }).nullable(),
+    }),
     async handle(ctx) {
-      const { runtime, area } = ctx
-      const found = await fileOf(ctx, ctx.params.file)
+      const { runtime, area, caller } = ctx
+      const found = await readableFile(runtime, area, caller, ctx.params.file)
+      if (!found) throw new HttpError('not_found', 'This does not exist here, or it is not for you.')
+      const of = found.kind === 'start' ? found.ofBase : undefined
       // whoever asks for a file that waits brings somebody to look into it, also after a stop of the program
-      return viewOfFile(runtime, area, found.kind === 'start' ? { kind: 'start', file: await runtime.files.whenLookedAt(area, found.file, PATIENCE_MS) } : found)
+      const view = await viewOfFile(runtime, area, found.kind === 'start' ? { kind: 'start', file: await runtime.files.whenLookedAt(area, found.file, PATIENCE_MS) } : found)
+      return { ...view, base: of ? { id: of.base, title: of.title, document: { name: of.name, title: of.document, version: of.version, isNow: of.isNow } } : null }
     },
   }),
   route({

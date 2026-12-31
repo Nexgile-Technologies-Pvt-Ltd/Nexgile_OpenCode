@@ -41,7 +41,20 @@ issues:
 
 **An app.** Its callback address is `https://<address of the Runtime>/connect/callback`. Under "Permissions" add the Jira API with the scopes below. Under "Distribution" share it when people other than you have to agree.
 
-**Its rights** are the scopes `read:jira-work`, `write:jira-work` and `read:jira-user`. They only say what the token may do at most. Which projects it sees and whether it may change, delete or comment there is what its role in the project allows.
+**Its rights** are the scopes of the token. The form of the connection shows those that the chosen actions need, and no others. They only say what the token may do at most. Which projects it sees and whether it may change, delete or comment there is what its role in the project allows.
+
+| What the package does | The scopes |
+| --- | --- |
+| Reads issues, comments, files, links, work logs, watchers, versions and components | `read:jira-work`, `read:jira-user` |
+| Makes and changes issues, with their comments, files, links, work logs and watchers, and sends people a mail about one | `write:jira-work` |
+| Reads boards and sprints | `read:board-scope:jira-software`, `read:board-scope.admin:jira-software`, `read:sprint:jira-software`, `read:project:jira`, `read:issue-details:jira`, `read:jql:jira` |
+| Makes, changes, starts and closes sprints, and moves issues into one | The same, and `write:sprint:jira-software` |
+| Deletes a sprint that has not begun | The same, and `delete:sprint:jira-software` |
+| Moves issues to the backlog | `write:board-scope:jira-software` |
+| Makes, changes and releases versions, changes a project | `manage:jira-project`. The account administers the project |
+| Makes a project | `manage:jira-configuration`. The account administers Jira |
+
+`projects` keeps a connection to some projects: their keys with a comma between them. Every action holds to it. An issue is looked up before anything happens to it, a board only shows what lies in these projects, and what the package asks for elsewhere is refused before it leaves. Without this setting the connection works wherever the account may.
 
 ### Jira on your own servers
 
@@ -68,8 +81,73 @@ Two things differ from the cloud. A person is the name with which they sign in, 
 - **The search** needs some seconds or minutes until it knows a new or changed issue. To read an issue that was just made, use its key. `jql` takes a question in Jira's own language. It stays one condition beside the others, so it cannot widen what they allow.
 - **Two people at once.** Jira has no way to change an issue only while nobody else has changed it. The connection reads its time of change right before it writes, and refuses when it is another one than the step has read. Between the two lie some milliseconds.
 - **Deleting an issue** deletes its parts and comments with it, and Jira has no bin for them. Give a package this action only with an approval.
-- **Starts** ask every five minutes for issues, changes, moves and comments. For events at once, an administrator of Jira opens "System", "WebHooks", enters the address that the Console shows, chooses "Issue: created, updated" and "Comment: created", and sets a secret of at least 24 characters, the same one as in `events`. An event only says that something is new: what a run gets is always read from Jira. When its search does not know the change yet, the Runtime asks again 4 and 16 seconds after the event, and once more after a minute.
+- **Fields of your own** are named as they stand on the screen of Jira, such as "Story points", or by the name that the connection shows for them. Two fields with one name are never guessed: the step names both. Each value is checked by the kind of its field before anything leaves, so a word that is no choice comes back with the choices there are.
+- **Links** are said in the words of your Jira, from either side: "is blocked by" and "blocks" are the same link. Two issues are never linked twice in the same way. When the link is there already, the step says so and gives its number. A page outside is known by its address: linking it again only changes its title and its text.
+- **Work logs** take a time as people write it: `2h 30m`, `90m`, `1.5h` or `1d`. How long a day and a week of work are is what your Jira says. A day without a time begins where the person of the account lives. Agents change and delete the work logs of their own account only.
+- **A mail about an issue** goes to the people that the step names, and to nobody who may not see the issue. The person who says yes sees every name. Jira sends none to the account itself, and it does not say later whether one was sent: after a lost answer the step asks a person before it goes again.
+- **Starts** ask every five minutes for issues, changes, moves and comments, for sprints that began or ended, and for versions that were released. For events at once, an administrator of Jira opens "System", "WebHooks", enters the address that the Console shows, chooses "Issue: created, updated", "Comment: created", "Sprint: started, closed" and "Version: released", and sets a secret of at least 24 characters, the same one as in `events`. An event only says that something is new: what a run gets is always read from Jira. When its search does not know the change yet, the Runtime asks again 4 and 16 seconds after the event, and once more after a minute.
 - **How much it takes.** Jira counts points for each call and an hour, and allows 20 changes of one issue in two seconds. When it says that this is too much, the Runtime waits as long as Jira asks for.
+
+### Boards and sprints
+
+- **Boards and sprints** are named as they stand in Jira, or by their number. Every team has a "Sprint 14", so say the board beside the name of a sprint. When a closed sprint and an open one have the same name, a change means the open one.
+- **A sprint begins and ends once.** Before it does, a person says yes and sees its issues, its days, where the open ones go, and which other sprint of the board runs already. When one of these changes before the yes counts, nothing happens and they are asked again. Jira cannot open a closed sprint again, and of a closed one only the name and the goal can still change.
+- **What is open at the end** goes where `openTo` says: `backlog`, or another sprint that is not closed. The step closes the sprint first and then moves the issues. When something breaks in between, the next try goes on with the second part. The answer names each issue with what became of it.
+- **What counts as done** is what stands in the last column of the board, as in Jira, and not the name of a state.
+- **Up to 50 issues** go into a sprint, to the backlog or into a new list with one step. Jira takes no more at once.
+- **A board of a team without sprints** (Kanban) has none, and the step says so.
+- **A plan of a sprint with 40 issues** takes about eight calls: finding the board, its backlog, making the sprint, and moving the issues.
+
+### Many issues at once
+
+"Make up to 50 issues" looks at each one before the first is made. Those that are right are made, and each of the others comes back with its place in the list and the reason. When a step goes again with the corrected list in the same run, the ones that are there are given back, and only the missing ones are made. After a lost answer the connection finds its own mark at each issue, and none is made twice.
+
+### Versions and projects
+
+- **To release a version** needs a yes from a person, who sees what is still open in it. `openTo` moves that to another version. "Take the release of a version back" opens it again; the issues that were moved stay where they are.
+- **A new project** is made from a kind that Jira offers: `scrum`, `kanban`, and more of them in the cloud and with Jira Service Management. Only somebody who administers Jira can do it, and nobody can delete it from here. A person says yes first.
+- **Changing who leads a project** needs a yes too, because it changes who may decide there.
+
+### One sprint, from beginning to end
+
+The ready project **Plan a sprint** in the [app store](app-store.md) has two flows, for Jira in the cloud and for your own. Somebody names the board, the sprint, its goal, how many points the team takes on, and the first day.
+
+- **Which issues may go in** says a table: no issue with a flag, none without a size, and none above 8 points. What stands in the sprint already counts too.
+- **Which of them the goal needs** is found by an agent, from at most 100 issues at the top of the backlog. It has no tools, and code adds up the points and takes no more than fits. An issue that is not in the backlog is left out, whatever the agent says.
+- **The product owner starts it.** They see what is in it, when it begins and ends, and which other sprint of the board runs. When somebody starts another one before the yes counts, nothing begins and they are asked again.
+- **The second flow ends it.** It says before the yes which issues are open and where they go: into the next sprint, or back to the backlog. Afterwards an agent writes two or three sentences, and code writes the numbers. When the agent says nothing that can be used, the page comes with the numbers alone.
+
+| When | What happens |
+| --- | --- |
+| Jira has no board with this name, or several, or it is a Kanban board | Nothing is changed. The end of the run says so |
+| Another sprint of the board runs | The new one is filled and stays planned. Nobody is asked, and the end names the one that has to end first |
+| The product owner says no | It stays planned. The issues go back into the backlog with one press on the page of the run, after a yes |
+| The same flow runs once more for a sprint that is planned | It gets only what still fits |
+
+Until a sprint with 40 issues is filled, a run asks Jira 12 times. Your own Jira is asked once more on the first run of a day, because each has its own fields for sizes and epics.
+
+To take it into use:
+
+1. Switch on `connections`, `files` and `flows` for the area, and connect Jira with the name `jira`. For your own Jira, write `app: jira-data-center` in `connections.yaml`.
+2. Press "Use it" in the app store, and put the roles of your company in the place of `role:product-team`, `role:product-owner` and `role:team-lead`, also in `policies/sprints.cedar`.
+3. Write in `documents/how-we-plan-sprints.md` how your team plans, and change the 8 points in `ontology/rules/may-go-in.yaml` when your team cuts its work in another way.
+
+### What has no way back, and why
+
+Every other action that changes something can be taken back from the page of the run.
+
+| Action | Why not |
+| --- | --- |
+| Change a sprint, Change a version, Change a project, Change a work log of the connection | The answer holds what stood there `before`. The same action writes it again, but meanwhile somebody may have changed it, so a person decides |
+| Change an issue, Move an issue to another state | They change many things at once or follow the workflow, which often has no way back. What stood there is in the history of the issue in Jira |
+| Move issues to a sprint, Move issues to the backlog | Each of them can have been in another sprint. The same actions bring them back |
+| Start a sprint, Close a sprint | Jira opens no sprint again and stops none that has begun |
+| Delete an issue, Delete a comment, Delete a file of an issue, Delete a sprint that has not begun, Delete a work log of the connection | Jira gives none of them back to a program |
+| Remove a link | It can be made again with the same words, under another number |
+| Make up to 50 issues | Each of them can be deleted, and whoever does that decides for each one, because people may have written there |
+| Make a version, Make a project | Other work may hang on them. In Jira an administrator can delete them, and a version can be put away with "Change a version" |
+| Take the release of a version back | "Release a version" releases it again, with a yes |
+| Send people a mail about an issue | A mail is out |
 
 ### When something is refused
 
@@ -81,6 +159,9 @@ Two things differ from the cloud. A person is the name with which they sign in, 
 | The project has no type "…" | The type has another name there. The answer has the names | Change the package, or use a table that gives each project its type |
 | From the state "…", nobody can move this issue to "…" | The workflow does not lead there | Go through the states that the answer names |
 | It has changed since it was read | A colleague was faster | Nothing. The step can read it again and decide anew |
+| The board "…" is without sprints | It is a Kanban board, or the team has turned sprints off | Name another board, or turn sprints on in its settings |
+| The sprint "…" is closed | Somebody has closed it meanwhile, in Jira or with another run | Take the next one. A closed one stays as it is |
+| The account needs the right "…" | The token may do it, and the role in this project may not. The words are those of the page "Permissions" in Jira | Ask an administrator of the project for this one right |
 
 ## Confluence
 

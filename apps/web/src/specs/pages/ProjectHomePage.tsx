@@ -43,7 +43,7 @@ import { serverNow } from '../../server-clock'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import NotFoundPage from '../../shell/NotFoundPage'
-import { useFlag, useFlagOffByDefault } from '../../shell/flags'
+import { useFlag, useFlagOffByDefault, useSetFlag } from '../../shell/flags'
 import { PageHomeContext } from '../../shell/page-home'
 import { useCurrentOrg, type CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -63,7 +63,7 @@ import { useChangedSettings } from '../hooks/use-changed-settings'
 import { browser, keepAsking, REOPENS_MS } from '../hooks/use-comes-back'
 import { useSpecsNotices } from '../hooks/use-notices'
 import { RightsHold, useOwnRights } from '../hooks/use-own-rights'
-import { useProjectAccess, useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
+import { isOnlySums, type SpecsClient, useProjectAccess, useProjectEvents, useProjectSpecs, useSpecsProject } from '../hooks/useSpecsProject'
 import { agentDrawerSnapshot, questionContext } from '../agent/chat/drawer-state'
 import { openForQuestion } from '../agent/setup-wanted'
 import { useMayAsk } from '../agent/may-ask'
@@ -147,8 +147,11 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
     openDrawer: from => openForQuestion(from ? { from } : {}),
     context: () => questionContext(agentDrawerSnapshot()),
   }), [org.orgId, project.id])
+  const isTogether = useSetFlag('specs.full_depth', org.orgId)
+  const together = useRef(isTogether)
+  together.current = isTogether
   const [activity, activityList] = usePagedList<SpecActivityEntry>(`activity:${org.orgId}:${project.id}`, cursor =>
-    client.call('specs.activity.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 20, ...(cursor ? { cursor } : {}) } }),
+    client.call('specs.activity.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: cursor && together.current ? 100 : 20, ...(cursor ? { cursor } : {}) } }),
   )
   const [members] = usePagedList<ReturnType<typeof peopleAsKnown>[number]>(`people:${org.orgId}:${project.id}`, async (cursor) => {
     const page = await client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
@@ -162,7 +165,7 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
     left.refresh()
     void refreshGetStarted()
   }
-  useProjectEvents(org.orgId, project.id, refreshAll)
+  useProjectEvents(org.orgId, project.id, refreshAll, undefined, false, isOnlySums)
   usePeriodicRefresh(refreshAll, PROJECT_REFRESH_MS)
 
   const lookup = useMemo<ActivityLookup>(() => {
@@ -182,10 +185,13 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
   const locale = i18n.language || 'en'
   const mayAsk = useMayAsk(org, project.id)
   const usesAi = useFlag('cloud.ai', org.orgId)
-  // WHL-6: it stands in the place of Get started, which would begin the same with other words; one that was begun stays
   const lacksPages = usesAi && !part && home.status === 'ready' && home.home.lacksWholeProduct === true
+  const isPlanned = runUnderWay(getStarted) !== null
+  // WHL-6: with code it stands in the place of Get started, which would begin the same with other words. WHL-7: with documents alone the product may
+  // be one that nobody built yet: Get started asks first what they leave open, and to read them as they are is the second way
+  const asksFirst = lacksPages && !home.home.checklist.some(c => c.step === 'repository' && c.done) && getStarted?.offer === true && !areasShown(areas)
   // while the home is on its way nobody knows which of the two stands there: a button that changes its words under the hand helps nobody
-  const holdsBack = lacksPages || (hasDepth && home.status === 'loading')
+  const holdsBack = (lacksPages && !asksFirst) || (hasDepth && home.status === 'loading')
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="home">
@@ -223,13 +229,14 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
           </div>
         </div>
       </div>
-      {lacksPages && <WholeProductBlock place={place} />}
-      {(!areasShown(areas) || runUnderWay(getStarted) !== null) && !(holdsBack && runUnderWay(getStarted) === null) && (
+      {lacksPages && !asksFirst && <WholeProductBlock place={place} />}
+      {(!areasShown(areas) || isPlanned) && (!holdsBack || isPlanned) && (
         <GetStartedBlock
           view={getStarted}
           onStart={from => startGetStarted({ orgId: org.orgId, projectId: project.id, words: t('specs.agent.getStarted.words'), context: () => questionContext(agentDrawerSnapshot()), from })}
         />
       )}
+      {asksFirst && <WholeProductBlock place={place} isSecond />}
       <AreaSteps
         areas={areas}
         place={place}
@@ -269,6 +276,7 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
         lookup={lookup}
         now={serverNow()}
         placeOf={(entry) => placeOfEntry(entry, thingAt)}
+        together={isTogether}
         onLoadMore={() => void activityList.loadMore()}
         onRetry={() => void (activity.status === 'error' ? activityList.load() : activityList.loadMore())}
       />
@@ -300,7 +308,7 @@ export function ProjectLoading({ orgSlug, projectKey, problem, onRetry, comesBac
         <nav aria-label={t('specs.project.breadcrumb')}>
           <ShellLink href={specsHomePath(orgSlug)} className="inline-flex items-center gap-1.5 text-label-sm font-medium text-muted-foreground hover:text-accent"><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('specs.project.home.title')}</ShellLink>
         </nav>
-        <div className="w-full min-w-0 sm:w-80"><SpecsSearchBar embedded /></div>
+        <div className="w-full min-w-0 empty:hidden sm:w-80"><SpecsSearchBar embedded /></div>
       </div>
       {problem ? <SpecsProblemNotice problem={problem} onRetry={onRetry} comesBack={comesBack} /> : <SkeletonRows rows={4} label={t('specs.project.loadingProject')} />}
     </div>

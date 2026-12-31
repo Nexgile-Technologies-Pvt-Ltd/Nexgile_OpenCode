@@ -33,7 +33,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { gitHttpBackend, isPushRequest } from '../../../../infra/dev/fake-github/git-http.ts'
-import { rowAt, rowsOf, type FakeSpot } from './comment-places.ts'
+import { movedTo, rowAt, rowsOf, type FakeSpot } from './comment-places.ts'
 import { basicOf } from './fake-git-http.ts'
 import { createFakeLfs, type FakeLfs } from './fake-lfs.ts'
 import { createFakePeopleOAuth, type FakePeopleOAuth } from './fake-people-oauth.ts'
@@ -381,6 +381,8 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     return { type: 'commit', hash: sha, date: new Date(c.committer.date).toISOString().replace('.000Z', '+00:00'), message: c.message, author: { type: 'author', raw: 'A Person <person@example.test>' }, parents: c.parents.map((p) => ({ type: 'commit', hash: p })), links: { html: { href: `https://${WEB_HOST}/${r.fullName}/commits/${sha}` } } }
   }
   const withStrategies = <T extends { branch: { name: string } }>(r: Repository, end: T, whole: boolean) => (whole ? { ...end, branch: { ...end.branch, merge_strategies: r.mergeStrategies, default_merge_strategy: r.mergeStrategies[0] } } : end)
+  /** The account of a token as it stands among the verdicts. */
+  const verdictOf = (p: FakeBitbucketPullRequest, who: FakeAccount) => [...p.verdicts.keys()].find((x) => x.uuid === who.uuid) ?? who
   const participantsOf = (p: FakeBitbucketPullRequest) => {
     const people = [...new Set([...p.reviewers, ...p.verdicts.keys(), ...p.comments.map((c) => c.user)])]
     return people.map((who) => ({ type: 'participant', user: accountJson(who), role: p.reviewers.includes(who) ? 'REVIEWER' : 'PARTICIPANT', approved: p.verdicts.get(who) === 'approved', state: p.verdicts.get(who) ?? null }))
@@ -410,9 +412,16 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
       ...(whole ? { reviewers: p.reviewers.map(accountJson), participants: participantsOf(p) } : {}),
     }
   }
-  const commentJson = (r: Repository, p: FakeBitbucketPullRequest, c: FakeBitbucketComment) => ({
+  /** PRQ-5: a comment moves along with its line; `outdated`: the line is gone, and the numbers stay those of then. */
+  const inlineNow = (r: Repository, p: FakeBitbucketPullRequest, { inline, spot }: FakeBitbucketComment): (NonNullable<FakeBitbucketComment['inline']> & { outdated?: boolean }) | undefined => {
+    if (!inline || !spot || inline.to == null) return inline
+    const now = movedTo(r.git, spot, headOf(r, p))
+    return now.line === null ? { ...inline, outdated: true } : { ...inline, to: now.line, ...(inline.startTo ? { startTo: now.startLine ?? inline.startTo } : {}) }
+  }
+  const commentJson = (r: Repository, p: FakeBitbucketPullRequest, comment: FakeBitbucketComment) => inlineJson(r, p, { ...comment, inline: inlineNow(r, p, comment) })
+  const inlineJson = (r: Repository, p: FakeBitbucketPullRequest, c: Omit<FakeBitbucketComment, 'inline'> & { inline: ReturnType<typeof inlineNow> }) => ({
     type: 'pullrequest_comment', id: c.id, created_on: new Date(c.createdAt).toISOString(), updated_on: new Date(c.updatedAt).toISOString(), deleted: c.deleted, pending: c.pending ?? false,
-    ...(c.inline ? { inline: { path: c.inline.path, from: c.inline.from ?? null, to: c.inline.to ?? null, ...(c.inline.startTo ? { start_to: c.inline.startTo } : {}), ...(c.inline.startFrom ? { start_from: c.inline.startFrom } : {}) } } : {}), ...(c.parent ? { parent: { id: c.parent } } : {}), ...(c.resolved ? { resolution: { type: 'comment_resolution', ...(c.resolvedBy ? { user: accountJson(c.resolvedBy) } : {}) } } : {}),
+    ...(c.inline ? { inline: { path: c.inline.path, from: c.inline.from ?? null, to: c.inline.to ?? null, ...(c.inline.startTo ? { start_to: c.inline.startTo } : {}), ...(c.inline.startFrom ? { start_from: c.inline.startFrom } : {}), ...(c.inline.outdated ? { outdated: true } : {}) } } : {}), ...(c.parent ? { parent: { id: c.parent } } : {}), ...(c.resolved ? { resolution: { type: 'comment_resolution', ...(c.resolvedBy ? { user: accountJson(c.resolvedBy) } : {}) } } : {}),
     content: { type: 'rendered', raw: c.deleted ? '' : c.body, markup: 'markdown' }, user: accountJson(c.user), links: { html: { href: `https://${WEB_HOST}/${r.fullName}/pull-requests/${p.id}/_/diff#comment-${c.id}` } },
   })
 
@@ -788,7 +797,29 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
       return method === 'DELETE' ? { status: 204 } : { status: 200, body: taskJson(task) }
     }
     if (at.sub === 'mergeability' && at.third === 'checks' && method === 'GET') return { status: 200, body: { values: mergeabilityOf(r, pr) } }
+    // PRQ-5, PRQ-9: what somebody says of it as a whole (…/approve, …/request-changes: POST says so, DELETE takes it back;
+    // https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/, read 2026-12-31). That a second one is a 409 is not documented
+    if ((at.sub === 'approve' || at.sub === 'request-changes') && !at.third) {
+      const [verdict, name] = at.sub === 'approve' ? (['approved', 'approved'] as const) : (['changes_requested', 'requested changes on'] as const)
+      const who = verdictOf(pr, token.account)
+      const has = pr.verdicts.get(who) === verdict
+      if (method !== 'POST' && method !== 'DELETE') return error(405, 'Method not allowed')
+      if (pr.state !== 'OPEN') return error(400, 'This pull request is already closed.')
+      if (method === 'DELETE') {
+        if (!has) return error(404, `You have not ${name} this pull request.`)
+        pr.verdicts.delete(who)
+        return { status: 204 }
+      }
+      if (has) return error(409, `You already ${name} this pull request.`)
+      pr.verdicts.set(who, verdict)
+      return { status: 200, body: participantsOf(pr).find((x) => x.user.uuid === token.account.uuid) }
+    }
     if (at.sub === 'merge') return merge(request, r, pr, at, body)
+    if (at.sub === 'decline' && !at.third && method === 'POST') {
+      if (pr.state !== 'OPEN') return error(400, 'This pull request is already closed.')
+      Object.assign(pr, { head: headOf(r, pr), state: 'DECLINED', closedAt: now() })
+      return { status: 200, body: pullRequestJson(r, pr, true) }
+    }
     return error(404, 'Resource not found')
   }
 

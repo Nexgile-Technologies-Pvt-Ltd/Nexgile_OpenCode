@@ -1,0 +1,111 @@
+# Questions about data
+
+A right number needs more than a right statement: which table is the true one, and what counts as a customer. This page says how a chat answers a question with a
+number, how sure that number is, how people keep what words and tables mean, and how an answer is kept and asked again each Monday. How a database is connected, and what may be seen in it, is in
+[Databases that a chat can ask](data-connections.md).
+
+The switch is `cloud.data_agent`, the same as for the databases. It is off until the owner of the installation turns it on
+([kill switches](../runbooks/kill-switches.md)).
+
+## The mode Data
+
+In the mode **Data** a chat only reads. The agent looks into the notes and the tables, writes a statement, asks the database, and counts once more in a second way
+before it answers. It does not change files, and it asks back when a word can mean two things. An answer has a card:
+
+- **the number** with its unit, the time that it is about, up to when the data goes, and how it changed since the time before,
+- **whether two ways agree**: the same number twice, two numbers that differ (then both stand there with what the difference is), or "counted in one way" with the
+  reason why there is no second one,
+- a chart or a table of the rows behind it, with the values as text and as a file,
+- why it is so, when the data shows a reason,
+- **the statement**, folded, with the database, the tables, how much was read and what that cost.
+
+The numbers of a card come from the database and not from the agent: the agent says which question and which column it means, and Nexgile puts the value there. When
+there is no number, the card says so, and why: no rows, a table that may not be seen, a limit, or a database that does not answer.
+
+## Kept pages
+
+An answer can be **kept as a page**. It has a title, the statement, the second way, the unit and the notes, and it is asked again:
+
+- **Opening it asks the database again**, with the rights of whoever opens it. A page can also open with its kept numbers; then it says when they were asked, and a
+  button asks again.
+- **Who may not ask the database sees no page of it**, not even its title. Kept numbers are shown only while what may be seen in the database is what it was when they
+  were kept: after a column was hidden, the page asks again and shows no old number.
+- What an agent said about the numbers of then ("because of the holidays") is not said about new ones.
+- Whoever kept a page changes and deletes it. Owners and Admins change and delete all.
+- An answer without a number is not kept.
+
+## Each Monday at 8
+
+A kept page can be asked **by the clock**: on days of the week or on a day of the month, at a time of a time zone, also over the nights in which the clocks change.
+Each person orders this for themselves, and only they see and change it. The answer goes to one of these:
+
+| Where | What comes |
+|---|---|
+| Me | A message in the app and an email, as the settings for notifications say. |
+| My chat with the bot | A message in the chat program that my account is linked to ([chat programs](chat-programs.md)). |
+| A channel | A message that everybody in the channel reads. A channel that another company shares cannot be chosen, and a private one only by an Owner or Admin. |
+
+- The question is asked **with the rights that this person has at that moment**. Who may not ask any more is told so without a number, and the schedule stops.
+- **A database that does not answer** is said once. Then the answer comes later (tried again for at most 12 hours, and never into the next time), or this time is left
+  out: the schedule says which.
+- A question that fails is told to whoever ordered it with the reason. A channel only reads that there is no answer.
+- A channel or a chat that is not there any more stops the schedule, and the person is told in the app.
+- Whoever switches the feature off stops all of it. A time that was more than 12 hours ago when it is on again is left out and not caught up.
+
+## Where it is in the app
+
+| Where | What |
+|---|---|
+| The card in a chat | **Keep as a page**, **Each Monday at 8** and **Ask again**. After an answer is kept, **Open the page** stands there. |
+| Beside the chat, "Databases" | The database that the chat asks, what was asked before, and the notes on its tables with **Add**. |
+| Cowork, **Kept answers** (`/o/<organisation>/agents/data`) | All pages of the databases that you may ask, the newest answer first, with a search over titles. |
+| The page of an answer (`/o/<organisation>/agents/data/<page>`) | The answer of now, the statement, your schedules, and for whoever kept it **Change** and **Delete**. |
+| The page of a connected database | Its notes, with a search, for whoever may ask it. |
+
+- **One answer is one page of each person.** Whoever presses "Keep as a page" twice, or keeps an answer after they asked it again, has the same page.
+- A page that is kept from a chat also stands among the creations of the workspace. There it holds only which page it is, never a number: whoever opens the creation sees what
+  they may see of the page, and nothing of it when they may not ask the database. The small picture of the creation asks nothing. The desktop app says that the page is
+  opened in the web app.
+- **Ask again** in a chat shows the answer of now in the card of whoever pressed it. The chat of the others is not changed by it.
+- Somebody with view-only access sees the cards of a chat, and has none of the three buttons.
+
+## Notes on tables and words
+
+A note is one sentence about a table, or about a word that people use:
+
+| About | Note |
+|---|---|
+| the table `sales.orders_old` | Never use this one. It ends in March. |
+| "active customer" | One with a paid order in the last 90 days, without the customers of tests. |
+
+- **Who writes them.** Whoever may ask the database: they read all of its notes, write some, and change and delete their own. An Owner or Admin changes and
+  deletes all of them.
+- **An agent can propose one**, for example after somebody told it in a chat what they mean by a word. A proposed note is given to no agent until a person takes it
+  over, as it is or in other words. Everybody who may ask the database can take it over, or say no to it.
+- **An agent gets the notes that fit**: with a question those about its words, with a table those about the table, and with an answer those about the tables that it
+  asked. "How many customers are active" is about "active customer", and a question about orders is about the table `orders_old` too. When a database has few
+  notes, the agent gets the others behind them.
+- **Two notes on the same thing** may say different things. Both stand, each with the name of whoever wrote it, and the agent asks which one counts.
+- **A table that may not be seen** has no notes for anybody but Owners and Admins, and no agent gets one. When it may be seen again, its notes are back.
+
+A note says what something means. It never changes what may be asked: hidden columns, limits and rights are as they were.
+
+## For whoever runs it
+
+- The notes are in the table `data_notes` ([the schema of the database](database.md)). They go with their connection. They are in the export of the organisation,
+  and those that a person wrote are in that person's export.
+- The audit log says who wrote, changed, took over or deleted a note (`data.note_added`, `data.note_changed`, `data.note_deleted`), and never its text.
+- Kept pages are in `data_pages`, schedules in `data_schedules`, and each time that came in `data_schedule_runs`, for 180 days. They go with their connection, a
+  schedule also with its page and its person. The export of a person holds the pages that they kept and their schedules (`data-pages.json`).
+- `data.due` looks once a minute what is due and what has to go on, and `data.by_clock` asks one question and sends its answer. What is said and that it was said are
+  written in one transaction, so a program that is stopped in the middle loses no answer and says none twice. A question that was cut is asked again when the
+  worker that had it is silent for five minutes.
+- The audit log says who kept, changed or deleted a page (`data.page_kept`, `data.page_changed`, `data.page_deleted`), who ordered, changed or deleted a schedule
+  (`data.schedule_added`, `data.schedule_changed`, `data.schedule_deleted`), and each answer that was sent with its place (`data.answer_sent`). Every question stands there as
+  `data.asked`, as those of a chat do. None of these holds a title, a number or a statement.
+- The notifications are `data.answer` and `data.answer_missing` ([notifications](notifications.md)).
+- The limits are in [limits](limits.md).
+- Routes for pages and schedules take a session of a browser and no token: `data.pages`, `data.keepPage`, `data.page`, `data.updatePage`, `data.deletePage`, `data.openPage`,
+  `data.askAgain`, `data.places`, `data.addSchedule`, `data.updateSchedule`, `data.deleteSchedule` and `data.sendNow`.
+- Routes of notes: `data.notes`, `data.addNote`, `data.updateNote` and `data.deleteNote` for people; a token with `data:read` reads them. For a workspace the notes come
+  with `runner.data` and `runner.dataAsk`, and `runner.dataNote` proposes one.

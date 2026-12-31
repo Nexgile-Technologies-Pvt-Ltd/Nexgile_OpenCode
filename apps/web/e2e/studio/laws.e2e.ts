@@ -23,10 +23,10 @@ import { rulesNow, rulesPath, RulesRuntime, signedRules, writeRules } from './su
 import { longAgo } from './support/days.ts'
 import { serverAway, slowAnswer } from './support/lost-answers.ts'
 import { ADMIN, as as withRequest, EDITOR, makeKey } from './support/releases.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
+import { expectNoSidewaysScroll, leaveStudio, openStudio, pressTab, setGaps, type StudioOrg } from './support/studio.ts'
 
 const OWNER_OF_GLOBEX = 'owner@globex.test', VIEWER = 'viewer@acme.test'
-const STANDARDS = ['soc2', 'iso-27001', 'pci-dss', 'ccpa', 'fedramp', 'mas', 'pdpa-sg'] as const satisfies readonly LawSetId[]
+const STANDARDS = ['soc2', 'iso-27001', 'pci-dss', 'ccpa', 'fedramp', 'mas', 'pdpa-sg', 'privacy-au', 'ism', 'pspf', 'irap'] as const satisfies readonly LawSetId[]
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -555,7 +555,7 @@ async function tabTo(page: Page, wanted: string): Promise<void> {
     }, wanted)
     expect(isSeen, `the focus can be seen at ${name}`).toBe(true)
     if (isThere) return
-    await page.keyboard.press('Tab')
+    await pressTab(page)
   }
   throw new Error(`No Tab comes to ${wanted}`)
 }

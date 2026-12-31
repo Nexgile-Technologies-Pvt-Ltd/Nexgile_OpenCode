@@ -19,8 +19,8 @@ export type Tone = 'good' | 'quiet' | 'attention' | 'stop'
 const HOT_KINDS: ReadonlySet<string> = new Set(['card', 'iban', 'us_ssn', 'secret', 'passport', 'national_id', 'health_id', 'tax_id', 'driving_licence', 'bank_code'])
 export const toneOfKind = (kind: string): Tone => (HOT_KINDS.has(kind) ? 'stop' : 'attention')
 
-/** "person 1". The word of a kind that only a newer Runtime knows is its own name. */
-export const signWords = (t: TFunction, { kind, number }: { kind: string; number: string }): string => t(`studio.contentRules.signs.${kind}`, { number, defaultValue: `${kind} ${number}` })
+/** "person 1", or for a date what a model reads of it: "21 April 2026". The word of a kind that only a newer Runtime knows is its own name. */
+export const signWords = (t: TFunction, { kind, number, shown }: { kind: string; number: string; shown?: string | undefined }): string => shown || t(`studio.contentRules.signs.${kind}`, { number, defaultValue: `${kind} ${number}` })
 
 const isPlace = (place: string): place is ContentPlace => CONTENT_PLACES.some((one) => one === place)
 /** What stands above the second box: only what goes out is kept, and not read by a model. */

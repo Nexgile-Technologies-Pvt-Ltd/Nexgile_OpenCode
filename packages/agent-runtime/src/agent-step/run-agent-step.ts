@@ -18,7 +18,8 @@ import {
 } from '@earendil-works/pi-agent-core'
 import { createHash } from 'node:crypto'
 import type { Validator } from '@earendil-works/pi-schema'
-import { fitData, type Workbench } from '@nexgile/agent-spec/schema'
+import { fitData, listFormAt, type ListForm, type Workbench } from '@nexgile/agent-spec/schema'
+import { holdsRows, type ReadList } from '@nexgile/agent-spec/short-table'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
 import { figuresNotIn, textsIn } from '@nexgile/agent-spec/claims'
 import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UsedTool } from '../contracts/index.ts'
@@ -58,7 +59,9 @@ import { SameQuestions } from './same-questions.ts'
 import { askAboutSentences, isEnoughOf, type LookedAt, lookAtSentences, recordSentences, saysAsMuch, type SentencesOf, type StepSources, takeOut, tellAgent, withoutSource } from './sentences-step.ts'
 import { placesOf, signedAgain, signOf, Sources } from './sources.ts'
 import { PROGRAM_WORDS, programInput, readInput, readSkill, runSkillProgram, type StepSkill } from './skills.ts'
+import { readsShort, ShortLists } from './short-lists.ts'
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
+import { PAGES_OVERDUE, stepWithFile } from './long-file.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
 import { dataFile, dataTool, filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
@@ -216,6 +219,11 @@ class AgentStep {
   /** What the instructions and the first message are made of, apart from what is read when the step begins. */
   private readonly parts: PromptParts
   private system = ''
+  private readonly answersIn: ListForm
+  /** Null: all lists are JSON. */
+  private readonly shortLists: ShortLists | null
+  /** So many answers came in the short form. */
+  private shortAnswers = 0
   /** In a conversation: what it has said before it used its tools. It belongs to the answer, because the person has read it. */
   private said = ''
   /** Stops Pi's loop, not a call that is running: those are stopped by the engine or by their time limit. */
@@ -331,6 +339,8 @@ class AgentStep {
     this.sameQuestions = request.sameQuestions ?? (team ? new SameQuestions(services.ctx, key) : null)
     this.places = request.places ?? (team ? new Places(team.atOnce) : null)
     this.output = compileSchema(agent.outputSchema)
+    this.answersIn = !chat && agent.output && holdsRows(agent.output) ? listFormAt(agent.lists, 'answer') : 'json'
+    this.shortLists = agent.lists && readsShort(agent.lists) ? new ShortLists(agent.lists, request.knowledge) : null
     this.collects = agent.sources !== undefined || request.tellsThings === true || team?.helpers.some(({ needsSources }) => needsSources) === true
     this.asksTables = agent.tools.some(({ asks }) => asks !== undefined)
     this.sources = chat ? new Sources(chat.sources) : null
@@ -369,7 +379,7 @@ class AgentStep {
     const opened = agent.skills.filter(({ isAlwaysRead, files }) => !isAlwaysRead || files.length > 0)
     if (opened.length > 0) this.offer(this.skillTool(skillTool, opened, programTool))
     if (programs && programTool) this.offer(this.programTool(programTool, programs))
-    this.parts = { ...agent, ...request, writtenNames: [...(onBench?.agent ?? agent).writtenNames, ...renamed], ...(workbench && { bench: benchRules(workbench, null, onBench?.git ?? null) }), skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(tables.length > 0 && { tables: tablesText(tables, { lookUp, isChat: chat !== undefined }) }), ...(calculates !== undefined && { calculates }), ...(writing && { writing }), ...(beside && { beside }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
+    this.parts = { ...agent, ...request, answersIn: this.answersIn, writtenNames: [...(onBench?.agent ?? agent).writtenNames, ...renamed], ...(workbench && { bench: benchRules(workbench, null, onBench?.git ?? null) }), skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(tables.length > 0 && { tables: tablesText(tables, { lookUp, isChat: chat !== undefined }) }), ...(calculates !== undefined && { calculates }), ...(writing && { writing }), ...(beside && { beside }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
   }
 
   /** The first messages, with the text of the files that the input names. */
@@ -532,10 +542,9 @@ class AgentStep {
         break
       }
       const free = left
-      const read = await ctx.step(
-        `${key}/file-${index + 1}`,
-        async (_attempt, signal): Promise<Json> => {
-          const kept = await files.read(scope, file.id, signal)
+      const kept = await stepWithFile(
+        { ctx, files, scope, id: file.id, key: `${key}/file-${index + 1}`, until: this.request.until ?? null },
+        async (kept, signal): Promise<Json> => {
           const packed = this.request.onBench || this.request.agent.workbench ? onBench(file, kept) : null
           if (packed) return packed as unknown as Json
           if (kept?.about) await record.append({ scope, eventKey: `file.read:${file.id}`, actor: { kind: 'system' }, event: readEvent(file.id, kept) })
@@ -549,8 +558,12 @@ class AgentStep {
           if (note.found.length > 0) await files.noteFound?.(scope, file.id, note.found.map(({ kind }) => kind))
           return note.verdict === 'refuse' ? { refused: whyFileHeld(`the file ${placeOf(file)}`, note) } : { ...(value as JsonObject), ...(found.unread && { unread: true }), ...(seen.length > 0 && { pictures: seen as unknown as Json }) }
         },
-        TOOL_OPTIONS,
       )
+      if (kept === null) {
+        this.ending = { kind: 'failed', code: 'overdue', message: `The file ${placeOf(file)}: ${PAGES_OVERDUE}`, attemptId: null }
+        return null
+      }
+      const read = kept.saved
       if ('refused' in (read as JsonObject)) {
         this.ending = { kind: 'failed', code: 'content_refused', message: (read as { refused: string }).refused, attemptId: null }
         return null
@@ -944,12 +957,22 @@ class AgentStep {
   private async check(request: ModelRequest, signal: AbortSignal): Promise<CheckedRequest> {
     const { content, models, pictures } = this.services
     const checked = await checkForModel(content, this.request.scope, request, this.allowed, signal, this.about)
+    this.writeShort(request, checked)
     const named = allPictures(checked.request)
     if (named.length === 0 || checked.note.verdict !== 'pass') return checked
     const pictureTokens = pictures ? await models.takesPictures?.(request) : null
     if (pictureTokens == null) return { ...checked, request: withPictures(checked.request, []) }
     const given = await pictures!.forModel(this.request.scope, named, { allowed: this.allowed, about: this.about, ...this.forModels }, signal)
     return { ...checked, request: withPictures(checked.request, given.pictures), shown: given.shown, pictureTokens }
+  }
+
+  /** The lists of its own work in the form that the agent wants. What is asked beside that work has other instructions, which say nothing of a short form. */
+  private writeShort(asked: ModelRequest, checked: CheckedRequest): void {
+    if (this.shortLists === null || asked.instructions !== this.system) return
+    const { request, lists } = this.shortLists.sent(checked.request)
+    const shorterBy = lists.reduce((sum, { tokens, asJson }) => sum + asJson - tokens, 0)
+    checked.request = { ...request, ...(shorterBy > 0 && { shorterBy }) }
+    if (lists.length > 0) checked.lists = lists
   }
 
   /** Shows the person the words of the next answer while the model writes them. */
@@ -1042,7 +1065,7 @@ class AgentStep {
   private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], { answersQuestion, ...more }: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'keepsFile' | 'tells' | 'onWait'> & Partial<Pick<ActionRequest, 'answersQuestion'>>): Promise<ToolOutcome> {
     const { ctx, gateway, stops } = this.services
     const { agent, scope, workflowId, forPerson, until, about, seenBy, pinned, reader, ends } = this.request
-    return callTool({ ctx, gateway, stops, workflowId, until, ...(reader && { enough: reader.enough }), ...(ends && { isEnded: () => hasEnded(ends) }), ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...asHelper(this.request), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }), ...(pinned && { pinned }) } })
+    return callTool({ ctx, gateway, stops, workflowId, until, ...(agent.lists && { lists: agent.lists }), ...(reader && { enough: reader.enough }), ...(ends && { isEnded: () => hasEnded(ends) }), ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...asHelper(this.request), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }), ...(pinned && { pinned }) } })
   }
 
   private ruleTool(rule: StepRule): Omit<Offered, 'check'> {
@@ -1193,7 +1216,7 @@ class AgentStep {
     const { scope, chat } = this.request
     return {
       ref: null, name, ...fileTool(chat !== undefined), opensFiles: true,
-      call: (key, input) => this.told(key, { kind: 'file', id: String(input.file) }, FILE, () => openFile({ ctx, files, content, record, scope, actor: this.actor, key, input, forChecks: { about: this.about, ...this.forModels } })),
+      call: (key, input) => this.told(key, { kind: 'file', id: String(input.file) }, FILE, () => openFile({ ctx, files, content, record, scope, until: this.request.until ?? null, actor: this.actor, key, input, forChecks: { about: this.about, ...this.forModels } })),
     }
   }
 
@@ -1653,7 +1676,8 @@ class AgentStep {
     const texts = (content as Array<{ type: string; text?: string }>).filter((part) => part.type === 'text')
     const words = texts.map((part) => part.text ?? '').join('\n')
     if (this.sources) return this.readWords(words, cut, this.sources)
-    const reading = readAnswer(words, this.output, this.request.agent.output)
+    const reading = readAnswer(words, this.output, this.request.agent.output, this.answersIn)
+    if (!cut && (reading.ok ? reading.lists !== undefined : reading.problem === 'not_short')) await this.noteShortAnswer(reading.ok ? reading.lists! : null)
     const wrong = reading.ok && !cut ? (this.request.accepts?.(reading.value) ?? null) : null
     if (wrong !== null) return this.askAgain(wrong, 'answer_invalid', wrong)
     const madeUp = reading.ok && !cut ? this.madeUpIn(textsIn(reading.value, this.request.agent.output).map(({ text }) => text)) : null
@@ -1673,6 +1697,18 @@ class AgentStep {
       ? `The answer was cut off at ${this.request.agent.maxOutputTokens} tokens. Answer again, and shorter.`
       : reading.ok ? '' : reading.message
     this.askAgain(message, cut ? 'answer_cut' : 'answer_invalid', message)
+  }
+
+  /** `lists` null: it could not be read. */
+  private async noteShortAnswer(lists: readonly ReadList[] | null): Promise<void> {
+    if (this.answersIn === 'json') return
+    const rows = new Map<string, number>()
+    for (const { path, rows: more } of lists ?? []) {
+      const field = path.filter((part) => typeof part === 'string').join('.') || 'answer'
+      rows.set(field, (rows.get(field) ?? 0) + more)
+    }
+    const event: RunEvent = { type: 'lists.read', v: 1, step: this.request.key, setting: this.answersIn, lists: [...rows].slice(0, 100).map(([field, count]) => ({ field, rows: count })), isRead: lists !== null }
+    await this.written.write(`${this.request.key}/short-answer-${++this.shortAnswers}`, [event])
   }
 
   /** The answer to a person in a conversation. */

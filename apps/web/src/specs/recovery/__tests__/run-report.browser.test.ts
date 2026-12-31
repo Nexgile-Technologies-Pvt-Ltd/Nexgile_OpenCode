@@ -51,14 +51,14 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
 
   test('says how much needs the person, then the most costly lines, the numbers, what was left out and what comes next', () => open('', async (page) => {
     await title(page, /^The shop is written down\. 10 things need you\.$/)
-    expect(await text(page, '[data-report-head]')).toBe('23 feature pages and 19 design pages, written in 52 minutes for $7.80. Nothing counts until you accept it.')
+    expect(await text(page, '[data-report-head]')).toBe('23 feature pages and 19 design pages, written in 52 minutes of work for $7.80. Nothing counts until you accept it.')
     expect(await page.locator('[data-report-group="differs"] h3').innerText()).toBe('Documents and code differ, 7')
     expect(await page.locator('[data-report-group="differs"] [data-report-line]').count()).toBe(5)
     expect(await text(page, '[data-report-group="differs"] [data-report-more]')).toBe('2 more, about Search')
     expect(await row(page, PAID).innerText()).toMatch(/Contradicts[\s\S]*May a paid order be cancelled\?[\s\S]*handbook\.md, Cancel: Until it is shipped\. cancel-order\.ts:48: Refused once it is paid\.[\s\S]*Money and how often it happens: Customers ask for their money back every day\./)
     expect(await Promise.all([PAID, INVOICE, SHIPPED, GIFT].map((one) => does(page, one)))).toEqual(['decide', 'decide', 'ask', 'answer'])
     expect(await row(page, CHARGED).locator('[data-report-new]').count()).toBe(1)
-    expect(await text(page, '[data-report-written]')).toBe('What was written Features 23 pages, 161 requirements Criteria 1,284, of them 402 for errors and limits Design 19 pages Map of the system 12 parts Checked against the code 1,262 of 1,284 agree Time and cost 52 minutes, $7.80')
+    expect(await text(page, '[data-report-written]')).toBe('What was written Features 23 pages, 161 requirements Criteria 1,284, of them 402 for errors and limits Design 19 pages Map of the system 12 parts Checked against the code 1,262 of 1,284 agree Time and cost 52 minutes of work, $7.80')
     expect(await text(page, '[data-report-left-out]')).toBe('What was left out Only a plan, no code: Gift cards. 3 files (docs/gift-cards.md) Pictures, fonts and other files without text. 271 files Only a plan, no code: An app for the phone.')
     await page.locator('[data-report-next-step="in-step"]').waitFor()
     await page.locator('[data-report-next-step="past-work"]').waitFor()
@@ -336,8 +336,19 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     await page.waitForURL('**/o/acme-dev/specs/SHOP/items/past?start=1')
   }), 60_000)
 
-  test('it is not offered again once it was read, nor to who may not', async () => {
-    for (const past of ['read', 'refused'])
+  test('once it was read, the line says how many finished items wait; while it is read or paused, it says that; all lead to the page and start nothing', async () => {
+    for (const [past, words] of [['items', 'Look at 1,240 finished items and take them over'], ['one', 'Look at 1 finished item and take it over'], ['reading', 'The history of the code is being read'], ['paused', 'Reading the work already done is paused']] as const)
+      await open(`?past=${past}`, async (page) => {
+        const row = page.locator('[data-report-next-step="past-work"]')
+        await row.waitFor()
+        expect([await row.innerText(), await row.locator('[data-report-price]').count()]).toEqual([`${words}Open`, 0])
+        await row.getByRole('button', { name: `Open: ${words}` }).click()
+        await page.waitForURL((url) => url.pathname === '/o/acme-dev/specs/SHOP/items/past' && url.search === '')
+      })
+  }, 60_000)
+
+  test('it is not there once it was read and nothing waits, nor for who may not, nor without code', async () => {
+    for (const past of ['read', 'refused', 'nocode'])
       await open(`?past=${past}`, async (page) => {
         await page.locator('[data-report-next-step="in-step"]').waitFor()
         expect(await page.evaluate(() => (window as unknown as InPage).service.calls.filter((c) => c.name === 'specs.pastWork.get').length)).toBe(1)
@@ -503,6 +514,17 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     expect(await sheet(page, PAID).locator('form, input, textarea, select').count()).toBe(0)
   }), 60_000)
 
+  test('the address of a run that was deleted says so and leads to the others: there is nothing to try again', () => fixture.open(async (page) => {
+    for (const as of ['', '&as=part']) {
+      await page.goto(new URL(`?gone${as}`, page.url()).href)
+      await page.locator('[data-run-report-none]').waitFor()
+      expect(await text(page, '[data-run-report-none] p')).toBe('This run is not there any more.')
+      // somebody who sees a part of the project has no list of the runs
+      expect(await page.locator('[data-run-report-none] a').evaluateAll((all) => all.map((one) => (one as HTMLAnchorElement).getAttribute('href')))).toEqual(as ? [] : ['/o/acme-dev/specs/SHOP/recovery'])
+      expect(await page.locator('button').count()).toBe(0)
+    }
+  }), 60_000)
+
   test('whoever reads a part of the project is told so, and no link leads to what is not theirs', () => open('?as=part', async (page) => {
     await title(page, /^The shop is written down\. \d+ things? (is|are) open\.$/)
     expect(await text(page, '[data-report-head]')).toBe('1 feature page. Every page is taken over.')
@@ -532,6 +554,9 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
 
   test('of a product that nobody had built: only documents differ, no word of files or code, and Get started goes on (WHL-7)', () => open('?new', async (page) => {
     expect(await page.locator('[data-report-group="differs"] h3').innerText()).toBe('Documents say something else, 7')
+    // WLK-1: its pages about the product are pages too, as in the list of Take over
+    expect(await text(page, '[data-report-head]')).toStartWith('23 feature pages and 4 pages about the product, written in 52 minutes of work')
+    expect(await text(page, '[data-report-written]')).toContain('About the product 4 pages')
     expect(await text(page, '[data-report-left-out]')).toBe('What was left out Not wanted, says a source: Paying invoices is not part of the product Left out by a person (Export as a table)')
     expect(await page.locator('[data-report-left-out] a').count()).toBe(0)
     await page.locator('[data-recovery-models-did] summary').click()

@@ -22,6 +22,8 @@ The Console has a link **Use it from a program** on the list of the agents and o
 
 Each one is there in cURL, for the shell of Linux and macOS and for PowerShell, and in Python, TypeScript, Java and C# with [our libraries](program-libraries.md). Fields that are required have a value, and those that can be left out stand there as a remark. **Use your own values** changes the example, the copy and the try together, and nothing of it is kept. What is chosen stands in the address of the page, so a link shows somebody else the same example. What was typed does not.
 
+The example for Windows sends its JSON over the input of `curl.exe` and writes letters such as ü by their numbers, because the PowerShell that comes with Windows (5.1) loses quotes and such letters in an argument. It is run in our tests with PowerShell 7.
+
 Where an example cannot work, there is none. The page says why, and what somebody can do: the part `files` or `a2a` is off, the workflow has no field for a file, only people start it, no host may be called back yet, nobody has [opened it for programs](asked-by-others.md). An administrator does the last one there with **Open it for programs** and a reason, which stands in the record.
 
 **Make a key** beside it makes a [key](#a-key-for-one-example) with exactly the rights of this example, for 7, 30 or 90 days or a year. It is shown once. The example holds only the name of the variable `NEXGILE_ACCESS_KEY`, also after a key was made. Whoever is no administrator reads whom to ask.
@@ -48,6 +50,22 @@ A proxy that wants a name and a password works in Java only when the program say
 ### Each example is run
 
 `bun run test:ready-code` starts the Runtime and runs every way in every language against it, for workflows and agents with every kind of field, also through a proxy with a certificate of its own. The job [`agents-ready-code.yml`](../ci.md) does so for every change of the Runtime, the libraries or the format.
+
+## In Studio
+
+Studio has the same page for whoever builds a package, with the same examples. **Use it from a program** stands above the picture of each workflow, in the form of each agent, on the first page of a project in which people only talk, and on the page of an agent in the [list of all agents](agents-list.md). It belongs to the part **Open for programs** of the organisation, which an Owner or Admin turns on under **Settings**, **New parts**. Everybody who may see the project can open it.
+
+**Where it works** chooses the area. Each one in which a release of this project is active stands there, areas with real work first. The example is made from the files of that release, whatever somebody has changed in the project since then. The last choice is the newest version of the project, also when it works nowhere yet.
+
+| What Studio knows of the area | What the page shows |
+| --- | --- |
+| Where its Runtime is and what programs can use there: its settings say [`studio.tellsConsole: true`](connect-studio.md#what-the-administrator-of-the-runtime-decides), and the part `programs` is on in the area | The example as it runs, with the address that a workflow or an agent has over A2A |
+| Not where its Runtime is | A field for the address. What is typed goes into the example and is kept nowhere, also not in the address of the page |
+| Not what programs can use there | The example as it will be. Over A2A it has the usual address, with the name of the workflow or agent at its end, and the page says that an administrator opens it first |
+
+A key and a try are not in Studio: it cannot do anything in a Runtime. **Make a key and try it in the Console** opens the same page of the Console with the same example, in a new tab. There somebody signs in and does what they may do there. Without the address of the Runtime the page says where it is in the Console.
+
+Studio asks no Runtime for this. It shows what each one has said last, and says so when one has been silent for a while. What somebody opens or turns on in an area stands in Studio a quarter of a minute later.
 
 ## A key for one example
 
@@ -113,6 +131,8 @@ Every answer has a `state`:
 | `not_known_yet` | Nobody could say it now, and the work may have begun |
 
 A call waits for the end for at most 20 seconds, and says at once when a person has to do something first. The same case gives the run that is there, so a call that comes twice does the work once. Where a workflow has no key of a case, and with an agent, the header `Idempotency-Key` does the same: the same call with the same value begins nothing twice. Where a workflow has several starts, the tool takes the first one that is for its caller.
+
+Where the area has [several connections under one name](connection-choices.md), the header `Nexgile-Connections: supplier=south` says which one the work uses. It is no argument of the tool, so a model never chooses the account. The page asks for it beside the values and writes it into every example.
 
 Besides a key with `tool`, a person who is signed in and may start the workflow or talk with the agent can use the address, and for a workflow every key that may start it.
 

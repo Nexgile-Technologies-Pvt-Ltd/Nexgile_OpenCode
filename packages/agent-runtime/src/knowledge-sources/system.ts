@@ -6,24 +6,25 @@
  * - The rights of a document stand beside it before its text is here. So there is no moment in which somebody finds one that is not for them.
  * - Whoever goes on after a program was killed goes on with the next page, and with the next file.
  */
+import { createHash, type Hash } from 'node:crypto'
 import { type KindWord, wordOfType } from '@nexgile/agent-spec/file-kinds'
-import { ConnectorError, type SourceReader } from '@nexgile/document-systems/connector'
+import { ConnectorError, type ShortQuestion, type SourceReader } from '@nexgile/document-systems/connector'
 import { BusyProblem, ConnectionProblem } from '@nexgile/document-systems/problems'
 import type { OpensSystems, OpenSystem } from './document-system.ts'
 import type { Clock, JsonObject } from '../contracts/index.ts'
 import type { Sealer } from '../content-checks/seal.ts'
-import { type Files, MOST_OF_A_FILE, nameOfPage } from '../files/index.ts'
+import { type Files, nameOfPage } from '../files/index.ts'
 import {
   type AreaTx, beginListing, closedFiles, dropNodes, dropOldFolders, type FileGiver, type FileToAsk, filesThere, filesToAskRights, filesOfOldGroups, filesToRead, type FileToRead, foldersOfSource, getBase, getListing, getSource, holdReading, markShared, keepReadFiles, type ListingRow, markerOfSource, openToAll, pagesBesideBase, type ReadOfFile,
-  saveFileRead, saveListed, type SealedMarker, type SourceRow, type Store, storeNodes, takePagesAgain, type WantedFile, wantFiles,
+  saveFileRead, saveListed, type SealedMarker, setMark, type SourceRow, type Store, storeNodes, takePagesAgain, type WantedFile, wantFiles,
 } from '../store/index.ts'
 import { PASSING } from './choosing.ts'
 import { eachAtOnce, GivenUp, endingOf, type Ended, LONGEST_READING_MS, Rest, Taken, type Work } from './ending.ts'
-import { keepFile } from './keep-file.ts'
+import { keepFile, keepLarge } from './keep-file.ts'
 import { nodesOfSource } from './nodes.ts'
 import type { PageReader } from './page-reader.ts'
 import type { SourceRights } from './rights.ts'
-import { aboutMarker, folderWords, isSystem, itemOf, linesOf, markOfBytes, markOfVersion, namesOf, placedFiles, systemOf, type SystemSource } from './there.ts'
+import { aboutMarker, folderWords, isSystem, itemOf, linesOf, markOfDigest, markOfVersion, namesOf, placedFiles, systemOf, type SystemSource } from './there.ts'
 
 /** Files of a source, at the most. */
 export const MOST_FILES = 50_000
@@ -52,7 +53,7 @@ const KEEP_FILES_MS = 86_400_000
 export interface SystemParts {
   store: Store
   clock: Pick<Clock, 'now'>
-  files: Pick<Files, 'begin' | 'receive' | 'drop'>
+  files: Pick<Files, 'begin' | 'receive' | 'drop' | 'mostOf'>
   /** Makes Markdown of a page, in a process of its own. */
   reader: PageReader
   systems: OpensSystems
@@ -92,7 +93,7 @@ class SystemReading {
     if (!source) throw new Taken()
     this.source = source
     this.settings = systemOf(source.settings)
-    this.system = await this.asked(() => this.parts.systems.open(areaId, this.settings.connection, { signal }))
+    this.system = await this.asked(() => this.parts.systems.open(areaId, this.settings.connection, { signal, isByItself: true }))
     // somebody has made the connection one to another system
     if (this.system.system !== source.kind) throw new GivenUp('connection', null)
     await this.list()
@@ -183,6 +184,7 @@ class SystemReading {
     let row = await this.inArea('listing', (tx) => getListing(tx, this.source.id, reading.number))
     if (row?.isListed) return
     const reader = this.readerNow()
+    if (!row && reader.short) await this.keepMark(reader.short)
     row ??= await this.beginning(reading.fromNew ? null : await this.inArea('marker', (tx) => markerOfSource(tx, this.source.id)))
     for (let beginnings = 1; ; ) {
       await this.goesOn()
@@ -220,6 +222,19 @@ class SystemReading {
     }
   }
 
+  /** Where things are before anybody lists them: what is changed while this goes on is newer than that. */
+  private async keepMark(short: ShortQuestion): Promise<void> {
+    if (!this.source.atOnce) return
+    let mark: string | null = null
+    try {
+      mark = await short.mark({ signal: AbortSignal.any([this.work.signal, AbortSignal.timeout(READ_WITHIN_MS)]) })
+    } catch {
+      // the listing says better what is wrong
+      this.work.signal.throwIfAborted()
+    }
+    await this.inArea('mark', (tx) => setMark(tx, this.source.id, mark === null ? null : this.sealed(mark)))
+  }
+
   private sealed(marker: string): SealedMarker {
     return this.parts.sealer.seal(marker, this.about())
   }
@@ -250,6 +265,7 @@ class SystemReading {
       await takePagesAgain(tx, this.source.id, known.filter(({ hasDocument, isLeftOut }) => hasDocument && isLeftOut).map(({ address }) => address))
       const byName = new Map(known.map((page) => [page.address, page]))
       const nameOf = this.nameOf()
+      const mostOfAFile = this.parts.files.mostOf(this.work.areaId)
       const listing = (await getListing(tx, this.source.id, reading.number))?.listing
       const folders = (await foldersOfSource(tx, this.source.id)).map(({ sharedIn, ...folder }) => ({ ...folder, isSharedAnew: sharedIn !== null && sharedIn === listing }))
       const { files, hasPlace } = placedFiles((await filesThere(tx, this.source.id)).map(({ there }) => there), folders, this.settings.topFolder)
@@ -261,7 +277,7 @@ class SystemReading {
         // a person has taken it out
         if (page?.isLeftOut && !hasDocument) return []
         const mark = markOfVersion(file)
-        const why = file.leftOut ?? (NO_TEXT.has(wordOfType(file.type)) ? 'unsupported_type' : null) ?? (file.size !== null && file.size > MOST_OF_A_FILE ? 'too_large' : file.size === 0 ? 'empty_file' : null)
+        const why = file.leftOut ?? (NO_TEXT.has(wordOfType(file.type)) ? 'unsupported_type' : null) ?? (file.size !== null && file.size > mostOfAFile ? 'too_large' : file.size === 0 ? 'empty_file' : null)
         const said = why !== null ? 'other' : mark !== null && page !== undefined && page.stands === mark ? 'same' : null
         return [{ address, title: file.title, url: file.url, folder: folderWords(file.folder), said, why, mark: mark ?? '', isSharedAnew: file.isSharedAnew, hasDocument }]
       })
@@ -352,14 +368,36 @@ class SystemReading {
   }
 
   private async fileOf(reader: SourceReader, { address, there, brought }: FileToRead, signal: AbortSignal): Promise<ReadOfFile> {
-    let got: { bytes: Uint8Array | null; version: string | null; type: string; changedOn: Date | null }
+    const { files } = this.parts
+    const { areaId } = this.work
+    const most = files.mostOf(areaId)
+    // of a file that goes into the store while it comes: whose fault it was when it did not get there
+    const line: Line = { isBroken: false }
+    let isKept = false
+    let got: { bytes: Uint8Array | { kept: string; digest: string } | { why: string } | null; version: string | null; type: string; changedOn: Date | null }
     try {
       const { body, version, modifiedAt, contentType } = await reader.read(itemOf(there), { signal: AbortSignal.any([signal, AbortSignal.timeout(READ_WITHIN_MS)]) })
-      got = { bytes: await bytesOf(body, MOST_OF_A_FILE), version: version === undefined ? there.version : version, type: contentType ?? there.type, changedOn: modifiedAt ?? (there.at === null ? null : new Date(there.at)) }
+      got = { bytes: null, version: version === undefined ? there.version : version, type: contentType ?? there.type, changedOn: modifiedAt ?? (there.at === null ? null : new Date(there.at)) }
+      const { head, rest } = await beginOf(body)
+      if (rest === null) got.bytes = head
+      else {
+        const known = markOfVersion({ ...there, version: got.version, type: got.type })
+        if (known !== null && known === brought) {
+          await rest.return(undefined).catch(() => {})
+          got.bytes = head
+        } else if (got.type === 'text/html') got.bytes = await allOf(head, rest, Math.min(most, MOST_OF_A_PAGE))
+        else {
+          const digest = createHash('sha256')
+          isKept = true
+          const kept = await keepLarge(files, areaId, this.giver, { name: there.name, type: got.type, bytes: seen(head, rest, digest, line), most })
+          got.bytes = typeof kept === 'string' ? { kept, digest: digest.digest('hex') } : kept
+        }
+      }
       this.lost = 0
       this.unanswered = []
     } catch (error) {
       signal.throwIfAborted()
+      if (isKept && !line.isBroken) throw error
       if (error instanceof ConnectorError && isOfTheFile(error)) return { said: error.code === 'not_found' ? 'gone' : 'other', why: error.code }
       // one file can be broken there while all the others are fine
       if (error instanceof ConnectorError ? error.code === 'unavailable' : !(error instanceof ConnectionProblem)) {
@@ -371,9 +409,16 @@ class SystemReading {
     }
     const { bytes, version, type } = got
     if (bytes === null) return { said: 'other', why: 'too_large' }
-    if (bytes.length === 0) return { said: 'other', why: 'empty_file' }
+    if ('why' in bytes) return { said: 'other', why: bytes.why }
     const now = { ...there, version, type }
-    const mark = markOfVersion(now) ?? markOfBytes(now, bytes)
+    if ('kept' in bytes) {
+      const mark = markOfVersion(now) ?? markOfDigest(now, bytes.digest)
+      if (brought !== mark) return { said: 'page', file: bytes.kept, mark, version, changedOn: got.changedOn, marks: [], about: { isFile: true } }
+      await files.drop(areaId, bytes.kept, this.giver).catch(() => {})
+      return { said: 'same', mark }
+    }
+    if (bytes.length === 0) return { said: 'other', why: 'empty_file' }
+    const mark = markOfVersion(now) ?? markOfDigest(now, createHash('sha256').update(bytes).digest('hex'))
     if (brought === mark) return { said: 'same', mark }
     const page = await this.textOf(there, type, bytes, signal)
     if ('why' in page) return { said: 'other', why: page.why }
@@ -405,14 +450,56 @@ export function waitOf(retryAfter: string | null, now: Date): number | null {
   return Number.isFinite(seconds) && seconds > 0 ? seconds : null
 }
 
-/** Null: there are more than `most`. */
-async function bytesOf(body: ReadableStream<Uint8Array>, most: number): Promise<Uint8Array | null> {
+/** More of a file does not lie in the memory: it goes to the other files of the area as it comes. */
+const MOST_IN_MEMORY = 4 * 1024 * 1024
+/** A page that a system gives as HTML is read here, and no page of people has more. */
+const MOST_OF_A_PAGE = 50 * 1024 * 1024
+type Pieces = AsyncIterator<Uint8Array, unknown, undefined> & { return(value?: unknown): Promise<unknown> }
+
+/** `rest` null: `head` is all of it. */
+async function beginOf(body: ReadableStream<Uint8Array>): Promise<{ head: Uint8Array; rest: Pieces | null }> {
+  const rest = (body as unknown as AsyncIterable<Uint8Array>)[Symbol.asyncIterator]() as Pieces
   const pieces: Uint8Array[] = []
   let size = 0
-  for await (const piece of body as unknown as AsyncIterable<Uint8Array>) {
-    size += piece.byteLength
-    if (size > most) return null
-    pieces.push(piece)
+  while (size <= MOST_IN_MEMORY) {
+    const { done, value } = await rest.next()
+    if (done) return { head: Buffer.concat(pieces), rest: null }
+    size += value.byteLength
+    pieces.push(value)
+  }
+  return { head: Buffer.concat(pieces), rest }
+}
+/** Null: there are more than `most`. */
+async function allOf(head: Uint8Array, rest: Pieces, most: number): Promise<Uint8Array | null> {
+  const pieces = [head]
+  let size = head.length
+  for (let next = await rest.next(); !next.done; next = await rest.next()) {
+    size += next.value.byteLength
+    if (size > most) {
+      await rest.return(undefined).catch(() => {})
+      return null
+    }
+    pieces.push(next.value)
   }
   return Buffer.concat(pieces)
+}
+interface Line { isBroken: boolean }
+/** Whoever takes no more of it closes the line to the system. */
+async function* seen(head: Uint8Array, rest: Pieces, digest: Hash, line: Line): AsyncGenerator<Uint8Array> {
+  const goOn = () => rest.next().catch((error) => {
+    line.isBroken = true
+    throw error
+  })
+  let isOver = false
+  try {
+    digest.update(head)
+    yield head
+    for (let next = await goOn(); !next.done; next = await goOn()) {
+      digest.update(next.value)
+      yield next.value
+    }
+    isOver = true
+  } finally {
+    if (!isOver && !line.isBroken) await rest.return(undefined).catch(() => {})
+  }
 }

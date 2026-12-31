@@ -13,12 +13,12 @@
  */
 import {
   buildDepthFillPrompt, buildDepthFindPrompt, buildDepthLookPrompt, DEPTH_BATCH, parseDepthFill, parseDepthFind, parseDepthLook,
-  type DepthGap, type FirstSaid, type Look, type LookedFinding,
+  type DepthGap, type Filled, type FirstSaid, type Look, type LookedFinding,
 } from '@nexgile/spec-model/depth-check'
 import { afterFill, afterLook, casesToLookAt, DEPTH_ROUNDS, endedEarly, newCourse, withFindings, type CourseOptions, type FillOf, type RequirementCourse } from '@nexgile/spec-model/depth-course'
 import { depthPageParts, type DepthPageParts } from '@nexgile/spec-model/depth-page'
 import { buildDepthProofPrompt, DEPTH_PROOF_BATCH, isWorthProof, parseDepthProof, type DepthClaim, type DepthProof } from '@nexgile/spec-model/depth-proof'
-import { wordsIn, type AskedCase, type DepthPage, type ShownPerson, type ShownSource } from '@nexgile/spec-model/depth-shown'
+import { isSameQuestion, wordsIn, type AskedCase, type DepthPage, type ShownPerson, type ShownSource } from '@nexgile/spec-model/depth-shown'
 import { buildDepthComparePrompt, buildDepthPlacePrompt, buildDepthReadPrompt, buildDepthSharePrompt, DEPTH_READS_MAX, notesTogether, parseDepthPlace, parseDepthRead, parseDepthShare, partsToRead, type SourceNote } from '@nexgile/spec-model/depth-sources'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
 import { caseApplies } from '@nexgile/spec-model/requirement-cases'
@@ -41,6 +41,8 @@ export interface PageNow {
   mayChange: boolean
   /** Questions that people asked about it and that are open. */
   questions: readonly string[]
+  /** Those of them that an earlier check asked: asked again, such a one keeps its comment and gets its answers anew. */
+  ours?: ReadonlySet<string>
   /** The requirements that are looked at (`lookKey`); null: all of them. */
   toLook: ReadonlySet<string> | null
   /** The cases that a person said are not needed, by the requirement (`lookKey`): nobody is asked about them again. */
@@ -84,8 +86,8 @@ export interface DepthPorts {
   keep(page: string, requirements: readonly KeptRequirement[]): Promise<void>
   /** What another check finds that reads the same sources at this moment. Null: nobody does, and this one is to read them. */
   othersNotes(): Promise<readonly SourceNote[] | null>
-  /** Null: an answer was left out, and somebody has to read them again. */
-  keepNotes(notes: readonly SourceNote[] | null): Promise<void>
+  /** Null: nobody answered, and somebody else may read them. Not `isWhole`: an answer was left out, so they hold for the checks of this run alone. */
+  keepNotes(notes: readonly SourceNote[] | null, isWhole: boolean): Promise<void>
   /** The notes as the checks of the run share them. `of` null: nobody said it yet, and this one is to say it. Null: there is nowhere to share them. */
   sharedNotes(): Promise<(Pick<SharedNotes, 'notes'> & { of: SharedNotes['of'] | null }) | null>
   /** Null: there was no answer, and the next check says it. */
@@ -147,6 +149,7 @@ const allOf = ({ sources, beside = [] }: Pick<DepthWork, 'sources' | 'beside'>):
 
 /** An answer with more pages than this wrote the product; one with fewer wrote a part of it. */
 const PAGES_OF_A_PART = 2
+const isPartOfProduct = (work: Pick<DepthWork, 'tree' | 'pages'>): boolean => !work.tree && work.pages.length <= PAGES_OF_A_PART
 
 /** What the notes are read for: with a large handbook and one changed requirement, reading it all would cost more than the page did. */
 const readsAllSources = (parts: number, requirements: number): boolean => parts <= Math.min(DEPTH_READS_MAX, 10 + 10 * requirements)
@@ -196,23 +199,24 @@ async function placedNotes(work: DepthWork, pages: readonly Page[], ask: (prompt
     notes = await ports.othersNotes()
   }
   if (!notes) {
-    const parts = partsToRead(sources)
-    const read = await Promise.all([null, ...parts.slice(0, DEPTH_READS_MAX)].map(async (part) => {
-      const prompt = part ? buildDepthReadPrompt({ sources, part, language }) : buildDepthComparePrompt({ sources, language })
-      const reply = await ask(prompt)
+    const parts = [null, ...partsToRead(sources).slice(0, DEPTH_READS_MAX)]
+    const readPart = async (part: (typeof parts)[number]) => {
+      const reply = await ask(part ? buildDepthReadPrompt({ sources, part, language }) : buildDepthComparePrompt({ sources, language }))
       return reply === null ? null : parseDepthRead(reply, { sources, part })
-    }))
+    }
+    const read = await Promise.all(parts.map(readPart))
+    // a second question costs less than notes with a hole: those are read again by every other check, and are on no page or on several
+    await Promise.all(read.map(async (r, i) => { if (r === null) read[i] = await readPart(parts[i]!) }))
     notes = notesTogether(read.filter((r) => r !== null))
-    // one that somebody has to read again is worth more than one that lacks what an answer left out
-    await ports.keepNotes(read.every((r) => r !== null) ? notes : null)
+    await ports.keepNotes(read.some((r) => r !== null) ? notes : null, read.every((r) => r !== null))
   }
   if (work.tree) notes = await ownNotes(work.tree, notes, ask, ports)
   if (notes.length === 0) return []
   const placeable = notes
-  const shown = pages.map((p, i) => ({ key: `P${i + 1}`, title: p.now.title, requirements: p.requirements.map((r, j) => ({ key: `P${i + 1}.R${j + 1}`, title: r.title || r.anchor })) }))
+  const shown = pages.map((p, i) => ({ key: `P${i + 1}`, title: p.now.title, requirements: p.requirements.map((r, j) => ({ key: `P${i + 1}.R${j + 1}`, title: r.title || r.anchor })), leavesOut: p.leavesOut }))
   const others = work.tree ? [] : work.otherPages.slice(0, 100).map((title, i) => ({ key: `P${pages.length + i + 1}`, title, requirements: [] }))
   // somebody who asked for one page is not asked about the whole product
-  const placing = { notes: placeable, pages: [...shown, ...others], isPart: !work.tree && pages.length <= PAGES_OF_A_PART }
+  const placing = { notes: placeable, pages: [...shown, ...others], isPart: isPartOfProduct(work) }
   const reply = await ask(buildDepthPlacePrompt(placing))
   const at = reply === null ? null : parseDepthPlace(reply, placing)
   return [...(at ?? [])].flatMap(([n, key]) => {
@@ -255,6 +259,8 @@ class Page {
   requirements: AtWork[] = []
   private rest = ''
   private questions: string[] = []
+  /** What the page says that is not part of it. */
+  leavesOut: readonly string[] = []
   private ids = 0
   private fills = 0
   /** Whether a requirement of it was never looked at: only then the page is held beside its sources. */
@@ -279,7 +285,9 @@ class Page {
   private read(now: PageNow, parts: DepthPageParts) {
     this.now = now
     this.rest = parts.rest
-    this.questions = [...new Set([...now.questions, ...parts.questions])]
+    this.questions = []
+    for (const q of [...now.questions, ...parts.questions]) if (!this.questions.some((o) => isSameQuestion(o, q))) this.questions.push(q)
+    this.leavesOut = parts.leavesOut
     const before = [...this.requirements]
     const take = (match: (r: AtWork) => boolean) => {
       const at = before.findIndex(match)
@@ -377,11 +385,13 @@ class Page {
       key: `R${i + 1}`,
       title: r.title || r.anchor,
       story: r.story,
+      // people see the numbers of the page; "3" alone is no name of a requirement
+      ...(/\p{L}.*\d/u.test(r.anchor) && r.anchor !== r.title ? { name: r.anchor } : {}),
       criteria: r.criteria.map((c, j) => {
         const key = `R${i + 1}.${j + 1}`
         keyOf.set(c.id, key)
         idOf.set(key, c.id)
-        return { key, text: c.text }
+        return { key, text: c.text, ...(/\d$/.test(c.anchor) ? { name: c.anchor } : {}) }
       }),
     }))
     this.requirements.forEach((r, i) => {
@@ -390,7 +400,7 @@ class Page {
     })
     const { sourcesLeftOut, otherPages, beside = [] } = this.work
     const sources = [...this.work.sources, ...beside.filter((s) => s.of.has(this.now.key))]
-    const page: DepthPage = { title: this.now.title, rest: this.rest, questions: this.questions.map((text, i) => ({ key: `Q${i + 1}`, text })), sources, sourcesLeftOut, otherPages, requirements }
+    const page: DepthPage = { title: this.now.title, rest: this.rest, questions: this.questions.map((text, i) => ({ key: `Q${i + 1}`, text, ...(this.now.ours?.has(text) ? { isOurs: true } : {}) })), sources, sourcesLeftOut, otherPages, requirements }
     return { page, key: (id: string) => keyOf.get(id) ?? id, id: (key: string) => idOf.get(key) ?? key, of: (r: AtWork) => `R${this.requirements.indexOf(r) + 1}` }
   }
 
@@ -465,7 +475,7 @@ class Page {
     const proofs = await Promise.all(
       inBatches(claims, DEPTH_PROOF_BATCH).map(async (some) => {
         const reply = await ask(buildDepthProofPrompt({ page: shown.page, claims: some, cases: this.work.cases, language: this.work.language }))
-        return reply === null ? null : parseDepthProof(reply, { claims: some })
+        return reply === null ? null : parseDepthProof(reply, { page: shown.page, claims: some })
       }),
     )
     return { refused: new Map(proofs.flatMap((p) => [...(p?.refused ?? [])])), held: new Set(proofs.flatMap((p) => [...(p?.held ?? [])])) }
@@ -508,7 +518,7 @@ class Page {
             if (f.is === 'gap') add({ r, finding }, { kind: f.kind, where: shown.key(f.where), words: f.words, other: f.other && { ...f.other, where: shown.key(f.other.where) }, why: f.why })
           })
         }
-        const reply = await ask(buildDepthFillPrompt({ page: shown.page, gaps, cases, people, language }))
+        const reply = await ask(buildDepthFillPrompt({ page: shown.page, gaps, cases, people, language, isPart: isPartOfProduct(this.work) }))
         let said = reply === null ? null : parseDepthFill(reply, { page: shown.page, gaps, people })
         // one question for several gaps has to ask each of them, or whoever answers it is never asked the others
         const shared = (said ?? []).flatMap(({ gap, with: also, filled }): DepthClaim[] => {
@@ -523,7 +533,7 @@ class Page {
           for (const { gap, with: also, filled } of said ?? []) {
             const at = of.get(gap)!
             if (at.r !== r) continue
-            const mine: FillOf = { key: prefix + (also ?? gap), filled: 'where' in filled ? { ...filled, where: shown.id(filled.where) } : filled }
+            const mine: FillOf = this.askedBefore(filled) ?? { key: prefix + (also ?? gap), filled: 'where' in filled ? { ...filled, where: shown.id(filled.where) } : filled }
             if (at.caseId !== undefined) byCase.set(at.caseId, mine)
             else byFinding.set(at.finding!, mine)
             if (also !== null || mine.filled.do === 'question') continue
@@ -539,6 +549,14 @@ class Page {
       }),
     )
     return edits.size + changed.size === 0 || this.write(ports, edits, changed)
+  }
+
+  /** Several writers close the gaps of one page at the same time: what one of them has asked in the same words is that question, and is asked once. */
+  private askedBefore(filled: Filled): FillOf | null {
+    if (filled.do !== 'question') return null
+    const all = this.atWork().flatMap((r) => [...Object.values(r.course!.cases), ...r.course!.findings].flatMap((x) => (x.is === 'question' && x.question ? [x.question] : [])))
+    const there = all.find((q) => q.reasons === null && isSameQuestion(q.question, filled.question.question))
+    return there ? { key: there.key, filled: { do: 'question', question: there } } : null
   }
 
   private async write(ports: DepthPorts, edits: ReadonlyMap<AtWork, { add: NewCriterion[] }>, changed: ReadonlyMap<string, string | null>): Promise<boolean> {

@@ -27,7 +27,7 @@ export function together(scores: readonly Score[]): Score {
   return out
 }
 
-export function scoreOf(page: TestPage, read: readonly Piece[]): Score {
+export function scoreOf(page: Pick<TestPage, 'kind' | 'pieces'>, read: readonly Piece[]): Score {
   const out = noScore()
   const count = (what: Scored, right: number, all: number) => {
     out.right[what] += right

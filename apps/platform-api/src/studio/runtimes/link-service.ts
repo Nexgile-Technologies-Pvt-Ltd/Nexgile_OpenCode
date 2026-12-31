@@ -33,7 +33,7 @@ import { textArray } from '../../modules/oauth/clients.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
 import type { Logger } from '../../observability/logger.ts'
-import { hashOfCode } from '../../signed-link/pairing.ts'
+import { hashOfCode, isMakerHere } from '../../signed-link/pairing.ts'
 import { isPublicKey, problemOf, signedBy } from '../../signed-link/signatures.ts'
 import { LinkSignals } from '../../signed-link/signals.ts'
 import { keepCase, titleOf } from '../case-tests/service.ts'
@@ -167,11 +167,11 @@ export class StudioLinkService {
       async (tx) => {
         const [found] = await tx.named('studio.link.by_code')<{ orgId: string; id: string; name: string; organization: string; again: boolean }>`
           select r.org_id as "orgId", r.id, r.name, o.name as organization, r.public_key is not null as again from studio_runtimes r join organizations o on o.id = r.org_id
-          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null for update of r`
+          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null and ${isMakerHere(tx)} for update of r`
         if (!found) return null
         this.requireOn(found.orgId)
         await tx.named('studio.link.pair')`
-          update studio_runtimes set code_hash = null, code_expires_at = null, public_key = ${body.publicKey}, paired_at = ${at}, taken_back_at = null, version = ${body.version},
+          update studio_runtimes set code_hash = null, code_expires_at = null, code_made_by = null, public_key = ${body.publicKey}, paired_at = ${at}, taken_back_at = null, version = ${body.version},
             link = null, last_seen_at = null, said = '{}', clock_behind_ms = 0, clock_wrong_at = null, keeps_back = null, console_address = null
           where org_id = ${found.orgId} and id = ${found.id}`
         await forgetNow(tx, found.orgId, found.id)

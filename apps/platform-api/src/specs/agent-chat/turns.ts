@@ -63,6 +63,7 @@ import {
   agentChatContextLines,
   agentChatHeadingSlugs,
   agentChatPlanFirstLines,
+  agentChatNotReadLines,
   agentChatReferenceLines,
   type AgentChatPromptContext,
   type AgentChatPromptDocument,
@@ -81,7 +82,7 @@ import { termsPromptLines } from '@nexgile/spec-model/terms'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { asksToWrite, plansToWrite } from '@nexgile/spec-model/writing-request'
 import { isOlderThanHelperModels } from '@nexgile/shared/specs/agent-helpers'
-import { SPEC_AGENT_BUDGET_ENDED, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_MODEL_AWAY, isOlderThanHelpers, isOlderThanParts, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_BUDGET_ENDED, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_MISTAKES, SPEC_AGENT_MODEL_AWAY, isOlderThanHelpers, isOlderThanParts, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
 import { agentChatAskedToWriteLines, agentChatWorkGoesOnLines } from '@nexgile/shared/specs/agent-chat-work'
 import { SPEC_AGENT_HELPER_PROMPT_MAX_CHARS, type SpecAgentChatHelpers, type SpecAgentChatHelperStopped } from '@nexgile/shared/specs/agent-helpers'
 import type { JobRegistry } from '../../jobs/registry.ts'
@@ -117,7 +118,7 @@ import { inTreeOrder } from '../feature-tree.ts'
 import { openRuleSpecs, type OpenSpecState } from '../feature-rules-agent.ts'
 import { agentIndex, indexForPrompt } from '../folders/for-agent.ts'
 import { promptContextOf, sameContext, type ContextReader, type LoadedContext, type MessageContext } from './context.ts'
-import { conversationOf, conversationSwitches, keptInChat, summaryOf } from './conversation.ts'
+import { conversationOf, conversationSwitches, keptInChat, notRead, summaryOf } from './conversation.ts'
 import { questionAttachments } from './attachments.ts'
 import { codeNotWhole } from '../code-repositories.ts'
 import { noteNotWhole, noteWait } from './code-read.ts'
@@ -686,11 +687,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const followUpLines = agentChatTurnSkillLines(skillInput, true, followRules.map(ruleForPrompt)).lines
       const referenceLines = (withTools: boolean, budget: number) =>
         agentChatReferenceLines(added, { toolsAvailable: withTools, knowledgeAvailable: withTools && knowledge, unavailable: refs.unavailable + files.unavailable, keptByLabel, budget })
-      const messages: AgentChatTurnMessage[] = conversationOf(
-        all.filter((m) => m.id !== question.id && m.id !== answer.id && m.createdAt <= answer.createdAt),
-        labels,
-        { references: referencesOn, attachments: attachmentsOn, skills: skillsOn },
-      )
+      const earlier = all.filter((m) => m.id !== question.id && m.id !== answer.id && m.createdAt <= answer.createdAt)
+      const said = conversationOf(earlier, labels, { references: referencesOn, attachments: attachmentsOn, skills: skillsOn })
+      const messages: AgentChatTurnMessage[] = [...said]
       messages.push({ role: 'person', text: question.text })
       const submodules = await checkoutSubmodules(tx, facts.workspaceId, facts.repositoryIds)
       const codeReleases = env.flagEnabled(CODE_RELEASES_FLAG, { orgId: turn.orgId }) ? await releasesWithCode(tx, project.id, new Set([...facts.repositoryIds, ...facts.readingIds])) : []
@@ -873,6 +872,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         references: referenceLines,
         goesOn: soFar ? (continued) => agentChatWorkGoesOnLines(soFar, continued) : null,
         contextNow,
+        notRead: agentChatNotReadLines(notRead(earlier, said, question.text)),
         maxChars: Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),
       })
       // SRC-15: on another connection, or once a file that an earlier answer read is kept from this one, the runner's session goes:
@@ -1667,7 +1667,7 @@ function endOfError(e: SpecAgentChatEvent, turn: AgentChatTurnStart): Omit<Finis
   const common = { usage: usageOf(e), toolsUnreachable: e.toolsUnreachable === true }
   if (e.error === 'canceled') return { status: 'canceled', ...common }
   if (e.error === 'cost_limit' || e.error === 'timeout' || e.error === 'context_full') return { status: 'failed', errorCode: e.error, ...common }
-  if (e.detail === SPEC_AGENT_BUDGET_ENDED) return { status: 'failed', errorCode: SPEC_AGENT_BUDGET_ENDED, ...common }
+  if (e.detail === SPEC_AGENT_BUDGET_ENDED || e.detail === SPEC_AGENT_MISTAKES) return { status: 'failed', errorCode: e.detail, ...common }
   // TIM-3: a long run waits for its model; a person asks again
   if (turn.recovery && e.detail === SPEC_AGENT_MODEL_AWAY && fullDepthOf(turn.orgId)) return { status: 'failed', errorCode: MODEL_AWAY, ...common }
   return { status: 'failed', errorCode: 'turn_failed', ...common }

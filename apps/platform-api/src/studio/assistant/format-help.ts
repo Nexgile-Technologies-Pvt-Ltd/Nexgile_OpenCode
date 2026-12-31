@@ -22,6 +22,7 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   basics: { about: 'the files of a package, the words that hold everywhere, the head and the shapes of data', headings: ['The files', 'Words that hold everywhere', 'The head', 'Shapes of data', 'What the text holds'] },
   content: { about: 'what the texts of a package may hold, "content_rules" in agent-package.yaml: personal data, own words, subjects that agents keep away from, the only subjects that they speak about, texts without sense, rules in words that a model judges, and how bad each find is', headings: [] },
   agents: { about: 'an agent: its instructions, tools, answer and budget', headings: ['Agents'] },
+  chats: { about: 'an agent that people talk with, inside the company or without an account: every field of its "chat"', headings: [] },
   skills: { about: 'a skill: a text that an agent reads always, or only when a case needs it', headings: ['Skills'] },
   workflows: { about: 'a workflow: a whole example, and what starts it', headings: ['Workflows', 'Starting a workflow'] },
   steps: { about: 'the kinds of steps, but for those with a part of their own', headings: ['The kinds of steps'] },
@@ -74,6 +75,10 @@ const IN_GERMAN = /^\| `(?:\S+\.)?texts\.de\..*\n/gm
 const SAME_IN_GERMAN = /^(\| `(?:\S+\.)?texts\.de` .*\| In German)\./gm
 /** What an agent may write into files: the part about files says it. */
 const OF_FILES = /^\| `write_files\..*\n/gm
+/** How people talk with an agent: a part of its own says it, and most agents have none of it. */
+const OF_CHATS = /^\| `chat\..*\n/gm
+/** The fields of a call over SOAP: the part about XML says them. */
+const OF_SOAP = /^\| `soap\..*\n/gm
 /** How groups of people are compared: a part of its own says it. */
 const OF_GROUPS = /^\| `expect\.alike\..*\n/gm
 /** What the texts of a package may hold: a part of its own says it, and most packages never write it. */
@@ -122,9 +127,9 @@ export function formatHelp(part: StudioFormatPart): string {
   const steps = textUnder(KINDS, 'package-format')
   const inOneLanguage = (text: string) => text.replace(IN_GERMAN, '').replace(SAME_IN_GERMAN, '$1, with the same fields as in English.')
   const fields = kinds.map((kind) => fieldsOf(kind).exec(steps)![0].trim())
-  const withoutOthers = (text: string) => (part === 'others' ? text : text.replace(OF_OTHERS, '')).replace(OF_GROUPS, '').replace(OF_WORKBENCHES, '').replace(OF_FILES, '').replace(OF_CONTENT, '')
+  const withoutOthers = (text: string) => (part === 'others' ? text : text.replace(OF_OTHERS, '')).replace(OF_GROUPS, '').replace(OF_WORKBENCHES, '').replace(OF_FILES, '').replace(OF_CHATS, '').replace(OF_SOAP, '').replace(OF_CONTENT, '')
   const texts = [own, ...(also ? [also] : [])].flatMap(({ headings, page = 'package-format' }) => headings.map((heading) => withoutOthers(textUnder(heading, page))))
   const below = (heading: string, rows: RegExp, of: string) => `The fields below ${of}:\n\n| Field | Needed | What stands there | Meaning |\n| --- | --- | --- | --- |\n${textUnder(heading, 'package-format').match(rows)!.join('').trim()}`
-  const apart = part === 'groups' ? [below('Tests', OF_GROUPS, '`expect` of a test')] : part === 'templates' ? [below('Agents', OF_FILES, '`write_files` of an agent')] : part === 'content' ? [below('The head', OF_CONTENT, '`content_rules` of the head')] : []
+  const apart = part === 'chats' ? [below('Agents', OF_CHATS, '`chat` of an agent')] : part === 'xml' ? [below('Calls', OF_SOAP, '`soap` of a call')] : part === 'groups' ? [below('Tests', OF_GROUPS, '`expect` of a test')] : part === 'templates' ? [below('Agents', OF_FILES, '`write_files` of an agent')] : part === 'content' ? [below('The head', OF_CONTENT, '`content_rules` of the head')] : []
   return inOneLanguage([...fields, ...apart, ...texts.map((text) => (text === withoutOthers(steps) ? APART.reduce((left, one) => left.replace(fieldsOf(one), ''), text).replace(AS_AT_AN_AGENT, '') : text))].join('\n\n'))
 }

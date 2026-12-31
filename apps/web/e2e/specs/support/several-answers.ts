@@ -30,6 +30,9 @@ const db = await connectDatabase(loadConfig(process.env))
 await db.withOrg(orgId, async (tx) => {
   const { row, message } = await heldRow(tx, { id: severalId })
   if (row.endedAt) throw new Error('it was over: ' + row.state + ' ' + row.reason)
+  // the work itself has begun and waits for a runner: where one comes, it would begin again over what is played. A job that is over it leaves alone
+  await tx.named('e2e.several.job')\`update agent_jobs set status = 'succeeded', instruction = null, selection = null, finished_at = now()
+    where org_id = \${orgId} and id = \${row.agentJobId} and finished_at is null\`
   const course = { answers: { ...row.course.answers, ...answers }, judgements: { ...row.course.judgements, ...judgements }, result: result ?? row.course.result }
   const now = await changeSeveral(tx, row, { state: 'working', startedAt: row.startedAt ?? new Date(), course, ...(sources ? { sources } : {}) })
   if (!end) return

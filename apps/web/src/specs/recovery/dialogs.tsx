@@ -19,7 +19,7 @@ import { mayChooseModel } from '../model-words/model-words'
 import { useModelWords } from '../model-words/use-model-words'
 import { budgetOffered } from '../old-specs/model'
 import { describedBy, Field } from '../parity/parts'
-import { amountOf, canJoin, isCheckRun, recoveryProblem, stopWords, usd, versionsSeen, wholeOf, type RecoveryProblem } from './model'
+import { amountOf, canJoin, isCheckRun, moneyOfPause, raiseOffered, recoveryProblem, stopWords, usd, versionsSeen, wholeOf, type RecoveryProblem } from './model'
 import { PlaceName, Tick, useSend } from './parts'
 import { estimateWords, pricesOfRun, wordHint, type RunModel } from './work-model'
 import type { ModelWordsHere } from '../model-words/use-model-words'
@@ -218,13 +218,17 @@ export function CheckDialog({ client, params, may, onClose, onStale, onPlanned }
 
 // ---- the run ----
 
-export function BudgetDialog({ client, params, run, onClose, onStale, onSaved }: DialogProps & { params: RunParams; run: Pick<RecoveryRun, 'budgetUsd' | 'spentUsd' | 'estimate' | 'state' | 'way'>; onSaved(run: RecoveryRun): void }) {
+/** `goesOn`: the run lacks money for its next part and works for this person, so one press allows more and has it go on. */
+export function BudgetDialog({ client, params, run, goesOn, onClose, onStale, onSaved }: DialogProps & { params: RunParams; run: Pick<RecoveryRun, 'budgetUsd' | 'leastBudgetUsd' | 'spentUsd' | 'estimate' | 'state' | 'pause' | 'way'>; goesOn: boolean; onSaved(run: RecoveryRun): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
-  const [typed, setTyped] = useState(run.budgetUsd === null ? '' : String(run.budgetUsd))
+  // as it was when the dialog opened: the run may go on while the answer is on its way
+  const [least] = useState(moneyOfPause(run) === 'lacks' ? run.leastBudgetUsd! : null)
+  const [typed, setTyped] = useState(() => (least !== null ? String(raiseOffered(run)) : run.budgetUsd === null ? '' : String(run.budgetUsd)))
   const [touched, setTouched] = useState(false)
-  const fault = useAmountFault()(typed, run.spentUsd)
+  const amountFault = useAmountFault()(typed, run.spentUsd)
+  const fault = amountFault ?? (least !== null && amountOf(typed)! < least ? t('specs.recovery.budget.belowLeast', { least: usd(least) }) : null)
   const shown = touched ? fault : null
   const isUnpriced = useWithoutPrice(params.projectId)
   return (
@@ -237,9 +241,12 @@ export function BudgetDialog({ client, params, run, onClose, onStale, onSaved }:
       onSubmit={() => {
         setTouched(true)
         if (fault) return void document.getElementById(id)?.focus()
-        void send(async () => onSaved(await client.call('specs.recovery.setBudget', { params, body: { budgetUsd: amountOf(typed)! } })))
+        void send(async () => {
+          const now = await client.call('specs.recovery.setBudget', { params, body: { budgetUsd: amountOf(typed)! } })
+          onSaved(goesOn ? await client.call('specs.recovery.continue', { params }) : now)
+        })
       }}
-      actions={<Buttons busy={busy} onClose={onClose} save={t('specs.recovery.budget.save')} />}
+      actions={<Buttons busy={busy} onClose={onClose} save={t(goesOn ? 'specs.recovery.budget.saveAndGoOn' : 'specs.recovery.budget.save')} />}
     >
       <Field id={id} label={t('specs.recovery.budget.label')} hint={run.estimate && !isUnpriced ? t('specs.recovery.budget.hint', { low: usd(run.estimate.lowUsd), high: usd(run.estimate.highUsd), spent: usd(run.spentUsd) }) : undefined} fault={shown}>
         <AmountInput id={id} value={typed} busy={busy} fault={shown} hint={run.estimate !== null && !isUnpriced} onChange={setTyped} />

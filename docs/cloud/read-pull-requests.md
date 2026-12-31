@@ -53,8 +53,8 @@ answers `409` with `head_moved` to whoever asks for more of the older one.
 - Files that need no reading, that are read, or that have more than 1,500 changed lines are folded. The lines of a file are asked for when it comes near.
 - **Find in the changes** finds words in all differences and in the names of files, also in those that are not on the screen.
 - A picture is shown as it was and as it is, beside each other. A program or another file without lines says so, with its link to the Git host.
-- **Keys**, while the focus is in a file: `J` the next file, `K` the one before, `R` read or unread. Elsewhere they do nothing, so that no letter
-  that somebody types is taken as an order.
+- **Keys**, while the focus is on the page and in no field, so that no letter that somebody types is taken as an order: `J` the next file, `K` the one
+  before, `R` read or unread, and those with which a review is [written](review-pull-requests.md#with-the-keys-alone).
 - The address keeps the file and the lines (`#src%2Ftotal.ts:42-43`): it can be sent to somebody, and Back leads to the place before.
 - What the [automatic review](automatic-review.md) found stands at its lines.
 - The text of a pull request comes from outside: HTML in it is shown as letters, a picture in it is a link, and a link whose words name another

@@ -18,10 +18,10 @@ const list = (r: RecoveryRun, areas: RecoveryArea[], over: Partial<Parameters<ty
   render(createElement(AreaList, { run: r, areas, owners: ownersOfRun(areas), peopleOf: new Map(), query: { show: 'all', repository: null, owner: null }, userId: EDDIE.id, mayCreate: true, chatHref: (id) => `/ask?chat=${id}`, designHref: (name) => `/design/${name}`, onQuery: nothing, onAsk: nothing, ...over }))
 const pressed = (html: string) => [...html.matchAll(/data-recovery-area-press="(\w+)"/g)].map((m) => m[1])
 
-function State({ of, to = OLIVIA.id }: { of: RecoveryRun; to?: string }) {
-  return createElement('p', null, useStateText(to)(of))
+function State({ of, to = OLIVIA.id, hasReport }: { of: RecoveryRun; to?: string; hasReport?: boolean }) {
+  return createElement('p', null, useStateText(to, hasReport)(of))
 }
-const said = (over: Partial<RecoveryRun>) => textOf(render(createElement(State, { of: run(over) })))
+const said = (over: Partial<RecoveryRun>, hasReport?: boolean) => textOf(render(createElement(State, { of: run(over), hasReport })))
 
 test('a run that was paused or stopped is read again soon while an area still ends', () => {
   const areas = { waiting: 1, running: 1, done: 1, failed: 0, left_out: 0 }
@@ -56,6 +56,8 @@ describe('where a run is', () => {
     // WHL-5: with a tree the report leads on, and nobody makes the documents area by area
     expect(said({ state: 'done' })).toContain('area by area')
     expect(said({ state: 'done', way: 'tree' })).toBe(en('specs.recovery.now.doneTree'))
+    // nobody is sent to a report that is switched off by now
+    expect(said({ state: 'done', way: 'tree' }, false)).toContain('area by area')
     expect(said({ state: 'planned', allowed: [] })).toContain('nobody started the run yet')
     expect(said({ state: 'stopped' })).toContain('Somebody stopped the run')
     expect(said({ state: 'stopped', startedAt: null })).toContain('discarded before the run started')

@@ -36,6 +36,7 @@ import { checkCalculations } from './calculate.ts'
 import { checkAlwaysRead } from './always-read.ts'
 import { checkAlike } from './alike.ts'
 import { checkAnswerSources } from './answer-sources.ts'
+import { checkLists } from './lists.ts'
 import { WrittenFiles } from './written-files.ts'
 import { checkLookBack } from './look-back.ts'
 import { checkMail, checkOutside } from './mails.ts'
@@ -43,6 +44,7 @@ import { checkKept } from './kept.ts'
 import { Keeping } from './keeping.ts'
 import { checkMemory } from './memory.ts'
 import { checkOwnTables } from './own-tables.ts'
+import { checkPublicAgents } from './public-agents.ts'
 import { checkPrompts } from './prompts.ts'
 import { checkSecrets } from './secrets.ts'
 import { checkSigns } from './signs.ts'
@@ -157,6 +159,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   keeping.check()
   checkPrompts(known, add)
   checkChats(known, add)
+  checkPublicAgents(known, add)
   checkWishes(known, add)
   checkTalks(known, add)
   checkOutside(known, add)
@@ -172,6 +175,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkScripts(known, add)
   checkCalculations(known, add)
   checkAnswerSources(known, add)
+  checkLists(known, add)
   checkAlwaysRead(known, add)
   checkScores(known, add)
   checkPlans(known, add)

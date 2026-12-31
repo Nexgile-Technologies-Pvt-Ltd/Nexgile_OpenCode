@@ -11,7 +11,7 @@ export function GitForm(props: Omit<ConnectionFormProps, 'kind' | 'words' | 'loo
       {...props} kind="git" looser={(before, now) => (gitAllowsMore(before, now) ? 'connect.git.second' : null)}
       more={(draft, set) => (
         <>
-          <NeverSent draft={draft} set={set} name="connect.git.hide" hint="connect.git.hide.more" usual={USUALLY_NOT_IN_CODE} />
+          <NeverSent area={props.area} draft={draft} set={set} name="connect.git.hide" hint="connect.git.hide.more" usual={USUALLY_NOT_IN_CODE} />
           <p className="text-label text-secondary">{t('connect.git.tried')}</p>
         </>
       )}

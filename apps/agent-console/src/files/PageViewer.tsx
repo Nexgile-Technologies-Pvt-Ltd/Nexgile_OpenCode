@@ -2,7 +2,7 @@
  * The pages of a scan or a photo (docs/agents/files.md): the page as a picture, the words that a person has to look at, everything else that was found
  * there (`FoundPart.tsx`), and the places where the values stand that an agent has given. The Runtime decides who may open the file, and who may say what a word is.
  */
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { addressOf, type Answer } from '../api/client.ts'
 import { withLateTexts } from '../i18n/index.ts'
 import { OpenPage } from '../shell/OpenPage.tsx'
@@ -44,6 +44,8 @@ export interface PageViewerProps {
   onCorrected?(): Promise<void>
   /** On the page of the file alone: what was found stands beside the picture. Elsewhere a link leads there. */
   isAlone?: boolean
+  /** On that page: what stands beside both of them. */
+  beside?: ReactNode
 }
 
 export function PageViewer({ area, file, page, goTo, ...rest }: PageViewerProps) {
@@ -165,7 +167,7 @@ interface ReadPageProps extends Omit<PageViewerProps, 'goTo'> {
   refreshPages(): Promise<void>
 }
 
-function ReadPage({ area, file, page: number, listed, reading, refreshPages, onCorrected, values, title, isAlone = false }: ReadPageProps) {
+function ReadPage({ area, file, page: number, listed, reading, refreshPages, onCorrected, values, title, isAlone = false, beside }: ReadPageProps) {
   const known = useAnswer('files.page', { params: { area, file: file.id, page: number } }, { every: (last) => askAgainIn(last?.everything?.state) })
   const { data, at, refresh } = known
   const again = async (): Promise<void> => void (await Promise.all([refresh(), refreshPages(), onCorrected?.()]))
@@ -183,19 +185,19 @@ function ReadPage({ area, file, page: number, listed, reading, refreshPages, onC
   }, [listed])
   return (
     <KnownPart known={known} isSecond>
-      {data && <Page area={area} file={file} page={data} at={at} refresh={again} values={values} title={title} reading={reading} isAlone={isAlone} />}
+      {data && <Page area={area} file={file} page={data} at={at} refresh={again} values={values} title={title} reading={reading} isAlone={isAlone} beside={beside} />}
     </KnownPart>
   )
 }
 
-interface OnePageProps extends Pick<ReadPageProps, 'area' | 'file' | 'values' | 'title' | 'reading'> {
+interface OnePageProps extends Pick<ReadPageProps, 'area' | 'file' | 'values' | 'title' | 'reading' | 'beside'> {
   page: PageView
   at: number | null
   isAlone: boolean
   refresh(): Promise<void>
 }
 
-function Page({ area, file, page, at, refresh, values, title, reading, isAlone }: OnePageProps) {
+function Page({ area, file, page, at, refresh, values, title, reading, isAlone, beside }: OnePageProps) {
   const { t } = useTexts()
   const { address, voice } = useConsole()
   const sheet = `sheet${useId().replace(/\W/g, '')}`
@@ -257,12 +259,13 @@ function Page({ area, file, page, at, refresh, values, title, reading, isAlone }
   )
   if (!isAlone) return <div className="space-y-4">{rest}</div>
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-      <div className="min-w-0 lg:sticky lg:top-4">{picture}</div>
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:grid-rows-[auto_1fr] min-[90rem]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)_minmax(0,3fr)]">
+      <div className="min-w-0 lg:sticky lg:top-4 lg:row-span-2">{picture}</div>
       <div className="min-w-0 space-y-4">
         {found}
         {rest}
       </div>
+      {beside && <div className="min-w-0">{beside}</div>}
     </div>
   )
 }

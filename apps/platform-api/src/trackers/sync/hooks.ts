@@ -2,8 +2,8 @@
  * JSY-2.1 (#1090): making the webhook of a copied project, taking it away, and looking after the ones that Nexgile made.
  *
  * - **By hand** (`person`): Nexgile gives the address and a secret, once; an administrator of the tracker makes the webhook
- *   with them.
- * - **By Nexgile** (Jira Cloud, Azure DevOps): the connected account makes it, when it may. The tracker is asked first and
+ *   with them. Linear thinks of the secret itself: Nexgile gives the address, and a person brings the secret (`secret_needed` until then).
+ * - **By Nexgile** (Jira Cloud, Azure DevOps, GitHub, GitLab, Linear): the connected account makes it, when it may. The tracker is asked first and
  *   nothing is stored when it refuses.
  * - **A new one replaces the one before**, whose address then answers 401; one that Nexgile made is taken away there.
  * - **`trackers.webhooks`** looks at each webhook that Nexgile made once a day. One that is gone is made again with a new
@@ -26,7 +26,7 @@ import { productOf } from '../products.ts'
 import type { TrackerRow } from '../store.ts'
 import { NotAllowed } from '../webhooks.ts'
 import { hookUrl, recordSync, requireTracker } from './settings.ts'
-import { noteHook, storeHook, syncOf } from './store.ts'
+import { noteHook, storeHook, syncOf, type SyncRow } from './store.ts'
 import { HOOK_SECRET_LABEL } from './webhook.ts'
 
 /** A person waits for these calls. */
@@ -50,9 +50,9 @@ interface NewHook {
 /** The id is in the address, so nobody guesses it. */
 const newHook = (): NewHook => ({ id: randomUUID(), secret: randomBytes(32).toString('base64url') })
 
-const store = async (tx: OrgTx, deps: Pick<HookDeps, 'connections'>, trackerId: string, hook: NewHook, externalId: string | null, now: Date): Promise<void> => {
+const store = async (tx: OrgTx, deps: Pick<HookDeps, 'connections'>, trackerId: string, hook: NewHook, externalId: string | null, now: Date, problem: TrackerWebhookProblem | null = null): Promise<void> => {
   const secret = packEncrypted(await deps.connections.encryptForOrg(tx, { label: HOOK_SECRET_LABEL, id: hook.id }, hook.secret))
-  await storeHook(tx, trackerId, { id: hook.id, secret, externalId, checkAt: externalId === null ? null : new Date(now.getTime() + LOOK_EVERY_MS) }, now)
+  await storeHook(tx, trackerId, { id: hook.id, secret, externalId, checkAt: externalId === null ? null : new Date(now.getTime() + LOOK_EVERY_MS), problem }, now)
 }
 
 /** 409 with the reason when the tracker does not do it. */
@@ -75,8 +75,8 @@ async function takeAway(deps: HookDeps, orgId: string, { kind, connectionId }: P
   }
 }
 
-/** Answers the secret for who makes the webhook by hand. */
-export async function makeWebhook(deps: HookDeps, caller: ConnectionCaller, trackerId: string, by: 'person' | 'nexgile', sees: (tx: OrgTx, tracker: TrackerRow) => Promise<unknown>): Promise<string | null> {
+/** Answers the secret for who makes the webhook by hand; `given`: the one that the tracker made for the webhook at the address of before, which stays. */
+export async function makeWebhook(deps: HookDeps, caller: ConnectionCaller, trackerId: string, { by, secret: given }: { by: 'person' | 'nexgile'; secret?: string | undefined }, sees: (tx: OrgTx, tracker: TrackerRow) => Promise<unknown>): Promise<string | null> {
   const { orgId } = caller
   const { tracker, old } = await deps.db.withOrg(
     orgId,
@@ -85,13 +85,17 @@ export async function makeWebhook(deps: HookDeps, caller: ConnectionCaller, trac
       await sees(tx, tracker)
       if (tracker.state === 'disconnected') throw new ApiError('conflict', 'This project is not connected any more.', { details: { reason: 'disconnected' } })
       if (by === 'nexgile' && !productOf(tracker.kind).webhooks) throw new ApiError('conflict', 'Somebody who may do so there makes the webhook of this tracker by hand.', { details: { reason: 'by_hand_only' } })
-      return { tracker, old: (await syncOf(tx, trackerId)).hook }
+      const old = (await syncOf(tx, trackerId)).hook
+      if (given !== undefined) requireOwnSecret(tracker, old)
+      return { tracker, old }
     },
     { name: 'trackers.webhook_of' },
   )
-  const hook = newHook()
+  const hook = given === undefined ? newHook() : { id: old!.id, secret: given }
   let externalId: string | null = null
   const { webhooks } = productOf(tracker.kind)
+  /** It is the tracker that thinks of it, and nobody brought it yet: what is stored nobody knows, so that no message is taken. */
+  const waits = by === 'person' && given === undefined && webhooks?.makesSecret === true
   if (by === 'nexgile' && webhooks) {
     try {
       const session = await openConnection(deps.connections, orgId, tracker.connectionId!, AbortSignal.timeout(CALL_TIMEOUT_MS))
@@ -104,13 +108,23 @@ export async function makeWebhook(deps: HookDeps, caller: ConnectionCaller, trac
     orgId,
     async (tx) => {
       await requireTracker(tx, trackerId, { lock: true })
-      await store(tx, deps, trackerId, hook, externalId, new Date(deps.now()))
+      // the secret is of the address that the person had: another one was made meanwhile
+      if (given !== undefined && (await syncOf(tx, trackerId, { lock: true })).hook?.id !== hook.id) throw noAddress()
+      await store(tx, deps, trackerId, hook, externalId, new Date(deps.now()), waits ? 'secret_needed' : null)
       await recordSync(tx, deps, caller, 'specs.tracker.webhook_made', trackerId, { project_id: tracker.projectId, by, again: old !== null })
     },
     { name: 'trackers.webhook_store' },
   )
   await takeAway(deps, orgId, tracker, old?.externalId ?? null)
-  return by === 'person' ? hook.secret : null
+  return by === 'person' && given === undefined && !waits ? hook.secret : null
+}
+
+const noAddress = () => new ApiError('conflict', 'Make the address of the webhook first.', { details: { reason: 'no_address' } })
+
+/** A secret is brought only for a webhook that a person makes, in a tracker that thinks of it. */
+function requireOwnSecret({ kind }: TrackerRow, hook: SyncRow['hook']): void {
+  if (productOf(kind).webhooks?.makesSecret !== true) throw new ApiError('validation_failed', undefined, { details: [{ path: 'secret', message: 'is made by Nexgile for this tracker' }] })
+  if (!hook || hook.externalId !== null) throw noAddress()
 }
 
 export async function removeWebhook(deps: HookDeps, caller: ConnectionCaller, trackerId: string, sees: (tx: OrgTx, tracker: TrackerRow) => Promise<unknown>): Promise<void> {

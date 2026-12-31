@@ -1,5 +1,5 @@
 /** Connect a database, or change where one is and how its account signs in (WIS-4). The secret goes to the platform and never comes back. */
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DATA_FORMS, DATA_LIMITS, DATA_SYSTEM_TITLES, DATA_SYSTEMS, memberAllows, type DataConnection, type DataConnectionBody, type DataConnectionPatch, type DataFormField, type DataSystem, type DataWay } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -101,6 +101,7 @@ export function ConnectDialog({ before, mayBePlain, onClose, onConnect, onChange
   const [form, setForm] = useState<PlaceForm>(() => (before ? formOf(before) : EMPTY_FORM))
   // what is wrong is said when somebody wants to go on, and goes with the next letter in that field
   const [wrong, setWrong] = useState<Readonly<Record<string, string>>>({})
+  const isWrongNew = useRef(false)
   const [isMoreOpen, setMoreOpen] = useState(false)
   const [isTyped, setTyped] = useState(false)
   const { busy, error, run, clear } = useStep()
@@ -123,9 +124,14 @@ export function ConnectDialog({ before, mayBePlain, onClose, onConnect, onChange
   const show = (found: Readonly<Record<string, string>>) => {
     setWrong(found)
     if (more.some(({ name }) => found[name])) setMoreOpen(true)
-    // the first one that is wrong, in the order of the page
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-settings-dialog="data-connect"] [aria-invalid="true"]')?.focus())
+    isWrongNew.current = true
   }
+  // the first one that is wrong, in the order of the page; while the platform is asked no field can have the focus
+  useEffect(() => {
+    if (busy || !isWrongNew.current) return
+    isWrongNew.current = false
+    document.querySelector<HTMLElement>('[data-settings-dialog="data-connect"] [aria-invalid="true"]')?.focus()
+  }, [busy, wrong])
   const submit = () => {
     const found = isFixed ? nameWrongIn(form) : wrongIn(form, before)
     if (Object.keys(found).length > 0) return show(found)

@@ -10,6 +10,7 @@
  *   name), always rendered as text.
  */
 import { AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, TASK_FULL_BY, type PageAlertKind, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
+import { numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { formatDate, formatDateTime, formatDollars, formatMoney } from '../format'
 
 export type NotificationTypeInfo = PublicNotificationTypeEntry
@@ -236,6 +237,7 @@ const AGENT_WORK_KEYS: Readonly<Record<string, string>> = {
   rights: 'web.notifications.inbox.agentWork.rights',
   signed_out: 'web.notifications.inbox.agentWork.signedOut',
   stuck: 'web.notifications.inbox.agentWork.stuck',
+  mistakes: 'web.notifications.inbox.agentWork.mistakes',
   failed: 'web.notifications.inbox.agentWork.failed',
 }
 
@@ -249,7 +251,7 @@ function recoveryDetail(type: string, payload: Record<string, unknown>): Notific
   if (type === 'specs.recovery_run.paused') return typeof reason === 'string' && Object.hasOwn(RECOVERY_PAUSE_KEYS, reason) ? { key: RECOVERY_PAUSE_KEYS[reason]!, values: {} } : null
   if (type === 'specs.recovery_run.budget_low') return typeof spentUsd === 'number' && typeof budgetUsd === 'number' ? { key: 'web.notifications.inbox.recoveryBudget', values: { spent: formatMoney(Math.round(spentUsd * 100), 'USD'), budget: formatMoney(Math.round(budgetUsd * 100), 'USD') } } : null
   if (typeof documents !== 'number') return null
-  if (type === 'specs.recovery_run.areas_ready') return { key: 'web.notifications.inbox.recoveryReady', values: { count: documents, questions: typeof questions === 'number' ? questions : 0 } }
+  if (type === 'specs.recovery_run.areas_ready') return typeof questions === 'number' && questions > 0 ? { key: 'web.notifications.inbox.recoveryReady', values: { count: documents, questions } } : { key: 'web.notifications.inbox.recoveryToRead', values: { count: documents } }
   if (type !== 'specs.recovery_run.ended') return null
   // WHL-5: how many things of its report a person has to decide
   const { differs, nobody } = (payload.report ?? {}) as { differs?: unknown; nobody?: unknown }
@@ -260,6 +262,17 @@ function recoveryDetail(type: string, payload: Record<string, unknown>): Notific
   if (typeof person === 'number' && person > 0) return { key: 'web.notifications.inbox.recoveryRules', values: { count: person } }
   // … or for which one did, and whose documents still say what the code does not do
   return typeof toAccept === 'number' && toAccept > 0 ? { key: 'web.notifications.inbox.recoveryWords', values: { count: toAccept } } : null
+}
+
+/** WIS-5: why a question that is asked by the clock got no answer. */
+const DATA_MISSING_KEYS: Readonly<Record<string, string>> = {
+  later: 'web.notifications.inbox.dataMissing.later',
+  left_out: 'web.notifications.inbox.dataMissing.leftOut',
+  no_rows: 'web.notifications.inbox.dataMissing.noNumber',
+  no_value: 'web.notifications.inbox.dataMissing.noNumber',
+  failed: 'web.notifications.inbox.dataMissing.failed',
+  no_right: 'web.notifications.inbox.dataMissing.noRight',
+  no_place: 'web.notifications.inbox.dataMissing.noPlace',
 }
 
 /** What became of a change request, and what a deputy decided about one for the person: the emails' own subjects. */
@@ -512,7 +525,18 @@ const budgetDetail = ({ mark, percent, amountUsd, resetsAt, timeZone }: Record<s
   return { key: mark === 'end' ? 'web.notifications.inbox.budget.end' : 'web.notifications.inbox.budget.warning', values }
 }
 
+/** CTL-2: who asks for more, or what somebody answered: how much, and until when. */
+const askDetail = ({ answer, amountUsd, askedUsd, grantedUsd, until, timeZone }: Record<string, unknown>, { locale }: { locale: string }): NotificationDetail | null => {
+  const [asked, given] = [typeof amountUsd === 'number' ? amountUsd : askedUsd, grantedUsd]
+  if (typeof asked !== 'number' || typeof until !== 'string') return null
+  const values = { asked: formatDollars(asked, { locale }), when: formatDateTime(until, { locale, ...(typeof timeZone === 'string' ? { timeZone } : {}) }) }
+  if (answer === undefined) return { key: 'web.notifications.inbox.budget.asks', values }
+  return typeof given === 'number' ? { key: 'web.notifications.inbox.budget.given', values: { ...values, given: formatDollars(given, { locale }) } } : { key: 'web.notifications.inbox.budget.refused', values: { asked: values.asked } }
+}
+
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
+  'data.answer': (payload, { locale }) => (typeof payload.value === 'string' ? { key: 'web.notifications.inbox.dataAnswer', values: { value: [numberInWords(payload.value, textOf(payload, 'unit'), locale), unitBeside(textOf(payload, 'unit'))].filter(Boolean).join(' ') } } : null),
+  'data.answer_missing': ({ why }) => (typeof why === 'string' && Object.hasOwn(DATA_MISSING_KEYS, why) ? { key: DATA_MISSING_KEYS[why]!, values: {} } : null),
   // The last notice names the time when running workspaces stop: whoever reads it here may never open the email
   'quota.warning': ({ limitKey, percent, stopsAt }, { locale }) => {
     if (typeof percent !== 'number' || typeof limitKey !== 'string' || !Object.hasOwn(QUOTA_KEYS, limitKey)) return null
@@ -531,6 +555,9 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'workspace.task_off': ({ why, count }) => (typeof count === 'number' && (why === 'skipped' || why === 'failed') ? { key: `web.notifications.inbox.taskOff.${why}`, values: { count } } : null),
   'budget.organization': budgetDetail,
   'budget.person': budgetDetail,
+  'budget.group': budgetDetail,
+  'budget.request': askDetail,
+  'budget.request_answered': askDetail,
   'git.token_expiring': ({ expiresAt }, { locale }) => {
     const date = day(typeof expiresAt === 'string' ? expiresAt.slice(0, 10) : null, locale)
     return date ? { key: 'web.notifications.inbox.signInEnds', values: { date } } : null

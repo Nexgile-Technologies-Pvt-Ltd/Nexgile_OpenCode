@@ -6,6 +6,7 @@
  * checked to be on `PLATFORM_PUBLIC_URL` like every link).
  */
 import { ARRIVING_MEETING_LIMITS, WORKSPACE_FAILURE_REASONS, type ChangeRequestOutcome, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
+import { changeOf, numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { sayableName } from '@nexgile/spec-model/feedback-live'
 import { plainDate } from '@nexgile/spec-model/urgent-fix'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
@@ -32,6 +33,7 @@ const CONNECTED_SYSTEM: Readonly<Record<NotificationPayload<'knowledge.connectio
   azure_devops: 'web.settings.connections.kind.azureDevOps',
   github_issues: 'web.settings.connections.kind.githubIssues',
   gitlab_issues: 'web.settings.connections.kind.gitlabIssues',
+  linear: 'web.settings.connections.kind.linear',
   figma: 'web.settings.connections.kind.figma',
   slack: 'web.settings.connections.kind.slack',
   teams: 'web.settings.connections.kind.teams',
@@ -112,6 +114,33 @@ function longDate(iso: string): string {
   return `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
 }
 
+/** WIS-5: the page of a kept answer. */
+const dataPagePath = (ctx: PathContext, pageId: string) => `${orgPath(ctx)}/agents/data/${enc(pageId)}`
+/** WIS-5: the number first, as the card of the page has it, and whether two ways of counting say the same. */
+function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.data.answer`
+  const { title, unit, value } = data
+  if (ctx.detail === 'minimal') return { subject: { key: `${base}.minimal.subject` }, heading: { key: `${base}.minimal.subject` }, paragraphs: [{ key: `${base}.minimal.body` }], action: { label: { key: `${base}.action` }, href: dataPagePath(ctx, data.pageId) }, reason: reason(ctx) }
+  const say = (key: string, values: Record<string, unknown>) => String(ctx.t(key, values))
+  const amount = (number: string) => [numberInWords(number, unit, 'en'), unitBeside(unit)].filter(Boolean).join(' ')
+  const change = changeOf(data, 'en')
+  const time = `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(data.askedAt))} (${data.timeZone})`
+  const line = (text: string): Msg => ({ key: `${base}.line`, params: { text } })
+  return {
+    subject: value === null ? { key: `${base}.subjectRows`, params: { title } } : { key: `${base}.subject`, params: { title, value: amount(value) } },
+    heading: { key: `${base}.heading`, params: { title } },
+    paragraphs: [
+      ...(value === null ? [] : [line([amount(value), change && say(change.key, change.values)].filter(Boolean).join(', '))]),
+      ...data.rows.map((row) => line(`${row.label}: ${row.value === null ? say(`${base}.nothing`, {}) : amount(row.value)}`)),
+      ...(data.moreRows > 0 ? [{ key: `${base}.more`, params: { count: data.moreRows } }] : []),
+      { key: data.period === null ? `${base}.asked` : `${base}.askedFor`, params: { time, connection: data.connection, period: data.period ?? '' } },
+      data.check === 'differs' && data.second !== null ? { key: `${base}.check.differsBy`, params: { value: amount(data.second) } } : { key: `${base}.check.${data.check}` },
+    ],
+    action: { label: { key: `${base}.action` }, href: dataPagePath(ctx, data.pageId) },
+    reason: reason(ctx),
+  }
+}
+
 /** MCH-10: what is wrong with one of the organisation's machines, or with several. */
 function aboutMachines(ctx: RenderContext, type: 'machine.away' | 'machine.disk_full' | 'machine.outdated', params: Record<string, string | number>, more = 0) {
   const base = `${P}.${type}`
@@ -125,6 +154,24 @@ function aboutMachines(ctx: RenderContext, type: 'machine.away' | 'machine.disk_
   }
 }
 
+/** The person's own page about what they used, in this organisation; whoever looks after a group's budget answers there too. */
+const ownUsagePath = (ctx: RenderContext): string => `/account/usage?${new URLSearchParams({ space: ctx.orgSlug })}`
+const inDollars = (amount: number): string => new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(amount)
+/** A moment as the clock of the organisation shows it. */
+const clockDate = (iso: string, timeZone: string): string => `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone }).format(new Date(iso))} (${timeZone})`
+
+/** CTL-2: which budget somebody asks about: "for today", of one kind of work, of a group or of the organisation. The name of a group only where an email may name things. */
+function askedParams(data: NotificationPayload<'budget.request' | 'budget.request_answered'>, ctx: RenderContext): Record<string, string> {
+  const group = ctx.detail === 'full' ? data.group : null
+  return {
+    orgName: ctx.orgName,
+    period: String(ctx.t(`${P}.budget.periods.${data.period}`)),
+    work: String(ctx.t(`web.budgets.work.${data.work}`)),
+    date: clockDate(data.until, data.timeZone),
+    whose: String(group ? ctx.t(`${P}.budget.whose.groupNamed`, { group }) : ctx.t(`${P}.budget.whose.${data.scope}`)),
+  }
+}
+
 /** CTL-1: a budget of the organisation, or of the person who reads this. The new one begins at midnight where the organisation is. */
 const budget =
   (whose: 'organization' | 'person'): EmailTemplate<'budget.organization' | 'budget.person'> =>
@@ -133,17 +180,17 @@ const budget =
     const params = {
       orgName: ctx.orgName,
       percent: data.percent,
-      amount: new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(data.amountUsd),
+      amount: inDollars(data.amountUsd),
       period: String(ctx.t(`${P}.budget.periods.${data.period}`)),
       work: String(ctx.t(`web.budgets.work.${data.work}`)),
-      date: `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(data.resetsAt))} (${data.timeZone})`,
+      date: clockDate(data.resetsAt, data.timeZone),
     }
     const subject: Msg = { key: `${key}.subject_${data.mark}`, params }
     return {
       subject,
       heading: subject,
       paragraphs: [{ key: `${P}.budget.used`, params }, { key: `${key}.body_${data.mark}`, params }],
-      action: { label: { key: `${key}.action` }, href: whose === 'organization' ? `${orgPath(ctx)}/settings/usage` : '/account/usage' },
+      action: { label: { key: `${key}.action` }, href: whose === 'organization' ? `${orgPath(ctx)}/settings/usage` : ownUsagePath(ctx) },
       reason: reason(ctx),
     }
   }
@@ -442,6 +489,51 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   },
   'budget.organization': budget('organization'),
   'budget.person': budget('person'),
+  'budget.group': (data, ctx) => {
+    const key = `${P}.budget.group`
+    const group = ctx.detail === 'full' ? data.name : null
+    const params = {
+      orgName: ctx.orgName,
+      ...(group ? { group } : {}),
+      percent: data.percent,
+      amount: inDollars(data.amountUsd),
+      period: String(ctx.t(`${P}.budget.periods.${data.period}`)),
+      work: String(ctx.t(`web.budgets.work.${data.work}`)),
+      date: clockDate(data.resetsAt, data.timeZone),
+    }
+    const subject: Msg = { key: `${key}.subject_${data.mark}${group ? '' : '_noName'}`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.budget.used`, params }, { key: `${key}.body_${data.mark}`, params }],
+      action: { label: { key: `${key}.action` }, href: data.isOwn ? ownUsagePath(ctx) : `${orgPath(ctx)}/settings/usage` },
+      reason: reason(ctx),
+    }
+  },
+  'budget.request': (data, ctx) => {
+    const key = `${P}.budget.request`
+    const params = { ...askedParams(data, ctx), name: data.name, amount: inDollars(data.amountUsd) }
+    const subject: Msg = { key: `${key}.subject${data.name.trim() ? '' : '_noName'}`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${key}.what`, params }, ...(data.work === 'all' ? [] : [{ key: `${P}.budget.onlyFor`, params }]), { key: data.isLate ? `${key}.late` : `${key}.body` }],
+      action: { label: { key: `${key}.action` }, href: ownUsagePath(ctx) },
+      reason: reason(ctx),
+    }
+  },
+  'budget.request_answered': (data, ctx) => {
+    const key = `${P}.budget.answered`
+    const params = { ...askedParams(data, ctx), asked: inDollars(data.askedUsd), amount: inDollars(data.grantedUsd ?? 0) }
+    const subject: Msg = { key: `${key}.subject_${data.answer}`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${key}.body_${data.answer}`, params }, ...(data.work === 'all' ? [] : [{ key: `${P}.budget.onlyFor`, params }])],
+      action: { label: { key: `${P}.budget.person.action` }, href: ownUsagePath(ctx) },
+      reason: reason(ctx),
+    }
+  },
   'api_token.expiring': (data, ctx) => {
     const params = { name: data.name, orgName: ctx.orgName, date: longDate(data.expiresAt) }
     if (data.directory) {
@@ -587,10 +679,47 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  // WIS-5: an answer that is asked by the clock, and why there is none
+  'data.answer': dataAnswer,
+  'data.answer_missing': (data, ctx) => {
+    const isShort = ctx.detail === 'minimal'
+    // a reason can name a table
+    const subject: Msg = isShort ? { key: `${P}.data.answer_missing.minimal.subject` } : { key: `${P}.data.answer_missing.${data.why}.subject`, params: { title: data.title } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: isShort && data.why === 'failed' ? `${P}.data.answer_missing.minimal.failed` : `${P}.data.answer_missing.${data.why}.body` }, ...(data.message && data.why === 'failed' && !isShort ? [{ key: `${P}.data.answer.line`, params: { text: data.message } }] : [])],
+      action: { label: { key: `${P}.data.answer.action` }, href: dataPagePath(ctx, data.pageId) },
+      reason: reason(ctx),
+    }
+  },
   // MCH-10: which machine it is about and, of several, how many more
   'machine.away': (data, ctx) => aboutMachines(ctx, 'machine.away', { name: data.name, date: longDate(data.since), time: `${data.since.slice(11, 16)} UTC` }, data.more),
   'machine.disk_full': (data, ctx) => aboutMachines(ctx, 'machine.disk_full', { name: data.name, percent: data.percent }, data.more),
   'machine.outdated': (data, ctx) => aboutMachines(ctx, 'machine.outdated', { name: data.name, version: data.version }, data.more),
+  'environment.proposal_ended': (data, ctx) => {
+    const { name, pullRequest: number } = data
+    const base = `${P}.environment.proposal_ended`
+    const subject: Msg = number === null ? { key: `${base}.failed.subject`, params: { name } } : { key: `${base}.subject`, params: { name } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [number === null ? { key: `${base}.failed.body` } : { key: `${base}.body`, params: { number } }],
+      action: { label: number === null ? { key: `${P}.environment.builds_failing.action` } : { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/environments?proposal=${data.proposalId}` },
+      reason: reason(ctx),
+    }
+  },
+  'environment.builds_failing': (data, ctx) => {
+    const base = `${P}.environment.builds_failing`
+    const subject: Msg = { key: `${base}.subject`, params: { name: data.name } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${base}.body`, params: { name: data.name, number: data.number } }, data.used === null ? { key: `${base}.none` } : { key: `${base}.stays`, params: { number: data.used } }],
+      action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/environments?environment=${data.environmentId}&version=${data.number}` },
+      reason: reason(ctx),
+    }
+  },
   'sso.domain_lapsed': (data, ctx) => {
     const params = { orgName: ctx.orgName, domain: data.domain }
     const subject: Msg = { key: `${P}.sso.domain_lapsed.subject`, params }
@@ -1076,15 +1205,17 @@ const recoveryBody = (data: { projectKey: string; runId: string }, ctx: RenderCo
   reason: reason(ctx),
 })
 
-/** Areas that have documents to look at or questions to answer. */
+/** Areas that have documents to look at or questions to answer; of a run along a tree, the pages of families of features. */
 function recoveryReadyEmail(data: NotificationPayload<'specs.recovery_run.areas_ready'>, ctx: RenderContext): EmailBody {
-  const subject: Msg = data.name === null || ctx.detail !== 'full' ? { key: `${P}.specs.recovery_run.areas_ready.subject`, params: { projectKey: data.projectKey, count: data.areas } } : { key: `${P}.specs.recovery_run.areas_ready.one.subject`, params: { projectKey: data.projectKey, name: data.name } }
+  const key = `${P}.specs.recovery_run.areas_ready`
+  const own = data.way === 'tree' ? `${key}.tree` : key
+  const isNamed = data.name !== null && ctx.detail === 'full'
   return {
-    ...recoveryBody(data, ctx, subject),
+    ...recoveryBody(data, ctx, isNamed ? { key: `${own}.one.subject`, params: { projectKey: data.projectKey, name: data.name! } } : { key: `${own}.subject`, params: { projectKey: data.projectKey, count: data.areas } }),
     paragraphs: [
-      ...(data.documents > 0 ? [{ key: `${P}.specs.recovery_run.areas_ready.documents`, params: { count: data.documents } }] : []),
-      ...(data.questions > 0 ? [{ key: `${P}.specs.recovery_run.areas_ready.questions`, params: { count: data.questions } }] : []),
-      { key: `${P}.specs.recovery_run.areas_ready.body` },
+      ...(data.documents > 0 ? [{ key: `${key}.documents`, params: { count: data.documents } }] : []),
+      ...(data.questions > 0 ? [{ key: `${key}.questions`, params: { count: data.questions } }] : []),
+      { key: `${own}.body` },
     ],
   }
 }

@@ -4,7 +4,7 @@
  */
 import { chmodSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { MachineLoad, MachineUpdate } from '@nexgile/platform-client/schemas/own-machines'
+import type { MachineGraphicsCard, MachineLoad, MachineUpdate } from '@nexgile/platform-client/schemas/own-machines'
 
 export interface Status {
   version: string
@@ -23,6 +23,7 @@ export interface Status {
   imageProblem: string | null
   update: MachineUpdate
   load: MachineLoad
+  cards: MachineGraphicsCard[]
   runners: number
   busy: number
 }

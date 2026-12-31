@@ -17,6 +17,7 @@ import { useAskAgent } from '../help/useAskAgent'
 import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { mayMakeWorkItem, NewWorkItemDialog } from '../items/NewWorkItem'
+import { usePastNext } from '../items/past/use-past-next'
 import { useProjectStatuses } from '../items/use-statuses'
 import { pastWorkPath } from '../paths'
 import { mayChangeFeatures } from '../permissions'
@@ -31,7 +32,7 @@ import { ViewsWorkspace } from './ViewsWorkspace'
 function NoWork({ org, project, client, onWrite, hasPast }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onWrite: (() => void) | null; hasPast: boolean }) {
   const { t } = useTranslation()
   const ask = useAskAgent(org, project, client)
-  const isFullDepth = useSetFlag('specs.full_depth', org.orgId)
+  const past = usePastNext(useSetFlag('specs.full_depth', org.orgId) && !hasPast && mayChangeFeatures(project), client, org.orgId, project.id)
   return (
     <PlaceAfterRequirement
       place="items"
@@ -41,8 +42,8 @@ function NoWork({ org, project, client, onWrite, hasPast }: { org: CurrentOrg; p
       ways={[
         onWrite && ask && { label: t('specs.help.empty.work.make'), onPress: () => ask('workItems') },
         onWrite && { label: t('specs.help.empty.work.write'), onPress: onWrite, data: { 'data-new-item-open': '' } },
-        // PAS-2: what was built before anybody planned here
-        isFullDepth && !hasPast && mayChangeFeatures(project) && { label: t('specs.pastWork.offer'), href: pastWorkPath(org.slug, project.key, { start: true }), data: { 'data-past-work-offer': '' } },
+        // PAS-2: what was built before anybody planned here, and once somebody had it read, what was found
+        past !== null && { label: t(past.is === 'offer' ? 'specs.pastWork.offer' : 'specs.pastWork.next.look'), href: pastWorkPath(org.slug, project.key, { start: past.is === 'offer' }), data: { 'data-past-work-offer': past.is } },
       ]}
     />
   )

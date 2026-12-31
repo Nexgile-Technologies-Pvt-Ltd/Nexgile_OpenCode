@@ -7,16 +7,17 @@
  */
 import { noSheet, type RowsRead } from '@nexgile/agent-spec/data-step'
 import type { Part, ReadFile } from '@nexgile/agent-spec/documents'
-import { kindOfBytes, plainType, TYPES } from '@nexgile/agent-spec/file-kinds'
+import { kindOfBytes, kindOfFile, plainType, TYPES } from '@nexgile/agent-spec/file-kinds'
 import { isJsonName } from '@nexgile/agent-spec/own-tables'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import type { CaseFiles, FileOfCase, PicturesOfFile } from '../agent-step/index.ts'
 import type { ContentKind, ContentOf, RunScope } from '../contracts/index.ts'
 import type { GivenTables, GivenTablesQuestion, ReadsGivenTables } from '../own-tables/index.ts'
-import { type AboutFile, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, isReadOnce, isTable, LOST, NO_FILES_HERE, NO_TABLE, type Paper, readerTypeOf, type RowsOrder, sheetOfText, type TablesOfFile, type WholeFile, WHY_UNREADABLE } from '../documents/index.ts'
+import { type AboutFile, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, isTable, LOST, NO_FILES_HERE, NO_TABLE, type Paper, readerTypeOf, type RowsOrder, sheetOfText, type TablesOfFile, type WholeFile, WHY_UNREADABLE } from '../documents/index.ts'
 import { FileLost, FileParts } from '../files/index.ts'
-import { nameOfNumber, type OwnerOfFile, type PageOfFile, papersOfPicture, papersWithPictures, type ReadPages, recognise, type Written } from '../recognition/index.ts'
+import { allOf, type GivenBytes, isAskedFor } from '../own-process/index.ts'
+import { nameOfNumber, type OwnerOfFile, type PageOfFile, type PageWaits, papersOfPicture, papersWithPictures, picturesOn, type ReadPages, recognise, type Written } from '../recognition/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { type AreaTx, type FileRow, getFile, getQuestionFile, hasGoneOnFrom, listCaseWithBefore, listGivenFilesOfCase, listQuestionFilesOfCase, loadFile, noteFoundInFile, PERSONAL_KINDS, type Store } from '../store/index.ts'
 
@@ -25,8 +26,10 @@ const AS_TOLD: Readonly<Record<Form, Form>> = { pdf: 'text', docx: 'markdown', h
 /** Where a part of it stands. The lines are those of the made-up text, and neither a PDF nor a Word file has any. */
 const placeIn = (form: Form, place: string): string => (form === 'pdf' ? 'Page 1' : form === 'docx' ? place.replace(/^Line \d+$/, '') : place)
 
-/** So many pages of one file are recognised, which is more than an agent gets of a text. */
+/** So many pages of one file are recognised, which is more than an agent gets of a text at once. */
 export const MOST_PICTURES = 30
+/** So many are in an area that takes large files: the run waits for them (STP-7). */
+export const MOST_PICTURES_OF_LARGE = 500
 
 /** Which pictures of its files an area shows to a model that can see. `unread`: also those on which nobody can say what stands there. */
 export interface ShownToModels {
@@ -41,7 +44,25 @@ export interface PicturesOfCases {
   isOn(areaId: string): boolean
   /** Without it: none. */
   shownToModels?(of: ContentOf): Promise<ShownToModels>
+  /** How many pages of one file are read. Without it: `MOST_PICTURES`. */
+  mostPages?(areaId: string): number
+  /** Who reads the pages of a long file behind its run. Without it, whoever reads the file reads them. */
+  waits?: Pick<PageWaits, 'ask'>
 }
+
+/** The step has to wait. */
+class PagesAsked extends Error {
+  constructor(readonly waitId: string) {
+    super('The pages of this file are read behind the run.')
+  }
+}
+/** The step that reads, when its run can wait. */
+interface Waiting {
+  runId: string
+  stepKey: string
+}
+
+type ScopeOfFile = Pick<RunScope, 'areaId' | 'caseId'> & Partial<Pick<RunScope, 'releaseDigest'>>
 
 export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
   private readonly reader: DocumentReader
@@ -59,14 +80,27 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     if (personal.length > 0) await this.deps.store.inArea(areaId, (tx) => noteFoundInFile(tx, id, personal), 'files.note_found')
   }
 
-  async read({ areaId, caseId, releaseDigest }: Pick<RunScope, 'areaId' | 'caseId'> & Partial<Pick<RunScope, 'releaseDigest'>>, id: string, signal?: AbortSignal): Promise<FileOfCase | null> {
+  read(scope: ScopeOfFile, id: string, signal?: AbortSignal): Promise<FileOfCase | null> {
+    return this.readFor(scope, id, null, signal)
+  }
+
+  async readOrWait({ runId, ...scope }: ScopeOfFile & Pick<RunScope, 'runId'>, id: string, stepKey: string, signal?: AbortSignal): Promise<{ file: FileOfCase | null } | { waitsForPages: string }> {
+    try {
+      return { file: await this.readFor(scope, id, { runId, stepKey }, signal) }
+    } catch (error) {
+      if (error instanceof PagesAsked) return { waitsForPages: error.waitId }
+      throw error
+    }
+  }
+
+  private async readFor({ areaId, caseId, releaseDigest }: ScopeOfFile, id: string, by: Waiting | null, signal?: AbortSignal): Promise<FileOfCase | null> {
     const { store, pictures } = this.deps
     const found = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.read')
     if (found === null) return null
     const { ofRun, ofAnswer } = found
     const { name, type, told, runId, caseId: owner, reading } = (ofRun ?? ofAnswer)!
     const isRead = pictures?.isOn(areaId) === true
-    if (isRead && told === null) return { name, ...(await this.whole(found, { areaId, caseId: owner!, runId: runId!, reading }, { areaId, caseId, ...(releaseDigest && { release: releaseDigest }) }, signal)) }
+    if (isRead && told === null) return { name, ...(await this.whole(found, { areaId, caseId: owner!, runId: runId!, reading }, { areaId, caseId, ...(releaseDigest && { release: releaseDigest }) }, by, signal)) }
     if (!isRead && (/\.doc$/i.test(name) || type === TYPES.doc)) return { name, kind: 'no_text', why: 'old_word' }
     // somebody has looked into the one, and the other is what its name says
     const known = ofRun && told === null ? FORM_BY_TYPE[type] : (formOf(name) ?? FORM_BY_TYPE[type])
@@ -75,9 +109,9 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     const isPicture = isRead && form === undefined && PICTURE_TYPES.includes(plainType(type))
     if (form === undefined && !isPicture) return { name, kind: 'no_text', why: isRead ? 'other_file' : 'other_kind' }
     if (told === 'nothing') return { name, kind: 'no_text', why: isPicture ? 'unclear' : form === 'pdf' ? 'scan' : 'empty' }
-    const bytes = await bytesOf(this.parts, store, areaId, found)
-    if (bytes === null) return { name, kind: 'no_text', why: 'lost' }
-    const read = await this.reader.read(told && form ? AS_TOLD[form] : (form ?? 'text'), bytes, signal)
+    const bytes = await openedOf(this.parts, store, areaId, found)
+    const read = bytes && (await unlessLost(this.reader.read(told && form ? AS_TOLD[form] : (form ?? 'text'), bytes, signal), null))
+    if (read === null) return { name, kind: 'no_text', why: 'lost' }
     const parts = read.kind !== 'text' ? [] : told ? read.parts.map((part) => ({ ...part, place: form ? placeIn(form, part.place) : '' })) : read.parts
     return { name, ...asOfCase(read.kind === 'text' ? { ...read, parts } : read) }
   }
@@ -90,13 +124,15 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     const { name, type: said, told } = (found.ofRun ?? found.ofAnswer)!
     if (told === null && pictures?.isOn(areaId) !== true) return NO_FILES_HERE
     if (told === 'nothing') return NO_TABLE
-    const bytes = await bytesOf(this.parts, store, areaId, found)
+    const bytes = await openedOf(this.parts, store, areaId, found)
     if (bytes === null) return LOST
-    const type = readerTypeOf({ type: told !== null || found.ofRun ? said : (await kindOfBytes(bytes, name)).type, name })
+    const type = readerTypeOf({ type: told !== null || found.ofRun ? said : await typeIn(bytes, name), name })
     if (!isTable(type)) return NO_TABLE
-    if (told === null) return this.reader.rows(type, bytes, order, signal)
+    if (told === null) return unlessLost(this.reader.rows(type, bytes, order, signal), LOST)
     const { sheet, ...table } = order.table
-    const text = sheetOfText(new TextDecoder().decode(bytes), sheet)
+    const whole = await unlessLost(allOf(bytes), null)
+    if (whole === null) return LOST
+    const text = sheetOfText(new TextDecoder().decode(whole), sheet)
     return text === null ? noSheet(sheet!, 0) : this.reader.rows(TYPES.csv, new TextEncoder().encode(text), { ...order, table }, signal)
   }
 
@@ -137,16 +173,17 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
       this.found.set(key, known)
       return known.read
     }
+    const gone: TablesOfFile = { ok: false, why: 'The file is not there any more.' }
     const read = async (): Promise<TablesOfFile> => {
-      const bytes = await bytesOf(this.parts, this.deps.store, areaId, file)
-      if (bytes === null) return { ok: false, why: 'The file is not there any more.' }
-      const type = readerTypeOf({ type: told !== null || file.ofRun ? said : (await kindOfBytes(bytes, name)).type, name })
+      const bytes = await openedOf(this.parts, this.deps.store, areaId, file)
+      if (bytes === null) return gone
+      const type = readerTypeOf({ type: told !== null || file.ofRun ? said : await typeIn(bytes, name), name })
       // of a made-up workbook only the texts of its sheets are there
       const order = { timeZone, ...(isJsonName(name) && { json: name }) }
       if (told !== null) return this.reader.tables(type === TYPES.text ? type : TYPES.csv, bytes, { ...order, isMadeUp: true })
       return isTable(type) ? this.reader.tables(type, bytes, order) : { ok: false, why: WHY_UNREADABLE.damaged }
     }
-    const reading = read()
+    const reading = unlessLost(read(), gone)
     const kept = { read: reading, size: 0 }
     this.found.set(key, kept)
     reading.then((of) => {
@@ -168,44 +205,38 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
   }
 
   /** A real file of any kind, where the area reads files (FIL-3): its text, and what of it is missing. */
-  private async whole(found: FileFound, owner: OwnerOfFile, readBy: ContentOf, signal?: AbortSignal): Promise<Told> {
+  private async whole(found: FileFound, owner: OwnerOfFile, readBy: ContentOf, by: Waiting | null, signal?: AbortSignal): Promise<Told> {
+    const bytes = await openedOf(this.parts, this.deps.store, owner.areaId, found)
+    const lost: Told = { kind: 'no_text', why: 'lost' }
+    return bytes === null ? lost : unlessLost(this.readWhole(found, bytes, owner, readBy, by, signal), lost)
+  }
+
+  private async readWhole(found: FileFound, bytes: GivenBytes, owner: OwnerOfFile, readBy: ContentOf, by: Waiting | null, signal?: AbortSignal): Promise<Told> {
     const { id, name, type: said } = (found.ofRun ?? found.ofAnswer)!
-    const early = await this.piecewise(found, owner.areaId, signal)
-    if (early !== null && !early.scans) return toldOf(early)
-    const bytes = await bytesOf(this.parts, this.deps.store, owner.areaId, found)
-    if (bytes === null) return { kind: 'no_text', why: 'lost' }
     // somebody has looked into a file with which a run began. Of one with an answer, only the browser of the person has said something
-    const type = found.ofRun ? said : (await kindOfBytes(bytes, name)).type
-    const file = { id, bytes, owner, readBy }
+    const type = found.ofRun ? said : await typeIn(bytes, name)
+    const file = { id, bytes, owner, readBy, by }
     if (PICTURE_TYPES.includes(plainType(type))) {
-      const papers = papersOfPicture(bytes)
+      const papers = await papersOfPicture(bytes)
       const count = papers[0]?.count ?? 0
       const about: AboutFile = { holds: count > 1 ? { pages: count } : {}, noticed: [] }
       return { ...(count === 0 ? { kind: 'no_text', why: 'damaged' } : await this.recognised(file, papers, null, signal)), about }
     }
     const reader = readerTypeOf({ type, name })
     if (reader === null) return { kind: 'no_text', why: PICTURE_TYPES.includes(mediaTypeOf(name)) ? 'damaged' : 'other_file', about: { holds: {}, noticed: [] } }
-    const whole = early ?? (await this.reader.readWhole(reader, bytes, signal))
+    const whole = await this.reader.readWhole(reader, bytes, signal)
     const { scans, about, files, papers: _, ...read } = whole
     const papers = papersWithPictures(whole)
     return papers.length === 0 ? toldOf(whole) : { ...(await this.recognised(file, papers, { read, ...(files && !scans && { files }) }, signal)), about }
   }
 
-  /** A file that one process reads goes there piece by piece, so that a large one never lies here as a whole. Null: it is another kind, or not of a run, or its bytes are lost. */
-  private async piecewise({ ofRun }: FileFound, areaId: string, signal?: AbortSignal): Promise<WholeFile | null> {
-    const type = ofRun && !PICTURE_TYPES.includes(plainType(ofRun.type)) ? readerTypeOf(ofRun) : null
-    if (type === null || !isReadOnce(type)) return null
-    try {
-      return await this.reader.readWhole(type, () => this.parts.proven(areaId, ofRun!, signal), signal)
-    } catch (error) {
-      if (error instanceof FileLost) return null
-      throw error
-    }
-  }
-
   /** `papers`: the file itself, or those in an archive or on an email. `written`: what stands in the same file as a text. */
-  private async recognised({ id, bytes, owner, readBy }: { id: string; bytes: Uint8Array; owner: OwnerOfFile; readBy: ContentOf }, papers: readonly Paper[], written: Written | null, signal?: AbortSignal): Promise<Told> {
-    const { parts, files, notes, why, recognised, pages, unclear } = await recognise(this.deps.pictures!.pages, owner, { id, bytes, papers }, written, { most: MOST_PICTURES }, signal)
+  private async recognised({ id, bytes, owner, readBy, by }: { id: string; bytes: GivenBytes; owner: OwnerOfFile; readBy: ContentOf; by: Waiting | null }, papers: readonly Paper[], written: Written | null, signal?: AbortSignal): Promise<Told> {
+    const { waits, mostPages } = this.deps.pictures!
+    const most = mostPages?.(owner.areaId) ?? MOST_PICTURES
+    const waitId = by && waits ? await waits.ask({ owner, ...by, fileId: id, pages: picturesOn(papers).slice(0, most) }) : null
+    if (waitId !== null) throw new PagesAsked(waitId)
+    const { parts, files, notes, why, recognised, pages, unclear } = await recognise(this.deps.pictures!.pages, owner, { id, bytes, papers }, written, { most }, signal)
     const pictures = await this.shown(readBy, pages, unclear, written?.files ? (number) => nameOfNumber(papers, number) : null)
     return why !== null ? { kind: 'no_text', ...pictures, why, recognised } : { kind: 'text', ...pictures, parts, notes, ...(files && { files }), recognised }
   }
@@ -261,7 +292,19 @@ export async function fileOfCase(tx: AreaTx, caseId: string, id: string): Promis
   const owner = (ofRun ?? ofAnswer)?.caseId ?? null
   return owner === caseId || (owner !== null && (await hasGoneOnFrom(tx, caseId, owner))) ? { ofRun, ofAnswer } : null
 }
-/** Null: they are lost. */
+/** The file, of which nothing is fetched before somebody reads it: then `FileLost` says that its bytes are gone. Null: that is known at once. */
+export const openedOf = async (parts: FileParts, { objects }: Pick<Store, 'objects'>, areaId: string, { ofRun, ofAnswer }: FileFound): Promise<GivenBytes | null> =>
+  ofRun ? parts.readable(areaId, ofRun) : loadFile(objects, areaId, ofAnswer!)
+const typeIn = async (bytes: GivenBytes, name: string): Promise<string> => (await (isAskedFor(bytes) ? kindOfFile(bytes, name) : kindOfBytes(bytes, name))).type
+export async function unlessLost<T, Lost>(work: Promise<T>, lost: Lost): Promise<T | Lost> {
+  try {
+    return await work
+  } catch (error) {
+    if (error instanceof FileLost) return lost
+    throw error
+  }
+}
+/** All of it at once, for a small one. Null: they are lost. */
 export const bytesOf = (parts: FileParts, { objects }: Pick<Store, 'objects'>, areaId: string, { ofRun, ofAnswer }: FileFound): Promise<Uint8Array | null> =>
   ofRun ? parts.whole(areaId, ofRun) : loadFile(objects, areaId, ofAnswer!)
 

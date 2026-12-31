@@ -28,8 +28,10 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/supplier-portal` | [A computer for an agent](../../../docs/agents/computer.md): an agent fetches the prices from the portal of a supplier in a browser of its own, and a person sees each order before it is sent |
 | `v1/parts-offer` | [Plan and share out](../../../docs/agents/plans.md): one agent plans an offer for many parts, up to eight workers look them up side by side, and a person looks at the plan first |
 | `v1/helpdesk` | An agent that [people talk with](../../../docs/agents/conversations.md), without a workflow around it |
+| `v1/customs-news` | [The web](../../../docs/agents/web.md#ask-a-question): a question that a service answers with its sources, and a search for news, pictures and videos, with a time, a country and a language |
 | `v1/opening-hours` | [The web](../../../docs/agents/web.md): a search on named sites, the text of one page, and a browser that fills in and clicks |
 | `v1/incoming-letters` | [Steps with scores](../../../docs/agents/scores.md): what a letter is about and how sure that is, the best of the earlier answers first, and an answer that is written until it is good enough |
+| `v1/open-invoices` | [Long lists in a short form](../../../docs/agents/short-lists.md): an agent looks at all open invoices, which stand in what its model reads with the names of their fields once, and answers with a table |
 | `v1/targets` | [Tables that came as files](../../../docs/agents/questions.md#tables-from-files): an agent answers questions about the rows of an Excel file and of a CSV, which lie in the package. No database is asked |
 | `v1/judges` | One agent, and [judges](../../../docs/agents/judges.md) of every kind that say whether its answers are good |
 | `v1/judged-desk` | The help desk of `v1/helpdesk`, and every [ready judge that looks at the work](../../../docs/agents/judges.md#how-the-work-went): its tools, its searches, what left it, and whole conversations |
@@ -39,6 +41,7 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/knowledge` | Knowledge bases of the area: a search that decides by their approved rules, and one that explains with the rights of a person |
 | `v1/closed-tickets` | [A step that puts a document into a knowledge base](../../../docs/agents/knowledge-bases.md#a-step-that-keeps-a-document): the solution of a closed ticket is found by the next one, without the address of the customer, and old ones are taken out. No agent and no model |
 | `v1/waiting-orders` | Questions over the facts of a knowledge base: which orders wait because of a part, over two documents |
+| `v1/lamp-help` | An agent for [people without an account](../../../docs/agents/public-agents.md): who asks about an order proves first that it is theirs, and who wants a person begins a case |
 | `v1/turnover` | An agent that puts [charts, tables and texts beside the chat](../../../docs/agents/sheets.md), and changes them when somebody asks for it |
 | `v1/everything` | Every field of the format at least once. Its content makes no sense as a process |
 

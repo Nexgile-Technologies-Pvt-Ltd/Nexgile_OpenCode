@@ -198,6 +198,10 @@ test('from an empty page to a version that works in a Runtime, and back again in
   await expect(page.locator('[data-rules-memory="agentcore"]')).toBeFocused()
   await choice(page, 'memory').selectOption('some')
   for (const service of services.filter((id) => id !== 'vertex')) await page.locator(`[data-rules-memory="${service}"]`).uncheck()
+  // Where code and browsers run: the same choice, for the companies outside
+  await expect(choice(page, 'runs')).toHaveValue('areas')
+  await choice(page, 'runs').selectOption('some')
+  await page.locator('[data-rules-runs="browserbase"]').uncheck()
   await page.locator('[data-rules-change="shown"]').click()
   await dialog(page).getByText('Email addresses').click()
   await saveDialog(page)
@@ -209,7 +213,7 @@ test('from an empty page to a version that works in a Runtime, and back again in
       places: { to_model: { name: 'hide', iban: 'hide' }, to_system: { birth_date: 'refuse' } }, harm: { tell: ['approver'], says: { refused: { en: 'We cannot take this text in. Ask the works council.' } } }, topics: [{ name: 'Prices', places: ['input', 'from_outside', 'to_model', 'to_system'] }], marks: { invisible_characters: 'approval' },
       own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'], pattern: 'P-[0-9]{4}', secret: true }], readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' },
     },
-    checks: { 'model-armor': { places: ['input'] }, 'export-control': { away: 'ask' } }, models: { names: ['claude-*'] }, memory: { services: ['agentcore', 'vertex'] },
+    checks: { 'model-armor': { places: ['input'] }, 'export-control': { away: 'ask' } }, models: { names: ['claude-*'] }, memory: { services: ['agentcore', 'vertex'] }, outside: { places: ['e2b'] },
   })
   const text = await page.locator('[data-content-rules]').innerText()
   await page.reload()

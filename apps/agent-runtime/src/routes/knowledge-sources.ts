@@ -4,7 +4,7 @@
  * administrator say which websites there are, and only an administrator chooses a place in a document system.
  * docs/agents/knowledge-bases.md and docs/agents/document-systems.md are the pages.
  */
-import { DEEPEST, LONGEST_SELECTOR, MOST_PAGES, MOST_PATTERNS, MOST_PLACES, MOST_STARTS, NO_BROWSER_WHYS, PAGE_GROUPS, type SourceView, WAYS_TO_READ, whyClosed, whyNoBrowser, whyOfPage, whyOfReading } from '@nexgile/agent-runtime/knowledge-sources'
+import { aboutSystem, DEEPEST, LONGEST_SELECTOR, MOST_PAGES, MOST_PATTERNS, MOST_PLACES, MOST_STARTS, NO_BROWSER_WHYS, PAGE_GROUPS, type SourceView, type SystemName, WAYS_TO_READ, whyClosed, whyNoBrowser, whyNoNews, whyOfPage, whyOfReading } from '@nexgile/agent-runtime/knowledge-sources'
 import type { ReadingRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id, Name, Search, Time } from '../http/fields.ts'
@@ -39,6 +39,49 @@ const Reading = z.object({
   marked: z.int(),
   /** The change of the base with everything that is new. Null: nothing was. */
   change: z.int().nullable(),
+  /** Why it began outside of its schedule: `notice`, the system has said that something was changed; `look`, somebody has asked it a short question and something was. Null: it was its time, or a person wanted it. */
+  because: z.enum(['notice', 'look']).nullable(),
+  /** So many notices came for it. One reading does for all of them. */
+  heard: z.int(),
+  /** So many documents have other readers since then, and so many groups other members. */
+  rights: z.int(),
+  groups: z.int(),
+})
+/** How a source hears of what is new in its system between two readings. */
+const News = z.object({
+  /** `arrive`: the system sends notices. `asked`: it was asked for them, and none has come yet. `looks`: it sends none, so it is asked a short question every few minutes. `off`: nobody asks between two readings. */
+  state: z.enum(['arrive', 'asked', 'looks', 'off']),
+  /** A word for programs: `off`, `paused`, `no_notices`, `no_address`, `not_reached`, `rights_missing`, `taken`, `refused`, `connection`, `no_answer`, `ended`, `lost`. Null: nothing is wrong, or nobody has asked the system yet. */
+  why: z.string().nullable(),
+  /** A word of the system, or what is wrong with the connection. */
+  aboutWhy: z.string().nullable(),
+  message: z.string().nullable(),
+  /** What the system has to reach. Null: it sends no notices for this place. */
+  address: z.string().nullable(),
+  /** Since when notices arrive, or do not. */
+  since: Time.nullable(),
+  /** The last one. */
+  noticeAt: Time.nullable(),
+  /** When they are renewed by themselves. */
+  renewsAt: Time.nullable(),
+  /** Notices with the right proof, those without it, and those that came twice. Sources of one place share them. */
+  taken: z.int(),
+  refused: z.int(),
+  repeated: z.int(),
+  /** The last short question, and the next one. Null: none yet, or only when a notice comes. */
+  lookedAt: Time.nullable(),
+  lookAt: Time.nullable(),
+  /** When it was seen last that other people may read something. */
+  rightsAt: Time.nullable(),
+})
+/** One reading that has brought something. */
+const CameIn = Reading.extend({
+  /** One of the documents. Null: there is none, or the caller may not read it in its system. */
+  title: z.string().nullable(),
+  /** `put`: it is new or was changed. `remove`: it is gone. Null: only rights have changed. */
+  what: z.enum(['put', 'remove']).nullable(),
+  /** From the change there, or from the first notice, to the end of the reading. Null: nobody knows when it was changed. */
+  foundAfterMs: z.int().nullable(),
 })
 const Website = z.object({
   /** With these pages the reading begins. Only their hosts are read. */
@@ -102,6 +145,10 @@ const Source = z.object({
   system: System.nullable(),
   /** Five fields of a schedule, in the time zone of the area. Null: only when somebody asks for it. */
   repeats: z.string().nullable(),
+  /** What is new is asked for between two readings too, with the notices of the system or with a short question every few minutes. Null: it reads a website, and none says what is new. */
+  atOnce: z.boolean().nullable(),
+  /** Null: it reads a website. */
+  news: News.nullable(),
   /** Null: it is paused, or does not repeat. */
   nextAt: Time.nullable(),
   pausedAt: Time.nullable(),
@@ -177,6 +224,8 @@ const given = {
     /** Left out: as in the system. Notion does not say who may read a page, so there everybody who searches in the base reads all of them. */
     rights: z.enum(['there', 'base']),
   }).partial(),
+  /** Of a document system: ask for what is new between two readings too, so that it is there within minutes. */
+  atOnce: z.boolean(),
 }
 const NewSource = z.strictObject({
   /** Left out: the name of the first host, or of the place. */
@@ -187,7 +236,10 @@ const NewSource = z.strictObject({
   website: given.website.required({ start: true }).optional(),
   /** A place in a document system in the place of a website. */
   system: given.system.required({ connection: true, place: true }).optional(),
+  /** Left out: true for a document system. No website says what is new, so with one it is refused. */
+  atOnce: given.atOnce.optional(),
 }).refine(({ website, system }) => (website === undefined) !== (system === undefined), 'has either a "website" or a "system"')
+  .refine(({ system, atOnce }) => atOnce === undefined || system !== undefined, 'has "atOnce" only with a "system": no website says what is new')
 const ChangedSource = z.strictObject({ ...given, seen: z.string().max(100) }).partial().refine(({ seen: _, ...all }) => Object.values(all).some((value) => value !== undefined), 'says nothing that shall change')
 
 const SourcePath = BasePath.extend({ source: Id })
@@ -205,10 +257,12 @@ const readingOf = ({ askedBy, counts, kind, source: _source, fromNew: _new, star
 const person = (id: string | null) => (id === null ? null : ({ kind: 'person', id } as const))
 const somebody = (id: string | null, maker: MakerOf): z.input<typeof Somebody> | null => id === null ? null : { id, name: maker({ kind: 'person', id }).name }
 
+const newsOf = (kind: string, news: SourceView['news']): z.input<typeof News> | null => news && { ...news, message: whyNoNews(aboutSystem(kind as SystemName).title, news.why, news.aboutWhy) }
+
 async function viewsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly SourceView[]): Promise<Array<z.input<typeof Source>>> {
   const maker = await makersIn(runtime, area, all.flatMap(({ madeBy, pausedBy, last, open }) => [madeBy, person(pausedBy), last?.askedBy ?? null, open?.askedBy ?? null]))
-  return all.map(({ base: _base, timeZone: _zone, asked: isAsked, known, last, open, madeBy, pausedBy, website, closed, ...source }) => ({
-    ...source, website: website && { ...website, start: [...website.start], take: [...website.take], leave: [...website.leave], places: [...website.places] },
+  return all.map(({ base: _base, timeZone: _zone, asked: isAsked, known, last, open, madeBy, pausedBy, website, closed, news, ...source }) => ({
+    ...source, atOnce: news && source.atOnce, news: newsOf(source.kind, news), website: website && { ...website, start: [...website.start], take: [...website.take], leave: [...website.leave], places: [...website.places] },
     closed: Object.entries(closed).map(([why, count]) => ({ why, message: whyClosed(why), count })),
     madeBy: maker(madeBy), pausedBy: somebody(pausedBy, maker), last: last && readingOf(last, maker), open: open && { ...readingOf(open, maker), asked: isAsked, known },
   }))
@@ -295,9 +349,9 @@ export const knowledgeSourceRoutes = [
     answer: Source,
     status: 201,
     errors: ['conflict', 'too_many', 'unavailable'],
-    handle: ({ body: { title, repeats, website, system }, ...ctx }) =>
+    handle: ({ body: { title, repeats, atOnce, website, system }, ...ctx }) =>
       viewOf(ctx, system
-        ? ctx.runtime.sourcesOfBases.addSystem(...at(ctx), { ...said({ title, repeats }), ...said(system), connection: system.connection, place: system.place })
+        ? ctx.runtime.sourcesOfBases.addSystem(...at(ctx), { ...said({ title, repeats, atOnce }), ...said(system), connection: system.connection, place: system.place })
         : ctx.runtime.sourcesOfBases.add(...at(ctx), { ...said({ title, repeats }), ...said(website!), start: website!.start })),
   }),
   route({
@@ -367,9 +421,9 @@ export const knowledgeSourceRoutes = [
     body: ChangedSource,
     answer: Source,
     errors: ['conflict', 'unavailable'],
-    async handle({ body: { seen, title, repeats, website, system }, ...ctx }) {
+    async handle({ body: { seen, title, repeats, atOnce, website, system }, ...ctx }) {
       if (website && system) throw new HttpError('bad_request', 'A source reads either a website or a place in a document system.')
-      return viewOf(ctx, ctx.runtime.sourcesOfBases.set(...ofSource(ctx), { ...said({ title, repeats }), ...said(website ?? {}), ...(system && { system: said(system) }) }, said({ seen })))
+      return viewOf(ctx, ctx.runtime.sourcesOfBases.set(...ofSource(ctx), { ...said({ title, repeats, atOnce }), ...said(website ?? {}), ...(system && { system: said(system) }) }, said({ seen })))
     },
   }),
   route({
@@ -474,5 +528,32 @@ export const knowledgeSourceRoutes = [
       const maker = await makersIn(ctx.runtime, ctx.area, readings.map(({ askedBy }) => askedBy))
       return { readings: readings.map((one) => readingOf(one, maker)) }
     },
+  }),
+  route({
+    id: 'knowledge_bases.source_news',
+    method: 'GET',
+    path: `${SOURCE}/news`,
+    who,
+    feature,
+    summary: 'What came in from a source: only the readings that have brought something, or after which other people may read a document, the newest first, with one of the documents and how long it took until it was found. For whoever changes the documents of the base.',
+    params: SourcePath,
+    query: z.object({ /** The number of the last one of the page before. */ after: VersionNumber.optional(), limit: limit(20, 100) }),
+    answer: z.object({ news: z.array(CameIn) }),
+    async handle(ctx) {
+      const all = await asked(ctx.runtime.sourcesOfBases.cameIn(...ofSource(ctx), { after: ctx.query.after ?? null, limit: ctx.query.limit }))
+      const maker = await makersIn(ctx.runtime, ctx.area, all.map(({ askedBy }) => askedBy))
+      return { news: all.map(({ title, what, foundAfterMs, ...one }) => ({ ...readingOf(one, maker), title, what, foundAfterMs })) }
+    },
+  }),
+  route({
+    id: 'knowledge_bases.ask_for_notices',
+    method: 'POST',
+    path: `${SOURCE}/notices`,
+    who,
+    feature,
+    summary: 'Asks the document system of a source for notices once more, in the background: after somebody has opened the address of this Runtime, or has given the account the right for it. For whoever changes the documents of the base.',
+    params: SourcePath,
+    answer: Source,
+    handle: (ctx) => viewOf(ctx, ctx.runtime.sourcesOfBases.askAgain(...ofSource(ctx))),
   }),
 ]

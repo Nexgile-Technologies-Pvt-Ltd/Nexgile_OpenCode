@@ -57,7 +57,7 @@ describe('specialist modes (MSH-03)', () => {
     expect(SPECIALIST_MODES.map(m => ({ slug: m.slug, name: m.name }))).toEqual(EXPECTED.map(m => ({ slug: m.slug, name: m.name })));
     // The whole built-in list is the Coding Agent's DEFAULT_MODES, then this app's own (➕)
     expect(DEFAULT_MODES.slice(0, 35).map(m => m.slug)).toEqual(fixture.modes.map(m => m.slug));
-    expect(DEFAULT_MODES.slice(35).map(m => m.slug)).toEqual(['bugfix', 'quick-spec', 'try-out']);
+    expect(DEFAULT_MODES.slice(35).map(m => m.slug)).toEqual(['bugfix', 'quick-spec', 'data-questions', 'try-out']);
   });
 
   it('snapshot: each specialist mode\'s groups, file restrictions and options equal the Coding Agent\'s', () => {

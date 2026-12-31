@@ -53,6 +53,7 @@ While it is off:
 
 - The columns about what people do are gone, from the page, the file and the route. Role, what they look after, who invited them, since when and until when stay.
 - Nobody has a page of their own here.
+- "What each person used this month" under **Usage and plan** ([budgets](../cloud/budgets.md#what-a-person-used)) lists nobody. What stands beside a budget of one person stays, because the budget counts it.
 - **Nothing more is written down**, and the days that were are deleted at once. When you switch it on again, they begin on that day: the first ones stand in the list within ten minutes.
 
 There is no time of day, no click, no address and no device in any of it, and nothing about what somebody does in another organisation. Who [asks for their data](../privacy/data-inventory.md) gets their own days with it.

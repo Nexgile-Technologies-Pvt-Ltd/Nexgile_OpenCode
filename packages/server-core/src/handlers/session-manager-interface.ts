@@ -187,8 +187,8 @@ export interface ISessionManager {
   getSession(sessionId: string): Promise<Session | null>
   /** What kind of work a session does, and who asked for it when no person of the chat did (CTL-1). */
   setWork?(sessionId: string, work: SessionWork): void
-  /** CTL-1: goes on with a session that waits because a budget in money was used up, unless one still is. */
-  goOnWith?(sessionId: string): Promise<WentOn>
+  /** CTL-1: goes on with a session that waits because a budget in money was used up, unless one still is. `isAsked`: a person says that there is more now. */
+  goOnWith?(sessionId: string, isAsked?: boolean): Promise<WentOn>
   /** CTL-1: it does not go on by itself; the next message goes with those that waited. */
   leaveBudgetWait(sessionId: string): void
   /** Creates a session and (unless `internal.emitCreatedEvent === false`) announces it to the
@@ -201,6 +201,10 @@ export interface ISessionManager {
   /** For whom this session works now, by user id (turn-persons.ts): one person, or nobody when it is unclear. What it
    *  has the app write to another session is sent for them (`SendMessageOptions.actsFor`). */
   personsOf?(sessionId: string): readonly string[]
+  /** What this session's work comes from now (`SessionWork.from`, and the people behind it), for the sets of rules that hold for it (CTL-6). */
+  comesFrom?(sessionId: string): string[]
+  /** What the session does comes from there too, from now on. */
+  alsoFrom?(sessionId: string, from: readonly string[]): void
   /** Whose name a new pull request has at its Git server, for its card (PRQ-6). Undefined: nothing to say of it. */
   pullRequestName?(by: OpenedFor, pull: { url: string; head: string; isBots?: boolean }): PullRequestName | undefined
   /** Where the access to Specs comes from, when there is one here (CWK-1). */
@@ -540,17 +544,28 @@ export interface ISessionManager {
   ): Promise<import('@nexgile/shared/protocol').RemoteSessionTransferPayload | null>
 
   /** CLI-5: reads a chat that goes on at another computer; null when there is none here. */
-  chatToMove(sessionId: string, workspaceId: string): Promise<import('../sessions/session-manager/moves').ChatToMove | null>
+  chatToMove(sessionId: string, workspaceId: string, options?: { isLook?: boolean }): Promise<import('../sessions/session-manager/moves').ChatToMove | null>
+
+  /** CLI-6: lets the agent end its step and stops it then, or stops it now; null: it may go on. True once it does nothing. */
+  endStep(sessionId: string, how: 'after_step' | 'now' | null): Promise<boolean>
 
   /** The folders in which a chat works; null when there is no such chat here. */
   foldersOfChat(sessionId: string, workspaceId: string): string[] | null
 
   /** Makes the chat that came from another computer; it shows once everything is written. */
   makeMovedChat(workspaceId: string, chat: import('../chat-moves/take').NewChat, personId?: string): Promise<void>
-  hasMovedChat(sessionId: string): boolean
+  /** Whether a chat has all that this move brought. */
+  hasMovedChat(sessionId: string, moveId: string): boolean
 
-  /** Keeps with a chat that it went on elsewhere; null takes the mark away. */
-  markChatMoved(sessionId: string, moveId: string, mark: import('@nexgile/core/types').ChatMoveMark | null): void
+  /** CLI-6: the chat here that has a move in common with one that comes; what came is put to it, or thrown away. */
+  partnerOfMoves(workspaceId: string, moves: NonNullable<import('@nexgile/shared/chat-moves/types').PackedChat['moves']>): Promise<import('../chat-moves/take').Partner | null>
+  joinMovedChat(workspaceId: string, chat: import('../chat-moves/take').MoreOfChat): Promise<void>
+  forgetMove(sessionId: string, moveId: string): Promise<void>
+  /** Says in a chat that went on here that the other half of it came as a chat of its own. */
+  tellBeside(sessionId: string, mark: import('@nexgile/core/types').ChatMoveMark): Promise<void>
+
+  /** Keeps with a chat that it went on elsewhere; null takes the mark away. It ends when that is on the disk. */
+  markChatMoved(sessionId: string, moveId: string, mark: import('@nexgile/core/types').ChatMoveMark | null): Promise<void>
 
   /**
    * Import a session bundle into a target workspace.

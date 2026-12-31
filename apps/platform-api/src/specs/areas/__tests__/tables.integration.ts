@@ -45,6 +45,8 @@ const WITHOUT: Record<string, string> = {
   studio_files: 'a project of Studio, which is no project of Specs and has no parts: whoever may see the project sees all of it (studio/access/)',
   studio_project_people: 'who may see a project of Studio, which each of them sees',
   studio_judge_measurements: 'which project of Studio measured a judge of the organisation (QUA-1): whoever does not see the project gets no number of it (studio/judges/store.ts)',
+  studio_judge_tries: 'on which runs of a project of Studio somebody tried a judge that is a program, and what it said (EVA-5): the same as the project',
+  studio_judged_runs: 'what judges could look at in the last tests of the project (EVA-5): the same',
   studio_project_locks: 'what is locked in a project of Studio, by whom and why (ORG-4): the same as the project',
   studio_unlock_asks: 'who asks to unlock it: whoever may unlock sees all of them, and the others their own (studio/locks/service.ts)',
   studio_runtime_orders: 'a try or the tests of a project of Studio (STU-12): the same',
@@ -98,6 +100,8 @@ const WITHOUT: Record<string, string> = {
   ticket_agent_news: 'what a webhook said of a ticket, by ids (DOR-7): read by the job that looks at the ticket',
   ticket_agent_runs: 'which thread of Cowork works on a ticket (DOR-7): read by the jobs that start it and write into the ticket, and by the question whether a proposal may be taken back',
   ticket_agent_comments: 'what the agent wrote into a ticket (DOR-7): read by the same jobs, and by the page of a ticket only to leave these comments out',
+  security_source_pages: 'what another scanner answered, until it is read (SCN-3); its project is one of that scanner and no project of Specs, and no route of the findings is in AREA_ROUTES',
+  security_source_entries: 'which finding each entry of the scanner became: the same',
   workspace_line: 'which work waits for a workspace or runs in one, by ids (TIM-4): the line shows the name of a project only to whoever may open it (modules/runners/line/)',
   spec_work_item_statuses: 'the names of the project\'s statuses, which every item of theirs has',
 }

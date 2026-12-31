@@ -15,7 +15,7 @@ import { ScreenFilmCard, turnScreenFilms } from './ScreenFilmCard'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
 import { TWEEN } from '../../motion/presets'
 import { Markdown, RunCommandProvider, useRunCommand, type FileOpenHandler } from '../markdown'
-import { ChatSaveAsArtifactContext, MarkdownBlockSaveContext, type SaveBlockRequest } from '../markdown/save-as-artifact'
+import { ChatSaveAsArtifactContext, MarkdownAnswerContext, MarkdownBlockSaveContext, type SaveBlockRequest } from '../markdown/save-as-artifact'
 import { type IslandTransitionConfig } from '../ui'
 import { AnnotationIslandMenu } from '../annotations/AnnotationIslandMenu'
 import {
@@ -1504,6 +1504,10 @@ export function ResponseCard({
     [saver, saveTarget?.sessionId, saveTarget?.messageId, saveTarget?.text],
   )
 
+  // The card of an answer to a question about data says where it stands (WIS-5)
+  const isReady = isCompleted || variant === 'plan'
+  const answerAt = React.useMemo(() => (isReady && sessionId && messageId ? { sessionId, messageId } : null), [isReady, sessionId, messageId])
+
   // Reply: the footer's button quotes the whole answer once it is settled
   const replier = React.useContext(ChatReplyContext)
   const replyToAnswer = replier && isCompleted && messageId && text.trim()
@@ -1573,18 +1577,20 @@ export function ResponseCard({
       className={cn(ANSWER_PROSE, isPlan && 'px-4 py-3', !isSettled && hasMountedRef.current && ANSWER_BLOCK_IN)}
     >
       <div ref={contentLayerRef} className="relative">
-        <MarkdownBlockSaveContext.Provider value={saveBlock}>
-          <Markdown
-            mode="minimal"
-            onUrlClick={onOpenUrl}
-            onFileClick={onOpenFile}
-            hideFirstMermaidExpand={false}
-            lineBreaks={!isPlan}
-            streamingFade={!isSettled && hasMountedRef.current}
-          >
-            {isSettled ? text : displayedText}
-          </Markdown>
-        </MarkdownBlockSaveContext.Provider>
+        <MarkdownAnswerContext.Provider value={answerAt}>
+          <MarkdownBlockSaveContext.Provider value={saveBlock}>
+            <Markdown
+              mode="minimal"
+              onUrlClick={onOpenUrl}
+              onFileClick={onOpenFile}
+              hideFirstMermaidExpand={false}
+              lineBreaks={!isPlan}
+              streamingFade={!isSettled && hasMountedRef.current}
+            >
+              {isSettled ? text : displayedText}
+            </Markdown>
+          </MarkdownBlockSaveContext.Provider>
+        </MarkdownAnswerContext.Provider>
         {annotationOverlayLayer}
       </div>
     </div>

@@ -430,9 +430,11 @@ test('an answer that fails, one that is late, and a button that is pressed twice
   const project = await shop(team)
   const spec = await createSpec(team, project.id, { name: 'Keep the basket', type: 'feature' })
   team.owner.consoleGuard.allow(/status of 500/)
-  let how: 'fails' | 'late' | 'well' = 'fails'
+  let how: 'fails' | 'held' | 'late' | 'well' = 'fails'
+  const pressed = Promise.withResolvers<void>()
   await page.route(FIRST_STEPS, async (route) => {
     if (how === 'fails') return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong' } } })
+    if (how === 'held') await pressed.promise
     if (how === 'late') await new Promise((done) => setTimeout(done, 3_000))
     return route.continue().catch(() => {})
   })
@@ -444,8 +446,11 @@ test('an answer that fails, one that is late, and a button that is pressed twice
   await expect(count(page)).toHaveCount(0)
   await expect(drawer(page).locator('[data-first-step]')).toHaveCount(0)
   await expectNoSeriousViolations(page)
-  how = 'well'
+  // the page also asks again by itself, and the button would be gone before the press: nothing is answered until then
+  how = 'held'
   await failed.getByRole('button', { name: en('specs.firstSteps.retry') }).click()
+  how = 'well'
+  pressed.resolve()
   await expect(step(page, 'documents')).toBeVisible()
   await expect(failed).toHaveCount(0)
   await expect(count(page)).toHaveAttribute('data-get-started-count', '0')

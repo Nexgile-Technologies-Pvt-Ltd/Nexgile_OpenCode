@@ -5,7 +5,7 @@ import {
   endsOf, noteFilterOf, ownerKey, STATES_AT_WORK, STUDIO_AGENT_ANSWERS, STUDIO_AGENT_CAN, STUDIO_AGENT_DOES, STUDIO_AGENT_STARTS, STUDIO_AGENT_STATES, STUDIO_AGENT_USED, STUDIO_REGISTRY_KINDS, STUDIO_REGISTRY_LIMITS as L,
   type StudioNoteOffer, type StudioRegistryList,
 } from '@nexgile/platform-client'
-import { activeLanguage, formatDay, formatList, formatNumber, numberFormat } from '../../../format'
+import { activeLanguage, formatDay, formatLanguageName, formatList, formatNumber, numberFormat } from '../../../format'
 import { dollars } from '../../runtimes/runtime-words'
 import type { Option } from './FilterMenu'
 import { asksOf, noteKey, wordsOf, type ChipKey, type Filters } from './filters'
@@ -34,11 +34,7 @@ export function labelOf(t: TFunction, chip: ChipKey, said: Pick<Said, 'choices'>
 /** "German", in the language of the page. */
 export function languageWords(t: TFunction, code: string): string {
   if (code === 'none') return t('studio.registry.language.none')
-  try {
-    return new Intl.DisplayNames([activeLanguage()], { type: 'language' }).of(code) ?? code
-  } catch {
-    return code
-  }
+  return formatLanguageName(code)
 }
 
 /** What a filter with a list offers, with how many agents each one leaves. `filters`: what is chosen stays, also when it leaves none. */

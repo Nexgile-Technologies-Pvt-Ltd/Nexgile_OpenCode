@@ -256,6 +256,27 @@ describe('an answer that ended', () => {
     expect(html).toMatch(/<details><summary[^>]*>Show the right total[\s\S]*data-proposal-item-blocked=""[\s\S]*Waits for &lt;i&gt;tax&lt;\/i&gt; rates 🧾/)
   })
 
+  test('WLK-6: lines for a Done when are read whole before they are written, as text, with what happens to those that stand there', () => {
+    const proposal: AgentChatProposal = {
+      id: 'p3',
+      kind: 'work_item_changes',
+      summary: 'Criteria for the basket',
+      changes: [
+        { item: { id: DOC, key: 'BOOK-21', title: 'Show the basket' }, version: 3, addDoneWhen: ['An empty basket says “Your basket is empty”.', 'The total holds <b>tax</b>.'], reason: 'It has none yet.' },
+        { item: { id: '01a2273d-97a2-7000-9e62-0000000000d2', key: 'BOOK-22', title: 'Share it' }, version: 1, addDoneWhen: ['The link works for a day.'], reason: 'It has none yet.' },
+      ],
+      applied: null,
+    }
+    const html = view({ messages: [question, answer({ proposals: [proposal] })] })
+    expect(textOf(html)).toContain('BOOK-21 Show the basket gets 2 new lines under “Done when”:')
+    expect(textOf(html)).toContain('BOOK-22 Share it gets a new line under “Done when”:')
+    expect([...html.matchAll(/<ul[^>]*data-proposal-change-lines=""[^>]*>([\s\S]*?)<\/ul>/g)].map((m) => m[1]!.match(/<li/g)!.length)).toEqual([2, 1])
+    expect(html).toContain('The total holds &lt;b&gt;tax&lt;/b&gt;.')
+    // only what this card does: no word of phases or of canceling
+    expect(html.match(/<p[^>]*data-proposal-note=""[^>]*>([\s\S]*?)<\/p>/)![1]).toBe(en('specs.agent.chat.proposal.itemChangesNoteLines'))
+    expect(html).toMatch(/<button[^>]*data-proposal-apply="p3"[^>]*>Apply changes<\/button>/)
+  })
+
   test('WI-2: work item changes list each item with a link, what happens to it and why; Apply changes; once applied, the keys changed', () => {
     const ref = (n: number, title: string) => ({ id: `01a2273d-97a2-7000-9e62-0000000000${String(n).padStart(2, '0')}`, key: `BOOK-${n}`, title })
     const proposal: AgentChatProposal = {

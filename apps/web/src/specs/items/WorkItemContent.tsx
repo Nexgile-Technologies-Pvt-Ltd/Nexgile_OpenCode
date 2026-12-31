@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from 'react-i18next'
 import { Ban, Bot, Cloud, Forward, Laptop, RotateCcw, Siren, Trash2 } from 'lucide-react'
 import type { SpecProjectDetail, WorkItemComment, WorkItemDetail, WorkItemEvent, WorkItemListItem } from '@nexgile/platform-client'
+import { isEventAbout, type ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -52,6 +53,7 @@ import { AskProjectDialog } from '../requests/AskProject'
 import { RecordUrgentFixDialog } from '../urgent/RecordUrgentFix'
 import { workItemProblem, type WorkItemProblem } from './errors'
 import { startAgentChat, useAgentContext } from '../agent/chat/drawer-state'
+import { useMayAsk } from '../agent/may-ask'
 import { forgetRecentHref, useRecordOpened } from '../home/recent'
 import { STATE_TONES, withChange, type StateTone } from './item-fields'
 import type { ItemHeadingLevel } from './ItemFold'
@@ -193,7 +195,8 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     void commentList.refresh()
     void cloudRuns.reload()
   }
-  useProjectEvents(org.orgId, project.id, refreshAll)
+  const itemId = state.item?.id ?? null
+  useProjectEvents(org.orgId, project.id, refreshAll, undefined, false, useCallback((event: ProjectEvent) => itemId === null || isEventAbout(event, [itemId]), [itemId]))
   // CWK-6: that an item waits for its turn, or moved up, changes nothing that the project's events tell
   useAgentsAtWorkEvents(org.orgId, part ? null : project.id, useReadSoon(cloudRuns.reload))
   // Its row is newer: somebody changed it there, or the list heard of it first
@@ -293,7 +296,8 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     await send(fields, version, saved)
   }
   // AGT-6: Start agent chat while Ask the agent is on
-  const agentChatOn = useFlag('specs.agent_chat', org.orgId)
+  const mayAsk = useMayAsk(org, project.id)
+  const agentChatOn = useFlag('specs.agent_chat', org.orgId) && mayAsk
   const [urgentOn, requestsOn] = [useFlag('specs.urgent_fixes', org.orgId), useFlag('specs.project_requests', org.orgId)]
   // JSY-2: with one of the two switches off, what is changed here waits
   const [syncOn, sendingOn] = [useFlag('specs.tracker_sync', org.orgId), useFlag('specs.tracker_sending', org.orgId)]
@@ -564,7 +568,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
         mayRun && buttonState.quiet && { id: 'run-again', label: t('specs.cloudRun.button.again'), icon: Cloud, data: { 'data-run-in-cloud': 'again' }, onSelect: startRun },
         buttonState?.disabled && { id: 'run', label: t('specs.cloudRun.button.run'), icon: Cloud, data: { 'data-run-in-cloud': 'run' }, notNow: t(buttonState.reasonKey ?? 'specs.cloudRun.button.closed'), onSelect: () => {} },
         agentChatOn && { id: 'chat', label: t('specs.workItems.page.startAgentChat'), icon: Bot, data: { 'data-item-start-chat': '' }, onSelect: (from) => startAgentChat({ from }) },
-        { id: 'connect', label: t('specs.connectAgent.workOnThis'), icon: Laptop, data: { 'data-item-connect-agent': '' }, href: connectAgentPath(org.slug) },
+        !project.guest && { id: 'connect', label: t('specs.connectAgent.workOnThis'), icon: Laptop, data: { 'data-item-connect-agent': '' }, href: connectAgentPath(org.slug) },
         copyLink(workItemPath(org.slug, project.key, item.key)),
       ],
     },

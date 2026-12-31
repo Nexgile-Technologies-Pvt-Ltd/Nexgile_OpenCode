@@ -2,6 +2,7 @@
  * What the gateway asks the other parts of the Runtime. Most of it are the shared interfaces of `../contracts`. What stands
  * here beside them are facts that only the gateway needs, and `StoredFacts` of `facts.ts` reads them from the database.
  */
+import type { RunConnections } from '../connection-choices/choose.ts'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, JsonObject, Observations, PolicyDecider, RunRecord, RunScope, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
 import type { RulesForFiles } from '../content-checks/index.ts'
@@ -38,6 +39,8 @@ export interface RunFacts {
   isOver: boolean
   /** Headers from its start, for the connections whose settings take them. */
   passOn: Readonly<Record<string, string>> | null
+  /** The connection of the area with which it works, where several stand under one name (`../connection-choices`). It never changes during a run. */
+  connections: RunConnections | null
   /** The database came back from a backup, so an action may be done already. `isOpened`: an operator has let actions leave again. */
   afterRestore: { id: string; isOpened: boolean } | null
 }
@@ -67,11 +70,11 @@ export interface GatewayFacts {
   /** Of these runs, those in which somebody talks with an agent, and those that such a run has started: whoever wrote the message. */
   talkers(areaId: string, runIds: readonly string[]): Promise<ReadonlyMap<string, string>>
   /** The connections that an agent or a workflow may use now, and those that anybody else in its package may use. */
-  accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }): Promise<{ own: Accounts; others: Accounts }>
+  accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }, chosen: RunFacts['connections']): Promise<{ own: Accounts; others: Accounts }>
   /** Whether the settings of the area mark this connection of it as one for tests. */
   isForTests(areaId: string, connection: string): Promise<boolean>
   /** Those of the entries that must not be used any more, with the state that they have now in the area. */
-  notUsable(areaId: string, packageName: string, entries: readonly NamedEntry[]): Promise<Array<{ entry: string; state: string; reason: string | null }>>
+  notUsable(areaId: string, packageName: string, entries: readonly NamedEntry[], chosen?: RunFacts['connections']): Promise<Array<{ entry: string; state: string; reason: string | null }>>
   /** The digest of what each observation of this run saw, in the order of `ids`; null for one that is not there. */
   digestsOf(scope: ActionRequest['scope'], ids: readonly string[]): Promise<Array<string | null>>
   /** Those of the observations that are reads of documents. `seenBy` as in `ActionRequest`, `namesPerson` as in `Observations.compare`. */
@@ -188,9 +191,11 @@ export interface CameAlongFiles {
    * For each of them, in their order, its number, or why nobody gets it. The same bytes at the same place of the same `key` give the same numbers.
    * `field`: where the number stands, for people. `types` and `maxBytes`: what the package takes there.
    */
-  keep(scope: ActionRequest['scope'], from: { key: string; requestKey: string; connection: string }, files: ReadonlyArray<CameAlong & { field: string; types?: readonly string[]; maxBytes?: number }>, signal: AbortSignal): Promise<Array<{ id: string } | { why: string }>>
+  keep(scope: ActionRequest['scope'], from: { key: string; requestKey: string; connection: string }, files: ReadonlyArray<CameAlong & { field: string; types?: readonly string[]; maxBytes?: number | null }>, signal: AbortSignal): Promise<Array<{ id: string } | { why: string }>>
   /** Takes a file from a connection while it comes (`ToolCall.takeFile`). `keep` gets its number then. */
   take?(areaId: string, connection: string, ...file: Parameters<TakeFile>): ReturnType<TakeFile>
+  /** The largest file that this area takes from a system (`ToolCall.mostOfAFile`). */
+  mostIn?(areaId: string): number
 }
 
 /** The files of a case for a system that opens them: `StoredFilesToSend` of `../people`. */

@@ -22,6 +22,8 @@ export interface FindingsEnv {
   isOn: (orgId: string) => boolean
   /** Told of new ones, in the transaction of the take-in (tell.ts). */
   tell: (tx: OrgTx, news: NewFindings) => Promise<void>
+  /** Somebody said where these stand, or accepted ones are over: other scanners hear of it (sources/said.ts), in the same transaction. */
+  said?: (tx: OrgTx, ids: readonly string[]) => Promise<void>
 }
 
 export interface NewFindings {
@@ -247,6 +249,9 @@ export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
   const news: NewFindings['findings'] = []
   const isHere = (p: Place): boolean => p.kind === source.kind && p.name === source.name && p.branch === take.branch
   const where = { source: { kind: source.kind, name: source.name, ref: source.ref }, branch: take.branch, commit: take.commit ?? null }
+  /** The newest look at any of these. */
+  const lookedAt = (indexes: readonly number[]): Date =>
+    new Date(Math.max(...indexes.map((at) => Math.min(seenAt.getTime(), Date.parse(take.findings[at]!.lookedAt ?? '') || seenAt.getTime()))))
 
   joined.forEach(({ finding, indexes }, i) => {
     const index = matches[i] ?? null
@@ -267,7 +272,7 @@ export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
     const here = was.places.find(isHere)
     // a look at older code than the one after which it was gone says nothing new
     const over = here?.goneAt ? { goneAt: here.goneAt, goneWhy: here.goneWhy } : was.closedAt ? { goneAt: was.closedAt.toISOString(), goneWhy: 'taken_out' as const } : null
-    const isLate = over !== null && new Date(over.goneAt!) >= seenAt
+    const isLate = over !== null && new Date(over.goneAt!) >= lookedAt(indexes)
     const isOlder = here !== undefined && new Date(here.lastSeenAt) > seenAt
     if (!isOlder) places.push(place(was.id, isLate ? over : undefined))
     const isThere = !isLate || was.places.some((p) => p.goneAt === null && !isHere(p))

@@ -1,13 +1,12 @@
 /** Everything on a page, from what the small models say to the pieces. Their answers are recorded (`answers.ts`), the rest is the program itself. */
 import { describe, expect, test } from 'bun:test'
-import { readHere } from '../here/read-here.ts'
+import { isFormula, readHere } from '../here/read-here.ts'
 import { type Piece, textOfPiece } from '../piece.ts'
-import { testPage, testPageWithSigns } from '../test-pages/pages.ts'
 import { SCORED, scoreOf } from '../test-pages/score.ts'
-import { netsFrom, recorded } from './answers.ts'
+import { netsFrom, pageOf, recorded } from './answers.ts'
 
 async function read(number: number) {
-  const page = number === 0 ? testPageWithSigns() : testPage(number)
+  const page = pageOf(number)
   const pieces = await readHere(netsFrom(recorded(number)), page.picture, recorded(number).first)
   const { right, all, madeUp } = scoreOf(page, pieces)
   return { page, pieces, madeUp, missed: Object.fromEntries(SCORED.filter((kind) => right[kind] < all[kind]).map((kind) => [kind, `${right[kind]}/${all[kind]}`])), asked: SCORED.filter((kind) => all[kind] > 0) }
@@ -104,6 +103,15 @@ test('a formula is LaTeX, and its letters are no text beside it', async () => {
   expect(of(pieces, 'formula')).toHaveLength(1)
   expect(of(pieces, 'print').map(({ text }) => text)).not.toContain('dy')
 })
+
+test('a page with one thing of every kind: the formula too, which is as short as a line of text', async () => {
+  const { pieces, missed, madeUp } = await read(-1)
+  expect([missed, madeUp]).toEqual([{}, 0])
+  expect(of(pieces, 'formula').map(textOfPiece)).toEqual([expect.stringContaining('P = U')])
+  expect(of(pieces, 'print').map(({ text }) => text).filter((text) => text.includes('='))).toEqual([])
+})
+
+test.each([['P = U · I', true], ['log10 1000 = 3', true], ['F = m · a', true], ['a ≠ b', true], ['Total = 5', false], ['x = 5', false], ['Order = 4711', false], ['Delivery note', false], ['12 + 3 = 15', false], ['a = b = c', false], ['', false]])('"%s" is a formula: %p', (text, is) => expect(isFormula(text)).toBe(is))
 
 test('coffee on an empty page is nothing', async () => {
   const { pieces, madeUp } = await read(181)

@@ -13,7 +13,7 @@ const SONAR = { kind: 'scanner', name: 'SonarQube', ref: null } as const
 const finding = (over: Partial<CodeFinding> = {}): CodeFinding => ({
   id: id(1), repository: { id: id(900), fullName: 'shop/web' }, area: 'security', kind: 'sql_injection', cwe: [89], severity: 'high', confidence: 'sure', title: 'SQL', path: 'src/a.ts', startLine: 4, endLine: null, dependency: null,
   state: 'new', acceptedUntil: null, pullRequest: null, assignee: null, foundBy: [SONAR], openedAt: AT, lastSeenAt: AT, version: 1, fileUrl: null, description: null, steps: [], proposal: null, code: null, advisories: [],
-  stateReason: null, stateBy: null, stateAt: AT, firstSeenAt: AT, places: [], events: [], similar: { total: 0, items: [] }, groupKey: 'security:sql_injection', repair: null, mayAccept: true, ...over,
+  stateReason: null, stateBy: null, stateAt: AT, firstSeenAt: AT, places: [], events: [], similar: { total: 0, items: [] }, groupKey: 'security:sql_injection', repair: null, mayAccept: true, entries: [], reach: null, ...over,
 })
 const html = (over: Partial<CodeFinding> = {}, props: Partial<FindingDetailProps> = {}) =>
   renderToStaticMarkup(<I18nextProvider i18n={i18n}><FindingDetail finding={finding(over)} isOther={false} mayWrite mayRepair={false} isPersonal={false} myId={id(5)} busy={false} hrefOf={(one) => `/x/${one}`} likeHref="/like" onStep={() => {}} onTake={() => {}} {...props} /></I18nextProvider>)
@@ -64,7 +64,7 @@ describe('what a scanner wrote', () => {
 
 describe('the repair by an agent', () => {
   const repair = (over: Partial<NonNullable<CodeFinding['repair']>> = {}): CodeFinding['repair'] => ({
-    id: id(70), thread: { id: id(71), state: 'working', link: 'https://app.example.test/o/acme/agents/w/1', error: null }, pullRequest: null, branch: 'main', askedBy: { userId: id(5), displayName: 'Ann' }, askedAt: AT, ended: null, findings: 1, ...over,
+    id: id(70), thread: { id: id(71), state: 'working', link: 'https://app.example.test/o/acme/agents/w/1', error: null }, pullRequest: null, isUnfinished: false, branch: 'main', askedBy: { userId: id(5), displayName: 'Ann' }, askedAt: AT, ended: null, findings: 1, ...over,
   })
   const thread = (state: NonNullable<NonNullable<CodeFinding['repair']>['thread']>['state'], error: string | null = null) => ({ id: id(71), state, link: null, error })
   const PR = { number: 218, url: 'https://git.example.test/shop/web/pull/218' }
@@ -91,6 +91,7 @@ describe('the repair by an agent', () => {
     expect(words({ thread: thread('queued') })).toStartWith('An agent begins with the repair. Ann')
     expect(words({ thread: thread('needs_you') })).toStartWith('The agent that repairs it has a question.')
     expect(words({ thread: thread('finished'), pullRequest: PR, findings: 3 })).toMatch(/^The repair is ready\. A person looks at it and merges it\. Pull request #218 .* It is about 2 other findings too\.$/)
+    expect(words({ thread: thread('finished'), pullRequest: PR, isUnfinished: true })).toStartWith('The repair is not finished: its pull request is a draft, or its checks fail. The thread says why. Pull request #218')
     expect(words({ thread: thread('finished') })).toStartWith('The agent is done. Its pull request comes in a moment, if it made one.')
     expect(words({ thread: null, pullRequest: null })).toStartWith('The thread that repaired it was deleted.')
     expect(words({ ended: 'merged', pullRequest: PR }, 'repaired')).toStartWith('An agent repaired it in main. Pull request #218')
@@ -104,5 +105,32 @@ describe('the repair by an agent', () => {
   test('the mark of the state names its pull request', () => {
     expect(html({ state: 'in_repair', pullRequest: PR })).toContain('In repair #218')
     expect(html({ state: 'in_repair' })).toContain('In repair<')
+  })
+})
+
+describe('other scanners', () => {
+  const entry = (over: Partial<CodeFinding['entries'][number]>) => ({ source: 'Snyk', number: 'SNYK-JS-1', url: 'https://app.snyk.test/1', state: 'open', isWaiting: false, refused: null, lastSeenAt: AT, ...over }) as const
+  test('each entry has its number, its link, how it stands there, and why it does not take what was said here', () => {
+    const page = html({ entries: [entry({}), entry({ source: 'SonarQube', number: null, url: null, state: 'fixed' }), entry({ number: 'A-2', state: 'open', isWaiting: true }), entry({ number: 'A-3', refused: 'no_right' }), entry({ number: 'A-4', state: 'gone' })] })
+    expect(page).toContain('At other scanners')
+    expect(page).toMatch(/<a href="https:\/\/app\.snyk\.test\/1" target="_blank" rel="noreferrer"[^>]*>Snyk SNYK-JS-1/)
+    expect(page).toContain('Closed there as repaired.')
+    expect(page).toContain('Open there. What was said here is written there in a moment.')
+    expect(page).toContain('What was said here was not taken there: The scanner does not let us read this.')
+    expect(page.match(/data-entry=/g)).toHaveLength(4)
+    expect(page).toContain('data-show-all="entries"')
+    expect(html({})).not.toContain('At other scanners')
+  })
+  test('whether the program gets there is a hint that says who found it out', () => {
+    const reached = html({ reach: { reach: 'reached', by: null, from: ['POST /search · src/server.ts:9', '<b>', 'c', 'd', 'e', 'f', 'g'], at: AT } })
+    expect(reached).toContain('The program gets there')
+    expect(reached).toContain('Looked up in the code graph')
+    expect(reached).toContain('POST /search · src/server.ts:9')
+    expect(reached).toContain('&lt;b&gt;')
+    expect(reached).toContain('and 2 more ways')
+    const not = html({ reach: { reach: 'not_seen', by: 'Snyk', from: [], at: AT } })
+    expect(not).toContain('It can still be there: this is only a hint.')
+    expect(not).toContain('Snyk said it')
+    expect(html({})).not.toContain('data-reach')
   })
 })

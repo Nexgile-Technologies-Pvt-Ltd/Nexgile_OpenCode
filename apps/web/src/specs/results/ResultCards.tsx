@@ -44,7 +44,7 @@ export function ResultCards({ shown = RESULT_NUMBERS, numbers, points, linkOf, i
   )
 }
 
-const CARD = `${SPECS_PANEL} relative flex h-full min-w-0 flex-col gap-1.5 px-4 py-3.5`
+const CARD = `${SPECS_PANEL} relative flex h-full min-w-0 flex-col gap-1.5 px-4 py-3`
 
 function Skeleton() {
   const bar = (size: string) => <span className={`block max-w-full rounded bg-foreground/[0.07] motion-safe:animate-pulse ${size}`} />
@@ -67,19 +67,21 @@ function Card({ name, n, points, linkOf, isCounting, onRetry }: { name: ResultNu
       data-result={name}
       data-result-state={n.state}
     >
-      <div className="flex min-w-0 items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
-          <h2 id={`result-${name}`} className="text-label-sm font-medium wrap-anywhere text-foreground/80">{isFailed ? said.name : linkOf(name, said.name)}</h2>
-          {said.hasValue ? <strong className="text-2xl leading-7 font-semibold tracking-tight tabular-nums" data-result-value="">{said.value}</strong> : <p className="text-label font-medium wrap-anywhere" data-result-value="">{said.value}</p>}
-          {said.change && (
-            <span className={`inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-label-sm font-medium ${TONES[said.tone]}`} data-result-change={said.tone}>
-              {name !== 'differences' && <Arrow aria-hidden="true" className="size-3.5 shrink-0" />}
-              <span className="min-w-0 wrap-anywhere">{said.change}</span>
-              {said.toneSays && <span className="sr-only">{said.toneSays}</span>}
-            </span>
-          )}
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <h2 id={`result-${name}`} className="text-label-sm font-medium wrap-anywhere text-foreground/80">{isFailed ? said.name : linkOf(name, said.name)}</h2>
+        <div className="flex min-w-0 items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+            {said.hasValue ? <strong className="text-2xl leading-7 font-semibold tracking-tight tabular-nums" data-result-value="">{said.value}</strong> : <p className="text-label font-medium wrap-anywhere" data-result-value="">{said.value}</p>}
+            {said.change && (
+              <span className={`inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-label-sm font-medium ${TONES[said.tone]}`} data-result-change={said.tone}>
+                {name !== 'differences' && <Arrow aria-hidden="true" className="size-3.5 shrink-0" />}
+                <span className="min-w-0 wrap-anywhere">{said.change}</span>
+                {said.toneSays && <span className="sr-only">{said.toneSays}</span>}
+              </span>
+            )}
+          </div>
+          {hasLine && <Trend values={n.trend} pointed={pointed} onPoint={setPointed} />}
         </div>
-        {hasLine && <Trend values={n.trend} pointed={pointed} onPoint={setPointed} />}
       </div>
       {isFailed ? (
         <button type="button" onClick={onRetry} aria-disabled={isCounting} className={`w-fit pointer-coarse:min-h-11 text-label-sm font-medium text-accent ${SPECS_LINK_ACTION}`} data-result-retry="">{t(isCounting ? 'specs.results.counting' : 'specs.results.retry')}<span className="sr-only"> {said.name}</span></button>
@@ -102,7 +104,7 @@ function Trend({ values, pointed, onPoint }: { values: ReadonlyArray<number | nu
     onPoint(nearestPoint(values, (event.clientX - box.left - (EDGE / WIDTH) * box.width) / (box.width * (1 - (2 * EDGE) / WIDTH))))
   }
   return (
-    <svg aria-hidden="true" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="relative z-[1] mt-4 h-11 w-28 shrink-0 cursor-pointer overflow-visible text-accent @xs:w-37" onPointerMove={follow} onPointerLeave={() => onPoint(null)} onClick={(event) => event.currentTarget.closest('section')?.querySelector('a')?.click()} data-result-trend={dots.length}>
+    <svg aria-hidden="true" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="relative z-[1] h-11 w-28 shrink-0 cursor-pointer overflow-visible text-accent @xs:w-37" onPointerMove={follow} onPointerLeave={() => onPoint(null)} onClick={(event) => event.currentTarget.closest('section')?.querySelector('a')?.click()} data-result-trend={dots.length}>
       <rect width={WIDTH} height={HEIGHT} fill="transparent" />
       {pieces.map((piece) =>
         piece.length === 1 ? <circle key={piece[0]!.at} cx={piece[0]!.x} cy={piece[0]!.y} r={1.75} fill="currentColor" /> : <polyline key={piece[0]!.at} points={piece.map(({ x, y }) => `${x},${y}`).join(' ')} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />,

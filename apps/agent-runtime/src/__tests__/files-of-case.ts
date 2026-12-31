@@ -4,10 +4,12 @@ import { createDocumentReader } from '@nexgile/agent-runtime/documents'
 import { containerOf, createPageReader, formOfFile, type KeptPiece, type PageAnswer, type PageReader, type PiecesAnswer } from '@nexgile/agent-runtime/recognition'
 import { giveFilesToRun } from '@nexgile/agent-runtime/store'
 import { pdfFile } from '@nexgile/agent-runtime/testing'
+import { allOf } from '@nexgile/agent-runtime/own-process'
 import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import type { PieceKind } from '@nexgile/text-recognition/pieces/piece'
 import { testPageWithEverything } from '@nexgile/text-recognition/pieces/test-pages/pages'
 import { showDots } from '@nexgile/text-recognition'
+import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import type { Program } from '../program.ts'
 import { draftIn, drawIn, type Drawing, findOnPage, handIn, pageWith, photo, readBy, writeIn, type Writing } from './handed-in.ts'
 import { openRun } from './inbox-things.ts'
@@ -40,10 +42,16 @@ export function answerOf(there: FoundThere): PiecesAnswer {
   const drawn = pieces.map((piece) => ({ ...piece, certainty: there.sure?.[piece.kind] ?? piece.certainty }))
   return { kind: 'read', costUsd: there.costUsd ?? null, found: { width: picture.width, height: picture.height, angle, pieces: there.pieces === 'drawn' ? drawn : there.pieces, ...(there.lacks && { lacks: there.lacks }) } }
 }
-async function deliveryNote(): Promise<Uint8Array> {
+export async function deliveryNote(): Promise<Uint8Array> {
   const { width, height, data } = testPageWithEverything().picture
   const { bytes } = await showDots({ width, height, data, channels: 3 }, { mostSide: height, as: 'jpeg' })
   return pdfFile([{ lines: ['Dear all,', 'the note of the driver is on the next page.'] }, { photo: { jpeg: bytes, width, height } }, { lines: ['Page 3 of 3'] }])
+}
+
+/** As a scanner writes it: each page is a picture, here always the same delivery note. */
+export async function longScan(pages: number): Promise<Uint8Array> {
+  const photo = { jpeg: await madeUpPicture('delivery-note.jpg').bytes(), width: 1800, height: 2400, isGrey: true }
+  return pdfFile(Array.from({ length: pages }, () => ({ photo })))
 }
 
 export interface FilesOfCaseOptions {
@@ -63,7 +71,8 @@ const real = createPageReader()
 const wasRead = new Map<string, Promise<PageAnswer>>()
 /** The same photo is read once for all tests. */
 const reader: PageReader = {
-  read(bytes, order) {
+  async read(given, order) {
+    const bytes = await allOf(given)
     const key = `${Bun.hash(bytes)} ${JSON.stringify(order)}`
     const answer = wasRead.get(key) ?? real.read(bytes, order)
     wasRead.set(key, answer)

@@ -1474,6 +1474,147 @@ People can talk with an agent whose memory, or that of a helper, is about a fiel
 - **The check says:** People can talk with the agent "orders", and its memory is about "customerId". Nobody gives an input in a conversation, so nobody could say whose memory it is.
 - **Repair:** Take "chat" out in line 11 of agents/orders.yaml, or "about" out of the memory in "agents/orders.yaml": then all cases of the area share one memory. Or make a second agent for conversations, without this memory.
 
+### PUBLIC_FOR_OTHERS
+
+An agent is made for people without an account, and it is open to somebody else, or not to them. Who has no account has the role "role:visitor" and no other. An agent for visitors and for employees at once would have the tools of one of them wrong.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ chat:
+-  open_to: [role:visitor, role:employee]
++  open_to: [role:visitor]
+   time_zone: Europe/Berlin
+```
+
+- **The check says:** The agent "help" is made for people without an account, and "open_to" names "role:visitor" and "role:employee". Who has no account has the role "role:visitor" and no other.
+- **Repair:** Write open_to: [role:visitor] in line 23 of agents/help.yaml. For people of the company, make a second agent with tools of its own.
+
+### PUBLIC_HAS_MORE
+
+An agent for people without an account has something that no visitor gets: a team, a memory, a computer, files, or a person who looks at its answers. Everybody on the internet would use it, and what one visitor says would reach another one.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ tools: [read:search-help, read:get-order, read:get-parcel, rule:sending-costs]
+-memory: { what: What visitors like, keep: 30d }
+ output:
+```
+
+- **The check says:** The agent "help" is made for people without an account, and it remembers something from one talk for the next. What one visitor says would reach the others.
+- **Repair:** Take "memory" out in line 17 of agents/help.yaml, or make a second agent for people of the company that has it.
+
+### PUBLIC_TOOL
+
+An agent for people without an account has a tool that is not named for them, or that no visitor may have. Everybody on the internet could change something, let a system of the company work, or see what nobody has thought about.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   - { use: read:get-parcel, proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }
++  - { use: rule:sending-costs }
+ texts:
+```
+
+- **The check says:** The agent "help" is made for people without an account, and "tools" of "public" does not say that they may have "rule:sending-costs".
+- **Repair:** Write { use: rule:sending-costs } into "tools" of "public" when everybody on the internet may see what it gives, or take it out in line 16 of agents/help.yaml.
+
+### PUBLIC_WITHOUT_PROOF
+
+People without an account can see something about a person, and nobody has to prove who they are. Whoever tries numbers sees the orders of all customers.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - { use: read:search-help }
+-- { use: read:get-order }
++- { use: read:get-order, proof: { email: email } }
+ - { use: read:get-parcel, proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }
+```
+
+- **The check says:** Everybody on the internet could see what "read:get-order" gives, and "email" says something about a person.
+- **Repair:** Say how somebody proves that it is theirs in line 32 of agents/help.yaml: { use: read:get-order, proof: { email: email } }, or proof: { number: customerNumber, asks: { en: Your customer number } }. Or take "email" out of "output" in ontology/reads/get-order.yaml.
+
+### PUBLIC_MAYBE_PERSONAL
+
+**A warning.** People without an account can see a field whose name sounds like something about a person. Nobody has to mark a field as personal, so it is easily forgotten, and everybody on the internet sees it.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - { use: read:get-order, proof: { email: email } }
+-- { use: read:get-parcel, }
++- { use: read:get-parcel, proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }
+ - { use: rule:sending-costs }
+```
+
+- **The check says:** Everybody on the internet can see what "read:get-parcel" gives, and "phone" sounds like something about a person.
+- **Repair:** Say how somebody proves that it is theirs in line 33 of agents/help.yaml: { use: read:get-parcel, proof: { email: email } }, or proof: { number: customerNumber, asks: { en: Your customer number } }. When it is about no person, give the field another name, such as "shopPhone".
+
+### PUBLIC_PROOF
+
+The proof of a tool for people without an account names a field that its result does not have, or that cannot be compared. Nobody could ever prove that something is theirs, so no visitor would get an answer.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - { use: read:search-help }
+-- { use: read:get-order, proof: { email: customer.email } }
++- { use: read:get-order, proof: { email: email } }
+ - { use: read:get-parcel, proof: { number: customerNumber, asks: { en: Your customer number, de: Ihre Kundennummer } } }
+```
+
+- **The check says:** "read:get-order" gives no field "customer.email", so nobody could compare what a person has proven.
+- **Repair:** Write the name of a field of "output" in ontology/reads/get-order.yaml, or add "customer.email" there.
+
+### PUBLIC_HAND_OVER
+
+A visitor who wants a person begins a workflow that is not there, or that needs more than a message and a way to answer. The case would never begin, and nobody would hear of them.
+
+`workflows/service.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+     talk: { type: string, title: What was said before, maxLength: 100000 }
+-  required: [contact, message, talk]
++  required: [contact, message]
+ deadline: 7d
+```
+
+- **The check says:** The workflow "service" needs "talk" too, and the window asks only for a message and a way to answer. Its case would never begin.
+- **Repair:** Take "talk" out of "required" in workflows/service.yaml, or make a workflow of its own for the visitors.
+
+### PUBLIC_WORDS_MISSING
+
+**A warning.** The window of an agent has some words in one language, and not in the other one. Visitors who read the other language do not see the questions, or how they reach the company.
+
+`agents/help.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ data: Was Sie schreiben, lesen dieses Programm und unsere Hilfe. Wir löschen es nach 30 Tagen, oder sofort, wenn Sie es sagen.
++questions: [Wo ist meine Bestellung?, Wie wechsle ich eine Birne?, Wie schicke ich eine Lampe zurück?, Was kostet der Versand?]
+ closed: Wir haben heute viele Fragen beantwortet. Morgen sind wir wieder da.
+```
+
+- **The check says:** The window has "questions" in "en", and not in "de".
+- **Repair:** Write "questions" for "de" in line 43 of agents/help.yaml, or take it out of "en".
+
+### VISITOR_DECIDES
+
+A package has an agent for people without an account, and somewhere the role of the visitors decides, approves or starts something. That is everybody on the internet.
+
+`workflows/service.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ kind: ask
+-to: role:visitor
++to: role:service
+ question: |
+```
+
+- **The check says:** "role:visitor" stands here, and since the agent "help" is made for people without an account, that is everybody on the internet. They only talk with it: they start, decide and approve nothing.
+- **Repair:** Write the role of people of the company in line 20 of workflows/service.yaml, such as "role:service".
+
 <!-- end -->
 
 ## Files that people give
@@ -2083,7 +2224,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `wrong_currency` | Amounts in two currencies are compared or added. | `limit: { sum_of: "${input.amount}", currency: USD, max: "5000.00", per: day, for: agent }` | This amount is in EUR, and the limit counts USD. Nothing is converted. At "limit.sum_of" in ontology/actions/book-refund.yaml: use amounts of one currency, because nothing is converted. |
 | `never_equal` | A field is compared with a value that it never has. | `check: { read: get-refund, expect: "${output.status} == 'done'" }` | This value is never "done". It is one of "none", "booked". At "check.expect" in ontology/actions/book-refund.yaml: write one of "none", "booked". |
 | `not_allowed` | A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it. | `pieces: { type: integer, title: Pieces, column: qty, also: [...` | "pieces" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Take another column, or add "add_up" when a sum of it means something. At "formula" in ontology/numbers/turnover.yaml: take another column, or add "add_up" when a sum of it means something. |
-| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
+| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
 | `wrong_arguments` | A function gets too much or too little. | `decimal() > 500` | Write decimal(text). Nothing stands between its brackets. At "approval.when" in ontology/actions/book-refund.yaml: write decimal(text). |
 | `bad_pattern` | The pattern of `matches` cannot be read. | `matches(${input.invoiceId}, 'INV-(')` | A "(" is not closed. Write "\\(" for the sign itself. At "approval.when" in ontology/actions/book-refund.yaml: write "\\(" for the sign itself. |
 | `division_by_zero` | Something is divided by zero. | `decimal(${input.amount}) / 0 > 500` | This divides by zero. At "approval.when" in ontology/actions/book-refund.yaml: divide by something else than zero. |
@@ -2687,6 +2828,30 @@ be reached, or where it says nothing.
 
 - **The check says:** Every sentence of the agent "letter-reader" needs a source, and its answer has no field with a text.
 - **Repair:** Take "sources" out in line 32 of agents/letter-reader.yaml, or give "output" in agents/letter-reader.yaml a field with a text, such as "reason".
+
+<!-- end -->
+
+## Lists in a short form
+
+With `lists`, long lists stand in what a model reads with their names once: [Long lists in a short form](short-lists.md).
+
+<!-- codes: lists -->
+
+### NO_LIST_IN_ANSWER
+
+**A warning.** The file of an agent says how lists stand in its answer, and its answer has none. Only a list of objects gets shorter in the short form. This line does nothing, and a reader could think that it does.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   required: [amount, reason]
+-lists: { as: itself, answer: table }
++lists: { as: itself }
+ budget:
+```
+
+- **The check says:** The answer of the agent "letter-reader" has no list of objects, and "lists.answer" says how one stands in it.
+- **Repair:** Take "answer" out in line 32 of agents/letter-reader.yaml.
 
 <!-- end -->
 

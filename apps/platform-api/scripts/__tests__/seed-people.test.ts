@@ -11,8 +11,8 @@ test.each(['staging', 'production', 'prod'])('NEXGILE_ENV=%s is refused before t
 })
 
 test('viewers without a budget, unless it is said', () => {
-  expect(parseSeedPeopleArgs(['--org', 'acme-dev', '--people', '1000'])).toEqual({ org: 'acme-dev', people: 1000, role: 'viewer', dayBudget: null })
-  expect(parseSeedPeopleArgs(['--org', 'acme-dev', '--people=3', '--role=editor', '--day-budget=25'])).toEqual({ org: 'acme-dev', people: 3, role: 'editor', dayBudget: 25 })
+  expect(parseSeedPeopleArgs(['--org', 'acme-dev', '--people', '1000'])).toEqual({ org: 'acme-dev', people: 1000, role: 'viewer', dayBudget: null, groupBudget: null })
+  expect(parseSeedPeopleArgs(['--org', 'acme-dev', '--people=3', '--role=editor', '--day-budget=25', '--group-budget=100'])).toEqual({ org: 'acme-dev', people: 3, role: 'editor', dayBudget: 25, groupBudget: 100 })
 })
 
 test.each([
@@ -21,6 +21,7 @@ test.each([
   ['none', ['--org', 'acme-dev', '--people', '0']],
   ['too many', ['--org', 'acme-dev', '--people', '5001']],
   ['an owner', ['--org', 'acme-dev', '--people', '3', '--role', 'owner']],
+  ['a budget of a group that is too large', ['--org', 'acme-dev', '--people', '3', '--group-budget', '10001']],
   ['a budget that is no number', ['--org', 'acme-dev', '--people', '3', '--day-budget', '-1']],
 ])('%s is refused', (_name, argv) => {
   expect(() => parseSeedPeopleArgs(argv)).toThrow(SeedUsageError)

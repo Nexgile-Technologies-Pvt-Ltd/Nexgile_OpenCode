@@ -75,6 +75,16 @@ export type MoveProblem =
   | 'no_chat'
   /** What was sent is gone. */
   | 'too_late'
+  /** On the way to the computer (CLI-6): something is open now in the folder that the person chose. */
+  | 'folder_changed'
+  /** A file that Git ignores lies there where one of the chat belongs. */
+  | 'in_the_way'
+  /** Nothing can be written there. */
+  | 'no_access'
+  /** This computer has no workspace of its own. */
+  | 'no_space'
+  /** The cloud is newer than this app and says something that it can not read. */
+  | 'app_outdated'
   | 'failed'
 
 /** What goes along, or why it can not. */

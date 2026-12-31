@@ -12,6 +12,7 @@ import { ApiError } from '../../http/errors.ts'
 import { groupHasRoles, rightsChanged, rightsOfGroup } from '../../modules/own-roles/changed.ts'
 import { mustHave } from '../../modules/own-roles/service.ts'
 import { peopleOfHolder } from '../../modules/own-roles/store.ts'
+import { budgetsGoWith } from '../../modules/usage/group-budgets.ts'
 import { person } from '../projects/store.ts'
 import { lastManager, record, type AccessActor, type AccessEnv, why } from './service.ts'
 import { holdProjects, isThere, like, managersOf, nearest, peopleOfDirectoryGroup, peopleOfGroup, peopleWho, type Without } from './store.ts'
@@ -155,6 +156,7 @@ export async function deleteGroup(env: AccessEnv, tx: OrgTx, actor: AccessActor,
   await projectsStayManaged(tx, id, { group: id })
   const { people, projects } = await groupOf(tx, id)
   const roles = (await groupHasRoles(tx, [id])) ? await peopleOfHolder(tx, { kind: 'group', id }) : []
+  for (const budget of await budgetsGoWith(tx, [id])) await record(env, tx, actor, 'budgets.group_deleted', { type: 'organization', id: tx.orgId }, budget)
   await tx.named('studio.groups.delete')`delete from org_groups where org_id = ${tx.orgId} and id = ${id}`
   await record(env, tx, actor, 'studio.group.deleted', { type: 'org_group', id }, { people, projects, ...why(reason) })
   await rightsChanged(tx, roles, new Date(env.now()))

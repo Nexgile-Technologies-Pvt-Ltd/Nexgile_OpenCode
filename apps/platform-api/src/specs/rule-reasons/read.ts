@@ -51,14 +51,28 @@ export async function hiddenFrom(tx: OrgTx, projectId: string, viewer: Pick<View
 const SEEN = (tx: OrgTx, hidden: Hidden) => tx.fragment`
   (w.file_id is null or not (w.file_id = any(${uuidArray(hidden.files)}::uuid[]))) and (w.repository_id is null or not (w.repository_id = any(${uuidArray([...hidden.repositories])}::uuid[])))`
 
+/** The project's features of today are looked up once. As a condition on each rule they are looked up for each: 0.4 s for 60,000 rules. */
+const FEATURES = (tx: OrgTx, projectId: string, documentId: string | null) => tx.fragment`
+  features as materialized (
+    select d.id, d.title, d.name as slug from spec_documents d
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and (${documentId}::uuid is null or d.id = ${documentId}::uuid)
+      and d.deleted_at is null and d.retired_at is null and d.kind = 'feature' and d.spec_id is null
+  )`
+const RULES_IN_FEATURES = (tx: OrgTx, projectId: string, documentId: string | null) => tx.fragment`
+  select r.id, r.document_id, r.ref, r.anchor, r.text, r.position, r.text_key, d.title, d.slug
+  from (${RULES(
+    tx,
+    tx.fragment`f.project_id = ${projectId} and (${documentId}::uuid is null or f.document_id = ${documentId}::uuid) and f.document_id in (select id from features)`,
+  )}) r join features d on d.id = r.document_id where ${HOLDS(tx, tx.fragment`r`)}`
+/** For numbers: neither the words of the rules nor their places among the sources, which have to be sorted for. */
+const RULES_TO_COUNT = (tx: OrgTx, projectId: string) => tx.fragment`
+  select f.id, f.text_key from feature_rules f
+  where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.gone_at is null and f.document_id in (select id from features) and ${HOLDS(tx, tx.fragment`f`)}`
+
 /** Every rule in the text of the project's features with its state: `states`, one row each, and `pairs`, those that the person sees. */
-const STATES = (tx: OrgTx, projectId: string, hidden: Hidden, documentId: string | null = null) => tx.fragment`
-  live as materialized (
-    select r.id, r.document_id, r.ref, r.anchor, r.text, r.position, r.text_key, d.title, d.name as slug from (${RULES(
-      tx,
-      tx.fragment`f.project_id = ${projectId} and (${documentId}::uuid is null or f.document_id = ${documentId}::uuid)
-        and exists (select 1 from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature' and d.spec_id is null)`,
-    )}) r join spec_documents d on d.org_id = ${tx.orgId} and d.id = r.document_id where ${HOLDS(tx, tx.fragment`r`)}
+const STATES = (tx: OrgTx, projectId: string, hidden: Hidden, { documentId = null, isToCount = false }: { documentId?: string | null; isToCount?: boolean } = {}) => tx.fragment`
+  ${FEATURES(tx, projectId, documentId)}, live as materialized (
+    ${isToCount ? RULES_TO_COUNT(tx, projectId) : RULES_IN_FEATURES(tx, projectId, documentId)}
   ), pairs as materialized (
     select p.*, w.outcome from rule_reason_pairs p join rule_wishes w on w.org_id = p.org_id and w.id = p.wish_id
     where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and ${SEEN(tx, hidden)}
@@ -94,7 +108,7 @@ async function linesRead(tx: OrgTx, projectId: string): Promise<{ done: number; 
 export async function ruleReasons(tx: OrgTx, projectId: string, viewer: Viewer): Promise<RuleReasons> {
   const check = await readCheck(tx, { projectId })
   const hidden = await hiddenFrom(tx, projectId, viewer)
-  const states = await tx.named('specs.rule_reasons.numbers')<{ state: RuleReasonState; n: number }>`with ${STATES(tx, projectId, hidden)} select state, count(*)::int as n from states group by state`
+  const states = await tx.named('specs.rule_reasons.numbers')<{ state: RuleReasonState; n: number }>`with ${STATES(tx, projectId, hidden, { isToCount: true })} select state, count(*)::int as n from states group by state`
   const of = (state: RuleReasonState) => states.find((s) => s.state === state)?.n ?? 0
   const [wishes] = await tx.named('specs.rule_reasons.wish_numbers')<RuleReasons['wishes']>`
     select count(*) filter (where w.kind = 'ticket')::int as tickets, count(*) filter (where w.kind = 'request')::int as requests, count(*) filter (where w.kind = 'change')::int as changes,
@@ -277,7 +291,7 @@ export async function ruleReasonRows(tx: OrgTx, projectId: string, viewer: Viewe
   }
   const search = query.search ? like(query.search.replaceAll('\0', '')) : null
   const rows = await tx.named('specs.rule_reasons.page')<StateRow>`
-    with ${STATES(tx, projectId, hidden, query.documentId ?? null)}
+    with ${STATES(tx, projectId, hidden, { documentId: query.documentId ?? null })}
     select ${STATE_ROW(tx)} from states s
     where (${query.state ?? null}::text is null or s.state = ${query.state ?? null} or (${query.state === 'fits'} and s.state in ('kept', 'reason'))) and (${search}::text is null or s.text ilike ${search} or s.ref ilike ${search} or s.title ilike ${search}
         or exists (select 1 from fitting f join pairs p on p.id = f.id join rule_wishes w on w.org_id = p.org_id and w.id = p.wish_id where f.rule_id = s.id and w.name || ' ' || w.title ilike ${search}))
@@ -321,7 +335,7 @@ export async function reasonsOfRules(tx: OrgTx, projectId: string, viewer: Pick<
   const documents = await tx.named('specs.rule_reasons.documents')<{ id: string }>`select distinct document_id as id from feature_rules where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${ids}::uuid[])`
   const one = documents.length === 1 ? documents[0]!.id : null
   const rows = await tx.named('specs.rule_reasons.of_rules')<StateRow & { since: string | null }>`
-    with ${STATES(tx, projectId, hidden, one)}
+    with ${STATES(tx, projectId, hidden, { documentId: one })}
     select ${STATE_ROW(tx)}, (select to_char(r.since, 'YYYY-MM-DD') from rule_reason_rules r where r.org_id = ${tx.orgId} and r.rule_id = s.id) as since from states s where s.id = any(${ids}::uuid[])`
   const keys = new Map(rows.map((r) => [r.id, r.textKey]))
   const pairs = await tx.named('specs.rule_reasons.pairs_of_rules')<Omit<ShownPair, 'textKey'>>`

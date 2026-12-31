@@ -13,11 +13,14 @@ export interface BetweenFormProps {
   onSet(ends: Ends): void
 }
 
-const PLAIN = /^-?\d{1,15}(?:\.\d{1,6})?$/
+const PLAIN = /^-?\d{1,15}(?:[.,]\d{1,6})?$/
+/** "1,250" is 1250 for some people and 1.25 for others. Nobody guesses which. */
+const TWO_WAYS = /,\d{3}$/
 /** What was typed, or why it is no such pair. */
 export function endsIn(way: BetweenFormProps['way'], typed: Ends): { ends: Ends } | { wrong: 'number' | 'order' } {
-  const [from, to] = typed.map((end) => (way === 'days' ? end : end?.replace(',', '.') ?? null)?.trim() || null) as [string | null, string | null]
-  if (way !== 'days' && [from, to].some((end) => end !== null && (!PLAIN.test(end) || (way === 'money' && end.startsWith('-'))))) return { wrong: 'number' }
+  const said = typed.map((end) => end?.trim() || null)
+  if (way !== 'days' && said.some((end) => end !== null && (!PLAIN.test(end) || TWO_WAYS.test(end) || (way === 'money' && end.startsWith('-'))))) return { wrong: 'number' }
+  const [from, to] = said.map((end) => end?.replace(',', '.') ?? null) as [string | null, string | null]
   if (from !== null && to !== null && (way === 'days' ? from > to : Number(from) > Number(to))) return { wrong: 'order' }
   return { ends: [from, to] }
 }

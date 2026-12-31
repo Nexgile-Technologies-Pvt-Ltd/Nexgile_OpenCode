@@ -19,7 +19,7 @@ import type { ConnectionSession } from '../connections/session.ts'
 import { beside, DAY_MS, EARLY_MS, HOUR_MS, isJson, isOfMeeting, LATE_MS, type Json, lineOf, listOf, type MeetingsOfPerson, type MeetingThere, nameOf, pagesOf, type Participant, refusedWith, RefusedThere, seriesAmong, stringOf, timeOf, type TranscriptPart, type TranscriptThere, webAddressOf } from './place.ts'
 
 const CALENDAR = `https://${GOOGLE_API_HOST}/calendar/v3/calendars/primary/events`
-const FIELDS = 'nextPageToken,items(id,status,visibility,summary,start,end,recurringEventId,organizer(email,displayName),attendees(email,displayName,resource),conferenceData(conferenceId,conferenceSolution(key)))'
+const FIELDS = 'nextPageToken,items(id,status,visibility,summary,start,end,recurringEventId,organizer(email,displayName,self),attendees(email,displayName,resource,self),conferenceData(conferenceId,conferenceSolution(key)))'
 /** `abc-mnop-xyz`. */
 const CODE = /^[a-z0-9-]{3,64}$/i
 /** A transcript that ended so long ago is read as it is, also when Google never says that its document is written. */
@@ -38,7 +38,7 @@ function meetingOf(event: Json): GoogleMeeting | null {
   if (!code || !CODE.test(code) || !startedAt || !endedAt || event.status === 'cancelled') return null
   const series = stringOf(event.recurringEventId, 600)
   const name = nameOf(event.summary)
-  const people = [event.organizer, ...listOf(event.attendees).filter((a) => a.resource !== true)].filter(isJson).map((p) => ({ name: lineOf(p.displayName, 200), address: lineOf(p.email, 320), inside: null }))
+  const people = [event.organizer, ...listOf(event.attendees).filter((a) => a.resource !== true)].filter(isJson).map((p) => ({ name: lineOf(p.displayName, 200), address: lineOf(p.email, 320), inside: p.self === true ? true : null }))
   return {
     externalId: `${code.toLowerCase()}/${startedAt.toISOString()}`,
     ref: code.toLowerCase(),

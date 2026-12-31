@@ -19,6 +19,7 @@ internal static class Api
         connections.test POST /api/v1/areas/{area}/connections/{connection}/test
         connections.uses GET /api/v1/areas/{area}/connections/{connection}/uses
         connections.changes GET /api/v1/areas/{area}/connections/{connection}/changes
+        connection_choices.list GET /api/v1/areas/{area}/connection-choices
         secrets.list GET /api/v1/areas/{area}/secrets
         secrets.make POST /api/v1/areas/{area}/secrets
         secrets.choices GET /api/v1/areas/{area}/secret-choices
@@ -156,6 +157,8 @@ internal static class Api
         knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+        knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
+        knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
         knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
         knowledge_groups.list GET /api/v1/areas/{area}/knowledge-groups
         knowledge_groups.search POST /api/v1/areas/{area}/knowledge-groups/search
@@ -212,6 +215,8 @@ internal static class Api
         knowledge_bases.source_pages GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/pages
         knowledge_bases.take_page_again POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/take-again
         knowledge_bases.source_readings GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/readings
+        knowledge_bases.source_news GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/news
+        knowledge_bases.ask_for_notices POST /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/notices
         memory.list GET /api/v1/areas/{area}/memory
         memory.entries GET /api/v1/areas/{area}/memory-list
         memory.kinds GET /api/v1/areas/{area}/memory-kinds
@@ -298,6 +303,8 @@ internal static class Api
         files.page GET /api/v1/areas/{area}/files/{file}/pages/{page}
         files.page_picture GET /api/v1/areas/{area}/files/{file}/pages/{page}/picture
         files.table GET /api/v1/areas/{area}/files/{file}/table
+        outside_places.get GET /api/v1/areas/{area}/outside-places
+        page_reading.get GET /api/v1/areas/{area}/page-reading
         files.versions GET /api/v1/areas/{area}/files/{file}/versions
         files.lines GET /api/v1/areas/{area}/files/{file}/lines
         files.text GET /api/v1/areas/{area}/files/{file}/text
@@ -779,6 +786,8 @@ public sealed record StartFormNeedsPerson
 public sealed record StartFormFiles
 {
     [JsonPropertyName("most")] public long Most { get; init; }
+    [JsonPropertyName("ofArea")] public long OfArea { get; init; }
+    [JsonPropertyName("together")] public long? Together { get; init; }
     [JsonPropertyName("lookedBy")] public string? LookedBy { get; init; }
 }
 
@@ -788,6 +797,49 @@ public sealed record StartFormExamples
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
     [JsonPropertyName("title")] public string Title { get; init; } = null!;
     [JsonPropertyName("input")] public IReadOnlyDictionary<string, JsonElement> Input { get; init; } = null!;
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormConnectionsChoicesLeadsTo
+{
+    [JsonPropertyName("connection")] public string Connection { get; init; } = null!;
+    [JsonPropertyName("kind")] public string? Kind { get; init; }
+    [JsonPropertyName("host")] public string? Host { get; init; }
+    /// <summary>works, away, paused, not_tested, gone</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = null!;
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormConnectionsChoicesForKeys
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("name")] public string? Name { get; init; }
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormConnectionsChoicesFor
+{
+    [JsonPropertyName("roles")] public IReadOnlyList<string> Roles { get; init; } = null!;
+    [JsonPropertyName("keys")] public IReadOnlyList<StartFormConnectionsChoicesForKeys> Keys { get; init; } = null!;
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormConnectionsChoices
+{
+    [JsonPropertyName("key")] public string Key { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+    [JsonPropertyName("isForYou")] public bool IsForYou { get; init; }
+    [JsonPropertyName("leadsTo")] public StartFormConnectionsChoicesLeadsTo? LeadsTo { get; init; }
+    [JsonPropertyName("for")] public StartFormConnectionsChoicesFor? For { get; init; }
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormConnections
+{
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("title")] public string? Title { get; init; }
+    [JsonPropertyName("usual")] public string? Usual { get; init; }
+    [JsonPropertyName("choices")] public IReadOnlyList<StartFormConnectionsChoices> Choices { get; init; } = null!;
 }
 
 /// <summary>Of <c>starts.form</c>.</summary>
@@ -807,6 +859,7 @@ public sealed record StartForm
     [JsonPropertyName("isInYourName")] public bool IsInYourName { get; init; }
     [JsonPropertyName("files")] public StartFormFiles? Files { get; init; }
     [JsonPropertyName("examples")] public IReadOnlyList<StartFormExamples> Examples { get; init; } = null!;
+    [JsonPropertyName("connections")] public IReadOnlyList<StartFormConnections> Connections { get; init; } = null!;
 }
 
 /// <summary>Of <c>runs.start</c>.</summary>
@@ -835,6 +888,7 @@ public sealed record StartRequestTryAgain
 public sealed record StartRequest
 {
     [JsonPropertyName("input")] public IReadOnlyDictionary<string, JsonElement> Input { get; init; } = null!;
+    [JsonPropertyName("connections")] public IReadOnlyDictionary<string, string>? Connections { get; init; }
     [JsonPropertyName("package")] public string? Package { get; init; }
     [JsonPropertyName("trigger")] public string? Trigger { get; init; }
     [JsonPropertyName("inMyName")] public bool? InMyName { get; init; }
@@ -972,6 +1026,23 @@ public sealed record FileInfoRecognised
 }
 
 /// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoBaseDocument
+{
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+    [JsonPropertyName("version")] public long Version { get; init; }
+    [JsonPropertyName("isNow")] public bool IsNow { get; init; }
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoBase
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+    [JsonPropertyName("document")] public FileInfoBaseDocument Document { get; init; } = null!;
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
 public sealed record FileInfo
 {
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
@@ -995,6 +1066,7 @@ public sealed record FileInfo
     [JsonPropertyName("read")] public FileInfoRead? Read { get; init; }
     [JsonPropertyName("recognised")] public FileInfoRecognised? Recognised { get; init; }
     [JsonPropertyName("hasPictures")] public bool HasPictures { get; init; }
+    [JsonPropertyName("base")] public FileInfoBase? Base { get; init; }
 }
 
 /// <summary>Of <c>runs.files</c>.</summary>
@@ -1113,9 +1185,16 @@ public sealed record RunRowStartedBy
 }
 
 /// <summary>Of <c>runs.list</c>.</summary>
+public sealed record RunRowWaitsForPages
+{
+    [JsonPropertyName("read")] public long Read { get; init; }
+    [JsonPropertyName("of")] public long Of { get; init; }
+}
+
+/// <summary>Of <c>runs.list</c>.</summary>
 public sealed record RunRowWaitsFor
 {
-    /// <summary>approval, question, event, time, worker, agent, connection</summary>
+    /// <summary>approval, question, event, time, worker, agent, connection, file</summary>
     [JsonPropertyName("about")] public string About { get; init; } = null!;
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
     [JsonPropertyName("role")] public string? Role { get; init; }
@@ -1124,6 +1203,7 @@ public sealed record RunRowWaitsFor
     [JsonPropertyName("key")] public string? Key { get; init; }
     [JsonPropertyName("since")] public DateTimeOffset Since { get; init; }
     [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
+    [JsonPropertyName("pages")] public RunRowWaitsForPages? Pages { get; init; }
 }
 
 /// <summary>Of <c>runs.list</c>.</summary>
@@ -1131,6 +1211,15 @@ public sealed record RunRowDoor
 {
     [JsonPropertyName("agent")] public string Agent { get; init; } = null!;
     [JsonPropertyName("namedCase")] public bool NamedCase { get; init; }
+}
+
+/// <summary>Of <c>runs.list</c>.</summary>
+public sealed record RunRowConnections
+{
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("nameTitle")] public string? NameTitle { get; init; }
+    [JsonPropertyName("key")] public string Key { get; init; } = null!;
+    [JsonPropertyName("title")] public string? Title { get; init; }
 }
 
 /// <summary>Of <c>runs.list</c>.</summary>
@@ -1171,6 +1260,7 @@ public sealed record RunRow
     [JsonPropertyName("costUsd")] public string CostUsd { get; init; } = null!;
     [JsonPropertyName("waitsFor")] public IReadOnlyList<RunRowWaitsFor> WaitsFor { get; init; } = null!;
     [JsonPropertyName("door")] public RunRowDoor? Door { get; init; }
+    [JsonPropertyName("connections")] public IReadOnlyList<RunRowConnections>? Connections { get; init; }
     [JsonPropertyName("workflowTitle")] public string? WorkflowTitle { get; init; }
     [JsonPropertyName("facts")] public RunRowFacts? Facts { get; init; }
 }
@@ -1193,9 +1283,16 @@ public sealed record RunInfoStartedBy
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoWaitsForPages
+{
+    [JsonPropertyName("read")] public long Read { get; init; }
+    [JsonPropertyName("of")] public long Of { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoWaitsFor
 {
-    /// <summary>approval, question, event, time, worker, agent, connection</summary>
+    /// <summary>approval, question, event, time, worker, agent, connection, file</summary>
     [JsonPropertyName("about")] public string About { get; init; } = null!;
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
     [JsonPropertyName("role")] public string? Role { get; init; }
@@ -1204,6 +1301,7 @@ public sealed record RunInfoWaitsFor
     [JsonPropertyName("key")] public string? Key { get; init; }
     [JsonPropertyName("since")] public DateTimeOffset Since { get; init; }
     [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
+    [JsonPropertyName("pages")] public RunInfoWaitsForPages? Pages { get; init; }
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
@@ -1211,6 +1309,15 @@ public sealed record RunInfoDoor
 {
     [JsonPropertyName("agent")] public string Agent { get; init; } = null!;
     [JsonPropertyName("namedCase")] public bool NamedCase { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoConnections
+{
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("nameTitle")] public string? NameTitle { get; init; }
+    [JsonPropertyName("key")] public string Key { get; init; } = null!;
+    [JsonPropertyName("title")] public string? Title { get; init; }
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
@@ -1481,6 +1588,7 @@ public sealed record RunInfo
     [JsonPropertyName("costUsd")] public string CostUsd { get; init; } = null!;
     [JsonPropertyName("waitsFor")] public IReadOnlyList<RunInfoWaitsFor> WaitsFor { get; init; } = null!;
     [JsonPropertyName("door")] public RunInfoDoor? Door { get; init; }
+    [JsonPropertyName("connections")] public IReadOnlyList<RunInfoConnections>? Connections { get; init; }
     [JsonPropertyName("release")] public RunInfoRelease Release { get; init; } = null!;
     [JsonPropertyName("parentRunId")] public string? ParentRunId { get; init; }
     [JsonPropertyName("children")] public IReadOnlyList<RunInfoChildren> Children { get; init; } = null!;

@@ -1464,6 +1464,7 @@ describe("the runner's failures", () => {
     { name: "the runner's timeout", out: { ok: false, error: 'timeout' }, status: 'failed', code: 'timeout' },
     { name: 'a model error', out: { ok: false, error: 'turn_failed', detail: 'provider_5xx' }, status: 'failed', code: 'turn_failed', detail: 'provider_5xx' },
     { name: 'the end of a budget in money', out: { ok: false, error: 'turn_failed', detail: 'budget_ended' }, status: 'failed', code: 'budget_ended', detail: 'budget_ended' },
+    { name: 'calls that failed again and again', out: { ok: false, error: 'turn_failed', detail: 'mistakes' }, status: 'failed', code: 'mistakes', detail: 'mistakes' },
     { name: 'a turn the runner cancelled', out: { ok: false, error: 'canceled' }, status: 'canceled', code: 'canceled' },
     { name: 'ok without a reply', out: { ok: true }, status: 'failed', code: 'turn_failed', detail: 'no_reply' },
   ]
@@ -2065,6 +2066,47 @@ describe('the concurrency limit', () => {
       await w.t.admin`update jobs set run_at = now() where dedupe_key = ${`agent-job:${second}:2`}`
       await dispatchAll()
       expect((await jobRow(second))!.status).toBe('succeeded')
+    } finally {
+      cfg.orgConcurrentJobs = DEFAULTS.orgConcurrentJobs
+      await cancelActive()
+    }
+  })
+  test('a job that waits has the next place, also when the next step of a long run asks for it in the moment in which the last one ended (WLK-2)', async () => {
+    await cancelActive()
+    cfg.orgConcurrentJobs = 1
+    // the next look is ten seconds after the worker's clock, which stands still: here it comes when the test says so
+    const later = (id: string) => w.t.admin`update jobs set run_at = now() + interval '1 hour' where dedupe_key = ${`agent-job:${id}:1`}`
+    const look = (id: string, wait: number) => w.t.admin`update jobs set run_at = now() where dedupe_key = ${`agent-job:${id}:${wait}`}`
+    const end = async (id: string) => {
+      runner.push('specs:agentJobFinished', [ENGINE_WS, result(id, { reply: replyWith(`${ONE_LINE}\nDone.\n`) })])
+      await agentJobWaitsIdle()
+      expect((await jobRow(id))!.status).toBe('succeeded')
+    }
+    try {
+      const [s1, s2, s3] = await Promise.all([newSpec(), newSpec(), newSpec()])
+      script = () => null
+      const run = await created(P.owner, { kind: 'draft', target: 'requirements', specId: s1!.specId })
+      await runQueued()
+      const waits = await created(P.owner, { kind: 'draft', target: 'requirements', specId: s2!.specId })
+      await runQueued()
+      await later(waits)
+      expect([(await jobRow(run))!.status, (await jobRow(waits))!.status]).toEqual(['running', 'queued'])
+      // the place is free, and the next step of the run asks before the one that waits has looked again
+      await end(run)
+      const next = await created(P.owner, { kind: 'draft', target: 'requirements', specId: s3!.specId })
+      await runQueued()
+      await later(next)
+      expect([(await jobRow(waits))!.status, (await jobRow(next))!.status]).toEqual(['queued', 'queued'])
+      await look(waits, 1)
+      await runQueued()
+      expect([(await jobRow(waits))!.status, (await jobRow(next))!.status]).toEqual(['running', 'queued'])
+      await end(waits)
+      // it let the other one go first for one round, and no longer: a job that is stuck cannot hold it back
+      await w.t.admin`update agent_jobs set status = 'queued', finished_at = null, started_at = null where id = ${waits}`
+      await look(next, 1)
+      await runQueued()
+      expect((await jobRow(next))!.status).toBe('running')
+      await end(next)
     } finally {
       cfg.orgConcurrentJobs = DEFAULTS.orgConcurrentJobs
       await cancelActive()

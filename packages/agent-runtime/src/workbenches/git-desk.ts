@@ -83,7 +83,7 @@ export class GitOnBench {
   }
   async accountsOf({ areaId, runId }: Pick<RunScope, 'areaId' | 'runId'>, { agentId }: Pick<WorkOnBench, 'agentId'>): Promise<ReadonlyMap<string, string>> {
     const run = await this.options.store.inArea(areaId, (tx) => getRun(tx, runId), 'workbenches.run')
-    return run === null ? new Map() : (await this.options.facts.accounts(areaId, run.package, { kind: 'agent', id: agentId })).own
+    return run === null ? new Map() : (await this.options.facts.accounts(areaId, run.package, { kind: 'agent', id: agentId }, run.connections)).own
   }
 
   /** Read for each act: what an administrator changes holds from the next one on. */

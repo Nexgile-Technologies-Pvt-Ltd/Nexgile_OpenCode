@@ -32,7 +32,7 @@ import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
 import { firstUserText, stepOf } from './support/run-thread.ts'
 import { collabStatus, editorContent, pasteHtml, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { closeGuests, letIn, sharedPath } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, openShown, specsPaths, test, testBefore, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const MIA = 'member@acme.test'
@@ -108,7 +108,7 @@ test.describe('with runner containers', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
   test.skip(({ browserName }) => browserName !== 'chromium', 'the scripted run is Chromium only')
 
-  test('the whole walk: a system that others built, what it does, what is written about it, what is wrong, and one change that is made safely', async ({ browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {
+  testBefore('the whole walk: a system that others built, what it does, what is written about it, what is wrong, and one change that is made safely', async ({ browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {
     test.setTimeout(1_200_000)
     consoleGuard.allow(/ERR_NETWORK_CHANGED/)
     const team: SpecsTeam = await specsTeam(browser, [...TEAM])

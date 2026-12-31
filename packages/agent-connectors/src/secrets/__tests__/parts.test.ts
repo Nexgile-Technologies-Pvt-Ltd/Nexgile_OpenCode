@@ -9,6 +9,7 @@ test.each([
   ['nothing', 'none', []],
   ['a word that stands there', 'bearer', ['token']],
   ['a header', { header: 'X-Key' }, ['key']],
+  ['a header, and a second word that signs for some addresses', { header: 'X-Key', signs: { below: ['https://hooks.example.com'] } }, ['key', 'signing_key?']],
   ['a password', { basic: { user: 'a' } }, ['password']],
   ['a key in the place of a name', 'key_as_user', ['key']],
   ['a password inside of the message', { soap_header: { user: 'a' } }, ['password']],

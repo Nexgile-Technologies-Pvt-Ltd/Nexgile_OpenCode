@@ -15,10 +15,13 @@ import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, r
 import { homedir, tmpdir } from 'os';
 import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
+import { hostAllowedByRules, rulesOfSession } from '../rule-sets/in-force.ts';
+import type { HeldRules } from '../rule-sets/join.ts';
 import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressPortRoute, type EgressProxy } from './egress-proxy.ts';
 import { applyForcedSandboxSettings, DOCKER_PORTS_FOLDER, DOCKER_SOCKET_NAME, dockerCommandEnv, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_SCREEN_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { gitWriteFolders, threadWorktreeTop } from './git-folders.ts';
+import { CARD_FOLDER, cardCommandEnv, cardDevices, SANDBOX_CARD_ENV } from './graphics.ts';
 import { sessionGitPlace, sessionGitPlaces, type SessionGitPlace } from './session-git.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
 import { SandboxSystems } from './systems.ts';
@@ -77,6 +80,8 @@ export interface WrapSpawnExtra {
   readable?: string[];
   /** RUN-21: `blocked` takes the network away whatever the settings say; nothing here can widen it. */
   network?: 'blocked';
+  /** SHW-6: folders that this command sees, and writes, in place of others. Both exist. With bubblewrap only. */
+  mounts?: readonly { source: string; target: string }[];
 }
 
 /** The folder name an inbound id becomes (RUN-17): `[A-Za-z0-9_-]` only, at most 24 characters. */
@@ -88,6 +93,8 @@ export function inboundFolderName(id: string): string {
 
 export interface SessionSandboxOptions {
   sessionId: string;
+  /** CTL-6: the rules that say which hosts are reached, asked at each connection; false: none, for the runner's own Git. Default: those of the chat `sessionId`. */
+  rulesOf?: (() => HeldRules) | false;
   /** The session's folder (writable inside the sandbox). */
   sessionPath?: string;
   /** The workspace folder (readable inside the sandbox even though the config folder is hidden). Leave it out for a session that is kept from the workspace's others. */
@@ -139,6 +146,11 @@ export interface SessionSandboxOptions {
    * `workspaceRootPath`, since every command of the workspace may install something there.
    */
   system?: () => string | null;
+  /**
+   * The devices of the workspace's graphics card (MCH-10, `graphics.ts`). As with the screen: read on every command, default
+   * `NEXGILE_SANDBOX_CARD`, and none for a session without `workspaceRootPath`.
+   */
+  card?: () => readonly string[];
   /**
    * Whose Git access the commands get where sessions have one of their own (PRQ-6, `session-git.ts`). Read on every command; null:
    * the one that all share. Default: the session's.
@@ -423,6 +435,11 @@ export class SessionSandbox {
     return systemTree(this.options.system ? this.options.system() : this.options.workspaceRootPath ? process.env[SANDBOX_SYSTEM_ENV] : null);
   }
 
+  /** The devices of the workspace's graphics card. */
+  private card(): readonly string[] {
+    return this.options.card ? this.options.card() : this.options.workspaceRootPath ? cardDevices(process.env[SANDBOX_CARD_ENV]) : [];
+  }
+
   /** Every path to hide that exists, except those kept visible. */
   private hiddenPaths(keep: readonly string[]): string[] {
     const extra = this.options.extraHiddenPaths ? this.options.extraHiddenPaths() : sandboxExtrasFromEnv().hidden;
@@ -467,6 +484,8 @@ export class SessionSandbox {
    */
   private egressAllowed(host: string, port: number): boolean {
     const settings = this.settings();
+    // CTL-6: the rules of the chat narrow whatever the settings say
+    if (this.options.rulesOf !== false && !hostAllowedByRules(this.options.rulesOf ? this.options.rulesOf() : rulesOfSession(this.options.sessionId), host, port)) return false;
     if (!settings.enabled || settings.network === 'open') return true;
     if (settings.network === 'blocked') return false;
     return isHostAllowed(host, settings.allowedDomains) && egressPortAllowed(host, port);
@@ -536,6 +555,8 @@ export class SessionSandbox {
     const docker = this.dockerFolder();
     if (docker) readable.push(docker);
     const system = backend.kind === 'bwrap' ? this.systemTree() : null;
+    const card = backend.kind === 'bwrap' ? this.card() : [];
+    if (card.length > 0 && existsSync(CARD_FOLDER)) readable.push(CARD_FOLDER);
     const git = this.cloudGitPaths(workingDir);
     if (!extra.cwdReadOnly) writable.push(...git.writable);
     readable.push(...git.readable, ...this.skillFolders(), ...this.worktreePaths(workingDir));
@@ -589,9 +610,12 @@ export class SessionSandbox {
       ...(systems ? { systems } : {}),
       ...(docker ? { dockerPorts: join(docker, DOCKER_PORTS_FOLDER) } : {}),
       ...(system ? { system } : {}),
+      ...(card.length > 0 ? { devices: card } : {}),
+      ...(extra.mounts?.length ? { mounts: extra.mounts } : {}),
     });
     const bashEnv = process.env[SANDBOX_BASH_ENV_ENV];
     if (bashEnv) plan.env.BASH_ENV = bashEnv;
+    if (card.length > 0) plan.env = { ...cardCommandEnv(), ...plan.env };
     if (screen && existsSync(join(screen, 'X0'))) plan.env = { ...screenCommandEnv(process.env.HOME), ...plan.env };
     if (docker && existsSync(join(docker, DOCKER_SOCKET_NAME))) plan.env = { ...dockerCommandEnv(process.env.HOME), ...plan.env };
     const ownGit = this.ownGit();

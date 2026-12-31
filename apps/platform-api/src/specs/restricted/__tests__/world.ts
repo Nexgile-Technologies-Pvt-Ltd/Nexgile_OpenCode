@@ -56,7 +56,7 @@ export async function freshRestrictedWorld(): Promise<void> {
 }
 
 export async function setFlag(key: string, on: boolean): Promise<void> {
-  flagRows.rows.set(key, { enabled: on })
+  flagRows.rows.set(key, { enabled: on, percent: 100 })
   await flags.refresh()
 }
 

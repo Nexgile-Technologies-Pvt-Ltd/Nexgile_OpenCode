@@ -2,6 +2,7 @@
 import type { CopyRecord } from '../copy.ts'
 
 export const COPY_RECORDS: Readonly<Record<string, () => Promise<CopyRecord>>> = {
+  algolia: async () => (await import('./algolia.json', { with: { type: 'json' } })).default,
   apollo: async () => (await import('./apollo.json', { with: { type: 'json' } })).default,
   arxiv: async () => (await import('./arxiv.json', { with: { type: 'json' } })).default,
   asana: async () => (await import('./asana.json', { with: { type: 'json' } })).default,
@@ -10,6 +11,7 @@ export const COPY_RECORDS: Readonly<Record<string, () => Promise<CopyRecord>>> =
   clickup: async () => (await import('./clickup.json', { with: { type: 'json' } })).default,
   confluence: async () => (await import('./confluence.json', { with: { type: 'json' } })).default,
   'confluence-data-center': async () => (await import('./confluence-data-center.json', { with: { type: 'json' } })).default,
+  contentful: async () => (await import('./contentful.json', { with: { type: 'json' } })).default,
   discord: async () => (await import('./discord.json', { with: { type: 'json' } })).default,
   docusign: async () => (await import('./docusign.json', { with: { type: 'json' } })).default,
   dropbox: async () => (await import('./dropbox.json', { with: { type: 'json' } })).default,
@@ -28,6 +30,7 @@ export const COPY_RECORDS: Readonly<Record<string, () => Promise<CopyRecord>>> =
   linear: async () => (await import('./linear.json', { with: { type: 'json' } })).default,
   linkedin: async () => (await import('./linkedin.json', { with: { type: 'json' } })).default,
   'microsoft-365': async () => (await import('./microsoft-365.json', { with: { type: 'json' } })).default,
+  n8n: async () => (await import('./n8n.json', { with: { type: 'json' } })).default,
   notion: async () => (await import('./notion.json', { with: { type: 'json' } })).default,
   salesforce: async () => (await import('./salesforce.json', { with: { type: 'json' } })).default,
   'sap-s4hana': async () => (await import('./sap-s4hana.json', { with: { type: 'json' } })).default,

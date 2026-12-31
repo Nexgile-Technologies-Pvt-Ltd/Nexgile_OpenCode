@@ -10,7 +10,7 @@ import {
   manyOf, memberAllows, STUDIO_AGENTS_LIMITS, STUDIO_REGISTRY_LIMITS as L, STUDIO_REGISTRY_SORTS,
   type PlatformClient, type StudioRegistryItem, type StudioRegistryList, type StudioRegistrySort, type StudioRegistryView,
 } from '@nexgile/platform-client'
-import { formatNumber, formatRelative } from '../../../format'
+import { browserTimeZone, formatNumber, formatRelative } from '../../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { saveBlobAs } from '../../../settings/audit-export'
@@ -71,7 +71,7 @@ function Named({ said: { named, todo }, filters, orgSlug }: { said: StudioRegist
       {todo.total > 0 && (
         <li className="min-w-0 wrap-anywhere">
           {t('studio.registry.named.todo', { count: todo.total, number: formatNumber(todo.total) })}{' '}
-          <button type="button" onClick={() => { const place = document.getElementById(TODO_ID); place?.scrollIntoView({ block: 'center' }); place?.focus({ preventScroll: true }) }} className={`${LINK} inline-flex min-h-6 items-center underline underline-offset-2 outline-none`} data-named="todo">{t('studio.registry.named.toTodo')}</button>
+          <button type="button" onClick={() => goTo(TODO_ID)} className={`${LINK} inline-flex min-h-6 items-center underline underline-offset-2 outline-none`} data-named="todo">{t('studio.registry.named.toTodo')}</button>
         </li>
       )}
       {lines.map(({ name, words, to }) => <li key={name} className="min-w-0 wrap-anywhere">{words} <ShellLink href={filtersPath(orgSlug, to)} className={`${LINK} inline-flex min-h-6 items-center underline underline-offset-2`} data-named={name}>{t('studio.registry.named.show')}</ShellLink></li>)}
@@ -103,6 +103,8 @@ export function RegistryView({ client, orgId, orgSlug, list, views, onViews, fil
   const csv = useStep(undefined, registryProblem)
   const [dialog, setDialog] = useState<NoteKind | 'value' | 'keep' | 'columns' | 'file' | null>(null)
   const [done, setDone] = useState<string | null>(null)
+  /** What a file wrote. It stands above the list, beside the button that takes files in. */
+  const [taken, setTaken] = useState<string | null>(null)
   // Whoever looks for something else has chosen nothing there yet: what cannot be seen is not changed
   const place = filtersPath('', onlyFilters(filters))
   const [choice, setChoice] = useState<{ place: string; keys: ReadonlySet<string> }>({ place, keys: new Set() })
@@ -119,7 +121,7 @@ export function RegistryView({ client, orgId, orgSlug, list, views, onViews, fil
   const names = said?.choices.notes.filter(({ field }) => field === null).map(({ name }) => name) ?? []
   const isNone = said !== null && said.all === 0 && said.waiting === 0
   const save = () => void csv.run('csv', async () => {
-    const res = await client.download('studio.registry.csv', { params: { orgId }, query: { ...onlyFilters(filters), sort: filters.sort, ...spreadsheetQuery() } })
+    const res = await client.download('studio.registry.csv', { params: { orgId }, query: { ...onlyFilters(filters), sort: filters.sort, timeZone: browserTimeZone() ?? 'UTC', ...spreadsheetQuery() } })
     saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), 'agents.csv'))
   })
   const add = mayEdit && (
@@ -137,13 +139,14 @@ export function RegistryView({ client, orgId, orgSlug, list, views, onViews, fil
           {said && !isNone && (
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               {add}
-              {mayEdit && <SecondaryButton onClick={() => { setDone(null); setDialog('file') }} className={HEADER_ACTION} data-registry-take-in=""><FileUp aria-hidden="true" className="size-4 shrink-0" />{t('studio.registry.file.title')}</SecondaryButton>}
+              {mayEdit && <SecondaryButton onClick={() => { setTaken(null); setDialog('file') }} className={HEADER_ACTION} data-registry-take-in=""><FileUp aria-hidden="true" className="size-4 shrink-0" />{t('studio.registry.file.title')}</SecondaryButton>}
               <SecondaryButton onClick={save} disabled={csv.busy !== null} aria-busy={csv.busy !== null} className={HEADER_ACTION} data-registry-csv=""><Download aria-hidden="true" className="size-4 shrink-0" />{t(csv.busy ? 'studio.registry.csv.busy' : 'studio.registry.csv.save')}</SecondaryButton>
             </div>
           )}
         </div>
       </header>
       <Refused error={csv.error} />
+      <SaidHere>{taken && <p className="text-label font-medium" data-file-done="">{taken}</p>}</SaidHere>
       {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
       {!said && error === null && <LoadingRows label={t('studio.agents.loading')} />}
       {isNone && (
@@ -184,14 +187,14 @@ export function RegistryView({ client, orgId, orgSlug, list, views, onViews, fil
                 />
               )}
               <div className="flex min-w-0 flex-wrap items-start gap-4 empty:hidden" data-registry-cards="">
-                {only && <div className="min-w-0 flex-[5_1_22rem] max-w-full"><AgentNotes key={keyOfItem(only)} client={client} orgId={orgId} item={only} title={t('studio.registry.notes.of', { agent: nameOfItem(only) })} names={names} onChanged={again} /></div>}
+                {only && <div className="min-w-0 flex-[5_1_22rem] max-w-full"><AgentNotes key={keyOfItem(only)} headingId={NOTES_ID} version={JSON.stringify([said.fields, only.notes])} client={client} orgId={orgId} item={only} title={t('studio.registry.notes.of', { agent: nameOfItem(only) })} names={names} onChanged={again} /></div>}
                 {(said.fields.length > 0 || mayDecide) && <div className="min-w-0 flex-[5_1_22rem] max-w-full"><FieldsCard client={client} orgId={orgId} orgSlug={orgSlug} fields={said.fields} mayDecide={mayDecide} onRead={again} /></div>}
                 {said.todo.total > 0 && <div className="min-w-0 flex-[3_1_15rem] max-w-full"><Todo client={client} orgId={orgId} orgSlug={orgSlug} said={said} onChanged={again} /></div>}
               </div>
             </div>
           </div>
           {dialog === 'columns' && <ColumnsDialog said={said} columns={columnsOf(filters)} onSet={(columns) => onFilters(withFilters(filters, { columns: columns ?? undefined }))} onClose={() => setDialog(null)} />}
-          {dialog === 'file' && <FileDialog client={client} orgId={orgId} onRead={again} onDone={setDone} onClose={() => setDialog(null)} />}
+          {dialog === 'file' && <FileDialog client={client} orgId={orgId} onRead={again} onDone={setTaken} onClose={() => setDialog(null)} />}
           {dialog === 'value' && chosen.length > 0 && (
             <ValueDialog
               client={client} orgId={orgId} title={t('studio.registry.note.value')} targets={chosen.map(targetOfRow)} names={names} onChanged={again} onClose={() => setDialog(null)}
@@ -209,6 +212,14 @@ export function RegistryView({ client, orgId, orgSlug, list, views, onViews, fil
       )}
     </div>
   )
+}
+
+const NOTES_ID = 'registry-notes'
+/** Leads to a card below the list, which can be fifty rows away: the keyboard goes on there too. */
+function goTo(id: string): void {
+  const place = document.getElementById(id)
+  place?.scrollIntoView({ block: 'center' })
+  place?.focus({ preventScroll: true })
 }
 
 /** What the row of an agent knows about its notes: every one that the organisation fixes, and those that are columns. */
@@ -267,6 +278,7 @@ function ChosenBar({ items, chosen, mayEdit, now, done, onAll, total, reading, o
           <strong className="font-semibold" data-chosen={count}>{t('studio.registry.chosen.count', { count, number: formatNumber(count) })}</strong>
           {NOTES.map(({ kind, words }) => <SecondaryButton key={kind} onClick={() => onNote(kind)} className="px-3 text-label-sm max-sm:min-h-11" data-note={kind}>{t(words)}</SecondaryButton>)}
           {onAll && total > count && <button type="button" aria-disabled={reading} onClick={() => { if (!reading) void onAll() }} className={`${LINK} min-h-8 outline-none`} data-choose-rest="">{t('studio.registry.chosen.all', { count: total, number: formatNumber(total) })}</button>}
+          {count === 1 && <button type="button" onClick={() => goTo(NOTES_ID)} className={`${LINK} min-h-8 outline-none`} data-see-notes="">{t('studio.registry.notes.see')}</button>}
           <button type="button" onClick={onNone} className={`${LINK} min-h-8 outline-none`} data-choose-none="">{t('studio.registry.chosen.clear')}</button>
         </div>
       ))}

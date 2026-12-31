@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { AUDIT_OVERVIEW_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, ENVIRONMENT_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, OWN_ROLE_ROUTES, ROUTES, type RouteTable, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_MODEL_CHOICE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOOL_TEXTS_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup } from '@nexgile/platform-client'
+import { AUDIT_OVERVIEW_ROUTES, BUDGET_ASK_ROUTES, BUDGET_GROUP_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, INCIDENT_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, ENVIRONMENT_PROPOSAL_ROUTES, ENVIRONMENT_ROUTES, ENVIRONMENT_WORKSPACE_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, MESSAGE_RULE_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, ROUTES, type RouteTable, RULE_SET_ROUTES, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_MODEL_CHOICE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_PROMOTION_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOOL_TEXTS_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -97,6 +97,7 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
       'studio.judges.list', 'studio.judges.create', 'studio.judges.get', 'studio.judges.write', 'studio.judges.version', 'studio.judges.delete',
       'studio.judges.answers', 'studio.judges.addAnswers', 'studio.judges.answer', 'studio.judges.mark', 'studio.judges.deleteAnswer',
       'studio.judges.ofProject', 'studio.judges.use', 'studio.judges.takeAll', 'studio.judges.setSeverity', 'studio.judges.severity', 'studio.judges.measure', 'studio.judges.stop',
+      'studio.judges.propose', 'studio.judges.decide', 'studio.judges.runs', 'studio.judges.try', 'studio.judges.tried', 'studio.judges.stopTry',
       'studio.caseTests.list', 'studio.caseTests.get', 'studio.caseTests.take', 'studio.caseTests.decline',
       'studio.testReports.list', 'studio.testReports.get', 'studio.testReports.file',
       'studio.tests.change', 'studio.tests.ask', 'studio.tests.takeBack', 'studio.tests.accept', 'studio.tests.decline', 'studio.tests.saved', 'studio.tests.lookSaved', 'studio.tests.keepSaved',
@@ -120,8 +121,8 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
     enforcedIn: 'modules/api-tokens/handlers.ts (a new token with a right for Studio)',
   },
   flw: { about: 'Flows: new steps, new starts and new ways to repair a flow, a project as a file, notes on the picture, flows that call another project, decision tables that several projects use, and the design of emails to people outside. While it is off, no Runtime hears of a new design.', routes: ['studio.versions.download', ...Object.keys(STUDIO_NOTE_ROUTES), ...Object.keys(STUDIO_TRY_PIN_ROUTES), ...Object.keys(STUDIO_CLASS_ROUTES), ...Object.keys(STUDIO_PACKAGES_ROUTES), ...Object.keys(STUDIO_DECISION_TABLE_ROUTES), ...Object.keys(STUDIO_MAIL_DESIGN_ROUTES)], enforcedIn: 'studio/tries/routes.ts (the pinned answers of a try)' },
-  sbx: { about: 'Sealed box: code and a computer in a closed place.', routes: [] },
-  lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms. The library of skills holds folders with files and small programs, taken in from a zip, from Git or from the address of a public repository, whose versions a second person approves. 25 ready skills come with the service. Short tours show the first project and the larger new parts. The app store has ready projects for six industries, one list of all projects and a search in the words of people. A project has branches, on which people work side by side, each with the one of its name in the repository; and a new repository can be made for it.', routes: [...Object.keys(STUDIO_REGISTRY_ROUTES), ...Object.keys(STUDIO_SKILL_ROUTES), ...Object.keys(STUDIO_SKILL_SOURCE_ROUTES), ...Object.keys(STUDIO_READY_SKILL_ROUTES), ...Object.keys(STUDIO_TOUR_ROUTES), ...Object.keys(STUDIO_GIVEN_ROUTES), ...Object.keys(STUDIO_BRANCH_ROUTES), 'studio.git.owners', 'studio.git.make'], enforcedIn: 'studio/git (the branches of the repository, and a first commit for an empty one), studio/texts (a new version of a shared text waits for its approval only while it is on), studio/store/routes.ts (the ready projects for one industry, and those that other organisations gave)' },
+  sbx: { about: 'Sealed box: code and a computer in a closed place. While it is off, nobody proposes a judge that is a program, approves one or tries one.', routes: [], enforcedIn: 'studio/judges/routes.ts (a judge that is a program)' },
+  lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms. The library of skills holds folders with files and small programs, taken in from a zip, from Git or from the address of a public repository, whose versions a second person approves. 25 ready skills come with the service. Short tours show the first project and the larger new parts. The app store has ready projects for six industries, one list of all projects and a search in the words of people. A project has branches, on which people work side by side, each with the one of its name in the repository; one is brought into another when somebody has seen what changes and who has to say yes; and a new repository can be made for it.', routes: [...Object.keys(STUDIO_REGISTRY_ROUTES), ...Object.keys(STUDIO_SKILL_ROUTES), ...Object.keys(STUDIO_SKILL_SOURCE_ROUTES), ...Object.keys(STUDIO_READY_SKILL_ROUTES), ...Object.keys(STUDIO_TOUR_ROUTES), ...Object.keys(STUDIO_GIVEN_ROUTES), ...Object.keys(STUDIO_BRANCH_ROUTES), ...Object.keys(STUDIO_PROMOTION_ROUTES), 'studio.git.owners', 'studio.git.make'], enforcedIn: 'studio/git (the branches of the repository, and a first commit for an empty one), studio/texts (a new version of a shared text waits for its approval only while it is on), studio/store/routes.ts (the ready projects for one industry, and those that other organisations gave)' },
   mem: { about: 'Memory: what agents remember, and the pages that show it.', routes: [] },
   hst: {
     about: 'Hosted Runtime: a first try on a Runtime that nobody has to install, and one for real work that Nexgile runs. Each also needs a place to run, which the settings of the installation name (STUDIO_TRIALS_PROVIDER, STUDIO_HOSTED_REAL). While it is off, nobody asks for a trial or opens one, and one that is there sleeps until its last day, when it is deleted; and nobody orders or changes a Runtime for real work, while one that is there goes on.',
@@ -185,7 +186,7 @@ export const FLAGS = [
   },
   {
     key: 'cloud.findings',
-    description: 'The page Security in Cowork: one list of what is weak in the code of an organisation, from every source, with its repair (SCN-1). Off: the page and its routes are not there, and no source brings anything into the list; what is in it stays.',
+    description: 'The page Security in Cowork: one list of what is weak in the code of an organisation, from every source, with its repair (SCN-1), also of other scanners that it reads, and in groups (SCN-3). Off: the page and its routes are not there, no scanner is read or written to, and no source brings anything into the list; what is in it stays.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
@@ -195,9 +196,11 @@ export const FLAGS = [
       routes: [
         'security.findings.list', 'security.findings.get', 'security.findings.state', 'security.findings.assign', 'security.findings.severity', 'security.groups.list', 'security.numbers.get', 'security.file.get', 'security.file.take',
         'security.repairs.start', 'security.settings.get', 'security.settings.set',
+        'security.sources.list', 'security.sources.add', 'security.sources.change', 'security.sources.remove', 'security.sources.read', 'security.sources.projects', 'security.sources.project',
+        'security.batches.offer', 'security.batches.list', 'security.batches.start', 'security.batches.stop',
       ],
     },
-    enforcedIn: 'security/findings/take.ts (what sources bring), follow.ts (what Git hosts tell) and tell.ts (messages, and the end of an acceptance)',
+    enforcedIn: 'security/findings/take.ts (what sources bring), follow.ts (what Git hosts tell), tell.ts (messages, and the end of an acceptance), security/sources/jobs.ts (other scanners) and security/batches/run.ts (repair in groups)',
   },
   {
     key: 'cloud.weakness_search',
@@ -213,6 +216,19 @@ export const FLAGS = [
     enforcedIn: 'security/search/run.ts (each step of a search) and schedule.ts (searches that begin by themselves), per organisation, together with `cloud.findings`',
   },
   {
+    key: 'cloud.incident_agent',
+    description:
+      'The agent that looks into alarms in Cowork (AUT-6): an alarm of a Specs project starts a thread that only reads, which reports the probable cause to a channel and, where that was allowed, a second thread prepares the repair as a pull request. Off: the pages and their routes are not there, an alarm starts nothing, and threads that work go on.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-27',
+    needsAi: true,
+    gates: { routes: Object.keys(INCIDENT_ROUTES) },
+    enforcedIn: 'incidents/gather.ts (alarms that come in), incidents/begin.ts (its threads), incidents/tell.ts (what it reports) and feedback/alarms/view.ts (the card on an item of the feedback), per organisation, together with `cloud.start_outside`',
+  },
+  {
     key: 'cloud.environments',
     description: 'Environments that are built ahead in Cowork (MCH-3): what the code of a repository needs is built on a machine without people, and new workspaces start with it. Off: the page and its routes are not there, a build that runs is stopped, none begins, and new workspaces start with an empty disk; what was built stays.',
     owner: OWNER,
@@ -220,7 +236,7 @@ export const FLAGS = [
     defaultOn: false,
     created: '2026-12-30',
     expires: '2027-06-27',
-    gates: { routes: Object.keys(ENVIRONMENT_ROUTES) },
+    gates: { routes: [...Object.keys(ENVIRONMENT_ROUTES), ...Object.keys(ENVIRONMENT_PROPOSAL_ROUTES), ...Object.keys(ENVIRONMENT_WORKSPACE_ROUTES)] },
     enforcedIn: 'environments/advance.ts (builds that run), environments/due.ts (builds that begin by themselves), environments/choose.ts (what a new workspace starts with)',
   },
   {
@@ -284,7 +300,7 @@ export const FLAGS = [
   {
     key: 'cloud.ticket_agents',
     description:
-      'An agent in the tickets of a tracker that Specs follows (DOR-7): a ticket that is assigned to the account of the connection, or a comment that mentions it, starts a thread of Cowork, which answers in the ticket. Off: nothing starts from a ticket and no comment is taken; the label starts work as before; agents that work go on, stop with their ticket, and write their report.',
+      'An agent in the tickets of a tracker that Specs follows (DOR-7): a ticket that is assigned to the account of the connection, or a comment that mentions it, starts a thread of Cowork, which answers in the ticket. Off: nothing starts from a ticket and no comment is taken; the label starts work as before; agents that work go on, stop with their ticket, and write their report. Linear is connected as a tracker (DOR-8) only while it is on: off, no new connection to it is made, and one that is there goes on.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
@@ -293,6 +309,19 @@ export const FLAGS = [
     expires: '2027-06-28',
     gates: { routes: ['ticketStarts.list', 'ticketStarts.read', 'ticketStarts.update', 'ticketStarts.updateWriting'] },
     enforcedIn: '`ticketAgentsOn` of automations/ticket-starts (decide.ts: nothing starts and no comment is taken; news.ts: only agents that work hear of their tickets). `cloud.start_outside`, `specs.trackers`, `specs.tracker_sync` and `specs.tracker_sending` stop it too',
+  },
+  {
+    key: 'cloud.chat_programs',
+    description:
+      'Threads of Cowork that people start and follow from a chat program (DOR-4): they mention the bot, it asks what it needs to know with buttons, and one message there follows the thread. Off: the bot hears and says nothing, and the page Settings, Chat programs is not there; threads that it started go on in the app; what is connected and who is linked stays.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['chatPrograms.list', 'chatPrograms.connect', 'chatPrograms.update', 'chatPrograms.check', 'chatPrograms.problems', 'chatPrograms.remove', 'chatPrograms.rooms', 'chatPrograms.readRoom', 'chatPrograms.updateRoom', 'chatPrograms.people', 'chatPrograms.unlink', 'chatPrograms.lookAtLink', 'chatPrograms.claimLink'] },
+    enforcedIn: '`chatProgramsOn` of cowork/chat (hear.ts: an event is refused, once its program proved to have sent it; desk.ts: what came before waits; say.ts: nothing is said; jobs.ts: nothing is swept). `cloud.start_outside` stops it too',
   },
   {
     key: 'cloud.browser_tool',
@@ -406,6 +435,18 @@ export const FLAGS = [
     enforcedIn: 'relay/systems/service.ts (requireOn, forRunner), relay/systems/tunnels.ts (each connection when it is opened, and every 20 seconds) and relay/systems/sockets.ts, per organisation',
   },
   {
+    key: 'cloud.ip_list',
+    description:
+      "The addresses from which an organisation is reached (CTL-4, docs/cloud/allowed-addresses.md): while on for an organisation, its Owners and Admins say under Settings, Sign-in and data from which addresses people, their tokens and the tokens of the organisation come, only watch who would be refused, and turn the list on. Off by default, because a wrong list keeps a whole company out: it is turned on for one organisation at a time, after its steps on #2294. Off: 403 feature_disabled for the page, no list counts, and everybody comes in from anywhere within 10 seconds, as ever; what was set stays. An organisation that turned the part off itself keeps its list: otherwise that would be the way around it.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['addressList.get', 'addressList.set', 'addressList.refusals'] },
+    enforcedIn: 'modules/address-lists/address-lists.ts (asked by authz/authorize.ts for every caller of an organisation, by the sockets and streams at least twice a minute, and by the pages of a person), per organisation',
+  },
+  {
     key: 'cloud.personal_sign_ins',
     description:
       "Sources that each person signs in to with their own account (CTL-7, docs/cloud/personal-sign-ins.md): while on for an organisation, its Owners and Admins choose for a source whether one sign-in is for all, each person has their own, or both, a person signs in once under Account, Connected apps, and the agent's calls go out as the person whose message or thread they serve. Off by default, because it changes with whose rights an agent reads and writes in other services: it is turned on for one organisation at a time, after its steps on #2294. Off: 403 feature_disabled for every route of it, a call with a person's sign-in is refused, one that is under way ends within 15 seconds, and each source has the one sign-in of its workspace, as ever. What was chosen, and who is signed in, stays.",
@@ -427,9 +468,21 @@ export const FLAGS = [
     defaultOn: false,
     created: '2026-12-30',
     expires: '2027-06-27',
-    gates: { routes: ['machines.list', 'machines.keys.create', 'machines.keys.withdraw', 'machines.get', 'machines.update', 'machines.remove', 'machines.people.add', 'machines.people.remove', 'machines.empty', 'machines.pools.create', 'machines.pools.update', 'machines.pools.remove', 'workspaces.places'] },
+    gates: { routes: ['machines.list', 'machines.keys.create', 'machines.keys.withdraw', 'machines.get', 'machines.update', 'machines.remove', 'machines.people.add', 'machines.people.remove', 'machines.empty', 'machines.pools.create', 'machines.pools.update', 'machines.pools.remove'] },
     enforcedIn:
-      'modules/own-machines/service.ts (pairing, a new workspace on a machine), modules/own-machines/doors.ts (the connection of a program, looked at again every 10 seconds), per organisation',
+      'modules/own-machines/service.ts (pairing, a new workspace on a machine), modules/own-machines/handlers.ts (workspaces.places, which cloud.gpu_size opens too), modules/own-machines/doors.ts (the connection of a program, looked at again every 10 seconds), per organisation',
+  },
+  {
+    key: 'cloud.gpu_size',
+    description:
+      "The size with a graphics card in our own cloud (MCH-10, docs/cloud/workspaces-and-runners.md): while on for an organisation whose plan names the size gpu, a new workspace, or one that is there, can have a card for itself, on nodes that have one (RUNNER_K8S_GPU_CARD). Such a machine costs many times what the others do, so it takes both: this switch and the plan. Off by default. Off: the size is not offered, a workspace in our cloud that has it does not start until it gets another one, and one that runs goes on until it stops. The cards of an organisation's own machines need neither (cloud.own_machines).",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: {},
+    enforcedIn: 'modules/runners/index.ts (cardOfCloud: a new workspace, another size, each start) and modules/own-machines/handlers.ts (workspaces.places), per organisation',
   },
   {
     key: 'cloud.auto_review',
@@ -443,6 +496,19 @@ export const FLAGS = [
     needsAi: true,
     gates: { routes: ['reviews.repositories.list', 'reviews.repositories.update', 'reviews.overview', 'reviews.numbers.export', 'reviews.missed.run', 'reviews.rules.get', 'reviews.rules.add', 'reviews.kinds.update', 'reviews.get', 'reviews.again', 'reviews.findings.update', 'reviews.findings.fix'] },
     enforcedIn: 'review/pull-request-job.ts (each pull request), review/run.ts (each step of a review), per organisation',
+  },
+  {
+    key: 'cloud.auto_approve',
+    description:
+      "Approving small pull requests by a rule (PRQ-9): an Owner or Admin says for a repository what a pull request must be like (its files, its lines, who opened it, its checks), the rule only watches for 14 days and writes down what it would have approved, and after that it may approve, up to a number a day. Every organisation has the lock \"Agents never approve\", which only an Owner opens. It works on top of cloud.auto_review: what no review looked at is never approved. Each approval has its record, and one that does not hold any more is taken back. It never merges. Off by default. Off: nothing is approved, what stands is taken back within minutes, the routes answer 403 feature_disabled, and Settings does not mention it. Rules, the lock and the record stay.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    needsAi: true,
+    gates: { routes: ['reviews.approvals.overview', 'reviews.approvals.lock', 'reviews.approvals.rules.create', 'reviews.approvals.rules.update', 'reviews.approvals.rules.delete', 'reviews.approvals.records', 'reviews.approvals.takeBack'] },
+    enforcedIn: 'review/approvals/job.ts (each look at a pull request, and once more before the code host is asked), together with cloud.auto_review, per organisation',
   },
   {
     key: 'cloud.dictation_languages',
@@ -460,13 +526,13 @@ export const FLAGS = [
   {
     key: 'cloud.person_budgets',
     description:
-      'Budgets in money (CTL-1): while on for an organisation, its Owners and Admins say what the organisation and each person may spend in a day, a week or a month, whoever pays the model, and each use of a model is counted for them. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes, nothing is counted in money for a person and no budget holds; what was counted before stays. When it is turned on, the use of the two months before is copied once.',
+      'Budgets in money (CTL-1): while on for an organisation, its Owners and Admins say what the organisation, each group and each person may spend in a day, a week or a month, whoever pays the model, whoever is at the end of a budget asks for more, and each use of a model is counted for them. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes, nothing is counted in money for a person and no budget holds; what was counted before stays. When it is turned on, the use of the two months before is copied once.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     created: '2026-12-30',
     expires: '2027-06-27',
-    gates: { routes: Object.keys(BUDGET_ROUTES) },
+    gates: { routes: Object.keys({ ...BUDGET_ROUTES, ...OWN_USE_ROUTES, ...BUDGET_GROUP_ROUTES, ...BUDGET_ASK_ROUTES }) },
     enforcedIn: 'modules/usage/budgets.ts (createBudgetService: every question about a budget, the heartbeat answer and runner.spend), per organisation; the web app through useFlag',
   },
   {
@@ -482,6 +548,31 @@ export const FLAGS = [
     enforcedIn: 'packages/db/src/own-roles.ts (each transaction says it to the database, whose functions own_rights, own_right_held and people_with_own_right answer "none" without it), authz/own-roles.ts and authz/authorize.ts, per organisation; the web app through useFlag',
   },
   {
+    key: 'cloud.rule_sets',
+    description:
+      'Named sets of rules (CTL-6): while on for an organisation, whoever may manage them says in a set what differs from the organisation (models, permission mode, approvals, network, sources, skills, secrets, threads, merging, sharing, size) and gives it to repositories, groups, workspaces, scheduled tasks, automations and the doors for threads from outside. Where several meet, the strictest counts for each rule. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes, no set holds for anybody, and a runner lets go of what it held with its next heartbeat; the sets and where they were given stay stored.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: Object.keys(RULE_SET_ROUTES) },
+    enforcedIn: 'modules/rule-sets/switch.ts (ruleSetsOn: the heartbeat and the start of a runner, the signed answer for it, and each rule that the platform holds itself), per organisation; the web app through useFlag',
+  },
+  {
+    key: 'cloud.message_rules',
+    description:
+      'Rules for messages (CTL-13): while on for an organisation, what people write to an agent, what they attach, the files that it reads and the results of its commands and sources are checked before they go to a model: for personal data, keys, own words and patterns, subjects, files by their name, and by a checking service of the organisation. A rule only writes it down, hides it, asks the person or refuses it. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes, and nothing is checked, in a running workspace from its next heartbeat on; the rules and their record stay stored.',
+    owner: OWNER,
+    needsAi: true,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: Object.keys(MESSAGE_RULE_ROUTES) },
+    enforcedIn: 'modules/message-rules/switch.ts (messageRulesOn: the signed answer for a runner, the chat that needs no workspace, and the record), per organisation; apps/cloud-runner/src/message-rules holds the rules where the agent works; the web app through useFlag',
+  },
+  {
     key: 'cloud.previews',
     description:
       "Preview addresses (SHW-1): an app that runs in a workspace gets an address of its own, which people of the organisation open after they signed in. They share it with a click, comment on it, and find it in the pull request (SHW-2). Off by default until the preview domain and its certificate are there (PLATFORM_PREVIEWS_ADDRESS); it is turned on for one organisation at a time. While it is off nobody makes an address, those that were made lead nobody to an app (within seconds, also for who has one open), and the runners refuse what still comes; when it is on again they work as before.",
@@ -494,6 +585,18 @@ export const FLAGS = [
     enforcedIn: 'modules/previews/door.ts, handlers.ts (previews.open and previews.unlock) and making.ts (runner.previews.create), and the runner, through the heartbeat (apps/cloud-runner/src/previews.ts)',
   },
   {
+    key: 'cloud.web_editor',
+    description:
+      'The editor that developers know, in the browser (SHW-6): whoever may change files and use the terminal in a workspace opens an open build of VS Code there, at a file, a thread or the changes, each person with their own settings and extensions, which come along into their next workspace. A workspace gets it when somebody opens it for the first time. It needs the preview domain (PLATFORM_PREVIEWS_ADDRESS). Off by default, until the release notes say it. While it is off nobody opens one (403 feature_disabled), its addresses lead nowhere within seconds, and the runners end those that run; the settings that people have are kept, and each person can have theirs forgotten.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['webEditor.state', 'webEditor.open', 'webEditor.close'] },
+    enforcedIn: 'modules/previews/door.ts and handlers.ts (previews.open), for the addresses of the kind editor, and the runner, through the heartbeat (apps/cloud-runner/src/web-editor/way.ts); webEditor.forget works whatever this says',
+  },
+  {
     key: 'cloud.handoff',
     description:
       'A chat goes from the desktop app into a workspace and on there, with its folder, its commits and its changes (CLI-5), and back (CLI-6). Off by default; it is turned on for one organisation at a time. While it is off the desktop app does not offer it, nothing can be sent, and what is on its way is not made into a chat (it is deleted after a day). Chats that moved before stay as they are.',
@@ -503,8 +606,8 @@ export const FLAGS = [
     needsAi: true,
     created: '2026-12-31',
     expires: '2027-06-25',
-    gates: { routes: ['chatMoves.targets', 'chatMoves.ask', 'chatMoves.begin', 'chatMoves.part', 'chatMoves.finish', 'chatMoves.get'] },
-    enforcedIn: 'modules/chat-moves/service.ts (the job chat_moves.take), and the runner, through the heartbeat (apps/cloud-runner/src/chat-moves.ts)',
+    gates: { routes: ['chatMoves.targets', 'chatMoves.ask', 'chatMoves.begin', 'chatMoves.part', 'chatMoves.finish', 'chatMoves.get', 'chatMoves.look', 'chatMoves.out', 'chatMoves.content'] },
+    enforcedIn: 'modules/chat-moves/service.ts (the job chat_moves.take), out.ts (the file that a runner stores), and the runner, through the heartbeat (apps/cloud-runner/src/chat-moves.ts)',
   },
   {
     key: 'cloud.push',
@@ -540,8 +643,8 @@ export const FLAGS = [
     needsAi: true,
     created: '2026-12-31',
     expires: '2027-06-28',
-    gates: { routes: ['data.list', 'data.create', 'data.get', 'data.update', 'data.delete', 'data.check', 'data.tables', 'data.table', 'data.ask', 'data.estimate', 'data.questions', 'data.question', 'data.workspaceQuestions'] },
-    enforcedIn: 'the route gates above, data-connections/runner-routes.ts and the runner (databases.ts: a chat is told of none, can ask none and has no tool) and data-connections/jobs.ts (nothing is checked or read)',
+    gates: { routes: ['data.list', 'data.create', 'data.get', 'data.update', 'data.delete', 'data.check', 'data.tables', 'data.table', 'data.ask', 'data.estimate', 'data.questions', 'data.question', 'data.workspaceQuestions', 'data.notes', 'data.addNote', 'data.updateNote', 'data.deleteNote', 'data.askAgain', 'data.pages', 'data.keepPage', 'data.page', 'data.updatePage', 'data.deletePage', 'data.openPage', 'data.places', 'data.addSchedule', 'data.updateSchedule', 'data.deleteSchedule', 'data.sendNow'] },
+    enforcedIn: 'the route gates above, data-connections/runner-routes.ts and the runner (databases.ts: a chat is told of none, can ask none and has no tool) and data-connections/jobs.ts (nothing is checked, read or asked by the clock)',
   },
   {
     key: 'cloud.repository_wiki',
@@ -559,14 +662,14 @@ export const FLAGS = [
   {
     key: 'cloud.pull_request_page',
     description:
-      'Pull requests in Cowork (PRQ-4): a list of the open ones of the connected repositories on GitHub, GitLab, Azure DevOps and Bitbucket that a person may open there, with what waits for them, and a page that shows one with its text, commits, checks and changed files, and with an explanation that the model of the organisation writes. Off by default until the owner turns it on; while off the list and the page are not there, no Git host is asked for them, and everything is as before.',
+      'Pull requests in Cowork (PRQ-4): a list of the open ones of the connected repositories on GitHub, GitLab, Azure DevOps and Bitbucket that a person may open there, with what waits for them, and a page that shows one with its text, commits, checks and changed files, and with an explanation that the model of the organisation writes. There a person also asks about the change, writes comments, sends a review, approves and merges in their own name, and lets an agent repair something (PRQ-5). Off by default until the owner turns it on; while off the list and the page are not there, no Git host is asked for them, and everything is as before.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     created: '2026-12-31',
     expires: '2027-06-28',
-    gates: { routes: ['pullRequests.list', 'pullRequests.look', 'pullRequests.find', 'pullRequests.get', 'pullRequests.commits', 'pullRequests.files', 'pullRequests.differences', 'pullRequests.search', 'pullRequests.picture', 'pullRequests.readFiles', 'pullRequests.explanation', 'pullRequests.explain'] },
-    enforcedIn: 'the route gates above, pull-requests/jobs.ts (no Git host is asked), pull-requests/explain/run.ts (no model is asked) and pull-requests/events.ts (nothing that a host tells is noted)',
+    gates: { routes: ['pullRequests.list', 'pullRequests.look', 'pullRequests.find', 'pullRequests.get', 'pullRequests.commits', 'pullRequests.files', 'pullRequests.differences', 'pullRequests.search', 'pullRequests.picture', 'pullRequests.readFiles', 'pullRequests.explanation', 'pullRequests.explain', 'pullRequestReview.ask', 'pullRequestReview.deleteDraft', 'pullRequestReview.get', 'pullRequestReview.merge', 'pullRequestReview.questions', 'pullRequestReview.repair', 'pullRequestReview.save', 'pullRequestReview.saveDraft', 'pullRequestReview.send', 'pullRequestReview.talk'] },
+    enforcedIn: 'the route gates above, pull-requests/jobs.ts (no Git host is asked), pull-requests/explain/run.ts and pull-requests/ask/run.ts (no model is asked), pull-requests/review/send.ts (nothing is sent) and pull-requests/events.ts (nothing that a host tells is noted)',
   },
   {
     key: 'cloud.thread_machines',

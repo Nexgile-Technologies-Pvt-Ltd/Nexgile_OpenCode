@@ -193,6 +193,9 @@ code host does not answer for 20 seconds does it come later, as a change of its 
 already, the answer comes at once. Only what the thread cost (`costUsd`) grows without a new version. Do not ask in a loop
 without `waitFor`; a token makes at most 300 reading calls in a minute.
 
+With `costKnown: false` the AI model of the thread has no price. Then nobody knows what the thread cost, `costUsd` is 0, and its budget does not stop
+it. An administrator gives the model a price under **Settings, AI**.
+
 ## Let the thread call you
 
 With `callbackUrl` each change of the thread is sent to an address of yours, so that nothing has to wait:

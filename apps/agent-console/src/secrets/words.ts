@@ -1,5 +1,6 @@
 /** What the pages say about the secrets of an area, and where the places are that use one. */
 import type { Answer } from '../api/client.ts'
+import { placeTitle } from '../boxes/places.ts'
 import { pageServiceTitle } from '../files/page-services.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { type AreaOfMe, isHere, maySee, type ConsolePage } from '../pages/index.ts'
@@ -56,6 +57,7 @@ const PAGES: Readonly<Partial<Record<Use['of'], Needs & { at(area: string, page:
   event_address: { needs: 'event_addresses.get', feature: 'event_addresses', at: (area, page) => pathTo(area, { open: { kind: 'address', address: page, event: '' } }) },
   report: { needs: 'usage.planned', feature: 'usage', at: (area) => areaPath(area, 'cost') },
   memory: { needs: 'memory.service', feature: 'memory', at: (area) => areaPath(area, 'memory', 'where') },
+  outside_place: { needs: 'outside_places.get', feature: 'sealed_box', at: (area) => areaPath(area, 'sealed-box') },
 }
 /** Null: it has no page, or none that this person may open. */
 export function pageOf(area: Pick<AreaOfMe, 'id' | 'roles' | 'features'>, { of, page }: Pick<Use, 'of' | 'page'>): string | null {
@@ -106,6 +108,7 @@ export function usedWords({ language, t }: Texts, usedAt: string | null, now: nu
 export function fromWords(t: Texts['t'], from: string): string {
   const [setting = '', part = null] = from.split('#')
   const at = setting.indexOf('.')
-  const of = ({ connections: 'connection', modelConnections: 'model', channels: 'channel', eventAddresses: 'event_address', memoryServices: 'memory', pageServices: 'page_service' } as const)[setting.slice(0, at)]
-  return of ? useWords(t, { of, title: of === 'page_service' ? pageServiceTitle(setting.slice(at + 1)) : setting.slice(at + 1), part: part === 'key' ? null : part }) : visible(from)
+  const of = ({ connections: 'connection', modelConnections: 'model', channels: 'channel', eventAddresses: 'event_address', memoryServices: 'memory', pageServices: 'page_service', outsidePlaces: 'outside_place' } as const)[setting.slice(0, at)]
+  const titled = of === 'page_service' ? pageServiceTitle : of === 'outside_place' ? placeTitle : (name: string) => name
+  return of ? useWords(t, { of, title: titled(setting.slice(at + 1)), part: part === 'key' ? null : part }) : visible(from)
 }

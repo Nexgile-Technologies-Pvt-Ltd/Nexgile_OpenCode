@@ -7,10 +7,11 @@ import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage, WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
 import type { OpenPackage } from '@nexgile/agent-spec/files'
+import { SHAPES_BY_CHOICE } from '@nexgile/agent-spec/content-rules'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
-import { type Agent, type AgentPackage, agentsOfTeam, isAppCall, modelLabelsOf, needsApproval, OWN_KINDS, type Read, scriptsOfWork, walkSteps, type Workbench } from '@nexgile/agent-spec/schema'
+import { type Agent, type AgentPackage, agentsOfTeam, isAppCall, LIST_PLACES, listFormAt, modelLabelsOf, needsApproval, OWN_KINDS, type Read, scriptsOfWork, walkSteps, type Workbench } from '@nexgile/agent-spec/schema'
 import { linksFiles, movesFiles } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
 import { levelsOf, otherCalls } from '@nexgile/agent-spec/others'
@@ -74,6 +75,14 @@ export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: strin
   return { needed: [...needed].sort(), reserves: [...new Set(reserves)].sort() }
 }
 
+/** Whether it does something with a kind of value that is found by choice (GRD-7): in its head, before it keeps a document, or in what a connection may not tell. */
+export function asksForChosen({ manifest: { content_rules: rules }, workflows, connections }: Pick<AgentPackage, 'manifest' | 'workflows' | 'connections'>): boolean {
+  if (rules?.hidden_as !== undefined) return true
+  const kinds: unknown[] = (rules?.data ?? []).flatMap((rule) => rule.kinds)
+  for (const workflow of Object.values(workflows)) walkSteps(workflow, (step) => void (step.kind === 'keep-in-knowledge' && kinds.push(...(step.hide ?? []))))
+  for (const connection of Object.values(connections?.connections ?? {})) if ('hide' in connection && Array.isArray(connection.hide)) kinds.push(...connection.hide)
+  return kinds.some((kind) => SHAPES_BY_CHOICE.some((one) => one === kind))
+}
 /** Whether it names the topics that its agents speak about alone. The model `judge` sorts the texts, or the search by meaning, so an area needs one of the two. */
 export const sortsTopics = ({ manifest }: Pick<AgentPackage, 'manifest'>): boolean => manifest.content_rules?.only_topics !== undefined
 
@@ -143,7 +152,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   // the sentences of an answer are held against what was read (docs/agents/sources-of-answers.md)
   answer_sources: (pkg) => holdsSentences(pkg),
   // its agents speak about their topics alone, or nobody asks them with a text without sense (docs/agents/only-these-topics.md)
-  organization_rules: (pkg) => sortsTopics(pkg) || pkg.manifest.content_rules?.sense !== undefined,
+  // or it does something with links, dates, times, ages or numbers of devices (docs/agents/personal-data.md)
+  organization_rules: (pkg) => sortsTopics(pkg) || pkg.manifest.content_rules?.sense !== undefined || asksForChosen(pkg),
   // it asks agents of other platforms
   a2a: ({ connections }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'a2a'),
   // its reads compare what the question means, and not only its words, or search in a knowledge base of the area
@@ -153,7 +163,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   // a ready connection, a server of Git repositories, or a call that sends XML or reads something else than JSON (docs/agents/xml.md)
   connections: ({ connections, reads, actions }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app' || kind === 'git') || [...Object.values(reads), ...Object.values(actions)].some(({ call }) => 'xml' in call || 'soap' in call || ('answer' in call && call.answer?.kind !== 'file')),
   // it uses flows or agents of other packages, lets others use its own, or has a team of more than two levels (docs/agents/other-packages.md)
-  flows: (pkg) => usesOthers(pkg),
+  // or its agents get lists in a short form (docs/agents/short-lists.md)
+  flows: (pkg) => usesOthers(pkg) || Object.values(pkg.agents).some(({ lists }) => LIST_PLACES.some((place) => listFormAt(lists, place) !== 'json')),
   // its steps or its agents write files (docs/agents/written-files.md), or a system gets one or gives one (docs/agents/http.md#files)
   files: (pkg) => writesFiles(pkg) || [...Object.values(pkg.reads), ...Object.values(pkg.actions)].some(movesFiles),
   // a system gets an address and fetches the file by itself (docs/agents/files.md#links-to-a-file)

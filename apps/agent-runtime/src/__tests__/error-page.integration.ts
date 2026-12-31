@@ -28,7 +28,8 @@ let program: Program
 let people: Record<'nobody' | 'a session that is over' | 'without a role' | 'builder' | 'approver' | 'key that never was' | 'worker', TestCaller>
 beforeAll(async () => {
   // what the requests of these routes need before they can be asked
-  t = await createInstallation((text) => withPeopleInMemory(withFeatures('memory', 'flows')(text)))
+  // the page of a connection needs one to a machine of this network
+  t = await createInstallation((text) => withPeopleInMemory(withFeatures('memory', 'flows')(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'))
   program = await t.start({ connectionsIn: 'database' })
   people = {
     nobody: NOBODY,
@@ -47,7 +48,7 @@ describe('every address that a browser can open', () => {
     let refused = 0
     for (const [name, caller] of Object.entries(people)) {
       const { path, headers } = await ROUTE_FIXTURES[id]!.request(program, [], caller)
-      for (const to of [path, `${path.split('?')[0]}?${'x'.repeat(10)}=1`]) {
+      for (const to of [path, `${path}${path.includes('?') ? '&' : '?'}${'x'.repeat(10)}=1`]) {
         const asProgram = await call(program, caller, 'GET', to, undefined, headers)
         const opened = await call(program, caller, 'GET', to, undefined, { ...headers, ...BROWSER })
         expect([name, to, opened.status]).toEqual([name, to, asProgram.status])

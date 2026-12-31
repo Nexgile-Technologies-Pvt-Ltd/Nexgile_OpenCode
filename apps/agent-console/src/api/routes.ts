@@ -124,6 +124,16 @@ export interface ApiRoutes {
             ip_address: "let_through" | "note" | "hide" | "ask" | "refuse"
             mac_address: "let_through" | "note" | "hide" | "ask" | "refuse"
             location: "let_through" | "note" | "hide" | "ask" | "refuse"
+            link: "let_through" | "note" | "hide" | "ask" | "refuse"
+            date: "let_through" | "note" | "hide" | "ask" | "refuse"
+            time: "let_through" | "note" | "hide" | "ask" | "refuse"
+            age: "let_through" | "note" | "hide" | "ask" | "refuse"
+            device_number: "let_through" | "note" | "hide" | "ask" | "refuse"
+            town: "let_through" | "note" | "hide" | "ask" | "refuse"
+            country: "let_through" | "note" | "hide" | "ask" | "refuse"
+            region: "let_through" | "note" | "hide" | "ask" | "refuse"
+            organisation: "let_through" | "note" | "hide" | "ask" | "refuse"
+            job: "let_through" | "note" | "hide" | "ask" | "refuse"
           }
           from_outside: {
             card: "let_through" | "note" | "hide" | "ask" | "refuse"
@@ -146,6 +156,16 @@ export interface ApiRoutes {
             ip_address: "let_through" | "note" | "hide" | "ask" | "refuse"
             mac_address: "let_through" | "note" | "hide" | "ask" | "refuse"
             location: "let_through" | "note" | "hide" | "ask" | "refuse"
+            link: "let_through" | "note" | "hide" | "ask" | "refuse"
+            date: "let_through" | "note" | "hide" | "ask" | "refuse"
+            time: "let_through" | "note" | "hide" | "ask" | "refuse"
+            age: "let_through" | "note" | "hide" | "ask" | "refuse"
+            device_number: "let_through" | "note" | "hide" | "ask" | "refuse"
+            town: "let_through" | "note" | "hide" | "ask" | "refuse"
+            country: "let_through" | "note" | "hide" | "ask" | "refuse"
+            region: "let_through" | "note" | "hide" | "ask" | "refuse"
+            organisation: "let_through" | "note" | "hide" | "ask" | "refuse"
+            job: "let_through" | "note" | "hide" | "ask" | "refuse"
           }
           to_model: {
             card: "let_through" | "note" | "hide" | "ask" | "refuse"
@@ -168,6 +188,16 @@ export interface ApiRoutes {
             ip_address: "let_through" | "note" | "hide" | "ask" | "refuse"
             mac_address: "let_through" | "note" | "hide" | "ask" | "refuse"
             location: "let_through" | "note" | "hide" | "ask" | "refuse"
+            link: "let_through" | "note" | "hide" | "ask" | "refuse"
+            date: "let_through" | "note" | "hide" | "ask" | "refuse"
+            time: "let_through" | "note" | "hide" | "ask" | "refuse"
+            age: "let_through" | "note" | "hide" | "ask" | "refuse"
+            device_number: "let_through" | "note" | "hide" | "ask" | "refuse"
+            town: "let_through" | "note" | "hide" | "ask" | "refuse"
+            country: "let_through" | "note" | "hide" | "ask" | "refuse"
+            region: "let_through" | "note" | "hide" | "ask" | "refuse"
+            organisation: "let_through" | "note" | "hide" | "ask" | "refuse"
+            job: "let_through" | "note" | "hide" | "ask" | "refuse"
           }
           to_system: {
             card: "let_through" | "note" | "hide" | "ask" | "refuse"
@@ -190,6 +220,16 @@ export interface ApiRoutes {
             ip_address: "let_through" | "note" | "hide" | "ask" | "refuse"
             mac_address: "let_through" | "note" | "hide" | "ask" | "refuse"
             location: "let_through" | "note" | "hide" | "ask" | "refuse"
+            link: "let_through" | "note" | "hide" | "ask" | "refuse"
+            date: "let_through" | "note" | "hide" | "ask" | "refuse"
+            time: "let_through" | "note" | "hide" | "ask" | "refuse"
+            age: "let_through" | "note" | "hide" | "ask" | "refuse"
+            device_number: "let_through" | "note" | "hide" | "ask" | "refuse"
+            town: "let_through" | "note" | "hide" | "ask" | "refuse"
+            country: "let_through" | "note" | "hide" | "ask" | "refuse"
+            region: "let_through" | "note" | "hide" | "ask" | "refuse"
+            organisation: "let_through" | "note" | "hide" | "ask" | "refuse"
+            job: "let_through" | "note" | "hide" | "ask" | "refuse"
           }
         }
         marks: {
@@ -215,8 +255,12 @@ export interface ApiRoutes {
           then: "refuse" | "approval" | "note"
         }>
         readable: Array<string>
-        shownToPeople: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
-        notKept: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
+        shownToPeople: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
+        notKept: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
+        hiddenAs: {
+          date: "moved" | "year" | "whole"
+          link: "person" | "whole"
+        }
         sources: {
           least: string
           below: "person" | "say_so" | "try_again"
@@ -488,7 +532,7 @@ export interface ApiRoutes {
           } | null
           leftOut: {
             readable: Array<string>
-            shownToPeople: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
+            shownToPeople: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
           }
         } | null
         packages: Array<{
@@ -496,7 +540,7 @@ export interface ApiRoutes {
           title: string
           version: string
           data: Array<{
-            kinds: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
+            kinds: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
             places: Array<"input" | "from_outside" | "to_model" | "to_system">
             then: "let_through" | "note" | "hide" | "ask" | "refuse"
           }>
@@ -563,6 +607,10 @@ export interface ApiRoutes {
               severity: "low" | "medium" | "high" | "critical"
               places: Array<"input" | "from_outside" | "to_model" | "to_system">
             }>
+          }
+          hiddenAs: {
+            date: "moved" | "year" | "whole" | null
+            link: "person" | "whole" | null
           }
           waits: "too_little_memory" | "does_not_start" | "closed" | null
         }> | null
@@ -1228,6 +1276,92 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** The names of packages behind which the area has several connections: which ones, where each leads, who may choose it, and the one that a start without a choice gets. With what a form for a new choice offers. An administrator changes them with `settings.set`. */
+  'connection_choices.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      names: Array<{
+        package: string
+        packageTitle: string | null
+        connection: string
+        setting: {
+          name: string
+          value: unknown
+          from: "file" | "console" | "both" | "program" | "nothing"
+          file: unknown
+          may: "free" | "stricter" | "locked" | "unknown"
+          second: "never" | "looser" | "always"
+          forRuns: "kept" | "at_once"
+          change: {
+            number: number
+            name: string
+            by: {
+              id: string
+              name: string | null
+            }
+            approvedBy: {
+              id: string
+              name: string | null
+            } | null
+            at: string
+            reason: string
+            replaces: number | null
+            backTo: number | null
+          } | null
+          problem: {
+            code: "off" | "locked" | "not_usable"
+            fields: Array<{
+              field: string
+              message: string
+            }>
+          } | null
+        }
+        title: string | null
+        usual: string | null
+        starts: Record<string, string>
+        choices: Array<{
+          key: string
+          title: string
+          leadsTo: {
+            connection: string
+            kind: string | null
+            host: string | null
+            state: "works" | "away" | "paused" | "not_tested" | "gone"
+          }
+          for: {
+            roles: Array<string>
+            keys: Array<{
+              id: string
+              name: string | null
+            }>
+          } | null
+        }>
+        kind: string | null
+        isUnused: boolean
+      }>
+      possible: Array<{
+        package: string
+        packageTitle: string
+        connection: string
+        kind: string
+      }>
+      connections: Array<{
+        connection: string
+        kind: string | null
+        host: string | null
+        state: "works" | "away" | "paused" | "not_tested" | "gone"
+      }>
+      keys: Array<{
+        id: string
+        name: string
+      }>
+      mayChange: boolean
+    }
+  }
   /** The secrets of the area with a name of their own: what each is for, who looks after it, where it lies, who uses it and by when it should be renewed. No value is in the answer. */
   'secrets.list': {
     params: {
@@ -1285,7 +1419,7 @@ export interface ApiRoutes {
         usedAt: string | null
         uses: Array<{
           id: string
-          of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report" | "page_service"
+          of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report" | "page_service" | "outside_place"
           title: string
           page: string | null
           part: string | null
@@ -1451,7 +1585,7 @@ export interface ApiRoutes {
       usedAt: string | null
       uses: Array<{
         id: string
-        of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report" | "page_service"
+        of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report" | "page_service" | "outside_place"
         title: string
         page: string | null
         part: string | null
@@ -1720,7 +1854,7 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public"
             value: string
           }>
           rights?: {
@@ -3520,7 +3654,7 @@ export interface ApiRoutes {
       staysThroughSettings: boolean
     }
   }
-  /** The roles of the area: the five that every area has, and those that its active packages ask for or that somebody has, with what each one is asked for. */
+  /** The roles of the area: the five that every area has, and those that its active packages ask for, that alone may choose a connection or that somebody has, with what each one is asked for. */
   'people.roles': {
     params: {
       area: string
@@ -4606,8 +4740,8 @@ export interface ApiRoutes {
       from?: string
       to?: string
       beside?: "none" | "before" | "year_ago"
-      by?: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "week" | "month"
-      then?: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "week" | "month"
+      by?: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "choice" | "day" | "week" | "month"
+      then?: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "choice" | "day" | "week" | "month"
       columns?: string
       format?: "json" | "csv" | "xlsx"
       language?: "en" | "de"
@@ -4627,8 +4761,8 @@ export interface ApiRoutes {
         }
         isKnown: boolean
       } | null
-      by: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "week" | "month"
-      then: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "week" | "month" | null
+      by: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "choice" | "day" | "week" | "month"
+      then: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "choice" | "day" | "week" | "month" | null
       columns: Array<"runs" | "all_runs" | "talks" | "people" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "cost" | "cost_per_run" | "cost_share" | "middle_time" | "average_time" | "p95_time" | "first_word" | "failed" | "waited" | "score" | "time_saved">
       timeZone: string
       today: string
@@ -4751,6 +4885,16 @@ export interface ApiRoutes {
           costCentre: string
           title: string | null
         } | {
+          by: "choice"
+          package: string
+          title: string | null
+          choices: Array<{
+            name: string
+            nameTitle: string | null
+            key: string
+            title: string | null
+          }>
+        } | {
           by: "day" | "week" | "month"
           at: string
         }
@@ -4825,6 +4969,16 @@ export interface ApiRoutes {
             by: "cost_centre"
             costCentre: string
             title: string | null
+          } | {
+            by: "choice"
+            package: string
+            title: string | null
+            choices: Array<{
+              name: string
+              nameTitle: string | null
+              key: string
+              title: string | null
+            }>
           } | {
             by: "day" | "week" | "month"
             at: string
@@ -6773,22 +6927,22 @@ export interface ApiRoutes {
           input: Array<{
             name: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }>
             value: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }>
             plain?: string | number | boolean
           }>
           files: Array<{
             name: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }>
             text: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }> | null
           }>
           recorded: Array<{
@@ -6799,17 +6953,17 @@ export interface ApiRoutes {
             asked: Array<{
               name: Array<{
                 text: string
-                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
               }>
               value: Array<{
                 text: string
-                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
               }>
               plain?: string | number | boolean
             }>
             gave: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }> | null
             refused: string | null
           }>
@@ -6821,17 +6975,17 @@ export interface ApiRoutes {
             asked: Array<{
               name: Array<{
                 text: string
-                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
               }>
               value: Array<{
                 text: string
-                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
               }>
               plain?: string | number | boolean
             }>
             gave: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }> | null
             refused: string | null
           }>
@@ -6839,11 +6993,11 @@ export interface ApiRoutes {
             connection: string
             title: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }>
             text: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }>
           }>
           memory: Array<{
@@ -6851,11 +7005,11 @@ export interface ApiRoutes {
             title: string
             about: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }> | null
             text: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }>
           }>
           kept: Array<{
@@ -6863,7 +7017,7 @@ export interface ApiRoutes {
             when: "before" | "after"
             value: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }>
           }>
           answers: Array<{
@@ -6874,11 +7028,11 @@ export interface ApiRoutes {
             after: string | null
             value: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }> | null
             reason: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }> | null
           }>
           events: Array<{
@@ -6889,11 +7043,11 @@ export interface ApiRoutes {
             brings: Array<{
               name: Array<{
                 text: string
-                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
               }>
               value: Array<{
                 text: string
-                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
               }>
               plain?: string | number | boolean
             }>
@@ -6908,11 +7062,11 @@ export interface ApiRoutes {
               fields: Array<{
                 name: Array<{
                   text: string
-                  kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                  kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
                 }>
                 value: Array<{
                   text: string
-                  kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                  kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
                 }>
                 plain?: string | number | boolean
               }>
@@ -6920,10 +7074,10 @@ export interface ApiRoutes {
           }
           said: Array<Array<{
             text: string
-            kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
           }>>
           replaced: Array<{
-            kind: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            kind: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             count: number
           }>
           could: {
@@ -7674,22 +7828,22 @@ export interface ApiRoutes {
           input: Array<{
             name: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }>
             value: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }>
             plain?: string | number | boolean
           }>
           files: Array<{
             name: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }>
             text: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }> | null
           }>
           recorded: Array<{
@@ -7700,17 +7854,17 @@ export interface ApiRoutes {
             asked: Array<{
               name: Array<{
                 text: string
-                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
               }>
               value: Array<{
                 text: string
-                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
               }>
               plain?: string | number | boolean
             }>
             gave: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }> | null
             refused: string | null
           }>
@@ -7722,17 +7876,17 @@ export interface ApiRoutes {
             asked: Array<{
               name: Array<{
                 text: string
-                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
               }>
               value: Array<{
                 text: string
-                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
               }>
               plain?: string | number | boolean
             }>
             gave: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }> | null
             refused: string | null
           }>
@@ -7740,11 +7894,11 @@ export interface ApiRoutes {
             connection: string
             title: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }>
             text: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }>
           }>
           memory: Array<{
@@ -7752,11 +7906,11 @@ export interface ApiRoutes {
             title: string
             about: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }> | null
             text: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }>
           }>
           kept: Array<{
@@ -7764,7 +7918,7 @@ export interface ApiRoutes {
             when: "before" | "after"
             value: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }>
           }>
           answers: Array<{
@@ -7775,11 +7929,11 @@ export interface ApiRoutes {
             after: string | null
             value: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }> | null
             reason: Array<{
               text: string
-              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             }> | null
           }>
           events: Array<{
@@ -7790,11 +7944,11 @@ export interface ApiRoutes {
             brings: Array<{
               name: Array<{
                 text: string
-                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
               }>
               value: Array<{
                 text: string
-                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
               }>
               plain?: string | number | boolean
             }>
@@ -7809,11 +7963,11 @@ export interface ApiRoutes {
               fields: Array<{
                 name: Array<{
                   text: string
-                  kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                  kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
                 }>
                 value: Array<{
                   text: string
-                  kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                  kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
                 }>
                 plain?: string | number | boolean
               }>
@@ -7821,10 +7975,10 @@ export interface ApiRoutes {
           }
           said: Array<Array<{
             text: string
-            kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
           }>>
           replaced: Array<{
-            kind: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            kind: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "own" | "id" | "by_hand"
             count: number
           }>
           could: {
@@ -9639,6 +9793,12 @@ export interface ApiRoutes {
             title: string
           }>
         } | null
+        outside: {
+          places: Array<{
+            id: string
+            title: string
+          }>
+        } | null
       } | null
       notHeld: Array<{
         what: string
@@ -9693,6 +9853,12 @@ export interface ApiRoutes {
         } | null
         memory: {
           services: Array<{
+            id: string
+            title: string
+          }>
+        } | null
+        outside: {
+          places: Array<{
             id: string
             title: string
           }>
@@ -9754,6 +9920,12 @@ export interface ApiRoutes {
         } | null
         memory: {
           services: Array<{
+            id: string
+            title: string
+          }>
+        } | null
+        outside: {
+          places: Array<{
             id: string
             title: string
           }>
@@ -9892,7 +10064,7 @@ export interface ApiRoutes {
       requests: Array<{
         number: number
         what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
-        laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "hipaa">
+        laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "privacy-au" | "hipaa">
         came: string
         by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
         who: {
@@ -9905,7 +10077,7 @@ export interface ApiRoutes {
         heard: string | null
         latest: string | null
         dues: Array<{
-          law: "gdpr" | "ccpa" | "pdpa-sg" | "hipaa" | null
+          law: "gdpr" | "ccpa" | "pdpa-sg" | "privacy-au" | "hipaa" | null
           place: string | null
           due: string
           more: string | null
@@ -9938,7 +10110,7 @@ export interface ApiRoutes {
         late: number
         over: number
       }
-      laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "hipaa">
+      laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "privacy-au" | "hipaa">
       today: string
     }
   }
@@ -9951,7 +10123,7 @@ export interface ApiRoutes {
     body: {
       key: string
       what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
-      laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "hipaa">
+      laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "privacy-au" | "hipaa">
       came: string
       by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
       name: string
@@ -9979,7 +10151,7 @@ export interface ApiRoutes {
       heard: string | null
       latest: string | null
       dues: Array<{
-        law: "gdpr" | "ccpa" | "pdpa-sg" | "hipaa" | null
+        law: "gdpr" | "ccpa" | "pdpa-sg" | "privacy-au" | "hipaa" | null
         place: string | null
         due: string
         more: string | null
@@ -9998,7 +10170,7 @@ export interface ApiRoutes {
     answer: {
       number: number
       what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
-      laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "hipaa">
+      laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "privacy-au" | "hipaa">
       came: string
       by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
       who: {
@@ -10011,7 +10183,7 @@ export interface ApiRoutes {
       heard: string | null
       latest: string | null
       dues: Array<{
-        law: "gdpr" | "ccpa" | "pdpa-sg" | "hipaa" | null
+        law: "gdpr" | "ccpa" | "pdpa-sg" | "privacy-au" | "hipaa" | null
         place: string | null
         due: string
         more: string | null
@@ -11204,6 +11376,7 @@ export interface ApiRoutes {
         needsApproval: boolean
         forTests: boolean
         keepDays: number
+        reading: "text" | "everything" | "itself" | null
         state: "empty" | "reads" | "waits" | "unreadable" | "ready"
         index: {
           use: "read" | "write"
@@ -11279,6 +11452,7 @@ export interface ApiRoutes {
       needsApproval?: boolean
       forTests?: boolean
       keepDays?: number
+      reading?: "text" | "everything" | "itself" | null
     }
     answer: {
       id: string
@@ -11294,6 +11468,7 @@ export interface ApiRoutes {
       needsApproval: boolean
       forTests: boolean
       keepDays: number
+      reading: "text" | "everything" | "itself" | null
       state: "empty" | "reads" | "waits" | "unreadable" | "ready"
       index: {
         use: "read" | "write"
@@ -11369,6 +11544,7 @@ export interface ApiRoutes {
       needsApproval: boolean
       forTests: boolean
       keepDays: number
+      reading: "text" | "everything" | "itself" | null
       state: "empty" | "reads" | "waits" | "unreadable" | "ready"
       index: {
         use: "read" | "write"
@@ -11421,6 +11597,7 @@ export interface ApiRoutes {
       changedAt: string
       seen: string
       timeZone: string
+      mostOfAFile: number
     }
   }
   /** Changes the name, the roles, the packages or the rules of a knowledge base. For its owner and an administrator; only an administrator gives it another owner. The record of the area has what was before and after. */
@@ -11441,6 +11618,7 @@ export interface ApiRoutes {
       agents?: Array<string>
       writers?: Array<string>
       needsApproval?: boolean
+      reading?: "text" | "everything" | "itself" | null
       forTests?: boolean
       keepDays?: number
       seen?: string
@@ -11459,6 +11637,7 @@ export interface ApiRoutes {
       needsApproval: boolean
       forTests: boolean
       keepDays: number
+      reading: "text" | "everything" | "itself" | null
       state: "empty" | "reads" | "waits" | "unreadable" | "ready"
       index: {
         use: "read" | "write"
@@ -12829,6 +13008,219 @@ export interface ApiRoutes {
       notAsked: Array<string>
       onlyOwn: Array<string>
       ms: number
+    }
+  }
+  /** How much is read on the pages that are pictures in the documents of a knowledge base: what the base says, and what the area says for all of them, who reads everything on a page and what that costs, and how many such pages there are. `knowledge_bases.set` changes it. For whoever searches in the base. */
+  'knowledge_bases.scans': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      levelOfArea: "text" | "everything" | "itself"
+      reader: {
+        kind: "here" | "model" | "service"
+        name: string
+        title: string | null
+        model: string | null
+        goesTo: string | null
+      } | null
+      why: "no_folder" | "no_model" | "not_seeing" | "no_price" | "no_service" | null
+      usdOfPage: string | null
+      usdOfFile: string | null
+      usdOfDay: string | null
+      pagesOfFile: number
+      measured: {
+        pages: number
+        at: string
+        score: {
+          kinds: Array<{
+            kind: "handwriting" | "tables" | "formulas" | "charts" | "stamps" | "signatures" | "ticks"
+            right: number
+            all: number
+          }>
+          madeUp: number
+        }
+      } | null
+      level: "text" | "everything" | "itself" | null
+      mayChange: boolean
+      seen: string
+      documents: number
+      pages: number
+      next: number
+    }
+  }
+  /** Where a part of a document stands on the picture of its page, or some words of it: of a scan, a photo and a PDF. For whoever searches in the base and may read this document. `files.page_picture` gives the picture of the page of `file`. */
+  'knowledge_bases.document_place': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      name: string
+      version?: number
+      part: number
+      at?: string
+    }
+    body: undefined
+    answer: {
+      file: string
+      page: number
+      places: Array<{
+        x: number
+        y: number
+        w: number
+        h: number
+      }>
+      view: {
+        page: number
+        state: "read" | "unclear" | "blank" | "failed"
+        words: number
+        unsure: number
+        found: {
+          state: "open" | "reading" | "waiting" | "read" | "failed"
+          pieces: number
+          unsure: number
+        } | null
+        width: number
+        height: number
+        angle: number
+        lines: Array<Array<Array<{
+          number: number
+          text: string
+          x: number
+          y: number
+          w: number
+          h: number
+          isSure: boolean
+          isReplaced: boolean
+          corrected: {
+            was: string
+            by: string | null
+            at: string
+          } | null
+        }>>>
+        everything: {
+          state: "open" | "reading" | "waiting" | "read" | "failed"
+          why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | "stopped" | null
+          dueAt: string | null
+          readAt: string | null
+          isWanted: boolean
+          askedAt: string | null
+          readBy: {
+            kind: "here" | "model" | "service"
+            name: string
+            title: string | null
+            model: string | null
+            goesTo: string | null
+          } | null
+          costUsd: string
+          lacks: Array<"print" | "handwriting" | "table" | "formula" | "chart" | "stamp" | "signature" | "picture" | "tick">
+          pieces: Array<{
+            number: number
+            content: {
+              kind: "print"
+              text: string
+            } | {
+              kind: "handwriting"
+              text: string
+              isCrossedOut?: true
+            } | {
+              kind: "table"
+              rows: Array<Array<string>>
+            } | {
+              kind: "formula"
+              latex: string
+            } | {
+              kind: "chart"
+              chart: {
+                form: "bars" | "lines" | "pie" | "other"
+                title: string
+                series: Array<string>
+                scale: "axis" | "percent" | "none"
+                rows: Array<{
+                  name: string
+                  values: Array<number | null>
+                }>
+              }
+            } | {
+              kind: "stamp"
+              text: string
+              day: string | null
+            } | {
+              kind: "signature"
+              isThere: boolean
+            } | {
+              kind: "picture"
+              text: string
+            } | {
+              kind: "tick"
+              isOn: boolean
+              text: string
+            }
+            x: number
+            y: number
+            w: number
+            h: number
+            certainty: number
+            isSure: boolean
+            isUsed: boolean
+            inWords: {
+              en: string
+              de: string
+            } | null
+            corrected: {
+              was: {
+                kind: "print"
+                text: string
+              } | {
+                kind: "handwriting"
+                text: string
+                isCrossedOut?: true
+              } | {
+                kind: "table"
+                rows: Array<Array<string>>
+              } | {
+                kind: "formula"
+                latex: string
+              } | {
+                kind: "chart"
+                chart: {
+                  form: "bars" | "lines" | "pie" | "other"
+                  title: string
+                  series: Array<string>
+                  scale: "axis" | "percent" | "none"
+                  rows: Array<{
+                    name: string
+                    values: Array<number | null>
+                  }>
+                }
+              } | {
+                kind: "stamp"
+                text: string
+                day: string | null
+              } | {
+                kind: "signature"
+                isThere: boolean
+              } | {
+                kind: "picture"
+                text: string
+              } | {
+                kind: "tick"
+                isOn: boolean
+                text: string
+              }
+              by: string | null
+              at: string
+              isGone: boolean
+            } | null
+          }>
+        } | null
+        text: Array<string>
+        mayCorrect: boolean
+      } | null
     }
   }
   /** Where a knowledge base is searched, for the page that connects an index of the company: what is connected now, the stores with what each of them asks for, and the models that can have made the vectors. No secret is in the answer. */
@@ -15949,6 +16341,23 @@ export interface ApiRoutes {
           rights: "there" | "base"
         } | null
         repeats: string | null
+        atOnce: boolean | null
+        news: {
+          state: "arrive" | "asked" | "looks" | "off"
+          why: string | null
+          aboutWhy: string | null
+          message: string | null
+          address: string | null
+          since: string | null
+          noticeAt: string | null
+          renewsAt: string | null
+          taken: number
+          refused: number
+          repeated: number
+          lookedAt: string | null
+          lookAt: string | null
+          rightsAt: string | null
+        } | null
         nextAt: string | null
         pausedAt: string | null
         pausedBy: {
@@ -15980,6 +16389,10 @@ export interface ApiRoutes {
           pages: Record<string, number> | null
           marked: number
           change: number | null
+          because: "notice" | "look" | null
+          heard: number
+          rights: number
+          groups: number
         } | null
         open: {
           number: number
@@ -15999,6 +16412,10 @@ export interface ApiRoutes {
           pages: Record<string, number> | null
           marked: number
           change: number | null
+          because: "notice" | "look" | null
+          heard: number
+          rights: number
+          groups: number
           asked: number
           known: number
         } | null
@@ -16055,6 +16472,7 @@ export interface ApiRoutes {
         place: string
         rights?: "there" | "base"
       }
+      atOnce?: boolean
     }
     answer: {
       id: string
@@ -16082,6 +16500,23 @@ export interface ApiRoutes {
         rights: "there" | "base"
       } | null
       repeats: string | null
+      atOnce: boolean | null
+      news: {
+        state: "arrive" | "asked" | "looks" | "off"
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        address: string | null
+        since: string | null
+        noticeAt: string | null
+        renewsAt: string | null
+        taken: number
+        refused: number
+        repeated: number
+        lookedAt: string | null
+        lookAt: string | null
+        rightsAt: string | null
+      } | null
       nextAt: string | null
       pausedAt: string | null
       pausedBy: {
@@ -16113,6 +16548,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
       } | null
       open: {
         number: number
@@ -16132,6 +16571,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
         asked: number
         known: number
       } | null
@@ -16264,6 +16707,23 @@ export interface ApiRoutes {
         rights: "there" | "base"
       } | null
       repeats: string | null
+      atOnce: boolean | null
+      news: {
+        state: "arrive" | "asked" | "looks" | "off"
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        address: string | null
+        since: string | null
+        noticeAt: string | null
+        renewsAt: string | null
+        taken: number
+        refused: number
+        repeated: number
+        lookedAt: string | null
+        lookAt: string | null
+        rightsAt: string | null
+      } | null
       nextAt: string | null
       pausedAt: string | null
       pausedBy: {
@@ -16295,6 +16755,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
       } | null
       open: {
         number: number
@@ -16314,6 +16778,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
         asked: number
         known: number
       } | null
@@ -16360,6 +16828,7 @@ export interface ApiRoutes {
         place?: string
         rights?: "there" | "base"
       }
+      atOnce?: boolean
       seen?: string
     }
     answer: {
@@ -16388,6 +16857,23 @@ export interface ApiRoutes {
         rights: "there" | "base"
       } | null
       repeats: string | null
+      atOnce: boolean | null
+      news: {
+        state: "arrive" | "asked" | "looks" | "off"
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        address: string | null
+        since: string | null
+        noticeAt: string | null
+        renewsAt: string | null
+        taken: number
+        refused: number
+        repeated: number
+        lookedAt: string | null
+        lookAt: string | null
+        rightsAt: string | null
+      } | null
       nextAt: string | null
       pausedAt: string | null
       pausedBy: {
@@ -16419,6 +16905,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
       } | null
       open: {
         number: number
@@ -16438,6 +16928,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
         asked: number
         known: number
       } | null
@@ -16505,6 +16999,23 @@ export interface ApiRoutes {
         rights: "there" | "base"
       } | null
       repeats: string | null
+      atOnce: boolean | null
+      news: {
+        state: "arrive" | "asked" | "looks" | "off"
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        address: string | null
+        since: string | null
+        noticeAt: string | null
+        renewsAt: string | null
+        taken: number
+        refused: number
+        repeated: number
+        lookedAt: string | null
+        lookAt: string | null
+        rightsAt: string | null
+      } | null
       nextAt: string | null
       pausedAt: string | null
       pausedBy: {
@@ -16536,6 +17047,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
       } | null
       open: {
         number: number
@@ -16555,6 +17070,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
         asked: number
         known: number
       } | null
@@ -16607,6 +17126,23 @@ export interface ApiRoutes {
         rights: "there" | "base"
       } | null
       repeats: string | null
+      atOnce: boolean | null
+      news: {
+        state: "arrive" | "asked" | "looks" | "off"
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        address: string | null
+        since: string | null
+        noticeAt: string | null
+        renewsAt: string | null
+        taken: number
+        refused: number
+        repeated: number
+        lookedAt: string | null
+        lookAt: string | null
+        rightsAt: string | null
+      } | null
       nextAt: string | null
       pausedAt: string | null
       pausedBy: {
@@ -16638,6 +17174,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
       } | null
       open: {
         number: number
@@ -16657,6 +17197,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
         asked: number
         known: number
       } | null
@@ -16709,6 +17253,23 @@ export interface ApiRoutes {
         rights: "there" | "base"
       } | null
       repeats: string | null
+      atOnce: boolean | null
+      news: {
+        state: "arrive" | "asked" | "looks" | "off"
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        address: string | null
+        since: string | null
+        noticeAt: string | null
+        renewsAt: string | null
+        taken: number
+        refused: number
+        repeated: number
+        lookedAt: string | null
+        lookAt: string | null
+        rightsAt: string | null
+      } | null
       nextAt: string | null
       pausedAt: string | null
       pausedBy: {
@@ -16740,6 +17301,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
       } | null
       open: {
         number: number
@@ -16759,6 +17324,10 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
         asked: number
         known: number
       } | null
@@ -16871,8 +17440,201 @@ export interface ApiRoutes {
         pages: Record<string, number> | null
         marked: number
         change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
       }>
     }
+  }
+  /** What came in from a source: only the readings that have brought something, or after which other people may read a document, the newest first, with one of the documents and how long it took until it was found. For whoever changes the documents of the base. */
+  'knowledge_bases.source_news': {
+    params: {
+      area: string
+      base: string
+      source: string
+    }
+    query: {
+      after?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      news: Array<{
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
+        title: string | null
+        what: "put" | "remove" | null
+        foundAfterMs: number | null
+      }>
+    }
+  }
+  /** Asks the document system of a source for notices once more, in the background: after somebody has opened the address of this Runtime, or has given the account the right for it. For whoever changes the documents of the base. */
+  'knowledge_bases.ask_for_notices': {
+    params: {
+      area: string
+      base: string
+      source: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      kind: string
+      title: string
+      website: {
+        start: Array<string>
+        take: Array<string>
+        leave: Array<string>
+        depth: number
+        most: number
+        files: boolean
+        connection: string | null
+        read: "plain" | "browser" | "auto"
+        waitsFor: string | null
+        leavesOut: string | null
+        places: Array<string>
+      } | null
+      system: {
+        connection: string
+        place: string
+        placeKind: string
+        names: Array<string>
+        url: string | null
+        rights: "there" | "base"
+      } | null
+      repeats: string | null
+      atOnce: boolean | null
+      news: {
+        state: "arrive" | "asked" | "looks" | "off"
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        address: string | null
+        since: string | null
+        noticeAt: string | null
+        renewsAt: string | null
+        taken: number
+        refused: number
+        repeated: number
+        lookedAt: string | null
+        lookAt: string | null
+        rightsAt: string | null
+      } | null
+      nextAt: string | null
+      pausedAt: string | null
+      pausedBy: {
+        id: string
+        name: string | null
+      } | null
+      failures: number
+      documents: number
+      closed: Array<{
+        why: string
+        message: string
+        count: number
+      }>
+      last: {
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
+      } | null
+      open: {
+        number: number
+        state: "open" | "done" | "in_part" | "failed" | "stopped"
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+        restsUntil: string | null
+        why: string | null
+        aboutWhy: string | null
+        message: string | null
+        isCut: boolean
+        pages: Record<string, number> | null
+        marked: number
+        change: number | null
+        because: "notice" | "look" | null
+        heard: number
+        rights: number
+        groups: number
+        asked: number
+        known: number
+      } | null
+      madeBy: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      madeAt: string
+      changedAt: string
+      seen: string
+      may: {
+        change: boolean
+        set: boolean
+      }
+    }
+  }
+  /** Takes what Microsoft Graph says about a change in SharePoint, so that the sources of knowledge bases there ask at once what is new. The Runtime gives Microsoft this address by itself. */
+  'notices.sharepoint': {
+    params: undefined
+    query: {
+      area?: string
+      channel?: string
+      validationToken?: string
+    }
+    body: Blob
+    answer: unknown
+  }
+  /** Takes what Google says about a change in Google Drive, so that the sources of knowledge bases there ask at once what is new. Everything stands in the headers `X-Goog-…`. The Runtime gives Google this address by itself. */
+  'notices.drive': {
+    params: undefined
+    query: {
+      area?: string
+      channel?: string
+    }
+    body: Blob
+    answer: null
   }
   /** What agents remember, the memory that changed last first, 50 at a time. Without those of tries. */
   'memory.list': {
@@ -17498,6 +18260,10 @@ export interface ApiRoutes {
       held: number
       agents: number
       alsoAt: string | null
+      alsoAtServices: Array<{
+        kind: string
+        title: string
+      }>
       objectedAt: string | null
       next: string | null
       timeZone: string
@@ -18326,6 +19092,7 @@ export interface ApiRoutes {
           engine?: string
           tenant?: string
           client?: string
+          header?: string
         }
         signIn: "machine" | "workload" | "key" | null
         promises: {
@@ -18336,6 +19103,54 @@ export interface ApiRoutes {
           ownFacts: string | null
         } | null
         without: Array<"find" | "list" | "forget">
+        join: {
+          write: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+          }
+          list: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+            entries?: string
+            id?: string
+            text?: string
+            next?: string
+            none?: string
+            from?: number
+          }
+          delete: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+          }
+          change?: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+          }
+          read?: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+            text?: string
+          }
+          find?: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+            entries?: string
+            id?: string
+            text?: string
+            likeness?: string
+          }
+          forget?: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+          }
+        } | null
         tried: {
           at: string
           problem: string | null
@@ -18404,6 +19219,7 @@ export interface ApiRoutes {
           engine?: string
           tenant?: string
           client?: string
+          header?: string
         }
         signIn: "machine" | "workload" | "key" | null
         promises: {
@@ -18414,6 +19230,54 @@ export interface ApiRoutes {
           ownFacts: string | null
         } | null
         without: Array<"find" | "list" | "forget">
+        join: {
+          write: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+          }
+          list: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+            entries?: string
+            id?: string
+            text?: string
+            next?: string
+            none?: string
+            from?: number
+          }
+          delete: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+          }
+          change?: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+          }
+          read?: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+            text?: string
+          }
+          find?: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+            entries?: string
+            id?: string
+            text?: string
+            likeness?: string
+          }
+          forget?: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+          }
+        } | null
         tried: {
           at: string
           problem: string | null
@@ -18484,7 +19348,7 @@ export interface ApiRoutes {
         addressExample: string
         needsAddress: boolean
         fields: Array<{
-          name: "region" | "memory" | "store" | "project" | "engine" | "tenant" | "client"
+          name: "region" | "memory" | "store" | "project" | "engine" | "tenant" | "client" | "header"
           example: string
           choices: Array<string>
           onlyWith: Array<"machine" | "workload" | "key"> | null
@@ -18501,6 +19365,7 @@ export interface ApiRoutes {
           ownFacts: string | null
         }
         mayLack: boolean
+        joins: boolean
         talks: {
           title: string
         } | null
@@ -18515,6 +19380,7 @@ export interface ApiRoutes {
         }
         service: string
       } | null
+      isStopped: boolean
       canChange: boolean
       timeZone: string
     }
@@ -18545,14 +19411,154 @@ export interface ApiRoutes {
         named: string
       }
       without?: Array<"find" | "list" | "forget">
+      join?: {
+        write: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+        list: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+          entries?: string
+          id?: string
+          text?: string
+          next?: string
+          none?: string
+          from?: number
+        }
+        delete: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+        change?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+        read?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+          text?: string
+        }
+        find?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+          entries?: string
+          id?: string
+          text?: string
+          likeness?: string
+        }
+        forget?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+      }
       textsLeaveTheNetwork: true
       replaces: number | null
+      instead?: string | null
       talks?: boolean
       reason: string
     }
     answer: {
       state: "connected" | "waits"
       foundAfterMs: number | null
+    }
+  }
+  /** Looks at the tools of an MCP server that is to keep the memory of the area, before anything is saved, and proposes which of them does which call of a memory service. Nothing is written there. What the server says about itself and its tools is shown as it is, and nobody has checked it. */
+  'memory.service_tools': {
+    params: {
+      area: string
+      service: string
+    }
+    query: undefined
+    body: {
+      address: string
+      place?: Record<string, string>
+      key?: {
+        value: string
+      } | {
+        vault: string
+      } | {
+        aws: string
+      } | {
+        azure: string
+      } | {
+        google: string
+      } | {
+        named: string
+      }
+    }
+    answer: {
+      server: {
+        name: string | null
+        version: string | null
+      }
+      tools: Array<{
+        name: string
+        title: string | null
+        description: string | null
+        digest: string | null
+        problem: string | null
+        fields: Array<{
+          name: string
+          description: string | null
+          isRequired: boolean
+          kinds: Array<string>
+          choices: Array<unknown> | null
+        }>
+      }>
+      proposal: {
+        write?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+        find?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+        read?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+        change?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+        delete?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+        list?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+        forget?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+      }
+      words: {
+        write: Array<string>
+        find: Array<string>
+        read: Array<string>
+        change: Array<string>
+        delete: Array<string>
+        list: Array<string>
+        forget: Array<string>
+      }
     }
   }
   /** Tries the memory service of the area once more, with made-up entries alone, and says what came out. The page keeps it. Nothing of the area is changed, and entries go on as before. */
@@ -18823,7 +19829,7 @@ export interface ApiRoutes {
       } | null
       service: "there" | "none" | "silent"
       state: {
-        way: "gvisor" | "container" | null
+        way: "gvisor" | "container" | "e2b" | null
         why: string | null
         limits: {
           seconds: number
@@ -18872,7 +19878,7 @@ export interface ApiRoutes {
       } | null
       service: "there" | "none" | "silent"
       state: {
-        way: "gvisor" | "container" | null
+        way: "gvisor" | "container" | "e2b" | null
         why: string | null
         limits: {
           seconds: number
@@ -21006,6 +22012,13 @@ export interface ApiRoutes {
         owner: string
         seenAt: string
         mayConfirm: boolean
+        choice: {
+          account: string
+          keys: Array<{
+            key: string
+            title: string | null
+          }>
+        } | null
       }>
       more: boolean
     }
@@ -21018,7 +22031,9 @@ export interface ApiRoutes {
       kind: "read" | "action"
       entry: string
     }
-    query: undefined
+    query: {
+      account?: string
+    }
     body: undefined
     answer: {
       package: string
@@ -21033,6 +22048,13 @@ export interface ApiRoutes {
       owner: string
       seenAt: string
       mayConfirm: boolean
+      choice: {
+        account: string
+        keys: Array<{
+          key: string
+          title: string | null
+        }>
+      } | null
       before: {
         title: string | null
         description: string | null
@@ -21061,6 +22083,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       digest: string
+      account?: string
     }
     answer: null
   }
@@ -21170,12 +22193,37 @@ export interface ApiRoutes {
       isInYourName: boolean
       files: {
         most: number
+        ofArea: number
+        together: number | null
         lookedBy: string | null
       } | null
       examples: Array<{
         id: string
         title: string
         input: Record<string, unknown>
+      }>
+      connections: Array<{
+        name: string
+        title: string | null
+        usual: string | null
+        choices: Array<{
+          key: string
+          title: string
+          isForYou: boolean
+          leadsTo: {
+            connection: string
+            kind: string | null
+            host: string | null
+            state: "works" | "away" | "paused" | "not_tested" | "gone"
+          } | null
+          for: {
+            roles: Array<string>
+            keys: Array<{
+              id: string
+              name: string | null
+            }>
+          } | null
+        }>
       }>
     }
   }
@@ -21188,6 +22236,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       input: Record<string, unknown>
+      connections?: Record<string, string>
       package?: string
       trigger?: string
       inMyName?: boolean
@@ -21432,6 +22481,7 @@ export interface ApiRoutes {
           tellEach?: boolean
         } | null
         safeAgain: "from_start" | "from_failed_step" | null
+        connections: Record<string, string> | null
         state: "on" | "paused" | "stopped" | "gone" | "no_connection"
         paused: {
           at: string
@@ -21446,7 +22496,7 @@ export interface ApiRoutes {
           last: string
         } | null
         wrong: {
-          what: "missing" | "other"
+          what: "missing" | "other" | "choice"
           field: string | null
         } | null
         last: {
@@ -21497,6 +22547,29 @@ export interface ApiRoutes {
         description: string | null
         timeZone: string
         input: Record<string, unknown>
+        connections: Array<{
+          name: string
+          title: string | null
+          usual: string | null
+          choices: Array<{
+            key: string
+            title: string
+            isForYou: boolean
+            leadsTo: {
+              connection: string
+              kind: string | null
+              host: string | null
+              state: "works" | "away" | "paused" | "not_tested" | "gone"
+            } | null
+            for: {
+              roles: Array<string>
+              keys: Array<{
+                id: string
+                name: string | null
+              }>
+            } | null
+          }>
+        }>
         safeAgain: "from_start" | "from_failed_step" | null
         whyNot: "only_by_events" | "needs_person" | null
       }>
@@ -21618,6 +22691,7 @@ export interface ApiRoutes {
           tellEach?: boolean
         } | null
         safeAgain: "from_start" | "from_failed_step" | null
+        connections: Record<string, string> | null
         state: "on" | "paused" | "stopped" | "gone" | "no_connection"
         paused: {
           at: string
@@ -21632,7 +22706,7 @@ export interface ApiRoutes {
           last: string
         } | null
         wrong: {
-          what: "missing" | "other"
+          what: "missing" | "other" | "choice"
           field: string | null
         } | null
         last: {
@@ -21912,6 +22986,7 @@ export interface ApiRoutes {
           tellEach?: boolean
         } | null
         safeAgain: "from_start" | "from_failed_step" | null
+        connections: Record<string, string> | null
         state: "on" | "paused" | "stopped" | "gone" | "no_connection"
         paused: {
           at: string
@@ -21926,7 +23001,7 @@ export interface ApiRoutes {
           last: string
         } | null
         wrong: {
-          what: "missing" | "other"
+          what: "missing" | "other" | "choice"
           field: string | null
         } | null
         last: {
@@ -22017,6 +23092,7 @@ export interface ApiRoutes {
           tellEach?: boolean
         } | null
         safeAgain: "from_start" | "from_failed_step" | null
+        connections: Record<string, string> | null
         state: "on" | "paused" | "stopped" | "gone" | "no_connection"
         paused: {
           at: string
@@ -22031,7 +23107,7 @@ export interface ApiRoutes {
           last: string
         } | null
         wrong: {
-          what: "missing" | "other"
+          what: "missing" | "other" | "choice"
           field: string | null
         } | null
         last: {
@@ -22318,7 +23394,7 @@ export interface ApiRoutes {
       hasPictures: boolean
     }
   }
-  /** How many files the area has, how much room they take and may take, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list. */
+  /** How many files the area has, how much room they take and may take, how large one may be, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list. */
   'files.space': {
     params: {
       area: string
@@ -22348,6 +23424,10 @@ export interface ApiRoutes {
           from: string
         } | null
         recordDays: number | null
+      }
+      sizes: {
+        file: number
+        start: number | null
       }
       timeZone: string
     }
@@ -22450,6 +23530,7 @@ export interface ApiRoutes {
         form: "standard" | "github" | "gitlab" | "stripe" | "shopify" | "slack" | "jira" | "salesforce" | "graph" | "hmac" | "header" | "basic" | "certificate" | "access_key"
         state: "on" | "no_secret" | "gone"
         lacks: string | null
+        lacksChoice: string | null
         secret: {
           madeBy: "here" | "there" | "none"
           all: Array<{
@@ -22497,6 +23578,29 @@ export interface ApiRoutes {
         title: string
         description: string | null
         input: Record<string, unknown>
+        connections: Array<{
+          name: string
+          title: string | null
+          usual: string | null
+          choices: Array<{
+            key: string
+            title: string
+            isForYou: boolean
+            leadsTo: {
+              connection: string
+              kind: string | null
+              host: string | null
+              state: "works" | "away" | "paused" | "not_tested" | "gone"
+            } | null
+            for: {
+              roles: Array<string>
+              keys: Array<{
+                id: string
+                name: string | null
+              }>
+            } | null
+          }>
+        }>
         whyNot: "needs_person" | null
       }>
       forms: Array<{
@@ -22537,6 +23641,7 @@ export interface ApiRoutes {
         isHello: boolean
         isTaken: boolean
         input: unknown
+        connections: Record<string, string> | null
         problems: Array<{
           field: string
           place: string | null
@@ -22574,6 +23679,7 @@ export interface ApiRoutes {
         form: "standard" | "github" | "gitlab" | "stripe" | "shopify" | "slack" | "jira" | "salesforce" | "graph" | "hmac" | "header" | "basic" | "certificate" | "access_key"
         state: "on" | "no_secret" | "gone"
         lacks: string | null
+        lacksChoice: string | null
         secret: {
           madeBy: "here" | "there" | "none"
           all: Array<{
@@ -22678,6 +23784,7 @@ export interface ApiRoutes {
         form: "standard" | "github" | "gitlab" | "stripe" | "shopify" | "slack" | "jira" | "salesforce" | "graph" | "hmac" | "header" | "basic" | "certificate" | "access_key"
         state: "on" | "no_secret" | "gone"
         lacks: string | null
+        lacksChoice: string | null
         secret: {
           madeBy: "here" | "there" | "none"
           all: Array<{
@@ -22728,6 +23835,7 @@ export interface ApiRoutes {
         form: "standard" | "github" | "gitlab" | "stripe" | "shopify" | "slack" | "jira" | "salesforce" | "graph" | "hmac" | "header" | "basic" | "certificate" | "access_key"
         state: "on" | "no_secret" | "gone"
         lacks: string | null
+        lacksChoice: string | null
         secret: {
           madeBy: "here" | "there" | "none"
           all: Array<{
@@ -22975,7 +24083,7 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
-  /** What a file is, and how much of it is here: one with which a run began or will begin, or one that a person gave with an answer. For whoever sees the input or the answer, or decides or answers something that names the file. Before that, for whoever handed it in. */
+  /** What a file is, and how much of it is here: one with which a run began or will begin, or one that a person gave with an answer. For whoever sees the input or the answer, or decides or answers something that names the file. Before that, for whoever handed it in. Of a knowledge base, for whoever may read the document that is made of it. */
   'files.get': {
     params: {
       area: string
@@ -23040,6 +24148,16 @@ export interface ApiRoutes {
         unread: number
       } | null
       hasPictures: boolean
+      base: {
+        id: string
+        title: string
+        document: {
+          name: string
+          title: string
+          version: number
+          isNow: boolean
+        }
+      } | null
     }
   }
   /** The file itself, to be saved. It is as it was given, and its name says nothing about what is in it. `lookedBy` of files.get says whether somebody has looked for viruses. */
@@ -23160,7 +24278,6 @@ export interface ApiRoutes {
       }>
       isAway: boolean
       reading: {
-        level: "text" | "everything" | "itself" | null
         levelOfArea: "text" | "everything" | "itself"
         reader: {
           kind: "here" | "model" | "service"
@@ -23170,6 +24287,23 @@ export interface ApiRoutes {
           goesTo: string | null
         } | null
         why: "no_folder" | "no_model" | "not_seeing" | "no_price" | "no_service" | null
+        usdOfPage: string | null
+        usdOfFile: string | null
+        usdOfDay: string | null
+        pagesOfFile: number
+        measured: {
+          pages: number
+          at: string
+          score: {
+            kinds: Array<{
+              kind: "handwriting" | "tables" | "formulas" | "charts" | "stamps" | "signatures" | "ticks"
+              right: number
+              all: number
+            }>
+            madeUp: number
+          }
+        } | null
+        level: "text" | "everything" | "itself" | null
         read: number
         coming: number
         costUsd: string
@@ -23177,11 +24311,11 @@ export interface ApiRoutes {
           everything: number
           itself: number
         }
-        usdOfPage: string | null
-        usdOfFile: string | null
-        usdOfDay: string | null
-        pagesOfFile: number
         mayChange: boolean
+        base: {
+          id: string
+          title: string
+        } | null
       } | null
     }
   }
@@ -23224,7 +24358,7 @@ export interface ApiRoutes {
       }>>>
       everything: {
         state: "open" | "reading" | "waiting" | "read" | "failed"
-        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | null
+        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | "stopped" | null
         dueAt: string | null
         readAt: string | null
         isWanted: boolean
@@ -23376,7 +24510,7 @@ export interface ApiRoutes {
       columns: number
     }
   }
-  /** A person has looked at a word of a scan or a photo, and says what stands there. Agents read it so from then on, and the record of the run says who has said it. For an operator, and for whoever is asked something that names the file. */
+  /** A person has looked at a word of a scan or a photo, and says what stands there. Agents read it so from then on, and the record says who has said it. For an operator, for whoever is asked something that names the file, and of a knowledge base for whoever changes its documents. */
   'files.correct_word': {
     params: {
       area: string
@@ -23420,7 +24554,7 @@ export interface ApiRoutes {
       }>>>
       everything: {
         state: "open" | "reading" | "waiting" | "read" | "failed"
-        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | null
+        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | "stopped" | null
         dueAt: string | null
         readAt: string | null
         isWanted: boolean
@@ -23538,7 +24672,7 @@ export interface ApiRoutes {
       mayCorrect: boolean
     }
   }
-  /** A person has looked at a thing that was found on a page, such as a note by hand or a chart, and says what stands there, or that nothing does. Agents read it so from then on, also when the page is read again, and the record of the run says who has said it. For an operator, and for whoever is asked something that names the file. */
+  /** A person has looked at a thing that was found on a page, such as a note by hand or a chart, and says what stands there, or that nothing does. Agents read it so from then on, also when the page is read again, and the record says who has said it. For an operator, for whoever is asked something that names the file, and of a knowledge base for whoever changes its documents. */
   'files.correct_piece': {
     params: {
       area: string
@@ -23660,7 +24794,7 @@ export interface ApiRoutes {
       }>>>
       everything: {
         state: "open" | "reading" | "waiting" | "read" | "failed"
-        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | null
+        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | "stopped" | null
         dueAt: string | null
         readAt: string | null
         isWanted: boolean
@@ -23778,7 +24912,7 @@ export interface ApiRoutes {
       mayCorrect: boolean
     }
   }
-  /** How much is read on the pages of this file that are pictures: only its words, everything on them, or everything where the words are not sure. The pages that lack something are read at once, for no more money than the area allows. For an operator, and for whoever is asked something that names the file. */
+  /** How much is read on the pages of this file that are pictures: only its words, everything on them, or everything where the words are not sure. The pages that lack something are read at once, for no more money than the area allows. For an operator, and for whoever is asked something that names the file. A knowledge base says it for all of its documents. */
   'files.set_reading': {
     params: {
       area: string
@@ -23793,7 +24927,7 @@ export interface ApiRoutes {
       pages: number
     }
   }
-  /** Reads one page once more, with everything on it, whatever holds for the file. What a person has put right stays. For an operator, and for whoever is asked something that names the file. */
+  /** Reads one page once more, with everything on it, whatever holds for the file. What a person has put right stays. For an operator, for whoever is asked something that names the file, and of a knowledge base for whoever changes its documents. */
   'files.read_page': {
     params: {
       area: string
@@ -23804,6 +24938,273 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       pages: number
+    }
+  }
+  /** Where the code and the browsers of the area run now: how the own boxes are, which places outside could take over with an account of the company, which ones do and why, and what leaves the network with them. */
+  'outside_places.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      code: {
+        is: "works" | "off" | "silent" | "none"
+        why: string | null
+        atWork: number
+        most: number
+      } | null
+      browsers: {
+        is: "works" | "off" | "silent" | "none"
+        why: string | null
+        atWork: number
+        most: number
+      } | null
+      places: Array<{
+        id: "e2b" | "browserbase"
+        title: string
+        runs: "code" | "browsers"
+        leaves: "code_and_files" | "pages_and_pictures"
+        address: string
+        keyAt: string
+        pricesAt: string
+        regions: Array<string>
+        forbiddenBy: "organization" | "settings_file" | null
+        whyNot: string | null
+        now: {
+          address: string
+          key: {
+            in: "named" | "vault" | "aws" | "azure" | "google"
+            at: string
+          }
+          uses: "first" | "steps_in"
+          atOnce: number
+          template: string | null
+          project: string | null
+          region: string | null
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+          reason: string
+          open: number
+          state: {
+            works: boolean
+            why: string | null
+            triedAt: string | null
+          } | null
+        } | null
+        change: number | null
+        waits: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+      }>
+      canChange: boolean
+      timeZone: string
+    }
+  }
+  /** Begins one machine in the account of the company, has a program of the Runtime try from the inside what no program of an agent may do there, and ends it again. Nothing of the area goes there. It costs what a machine costs for some seconds. */
+  'outside_places.try': {
+    params: {
+      area: string
+      place: string
+    }
+    query: undefined
+    body: {
+      settings?: Record<string, unknown>
+    }
+    answer: {
+      works: boolean
+      why: string | null
+      trials: Array<{
+        about: "network" | "files" | "secrets" | "rights"
+        what: string
+        refused: boolean
+      }>
+      ms: number
+    }
+  }
+  /** How much is read on the pages of the area that are pictures, who reads it and where that is, what it costs and may cost, who else could read them, and how well it went with made-up pages. */
+  'page_reading.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      setting: {
+        level: "text" | "everything" | "itself"
+        by: string
+        sends: "checked" | "all"
+        moneyOfDay: string
+        moneyOfFile: string
+        pagesOfFile: number
+        atOnce: number
+        change: number | null
+      }
+      reader: {
+        kind: "here" | "model" | "service"
+        name: string
+        title: string | null
+        model: string | null
+        goesTo: string | null
+      } | null
+      why: "no_folder" | "no_model" | "not_seeing" | "no_price" | "no_service" | null
+      usdOfPage: string | null
+      today: {
+        usd: string
+        pages: number
+      }
+      choices: Array<{
+        by: string
+        reader: {
+          kind: "here" | "model" | "service"
+          name: string
+          title: string | null
+          model: string | null
+          goesTo: string | null
+        }
+        usdOfPage: string | null
+        why: "no_folder" | "no_model" | "not_seeing" | "no_price" | "no_service" | null
+      }>
+      services: Array<{
+        id: "azure-document-intelligence" | "google-document-ai" | "amazon-textract"
+        title: string
+        vendor: string
+        addressExample: string
+        needsAddress: boolean
+        fields: Array<{
+          name: "region" | "project" | "processor" | "version" | "client"
+          example: string
+          choices: Array<string>
+          isOptional: boolean
+          onlyWith: Array<"machine" | "workload" | "key"> | null
+        }>
+        signIn: Array<"machine" | "workload" | "key">
+        keyAt: string
+        keyForm: "aws" | "service_account" | null
+        pricesAt: string
+        finds: Array<"print" | "handwriting" | "table" | "formula" | "chart" | "stamp" | "signature" | "picture" | "tick">
+        extras: Array<"formulas" | "ticks">
+        usualExtras: Array<"formulas" | "ticks">
+        mostExtras: number
+        whyNot: string | null
+        now: {
+          address: string
+          place: Record<string, string>
+          signIn: "machine" | "workload" | "key"
+          key: {
+            in: "named" | "vault" | "aws" | "azure" | "google"
+            at: string
+          } | null
+          extras: Array<"formulas" | "ticks">
+          priceOf1000: string
+        } | null
+        change: number | null
+      }>
+      waits: Array<{
+        name: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      }>
+      tests: Array<{
+        id: string
+        state: "running" | "done" | "stopped" | "failed"
+        why: "away" | "no_money" | "reader" | null
+        reader: {
+          kind: "here" | "model" | "service"
+          name: string
+          title: string | null
+          model: string | null
+          goesTo: string | null
+        }
+        isNow: boolean
+        pages: number
+        done: number
+        score: {
+          kinds: Array<{
+            kind: "handwriting" | "tables" | "formulas" | "charts" | "stamps" | "signatures" | "ticks"
+            right: number
+            all: number
+          }>
+          madeUp: number
+        }
+        msOfPage: number | null
+        costUsd: string
+        mostUsd: string | null
+        begunBy: {
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+      }>
+      pagesOfTest: {
+        least: number
+        most: number
+      }
+      canChange: boolean
+      timeZone: string
+    }
+  }
+  /** Has one made-up page read by somebody whom the area could choose, and says how much of it was found: a delivery note with a table, a note by hand, a stamp, a formula, a chart, a tick box and a line for a signature. Nothing of the area is sent, and nothing is changed. */
+  'page_reading.try': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      by: string
+      settings?: Record<string, unknown>
+    }
+    answer: {
+      problem: {
+        why: "later" | "too_much" | "broken" | "not_allowed" | "no_money" | "no_room"
+        message: string
+      } | null
+      score: {
+        kinds: Array<{
+          kind: "handwriting" | "tables" | "formulas" | "charts" | "stamps" | "signatures" | "ticks"
+          right: number
+          all: number
+        }>
+        madeUp: number
+      } | null
+      ms: number | null
+      costUsd: string
+    }
+  }
+  /** Begins to measure how well the pages of the area are read: whoever reads them gets made-up pages whose right answers are known. It goes on in the background, and its money counts to that of the day. */
+  'page_reading.begin_test': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      pages: number
+    }
+    answer: {
+      id: string
+    }
+  }
+  /** Ends a test. What it has measured until then stays, and the pages that are on their way are not waited for. */
+  'page_reading.stop_test': {
+    params: {
+      area: string
+      test: string
+    }
+    query: undefined
+    body: Record<string, never>
+    answer: {
+      state: "done" | "stopped" | "failed"
     }
   }
   /** The versions of a file that a step or an agent has written, the newest first, and the approvals that somebody still has to give and that name this one. For whoever may open the file. */
@@ -23926,9 +25327,34 @@ export interface ApiRoutes {
         description: string | null
         examples: Array<string>
         keepMs: number | null
+        connections?: Array<{
+          name: string
+          title: string | null
+          usual: string | null
+          choices: Array<{
+            key: string
+            title: string
+            isForYou: boolean
+            leadsTo: {
+              connection: string
+              kind: string | null
+              host: string | null
+              state: "works" | "away" | "paused" | "not_tested" | "gone"
+            } | null
+            for: {
+              roles: Array<string>
+              keys: Array<{
+                id: string
+                name: string | null
+              }>
+            } | null
+          }>
+        }>
       }>
       files: {
         most: number
+        ofArea: number
+        together: number | null
         lookedBy: string | null
       } | null
     }
@@ -23944,6 +25370,7 @@ export interface ApiRoutes {
       agent: string
       text?: string
       files?: Array<string>
+      connections?: Record<string, string>
     }
     answer: {
       conversation: string
@@ -24028,6 +25455,12 @@ export interface ApiRoutes {
         address: string
         person: string
       } | null
+      connections?: Array<{
+        name: string
+        nameTitle: string | null
+        key: string
+        title: string | null
+      }>
     }
   }
   /** Gives a conversation another title. The first one comes from the first message. */
@@ -24530,6 +25963,13 @@ export interface ApiRoutes {
           }
           seconds?: number
           message: string
+        } | null
+        reads: {
+          name: string
+          pages: {
+            read: number
+            of: number
+          }
         } | null
         canTryAgain: boolean
         release: {
@@ -25159,6 +26599,13 @@ export interface ApiRoutes {
           seconds?: number
           message: string
         } | null
+        reads: {
+          name: string
+          pages: {
+            read: number
+            of: number
+          }
+        } | null
         canTryAgain: boolean
         release: {
           version: string
@@ -25673,6 +27120,13 @@ export interface ApiRoutes {
           }
           seconds?: number
           message: string
+        } | null
+        reads: {
+          name: string
+          pages: {
+            read: number
+            of: number
+          }
         } | null
         canTryAgain: boolean
         release: {
@@ -26223,6 +27677,7 @@ export interface ApiRoutes {
       package?: string
       workflow?: string
       agent?: string
+      choice?: string
       release?: string
       state?: string
       who?: string
@@ -26275,7 +27730,7 @@ export interface ApiRoutes {
         deadlineAt: string | null
         costUsd: string
         waitsFor: Array<{
-          about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection"
+          about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file"
           id: string
           role: string | null
           people: Array<string>
@@ -26283,11 +27738,21 @@ export interface ApiRoutes {
           key: string | null
           since: string
           until: string | null
+          pages: {
+            read: number
+            of: number
+          } | null
         }>
         door: {
           agent: string
           namedCase: boolean
         } | null
+        connections?: Array<{
+          name: string
+          nameTitle: string | null
+          key: string
+          title: string | null
+        }>
         workflowTitle: string | null
         facts?: {
           version: string
@@ -26333,7 +27798,7 @@ export interface ApiRoutes {
       deadlineAt: string | null
       costUsd: string
       waitsFor: Array<{
-        about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection"
+        about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file"
         id: string
         role: string | null
         people: Array<string>
@@ -26341,11 +27806,21 @@ export interface ApiRoutes {
         key: string | null
         since: string
         until: string | null
+        pages: {
+          read: number
+          of: number
+        } | null
       }>
       door: {
         agent: string
         namedCase: boolean
       } | null
+      connections?: Array<{
+        name: string
+        nameTitle: string | null
+        key: string
+        title: string | null
+      }>
       release: {
         version: string
         digest: string
@@ -26614,6 +28089,7 @@ export interface ApiRoutes {
       package?: string
       workflow?: string
       agent?: string
+      choice?: string
       release?: string
       state?: string
       who?: string
@@ -26773,6 +28249,7 @@ export interface ApiRoutes {
       package?: string
       workflow?: string
       agent?: string
+      choice?: string
       release?: string
       state?: string
       who?: string
@@ -26859,6 +28336,13 @@ export interface ApiRoutes {
       startedBy: Array<"person" | "api" | "schedule" | "event" | "workflow">
       models: Array<string>
       errors: Array<string>
+      choices: Array<{
+        package: string
+        name: string
+        nameTitle: string | null
+        key: string
+        title: string | null
+      }>
       costCentres: Array<{
         id: string
         title: string | null
@@ -26907,7 +28391,7 @@ export interface ApiRoutes {
           sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
           order: "desc" | "asc"
           columns: Array<{
-            id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+            id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
             width: number | null
           }> | null
           hidden: number
@@ -26933,7 +28417,7 @@ export interface ApiRoutes {
         sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
         order: "desc" | "asc"
         columns: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width?: number | null
         }> | null
       } | null
@@ -26953,7 +28437,7 @@ export interface ApiRoutes {
         sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
         order: "desc" | "asc"
         columns: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }> | null
         hidden: number
@@ -26980,7 +28464,7 @@ export interface ApiRoutes {
         sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
         order: "desc" | "asc"
         columns: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width?: number | null
         }> | null
       } | null
@@ -27000,7 +28484,7 @@ export interface ApiRoutes {
         sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
         order: "desc" | "asc"
         columns: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }> | null
         hidden: number
@@ -27033,23 +28517,23 @@ export interface ApiRoutes {
       cards: Array<"runs" | "failed" | "time" | "first_word" | "tokens" | "cost" | "talks" | "people" | "scores" | "waited" | "tool_calls" | "saved">
       columns: {
         run: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }>
         conversation: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }>
         case: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }>
       }
       chosen: Array<"run" | "conversation" | "case">
       offered: {
-        run: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
-        conversation: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
-        case: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+        run: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation">
+        conversation: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation">
+        case: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation">
       }
     }
   }
@@ -27063,15 +28547,15 @@ export interface ApiRoutes {
       cards?: Array<"runs" | "failed" | "time" | "first_word" | "tokens" | "cost" | "talks" | "people" | "scores" | "waited" | "tool_calls" | "saved">
       columns?: {
         run?: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width?: number | null
         }> | null
         conversation?: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width?: number | null
         }> | null
         case?: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width?: number | null
         }> | null
       }
@@ -27080,23 +28564,23 @@ export interface ApiRoutes {
       cards: Array<"runs" | "failed" | "time" | "first_word" | "tokens" | "cost" | "talks" | "people" | "scores" | "waited" | "tool_calls" | "saved">
       columns: {
         run: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }>
         conversation: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }>
         case: Array<{
-          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation"
           width: number | null
         }>
       }
       chosen: Array<"run" | "conversation" | "case">
       offered: {
-        run: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
-        conversation: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
-        case: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+        run: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation">
+        conversation: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation">
+        case: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation">
       }
     }
   }
@@ -27114,6 +28598,7 @@ export interface ApiRoutes {
       package?: string
       workflow?: string
       agent?: string
+      choice?: string
       release?: string
       state?: string
       who?: string
@@ -27169,7 +28654,7 @@ export interface ApiRoutes {
           endedAt: string | null
           deadlineAt: string | null
           waitsFor: Array<{
-            about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection"
+            about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file"
             id: string
             role: string | null
             people: Array<string>
@@ -27177,12 +28662,23 @@ export interface ApiRoutes {
             key: string | null
             since: string
             until: string | null
+            pages: {
+              read: number
+              of: number
+            } | null
           }>
           door: {
             agent: string
             namedCase: boolean
           } | null
+          connections?: Array<{
+            name: string
+            nameTitle: string | null
+            key: string
+            title: string | null
+          }>
         }
+        isAgain: boolean
         conversation: {
           id: string
           package: string
@@ -27257,6 +28753,13 @@ export interface ApiRoutes {
           id: string
           title: string | null
         }>
+        choices: Array<{
+          name: string
+          nameTitle: string | null
+          key: string
+          title: string | null
+          package: string
+        }>
         channels: Array<string>
         languages: Array<string>
         files: number
@@ -27304,7 +28807,7 @@ export interface ApiRoutes {
       rows?: "run" | "conversation" | "case"
       sort?: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors"
       order?: "desc" | "asc"
-      columns: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+      columns: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "severity" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "choices" | "channel" | "language" | "files" | "case" | "conversation">
       format?: "csv" | "jsonl"
       language?: "en" | "de" | null
       separator?: "comma" | "semicolon" | "semicolon_point" | null
@@ -27978,9 +29481,15 @@ export interface ApiRoutes {
       id: string
       state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
       values: "shown" | "not_yet" | "no_right" | "deleted"
-      trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
+      trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
       title: string
       action: string
+      account?: {
+        name: string
+        nameTitle: string | null
+        key: string
+        title: string | null
+      }
       takesBack: boolean
       effect: "reversible" | "compensated" | "final"
       amount: {
@@ -28027,7 +29536,7 @@ export interface ApiRoutes {
           why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
         }>
         facts: Array<{
-          kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks"
+          kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public"
           value: string
         }>
         rights?: {
@@ -28179,7 +29688,7 @@ export interface ApiRoutes {
           words: string | null
         } | null
       }>
-      asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts">
+      asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts" | "team">
       hasOpenDocuments: boolean
       isMarked: boolean
       isCalculated: boolean
@@ -28544,9 +30053,15 @@ export interface ApiRoutes {
         id: string
         state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
         values: "shown" | "not_yet" | "no_right" | "deleted"
-        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
+        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
         title: string
         action: string
+        account?: {
+          name: string
+          nameTitle: string | null
+          key: string
+          title: string | null
+        }
         takesBack: boolean
         effect: "reversible" | "compensated" | "final"
         amount: {
@@ -28593,7 +30108,7 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public"
             value: string
           }>
           rights?: {
@@ -28745,7 +30260,7 @@ export interface ApiRoutes {
             words: string | null
           } | null
         }>
-        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts">
+        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts" | "team">
         hasOpenDocuments: boolean
         isMarked: boolean
         isCalculated: boolean
@@ -29018,9 +30533,15 @@ export interface ApiRoutes {
         id: string
         state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
         values: "shown" | "not_yet" | "no_right" | "deleted"
-        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
+        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
         title: string
         action: string
+        account?: {
+          name: string
+          nameTitle: string | null
+          key: string
+          title: string | null
+        }
         takesBack: boolean
         effect: "reversible" | "compensated" | "final"
         amount: {
@@ -29067,7 +30588,7 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public"
             value: string
           }>
           rights?: {
@@ -29219,7 +30740,7 @@ export interface ApiRoutes {
             words: string | null
           } | null
         }>
-        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts">
+        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts" | "team">
         hasOpenDocuments: boolean
         isMarked: boolean
         isCalculated: boolean
@@ -29490,9 +31011,15 @@ export interface ApiRoutes {
         id: string
         state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
         values: "shown" | "not_yet" | "no_right" | "deleted"
-        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
+        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
         title: string
         action: string
+        account?: {
+          name: string
+          nameTitle: string | null
+          key: string
+          title: string | null
+        }
         takesBack: boolean
         effect: "reversible" | "compensated" | "final"
         amount: {
@@ -29539,7 +31066,7 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public"
             value: string
           }>
           rights?: {
@@ -29691,7 +31218,7 @@ export interface ApiRoutes {
             words: string | null
           } | null
         }>
-        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts">
+        asksFirst: Array<"public" | "many" | "deletes" | "rights" | "costs" | "starts" | "team">
         hasOpenDocuments: boolean
         isMarked: boolean
         isCalculated: boolean
@@ -30086,7 +31613,7 @@ export interface ApiRoutes {
       id: string
       state: "open" | "answered" | "over" | "withdrawn"
       values: "shown" | "not_yet" | "no_right" | "deleted" | "other_person" | "conversation"
-      trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
+      trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
       title: string
       text: string
       form: Record<string, unknown>
@@ -30271,7 +31798,7 @@ export interface ApiRoutes {
         id: string
         state: "open" | "answered" | "over" | "withdrawn"
         values: "shown" | "not_yet" | "no_right" | "deleted" | "other_person" | "conversation"
-        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
+        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
         title: string
         text: string
         form: Record<string, unknown>
@@ -32230,6 +33757,30 @@ export interface ApiRoutes {
       hasFiles: boolean
       hasChat: boolean
       examples: Array<string>
+      connections: Record<string, string>
+      choices: Array<{
+        name: string
+        title: string | null
+        usual: string | null
+        choices: Array<{
+          key: string
+          title: string
+          isForYou: boolean
+          leadsTo: {
+            connection: string
+            kind: string | null
+            host: string | null
+            state: "works" | "away" | "paused" | "not_tested" | "gone"
+          } | null
+          for: {
+            roles: Array<string>
+            keys: Array<{
+              id: string
+              name: string | null
+            }>
+          } | null
+        }>
+      }>
       may: {
         start: boolean
         startWith: string | null
@@ -32288,6 +33839,7 @@ connections.list ~/connections boua
 .remove_secret !~/connections/{connection}/secret a
 .set_secret_end =~/connections/{connection}/secret/end a
 .end_old_secret !~/connections/{connection}/secret/old a
+connection_choices.list ~/connection-choices boua
 secrets.list ~/secrets boua
 .make +~/secrets a
 .choices ~/secret-choices a
@@ -32555,6 +34107,8 @@ knowledge_bases.list ~/knowledge-bases
 .read_again +~/knowledge-bases/{base}/settings/rebuild
 .stop_rebuild !~/knowledge-bases/{base}/settings/rebuild
 .search +~/knowledge-bases/{base}/search
+.scans ~/knowledge-bases/{base}/scans
+.document_place ~/knowledge-bases/{base}/document/place
 .index ~/knowledge-bases/{base}/index a
 .save_index =~/knowledge-bases/{base}/index a
 .test_index +~/knowledge-bases/{base}/index/test a
@@ -32625,6 +34179,10 @@ knowledge_bases.sources ~/knowledge-bases/{base}/sources
 .source_pages ~/knowledge-bases/{base}/sources/{source}/pages
 .take_page_again +~/knowledge-bases/{base}/sources/{source}/take-again
 .source_readings ~/knowledge-bases/{base}/sources/{source}/readings
+.source_news ~/knowledge-bases/{base}/sources/{source}/news
+.ask_for_notices +~/knowledge-bases/{base}/sources/{source}/notices
+notices.sharepoint +/api/v1/notices/sharepoint - application/json
+.drive +/api/v1/notices/drive - application/json
 memory.list ~/memory ou
 .entries ~/memory-list ou
 .kinds ~/memory-kinds ou
@@ -32670,6 +34228,7 @@ memory.proposals ~/memory-proposals ou
 my_memory.refuse_proposal +~/my-memory/proposals/{proposal}/refuse -
 memory.service ~/memory-service oua
 .connect_service =~/memory-service/{service} a
+.service_tools +~/memory-service/{service}/tools a
 .try_service +~/memory-service/{service}/try a
 .service_talks =~/memory-service/{service}/talks a
 .give_service_key =~/memory-service-key a
@@ -32772,7 +34331,13 @@ files.pages ~/files/{file}/pages
 .correct_piece +~/files/{file}/pages/{page}/pieces/{piece}
 .set_reading =~/files/{file}/reading
 .read_page +~/files/{file}/pages/{page}/read
-.versions ~/files/{file}/versions
+outside_places.get ~/outside-places boua
+.try +~/outside-places/{place}/try a
+page_reading.get ~/page-reading boua
+.try +~/page-reading/try a
+.begin_test +~/page-reading/tests a
+.stop_test +~/page-reading/tests/{test}/stop a
+files.versions ~/files/{file}/versions
 .lines ~/files/{file}/lines
 .text ~/files/{file}/text
 .shown ~/files/{file}/shown

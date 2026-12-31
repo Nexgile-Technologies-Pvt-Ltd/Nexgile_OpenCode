@@ -451,7 +451,7 @@ export async function transcribeVoice(request: VoiceTranscriptionRequest, deps: 
   const asked = await deps.meter?.begin({ person, connection, model: engine.model, seconds })
   if (asked?.state === 'ended') {
     const { end } = asked
-    const message = budgetEndLine(end, { say: sayBudgetEnglish, language: 'en', isOwn: end.scope === 'person' && end.person === person })
+    const message = budgetEndLine(end, { say: sayBudgetEnglish, language: 'en', isOwn: end.scope !== 'organization' && end.person === person })
     return { ok: false, code: 'budget', message, engine, budgetEnd: end }
   }
   if (asked?.state === 'unreachable') return { ok: false, code: 'network', message: 'The budget of this work could not be asked for, so nothing was transcribed. Try again.', engine }

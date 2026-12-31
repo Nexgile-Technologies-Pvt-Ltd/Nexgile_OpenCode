@@ -58,6 +58,8 @@ const REASONS: Readonly<Record<string, string>> = {
   broken_judge: 'studio.judges.refused.broken', newer_mark: 'studio.judges.refused.newerMark', measuring: 'studio.judges.refused.measuring', nothing_marked: 'studio.judges.refused.nothingMarked',
   model_unknown: 'studio.judges.refused.modelUnknown', runtime_too_old: 'studio.judges.refused.runtimeTooOld', runtime_silent: 'studio.judges.refused.runtimeSilent', runtime_not_connected: 'studio.judges.refused.runtimeSilent',
   order_not_taken: 'studio.judges.refused.notTaken', area_unknown: 'studio.judges.refused.areaUnknown', area_not_for_tests: 'studio.judges.refused.areaUnknown', program: 'studio.judges.refused.program', too_long: 'studio.judges.refused.tooLong',
+  not_open: 'studio.judges.refused.notOpen', is_program: 'studio.judges.refused.isProgram', older_copy: 'studio.judges.refused.olderCopy', own_work: 'studio.judges.program.approve.ownWork', decided: 'studio.judges.refused.decided',
+  no_runs: 'studio.judges.refused.noRuns', nothing_there: 'studio.judges.refused.nothingThere',
   secret: 'studio.judges.refused.secret', newer_severity: 'studio.judges.refused.newerSeverity', looser_than_organisation: 'studio.judges.refused.looser', needs_rules_role: 'studio.judges.refused.needsRulesRole',
 }
 const LIMITS: Readonly<Record<string, string>> = {
@@ -74,13 +76,16 @@ export function judgesProblem(_t: TFunction | null, error: unknown): JudgesProbl
   const code = codeOf(error)
   const refused = (key: string, values?: StudioProblem['values']): JudgesProblem => ({ key, ...(values && { values }), isRefusal: true })
   const reason = REASONS[reasonOf(error) ?? '']
-  if (reason) return refused(reason, { name: detailString(error, 'name') ?? '', role: detailString(error, 'role') ?? '' })
+  if (reason) return refused(reason, { name: detailString(error, 'name') ?? '', role: detailString(error, 'role') ?? '', of: detailString(error, 'of') ?? '' })
   const limit = code === 'limit_reached' ? LIMITS[detailString(error, 'limit') ?? ''] : undefined
   if (limit) return refused(limit, { max: formatNumber(detailNumber(error, 'max') ?? 0) })
   if (code === 'validation_failed') return refused('studio.judges.refused.fields')
   if (code === 'not_found' || statusOf(error) === 404) return refused('studio.judges.refused.gone')
   return studioProblem(error)
 }
+
+/** The same on the page of a program (EVA-5): what is wrong with its files stands there, below the code. */
+export const programProblem = (t: TFunction | null, error: unknown): JudgesProblem => (reasonOf(error) === 'broken_judge' ? { key: 'studio.judges.refused.brokenProgram', isRefusal: true } : judgesProblem(t, error))
 
 /** What the format does not take, by the way to it in the file: "question", "scale.points.2". */
 export function wrongFields(error: unknown): Map<string, string> {

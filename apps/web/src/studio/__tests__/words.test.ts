@@ -169,6 +169,8 @@ test('the functions that give data another shape', () => {
     ['parse_json(${input.text})', 'what the JSON text “text” from the start holds'],
     ['parse_csv(${input.text}, "part, price: decimal", ";", "de")', 'the rows of the table in “text” from the start with the columns “part, price: decimal”, with “;” between the cells, in German'],
     ['to_csv(${input.lines}, "part, price")', '“lines” from the start as a table in CSV with the columns “part, price”'],
+    ['to_short_table(${input.lines})', '“lines” from the start in the short form for a model'],
+    ['parse_short_table(${input.text})', 'what the text “text” from the start in the short form holds'],
     ['format_number(${input.n}, "de", 2)', '“n” from the start as a number in German, with 2 digits after the point'],
     ['parse_number(${input.text}, "de") * 2', '(the number in “text” from the start, written there in German) × 2'],
   ]
@@ -186,6 +188,7 @@ test('what a step "data" does, in short', () => {
   // The same is said once, and what is inside of another call too
   expect(fact('sort(where(${input.a}, "b"))', 'where(${input.a}, "c")', 'to_csv(flatten(${input.a}), "b")')).toBe('one list of many · writes a CSV table · only some items · in order')
   expect(fact({ value: 'parse_json(${input.a})', schema: { type: 'object' } }, 'hash(${input.a}, "partner")', 'hash(${input.a})', 'parse_number(${input.a}, "de")')).toBe('reads JSON · signature · SHA-256 · numbers in German')
+  expect(fact('to_short_table(where(${input.a}, "b"))', 'parse_short_table(${input.b})')).toBe('writes a short table for a model · reads a short table · only some items')
   // Nothing but calculations: what it gives
   expect(fact('${input.a} + 1', '${input.b}')).toBe('gives r1 and r2')
   for (const half of [undefined, null, {}, [], 'x']) expect(reshapeFact(t, half)).toBe('…')

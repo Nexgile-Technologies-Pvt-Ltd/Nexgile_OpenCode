@@ -21,9 +21,8 @@ export interface BranchRow {
   madeBy: string | null
   madeByName: string | null
   madeAt: Date
+  /** The version of the main one that it had when it was made. */
   mainVersion: number
-  ownVersion: number
-  aheadBefore: number
   ahead: number
   behind: number
   isProtected: boolean
@@ -68,9 +67,9 @@ const GIT_STATE = (tx: OrgTx) => tx.fragment`case when g.problem->>'code' = 'bra
 
 const branchesWith = (tx: OrgTx) => tx.fragment`
   p.id, ${NAME(tx)} as name, coalesce(p.branch_of, p.id) as "mainId", p.branch_of is null as "isMain", p.version, b.made_from as "madeFrom", b.made_from_name as "madeFromName", b.made_from_version as "madeFromVersion",
-  p.created_by as "madeBy", c.display_name as "madeByName", p.created_at as "madeAt", coalesce(b.main_version, 0) as "mainVersion", coalesce(b.own_version, 0) as "ownVersion", coalesce(b.ahead_before, 0) as "aheadBefore",
-  case when p.branch_of is null then 0 else b.ahead_before + (select count(*)::int from studio_versions a where a.org_id = p.org_id and a.project_id = p.id and a.version > b.own_version) end as ahead,
-  case when p.branch_of is null then 0 else (select count(*)::int from studio_versions a where a.org_id = p.org_id and a.project_id = p.branch_of and a.version > b.main_version) end as behind,
+  p.created_by as "madeBy", c.display_name as "madeByName", p.created_at as "madeAt", coalesce(b.main_version, 0) as "mainVersion",
+  case when p.branch_of is null then 0 else coalesce(b.ahead_then, b.ahead_before) + (select count(*)::int from studio_versions a where a.org_id = p.org_id and a.project_id = p.id and a.version > coalesce(b.counted_own, b.own_version)) end as ahead,
+  case when p.branch_of is null then 0 else coalesce(b.behind_then, 0) + (select count(*)::int from studio_versions a where a.org_id = p.org_id and a.project_id = p.branch_of and a.version > coalesce(b.counted_main, b.main_version)) end as behind,
   coalesce(b.is_protected, false) as "isProtected", coalesce(b.may_release, p.branch_of is null) as "mayRelease",
   v.created_at as "changedAt", v.created_by as "changedBy", u.display_name as "changedByName", v.made_by as "changedMadeBy", v.message, v.changed_count as "changedFiles",
   p.deleted_at as "deletedAt", p.deleted_by as "deletedBy", d.display_name as "deletedByName",
@@ -129,7 +128,6 @@ export interface NewBranch {
   from: Pick<BranchRow, 'id' | 'name'>
   fromVersion: number
   mainVersion: number
-  aheadBefore: number
   userId: string | null
   at: Date
 }
@@ -140,16 +138,8 @@ export async function insertBranch(tx: OrgTx, b: NewBranch): Promise<void> {
     select ${b.id}, m.org_id, m.title, m.description, 1, v.file_count, v.size_bytes, v.size_bytes, ${b.userId}, ${b.at}, ${b.at}, m.access, m.unit_id, m.id, ${b.name}
     from studio_projects m join studio_versions v on v.org_id = m.org_id and v.project_id = ${b.from.id} and v.version = ${b.fromVersion} where m.org_id = ${tx.orgId} and m.id = ${b.mainId}`
   await tx.named('studio.branches.insert')`
-    insert into studio_branches (org_id, project_id, made_from, made_from_name, made_from_version, main_version, own_version, ahead_before, made_by, made_at)
-    values (${tx.orgId}, ${b.id}, ${b.from.id}, ${b.from.name}, ${b.fromVersion}, ${b.mainVersion}, 1, ${b.aheadBefore}, ${b.userId}, ${b.at})`
-}
-
-/** How many versions of a branch the main one does not have, up to one of them. */
-export async function aheadAt(tx: OrgTx, b: Pick<BranchRow, 'id' | 'isMain' | 'ownVersion' | 'aheadBefore'>, version: number): Promise<number> {
-  if (b.isMain) return 0
-  const [row] = await tx.named('studio.branches.ahead_at')<{ n: number }>`
-    select count(*)::int as n from studio_versions where org_id = ${tx.orgId} and project_id = ${b.id} and version > ${b.ownVersion} and version <= ${version}`
-  return b.aheadBefore + row!.n
+    insert into studio_branches (org_id, project_id, made_from, made_from_name, made_from_version, main_version, own_version, made_by, made_at)
+    values (${tx.orgId}, ${b.id}, ${b.from.id}, ${b.from.name}, ${b.fromVersion}, ${b.mainVersion}, 1, ${b.userId}, ${b.at})`
 }
 
 export async function renameBranch(tx: OrgTx, id: string, name: string): Promise<void> {

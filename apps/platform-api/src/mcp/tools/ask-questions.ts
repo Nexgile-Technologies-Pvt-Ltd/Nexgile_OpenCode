@@ -18,9 +18,11 @@
  *
  * EAS-2: while Specs in full depth is on (`specs.full_depth`) the agent asks one question at a time: its card keeps what the question is about,
  * why it is asked and what speaks for and against each answer, and the tool refuses the card after `QUESTIONS_IN_A_ROW` of them in a row
- * before the agent has written anything (`limit_reached`), and any card in the answer to "Enough, write now" (`forbidden`).
+ * before the agent has written anything (`limit_reached`), and any card in the answer to "Enough, write now" (`forbidden`). The first
+ * question of a chat waits until the agent has searched what it did not read of Knowledge (agent-chat/not-looked-at.ts; `invalid_input`).
  */
 import { QUESTIONS_IN_A_ROW, type AgentChatQuestion } from '@nexgile/platform-client'
+import { lookFirst, notLookedAt } from '../../specs/agent-chat/not-looked-at.ts'
 import { askedInARow, hasWrittenSoFar, questionsCardOf } from '../../specs/agent-chat/questions.ts'
 import { sightOfTurn } from '../../specs/agent-chat/sight.ts'
 import { readMessage, readMessages } from '../../specs/agent-chat/store.ts'
@@ -76,6 +78,12 @@ export const askQuestionsTool = defineSpecsTool('ask_questions', async (deps, in
       // about how to go on, which begins the next course
       if (wanted.length === 0 && (await askedInARow(tx, message.chatId, all)) >= QUESTIONS_IN_A_ROW && !(await hasWrittenSoFar(tx, message))) {
         throw new McpToolFailure('limit_reached', `You asked ${QUESTIONS_IN_A_ROW} questions in a row, which is the most. Go on with what you asked for, and mark what nobody decided. Once you have written something in this answer you may ask how to go on.`, { limit: QUESTIONS_IN_A_ROW })
+      }
+      // the first question of the chat; one about going on has no topic, and there is nothing to look up for it
+      const mayLook = deps.app.flags.isEnabled('specs.knowledge', { orgId: turn.orgId, userId: ctx.principal.userId })
+      if (mayLook && wanted.length === 0 && made.card.some((q) => q.topic) && !all.some((m) => m.questions)) {
+        const left = await notLookedAt(tx, { messageId: message.id, projectId, userId: ctx.principal.userId })
+        if (left) throw new McpToolFailure('invalid_input', lookFirst(left))
       }
     }
     let taken: StoredList[] | null = null

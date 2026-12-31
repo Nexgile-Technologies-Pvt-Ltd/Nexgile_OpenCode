@@ -47,6 +47,10 @@ export function securityPath(orgSlug: string, asked: Partial<Asked> = {}, findin
   return `/o/${encodeURIComponent(orgSlug)}/agents/security${findingId ? `/${findingId}` : ''}${search}`
 }
 
+/** The page of the scanners stands behind the same address: it can be no finding, whose number is a UUID. */
+export const SCANNERS = 'scanners'
+export const scannersPath = (orgSlug: string): string => `/o/${encodeURIComponent(orgSlug)}/agents/security/${SCANNERS}`
+
 /** Whether the list shows less than all open ones, apart from how it is grouped. */
 export const isFiltered = ({ by: _, ...asked }: Asked): boolean => Object.values(asked).some(Boolean)
 

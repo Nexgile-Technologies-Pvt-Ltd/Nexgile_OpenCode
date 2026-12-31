@@ -216,6 +216,9 @@ func (m *machine) follow(ready chan<- error) {
 			}
 			_ = m.control.say(toGuest{Told: g.Tell})
 		}
+		if g.Free {
+			m.tellFree()
+		}
 		if g.Usage != nil {
 			_ = m.out.say(told{Event: "usage", Usage: g.Usage})
 		}

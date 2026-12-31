@@ -193,7 +193,7 @@ export async function signInAs(page: Page, email: string, returnTo = '/', option
  */
 export async function signInEnds(page: Page, button: Locator): Promise<void> {
   await page.context().clearCookies()
-  await Promise.all([page.waitForURL(/\/sign-in/), button.click({ timeout: 10_000 }).catch(() => undefined)])
+  await Promise.all([page.waitForURL((url) => url.pathname === '/sign-in'), button.click({ timeout: 10_000 }).catch(() => undefined)])
 }
 
 const onProvider = (url: URL): boolean => url.origin === new URL(stack.oidc).origin

@@ -17,6 +17,7 @@ import { textArray } from '../modules/directory/store.ts'
 import { budgetEnded } from '../modules/usage/budget-gate.ts'
 import { askDay } from '../specs/agent-jobs/limits.ts'
 import { decideReadiness } from '../specs/agent-jobs/readiness.ts'
+import { lookAtStanding } from './approvals/store.ts'
 import type { ReviewEnv } from './env.ts'
 import { finishReview } from './finish.ts'
 import { HostTrouble } from './host.ts'
@@ -117,6 +118,7 @@ export function reviewTeamHandlers(deps: AppDeps, env: () => ReviewEnv): Handler
             if (!next.isOn) {
               const open = await tx.named('review.setting_open')<{ id: string }>`select id from pull_request_reviews where org_id = ${tx.orgId} and repository_id = ${before.id} and finished_at is null for update`
               for (const { id } of open) await finishReview(env(), tx, id, { status: 'canceled', reason: 'switched_off' })
+              await lookAtStanding(tx, before.id, deps.now())
             } else if (changed.includes('holdsMerge')) await showChecksAgain(tx, before.id, version, at)
             if (next.isOn && !before.isOn && LOOKED_AT.includes(before.provider)) await enqueueFirstLook(deps.db, tx, tx.orgId, before.id, version)
             return { setting: settingsJson({ ...next, version }, at), isOff: before.isOn && !next.isOn }

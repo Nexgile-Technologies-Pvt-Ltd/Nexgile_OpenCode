@@ -15,10 +15,12 @@ if len(KEY) < 16:
 one_at_a_time = threading.Lock()
 entries = json.load(open(FILE, encoding="utf-8")) if os.path.exists(FILE) else {}
 
-def save():
+def save(changed):  # first the file, then the memory: what could not be written counts for nothing
+    global entries
     with open(FILE + ".new", "w", encoding="utf-8") as file:
-        json.dump(entries, file)
+        json.dump(changed, file)
     os.replace(FILE + ".new", FILE)
+    entries = changed
 
 def likeness(question, text):
     asked, there = (set(re.findall(r"\w+", some.lower())) for some in (question, text))
@@ -32,8 +34,7 @@ PAGE = 100
 
 def write(area, _id, _query, body):  # with a key that is there already, it is the same entry
     id = next((one["id"] for one in within(area, body["owner"]) if one["key"] == body["key"]), None) or str(uuid.uuid4())
-    entries[id] = {"id": id, "area": area, **{name: body[name] for name in ("key", "owner", "memory", "text", "until")}}
-    save()
+    save({**entries, id: {"id": id, "area": area, **{name: body[name] for name in ("key", "owner", "memory", "text", "until")}}})
     return 201, {"id": id}
 
 def find(area, _id, _query, body):
@@ -50,17 +51,12 @@ def read_or_list(area, id, query, _body):
 def change_or_delete(area, id, _query, body):
     if id not in entries or entries[id]["area"] != area:
         return 404, None
-    if body:
-        entries[id] = {**entries[id], "text": body["text"], "until": body["until"]}
-    else:
-        del entries[id]
-    save()
+    others = {other: one for other, one in entries.items() if other != id}
+    save({**others, id: {**entries[id], "text": body["text"], "until": body["until"]}} if body else others)
     return 204, None
 
 def forget(area, owner, _query, _body):  # everything about one owner
-    for one in within(area, owner):
-        del entries[one["id"]]
-    save()
+    save({id: one for id, one in entries.items() if (one["area"], one["owner"]) != (area, owner)})
     return 204, None
 
 CALLS = {("POST", "entries"): write, ("POST", "find"): find, ("GET", "entries"): read_or_list, ("PUT", "entries"): change_or_delete, ("DELETE", "entries"): change_or_delete, ("DELETE", "owners"): forget}
@@ -84,8 +80,10 @@ class Handler(BaseHTTPRequestHandler):
     def handle_any(self):
         try:
             status, value = self.answer()
-        except (KeyError, TypeError, ValueError):
+        except (AttributeError, KeyError, TypeError, ValueError):  # a mistake of the one who asks
             status, value = 400, None
+        except OSError:  # one of this service, such as a full disk: the Runtime asks again
+            status, value = 500, None
         sent = b"" if value is None else json.dumps(value).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")

@@ -19,6 +19,7 @@ export { clearSecretValues, MIN_REDACTED_SECRET_LENGTH, registerSecretValue } fr
 export type RunnerLogEvent =
   | 'runner.start'
   | 'runner.config_warning'
+  | 'runner.graphics_card'
   | 'runner.handshake'
   | 'runner.ready_changed'
   | 'runner.jwks_fetch'
@@ -52,6 +53,9 @@ export type RunnerLogEvent =
   // MCH-12: the systems of the company's network
   | 'systems.list'
   | 'systems.connection'
+  // CTL-6: an answer with the sets of rules: taken, refused or not reached; and what holds from now on. Never their names
+  | 'rules.answer'
+  | 'rules.held'
   | 'person_sources.rules'
   | 'person_sources.for_all'
   | 'person_sources.file'
@@ -66,6 +70,7 @@ export type RunnerLogEvent =
   // WEB-14: one line per large file transfer (direction, outcome, transfer id, bytes, reason; never a name or path)
   | 'runner.file_transfer'
   | 'runner.chat_moved'
+  | 'runner.chat_given'
   | 'runner.chat_moves_tidied'
   // CWK-5: how a film of a cloud run went to the platform (outcome, run id, round, bytes, reason; never a word of it, a name or a path)
   | 'runner.run_film'
@@ -226,6 +231,12 @@ export type RunnerLogEvent =
   | 'port_router.refused'
   // Preview addresses (previews.ts, SHW-1): preview ids, ports, results, statuses and times, never a path or a header
   | 'preview.call'
+  // The editor in the browser (web-editor/, layers/, SHW-6): persons' ids, results, times and sizes, never a path, a setting or an extension's name
+  | 'layer.fetch'
+  | 'web_editor.start'
+  | 'web_editor.end'
+  | 'web_editor.extensions'
+  | 'web_editor.settings'
   | 'pty_host.started'
   | 'pty_host.exited'
   | 'pty_host.error'

@@ -45,9 +45,11 @@ interface Options {
   members?: ReadonlyArray<[email: string, role: SpecsRole]>
   /** The switch is on for the organisation, unless told otherwise. */
   isOn?: boolean
+  /** Its history was read already, unless told otherwise. */
+  isRead?: boolean
 }
 
-export async function projectWithPast(team: SpecsTeam, github: FakeGithubHelpers, { key = 'SHOP', items = A_SHOP, leftOut = [], many, members = [], isOn = true }: Options = {}): Promise<ProjectWithPast> {
+export async function projectWithPast(team: SpecsTeam, github: FakeGithubHelpers, { key = 'SHOP', items = A_SHOP, leftOut = [], many, members = [], isOn = true, isRead = true }: Options = {}): Promise<ProjectWithPast> {
   await setFlag('specs.full_depth', '--enabled', 'true', isOn ? '--allow-org' : '--deny-org', team.orgSlug)
   const client = clientOf(team)
   const app = await github.installApp(team.org, { repositories: ['specs-demo'] })
@@ -58,7 +60,7 @@ export async function projectWithPast(team: SpecsTeam, github: FakeGithubHelpers
   await client.call('specs.drift.updateSettings', { params, body: { checks: 'off' } })
   const features: Record<string, string> = {}
   for (const title of FEATURES) features[title] = (await client.call('specs.projectDocs.create', { params, body: { kind: 'feature', name: title.toLowerCase().replaceAll(' ', '-'), title } })).id
-  await seedPast(team, key, many === undefined ? { items, leftOut } : { many })
+  if (isRead) await seedPast(team, key, many === undefined ? { items, leftOut } : { many })
   const home = specsPaths.project(team.orgSlug, key)
   return { project, client, params, features, page: `${home}/items/past`, items: `${home}/items` }
 }

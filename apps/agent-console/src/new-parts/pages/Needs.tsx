@@ -1,9 +1,8 @@
 /** What a part needs, whether it is there, and the way to where it is set up. */
-import { partGuide } from '@nexgile/agent-spec/parts'
-import type { ReactNode } from 'react'
 import { type AreaOfMe, mayOpen, PAGES } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
+import { GuideLink } from '../../ui/GuideLink.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { partOf } from '../title.ts'
@@ -22,12 +21,6 @@ const PLACES: Readonly<Record<Need['kind'], { guide: string; pages: readonly str
 }
 
 const LINK = 'underline underline-offset-2'
-
-export const GuideLink = ({ guide, children }: { guide: string; children: ReactNode }) => (
-  <a href={partGuide(guide)} target="_blank" rel="noreferrer" className={LINK}>
-    {children}
-  </a>
-)
 
 /** Where it is set up: a page of the Console where the area has one, and otherwise its guide, because then only the settings file has it. */
 export function SetUp({ area, kind }: { area: AreaOfMe; kind: Need['kind'] }) {

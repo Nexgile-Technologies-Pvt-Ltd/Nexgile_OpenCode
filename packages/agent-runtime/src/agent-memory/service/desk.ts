@@ -67,6 +67,8 @@ export async function whyNotService(tx: AreaTx, kind: string, before: MemoryServ
   if (!same && open.some(({ state }) => state === 'moving')) return 'The memory of this area is moving to another service at this moment. Wait until everything is there, or stop it first.'
   return null
 }
+/** The service that agents read from, for whoever connects another one: that one deletes everything then. `null`: this database. */
+export const readFrom = async (tx: AreaTx, except: string): Promise<string | null> => (await getMemoryServices(tx)).find(({ kind, state }) => kind !== except && state === 'used')?.kind ?? null
 /**
  * What somebody should know before the service goes. Whoever stops a move expects that agents go on with the service of before, and that is not so when
  * everything has moved in the meantime, or while a second administrator has thought about it. Null: nothing.
@@ -102,9 +104,9 @@ export class MemoryServiceDesk {
   }
 
   /** The other companies that have entries of this area too, by the names of their services. */
-  async keptAt(areaId: string): Promise<string[]> {
+  async keptAt(areaId: string): Promise<Array<{ kind: string; title: string }>> {
     const rows = await this.parts.store.inArea(areaId, (tx) => getMemoryServices(tx), 'memory_service.kept_at')
-    return rows.map(({ kind }) => memoryServiceKind(kind)?.title ?? kind)
+    return rows.map(({ kind }) => ({ kind, title: memoryServiceKind(kind)?.title ?? kind }))
   }
 
   /** What somebody has changed or deleted in the service. One more than `limit` when there are more. */

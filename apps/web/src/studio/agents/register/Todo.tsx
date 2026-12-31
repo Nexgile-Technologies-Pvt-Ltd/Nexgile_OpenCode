@@ -35,7 +35,7 @@ export function Todo({ client, orgId, orgSlug, said: { todo, fields }, onChanged
             <li key={JSON.stringify(of)} className="flex min-w-0 flex-col items-start gap-2 text-label-sm" data-todo-agent={name}>
               <p dir="auto" className="wrap-anywhere">
                 {t('studio.registry.todo.line', { agent: written(name) })} <strong className="font-semibold">{formatList(missing.map((field) => written(field.name)))}</strong>
-                {project !== null && <span className="block text-secondary">{written(project)}</span>}
+                {project !== null && <span className="block text-secondary">{t('studio.agents.ofProject')} {written(project)}</span>}
               </p>
               {mine.length > 0 && <Button onClick={() => setOpen(JSON.stringify(of))} aria-label={t('studio.registry.todo.fillOf', { agent: written(name) })} className="px-4 text-label-sm max-sm:min-h-11" data-fill-in="">{t('studio.registry.todo.fill')}</Button>}
               {mine.length < missing.length && <p className="text-secondary" data-todo-others="">{t('studio.registry.todo.others', { notes: formatList(missing.filter(({ mayChange }) => !mayChange).map((field) => written(field.name))) })}</p>}

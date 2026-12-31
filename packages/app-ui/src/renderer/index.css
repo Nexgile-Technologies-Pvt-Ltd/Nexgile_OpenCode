@@ -781,6 +781,22 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   }
 }
 
+/* SHW-6: the app can be narrow in a wide window, with a panel of its host beside it. The bar is there then too, and the
+   window's width does not say so. */
+:root:has([data-compact-topbar]) {
+  --topbar-height: 56px;
+  --shell-top-inset: var(--topbar-height);
+}
+[data-compact-topbar] .header-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+[data-compact-topbar] .header-icon-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
 /* TurnCard action buttons (Copy, Markdown) — outside @container/shell,
    scaled via data-compact attribute passed from the renderer */
 [data-compact] .turn-action-btn {

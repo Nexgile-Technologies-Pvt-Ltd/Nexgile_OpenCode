@@ -88,7 +88,7 @@ export function report(over: Partial<RecoveryReport> = {}): RecoveryReport {
     endedAt: AT,
     minutes: 52,
     costUsd: 7.8,
-    written: { features: 23, designs: 19, requirements: 161, criteria: 1284, edges: 402, parts: 12, taken: 0, waiting: 42, gone: 0 },
+    written: { features: 23, designs: 19, products: 0, requirements: 161, criteria: 1284, edges: 402, parts: 12, taken: 0, waiting: 42, gone: 0 },
     checked: { all: 1284, open: 0, agree: 1250, writtenAgain: 0, toAccept: 0, decided: 12, person: 22, skipped: 0 },
     missing: [],
     leftOut: [{ why: 'plan_only', text: 'Gift cards', files: 3, names: ['docs/gift-cards.md'] }, { why: 'binary', text: null, files: 271, names: [] }, { why: 'plan_only', text: 'An app for the phone', files: 0, names: [] }],
@@ -108,7 +108,7 @@ export function report(over: Partial<RecoveryReport> = {}): RecoveryReport {
 export const newReport = (): RecoveryReport => report({
   newProduct: true,
   lines: LINES.map((l) => ({ ...l, sides: l.sides.filter((s) => s.who !== 'code') })),
-  written: { features: 23, designs: 0, requirements: 161, criteria: 1284, edges: 402, parts: null, taken: 0, waiting: 27, gone: 0 },
+  written: { features: 23, designs: 0, products: 4, requirements: 161, criteria: 1284, edges: 402, parts: null, taken: 0, waiting: 27, gone: 0 },
   checked: null,
   leftOut: [{ why: 'not_wanted', text: 'Paying invoices is not part of the product.', files: 0, names: [] }, { why: 'person', text: null, files: 0, names: ['Export as a table'] }],
   models: [{ step: 'compare', model: 'large-model', insteadOf: null, count: 5 }],
@@ -123,7 +123,7 @@ export const partReport = (): RecoveryReport =>
     isPart: true,
     minutes: null,
     costUsd: null,
-    written: { features: 1, designs: 0, requirements: 7, criteria: 41, edges: 12, parts: null, taken: 1, waiting: 0, gone: 0 },
+    written: { features: 1, designs: 0, products: 0, requirements: 7, criteria: 41, edges: 12, parts: null, taken: 1, waiting: 0, gone: 0 },
     checked: null,
     leftOut: [],
     testsUsd: null,
@@ -140,7 +140,7 @@ export class ReportService {
   pages: PagesToTake = { projectId: treeId(0xa2), title: null, items: [pageToTake(1), pageToTake(2), pageToTake(3, { flag: { kind: 'contradicts', reason: 'said', anchor: null, text: 'x' } as PageToTake['flag'], flags: 1 })], more: 0, mayTake: true, whoMay: [], take: null }
   runs: RecoveryReportRun[] = [{ runId: RUN, createdAt: AT, endedAt: AT }, { runId: EARLIER, createdAt: '2026-12-12T09:00:00.000Z', endedAt: '2026-12-12T10:00:00.000Z' }]
   /** The finished work of the past (PAS-2): never read, and whether this person may let it be read. */
-  past: { reading: object | null; allowed: string[] } = { reading: null, allowed: ['start'] }
+  past: { reading: { state: string; pause: string | null } | null; repositories: Array<{ fullName: string }>; items: { all: number; takenOver: number }; allowed: string[] } = { reading: null, repositories: [{ fullName: 'acme/shop' }], items: { all: 0, takenOver: 0 }, allowed: ['start'] }
   /** Why the rules are as they are (SOU-5): how many were not compared yet, and whether this person may let them be. */
   reasons: { waiting: number; allowed: string[]; state?: string } = { waiting: 161, allowed: ['compare', 'decide'] }
   readonly calls: Array<{ name: string; body?: unknown }> = []

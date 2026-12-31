@@ -287,7 +287,7 @@ Every night the Runtime looks at everything that is remembered in the area and w
 | **Contradict** | Two entries about the same one cannot both be true | **This one is right**: the other one is deleted |
 | **Old, never read** | No agent has ever read the entry, and nobody has written it for 180 days | **Delete** |
 | **Nobody keeps it up to date** | The agent that wrote it is in no release any more, or the access key of the program has ended and no other one sends from the same source | **Delete** |
-| **Person has left** | The entry is about somebody who cannot sign in here any more | **Delete** |
+| **Person has left** | The entry is about somebody whose account the sign-in service has closed, or of whom an administrator has said **Has left** under **People and keys** and who has no role in the area since then | **Delete** |
 
 **Keep both** and **Keep it** leave everything as it is, and the next nights do not show it again: an old entry for as long again, the others until one of their entries has another text. **Delete all of them** deletes a whole list with one reason. What [has to stay for a legal case](#what-has-to-stay-for-a-legal-case) can be on the list, and it is not deleted. **Look now** does not wait for the night, nor until a model that did not answer is asked again.
 
@@ -375,10 +375,11 @@ The memory of an area is in the database of this Runtime. A company that has a m
 | **Vertex AI Memory Bank** (in newer pages of Google: Memory Bank of the Gemini Enterprise Agent Platform) | Google | The service account of the machine, or the key of a service account | Waits for a yes, holds for a legal case |
 | **Supermemory** (its platform or its own server, version 5) | Supermemory | A key | The same as for Mem0, and it deletes an entry when its time is over. A new entry is found there after some seconds, once the service has read it |
 | **Own service** (the memory service of your company, with [seven calls over HTTP](own-memory-service.md)) | You | A key | The same, and what your service leaves out: finding, listing, or forgetting somebody at once |
+| **MCP server** ([its tools](#the-tools-of-an-mcp-server) for adding, listing, searching and deleting) | You, or whoever runs the server | A key | Everything but keeping, changing, deleting and finding: whose an entry is and to which area it belongs, and the end of its time |
 
 **With such a service, texts leave your network**, or with your own one at least the database of this Runtime. So nobody but an administrator can connect one, with a reason, and has to say yes to exactly that. The page Memory shows for as long as it is so who said yes, when and why. An administrator needs no right to read what agents remember for that: without the role of an operator or an auditor they see the services, the numbers and the buttons, and not one entry.
 
-The page **Where memories lie** (Memory, then the button on the card **Where memory is kept**) shows for each of them what it does and what the Runtime does in its place, before anybody connects it. The card **Own service of your company** there shows the address of such a service, and what the last try has found. What none of them does stays here in any case: that something waits for a yes, and that an entry stays for a legal case. When somebody is deleted, the service deletes, and the Runtime asks it again whether anything is left.
+The page **Where memories lie** (Memory, then the button on the card **Where memory is kept**) shows for each of them what it does and what the Runtime does in its place, before anybody connects it. The card **Own service of your company** there shows the address of such a service, and what the last try has found, and the card **Tools of an MCP server** says which tool does what. What none of them does stays here in any case: that something waits for a yes, and that an entry stays for a legal case. When somebody is deleted, the service deletes, and the Runtime asks it again whether anything is left.
 
 **Its own drawing of facts stays off.** Each of the five services of other companies can have a model read a talk and write facts of its own out of it (Mem0: `infer`, AgentCore: memory strategies, Foundry: `update_memories`, Memory Bank: `memories:generate`, Supermemory: `taskType: memory`). The Runtime never asks for that, and a service of your own may not do it either. It gives finished entries only, so that what a person has agreed to, corrected or read on the page is what stands there, word for word.
 
@@ -391,7 +392,7 @@ On the page **Where memories lie**, choose the service and press **Connect**. It
 1. Make the place [at the service](#what-each-service-needs), and let the Runtime in there: with a key, or in a cloud with the identity that its machine has already.
 2. Let the Runtime reach the address over https: `api.mem0.ai`, `api.supermemory.ai`, the address of the region of your cloud, or the one of your own installation or private line. An address inside of your network has to stand under `connectionHosts` of the area.
 3. Press **Connect**, and say where the memory is and how the Runtime signs in. A key is stored encrypted, or it stays in the key service of your company (HashiCorp Vault, AWS Secrets Manager, Azure Key Vault) and you name its place.
-4. The Runtime tries the service with a made-up entry: whether it takes the key, keeps a text as it is, changes it, and deletes it so that it is gone. When something is not right, the page says what, and nothing of the area has left. A service of your own goes through [the whole check](own-memory-service.md#try-it-from-outside), as `nexgile-agents check-memory` does it: two owners that must not see each other, wrong keys, forgetting, pages, and the time. With one mistake it is not connected.
+4. The Runtime tries the service with a made-up entry: whether it takes the key, keeps a text as it is, changes it, and deletes it so that it is gone. When something is not right, the page says what, and nothing of the area has left. A service of your own and the tools of an MCP server go through [the whole check](own-memory-service.md#try-it-from-outside), as `nexgile-agents check-memory` does it: two owners that must not see each other, wrong keys, forgetting, pages, and the time. With one mistake it is not connected.
 5. Then the entries go there. Until all of them are there, agents read from the database. The page counts along.
 
 The settings file cannot connect a memory service, because then nobody would have said yes with their name. But it says what an administrator may choose:
@@ -401,7 +402,7 @@ areas:
   finance:
     features: [memory, settings]
     memory:
-      services: [agentcore, vertex]   # of mem0, agentcore, azurefoundry, vertex, supermemory and own. []: none, what agents remember stays in this network
+      services: [agentcore, vertex]   # of mem0, agentcore, azurefoundry, vertex, supermemory, own and mcp. []: none, what agents remember stays in this network
       waitSeconds: 3                  # so long a step waits for a slow service, 0.2 to 30. Without it: 2
     connectionHosts: [bedrock-agentcore.eu-central-1.amazonaws.com]   # here the Runtime may sign in as its own machine
     twoPeople: [memoryServices]       # a second administrator agrees first
@@ -428,6 +429,56 @@ The region is where the texts lie: choose it as your company wants it. The Runti
 **Supermemory.** A key with the right to write, in an organization of its own there. A key that is held to one namespace does not fit: the Runtime makes a namespace for each area, with a name that nobody can know before. When the memory comes back, the Runtime takes this namespace away again. If the key may not do that, every entry is deleted all the same, and an empty namespace stays. A text that looks like an address on the web, or that is a single word, stands there between `[text]` and `[/text]`, because the service would fetch the page otherwise. For a server of your own, say its address.
 
 **Own service.** Its address and its key. An address inside of your network stands under `connectionHosts` of the area. What the service has to do, an example in TypeScript and in Python to begin with, and the command that tries it say [A memory service of your own](own-memory-service.md). When it cannot find, list or forget somebody at once, the form says so after the check, and what the Runtime does in its place. An administrator then ticks **Connect it without them**. [This can change later](#try-it-again).
+
+**MCP server.** Its address, its key, and which of its tools does what: the next part says it.
+
+### The tools of an MCP server
+
+Many memories have an MCP server, with tools that add, list, search and delete. The Runtime can use such tools as the memory of an area, although nobody has written them for it. An administrator says once which tool does what.
+
+1. On the page **Where memories lie**, choose **MCP server** and press **Connect**. Fill in the address and the key. A server that wants the key in another header than `Authorization: Bearer` gets the name of it under **Header with the key (optional)**.
+2. Press **Look at its tools**. The Runtime asks the server for its tools and writes nothing there. It proposes by their names which tool does which of the seven tasks, and what goes into the fields.
+3. Look through the proposal. Three tasks are needed: **Add an entry**, **List the entries** and **Delete an entry**. Without one of the other four, the form says what the Runtime does in its place.
+4. Press **Try it and connect**. With made-up entries the Runtime finds out where the answers have the list, the text and the id, and then makes [the same check](own-memory-service.md#try-it-from-outside) as for a service of your own. What is wrong stands at the field that it is about, and nothing of the area has left.
+
+What goes into a field is a value, such as `false` or `20`, or a word in braces, for which the Runtime puts something in:
+
+| Word | What goes in |
+| --- | --- |
+| `{text}` | The text of the entry, with one line of the Runtime behind it |
+| `{owner}` | Whom the entry is about: 40 letters and digits that are always the same for a customer, a person or a case, and say nothing about them |
+| `{share}` | One of 32 parts of the area. For a tool that lists only when it is told about whom: the Runtime then writes and lists by these parts |
+| `{area}` | What the area is called there: `nexgile-` and a long number, new each time a server is connected. For a namespace, a project or a space |
+| `{memory}` | What belongs together: the entries of one agent about one owner |
+| `{name}` | A name of its own for each entry, for a tool that keeps entries by a name or a key |
+| `{id}` | What the server calls the entry |
+| `{question}`, `{most}` | What an agent looks for, and how many entries may come at most |
+| `{next}`, `{page}`, `{offset}` | How a list goes on: the mark of the last answer, the number of the page, or how many came already |
+| `{at}`, `{until}` | When the entry was written, and when its time is over |
+
+In the setting of the area it stands as JSON (`memoryServices.mcp`), and [the API](runtime-openapi.json) takes the same (`memory.service_tools` and `memory.connect_service`):
+
+```json
+{
+  "write": { "tool": "add_memory", "digest": "sha256:…", "give": { "content": "{text}", "user_id": "{owner}", "namespace": "{area}", "infer": false } },
+  "list": { "tool": "get_memories", "digest": "sha256:…", "give": { "namespace": "{area}", "limit": "{most}", "cursor": "{next}" } },
+  "delete": { "tool": "delete_memory", "digest": "sha256:…", "give": { "memory_id": "{id}" } }
+}
+```
+
+This holds for every such server:
+
+- **Behind each text stands one line of the Runtime**, such as `[nexgile:nexgile-0193f0aa-…:0193f1bc-…/2:a9b40555…:mybditah]`: the area, the entry, whom it is about, and when it was written. By it the Runtime knows its entries again, and which text is the newest. Agents and people never see it. Whoever corrects a text at the server leaves this line as it is: without it, the entry counts as deleted there.
+- **Give the Runtime a place of its own at the server**: a project, a namespace, or an account that nothing else writes into. Entries without the line are not the Runtime's. It leaves them alone, gives them to no agent, and does not delete them, also not when a person has to be forgotten.
+- **The list has to show everything.** The Runtime compares the list with its book, and deletes a person by it. A list that ends without saying so, or that shortens texts, does not pass the check. The Runtime knows the usual names for the next page in an answer, such as `next_cursor` or `nextPageToken`; for another one, enter the place under **What leads to the next page**. When a list is full later and has no way to a next page, the page says so, and agents go on with the database.
+- **A tool that writes facts of its own out of a text cannot be used** until that is switched off, mostly with a field such as `infer`. The proposal does this where it knows the field.
+- **A tool that is described in another way than when it was joined gets nothing more.** What it does could be something else now. The page says so, and agents go on with the database until an administrator presses **Join its tools again** and has looked at it.
+- **Another way of joining is tried first**, with the entries that stand there: when its list does not show them, it is refused. So nothing stands there twice.
+- **It is slower than a service with calls of its own.** To change or to delete an entry whose id it does not know, the Runtime looks through the list of its owner.
+
+A constant in a field that looks like a key or a password is refused, because everybody who sees the settings of the area could read it. The key of the server is given with its address and nowhere else.
+
+This was tried with five made-up servers that name their tools, fields and answers in different ways. Two go on in their list with a mark, two with the number of the page, and one by how many entries came already. One keeps entries by a name, and one answers only about one customer at a time. It was also tried with a small server written with the official software development kit of MCP for TypeScript (1.32.3), with sessions and without them, and with answers that are only text. It was not tried with the server of another company yet.
 
 ### What holds then
 

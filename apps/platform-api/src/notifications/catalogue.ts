@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, STUDIO_SEVERITIES, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BUDGET_ASK_SCOPES, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, STUDIO_SEVERITIES, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -67,6 +67,8 @@ const Display = z.string().max(200)
 const Role = z.enum(['admin', 'editor', 'viewer'])
 const Counted = z.number().int().min(0)
 const Moment = z.iso.datetime({ offset: true })
+/** A number as a database wrote it. */
+const NumberSaid = z.string().max(100)
 const TaskLimitPayload = z.strictObject({ workspaceId: Id, workspaceName: Display, taskId: z.string().min(1).max(100), title: Display.nullable() })
 const BudgetPayload = z.strictObject({
   mark: z.enum(['warning', 'end']),
@@ -75,6 +77,16 @@ const BudgetPayload = z.strictObject({
   amountUsd: z.number().min(0),
   percent: z.number().int().min(0).max(100_000),
   resetsAt: z.iso.datetime({ offset: true }),
+  timeZone: z.string().max(100),
+})
+/** CTL-2: which budget somebody wants more of. `group`: its name, for one that a group shares. */
+const BudgetAskPayload = z.strictObject({
+  requestId: Id,
+  scope: z.enum(BUDGET_ASK_SCOPES),
+  group: Display.nullable(),
+  work: z.enum(BUDGET_WORKS),
+  period: z.enum(BUDGET_PERIODS),
+  until: z.iso.datetime({ offset: true }),
   timeZone: z.string().max(100),
 })
 const Dollars = z.string().regex(/^\d{1,15}(?:\.\d{1,6})?$/)
@@ -184,8 +196,8 @@ const RecoveryRunRef = z.strictObject({
 })
 const Many = z.number().int().min(0).max(1_000_000)
 const Money = z.number().min(0).max(1_000_000)
-/** `name`: of the area, when it is one (a folder of the code, or what a person called it). Never a document's or a question's words. */
-export const RecoveryAreasReadyPayload = RecoveryRunRef.extend({ areas: Many, documents: Many, questions: Many, name: Display.nullable() })
+/** `name`: of the area, when it is one (a folder of the code, or what a person called it). Never a document's or a question's words. `way` (WHL-3): the areas are families of features of one tree. */
+export const RecoveryAreasReadyPayload = RecoveryRunRef.extend({ areas: Many, documents: Many, questions: Many, name: Display.nullable(), way: z.literal('tree').optional() })
 export const RecoveryBudgetPayload = RecoveryRunRef.extend({ spentUsd: Money, budgetUsd: Money })
 export const RecoveryPausedPayload = RecoveryRunRef.extend({ reason: z.enum(RECOVERY_PAUSES) })
 /** WHL-5: what the report of a run has: pages with their requirements and criteria, and what a person has to decide (`differs`: documents and code do not agree; `nobody`: nobody could say). */
@@ -687,6 +699,29 @@ export const NOTIFICATION_TYPES = {
     owner: 'CTL-1',
     payload: BudgetPayload,
     defaults: { inApp: true, email: false },
+  },
+  // CTL-2: the same of what a group shares (`name`), to whoever looks after it (`isOwn`), else to everybody who may manage budgets; and somebody who asks for more
+  // of a budget, to whoever is asked first, and after a day (`isLate`) to everybody who may decide; and what was said. Never why somebody asks: that is in the app.
+  'budget.group': {
+    push: 'budget',
+    category: 'billing',
+    owner: 'CTL-2',
+    payload: BudgetPayload.extend({ name: Display, isOwn: z.boolean() }),
+    defaults: { inApp: true, email: true },
+  },
+  'budget.request': {
+    push: 'waits',
+    category: 'billing',
+    owner: 'CTL-2',
+    payload: BudgetAskPayload.extend({ name: Display, amountUsd: z.number().min(0), isLate: z.boolean() }),
+    defaults: { inApp: true, email: true },
+  },
+  'budget.request_answered': {
+    push: 'finished',
+    category: 'billing',
+    owner: 'CTL-2',
+    payload: BudgetAskPayload.extend({ answer: z.enum(['yes', 'less', 'no']), askedUsd: z.number().min(0), grantedUsd: z.number().min(0).nullable() }),
+    defaults: { inApp: true, email: true },
   },
   // PLT-14: an API token expires in 7 days (to its owner; a service token's creator and the admins). Mandatory: a script
   // that stops working without warning is worse than one more email. `directory`: the token of the company's directory
@@ -1856,6 +1891,29 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ connectionId: Id, name: Display, since: z.iso.datetime({ offset: true }) }),
     defaults: { inApp: true, email: true },
   },
+  // WIS-5: an answer from a database that somebody ordered by the clock, to them alone (docs/cloud/data-questions.md). It holds numbers of the organisation, so its email is encrypted while it waits.
+  'data.answer': {
+    push: 'finished',
+    category: 'agents',
+    owner: 'WIS-5',
+    payload: z.strictObject({
+      pageId: Id, title: Display, connection: Display, value: NumberSaid.nullable(), unit: z.string().max(40).nullable(), period: Display.nullable(), askedAt: Moment, timeZone: z.string().max(100),
+      change: z.strictObject({ percent: z.number().nullable(), value: NumberSaid, label: Display }).nullable(),
+      /** Of an answer that is no single number: its first rows, and how many more there are. */
+      rows: z.array(z.strictObject({ label: Display, value: NumberSaid.nullable() })).max(10), moreRows: Counted,
+      check: z.enum(['same', 'differs', 'none']), second: NumberSaid.nullable(),
+    }),
+    defaults: { inApp: true, email: true },
+    sensitive: true,
+  },
+  // WIS-5: there is no such answer, with why: the database does not answer (`later`: it comes; `left_out`: it does not), it has no number, the question cannot be asked any more, or the order stopped.
+  'data.answer_missing': {
+    push: 'finished',
+    category: 'agents',
+    owner: 'WIS-5',
+    payload: z.strictObject({ pageId: Id, title: Display, why: z.enum(['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place']), message: z.string().max(500).nullable() }),
+    defaults: { inApp: true, email: true },
+  },
   // MCH-10: what an organisation's own machines need and nobody sees while the page is closed, to whoever looks after them. `more`: how many other machines have the same.
   'machine.away': {
     category: 'agents',
@@ -1874,6 +1932,20 @@ export const NOTIFICATION_TYPES = {
     owner: 'MCH-10',
     payload: z.strictObject({ ...MachineAndMore, version: Display }),
     defaults: { inApp: true, email: true },
+  },
+  // MCH-4: two builds of an environment failed one after the other, to whoever looks after environments. `used`: the version that new workspaces go on starting from.
+  'environment.builds_failing': {
+    category: 'agents',
+    owner: 'MCH-4',
+    payload: z.strictObject({ environmentId: Id, name: Display, number: z.number().int().min(1), used: z.number().int().min(1).nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  // MCH-4: "Write it for me" is over, to the person who asked. `pullRequest`: its number; null: the agent gave up, and the page says why.
+  'environment.proposal_ended': {
+    category: 'agents',
+    owner: 'MCH-4',
+    payload: z.strictObject({ proposalId: Id, name: Display, pullRequest: z.number().int().min(1).nullable() }),
+    defaults: { inApp: true, email: false },
   },
   // SGN-9: somebody passed things on to the recipient (`passed`), asks them to look after a connection, which waits for
   // their yes (`asked`), or the one they asked said no (`declined`, with the connection's name: they asked for it by name).

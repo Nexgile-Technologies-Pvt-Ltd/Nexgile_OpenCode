@@ -1,6 +1,6 @@
 /**
- * The list of a project's issues in GitHub and in GitLab. Both give it in the order in which the issues were made, behind a
- * cursor of their own, and neither can be asked for "what comes behind this number". An issue that was moved in keeps the day
+ * The list of a project's issues in GitHub, GitLab and Linear. They give it in the order in which the issues were made, behind a
+ * cursor of their own, and none can be asked for "what comes behind this number". An issue that was moved in keeps the day
  * on which it was made and gets a new number, so the numbers are not in the order of the list either.
  *
  * So the place in the list is **how many issues came before it** (`TicketCursor.after`), and the tracker's cursor is its token.
@@ -46,11 +46,11 @@ async function cursorAt(passed: number, numbers: ListPages<string>): Promise<str
 }
 
 /** Every id of the list, in the order of the ids. */
-export async function allIds(numbers: ListPages<string>): Promise<string[]> {
+export async function allIds(numbers: ListPages<string>, perPage = NUMBERS_PER_PAGE): Promise<string[]> {
   const ids = new Set<string>()
   let cursor: string | null = null
   for (let pages = 0; ; pages++) {
-    const page: ListPage<string> = await numbers(cursor, NUMBERS_PER_PAGE)
+    const page: ListPage<string> = await numbers(cursor, perPage)
     for (const id of page.items) ids.add(id)
     if (page.cursor === null || page.passed === 0) break
     if (pages > PAGES_MAX) throw new TrackerError('not_understood')

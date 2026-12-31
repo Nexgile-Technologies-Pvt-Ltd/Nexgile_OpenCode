@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
-import { appFile, EVENTS, makeAppAddress, manifestOf, METHODS, RIGHTS, type SlackApp } from '../index.ts'
+import { appFile, EVENTS, makeAppAddress, manifestOf, METHODS, RIGHTS, type SlackApp, WORK_METHODS } from '../index.ts'
 
 const APP: SlackApp = { name: 'Finance agents', command: '/agents', colour: '#00857a', address: 'https://agents.acme.test/api/v1/channels/slack/finance' }
 const code = readdirSync(join(import.meta.dir, '..')).filter((name) => name.endsWith('.ts')).map((name) => readFileSync(join(import.meta.dir, '..', name), 'utf8'))
@@ -24,7 +24,8 @@ describe('the rights of the app', () => {
     const called = new Set(code.flatMap((text) => [...text.matchAll(/'([a-z]+(?:\.[a-z]+)*\.[a-zA-Z]+)'(?=[,)\s:?])/g)].map(([, name]) => name!)).filter((name) => /^(?:auth|users|chat|conversations|files|views|apps|assistant|reactions|team|bots|dnd|oauth)\./.test(name)))
     called.delete('files.slack.com')
     called.delete('hooks.slack.com')
-    expect([...called].sort()).toEqual(Object.keys(METHODS).sort())
+    expect([...called].sort()).toEqual([...Object.keys(METHODS), ...Object.keys(WORK_METHODS)].sort())
+    // those of a bot that works on tasks ask for more, and no agent of the Runtime calls them
   })
 })
 

@@ -24,6 +24,7 @@ export const isDay = (text: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(text)
 const MONTH: TimeOfLaw = { place: 'GDPR, Article 12(3)', within: { months: 1 }, more: { months: 3 } }
 const DAYS_45: TimeOfLaw = { place: 'CCPA, 1798.130(a)(2) and 7021(b)', within: { days: 45 }, more: { days: 90 } }
 const inWorkingDays = (place: string, workingDays: number): TimeOfLaw => ({ place, within: { workingDays } })
+const APP_30 = (place: string): TimeOfLaw => ({ place, within: { days: 30 }, more: 'open' })
 const PDPA_30: TimeOfLaw = { place: 'PDPA Singapore, sections 21 and 22, and its regulations of 2021', within: { days: 30 }, more: 'open' }
 
 /** The times that each law names. A kind that is not here is no right in that law. */
@@ -35,6 +36,10 @@ export const REQUEST_TIMES: Readonly<Record<RequestLaw, Partial<Record<RequestKi
   },
   // the act says "as soon as reasonably possible" for whoever takes back their yes, and the commission counts ten working days as usual
   'pdpa-sg': { know: PDPA_30, copy: PDPA_30, correct: PDPA_30, limit: inWorkingDays('PDPA Singapore, section 16', 10), no_sale: inWorkingDays('PDPA Singapore, section 16', 10) },
+  // an office has 30 days, and a company "a reasonable time", which the commissioner takes for the same. For advertising it is "a reasonable time" too
+  'privacy-au': {
+    know: APP_30('Privacy Act, Australia, APP 12.4'), copy: APP_30('Privacy Act, Australia, APP 12.4'), correct: APP_30('Privacy Act, Australia, APP 13.5'), no_sale: APP_30('Privacy Act, Australia, APP 7.7'),
+  },
   hipaa: {
     know: { place: 'HIPAA, 164.524(b)(2)', within: { days: 30 }, more: { days: 60 } }, copy: { place: 'HIPAA, 164.524(b)(2)', within: { days: 30 }, more: { days: 60 } },
     correct: { place: 'HIPAA, 164.526(b)(2)', within: { days: 60 }, more: { days: 90 } },
@@ -55,7 +60,7 @@ const PLACE_OF_ZONE: Readonly<Record<string, string>> = {
 }
 /** Null: only weekends are known there. */
 export const holidayPlaceOf = (law: RequestLaw | null, timeZone: string): string | null =>
-  law === 'ccpa' || law === 'hipaa' ? 'us' : law === 'pdpa-sg' ? null : (PLACE_OF_ZONE[timeZone] ?? null)
+  law === 'ccpa' || law === 'hipaa' ? 'us' : law === 'pdpa-sg' || law === 'privacy-au' ? null : (PLACE_OF_ZONE[timeZone] ?? null)
 
 export function isWorkingDay(day: Day, place: string | null): boolean {
   const weekday = new Date(at(day)).getUTCDay()

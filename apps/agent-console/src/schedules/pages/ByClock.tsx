@@ -208,7 +208,7 @@ function One({ area, me, id, asked, changes, mayAct, refreshList, say }: BelowPr
   const onDone = ({ text, run }: { text: TextKey; run: string | null }): void => say(text, asked, { text, title: data ? nameOf(data.schedule) : '', run: run === null ? null : { runId: run, isNew: true } })
   const isForm = data !== undefined && data.mayChange && data.setting?.may !== 'locked'
   return (
-    <div className={`grid items-start gap-4 ${(data?.schedule.tryAgain?.times ?? 0) > 0 ? 'xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]' : 'xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]'}`}>
+    <div className={`grid items-start gap-4 ${!data?.schedule.call && (data?.schedule.tryAgain?.times ?? 0) > 0 ? 'xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]' : 'xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]'}`}>
       <Box id={SCHEDULE_HEADING} title={data ? (isCall ? nameOf(data.schedule) : t('schedules.box.when', { title: nameOf(data.schedule) })) : t('schedules.form.when')} close={() => address.go(pathTo(area.id, without))}>
         <KnownPart known={known} isSecond>
           {data && (

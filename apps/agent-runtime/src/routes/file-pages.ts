@@ -8,8 +8,9 @@ import { Id } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { tableOf, TableView } from '../inbox/file-table.ts'
 import { askForReading, correctPiece, correctWord, countOfPages, FilePage, FilePageSummary, mayCorrect, pagesOf, PaperInFile, papersOf, pictureOfPage, summaryOf, viewOfPage } from '../inbox/file-pages.ts'
-import { filesOfCase, type Found, GivenFile, givenFile } from '../inbox/given-file.ts'
+import { filesOfCase, type Found, GivenFile } from '../inbox/given-file.ts'
 import { readingOf, ReadingOfFile } from '../inbox/page-found.ts'
+import { readableFile } from '../inbox/readable-file.ts'
 import { runsOf } from '../runs/may-see.ts'
 
 const PAGES = '/api/v1/areas/:area/files/:file/pages'
@@ -22,12 +23,12 @@ type Context = Pick<RouteContext<unknown>, 'runtime' | 'area' | 'caller'>
 const nothing = (): HttpError => new HttpError('not_found', 'This does not exist here, or it is not for you.')
 
 export async function fileOf({ runtime, area, caller }: Context, id: string): Promise<Found> {
-  const found = await givenFile(runtime, area, caller, id)
+  const found = await readableFile(runtime, area, caller, id)
   if (!found) throw nothing()
   return found
 }
 
-const ONLY_LOOKS = 'You can look at this file. Only an operator, and whoever is asked something about it, says what stands in it and how much of it is read.'
+const ONLY_LOOKS = 'You can look at this file. Only an operator, and whoever is asked something about it, says what stands in it and how much of it is read. Of a knowledge base, those who change its documents do.'
 
 /** So many pages are read next. */
 const Asked = z.object({ pages: z.int() })
@@ -89,9 +90,11 @@ export const filePageRoutes = [
     }),
     async handle(ctx) {
       const { runtime, area, caller, request: { signal } } = ctx
+      // the limits of the area are shown beside the pages: another copy can have changed them a moment ago
+      await runtime.areaSettings.look()
       const found = await fileOf(ctx, ctx.params.file)
       const [pages, { count, isAway }, papers, mayChange] = await Promise.all([pagesOf(runtime, area, found), countOfPages(runtime, area, found, signal), papersOf(runtime, area, found, signal), mayCorrect(runtime, area, caller, found)])
-      return { pages: pages.map(summaryOf), count: papers.length > 0 ? papers.reduce((sum, paper) => sum + paper.count, 0) : count, papers, isAway, reading: await readingOf(runtime, area, found.file.reading, pages, mayChange) }
+      return { pages: pages.map(summaryOf), count: papers.length > 0 ? papers.reduce((sum, paper) => sum + paper.count, 0) : count, papers, isAway, reading: await readingOf(runtime, area, found, pages, mayChange) }
     },
   }),
   route({
@@ -145,7 +148,7 @@ export const filePageRoutes = [
     path: `${PAGES}/:page/words/:word`,
     who: { kind: 'any_role', people: true },
     feature: 'files',
-    summary: 'A person has looked at a word of a scan or a photo, and says what stands there. Agents read it so from then on, and the record of the run says who has said it. For an operator, and for whoever is asked something that names the file.',
+    summary: 'A person has looked at a word of a scan or a photo, and says what stands there. Agents read it so from then on, and the record says who has said it. For an operator, for whoever is asked something that names the file, and of a knowledge base for whoever changes its documents.',
     params: Page.extend({ word: Number_ }),
     body: z.object({
       /** The word as the person has seen it, and the `at` of its `corrected`. When somebody has corrected it meanwhile, nothing is changed. */
@@ -159,7 +162,7 @@ export const filePageRoutes = [
     async handle(ctx) {
       const { runtime, area, caller, params: { file, page, word }, body } = ctx
       const found = await fileOf(ctx, file)
-      if (caller.kind !== 'person' || !(await mayCorrect(runtime, area, caller, found))) throw new HttpError('forbidden', 'You can look at this file. Only an operator, and whoever is asked something about it, says what a word in it is.')
+      if (caller.kind !== 'person' || !(await mayCorrect(runtime, area, caller, found))) throw new HttpError('forbidden', 'You can look at this file. Only an operator, and whoever is asked something about it, says what a word in it is. Of a knowledge base, those who change its documents do.')
       const done = await correctWord(runtime, area, caller.id, found, { page, word, ...body })
       if (done.kind === 'unknown') throw nothing()
       if (done.kind === 'changed') throw new HttpError('conflict', 'Somebody else has corrected this word meanwhile. Look at it again.', { reason: 'word_changed' })
@@ -172,7 +175,7 @@ export const filePageRoutes = [
     path: `${PAGES}/:page/pieces/:piece`,
     who: { kind: 'any_role', people: true },
     feature: 'files',
-    summary: 'A person has looked at a thing that was found on a page, such as a note by hand or a chart, and says what stands there, or that nothing does. Agents read it so from then on, also when the page is read again, and the record of the run says who has said it. For an operator, and for whoever is asked something that names the file.',
+    summary: 'A person has looked at a thing that was found on a page, such as a note by hand or a chart, and says what stands there, or that nothing does. Agents read it so from then on, also when the page is read again, and the record says who has said it. For an operator, for whoever is asked something that names the file, and of a knowledge base for whoever changes its documents.',
     params: Page.extend({ piece: Number_ }),
     body: z.object({
       /** The thing as the person has seen it, and the `at` of its `corrected`. When somebody has corrected it meanwhile, nothing is changed. */
@@ -199,7 +202,7 @@ export const filePageRoutes = [
     path: '/api/v1/areas/:area/files/:file/reading',
     who: { kind: 'any_role', people: true },
     feature: 'files',
-    summary: 'How much is read on the pages of this file that are pictures: only its words, everything on them, or everything where the words are not sure. The pages that lack something are read at once, for no more money than the area allows. For an operator, and for whoever is asked something that names the file.',
+    summary: 'How much is read on the pages of this file that are pictures: only its words, everything on them, or everything where the words are not sure. The pages that lack something are read at once, for no more money than the area allows. For an operator, and for whoever is asked something that names the file. A knowledge base says it for all of its documents.',
     params: z.object({ area: z.string(), file: Id }),
     body: z.object({
       level: z.enum(READING_LEVELS),
@@ -212,6 +215,7 @@ export const filePageRoutes = [
       const { runtime, area, caller, params, body } = ctx
       const found = await fileOf(ctx, params.file)
       if (caller.kind !== 'person' || !(await mayCorrect(runtime, area, caller, found))) throw new HttpError('forbidden', ONLY_LOOKS)
+      if (found.kind === 'start' && found.ofBase) throw new HttpError('conflict', `The knowledge base "${found.ofBase.title}" says how much is read of its documents. Change it there.`, { reason: 'of_base' })
       return answerOf(await askForReading(runtime, area, caller.id, found, body))
     },
   }),
@@ -221,7 +225,7 @@ export const filePageRoutes = [
     path: `${PAGES}/:page/read`,
     who: { kind: 'any_role', people: true },
     feature: 'files',
-    summary: 'Reads one page once more, with everything on it, whatever holds for the file. What a person has put right stays. For an operator, and for whoever is asked something that names the file.',
+    summary: 'Reads one page once more, with everything on it, whatever holds for the file. What a person has put right stays. For an operator, for whoever is asked something that names the file, and of a knowledge base for whoever changes its documents.',
     params: Page,
     answer: Asked,
     errors: ['conflict'],

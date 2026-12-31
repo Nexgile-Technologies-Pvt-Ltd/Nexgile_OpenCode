@@ -3,11 +3,11 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import i18n, { type TFunction } from 'i18next'
 import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
 import { readingLines } from '../FromCode'
-import { changeOf, fieldFor, firstValues } from '../MapForm'
+import { changeOf, faultOf, fieldFor, firstValues, isLineCut } from '../MapForm'
 import { inOrder, shownMap } from '../map-model'
 import { madeByRun, missingLines, partsOnMap } from '../map-run'
 import { boxWords, calledInCode, spokenWords } from '../map-words'
-import { partsThatRun, sharedPieces } from '../MapTree'
+import { othersWithPage, partsThatRun, sharedPieces } from '../MapTree'
 import { arrow, box, CHECKOUT, many, mark, SHOP, system } from './a-system'
 
 let t: TFunction
@@ -78,6 +78,12 @@ test('the tree has the parts that run, and the pieces that several use', () => {
   // the price check is used from two parts; the basket merge only from inside its own; the money is in no part
   expect(sharedPieces(shop).map((b) => b.name)).toEqual(['Price check', 'Money'])
 })
+test('the page of a system of others is no part that runs, and stays in the tree (WLK-2)', () => {
+  const page = { id: 'd1', title: 'Dellbrook Nursery integration', scope: 'service' as const, name: 'dellbrook-integration', spec: null }
+  const shop = system([...SHOP.boxes, box('Dellbrook Nursery', { kind: 'outside', documents: [page] }), box('Letter office', { kind: 'outside', documents: [{ ...page, id: 'd2', scope: 'overview' }] })], [])
+  expect(partsThatRun(shop).map((b) => b.name)).not.toContain('Dellbrook Nursery')
+  expect(othersWithPage(shop).map((b) => b.name)).toEqual(['Dellbrook Nursery'])
+})
 
 describe('the forms send', () => {
   test('a new part, and a new piece in its part', () => {
@@ -106,6 +112,19 @@ describe('the forms send', () => {
     const of = { what: 'arrow', from: 'name:a' } as const
     expect(changeOf(of, { ...firstValues(of), to: 'name:b' })).toEqual({ what: 'arrow', from: 'name:a', to: 'name:b', word: null })
     expect(changeOf(of, { ...firstValues(of), to: 'name:b', word: ' mail ' })).toMatchObject({ word: 'mail' })
+  })
+  test('of a long first sentence the map has only the beginning: another one is written to its end, as it takes the place of all of it', () => {
+    const line = `Orders ${'keeps orders, '.repeat(10)}holding order…`
+    const of = { what: 'words', box: box('Orders', { line }) } as const
+    expect([isLineCut(of), isLineCut({ what: 'words', box: box('Orders', { line: 'Orders and so on…' }) }), isLineCut({ what: 'words', box: box('Orders') }), isLineCut({ what: 'part' })]).toEqual([true, false, false, false])
+    const fault = (more: Partial<ReturnType<typeof firstValues>>) => faultOf(of, { ...firstValues(of), ...more })
+    expect(fault({ line: `The ${line}` })).toEqual({ field: 'line', key: 'specs.designMap.form.lineEnd' })
+    // another name alone leaves the sentence as it is, and so does a line that was not touched
+    expect([fault({ name: 'Order service' }), fault({ line: 'Keeps the orders' }), fault({ line: '' })]).toEqual([null, null, null])
+    expect(fault({})).toEqual({ field: 'line', key: 'specs.designMap.form.noChange' })
+    expect(fault({ name: ' ' })).toEqual({ field: 'name', key: 'specs.designMap.form.nameRequired' })
+    const arrow = { what: 'arrow', from: 'name:a' } as const
+    expect([faultOf(arrow, firstValues(arrow)), faultOf(arrow, { ...firstValues(arrow), to: 'name:b' })]).toEqual([{ field: 'to', key: 'specs.designMap.form.bothEnds' }, null])
   })
 })
 

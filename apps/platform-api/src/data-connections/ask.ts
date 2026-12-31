@@ -12,6 +12,7 @@
  *
  * A question that is not asked stands in the record too, with the reason. The rows are never kept. Neither the statement nor a value goes into a log.
  */
+import { createHash } from 'node:crypto'
 import { SqlFailure, type RawAnswer } from '@nexgile/agent-runtime/connectors/sql/alone'
 import { ConnectionLost } from '@nexgile/agent-ontology/from-sql'
 import { isDbUnavailable, type OrgTx } from '@nexgile/db'
@@ -38,6 +39,8 @@ export interface Asking {
   isHere?: (tx: OrgTx) => Promise<boolean>
   title: string
   statement: string
+  /** So many milliseconds it waits for a place while other questions of this person run. Without it, it says at once that there are too many. */
+  waitsForPlaceMs?: number
 }
 export interface Asked {
   question: store.QuestionRow
@@ -77,6 +80,8 @@ const REASONS: Readonly<Record<string, DataReason>> = {
   no_login: 'sign_in', bad_connection: 'sign_in', no_access: 'no_right', no_table: 'no_table', no_column: 'no_column', too_expensive: 'bytes', timeout: 'time', too_large: 'too_large',
   too_many_calls: 'too_many_at_once', busy: 'not_reachable', not_reachable: 'not_reachable', not_trusted: 'not_reachable', not_encrypted: 'not_reachable', no_connection: 'not_reachable', closed: 'stopped', connection_lost: 'connection_lost', canceled: 'stopped',
 }
+/** The numbers that the systems have for a division by zero. The library passes on no words of a server, and this one is worth some of ours. */
+const BY_ZERO = /\((?:code 22012|error (?:8134|1365|100051)|ORA-01476|DIVIDE_BY_ZERO)\)/
 function failed(error: unknown, statedBytes: number | null, limit: number): NoAnswer {
   if (error instanceof NoAnswer) return error
   // what it can change is for whoever looks after the connection
@@ -84,7 +89,7 @@ function failed(error: unknown, statedBytes: number | null, limit: number): NoAn
   if (error instanceof SqlFailure) {
     // the words of the library are for the settings of a file, which nobody has here
     if (error.code === 'too_expensive') return new NoAnswer('over_limit', 'bytes', `This question would read more than ${bytesInWords(limit)}, which is the limit of the connection for one question. It was not asked.`, statedBytes)
-    return new NoAnswer('failed', REASONS[error.code] ?? 'database', error.message, statedBytes)
+    return new NoAnswer('failed', REASONS[error.code] ?? 'database', BY_ZERO.test(error.message) ? 'Something in this question is divided by zero, so the database gave no answer. Leave those rows out, or divide by NULLIF(…, 0).' : error.message, statedBytes)
   }
   if (error instanceof ConnectionLost) return new NoAnswer('failed', 'connection_lost', error.message, statedBytes)
   throw error
@@ -135,6 +140,22 @@ async function readStatement(row: store.ConnectionRow, tables: readonly store.Ta
     if (!(error instanceof StatementRefused)) throw error
     throw (error.code === 'no_table' && whyClosed(tables)) || new NoAnswer('refused', error.code, error.message)
   }
+}
+
+/**
+ * A digest of statements as they would go to the database now, with what is hidden in them now. Null: one of them may not be asked any more. As long as it is the same,
+ * numbers that were kept from them hold nothing that may not be seen today.
+ */
+export async function rulesOf(tx: OrgTx, row: store.ConnectionRow, statements: readonly string[]): Promise<string | null> {
+  if (row.cataloguePlace === null) return null
+  const hash = createHash('sha256')
+  try {
+    for (const statement of statements) hash.update(`\0${(await checkStatement(statement, showsOf(row, await store.tablesIn(tx, row.id, statement)))).sql}`)
+  } catch (error) {
+    if (error instanceof StatementRefused) return null
+    throw error
+  }
+  return hash.digest('hex')
 }
 
 const load = async (tx: OrgTx, { connectionId, userId, manages, statement }: Pick<Asking, 'connectionId' | 'userId' | 'manages' | 'statement'>) => {
@@ -240,14 +261,21 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
   const over = overQuestion(row, bytes)
   if (over) return notAsked(over, read.names)
 
-  const reserved = await env.db.withOrg(orgId, async (tx): Promise<Asked | null> => {
+  const placeUntil = performance.now() + (asking.waitsForPlaceMs ?? 0)
+  const reserve = () => env.db.withOrg(orgId, async (tx): Promise<Asked | 'full' | null> => {
     await store.lockDay(tx, row.id, userId)
     const today = (await store.readToday(tx, [row.id], userId, at)).get(row.id) ?? { bytes: 0, running: 0 }
+    if (today.running >= PERSON_AT_ONCE && performance.now() < placeUntil && !signal.aborted) return 'full'
     const no = overDay(row, today.bytes, bytes) ?? (today.running >= PERSON_AT_ONCE ? new NoAnswer('refused', 'too_many_at_once', `${PERSON_AT_ONCE} of your questions to this connection are still running. Wait for one of them.`, bytes) : null)
     if (no) return entered(tx, no, read.names)
     // whoever asked the same one at the same moment goes on with it
     return (await store.insertQuestion(tx, entry({ state: 'running', tables: read.names, statedBytes: bytes }))) ? null : { question: (await store.questionById(tx, questionId))!, answer: null }
   }, { name: 'data.reserve' })
+  let reserved = await reserve()
+  while (reserved === 'full') {
+    await Bun.sleep(400)
+    reserved = await reserve()
+  }
   if (reserved) return reserved
 
   const stop = new AbortController()

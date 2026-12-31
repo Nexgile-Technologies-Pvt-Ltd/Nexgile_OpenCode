@@ -535,7 +535,7 @@ describe('handshake', () => {
     extraRunners.push(r)
     const id = await runningWorkspace(A(), [], r.endpoint())
     const { ws, ack } = await connect(gwA, owner, A(), id, { workspaceId: 'engine-ws-9', extra: 'dropped' })
-    expect(gwA.gateway.connections().find((c) => c.data.workspaceId === id)?.data.role).toBe('owner')
+    expect(gwA.gateway.connections().find((c) => c.data.workspaceId === id)?.data.place.role).toBe('owner')
     // an owner gets every runner channel an editor gets, and none the cloud does not offer
     expect(ack.registeredChannels).toEqual(expect.arrayContaining(['sessions:get', 'sessions:sendMessage']))
     expect(ack.registeredChannels).not.toContain('update:check')

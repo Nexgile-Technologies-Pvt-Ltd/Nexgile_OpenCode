@@ -903,6 +903,13 @@ describe('specs:agentChatSend', () => {
     }
   })
 
+  it('#2417: says when the agent was stopped because its calls failed again and again', async () => {
+    const id = ids()
+    const h = harness((t) => { setTimeout(() => t.endAtMistakes(), 5) })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id))
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'error', error: 'turn_failed', detail: 'mistakes' })
+  })
+
   it('RPO-5.1: reports the commit of each repository the chat opened on demand, and lets go of them when its session ends, not before', async () => {
     const id = ids()
     const released: string[] = []

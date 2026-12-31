@@ -13,7 +13,7 @@ import { testKey, testRelease } from '@nexgile/agent-runtime/releases/testing'
 import { listAreas, sha256 } from '@nexgile/agent-runtime/store'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
 import { digestPackage, packPackage } from '@nexgile/agent-spec/release'
-import type { StudioLinkAnswer, StudioLinkOrder } from '@nexgile/agent-spec/studio-link'
+import type { StudioLinkAnswer, StudioLinkJudgedRuns, StudioLinkOrder } from '@nexgile/agent-spec/studio-link'
 import { readReport, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { parse } from 'yaml'
 import { DEV_LEDGERLY, type FakeBusiness, startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
@@ -207,6 +207,29 @@ describe('the tests of a draft', () => {
     const one = await reportOf(order({ area: 'two-models', times: 1, alone: true }))
     expect(one.parts.map(({ models, cases }) => [Object.values(models).map(({ name }) => name), cases.map(({ id, runs }) => [id, runs.length])])).toEqual([[['made-up-1'], TESTS.toSorted().map((id) => [id, 1])]])
     expect(said('studio_tests_ended').map(({ runs }) => runs)).toEqual([4, 2])
+  }, 90_000)
+
+  test('bring what judges could look at, only when Studio asks for it and the settings let Studio see what a draft does (EVA-5)', async () => {
+    const judgedIn = async (id: string) => ((await answerOf(id)) as { result: { judged?: StudioLinkJudgedRuns } }).result.judged
+    expect(await judgedIn(order({ times: 1, judged: true }))).toBeUndefined()
+    await program.stop()
+    await start(settings((text) => text.replace('orders: [releases, tests]', 'orders: [releases, try, tests]')))
+    await until('it is connected again', () => studio.asked.at(-1)!.takes.includes('try'))
+    try {
+      const locked = { id: 'secret-case', title: 'Nobody reads it', workflow: 'refund', input: {}, expect: { result: 'failed' } }
+      const judged = await judgedIn(order({ times: 2, judged: true, locked: [locked] }))
+      expect(judged!.leftOut).toBe(0)
+      expect(judged!.runs.map(({ test }) => test).sort()).toEqual(TESTS.toSorted())
+      const { title, run } = judged!.runs.find(({ test }) => test === 'small-refund')!
+      expect(title).not.toBe('')
+      expect(run.answer).toEqual(run.output)
+      expect(run.work.calls!.length).toBeGreaterThan(0)
+      expect(await judgedIn(order({ times: 1 }))).toBeUndefined()
+    } finally {
+      await program.stop()
+      await start()
+      await until('it is as before', () => !studio.asked.at(-1)!.takes.includes('try'))
+    }
   }, 90_000)
 
   test('of a package that reads a SharePoint have its documents in themselves: the one of the area is not asked, and its settings stay as they are', async () => {

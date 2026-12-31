@@ -28019,26 +28019,35 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Propose work item changes",
     },
-    "description": "Propose changes of several work items of this chat's project at once, each with its reason: a phase for each (never earlier than the phase of an item it waits for), or a cancel, or a merge of a duplicate into the item it duplicates (canceled as its duplicate; never a deletion). Nothing changes until the person presses Apply changes under your answer; then all change, or none.",
+    "description": "Propose changes of several work items of this chat's project at once, each with its reason: a phase (never earlier than that of an item it waits for), a cancel, a merge of a duplicate into the item it duplicates (canceled, never deleted), or lines for its Done when, the criteria. Nothing changes until the person presses Apply changes under your answer; then all change, or none.",
     "execution": {
       "taskSupport": "forbidden",
     },
     "inputSchema": {
       "properties": {
         "changes": {
-          "description": "1 to 100 changes, each of one item",
+          "description": "Each of one item",
           "items": {
             "properties": {
+              "addDoneWhen": {
+                "description": "Lines to add to its Done when, one check each; what stands there stays. Alone, without phase or cancel",
+                "items": {
+                  "maxLength": 300,
+                  "type": "string",
+                },
+                "maxItems": 10,
+                "type": "array",
+              },
               "cancel": {
-                "description": "true cancels the item (it can be restored); never give phase too",
+                "description": "true cancels the item (it can be restored)",
                 "type": "boolean",
               },
               "duplicateOf": {
-                "description": "With cancel: the item it duplicates (NEX-12), which is kept; the discussion of each names the other",
+                "description": "With cancel: the item it duplicates, which is kept",
                 "type": "string",
               },
               "item": {
-                "description": "The work item to change: its key such as NEX-12, or its id",
+                "description": "Its key (NEX-12) or id",
                 "type": "string",
               },
               "phase": {
@@ -28051,10 +28060,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "type": "null",
                   },
                 ],
-                "description": "The phase it goes in, by name or id (list_work_items with project lists them); null takes it out of every phase",
+                "description": "The phase it goes in, by name or id (list_work_items with project lists them); null: none",
               },
               "reason": {
-                "description": "Why, in one sentence the person reads next to the change",
+                "description": "Why, in one sentence for the person",
                 "maxLength": 300,
                 "type": "string",
               },
@@ -34506,6 +34515,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "page_alert",
             "old_system",
             "long_run",
+            "past_work",
             "meeting",
             "written_page",
             "suggestion",
@@ -34572,6 +34582,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "page_alert",
                       "old_system",
                       "long_run",
+                      "past_work",
                       "meeting",
                       "written_page",
                       "suggestion",
@@ -34588,7 +34599,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 ],
                 "type": "object",
               },
-              "maxItems": 28,
+              "maxItems": 29,
               "type": "array",
             },
             "keptByLabel": {
@@ -34624,6 +34635,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "page_alert",
                   "old_system",
                   "long_run",
+                  "past_work",
                   "meeting",
                   "written_page",
                   "suggestion",
@@ -34633,7 +34645,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 ],
                 "type": "string",
               },
-              "maxItems": 28,
+              "maxItems": 29,
               "type": "array",
             },
             "next": {
@@ -34674,7 +34686,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     },
                     "id": {
                       "maxLength": 80,
-                      "pattern": "^(?:urgent_fix|late_items|approval|comment|blocked_item|automation_call|question_set|sent_page|rule_check|rule_sample|expert_question|restricted_text|contract_clause|open_point|refused_feedback|difference|wrong_code|reworded_item|chat_question|page_alert|old_system|long_run|meeting|written_page|suggestion|proposed_point|status_proposal|skill_proposal):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                      "pattern": "^(?:urgent_fix|late_items|approval|comment|blocked_item|automation_call|question_set|sent_page|rule_check|rule_sample|expert_question|restricted_text|contract_clause|open_point|refused_feedback|difference|wrong_code|reworded_item|chat_question|page_alert|old_system|long_run|past_work|meeting|written_page|suggestion|proposed_point|status_proposal|skill_proposal):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                       "type": "string",
                     },
                     "kind": {
@@ -34701,6 +34713,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "page_alert",
                         "old_system",
                         "long_run",
+                        "past_work",
                         "meeting",
                         "written_page",
                         "suggestion",
@@ -37688,6 +37701,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "basics",
               "content",
               "agents",
+              "chats",
               "skills",
               "workflows",
               "steps",
@@ -37743,6 +37757,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "basics",
                   "content",
                   "agents",
+                  "chats",
                   "skills",
                   "workflows",
                   "steps",
@@ -40718,7 +40733,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "All of it, Markdown of at most 8 KB: what the feedback says and why it matters; null clears it",
         },
         "case": {
-          "description": "A draft of the theme's business case; a field you leave out stays. Mark every number in its own sentence: (FB-12) when that item says it, (THM-3) for one of the theme itself (its texts, or how many items it has), (guess) for any other; one without a mark, or that its source does not have, is refused. A person decides, never you",
+          "description": "A draft of the theme's business case; a field you leave out stays. Mark every number in its sentence: (FB-12) when that item says it, (THM-3) for one of the theme itself (its texts, how many items it has), (guess) for any other; one without a mark, or not in its source, is refused. A person decides, never you",
           "properties": {
             "audience": {
               "description": "Who has the problem",

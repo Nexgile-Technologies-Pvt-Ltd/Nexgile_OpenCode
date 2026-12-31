@@ -22,7 +22,7 @@ export interface WorkspaceMachineOptions {
   workspaceRoot: string
   memoryMb: number | null
   commandNproc: number | null
-  extraCertificates: string | undefined
+  extraCertificates: readonly string[]
   /** What the platform said when the runner registered: the first command has it already. Undefined: the organisation has no Docker in workspaces. */
   offer: RunnerContainers | undefined
   /** To the platform; null without one. */
@@ -134,6 +134,11 @@ export class WorkspaceMachine implements IContainersHost {
   whyNoDocker(): string | null {
     const { status, reason } = this.containers.state()
     return status === 'off' ? CONTAINERS_MESSAGES.notAllowed : ['not-allowed', 'turned-off', 'unsupported', 'too-small'].includes(status) ? reason ?? CONTAINERS_MESSAGES.notAllowed : null
+  }
+
+  /** The Debian packages that the build installed. */
+  debianPackages(): Promise<Array<{ name: string; version: string; isAsked: boolean }>> {
+    return this.packages.installed()
   }
 
   /** Ends Docker, so that its disk holds everything. Answers with the file of that disk, or null when Docker never started. */

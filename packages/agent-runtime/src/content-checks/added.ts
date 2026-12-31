@@ -1,11 +1,13 @@
 /** What a package adds to the rules of an area (SAF-1), for whoever reads what holds there: only what is stricter than the area is already. */
-import { type AskedQuestion, type Follow, looserSense, type OnlyTopics, type OwnJudgedRule, type SenseRule, SEVERITIES, type Severity } from '@nexgile/agent-spec/content-rules'
+import { type AskedQuestion, type Follow, type HiddenAs, looserSense, type OnlyTopics, type OwnJudgedRule, type SenseRule, SEVERITIES, type Severity } from '@nexgile/agent-spec/content-rules'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, type ContentRule, type ContentShape, HARM_LEVELS, HARM_RULES, type HarmLevel, type HarmRule, ORDER_MARKS } from '../contracts/index.ts'
 import { tableOf } from './follows.ts'
 import type { ContentPolicy, Topic } from './policy.ts'
 
 export interface AddedRules {
   data: Array<{ kinds: ContentShape[]; places: ContentPlace[]; then: ContentRule }>
+  /** What is left to read of a hidden date or link, where the package leaves less. */
+  hiddenAs: Partial<HiddenAs>
   /** By the names that the record of a run gives them. */
   own: Array<{ name: string; places: ContentPlace[]; then: ContentRule }>
   topics: Topic[]
@@ -40,6 +42,7 @@ export function addedRules(area: ContentPolicy, withIt: ContentPolicy): AddedRul
   const isStricter = (harm: ContentHarm, place: ContentPlace, level: HarmLevel) => harmAt(withIt, harm, place, level) !== harmAt(area, harm, place, level)
   return {
     data: grouped(CONTENT_SHAPES, CONTENT_RULES, (kind, place) => (withIt.places[place][kind] === area.places[place][kind] ? null : withIt.places[place][kind])),
+    hiddenAs: Object.fromEntries(Object.entries(withIt.hiddenAs).filter(([kind, as]) => area.hiddenAs[kind as keyof HiddenAs] !== as && CONTENT_PLACES.some((place) => !['let_through', 'note'].includes(withIt.places[place][kind as keyof HiddenAs])))),
     own: withIt.own.filter((rule) => !area.own.includes(rule)).map(({ name, places }) => {
       const at = CONTENT_PLACES.filter((place) => places[place] !== 'let_through')
       return { name, places: at, then: places[at[0]!] }
@@ -69,5 +72,5 @@ export function addedRules(area: ContentPolicy, withIt: ContentPolicy): AddedRul
   }
 }
 
-export const addsNothing = ({ data, own, topics, harm, ordersWait, onlyTopics, sense, severity, judged }: AddedRules): boolean =>
-  !ordersWait && sense === null && [data, own, topics, harm, onlyTopics, severity.then, severity.of, judged.questions, judged.own].every((list) => list.length === 0)
+export const addsNothing = ({ data, hiddenAs, own, topics, harm, ordersWait, onlyTopics, sense, severity, judged }: AddedRules): boolean =>
+  !ordersWait && sense === null && Object.keys(hiddenAs).length === 0 && [data, own, topics, harm, onlyTopics, severity.then, severity.of, judged.questions, judged.own].every((list) => list.length === 0)

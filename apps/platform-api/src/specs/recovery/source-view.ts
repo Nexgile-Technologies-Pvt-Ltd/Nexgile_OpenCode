@@ -48,9 +48,12 @@ async function theirsOf(tx: OrgTx, run: Pick<RunRow, 'projectId' | 'startedBy' |
 function whyNot(file: RunFile, theirs: Theirs | null, ended: boolean): RecoveryNotRead {
   if (theirs && !theirs.open.has(file.id)) return 'not_theirs'
   if (theirs && !theirs.given.has(file.id)) return 'kept'
+  // nobody has to do anything about one that does not count any more
+  const aside = asideOf(file.told)
+  if (aside) return aside
   if (file.status === 'failed' || file.status === 'refused') return 'unreadable'
-  if (file.status !== 'ready') return 'in_work'
-  return asideOf(file.told) ?? (ended ? 'not_opened' : 'waiting')
+  if (file.status !== 'ready') return file.status === 'held' ? 'held' : 'in_work'
+  return ended ? 'not_opened' : 'waiting'
 }
 
 const NOT_READ: FileState = { state: 'not_read', chapters: null, unread: [] }

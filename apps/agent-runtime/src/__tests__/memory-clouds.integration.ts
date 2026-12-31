@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { fillMemory, type MemoryServiceName } from '@nexgile/agent-runtime/agent-memory'
-import { MADE_UP_CLOUD_MEMORIES, type MadeUpCloudMemory, madeUpSupermemory } from '@nexgile/agent-runtime/testing'
+import { MADE_UP_CLOUD_MEMORIES, type MadeUpCloudMemory, madeUpSupermemory, madeUpToolsMemory } from '@nexgile/agent-runtime/testing'
 import type { OrganizationRules } from '@nexgile/agent-spec/content-rules'
 import { rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
 import type { Program } from '../program.ts'
@@ -16,8 +16,8 @@ type Cloud = Exclude<MemoryServiceName, 'mem0' | 'own'>
 type Body = Record<string, unknown>
 const PATH = '/api/v1/areas/finance/memory-service'
 const DAY = 86_400_000
-const TITLES = { agentcore: 'Bedrock AgentCore', azurefoundry: 'Azure AI Foundry', vertex: 'Vertex AI Memory Bank', supermemory: 'Supermemory' } as const
-const FOUND_AFTER = { agentcore: 60, azurefoundry: null, vertex: null, supermemory: 60 } as const
+const TITLES = { agentcore: 'Bedrock AgentCore', azurefoundry: 'Azure AI Foundry', vertex: 'Vertex AI Memory Bank', supermemory: 'Supermemory', mcp: '127.0.0.1' } as const
+const FOUND_AFTER = { agentcore: 60, azurefoundry: null, vertex: null, supermemory: 60, mcp: null } as const
 let t: TestInstallation
 let program: Program
 let clouds: { [Name in Cloud]: Name extends keyof typeof MADE_UP_CLOUD_MEMORIES ? ReturnType<(typeof MADE_UP_CLOUD_MEMORIES)[Name]> : MadeUpCloudMemory }
@@ -30,7 +30,7 @@ const inFinance = (text: string): string => withFeatures('memory', 'settings')(t
 const PARTS: NonNullable<Parameters<TestInstallation['start']>[0]>['parts'] = ({ memoryServices, areaSettingsPart }) => [areaSettingsPart, memoryServices]
 const start = (more = '') => t.start({ parts: PARTS, fetch: undefined, env }, t.settings((text) => text.replace(/^( {2}finance:\n)/m, `$1${more}`)))
 beforeAll(async () => {
-  clouds = { agentcore: MADE_UP_CLOUD_MEMORIES.agentcore(), azurefoundry: MADE_UP_CLOUD_MEMORIES.azurefoundry(), vertex: MADE_UP_CLOUD_MEMORIES.vertex(), supermemory: madeUpSupermemory() }
+  clouds = { agentcore: MADE_UP_CLOUD_MEMORIES.agentcore(), azurefoundry: MADE_UP_CLOUD_MEMORIES.azurefoundry(), vertex: MADE_UP_CLOUD_MEMORIES.vertex(), supermemory: madeUpSupermemory(), mcp: madeUpToolsMemory() }
   for (const one of Object.values(clouds)) await one.service.open()
   t = await createInstallation(inFinance)
   env = Object.assign({}, t.env, ...Object.values(clouds).map((one) => one.env)) as Record<string, string>
@@ -158,6 +158,21 @@ describe('from one to another', () => {
     await become('azurefoundry used')
   }, 90_000)
 
+  test('the area is stopped: nothing goes there and the answer says so, and it goes on by itself when the stop is lifted', async () => {
+    const stops = '/api/v1/areas/finance/stops'
+    expect((await at()).isStopped).toBe(false)
+    const { body: { stop } } = await call(program, ann, 'POST', stops, { covers: 'area', form: 'pause', reason: 'Somebody has asked for it.' })
+    expect((await connect('vertex')).status).toBe(200)
+    // longer than the carrier waits between two looks
+    await Bun.sleep(6_000)
+    expect([states(await at()), (await at()).isStopped, shown('vertex')]).toEqual(['azurefoundry used, vertex moving', true, []])
+    expect((await call(program, ann, 'DELETE', `${stops}/${stop.stopId}`, { reason: 'It goes on.' })).status).toBe(204)
+    expect((await become('vertex used')).isStopped).toBe(false)
+    expect(shown('vertex').length).toBeGreaterThan(0)
+    expect((await connect('azurefoundry')).status).toBe(200)
+    await become('azurefoundry used')
+  }, 60_000)
+
   test('stopped in the middle: the second forgets, the first goes on', async () => {
     clouds.agentcore.does.showsLateMs = 3_000
     clouds.agentcore.does.listsLateMs = 3_000
@@ -183,6 +198,36 @@ describe('from one to another', () => {
     expect([late.status, late.body.error.reason, late.body.error.fields]).toEqual([409, 'to_confirm', [{ field: 'knows.has_moved', message }]])
     await become('vertex used')
     expect((await stop(['has_moved'])).status).toBe(200)
+    await become('')
+  }, 60_000)
+
+  test('two people connect two services at the same moment: the one who did not know of the other is told, and nothing is replaced in silence', async () => {
+    const secrets = async () => ((await t.owner`select name from secrets where area_id = 'finance' and name like 'memory:%' order by name`) as Array<{ name: string }>).map(({ name }) => name)
+    const seen = (kind: Cloud, instead: string | null) => ({ ...body(kind), instead })
+    const behind = [409, 'behind', expect.stringContaining('has connected another memory service in the meantime')]
+    const refusal = ({ status, body: { error } }: Awaited<ReturnType<typeof connect>>) => [status, error?.reason, error?.message]
+    // this person has seen that agents read from the database of the Runtime. The service is not even asked
+    const [asked, before] = [clouds.supermemory.service.asked.length, await changeOf('supermemory')]
+    expect([refusal(await connect('supermemory', seen('supermemory', null))), clouds.supermemory.service.asked.length - asked]).toEqual([behind, 0])
+    // somebody brings the memory back while the other service is tried
+    clouds.supermemory.does.showsLateMs = 3_000
+    const trying = connect('supermemory', seen('supermemory', 'azurefoundry'))
+    await until(async () => clouds.supermemory.service.asked.length - asked, (more) => more > 0)
+    expect((await back('azurefoundry')).status).toBe(200)
+    expect(refusal(await trying)).toEqual(behind)
+    clouds.supermemory.does.showsLateMs = 0
+    await become('')
+    expect([await secrets(), await changeOf('supermemory'), shown('supermemory')]).toEqual([[], before, []])
+    // whoever has seen it does it, and the same request once more, because its answer got lost, is the same change
+    expect((await connect('azurefoundry', seen('azurefoundry', null))).status).toBe(200)
+    await become('azurefoundry used')
+    const given = seen('supermemory', 'azurefoundry')
+    const once = () => call(program, adam, 'PUT', `${PATH}/supermemory`, given)
+    expect((await once()).status).toBe(200)
+    await become('supermemory used')
+    const change = await changeOf('supermemory')
+    expect([(await once()).status, await changeOf('supermemory'), states(await at())]).toEqual([200, change, 'supermemory used'])
+    expect((await back('supermemory')).status).toBe(200)
     await become('')
   }, 60_000)
 

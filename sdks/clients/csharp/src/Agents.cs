@@ -101,7 +101,13 @@ public sealed class Agent
 {
     private readonly Area _area;
 
-    internal Agent(Area area, string name) => (_area, Name) = (area, name);
+    private readonly string? _chosen;
+
+    internal Agent(Area area, string name, Dictionary<string, string>? connections)
+    {
+        (_area, Name) = (area, name);
+        if (connections is { Count: > 0 }) _chosen = string.Join(", ", connections.Select(one => $"{one.Key}={one.Value}"));
+    }
 
     public string Name { get; }
 
@@ -158,8 +164,12 @@ public sealed class Agent
 
     internal Task<JsonElement> AskAsync(string method, string below, object? body, Time time) => OpenAsync(method, below, body, "application/json", time, answer => answer.JsonAsync<JsonElement>());
 
-    internal Task<T> OpenAsync<T>(string method, string below, object? body, string wanted, Time time, Func<Answer, Task<T>> work) =>
-        _area.Line.OpenAsync(method, $"/a2a/{Uri.EscapeDataString(_area.Name)}/{Uri.EscapeDataString(Name)}{below}", new Asked(null, body, new Dictionary<string, string> { ["A2A-Version"] = "1.0", ["Accept"] = wanted, ["Idempotency-Key"] = Guid.NewGuid().ToString() }), time, work);
+    internal Task<T> OpenAsync<T>(string method, string below, object? body, string wanted, Time time, Func<Answer, Task<T>> work)
+    {
+        var headers = new Dictionary<string, string> { ["A2A-Version"] = "1.0", ["Accept"] = wanted, ["Idempotency-Key"] = Guid.NewGuid().ToString() };
+        if (_chosen is not null) headers["Nexgile-Connections"] = _chosen;
+        return _area.Line.OpenAsync(method, $"/a2a/{Uri.EscapeDataString(_area.Name)}/{Uri.EscapeDataString(Name)}{below}", new Asked(null, body, headers), time, work);
+    }
 }
 
 /// <summary>A conversation with an agent, in the name of a person.</summary>

@@ -243,6 +243,11 @@ export interface GitHostClient {
    * whose one list of a large repository is cut (GitHub); null when nothing is there.
    */
   pathAt?(repo: RepoRef, commitSha: string, path: string): Promise<GitTreeEntry | null>
+  /**
+   * PRQ-9: what is at these paths of a tree, each with its mode, for a host whose `readTreeListing` always reads the whole tree (GitHub): the folders on the way
+   * to them, one by one. A path at which nothing is does not come. `truncated`: a folder is too large to be listed whole.
+   */
+  entriesAt?(repo: RepoRef, treeSha: string, paths: readonly string[]): Promise<{ entries: GitTreeEntry[]; truncated: boolean }>
   /** RPO-2.1: a file's blob and size at a commit, for a tree entry whose blob is not known; null when it is not there. */
   blobAt?(repo: RepoRef, commitSha: string, path: string): Promise<{ sha: string; size: number | null } | null>
   /** `readBlob` that stops at `maxBytes` (null): for a host whose tree does not tell the size of a file. */
@@ -271,6 +276,8 @@ export interface GitHostClient {
   findOpenPullRequest(repo: RepoRef, head: string, base: string): Promise<{ number: number; url: string } | null>
   openPullRequest(repo: RepoRef, pr: { head: string; base: string; title: string; body: string }): Promise<{ number: number; url: string }>
   updatePullRequestBody(repo: RepoRef, number: number, body: string): Promise<void>
+  /** BLD-9: closes one that is open, without merging it. Its branch stays. */
+  closePullRequest(repo: RepoRef, number: number): Promise<void>
   /** Refuses before anything is written when the credential cannot write (a GitLab token without the `api` scope). */
   assertCanWrite?(repo: RepoRef): Promise<void>
   /** A pull request's state; null when there is none. */
@@ -619,6 +626,35 @@ export class GitHubHostClient implements GitHostClient {
     return this.listTree(repo, treeSha, true)
   }
 
+  async entriesAt(repo: RepoRef, treeSha: string, paths: readonly string[]): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
+    const lists = new Map<string, GitTreeEntry[]>()
+    let truncated = false
+    const folder = async (sha: string): Promise<GitTreeEntry[]> => {
+      const known = lists.get(sha)
+      if (known) return known
+      const list = await this.listTree(repo, sha, false)
+      truncated ||= list.truncated
+      lists.set(sha, list.entries)
+      return list.entries
+    }
+    const at = async (path: string): Promise<GitTreeEntry | null> => {
+      let here: GitTreeEntry = { path: '', mode: '040000', type: 'tree', sha: treeSha }
+      for (const name of path.split('/')) {
+        const next: GitTreeEntry | undefined = here.type === 'tree' ? (await folder(here.sha)).find((e) => e.path === name) : undefined
+        if (!next) return null
+        here = next
+      }
+      return { ...here, path }
+    }
+    const entries: GitTreeEntry[] = []
+    // one after the other: most lie in the same folders
+    for (const path of paths) {
+      const entry = await at(path)
+      if (entry) entries.push(entry)
+    }
+    return { entries, truncated }
+  }
+
   private async listTree(repo: RepoRef, treeSha: string, recursive: boolean): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
     const t = await this.call<{ tree?: Array<{ path?: unknown; mode?: unknown; type?: unknown; sha?: unknown; size?: unknown }>; truncated?: unknown }>(repo, {
       endpoint: 'git.tree',
@@ -785,5 +821,9 @@ export class GitHubHostClient implements GitHostClient {
 
   async updatePullRequestBody(repo: RepoRef, number: number, body: string): Promise<void> {
     await this.call(repo, { endpoint: 'pulls.update', method: 'PATCH', path: `/pulls/${number}`, json: { body } })
+  }
+
+  async closePullRequest(repo: RepoRef, number: number): Promise<void> {
+    await this.call(repo, { endpoint: 'pulls.update', method: 'PATCH', path: `/pulls/${number}`, json: { state: 'closed' } })
   }
 }

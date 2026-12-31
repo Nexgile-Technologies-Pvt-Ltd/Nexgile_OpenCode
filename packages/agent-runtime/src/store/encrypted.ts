@@ -5,7 +5,7 @@
  * A `take…` holds its rows until the end of the transaction and leaves out those that somebody else holds. So it waits for nobody, and nobody
  * waits for it longer than one page takes.
  */
-import type { ContentKind } from '../contracts/content.ts'
+import type { HiddenKind } from './hidden-values.ts'
 import { all, sqlOf, type AreaTx } from './internal.ts'
 
 /**
@@ -65,6 +65,7 @@ export async function countKeyUses(tx: AreaTx): Promise<KeyUseRow[]> {
         union all select key_id, 'person_request' from person_request_finds where area_id = ${tx.area}
         union all select marker_key, 'source_marker' from knowledge_sources where area_id = ${tx.area} and marker_key is not null
         union all select marker_key, 'source_marker' from knowledge_readings where area_id = ${tx.area} and marker_key is not null
+        union all select mark_key, 'source_marker' from knowledge_source_news where area_id = ${tx.area} and mark_key is not null
         union all select key_id, 'outside_link' from outside_people where area_id = ${tx.area} and key_id is not null
         union all select split_part(key, ':', 2), 'forgotten_action' from action_attempts where area_id = ${tx.area} and key like 'forgotten:%'
       ) needed group by 1, 2 order by 1, 2`,
@@ -102,7 +103,7 @@ export async function putCaseKeys(tx: AreaTx, cases: ReadonlyArray<{ caseId: str
 
 export interface EncryptedValue extends Encrypted {
   caseId: string
-  kind: ContentKind
+  kind: HiddenKind
   number: number
 }
 

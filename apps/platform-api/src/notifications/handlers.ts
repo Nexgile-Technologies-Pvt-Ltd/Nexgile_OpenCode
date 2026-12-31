@@ -54,6 +54,8 @@ export function notificationHandlers(deps: AppDeps): {
   const inbox = new Inbox(deps.db, deps.push.queue)
   const preferencesJson = async (userId: string) => ({ items: (await inbox.preferences(userId)).map(prefJson), fixed: await inbox.fixed(userId) })
   const now = () => new Date(deps.now())
+  /** CTL-4: the inbox is the person's, and shows nothing of an organisation that they cannot reach from where they are. */
+  const hidden = (ctx: Pick<RequestContext, 'principal'>) => deps.addressLists.outsideOf(ctx.principal)
 
   return {
     'me.notifications.list': {
@@ -63,7 +65,7 @@ export function notificationHandlers(deps: AppDeps): {
       async handle(ctx, { query }) {
         const cursor = decodeListCursor(query.cursor)
         if (query.cursor && !cursor) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'Not a cursor of this list.' }] })
-        const page = await inbox.list(userOf(ctx), { limit: query.limit, cursor, unreadOnly: query.unreadOnly === 'true', ...(query.orgId ? { orgId: query.orgId } : {}) })
+        const page = await inbox.list(userOf(ctx), { limit: query.limit, cursor, unreadOnly: query.unreadOnly === 'true', hidden: hidden(ctx), ...(query.orgId ? { orgId: query.orgId } : {}) })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { items: page.items.map(itemJson), nextCursor: page.nextCursor ? encodeListCursor(page.nextCursor) : null }
       },
@@ -75,7 +77,7 @@ export function notificationHandlers(deps: AppDeps): {
       audit: null,
       async handle(ctx, { query }) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { count: await inbox.unreadCount(userOf(ctx), query.orgId) }
+        return { count: await inbox.unreadCount(userOf(ctx), query.orgId, hidden(ctx)) }
       },
     },
 
@@ -85,7 +87,7 @@ export function notificationHandlers(deps: AppDeps): {
       audit: { none: "marks the person's own notifications read" },
       async handle(ctx, { body }) {
         const sel = { ...(body.ids ? { ids: body.ids } : {}), ...(body.all ? { all: true } : {}), ...(body.orgId ? { orgId: body.orgId } : {}) }
-        return { updated: await inbox.markRead(userOf(ctx), sel, now()) }
+        return { updated: await inbox.markRead(userOf(ctx), sel, now(), hidden(ctx)) }
       },
     },
 
@@ -94,7 +96,7 @@ export function notificationHandlers(deps: AppDeps): {
       rateLimit: WRITES,
       audit: { none: "archives one of the person's own notifications" },
       async handle(ctx, { params }) {
-        if (!(await inbox.archive(userOf(ctx), params.id, now()))) throw new ApiError('not_found')
+        if (!(await inbox.archive(userOf(ctx), params.id, now(), hidden(ctx)))) throw new ApiError('not_found')
         return { archived: true }
       },
     },
@@ -177,7 +179,7 @@ export function notificationHandlers(deps: AppDeps): {
       rateLimit: STREAMS,
       audit: null,
       async handle(ctx) {
-        return { body: await deps.notificationStreams.stream(userOf(ctx), ctx.headers.get('last-event-id'), ctx.signal) }
+        return { body: await deps.notificationStreams.stream(userOf(ctx), ctx.headers.get('last-event-id'), ctx.signal, () => hidden(ctx)) }
       },
     },
   }

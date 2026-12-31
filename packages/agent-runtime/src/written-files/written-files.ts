@@ -10,7 +10,7 @@ import type { WrittenKind } from '@nexgile/agent-spec/schema'
 import { idFrom } from '../calculations/ids.ts'
 import { type Clock, NotNow, type RunScope, type SentFile } from '../contracts/index.ts'
 import { createPrinter, type OpensOldFiles, type Printed, type PrintedType, type Printer } from '../documents/index.ts'
-import { fileName, type Files, FileParts, MOST_OF_A_FILE } from '../files/index.ts'
+import { fileName, type Files, FileParts, MOST_OF_A_MADE_FILE } from '../files/index.ts'
 import { folderOfFile } from '../files/folder.ts'
 import { FILE_ID } from '../files/in-input.ts'
 import { newFileKey, PART_BYTES } from '../files/parts.ts'
@@ -293,7 +293,7 @@ export class StoredWrittenFiles implements WrittenFiles {
     const { keys, clock, files } = this.options
     const { areaId, runId, caseId } = by.scope
     const { id, name, madeFrom } = of
-    if (bytes.length > MOST_OF_A_FILE) return refused(madeFrom === null ? 'file_not_written' : 'pdf_not_made', `${name} would be larger than ${MOST_OF_A_FILE / 1024 / 1024} MB. Give it less data, or write several files.`)
+    if (bytes.length > MOST_OF_A_MADE_FILE) return refused(madeFrom === null ? 'file_not_written' : 'pdf_not_made', `${name} would be larger than ${MOST_OF_A_MADE_FILE / 1024 / 1024} MB. Give it less data, or write several files.`)
     let found: FileFound
     try {
       // a template came with a package and the data from anywhere, so somebody looks into it as into every other file
@@ -321,7 +321,7 @@ export class StoredWrittenFiles implements WrittenFiles {
 }
 
 const MOST_OF_A_PICTURE = 10 * 1024 * 1024
-/** In the page they take a third more, and a file has at most `MOST_OF_A_FILE`. */
+/** In the page they take a third more, and a file has at most `MOST_OF_A_MADE_FILE`. */
 const MOST_OF_PICTURES = 36 * 1024 * 1024
 /** Every browser shows them, and none of them can hold a program. */
 const IN_A_PAGE: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])

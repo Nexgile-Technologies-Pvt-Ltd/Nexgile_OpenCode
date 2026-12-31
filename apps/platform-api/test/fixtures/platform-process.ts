@@ -7,7 +7,7 @@
  * - `GET /api/v1/test/limited` is limited to 10 requests per caller address per 60 s (shared rate limits).
  * - `POST /api/v1/test/audited` is audited as `org.updated` (the audit hook writes audit_events through PLT-10's AuditSink).
  * - `GET /api/v1/test/memory` runs a full garbage collection and answers the process's memory, with its open
- *   co-editing rooms and connections (scripts/collab-load.ts).
+ *   co-editing rooms and connections (scripts/collab-load.ts), and how many things of each kind it keeps.
  * - Job kinds `test.sleep` and `test.fail` (job-kinds.ts).
  * - NEXGILE_TEST_CHATS=<url>: what Studio sends to chats about findings goes to this address of the test (EVA-8).
  *
@@ -15,6 +15,7 @@
  * migration check, so the unit tests need no PostgreSQL.
  */
 import { defineRoute } from '@nexgile/platform-client'
+import { heapStats } from 'bun:jsc'
 import { z } from 'zod'
 import type { HandlerDef } from '../../src/http/bind-routes.ts'
 import type { AppDeps } from '../../src/http/deps.ts'
@@ -110,7 +111,7 @@ const memory = defineRoute({
   id: 'test.memory',
   method: 'GET',
   path: '/api/v1/test/memory',
-  response: z.strictObject({ rssBytes: z.number(), heapUsedBytes: z.number(), externalBytes: z.number(), roomsOpen: z.number(), connections: z.number() }),
+  response: z.strictObject({ rssBytes: z.number(), heapUsedBytes: z.number(), externalBytes: z.number(), roomsOpen: z.number(), connections: z.number(), kinds: z.record(z.string(), z.number()) }),
   auth: 'public',
   scope: 'none',
 })
@@ -123,7 +124,7 @@ const memoryHandler: HandlerDef = {
     Bun.gc(true)
     const m = process.memoryUsage()
     const metrics = deps().metrics
-    return { rssBytes: m.rss, heapUsedBytes: m.heapUsed, externalBytes: m.external, roomsOpen: metrics.specsCollabRooms.get(), connections: metrics.specsCollabConnections.get() }
+    return { rssBytes: m.rss, heapUsedBytes: m.heapUsed, externalBytes: m.external, roomsOpen: metrics.specsCollabRooms.get(), connections: metrics.specsCollabConnections.get(), kinds: heapStats().objectTypeCounts }
   },
 }
 

@@ -339,7 +339,10 @@ test('somebody answers a comment in the text: it stays on the new words and says
   await expect.poll(() => highlightText(asker), soon()).toBe('15 minutes')
   await expect(note).toHaveCount(0)
   await caretAtEndOf(editor, WORDS)
-  await editor.keyboard.press('ControlOrMeta+Shift+ArrowUp')
+  // the whole criterion, word by word past the comment's own marker: with the key for a paragraph Safari takes one line of it
+  const chosen = () => editor.evaluate(() => getSelection()!.toString())
+  for (let word = 0; word < 20 && !(await chosen()).startsWith('WHEN'); word++) await editor.keyboard.press('ControlOrMeta+Shift+ArrowLeft')
+  await expect.poll(chosen).toBe(`WHEN five sign-ins fail THEN the system SHALL ${WORDS}`)
   await editor.keyboard.press('ControlOrMeta+x')
   await expect(highlighted(editor)).toHaveCount(0)
   await caretAtEndOf(editor, 'refuse it')

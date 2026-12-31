@@ -3,7 +3,7 @@
  * where its newest run stands, for Get started.
  */
 import type { OrgTx } from '@nexgile/db'
-import { RECOVERY_TREE_LIMITS, type FlagKey, type RecoveryRunState, type RecoveryStart, type RecoveryTreeRead } from '@nexgile/platform-client'
+import { RECOVERY_TREE_LIMITS, trackerName, type FlagKey, type RecoveryRunState, type RecoverySourceTickets, type RecoveryStart, type RecoveryTreeRead } from '@nexgile/platform-client'
 import type { HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import { trackersOf } from '../../trackers/store.ts'
 import { agentReadiness } from '../agent-jobs/readiness.ts'
@@ -14,7 +14,7 @@ import { fullDepthOn } from '../full-depth.ts'
 import { systemsByRepository } from '../old-system/store.ts'
 import { documentsOf, writtenForProduct, writtenRead, type Written } from './new-product.ts'
 import { documentParts, type DocumentPiece, type DocumentToRead } from './read-parts.ts'
-import { knowledgeRead, knowledgeRows, knowledgeToRead, type KnowledgeToRead } from './reading-documents.ts'
+import { hasOwnDocuments, knowledgeRead, knowledgeRows, knowledgeToRead, type KnowledgeToRead } from './reading-documents.ts'
 import { ticketsRead } from './source-view.ts'
 import { readRuns } from './store.ts'
 import { projectWritingStandard } from '../templates.ts'
@@ -32,6 +32,22 @@ export function documentsToRead(written: readonly Written[], knowledge: Knowledg
     isRead: (d) => pieces.has(keyOf(d)),
   }
 }
+
+/** The tickets that are copied beside the project. Nobody reads them for the tree: they are looked up for each page, and the rest of them at the end. */
+export const copiedTickets = async (tx: OrgTx, projectId: string): Promise<RecoverySourceTickets[]> => (await ticketsRead(tx, await trackersOf(tx, projectId), [])).filter((t) => t.tickets > 0)
+
+/** What the tree says of them. Two projects of the same tracker are told apart by their keys. */
+export const ticketRows = (copied: readonly RecoverySourceTickets[]): RecoveryTreeRead[] => copied.map((t) => ({
+  kind: 'tickets',
+  id: null,
+  name: (copied.filter((x) => x.kind === t.kind).length > 1 ? `${trackerName(t.kind)} ${t.key}` : trackerName(t.kind)).slice(0, 300),
+  files: t.tickets,
+  read: 0,
+  why: 'later',
+}))
+
+/** Whether an agent may look up the copied tickets: a run says of them only then. */
+export const ticketsOn = (on: On, who: { orgId: string; userId: string }): boolean => on('specs.agent_tracker_items', who) && on('specs.tracker_comments', who)
 
 /** Files that the page of the start names one by one. */
 const NAMED_AT_START = 400
@@ -52,15 +68,32 @@ export async function startOf(on: On, tx: OrgTx, who: { userId: string; projectI
     // what is made from another one is described by the documents of that one (RPO-15)
     repositories: repositories.filter((r) => !r.forkOf).map((r) => ({ id: r.id, fullName: r.fullName, oldSystem: systems.get(r.id) ?? null })),
     read: [...writtenRead(written).map((r) => ({ ...r, leave: null })), ...knowledgeRows(knowledge, read, NAMED_AT_START)].slice(0, RECOVERY_TREE_LIMITS.read),
-    tickets: on('specs.agent_tracker_items', { orgId: tx.orgId, userId: who.userId }) && on('specs.tracker_comments', { orgId: tx.orgId, userId: who.userId })
-      ? (await ticketsRead(tx, await trackersOf(tx, who.projectId), [])).filter((t) => t.tickets > 0).map((t) => ({ id: t.id, kind: t.kind, key: t.key, count: t.tickets }))
-      : [],
+    tickets: ticketsOn(on, { orgId: tx.orgId, userId: who.userId }) ? (await copiedTickets(tx, who.projectId)).map((t) => ({ id: t.id, kind: t.kind, key: t.key, count: t.tickets })) : [],
     hasSource: repositories.length > 0 || parts.length > 0,
     language: (await projectWritingStandard(tx, who.projectId)).language,
     agent: agent.reason,
     hasMachines: installed.hasMachines,
     last: last ? { runId: last.id, state: last.state, endedAt: last.endedAt!.toISOString() } : null,
+    waiting: await pagesThatWait(tx, who.projectId),
   }
+}
+
+/**
+ * The newest run that ended with pages that nobody took over, and how many. An agent of the next run is told of the pages of the project only, so it
+ * writes these once more. A page that somebody made of the same name meanwhile is none of them; the pages of an old system are written by runs of their own.
+ */
+async function pagesThatWait(tx: OrgTx, projectId: string): Promise<RecoveryStart['waiting']> {
+  const [row] = await tx.named('specs.recovery.pages_waiting')<{ runId: string; pages: number }>`
+    select r.id as "runId", w.pages
+    from recovery_runs r cross join lateral (
+      select count(*)::int as pages from recovery_documents d
+      where d.org_id = r.org_id and d.run_id = r.id and d.document_id is null
+        and exists (select 1 from spec_agent_chat_messages m where m.org_id = d.org_id and m.id = d.message_id)
+        and not exists (select 1 from spec_documents s where s.org_id = d.org_id and s.project_id = r.project_id and s.spec_id is null and s.kind = d.kind and s.name = d.name and s.deleted_at is null)) w
+    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.kind = 'write' and r.ended_at is not null and w.pages > 0
+      and not exists (select 1 from old_system_repositories o where o.org_id = r.org_id and o.project_id = r.project_id and o.repository_id = any(r.repository_ids))
+    order by r.ended_at desc, r.id desc limit 1`
+  return row ?? null
 }
 
 /** For Get started: where the newest run that makes one tree of the product stands; `state` null: there was none. Null: the person may start none. */
@@ -72,11 +105,23 @@ export async function wholeProductOf(on: On, tx: OrgTx, who: { userId: string; p
   return { state: run?.state ?? null, runId: run?.id ?? null }
 }
 
-/** For the home: the project has code, nothing says what it does, and no run writes it or wrote it to its end. Whether the person may start one is asked before. */
-export async function lacksWholeProduct(tx: OrgTx, projectId: string): Promise<boolean> {
-  const [row] = await tx.named('specs.recovery.lacks_whole_product')<{ lacks: boolean }>`
-    select exists (select 1 from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null and not ${databaseCopySql(tx)})
-      and not exists (select 1 from spec_documents d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.deleted_at is null)
-      and not exists (select 1 from recovery_runs x where x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.kind = 'write' and (x.ended_at is null or x.state = 'done')) as lacks`
-  return row?.lacks ?? false
+/**
+ * For the home: the project has code or documents, nothing says what the product does, and no run writes it or wrote it to its end. Whether the
+ * person may start one is asked before. A project with neither is asked what it is about first (Get started).
+ */
+export async function lacksWholeProduct(tx: OrgTx, who: { userId: string; projectId: string }, knowledgeOn: boolean): Promise<boolean> {
+  const { userId, projectId } = who
+  const [row] = await tx.named('specs.recovery.lacks_whole_product')<{ hasCode: boolean; lacks: boolean }>`
+    select exists (select 1 from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null and not ${databaseCopySql(tx)}) as "hasCode",
+      not exists (select 1 from spec_documents d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.deleted_at is null)
+        and not exists (select 1 from recovery_runs x where x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.kind = 'write' and (x.ended_at is null or x.state = 'done')) as lacks`
+  if (!row?.lacks) return false
+  return row.hasCode || (knowledgeOn && (await hasOwnDocuments(tx, userId, projectId)))
+}
+
+/** Whether a run over the whole product writes its pages now, or wrote them to its end: they may all still wait for somebody to take them over. */
+export async function isWholeProductWritten(tx: OrgTx, projectId: string): Promise<boolean> {
+  const rows = await tx.named('specs.recovery.whole_product_written')<{ one: number }>`
+    select 1 as one from recovery_runs where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'write' and tree_version > 0 and (ended_at is null or state = 'done') limit 1`
+  return rows.length > 0
 }

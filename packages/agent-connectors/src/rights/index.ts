@@ -73,6 +73,13 @@ export function rightsNeeded(app: Pick<AppDescription, 'rights' | 'actions' | 's
   return names.filter((name) => !held.has(name)).sort()
 }
 
+/** What the smaller key opens that the page asks for first. Null: there is no such one. */
+export function openedByFirst(app: Pick<AppDescription, 'rights' | 'actions' | 'sign_in'>): string[] | null {
+  const { first } = app.sign_in.key ?? {}
+  if (first === undefined) return null
+  return Object.entries(app.actions).filter(([, action]) => !action.when_named && missingRights(app, rightsOf(action), first.rights).length === 0).map(([id]) => id)
+}
+
 /** What one call needs, by what its input says. The names are those of the catalogue. */
 export function rightsFor({ right, right_with: more = {} }: Needing, input: Readonly<Record<string, unknown>>): string[] {
   const others = Object.entries(more).filter(([field]) => Object.hasOwn(input, field) && input[field] !== null && input[field] !== '')

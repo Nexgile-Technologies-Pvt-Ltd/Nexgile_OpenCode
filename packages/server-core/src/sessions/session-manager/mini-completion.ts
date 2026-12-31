@@ -140,7 +140,7 @@ async function askNamedModel(managed: ManagedSession, request: SessionModelReque
     const other = typeof which === 'object'
       ? which.model
       : which === 'other' && connection
-        ? modelBeside(connection.models?.length ? connection : { ...connection, models: getDefaultModelsForConnection(connection.providerType, connection.piAuthProvider) }, own)
+        ? modelBeside(connection.models?.length ? connection : { ...connection, models: getDefaultModelsForConnection(connection.providerType, connection.piAuthProvider) }, own, managed.id)
         : undefined
     const model = other ?? own
     sessionLog.info(`[${purpose}] Session ${managed.id}: asks ${model ?? 'the default model'}${other ? ` beside ${own ?? 'the default model'}` : ''}`)

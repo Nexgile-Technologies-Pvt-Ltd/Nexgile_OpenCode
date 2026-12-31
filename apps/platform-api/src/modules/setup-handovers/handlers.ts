@@ -187,8 +187,10 @@ export function setupHandoverHandlers(deps: AppDeps): {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const actor = actorOf(ctx)
-        await store.finish(actor, params.handoverId, body.note || null, async (tx, h) =>
-          notifyHandoverFinished(deps.notifier, tx, { handoverId: h.id, step: h.step, hasNote: h.note !== null, doneBy: actor.userId, at: h.at, recipients: await decidersOf(tx, h.step, h.handedBy) }))
+        await store.finish(actor, params.handoverId, body.note || null, async (tx, h) => {
+          deps.addressLists.require(ctx.principal, tx.orgId)
+          await notifyHandoverFinished(deps.notifier, tx, { handoverId: h.id, step: h.step, hasNote: h.note !== null, doneBy: actor.userId, at: h.at, recipients: await decidersOf(tx, h.step, h.handedBy) })
+        })
         return undefined
       },
     },

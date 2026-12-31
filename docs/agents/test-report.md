@@ -188,8 +188,8 @@ What an agent asks for in its own file stands in the package, so a change of it 
 The people and the assistant who improve an agent do not see the locked cases. A release goes to many people, so the report holds only a number
 and the results of a locked case: `#3`, failed, failed, passed. Its name, its title and the messages of its failures are not in the file.
 
-The same holds for a [real run that is a row of a test set](test-sets.md#sets-of-real-runs): the package does not have it, so the file has only its number. Studio knows which one it is, and names it on the page of the report as long as the
-project has the same locked cases and rows.
+The same holds for a [real run that is a row of a test set](test-sets.md#sets-of-real-runs), and for an open case of a [set of which all cases run](test-sets.md#what-runs-where): the package does not have it, so the file has only its number.
+Studio knows which one it is, and names it on the page of the report as long as the sets of the project give the same cases.
 
 ## What a report cannot say
 

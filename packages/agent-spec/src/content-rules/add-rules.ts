@@ -5,7 +5,7 @@ import type { OrganizationRules } from './rules.ts'
 import { FOLLOWS, joinSeverities, SEVERITIES } from './severity.ts'
 import { joinSourcesRules, sourcesRuleOf } from './sources.ts'
 import {
-  CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, HARM_RULES, type HarmLevel, harmLevels, type HarmRule, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS,
+  CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, HARM_RULES, type HarmLevel, harmLevels, type HarmRule, joinHiddenAs, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS,
 } from './words.ts'
 
 type Content = NonNullable<OrganizationRules['content']>
@@ -58,19 +58,27 @@ function judgedOf(a: Content['judged'], b: Content['judged']): Content['judged']
   return writeJudged({ ...rest, questions: questions.map((one) => ({ ...one, places })), own: own.slice(0, JUDGED_LIMITS.own) })[0]
 }
 
+/** A kind that is hidden wholly needs no word. */
+function hiddenAsOf(a: Content, b: Content): Content['hiddenAs'] {
+  const [one, other] = [a, b].map(({ hiddenAs, places }) => ({ as: hiddenAs, hides: (kind: 'date' | 'link') => CONTENT_PLACES.some((place) => !['let_through', 'note', undefined].includes(places?.[place]?.[kind])) })) as [Parameters<typeof joinHiddenAs>[0], Parameters<typeof joinHiddenAs>[0]]
+  const { date, link } = joinHiddenAs(one, other)
+  return said({ date: a.hiddenAs?.date || b.hiddenAs?.date ? date : undefined, link: a.hiddenAs?.link || b.hiddenAs?.link ? link : undefined })
+}
+
 /**
  * `more` adds to `rules`. A rule or a subject whose name is there already stays as it is: somebody may have changed it on purpose. What would let more
- * through (`readable`, `shownToPeople`) and what belongs to one company alone (`checks`, `models`, `memory`) is not taken from `more`.
+ * through (`readable`, `shownToPeople`) and what belongs to one company alone (`checks`, `models`, `memory`, `outside`) is not taken from `more`.
  */
 export function addRules(rules: OrganizationRules, more: OrganizationRules): OrganizationRules {
   const [a, b]: [Content, Content] = [rules.content ?? {}, more.content ?? {}]
-  const { places: _, marks: __, own: ___, topics: ____, outsideCheckFails: _____, harm: ______, sources: _______, notKept: ________, onlyTopics: _________, sense: __________, judged: ___________, severity: ____________, ...others } = a
+  const { places: _, marks: __, own: ___, topics: ____, outsideCheckFails: _____, harm: ______, sources: _______, notKept: ________, onlyTopics: _________, sense: __________, judged: ___________, severity: ____________, hiddenAs: _____________, ...others } = a
   const content = said({
     places: each(CONTENT_PLACES, (place) => each(CONTENT_SHAPES, (kind) => stricter(CONTENT_RULES, a.places?.[place]?.[kind], b.places?.[place]?.[kind]))),
     marks: each(ORDER_MARKS, (mark) => stricter(MARK_RULES, a.marks?.[mark], b.marks?.[mark])),
     own: byName(a.own, b.own), topics: byName(a.topics, b.topics),
     ...others,
     notKept: a.notKept || b.notKept ? CONTENT_SHAPES.filter((kind) => a.notKept?.includes(kind) || b.notKept?.includes(kind)) : undefined,
+    hiddenAs: a.hiddenAs || b.hiddenAs ? hiddenAsOf(a, b) : undefined,
     outsideCheckFails: stricter(OUTSIDE_FAILS, a.outsideCheckFails, b.outsideCheckFails),
     harm: joinHarm(a.harm, b.harm),
     // a version has one list of topics, and two of them would say something else than either
@@ -85,5 +93,5 @@ export function addRules(rules: OrganizationRules, more: OrganizationRules): Org
       : undefined,
     sources: a.sources && b.sources ? joinSourcesRules(sourcesRuleOf(a.sources), sourcesRuleOf(b.sources))! : (a.sources ?? b.sources),
   }) as Content | undefined
-  return { ...(content && { content }), ...(rules.checks && { checks: rules.checks }), ...(rules.models && { models: rules.models }), ...(rules.memory && { memory: rules.memory }) }
+  return { ...(content && { content }), ...(rules.checks && { checks: rules.checks }), ...(rules.models && { models: rules.models }), ...(rules.memory && { memory: rules.memory }), ...(rules.outside && { outside: rules.outside }) }
 }

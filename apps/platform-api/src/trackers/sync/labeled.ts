@@ -47,6 +47,12 @@ export const labelsPutOn = {
     const tags = body.resource.fields['System.Tags']
     return isObject(tags) ? labelsNow(lineOf(body.resource.revisedBy.id), words(tags.oldValue, /;/), words(tags.newValue, /;/)) : null
   },
+  /** The labels of now with their names, and the ids of those that it had. */
+  linear(body: unknown): LabelsPutOn | null {
+    if (!isObject(body) || body.type !== 'Issue' || !isObject(body.actor) || !isObject(body.data) || !isObject(body.updatedFrom) || !Array.isArray(body.updatedFrom.labelIds)) return null
+    const had = new Set<unknown>(body.updatedFrom.labelIds)
+    return labelsNow(lineOf(body.actor.id), [], listOf(body.data.labels).slice(0, 1_000).flatMap((l) => (had.has(l.id) ? [] : (lineOf(l.name) ?? []))))
+  },
 } as const
 
 /** Keeps who put the labels on, at the pair of the ticket; a ticket without a work item has none, and nothing to start. */

@@ -1,15 +1,16 @@
 # Agents in tickets
 
 Assign a ticket to the agent like to a colleague, or mention it in a comment. It works on the ticket in the cloud, and says in the ticket
-what it does, what it asks and what came out (DOR-7, #2312). Nobody has to open the app for it.
+what it does, what it asks and what came out (DOR-7, #2312; Linear: DOR-8, #2313). Nobody has to open the app for it.
 
-It works for the tickets of **Jira Cloud and Jira Data Center** that [Specs follows](../specs/jira.md). For GitHub Issues, GitLab Issues
+It works for the tickets of **Jira Cloud and Jira Data Center** and of **Linear** that Specs follows ([Jira](../specs/jira.md),
+[Linear](../specs/linear.md)). What this page says of Jira is true for Linear too, except what stands under [In Linear](#in-linear). For GitHub Issues, GitLab Issues
 and Azure Boards [the label](../specs/automations.md#build-it) starts the agent, as before.
 
 This is behind the switch `cloud.ticket_agents`, off until the test walk of
 [#2295](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2295)
 ([the runbook](../runbooks/kill-switches.md#cloudticket_agents)). It needs `cloud.start_outside` too. It was tried with a made-up Jira of
-both kinds, after what Atlassian writes about them, and not yet with a real one: the steps for that are in
+both kinds and a made-up Linear, after what their makers write about them, and not yet with real ones: the steps for that are in
 [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294).
 
 ## Switch it on
@@ -27,7 +28,8 @@ The agent is the account whose token may write into the tickets ([a second accou
 So give that account a name that people recognise. Three things have to be there, and the page says which one is missing:
 
 1. Work items and tickets are [kept in step](../specs/jira.md#work-items-that-follow-their-tickets), and somebody said under **People** which account belongs to which member.
-2. Jira tells Nexgile at once when a ticket changes: [a webhook](../specs/connect-jira.md#a-webhook-when-your-colleague-asks-for-one), also for comments.
+2. The tracker tells Nexgile at once when a ticket changes: a webhook, also for comments ([Jira](../specs/connect-jira.md#a-webhook-when-your-colleague-asks-for-one),
+   [Linear](../specs/connect-linear.md#a-webhook-when-your-colleague-asks-for-one)).
 3. There is a token that may write, with the right to add comments and to edit its own. In Jira Cloud it has the scope `read:jira-user` too,
    by which Nexgile learns which account it is.
 
@@ -48,6 +50,7 @@ The page has a switch for each of the three. In a project of Jira Service Manage
 
 The work item of the ticket goes to **In progress**, and to **In review** with its pull request, as with the label, unless a person set another status
 or [Jira decides the status](../specs/jira.md#who-decides). The status of the ticket follows by the rules that the project has.
+A ticket that has no work item in Specs keeps its status.
 
 | What somebody does in the ticket | What the agent does |
 | --- | --- |
@@ -60,6 +63,24 @@ or [Jira decides the status](../specs/jira.md#who-decides). The status of the ti
 | Deletes a comment of the agent | It does not write that one again |
 
 A comment that names other people, and not the agent, is for them: the agent leaves it alone.
+
+## In Linear
+
+**Delegate an issue to the agent**, or mention it in a comment. Whoever the issue is assigned to stays that: in Linear a person is
+responsible, and the agent works for them. This needs [an app of your workspace](../specs/connect-linear.md#when-changes-go-to-linear) that has the rights
+`app:assignable` and `app:mentionable`. What it does stands in a **session** at the issue, as Linear shows the work of agents, and in no comment that changes:
+
+- **Its plan**, with the step it is at, and the links **Open in Cowork** and to the pull request.
+- **Its questions**, with the answers to choose from. Choose one, or write in the session.
+- **The report**, which ends the session. When the checks turn green or red after it, it says that once more.
+- **Stop** in the session stops it within a minute. It says so there. **Dismissed** it stops too, and writes nothing more.
+- **Called a second time while it works**, it says in the new session that it works on the issue already, and takes what was written as a message.
+- **Who may not** is told so in the session that they opened, each time.
+
+When the organisation switches **One comment that changes while it works** off, the session has no plan, and Linear shows it as not answered until the first question or the report.
+
+**With a person's API key** there are no sessions. Then the agent has the account of that person: assign the issue to them or mention them, and the
+agent writes comments under their name, of which one changes, as in Jira.
 
 ## Who may do that
 
@@ -76,8 +97,8 @@ What stands in a ticket can come from anybody. The agent gets it as something to
 
 | What you see | What to do |
 | --- | --- |
-| The agent does nothing | Look at **Starts from a ticket**: is it on, is something missing? Then at the webhook of the project ([Is it complete?](../specs/jira.md#is-it-complete)): Jira tries a message only a few times. Mention the agent again |
-| "I cannot take work from you" | Your account in Jira is linked to nobody in Specs (**Project settings, Tickets, People**), or your role is not among **Who may start** |
+| The agent does nothing | Look at **Starts from a ticket**: is it on, is something missing? When a message of the webhook was lost, the agent begins after about five minutes: Nexgile asks for itself what changed. It does so for what happened within a day, and not for a comment that was only edited |
+| "I cannot take work from you" | Your account in Jira or Linear is linked to nobody in Specs (**Project settings, Tickets, People**), or your role is not among **Who may start** |
 | "Nothing says which repository" | Choose it under **Change** |
 | It works, and no comment comes | The account may not add comments, or may not edit its own. The page **Starts from a ticket** says so. The agent goes on without them |
 | Jira is away | The comments are written when it is back, for two days, and each one once |
@@ -102,12 +123,17 @@ Each change needs the `version` that was read: 409 `version_conflict` says that 
 
 - **From the webhook.** What a message says of a ticket is written down by ids, once for each change however often it comes (`ticket_agent_news`), and never its text. The job
   `ticket_agents.hear` waits a second and a half, looks at the ticket once in Jira, and decides: an assignment that was taken back at once starts nothing.
+- **When no webhook told it.** Each run that reads what changed, and each look at a ticket, shows the tickets that it read to `noteRead`. It asks nothing, and finds the ones that are the
+  agent's while nobody works on them, that are not its own any more or closed while it works, and those with a comment nobody told of. Only for these the job `ticket_agents.look` asks the tracker
+  who did what, and when, and keeps it as the news that the webhook would have told. After each run it also asks once whether the tickets with an agent at work are there still.
 - **To the agent.** It starts by the door `ticket` of [threads from outside](threads-from-outside.md). The ticket, its fields and its newest comments come along as something to read, with every key and token hidden; which comments those are is what the
   project says about [reading comments](../specs/jira.md#comments-and-attached-files).
 - **To the ticket.** The job `ticket_agents.write` writes, one server at a time for a ticket. Before it writes a comment again whose fate nobody knows, it looks for it in the ticket.
+  Linear takes the id of a comment and of a step from Nexgile, so there a second try writes nothing twice. While an agent works in a session, the job looks at it once a minute, for **Stop**.
 - **Numbers.** `ticket_agent_news_total{result}` and `ticket_agent_comments_total{kind, result}`. The log events begin with `ticket_agents.`.
 - **What is kept.** `ticket_agent_projects`, `ticket_agent_settings`, `ticket_agent_news`, `ticket_agent_runs` and `ticket_agent_comments`
   ([data inventory](../privacy/data-inventory.md)). The job `ticket_agents.tidy` deletes the news after 30 days and the text of an
   answered question after 7.
-- **Another tracker** (DOR-8) says in its `talk` (`apps/platform-api/src/trackers/talk.ts`) how it reads news, whom a text names, and how a comment is written and changed. All the rest is shared:
+- **Another tracker** says in its `talk` (`apps/platform-api/src/trackers/talk.ts`) how it reads news, who gave a ticket to whom, whom a text names, and how a comment is written and changed. One with a place of its own for the work of an agent,
+  like Linear, gets each comment also as a step: plan, words, links, answers to choose from. All the rest is shared:
   `apps/platform-api/src/automations/ticket-starts/`.

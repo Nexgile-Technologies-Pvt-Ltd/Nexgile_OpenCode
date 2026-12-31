@@ -192,7 +192,7 @@ export function forgetAllowedCalls(this: SessionManager, workspaceId: string): v
  */
 export function applyPermissionPolicy(this: SessionManager): void {
   for (const managed of this.sessions.values()) {
-    if (managed.permissionMode && !isPermissionModeAllowed(getManagedSettings(), managed.permissionMode)) {
+    if (managed.permissionMode && !isPermissionModeAllowed(getManagedSettings(managed.id), managed.permissionMode)) {
       this.setSessionPermissionMode(managed.id, managed.permissionMode)
     }
   }
@@ -203,7 +203,7 @@ export function applyPermissionPolicy(this: SessionManager): void {
  * organization forbids becomes the one it leaves.
  */
 export function setSessionPermissionMode(this: SessionManager, sessionId: string, requested: PermissionMode): void {
-  const mode = permittedPermissionMode(getManagedSettings(), requested)
+  const mode = permittedPermissionMode(getManagedSettings(sessionId), requested)
   const managed = this.sessions.get(sessionId)
   if (managed) {
     const previousManagedMode = managed.permissionMode ?? 'ask'

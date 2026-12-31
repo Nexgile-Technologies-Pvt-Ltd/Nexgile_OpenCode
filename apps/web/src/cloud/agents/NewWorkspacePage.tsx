@@ -68,7 +68,9 @@ import {
 } from './new-workspace'
 import { markAnswered } from './timezone-notice'
 import { sizeOptions } from './workspace-settings'
-import { askedPlace, placeName, placeOf, placeSays, placeValue, useWorkspacePlaces } from './workspace-places'
+import { ChosenEnvironment } from './WorkspaceEnvironment'
+import { useEnvironmentChoice } from './workspace-environment'
+import { askedPlace, cardsAt, isChoice, placeName, placeOf, placeSays, placeValue, useWorkspacePlaces } from './workspace-places'
 import { Choice } from './WorkspaceSettingsDialog'
 import { workspacesStoreFor, type AgentsClient } from './workspaces-store'
 
@@ -279,10 +281,14 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   const zones = useMemo(() => timeZoneChoices(preset), [preset])
   const [timeZone, setTimeZone] = useState(preset)
   const [size, setSize] = useState<ResourceClassName>('small')
-  const places = useWorkspacePlaces(client, org.orgId, mayCreate, useMemo(() => selection.items.map(r => r.id), [selection]), size)
+  const places = useWorkspacePlaces(client, org.orgId, mayCreate, useMemo(() => ({ repositoryIds: selection.items.map(r => r.id) }), [selection]), size)
   const [pickedPlace, setPickedPlace] = useState<string | null>(null)
-  const place = placeOf(places.items, pickedPlace)
+  const place = isChoice(places) ? placeOf(places.items, pickedPlace) : null
   const placeSaid = place && placeSays(place, places.rule)
+  const cards = cardsAt(places, place)
+  const environment = useEnvironmentChoice(client, org.orgId, useMemo(() => selection.items.map(r => r.id), [selection]), mayCreate)
+  // the last card went while the form was open: what was chosen stays in the list, and the page says that it cannot be had
+  const isCardGone = size === 'gpu' && cards.length === 0 && !placeSaid?.error && !places.conflict
   const [form] = useState(() => new NewWorkspaceForm({ client, orgId: org.orgId, newKey: createIdempotencyKey, clock: { preset, onChosen: workspaceId => markAnswered(browserPage(), workspaceId) } }))
   const [creating, setCreating] = useState(false)
   const [problem, setProblem] = useState<CreateProblem | null>(null)
@@ -372,7 +378,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   const nameRef = useRef<HTMLInputElement>(null)
   const timeZoneRef = useRef<HTMLSelectElement>(null)
   const held = form.heldSeconds() > 0
-  const ready = selection.size > 0 && !nameFault && !creating && !held && !placeSaid?.error && !places.conflict
+  const ready = selection.size > 0 && !nameFault && !creating && !held && !placeSaid?.error && !places.conflict && !isCardGone
 
   async function create() {
     if (!ready) {
@@ -566,7 +572,8 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                     hint={t('cloud.newWorkspace.sizeHint')}
                     className={FIELD_SIZE}
                     value={size}
-                    options={sizeOptions(t, { disk: true })}
+                    error={isCardGone ? t('cloud.workspace.size.noCard') : null}
+                    options={sizeOptions(t, { disk: true, cards, has: size })}
                     onChange={(next) => {
                       setSize(next)
                       if (problem?.key === QUOTA_SIZE_KEY) setProblem(null)
@@ -591,6 +598,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                     />
                   )}
                 </div>
+                {environment && <ChosenEnvironment choice={environment} orgSlug={org.slug} repositories={selection.items} isElsewhere={place !== null && place.kind !== 'cloud'} />}
                 {places.conflict && <div data-place-conflict=""><Notice>{t('cloud.workspace.rule.conflict', { pools: formatList(places.conflict.map(apart)) })}</Notice></div>}
                 {problem && !problem.field && <ProblemNotice problem={problem} orgSlug={org.slug} />}
               </section>

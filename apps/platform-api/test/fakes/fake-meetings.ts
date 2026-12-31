@@ -350,6 +350,7 @@ export function createFakeMeetings({ now = Date.now, beside }: { now?: () => num
               onlineMeetingUrl: null,
               onlineMeeting: { joinUrl: joinOf(m) },
               organizer: mailbox(m.host),
+              isOrganizer: m.host.address === person,
               attendees: m.invited.map((p) => ({ type: 'required', status: { response: 'none', time: '0001-01-01T00:00:00Z' }, ...mailbox(p) })),
             }
             return { '@odata.etag': `W/"${short(m.id, 12)}"`, ...Object.fromEntries(Object.entries(event).filter(([name]) => name === 'id' || fields.size === 0 || fields.has(name))) }
@@ -538,8 +539,9 @@ export function createFakeMeetings({ now = Date.now, beside }: { now?: () => num
         start: { dateTime: iso(m.startedAt), timeZone: 'UTC' },
         end: { dateTime: iso(m.endedAt), timeZone: 'UTC' },
         ...(m.series ? { recurringEventId: short(m.series, 26) } : {}),
-        organizer: { email: m.host.address, displayName: m.host.name },
-        attendees: [m.host, ...m.invited].map((p) => ({ email: p.address, displayName: p.name })),
+        // only where it is so
+        organizer: { email: m.host.address, displayName: m.host.name, ...(m.host.address === person ? { self: true } : {}) },
+        attendees: [m.host, ...m.invited].map((p) => ({ email: p.address, displayName: p.name, ...(p.address === person ? { self: true } : {}) })),
         conferenceData: { conferenceId: codeOf(m), conferenceSolution: { key: { type: 'hangoutsMeet' } } },
       }))
       const { page, next } = pageOf(events, start, Math.min(meet.page, countOf(query.get('maxResults'), 250, 2500)))

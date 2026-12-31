@@ -7,7 +7,7 @@ import { linesOfPackage } from '../PackageRules.tsx'
 
 const EVERYWHERE: Place[] = ['input', 'from_outside', 'to_model', 'to_system']
 const LIST: TopicList = { topics: [{ name: 'Parcels', about: 'Where a parcel is.', examples: [] }, { name: 'Invoices', about: 'What a bill says.', examples: ['Is it paid?'] }], sure: 'usual', several: 'allowed_part', then: 'say', says: null, away: 'go_on' }
-const OF: NonNullable<Content['packages']>[number] = { name: 'a', title: 'A', version: '1.0.0', data: [], own: [], topics: [], harm: [], ordersWait: false, onlyTopics: [], sense: null, severity: { then: [], of: [] }, judged: { questions: [], own: [] }, waits: null }
+const OF: NonNullable<Content['packages']>[number] = { name: 'a', title: 'A', version: '1.0.0', data: [], own: [], topics: [], harm: [], ordersWait: false, hiddenAs: { date: null, link: null }, onlyTopics: [], sense: null, severity: { then: [], of: [] }, judged: { questions: [], own: [] }, waits: null }
 
 test('what a package adds: its topics in one line, and texts without sense in another', () => {
   const lines = linesOfPackage(textsOf('en'), { ...OF, onlyTopics: [{ ...LIST, says: { any: 'I help with parcels.' } }], sense: { least: '0.95', then: 'refuse', says: null } }, EVERYWHERE)

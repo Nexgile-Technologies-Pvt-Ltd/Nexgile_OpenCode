@@ -34,7 +34,7 @@ function make(offer?: RunnerContainers): WorkspaceMachine {
   const machine = new WorkspaceMachine({
     launch: async ({ command, args = [], env }) => !args.includes('machine') ? { file: command === '/bin/bash' ? 'true' : command, args, env } : ({ file: process.execPath, args: [join(import.meta.dir, 'fake-engine.ts'), ...args.slice(args.indexOf('machine'))], env: { ...process.env, ...env } as Record<string, string> }),
     dataDir: join(root, 'data'), configDir: join(root, 'config'), homeDir: join(root, 'data/home'), workspaceRoot: join(root, 'workspace'),
-    memoryMb: 8192, commandNproc: null, extraCertificates: undefined, offer, tell: event => told.push(event), timeScale: 0.01,
+    memoryMb: 8192, commandNproc: null, extraCertificates: [], offer, tell: event => told.push(event), timeScale: 0.01,
     // The image's program for packages; `system/__tests__` has its tests
     packages: { program: join(root, 'system') },
     containers: { unsupported: null, folder: join(root, 'docker'), home: join(root, 'home'), program: '/engine' },

@@ -75,15 +75,19 @@ export const SPENDING: SpendingTable = {
     'threads:sendToThread': 'cloud_run',
   },
   // CLI-5: a chat that arrives takes no step by itself
-  'chat-moves': { 'chatMoves:prepare': null, 'chatMoves:take': null, 'chatMoves:drop': null },
+  'chat-moves': { 'chatMoves:prepare': null, 'chatMoves:take': null, 'chatMoves:drop': null, 'chatMoves:look': null, 'chatMoves:give': null, 'chatMoves:gone': null },
   // SHW-2: a visitor's comment is work for the thread of the app, at the cost of who shared it
   previews: { 'previews:describe': null, 'previews:apps': null, 'previews:start': null, 'previews:comment': 'thread', 'previews:link': null },
+  // SHW-6: an editor is a person's own work, without a model
+  'web-editor': { 'webEditor:open': null, 'webEditor:state': null, 'webEditor:close': null },
   // EVR-1: an answer to a message on a phone goes to the thread as the person's own message, and the agent works on
   push: {
     'workspaces:get': null,
     'threads:getWait': null,
     'threads:answerWait': 'thread',
   },
+  // DOR-4: a yes from a chat program lets the thread go on, which it does with its own budget
+  'cowork-chat': { 'workspaces:get': null, 'threads:answerOutsideAsk': 'thread' },
   'cowork-doors': {
     'workspaces:get': null,
     'threads:startOutsideThread': 'thread',

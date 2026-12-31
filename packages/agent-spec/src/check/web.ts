@@ -32,9 +32,30 @@ export function checkWeb(known: Known, add: Add): void {
   }
 }
 
+/** What only a search of the web can be told. */
+const OF_THE_WEB = ['finds', 'since', 'until', 'country', 'language'] as const
+
 function checkRead(known: Known, read: Read, add: Add): void {
-  if (known.connection(read.connection)?.kind !== 'web' || useOf(read) === null) return
   const file = filePath('reads', read.id)
+  const kind = known.connection(read.connection)?.kind
+  if (kind !== undefined && kind !== 'web' && 'search' in read.call) {
+    for (const name of OF_THE_WEB) {
+      if (read.call[name] === undefined) continue
+      add({
+        code: 'WRONG_CONNECTION', file, path: ['call', name],
+        message: `The read "${read.id}" says "${name}" to its search, and only a search of the web can hear that. The connection "${read.connection}" does not lead to the web.`,
+        fix: `Take "${name}" out ${HERE}.`,
+      })
+    }
+  }
+  if (kind !== 'web' || useOf(read) === null) return
+  if (('search' in read.call || 'ask_web' in read.call) && read.call.until !== undefined && read.call.since === undefined) {
+    add({
+      code: 'WRONG_CONNECTION', file, path: ['call', 'until'],
+      message: `The read "${read.id}" says until when something counts, and not since when.`,
+      fix: `Write "since" beside it ${HERE}, with a day such as "2027-01-31" or a field of the input.`,
+    })
+  }
   if (read.use === 'decide') {
     add({
       code: 'DOCUMENTS_CANNOT_DECIDE', file, path: ['use'],

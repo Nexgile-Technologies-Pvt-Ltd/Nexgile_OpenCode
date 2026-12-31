@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'filetables' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores' | 'plans' | 'always' | 'computers' | 'workbenches'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'filetables' | 'scripts' | 'calculations' | 'sources' | 'lists' | 'written' | 'scores' | 'plans' | 'always' | 'computers' | 'workbenches'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -46,6 +46,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   computers: { title: 'Steps on a computer', about: 'An agent can work on a computer of its own, with a browser that opens only the sites of the step ([A computer for an agent](computer.md)). What it sends, buys, deletes or accepts, a person has seen first.' },
   workbenches: { title: 'Agents with a workbench', about: 'An agent can have a computer of its own with a shell, a folder and named packages, in a sealed box that reaches only what the package and the area both name ([A workbench for an agent](workbench.md)).' },
   calculations: { title: 'Agents that calculate with code', about: 'Nobody has read a program that an agent writes. What it gives is a number of the agent, and no word of a rule or of a system ([Calculate with code](calculate.md)).' },
+  lists: { title: 'Lists in a short form', about: 'With `lists`, long lists stand in what a model reads with their names once ([Long lists in a short form](short-lists.md)).' },
   sources: { title: 'Answers that rest on their sources', about: 'With `sources`, every sentence of an answer is held against what the agent has read ([Every sentence has a source](sources-of-answers.md)).' },
   written: { title: 'Files that a step writes', about: 'The places of a template are compared with the shape of the data that the step gives them. [The guide of the templates](written-files.md) says what stands between the braces.' },
 }
@@ -469,6 +470,51 @@ export const CODES = codes({
     says: 'People can talk with an agent whose memory, or that of a helper, is about a field of its input, or whose prompt takes a value from there.',
     why: 'Nobody gives an input in a conversation, so nobody could say whose memory it is or what the value is. The agent could not answer one message.',
   },
+  PUBLIC_FOR_OTHERS: {
+    group: 'chats', severity: 'error',
+    says: 'An agent is made for people without an account, and it is open to somebody else, or not to them.',
+    why: 'Who has no account has the role "role:visitor" and no other. An agent for visitors and for employees at once would have the tools of one of them wrong.',
+  },
+  PUBLIC_HAS_MORE: {
+    group: 'chats', severity: 'error',
+    says: 'An agent for people without an account has something that no visitor gets: a team, a memory, a computer, files, or a person who looks at its answers.',
+    why: 'Everybody on the internet would use it, and what one visitor says would reach another one.',
+  },
+  PUBLIC_TOOL: {
+    group: 'chats', severity: 'error',
+    says: 'An agent for people without an account has a tool that is not named for them, or that no visitor may have.',
+    why: 'Everybody on the internet could change something, let a system of the company work, or see what nobody has thought about.',
+  },
+  PUBLIC_WITHOUT_PROOF: {
+    group: 'chats', severity: 'error',
+    says: 'People without an account can see something about a person, and nobody has to prove who they are.',
+    why: 'Whoever tries numbers sees the orders of all customers.',
+  },
+  PUBLIC_MAYBE_PERSONAL: {
+    group: 'chats', severity: 'warning',
+    says: 'People without an account can see a field whose name sounds like something about a person.',
+    why: 'Nobody has to mark a field as personal, so it is easily forgotten, and everybody on the internet sees it.',
+  },
+  PUBLIC_PROOF: {
+    group: 'chats', severity: 'error',
+    says: 'The proof of a tool for people without an account names a field that its result does not have, or that cannot be compared.',
+    why: 'Nobody could ever prove that something is theirs, so no visitor would get an answer.',
+  },
+  PUBLIC_HAND_OVER: {
+    group: 'chats', severity: 'error',
+    says: 'A visitor who wants a person begins a workflow that is not there, or that needs more than a message and a way to answer.',
+    why: 'The case would never begin, and nobody would hear of them.',
+  },
+  PUBLIC_WORDS_MISSING: {
+    group: 'chats', severity: 'warning',
+    says: 'The window of an agent has some words in one language, and not in the other one.',
+    why: 'Visitors who read the other language do not see the questions, or how they reach the company.',
+  },
+  VISITOR_DECIDES: {
+    group: 'chats', severity: 'error',
+    says: 'A package has an agent for people without an account, and somewhere the role of the visitors decides, approves or starts something.',
+    why: 'That is everybody on the internet.',
+  },
 
   TABLE_NOT_ASKED: {
     group: 'questions', severity: 'error',
@@ -800,6 +846,12 @@ export const CODES = codes({
     group: 'calculations', severity: 'warning',
     says: 'An agent calculates with code, and an amount of money for an action can come from there.',
     why: 'An amount for an action comes from a rule or from a system. When neither of them says it, the action waits for a person every time.',
+  },
+
+  NO_LIST_IN_ANSWER: {
+    group: 'lists', severity: 'warning',
+    says: 'The file of an agent says how lists stand in its answer, and its answer has none.',
+    why: 'Only a list of objects gets shorter in the short form. This line does nothing, and a reader could think that it does.',
   },
 
   NO_SENTENCES_TO_HOLD: {

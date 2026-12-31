@@ -142,6 +142,18 @@ test('a person answers below a comment and closes the conversation; the webhook 
   expect((await dev('note', { project: API, iid: 1, answers: 99_999, body: 'x' })).body.error).toContain('the comment 99999')
 })
 
+test('PRQ-9: who may do what in a project', async () => {
+  const { dev, api } = started(folder())
+  await dev('merge_request', { project: API, source: 'work', author: 'vera-made-up' })
+  const { id } = (await api('GET', '/projects/101/merge_requests/1')).body.author
+  expect((await api('GET', `/projects/101/members/all/${id}`)).status).toBe(404)
+  await dev('member', { project: API, username: 'vera-made-up', role: 'developer' })
+  expect((await api('GET', `/projects/101/members/all/${id}`)).body).toMatchObject({ username: 'vera-made-up', access_level: 30 })
+  await dev('member', { project: API, username: 'vera-made-up', role: null })
+  expect((await api('GET', `/projects/101/members/all/${id}`)).status).toBe(404)
+  expect((await dev('member', { project: API, username: 'vera-made-up', role: 'king' })).body.error).toBe('role is missing')
+})
+
 test('a command that cannot be done says what it takes', async () => {
   const { dev, page } = started(folder())
   expect(Object.keys((await page()).body.commands)).toContain('POST /_dev/merge_request')
@@ -150,4 +162,15 @@ test('a command that cannot be done says what it takes', async () => {
     expect([answer.status, answer.body.error]).toEqual([400, says])
   }
   expect((await dev('nothing', {})).status).toBe(404)
+})
+
+test('SCN-3: the vulnerability report and the results of a job, filled and changed by a command', async () => {
+  const { dev, api } = started(folder())
+  const { body } = await dev('findings', { project: API, entries: [{ title: 'SQL Injection', severity: 'HIGH' }, { title: 'A key in the code', reportType: 'SECRET_DETECTION' }], job: { name: 'scan', files: { 'a.sarif': '{}' } } })
+  const [first] = body.vulnerabilities
+  expect(body.vulnerabilities.map((one: { title: string; state: string }) => [one.title, one.state])).toEqual([['SQL Injection', 'DETECTED'], ['A key in the code', 'DETECTED']])
+  expect((await dev('findings', { project: API, set: { id: first.number, state: 'RESOLVED' } })).body.vulnerabilities[0]).toMatchObject({ number: first.number, state: 'RESOLVED' })
+  const jobs = await api('GET', '/projects/101/jobs?scope[]=success')
+  expect(jobs.body).toEqual([expect.objectContaining({ name: 'scan', status: 'success' })])
+  expect((await dev('findings', { project: API, set: { id: 1, state: 'RESOLVED' } })).body.error).toContain('the vulnerability 1 is missing')
 })

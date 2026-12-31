@@ -4,7 +4,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
-import type { Ask } from '@nexgile/agent-connectors/proof'
+import { type Ask, NO_ACCOUNT } from '@nexgile/agent-connectors/proof'
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import { fieldProblems, forServer, mailboxesOf, type SignInWay, unsaidFor, waysOf } from '@nexgile/agent-connectors/settings'
 import { appSettingsProblem, openApp } from '../../packages/agent-runtime/src/connectors/app/index.ts'
@@ -22,7 +22,7 @@ import type { Terminal } from './terminal.ts'
 export const WAYS = { none: 'none', key: 'key', browser: 'area', program: 'program', certificate: 'certificate', 'service-account': 'service_account' } as const satisfies Record<string, SignInWay>
 export type WayName = keyof typeof WAYS
 const WAY_WORDS: Readonly<Record<WayName, string>> = {
-  none: 'without an account',
+  none: NO_ACCOUNT,
   key: 'with a key',
   browser: 'on a page in the browser',
   program: 'as a program, with its secret',
@@ -82,9 +82,12 @@ export async function signIn(wishes: SignInWishes): Promise<SignedIn> {
 
   if (way === 'none') return done('none', () => ({ secret: null }))
   if (way === 'key') {
-    const { title, from } = there.sign_in.key!
+    const { title, from, as } = there.sign_in.key!
     terminal.say(`Make a key here, for an account that is there for tests: ${from}`)
-    const secret = await hidden(terminal, title.en)
+    const key = await hidden(terminal, title.en)
+    // some of its addresses take a signature with other words
+    const signs = typeof as === 'object' && 'signs' in as ? as.signs : undefined
+    const secret = signs === undefined ? key : JSON.stringify({ key, signing_key: await hidden(terminal, signs.title.en) })
     return done('key', () => ({ secret }))
   }
   if (way === 'service_account') {

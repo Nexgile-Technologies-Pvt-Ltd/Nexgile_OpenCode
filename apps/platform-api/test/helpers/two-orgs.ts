@@ -199,6 +199,8 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig>; /**
         flags: new FlagService({ env: 'test', source: dbFlagSource(t.db), logger: auditLog.logger, now: () => clock.now, definitions: OPEN.map((flag) => (options.closed?.includes(flag.key) ? { ...flag, defaultOn: false } : flag)) }),
         // CNX-12: no test asks a host of the internet
         serviceFiles: serviceFilesNetwork(),
+        // AUT-6: nor does the message about an incident leave the test
+        incidentWebhooks: { resolve: async () => Promise.reject(new Error('ENOTFOUND')), fetch: async () => Promise.reject(new Error('no network in a test')) },
         // audit_events rows, as main.ts writes them
         audit: auditSinkHook(createAuditSink({ db: t.db, env: 'test' }), auditLog.logger),
         // SGN-2: guests as the service lets them in, by the switch and with the audit row of what they read
@@ -208,6 +210,8 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig>; /**
           guestsOn: (orgId, userId) => a.deps.flags.isEnabled('specs.guests', { orgId, userId }),
           projectGuestsOn: (orgId, userId) => a.deps.flags.isEnabled('specs.project_guests', { orgId, userId }),
           onGuest: guestVisits({ db: t.db, now: () => clock.now, audit: createAuditSink({ db: t.db, env: 'test' }) }),
+          // CTL-4: the addresses from which an organisation is reached (`x-test-ip` says from where a request comes)
+          addresses: { refuses: (...asked) => a.deps.addressLists.refuses(...asked) },
         }),
         ...o.deps,
       },

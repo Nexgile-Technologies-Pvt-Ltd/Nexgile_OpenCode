@@ -218,7 +218,9 @@ const TYPES = { file: 'file', attachment: 'file', ticket: 'ticket', code: 'code'
 export function sideOfFlag({ id, other, says }: Pick<FlagLine, 'id' | 'other' | 'says'>): RecoveryReportSide | null {
   if (!other?.readable) return says ? { who: 'agent', name: null, says, headings: [], file: null, url: null } : null
   const name = other.code ? `${other.code.path}:${other.code.line}` : other.name
-  return { who: TYPES[other.type], name, says: says || other.quote || null, headings: [], file: other.fileId ? { id: other.fileId, version: null, passage: other.quote ? id : null } : null, url: other.ticket?.url ?? other.code?.url ?? null }
+  // an agent often begins with the name of the place, which stands before the words already
+  const own = says.startsWith(`${other.name}:`) ? says.slice(other.name.length + 1).trim() : says
+  return { who: TYPES[other.type], name, says: own || other.quote || null, headings: [], file: other.fileId ? { id: other.fileId, version: null, passage: other.quote ? id : null } : null, url: other.ticket?.url ?? other.code?.url ?? null }
 }
 
 /** Whether a flag rests on these words of a file or a ticket: then it is what this promise is about, with what the page says of it. */

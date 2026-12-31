@@ -8,7 +8,7 @@
  *
  * Pure and browser-safe.
  */
-import { answerNow, cut, DATA, isAlike, isSameFinding, keyOf, listOf, NO_FINDING, oneLine, placesOf, sourceLines, string, type Places, type QuotedWords, type ShownSource } from './depth-shown.ts';
+import { answerNow, cut, DATA, isAlike, isSameFinding, isTakenBack, keyOf, listOf, NO_FINDING, oneLine, placesOf, sourceLines, string, type Places, type QuotedWords, type ShownSource } from './depth-shown.ts';
 import { ruleKey } from './feature-rules.ts';
 import { escapeUntrustedData } from './untrusted.ts';
 
@@ -166,6 +166,8 @@ export interface PageToPlace {
   title: string;
   /** `P2.R1` */
   requirements: ReadonlyArray<{ key: string; title: string }>;
+  /** What it says that is not part of it. */
+  leavesOut?: readonly string[];
 }
 
 /** The prompt of an agent that says which requirement has to settle each note, over all pages at once: a page alone leaves to the others what the others leave to it. `isPart`: the others are not there yet, so a note about them waits for them. */
@@ -181,7 +183,11 @@ export function buildDepthPlacePrompt(input: { notes: readonly SourceNote[]; pag
     '## The pages',
     '',
     '<untrusted_pages>',
-    ...pages.flatMap((p) => [escapeUntrustedData(`${p.key} ${cut(oneLine(p.title), 200)}`), ...p.requirements.map((r) => escapeUntrustedData(`${r.key} ${cut(oneLine(r.title), 200)}`))]),
+    ...pages.flatMap((p) => [
+      escapeUntrustedData(`${p.key} ${cut(oneLine(p.title), 200)}`),
+      ...p.requirements.map((r) => escapeUntrustedData(`${r.key} ${cut(oneLine(r.title), 200)}`)),
+      ...(p.leavesOut ?? []).map((text) => escapeUntrustedData(`${p.key} is not about: ${cut(oneLine(text), 200)}`)),
+    ]),
     '</untrusted_pages>',
     '',
     '## The notes',
@@ -196,7 +202,7 @@ export function buildDepthPlacePrompt(input: { notes: readonly SourceNote[]; pag
       ? [
           '- These pages are only a part of the product: the other pages are written later, and the notes about them have their turn then.',
           '- `about` says in two to six words which part of the product the note is about, for example "approving large invoices", "the nightly export", "who may sign in".',
-          '- `at` is the key of a requirement when this part is what the title of the requirement says. Otherwise `at` is `later`, also when a requirement comes near to it: a step before or after it, a list, an export or a rule for everybody that no title names.',
+          '- `at` is the key of a requirement when this part is what the title of the requirement says. Otherwise `at` is `later`, also when a requirement comes near to it: a step before or after it, a list, an export or a rule for everybody that no title names. What a page is not about is `later` for that page.',
         ]
       : ['- `at` is the key of the requirement that it is about, or that comes nearest to it. A label, a number or a tab on a screen belongs to the requirement that shows this screen or this list.']),
     SAME_ROW,
@@ -320,7 +326,8 @@ const NOTE_SAYS: Record<DepthNoteKind, string> = { sources_differ: '(two places 
 export function readNote(said: Record<string, unknown>, places: Places): SourceNote | null {
   const kind = string(said.kind).toLowerCase().replace(/[\s-]+/g, '_') as DepthNoteKind;
   if (!DEPTH_NOTE_KINDS.includes(kind)) return null;
-  const why = string(said.why);
+  const why = places.say(said.why);
+  if (isTakenBack(kind, why)) return null;
   const at = places.find('sources', keyOf(said.where), string(said.words, 2_000));
   const other = kind === 'open' ? null : places.find('sources', keyOf(said.other), string(said.other_words, 2_000));
   if (!at || (kind !== 'open' && (!other || (other.where === at.where && ruleKey(other.words) === ruleKey(at.words))))) return null;

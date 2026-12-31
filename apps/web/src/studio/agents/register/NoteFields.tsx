@@ -61,7 +61,7 @@ export function NoteField({ def: { name, kind, choices, several, isRequired }, d
     const all = [...choices, ...draft.values.filter((one) => !choices.includes(one))]
     return (
       <fieldset className="flex min-w-0 flex-col gap-1" disabled={disabled} aria-describedby={by} data-value-field={kind}>
-        <legend dir="auto" className={`${LABEL} wrap-anywhere`}>{label}</legend>
+        <legend dir="auto" className={`${LABEL} mb-1 wrap-anywhere`}>{label}</legend>
         <div className="flex max-h-56 min-w-0 flex-col overflow-y-auto rounded-lg border border-border px-3 py-1">
           {all.map((choice, index) => (
             <label key={choice} className="flex min-h-8 min-w-0 items-center gap-2 text-label-sm max-sm:min-h-10">

@@ -491,6 +491,7 @@ describe('detailOf (RPO-7.3)', () => {
 
   test('what a long recovery run has, or waits for', () => {
     expect(said('areas_ready', { areas: 1, documents: 3, questions: 2, name: 'src/billing' })).toEqual({ key: 'web.notifications.inbox.recoveryReady', values: { count: 3, questions: 2 } })
+    expect(said('areas_ready', { areas: 1, documents: 6, questions: 0, name: 'Find a plant', way: 'tree' })).toEqual({ key: 'web.notifications.inbox.recoveryToRead', values: { count: 6 } })
     expect(said('budget_low', { spentUsd: 41.004, budgetUsd: 50 })).toEqual({ key: 'web.notifications.inbox.recoveryBudget', values: { spent: '$41.00', budget: '$50.00' } })
     expect(said('ended', { state: 'done', done: 4, failed: 0, documents: 2 })).toEqual({ key: 'web.notifications.inbox.recoveryEnded', values: { count: 2 } })
     // OLD-3: a run that checked rules; the documents come first, for they wait for more

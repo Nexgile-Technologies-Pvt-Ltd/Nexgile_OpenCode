@@ -48,12 +48,13 @@ class Open {
 /** What is open, by document, by part of a document and by spec. */
 class FlagsOf {
   private readonly documents = new Map<string, Open>()
-  private readonly parts = new Map<string, Open>()
+  /** By document, then by part. */
+  private readonly parts = new Map<string, Map<number, Open>>()
   private readonly specs = new Map<string, Open>()
 
   constructor(rows: readonly FlagRow[], documents: readonly TreeDocumentRow[], partsOfDocument: ReadonlyMap<string, DocumentParts>) {
     const byId = new Map(documents.map((d) => [d.id, d]))
-    const at = (map: Map<string, Open>, key: string) => map.get(key) ?? map.set(key, new Open()).get(key)!
+    const at = <K>(map: Map<K, Open>, key: K) => map.get(key) ?? map.set(key, new Open()).get(key)!
     for (const row of rows) {
       const document = row.documentId === null ? null : byId.get(row.documentId)
       // on something that is gone, or that the reader does not see
@@ -65,13 +66,14 @@ class FlagsOf {
       at(this.documents, document.id).add(row)
       const parts = partsOfDocument.get(document.id)
       const part = (row.anchor ? parts?.withAnchor(row.anchor) : null) ?? (row.quote ? parts?.withQuote(row.quote) : null)
-      if (part !== null && part !== undefined) at(this.parts, `${document.id}:${part}`).add(row)
+      if (part !== null && part !== undefined) at(this.parts.get(document.id) ?? this.parts.set(document.id, new Map()).get(document.id)!, part).add(row)
     }
   }
 
   ofSpec = (id: string): OpenFlags => this.specs.get(id)?.json() ?? { open: 0, mine: 0 }
   ofDocument = (id: string): OpenFlags => this.documents.get(id)?.json() ?? { open: 0, mine: 0 }
-  ofPart = (id: string, part: number): OpenFlags | undefined => this.parts.get(`${id}:${part}`)?.json()
+  /** By the number of the part; undefined where nothing is open in any of them. */
+  ofParts = (id: string): ReadonlyMap<number, Open> | undefined => this.parts.get(id)
 }
 
 /** Whether the phase of a spec's document is approved; null where nobody has to approve it. */
@@ -141,14 +143,13 @@ export async function specTree(env: TreeEnv, projectId: string, reader: TreeRead
     const of = parts.get(id)
     const suggestions = counted?.suggestions.get(id)
     const depth = depths.get(id)
+    const open = flags.ofParts(id)
     return {
       openFlags: flags.ofDocument(id),
       ...(suggestions ? { suggestions } : {}),
       ...(depth ? { depth } : {}),
-      parts: (of?.parts ?? []).map((part, i) => {
-        const openFlags = flags.ofPart(id, i)
-        return { ...part, ...(openFlags ? { openFlags } : {}) }
-      }),
+      // most of the ten thousand parts of a large product have nothing open: they go out as they are kept
+      parts: open ? of!.parts.map((part, i) => (open.has(i) ? { ...part, openFlags: open.get(i)!.json() } : part)) : (of?.parts ?? []),
       more: of?.more ?? 0,
     }
   }

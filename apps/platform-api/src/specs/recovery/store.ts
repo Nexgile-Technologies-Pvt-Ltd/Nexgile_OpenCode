@@ -147,6 +147,17 @@ export async function readActiveRun(tx: OrgTx, projectId: string): Promise<RunRo
   return run ?? null
 }
 
+/** Of each project that has the Git repository: the newest run that ended, when it finished an area there. */
+export async function lastEndedRuns(tx: OrgTx, gitRepositoryId: string): Promise<string[]> {
+  const rows = await tx.named('specs.recovery.last_ended')<{ id: string }>`
+    select r.id from spec_project_repositories c
+    cross join lateral (select id from recovery_runs where org_id = c.org_id and project_id = c.project_id and ended_at is not null and started_at is not null order by created_at desc, id desc limit 1) r
+    where c.org_id = ${tx.orgId} and c.git_repository_id = ${gitRepositoryId}
+      and exists (select 1 from recovery_areas a where a.org_id = c.org_id and a.run_id = r.id and a.state = 'done' and a.commit_sha is not null)
+    group by r.id order by r.id`
+  return rows.map((r) => r.id)
+}
+
 /** A run by its id; `projectId` absent: of any project (a job). The lock does not hold up an area that adds a document to the run's list. */
 export async function readRun(tx: OrgTx, runId: string, opts: { projectId?: string; lock?: boolean } = {}): Promise<RunRow | null> {
   const [run] = await tx.named('specs.recovery.run')<RunRow>`
@@ -311,10 +322,10 @@ export async function countDesignsToCome(tx: OrgTx, runIds: readonly string[]): 
   return new Map(rows.map((r) => [r.runId, r.n]))
 }
 
-/** What the areas of a run asked in all, and a mark that is another whenever one of them changed. */
+/** What the areas of a run asked in all, and a mark that is another whenever one of them changed: also when a push after the run is counted, which gives an area no new version. */
 export async function sumAreas(tx: OrgTx, runId: string): Promise<{ questions: number; mark: string }> {
   const [row] = await tx.named('specs.recovery.sums')<{ questions: number; mark: string }>`
-    select coalesce(sum(questions), 0)::int as questions, concat_ws('.', count(*), sum(version), count(changed_files)) as mark
+    select coalesce(sum(questions), 0)::int as questions, concat_ws('.', count(*), sum(version), sum(hashtextextended(concat(id, ':', changed_files), 0))) as mark
     from recovery_areas where org_id = ${tx.orgId} and run_id = ${runId}`
   return row!
 }

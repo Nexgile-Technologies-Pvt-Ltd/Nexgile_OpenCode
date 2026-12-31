@@ -2,7 +2,7 @@
  * What an administrator does with the check of a ready connection (RDY-3, docs/agents/check-a-connection.md): begins it, looks how it goes, stops it, answers
  * what it asks, and lets it take away once more what is left. Whoever works on it is the `Checker`.
  */
-import { reportText, testText, waitsFor } from '@nexgile/agent-connectors/proof'
+import { NO_ACCOUNT, reportText, testText, waitsFor } from '@nexgile/agent-connectors/proof'
 import { ROUNDS } from '@nexgile/agent-connectors/proof/rounds'
 import type { Clock, Stops } from '../contracts/index.ts'
 import { keyNotHere } from '../keys/not-here.ts'
@@ -223,6 +223,7 @@ export class ConnectionChecks {
 }
 
 const WAY_WORDS: Readonly<Record<string, string>> = {
+  none: NO_ACCOUNT,
   key: 'with a key', channel: 'as the bot of a channel', program: 'as a program, with its secret', certificate: 'as a program, with a certificate',
   area: 'on a page in the browser', person: 'on a page in the browser, as one person', service_account: 'with a service account',
 }

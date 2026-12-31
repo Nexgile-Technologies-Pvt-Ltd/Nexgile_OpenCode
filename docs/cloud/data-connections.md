@@ -4,6 +4,8 @@ An organisation connects a data warehouse or a database, and says what may be se
 bought most in November?" The agent looks up the tables, writes the statement, and works with the rows. What it asks only reads, and there is a limit
 to what a question may cost.
 
+What people know about it, for example what counts as an active customer, they keep beside it as [notes](data-questions.md).
+
 The switch is `cloud.data_agent`. It is off until the owner of the installation turns it on ([kill switches](../runbooks/kill-switches.md)).
 
 ## What can be connected

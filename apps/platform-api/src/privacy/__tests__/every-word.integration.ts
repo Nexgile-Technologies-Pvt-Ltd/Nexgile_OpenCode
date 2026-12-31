@@ -24,11 +24,15 @@ import { registerSpecsOrgExportPart } from '../../specs/org-export.ts'
 import { registerDifferencesExportPart } from '../../drift/differences/index.ts'
 import { registerRunChangesExportPart } from '../../handoff/privacy.ts'
 import { registerCoworkThreadsExportPart } from '../../cowork/threads/privacy.ts'
+import { registerChatAccountsExportPart } from '../../cowork/chat/privacy.ts'
 import { registerTaskAddressesExportPart } from '../../cowork/task-starts/privacy.ts'
 import { registerSourceSignInsExportPart } from '../../modules/person-sources/privacy.ts'
+import { registerAddressListsExportPart } from '../../modules/address-lists/privacy.ts'
+import { registerMessageRulesExportPart } from '../../modules/message-rules/privacy.ts'
 import { registerWorkspaceLineExportPart } from '../../modules/runners/line/privacy.ts'
 import { registerInnerSystemsExportPart } from '../../relay/systems/privacy.ts'
 import { registerThreadMachinesExportPart } from '../../modules/runners/threads/privacy.ts'
+import { registerOwnUseExportPart } from '../../modules/usage/privacy.ts'
 import { registerArrivingMeetingsExportPart } from '../../knowledge/meetings/export.ts'
 import { registerKnowledgeWordsExportPart } from '../../knowledge/own-words-export.ts'
 import { registerPrivateAreaExportPart } from '../../knowledge/private/export.ts'
@@ -43,6 +47,7 @@ import { registerProjectWordsExportPart } from '../../specs/project-words-export
 import { registerQuestionAnswersExportPart } from '../../specs/question-sets/export.ts'
 import { registerSecurityExportParts } from '../../security/findings/privacy.ts'
 import { registerSearchExportParts } from '../../security/search/privacy.ts'
+import { registerIncidentExportParts } from '../../incidents/privacy.ts'
 import { registerSkillProposalsExportPart } from '../../specs/skill-learning/privacy.ts'
 import { registerSavedViewsExportPart } from '../../specs/work-items/views-export.ts'
 import { registerStudioExportPart } from '../../studio/privacy.ts'
@@ -91,6 +96,7 @@ beforeAll(async () => {
   registerProjectWordsExportPart()
   registerSecurityExportParts(null)
   registerSearchExportParts(null)
+  registerIncidentExportParts(null)
   registerEnvironmentsPrivacy(null, () => ({ machines: null }))
   registerPullRequestExportPart()
   registerWikiExportParts(null)
@@ -99,9 +105,13 @@ beforeAll(async () => {
   registerCoworkThreadsExportPart()
   registerWorkspaceLineExportPart()
   registerTaskAddressesExportPart()
+  registerChatAccountsExportPart()
   registerSourceSignInsExportPart()
+  registerAddressListsExportPart()
+  registerMessageRulesExportPart()
   registerInnerSystemsExportPart()
   registerThreadMachinesExportPart()
+  registerOwnUseExportPart()
   registerTestsExportPart()
   registerQuestionAnswersExportPart()
   registerPlanWordsExportPart()
@@ -439,7 +449,8 @@ describe('an organisation with something in every table', () => {
     'a project of Studio that only some people open': {
       on: 'studio_projects',
       closedFiles: [],
-      options: () => ({ fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? FILE : table === 'studio_projects' ? { id: LOCK, access: 'people', unit_id: null } : null) }),
+      // what a note about an agent was before names the project as its note does, and the database has no key for that
+      options: () => ({ fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? FILE : table === 'studio_projects' ? { id: LOCK, access: 'people', unit_id: null } : table === 'studio_registry_value_history' ? { project_id: LOCK } : null) }),
     },
     'a list for named people': {
       on: 'demand_lists',

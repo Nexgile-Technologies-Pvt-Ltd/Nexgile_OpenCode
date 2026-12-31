@@ -3,15 +3,19 @@
  * platform-api's `cowork-doors` service asks the runner for it with `threads:readOutsideThread`; docs/cloud/api-threads.md says who may.
  *
  * - `outsideThreadMessages`: the chat as a caller reads it. The words of people come without what the app wrote around them for the agent,
- *   what the app itself told the agent is left out, and so are the steps (commands, files): they stay in the app.
+ *   what the app itself told the agent is left out, and so are the steps (commands, files): they stay in the app. A button of a pull request says what
+ *   was asked for with it.
+ * - `outsideReport`: its last report, whole (DOR-4); `outside-asks.ts` has what it asks to approve.
  * - `outsideMessagePage`: a page of it, the oldest message first, no larger than one answer of a runner may be.
  *
  * Pure and browser-safe.
  */
 import { z } from 'zod'
 import { redactSecretsInText } from '../utils/redaction.ts'
+import type { OutsideAsk } from './outside-asks.ts'
 import { FROM_OUTSIDE_TAG, OUTSIDE_NOTE_START, outsideWordsBack, type OutsideThreadRefusal } from './outside.ts'
 import { isPersonsWords } from './pane.ts'
+import { pressedInstruction } from './pull-requests.ts'
 import { REVIEW_MAX_FILES, type ThreadChangedFileStatus } from './review.ts'
 import type { ThreadRecord } from './types.ts'
 
@@ -19,6 +23,8 @@ import type { ThreadRecord } from './types.ts'
 export const OUTSIDE_READ_TEXT_MAX = 20_000
 export const OUTSIDE_READ_PAGE_CHARS = 400_000
 export const OUTSIDE_READ_PAGE_MAX = 100
+/** The longest report of a thread. */
+export const OUTSIDE_READ_REPORT_MAX = 40_000
 /** Changed files that an answer lists. */
 export const OUTSIDE_READ_FILES_MAX = REVIEW_MAX_FILES
 
@@ -45,16 +51,19 @@ export interface OutsideChangedFile {
   binary?: true
 }
 
-export type ReadOutsideThreadRequest = { id: string } & ({ what: 'messages'; after?: string; limit: number } | { what: 'changes' })
+export type ReadOutsideThreadRequest = { id: string } & ({ what: 'messages'; after?: string; limit: number } | { what: 'changes' } | { what: 'now' })
 export type ReadOutsideThreadResult =
   | { ok: true; what: 'messages'; messages: OutsideThreadMessage[]; more: boolean }
   /** `base`: what the files are compared with. `gone`: its branch is no longer in the workspace. */
   | { ok: true; what: 'changes'; files: OutsideChangedFile[]; more: boolean; base?: string; gone?: true }
+  /** DOR-4: its last report, whole, and what it asks a person to approve now. */
+  | { ok: true; what: 'now'; report: { text: string; cut?: true } | null; asks: OutsideAsk[] }
   | { ok: false; code: OutsideThreadRefusal | 'unknown_message'; message: string }
 
 const readRequest = z.discriminatedUnion('what', [
   z.object({ id: z.string().min(1).max(200), what: z.literal('messages'), after: z.string().min(1).max(300).optional(), limit: z.number().int().min(1).max(OUTSIDE_READ_PAGE_MAX) }),
   z.object({ id: z.string().min(1).max(200), what: z.literal('changes') }),
+  z.object({ id: z.string().min(1).max(200), what: z.literal('now') }),
 ])
 export function readReadOutside(raw: unknown): { request: ReadOutsideThreadRequest } | { problem: string } {
   const { success, data, error } = readRequest.safeParse(raw)
@@ -82,8 +91,14 @@ const BLOCK = new RegExp(`<${FROM_OUTSIDE_TAG} door="([^"]*)"[^>\\n]*>\\n([\\s\\
 /** The app wrote it for the agent. */
 const isFromApp = (text: string): boolean => !isPersonsWords({ role: 'user', content: text })
 
-const cut = (text: string): { text: string; cut?: true } => (text.length <= OUTSIDE_READ_TEXT_MAX ? { text } : { text: text.slice(0, OUTSIDE_READ_TEXT_MAX).toWellFormed(), cut: true })
+const cut = (text: string, max = OUTSIDE_READ_TEXT_MAX): { text: string; cut?: true } => (text.length <= max ? { text } : { text: text.slice(0, max).toWellFormed(), cut: true })
 const readable = (text: string) => cut(redactSecretsInText(text.trim()))
+
+/** What a thread said last about its work, whole. */
+export function outsideReport(thread: Pick<ThreadRecord, 'lastReport'>): { text: string; cut?: true } | null {
+  const text = thread.lastReport?.report.summary.trim()
+  return text ? cut(redactSecretsInText(text), OUTSIDE_READ_REPORT_MAX) : null
+}
 
 interface Words {
   text: string
@@ -96,7 +111,7 @@ const taskWords = (task: string): Words[] => [...task.matchAll(BLOCK)].map(([, d
 /** What people wrote in a message of the role `user`. Words that waited for the thread's next turn come together, each after its note, with what the app had to say besides. */
 function peoplesWords({ content, outside }: ChatMessage): Words[] {
   const door = outside ? { door: outside.door } : {}
-  if (!content.includes(OUTSIDE_NOTE_START)) return isFromApp(content) ? [] : [{ text: outside ? outsideWordsBack(content) : content, ...door }]
+  if (!content.includes(OUTSIDE_NOTE_START)) return isFromApp(content) ? [] : [{ text: outside ? outsideWordsBack(content) : pressedInstruction(content) ?? content, ...door }]
   return content.split(OUTSIDE_NOTE_START).slice(1).flatMap((part) => {
     const words = part.slice(part.indexOf('\n') + 1).trim().split('\n\n')
     const app = words.findIndex(isFromApp)

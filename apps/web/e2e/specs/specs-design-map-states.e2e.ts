@@ -202,7 +202,8 @@ test.describe('what differs, and what is being built, on the map', () => {
       await expect.poll(() => states(second)).toEqual({ 'Web shop': m('changes.changed') })
       await second.close()
       await shows(page, 'state').click()
-      expect(query(page, 'show')).toBeNull()
+      // with "Specs in full depth" the map begins with the features, so the state is a choice of its own there
+      expect([null, 'state']).toContain(query(page, 'show'))
       await expect(row(page, checkout!)).toHaveAttribute('data-state', 'matches')
       // a word that means nothing shows the state
       await openShown(page, team, shop.url('?show=money'), map(page))

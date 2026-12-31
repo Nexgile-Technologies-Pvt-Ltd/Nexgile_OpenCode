@@ -100,7 +100,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   opn: {
     title: 'Open for programs',
-    does: 'Tokens with exact rights for your build server and your scripts, and agents that work with agents of other makers.',
+    does: 'Tokens with exact rights for your build server and your scripts, ready code for each agent and workflow, and agents that work with agents of other makers.',
     parts: ['a2a', 'programs'],
     tried: { with: 'program', on: '2026-12-29', how: 'With programs in four languages, and with agents that were made with the kits of the protocol. No agent of another company was asked yet.' },
     off: 'Your build server and your scripts no longer reach Studio, and nobody makes a token for it.',
@@ -124,7 +124,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   lib: {
     title: 'Library',
-    does: 'Find every agent with its owner, share skills and texts between projects, begin with ready skills and with ready projects of your industry, and work on several branches of a project.',
+    does: 'Find every agent with its owner and the notes of your organisation, share skills and texts between projects, begin with ready skills and with ready projects of your industry, and work on several branches of a project.',
     parts: ['tours', 'signs'],
     tried: { with: 'program', on: '2026-12-29', how: 'With the real Studio and the real Runtime. The ready projects work with made-up business systems, and repositories were made on made-up Git servers.' },
     off: 'The page Agents has no owners, folders and agents of other platforms any more. Nobody writes or approves a skill, and the store has no ready projects for industries. The branches of a project stay, and nobody makes one or a repository.',

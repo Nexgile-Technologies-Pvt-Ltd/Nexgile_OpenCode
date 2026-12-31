@@ -31,7 +31,7 @@ export function withNumbers(schema: DataSchema, answer: Json, kept: ReadonlyMap<
 
 /** Keeps them as files of a run: `StoredCameAlong`. */
 interface Keeps {
-  keep(scope: RunScope, from: { key: string; requestKey: string; connection: string }, files: ReadonlyArray<CameAlong & { field: string; types?: readonly string[]; maxBytes?: number }>, signal: AbortSignal): Promise<Array<{ id: string } | { why: string }>>
+  keep(scope: RunScope, from: { key: string; requestKey: string; connection: string }, files: ReadonlyArray<CameAlong & { field: string; types?: readonly string[]; maxBytes?: number | null }>, signal: AbortSignal): Promise<Array<{ id: string } | { why: string }>>
 }
 
 /**

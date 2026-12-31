@@ -3300,10 +3300,22 @@ developers read about it in [docs/cloud/automatic-review.md](../../docs/cloud/au
 | `POST /review/pull-request/again` | `reviews.again` | `workspace.create` |
 | `PATCH /review/findings/:findingId` | `reviews.findings.update` | `workspace.create` |
 
+Approving small pull requests by a rule (PRQ-9, migration `0726_review_approvals.sql`, switch `cloud.auto_approve`, [docs/cloud/approval-rules.md](../../docs/cloud/approval-rules.md)):
+
+| Route | Id | Permission |
+|---|---|---|
+| `GET /review/approvals` | `reviews.approvals.overview` | `repo.list`; rules of the repositories in workspaces that the person may open |
+| `PUT /review/approvals/lock` | `reviews.approvals.lock` | `git.installation.manage` closes it; `review.approvals.unlock` (owners) with a sign-in of the last 5 minutes opens it |
+| `POST /review/approvals/rules` | `reviews.approvals.rules.create` | `git.installation.manage`, with a sign-in of the last 5 minutes |
+| `PATCH /review/approvals/rules/:ruleId` | `reviews.approvals.rules.update` | `git.installation.manage`; to approve or to change what it asks for, with a sign-in of the last 5 minutes |
+| `DELETE /review/approvals/rules/:ruleId?version=` | `reviews.approvals.rules.delete` | `git.installation.manage` |
+| `GET /review/approvals/records?view=&ruleId=&query=&cursor=&limit=` | `reviews.approvals.records` | `repo.list`, as the first one |
+| `POST /review/approvals/records/:approvalId/take-back` | `reviews.approvals.takeBack` | `workspace.create` |
+
 - **Jobs**: `review.pull_request` (is there a review, and at which commit), `review.run` (the review), `review.show` (its check on the code host),
   `review.fix_command` (what a comment asks for), `review.look_sweep` (every 5 minutes) with `review.look` for each repository of GitLab, Azure DevOps and Bitbucket of which no
-  webhook tells, and `review.retention` (daily).
-- **Metrics**: `pull_request_reviews_total{status,reason}`, `pull_request_review_seconds`, `pull_request_review_findings_total{severity}`.
+  webhook tells, `review.approval` (a pull request held against the rules) with `review.approval_sweep` (every 5 minutes), and `review.retention` (daily).
+- **Metrics**: `pull_request_reviews_total{status,reason}`, `pull_request_review_seconds`, `pull_request_review_findings_total{severity}`, `pull_request_approvals_total{end,why}`.
 
 Tests: `src/review/__tests__/` (the normal way, the routes, `review-rules` and `review-limits` with what a team sets, `review-team` with the numbers, `review-trouble` with the model, the runner, GitHub, the database and the service itself away, and `review-hosts` with the same tests on every code host).
 
@@ -6765,6 +6777,27 @@ customer's administrator [docs/specs/connect-azure-boards.md](../../docs/specs/c
   `src/knowledge/connections/connections-issues.test.ts`. The made-up ones are `test/fakes/fake-github-issues.ts` and `fake-gitlab-issues.ts`: they
   answer from a cut of the official schemas (`github-issues.graphql`, `gitlab-issues.graphql`), so a question with a field that is not in them fails.
   In the local stack: `infra/dev/fake-issues.ts`.
+
+### Linear
+
+DOR-8 (#2313): `src/trackers/linear`, behind the same interfaces, and the switch `cloud.ticket_agents` in front of a new connection. For people:
+[docs/specs/linear.md](../../docs/specs/linear.md), and for an admin of the customer's workspace
+[docs/specs/connect-linear.md](../../docs/specs/connect-linear.md).
+
+- **The connection** has the kind `linear` and no address of the customer's: the app, or a person's key, belongs to one workspace, whose id and address are kept with
+  the first check. Another workspace is refused (`other_workspace`). An app signs in with `client_credentials` for 30 days at a time (`src/knowledge/connections/session.ts`);
+  the scopes are `read`, and those of the writer once the same app writes, because Linear ends an app's older sign-in when it is asked for other ones.
+- **A project is a team**, and an issue is known by its number in it. One that goes to another team is gone here and another ticket there; `previousIdentifiers` keep its former keys, and
+  `keys.ts` finds a work item's link by them. A team that gets another key is read once more completely.
+- **Reading** (`client.ts`) is one GraphQL question for a page of issues by the time of their change. What Linear has more of is read on by itself. When it says that a
+  question weighs too much, the same page is asked for with fewer issues (`TOO_LARGE` of `read.ts`), as for every tracker.
+- **No types, five priorities** (`fields.ts`): what holds sub-issues is an epic, the label Bug makes a bug, and `noPriority` says that none is a priority that is sent.
+- **Writing** (`writer.ts`) is in GraphQL too, with the ids of the team's statuses, labels and people. Triage and duplicate are never set from here.
+- **Webhooks** (`webhooks.ts`): `POST /api/v1/webhooks/linear/:hookId`, signed by `Linear-Signature`, never older than a minute, and answered with 200, the only answer that
+  Linear takes. Only an admin's own key may make one; else a person makes it there, and brings Linear's secret here (`secret_needed` until then).
+- **Tests**: `linear/__tests__` (client, writer, the whole way with a database, a thousand random changes on both sides, 20,000 tickets), `sync/__tests__/senders.test.ts` and
+  `src/knowledge/connections/connections-linear.test.ts`. The made-up Linear is `infra/dev/fake-apps/linear.ts`, the one that the agents' connections use too: it runs every
+  question through Linear's published schema (`linear.graphql`), so a question with a field that is not in it fails.
 
 ## Clickable designs and slides
 

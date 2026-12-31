@@ -86,11 +86,11 @@ describe('registering', () => {
 })
 
 describe("the web app's pages (pages/index.ts)", () => {
-  test('owners see every page, admins all but Billing and Single sign-on, editors and viewers the read-only ones with AI, Usage, Activity, Knowledge, Automations and New parts of Studio (WEB-16, WEB-17, WEB-18, PLT-18, OPS-07, SAG-02, SAG-04, SRC-2, RDY-1)', () => {
-    const owner = ['setup', 'general', 'data', 'members', 'guests', 'roles', 'sso', 'workspaces', 'environments', 'machines', 'databases', 'git', 'automatic-review', 'ai', 'automations', 'new-parts', 'mail-designs', 'knowledge', 'connections', 'unread-files', 'secrets', 'network', 'previews', 'api-tokens', 'audit', 'usage', 'billing', 'activity']
+  test('owners see every page, admins all but Billing and Single sign-on, editors and viewers the read-only ones with AI, Usage, Activity, Knowledge, Automations, Chat programs and New parts of Studio (WEB-16, WEB-17, WEB-18, PLT-18, OPS-07, SAG-02, SAG-04, SRC-2, RDY-1, DOR-4)', () => {
+    const owner = ['setup', 'general', 'data', 'members', 'guests', 'roles', 'sso', 'workspaces', 'environments', 'machines', 'databases', 'git', 'automatic-review', 'ai', 'automations', 'chat-programs', 'new-parts', 'mail-designs', 'knowledge', 'connections', 'unread-files', 'rule-sets', 'message-rules', 'sign-in-data', 'secrets', 'network', 'previews', 'api-tokens', 'audit', 'usage', 'billing', 'activity']
     expect(ids(orgSettingsRegistry.allowedPages({ role: 'owner' }))).toEqual(owner)
     expect(ids(orgSettingsRegistry.allowedPages({ role: 'admin' }))).toEqual(owner.filter(id => id !== 'billing' && id !== 'sso'))
-    const readOnly = ['general', 'members', 'workspaces', 'environments', 'git', 'automatic-review', 'ai', 'automations', 'new-parts', 'mail-designs', 'knowledge', 'usage', 'activity']
+    const readOnly = ['general', 'members', 'workspaces', 'environments', 'git', 'automatic-review', 'ai', 'automations', 'chat-programs', 'new-parts', 'mail-designs', 'knowledge', 'usage', 'activity']
     // an editor may ask the databases that an administrator opened (WIS-4)
     expect(ids(orgSettingsRegistry.allowedPages({ role: 'editor' }))).toEqual(readOnly.flatMap(id => id === 'git' ? ['databases', id] : [id]))
     expect(ids(orgSettingsRegistry.allowedPages({ role: 'viewer' }))).toEqual(readOnly)
@@ -184,7 +184,7 @@ describe("the web app's pages (pages/index.ts)", () => {
 
   test('Secrets: order 45 and secret.org.manage (owners and admins), as step 6 registers it', () => {
     const def = orgSettingsRegistry.page('secrets')!
-    expect([def.titleKey, def.order, def.action]).toEqual(['web.settings.secrets.title', 45, 'secret.org.manage'])
+    expect([def.titleKey, def.order, def.action]).toEqual(['web.settings.secrets.title', 45, 'secret.org.read'])
     expect(ORG_ROLES.filter(role => pageAllowed(def, { role }))).toEqual(['owner', 'admin'])
   })
 

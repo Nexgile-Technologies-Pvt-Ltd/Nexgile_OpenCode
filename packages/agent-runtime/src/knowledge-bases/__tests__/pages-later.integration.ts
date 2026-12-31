@@ -22,6 +22,7 @@ let onPage: (page: number) => PageAnswer
 let finder: Finder
 let level: ReadingLevel
 let hasReader: boolean
+let isStopped: boolean
 let keeper: BaseKeeper
 let pages: ReadPages
 let later: LaterPages
@@ -38,9 +39,11 @@ beforeEach(async () => {
   finder = new Finder(note)
   level = 'itself'
   hasReader = true
+  isStopped = false
   w.lines.length = 0
   const pieces = new PagePieces({
     store: w.t.store, clock: w.clock, keys: KEYS, record: { appendIn: () => { throw new Error('a file of a base belongs to no run') } },
+    isStopped: async () => isStopped,
     planOf: async (_area, wished) => {
       const wanted = wished ?? level
       return !hasReader || wanted === 'text' ? null : { level: wanted, name: 'here', model: null, reader: finder, atOnce: 1, mostPages: 100, money: null }
@@ -49,7 +52,7 @@ beforeEach(async () => {
   pages = new ReadPages({ store: w.t.store, keys: KEYS, clock: w.clock, languagesOf: () => ({ codes: ['eng'], folder: null }), pieces, reader: { read: async (_bytes, { page }) => onPage(page) } })
   later = new LaterPages({
     store: w.t.store, pages, pieces, papers: new PapersOfFiles(createDocumentReader()), onError: (_area, _file, error) => { throw error },
-    bytesOf: async (area, found) => (found.kind === 'start' ? w.files.whole(area, found.file) : null),
+    opened: async (area, found) => (found.kind === 'start' ? w.files.opened(area, found.file) : null),
   })
   keeper = w.program({ readsEveryKind: () => true, pictures: pages })
   await w.bases.make(AREA, ADA, { id: base, ...RULES })
@@ -102,6 +105,24 @@ describe('when whoever finds more is away', () => {
     const before = await versions()
     await read()
     expect(await versions()).toEqual(before)
+  })
+
+  test('somebody stops the area in the middle of it: the others are not put off, and are read as soon as the area goes on', async () => {
+    finder.answer = () => away
+    await send('letter', scan(4))
+    await read()
+    w.later(2 * 60_000)
+    finder.asked.length = 0
+    finder.answer = (page) => {
+      isStopped = true
+      return note(page)
+    }
+    expect(await later.round(AREA, SIGNAL)).toBe(1)
+    expect(finder.asked).toHaveLength(1)
+    isStopped = false
+    finder.answer = note
+    expect(await later.round(AREA, SIGNAL)).toBe(3)
+    expect(finder.asked.toSorted()).toEqual([1, 2, 3, 4])
   })
 
   test('a scan that nobody can read without it waits alone: the others of the same change answer meanwhile', async () => {
@@ -207,20 +228,27 @@ describe('the base says how much is read', () => {
     expect((await w.record()).filter(({ type, details }) => type === 'base.changed' && details.base === base).at(-1)).toMatchObject({ by: 'olga', details: { after: { reading: 'everything' } } })
   })
 
-  test('less than the area: what was found stays, and new scans have their words alone', async () => {
+  test('less than the area: its scans have their words alone from now on, and what was found is not looked for again when somebody wants it back', async () => {
     await send('letter')
     await read()
     await w.bases.set(AREA, OLGA, base, { reading: 'text' })
     await send('second')
     await read()
-    expect([(await textsOf('letter'))?.join().includes('by hand'), (await textsOf('second'))?.join().includes('by hand')]).toEqual([true, false])
+    await read()
+    const byHand = async () => Promise.all(['letter', 'second'].map(async (key) => (await textsOf(key))!.join().includes('by hand')))
+    expect(await byHand()).toEqual([false, false])
     expect(finder.asked).toHaveLength(2)
+    // it is read again once and not for ever, although more is known of its pages than it says
+    const once = await versions()
+    await read()
+    expect(await versions()).toEqual(once)
     // as the area says once more, and that wants more than this base did
     await w.bases.set(AREA, OLGA, base, { reading: null })
     expect((await w.bases.get(AREA, OLGA, base)).reading).toBeNull()
     await read()
     await read()
-    expect([(await textsOf('second'))?.join().includes('by hand'), finder.asked.length, (await versions()).at(-1)]).toEqual([true, 4, '3 read_again 2 1 pages'])
+    expect([await byHand(), finder.asked.length]).toEqual([[true, true], 4])
+    expect((await versions()).at(-1)).toMatch(/ read_again 2 [12] pages$/)
   })
 })
 

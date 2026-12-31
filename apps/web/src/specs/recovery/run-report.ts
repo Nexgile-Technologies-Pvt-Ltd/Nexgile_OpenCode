@@ -301,7 +301,7 @@ export const sayOf = (t: T): ReportSay => ({ t, number: formatNumber, money })
 /** The first sentences: what the run left, why it ended early, and how much needs a person. */
 export function headline(report: RecoveryReport, t: T, userId: string | null = null): string {
   const { written, early, counts, product } = report
-  const [pages, open] = [written.features + written.designs, counts.differs.open + counts.nobody.open + askedOf(report.lines, userId).length]
+  const [pages, open] = [written.features + written.designs + written.products, counts.differs.open + counts.nobody.open + askedOf(report.lines, userId).length]
   const what = t(pages === 0 ? `${K}.title.nothing` : early ? `${K}.title.${early}` : report.state === 'paused' ? `${K}.title.paused` : `${K}.title.done`, { product })
   const needs = t(open === 0 ? `${K}.title.free` : report.allowed.includes('decide') ? `${K}.title.needs` : `${K}.title.open`, { count: open, formatted: formatNumber(open) })
   return `${what} ${needs}`

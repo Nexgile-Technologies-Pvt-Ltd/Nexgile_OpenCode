@@ -102,6 +102,14 @@ beforeAll(async () => {
     ${roles}
     connections: { ledgerly: ${ledgerly(', test: true')}, ledgerly-live: ${ledgerly('')} }
     content: { places: { input: { email: hide } } }
+  accounts:
+    name: Several accounts
+    features: [connections]
+    timeZone: Europe/Berlin
+    forTests: true
+    ${roles}
+    connections: { ledgerly-north: ${ledgerly(', test: true')}, ledgerly-south: ${ledgerly(', test: true').replace(business.urls.ledgerly, 'http://127.0.0.1:1')} }
+    connectionChoices: { refund_ledgerly: { usual: north, choices: { north: { connection: ledgerly-north }, south: { connection: ledgerly-south } } } }
   half:
     name: Half
     timeZone: Europe/Berlin
@@ -120,6 +128,7 @@ models:
   areas:
     try-out: { main: { connection: made-up, model: careful-1, prices: { input: "1.00", output: "5.00" } }, quick: { connection: made-up, model: quick-1, prices: { input: "0.10", output: "0.50" } } }
     half: { main: { connection: made-up, model: careful-1, prices: { input: "1.00", output: "5.00" } } }
+    accounts: { main: { connection: made-up, model: careful-1, prices: { input: "1.00", output: "5.00" } }, quick: { connection: made-up, model: quick-1, prices: { input: "0.10", output: "0.50" } } }
     made: { main: { connection: made-up, model: careful-1, prices: { input: "1.00", output: "5.00" } } }
 `)
   program = await start()
@@ -127,7 +136,7 @@ models:
   const code = await studioCommand(readStudioCommand(['pair', '--code', '1111-BBBB-CCCC-DDDD'])!, t.settings(), { out: () => {}, err: (text) => console.error(text) }, t.env)
   expect(code).toBe(0)
   await until('it is connected', () => studio.open === 1)
-  reader = await addPerson(program, 'Olga', { 'try-out': ['operator', 'auditor'], half: ['auditor'], made: ['auditor'] })
+  reader = await addPerson(program, 'Olga', { 'try-out': ['operator', 'auditor'], half: ['auditor'], made: ['auditor'], accounts: ['auditor'] })
 }, 60_000)
 afterAll(async () => {
   await t?.drop()
@@ -467,6 +476,15 @@ describe('what a draft reaches', () => {
     expect(business.calls.length).toBe(before)
     expect(refundsOf(business, invoiceId)).toEqual([])
   }, 60_000)
+
+  test('of several accounts under one name the usual one (TOL-2), and the run says which one it was', async () => {
+    const invoiceId = await newInvoice(business)
+    const id = order({ area: 'accounts', start: { workflow: 'short' }, input: { invoiceId, amount: '10.00' } })
+    // the other one leads nowhere
+    expect(await resultOf(id)).toMatchObject({ state: 'done', problem: null })
+    expect(refundsOf(business, invoiceId)).toEqual(['booked'])
+    expect(await runsIn('accounts')).toMatchObject([{ id, isTest: true, connections: [{ name: 'ledgerly', key: 'north' }] }])
+  })
 
   test('no area for real work, no order without its sign, and no draft that cannot run', async () => {
     const failed = async (more: Partial<Order>, archive?: Uint8Array) => {

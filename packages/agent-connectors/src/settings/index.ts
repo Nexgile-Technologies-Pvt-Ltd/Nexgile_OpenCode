@@ -1,6 +1,7 @@
 /** What an administrator fills in for a system, such as the name of the site: whether it is right, and the addresses that it makes. */
 import { withSettings } from '../calls/fill.ts'
 import { referencesIn, USUAL_SETTING } from '../references.ts'
+import { openedByFirst } from '../rights/index.ts'
 import type { AppDescription } from '../schema/index.ts'
 import { partsFor, type SecretPart } from '../secrets/index.ts'
 
@@ -29,12 +30,22 @@ const isFilledIn = (value: string | undefined): boolean => value !== undefined &
 export const isOwnServer = ({ own_server: own }: Pick<AppDescription, 'own_server'>, fields: Readonly<Record<string, string>>): boolean =>
   own !== undefined && Object.hasOwn(fields, own.setting) && isFilledIn(fields[own.setting])
 
+/**
+ * The settings that are the whole host of an address, such as the server on which the company runs the system itself. Its certificate may be one that
+ * only the company has signed.
+ */
+export const hostSettings = ({ addresses, own_server: own }: Pick<AppDescription, 'addresses' | 'own_server'>): string[] =>
+  [...new Set([addresses, own?.addresses].flatMap(textsOf).flatMap((address) => /^https:\/\/\$\{settings\.(\w+)\}(?:\/|$)/.exec(address)?.[1] ?? []))]
+
+/** The addresses that take a signature with words of its own, and no key. */
+export const signsAt = ({ sign_in: { key } }: Pick<AppDescription, 'sign_in'>): string[] => (typeof key?.as === 'object' && 'signs' in key.as && key.as.signs ? key.as.signs.at : [])
+
 /** The settings that nobody has filled in, and without which the interface at this address is not there (`own_tokens`). */
 export const unsaidFor = ({ addresses }: Pick<AppDescription, 'addresses'>, name: string, fields: Readonly<Record<string, string>>): string[] =>
   [...new Set(referencesIn(addresses[name]).flatMap(([root, field]) => (root === 'settings' && !isFilledIn(fields[field!]) ? [field!] : [])))]
-function withoutUnsaid<App extends Partial<Pick<AppDescription, 'addresses' | 'own_tokens'>>>(app: App, fields: Readonly<Record<string, string>>): App {
+function withoutUnsaid<App extends Partial<Pick<AppDescription, 'addresses' | 'own_tokens'>> & Pick<AppDescription, 'sign_in'>>(app: App, fields: Readonly<Record<string, string>>): App {
   const { addresses = {}, own_tokens: own = {} } = app
-  const unsaid = Object.keys(own).filter((name) => unsaidFor({ addresses }, name, fields).length > 0)
+  const unsaid = [...Object.keys(own), ...signsAt(app)].filter((name) => unsaidFor({ addresses }, name, fields).length > 0)
   return unsaid.length === 0 ? app : { ...app, addresses: Object.fromEntries(Object.entries(addresses).filter(([name]) => !unsaid.includes(name))) }
 }
 
@@ -149,7 +160,7 @@ export function agreePage(app: Pick<AppDescription, 'name' | 'sign_in' | 'settin
   return { address: isKnown && madeUp ? `${madeUp.replace(/\/+$/, '')}/${address.replace('https://', '')}` : address, isExample: !isKnown }
 }
 /** The same as somebody writes it into the settings file of the Runtime, below `connections` of the area. The secret lies outside, and the file names the place. */
-export function settingsText(app: Pick<AppDescription, 'id' | 'sign_in' | 'settings' | 'acts_for'>, { name, way }: { name: string; way: SignInWay }): string {
+export function settingsText(app: Pick<AppDescription, 'id' | 'sign_in' | 'settings' | 'acts_for' | 'rights' | 'actions'>, { name, way }: { name: string; way: SignInWay }): string {
   const { sign_in, fields = {} } = exampleSettings(app, way)
   const lines = Object.entries(fields).map(([field, value]) => `      ${field}: ${JSON.stringify(value)}`)
   return [
@@ -159,6 +170,8 @@ export function settingsText(app: Pick<AppDescription, 'id' | 'sign_in' | 'setti
     `    app: ${app.id}`,
     `    sign_in: ${typeof sign_in === 'string' ? sign_in : `{ ${way}: { ${Object.entries((sign_in as Record<string, object>)[way]!).map(([field, value]) => `${field}: ${Array.isArray(value) ? `[${value.join(', ')}]` : /^\d+$/.test(String(value)) ? `"${value}"` : value}`).join(', ')} } }`}`,
     ...(lines.length > 0 ? ['    fields:', ...lines] : []),
+    // the smallest key opens only these
+    ...(way === 'key' && app.sign_in.key?.first ? [`    actions: [${openedByFirst(app)!.join(', ')}]`] : []),
     ...(secretsOfWay(app, way).length === 0 ? [] : [`  secret: { env: ${name.toUpperCase().replaceAll('-', '_')}_${way === 'key' || way === 'service_account' || way === 'certificate' ? 'KEY' : 'SECRET'} }`]),
   ].join('\n')
 }

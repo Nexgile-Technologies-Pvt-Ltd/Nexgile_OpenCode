@@ -185,6 +185,47 @@ describe.skipIf(fixture.isMissing)('a drawing in its frame', () => {
     }, { kind: 'slides' })
   })
 
+  test('a slide with too much on it is shown smaller as a whole, on the screen and on paper; one that has room stays as it was written', async () => {
+    const line = '<li style="font-size:24px">The customer fills a basket, signs in at the checkout and pays by card.</li>'
+    const slides = [
+      '<section data-slide style="min-height:50vh"><h1>Short</h1></section>',
+      `<section data-slide style="height:100vh;overflow:hidden"><h1>Narrow</h1><ul style="max-width:20ch">${line.repeat(9)}</ul></section>`,
+      '<section data-slide><h1>Wide</h1><div style="width:900px;height:40px">A table</div></section>',
+    ]
+    const sizes = (inside: FrameLocator) =>
+      inside.locator('section[data-slide]').evaluateAll((all) =>
+        all.map((slide) => {
+          const [box, last] = [slide.getBoundingClientRect(), slide.lastElementChild!.getBoundingClientRect()]
+          return { isThere: box.height > 0, isSmaller: slide.hasAttribute('data-ng-smaller'), fills: Math.abs(box.height - innerHeight) <= 1, isWhole: last.bottom <= innerHeight + 1 && last.right <= innerWidth + 1, isAllOfPage: document.documentElement.scrollHeight <= innerHeight + 1 }
+        }).filter((slide) => slide.isThere),
+      )
+    const whole = { isThere: true, fills: true, isWhole: true, isAllOfPage: true }
+    await open(`<!doctype html><title>x</title>${slides.join('')}`, async (page, inside) => {
+      expect(await sizes(inside)).toEqual([{ ...whole, isSmaller: false, fills: false }])
+      expect(await inside.locator('section').first().evaluate((slide) => (slide as HTMLElement).style.minHeight)).toBe('50vh')
+      for (const slide of [2, 3]) {
+        await wish(page, { slide })
+        await settled(page)
+        expect([slide, await sizes(inside)]).toEqual([slide, [{ ...whole, isSmaller: true }]])
+      }
+      // full screen gives it room, and it is as large as it was written
+      await page.locator('iframe').evaluate((frame) => { (frame as HTMLElement).style.cssText = 'width:1280px;height:720px;border:0' })
+      await settled(page)
+      expect(await sizes(inside)).toEqual([{ ...whole, isSmaller: false }])
+      await wish(page, { slide: 2 })
+      await settled(page)
+      expect(await sizes(inside)).toEqual([{ ...whole, isSmaller: true }])
+      // and smaller again when the window gets lower
+      await page.locator('iframe').evaluate((frame) => { (frame as HTMLElement).style.height = '400px' })
+      await settled(page)
+      expect(await sizes(inside)).toEqual([{ ...whole, isSmaller: true }])
+    }, { kind: 'slides' })
+    await open(`<!doctype html><title>x</title>${slides.join('')}`, async (_page, inside) => {
+      expect(await inside.locator('section').evaluateAll((all) => all.map((slide) => slide.hasAttribute('data-ng-smaller')))).toEqual([false, true, true])
+      expect(await inside.locator('[data-ng-now]').count()).toBe(0)
+    }, { kind: 'slides', isPrint: true })
+  })
+
   test('a page that fails says so in words, one that ends says nothing any more, and Escape comes out of it', async () => {
     await open('<!doctype html><title>x</title><button id="b">Go</button><script>document.getElementById("b").onclick=()=>{missing.thing()};</script>', async (page, inside) => {
       await inside.locator('#b').click()

@@ -6,12 +6,15 @@ import type { ReactNode } from 'react'
 import { addressOf } from '../api/client.ts'
 import { FileList } from '../area-files/pages/FileList.tsx'
 import { Holds } from '../area-files/pages/Holds.tsx'
+import { HowLarge } from '../area-files/pages/HowLarge.tsx'
 import { HowLong } from '../area-files/pages/HowLong.tsx'
 import { SpaceNotice } from '../area-files/pages/Room.tsx'
 import { lookedIn, type Looked, queryOf, type Space } from '../area-files/look.ts'
+import { areaPath } from '../state/address.ts'
 import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
 import { Button, ButtonLink } from '../ui/Button.tsx'
 import { Icon } from '../ui/Icon.tsx'
+import { Link } from '../ui/Link.tsx'
 import { Page } from '../ui/Page.tsx'
 import { separatorFor } from '../ui/spreadsheet.ts'
 import { type AreaOfMe, type ConsolePageProps, maySee } from './index.ts'
@@ -27,7 +30,12 @@ export function Files({ area, me }: ConsolePageProps) {
   const seesList = maySee({ needs: 'files.list' }, area.roles)
   const space = useAnswer('files.space', { params: { area: area.id }, query: seesList ? queryOf(looked) : {} })
   const count = space.data?.found?.files ?? space.data?.files ?? 0
-  const howLong = (refresh: () => void) => <HowLong area={area} me={me} known={space} refresh={refresh} />
+  const settings = (refresh: () => void) => (
+    <div className="flex h-full flex-col gap-4">
+      <HowLarge area={area} me={me} known={space} refresh={refresh} />
+      <HowLong area={area} me={me} known={space} refresh={refresh} />
+    </div>
+  )
   return (
     <Page
       title={t('areaFiles.title')}
@@ -48,13 +56,20 @@ export function Files({ area, me }: ConsolePageProps) {
       }
     >
       <p className="-mt-2 mb-5 max-w-4xl text-secondary sm:-mt-5">{t('areaFiles.about')}</p>
+      {address.leadsTo(areaPath(area.id, 'page-reading')) !== null && (
+        <p className="-mt-3 mb-5 text-label">
+          <Link to={areaPath(area.id, 'page-reading')} className="inline-flex min-h-6 items-center underline underline-offset-2 pointer-coarse:min-h-11">
+            {t('areaFiles.reading')}
+          </Link>
+        </p>
+      )}
       {space.data && <SpaceNotice space={space.data} />}
       {seesList ? (
-        <FilesAndHolds area={area} looked={looked} space={space} beside={howLong} />
+        <FilesAndHolds area={area} looked={looked} space={space} beside={settings} />
       ) : (
         <div className="max-w-2xl space-y-4">
           <p className="text-label text-secondary">{t('areaFiles.listFor')}</p>
-          {howLong(() => void space.refresh())}
+          {settings(() => void space.refresh())}
         </div>
       )}
     </Page>

@@ -64,7 +64,7 @@ describe('the text of a pull request', () => {
 })
 
 describe('the lines', () => {
-  const view = (difference: string, isSideBySide: boolean, over = {}) => html(<DifferenceView path="src/a.ts" hunks={hunksOf(difference)} isSideBySide={isSideBySide} spot={null} turn={0} under={() => null} {...over} />)
+  const view = (difference: string, isSideBySide: boolean, over = {}) => html(<DifferenceView path="src/a.ts" hunks={hunksOf(difference)} isSideBySide={isSideBySide} spot={null} turn={0} under={() => []} {...over} />)
   const SMALL = '@@ -1,2 +1,2 @@ pay\n const a = 1\n-const sum = total(a)\n+const sum = total(b)'
   test('stand side by side or in one column, with what changed in a line marked', () => {
     const two = view(SMALL, true)
@@ -80,8 +80,8 @@ describe('the lines', () => {
     expect(page).toMatch(/data-sign="">U\+202E</)
   })
   test('what belongs to a line stands under it; a line that somebody goes to is marked', () => {
-    const page = view(SMALL, true, { spot: { side: 'new', from: 2, to: 2 }, under: (row: { new: { new: number | null } | null }) => (row.new?.new === 2 ? <b>found</b> : null) })
-    expect(page).toMatch(/data-spot="".*<td colSpan="4"[^>]*><b>found<\/b>/s)
+    const page = view(SMALL, true, { spot: { side: 'new', from: 2, to: 2 }, under: (row: { new: { new: number | null } | null }) => (row.new?.new === 2 ? [{ at: { side: 'new', line: 2 }, key: 'f', node: <li>found</li> }] : []), tools: <p>tools</p> })
+    expect(page).toMatch(/data-spot="".*<td colSpan="4"[^>]*><ul[^>]*><li>found<\/li><\/ul><p>tools<\/p>/s)
     expect(page.match(/data-spot/g)).toHaveLength(1)
   })
   test('a line of a hundred thousand letters is not drawn whole', () => {

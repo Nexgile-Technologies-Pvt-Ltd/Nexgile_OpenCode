@@ -81,7 +81,7 @@ async function makeNew(env: WikiJobsEnv, orgId: string, at: Date): Promise<numbe
     let made = 0
     for (const repositoryId of ids) {
       const repository = await repositoryById(tx, repositoryId)
-      if (!repository || !env.isHostOn(orgId, repository.provider) || !(await makeWiki(tx, repositoryId, { userId: null, isAutomatic: true, language: 'en' }))) continue
+      if (!repository || !env.isHostOn(orgId, repository.provider) || (await env.models.names(tx, { repositoryIds: [repositoryId] })).length === 0 || !(await makeWiki(tx, repositoryId, { userId: null, isAutomatic: true, language: 'en' }))) continue
       const run = await openRun(tx, repositoryId, 'first', null, at)
       await orderRun(env, orgId, run.id, at, tx)
       await env.audit.record({ action: 'wiki.write_requested', orgId, actor: { type: 'system', id: null }, target: { type: 'repository', id: repositoryId }, outcome: 'success', details: { run: run.id, all: false, automatic: true } }, tx)

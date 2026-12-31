@@ -34,6 +34,7 @@ import {
   type SharedAgentChatSummary,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { mayShareChat } from '../../modules/rule-sets/hold.ts'
 import { allowedSpecsActions, type SpecsAction } from '../authz.ts'
 import { fitText } from '../fit-text.ts'
 import { getProject } from '../store.ts'
@@ -249,6 +250,7 @@ export async function shareChat(env: AgentChatEnv, orgId: string, actor: ChatAct
     async (tx) => {
       const chat = await ownChat(tx, chatId, actor.userId, { lock: true })
       const item = await shareTarget(env, tx, actor.userId, chat, itemRef)
+      await mayShareChat(tx, actor.userId)
       const copy = snapshotOf(await readMessages(tx, chat.id), await stepsOfChat(tx, chat.id))
       if (copy.messages.length === 0) throw invalid('chatId', 'has no finished message to share yet')
       if (copy.textChars > AGENT_CHAT_LIMITS.sharedChatChars) {

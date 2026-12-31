@@ -110,6 +110,25 @@ export async function expectWholeWords(page: Page, what: string): Promise<void> 
   expect(broken, `${what}: words that are broken in their middle`).toEqual([])
 }
 
+/**
+ * Tab, and from the end of the page on at its start, as in Chrome. Firefox goes from there to its own bar, where nothing here can press a key:
+ * Playwright's Firefox does not tell the page, whose last stop then keeps the focus whatever is pressed. From that bar a person's Tab comes to
+ * the first link of the page.
+ */
+export async function pressTab(page: Page): Promise<void> {
+  const before = await page.evaluateHandle(() => document.activeElement)
+  await page.keyboard.press('Tab')
+  if (page.context().browser()?.browserType().name() === 'firefox') {
+    await before.evaluate((was) => {
+      const at = document.activeElement
+      // the day, the month and the calendar of a field for a day are stops of their own in it
+      const isInField = at instanceof HTMLInputElement && at.type === 'date'
+      if (at === document.body || (at === was && !isInField)) document.querySelector<HTMLElement>('a[href="#main"]')?.focus()
+    })
+  }
+  await before.dispose()
+}
+
 /** What the keyboard is on can be seen: nothing lies over it, such as a bar that stays at the bottom. */
 export async function expectFocusInSight(page: Page): Promise<void> {
   const isSeen = () => page.evaluate(() => {

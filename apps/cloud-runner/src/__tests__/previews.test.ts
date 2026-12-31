@@ -429,6 +429,66 @@ describe('limits', () => {
   })
 })
 
+describe("a person's own editor (SHW-6)", () => {
+  const [EDDIE, MIA] = [randomUUID(), randomUUID()]
+  /** The sandbox of an editor: its bridge, and behind it something that says who asked. */
+  const editor = async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'editor-way-'))
+    const path = join(folder, 'in.sock')
+    const bridge = net.createServer((socket) => {
+      socket.on('error', () => undefined)
+      socket.once('data', () => {
+        socket.write('OK\n')
+        const inner = net.connect(app.port!, '127.0.0.1')
+        inner.on('error', () => undefined)
+        socket.pipe(inner).pipe(socket)
+      })
+    })
+    await new Promise<void>(resolve => bridge.listen(path, resolve))
+    close.push(() => { bridge.close(); rmSync(folder, { recursive: true, force: true }) })
+    return { socket: path, port: 8765, key: 'the-key-of-this-start' }
+  }
+  const claims = (person: string | undefined, owner = `editor:${EDDIE}`, port = 8765) => ({ claims: { port, owner, chat: undefined, person } })
+
+  it('is reached by that person only, with the key of its start, and never through the port router', async () => {
+    const way = await editor()
+    const w = await start({ editorOf: person => (person === EDDIE ? way : null) })
+    const res = await call(w, '/?folder=/w', { token: await token(claims(EDDIE)), headers: { 'X-Nexgile-Editor-Key': 'guessed' } })
+    expect(res.status).toBe(200)
+    expect(seen.at(-1)!.headers['x-nexgile-editor-key']).toBe('the-key-of-this-start')
+    seen = []
+    expect(await problemOf(await call(w, '/', { token: await token(claims(MIA)) }))).toBe('refused')
+    expect(await problemOf(await call(w, '/', { token: await token(claims(undefined)) }))).toBe('refused')
+    expect(await problemOf(await call(w, '/', { token: await token(claims(MIA, `editor:${MIA}`)) }))).toBe('no_listener')
+    // What the person runs in a terminal of the editor is an app like others
+    expect(await problemOf(await call(w, '/', { token: await token(claims(undefined, `editor:${EDDIE}`, 3000)) }))).toBe('no_listener')
+    expect(w.asked.map(({ port, onlyOwner }) => [port, onlyOwner])).toEqual([[3000, `editor:${EDDIE}`]])
+    expect(seen).toEqual([])
+    const talk = await socket(w, '/socket', { [PREVIEW_CALL_TOKEN_HEADER]: await token(claims(EDDIE)) })
+    if (talk === 'refused') throw new Error('refused')
+    talk.ws.send('hi')
+    expect(await talk.next()).toBe('hi')
+    talk.ws.close()
+    expect(await socket(w, '/socket', { [PREVIEW_CALL_TOKEN_HEADER]: await token(claims(MIA)) })).toBe('refused')
+  })
+
+  it('has a switch of its own', async () => {
+    const way = await editor()
+    const w = await start({ editorOf: () => way })
+    const good = await token(claims(EDDIE))
+    setDisabledFeatures(['cloud.previews'])
+    expect((await call(w, '/', { token: good })).status).toBe(200)
+    setDisabledFeatures(['cloud.web_editor'])
+    expect(await problemOf(await call(w, '/', { token: good }))).toBe('off')
+    expect((await call(w, '/')).status).toBe(200)
+  })
+
+  it('that is gone says so', async () => {
+    const w = await start({ editorOf: () => ({ socket: join(tmpdir(), 'not-there.sock'), port: 8765, key: 'k' }) })
+    expect(await problemOf(await call(w, '/', { token: await token(claims(EDDIE)) }))).toBe('no_listener')
+  })
+})
+
 describe('previews:describe and the end of a chat', () => {
   const THREAD_APP = 'thread-app-t1'
 

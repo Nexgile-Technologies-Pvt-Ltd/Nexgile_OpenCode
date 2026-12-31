@@ -3,19 +3,20 @@
  * under the words that everybody sees, so a keyboard, a phone and a screen reader know it.
  */
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { choiceKey } from '../../choices/chosen.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { visible } from '../../ui/outside.ts'
 import { ANY_MODEL, ENDED, type Filter, FOUND_SEVERITIES, type HAS, isMore, isNot, LAST, MARKS, NEGATABLE, type Negatable, NONE, PROOFS, STATES, valuesOf, withFields, withPart, withTime } from '../filter.ts'
-import { centreWords, type Choices, errorWords, fieldsOf, isAsked, numberIn, type Part, partName, partWords, STATE_CHOICES, timeWords, valueWords } from '../find-words.ts'
+import { centreWords, type Choices, choiceWords, errorWords, fieldsOf, isAsked, numberIn, type Part, partName, partWords, STATE_CHOICES, timeWords, valueWords } from '../find-words.ts'
 import { amountIn, lengthIn } from '../lengths.ts'
 import { Days, type Group, Ids, Numbers, NUMBERS, type OfNumbers, Several, With } from './FilterForms.tsx'
 
 /** These stand there always, in this order; the others when they are asked for, or after a person has added them. */
 const ALWAYS = ['agent', 'state', 'longerThanMs', 'model', 'tool'] as const satisfies readonly Part[]
 const MORE = [
-  'tokens', 'firstWordOverMs', 'dearerThanUsd', 'moreThinkingThan', 'conversation', 'case', 'has', 'channel', 'language', 'mark', 'score', 'severity', 'rule', 'workflow', 'package', 'release', 'who', 'startedBy', 'error', 'proof', 'costCentre', 'tag', 'endedWithinHours',
+  'tokens', 'firstWordOverMs', 'dearerThanUsd', 'moreThinkingThan', 'conversation', 'case', 'has', 'channel', 'language', 'mark', 'score', 'severity', 'rule', 'choice', 'workflow', 'package', 'release', 'who', 'startedBy', 'error', 'proof', 'costCentre', 'tag', 'endedWithinHours',
 ] as const satisfies readonly Part[]
 /** Whoever has only a role of a package sees none of it, so nothing is found by it either. */
 const HIDDEN: ReadonlySet<Part> = new Set(['mark', 'score', 'severity', 'rule', 'costCentre', 'tag'])
@@ -60,6 +61,7 @@ export function RunFilter({ filter, choices, has, seesAll, timeZone, onFilter }:
     part === 'package' ? isNot(filter, 'package') || valuesOf(filter, 'package').length > 1 || (filter.workflow === undefined && filter.agent === undefined && filter.tool === undefined)
     // most areas have none
     : part === 'costCentre' ? filter.costCentre !== undefined || (seesAll && (choices?.costCentres?.length ?? 0) > 0)
+    : part === 'choice' ? filter.choice !== undefined || (choices?.choices.length ?? 0) > 0
     : seesAll || !HIDDEN.has(part) || isAsked(filter, part))
   const shown: readonly Part[] = [...ALWAYS, ...others.filter((part) => isAsked(filter, part) || added.includes(part))]
   const missing = others.filter((part) => !shown.includes(part))
@@ -206,6 +208,10 @@ function optionsOf(texts: ReturnType<typeof useTexts>, part: Part, choices: Choi
       return groups.length === 1 ? flat(groups[0]!.options) : groups
     }
     case 'release': return packages.map((pack) => ({ name: visible(pack.title ?? pack.id), options: pack.releases.map(({ id, version }) => ({ value: id, words: version })) }))
+    case 'choice': {
+      const groups = [...Map.groupBy(choices?.choices ?? [], (one) => one.package)].map(([id, all]) => ({ name: visible(packages.find((pack) => pack.id === id)?.title ?? id), options: all.map((one) => ({ value: choiceKey(one), words: choiceWords(texts, one) })) }))
+      return groups.length === 1 ? flat(groups[0]!.options) : groups
+    }
     case 'package': return flat(packages.map(({ id, title }) => ({ value: id, words: visible(title ?? id) })))
     case 'state': return flat(STATE_CHOICES.map(([value, name]) => ({ value, words: t(name) })))
     case 'who': return flat((choices?.who ?? []).map(({ id, kind, name }) => ({ value: id, words: `${visible(name ?? t('runs.find.who.gone'))}${kind === 'api' ? ` (${t('runs.find.who.key')})` : ''}` })))

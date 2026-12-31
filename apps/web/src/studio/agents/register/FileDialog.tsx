@@ -45,16 +45,21 @@ export function FileDialog({ client, orgId, onRead, onDone, onClose }: { client:
   const [file, setFile] = useState<Chosen | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
   const [looked, setLooked] = useState<StudioValuesFileLooked | null>(null)
+  /** The columns that a person has just chosen, until the service has said what they change. */
+  const [wanted, setWanted] = useState<readonly string[] | null>(null)
   const once = useOnce()
   const { busy, error, run } = useStep(undefined, registryProblem)
 
   const look = (chosen: Chosen, columns?: readonly string[]) => run('look', async ({ isThere }) => {
+    setWanted(columns ?? null)
     try {
       const said = await client.call('studio.registry.lookValuesFile', { params: { orgId }, body: { ...chosen, ...(columns && { columns: [...columns] }) } })
       if (isThere()) setLooked(said)
     } catch (caught) {
       if (isThere()) setLooked(null)
       throw caught
+    } finally {
+      if (isThere()) setWanted(null)
     }
   })
   const choose = (files: FileList | null) => {
@@ -124,11 +129,12 @@ export function FileDialog({ client, orgId, onRead, onDone, onClose }: { client:
               <div className="flex min-w-0 flex-wrap gap-x-5 gap-y-1">
                 {notes.map(({ name, is, isTaken }) => (
                   <label key={name} className="inline-flex min-h-8 min-w-0 items-center gap-2 text-label-sm max-sm:min-h-10">
-                    <input type="checkbox" checked={isTaken} onChange={({ target }) => void look(file, target.checked ? [...taken, name] : taken.filter((one) => one !== name))} className="size-4 shrink-0" data-file-column={name} />
+                    <input type="checkbox" checked={wanted?.includes(name) ?? isTaken} onChange={({ target }) => void look(file, target.checked ? [...taken, name] : taken.filter((one) => one !== name))} className="size-4 shrink-0" data-file-column={name} />
                     <span dir="auto" className="min-w-0 wrap-anywhere">{written(name)}</span>{is === 'new' && <span className="text-secondary">{t('studio.registry.file.new')}</span>}
                   </label>
                 ))}
               </div>
+              {notes.some(({ is, isTaken }) => is === 'new' && !isTaken) && <p className="text-label-sm text-secondary" data-file-new="">{t('studio.registry.file.newOff')}</p>}
             </fieldset>
           )}
           {left.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1 text-label-sm text-secondary" data-file-left={left.length}>{left.map(({ name, is }) => <li key={name} dir="auto" className="wrap-anywhere">{t(is === 'not_yours' ? 'studio.registry.file.notYours' : 'studio.registry.file.noName', { name: written(name) })}</li>)}</ul>}

@@ -31,7 +31,7 @@ export function fileCallsOf<System>({ run, keeperOf, now }: FileCallsOptions<Sys
       return run('read', call, async (system) => {
         const work = workOf(asked, call)
         if (work.do !== 'list' && work.do !== 'fetch') throw new TypeError('This call changes something, and it is none of a read.')
-        return readFiles(work, { keeper: await keeperOf(call, system, { changes: false }), schema, now }, call.takeFile)
+        return readFiles(work, { keeper: await keeperOf(call, system, { changes: false }), schema, now }, call)
       }, signal)
     },
     write(call, signal) {

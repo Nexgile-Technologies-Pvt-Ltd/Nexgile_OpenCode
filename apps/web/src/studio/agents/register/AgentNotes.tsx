@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Pencil, Plus } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioAgentNotes, StudioNotePast, StudioRegistryItem } from '@nexgile/platform-client'
-import { formatDateTime, formatDay, formatNumber } from '../../../format'
+import { formatDate, formatDateTime, formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { LoadingRows } from '../../../shell/LoadingState'
 import { Problem, SaidHere } from '../../changes/parts'
@@ -17,6 +17,7 @@ import { problemWords, refOfItem, valueWords, type NoteOfAgent } from './note-wo
 import type { NoteDef } from './NoteFields'
 import { nameOfItem } from './registry-words'
 import { ValueDialog, type NoteTarget } from './ValueDialog'
+import { SMALL_TABLE } from './small-table'
 
 /** Changes that stand under the notes at first. */
 const MOST = 10
@@ -64,28 +65,34 @@ export interface AgentNotesProps {
   title: ReactNode
   /** Names that agents of the organisation have already, to choose from for a new note. */
   names?: readonly string[]
+  /** For whoever leads to these notes from another place of the page. */
+  headingId?: string
+  /** What else is known of these notes, such as how many agents have one: when it changes, they are read again. */
+  version?: string
   /** Something was written: whatever else shows these notes reads again. */
   onChanged(): void
 }
 
-export function AgentNotes({ client, orgId, item, title, names, onChanged }: AgentNotesProps) {
+export function AgentNotes({ client, orgId, item, title, names, headingId, version = '', onChanged }: AgentNotesProps) {
   const { t } = useTranslation()
   const of = JSON.stringify(refOfItem(item))
   const answer = useRead(useCallback((signal: AbortSignal) => {
+    void version
     const ref = JSON.parse(of) as ReturnType<typeof refOfItem>
     return 'outsideId' in ref ? client.call('studio.registry.outsideNotes', { params: { orgId, outsideId: ref.outsideId } }, { signal }) : client.call('studio.registry.agentNotes', { params: { orgId, ...ref } }, { signal })
-  }, [client, orgId, of]))
+  }, [client, orgId, of, version]))
   const { value, error } = useKeptAnswer(answer)
   const [open, setOpen] = useState<string | null>(null)
   const [isDone, setDone] = useState(false)
   const target = useMemo(() => (value ? targetOf(item, value) : null), [item, value])
   const changed = () => { answer.again(); onChanged() }
   const def = value?.notes.find(({ field, name }) => (field ?? name) === open)
-  const id = useId()
+  const ownId = useId()
+  const id = headingId ?? ownId
   return (
-    <section aria-labelledby={id} className={CARD} data-agent-part="notes" data-notes-of={nameOfItem(item)} data-ready={value && !answer.reading ? '' : undefined}>
+    <section aria-labelledby={id} className={`@container ${CARD}`} data-agent-part="notes" data-notes-of={nameOfItem(item)} data-ready={value && !answer.reading ? '' : undefined}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <h2 id={id} dir="auto" className={`${SECTION_TITLE} min-w-0 flex-1`}>{title}</h2>
+        <h2 id={id} tabIndex={-1} dir="auto" className={`${SECTION_TITLE} min-w-0 flex-1`}>{title}</h2>
         {value?.mayAdd && <SecondaryButton onClick={() => { setDone(false); setOpen('') }} className="gap-1 px-3 text-label-sm max-sm:min-h-11" data-add-note=""><Plus aria-hidden="true" className="size-3.5" />{t('studio.registry.notes.add')}</SecondaryButton>}
       </div>
       {error !== null && <Problem error={error} reading={answer.reading} onRetry={answer.again} />}
@@ -93,22 +100,22 @@ export function AgentNotes({ client, orgId, item, title, names, onChanged }: Age
       {value && (
         <>
           {value.notes.length === 0 ? <p className="text-label-sm text-secondary" data-notes-none="">{t(value.mayAdd ? 'studio.registry.notes.none' : 'studio.registry.notes.noneYet')}</p> : (
-            <table className="w-full min-w-0 table-fixed text-label-sm" data-notes={value.notes.length}>
-              <thead>
-                <tr className="text-secondary">
-                  {['studio.registry.notes.name', 'studio.registry.notes.value', 'studio.registry.notes.changed'].map((one) => <th key={one} scope="col" className="border-b border-border py-1.5 pe-3 text-start font-medium">{t(one)}</th>)}
-                  <th scope="col" className="w-10 border-b border-border"><span className="sr-only">{t('studio.registry.note.change')}</span></th>
+            <table role="table" aria-labelledby={id} className={SMALL_TABLE.table} data-notes={value.notes.length}>
+              <thead role="rowgroup" className={SMALL_TABLE.head}>
+                <tr role="row">
+                  {['studio.registry.notes.name', 'studio.registry.notes.value', 'studio.registry.notes.changed'].map((one) => <th key={one} role="columnheader" scope="col" className={SMALL_TABLE.column}>{t(one)}</th>)}
+                  <th role="columnheader" scope="col" className="@min-[22rem]:w-10 @min-[22rem]:border-b @min-[22rem]:border-border"><span className="sr-only">{t('studio.registry.note.change')}</span></th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup" className={SMALL_TABLE.body}>
                 {value.notes.map((note) => (
-                  <tr key={note.field ?? note.name} className="border-b border-border last:border-b-0" data-note-name={note.name}>
-                    <th scope="row" className="py-2 pe-3 text-start align-top font-normal">
+                  <tr key={note.field ?? note.name} role="row" className={SMALL_TABLE.row} data-note-name={note.name}>
+                    <th role="rowheader" scope="row" className={SMALL_TABLE.cell}>
                       <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1"><span dir="auto" className="min-w-0 wrap-anywhere">{written(note.name)}</span>{note.field && <span className={`${MARK} bg-sunken text-secondary`} data-note-fixed="">{t('studio.registry.notes.fixed')}</span>}</span>
                     </th>
-                    <td className="py-2 pe-3 align-top" data-note-value=""><NoteValue note={note} isRequired={note.isRequired} /></td>
-                    <td className="py-2 pe-1 align-top text-secondary wrap-anywhere">{note.value && t('studio.registry.notes.changedBy', { when: formatDay(note.value.changedAt.slice(0, 10)), who: written(note.value.changedBy?.name ?? t('studio.registry.somebody')) })}</td>
-                    <td className="py-1 text-end align-top">
+                    <td role="cell" className={SMALL_TABLE.cell} data-note-value=""><NoteValue note={note} isRequired={note.isRequired} /></td>
+                    <td role="cell" className={`${SMALL_TABLE.cell} text-secondary`}>{note.value && t('studio.registry.notes.changedBy', { when: formatDate(note.value.changedAt), who: written(note.value.changedBy?.name ?? t('studio.registry.somebody')) })}</td>
+                    <td role="cell" className={SMALL_TABLE.buttons}>
                       {note.mayChange && (
                         <button type="button" onClick={() => { setDone(false); setOpen(note.field ?? note.name) }} aria-label={t('studio.registry.notes.changeOf', { name: written(note.name) })} title={t('studio.registry.notes.changeOf', { name: written(note.name) })} className="inline-grid size-8 place-items-center rounded-md text-accent outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent max-sm:size-10" data-change-note="">
                           <Pencil aria-hidden="true" className="size-3.5" />

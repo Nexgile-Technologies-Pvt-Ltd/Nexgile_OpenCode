@@ -28,13 +28,15 @@ import { copyMap } from '../ontology/catch-up.ts'
 import { beginBranch, holdProject, knownVersion, openProject, refuseGone, type StudioActor } from '../projects/service.ts'
 import { keepVersions } from '../projects/sittings.ts'
 import { goneBefore, lockProject, markDeleted, type ProjectRow } from '../projects/store.ts'
+import { Branches, countAgain } from '../promotions/branches.ts'
+import { takeBackAt } from '../promotions/request.ts'
 import { writersSinceRelease } from '../releases/service.ts'
 import { noProjectRight } from '../rights.ts'
 import { findOrigin, setOrigin } from '../store/store.ts'
 import { copySets } from '../tests/store.ts'
 import { copyUses } from '../texts/store.ts'
 import { refuseProtected } from './check.ts'
-import { aheadAt, beginBranches, branchJson, findBranch, insertBranch, listBranches, ownBranch, renameBranch, setRules, type BranchRow } from './store.ts'
+import { beginBranches, branchJson, findBranch, insertBranch, listBranches, ownBranch, renameBranch, setRules, type BranchRow } from './store.ts'
 
 export interface BranchEnv extends ClassEnv {
   queue: JobQueue
@@ -87,7 +89,7 @@ export async function branchOfProject(tx: OrgTx, actor: ProjectStanding, project
 }
 
 /** Holds the project of the main branch, and asks after that whether the person still may: somebody may have taken the right away while this waited. */
-async function holdMain(tx: OrgTx, actor: BranchActor, projectId: string, action: 'studio.package.edit' | 'studio.project.share' = 'studio.package.edit'): Promise<ProjectRow> {
+export async function holdMain(tx: OrgTx, actor: BranchActor, projectId: string, action: 'studio.package.edit' | 'studio.project.share' = 'studio.package.edit'): Promise<ProjectRow> {
   const { branchOf } = await openProject(tx, projectId)
   const main = await holdProject(tx, branchOf ?? projectId)
   if (!allowsInProject({ ...actor, studioProject: await studioProjectGrant(tx, main.id, actor.userId, actor.role) }, action)) throw noProjectRight(action, projectId)
@@ -95,7 +97,7 @@ async function holdMain(tx: OrgTx, actor: BranchActor, projectId: string, action
 }
 
 /** A branch of this project, held until the end of the transaction. */
-async function holdBranch(tx: OrgTx, main: ProjectRow, branchId: string): Promise<BranchRow> {
+export async function holdBranch(tx: OrgTx, main: ProjectRow, branchId: string): Promise<BranchRow> {
   if (branchId !== main.id) await lockProject(tx, branchId)
   const row = await findBranch(tx, branchId)
   if (!row || row.mainId !== main.id || row.deletedAt) throw noBranch()
@@ -121,9 +123,9 @@ async function beginFrom(env: BranchEnv, tx: OrgTx, actor: StudioActor, main: Pr
   const from = await openProject(tx, source.id)
   await beginBranches(tx, main.id)
   const [id, at] = [Bun.randomUUIDv7(), new Date(env.now())]
-  // what the main one had when the source was made is what this one has of it too
-  const mainVersion = source.isMain ? version : source.mainVersion
-  await insertBranch(tx, { id, name, mainId: main.id, from: source, fromVersion: version, mainVersion, aheadBefore: await aheadAt(tx, source, version), userId: actor.userId, at })
+  // what the source has of the main one is what this one has of it too
+  const mainVersion = source.isMain ? version : ((await Branches.of(tx, main.id)).history.has({ branch: source.id, version }).get(main.id) ?? 0)
+  await insertBranch(tx, { id, name, mainId: main.id, from: source, fromVersion: version, mainVersion, userId: actor.userId, at })
   await beginBranch(env, tx, actor, id, { id: source.id, version }, await writersSinceRelease(tx, source.id, version))
   await copyMap(tx, from, version, await openProject(tx, id))
   await copySets(tx, source.id, id)
@@ -133,6 +135,7 @@ async function beginFrom(env: BranchEnv, tx: OrgTx, actor: StudioActor, main: Pr
   await copyUses(tx, source.id, id, at)
   await keepVersions(tx, main.id, [mainVersion], 'branch')
   if (!source.isMain) await keepVersions(tx, source.id, [version], 'branch')
+  await countAgain(tx, main.id, id)
   await record(env, tx, actor, 'studio.branch.made', main.id, { branchId: id, from: source.id, version })
   return id
 }
@@ -241,6 +244,7 @@ export async function deleteBranch(env: BranchEnv, tx: OrgTx, actor: BranchActor
   if (branch.version !== version) throw conflict('newer_version', 'Somebody changed this branch since you looked at it.', { currentVersion: branch.version })
   await refuseGone(env, tx, actor, branch.id)
   await markDeleted(tx, branch.id, { userId: actor.userId, at: new Date(env.now()) })
+  await takeBackAt(env, tx, actor, branch.id)
   if (branch.git) await leaveRepository(env, tx, main.id, branch.id, inGit)
   await record(env, tx, actor, 'studio.branch.deleted', main.id, { branchId: branch.id, version: branch.version, ahead: branch.ahead })
 }

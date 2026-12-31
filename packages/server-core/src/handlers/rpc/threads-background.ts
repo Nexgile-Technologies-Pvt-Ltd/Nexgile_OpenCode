@@ -124,6 +124,13 @@ export function budgetsChanged(): void {
   service.coordinatorIfStarted?.budgetsChanged()
 }
 
+/** CTL-6: the sets of rules say something else: threads beyond how many may work at the same time stop, and those that waited look again. */
+export async function rulesChanged(): Promise<void> {
+  if (!threadsServiceStarted()) return
+  const service = getThreadsService()
+  await Promise.all(getWorkspaces().map(({ id }) => service.rulesChanged(id)))
+}
+
 /** CTL-7: a chat that waited for a sign-in goes on with these words. False: it is no thread, and goes on by itself. */
 export const takeNotice = (...notice: Parameters<ThreadsService['takeNotice']>): boolean => getThreadsService().takeNotice(...notice)
 
@@ -235,6 +242,17 @@ export function threadAndChat(which: { sessionId: string } | { threadId: string 
     if (thread?.sessionId) return { threadId: thread.id, sessionId: thread.sessionId }
   }
   return undefined
+}
+
+/** CTL-12: which thread a chat is and in which project it works, by the ids that a report names; empty for a chat of its own. */
+export function placeOfChat(sessionId: string, projectId?: string): { threadId?: string; projectSlug?: string } {
+  const projects = threadsProjects()
+  for (const project of projects) {
+    const thread = threadsIndexOf(project).threads.find(t => t.sessionId === sessionId)
+    if (thread) return { threadId: thread.id, projectSlug: project.slug }
+  }
+  const own = projectId ? projects.find(p => p.projectId === projectId) : undefined
+  return own ? { projectSlug: own.slug } : {}
 }
 
 /**

@@ -189,8 +189,8 @@ class AsyncArea(_Around):
     def run(self, run_id: str) -> AsyncRun:
         return AsyncRun(self._one.run(run_id))
 
-    def agent(self, name: str) -> AsyncAgent:
-        return AsyncAgent(self._one.agent(name))
+    def agent(self, name: str, *, connections: Mapping[str, str] | None = None) -> AsyncAgent:
+        return AsyncAgent(self._one.agent(name, connections=connections))
 
     @property
     def memory(self) -> AsyncMemory:

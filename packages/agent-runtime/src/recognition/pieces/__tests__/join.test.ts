@@ -26,12 +26,33 @@ describe('what stands on the page twice is said once', () => {
     ])
   })
 
+  test('the question beside a box to tick and the title above a chart are said once, by the box and by the chart, and the box is no letter', () => {
+    const tick = (text: string, y = 1) => at(y, { kind: 'tick', isOn: true, text }, { x: 30, w: 60 })
+    expect(say(pageOf('Delivered today', 'M One box is broken yes', 'Thank you'), tick('One box is broken'))).toEqual(['Delivered today', '[x] One box is broken', 'yes', 'Thank you'])
+    // the same words further away are other words, and what the box says otherwise is said twice rather than lost
+    expect(say(pageOf('One box is broken', 'M One box is open', 'one', 'One box is broken'), tick('One box is broken'))).toEqual(['One box is broken', '[x] One box is broken', 'One box is open', 'one', 'One box is broken'])
+    const chart = at(2, { kind: 'chart', chart: { form: 'bars', title: 'Pieces by week', series: [''], rows: [{ name: 'W1', values: [40] }], scale: 'axis' } }, { x: 200, w: 400, h: 60 })
+    expect(say(pageOf('Report', 'Pieces by week', '40 20', 'Pieces by week'), chart)).toEqual(['Report', '[chart, read from a picture: its values are not exact] Pieces by week', 'W1 | about 40 [read from a picture]', 'Pieces by week'])
+    // what a person has put right stays where it is
+    const corrected = pageOf('Report', 'M One box is broken')
+    corrected.lines[1]![0]![2]!.corrected = { from: 'b0x', by: 'person-1', at: '2026-01-01T00:00:00.000Z' } as never
+    expect(say(corrected, tick('One box is broken'))).toContain('box')
+  })
+
   test('writing across print: the print stays, and the note stands beside it', () => {
     expect(say(pageOf('Delivered 118 of 120 seal rings'), hand(0, '2 missing!', { x: 250, w: 200 }))).toEqual(['[written by hand] 2 missing!', 'Delivered 118 of 120 seal rings'])
   })
 
   test('letters of the first reading that are a note go, those that it says too are not said twice', () => {
     expect(say(pageOf('Hall 4', '2? pleces? mlssing?', 'Meier'), hand(1, '2 pieces missing'), hand(2, 'Meier', { x: 45, w: 90 }))).toEqual(['Hall 4', '[written by hand] 2 pieces missing', '[written by hand] Meier'])
+  })
+
+  test('the two readings do not see the same accents, or differ in one letter: the word is said once, and a number with another digit is another one', () => {
+    const page = pageOf('Bon de livraison 311', 'deux cartons abimes, verifier', 'recu')
+    expect(say(page, hand(1, 'deux cartons abîmés, à vérifier'), hand(2, 'reçu'))).toEqual(['Bon de livraison 311', '[written by hand] deux cartons abîmés, à vérifier', '[written by hand] reçu'])
+    expect(say(pageOf('pleese call', 'delivry wet', 'Total 64000'), hand(0, 'please call'), hand(1, 'delivery wet'), hand(2, 'Total 64100'))).toEqual(['[written by hand] please call', '[written by hand] delivery wet', '[written by hand] Total 64100', '64000'])
+    // short words with another letter are others, and what is said about a note is none of its words
+    expect(say(pageOf('hand not'), hand(0, 'now paid'))).toEqual(['[written by hand] now paid', 'hand not'])
   })
 
   test('what the first reading has guessed of a page of handwriting goes, also beside the note; of a page of print it stays, with its mark', () => {

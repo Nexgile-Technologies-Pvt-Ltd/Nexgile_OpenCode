@@ -1,5 +1,9 @@
 /** One request as a schedule says it (STP-6, #2174), against a server that sends every byte that a test writes down. */
+import { $ } from 'bun'
 import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
 import { answer, callOf, closedPort, connected, openWire, type SeenRequest, type WireServer } from './world.ts'
 
@@ -136,6 +140,19 @@ describe('a corner', () => {
     const outcome = await called('', '/x', {}, { url: `http://127.0.0.1:${await closedPort()}` })
     expect(outcome).toMatchObject({ kind: 'not_sent' })
     expect(outcome).not.toHaveProperty('heard')
+  })
+
+  test('a certificate that has run out: nothing is sent, and the history says why', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'old-certificate-'))
+    const at = (name: string) => join(folder, name)
+    await $`openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj /CN=127.0.0.1 -keyout ${at('key.pem')} -out ${at('asked.pem')}`.quiet()
+    await $`openssl x509 -req -days -1 -in ${at('asked.pem')} -signkey ${at('key.pem')} -out ${at('old.pem')}`.quiet()
+    let asked = 0
+    using server = Bun.serve({ port: 0, hostname: '127.0.0.1', tls: { cert: Bun.file(at('old.pem')), key: Bun.file(at('key.pem')) }, fetch: () => (asked++, new Response('no')) })
+    const outcome = await called('', '/x', {}, { url: `https://127.0.0.1:${server.port}` })
+    rmSync(folder, { recursive: true })
+    expect(outcome).toMatchObject({ kind: 'not_sent', code: 'not_trusted', message: expect.stringContaining('CERT_HAS_EXPIRED') })
+    expect(asked).toBe(0)
   })
 
   test('an answer that is no text, or in signs of long ago', async () => {

@@ -116,7 +116,7 @@ class Looks {
         `  releases, the newest first: ${some(ofThis(choices.releases).toSorted((a, b) => b.version.localeCompare(a.version, 'en', { numeric: true })).map((release) => this.known.release(release.id)), 10)}`,
       ].join('\n')
     })
-    const hidden = OF_PAGE.flatMap((field) => (isOfPage(wanted.filter, field) ? [{ who: 'that one person or one key has started', tag: 'with one tag', costCentre: 'of one cost centre or without one', proof: 'with one kind of event in their record', search: 'that somebody has looked for by name' }[field]] : []))
+    const hidden = OF_PAGE.flatMap((field) => (isOfPage(wanted.filter, field) ? [{ who: 'that one person or one key has started', choice: 'that work with one of several connections', tag: 'with one tag', costCentre: 'of one cost centre or without one', proof: 'with one kind of event in their record', search: 'that somebody has looked for by name' }[field]] : []))
     // there are too many ways to ask with "or" and with "not" to say each of them
     if (Object.keys(wanted.filter).some((field) => field !== 'not' && !isRead(wanted.filter, field) && !isOfPage(wanted.filter, field))) hidden.push('for which something else holds that the person has asked for')
     return [
@@ -505,7 +505,7 @@ class Looks {
 }
 
 const STARTED: Record<string, string> = { person: 'a person', api: 'another program', schedule: 'a schedule', event: 'an event of another system', workflow: 'another run' }
-const WAITS = { approval: 'the decision of a person', question: 'the answer of a person', event: 'an event of another system', time: 'a time', worker: 'an action worker', agent: 'an agent of another platform', connection: 'a connection that is not set up' } as const
+const WAITS = { approval: 'the decision of a person', question: 'the answer of a person', event: 'an event of another system', time: 'a time', worker: 'an action worker', agent: 'an agent of another platform', connection: 'a connection that is not set up', file: 'the pages of a file that are read' } as const
 /** `{f4}=38` → `f4` */
 const idOf = (mark: string): string => mark.slice(1, mark.indexOf('}'))
 /** An amount without a long tail of digits. */

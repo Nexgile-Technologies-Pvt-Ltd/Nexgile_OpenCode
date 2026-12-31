@@ -12,8 +12,9 @@
  */
 
 import { findSecrets } from '@nexgile/agent-spec/secrets'
-import type { ContentKind, ContentShape } from '../contracts/index.ts'
+import { type ContentKind, type ContentShape, PLACE_MEANINGS, SHAPES_BY_CHOICE } from '../contracts/index.ts'
 import { cardValid, IBAN_LENGTHS, ibanValid, socialSecurityNumberValid } from './check-digits.ts'
+import { keyOfDay } from './days/kept.ts'
 import { findMore, MORE_SHAPES } from './find-more.ts'
 import type { ContentHit } from './kinds.ts'
 import { NUMBER_SHAPES } from './numbers.ts'
@@ -369,9 +370,19 @@ export const FIRST_SHAPES = ['secret', 'iban', 'card', 'us_ssn', 'email', 'phone
 export type FirstShape = (typeof FIRST_SHAPES)[number]
 const RANK = Object.fromEntries(FIRST_SHAPES.map((kind, i) => [kind, i])) as Readonly<Record<FirstShape, number>>
 /** The same for what is looked for only where an area asks for it. */
-const MORE_RANK: readonly ContentShape[] = ['passport', 'health_id', 'national_id', 'tax_id', 'bank_code', 'driving_licence', 'birth_date', 'ip_address', 'mac_address', 'location', 'number_plate', 'user_name', 'address', 'name']
+const MORE_RANK: readonly ContentShape[] = ['device_number', 'passport', 'health_id', 'national_id', 'tax_id', 'bank_code', 'driving_licence', 'birth_date', 'ip_address', 'mac_address', 'location', 'number_plate', 'user_name', 'address', 'name', 'organisation', 'town', 'country', 'region', 'job', 'age', 'date', 'time', 'link']
+const LINK_RANK = 0.5
+/** The kinds that an area does something with in one place, and how. */
+export interface Asked extends ReadonlySet<ContentShape> {
+  /** Of a link only the parts that name a person. Without it: the whole link. */
+  readonly onlyPersonInLinks?: boolean
+  /** How strict the area is with a kind here, as a number. Without it: with all alike. */
+  readonly strictWith?: (kind: ContentShape) => number
+}
+export const askedWith = (kinds: Iterable<ContentShape>, how: Pick<Asked, 'onlyPersonInLinks' | 'strictWith'>): Asked => Object.assign(new Set(kinds), how)
+const isByChoice = (kind: ContentShape): boolean => (SHAPES_BY_CHOICE as readonly ContentShape[]).includes(kind)
 /** What is found by its form in this file and in `find-more.ts`. */
-const NOTHING_MORE: ReadonlySet<ContentShape> = new Set()
+const NOTHING_MORE: Asked = new Set<ContentShape>()
 
 const WITH_DIGITS = [findCards, findIbans, findSocialSecurityNumbers, findPhonesWithCountry, findAmericanPhones, findChinesePhones, findNationalPhones, findPhonesBehindWords, findPhonesInLinks]
 
@@ -397,7 +408,7 @@ export function* findFirst(read: string): Generator<void, Array<ContentHit & { k
 }
 
 /** Every value in a text that was read already, by its place in the text as it is written, in order and without overlaps. */
-export const findInReading = (text: string, reading: Reading, asked?: ReadonlySet<ContentShape>): ContentHit[] => atOnce(findAll(text, reading, asked))
+export const findInReading = (text: string, reading: Reading, asked?: Asked): ContentHit[] => atOnce(findAll(text, reading, asked))
 
 /**
  * `asked`: the kinds that the area does something with in this place. What is looked for only on request counts from there, and the first six
@@ -405,7 +416,7 @@ export const findInReading = (text: string, reading: Reading, asked?: ReadonlySe
  *
  * In a long text it rests between two kinds, and after many places of one.
  */
-export function* findAll(text: string, { read, startOf, endOf }: Reading, asked: ReadonlySet<ContentShape> = NOTHING_MORE): Generator<void, ContentHit[]> {
+export function* findAll(text: string, { read, startOf, endOf }: Reading, asked: Asked = NOTHING_MORE): Generator<void, ContentHit[]> {
   const first = yield* findIn(read, asked)
   let all = first
   // `born  on  4   May` in a text of the width of a page. With its wide spaces it was a line of a table above. Once, and not again in what came
@@ -434,7 +445,7 @@ const WHOLE_PHONE = 10
 const inText = ({ startOf, endOf }: Pick<Reading, 'startOf' | 'endOf'>, hits: readonly ContentHit[]): ContentHit[] =>
   hits.map((hit) => ({ ...hit, start: startOf(hit.start), end: endOf(hit.end) }))
 
-function* findIn(read: string, asked: ReadonlySet<ContentShape>): Generator<void, ContentHit[]> {
+function* findIn(read: string, asked: Asked): Generator<void, ContentHit[]> {
   const out: ContentHit[] = []
   for (const hit of yield* findFirst(read)) {
     const last = out.at(-1)
@@ -442,7 +453,7 @@ function* findIn(read: string, asked: ReadonlySet<ContentShape>): Generator<void
     else if (RANK[hit.kind] < RANK[last.kind as FirstShape]) out[out.length - 1] = hit
   }
   const more: ContentHit[] = []
-  if (asksForMore(asked)) yield* findMore(read, asked, (kind, start, end, value) => more.push({ kind, start, end, value }))
+  if (asksForMore(asked)) yield* findMore(read, asked, (kind, start, end, value) => more.push({ kind, start, end, value }), asked)
   return more.length === 0 ? out : withMore(read, out, more, asked)
 }
 
@@ -451,10 +462,16 @@ export const asksForMore = (asked: ReadonlySet<ContentShape>): boolean => MORE_S
 
 /**
  * What was found on request, beside what is always found. Where two lie over each other, one takes the place of both, from the first character
- * to the last, so that no part of either is left. A kind that the area lets through gives way.
+ * to the last, so that no part of either is left. A kind that the area lets through gives way, and one of `SHAPES_BY_CHOICE` to a kind with which the area is
+ * stricter: a card in a link that is hidden is refused all the same, and a birth date that is only counted is hidden as a date.
  */
-export function withMore(text: string, first: readonly ContentHit[], more: readonly ContentHit[], asked: ReadonlySet<ContentShape>): ContentHit[] {
-  const rank = (kind: ContentShape): number => (asked.has(kind) ? (Object.hasOwn(RANK, kind) ? RANK[kind as FirstShape] : FIRST_SHAPES.length + MORE_RANK.indexOf(kind)) : Infinity)
+export function withMore(text: string, first: readonly ContentHit[], more: readonly ContentHit[], asked: Asked): ContentHit[] {
+  const isWholeLink = asked.onlyPersonInLinks !== true
+  const rank = (kind: ContentShape): number => (!asked.has(kind) ? Infinity : kind === 'link' && isWholeLink ? LINK_RANK : Object.hasOwn(RANK, kind) ? RANK[kind as FirstShape] : FIRST_SHAPES.length + MORE_RANK.indexOf(kind))
+  const goesFirst = (a: ContentShape, b: ContentShape): boolean => {
+    const more = isByChoice(a) || isByChoice(b) ? (asked.strictWith?.(a) ?? 0) - (asked.strictWith?.(b) ?? 0) : 0
+    return more === 0 ? rank(a) < rank(b) : more > 0
+  }
   const all = [...first, ...more].sort((a, b) => a.start - b.start || rank(a.kind) - rank(b.kind) || b.end - a.end)
   const out: ContentHit[] = []
   for (const hit of all) {
@@ -465,7 +482,7 @@ export function withMore(text: string, first: readonly ContentHit[], more: reado
     else if (!asked.has(last.kind)) out[out.length - 1] = hit
     else {
       const [start, end] = [last.start, Math.max(last.end, hit.end)]
-      const kind = rank(hit.kind) < rank(last.kind) ? hit.kind : last.kind
+      const kind = goesFirst(hit.kind, last.kind) ? hit.kind : last.kind
       const whole = [last, hit].find((one) => one.kind === kind && one.start === start && one.end === end)
       out[out.length - 1] = whole ?? { kind, start, end, value: text.slice(start, end) }
     }
@@ -473,7 +490,7 @@ export function withMore(text: string, first: readonly ContentHit[], more: reado
   return out
 }
 
-export const findInText = (text: string, asked?: ReadonlySet<ContentShape>): ContentHit[] => findInReading(text, readingOf(text), asked)
+export const findInText = (text: string, asked?: Asked): ContentHit[] => findInReading(text, readingOf(text), asked)
 
 /** A number that a system gave as a number: only a card is known by its digits alone. */
 export function cardInNumber(value: number): string | null {
@@ -483,16 +500,20 @@ export function cardInNumber(value: number): string | null {
 }
 
 /** Numbers in which spaces, dashes, dots and slashes say nothing. */
-const COMPACT: ReadonlySet<ContentKind> = new Set<ContentKind>(['tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'bank_code', 'mac_address'])
+const COMPACT: ReadonlySet<ContentKind> = new Set<ContentKind>(['tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'bank_code', 'mac_address', 'device_number'])
 
 /** The same value, whatever its spelling: `DE59 6474 …` and `de596474…`, `Anna@…` and `anna@…`, `0049 30 …` and `+49 30 …`. */
 export function sameValueKey({ kind, value }: { kind: ContentKind; value: string }): string {
   if (kind === 'email' || kind === 'ip_address') return value.toLowerCase()
+  if (kind === 'date') return keyOfDay(value)
+  // a phone number in a link, which one sign took the place of: another link can have the same digits
+  if (kind === 'phone' && value.includes('://')) return value
   if (kind === 'phone') return digitsOf(value.replace(/^\s*\+/, '00').replace(/^(00\d{1,3})\s*\(0\)/, '$1'))
-  if (kind === 'name') return keptValue({ kind, value })
+  if (OF_WORDS.has(kind)) return keptValue({ kind, value })
   if (COMPACT.has(kind)) return value.replace(/[\s:./-]/g, '').toUpperCase()
   return value
 }
 
-/** What is kept for a find: `Petra` and `Klein` on two lines are a name on one, wherever it is written next. */
-export const keptValue = ({ kind, value }: { kind: ContentKind; value: string }): string => (kind === 'name' ? value.replace(/\s+/g, ' ') : value)
+/** What is kept for a find: `Petra` and `Klein` on two lines are a name on one, wherever it is written next. So are `New` and `York`. */
+export const keptValue = ({ kind, value }: { kind: ContentKind; value: string }): string => (OF_WORDS.has(kind) ? value.replace(/\s+/g, ' ') : value)
+const OF_WORDS: ReadonlySet<ContentKind> = new Set<ContentKind>(['name', ...PLACE_MEANINGS])

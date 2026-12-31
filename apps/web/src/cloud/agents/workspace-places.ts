@@ -1,9 +1,10 @@
 /**
- * Where a new workspace can run (MCH-9, MCH-10): our cloud, the machines that the organisation connected itself, or one of its pools. Asked only while the switch
- * `cloud.own_machines` is on, for the repositories and the size that are chosen, and read again while the form is open, because a machine comes and goes.
+ * Where a new workspace can run (MCH-9, MCH-10): our cloud, the machines that the organisation connected itself, or one of its pools, and with
+ * which graphics cards. Asked only while the switch `cloud.own_machines` or `cloud.gpu_size` is on, for the repositories and the size that are chosen, and read again
+ * while the form is open, because a machine comes and goes.
  */
 import { useEffect, useState } from 'react'
-import { isWaitedFor, type ResourceClassName, type WorkspacePlaceKind, type WorkspacePlaces } from '@nexgile/platform-client'
+import { isWaitedFor, type GraphicsCardKind, type ResourceClassName, type WorkspacePlaceKind, type WorkspacePlaces } from '@nexgile/platform-client'
 import { useSetFlag } from '../../shell/flags'
 import { PLACE_PROBLEM_KEYS, POOL_PROBLEM_KEYS } from './state-labels'
 import type { AgentsClient } from './workspaces-store'
@@ -19,6 +20,13 @@ export const NO_PLACES: WorkspacePlaces = { items: [], rule: null, conflict: nul
 
 /** Nothing to choose where the organisation has no machine and no pool: then nobody hears of it. */
 export const isChoice = (places: WorkspacePlaces): boolean => places.conflict !== null || places.items.some((p) => p.kind !== 'cloud')
+
+/** The cards that the size with one is offered with: those of the place that is chosen, else those of all places. */
+export function cardsAt(places: WorkspacePlaces, place: PlaceChoice | null): GraphicsCardKind[] {
+  if (place && place.cards.length > 0) return place.cards
+  const kinds = new Map(places.items.flatMap((p) => p.cards).map((c) => [`${c.memoryMiB} ${c.name}`, c]))
+  return [...kinds.values()].sort((a, b) => b.memoryMiB - a.memoryMiB)
+}
 
 /** What a list to choose from calls a place. */
 export const placeValue = (p: Pick<PlaceChoice, 'kind' | 'pool'>): string => (p.pool ? `pool:${p.pool.id}` : p.kind)
@@ -41,21 +49,24 @@ export function placeSays(p: PlaceChoice, rule: WorkspacePlaces['rule']): { hint
   return isWaitedFor(p.problem) ? { hints: [...hints, problem, { key: 'cloud.newWorkspace.place.waits' }], error: null } : { hints, error: problem }
 }
 
-export function useWorkspacePlaces(client: AgentsClient, orgId: string, isWanted: boolean, repositoryIds: readonly string[], size: ResourceClassName): WorkspacePlaces {
-  const isOn = useSetFlag('cloud.own_machines', orgId) && isWanted
+/** `of`: the repositories of a new workspace, or the workspace that is there, which has one place. */
+export function useWorkspacePlaces(client: AgentsClient, orgId: string, isWanted: boolean, of: { repositoryIds: readonly string[] } | { workspaceId: string }, size: ResourceClassName): WorkspacePlaces {
+  const [hasMachines, hasCards] = [useSetFlag('cloud.own_machines', orgId), useSetFlag('cloud.gpu_size', orgId)]
+  const isOn = (hasMachines || hasCards) && isWanted
   const [places, setPlaces] = useState(NO_PLACES)
-  const chosen = repositoryIds.join(',')
+  const workspaceId = 'workspaceId' in of ? of.workspaceId : ''
+  const chosen = 'repositoryIds' in of ? of.repositoryIds.join(',') : ''
   useEffect(() => {
     if (!isOn) return setPlaces(NO_PLACES)
     let live = true
     // without an answer there is nothing to choose, and the platform decides as it does without the switch
-    const read = () => void client.call('workspaces.places', { params: { orgId }, query: { size, ...(chosen ? { repositoryIds: chosen } : {}) } }).then((answer) => live && setPlaces(isChoice(answer) ? answer : NO_PLACES), () => undefined)
+    const read = () => void client.call('workspaces.places', { params: { orgId }, query: { size, ...(workspaceId ? { workspaceId } : {}), ...(chosen ? { repositoryIds: chosen } : {}) } }).then((answer) => live && setPlaces(answer), () => undefined)
     read()
     const timer = setInterval(() => document.visibilityState !== 'hidden' && read(), PLACES_REFRESH_MS)
     return () => {
       live = false
       clearInterval(timer)
     }
-  }, [client, orgId, isOn, chosen, size])
+  }, [client, orgId, isOn, workspaceId, chosen, size])
   return places
 }

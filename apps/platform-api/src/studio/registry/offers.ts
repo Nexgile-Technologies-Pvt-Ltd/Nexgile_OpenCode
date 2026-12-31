@@ -2,8 +2,10 @@
 import type { OrgTx } from '@nexgile/db'
 import { registryKeyOf, STUDIO_VALUES_LIMITS as V, type StudioFields, type StudioValuesOffered, type StudioValuesQuery } from '@nexgile/platform-client'
 import type { z } from 'zod'
+import { ApiError } from '../../http/errors.ts'
 import { folded, holdsWords, ORDER } from '../agents/service.ts'
 import { everything, fieldsWithCounts } from './list.ts'
+import { noteWith } from './values.ts'
 
 export async function registryFields(tx: OrgTx, now: number): Promise<StudioFields> {
   const { rows, fields, waiting } = await everything(tx, now)
@@ -13,8 +15,9 @@ export async function registryFields(tx: OrgTx, now: number): Promise<StudioFiel
 /** Only of agents that the person may see. A long text is no value to choose: whoever looks for one writes a word of it. */
 export async function offerValues(tx: OrgTx, { note, search }: z.output<typeof StudioValuesQuery>, now: number): Promise<StudioValuesOffered> {
   const { rows, fields, waiting } = await everything(tx, now)
-  const field = fields.find(({ id }) => id === note)
-  const key = field?.nameKey ?? registryKeyOf(note)
+  const asked = noteWith(fields, note)
+  if (!asked) throw new ApiError('not_found', 'This field is not there any more. Load the page again.')
+  const key = registryKeyOf(asked.name)
   const found = new Map<string, { value: string; label: string; count: number }>()
   const put = (value: string, label: string): void => {
     const one = found.get(registryKeyOf(value))

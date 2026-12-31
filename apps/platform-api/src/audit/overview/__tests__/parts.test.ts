@@ -101,14 +101,14 @@ const GIVES_NONE: Readonly<Record<string, readonly string[]>> = {
   'it is part of the daily work with one document, one area, one workspace, and its owner gave it': [
     'workspace.access_granted', 'workspace.transferred', 'workspace.owner_changed', 'machine.person_added', 'repository.trusted', 'specs.area_member.changed', 'specs.guest.invited', 'specs.guest.access_changed',
     'specs.guest.access_confirmed', 'specs.document.shared', 'specs.view.shared', 'specs.agent_chat.shared', 'specs.knowledge.source_readers_set', 'specs.knowledge.source_shared', 'specs.private_area.handed_over',
-    'studio.skill.shared',
+    'studio.skill.shared', 'api_token.workspaces_named',
   ],
   'a person passes on, for some days or for good, what they look after themselves': ['member.work_passed_on', 'member.deputy_set', 'member.deputy_changed', 'member.handover_answered', 'member.end_changed'],
   'it says how people sign in or join, and gives nobody a right': [
     'sso.domain.added', 'sso.domain.verified', 'sso.provider.created', 'sso.provider.updated', 'sso.provider.tested', 'sso.provider.activated', 'sso.settings.changed', 'guest.settings_changed',
     'oauth.client_registered', 'oauth.client_changed',
   ],
-  'a program gets no more than the person has who allowed it': ['oauth.grant_created'],
+  'a program gets no more than the person has who allowed it': ['oauth.grant_created', 'api_token.workspaces_named'],
   'it changes no right that is there': ['studio.access.new_projects', 'studio.group.created', 'studio.group.changed', 'studio.giving.allowed'],
 }
 

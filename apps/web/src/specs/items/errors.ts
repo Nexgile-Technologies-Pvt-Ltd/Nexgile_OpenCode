@@ -84,7 +84,7 @@ export function workItemProblem(error: unknown): WorkItemProblem {
   }
   if (code === 'set_in_tracker') {
     const key = detailString(error, 'key')
-    return key ? { key: 'specs.workItems.ticket.setInJira', values: { tracker: trackerOfKey(key), key } } : { key: 'specs.workItems.errors.setInJira' }
+    return key ? { key: 'specs.workItems.ticket.setInJira', values: { tracker: trackerOfKey(key, detailString(error, 'tracker')), key } } : { key: 'specs.workItems.errors.setInJira' }
   }
   if (code && Object.hasOwn(WORK_ITEM_CODE_KEYS, code)) return { key: WORK_ITEM_CODE_KEYS[code]!, ...(code === 'version_conflict' ? { conflict: true } : {}) }
   if ((code === 'conflict' || statusOf(error) === 409) && reasonOf(error) === 'has_children') {

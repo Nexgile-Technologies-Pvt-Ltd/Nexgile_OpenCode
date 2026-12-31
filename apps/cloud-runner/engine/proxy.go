@@ -11,7 +11,9 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
+	"unicode"
 )
 
 // proxy is the workspace's own way out: the same HTTP proxy, with the same rules, that every command of the workspace has.
@@ -34,16 +36,20 @@ func newProxy(raw string) (*proxy, error) {
 	return p, nil
 }
 
-// refusal is the proxy's "no", with its reason (X-Nexgile-Egress-Reason) when it gave one.
+// refusal is the proxy's "no", with its reason (X-Nexgile-Egress-Reason) and its sentence for the person (X-Nexgile-Egress-Note) when it gave them.
 type refusal struct {
 	Host   string `json:"host"`
 	Port   uint16 `json:"port"`
 	Status int    `json:"status"`
 	Reason string `json:"reason,omitempty"`
+	Note   string `json:"note,omitempty"`
 }
 
 // Error says it to the person, who reads it as the reason why an image could not be pulled.
 func (r *refusal) Error() string {
+	if r.Note != "" {
+		return r.Note
+	}
 	switch r.Reason {
 	case "not_allowed", "":
 		return r.Host + " is not among the hosts that this workspace may reach. An Owner or Admin can allow it under Settings, Network access."
@@ -51,6 +57,15 @@ func (r *refusal) Error() string {
 		return r.Host + " leads to a private address, which containers of a workspace cannot reach."
 	}
 	return fmt.Sprintf("The workspace's network gateway refused %s:%d (%d %s).", r.Host, r.Port, r.Status, r.Reason)
+}
+
+// noteOf reads the sentence as the proxy writes it: one line, percent-encoded.
+func noteOf(header string) string {
+	note, err := url.PathUnescape(header)
+	if err != nil || len(note) > 1000 || strings.ContainsFunc(note, unicode.IsControl) {
+		return ""
+	}
+	return note
 }
 
 const dialTimeout = 30 * time.Second
@@ -83,7 +98,7 @@ func (p *proxy) dial(ctx context.Context, host string, port uint16) (net.Conn, e
 	}
 	if res.StatusCode != http.StatusOK {
 		c.Close()
-		return nil, &refusal{Host: host, Port: port, Status: res.StatusCode, Reason: res.Header.Get("X-Nexgile-Egress-Reason")}
+		return nil, &refusal{Host: host, Port: port, Status: res.StatusCode, Reason: res.Header.Get("X-Nexgile-Egress-Reason"), Note: noteOf(res.Header.Get("X-Nexgile-Egress-Note"))}
 	}
 	_ = c.SetDeadline(time.Time{})
 	if n := reader.Buffered(); n > 0 {

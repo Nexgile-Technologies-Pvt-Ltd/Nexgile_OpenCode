@@ -343,14 +343,17 @@ A pattern that nearly everybody gets wrong once, such as `DD` for the day or `mm
 | `parse_json(${input.json})` | `{ "gift": true, "discount": "2.50" }` |
 | `parse_csv(${input.file}, "part = Part number, price = Price: decimal", ";", "de")` | `[{ "part": "P-10", "price": "1234.50" }, { "part": "P-20", "price": "3.00" }]` |
 | `to_csv(${input.prices}, "number = Part, price = Price", ";", "de")` | `"Part;Price\r\nP-10;12,50\r\nP-30;3,00\r\n"` |
+| `to_short_table(${input.prices})` | `"[2]{number,price}:\n  P-10,\"12.50\"\n  P-30,\"3.00\""` |
+| `parse_short_table("parts[2]{id,price}:\n  007,12.50\n  \"8\",3")` | `{ "parts": [{ "id": "007", "price": "12.50" }, { "id": "8", "price": 3 }] }` |
 | `format_number(${input.amount}, "de")` | `"1.234,50"` |
 | `format_number(${input.amount}, "en", 0)` | `"1,235"` |
 | `parse_number("1.234,50", "de")` | `"1234.50"` |
 
 - **JSON and CSV** come from somebody else. So write down what they have to hold: `schema` beside `value` for JSON, and the columns with their types for CSV. A `?` behind the type says that a cell may be empty: `price = Price: decimal?`.
+- **The short form** names the fields once and writes one line for each entry, for a model that reads the text. An agent gets its lists like this without a step before it: [Long lists in a short form](short-lists.md).
 - **A number with digits after the point** becomes a text such as `"2.50"`, as amounts are everywhere in a package.
 - **A table for a spreadsheet:** write a language, such as `"de"`. Its numbers are then written as people there write them, and a text that begins like a formula, such as `=1+1`, gets an apostrophe in front, because the program would do what it says. Without a language the table is for another program, and each text stays as it is.
-- **A text that was opened**, by `parse_json`, `parse_csv`, `base64_decode` or `url_decode`, was never looked at by the [content checks](content-checks.md) of the area. So only a step `data` may use these four: there the area looks at what came out before anybody else gets it. The check says so in every other place.
+- **A text that was opened**, by `parse_json`, `parse_csv`, `parse_short_table`, `base64_decode` or `url_decode`, was never looked at by the [content checks](content-checks.md) of the area. So only a step `data` may use these five: there the area looks at what came out before anybody else gets it. The check says so in every other place.
 
 ## Sign a text for a partner
 

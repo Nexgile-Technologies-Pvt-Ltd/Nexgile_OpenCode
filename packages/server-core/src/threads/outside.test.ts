@@ -15,14 +15,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { MessageRole, StoredMessage } from '@nexgile/core/types'
 import { forgetThreadSessions, getThreadReportCallbacks } from '@nexgile/shared/agent'
+import { mayHaveSecret, readCommandsOf } from '@nexgile/shared/agent/session-limits'
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
 import { createProject, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
 import type { CreateSessionOptions, SendMessageOptions } from '@nexgile/shared/protocol'
 import { getSessionFilePath, loadSession, type StoredSession } from '@nexgile/shared/sessions'
 import { writeSessionJsonl } from '@nexgile/shared/sessions/jsonl'
+import { offerIncidentSkill } from '@nexgile/shared/skills'
 import { readProjectChat, readThreadsIndex, updateThreads, updateThreadsIndex, type ThreadRecord } from '@nexgile/shared/threads'
 import { outsideMessageNote, type StartOutsideThreadRequest, type StartOutsideThreadResult } from '@nexgile/shared/threads/outside'
 import type { ReadOutsideThreadResult } from '@nexgile/shared/threads/outside-read'
+import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { threadState } from '@nexgile/shared/threads/state'
 import type { SessionActivityEvent } from '../handlers/session-manager-interface'
@@ -56,8 +59,16 @@ class Sessions {
   usage: { spentUsd: number; reached: boolean } | null = null
   readonly activity = new Map<string, (event?: SessionActivityEvent) => void>()
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  /** What the agents ask the person to approve, and what they heard. */
+  readonly asked = new Map<string, Array<{ requestId: string; type: string; toolName: string; command?: string; description: string }>>()
+  readonly answers: Array<{ requestId: string; allowed: boolean }> = []
 
   constructor(private readonly prefix = 's') {}
+
+  ask(sessionId: string, ...asks: Array<{ requestId: string; type: string; toolName: string; command?: string }>): void {
+    this.asked.set(sessionId, [...(this.asked.get(sessionId) ?? []), ...asks.map(ask => ({ ...ask, description: '' }))])
+    this.activity.get(sessionId)?.()
+  }
 
   readonly api = {
     createSession: async (_ws: string, options?: CreateSessionOptions, internal?: { worksFor?: string; permissionModeAtMost?: string }) => {
@@ -89,7 +100,13 @@ class Sessions {
     },
     cancelProcessing: async (sessionId: string) => { this.end(sessionId, 'interrupted') },
     deleteSession: async (sessionId: string) => { this.deleted.push(sessionId) },
-    isWaitingForPerson: () => false,
+    isWaitingForPerson: (id: string) => (this.asked.get(id)?.length ?? 0) > 0,
+    pendingPermissionAsks: (id: string) => (this.asked.get(id) ?? []).map(ask => ({ at: '2026-12-31T10:00:00.000Z', ...ask })) as never,
+    respondToPermission: (id: string, requestId: string, allowed: boolean) => {
+      this.asked.set(id, (this.asked.get(id) ?? []).filter(ask => ask.requestId !== requestId))
+      this.answers.push({ requestId, allowed })
+      return true
+    },
     getSession: async (id: string) => ({ id, messages: loadSession(root, id)!.messages.map(({ type, ...message }) => ({ timestamp: 1, ...message, role: type })) }) as never,
     getSessionSnapshot: (id: string) => ({ id, tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: this.spentUsd } }) as never,
     getProjectUsage: async () => this.usage as never,
@@ -596,6 +613,54 @@ describe('what the platform hears', () => {
     expect(record().outside!.plan).toBeUndefined()
   })
 
+  describe('one that looks into an alarm (AUT-6)', () => {
+    afterEach(() => void offerIncidentSkill(false))
+
+    const found = {
+      title: 'Checkout answers 500 since 3:02 UTC', since: '2026-12-31T03:02:00Z', cause_found: true, summary: 'Most likely #209, live since 2:58.', do_now: 'Take #209 back.',
+      causes: [{ what: '#209 opens a connection for each request', kind: 'code', speaks_for: [{ text: '10,000 of 10,000 connections', source: { name: 'graph', url: 'https://graphs.example.test/d/1' } }], speaks_against: [] }],
+    }
+    const looking = (over: Partial<StartOutsideThreadRequest> = {}) => working({ door: 'alert', permissionMode: 'safe', tellIncident: true, sources: ['grafana'], ...over })
+
+    it('only reads, in the newest code, with the skill, its sources, its commands and the secrets that were named', async () => {
+      const thread = await looking({ secrets: ['LOGS_KEY'], readCommands: ['kubectl logs'] })
+      expect(thread).toMatchObject({ noPullRequest: true, sources: ['grafana'], outside: { tellsIncident: true, secrets: ['LOGS_KEY'], readCommands: ['kubectl logs'] } })
+      expect(thread.mode).toBeUndefined()
+      expect(thread.worktree).toBeTruthy()
+      expect(sessions.created.at(-1)).toMatchObject({ atMost: 'safe', enabledSourceSlugs: ['grafana'], modeSlug: 'code' })
+      const { text } = sessions.to(thread.sessionId!)[0]!
+      expect(text).toContain('[skill:incident-investigation]')
+      expect(text).toContain('you may run them: `kubectl logs`')
+      expect([mayHaveSecret(thread.sessionId!, 'LOGS_KEY'), mayHaveSecret(thread.sessionId!, 'DEPLOY_KEY')]).toEqual([true, false])
+      expect(readCommandsOf(thread.sessionId!)).toEqual(['kubectl logs'])
+    })
+
+    it('without a word about secrets a thread has those of its workspace, and with an empty list none', async () => {
+      const thread = await working({ id: 'o1' })
+      expect(mayHaveSecret(thread.sessionId!, 'DEPLOY_KEY')).toBe(true)
+      const none = await looking({ id: 'o2', secrets: [] })
+      expect(mayHaveSecret(none.sessionId!, 'DEPLOY_KEY')).toBe(false)
+      await reports(none)
+      expect(mayHaveSecret(none.sessionId!, 'DEPLOY_KEY')).toBe(false)
+    })
+
+    it('says what it found while it still works, and the last word counts', async () => {
+      const thread = await looking()
+      const say = getThreadReportCallbacks(thread.sessionId!)!.incident!
+      expect((await say(found as never)).message).toStartWith('Taken.')
+      await until(() => told.at(-1)?.change.incident !== undefined)
+      expect(told.at(-1)!.change).toMatchObject({ state: 'working', incident: { title: found.title, found: true, causes: [{ kind: 'code', speaksAgainst: [] }] } })
+      await expect(say({ ...found, causes: [] } as never)).rejects.toThrow('there is no cause')
+      await say({ ...found, cause_found: false, summary: 'I do not know.' } as never)
+      await until(() => told.at(-1)?.change.incident?.found === false)
+      expect(record().outside!.incident!.summary).toBe('I do not know.')
+    })
+
+    it('any other thread has no such tool', async () => {
+      expect(getThreadReportCallbacks((await working()).sessionId!)!.incident).toBeUndefined()
+    })
+  })
+
   it('after a restart how each one stands, without being asked', async () => {
     const thread = await working()
     await reports(thread)
@@ -670,5 +735,113 @@ describe('what a caller reads (DOR-2)', () => {
     expect(await changes()).toMatchObject({ files: [{ path: 'cart.ts' }] })
     git(folder, ['update-ref', '-d', `refs/heads/${thread.branch!}`])
     expect(await changes()).toEqual({ ok: true, what: 'changes', files: [], more: false, gone: true })
+  })
+})
+
+describe('what a chat program shows of it, and takes for it (DOR-4)', () => {
+  const now = async () => {
+    const result = await service.outside.read('ws', { id: 'o1', what: 'now' })
+    if (!result.ok || result.what !== 'now') throw new Error(`not now: ${JSON.stringify(result)}`)
+    return result
+  }
+  const answer = (askId: string, answer: string) => service.outside.answer('ws', { id: 'o1', askId, answer }).result
+
+  it('is its whole report, with a secret masked, and what it asks to approve', async () => {
+    await working()
+    expect(await now()).toEqual({ ok: true, what: 'now', report: null, asks: [] })
+    const long = `${'A long report. '.repeat(1_000)}ghp_${'a1B2'.repeat(9)}`
+    await reports(record(), { summary: long })
+    const { report } = await now()
+    expect(report!.text.length).toBeGreaterThan(14_000)
+    expect(report!.text).not.toContain('a1B2a1B2')
+  })
+
+  it('an answer goes to the ask that was shown, once, and never to a merge or a push by force', async () => {
+    await working()
+    sessions.ask(record().sessionId!, { requestId: 'req_1', type: 'bash', toolName: 'Bash', command: 'npm test' }, { requestId: 'req_2', type: 'bash', toolName: 'Bash', command: 'cd shop && gh pr merge 7' },
+      { requestId: 'req_3', type: 'bash', toolName: 'Bash', command: 'bash -c "git push --force"' }, { requestId: 'req_4', type: 'file_write', toolName: 'Write', command: 'a.ts' })
+    await until(() => (record().asks?.length ?? 0) === 4)
+    expect((await now()).asks.map(({ id, inApp }) => [id, inApp ?? false])).toEqual([['req_1', false], ['req_2', true], ['req_3', true], ['req_4', true]])
+    for (const id of ['req_2', 'req_3', 'req_4']) for (const yes of ['approve', 'allow_thread']) expect(answer(id, yes)).toBe('in_app')
+    expect(sessions.answers).toEqual([])
+    expect(answer('req_9', 'approve')).toBe('over')
+    expect(answer('req_1', 'approve')).toBe('taken')
+    expect(answer('req_1', 'deny')).toBe('over')
+    expect(answer('req_2', 'deny')).toBe('taken')
+    expect(sessions.answers).toEqual([{ requestId: 'req_1', allowed: true }, { requestId: 'req_2', allowed: false }])
+  })
+
+  it('whoever did not hear that an answer was taken asks once more, and it counts once', async () => {
+    await working()
+    sessions.ask(record().sessionId!, { requestId: 'req_1', type: 'bash', toolName: 'Bash', command: 'npm test' })
+    await until(() => (record().asks?.length ?? 0) === 1)
+    const press = (key: string, answer = 'approve') => service.outside.answer('ws', { id: 'o1', askId: 'req_1', answer, key }).result
+    expect([press('a'), press('a'), press('b'), press('b', 'deny')]).toEqual(['taken', 'taken', 'over', 'over'])
+    expect(sessions.answers).toEqual([{ requestId: 'req_1', allowed: true }])
+  })
+})
+
+describe('a set of rules of the door (CTL-6)', () => {
+  let most: { threadsAtOnce?: number; threadsADay?: number }
+  beforeEach(() => {
+    most = {}
+    setRulesOfSessions(null, from => (from.includes('door:api') ? { rules: most, saidBy: { threadsAtOnce: ['Outside'], threadsADay: ['Outside'] } } : null))
+  })
+  afterEach(() => { setRulesOfSessions(null) })
+
+  it('a thread without a place is accepted, waits, and says so outside as one that is queued', async () => {
+    most = { threadsAtOnce: 0 }
+    expect(ok(await start())).toMatchObject({ state: 'queued' })
+    await until(() => !!record().heldBack)
+    expect([record().sessionId, sessions.sent]).toEqual([undefined, []])
+    most = {}
+    await service.rulesChanged('ws')
+    await until(() => sessions.sent.length === 1)
+    expect(threadState(record())).toBe('working')
+  })
+
+  it('a message that finds no place is kept, marked as from outside, and read once when it goes on', async () => {
+    const thread = await working()
+    await reports(thread)
+    most = { threadsAtOnce: 0 }
+    expect(await send('And the docs?')).toMatchObject({ ok: true, now: { state: 'finished' } })
+    expect(await send('And the docs?')).toMatchObject({ ok: true, how: 'again' })
+    expect(sessions.to(thread.sessionId!)).toHaveLength(1)
+    expect(record().heldBack).toMatchObject({ atOnce: 0, sets: ['Outside'] })
+    most = {}
+    await service.rulesChanged('ws')
+    await until(() => sessions.to(thread.sessionId!).length === 2)
+    const { text, options } = sessions.to(thread.sessionId!).at(-1)!
+    expect(text.split('And the docs?')).toHaveLength(2)
+    expect(text).toContain('#shop')
+    // Its commits stand under the name of whoever sent the words, as they would without the wait
+    expect(options).toMatchObject({ author: EDDIE })
+    expect(record().heldBack).toBeUndefined()
+  })
+
+  it('one that was stopped for the rule is told as queued, and goes on; nothing is lost over a restart', async () => {
+    const thread = await working()
+    most = { threadsAtOnce: 0 }
+    await service.rulesChanged('ws')
+    await until(() => !record().running)
+    expect(record().stopped?.reason).toBe('rules')
+    await until(() => told.at(-1)?.change.state === 'queued')
+    await send('Hurry.')
+    await restarted()
+    expect(sessions.sent).toEqual([])
+    most = {}
+    await service.rulesChanged('ws')
+    await until(() => sessions.sent.length === 1)
+    expect(sessions.sent[0]).toMatchObject({ sessionId: thread.sessionId })
+    expect(sessions.sent[0]!.text.split('Hurry.')).toHaveLength(2)
+  })
+
+  it('one more than the day allows is refused with a code, and nothing is made', async () => {
+    most = { threadsADay: 1 }
+    ok(await start())
+    expect(await start({ id: 'o2' })).toMatchObject({ ok: false, code: 'daily_cap', message: expect.stringContaining('(set of rules: Outside)') })
+    expect(records()).toHaveLength(1)
+    // Another door has no such set
+    expect(await start({ id: 'o3', door: 'slack' })).toMatchObject({ ok: true })
   })
 })

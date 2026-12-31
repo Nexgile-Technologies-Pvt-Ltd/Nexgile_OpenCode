@@ -1,4 +1,5 @@
 /** What a start needs, and what comes of it (RTM-7). docs/agents/starts.md is the page. */
+import type { ChoicesToSee, ConnectionChoices, NamedChoices } from '../connection-choices/index.ts'
 import type { PersonNeed } from '@nexgile/agent-spec/changes'
 import type { AgentPackage, ObjectData } from '@nexgile/agent-spec/schema'
 import type { BudgetDesk, BudgetStopTold, OwnBudget } from '../budgets/index.ts'
@@ -37,6 +38,10 @@ export type StartRefusal =
   | 'content_refused'
   /** A header that a connection of the area passes on (`pass_on`) cannot go through, or holds what the area hides. */
   | 'header_wrong'
+  /** The start names a choice of a connection that is not there for whoever starts it, or none, and the area has no usual one (`../connection-choices`). */
+  | 'choice_wrong'
+  /** The case is open, and its run works with another choice than this start names. */
+  | 'other_choice'
   /** The body of an event is no JSON. */
   | 'no_json'
   /** The same `Idempotency-Key` came with another input before. */
@@ -78,6 +83,8 @@ export interface StartForm {
   input: ObjectData
   /** What the workflow cannot do unless it is started in the name of a person. Null: it works as the agents themselves. */
   needsPerson: PersonNeed | null
+  /** What this start works with, where the area has several connections under one name (docs/agents/connection-choices.md). Empty: there is nothing to choose. */
+  connections: ChoicesToSee[]
   /** Inputs that the tests of the package have for it, each with what the test is about. */
   examples: Array<{ id: string; title: string; input: Record<string, unknown> }>
 }
@@ -109,6 +116,8 @@ export interface StartRequest {
   idempotencyKey?: string
   /** Of the request. Only those are read that `StartsOptions.passesOn` names. */
   headers?: HeadersOfStart
+  /** Which of several connections of the area the run works with, by what the package calls it: `{ supplier: 'south' }` (`../connection-choices`). Who starts it has to have the right to it. */
+  connections?: NamedChoices
   /** A person, or an access key. */
   by: { kind: 'person' | 'api'; id: string }
   /** The run acts in the name and with the rights of the person who starts it. A key has no rights to give. */
@@ -143,6 +152,8 @@ export interface EventStart {
   makesInput?(shape: ObjectData): Json
   /** `StartRequest.headers`. Not there when the sender signed the event: the signature says nothing about them. */
   headers?: HeadersOfStart
+  /** What the area says at the address: which choice this event gets (`StartRequest.connections`). The sender has no say in what stands there to choose from. */
+  connections?: NamedChoices
   /** Every event is a case of its own, with this name. */
   ownCase?: string
   /** `StartRequest.alsoWrite` */
@@ -200,7 +211,7 @@ export interface StartsOptions {
   /** The headers that the connections of an area pass on from the start of a run (`pass_on`). Left out: none. */
   passesOn?(areaId: string): readonly string[]
   /** What people and programs hand in to begin a run with (FIL-1), and the areas that take it. Elsewhere a field for a file takes any text, as before. */
-  files?: Pick<Files, 'whenAllLookedAt'> & {
+  files?: Pick<Files, 'sizesOf' | 'whenAllLookedAt'> & {
     isOn(areaId: string): boolean
     /** For the files that one event brings along. */
     broughtBy(areaId: string, by: FileGiver): BroughtFiles
@@ -209,6 +220,8 @@ export interface StartsOptions {
   budgets?: BudgetDesk
   /** The storage of the whole Runtime, where it has a limit. */
   room?: WholeRoom | undefined
+  /** Under which names the packages of an area have several connections to choose from (TOL-2). Left out: under none. */
+  choices?(areaId: string): ConnectionChoices
   /** What a workflow calls of other packages. Left out: a form does not say what these need of the person who fills it in. */
   others?: Pick<StoredOthers, 'personNeed'>
   /** Whether the area tries a run again that failed, when its start says so (STP-5). Left out: none does. */

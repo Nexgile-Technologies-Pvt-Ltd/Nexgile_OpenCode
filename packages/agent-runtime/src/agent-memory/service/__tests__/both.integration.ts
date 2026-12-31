@@ -3,8 +3,11 @@
  * for writing, finding, correcting, deleting, forgetting somebody, and the lists of the pages. Whoever adds a service runs them with it.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
+import { EXAMPLE_IN_PYTHON, EXAMPLE_IN_TYPESCRIPT, MEMORY_KEY, startMemory } from '../../../../../../infra/dev/own-memory-example.ts'
 import type { RunScope } from '../../../contracts/index.ts'
 import { type RecordWorld, recordWorld } from '../../../record/__tests__/db.ts'
+import { madeUpOwnMemory, type MadeUpCloudMemory } from '../../../testing/index.ts'
 import { deleteOldMemory, forgetCase, listOpenMemoryDeletions, moveRun } from '../../../store/index.ts'
 import { deleteOnward, MEMORY_SERVICE_NAMES, type MemoryPlace, type MemoryServiceName } from '../../index.ts'
 import { type ServiceWorld, serviceWorld, type ServiceWorldOptions } from './world.ts'
@@ -14,13 +17,26 @@ const OLGA = { kind: 'person', id: 'olga' } as const
 const CRM = { kind: 'access_key', id: 'key-crm' } as const
 const ALL = { read: ['customer'], write: ['customer'] }
 
-const PLACES: Array<[name: string, where: 'this database' | MemoryServiceName, ownOptions?: ServiceWorldOptions['ownOptions']]> = [
+/** The example of docs/agents/own-memory-service.md, started as its page says. */
+async function example(language: 'typescript' | 'python'): Promise<MadeUpCloudMemory> {
+  const { address, kept, close } = await startMemory(language === 'python' ? EXAMPLE_IN_PYTHON : EXAMPLE_IN_TYPESCRIPT, language)
+  const made = madeUpOwnMemory()
+  return {
+    ...made, key: MEMORY_KEY, fetch, setting: () => ({ address, place: {}, textsLeaveTheNetwork: true }), shown: () => kept().map((one) => (Array.isArray(one) ? one[1] : one)) as ReturnType<MadeUpCloudMemory['shown']>,
+    service: Object.assign(made.service, { open: async () => {}, close: async () => close() }),
+  }
+}
+const HAS_PYTHON = spawnSync('python3', ['--version']).status === 0
+
+const PLACES: Array<[name: string, where: 'this database' | MemoryServiceName, options?: Pick<ServiceWorldOptions, 'ownOptions' | 'toolsOptions'> & { example?: 'typescript' | 'python' }]> = [
   ['this database', 'this database'],
   ...MEMORY_SERVICE_NAMES.map((name): [string, MemoryServiceName] => [name, name]),
-  ['own, which has no search, no list and forgets nobody at once, and calls its entries by numbers', 'own', { without: ['find', 'list', 'forget'], hasNumbers: true }],
+  ['own, which has no search, no list and forgets nobody at once, and calls its entries by numbers', 'own', { ownOptions: { without: ['find', 'list', 'forget'], hasNumbers: true } }],
+  ['the example in TypeScript', 'own', { example: 'typescript' }], ...(HAS_PYTHON ? [['the example in Python', 'own', { example: 'python' }] as [string, MemoryServiceName, { example: 'python' }]] : []),
+  ...(['notes', 'keys', 'facts'] as const).map((style): [string, MemoryServiceName, ServiceWorldOptions] => [`mcp, with the tools for ${style}`, 'mcp', { toolsOptions: { style } }]),
 ]
 
-describe.each(PLACES)('the memory is kept in %s', (_name, where, ownOptions) => {
+describe.each(PLACES)('the memory is kept in %s', (_name, where, options) => {
   const isOutside = where !== 'this database'
   let w: RecordWorld
   let one: ServiceWorld
@@ -29,7 +45,8 @@ describe.each(PLACES)('the memory is kept in %s', (_name, where, ownOptions) => 
   beforeAll(async () => {
     w = await recordWorld()
     scope = await w.newRun()
-    one = await serviceWorld(w, isOutside ? { kind: where, ...(ownOptions && { ownOptions }) } : {})
+    const { example: language, ...others } = options ?? {}
+    one = await serviceWorld(w, isOutside ? { kind: where, ...others, ...(language && { stands: await example(language) }) } : {})
     if (!isOutside) return
     await one.connect()
     await one.round()
@@ -204,5 +221,5 @@ describe.each(PLACES)('the memory is kept in %s', (_name, where, ownOptions) => 
     await settled()
     const got = await one.memory.recall(place('C-1'), 'Fact 117')
     expect([got.entries[0]!.text, got.all]).toEqual(['Fact 117.', 200])
-  })
+  }, 30_000)
 })

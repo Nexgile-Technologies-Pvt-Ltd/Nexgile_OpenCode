@@ -16,9 +16,11 @@ import { isSearchShortcut, searchProblem } from '../model'
 import { SearchBoxView, type SearchBoxViewProps } from '../SearchBox'
 import { SearchPageView } from '../SearchPage'
 import { IDLE_SEARCH } from '../useSpecsSearch'
+import { requirement } from '../everywhere/__tests__/fixtures'
 import { DOC_ID, commentResult, documentResult, itemResult, namedThing, searched, testCaseResult } from './fixtures'
 
 const noop = () => {}
+const passage = requirement()
 function box(props: Partial<SearchBoxViewProps>): string {
   return render(<SearchBoxView value="" open={false} active={-1} state={IDLE_SEARCH} mac={false} onChange={noop} onKeyDown={noop} onFocus={noop} onBlur={noop} onOpen={noop} onOpenNamed={noop} onOpenFound={noop} onSeeAll={noop} onActive={noop} {...props} />)
 }
@@ -30,6 +32,30 @@ function apiError(status: number, code: PlatformErrorCode, details?: Record<stri
 }
 
 describe('the search box', () => {
+  test('with the search in full depth it is called "Search everything", as in the bar of a page', () => {
+    for (const shortcutBadge of [true, false]) {
+      const html = box({ everything: true, shortcutBadge })
+      expect(textOf(html)).toContain('Search everything')
+      expect(html).toContain('placeholder="Search everything')
+      expect(html).not.toContain('Search Specs')
+    }
+  })
+
+  test('a result says its project only when it is another one than that of the page', () => {
+    const state = { ...IDLE_SEARCH, query: 'lantern', status: 'done' as const, found: [passage] }
+    expect(box({ value: 'lantern', open: true, state, here: passage.hit.projectKey })).not.toContain('data-project-key')
+    for (const here of [undefined, 'OTHER']) expect(box({ value: 'lantern', open: true, state, here })).toContain(`data-project-key="${passage.hit.projectKey}"`)
+  })
+
+  test('EAS-5: with nothing in the project of the page, the last line leads to the search of all projects', () => {
+    const state = { ...IDLE_SEARCH, query: 'lantern', status: 'done' as const }
+    const html = box({ value: 'lantern', open: true, state, widens: true })
+    expect(textOf(html)).toContain(en('specs.search.box.none'))
+    expect(textOf(html)).toContain(en('specs.search.all.widenProject'))
+    expect(textOf(html)).not.toContain(en('specs.search.box.seeAll', { query: 'lantern' }))
+    expect(textOf(box({ value: 'lantern', open: true, state }))).toContain(en('specs.search.box.seeAll', { query: 'lantern' }))
+  })
+
   test('closed without words: a labelled combobox with its shortcut, no results', () => {
     const html = box({})
     expect(html).toContain('role="combobox"')

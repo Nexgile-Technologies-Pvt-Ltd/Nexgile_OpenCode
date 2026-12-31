@@ -267,6 +267,7 @@ export interface HttpMetrics {
   flagEvaluations: Counter
   /** Failed reads of the stored flag rules; the last values stay in use (OPS-16). */
   flagRefreshFailures: Counter
+  unhandledRejections: Counter
   /** Reads that found a kill switch's rules changed, by flag; each instance counts its own (OPS-16's alert). */
   flagKillSwitchChanges: Counter
   /** Decryptions of organisation data (secrets, workspace keys, encryptForOrg values), by outcome (PLT-09). */
@@ -369,6 +370,8 @@ export interface HttpMetrics {
   pullRequestReviews: Counter
   pullRequestReviewSeconds: Histogram
   pullRequestReviewFindings: Counter
+  /** PRQ-9: approvals by a rule. */
+  pullRequestApprovals: Counter
   /** SCN-2: searches of whole repositories whose work ended or stands still, and what became of what the agents claimed. */
   codeSearches: Counter
   codeSearchClaims: Counter
@@ -519,6 +522,8 @@ export interface HttpMetrics {
   trackerWebhooks: Counter
   ticketAgentNews: Counter
   ticketAgentComments: Counter
+  coworkChatEvents: Counter
+  coworkChatMessages: Counter
   knowledgeMails: Counter
   knowledgeThreads: Counter
   trackerWebhookChecks: Counter
@@ -629,6 +634,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     authzDecisions: registry.counter('authz_decisions_total', 'Decisions of authorize(), by action and whether it allowed it.', ['action', 'allowed']),
     flagEvaluations: registry.counter('flags_evaluations_total', 'Feature flag evaluations, by flag key and result (on or off).', ['key', 'result']),
     flagRefreshFailures: registry.counter('flags_refresh_failures_total', 'Reads of the stored feature flag rules that failed (the last values stay in use).'),
+    unhandledRejections: registry.counter('unhandled_rejections_total', 'Promises that failed while nobody waited for them (logged with their stack; the service keeps serving).'),
     flagKillSwitchChanges: registry.counter('flags_kill_switch_changes_total', 'Reads that found a kill switch changed, by flag (each instance counts its own).', ['flag']),
     secretsDecrypt: registry.counter('secrets_decrypt_total', 'Decryptions of organisation secrets and keys, by outcome (success or failure).', ['outcome']),
     keysRotationLastSuccess: registry.gauge('keys_rotation_last_success_timestamp', 'When the newest signing key was created (kind signing), in seconds since the epoch.', ['kind']),
@@ -689,6 +695,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     pullRequestReviews: registry.counter('pull_request_reviews_total', 'Automatic reviews of pull requests that ended, by status (completed, failed, canceled, skipped) and reason (PRQ-1).', ['status', 'reason']),
     pullRequestReviewSeconds: registry.histogram('pull_request_review_seconds', 'Seconds from the event of a pull request to the end of its automatic review (PRQ-1).', [], DRIFT_CHECK_BUCKETS),
     pullRequestReviewFindings: registry.counter('pull_request_review_findings_total', 'Findings of automatic reviews, by severity (must, should, note) of those that were written, and dropped for those that the second look did not confirm (PRQ-1).', ['severity']),
+    pullRequestApprovals: registry.counter('pull_request_approvals_total', 'Approvals of pull requests by a rule, by end (approved, refused, withdrawn) and why (PRQ-9).', ['end', 'why']),
     codeSearches: registry.counter('code_searches_total', 'Searches of whole repositories whose work ended or stands still, by search, scope (all, changed), status (completed, stopped, failed) and reason (SCN-2).', ['search', 'scope', 'status', 'reason']),
     codeSearchClaims: registry.counter('code_search_claims_total', 'What agents claimed in searches of whole repositories, by end: holds, disproved, or not_in_code for lines that are not there (SCN-2).', ['end']),
     feedbackItems: registry.counter('feedback_items_total', 'Feedback items stored, by source (web_form, api, mcp, member, application, alarm; SAG-05).', ['source']),
@@ -812,6 +819,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     trackerWebhooks: registry.counter('tracker_webhooks_total', 'Messages of Jira webhooks, by what became of them (heard, ignored, dropped, refused, not_json; JSY-2.1).', ['result']),
     ticketAgentNews: registry.counter('ticket_agent_news_total', 'What webhooks said of tickets that an agent may have to hear of, by what became of it (started, went_on, told, stopped, refused, own, …; DOR-7).', ['result']),
     ticketAgentComments: registry.counter('ticket_agent_comments_total', 'Comments that agents write into tickets, by kind (status, question, report, refusal) and result (written, changed, refused, gone; DOR-7).', ['kind', 'result']),
+    coworkChatEvents: registry.counter('cowork_chat_events_total', 'What chat programs said of messages and buttons, by kind of program and what became of it (started, passed_on, answered, known, not_linked, …; DOR-4).', ['kind', 'result']),
+    coworkChatMessages: registry.counter('cowork_chat_messages_total', 'Messages of the bot in chat programs, by kind of program and result (written, changed, put_off, refused, given_up, …; DOR-4).', ['kind', 'result']),
     trackerWebhookChecks: registry.counter('tracker_webhook_checks_total', 'Looks at the Jira webhooks that Nexgile made, by result (there, made_again, turned_off, not_allowed, failed; JSY-2.1).', ['result']),
     figmaReads: registry.counter('figma_reads_total', 'Times a file in Figma was asked for, by what came of it (read, unchanged, waiting: Figma asked for time, closed: the account does not see it, failed; DSI-5).', ['result']),
     figmaFrames: registry.counter('figma_frames_total', 'Frames read from Figma, by what became of them (same, changed, gone, too_large; DSI-5).', ['result']),

@@ -249,7 +249,9 @@ test('settings that are wrong say where and what is right', () => {
   const problem = (more: JsonObject) => appSettingsProblem({ ...settingsAt('http://127.0.0.1:1'), ...more }, { odd: ODD })
   expect(problem({})).toBeNull()
   expect(problem({ app: 'nothing' })).toBe('"app": The catalogue here has no system "nothing". There is "odd".')
-  expect(problem({ sign_in: 'none' })).toStartWith('"sign_in": Say how the Runtime signs in: key,')
+  expect(problem({ sign_in: 'nobody' })).toStartWith('"sign_in": Say how the Runtime signs in: key,')
+  // that nobody signs in is a way too, and not the one of a system that knows accounts
+  expect(problem({ sign_in: 'none' })).toStartWith('"sign_in": Odd Records does not sign in like this. It takes key or')
   expect(problem({ fields: { mail: 'mia@acme.test' } })).toBe('"fields.site": is missing: Name of the site, such as "acme".')
   for (const site of ['evil.test/', 'a.evil.test#', 'a b', 'a@evil.test', '-a', 'a:1', '..', 'a%2f']) expect(problem({ fields: { site, mail: 'mia@acme.test' } })).toStartWith('"fields.site": is not in the form')
   expect(problem({ fields: { site: 'acme', mail: 'mia@acme.test', more: 'x' } })).toStartWith('"fields.more": Odd Records has no such field.')

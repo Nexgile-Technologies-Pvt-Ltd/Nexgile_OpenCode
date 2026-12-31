@@ -93,6 +93,7 @@ COPY packages/document-systems/src packages/document-systems/src
 COPY apps/platform-api/src/knowledge apps/platform-api/src/knowledge
 COPY apps/platform-api/src/modules/git apps/platform-api/src/modules/git
 COPY apps/platform-api/src/relay apps/platform-api/src/relay
+COPY apps/platform-api/src/trackers/linear apps/platform-api/src/trackers/linear
 COPY apps/platform-api/src/modules/runners/providers apps/platform-api/src/modules/runners/providers
 WORKDIR /
 RUN bun build /app/apps/relay/src/main.ts --target=bun --outfile=/out/relay.js

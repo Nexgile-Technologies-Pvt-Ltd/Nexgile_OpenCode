@@ -1,0 +1,8 @@
+# A name only. With which account Jira is called stands in the settings of the Runtime.
+connections:
+  jira:
+    kind: app
+    app: jira
+    title: Jira
+    description: Where the team has its board, its backlog and its sprints.
+    access: itself

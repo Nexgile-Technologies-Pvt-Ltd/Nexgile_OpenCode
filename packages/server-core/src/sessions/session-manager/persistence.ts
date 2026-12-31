@@ -19,6 +19,7 @@ import {
   listSessionsAsync as listStoredSessionsAsync,
   loadSession as loadStoredSession,
   getSessionFilePath,
+  getSessionPath as getSessionStoragePath,
   readSessionHeader,
   sessionPersistenceQueue,
   type StoredSession,
@@ -36,6 +37,7 @@ import { canonicalizeSessionLabels, type LabelConfig } from '@nexgile/shared/lab
 import type { BranchParent } from '../turn-usage'
 import { onManagedSettingsChanged } from '@nexgile/shared/managed-settings'
 import { applyPermissionPolicy } from './permissions'
+import { settleMovedChat } from './moves'
 import { sessionLog } from './runtime'
 import { METADATA_WRITE_GUARD_MS, DEFAULT_TOKEN_USAGE } from './constants'
 import { type ManagedSession, createManagedSession } from './managed-session'
@@ -172,6 +174,11 @@ export function ingestWorkspaceSessions(this: SessionManager, workspace: Workspa
     setPermissionMode(meta.id, managed.permissionMode ?? 'ask', { changedBy: 'restore' })
     if (managed.previousPermissionMode) {
       hydratePreviousPermissionMode(meta.id, managed.previousPermissionMode)
+    }
+
+    // CLI-6: a chat that came back as the program ended has its messages already, and gets its files now
+    if (managed.moves) {
+      try { settleMovedChat(getSessionStoragePath(workspaceRootPath, meta.id), managed.moves) } catch (e) { sessionLog.warn(`Could not settle the move of ${meta.id}:`, e) }
     }
 
     this.sessions.set(meta.id, managed)

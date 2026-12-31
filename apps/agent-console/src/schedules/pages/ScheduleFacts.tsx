@@ -1,5 +1,6 @@
 /** What a schedule does, for whoever does not change it. */
 import type { ReactNode } from 'react'
+import { saidWords } from '../../choices/later.ts'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import type { OneSchedule } from '../form.ts'
@@ -13,6 +14,7 @@ export function ScheduleFacts({ one: { schedule }, isAdministrator }: { one: One
   const { call } = schedule
   const days = schedule.leaveOut?.days ?? []
   const tried = triesWords(texts, schedule.tryAgain, schedule.safeAgain)
+  const chosen = saidWords(texts, schedule.connections)
   const day = new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { dateStyle: 'medium', timeZone: 'UTC' })
   const facts: ReadonlyArray<readonly [string, ReactNode]> = [
     ...(call
@@ -30,6 +32,7 @@ export function ScheduleFacts({ one: { schedule }, isAdministrator }: { one: One
     [t('schedules.facts.catchUp'), catchUpWords({ t }, schedule.catchUp)],
     [t('schedules.facts.running'), t(`schedules.running.${schedule.whileRunning}`)],
     ...(tried === null ? [] : [[t('schedules.facts.tries'), tried] as const]),
+    ...(chosen === null ? [] : [[t('chosen.later.facts'), chosen] as const]),
   ]
   return (
     <div className="space-y-4">

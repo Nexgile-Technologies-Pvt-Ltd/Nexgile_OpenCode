@@ -10,8 +10,9 @@ import { baseCondition, changedSettings, fixedConditions } from '@nexgile/agent-
 import { type BaseDocumentRow, type ChangeRow, type FileRow, isWebPage, type MadeBy, type SearchSettings, type SourceOfDocument } from '@nexgile/agent-runtime/store'
 import { valuesOf } from '@nexgile/agent-spec/documents'
 import { KIND_WORDS, typesOfWord, wordOfType } from '@nexgile/agent-spec/file-kinds'
-import { DocumentFieldsSchema, SEARCH_WAYS } from '@nexgile/agent-spec/schema'
+import { DocumentFieldsSchema, READING_LEVELS, SEARCH_WAYS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
+import { hasFeature } from '../features.ts'
 import type { Caller } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Day, Id, Name, Question, reason, RoleName, Search, Time } from '../http/fields.ts'
@@ -93,10 +94,12 @@ const NewBase = z.strictObject({
   forTests: z.boolean().default(false),
   /** So many days an old version can be opened and gone back to. */
   keepDays: z.int().min(1).max(3650).default(365),
+  /** How much is read on the pages of its documents that are pictures. Null: as the area says it. Its scans are read again when it changes. */
+  reading: z.enum(READING_LEVELS).nullable().default(null),
 })
 /** What a change does not name stays as it is. */
 const ChangedBase = z
-  .strictObject({ title: Name, about: About, labels: Labels, examples: Examples, owner: RoleName, editors: roles, searchers: roles, agents: Agents, writers: Writers, needsApproval: z.boolean(), forTests: z.boolean(), keepDays: z.int().min(1).max(3650), /** `seen` of the answer that the caller has looked at. When the base says something else by now, nothing is changed. */ seen: z.string().max(100) })
+  .strictObject({ title: Name, about: About, labels: Labels, examples: Examples, owner: RoleName, editors: roles, searchers: roles, agents: Agents, writers: Writers, needsApproval: z.boolean(), reading: z.enum(READING_LEVELS).nullable(), forTests: z.boolean(), keepDays: z.int().min(1).max(3650), /** `seen` of the answer that the caller has looked at. When the base says something else by now, nothing is changed. */ seen: z.string().max(100) })
   .partial()
   .refine(({ seen: _, ...all }) => Object.values(all).some((value) => value !== undefined), 'says nothing that shall change')
 
@@ -119,6 +122,8 @@ const Base = z.object({
   needsApproval: z.boolean(),
   forTests: z.boolean(),
   keepDays: z.int(),
+  /** How much is read on the pages of its documents that are pictures: only the words, everything on them, or everything where the words are not sure. Null: as the area says it. */
+  reading: z.enum(READING_LEVELS).nullable(),
   /** `empty`: nothing was brought yet. `reads`: documents are being read, and what was there before answers. `waits`: a new version waits for the owner. `unreadable`: some documents could not be read, and all others answer. `ready`: all of it answers. */
   state: z.enum(['empty', 'reads', 'waits', 'unreadable', 'ready']),
   /**
@@ -395,7 +400,7 @@ const Looked = {
 }
 const lookedFor = ({ search, kind, only }: { search?: string | undefined; kind?: (typeof KIND_WORDS)[number] | undefined; only?: 'in_part' | 'own_readers' | undefined }): LookedFor => ({ words: search ?? null, types: kind === undefined ? null : typesOfWord(kind), only: only ?? null })
 
-const ofDocument = z.object({ name: DocumentName, version: VersionNumber.optional() })
+export const ofDocument = z.object({ name: DocumentName, version: VersionNumber.optional() })
 
 export const knowledgeBaseRoutes = [
   // ── The bases ──────────────────────────────────────────────────────────────
@@ -436,8 +441,11 @@ export const knowledgeBaseRoutes = [
     feature,
     summary: 'One knowledge base: who may do what with it, how much is in it, and which agents and workflows search in it.',
     params: BasePath,
-    answer: Base.extend({ /** Of the area: times are shown in it. */ timeZone: z.string() }),
-    handle: async (ctx) => ({ ...(await viewOf(ctx, await asked(ctx.runtime.bases.get(...at(ctx))))), timeZone: timeZoneOf(ctx.runtime, ctx.area) }),
+    answer: Base.extend({ /** Of the area: times are shown in it. */ timeZone: z.string(), /** The largest file that it takes, in bytes. */ mostOfAFile: z.int() }),
+    handle: async (ctx) => {
+      await ctx.runtime.areaSettings.look()
+      return { ...(await viewOf(ctx, await asked(ctx.runtime.bases.get(...at(ctx))))), timeZone: timeZoneOf(ctx.runtime, ctx.area), mostOfAFile: ctx.runtime.files.mostOf(ctx.area) }
+    },
   }),
   route({
     id: 'knowledge_bases.choices',

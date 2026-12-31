@@ -37,8 +37,8 @@ $ npm test -- orders.testcontainers
 
 An Owner or Admin sets both for the organisation: at first 2 GB of memory and 8 GB of disk for each workspace. The memory comes out of the workspace's
 own, and is never more than 60 % of it. A container that wants more is ended by Docker with exit code 137, and the workspace goes on. A full disk of Docker
-says `no space left on device` in the command; the files of the project are not touched. `docker system prune` makes room, and **Delete everything**
-in the card begins again. New limits hold from Docker's next start. A smaller disk than the one that is there takes effect after "Delete everything".
+says `no space left on device` in the command; the files of the project are not touched. The same is said when the workspace's own disk has 512 MB left,
+also where Docker may have more. `docker system prune` makes room, and **Delete everything** in the card begins again. New limits hold from Docker's next start. A smaller disk than the one that is there takes effect after "Delete everything".
 
 ### What is not allowed
 
@@ -64,7 +64,10 @@ Each connection stands in the network record of the workspace.
   leave the workspace.
 - On a machine with certificates of your company (the runner's `NODE_EXTRA_CA_CERTS`), `docker pull` and builds trust them too, for a registry of your own
   or a proxy. They are not put into the containers.
-- Systems in your company's network that a workspace reaches [through the relay](inner-systems.md) are not reached from containers yet, only from commands.
+- Containers reach the systems in your company's network that somebody [opened for the workspace](inner-systems.md), by the same names. The record of use names
+  the workspace there and no person, because a container belongs to none. The certificate of a system with `https://` comes from your relay: `docker pull` trusts it
+  (from Docker's next start on), a program in a container needs the file:
+  `cp /etc/ssl/certs/ca-certificates.crt company.crt`, then `docker run -v ./company.crt:/etc/ssl/certs/ca-certificates.crt:ro …`.
 
 ### Images that need a sign-in
 
@@ -132,3 +135,4 @@ Each machine tells what it can, and the settings show it.
 - The platform: `apps/platform-api/src/containers`. The runner gets the organisation's choice when it registers and with each heartbeat, and tells what was used with the
   events `containers.used` and `containers.changed` ([runner-control-channel.md](runner-control-channel.md)).
 - Tests with a real image: `infra/runner/docker-smoke.ts`, `infra/runner/system-smoke.ts`, and check 43 of `infra/runner/breakout/run.sh`.
+- In the browser: `apps/web/e2e/docker.e2e.ts`, and `docker-real.nightly.e2e.ts` with a real model ([its README](../../apps/web/e2e/README.md)).

@@ -735,6 +735,18 @@
   "org_ai_settings": {
     "optional": true
   },
+  "org_address_lists": {
+    "optional": true
+  },
+  "org_address_ranges": {
+    "optional": true
+  },
+  "org_address_refusals": {
+    "optional": true
+  },
+  "org_address_ways_back": {
+    "optional": true
+  },
   "org_domains": {
     "optional": true
   },
@@ -762,6 +774,9 @@
   "person_source_tries": {
     "optional": true
   },
+  "web_editor_profiles": {
+    "optional": true
+  },
   "agent_commits": {
     "optional": true
   },
@@ -778,6 +793,27 @@
     "optional": true
   },
   "org_roles": {
+    "optional": true
+  },
+  "message_rule_days": {
+    "optional": true
+  },
+  "message_rule_hits": {
+    "optional": true
+  },
+  "org_message_rules": {
+    "optional": true
+  },
+  "org_message_rules_for_all": {
+    "optional": true
+  },
+  "org_rule_set_places": {
+    "optional": true
+  },
+  "org_rule_sets": {
+    "optional": true
+  },
+  "workspace_rules_held": {
     "optional": true
   },
   "org_guest_reads": {
@@ -1018,13 +1054,25 @@
   "publish_targets": {
     "optional": true
   },
+  "pull_request_drafts": {
+    "optional": true
+  },
   "pull_request_explanations": {
+    "optional": true
+  },
+  "pull_request_own_reviews": {
     "optional": true
   },
   "pull_request_pages": {
     "optional": true
   },
+  "pull_request_questions": {
+    "optional": true
+  },
   "pull_request_read_files": {
+    "optional": true
+  },
+  "pull_request_repairs": {
     "optional": true
   },
   "pull_request_repositories": {
@@ -1200,6 +1248,12 @@
     "optional": true
   },
   "restricted_findings": {
+    "optional": true
+  },
+  "review_approval_rules": {
+    "optional": true
+  },
+  "review_approvals": {
     "optional": true
   },
   "review_kinds": {
@@ -1667,13 +1721,31 @@
   "spend_entries": {
     "optional": true
   },
+  "spend_group_budgets": {
+    "optional": true
+  },
+  "spend_group_choices": {
+    "optional": true
+  },
+  "spend_group_notices": {
+    "optional": true
+  },
+  "spend_groups": {
+    "optional": true
+  },
   "spend_notices": {
     "optional": true
   },
   "spend_orgs": {
     "optional": true
   },
+  "spend_places": {
+    "optional": true
+  },
   "spend_purses": {
+    "optional": true
+  },
+  "spend_requests": {
     "optional": true
   },
   "sso_break_glass_uses": {
@@ -2278,6 +2350,12 @@
   "studio_judge_measurements": {
     "optional": true
   },
+  "studio_judge_tries": {
+    "optional": true
+  },
+  "studio_judged_runs": {
+    "optional": true
+  },
   "studio_model_tries": {
     "optional": true
   },
@@ -2353,6 +2431,21 @@
   "studio_watch_limits": {
     "optional": true
   },
+  "incident_agents": {
+    "optional": true
+  },
+  "incident_alarms": {
+    "optional": true
+  },
+  "incident_events": {
+    "optional": true
+  },
+  "incident_messages": {
+    "optional": true
+  },
+  "incidents": {
+    "optional": true
+  },
   "code_search_parts": {
     "optional": true
   },
@@ -2383,6 +2476,45 @@
   "security_takes": {
     "optional": true
   },
+  "security_batch_pieces": {
+    "optional": true
+  },
+  "security_batches": {
+    "optional": true
+  },
+  "security_source_entries": {
+    "optional": true
+  },
+  "security_source_pages": {
+    "optional": true
+  },
+  "security_source_projects": {
+    "optional": true
+  },
+  "security_sources": {
+    "optional": true
+  },
+  "cowork_chat_accounts": {
+    "optional": true
+  },
+  "cowork_chat_conversations": {
+    "optional": true
+  },
+  "cowork_chat_events": {
+    "optional": true
+  },
+  "cowork_chat_installs": {
+    "optional": true
+  },
+  "cowork_chat_messages": {
+    "optional": true
+  },
+  "cowork_chat_programs": {
+    "optional": true
+  },
+  "cowork_chat_rooms": {
+    "optional": true
+  },
   "cowork_task_messages": {
     "optional": true
   },
@@ -2401,7 +2533,19 @@
   "data_connections": {
     "optional": true
   },
+  "data_notes": {
+    "optional": true
+  },
+  "data_pages": {
+    "optional": true
+  },
   "data_questions": {
+    "optional": true
+  },
+  "data_schedule_runs": {
+    "optional": true
+  },
+  "data_schedules": {
     "optional": true
   },
   "data_tables": {
@@ -2417,6 +2561,9 @@
     "optional": true
   },
   "environment_build_log": {
+    "optional": true
+  },
+  "environment_proposals": {
     "optional": true
   },
   "ticket_agent_comments": {

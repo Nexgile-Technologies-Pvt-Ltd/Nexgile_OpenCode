@@ -9,7 +9,7 @@
  * Pure and browser-safe.
  */
 import {
-  answerNow, CASES_FOR_ONE_CRITERION, CASE_STATES_SAY, caseLines, cut, DEPTH_ANSWERS, DEPTH_CHARS, isSameFinding, keyOf, listOf, material, NO_FINDING, oneLine, onOneSentence, placesOf, record, string,
+  answerNow, CASES_FOR_ONE_CRITERION, CASE_STATES_SAY, caseLines, cut, DEPTH_ANSWERS, DEPTH_CHARS, isSameFinding, isSameQuestion, isTakenBack, keyOf, listOf, material, NO_FINDING, oneLine, onOneSentence, placesOf, record, string,
   type AskedCase, type DepthPage, type Places, type QuotedWords, type ShownPerson, type ShownRequirement, type ToLookAt,
 } from './depth-shown.ts';
 import { ruleKey } from './feature-rules.ts';
@@ -162,7 +162,7 @@ function readCase(said: Record<string, unknown>, places: Places): LookedCase | n
   const is = STATES[string(said.is ?? said.state).toLowerCase().replace(/[\s-]+/g, '_')];
   const where = keyOf(said.where);
   const words = string(said.words, 2_000);
-  const why = string(said.why);
+  const why = places.say(said.why);
   switch (is) {
     case 'answered': {
       const at = places.find('criteria', where, words);
@@ -188,7 +188,8 @@ function readFinding(said: Record<string, unknown>, own: ShownRequirement, place
   const kind = string(said.kind).toLowerCase().replace(/[\s-]+/g, '_') as DepthFindingKind;
   // where sources differ and what they leave open is noted before (`depth-sources.ts`)
   if (!DEPTH_FINDING_KINDS.includes(kind) || kind === 'sources_differ' || kind === 'open') return null;
-  const why = string(said.why);
+  const why = places.say(said.why);
+  if (isTakenBack(kind, why)) return null;
   if (kind === 'not_asked') return why ? { kind, where: own.key, words: '', other: null, why } : null;
   const on = kind === 'left_out' ? 'sources' : 'criteria';
   const at = places.find(on, keyOf(said.where), string(said.words, 2_000));
@@ -309,10 +310,12 @@ function gapLines(gap: DepthGap, cases: readonly AskedCase[]): string[] {
 }
 
 /** The prompt of the agent that closes what the reader found. */
-export function buildDepthFillPrompt(input: { page: DepthPage; gaps: readonly DepthGap[]; cases: readonly AskedCase[]; people: readonly ShownPerson[]; language: string }): string {
-  const { page, gaps, cases, people, language } = input;
+/** `isPart`: this page is written before the others of its product, so what is about another part of it waits for the page about that. */
+export function buildDepthFillPrompt(input: { page: DepthPage; gaps: readonly DepthGap[]; cases: readonly AskedCase[]; people: readonly ShownPerson[]; language: string; isPart?: boolean }): string {
+  const { page, gaps, cases, people, language, isPart = false } = input;
   const named = new Set(gaps.flatMap(({ what }) => ('kind' in what && what.other ? [what.other.where] : [])));
   const beside = page.sources.filter((s) => s.isBeside && named.has(s.key));
+  const decisions = page.sources.flatMap((s) => (s.isDecision ? [s.key] : []));
   return `${[
     '# Specs agent job: close the gaps of a page of requirements',
     '',
@@ -327,15 +330,21 @@ export function buildDepthFillPrompt(input: { page: DepthPage; gaps: readonly De
     '  - `from` is the key of the source that says it (`S2`), or of the criterion that it follows from (`R1.2`), and `words` are 4 to 25 words of it, copied letter by letter. A criterion without such words is thrown away.',
     '- **`question`**: nobody says it, or two sources say different things and none of them is the later decision. `question` is one short question that somebody understands who has not read the page: "What happens to a voucher when the order is given up?" `why` says in one sentence what is known, and where nothing stands: "Handbook, meeting and code do not say." `answers` are two or three that a sensible team could give, each really another decision: `title` in at most 6 words ("Give it back"), `text` the criterion that would then stand on the page. `who` is the key of the person who most likely knows, by their role or by what they said in a source; leave it out when nobody stands out.',
     '- **`not_needed`**: the case cannot come up here, whatever is built: not for the one who sets it off, not on a screen, in a list or in a message where somebody meets it, and not when a number, a date or another system behind it is wrong or away. Two people do nothing at the same moment where the page lets one of them act only after the other. `why` says it in one sentence.',
-    '- **`answered`**: only for a case: a criterion of the page says what happens in it, at this requirement or as a rule that holds for everything, and the reader passed over it. `where` is its key, `words` are 4 to 25 words of it, copied letter by letter. Do not ask a person what the page says already. When an open question of the page asks the same, `where` is its key (`Q2`) and `words` are its words: nobody is asked twice.',
+    '- **`answered`**: a criterion of the page says what happens in the case, at this requirement or as a rule that holds for everything, and the reader passed over it. `where` is its key, `words` are 4 to 25 words of it, copied letter by letter. Do not ask a person what the page says already. When an open question of the page asks the same, `where` is its key (`Q2`) and `words` are its words: nobody is asked twice.',
     '- **`change`**: a criterion says something wrong, or nobody can test it, and a source says what is right. `where` is the key of the criterion, `text` the whole criterion as it should stand, with nothing else changed, and `from` and `words` as above.',
     ...(beside.length > 0
       ? ['  A gap can name another page of the product, which stands behind the page. When that page makes an exception that the criterion leaves out, change the criterion so that it says the exception, with that page as `from`. When it is the criterion that makes the exception, or when nothing says which of the two holds, it is a `question`: which one holds in that moment.']
       : []),
     '- **`remove`**: the same rule stands twice. `where` is the criterion that can go.',
     '- **`nothing`**: the reader is wrong about a finding, or two sources differ and the page already says the one that holds, because it was decided later or by the one who decides. Look at the source yourself. `why` says why. Not for a case.',
+    ...(decisions.length > 0
+      ? [`- **\`decided\`**: a source and another one differ, or a source leaves something open, and a person of the project decided it since (${decisions.join(', ')}). The page says what they decided, or does not have to say it. \`where\` is the key of that source, and \`words\` are 4 to 25 words of the decision, copied letter by letter. When the page says something else than the decision, it is a \`change\` with that source as \`from\`. Not for a case.`]
+      : []),
+    ...(isPart
+      ? ['  It is also `nothing` when a finding is about another part of the product: what the page says that is not part of it, or a step before or after its requirements. These pages are only a part of the product, and that question has its turn with the page about it.']
+      : []),
     '',
-    'Somebody has to answer each question, so ask only what changes what is built, and as few as you can. When one answer settles several gaps, also at different requirements, ask it once and name the other gaps in `also`. Read the words of each of those gaps again first: whoever has the answer must know what holds there too. "Can a file come in another way?" says nothing about two people who import at the same moment, so that gap gets a question of its own. Ask no two questions about the same thing, and nothing that the page or a source answers or that the page asks already. When one criterion closes several gaps, write it once and name the others in `also`: only there you say that the answer to one gap closes another one.',
+    'Somebody has to answer each question, so ask only what changes what is built, and as few as you can. When one answer settles several gaps, also at different requirements, ask it once and name the other gaps in `also`. Read the words of each of those gaps again first: whoever has the answer must know what holds there too. "Can a file come in another way?" says nothing about two people who import at the same moment, so that gap gets a question of its own. Ask no two questions about the same thing, and nothing that the page or a source answers or that the page asks already: that gap is `answered`, with the key and the words of the question that stands there. When one criterion closes several gaps, write it once and name the others in `also`: only there you say that the answer to one gap closes another one.',
     '',
     '## Answer',
     '',
@@ -375,6 +384,13 @@ export interface DepthQuestion {
   who: string | null;
 }
 
+/** What another criterion of the page can answer: that something is left out, open, or asked by nobody, and not that a criterion is wrong. An open question can also ask what is unclear. */
+const CLOSED_BY: Readonly<Record<'answered' | 'asked', ReadonlySet<DepthFindingKind>>> = {
+  answered: new Set(['left_out', 'open', 'not_asked', 'sources_differ']),
+  asked: new Set(['left_out', 'open', 'not_asked', 'sources_differ', 'unclear']),
+};
+const canClose = (what: DepthGap['what'], by: 'answered' | 'asked'): boolean => 'caseId' in what || CLOSED_BY[by].has(what.kind);
+
 export type Filled =
   | { do: 'criteria'; criteria: WrittenCriterion[] }
   | { do: 'question'; question: DepthQuestion }
@@ -383,7 +399,10 @@ export type Filled =
   | { do: 'answered'; where: string; words: string }
   /** An open question of the page asks it already. */
   | { do: 'asked'; where: string; words: string }
-  | { do: 'change'; where: string; text: string; from: QuotedWords }
+  /** `isDecided`: the source is what a person decided. */
+  | { do: 'change'; where: string; text: string; from: QuotedWords; isDecided?: true }
+  /** Two sources differ, and a person decided which one holds: the words of that decision. */
+  | { do: 'decided'; where: string; words: string }
   | { do: 'remove'; where: string }
   | { do: 'nothing'; why: string };
 
@@ -421,19 +440,20 @@ export function criterionText(value: unknown): string {
 /** Two criteria with the same one say the same: a full stop at the end changes nothing. */
 const sayingOf = (text: string): string => ruleKey(text.replace(/[\s.;]+$/, ''));
 
-function readQuestion(said: Record<string, unknown>, people: readonly ShownPerson[]): DepthQuestion | null {
-  const question = string(said.question, DEPTH_CHARS.question);
+function readQuestion(said: Record<string, unknown>, people: readonly ShownPerson[], places: Places): DepthQuestion | null {
+  const question = places.say(said.question, DEPTH_CHARS.question);
+  const written = (text: unknown) => places.say(criterionText(text), 2 * DEPTH_CHARS.criterion);
   const answers: DepthAnswerChoice[] = [];
   for (const a of Array.isArray(said.answers) ? said.answers : []) {
     const r = record(a);
-    const title = r ? string(r.title, DEPTH_CHARS.title) : '';
-    const text = r ? criterionText(r.text) : '';
+    const title = r ? places.say(r.title, DEPTH_CHARS.title) : '';
+    const text = r ? written(r.text) : '';
     if (title && text && !answers.some((b) => sayingOf(b.title) === sayingOf(title) || sayingOf(b.text) === sayingOf(text)) && answers.length < DEPTH_ANSWERS.max) answers.push({ title, text });
   }
   const who = keyOf(said.who);
   if (!/\p{L}/u.test(question)) return null;
   // one answer is no choice: then the person says it in their own words
-  return { question, why: string(said.why), answers: answers.length >= DEPTH_ANSWERS.min ? answers : [], who: people.some((p) => p.key === who) ? who : null };
+  return { question, why: places.say(said.why), answers: answers.length >= DEPTH_ANSWERS.min ? answers : [], who: people.some((p) => p.key === who) ? who : null };
 }
 
 /**
@@ -447,8 +467,10 @@ export function parseDepthFill(reply: string, input: { page: DepthPage; gaps: re
   const gaps = new Map(input.gaps.map((g) => [g.key, g]));
   const criteria = new Map(input.page.requirements.flatMap((r) => r.criteria.map((c) => [c.key, c.text] as const)));
   const known = new Set([...criteria.values()].map(sayingOf));
+  const decisions = new Set(input.page.sources.flatMap((s) => (s.isDecision ? [s.key] : [])));
   const out: FilledGap[] = [];
   const done = new Set<string>();
+  const written = (text: unknown) => places.say(criterionText(text), 2 * DEPTH_CHARS.criterion);
   const rests = (said: Record<string, unknown>) => places.find('both', keyOf(said.from), string(said.words, 2_000));
 
   /** The one other gap that an answer names: "The question about it is asked once for G3". */
@@ -464,41 +486,46 @@ export function parseDepthFill(reply: string, input: { page: DepthPage; gaps: re
       case 'criteria':
       case 'criterion': {
         const all = Array.isArray(said.criteria) ? said.criteria : [said];
-        const written = all.flatMap((c): WrittenCriterion[] => {
+        const some = all.flatMap((c): WrittenCriterion[] => {
           const r = record(c);
-          const text = r ? criterionText(r.text) : '';
+          const text = r ? written(r.text) : '';
           const from = r && text ? rests(r) : null;
           return from && !known.has(sayingOf(text)) ? [{ text, from }] : [];
-        }).filter((c, i, some) => some.findIndex((o) => sayingOf(o.text) === sayingOf(c.text)) === i).slice(0, CRITERIA_FOR_ONE_GAP);
-        return written.length > 0 ? { do: 'criteria', criteria: written } : null;
+        }).filter((c, i, read) => read.findIndex((o) => sayingOf(o.text) === sayingOf(c.text)) === i).slice(0, CRITERIA_FOR_ONE_GAP);
+        return some.length > 0 ? { do: 'criteria', criteria: some } : null;
       }
       case 'question': {
-        const question = readQuestion(said, input.people);
-        return question && { do: 'question', question };
+        const question = readQuestion(said, input.people, places);
+        const there = question && input.page.questions.find((q) => !q.isOurs && isSameQuestion(q.text, question.question));
+        return there && canClose(gap.what, 'asked') ? { do: 'asked', where: there.key, words: cut(oneLine(there.text), DEPTH_CHARS.words) } : question && { do: 'question', question };
       }
       case 'not_needed': {
-        const why = string(said.why);
-        return isCase && why ? { do: 'not_needed', why } : null;
+        const why = places.say(said.why);
+        return why ? { do: isCase ? 'not_needed' : 'nothing', why } : null;
       }
       case 'answered': {
-        const named = (keys: 'criteria' | 'questions') => (isCase ? places.find(keys, keyOf(said.where), string(said.words, 2_000)) : null);
-        const at = named('criteria');
+        const named = (keys: 'criteria' | 'questions') => places.find(keys, keyOf(said.where), string(said.words, 2_000));
+        const at = canClose(gap.what, 'answered') ? named('criteria') : null;
         if (at) return { do: 'answered', ...at };
-        const question = named('questions');
+        const question = canClose(gap.what, 'asked') ? named('questions') : null;
         return question && { do: 'asked', ...question };
       }
       case 'change': {
         const where = keyOf(said.where);
-        const text = criterionText(said.text);
+        const text = written(said.text);
         const from = rests(said);
-        return !isCase && criteria.has(where) && text && from && sayingOf(text) !== sayingOf(criteria.get(where)!) ? { do: 'change', where, text, from } : null;
+        return !isCase && criteria.has(where) && text && from && sayingOf(text) !== sayingOf(criteria.get(where)!) ? { do: 'change', where, text, from, ...(decisions.has(from.where) ? { isDecided: true as const } : {}) } : null;
+      }
+      case 'decided': {
+        const at = isCase ? null : places.find('sources', keyOf(said.where), string(said.words, 2_000));
+        return at && decisions.has(at.where) ? { do: 'decided', ...at } : null;
       }
       case 'remove': {
         const where = keyOf(said.where);
         return 'kind' in gap.what && gap.what.kind === 'twice' && (where === gap.what.where || where === gap.what.other?.where) ? { do: 'remove', where } : null;
       }
       case 'nothing': {
-        const why = string(said.why);
+        const why = places.say(said.why);
         if (!why || !('caseId' in gap.what)) return why ? { do: 'nothing', why } : null;
         // of a case it says that the reader is wrong who misses something: then what the first one said holds
         const { first } = gap.what;
@@ -510,7 +537,7 @@ export function parseDepthFill(reply: string, input: { page: DepthPage; gaps: re
   };
   const isClosedBy = (also: DepthGap, by: DepthGap, filled: Filled): boolean =>
     // a criterion stands at one requirement
-    filled.do === 'question' || (filled.do === 'criteria' && also.requirement === by.requirement) || ((filled.do === 'answered' || filled.do === 'asked') && 'caseId' in also.what);
+    filled.do === 'question' || (filled.do === 'criteria' && also.requirement === by.requirement) || ((filled.do === 'answered' || filled.do === 'asked') && canClose(also.what, filled.do));
 
   for (const entry of list) {
     const gap = gaps.get(keyOf(entry.gap));

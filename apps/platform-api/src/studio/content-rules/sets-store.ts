@@ -3,6 +3,7 @@ import type { RequestAnswer, RequestKind, RequestLaw } from '@nexgile/agent-spec
 import { STUDIO_LINK_JUDGES_MOST, type StudioLinkFact, type StudioLinkJudge, type StudioLinkMeasured } from '@nexgile/agent-spec/studio-link'
 import type { OrgTx } from '@nexgile/db'
 import type { StudioRuleProofs } from '@nexgile/platform-client'
+import { textList } from '../lists.ts'
 
 export interface AreaToldRow {
   runtimeId: string
@@ -139,7 +140,7 @@ export async function requestsOf(tx: OrgTx, { from, to, runtime, laws, over, lim
       select runtime_id, area, number, what, laws, came, due, case when answered <= ${to}::date then answered end as answered, case when answered <= ${to}::date then answer end as answer, case when done <= ${to}::date then done end as done
       from told
       where came <= ${to}::date and (done is null or done >= ${from}::date)
-        and exists (select from jsonb_array_elements_text(laws) as l(law) where l.law in (select jsonb_array_elements_text(${JSON.stringify(laws)}::text::jsonb)))
+        and exists (select from jsonb_array_elements_text(laws) as l(law) where l.law = any(${textList(tx, laws)}))
     ), judged as (
       select *, case when answered is null then due <= ${over}::date else answered > due end as is_late from of_time
     )

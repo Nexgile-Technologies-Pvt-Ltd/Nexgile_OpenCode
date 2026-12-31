@@ -25,7 +25,7 @@ This skill is the project's own copy: edit it to start projects the way your tea
 
 ## In full depth
 
-Here the interview is a conversation, with one question on each card. This part goes before what the steps 1, 2, 5 and 6 below say of their cards; what each step writes stays as it says.
+Here the interview is a conversation, with one question on each card. This part goes before what the steps 1, 2, 3, 5 and 6 below say of their cards and of the suggestions; what each step writes stays as it says.
 
 - **No card for what is clear.** What the description or a note asks to be built, with no repository connected, is a new product: leave out the card of step 1, say that you take it as new, save `product: new` at step `product`, and ask the first question of step 2 in the same answer.
 - **Nothing there yet.** With an empty description, no note, no file and no repository, there is nothing to draw options from: let the first question be what the product is to do and for whom, without `options`, so that the person tells it in their own words. Whether something exists already comes out of that answer.
@@ -38,6 +38,7 @@ Here the interview is a conversation, with one question on each card. This part 
 - **Save nothing between two questions.** What was answered stands in the chat. Save the state when the last one is answered, and with it whether the product is new, where only an answer said so.
 - **Stop** as soon as another answer would change nothing in the pages any more, or when the person says that it is enough. Say so in one sentence, and suggest the text of the product documents in the same answer, as step 2 says.
 - **Sources for what you write.** Name for each heading and each criterion what it rests on: an answer with `written: answers`, its words as `quote` and the question as `section`; the description with `written: description`; a note or a file with its `fileId`; what nobody decided with the key of its assumption in `point`. Leave a section that nothing supports as it is.
+- **All features in one go, in step 3:** speak of accepting suggestions only while a product document holds some that nobody accepted yet. Documents that the person just created hold none: say nothing of suggestions then, and give the address at once.
 - **End with what is still open:** the questions that nobody answered, the most important first, each with what you took for now.
 
 ## 0. Start or resume

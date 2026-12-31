@@ -3,6 +3,7 @@
  * test says so. `hosts.integration.ts` has the same routes over the made-up servers of the four Git hosts.
  */
 import type { OrgRole, PullRequestFilesAnswer, PullRequestListAnswer, PullRequestPageAnswer } from '@nexgile/platform-client'
+import type { AppDeps } from '../../http/deps.ts'
 import { addMember, orgsWorld, twoOrgs, type Person, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { InMemoryGitEventBus, type GitEvent } from '../../modules/git/event-bus.ts'
 import type { CommitToRead, FileToRead, HostPerson, HostReviewer, OpenRequest, RequestsToRead, RequestToRead } from '../../specs/repo-sync/request-to-read.ts'
@@ -112,7 +113,7 @@ export async function pullRequestsWorld() {
   const c = await twoOrgs(w, 'pulls')
   const A = c.orgA.id
   const P: Record<OrgRole, Person> = c.members.A
-  const hosts = new Map<string, MemoryRequests>()
+  const hosts = new Map<string, RequestsToRead & Partial<Pick<MemoryRequests, 'readFileAt' | 'getBranchHead'>>>()
   let env!: PullRequestsEnv
   const apps: WorldApp[] = []
   const flag = async (isOn: boolean, rule: object = {}) => {
@@ -123,12 +124,13 @@ export async function pullRequestsWorld() {
   }
   await flag(true)
   /** One copy of the service: what it keeps in its memory is its own. */
-  const makeApp = (over: Partial<PullRequestsEnv> = {}): WorldApp => {
+  const makeApp = (over: Partial<PullRequestsEnv> = {}, more: (deps: AppDeps, env: PullRequestsEnv) => Record<string, unknown> = () => ({})): WorldApp => {
     const app = w.app({ deps: { flags: w.deps.flags }, handlers: {} })
     apps.push(app)
     env = { ...pullRequestsEnv(app.deps), botLogin: 'nexgile[bot]', requests: (_, { id }) => hosts.get(id)!, files: (_, { id }) => hosts.get(id)! as never, ...over }
     const own = env
-    return w.app({ deps: { ...app.deps, flags: w.deps.flags }, handlers: pullRequestHandlers({ ...app.deps, flags: w.deps.flags }, own) })
+    const deps = { ...app.deps, flags: w.deps.flags }
+    return w.app({ deps, handlers: { ...pullRequestHandlers(deps, own), ...more(deps, own) } })
   }
   const api = makeApp()
 
@@ -158,10 +160,11 @@ export async function pullRequestsWorld() {
 
   const connections = new Map<string, string>()
   let count = 0
-  async function repository(opts: { orgId?: string; provider?: string; name?: string; isPrivate?: boolean; baseUrl?: string } = {}): Promise<{ id: string; host: MemoryRequests; name: string }> {
+  async function repository(opts: { orgId?: string; provider?: string; name?: string; isPrivate?: boolean; baseUrl?: string; htmlUrl?: string } = {}): Promise<{ id: string; host: MemoryRequests; name: string }> {
     const orgId = opts.orgId ?? A
     const provider = opts.provider ?? 'github'
-    const place = `${orgId}:${provider}`
+    const baseUrl = opts.baseUrl ?? `https://${provider}.test`
+    const place = `${orgId}:${provider}:${baseUrl}`
     const name = opts.name ?? `northwind/shop-${++count}`
     if (!connections.has(place)) {
       const id = Bun.randomUUIDv7()
@@ -172,7 +175,7 @@ export async function pullRequestsWorld() {
       if (provider !== 'github') {
         await w.t.admin`
           insert into git_token_credentials (installation_id, org_id, host, base_url, username, label, token_encrypted, validated_at)
-          values (${id}, ${orgId}, ${`${provider}.test`}, ${opts.baseUrl ?? `https://${provider}.test`}, 'x', 'Test', '\\x00'::bytea, now())`
+          values (${id}, ${orgId}, ${new URL(baseUrl).host}, ${baseUrl}, 'x', 'Test', '\\x00'::bytea, now())`
       }
     }
     const id = Bun.randomUUIDv7()
@@ -180,7 +183,7 @@ export async function pullRequestsWorld() {
     hosts.set(id, host)
     await w.t.admin`
       insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
-      values (${id}, ${orgId}, ${connections.get(place)!}, ${provider}, ${id}, ${name}, 'main', ${opts.isPrivate ?? true}, ${`https://github.com/${name}`}, ${`https://github.com/${name}.git`}, now(), now())`
+      values (${id}, ${orgId}, ${connections.get(place)!}, ${provider}, ${id}, ${name}, 'main', ${opts.isPrivate ?? true}, ${opts.htmlUrl ?? `https://github.com/${name}`}, ${`https://github.com/${name}.git`}, now(), now())`
     return { id, host, name }
   }
 

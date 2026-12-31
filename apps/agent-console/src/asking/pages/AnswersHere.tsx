@@ -19,7 +19,7 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 
 /** The same code as beside a conversation. */
-const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(import('../../chat/pages/SourcePanel.tsx'), 'chat', 'inbox.data', 'inbox.problem', 'sentences')).SourcePanel }
+const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(import('../../chat/pages/SourcePanel.tsx'), 'chat', 'inbox.data', 'inbox.problem', 'onPaper', 'sentences')).SourcePanel }
 
 export function AnswersHere({ place, id, files, onNew }: { place: TalkPlace; id: string; files: FileRules | null; onNew(): void }) {
   const { t } = useTexts()

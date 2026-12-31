@@ -12,7 +12,7 @@ interface ShownFile {
   went: Array<{ number: number; text: string }>
 }
 
-const filesIn = (message: string): ShownFile[] =>
+export const filesIn = (message: string): ShownFile[] =>
   [...message.matchAll(/<file path="([^"\n]+)">\n([\s\S]*?)\n<\/file>/g)].map(([, path, text]) => {
     const lines = (sign: string) => text!.split('\n').flatMap((line) => {
       const one = /^([+-]?)(\d+): (.*)$/.exec(line)
@@ -21,13 +21,13 @@ const filesIn = (message: string): ShownFile[] =>
     return { path: path!, came: lines('+'), went: lines('-') }
   })
 
-const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
+export const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 const folderOf = (path: string): string => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
-const words = (text: string): string => text.trim().replaceAll('`', "'").slice(0, 60).trim()
+export const words = (text: string): string => text.trim().replaceAll('`', "'").slice(0, 60).trim()
 const isTest = (path: string): boolean => /(?:^|\/)(?:tests?|__tests__)\/|\.(?:test|spec)\./.test(path)
 const DEFINED = /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function|class|interface|type|const|def|func|fn|create table|table)\s+([\p{L}_$][\p{L}\p{N}_$.]*)/iu
 /** The lines from the first one, as long as each is the next. */
-const run = (lines: ShownFile['came']): string => {
+export const run = (lines: ShownFile['came']): string => {
   let last = lines[0]!.number
   for (const { number } of lines.slice(1)) if (number === last + 1) last = number
   return last > lines[0]!.number ? `${lines[0]!.number}-${last}` : String(lines[0]!.number)

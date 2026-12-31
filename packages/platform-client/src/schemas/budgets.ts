@@ -54,7 +54,7 @@ export const BUDGETS_NAMED_MAX = 20
 
 const Usd = z.number().min(0)
 /** Whole cents; 0 stops everything that costs. */
-const Amount = z.number().min(0).max(BUDGET_AMOUNT_MAX_USD).refine((usd) => Math.abs(usd * 100 - Math.round(usd * 100)) < 1e-6, { message: 'must be whole cents' })
+export const BudgetAmount = z.number().min(0).max(BUDGET_AMOUNT_MAX_USD).refine((usd) => Math.abs(usd * 100 - Math.round(usd * 100)) < 1e-6, { message: 'must be whole cents' })
 const WarnPercent = z.number().int().min(1).max(100)
 const Version = z.number().int().min(1).max(2_147_483_647)
 
@@ -70,6 +70,8 @@ export const Budget = z.strictObject({
   period: BudgetPeriod,
   /** Null (an exception only): no limit for this person. */
   amountUsd: Usd.nullable(),
+  /** CTL-2: what was given on top of it for a while and holds now; left out when there is nothing. Of `each_person` nothing is said: it is given to single people. */
+  raisedUsd: Usd.optional(),
   warnPercent: WarnPercent,
   /** In the period that goes on; of `each_person`: what the person used who used most. */
   usedUsd: Usd,
@@ -119,24 +121,38 @@ export type BudgetList = z.infer<typeof BudgetList>
 export const BudgetPeople = Page(Budget)
 export type BudgetPeople = z.infer<typeof BudgetPeople>
 
+/** `group`: what the people of a group share (CTL-2). */
+export const OWN_BUDGET_SCOPES = [...BUDGET_SCOPES, 'group'] as const
+export type OwnBudgetScope = (typeof OWN_BUDGET_SCOPES)[number]
+const OWN_BUDGETS_MAX = BUDGETS_MAX + BUDGET_WORKS.length * (BUDGET_PERIODS.length + 1)
+export const BudgetGroupName = z.strictObject({ id: Id, name: z.string().max(256) })
+export type BudgetGroupName = z.infer<typeof BudgetGroupName>
+
 /** A person's own use. Of a budget of the organisation, somebody who may not see its use learns only whether it is at its end. */
 export const OwnBudgets = z.strictObject({
   budgets: z
     .array(
       z.strictObject({
         id: Id,
-        scope: BudgetScope,
+        scope: z.enum(OWN_BUDGET_SCOPES),
+        /** CTL-2: the group whose budget it is: what its people share, or what each of them has (`each_person`). */
+        group: BudgetGroupName.optional(),
         work: BudgetWork,
         period: BudgetPeriod,
+        /** With what was given on top for a while. */
         amountUsd: Usd.nullable(),
         usedUsd: Usd.nullable(),
         state: BudgetState,
         resetsAt: Timestamp,
       }),
     )
-    .max(BUDGETS_MAX),
+    .max(OWN_BUDGETS_MAX),
   today: z.strictObject({ usedUsd: Usd, byWork: z.array(z.strictObject({ work: SpendWork, usedUsd: Usd })).max(SPEND_WORKS.length) }),
   month: z.strictObject({ usedUsd: Usd, byWork: z.array(z.strictObject({ work: SpendWork, usedUsd: Usd })).max(SPEND_WORKS.length) }),
+  /** CTL-12: part of both sums, what workspaces say was used by work that goes on. Older servers omit it, and the next. */
+  onTheWayUsd: Usd.optional(),
+  /** When these numbers were true. */
+  asOf: Timestamp.optional(),
   timeZone: z.string().max(100),
 })
 export type OwnBudgets = z.infer<typeof OwnBudgets>
@@ -149,7 +165,7 @@ export const CreateBudgetBody = z
     userId: Id.optional(),
     work: BudgetWork.default('all'),
     period: BudgetPeriod,
-    amountUsd: Amount.nullable(),
+    amountUsd: BudgetAmount.nullable(),
     warnPercent: WarnPercent.default(BUDGET_WARN_PERCENT),
   })
   .refine((b) => (b.scope === 'person') === (b.userId !== undefined), { message: 'names the person of an exception, and nobody else', path: ['userId'] })
@@ -157,14 +173,17 @@ export const CreateBudgetBody = z
 export type CreateBudgetBody = z.input<typeof CreateBudgetBody>
 
 export const UpdateBudgetBody = z
-  .strictObject({ expectedVersion: Version, period: BudgetPeriod.optional(), amountUsd: Amount.nullable().optional(), warnPercent: WarnPercent.optional() })
+  .strictObject({ expectedVersion: Version, period: BudgetPeriod.optional(), amountUsd: BudgetAmount.nullable().optional(), warnPercent: WarnPercent.optional() })
   .refine((b) => b.period !== undefined || b.amountUsd !== undefined || b.warnPercent !== undefined, { message: 'names nothing to change', path: ['amountUsd'] })
 export type UpdateBudgetBody = z.input<typeof UpdateBudgetBody>
 
 /** `details` of a 402 `quota_exceeded` with `limitKey: 'budget'`: whose budget ended, and when there is a new one. */
 export const BudgetEnd = z.strictObject({
   limitKey: z.literal('budget'),
-  scope: z.enum(['organization', 'person']),
+  /** `group`: what the people of a group share (CTL-2). A runner of a release before it is told of the person's instead, without an amount. */
+  scope: z.enum(['organization', 'person', 'group']),
+  /** Of `group` only. */
+  group: BudgetGroupName.optional(),
   work: BudgetWork,
   period: BudgetPeriod,
   /** Null of a budget of the organisation: what it spends is for those who may see it. */

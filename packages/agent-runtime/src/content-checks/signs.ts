@@ -7,13 +7,16 @@
  */
 
 import type { ContentKind } from '../contracts/index.ts'
-import { numberOfPerson, personOf } from './persons.ts'
+import { isWorkedOut } from './days/kept.ts'
+import { HAS_SPELLINGS, numberOfPerson, personOf } from './persons.ts'
 
 export const LABELS: Readonly<Record<ContentKind, string>> = {
   card: 'card', iban: 'iban', us_ssn: 'ssn', email: 'email', phone: 'phone', secret: 'key', own: 'own',
   name: 'person', address: 'address', birth_date: 'birthdate', user_name: 'user',
   tax_id: 'taxid', national_id: 'idnumber', health_id: 'healthid', passport: 'passport', driving_licence: 'licence', number_plate: 'plate', bank_code: 'bank',
   ip_address: 'ip', mac_address: 'mac', location: 'place',
+  link: 'link', date: 'date', time: 'time', age: 'age', device_number: 'device',
+  town: 'town', country: 'country', region: 'region', organisation: 'organisation', job: 'job',
 }
 const NO_KINDS: ReadonlySet<ContentKind> = new Set()
 /** The kinds of the first version. What looks like one of their signs is always foreign, also without its five letters. */
@@ -22,19 +25,36 @@ const FIRST_LABELS = ['card', 'iban', 'ssn', 'email', 'phone', 'key', 'own']
 const LETTERS = 'bcdfghjkmnpqrstvwxz'
 const TAG_LENGTH = 5
 
+/** Behind the letters of a date stands what a model may know of it: another day, or only the year (`days/`). */
+const SHOWN = String.raw`(?:(?<=\[date[ \u00A0][\d.]{1,13}[ \u00A0][a-z]{${TAG_LENGTH}})[ \u00A0]([^\[\]\\\n]{1,60}))?`
 /**
  * Our own signs, also as a model may give them back: escaped in Markdown, in capitals, with another space. Markdown escapes both brackets:
  * a backslash before the first one alone belongs to the text, as in the path of a file.
  */
-export const SIGN = new RegExp(String.raw`(?:\\(?=\[[^\]\\]{1,40}\\\]))?\[(${Object.values(LABELS).join('|')})[ \u00A0](\d{1,9}(?:\.\d{1,3})?)[ \u00A0]([${LETTERS}]{${TAG_LENGTH}})\\?\]`, 'gi')
+export const SIGN = new RegExp(String.raw`(?:\\(?=\[[^\]\\]{1,90}\\\]))?\[(${Object.values(LABELS).join('|')})[ \u00A0](\d{1,9}(?:\.\d{1,3})?)[ \u00A0]([${LETTERS}]{${TAG_LENGTH}})${SHOWN}\\?\]`, 'gi')
 /** What a person or a program outside wrote to look like one. */
-const LIKE_A_SIGN = new RegExp(String.raw`\[\s{0,5}((?:${Object.values(LABELS).join('|')})\s{1,5}\d{1,9}(?:\.\d{1,3})?)(\s{1,5}[a-z]{${TAG_LENGTH}})?\s{0,5}\\?\]`, 'gi')
+const LIKE_A_SIGN = new RegExp(String.raw`\[\s{0,5}((?:${Object.values(LABELS).join('|')})\s{1,5}\d{1,9}(?:\.\d{1,3})?)(\s{1,5}[a-z]{${TAG_LENGTH}}(?:(?<=\[\s{0,5}date\s[^\]]{1,30})\s[^\[\]\\\n]{1,60})?)?\s{0,5}\\?\]`, 'gi')
 
-/** `number`: for a name, person and spelling in one (`persons.ts`). */
+/** `number`: for a name, person and spelling in one (`persons.ts`), and for a date the same. */
 export function signOf(kind: ContentKind, number: number, tag: string): string {
-  if (kind !== 'name') return `[${LABELS[kind]} ${number} ${tag}]`
+  if (!HAS_SPELLINGS.has(kind)) return `[${LABELS[kind]} ${number} ${tag}]`
   const { person, spelling } = personOf(number)
   return `[${LABELS[kind]} ${person}${spelling === 1 ? '' : `.${spelling}`} ${tag}]`
+}
+
+const ONLY_YEARS = /^\d{4}(?:–\d{4})*$/
+/** `[date 1 kfzqt 21 April 2026]`: the sign of a day, with what a model may know of it. */
+export const withShown = (sign: string, shown: string | null): string => (shown === null || shown === '' || !/^\[date \d/.test(sign) ? sign : `${sign.slice(0, -1)} ${shown.replace(/[[\]\\\n]/g, ' ').slice(0, 60)}]`)
+/** The text with the signs of its days as an area has them that shows less of a day now, or nothing. A day that a model worked out keeps it: without it nobody knows which one it was. */
+export const withoutShown = (text: string, shows: 'moved' | 'year' | 'whole'): string => {
+  if (shows === 'moved' || !text.includes('[date ')) return text
+  let [out, at] = ['', 0]
+  for (const { start, end, sign, number, shown } of signsIn(text)) {
+    if (shown === undefined || isWorkedOut(number) || (shows === 'year' && ONLY_YEARS.test(shown))) continue
+    out += text.slice(at, start) + sign
+    at = end
+  }
+  return out + text.slice(at)
 }
 
 /** The letters of a new case. 19^5 are about 2.5 million: enough that a guess fails and is seen. */
@@ -72,7 +92,8 @@ export function putValues(text: string, valueOf: (sign: SignPlace) => string | u
   let at = 0
   for (const sign of signs) {
     const value = valueOf(sign)
-    out += text.slice(at, sign.start) + (value === undefined ? sign.sign : isInAddress(sign.start) ? inAddress(value) : value)
+    // a part of a link is written as links write it already
+    out += text.slice(at, sign.start) + (value === undefined ? sign.sign : sign.kind !== 'link' && isInAddress(sign.start) ? inAddress(value) : value)
     at = sign.end
   }
   return out + text.slice(at)
@@ -84,11 +105,13 @@ export const inAddress = (value: string): string => value.toWellFormed().replace
 export interface SignPlace {
   start: number
   end: number
-  /** As this Runtime writes it. */
+  /** As this Runtime writes it, without what it shows of a day. Of a day that a model has worked out, all of it. */
   sign: string
   kind: ContentKind
-  /** Counts the values of this kind in the case; for a name, person and spelling in one (`persons.ts`). */
+  /** Counts the values of this kind in the case; for a name, person and spelling in one (`persons.ts`), and for a date the same. */
   number: number
+  /** What a model may know of a day (`days/kept.ts`). */
+  shown?: string
 }
 
 /** The signs in a text of our own side: an action's input, a model's answer. */
@@ -97,12 +120,12 @@ export function signsIn(text: string): SignPlace[] {
   return [...text.matchAll(SIGN)].flatMap((match) => {
     const kind = (Object.keys(LABELS) as ContentKind[]).find((k) => LABELS[k] === match[1]!.toLowerCase())!
     const [count, spelling] = match[2]!.split('.').map(Number) as [number, number | undefined]
-    // only a name has spellings
-    if (kind !== 'name' && spelling !== undefined) return []
-    const number = kind === 'name' ? numberOfPerson(count, spelling ?? 1) : count
+    if (!HAS_SPELLINGS.has(kind) && spelling !== undefined) return []
+    const number = HAS_SPELLINGS.has(kind) ? numberOfPerson(count, spelling ?? 1) : count
     // no case has so many, and the database could not even look for it
     if (number > 2_147_483_647) return []
-    return [{ start: match.index, end: match.index + match[0].length, sign: signOf(kind, number, match[3]!.toLowerCase()), kind, number }]
+    const [sign, shown] = [signOf(kind, number, match[3]!.toLowerCase()), match[4]?.trim()]
+    return [{ start: match.index, end: match.index + match[0].length, sign: shown && isWorkedOut(number) ? withShown(sign, shown) : sign, kind, number, ...(shown && { shown }) }]
   })
 }
 

@@ -149,6 +149,40 @@ describe('every example', () => {
   })
 })
 
+describe('the choice between several connections', () => {
+  const chosen = { supplier: 'south', 'ledger-eu': 'de' }
+  /** Each as somebody writes it by hand in this language. */
+  const FIELD: Record<string, RegExp> = {
+    python: /connections=\{"supplier": "south", "ledger-eu": "de"\}/, typescript: /connections: \{ supplier: 'south', 'ledger-eu': 'de' \}/, java: /Map\.of\("supplier", "south", "ledger-eu", "de"\)/,
+    csharp: /connections: new\(\) \{ \["supplier"\] = "south", \["ledger-eu"\] = "de" \}/, curl: /"connections": \{"supplier": "south", "ledger-eu": "de"\}/,
+  }
+  const HEADER = /Nexgile-Connections["':)\] =,]+supplier=south, ledger-eu=de/
+
+  test('stands in every way and every language: as a field of a start, and in a header where the request has no field', () => {
+    for (const facts of [workflow(object({ word: text }), { connections: chosen }), agent({ connections: chosen })]) for (const way of CODE_WAYS) for (const run of RUNS) {
+      const code = readyCode(facts, { way, ...run })
+      if (code.kind === 'cannot') continue
+      const hasField = run.language === 'curl' ? facts.kind === 'workflow' && ['stream', 'wait', 'told'].includes(way) : way !== 'mcp'
+      expect(code.text, `${facts.kind} ${way} ${run.language}`).toMatch(hasField ? FIELD[run.language]! : HEADER)
+      expect(code.text.match(/supplier/g), `${facts.kind} ${way} ${run.language}`).toHaveLength(1)
+    }
+  })
+
+  test('is the one that somebody has chosen on the page, and nothing stands there where there is nothing to choose', () => {
+    expect(codeOf(workflow(object({}), { connections: chosen }), { connections: { supplier: 'west' } }).text).toContain('connections={"supplier": "west", "ledger-eu": "de"}')
+    for (const facts of [workflow(object({ word: text })), agent()]) for (const way of CODE_WAYS) for (const run of RUNS) {
+      const [before, now] = [readyCode(facts, { way, ...run }), readyCode({ ...facts, connections: {} }, { way, ...run })]
+      expect(now, `${facts.kind} ${way} ${run.language}`).toEqual(before)
+      expect(JSON.stringify(now), `${facts.kind} ${way} ${run.language}`).not.toMatch(/connections/i)
+    }
+  })
+
+  test('stands in the settings for a program of another platform', () => {
+    expect(settingsOf(agent({ connections: chosen }))).toMatchObject({ connections: { header: 'Nexgile-Connections', value: 'supplier=south, ledger-eu=de' } })
+    expect(settingsOf(agent())).not.toHaveProperty('connections')
+  })
+})
+
 describe('what somebody types', () => {
   /** Would only print a word if a shell ever took it for a command. */
   const ODD = `'; echo out #"\\\n\`echo out\` $(echo out) \${x} \u2028 %s ‘’ </script> ü 😀 \\u0041`

@@ -2,7 +2,7 @@
  * The table of all agents (LIB-1): what each one may do, who answers for it, where it works and how it is. On a narrow page each row is a card
  * with the same parts, and the words of the columns stand before them.
  */
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { FileWarning, FolderClosed } from 'lucide-react'
@@ -118,6 +118,8 @@ interface Column {
   key: string
   label: string
   width: string
+  /** For a chosen column: so wide it is, in rem. */
+  rem?: number
   cell(item: StudioRegistryItem): ReactNode
 }
 
@@ -196,18 +198,21 @@ function chosenColumns(t: TFunction, now: number, columns: readonly StudioRegist
     cost: ({ use }) => (use ? <span className="tabular-nums">{dollars(use.costUsd)}</span> : none),
     runs: ({ use }) => (use ? <span className="flex min-w-0 flex-col tabular-nums"><span>{formatNumber(use.runs)}</span>{use.failed > 0 && <span className="text-secondary">{t('studio.registry.failedShare', { share: shareWords(use.failed, use.runs) })}</span>}</span> : none),
     used: ({ use, lastUsedAt, isUnused }) => (use || lastUsedAt ? <span className={isUnused ? 'font-medium text-info' : undefined}>{usedWords(t, lastUsedAt, now)}</span> : none),
-    made: ({ madeAt }) => (madeAt ? formatDate(madeAt, { timeZone: 'UTC' }) : none), changed: ({ changedAt }) => (changedAt ? formatDate(changedAt, { timeZone: 'UTC' }) : none), language: ({ facts }) => (facts?.language ? languageWords(t, facts.language) : none),
+    made: ({ madeAt }) => (madeAt ? formatDate(madeAt) : none), changed: ({ changedAt }) => (changedAt ? formatDate(changedAt) : none), language: ({ facts }) => (facts?.language ? languageWords(t, facts.language) : none),
   }
   return columns.map((column) => {
     const note = column.startsWith('note:') ? column.slice('note:'.length) : null
     return {
-      key: column, label: columnWords(t, column, said), width: '',
+      key: column, label: columnWords(t, column, said), width: '@min-[56rem]:w-(--column)', rem: widthOf(column),
       cell: note === null ? cells[column]! : (item) => { const here = noteOf(item, note); return <NoteValue note={{ value: here?.value ?? null, kind: here?.kind ?? 'text' }} isRequired={said.fields.some(({ id, isRequired }) => isRequired && id === here?.field)} /> },
     }
   })
 }
-/** So wide is a list with this many chosen columns at least, in rem: the agent, and each of them. */
-const wide = (columns: number): number => 15 + columns * 8
+/** So wide a chosen column is, in rem: its marks stand on one line. A list with room gives each of them more. */
+const WIDTHS: Readonly<Record<string, number>> = { does: 10, version: 7.5, state: 8, cost: 6, runs: 6, language: 6, answer: 6, tags: 8, project: 8 }
+const widthOf = (column: StudioRegistryColumn): number => (column.startsWith('note:') ? 9 : (WIDTHS[column] ?? 7))
+/** The boxes to choose, and the agent */
+const FIRST = { box: 2.75, agent: 13 }
 
 export function Rows({ items, chosen, onChoose, orgSlug, now, showsFolder, chosenColumns: wanted, said }: RowsProps) {
   const { t } = useTranslation()
@@ -219,26 +224,46 @@ export function Rows({ items, chosen, onChoose, orgSlug, now, showsFolder, chose
   useEffect(() => {
     if (box.current) box.current.indeterminate = count > 0 && !isAll
   }, [count, isAll])
+  const { ref: sideways, hasMore } = useSideways(wanted !== null)
   return (
-    <div
-      className={`@container min-w-0 rounded-xl border border-border bg-raised shadow-lift-1 ${wanted ? 'overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-accent' : ''}`} style={wanted ? { '--wide': `${wide(columns.length)}rem` } as CSSProperties : undefined}
-      // Many columns are wider than the window: whoever has no mouse moves the list with the arrow keys
-      {...(wanted && { tabIndex: 0, role: 'region', 'aria-label': t('studio.registry.columns.list') })}
-    >
-      {/* The roles stand here once more, because a table that is drawn as cards is no table for some screen readers */}
-      <table role="table" aria-label={t('studio.agents.title')} className={`block w-full min-w-0 @min-[56rem]:table @min-[56rem]:table-fixed ${wanted ? '@min-[56rem]:min-w-(--wide)' : ''}`} data-registry-rows={items.length}>
-        <thead role="rowgroup" className="block @min-[56rem]:table-header-group">
-          <tr role="row" className={`flex min-w-0 items-center border-b border-border text-label-sm text-secondary @min-[56rem]:table-row ${chosen ? 'px-3 py-1' : 'max-h-0 overflow-hidden border-b-0'} @min-[56rem]:max-h-none @min-[56rem]:px-0`}>
-            {chosen && (
-              <th role="columnheader" scope="col" className="text-start @min-[56rem]:w-11 @min-[56rem]:border-b @min-[56rem]:border-border @min-[56rem]:py-2 @min-[56rem]:ps-3">
-                <label className="inline-flex min-h-6 items-center gap-3 font-medium max-sm:min-h-10"><span className="grid size-6 place-items-center max-sm:size-8"><input ref={box} type="checkbox" checked={isAll} onChange={() => onChoose(keys, !isAll)} aria-label={t('studio.registry.chooseAll')} className="size-4" data-choose-all="" /></span><span aria-hidden="true" className="@min-[56rem]:hidden">{t('studio.registry.chooseAll')}</span></label>
-              </th>
-            )}
-            {[{ key: 'agent', label: t('studio.registry.column.agent'), width: wanted ? '@min-[56rem]:w-60' : '' }, ...columns].map(({ key, label, width }) => <th key={key} role="columnheader" scope="col" className={`sr-only text-start font-medium @min-[56rem]:not-sr-only @min-[56rem]:table-cell @min-[56rem]:border-b @min-[56rem]:border-border @min-[56rem]:px-2.5 @min-[56rem]:py-2 ${width}`}>{label}</th>)}
-          </tr>
-        </thead>
-        <tbody role="rowgroup" className="block min-w-0 @min-[56rem]:table-row-group">{items.map((item) => <Row key={keyOfItem(item)} item={item} chosen={chosen} onChoose={onChoose} orgSlug={orgSlug} columns={columns} />)}</tbody>
-      </table>
+    <div className="relative min-w-0">
+      <div
+        ref={sideways} className={`@container min-w-0 rounded-xl border border-border bg-raised shadow-lift-1 ${wanted ? 'overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-accent' : ''}`} style={wanted ? { '--wide': `${columns.reduce((sum, { rem = 0 }) => sum + rem, FIRST.box + FIRST.agent)}rem` } as CSSProperties : undefined}
+        // Many columns are wider than the window: whoever has no mouse moves the list with the arrow keys
+        {...(wanted && { tabIndex: 0, role: 'region', 'aria-label': t('studio.registry.columns.list') })}
+      >
+        {/* The roles stand here once more, because a table that is drawn as cards is no table for some screen readers */}
+        <table role="table" aria-label={t('studio.agents.title')} className={`block w-full min-w-0 @min-[56rem]:table @min-[56rem]:table-fixed ${wanted ? '@min-[56rem]:min-w-(--wide)' : ''}`} data-registry-rows={items.length}>
+          <thead role="rowgroup" className="block @min-[56rem]:table-header-group">
+            <tr role="row" className={`flex min-w-0 items-center border-b border-border text-label-sm text-secondary @min-[56rem]:table-row ${chosen ? 'px-3 py-1' : 'max-h-0 overflow-hidden border-b-0'} @min-[56rem]:max-h-none @min-[56rem]:px-0`}>
+              {chosen && (
+                <th role="columnheader" scope="col" className="text-start @min-[56rem]:w-11 @min-[56rem]:border-b @min-[56rem]:border-border @min-[56rem]:py-2 @min-[56rem]:ps-3">
+                  <label className="inline-flex min-h-6 items-center gap-3 font-medium max-sm:min-h-10"><span className="grid size-6 place-items-center max-sm:size-8"><input ref={box} type="checkbox" checked={isAll} onChange={() => onChoose(keys, !isAll)} aria-label={t('studio.registry.chooseAll')} className="size-4" data-choose-all="" /></span><span aria-hidden="true" className="@min-[56rem]:hidden">{t('studio.registry.chooseAll')}</span></label>
+                </th>
+              )}
+              {[{ key: 'agent', label: t('studio.registry.column.agent'), width: wanted ? '@min-[56rem]:w-(--column)' : '', rem: FIRST.agent }, ...columns].map(({ key, label, width, rem }: Omit<Column, 'cell'>) => <th key={key} style={wanted ? ({ '--column': `${rem}rem` } as CSSProperties) : undefined} role="columnheader" scope="col" className={`sr-only text-start font-medium @min-[56rem]:not-sr-only @min-[56rem]:table-cell @min-[56rem]:border-b @min-[56rem]:border-border @min-[56rem]:px-2.5 @min-[56rem]:py-2 ${width}`}>{label}</th>)}
+            </tr>
+          </thead>
+          <tbody role="rowgroup" className="block min-w-0 @min-[56rem]:table-row-group">{items.map((item) => <Row key={keyOfItem(item)} item={item} chosen={chosen} onChoose={onChoose} orgSlug={orgSlug} columns={columns} />)}</tbody>
+        </table>
+      </div>
+      {hasMore && <span aria-hidden="true" className="pointer-events-none absolute inset-y-px end-px w-8 rounded-e-xl bg-linear-to-l from-raised to-transparent rtl:bg-linear-to-r" data-more-columns="" />}
     </div>
   )
+}
+
+/** Whether columns stand further to the side than the window shows: nobody sees that on a computer that hides its scroll bars. */
+function useSideways(isOn: boolean): { ref: RefObject<HTMLDivElement>; hasMore: boolean } {
+  const ref = useRef<HTMLDivElement>(null)
+  const [hasMore, setMore] = useState(false)
+  useEffect(() => {
+    const box = ref.current
+    if (!box || !isOn) return setMore(false)
+    const look = () => setMore(Math.abs(box.scrollLeft) + box.clientWidth < box.scrollWidth - 1)
+    const watch = new ResizeObserver(look)
+    for (const one of [box, box.firstElementChild]) if (one) watch.observe(one)
+    box.addEventListener('scroll', look, { passive: true })
+    return () => { watch.disconnect(); box.removeEventListener('scroll', look) }
+  }, [isOn])
+  return { ref, hasMore }
 }

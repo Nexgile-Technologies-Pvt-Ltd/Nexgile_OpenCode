@@ -5,12 +5,11 @@
  */
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { applyEdits, differs, IMPROVE_LIMITS as L, type ImproveOrder, type ImproveReport, type ImproveState, type TriedRun, type TriedTest, type Way, worthOf } from '@nexgile/agent-spec/improve'
-import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
+import { JUDGE_ROLE, toldTo } from '@nexgile/agent-spec/judges'
 import { type AgentPackage, modelLabelsOf, type PackageJudge, type PackageTest } from '@nexgile/agent-spec/schema'
 import { knowledgeOfAgents } from '../agent-step/from-package.ts'
 import type { Finder } from '../case-tests/finder.ts'
 import type { Decimal, Json, ModelClient } from '../contracts/index.ts'
-import { toldTo } from '../evals/judges.ts'
 import { runTest } from '../evals/run-test.ts'
 import { Turns } from '../evals/run-tests.ts'
 import type { Bench, Judge, TestResult } from '../evals/types.ts'

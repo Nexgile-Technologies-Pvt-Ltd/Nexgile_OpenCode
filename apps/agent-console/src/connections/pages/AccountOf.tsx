@@ -54,7 +54,7 @@ export function AccountOf({ area, name, about, data, listed, at, refresh, known 
                     {t('connections.check')}
                   </Link>
                 )}
-                <Checked at={listed?.checkedAt} timeZone={data.timeZone} />
+                <Checked at={listed?.checkedAt} timeZone={data.timeZone} isFree={ready.way === 'none'} />
               </p>
             </>
           ) : (

@@ -24,9 +24,9 @@ export interface WaitsFor {
 }
 
 /** The light kinds are made first, so that a list in the order of its age is wrong. */
-export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'written_page', 'old_system', 'page_alert', 'chat_question', 'long_run', 'reworded_item', 'difference', 'wrong_code', 'contract_clause', 'restricted_text', 'expert_question', 'sent_page', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'late_items', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
+export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'written_page', 'past_work', 'old_system', 'page_alert', 'chat_question', 'long_run', 'reworded_item', 'difference', 'wrong_code', 'contract_clause', 'restricted_text', 'expert_question', 'sent_page', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'late_items', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
 /** Their places in the list. */
-export const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'sent_page', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'wrong_code', 'difference', 'reworded_item', 'long_run', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'written_page'] as const satisfies readonly ProjectWaitKind[]
+export const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'sent_page', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'wrong_code', 'difference', 'reworded_item', 'long_run', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'written_page', 'past_work'] as const satisfies readonly ProjectWaitKind[]
 
 export const dayAt = (now: number, days: number): string => new Date(now + days * DAY).toISOString().slice(0, 10)
 
@@ -131,8 +131,10 @@ export async function aLongRun(sql: Admin, o: WaitsFor, of: { at?: Date; person?
   const at = of.at ?? new Date(o.now - MINUTE)
   const state = of.state ?? 'planned'
   const who = of.person ?? o.person
-  await sql`insert into recovery_runs (id, org_id, project_id, state, pause, files_per_area, kind, way, repository_ids, created_by, started_by, created_at, planned_at, updated_at, ended_at)
-    values (${run}, ${o.orgId}, ${o.projectId}, ${state}, ${state === 'paused' ? (of.pause ?? 'budget') : null}, 10, 'write', 'tree', ${of.repositories ? `{${of.repositories.join(',')}}` : null}::uuid[], ${who}, ${state === 'planned' ? null : who}, ${at}, ${at}, ${at}, ${state === 'done' ? at : null})`
+  // it is planned at once, reads for a while, and only then its tree waits
+  const began = new Date(at.getTime() - 30 * MINUTE)
+  await sql`insert into recovery_runs (id, org_id, project_id, state, pause, files_per_area, kind, way, repository_ids, created_by, started_by, created_at, planned_at, read_at, updated_at, ended_at)
+    values (${run}, ${o.orgId}, ${o.projectId}, ${state}, ${state === 'paused' ? (of.pause ?? 'budget') : null}, 10, 'write', 'tree', ${of.repositories ? `{${of.repositories.join(',')}}` : null}::uuid[], ${who}, ${state === 'planned' ? null : who}, ${began}, ${began}, ${at}, ${at}, ${state === 'done' ? at : null})`
   if (!of.pages) return run
   const [chat, answer, area] = [id(), id(), id()]
   const pages = Array.from({ length: of.pages }, (_, i) => ({ id: `p${i + 1}`, kind: 'document', summary: 'A new page', documentType: 'feature', title: `Room ${i + 1}`, name: `room-${run.slice(-6)}-${i + 1}`, specType: null, flow: null, scope: null, markdown: '## Overview\n\nWhat it is.\n', applied: null }))
@@ -302,6 +304,23 @@ export async function aMeeting(sql: Admin, o: WaitsFor, of: { at?: Date; name?: 
   return reading
 }
 
+/** The reading of the work already done, of this person (or of `person`), with `items` finished items that nobody took over yet, each written from a ticket. A project has one reading: that of whoever was first stays. */
+export async function aPastReading(sql: Admin, o: WaitsFor, of: { at?: Date; person?: string; state?: 'reading' | 'paused' | 'stopped' | 'done'; pause?: string; items?: number } = {}): Promise<string> {
+  const past = id()
+  const at = of.at ?? new Date(o.now - MINUTE)
+  const state = of.state ?? 'done'
+  await sql`insert into past_work (id, org_id, project_id, state, pause, budget_usd, started_by, started_at, ended_at, created_at, updated_at)
+    values (${past}, ${o.orgId}, ${o.projectId}, ${state}, ${state === 'paused' ? (of.pause ?? 'budget') : null}, 3, ${of.person ?? o.person}, ${at}, ${state === 'done' ? at : null}, ${at}, ${at}) on conflict (org_id, project_id) do nothing`
+  const [{ first }] = (await sql`select id as first from past_work where project_id = ${o.projectId}`) as [{ first: string }]
+  if (first !== past) return first
+  for (let i = 1; i <= (of.items ?? 1); i++) {
+    const item = id()
+    await sql`insert into past_work_items (id, org_id, project_id, past_work_id, title, from_at, to_at, gathered) values (${item}, ${o.orgId}, ${o.projectId}, ${past}, ${`Customers pay by card, part ${i}`}, ${at}, ${at}, true)`
+    await sql`insert into past_work_sources (id, org_id, project_id, past_work_id, kind, at, title, name, item_id) values (${id()}, ${o.orgId}, ${o.projectId}, ${past}, 'ticket', ${at}, 'Pay by card', ${`OLD-${i}`}, ${item})`
+  }
+  return past
+}
+
 /**
  * One of each kind; the ids that the list names them by. `real`: a spec made through the API, whose documents can be opened and read;
  * a suggestion of theirs stands in the text itself, so whoever has one makes it through the API too. `meeting`: a file made the same way.
@@ -332,6 +351,7 @@ export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string
   out.page_alert = (await anUntestedPage(sql, o, { at: at.page_alert })).id
   out.chat_question = await aChatQuestion(sql, o, { at: at.chat_question })
   out.long_run = await aLongRun(sql, o, { at: at.long_run, state: 'done', pages: 1 })
+  out.past_work = await aPastReading(sql, o, { at: at.past_work })
   out.reworded_item = await aRewordedItem(sql, o, { at: at.reworded_item })
   out.difference = await aDifference(sql, o, { requirement: spec.documentId }, { at: at.difference })
 

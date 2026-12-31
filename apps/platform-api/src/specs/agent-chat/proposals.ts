@@ -63,7 +63,7 @@ import { linkDraftedRules } from '../../testing/rules.ts'
 import { createTestCase, linksNow, setCriteriaWords, updateTestCase, type TestsActor, type TestsEnv } from '../../testing/service.ts'
 import { readCase } from '../../testing/store.ts'
 import { bulkUpdateWorkItems } from '../work-items/bulk.ts'
-import { uuidArray } from '../work-items/rules.ts'
+import { newDoneWhen, tooMuchDoneWhen, uuidArray } from '../work-items/rules.ts'
 import { planItems, projectPhases } from '../work-items/planning.ts'
 import { findItem, keyOf, readItem } from '../work-items/records.ts'
 import { addComment, cancelWorkItem, deleteWorkItem, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
@@ -970,6 +970,9 @@ export const mergedFromNote = (duplicate: string) => `${duplicate} was canceled 
  *   are the person's comments, not limited by the 30 a minute (a proposal holds 100 changes at most); a discussion that
  *   holds the most comments it may keeps its note out.
  *
+ * - WLK-6: lines are added behind the item's Done when as it is now (`updateWorkItem`), without those that stand there. What a person
+ *   wrote stays, so an item that somebody changed since is no reason to refuse.
+ *
  * Answers the items changed, by id and key, in the proposal's order, and what those that are different now had before
  * (`take-back.ts`).
  */
@@ -1025,6 +1028,23 @@ export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: Wo
       throw new ApiError('version_conflict', `${first} changed since the proposal, so nothing was changed.`, { details: { ...details, item: first }, cause: err })
     }
   }
+  // the lines for a Done when, behind those that stand there
+  for (const ch of proposal.changes) {
+    if (!ch.addDoneWhen) continue
+    const was = await readItem(tx, ch.item.id)
+    if (!was) throw new ApiError('not_found', `${ch.item.key} is gone: it was deleted since the proposal, so nothing was changed.`, { details: { item: ch.item.key } })
+    if (was.status === 'canceled') throw new ApiError('conflict', `${ch.item.key} was canceled since the proposal, so nothing was changed.`, { details: { reason: 'item_canceled', item: ch.item.key } })
+    const acceptance = [...was.acceptance, ...newDoneWhen(was.acceptance, ch.addDoneWhen).map((n) => ch.addDoneWhen![n]!)]
+    if (acceptance.length === was.acceptance.length) continue
+    const problem = tooMuchDoneWhen(acceptance)
+    if (problem) throw new ApiError('conflict', `Somebody wrote more in the meantime: with these lines the Done when of ${ch.item.key} ${problem}, so nothing was changed.`, { details: { reason: 'done_when_full', item: ch.item.key } })
+    try {
+      await updateWorkItem(tx, c, actor, ch.item.id, { description: { acceptance } })
+      had(ch.item.key).doneWhen = was.acceptance
+    } catch (err) {
+      throw namingItem(err, ch.item.key)
+    }
+  }
   // the cancels and merges, one item at a time
   const notes: WorkItemsContext = { ...c, rateLimits: undefined }
   for (const ch of proposal.changes) {
@@ -1034,9 +1054,7 @@ export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: Wo
       await cancelWorkItem(tx, c, actor, ch.item.id, ch.version)
       if (was && was.status !== 'canceled') had(ch.item.key).canceled = { blockedReason: was.status === 'blocked' ? was.blockedReason : null }
     } catch (err) {
-      if (!(err instanceof ApiError)) throw err
-      const details = err.details && typeof err.details === 'object' && !Array.isArray(err.details) ? err.details : {}
-      throw new ApiError(err.code, err.message, { details: { ...details, item: ch.item.key }, headers: err.headers, cause: err })
+      throw namingItem(err, ch.item.key)
     }
     if (!ch.duplicateOf) continue
     for (const [itemId, body] of [
@@ -1053,6 +1071,13 @@ export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: Wo
     }
   }
   return { changed: proposal.changes.map((ch) => ({ id: ch.item.id, key: ch.item.key })), before: [...before.values()] }
+}
+
+/** The refusal of one item's change, with the item that the person has to look at. */
+function namingItem(err: unknown, item: string): unknown {
+  if (!(err instanceof ApiError)) return err
+  const details = err.details && typeof err.details === 'object' && !Array.isArray(err.details) ? err.details : {}
+  return new ApiError(err.code, err.message, { details: { ...details, item }, headers: err.headers, cause: err })
 }
 
 /** A work item of the project by id, or 404. */

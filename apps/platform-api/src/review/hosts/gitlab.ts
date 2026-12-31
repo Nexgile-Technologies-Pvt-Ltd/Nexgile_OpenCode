@@ -13,15 +13,19 @@
  */
 import { createHash } from 'node:crypto'
 import { pullRequestDataOfMergeRequest } from '../../drift/connected-host.ts'
-import { HostRequestError } from '../../specs/repo-sync/host-error-types.ts'
-import type { GitLabCommitState, GitLabHostClient } from '../../specs/repo-sync/gitlab-host-client.ts'
-import { REVIEW_CHECK_NAME, type CheckState } from '../host.ts'
+import { HostAccessError, HostRequestError } from '../../specs/repo-sync/host-error-types.ts'
+import { gitlabChecks } from '@nexgile/shared/threads/host-checks'
+import { checkOf } from '../../specs/repo-sync/request-to-read.ts'
+import { gitlabMessage, type GitLabCommitState, type GitLabHostClient } from '../../specs/repo-sync/gitlab-host-client.ts'
+import { ApprovalRefused, REVIEW_CHECK_NAME, type CheckState, type OwnAccount } from '../host.ts'
 import { changedFileOf, isRefused, openPullRequests, type Talk, type TalkComment, type TalkHost, type ToWrite } from './connected.ts'
 
 /** GitLab.com shows the differences of at most 3,000 files, a server of its own 1,000 or what its admin set. */
 const FILES_MAX = 3_000
 const FILES_STEP = 1_000
 const DISCUSSIONS_MAX = 3_000
+/** As many as `approvals/facts.ts` takes for a list that may go on. */
+const STATUSES_MAX = 100
 /** `access_level` of a Developer, who may push. */
 const DEVELOPER = 30
 /** The accounts of a project's or a group's own access token (https://docs.gitlab.com/user/project/settings/project_access_tokens/#bot-users-for-projects). */
@@ -57,7 +61,7 @@ export function numbersOf(patch: string): { now: Map<number, Numbers>; before: M
   return { now, before }
 }
 
-interface Version {
+export interface Version {
   base_sha: string
   start_sha: string
   head_sha: string
@@ -105,23 +109,32 @@ function talkOf(d: Obj): Talk | null {
   return { key: d.id, closed: first.resolved !== true ? 'no' : closer !== undefined && closer !== author ? 'person' : 'unsure', comments }
 }
 
+/** The version of the difference that belongs to this commit, with the lines of its files. */
+export async function versionAt(client: GitLabHostClient, number: number, headSha: string): Promise<Version> {
+  const { items } = await client.listed('merge_requests.versions', `/merge_requests/${number}/versions`, 1_000)
+  const found = items.find((v) => v.head_commit_sha === headSha)
+  const [base, start] = [found?.base_commit_sha, found?.start_commit_sha]
+  // it makes the version a moment after the push
+  if (typeof found?.id !== 'number' || typeof base !== 'string' || typeof start !== 'string') throw new HostRequestError('gitlab', 'merge_requests.versions', 200, 'GitLab has no version of the difference for this commit yet.', true)
+  const diffs = list(obj(await client.call<unknown>({ op: 'merge_requests.version', path: `/merge_requests/${number}/versions/${found.id}`, timeoutMs: 60_000, maxBytes: 32 * 1024 * 1024 })).diffs)
+  const files: Version['files'] = new Map()
+  for (const d of diffs) {
+    const [before, now] = [d.old_path, d.new_path]
+    if (typeof before !== 'string' || typeof now !== 'string') continue
+    files.set(d.deleted_file === true ? before : now, { old_path: before, new_path: now, lines: numbersOf(typeof d.diff === 'string' ? d.diff : '') })
+  }
+  return { base_sha: base, start_sha: start, head_sha: headSha, files }
+}
+
 export function gitLabTalks(client: GitLabHostClient): TalkHost {
   const at = (number: number, rest = ''): string => `/merge_requests/${number}${rest}`
 
-  const versionAt = async (number: number, headSha: string): Promise<Version> => {
-    const { items } = await client.listed('merge_requests.versions', at(number, '/versions'), 1_000)
-    const found = items.find((v) => v.head_commit_sha === headSha)
-    const [base, start] = [found?.base_commit_sha, found?.start_commit_sha]
-    // it makes the version a moment after the push
-    if (typeof found?.id !== 'number' || typeof base !== 'string' || typeof start !== 'string') throw new HostRequestError('gitlab', 'merge_requests.versions', 200, 'GitLab has no version of the difference for this commit yet.', true)
-    const diffs = list(obj(await client.call<unknown>({ op: 'merge_requests.version', path: at(number, `/versions/${found.id}`), timeoutMs: 60_000, maxBytes: 32 * 1024 * 1024 })).diffs)
-    const files: Version['files'] = new Map()
-    for (const d of diffs) {
-      const [before, now] = [d.old_path, d.new_path]
-      if (typeof before !== 'string' || typeof now !== 'string') continue
-      files.set(d.deleted_file === true ? before : now, { old_path: before, new_path: now, lines: numbersOf(typeof d.diff === 'string' ? d.diff : '') })
-    }
-    return { base_sha: base, start_sha: start, head_sha: headSha, files }
+  const approvals = async (number: number): Promise<Obj> => obj(await client.call<unknown>({ op: 'merge_requests.approvals', path: at(number, '/approvals') }))
+  const approvedBy = (said: Obj, us: OwnAccount): boolean => list(said.approved_by).some((a) => String(obj(a.user).id) === us.accountId)
+  const unapprove = async (number: number): Promise<void> => {
+    const res = await client.send({ op: 'merge_requests.unapprove', method: 'POST', path: at(number, '/unapprove') })
+    // 404: there is none
+    if (res.status >= 300 && res.status !== 404) throw new HostRequestError('gitlab', 'merge_requests.unapprove', res.status, 'GitLab did not take the approval back.', false)
   }
 
   return {
@@ -146,7 +159,7 @@ export function gitLabTalks(client: GitLabHostClient): TalkHost {
     talks: async (number) => (await client.listed('discussions.list', at(number, '/discussions'), DISCUSSIONS_MAX)).items.flatMap((d) => talkOf(d) ?? []),
 
     async beside(number, headSha) {
-      const version = await versionAt(number, headSha)
+      const version = await versionAt(client, number, headSha)
       const write = async (what: ToWrite): Promise<number | null> => {
         const position = positionOf(version, what)
         if (!position) return null
@@ -187,6 +200,47 @@ export function gitLabTalks(client: GitLabHostClient): TalkHost {
     },
     async markSeen(number, commentId) {
       await client.send({ op: 'notes.award', method: 'POST', path: at(number, `/notes/${commentId}/award_emoji`), json: { name: 'eyes' } })
+    },
+    approvals: {
+      async us() {
+        const me = obj(await client.call<unknown>({ op: 'users.current', path: '/user', absolute: true }))
+        if (typeof me.id !== 'number') return null
+        const login = typeof me.username === 'string' ? me.username : null
+        return { login, accountId: String(me.id), isProgram: me.bot === true || BOT.test(login ?? '') }
+      },
+      standing: async (number, us) => (approvedBy(await approvals(number), us) ? { ref: us.accountId!, commit: null } : null),
+      /** https://docs.gitlab.com/api/merge_request_approvals/#approve-a-merge-request: `sha` holds it to the commit that was read. */
+      async give(number, headSha, us) {
+        const now = await approvals(number)
+        // one that stayed from an older commit, which GitLab does not name: it is given anew
+        if (approvedBy(now, us)) await unapprove(number)
+        else if (now.user_can_approve === false) throw new ApprovalRefused('This account cannot approve the merge request (user_can_approve: false).')
+        let res
+        try {
+          res = await client.send({ op: 'merge_requests.approve', method: 'POST', path: at(number, '/approve'), json: { sha: headSha } })
+        } catch (err) {
+          // GitLab says 401 to an account that may not approve, as to a token that is no good. This one was good a moment ago
+          if (!(err instanceof HostAccessError) || err.reason !== 'token_refused') throw err
+          await client.currentUserId()
+          throw new ApprovalRefused('401 Unauthorized')
+        }
+        if (res.status === 409) return 'moved'
+        if (res.status >= 300) throw new ApprovalRefused(gitlabMessage(res))
+        return { ref: us.accountId!, commit: headSha }
+      },
+      take: (number) => unapprove(number),
+      /**
+       * The jobs and statuses of the commit by their names (https://docs.gitlab.com/api/commits/#list-the-statuses-of-a-commit), and the newest pipeline as `pipeline`. One of
+       * another commit is still to come for this one. A pipeline that only holds statuses from outside is ours alone in a repository without CI, and says nothing. A job that waits for
+       * a person to start it says nothing either.
+       */
+      async checks(number, headSha) {
+        const word = (status: unknown, name: string, url: unknown) => gitlabChecks({ status: String(status), web_url: typeof url === 'string' ? url : null }).map((c) => checkOf({ ...c, name }))
+        const { items } = await client.listed('statuses.list', `/repository/commits/${headSha}/statuses`, STATUSES_MAX)
+        const pipeline = obj(obj(await client.call<unknown>({ op: 'merge_requests.get', path: at(number) })).head_pipeline)
+        const newest = typeof pipeline.status !== 'string' || pipeline.source === 'external' ? [] : word(pipeline.sha === headSha ? pipeline.status : 'pending', 'pipeline', pipeline.web_url)
+        return [...items.flatMap((s) => (typeof s.name === 'string' ? word(s.status === 'manual' ? 'skipped' : s.status, s.name, s.target_url) : [])), ...newest]
+      },
     },
     async showCheck({ number, headSha }, state, url) {
       const mr = await client.driftMergeRequest(number)

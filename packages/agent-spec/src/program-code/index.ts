@@ -8,27 +8,23 @@ import { fileFieldsIn } from './fields.ts'
 import type { ProgramLibrary } from '../program-libraries/index.ts'
 import { jsonSchemaOf } from '../schema/json-schema.ts'
 import type { ObjectData } from '../schema/index.ts'
-import { type Call, type CodeWay } from './call.ts'
+import { type Call, CHOICES_HEADER, choicesText, type CodeWay } from './call.ts'
 import { csharpCode } from './csharp.ts'
 import { curlCode, type Shell } from './curl.ts'
 import { madeUpFile } from './files.ts'
 import { javaClass, javaCode } from './java.ts'
 import { pythonCode } from './python.ts'
 import { typescriptCode } from './typescript.ts'
+import { CODE_VARIABLES, type CodeLanguage } from './names.ts'
 import { type ExampleFile, holdsFile, treeOf } from './values.ts'
 
-export { CODE_WAYS, type CodeWay } from './call.ts'
+export { CHOICES_HEADER, choicesText, CODE_WAYS, type CodeWay } from './call.ts'
+export { type Chosen, chosenIn, kitLine, projectLine, queryOf, runLine, setLine, SHELLS } from './chosen.ts'
+export { type Shell } from './curl.ts'
 export { bytesOf, madeUpFile } from './files.ts'
-export { type ExampleFile, holdsFile, jsonOf, type Json, sampleText, treeOf, type Tree } from './values.ts'
+export { CODE_LANGUAGES, CODE_VARIABLES, type CodeLanguage, MCP_KITS } from './names.ts'
+export { type ExampleFile, holdsFile, jsonOf, type Json, sampleText, treeOf, type Tree, withoutFiles } from './values.ts'
 
-export const CODE_LANGUAGES = ['curl', 'python', 'typescript', 'java', 'csharp'] as const satisfies ReadonlyArray<ProgramLibrary | 'curl'>
-export type CodeLanguage = (typeof CODE_LANGUAGES)[number]
-export const CODE_VARIABLES = { key: 'NEXGILE_ACCESS_KEY', secret: 'NEXGILE_WEBHOOK_SECRET' } as const
-/** The official kits of the protocol MCP with which the examples were run, each with the line that brings it. */
-export const MCP_KITS: Readonly<Record<ProgramLibrary, { name: string; version: string }>> = {
-  python: { name: 'mcp', version: '2.4.1' }, typescript: { name: '@modelcontextprotocol/client', version: '2.6.0' },
-  java: { name: 'io.modelcontextprotocol.sdk:mcp', version: '2.2.1' }, csharp: { name: 'ModelContextProtocol.Core', version: '2.5.0' },
-}
 /** What a key for one example may do with it: the words of `may` when a key is made. */
 export type CodeRight = 'start' | 'files' | 'ask' | 'answer' | 'talk' | 'tool'
 
@@ -55,6 +51,8 @@ export interface CodeFacts {
   hasChat: boolean
   /** What its package gives people to begin with. */
   examples: readonly string[]
+  /** Where the area has several connections under one name: the choice that an example names. Missing: a Runtime from before it. */
+  connections?: Readonly<Record<string, string>>
 }
 
 /** What a person has chosen on the page. */
@@ -72,6 +70,8 @@ export interface CodeWish {
   answer?: Readonly<Record<string, unknown>>
   /** Where the Runtime calls back. */
   hook?: string
+  /** The connections that somebody has chosen. */
+  connections?: Readonly<Record<string, string>>
 }
 
 /**
@@ -150,6 +150,7 @@ function callFor(facts: CodeFacts, wish: CodeWish): Call {
     address: facts.address, area: facts.area, package: facts.package, name: facts.name, way, offer: facts.a2a.address ?? '', tool: facts.tool,
     // the end of a line would end the remark in which it stands
     hook: (hook?.trim() || hookFor(facts)).replace(/[\0-\x20\u0085\u2028\u2029]/g, ''),
+    connections: Object.entries({ ...facts.connections, ...wish.connections }),
   }
   if (facts.kind === 'agent') {
     return { ...place, kind: 'agent', ...saidTo(facts, wish), file: { field: null, ...madeUpFile(undefined, 1) } }
@@ -193,10 +194,12 @@ export function readyCode(facts: CodeFacts, wish: CodeWish): Code {
 export function settingsOf(facts: CodeFacts): Record<string, unknown> {
   const { kind, area, package: name, name: id, title, description, version, a2a, tool, address } = facts
   const base = `${address}/api/v1/areas/${area}`
+  const chosen = Object.entries(facts.connections ?? {})
   const talks: ObjectData = { type: 'object', properties: { message: { type: 'string', description: 'What is said to the agent.' } }, required: ['message'] }
   return {
     name: title, ...(description !== null && { description }), id, kind, area, package: name, version,
     signIn: { header: 'Authorization', value: `Bearer \${${CODE_VARIABLES.key}}` },
+    ...(chosen.length > 0 && { connections: { header: CHOICES_HEADER, value: choicesText({ connections: chosen }) } }),
     ...(a2a.isOpen && a2a.address !== null && { card: a2a.card, a2a: { address: a2a.address, version: '1.0' } }),
     ...((kind === 'agent' ? facts.hasChat : asksForItself(facts)) && { mcp: { address: tool, transport: 'streamable-http', tool: id } }),
     ...(kind === 'workflow' && asksForItself(facts) && { rest: { start: `POST ${base}/workflows/${id}/runs`, result: `GET ${base}/runs/{run}`, events: `GET ${base}/runs/{run}/events` } }),

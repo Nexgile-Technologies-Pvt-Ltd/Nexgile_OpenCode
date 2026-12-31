@@ -2,7 +2,7 @@
 
 Some work needs a program: a sum over ten thousand rows, a chart, a file in another form. The Runtime never runs such a program beside itself. It hands it to a **sealed box**: a container that is made for this one call, has no network, no right, no secret and no word about the Runtime, and is thrown away afterwards. What can go wrong and what holds it is in the [threat model](../security/sealed-box-threat-model.md).
 
-Without a service that makes boxes, code is refused. There is no other way for it to run.
+Without a service that makes boxes, code is refused. The one other way is [an account at another company](outside-places.md) that an administrator of the area connects, with a reason: then code and files leave your network.
 
 ## What a program finds
 
@@ -58,7 +58,7 @@ At each start and once a day, the service lets a program of ours try to get out:
 
 Code runs in an area only when three things are so. Whatever is missing, a program is refused with the reason, and never runs without a box.
 
-1. The settings of the Runtime name the service ([install it](#install-it)).
+1. The settings of the Runtime name the service ([install it](#install-it)), or the area has connected [an account outside](outside-places.md#connect-e2b).
 2. An administrator [turns the part on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings of the area do: `features: [sealed_box]` ([runtime.md](runtime.md#new-parts-of-an-area)).
 3. An administrator of the area has allowed it, with a reason: on the page **Sealed box** of the [Console](console.md#sealed-box), or with `PUT /api/v1/areas/<area>/box` with `{ "isOn": true, "reason": "For the sums of the month" }`. A key cannot do it. Nobody has allowed it at the beginning.
 

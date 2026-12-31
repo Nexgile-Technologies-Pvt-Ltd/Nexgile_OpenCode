@@ -3,9 +3,9 @@
  * The document systems of the local stack (SRC-2.2, service `fake-documents`, port 4140): a made-up Microsoft tenant
  * with SharePoint sites, a Confluence and a Jira of Atlassian's cloud, one of each as a Data Center (JSY-1), a Figma
  * (DSI-5), a Google with shared drives and a workspace of Notion (SRC-12), a workspace of Slack and teams of
- * Microsoft Teams (SRC-13), the issues of a GitHub and a GitLab (`fake-issues.ts`), and a library of policies that is
+ * Microsoft Teams (SRC-13), the issues of a GitHub, a GitLab and a Linear (`fake-issues.ts`), and a library of policies that is
  * reached over MCP (docs/specs/other-systems.md), the files of a service (`fake-service-files.ts`), and the push service of a browser
- * (`fake-push-service.ts`, EVR-1). Development and tests only:
+ * (`fake-push-service.ts`, EVR-1), two SonarQubes and a Snyk (`fake-scanners.ts`, SCN-3). Development and tests only:
  * with NEXGILE_ENV set to staging or production it exits 1 at once. It listens on 127.0.0.1 and calls nothing, except
  * an address of this machine that a command names.
  *
@@ -43,11 +43,12 @@ import { createFakeSlack, type FakeSlack, type FakeSlackApp, type FakeSlackChann
 import { createFakeTeams, TEAMS_RIGHTS, type FakeTeam, type FakeTeams, type FakeTeamsChannel, type TeamsPost } from '../../apps/platform-api/test/fakes/fake-teams.ts'
 import { serveSources, type FaultMatch, type SourceFake, type SourceFault, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
 import { fillMeetings, meetingCommands, meetingSignInPage, meetingsToEnter } from './fake-meeting-places.ts'
+import { scannerCommands, scannersToEnter, startFakeScanners, type FakeScanners } from './fake-scanners.ts'
 import { fakePushService, type FakePushService } from './fake-push-service.ts'
 import { fakeServiceFiles } from './fake-service-files.ts'
 import { issueCommands, issueMessages, issuesToEnter, startFakeIssues, type FakeIssues } from './fake-issues.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
-import { deliverHere, onThisMachine } from './webhooks.ts'
+import { bringHere, deliverHere, onThisMachine } from './webhooks.ts'
 
 export const FAKE_DOCUMENTS_PORT = 4140
 
@@ -130,6 +131,8 @@ export interface FakeDocuments {
   issues: FakeIssues
   /** Where people have their meetings, which arrive by themselves (KNW-6). */
   meetings: FakeMeetings
+  /** Scanners of code and packages (SCN-3). */
+  scanners: FakeScanners
   /** Where messages for phones and computers go (EVR-1). */
   push: FakePushService
 }
@@ -1051,7 +1054,27 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
     },
     ...issueCommands(docs.issues, need),
     ...meetingCommands(docs.meetings, need),
+    ...scannerCommands(docs.scanners, need),
     ...docs.push.commands(need),
+    notices: {
+      takes: '{ system: "sharepoint" | "google", lose?: number, closed?: boolean, end?: true, word?: "missed" | "reauthorizationRequired" | "subscriptionRemoved", again?: true }: who is told of changes there (KNW-7). lose: so many of the next notices get lost; closed: the system reaches no address; end: every subscription or channel ends without a word; word: what Microsoft says about a subscription; again: what no address took is sent once more',
+      async run(i) {
+        const system = need(({ sharepoint: graph, google: docs.google } as Record<string, FakeGraph | FakeGoogle>)[i.system], 'system')
+        const { post } = system.notices
+        if (i.lose !== undefined) post.lose = i.lose
+        if (i.closed !== undefined) post.arrives = i.closed ? () => Promise.resolve(null) : bringHere
+        if (i.word === 'subscriptionRemoved') graph.notices.remove()
+        else if (i.word) graph.notices.lifecycle(i.word)
+        if (i.end) system === graph ? graph.notices.remove(undefined, { tells: false }) : docs.google.notices.remove()
+        if (i.again) post.again()
+        await post.settled()
+        // never with the secret of one: whoever has it can send a notice
+        return {
+          watched: i.system === 'google' ? docs.google.notices.all().map(({ id, driveId, until }) => ({ id, of: driveId, until })) : graph.notices.all().map(({ id, resource, until }) => ({ id, of: resource, until })),
+          sent: post.sent.length, lost: post.lose, waiting: post.waiting.length,
+        }
+      },
+    },
     fail: {
       takes: '{ match: { method?, host?, path?, skip?, times? }, fault: { kind: "status", status, retryAfter? } | { kind: "slow", ms } | { kind: "cut", afterBytes? } } orders a failure; { clear: true, path? } takes back every one, or those ordered for this path',
       run(i) {
@@ -1096,7 +1119,7 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
       const { pathname } = request.url
       if (pathname === '/healthz') return json(200, { ok: true })
       if (pathname.startsWith('/push/')) return (await docs().push.answer(request))!
-      const { graph, cloud, dataCenter, jira, jiraDataCenter, figmaFiles, drives, googleAccounts, library, peoplesLibrary, slack, slackPeople, slackChannels, teams, graphPeople, teamsChannels, issues, meetings, server } = docs()
+      const { graph, cloud, dataCenter, jira, jiraDataCenter, figmaFiles, drives, googleAccounts, library, peoplesLibrary, slack, slackPeople, slackChannels, teams, graphPeople, teamsChannels, issues, scanners, meetings, server } = docs()
       commands ??= commandsOf(docs())
       if (pathname === '/_dev' && request.method === 'GET') {
         return json(200, {
@@ -1117,6 +1140,7 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
           slack: { address: slack.address, ...DEV_SLACK, people: [...slackPeople.keys()], channels: [...slackChannels.keys()] },
           teams: { tenantId: teams.tenantId, ...DEV_TEAMS, people: [...graphPeople.keys()], channels: [...teamsChannels.keys()] },
           meetings: { note: 'each person signs in, in a window of their browser', ...meetingsToEnter(meetings) },
+          scanners: scannersToEnter(scanners),
           commands: Object.fromEntries(Object.entries(commands).map(([name, c]) => [`POST /_dev/${name}`, c.takes])),
         })
       }
@@ -1152,6 +1176,7 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   const peoplesLibrary = Object.assign(createFakeMcp({ host: DEV_PEOPLES_LIBRARY.host, path: DEV_PEOPLES_LIBRARY.path, signIn }), { signIn })
   for (const [person, policies] of Object.entries(DEV_PEOPLES_LIBRARY.people)) peoplesLibrary.sees.set(person, policies)
   const slack = createFakeSlack()
+  for (const { notices } of [graph, google]) notices.post.arrives = bringHere
   const teams = createFakeTeams(graph)
   const graphPeople = fillGraph(graph)
   fillConfluence(cloud)
@@ -1169,14 +1194,15 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   // it takes only its own paths of the hosts of Microsoft and Google, and what a service account signs in with goes on to Drive
   const meetings = createFakeMeetings({ beside: google })
   fillMeetings(meetings)
-  const server = await serveSources([meetings, teams, graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, notion, library, peoplesLibrary, signIn, slack, ...Object.values(issues), fakeServiceFiles(), ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
+  const scanners = startFakeScanners()
+  const server = await serveSources([meetings, teams, graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, notion, library, peoplesLibrary, signIn, slack, ...Object.values(issues), ...Object.values(scanners), fakeServiceFiles(), ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
   signIn.page = `${server.url}/_dev/sign-in`
   // a change that Nexgile sent brings a message too, as a change by hand does
   const messages = setInterval(() => deliverHere(messagesOf(docs!)), 250)
   messages.unref()
   const stop = server.stop.bind(server)
   server.stop = () => (clearInterval(messages), stop())
-  docs = { server, graph, graphPeople, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, googleGroups, notion, ...ofNotion, library, peoplesLibrary, slack, ...ofSlack, teams, ...ofTeams, issues, meetings, push: fakePushService(() => server.url) }
+  docs = { server, graph, graphPeople, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, googleGroups, notion, ...ofNotion, library, peoplesLibrary, slack, ...ofSlack, teams, ...ofTeams, issues, meetings, scanners, push: fakePushService(() => server.url) }
   return docs
 }
 
@@ -1194,7 +1220,7 @@ async function main(): Promise<void> {
   refuseOutsideDevelopment('fake-documents')
   const { port } = parseArgs(process.argv.slice(2))
   const docs = await startFakeDocuments({ port })
-  console.log(`[fake-documents] listening on ${docs.server.url}: Microsoft ${docs.graph.tenantName}, Confluence and Jira ${docs.cloud.address}, ${docs.dataCenter.address} and ${docs.jiraDataCenter.address}, a GitHub, a GitLab, a Figma, a Google, a Notion, a Slack and a Teams (made up); what to enter in Nexgile and the commands: ${docs.server.url}/_dev`)
+  console.log(`[fake-documents] listening on ${docs.server.url}: Microsoft ${docs.graph.tenantName}, Confluence and Jira ${docs.cloud.address}, ${docs.dataCenter.address} and ${docs.jiraDataCenter.address}, a GitHub, a GitLab, a Linear, a Figma, a Google, a Notion, a Slack and a Teams (made up); what to enter in Nexgile and the commands: ${docs.server.url}/_dev`)
   const stop = async () => {
     await docs.server.stop()
     process.exit(0)

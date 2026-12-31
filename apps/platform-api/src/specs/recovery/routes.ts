@@ -52,7 +52,7 @@ import { readArea, readRun, readRuns, type AreaRow, type RunRow } from './store.
 import { cutTree } from './cut.ts'
 import { answerTree, askTree, treeAskEnv } from './tree-ask.ts'
 import { approveTree, changeRunTree, treeJson, treePlace, undoTree, whoMay, type TreeViewer } from './tree-service.ts'
-import { startOf } from './whole-product.ts'
+import { startOf, ticketsOn } from './whole-product.ts'
 
 type R = typeof SPECS_RECOVERY_ROUTES & typeof SPECS_RECOVERY_TREE_ROUTES & typeof SPECS_RECOVERY_REPORT_ROUTES & typeof SPECS_RECOVERY_WORK_ROUTES
 
@@ -93,6 +93,7 @@ export const recoveryPlanEnv = (deps: AppDeps): RecoveryPlanEnv => ({
   hidden: codeCheckEnv(deps).hidden!,
   personScope: personScopeCheck({ db: deps.db, git: deps.git }),
   knowledgeOn: (who) => deps.flags.isEnabled('specs.knowledge', who),
+  ticketsOn: (who) => ticketsOn((key, w) => deps.flags.isEnabled(key, w), who),
 })
 
 export const recoveryWorkEnv = (deps: AppDeps): RecoveryWorkEnv => ({
@@ -114,6 +115,7 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
   const read = { authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource }, rateLimit: READS, audit: null } as const
   const edit = { authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource }, rateLimit: WRITES, audit: { none: OWN_AUDIT } } as const
   const manage = { ...edit, authz: { ...edit.authz, action: 'specs.project.manage' } } as const
+  const scopeOf = personScopeCheck({ db: deps.db, git: deps.git })
 
   async function viewer(ctx: RequestContext, projectId: string): Promise<TreeViewer> {
     const { tx } = orgScope(ctx)
@@ -122,7 +124,8 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
     if (!project) throw new ApiError('not_found')
     const enabled = deps.flags.isEnabled(RECOVERY_FLAG, { orgId: tx.orgId, userId })
     const { allowed } = await allowedSpecsActions(tx, { userId }, project)
-    return { userId, enabled, treeOn: fullDepthOn(deps.flags, tx.orgId, userId), mayCheck: deps.flags.isEnabled(RULE_VERDICTS_FLAG, { orgId: tx.orgId, userId }), mayPlan: enabled && allowed.includes('document.edit'), maySetBudget: enabled && allowed.includes('project.manage'), hasMap: fullDepthOn(deps.flags, tx.orgId, userId), hasWords: wordsCount((key, who) => deps.flags.isEnabled(key, who), tx.orgId, userId) }
+    const readable = async () => (await scopeOf({ orgId: tx.orgId, projectId, userId }))?.readable ?? null
+    return { userId, readable, enabled, treeOn: fullDepthOn(deps.flags, tx.orgId, userId), mayCheck: deps.flags.isEnabled(RULE_VERDICTS_FLAG, { orgId: tx.orgId, userId }), mayPlan: enabled && allowed.includes('document.edit'), maySetBudget: enabled && allowed.includes('project.manage'), hasMap: fullDepthOn(deps.flags, tx.orgId, userId), hasWords: wordsCount((key, who) => deps.flags.isEnabled(key, who), tx.orgId, userId) }
   }
   /** How many helpers write, and how many answers check rules, at the same time. */
   const places = (tx: OrgTx) => ({ branches: () => branchesNow(recoveryWorkEnv(deps), tx), checks: () => checksAtOnce(tx, deps.config.specsAgent.orgConcurrentJobs) })
@@ -145,8 +148,8 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
   const report = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryReport> => {
     if (!row) throw new ApiError('not_found')
     const { tx } = orgScope(ctx)
-    const { userId, mayPlan } = await viewer(ctx, projectId)
-    return reportJson(deps.db, tx, row, { userId, mayEdit: mayPlan, mayAsk: openPointsOn(openPointsEnv(deps), tx.orgId, userId) }, new Date(deps.now()))
+    const { userId, readable, mayPlan } = await viewer(ctx, projectId)
+    return reportJson(deps.db, tx, row, { userId, readable, mayEdit: mayPlan, mayAsk: openPointsOn(openPointsEnv(deps), tx.orgId, userId) }, new Date(deps.now()))
   }
   /** SGN-7, SGN-10: somebody with a role on a part of the project, and a guest, get the report of the pages that they may open. */
   const hasPart = async (ctx: RequestContext, projectId: string): Promise<boolean> => {
@@ -218,7 +221,7 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
     },
     'specs.recovery.start': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => startRun(tx, sctx, actor, ready(ctx, params.projectId), params.projectId, params.runId)) },
     'specs.recovery.pause': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => pauseRun(tx, sctx, actor, params.projectId, params.runId)) },
-    'specs.recovery.continue': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => continueRun(tx, sctx, actor, { ready: ready(ctx, params.projectId), isModelThere: (row) => isModelBack(recoveryWorkEnv(deps), tx, row, new Date(deps.now())) }, params.projectId, params.runId)) },
+    'specs.recovery.continue': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => continueRun(tx, sctx, actor, { ready: ready(ctx, params.projectId), isModelThere: (row) => isModelBack(recoveryWorkEnv(deps), tx, row, new Date(deps.now())), day: (row) => dayLimitOf(recoveryWorkEnv(deps), tx, row, new Date(deps.now())) }, params.projectId, params.runId)) },
     'specs.recovery.stop': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => stopRun(deps.db, tx, sctx, actor, params.projectId, params.runId)) },
     'specs.recovery.updateArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params, (tx, sctx, actor) => updateArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
     'specs.recovery.splitArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params, (tx, sctx, actor) => splitArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },

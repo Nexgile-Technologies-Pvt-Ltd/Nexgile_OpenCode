@@ -21,7 +21,7 @@ let mia: TestCaller
 let olga: TestCaller
 let shop: TestCaller
 beforeAll(async () => {
-  t = await createInstallation((text) => text.replace(/( {2}finance:\n)/, '$1    features: [budgets, settings]\n'))
+  t = await createInstallation((text) => text.replace(/( {2}finance:\n)/, '$1    features: [budgets, settings]\n'), undefined, { off: ['alerts'] })
   program = await t.start()
   ada = await addPerson(program, 'Ada', { finance: ['administrator'] })
   mia = await addPerson(program, 'Mia', { finance: ['operator'] })

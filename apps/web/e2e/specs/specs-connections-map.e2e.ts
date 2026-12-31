@@ -32,6 +32,7 @@ import { holds } from '../support/waits.ts'
 import { connectModel } from './support/connect-model.ts'
 import { aFile, anItem, aSource, aTest, EDDIE, results, SAID, shop, TEAM, VICTOR } from './support/connections-shop.ts'
 import { editorContent, openDocument, seedDocument, SPEC_NAME, storedMarkdown, untilStored } from './support/spec-editor.ts'
+import { pressTool } from './support/own-bar.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const c = (key: string, values?: Record<string, string | number>) => en(`specs.connections.${key}`, values)
@@ -432,8 +433,9 @@ test.describe('everything connected', () => {
     }
     for (const [kind, address] of Object.entries(pages))
       await test.step(`a page of the kind ${kind}: map and list hold the same things`, async () => {
-        await openShown(page, team, address, button(page))
-        await button(page).click()
+        // a button that has no room in the bar of the page is in its menu
+        await openShown(page, team, address, page.locator('[data-connections-button], [data-page-bar-menu]').filter({ visible: true }).first())
+        await pressTool(page, '[data-connections-button]')
         await settled(page)
         const boxes = await map(page).locator('[data-map-box]:not([data-map-group])').evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.mapBox!).sort())
         expect(boxes.length).toBeGreaterThan(1)

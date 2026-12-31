@@ -26,6 +26,11 @@ test('what an agent may write into files stands with the step that writes one, a
   const [agents, templates] = [formatHelp('agents'), formatHelp('templates')]
   for (const field of ['kinds', 'templates', 'language']) expect([field, templates.includes(`| \`write_files.${field}\` |`), agents.includes(`| \`write_files.${field}\` |`)]).toEqual([field, true, false])
   expect(agents).toContain('| `write_files` |')
+  // and so does what people see who talk with an agent, and a call over SOAP
+  const [chats, calls, xml] = [formatHelp('chats'), formatHelp('calls'), formatHelp('xml')]
+  for (const field of ['knows', 'history.model', 'public.tools', 'public.texts.en.greeting']) expect([field, chats.includes(`| \`chat.${field}\` |`), agents.includes(`| \`chat.${field}\` |`)]).toEqual([field, true, false])
+  expect(agents).toContain('| `chat` |')
+  expect([xml.includes('| `soap.body` |'), calls.includes('| `soap.body` |'), calls.includes('| `soap` |')]).toEqual([true, false, true])
   expect(templates).toStartWith('**`kind: write-file`**\n')
 })
 
@@ -52,7 +57,8 @@ test('how a flow or an agent of another project is used stands apart, and its fi
   for (const words of ['open_to: [new-offer]', 'release: ^3.2', '| `~3.2` |', 'changes: true', 'gave: { onAccount: false }']) expect([words, others.includes(words)]).toEqual([words, true])
   for (const field of ['package', 'release', 'expects', 'expects.input', 'team.helpers[].package', 'team.helpers[].expects.output', 'open_to']) expect([field, steps.includes(`| \`${field}\` |`), agents.includes(`| \`${field}\` |`)]).toEqual([field, false, false])
   // what looks like it stays
-  for (const field of ['team.helpers[].agent', 'team.helpers[].hands_over', 'chat.open_to']) expect(agents).toContain(`| \`${field}\` |`)
+  for (const field of ['team.helpers[].agent', 'team.helpers[].hands_over']) expect(agents).toContain(`| \`${field}\` |`)
+  expect(formatHelp('chats')).toContain('| `chat.open_to` |')
   expect(steps).toContain('**`kind: workflow`**')
   expect(steps).toContain('| `workflow` |')
 })

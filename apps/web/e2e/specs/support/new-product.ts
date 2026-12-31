@@ -45,7 +45,8 @@ function featurePage(title: string, code: string | null): Record<string, unknown
   return { type: 'feature', title, summary: title, markdown, states: [1, 2].map((n) => ({ rule: `AC-${code}-001.${n}`, state: 'concluded', reason })) }
 }
 
-export async function newProductModel(scriptedModel: StartScriptedModel, key: string, script: NewProductScript): Promise<ScriptedModel> {
+/** `others` answers for the agent of a chat, before what stands here for it. */
+export async function newProductModel(scriptedModel: StartScriptedModel, key: string, script: NewProductScript, others?: (body: Body) => FakeTurn | undefined): Promise<ScriptedModel> {
   const call = (body: Body, calls: Array<[tool: string, args: Record<string, unknown>]>): FakeTurn => {
     const named = calls.map(([tool, args]) => ({ name: offeredToolName(body, new RegExp(`${tool}$`)), arguments: args }))
     const missing = calls.filter((_, i) => named[i]!.name === undefined).map(([tool]) => tool)
@@ -88,6 +89,8 @@ export async function newProductModel(scriptedModel: StartScriptedModel, key: st
     const design = designsTurn(body, key)
     if (design !== null) return step > 1 ? over(body, answered) : design
 
+    const other = others?.(body)
+    if (other) return other
     const text = JSON.stringify(body.messages ?? [])
     // the agents of the run read what was answered in Get started, and none of them is asked for its card
     if (!text.includes('Get started') || offeredToolName(body, /set_workflow_state$/) === undefined) return undefined

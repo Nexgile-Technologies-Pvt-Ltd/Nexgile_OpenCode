@@ -278,7 +278,7 @@ test('SYNC-2.2: the line Keep the design in step: a Viewer reads it; two presses
   await expect(question).toContainText(en('specs.automations.lines.design.what'))
   await question.locator('[data-line-yes]').dblclick()
   await expect(button).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 })
-  const listed = (await clientOf(team).call('specs.automations.list', { params })).items.filter((a) => a.name === NAME)
+  const listed = (await clientOf(team).call('specs.automations.list', { params })).items.filter((a) => a.recommended?.entryId === ENTRY)
   expect(listed).toHaveLength(1)
   expect(listed[0]).toMatchObject({
     enabled: true,

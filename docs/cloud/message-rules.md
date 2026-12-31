@@ -1,0 +1,124 @@
+# Message rules: what may go to a model
+
+Code goes to a model, and so does everything that lies beside it: a key in a settings file, a customer's name in a test, the name of a project that nobody
+should know yet. With message rules you say what must not leave, and each text is looked at before it goes to a model (CTL-13, #2393).
+
+## Make a rule
+
+An Owner or Admin, or whoever has the right to set rules, opens **Settings**, **Message rules**, **Add a rule**. A rule has three parts: what is looked for,
+what happens then, and a name. The name is what people read when a rule stops them, so do not write into it what is secret.
+
+| What is looked for | How it is found |
+| --- | --- |
+| **Keys and passwords** | By their shape: keys of cloud providers and other services, tokens, private keys, passwords in settings and in addresses |
+| **Personal data** | 20 kinds that you pick, such as names, dates of birth, bank accounts and tax numbers. A number with a check digit is found only when the digit is right |
+| **Own words** | Words that you list, one to a line. Capital letters and accents make no difference, and a word is found only as a whole |
+| **Own pattern** | A regular expression, for numbers of your own such as `K-[0-9]{6}` |
+| **A subject** | You say in a sentence what a text must not be about. A model reads each text and says whether it is |
+| **Files by their name** | `*.pem`, `customers*.csv`, `secrets/**`. What is in the file does not matter |
+| **Your own checking service** | An address of yours gets the text and [decides](#your-own-checking-service) |
+
+| What happens then | |
+| --- | --- |
+| **Write down** | The text goes on as it is. The record says what was found |
+| **Hide** | A sign goes on in its place. In the chat people see it as `[hidden: bank account]` |
+| **Ask the person** | The person says whether it goes on as it is. Without a yes it is hidden, and also where nobody is there to answer: in automations, in threads that work by themselves and in tasks of the cloud |
+| **Refuse** | A message does not go on. The person reads which rule it was and whom to ask. Of a file or a result only a sentence goes on that says why it is missing |
+
+Where several rules find the same words, the strictest counts. A change holds in chats that are open within a minute.
+
+**Try it** first. The box beside the rules shows what a model would get of a text or of a file. Nothing of it is kept, and it does not count in the numbers.
+Names, addresses and user names stand in most code too, and they are found there: try such a rule with a few of your own files before you turn it on.
+
+A rule can hold only together with a **rule set**, where your organisation has some: then it holds for the people, groups and repositories of the set.
+
+## Where it holds
+
+Before each call to a model, in every chat, thread and automation of a workspace, for:
+
+- what a person writes, and what they attach
+- what is read from files
+- the results of commands and of sources
+- what the agent brings along itself: its instructions, its notes and what was said before
+
+The quick chat is checked too. The checks run in your workspace itself, so a text with something to hide does not travel for it. Only two kinds of rules ask
+somebody else: a subject asks a model, and your own service is asked by Nexgile. Both get the text after everything that the other rules hide was taken out.
+
+**Signs keep their meaning.** The same name has the same sign everywhere in a workspace, and two names have two signs, so a model can still tell them apart.
+When the agent changes a file that holds a hidden value, the value stays in the file. A command that would need the value itself is not run: the agent hears
+why, and the person can run it.
+
+### What is not seen
+
+- **Pictures.** Nobody reads what stands in them. A file that a rule names is stopped by its name, a picture too.
+- What is written so that nobody would recognise it, such as a number in words, or a name in a code of your own.
+- What the model answers. It can only write what it got, or what it made up. When the answer goes back to a model with the next message, it is looked at.
+- Words that came to a model before the rule was made.
+
+## For all rules
+
+- **Whom people ask** stands under each refusal, for example "the data protection desk, phone 4711".
+- **What everybody may read:** the name of your own company, its addresses and phone numbers. `@example.com` stands for every mailbox of that domain. Rules for
+  keys and for own words find them all the same.
+- **Keep some words of what was found** is off at first. When it is on, the record shows the line around a find for 30 days. What was found is hidden in it too.
+
+## The record
+
+**What the rules found** says for each find which rule it was, how much, what came of it, where, in whose work and when. It is kept for 90 days, and it holds no
+words unless you asked for them. Who makes, changes or deletes a rule stands in the audit log, without the words that the rule looks for.
+
+## Your own checking service
+
+Many companies have a service already that decides what may leave. Enter its address, how long it has for an answer, and what holds when it gives none:
+the text does not go on, or it does. The address must be reached over the internet with `https`. A redirect is not followed.
+
+Each text comes as one `POST` with JSON:
+
+```json
+{
+  "type": "message.check",
+  "organization": "0198c0de-0000-7000-8000-000000000001",
+  "rule": { "id": "0198c0de-0000-7000-8000-000000000002", "name": "Own checking service" },
+  "place": "message",
+  "person": { "id": "0198c0de-0000-7000-8000-000000000003", "email": "mia@example.com" },
+  "workspace": "0198c0de-0000-7000-8000-000000000004",
+  "text": "Mail the invoice to [name 1 kfzqt]"
+}
+```
+
+- `place` is `message`, `attachment`, `file`, `command`, `source`, `quick_chat` or `other`.
+- `person` is `null` where nobody asked for the work, and `workspace` is `null` in the quick chat and in **Try it**.
+- A text holds at most 1,000,000 characters. A longer one is not sent, and counts as if there were no answer.
+
+Answer with the status 200 and one of these:
+
+```json
+{ "answer": "yes" }
+```
+
+```json
+{ "answer": "no" }
+```
+
+```json
+{ "answer": "changed", "text": "Mail the invoice to our customer" }
+```
+
+Any other answer, another status, and no answer in time all count as no answer. The list shows how long your service takes on average, and how often it failed.
+
+**Check the signature**, so that nobody else can ask your service. The rule shows its secret once, when you make it. Each call has three headers of the
+[Standard Webhooks](https://www.standardwebhooks.com): `webhook-id`, `webhook-timestamp` and `webhook-signature`. With one of their libraries it is one line:
+
+```js
+import { Webhook } from 'standardwebhooks'
+
+const { text } = new Webhook(process.env.NEXGILE_SECRET).verify(body, headers)
+```
+
+After **New secret** both secrets sign for a day, so that you can change it without a gap. When you move the rule to another host it gets a new secret at once.
+
+## Over the API
+
+Everything on the page but **Try it**, the record and a new secret can be done with an API token that has the scope `rules:write` (**Settings**, **API tokens**):
+`GET` and `POST /api/v1/orgs/{orgId}/message-rules`, `PATCH` and `DELETE /api/v1/orgs/{orgId}/message-rules/{ruleId}`, and
+`PUT /api/v1/orgs/{orgId}/message-rules-for-all`.

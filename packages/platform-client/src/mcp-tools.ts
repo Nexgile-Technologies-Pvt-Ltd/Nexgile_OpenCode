@@ -535,6 +535,8 @@ export const SPECS_MCP_ERROR_CODES = [
   'set_in_tracker',
   // SRC-15: the knowledge file is there, and its label keeps it from the model that asks
   'kept_by_label',
+  // DOR-3: what was asked does not fit how the thread of Cowork stands now (`details.reason`)
+  'conflict',
 ] as const
 export type SpecsMcpErrorCode = (typeof SPECS_MCP_ERROR_CODES)[number]
 
@@ -2466,7 +2468,7 @@ const UpdateFeedbackThemeInput = z
     priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
     status: z.enum(THEME_STATUSES).optional().describe('archived: a stale theme nobody asks for any more'),
     case: ThemeCaseDraftInput.optional().describe(
-      "A draft of the theme's business case; a field you leave out stays. Mark every number in its own sentence: (FB-12) when that item says it, (THM-3) for one of the theme itself (its texts, or how many items it has), (guess) for any other; one without a mark, or that its source does not have, is refused. A person decides, never you",
+      "A draft of the theme's business case; a field you leave out stays. Mark every number in its sentence: (FB-12) when that item says it, (THM-3) for one of the theme itself (its texts, how many items it has), (guess) for any other; one without a mark, or not in its source, is refused. A person decides, never you",
     ),
     reason: ChangeReason.optional(),
     requestId: RequestId.optional(),
@@ -3100,14 +3102,15 @@ const ProposeWorkItemsInput = z.strictObject({
 })
 
 /**
- * WI-2's `propose_work_item_changes`: changes of items of the chat's project, each a phase or a cancel (with
- * `duplicateOf`, a merge into that item), with the reason in one sentence.
+ * WI-2's `propose_work_item_changes`: changes of items of the chat's project, each a phase, a cancel (with
+ * `duplicateOf`, a merge into that item) or lines that are added to its Done when (`addDoneWhen`, WLK-6), with the reason
+ * in one sentence.
  */
 const ProposeWorkItemChangesInput = z.strictObject({
   changes: z
     .array(
       z.strictObject({
-        item: ItemRef.describe('The work item to change: its key such as NEX-12, or its id'),
+        item: ItemRef.describe('Its key (NEX-12) or id'),
         phase: z
           .string()
           .trim()
@@ -3116,21 +3119,34 @@ const ProposeWorkItemChangesInput = z.strictObject({
           .refine(oneLine, { message: 'must not contain control characters' })
           .nullable()
           .optional()
-          .describe("The phase it goes in, by name or id (list_work_items with project lists them); null takes it out of every phase"),
-        cancel: z.boolean().optional().describe('true cancels the item (it can be restored); never give phase too'),
-        duplicateOf: ItemRef.optional().describe('With cancel: the item it duplicates (NEX-12), which is kept; the discussion of each names the other'),
+          .describe("The phase it goes in, by name or id (list_work_items with project lists them); null: none"),
+        cancel: z.boolean().optional().describe('true cancels the item (it can be restored)'),
+        duplicateOf: ItemRef.optional().describe('With cancel: the item it duplicates, which is kept'),
+        addDoneWhen: z
+          .array(
+            z
+              .string()
+              .trim()
+              .min(1)
+              .max(SPECS_MCP_LIMITS.proposalAcceptanceLineChars)
+              .refine(oneLine, { message: 'must not contain control characters' }),
+          )
+          .min(1)
+          .max(SPECS_MCP_LIMITS.proposalAcceptanceLines)
+          .optional()
+          .describe("Lines to add to its Done when, one check each; what stands there stays. Alone, without phase or cancel"),
         reason: z
           .string()
           .trim()
           .min(1)
           .max(SPECS_MCP_LIMITS.proposalItemChangeReasonChars)
           .refine(oneLine, { message: 'must not contain control characters' })
-          .describe('Why, in one sentence the person reads next to the change'),
+          .describe('Why, in one sentence for the person'),
       }),
     )
     .min(1)
     .max(SPECS_MCP_LIMITS.proposalItemChanges)
-    .describe('1 to 100 changes, each of one item'),
+    .describe('Each of one item'),
   summary: ProposalSummary,
   requestId: RequestId.optional(),
 })
@@ -7370,7 +7386,7 @@ export const SPECS_MCP_TOOLS = {
     chatOnly: true,
     title: 'Propose work item changes',
     description:
-      "Propose changes of several work items of this chat's project at once, each with its reason: a phase for each (never earlier than the phase of an item it waits for), or a cancel, or a merge of a duplicate into the item it duplicates (canceled as its duplicate; never a deletion). Nothing changes until the person presses Apply changes under your answer; then all change, or none.",
+      "Propose changes of several work items of this chat's project at once, each with its reason: a phase (never earlier than that of an item it waits for), a cancel, a merge of a duplicate into the item it duplicates (canceled, never deleted), or lines for its Done when, the criteria. Nothing changes until the person presses Apply changes under your answer; then all change, or none.",
     input: ProposeWorkItemChangesInput,
     output: ProposalOutput,
   }),

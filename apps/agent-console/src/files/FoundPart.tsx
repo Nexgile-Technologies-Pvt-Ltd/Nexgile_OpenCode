@@ -18,6 +18,7 @@ import { Said } from '../ui/Voice.tsx'
 import { type EverythingFound, isComing, piecesShown, type PieceView, sureIn } from './found.ts'
 import { PieceForm } from './PieceForm.tsx'
 import { PieceSays } from './PieceSays.tsx'
+import { Reader } from './Reader.tsx'
 import type { PageView } from './recognised.ts'
 
 /** So many at first, and all with a press. */
@@ -152,11 +153,11 @@ function StateOf({ everything: { state, why, dueAt, isWanted }, level }: { every
       return isWanted && level === 'text' ? t('pieces.state.wanted') : null
     case 'open':
     case 'reading':
-      return t(`pieces.state.${state}`)
+      return t(why === 'stopped' ? 'pieces.state.stopped' : `pieces.state.${state}`)
     case 'waiting':
       return [t(why === 'no_money' ? 'pieces.state.noMoney' : 'pieces.state.away'), dueAt && t('pieces.state.next', { at: momentIn(language, Date.parse(dueAt)) })].filter(Boolean).join(' ')
     case 'failed':
-      return t(`pieces.failed.${why ?? 'broken'}`)
+      return t(`pieces.failed.${why === null || why === 'stopped' ? 'broken' : why}`)
   }
 }
 
@@ -217,13 +218,4 @@ export function Refused({ error, most }: { error: ApiError; most: number | null 
   if (error.reason === 'no_reader') return <p role="alert">{t('pieces.refused.noReader')}</p>
   if (error.reason === 'reading_changed') return <p role="alert">{t('pieces.refused.changed')}</p>
   return <ErrorNotice error={error} />
-}
-
-/** `isRead`: it has read this page. Otherwise it would. */
-export function Reader({ by, isRead = false }: { by: NonNullable<ReadingView['reader']>; isRead?: boolean }): ReactNode {
-  const { t } = useTexts()
-  if (by.kind === 'here') return t(isRead ? 'pieces.by.here' : 'pieces.by.here.next')
-  const where = by.goesTo === null ? t('pieces.by.nowhere') : t('pieces.by.goesTo', { host: visible(by.goesTo) })
-  const who = by.kind === 'service' ? t(isRead ? 'pieces.by.service' : 'pieces.by.service.next', { title: visible(by.title ?? by.name) }) : t(isRead ? 'pieces.by.model' : 'pieces.by.model.next', { name: visible(by.name), model: visible(by.model ?? '') })
-  return `${who} ${where}`
 }

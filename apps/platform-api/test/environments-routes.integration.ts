@@ -8,7 +8,8 @@ import { FlagService } from '../src/flags/flags.ts'
 import { dbFlagSource } from '../src/flags/store.ts'
 import { FakeRunnerProvider } from '../src/modules/runners/providers/fake.ts'
 import { environmentsWorld, goesWell, lineOf, type EnvironmentsWorld } from './helpers/environments-world.ts'
-import type { Answer, Person, WorldApp } from './helpers/two-orgs.ts'
+import { authHeaders } from './helpers/sign-in.ts'
+import { BASE, type Answer, type Person, type WorldApp } from './helpers/two-orgs.ts'
 
 let e: EnvironmentsWorld
 let app: WorldApp
@@ -29,6 +30,26 @@ beforeEach(() => {
 
 const call = (who: Person | null, method: string, tail = '', body?: unknown, headers?: Record<string, string>, orgId = A()): Promise<Answer> => app.call(who, method, e.path(orgId, tail), body, headers)
 const NONE = '01a2273d-97a2-7000-9e62-918f72541c90'
+
+test('an organisation with 500 people: who sees what, and the same words', async () => {
+  const orgId = A()
+  await e.w.t.admin`with made as (insert into users (id, primary_email, email_verified, display_name) select gen_random_uuid(), 'n' || n || '@many.test', true, 'Person ' || n from generate_series(1, 500) n returning id)
+    insert into memberships (org_id, user_id, role) select ${orgId}, id, 'editor' from made`
+  try {
+    const { id } = await e.environment(orgId)
+    const times: number[] = []
+    for (let i = 0; i < 20; i++) {
+      const at = performance.now()
+      expect((await call(people().admin, 'GET')).status).toBe(200)
+      expect((await call(people().viewer, 'GET', `/${id}`)).status).toBe(200)
+      times.push(performance.now() - at)
+    }
+    expect(times.sort((a, b) => a - b)[18]).toBeLessThan(1_000)
+    expect((await call(people().viewer, 'POST', `/${id}/builds`)).status).toBe(403)
+  } finally {
+    await e.w.t.admin`delete from memberships where user_id in (select id from users where primary_email like '%@many.test')`
+  }
+})
 
 describe('who may do what', () => {
   test('every member sees them; owners and admins add, change, build, stop and delete', async () => {
@@ -52,7 +73,7 @@ describe('who may do what', () => {
       expect((await call(who, 'GET', `/${id}/builds`)).body.items.length).toBe(1)
       // What the build is made of is for those who look after it
       expect((await call(who, 'GET', `/${id}/builds/1`)).body).toMatchObject({ build: { number: 1 }, details: null })
-      for (const [method, tail, body] of [['PATCH', `/${id}`, { name: 'x' }], ['DELETE', `/${id}`, undefined], ['POST', `/${id}/builds`, undefined], ['POST', `/${id}/builds/1/stop`, undefined], ['GET', `/${id}/builds/1/log`, undefined]] as const) {
+      for (const [method, tail, body] of [['PATCH', `/${id}`, { name: 'x' }], ['DELETE', `/${id}`, undefined], ['POST', `/${id}/builds`, undefined], ['POST', `/${id}/builds/1/stop`, undefined], ['GET', `/${id}/builds/1/log`, undefined], ['PUT', `/${id}/pin`, { number: 1 }], ['DELETE', `/${id}/pin`, undefined], ['GET', `/${id}/compare?from=1&to=1`, undefined]] as const) {
         const res = await call(who, method, tail, body)
         expect([method, tail, res.status, res.body.error.code]).toEqual([method, tail, 403, 'forbidden'])
       }
@@ -68,7 +89,7 @@ describe('who may do what', () => {
     const { id } = await e.environment(A())
     await e.finish(id)
     const stranger = e.ctx.members.B.owner
-    const routes = [['GET', `/${id}`], ['PATCH', `/${id}`, { name: 'mine' }], ['DELETE', `/${id}`], ['POST', `/${id}/builds`], ['GET', `/${id}/builds`], ['GET', `/${id}/builds/1`], ['POST', `/${id}/builds/1/stop`], ['GET', `/${id}/builds/1/log`]] as const
+    const routes = [['GET', `/${id}`], ['PATCH', `/${id}`, { name: 'mine' }], ['DELETE', `/${id}`], ['POST', `/${id}/builds`], ['GET', `/${id}/builds`], ['GET', `/${id}/builds/1`], ['POST', `/${id}/builds/1/stop`], ['GET', `/${id}/builds/1/log`], ['PUT', `/${id}/pin`, { number: 1 }], ['DELETE', `/${id}/pin`], ['GET', `/${id}/compare?from=1&to=1`]] as const
     for (const [method, tail, body] of routes) {
       expect([method, tail, (await call(stranger, method, tail, body)).status]).toEqual([method, tail, 404])
       // Their own organisation in the path, with the number of ours
@@ -96,10 +117,31 @@ describe('who may do what', () => {
     expect((await call(null, 'GET', '', undefined, viewer)).body.mayManage).toBe(false)
     expect((await call(null, 'GET', '', undefined, other)).status).toBe(403)
     expect((await call(null, 'POST', `/${id}/builds`, undefined, reads)).status).toBe(403)
-    expect((await call(null, 'GET', `/${id}/builds/1/log`, undefined, reads)).status).toBe(403)
+    for (const [method, tail, body] of [['GET', `/${id}/builds/1/log`], ['PUT', `/${id}/pin`, { number: 1 }], ['DELETE', `/${id}/pin`], ['GET', `/${id}/compare?from=1&to=1`]] as const) {
+      const res = await call(null, method, tail, body, reads)
+      expect([method, tail, res.status, res.text.includes('workspaces:write')]).toEqual([method, tail, 403, true])
+    }
     expect((await call(null, 'PATCH', `/${id}`, { name: 'By a token' }, writes)).status).toBe(200)
     const [row] = (await e.w.t.admin`select actor_type from audit_events where action = 'environment.updated' and target_id = ${id}`) as Array<{ actor_type: string }>
     expect(row!.actor_type).toBe('api_token')
+  })
+
+  test('a service token acts with its role: one that looks reads the list and changes nothing, one without the scope hears its name', async () => {
+    const { id } = await e.environment(A())
+    const token = async (role: string, scopes: string[]) => {
+      const res = await app.call(people().owner, 'POST', `/api/v1/orgs/${A()}/api-tokens`, { name: `s-${Math.random()}`, scopes, role, expiresInDays: 30 })
+      if (res.status !== 201) throw new Error(res.text)
+      return { authorization: `Bearer ${res.body.token}` }
+    }
+    const [looks, runs, lacks] = [await token('viewer', ['workspaces:read', 'workspaces:write']), await token('admin', ['workspaces:read', 'workspaces:write']), await token('admin', ['workspaces:read'])]
+    expect((await call(null, 'GET', '', undefined, looks)).body.mayManage).toBe(false)
+    const refused = await call(null, 'POST', `/${id}/builds`, undefined, looks)
+    expect([refused.status, refused.body.error.code]).toEqual([403, 'forbidden'])
+    const short = await call(null, 'POST', `/${id}/builds`, undefined, lacks)
+    expect([short.status, short.text.includes('workspaces:write')]).toEqual([403, true])
+    expect((await call(null, 'PATCH', `/${id}`, { name: 'By a service' }, runs)).status).toBe(200)
+    // of the other organisation: as if there were none
+    expect((await app.call(null, 'GET', `/api/v1/orgs/${e.ctx.orgB.id}/environments`, undefined, runs)).status).toBe(404)
   })
 
   test('where the Git host decides who reads a repository, an admin without access sees that a build ran, and none of its code', async () => {
@@ -111,6 +153,8 @@ describe('who may do what', () => {
       expect((await call(people().admin, 'GET', `/${id}/builds/1`)).body).toMatchObject({ build: { state: 'good' }, details: null })
       const log = await call(people().admin, 'GET', `/${id}/builds/1/log`)
       expect([log.status, log.body.error.details]).toEqual([403, { reason: 'repository_not_open' }])
+      const compared = await call(people().admin, 'GET', `/${id}/compare?from=1&to=1`)
+      expect([compared.status, compared.body.error.details]).toEqual([403, { reason: 'repository_not_open' }])
     } finally {
       await e.w.t.admin`update org_git_settings set agent_reads_person_access = false where org_id = ${A()}`
     }
@@ -120,7 +164,7 @@ describe('who may do what', () => {
   test('the switch is off: no route answers, and nothing of it is shown', async () => {
     const flags = new FlagService({ env: 'test', source: dbFlagSource(e.w.t.db), logger: e.logs.logger, now: () => e.w.clock.now })
     const off = e.w.app({ deps: { runners: e.runners, runnerCalls: e.env.runnerCalls as never, flags } })
-    for (const [method, tail, body] of [['GET', ''], ['POST', '', { repositoryId: NONE }], ['GET', `/${NONE}`], ['POST', `/${NONE}/builds`]] as const) {
+    for (const [method, tail, body] of [['GET', ''], ['POST', '', { repositoryId: NONE }], ['GET', `/${NONE}`], ['POST', `/${NONE}/builds`], ['PUT', `/${NONE}/pin`, { number: 1 }], ['GET', `/${NONE}/compare?from=1&to=2`]] as const) {
       const res = await off.call(people().admin, method, e.path(A(), tail), body)
       expect([method, tail, res.status, res.body.error.code]).toEqual([method, tail, 403, 'feature_disabled'])
     }
@@ -162,6 +206,21 @@ describe('what is refused', () => {
     expect((await call(people().admin, 'GET', '/not-a-number')).status).toBe(400)
     expect((await call(people().admin, 'GET', `/${NONE}/builds/0`)).status).toBe(400)
     expect((await call(people().admin, 'GET', `/${NONE}/builds/99999999999`)).status).toBe(400)
+  })
+
+  test('no body, one that is no JSON, one in another encoding and one of three megabytes are refused in words', async () => {
+    const send = async (body: string | Uint8Array | undefined, headers: Record<string, string> = {}) => {
+      const res = await app.fetch(`${BASE}${e.path(A())}`, { method: 'POST', headers: { ...authHeaders(people().admin, new URL(BASE).origin), 'content-type': 'application/json', ...headers }, ...(body === undefined ? {} : { body }) })
+      const { error } = await res.json() as { error: { code: string; message: string; details?: Array<{ path: string }> } }
+      expect(error.message.length).toBeGreaterThan(10)
+      return [res.status, error.code]
+    }
+    expect(await send(undefined)).toEqual([400, 'validation_failed'])
+    expect(await send('{"name":')).toEqual([400, 'bad_request'])
+    expect(await send(new Uint8Array([0x7b, 0x22, 0x6e, 0x61, 0x6d, 0x65, 0x22, 0x3a, 0x22, 0xff, 0xfe, 0xfc, 0x22, 0x7d]))).toEqual([400, 'bad_request'])
+    expect(await send(Buffer.from(JSON.stringify({ repositoryId: NONE }), 'utf16le'))).toEqual([400, 'bad_request'])
+    expect(await send(JSON.stringify({ description: 'x'.repeat(3_000_000) }))).toEqual([413, 'payload_too_large'])
+    expect((await call(people().admin, 'GET')).status).toBe(200)
   })
 
   test('a mistake in the description is told with its line and its field', async () => {

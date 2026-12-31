@@ -73,6 +73,7 @@ import { freeRulePrefix } from './rule-prefixes.ts'
 import { DEFAULT_STEERING_ROOT, DOCUMENT_COLUMNS, getProject, insertFirstVersion, limitReached, liveDocumentCount, touchProject, type SpecsChangeActor, type SpecsContext, type WrittenText } from './store.ts'
 import { freeDesignNames, isNamedAfter } from './feature-designs/names.ts'
 import { fullDepthOf, fullDepthOn } from './full-depth.ts'
+import { readOnce } from './kept-readings.ts'
 import { featureTemplateOf, projectTemplateText, projectTemplateTexts, projectWritingStandard } from './templates.ts'
 import { refuseProtectedSkill } from './writing-rules.ts'
 
@@ -120,27 +121,21 @@ const INCLUSION_LINE = /^inclusion:[ \t]*["']?(always|fileMatch|manual|auto)["']
 /** Characters of a title as PostgreSQL's `length()` counts them. */
 const chars = (text: string) => [...text].length
 
-/** What the list answers for a document: its fields as the desktop reads them, never its text. */
-export function projectDocSummary(d: ProjectDocRow): ProjectDocumentSummary {
-  const raw = frontMatterOfMarkdown(d.markdown)
+/** What a summary says of the text itself. */
+const summaryOfText = readOnce((markdown): Pick<ProjectDocumentSummary, 'frontMatter' | 'promptChars'> => {
+  const raw = frontMatterOfMarkdown(markdown)
   const problem = frontMatterProblem(raw)
-  let frontMatter: { inclusion: 'always' | 'fileMatch' | 'manual' | 'auto'; fileMatchPattern: string[] | null; description: string | null; name: string | null; complex: boolean }
-  let body: string
   if (problem === 'too_large') {
     // Not parsed here: a summary must stay cheap whatever the text holds
-    frontMatter = { inclusion: (raw!.match(INCLUSION_LINE)?.[1] as 'always') ?? 'always', fileMatchPattern: null, description: null, name: null, complex: true }
-    body = bodyOfMarkdown(d.markdown)
-  } else {
-    const parsed = parseSteeringContent(d.markdown)
-    frontMatter = {
-      inclusion: parsed.inclusion,
-      fileMatchPattern: parsed.fileMatchPattern ?? null,
-      description: parsed.description ?? null,
-      name: parsed.name ?? null,
-      complex: problem === 'too_complex',
-    }
-    body = parsed.body
+    const inclusion = (raw!.match(INCLUSION_LINE)?.[1] as 'always') ?? 'always'
+    return { frontMatter: { inclusion, fileMatchPattern: null, description: null, name: null, complex: true }, promptChars: steeringPromptChars(bodyOfMarkdown(markdown)) }
   }
+  const { inclusion, fileMatchPattern = null, description = null, name = null, body } = parseSteeringContent(markdown)
+  return { frontMatter: { inclusion, fileMatchPattern, description, name, complex: problem === 'too_complex' }, promptChars: steeringPromptChars(body) }
+})
+
+/** What the list answers for a document: its fields as the desktop reads them, never its text. */
+export function projectDocSummary(d: ProjectDocRow): ProjectDocumentSummary {
   return {
     id: d.id,
     projectId: d.projectId,
@@ -149,8 +144,7 @@ export function projectDocSummary(d: ProjectDocRow): ProjectDocumentSummary {
     title: d.title,
     revision: d.revision,
     sizeBytes: d.sizeBytes,
-    promptChars: steeringPromptChars(body),
-    frontMatter,
+    ...summaryOfText(d.markdown),
     lock: d.lock,
     design:
       d.kind === 'system_design'

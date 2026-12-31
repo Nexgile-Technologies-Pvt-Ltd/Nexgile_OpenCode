@@ -9,17 +9,19 @@
 import type { OrgTx } from '@nexgile/db'
 import {
   STUDIO_TESTS_LIMITS as L, type StudioCaseDecide, type StudioCasesLock, type StudioCasesLocked, type StudioPastKept, type StudioPastLook, type StudioPastLooked, type StudioTestCase, type StudioTestCases, type StudioTestFiles, type StudioTested, type StudioTests,
-  type StudioSetTests, type StudioTestSet, type StudioTestSetCreate, type StudioTestSetUpdate, type StudioTestsMade,
+  type StudioSetTests, type StudioSetWithRelease, type StudioTestSet, type StudioTestSetCreate, type StudioTestSetUpdate, type StudioTestsMade,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { refuseChange } from '../branches/check.ts'
 import { holdProject, knownVersion, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { readFiles, type ProjectRow } from '../projects/store.ts'
 import type { RowOfRelease } from '../releases/rows.ts'
+import { lastPublished, lastReport } from '../releases/store.ts'
+import type { SetOfRelease } from './release-cases.ts'
 import { countRuns, runsWithTests } from './runs/store.ts'
 import { isCorrected } from './runs/tasks.ts'
 import { wordsOf } from './search.ts'
-import { addSaid, changeSet, countCases, countSets, countWithWords, decideCase, deciders, deleteSet, differentAnswers, holdCases, insertCases, insertSet, isDecider, listCases, listSets, lockCases, lockShare, readyCases, storedBytes, type CaseRow, type NewCase, type SetRow } from './store.ts'
+import { addSaid, changeSet, countCases, countSets, countWithWords, decideCase, deciders, deleteSet, differentAnswers, holdCases, insertCases, insertSet, isDecider, lastTestsOf, listCases, listSets, lockCases, lockShare, readyCases, storedBytes, type CaseRow, type NewCase, type ReadyRow, type SetRow } from './store.ts'
 import type { KeptCase, Now, Past, ReadyCase, TestsResult, TestsTask, Texts } from './tasks.ts'
 import { runTests } from './run.ts'
 import { knownSet, oneSet, record, refuse, setJson, textsOf, tooLarge, withoutTests } from './shared.ts'
@@ -54,42 +56,58 @@ export async function testsOf(tx: OrgTx, projectId: string, withLocked: boolean)
 /** The cases that are ready as tests of the newest version. The locked ones leave this only for somebody who may read them, or for a release. */
 export async function testFiles(env: StudioEnv, tx: OrgTx, actor: Person, projectId: string, part: StudioTestFiles['part']): Promise<StudioTestFiles> {
   const project = await openProject(tx, projectId)
-  const tests = part === 'release' ? (await casesOfRelease(tx, project)).locked : (await casesAsTests(tx, project))[part]
+  const { locked: tests, noRoom } = part === 'release' ? await casesOfRelease(tx, project) : { locked: (await casesAsTests(tx, project))[part], noRoom: 0 }
   if (part !== 'open') await record(env, tx, actor, 'studio.tests.locked_read', projectId, { cases: tests.length })
-  return { version: project.version, part, tests }
+  return { version: project.version, part, tests, ...(noRoom > 0 && { noRoom }) }
 }
 
-type OfSet = (one: Awaited<ReturnType<typeof readyCases>>[number], set: SetRow) => boolean
-/** For several parts of the ready cases, the tests of each. */
-async function testsWhere(tx: OrgTx, project: ProjectRow, parts: readonly OfSet[]) {
-  const sets = await listSets(tx, project.id)
-  const ready = await readyCases(tx, sets.map(({ id }) => id))
-  const files = await textsOf(tx, project, withoutTests)
-  const made = []
-  for (const isOne of parts) {
-    const tests = await runTests({ task: 'tests', files, sets: sets.map((set) => ({ id: set.id, tests: set.tests, cases: ready.filter((one) => one.setId === set.id && isOne(one, set)) })) })
-    if (!tests) throw tooLarge()
-    made.push(tests)
-  }
-  return made
+/** The sets with their cases that are ready, as the tasks of a release take them. */
+async function setsWithCases(tx: OrgTx, projectId: string): Promise<Array<SetOfRelease & { cases: ReadyRow[] }>> {
+  const sets = await listSets(tx, projectId)
+  const ready = Map.groupBy(await readyCases(tx, sets.map(({ id }) => id)), ({ setId }) => setId)
+  return sets.map(({ id, tests, allWithRelease }) => ({ id, tests, all: allWithRelease, cases: ready.get(id) ?? [] }))
 }
 
 export async function casesAsTests(tx: OrgTx, project: ProjectRow): Promise<{ open: Fields[]; locked: Fields[] }> {
-  const [open, locked] = await testsWhere(tx, project, [(one) => !one.locked, (one) => one.locked])
-  return { open: open!.tests as unknown as Fields[], locked: locked!.tests as unknown as Fields[] }
+  const [sets, files] = [await setsWithCases(tx, project.id), await textsOf(tx, project, withoutTests)]
+  const testsOf = async (isLocked: boolean) => {
+    const made = await runTests({ task: 'tests', files, sets: sets.map(({ id, tests, cases }) => ({ id, tests, cases: cases.filter(({ locked }) => locked === isLocked) })) })
+    if (!made) throw tooLarge()
+    return made.tests as unknown as Fields[]
+  }
+  return { open: await testsOf(false), locked: await testsOf(true) }
 }
 
 /**
- * What the tests of a release run beside the files of the package (STU-8, EVL-3): the locked cases, and the real runs that somebody has taken into the
- * project as rows (EVA-6). A report keeps only a number of each, because its package does not have them.
+ * What the tests of a release run beside the files of the package (STU-8, EVL-3): the locked cases, the real runs that somebody has taken into the
+ * project as rows (EVA-6), and the open cases of the sets of which somebody said that all run (#2412). A report keeps only a number of each, because its
+ * package does not have them. `noRoom`: open cases that should run and do not, because one run of the tests has no room for them.
  */
-export async function casesOfRelease(tx: OrgTx, project: ProjectRow): Promise<{ locked: Fields[]; rows: RowOfRelease[] }> {
-  const isOpen = new Set<string>()
-  const [made] = await testsWhere(tx, project, [(one, set) => (one.locked ? true : set.tests.kind === 'runs' && Boolean(isOpen.add(`${one.setId} ${one.id}`)))])
+export async function casesOfRelease(tx: OrgTx, project: ProjectRow): Promise<{ locked: Fields[]; rows: RowOfRelease[]; noRoom: number }> {
+  const made = await runTests({ task: 'release', files: await textsOf(tx, project, withoutTests), sets: await setsWithCases(tx, project.id) })
+  if (!made) throw tooLarge()
   return {
-    locked: made!.tests as unknown as Fields[],
-    rows: made!.from.flatMap(({ setId, caseId }, index) => (isOpen.has(`${setId} ${caseId}`) ? [{ test: made!.tests[index]!.id, setId, caseId, title: made!.tests[index]!.title }] : [])),
+    locked: made.tests as unknown as Fields[],
+    rows: made.from.flatMap(({ setId, caseId, isOpen }, index) => (isOpen ? [{ test: made.tests[index]!.id, setId, caseId, title: made.tests[index]!.title }] : [])),
+    noRoom: Object.values(made.noRoom).reduce((sum, count) => sum + count, 0),
   }
+}
+
+/** Open cases that should run with a release and have no room. Without a set of which all run, nothing is read for it. */
+export async function noRoomIn(tx: OrgTx, project: ProjectRow): Promise<number> {
+  return (await listSets(tx, project.id)).some(({ allWithRelease }) => allWithRelease) ? (await casesOfRelease(tx, project)).noRoom : 0
+}
+
+/** What of one set runs with a release now, and what would if all of it did: somebody sees it before they say so. */
+export async function withRelease(tx: OrgTx, projectId: string, setId: string): Promise<StudioSetWithRelease> {
+  const project = await openProject(tx, projectId)
+  await knownSet(tx, projectId, setId)
+  const [last, report, active] = [await lastTestsOf(tx, setId), await lastReport(tx, project), await lastPublished(tx, projectId)]
+  const made = await runTests({
+    task: 'with_release', files: await textsOf(tx, project, withoutTests), sets: await setsWithCases(tx, projectId), set: setId, report: report?.report.report ?? null, hasActive: Boolean(active),
+  })
+  if (!made) throw tooLarge()
+  return { ...made, last }
 }
 
 /** Makes the tests of all approved rules and limits again, as a new version of the package. */
@@ -133,11 +151,14 @@ export async function checkTested(tx: OrgTx, project: ProjectRow, tests: StudioS
 export async function updateSet(env: StudioEnv, tx: OrgTx, actor: Person, projectId: string, setId: string, to: StudioTestSetUpdate): Promise<StudioTestSet> {
   await holdProject(tx, projectId)
   const set = await knownSet(tx, projectId, setId)
-  const changed = { ...(to.title !== undefined && to.title !== set.title && { title: to.title }), ...(to.ownerId !== undefined && to.ownerId !== set.owner?.id && { ownerId: to.ownerId }) }
+  if (to.allWithRelease && set.tests.kind === 'runs') throw refuse('allWithRelease', 'A set of real runs runs with a release as a whole. There is nothing to turn on.')
+  const changed = {
+    ...(to.allWithRelease !== undefined && to.allWithRelease !== set.allWithRelease && { allWithRelease: to.allWithRelease }), ...(to.title !== undefined && to.title !== set.title && { title: to.title }), ...(to.ownerId !== undefined && to.ownerId !== set.owner?.id && { ownerId: to.ownerId }),
+  }
   if (Object.keys(changed).length > 0) {
     if (changed.ownerId) await checkOwner(tx, projectId, changed.ownerId)
     await changeSet(tx, setId, changed, new Date(env.now()))
-    await record(env, tx, actor, 'studio.tests.set_changed', projectId, { setId, changed: Object.keys(changed) as Array<'title' | 'ownerId'>, ownerId: changed.ownerId ?? set.owner?.id ?? null })
+    await record(env, tx, actor, 'studio.tests.set_changed', projectId, { setId, changed: Object.keys(changed) as Array<'title' | 'ownerId' | 'allWithRelease'>, ownerId: changed.ownerId ?? set.owner?.id ?? null, ...(changed.allWithRelease !== undefined && { allWithRelease: changed.allWithRelease }) })
   }
   return oneSet(tx, projectId, setId)
 }

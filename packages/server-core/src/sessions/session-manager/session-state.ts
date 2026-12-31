@@ -22,6 +22,7 @@ import { invalidateSkillsCache } from '@nexgile/shared/skills'
 import { invalidateContextFileCache } from '@nexgile/shared/prompts/system'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { clearActiveCheckpointTurn } from '@nexgile/shared/checkpoints'
+import { areDatabasesOffered } from '@nexgile/shared/databases/offered'
 import { normalizeAgentId } from '@nexgile/shared/agents'
 import { getModeBySlug, listedModes, getAllModes, normalizeSessionModeSlug, isBuiltInExploreHelper, exploreHelperSwitchRefusal } from '@nexgile/shared/modes'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
@@ -476,7 +477,7 @@ export function setSessionAdditionalDirectories(this: SessionManager, sessionId:
 export async function updateSessionModel(this: SessionManager, sessionId: string, workspaceId: string, model: string | null, connection?: string, { remember = true }: { remember?: boolean } = {}): Promise<void> {
   sessionLog.info(`[updateSessionModel] sessionId=${sessionId}, model=${model}, connection=${connection}`)
   // Managed settings (issue #79): a model the organization's allow-list excludes cannot be picked.
-  const managedSettings = getManagedSettings()
+  const managedSettings = getManagedSettings(sessionId)
   if (model && !isAutoModel(model) && !isModelAllowed(managedSettings, model)) {
     throw new Error(modelNotAllowedMessage(managedSettings, model)!)
   }
@@ -920,7 +921,8 @@ export function switchSessionModeFromAgent(
   if (!managed) return { ok: false, error: 'Session not found.' }
   if (managed.modeLocked) return { ok: false, error: MODE_LOCKED_AGENT_REFUSAL(managed.modeSlug) }
   const customModes = loadSessionModesFor({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })
-  const listed = listedModes(getAllModes(customModes)).map(mode => mode.slug).join(', ')
+  const hasDatabases = areDatabasesOffered()
+  const listed = listedModes(getAllModes(customModes), { databases: hasDatabases }).map(mode => mode.slug).join(', ')
   const mode = getModeBySlug(normalizeSessionModeSlug(modeSlug), customModes)
   if (!mode) return { ok: false, error: `Unknown mode "${modeSlug}". Modes you can switch to: ${listed}.` }
   // The Explore helper is delegated to with new_task, never switched to (MSH-07)
@@ -929,6 +931,7 @@ export function switchSessionModeFromAgent(
     return { ok: false, error: `The ${mode.name} mode ("${mode.slug}") is hidden and cannot be switched to. Modes you can switch to: ${listed}.` }
   }
   if (managed.modeSlug === mode.slug) return { ok: true, slug: mode.slug, name: mode.name, unchanged: true }
+  if (mode.onlyWith === 'databases' && !hasDatabases) return { ok: false, error: `The ${mode.name} mode needs a database that this person may ask, and there is none. Modes you can switch to: ${listed}.` }
   void setSessionMode.call(this, sessionId, mode.slug)
   if (managed.isProcessing) managed.pendingModeContinuation = { slug: mode.slug, name: mode.name }
   return { ok: true, slug: mode.slug, name: mode.name }

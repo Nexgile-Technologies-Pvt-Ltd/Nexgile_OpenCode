@@ -63,6 +63,11 @@ export function withPiece(answer: AnswerMessage, event: Piece): AnswerMessage {
   return { ...answer, parts: before ? answer.parts.map((part) => (part === before ? after : part)) : [...answer.parts, after] }
 }
 
+/** While the pages of a long file are read, or may be: nothing has come of the answer yet, and its question has a file. */
+const READS_EVERY_MS = 3_000
+export const mayRead = (messages: readonly Message[]): boolean =>
+  messages.some((one) => one.role === 'agent' && one.state === 'works' && (one.reads !== null || (one.parts.length === 0 && messages.some((said) => said.role === 'person' && said.turn === one.turn && said.parts.some(({ kind }) => kind === 'file')))))
+
 /** Whether the messages say already what the Runtime tells of an answer when a stream begins. */
 function isKnown(answer: AnswerMessage | undefined, { state, asks }: Extract<TalkEvent, { type: 'state' }>): boolean {
   if (answer?.state !== state) return false
@@ -103,9 +108,14 @@ export class Talk {
       void this.refresh()
     })
     // an action whose end nobody knew can have one much later, and no event of the conversation says so then
+    let passed = 0
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible' && !this.#reads) void this.refresh()
-    }, EVERY_MS)
+      passed += READS_EVERY_MS
+      // how many pages of a long file are read is in no event either
+      if (document.visibilityState !== 'visible' || this.#reads || (passed < EVERY_MS && !mayRead(this.#state.messages))) return
+      passed = 0
+      void this.refresh()
+    }, READS_EVERY_MS)
     return () => {
       this.#isClosed = true
       off()

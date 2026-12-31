@@ -208,6 +208,8 @@ export interface ObjectsServiceOptions {
   quota?: StorageQuotaPolicy
   /** PLATFORM_DEFAULT_STORAGE_BYTES_MAX, for the default quota. */
   defaultBytesMax?: number
+  /** The most seconds that a link to a file of this organisation works, whatever its class says; null: as long as that (CTL-4). */
+  mostLinkSeconds?(orgId: string): number | null
   auditSink?: AuditSink
   /** Every class by default (tests add their own); development-only classes are dropped outside development and test. */
   classes?: ObjectClassRegistry
@@ -455,7 +457,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
     if (object.state !== 'ready') throw notReady()
     const spec = specOf(object.class)
     await stillChecked(object)
-    const expiresInSeconds = opts.expiresInSeconds ?? spec.downloadLinkSeconds ?? DEFAULT_DOWNLOAD_LINK_SECONDS
+    const expiresInSeconds = Math.min(opts.expiresInSeconds ?? spec.downloadLinkSeconds ?? DEFAULT_DOWNLOAD_LINK_SECONDS, (object.orgId && options.mostLinkSeconds?.(object.orgId)) || Infinity)
     options.metrics?.signedUrls.inc({ class: object.class, method: 'GET' })
     const signed = await store.presignGet(object.bucket, object.key, {
       expiresInSeconds,

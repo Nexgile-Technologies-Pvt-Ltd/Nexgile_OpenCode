@@ -203,7 +203,7 @@ describe('no picture', () => {
 })
 
 test('an area without this part has none of these addresses', async () => {
-  const without = await createInstallation()
+  const without = await createInstallation(undefined, undefined, { off: ['files', 'sealed_box', 'workbench'] })
   try {
     const other = await without.start({ parts: () => [] })
     const [olga, mia] = [await addPerson(other, 'Olga', { finance: ['operator'] }), await addPerson(other, 'Mia', { finance: ['lead'] })]

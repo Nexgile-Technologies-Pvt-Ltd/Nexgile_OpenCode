@@ -46,19 +46,19 @@ const BEFORE: OrganizationRules = {
     places: { input: { birth_date: 'note' }, to_model: { birth_date: 'note' } }, marks: { invisible_characters: 'note' }, harm: { places: { input: { hate: { medium: 'refuse' } } } },
     own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'] }, { name: 'Old', words: ['Magpie'], then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices that are not public.' }], readable: ['Example Corp'], outsideCheckFails: 'note',
   },
-  checks: { http: { away: 'stop' } }, models: { names: ['claude-*'], labels: ['eu'] }, memory: { services: [] },
+  checks: { http: { away: 'stop' } }, models: { names: ['claude-*'], labels: ['eu'] }, memory: { services: [] }, outside: { places: [] },
 }
 const AFTER: OrganizationRules = {
   content: {
     places: { input: { birth_date: 'hide' }, to_model: { birth_date: 'hide' } }, harm: { places: { input: { hate: { low: 'ask', high: 'refuse' } } }, away: 'go_on', says: { refused: { any: 'We cannot take this text in at all.' } }, tell: ['approver'] },
     own: [{ name: 'Projects', words: ['Bluebird', 'Heron', 'Stork'], pattern: 'P-[0-9]{4}', then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices and discounts.', then: 'note' }, { name: 'Plans', about: 'Plans that are not public.' }],
-    readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' },
+    readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], notKept: ['card'], hiddenAs: { date: 'moved', link: 'person' }, outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' },
     onlyTopics: { topics: [{ name: 'Computers', about: 'Laptops and screens.' }, { name: 'Network', about: 'WLAN and VPN.', examples: ['VPN asks again'] }], sure: 'strict', several: 'refuse', then: 'refuse', away: 'wait', says: { any: 'I help with computers.' } },
     sense: { least: '0.9', then: 'say', says: { any: 'What did you mean?' } },
     severity: { then: { medium: 'ask', critical: 'refuse' }, asks: 'auditor', of: { iban: 'critical', speaks_to_model: 'critical', 'claims-human': 'critical' } },
     judged: { sets: { gdpr: ['asks-health-data'], common: ['legal-advice'] }, own: [{ name: 'Discounts', rule: 'No discount above 10 percent is promised.', severity: 'high' }], places: ['input'], away: 'go_on', most: { usd: '0.02', seconds: 8 } },
   },
-  checks: { http: { away: 'ask', places: ['input'] }, 'model-armor': { places: ['input'], found: 'refuse' } }, models: { names: ['gpt-*'], labels: ['eu', 'no-training'], notFrom: ['groq', 'azure'], notIn: ['china', 'unknown'] }, memory: { services: ['agentcore', 'house'] },
+  checks: { http: { away: 'ask', places: ['input'] }, 'model-armor': { places: ['input'], found: 'refuse' } }, models: { names: ['gpt-*'], labels: ['eu', 'no-training'], notFrom: ['groq', 'azure'], notIn: ['china', 'unknown'] }, memory: { services: ['agentcore', 'house'] }, outside: { places: ['e2b', 'house'] },
 }
 const GDPR = switchedOn({}, findLawSet('gdpr'))
 const ANSWERED: WrittenRules = { sets: { gdpr: { ...GDPR.sets!.gdpr!, edition: 2, answers: { special: { says: 'no', words: 'Not yet.' } }, lawyer: { name: 'Nora Notary', on: '2026-12-01' } } } }
@@ -75,6 +75,20 @@ describe('what is different', () => {
       expect(`${what}|${before}|${after}`, JSON.stringify(change)).not.toMatch(/studio\.|undefined|\{\{|birth_date|self_harm|to_model|from_outside|invisible_|go_on/)
       expect([what, after].every(Boolean), JSON.stringify(change)).toBe(true)
     }
+  })
+  test('what is left to read of a hidden date and link, and what is never kept (GRD-7)', () => {
+    const content = (more: object): WrittenRules => ({ content: more as WrittenRules['content'] })
+    const is = content({ hiddenAs: { date: 'moved', link: 'person' }, notKept: ['age'] })
+    expect(lines({}, is)).toEqual([
+      ['Ages', 'Kept as the areas decide', 'Never kept, not encrypted either'],
+      ['What a model still reads of a hidden date', 'Each area decides', 'Another day, the same number of days off for a whole case'],
+      ['What a model still reads of a hidden link', 'Each area decides', 'All but the part that names a person'],
+    ])
+    expect(lines(is, content({ hiddenAs: { date: 'year', link: 'whole' }, notKept: ['age'] }))).toEqual([
+      ['What a model still reads of a hidden date', 'Another day, the same number of days off for a whole case', 'Its year'],
+      ['What a model still reads of a hidden link', 'All but the part that names a person', 'Nothing'],
+    ])
+    expect(summary({}, is)).toBe('what is never kept changed and what a model still reads of hidden dates and links changed')
   })
   test('how bad a find is, what follows from it, and what a model looks for (GRD-4)', () => {
     const content = (more: object): WrittenRules => ({ content: more as WrittenRules['content'] })
@@ -110,6 +124,13 @@ describe('what is different', () => {
       ['Where agents remember', 'Only in the database of the Runtime', 'Also at these services'], ['Memory service “Bedrock AgentCore”', 'Nothing', 'Allowed'], ['Memory service “house”', 'Nothing', 'Allowed'],
     ])
     expect(summary({}, { memory: { services: ['mem0'] } })).toBe('where agents remember changed')
+  })
+  test('where code and browsers run: nowhere outside, or at which companies', () => {
+    expect(lines({}, { outside: { places: [] } })).toEqual([['Where code and browsers run', 'Each area decides', 'Only in the company’s own boxes']])
+    expect(lines({ outside: { places: [] } }, { outside: { places: ['e2b', 'house'] } })).toEqual([
+      ['Where code and browsers run', 'Only in the company’s own boxes', 'Also at these companies'], ['Place outside “E2B”', 'Nothing', 'Allowed'], ['Place outside “house”', 'Nothing', 'Allowed'],
+    ])
+    expect(summary({}, { outside: { places: ['e2b'] } })).toBe('where code and browsers run changed')
   })
   test('a number of their own, a day, and a point that no rule meets', () => {
     const [hours, looked] = ['SOC 2: Everybody signs in again after some hours', 'SOC 2: Somebody looks at all roles twice a year']

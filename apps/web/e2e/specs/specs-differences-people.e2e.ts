@@ -185,7 +185,7 @@ test('DFT-5: nobody in particular looks after a page, a choice of somebody else 
   await eddie.unroute(put)
   await clientOf(team).call('specs.members.put', { params: { orgId: team.orgId, projectId: shop.project.id, userId: userIdOf(team, MEMBER) }, body: { role: 'viewer' } })
   await eddie.locator('[data-difference-person-send]').click()
-  await expect(line(eddie).getByRole('alert')).toBeVisible()
+  await expect(line(eddie).getByRole('alert')).toHaveText('This person cannot answer in this project any more. Choose somebody else.')
   await expect(line(eddie)).toContainText('Looks after this: Olivia Owner')
   await expectNoSeriousViolations(eddie)
 
@@ -197,7 +197,9 @@ test('DFT-5: nobody in particular looks after a page, a choice of somebody else 
   const project = specsPaths.project(team.orgSlug, shop.project.key)
   for (const [path, says] of [[`${project}/features/baskets`, 'than this feature'], [`${project}/design/shop`, 'than this design']] as const) {
     await openShown(olivia, team, path, olivia.locator('[data-editor-ready="true"]'))
-    await expect(olivia.locator('[data-fact="person"]')).toHaveText('You look after it')
+    // where Specs is in full depth the page of a feature begins with its text: who looks after it stands beside it only
+    const isBeside = (await olivia.locator('[data-feature-facts]:not(:has([data-facts-line]))').count()) > 0
+    if (!isBeside) await expect(olivia.locator('[data-fact="person"]')).toHaveText('You look after it')
     await openFacts(olivia)
     await expect(line(olivia)).toContainText('you, made this page on')
     await change(olivia).click()
@@ -205,7 +207,7 @@ test('DFT-5: nobody in particular looks after a page, a choice of somebody else 
     await pick(olivia, 'Edd', 'Eddie Editor')
     await olivia.locator('[data-difference-person-send]').click()
     await expect(line(olivia)).toContainText('Eddie Editor, chosen by you on')
-    await expect(olivia.locator('[data-fact="person"]')).toHaveText('Eddie Editor looks after it')
+    if (!isBeside) await expect(olivia.locator('[data-fact="person"]')).toHaveText('Eddie Editor looks after it')
     await expectNoSeriousViolations(olivia)
   }
   await openShown(olivia, team, `${project}/product/words`, olivia.locator('[data-project-doc="words"]'))

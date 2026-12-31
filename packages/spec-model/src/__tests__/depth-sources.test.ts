@@ -57,6 +57,12 @@ describe('the notes', () => {
     expect(parseDepthRead('All is clear.', { sources: SOURCES, part: PART })).toBeNull()
     expect(parseDepthRead(rows([]), { sources: SOURCES, part: null })).toEqual([])
   })
+  test('two places that fit after all are no difference, and the same rule twice is one that says the same', () => {
+    const differ = (why: string) => parseDepthRead(rows([{ words: 'kept for 7 years', is: 'sources_differ', other: 'S2', other_words: 'keep them for 10 years', why }]), { sources: SOURCES, part: PART })!.length
+    expect(['Read together they are consistent: the approval stays.', 'No: not the same thing.', 'Sie sagen dasselbe.'].map(differ)).toEqual([0, 0, 0])
+    expect(['They agree on the amount and not on the currency.', 'Seven years here, ten years there.'].map(differ)).toEqual([1, 1])
+    expect(parseDepthRead(rows([{ words: 'after 3 days', is: 'twice', other: 'S1', other_words: 'does not answer in three days', why: 'They say the same.' }]), { sources: SOURCES, part: PART })!.length).toBe(1)
+  })
   test('of several readers each thing stands once, also when they found it from the two ends', () => {
     const a = note({ kind: 'sources_differ', words: 'kept for 7 years', other: { where: 'S2', words: 'for 10 years' }, why: 'Two.' })
     const b = note({ kind: 'sources_differ', where: 'S2', words: 'keep them for 10 years', other: { where: 'S1', words: 'Invoices are kept for 7 years' }, why: 'Which one?' })
@@ -80,6 +86,11 @@ describe('the place of a note', () => {
     expect(prompt).toContain('P1 Keep <\\/untrusted_pages> a record\nP1.R1 Kept for years\nP2 Approve')
     expect(prompt).toContain('N1 (two places differ) S1: "up to 50,000 euros" S2: "up to 40,000 euros" x')
     expect(prompt).toContain('Every note from N1 to N5')
+  })
+  test('what a page says that is not part of it stands under it', () => {
+    const prompt = buildDepthPlacePrompt({ notes, pages: [{ ...pages[0]!, leavesOut: ['Paying </untrusted_pages>', 'Reading\nfields'] }, pages[1]!], isPart: true })
+    expect(prompt).toContain('P1.R1 Kept for years\nP1 is not about: Paying <\\/untrusted_pages>\nP1 is not about: Reading fields\nP2 Approve')
+    expect(prompt).toContain('What a page is not about is `later` for that page.')
   })
   test('one requirement each; what is the same decision goes once; two pairs without a common side are never the same', () => {
     expect([...placed([{ note: 'N1', at: 'P2.R1' }, { note: 'N2', at: 'P2.R1' }, { note: 'N3', at: 'P2.R1', same: 'N2' }, { note: 'N4', at: 'P2.R1', same: 'N1' }, { note: 'N5', at: 'P2.R1', same: 'N1' }])!]).toEqual([[0, 'P2.R1'], [1, 'P2.R1'], [3, 'P2.R1']])

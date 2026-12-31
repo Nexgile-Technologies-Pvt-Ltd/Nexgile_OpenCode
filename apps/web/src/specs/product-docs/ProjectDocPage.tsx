@@ -21,7 +21,7 @@ import { useSetFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { useUnsentHold } from '../editor/unsent-hold'
-import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { type SpecsClient, usePageIsAbout, useProjectEvents } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { designDocPath } from '../paths'
 import { specsProblem } from '../specs-errors'
@@ -114,6 +114,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
     void load(false)
   }, [load])
 
+  usePageIsAbout(project.id, [doc.status === 'ready' ? doc.value.id : null])
   useProjectEvents(org.orgId, project.id, () => void load(true))
 
   /** Somebody wrote the first word at the place of a design. */

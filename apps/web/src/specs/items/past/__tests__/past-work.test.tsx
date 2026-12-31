@@ -6,8 +6,9 @@ import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type PastWork, type PastWorkItem, type PastWorkPhase, type PastWorkSource, type PastWorkYears } from '@nexgile/platform-client'
 import { PAST_WORK_LEFT_OUT, PAST_WORK_PAUSES, PAST_WORK_STATES } from '@nexgile/platform-client'
 import { en, i18n, PROJECT_ID, render, textOf } from '../../../__tests__/fixtures'
-import { budgetOffered, countOf, everyYear, isAtWork, LEFT_OUT_KEYS, mayCorrect, monthsOf, PAST_SHOWS, pastWorkProblem, PAUSE_KEYS, queryOf, seenOf, sourceBrief, sourceWords, stateWords, toTakeOver, type PastShow, type Reading } from '../model'
+import { budgetOffered, countOf, everyYear, isAtWork, LEFT_OUT_KEYS, mayCorrect, mayStartFirst, monthsOf, PAST_SHOWS, pastWorkProblem, PAUSE_KEYS, queryOf, seenOf, sourceBrief, sourceWords, stateWords, toTakeOver, type PastShow, type Reading } from '../model'
 import { PhaseSection } from '../PhaseSection'
+import { nextOfPast } from '../use-past-next'
 import type { ItemsPlace } from '../PastItems'
 import { ReadingState } from '../ReadingState'
 import { SidePanels } from '../SidePanels'
@@ -20,6 +21,7 @@ const item = (more: Partial<PastWorkItem> = {}): PastWorkItem => ({
 })
 const reading = (more: Partial<Reading> = {}): Reading => ({ state: 'done', pause: null, error: null, since: null, budgetUsd: 3, spentUsd: 1.25, estimate: null, startedAt: '2026-12-30T10:00:00.000Z', startedBy: { id: id(7), name: 'Eddie Editor' }, endedAt: null, truncated: false, ...more })
 const phase = (n: number, more: Partial<PastWorkPhase> = {}): PastWorkPhase => ({ id: id(900 + n), name: `Phase ${n}`, from: '2024-02-03T10:00:00.000Z', to: '2024-06-20T10:00:00.000Z', items: 12, version: 1, phaseId: null, ...more })
+const repository = { id: id(50), fullName: 'acme/shop', state: 'read', error: null, works: 140, from: null, to: null, commitSha: null, withoutRequests: false, readAt: null } as const
 const past = (more: Partial<PastWork> = {}): PastWork => ({
   reading: reading(), repositories: [], hiddenRepositories: 0, works: { all: 140, told: 120, leftOut: 20, waiting: 0, takenOut: 0 }, leftOut: [{ reason: 'versions', works: 15 }, { reason: 'typo', works: 5 }],
   items: { all: 40, pull_request: 30, commits: 8, ticket: 2, withoutFeature: 3, withoutPhase: 0, takenOver: 0, takenOut: 1 }, phases: [phase(1), phase(2)], changedSince: 0, approvers: ['Eddie Editor'], enabled: true, allowed: ['start', 'correct', 'takeOver', 'takeBack'], ...more,
@@ -55,6 +57,21 @@ describe('what an item was written from', () => {
     expect(['2026-11-01T03:59:00.000Z', '2026-11-01T04:00:00.000Z', '2026-12-01T04:59:00.000Z', '2026-12-01T05:00:00.000Z'].map((at) => month(at, 'America/New_York'))).toEqual(['Oct 2026', 'Nov 2026', 'Nov 2026', 'Dec 2026'])
     // in Berlin they went forward on 29 March 2026: the month ends two hours before UTC's and began one before
     expect(['2026-02-28T22:59:00.000Z', '2026-02-28T23:00:00.000Z', '2026-03-31T21:59:00.000Z', '2026-03-31T22:00:00.000Z'].map((at) => month(at, 'Europe/Berlin'))).toEqual(['Feb 2026', 'Mar 2026', 'Mar 2026', 'Apr 2026'])
+  })
+})
+
+describe('what a page that leads there says of it', () => {
+  const allowed = (...a: PastWork['allowed']) => a
+  test('offered until somebody had it read, and only to who may; then that it goes on, that it waits, how many items wait, or nothing', () => {
+    const never = { reading: null, repositories: [repository], allowed: allowed('start') }
+    expect([nextOfPast(past(never)), nextOfPast(past({ ...never, allowed: [] })), nextOfPast(past({ ...never, repositories: [] }))]).toEqual([{ is: 'offer' }, null, null])
+    for (const state of ['collecting', 'reading', 'phases'] as const) expect(nextOfPast(past({ reading: reading({ state }), allowed: allowed('stop') }))).toEqual({ is: 'reading' })
+    // it goes on by itself the next day; for every other pause a person has to say so
+    expect(PAST_WORK_PAUSES.map((pause) => [pause, nextOfPast(past({ reading: reading({ state: 'paused', pause }), allowed: allowed('start', 'takeOver') }))?.is])).toEqual([['budget', 'paused'], ['daily_limit', 'reading'], ['failures', 'paused'], ['agent_unavailable', 'paused']])
+    const items = { ...past().items, all: 40, takenOver: 3 }
+    for (const state of ['done', 'stopped'] as const) expect(nextOfPast(past({ reading: reading({ state }), items, allowed: allowed('start', 'correct', 'takeOver') }))).toEqual({ is: 'items', count: 37 })
+    // all of them are work items, or this person may not take them over
+    expect(nextOfPast(past({ items, allowed: allowed('start') }))).toEqual({ is: 'read' })
   })
 })
 
@@ -167,7 +184,6 @@ describe('the parts of the page', () => {
   })
 
   const state = (of: PastWork) => render(<ReadingState past={of} projectId={PROJECT_ID} orgSlug="acme" projectKey="SHOP" busy={false} onStart={nothing} onStop={nothing} />)
-  const repository = { id: id(50), fullName: 'acme/shop', state: 'read', error: null, works: 140, from: null, to: null, commitSha: null, withoutRequests: false, readAt: null } as const
   test('never read: connect code, begin, or wait for somebody who may', () => {
     const never = past({ reading: null, phases: [] })
     expect(state(never)).toContain('data-past-connect')
@@ -175,6 +191,18 @@ describe('the parts of the page', () => {
     const viewer = state({ ...never, repositories: [repository], allowed: [] })
     expect(viewer).not.toContain('data-past-start')
     expect(textOf(viewer)).toContain(en('specs.pastWork.never.who'))
+    // there is code, but not for this person: nothing to connect and nothing to begin
+    const closed = state({ ...never, hiddenRepositories: 1 })
+    expect(closed).not.toMatch(/data-past-(connect|start)/)
+    expect(textOf(closed)).toContain('1 repository of this project is closed to you.')
+  })
+
+  test('a first reading is offered to whoever may start it, and only while there is something to read', () => {
+    const never = past({ reading: null, phases: [], repositories: [repository], allowed: ['start'] })
+    expect(mayStartFirst(never)).toBe(true)
+    expect(mayStartFirst({ ...never, repositories: [] })).toBe(false)
+    expect(mayStartFirst({ ...never, allowed: [] })).toBe(false)
+    expect(mayStartFirst({ ...never, reading: reading() })).toBe(false)
   })
 
   test('done and complete says nothing; a pause says why, with the way on', () => {

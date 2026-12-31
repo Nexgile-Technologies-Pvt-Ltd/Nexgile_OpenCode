@@ -2511,6 +2511,91 @@ The base tables:
   keeps its row, so that nobody writes over what somebody else noted meanwhile. `studio_registry_value_history`: what each note was, the last 50 of one. Notes about an agent of a
   project have `project_access`, and go with the project. `doors` on `studio_runtime_agents`: how people reach an agent there beside the Console, as the Runtime tells it. Expand
   only: new tables and a column that can be null.
+- `0711_own_use.sql` (CTL-12, [budgets in money](budgets.md#what-a-person-used)) adds `spend_entries.work_ms`, how long an agent worked (a turn that ended has a row
+  of its own, without costs), and, on the tenant convention, `spend_places`: what each chat is called in which a person used something. Expand only.
+- `0712_own_use_index.sql` (CTL-12) builds the index of `spend_entries` by chat, concurrently. Expand only.
+- `0714_chat_moves_out.sql` (CLI-6, [move a chat](move-a-chat.md)) makes room in `chat_moves` for a chat that a person brings from a workspace to
+  their computer (`way` 'to_computer'): `from_chat_id`, the states `packing` and `ready`, three more reasons of a failure, and a size that is not known before the file is
+  made. Expand only: the code of before reads the rows of the other way.
+- `0715_security_sources.sql` (SCN-3, [other scanners](other-scanners.md)) adds six tables on the tenant convention: `security_sources`, a scanner that is read, with its key
+  encrypted with the organisation's key; `security_source_projects`, what it calls a project and which repository that is; `security_source_pages`, what a reading that is under
+  way brought so far; `security_source_entries`, one entry of it and which finding it became, with the state on both sides; and `security_batches` with `security_batch_pieces`,
+  a group of findings that is repaired and each of its pull requests. `security_settings.repairs_at_once` says how many of those are open at one moment, and
+  `security_findings.reach` with its three columns whether the program reaches a weak place. Expand only: new tables, and columns that may be empty or have a usual value.
+- `0716_cowork_chat.sql` (DOR-4, [chat programs](chat-programs.md)) adds six tables on the tenant convention, with `guest_limit`. `cowork_chat_programs`: a chat program that is
+  connected, its login encrypted by the organisation's key. `cowork_chat_rooms`: the channels in which its bot is, with their repository, who may start and what is shown.
+  `cowork_chat_accounts`: who wrote to the bot, and whose account it is; the link goes with the membership. `cowork_chat_conversations`: which conversation is which thread.
+  `cowork_chat_events`: what the program said, once for each of its numbers (`unique (org_id, program_id, key)`), and `cowork_chat_messages`: what the bot says, once for each
+  place in a conversation (`unique (org_id, program_id, place, slot)`). All of it goes with the program. Expand only: new tables.
+- `0717_judges_with_programs.sql` (EVA-5, [a judge that is a program](../agents/judges.md#a-program-of-your-own)) gives `studio_judge_versions` the text of the
+  program and its language, whether somebody else has approved it, who that was, when and why; every version of before is open, as it was. It adds two tables on
+  the tenant convention with `project_access`: `studio_judge_tries`, on which runs somebody tried such a judge and what it said, both encrypted, and
+  `studio_judged_runs`, what a judge could look at in the last tests of a project, encrypted. The rows of both go after 30 days, and with their project. Expand only.
+- `0718_pull_request_own_reviews.sql` (PRQ-5, [ask, comment and approve on the page of a pull request](review-pull-requests.md)) adds four tables on the tenant convention.
+  `pull_request_own_reviews` and `pull_request_drafts`: the review that one person writes about one pull request, and its comments, until they stand at the Git host, with how
+  far the sending is. `pull_request_questions`: what they asked, and the answer. `pull_request_repairs`: which thread repairs a comment or a check. The first three go with
+  the person's membership, all of them with the pull request. `org_git_settings.approve_own`, off by default: people may approve their own pull requests. Expand only.
+- `0721_studio_programs_of_areas.sql` (TLK-3, [ready code in Studio](../agents/ready-code.md#in-studio)) adds `programs` to `studio_runtime_areas`: which parts programs can use in
+  an area, and which workflows and agents they may ask for there, as the Runtime said last. Null where it says nothing, or where Studio may not know its address. Expand only: a new column.
+- `0722_rule_sets.sql` (CTL-6, [sets of rules](rule-sets.md)) adds three tables on the tenant convention. `org_rule_sets`: a set with its name, what it is for, its
+  rules (`jsonb`, only what differs from the organisation) and a version that goes up with each change. `org_rule_set_places`: where it holds: a repository, a group, a
+  group of the directory, a workspace, a scheduled task of a workspace, an automation or a door; a row goes with what it stands for. `workspace_rules_held`: which
+  version of the rules a workspace's runner said that it holds, since when, and which kinds it is too old to know. Expand only.
+- `0723_environment_versions.sql` (MCH-4, [environments that are built ahead](environments.md#versions)) adds to `environments` the version that new workspaces keep
+  to (`pinned_number`, `pinned_by`, `pinned_at`), held to a build of the same environment by a key, and to `environment_builds` the names and versions of the
+  packages that a good build holds. Expand only: columns that are empty in every row from before; the checks and the key are validated after they are added.
+  `0724_environment_versions_index.sql` builds the index of who chose a version.
+- `0725_address_lists.sql` (CTL-4, [sign-in only from your addresses](allowed-addresses.md)) adds four tables on the tenant convention. `org_address_lists`: whether an
+  organisation is reached from its own addresses alone, who may come from anywhere, whom to ask, and a version that goes up with each change; no row: there is no list.
+  `org_address_ranges`: the ranges, each with its name and for whom it is. Both are read whole for a guest too, whose requests are decided with them. `org_address_refusals`
+  (`guest_limit`): who was refused or would have been, one row for each caller, address and program with a count, for 30 days. `org_address_ways_back` (`guest_limit`): the
+  links with which an Owner came in who was refused, by the hash of their token. Expand only: new tables.
+- `0726_review_approvals.sql` (PRQ-9, [approving small pull requests by a rule](approval-rules.md)) adds to `org_git_settings` whether the lock "Agents never approve" is open
+  (`approvals_open`, false also without a row), who changed it and when, and two tables on the tenant convention. `review_approval_rules`: what a pull request of a repository has to
+  be like, and whether the rule watches, approves or is off; the table itself refuses a rule that approves before it watched for 14 days. `review_approvals`: what a rule said of a
+  pull request at a commit, with what this stood on, and whether people decided the same. At most one approval stands for a pull request. Both go with the repository; a rule that
+  is deleted leaves its record. Expand only: new tables and columns with a usual value or null.
+- `0727_environment_proposals.sql` (MCH-4, ["Write it for me"](environments.md#write-it-for-me)) adds `environment_proposals` on the tenant convention: what an agent
+  writes for whom, each text with what became of its build, what the model cost, and the pull request. A partial unique index allows one at a time for a folder of a
+  repository. `environments.is_trial` and `environment_builds.is_trial` mark the hidden environment whose builds are the tries; a good build of it has no copy, so the
+  check on `copy_state` allows that (made again under a new name, and validated after it is added). Expand only.
+- `0728_data_notes.sql` (WIS-5, [questions about data](data-questions.md)) adds `data_notes` on the tenant convention with `guest_limit`: what people know about a database
+  that a chat can ask, one sentence about a table or about a word. `state` is `proposed` as long as only an agent said it. A note names its table and does not point to it,
+  because a check of the connection writes `data_tables` anew. It goes with its connection. Expand only: a new table.
+- `0729_cowork_thread_levels.sql` (DOR-3, [no chains](threads-from-other-tools.md#the-rules)) adds `cowork_threads.level`, how many threads from outside stand
+  above this one with itself, and `started_in`, the thread in which it was started. `without_price`: its model has no price, so what it cost is not known. Rows from
+  before have level 1 and known costs. Expand only.
+- `0730_sets_with_a_release.sql` (EVA, #2412, [what runs where](../agents/test-sets.md#what-runs-where)) lets all cases of a test set run with the tests of a release.
+  `studio_test_sets` gets `all_with_release`, that somebody has said so (never of a set of real runs), and `studio_test_cases` gets `last_tests`: of an open case, which
+  report it ran for last, how many of its runs passed and which kinds of things went wrong, without a word of a run. A locked case has none. Expand only: a constant and
+  an empty column in every row from before.
+- `0731_web_editor.sql` (SHW-6, [the editor in the browser](web-editor.md)) adds `kind` to `previews`: `app`, an app that somebody shared, or `web_editor`, the address of one person's
+  own editor. It adds one table on the tenant convention, `web_editor_profiles`: the settings files and the extensions that a person has in the editor of every workspace of the
+  organisation, encrypted with the organisation's key; the row goes with their membership. Expand only: a column with a default and a new table; the code of before makes and reads
+  rows of the kind `app` alone.
+- `0732_cowork_chat_apps.sql` (DOR-5, [Slack](slack.md)) adds what the first chat program needs: `cowork_chat_programs.missing_rights` and `checked_at`, the rights that its
+  app lacks there and when that was asked; `cowork_chat_rooms.is_shared`, whether another company reads the channel; `cowork_chat_conversations.app_seen`, the last message
+  of the thread that was looked at for words written in the app; and one table on the tenant convention, with `guest_limit`: `cowork_chat_installs`, an app that is on its
+  way in, for ten minutes, once, and only for whoever began it. Expand only: a new table, and columns that may be empty or have a usual value.
+- `0733_data_pages.sql` (WIS-5, [questions about data](data-questions.md)) adds `data_pages`, answers that people keep with their two questions, what was said about the
+  rows and the numbers of then; `data_schedules`, one person's order to ask such a page by the clock; and `data_schedule_runs`, each time that was due, once for each
+  `(schedule_id, due_at)`, so that nothing is asked and said twice. All on the tenant convention with `guest_limit`. A page goes with its connection, an order with its page
+  or its person. Expand only: new tables.
+- `0736_group_budgets.sql` (CTL-2, [budgets in money](budgets.md#groups)) adds five tables on the tenant convention: `spend_group_budgets`, what the people of a
+  group may spend, together or each of them, and who decides about it; `spend_group_notices`, which warning of them was told; `spend_group_choices`, which group of
+  somebody in several counts; `spend_groups`, the names of groups that use was recorded for; `spend_requests`, who asked for more of a budget and what was said. And
+  columns that may be empty: `group_id` on `spend_purses` and `spend_entries`, `spend_entries.repositories`, and on `spend_orgs` what everybody gets without
+  asking and how the groups stood. Expand only.
+- `0737_incidents.sql` (AUT-6, [alerts and incidents](alerts-and-incidents.md)) adds five tables on the tenant convention: `incident_agents`, an agent that looks into alarms,
+  with the address of its channel encrypted with the organisation's key; `incidents`, what it looks into, with its report, its repair and the draft of the report afterwards;
+  `incident_alarms`, which items of the feedback belong to one (an item belongs to one incident at a time); `incident_events`, the time line; and `incident_messages`, what the
+  channel was told. `cowork_threads` gets `alarm_rules`, what a thread that looks into an alarm may read, and `incident_report`, what it found out. Expand only: new tables, and
+  columns that may be empty.
+- `0738_message_rules.sql` (CTL-13, [rules for messages](message-rules.md)) adds four tables on the tenant convention with `guest_limit`. `org_message_rules`: a rule
+  with what it looks for (`jsonb`), what happens then, and the set of rules with which it goes; of an own checking service also the secret, encrypted.
+  `org_message_rules_for_all`: whom somebody asks, what everybody may read, and whether excerpts are kept. `message_rule_hits`: that a rule found something, for whom,
+  where and what came of it, for 90 days; an excerpt, encrypted, for 30. `message_rule_days`: the numbers of the page, so that it counts no record. To
+  `workspace_rules_held` it adds `messages`: whether the machine of a workspace holds these rules.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -3,12 +3,13 @@
  * the rules of the team, and what a limit left out. Owners and admins change it; everybody else reads the numbers of the repositories in workspaces that they may
  * open, and whoever starts work decides about the proposed lines. The month and the repository of the rules stand in the address.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { memberAllows, type ReviewOverview, type ReviewOverviewRepository, type ReviewSettings } from '@nexgile/platform-client'
 import { formatMonth, formatNumber } from '../../../format'
 import { Notice } from '../../../pages/page-parts'
+import { useSetFlag } from '../../../shell/flags'
 import { useCurrentOrg } from '../../../shell/OrgRoute'
 import { platform } from '../../../shell/platform'
 import { ShellLink } from '../../../shell/ShellLink'
@@ -28,6 +29,9 @@ import { RepositoriesCard } from './RepositoriesCard'
 import { monthAt, monthsSince, reviewSettingsProblem } from './review-model'
 import { RulesCard } from './RulesCard'
 import { SettingDialog } from './SettingDialog'
+
+/** PRQ-9, behind a switch of its own. */
+const Approvals = lazy(() => import('./Approvals'))
 
 const NOTHING_CHOSEN = { month: '', repository: '' }
 const MONTH = /^20\d\d-(?:0[1-9]|1[0-2])$/
@@ -50,6 +54,7 @@ export default function ReviewPage() {
   const shown = last.current
   const canEdit = memberAllows(org, 'git.installation.manage')
   const canDecide = memberAllows(org, 'workspace.create')
+  const approvesByRule = useSetFlag('cloud.auto_approve', orgId)
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const running = useRef(new Set<string>())
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
@@ -107,6 +112,11 @@ export default function ReviewPage() {
   }, [chosen.repository, shown])
   const rulesOf = withRules.find((r) => r.repositoryId === chosen.repository) ?? withRules.find((r) => r.proposed > 0) ?? withRules[0]
   const months = monthsSince(shown?.since ?? null, now, month)
+  const rules = rulesOf && (
+    <div ref={rulesPlace} tabIndex={-1} className="min-w-0 scroll-mt-4 outline-none">
+      <RulesCard key={rulesOf.repositoryId} orgId={orgId} repository={rulesOf} choices={withRules} canDecide={canDecide} onChoose={(repository) => choose((c) => ({ ...c, repository }))} onDecided={refresh} />
+    </div>
+  )
 
   return (
     <SettingsColumn>
@@ -152,9 +162,10 @@ export default function ReviewPage() {
       {shown && (
         <>
           <RepositoriesCard repositories={shown.repositories} canEdit={canEdit} gitPath={settingsPath(org.slug, 'git')} busy={busy} problem={problem} onPut={put} onChange={setChanging} onRules={showRules} />
-          {rulesOf && (
-            <div ref={rulesPlace} tabIndex={-1} className="min-w-0 scroll-mt-4 outline-none">
-              <RulesCard key={rulesOf.repositoryId} orgId={orgId} repository={rulesOf} choices={withRules} canDecide={canDecide} onChoose={(repository) => choose((c) => ({ ...c, repository }))} onDecided={refresh} />
+          {!approvesByRule ? rules : (
+            <div className="grid min-w-0 items-start gap-6 xl:grid-cols-2">
+              {rules}
+              <Suspense fallback={<SettingsLoading />}><Approvals orgId={orgId} repositories={shown.repositories} /></Suspense>
             </div>
           )}
         </>

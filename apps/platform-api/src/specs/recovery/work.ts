@@ -67,7 +67,7 @@ import { makePages } from './page-rows.ts'
 import { AREA_GOES_ON_TEXT, AREA_TEXT, BRANCH_GOES_ON_TEXT, COMPARE_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf, SOURCES_CHAT_TITLE, SOURCES_TEXT } from './prompt.ts'
 import { workReading, type ReadingEnv } from './reading.ts'
 import { COMPARISONS_MOST, textsToCompare } from './compare.ts'
-import { branchesNow, mayBegin, moneyOf, mostOf, neededBy, pageUsd, readyBranches, settleBranch, type BranchEnv } from './branch-work.ts'
+import { branchesNow, inTurn, mayBegin, moneyOf, mostOf, neededBy, pagesNow, pageUsd, readyBranches, settleBranch, tryOf, type BranchEnv } from './branch-work.ts'
 import { budgetLeft, keptBack, leastOf, shareOf } from './course.ts'
 import { isAnythingLeft, leftToRead } from './source-state.ts'
 import { leaveOutInChat } from './left-out.ts'
@@ -305,7 +305,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   let reserved = checks.reservedUsd + running.reduce((n, j) => n + j.maxCostUsd, 0)
   const busy = new Set(running.map((j) => areas.find((a) => a.id === j.areaId)?.repositoryId))
   const mapAtWork = running.some((j) => j.kind === 'map')
-  const next: Array<AreaRow | keyof typeof OF_THE_RUN> = map ? (mapAtWork ? [] : ['map']) : last ? [last] : (waiting.length > 0 ? mayBegin(waiting, areas) : nextPages).toSorted((a, b) => goesOn(jobs, b) - goesOn(jobs, a) || a.tries - b.tries || a.position - b.position)
+  const next: Array<AreaRow | keyof typeof OF_THE_RUN> = map ? (mapAtWork ? [] : ['map']) : last ? [last] : (waiting.length > 0 ? mayBegin(waiting, areas) : nextPages).toSorted(inTurn(jobs))
   const page = pageUsd(jobs.filter((j) => !pages.some((p) => p.id === j.areaId)), written)
   for (const [i, work] of next.entries()) {
     const area = typeof work === 'string' ? null : work
@@ -378,13 +378,6 @@ async function stoppedBranches(tx: OrgTx, run: RunRow, running: readonly JobRow[
   return running.filter((j) => j.areaId !== null && areas.get(j.areaId)?.state !== 'running').map((j) => j.messageId)
 }
 
-/** The pages that may be written now: the overview once no other one waits or works. */
-function pagesNow(pages: readonly AreaRow[]): AreaRow[] {
-  const open = pages.filter((p) => p.state === 'waiting' || p.state === 'running')
-  const others = open.filter((p) => p.page!.kind !== 'overview')
-  return (others.length > 0 ? others : open).filter((p) => p.state === 'waiting')
-}
-
 /** TIM-3: the step of the answers that are about the whole run. */
 const STEPS = { map: 'map', merge: 'merge', sources: 'read_rest' } as const satisfies Record<keyof typeof OF_THE_RUN, LongWorkStep>
 
@@ -410,14 +403,7 @@ async function pauseFor(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow, why: Recov
 
 // ---- what ended ----
 
-/** The answers of the try that an area is in: the last ones, each of which goes on in the next. */
-function tryOf(jobs: readonly JobRow[], area: AreaRow): JobRow[] {
-  const own = jobs.filter((j) => j.areaId === area.id && j.state !== 'running')
-  return own.slice(own.findLastIndex((j) => !j.goesOn) + 1)
-}
 const spentIn = (jobs: readonly JobRow[]) => jobs.reduce((n, j) => n + (j.costUsd ?? 0), 0)
-/** 1: a try of it is not over. */
-const goesOn = (jobs: readonly JobRow[], area: AreaRow) => (tryOf(jobs, area).length > 0 ? 1 : 0)
 
 type Ended = Awaited<ReturnType<typeof readMessage>>
 

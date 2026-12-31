@@ -747,8 +747,8 @@ actions:
       en: "With the lists that you name, from left to right. Only the account sees it at first. One that everybody on the internet sees waits for a person."
       de: "Mit den genannten Listen, von links nach rechts. Zuerst sieht es nur das Konto. Eines, das jeder im Internet sieht, wartet auf eine Person."
     words:
-      en: [create a board, new board, set up a board, start a project, board with lists]
-      de: [Board erstellen, neues Board, Board einrichten, Projekt beginnen, Board mit Listen]
+      en: [create a board, new board, set up a board, start a project, board with lists, board for a new project]
+      de: [Board erstellen, neues Board, Board einrichten, Projekt beginnen, Board mit Listen, Board mit Listen anlegen]
     docs: &post_board https://developer.atlassian.com/cloud/trello/rest/api-group-boards/#api-boards-post
     changes: true
     undo: close-board

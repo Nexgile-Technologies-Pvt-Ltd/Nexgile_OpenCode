@@ -42,6 +42,7 @@ import { hasRoute } from '../../account/AccountLayout'
 import { ConfirmByTyping } from '../components/ConfirmByTyping'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { CommitNamesPanel } from '../CommitNamesPanel'
+import { OwnApprovalsPanel } from '../OwnApprovalsPanel'
 import { PersonAccessPanel } from '../PersonAccessPanel'
 import { RepositoryTemplatesPanel } from '../RepositoryTemplatesPanel'
 import { choiceOf, useReviewRepositories, type ReviewRepositories } from '../review-repositories'
@@ -114,6 +115,7 @@ export default function GitPage() {
   const { canManage } = gitControls(org)
   const handed = org.handedStep !== undefined
   const usesAi = useFlag('cloud.ai', org.orgId)
+  const hasPullRequests = useSetFlag('cloud.pull_request_page', org.orgId)
   const reviewOn = useSetFlag('cloud.auto_review', org.orgId) && !handed
   const reviews = useReviewRepositories(org.orgId, reviewOn)
   const wayBack = useWayBack(org.slug)
@@ -306,6 +308,9 @@ export default function GitPage() {
 
       {/* PRQ-6: whose name stands on what agents commit */}
       {!handed && names && hasRoute('git.settings.get') && <CommitNamesPanel canEdit={canManage} connections={installations?.length ?? 0} />}
+
+      {/* PRQ-5: approvals of one's own work */}
+      {!handed && hasPullRequests && hasRoute('git.settings.get') && <OwnApprovalsPanel canEdit={canManage} />}
 
       {/* BRN-4: whose access the agent reads with */}
       {!handed && usesAi && hasRoute('git.settings.get') && <PersonAccessPanel canEdit={canManage} />}

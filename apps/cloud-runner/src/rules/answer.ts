@@ -1,0 +1,69 @@
+/**
+ * The signed answer of the platform with the sets of rules of this workspace (CTL-6): whether it is genuine, for this workspace, and what of it this version of
+ * the runner knows. How old it is, is for the caller to judge: one from yesterday is still genuine.
+ */
+import { decodeJwt, jwtVerify, type JWTPayload } from 'jose'
+import { HeldSetRules, RULES_ANSWER_TYPE, RulesAnswer, rulesAudience, type RunnerRulesHeld } from '@nexgile/platform-client/internal'
+import { HELD_KINDS, type HeldRules } from '@nexgile/shared/rule-sets/join'
+import { z } from 'zod'
+import type { JwksCache } from '../jwks.ts'
+
+/** The answer is not taken over, and the platform hears why. */
+export class AnswerRefused extends Error {
+  constructor(readonly refusal: NonNullable<RunnerRulesHeld['refused']>) {
+    super(refusal)
+  }
+}
+
+export interface GenuineAnswer extends Omit<RulesAnswer, 'sets'> {
+  sets: Array<{ id: string; name: string; rules: HeldRules }>
+  /** Kinds of rules, or ways to say one, that this version does not know. */
+  unknown: string[]
+}
+
+/** What it is around the rules themselves, which a newer platform may say in ways that this version does not know. */
+const Answer = RulesAnswer.extend({ sets: z.array(RulesAnswer.shape.sets.element.extend({ rules: z.record(z.string(), z.unknown()) })) })
+const isKind = (kind: string): kind is (typeof HELD_KINDS)[number] => (HELD_KINDS as readonly string[]).includes(kind)
+
+export interface AnswerContext {
+  keys: Pick<JwksCache, 'keySet' | 'refetchForUnknownKid'>
+  issuer: string
+  workspaceId: string
+}
+
+/** Null: the platform's keys are not here now, so nothing can be said about it. */
+export async function readAnswer(signed: string, { keys, issuer, workspaceId }: AnswerContext): Promise<GenuineAnswer | null> {
+  let payload: JWTPayload
+  try {
+    const { iat } = decodeJwt(signed)
+    const verify = async (set: NonNullable<Awaited<ReturnType<JwksCache['keySet']>>>) => (await jwtVerify(signed, set, {
+      algorithms: ['EdDSA'], typ: RULES_ANSWER_TYPE, issuer, audience: rulesAudience(workspaceId), requiredClaims: ['iat', 'exp'], currentDate: new Date((iat ?? 0) * 1000),
+    })).payload
+    const set = await keys.keySet()
+    if (!set) return null
+    payload = await verify(set).catch(async (error: unknown) => {
+      // A key that is not known: the platform may have a new one
+      const next = codeOf(error) === 'ERR_JWKS_NO_MATCHING_KEY' ? await keys.refetchForUnknownKid() : null
+      if (!next) throw error
+      return verify(next)
+    })
+  } catch (error) {
+    throw new AnswerRefused(codeOf(error) === 'ERR_JWT_CLAIM_VALIDATION_FAILED' && (error as { claim?: string }).claim === 'aud' ? 'other_workspace' : 'changed')
+  }
+  const answer = Answer.safeParse(payload)
+  if (!answer.success) throw new AnswerRefused('changed')
+  if (answer.data.ws !== workspaceId) throw new AnswerRefused('other_workspace')
+  const unknown = new Set<string>()
+  const sets = answer.data.sets.map(({ id, name, rules }) => {
+    const known: Record<string, unknown> = {}
+    for (const [kind, value] of Object.entries(rules)) {
+      const read = isKind(kind) ? HeldSetRules.shape[kind].safeParse(value) : null
+      if (!read?.success) unknown.add(kind)
+      else if (read.data !== undefined) known[kind] = read.data
+    }
+    return { id, name, rules: known as HeldRules }
+  })
+  return { ...answer.data, sets, unknown: [...unknown].sort() }
+}
+
+const codeOf = (error: unknown) => (error as { code?: string } | null)?.code

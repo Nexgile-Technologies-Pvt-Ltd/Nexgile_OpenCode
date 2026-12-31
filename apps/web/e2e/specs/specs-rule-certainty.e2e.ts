@@ -198,6 +198,7 @@ test('RUL-2: read, concluded and confirmed: an agent cannot confirm, a person do
   // a narrow page: nothing sticks out
   await editor.setViewportSize({ width: 320, height: 700 })
   await expect.poll(() => sideways(editor)).toBeLessThanOrEqual(0)
+  await openFacts(editor)
   await expect(countLine(editor)).toBeVisible()
   await editor.setViewportSize({ width: 1280, height: 800 })
 

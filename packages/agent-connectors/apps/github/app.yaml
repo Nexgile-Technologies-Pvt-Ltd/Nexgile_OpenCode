@@ -2222,8 +2222,8 @@ actions:
     title: { en: Find discussions, de: Diskussionen finden }
     about: { en: "The one that has changed last comes first.", de: "Die zuletzt geänderte zuerst." }
     words:
-      en: [search discussions, questions of the community, unanswered questions, ideas, forum]
-      de: [Diskussionen suchen, Fragen der Community, offene Fragen, Ideen, Forum]
+      en: [search discussions, questions of the community, unanswered questions, ideas, forum, open discussions]
+      de: [Diskussionen suchen, Fragen der Community, offene Fragen, Ideen, Forum, offene Diskussionen]
     docs: &talks https://docs.github.com/en/graphql/guides/using-the-graphql-api-for-discussions
     changes: false
     right: &readstalks [&talk "discussions:read", *meta]

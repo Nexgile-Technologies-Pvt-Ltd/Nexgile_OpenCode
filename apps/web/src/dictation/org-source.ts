@@ -44,7 +44,7 @@ export function orgSource(client: Client, orgId: string): DictationSource {
         const audio = bytesToBase64(encodeWav(samples, SPEECH_RATE))
         const answer = await client.call('ai.dictation.transcribe', { params: { orgId }, body: { audio, language, connection } }, { signal })
         if (answer.ok) return { ok: true, text: answer.text, language: answer.language ? dictationLanguage(answer.language) as DictationLanguage | null : null }
-        return { ok: false, code: answer.code, ...(answer.end ? { end: answer.end } : {}) }
+        return { ok: false, code: answer.code, ...(answer.end ? { end: { ...answer.end, group: answer.end.group?.name } } : {}) }
       } catch (error) {
         return failureOf(error)
       }

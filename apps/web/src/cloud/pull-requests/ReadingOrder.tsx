@@ -129,8 +129,9 @@ export interface ReadingOrderProps {
   places: Places
   /** The model wrote another order while somebody read already. */
   offer: ReactNode
+  keys: ReactNode
 }
-export function ReadingOrder({ steps, files, step, file, words, onWords, asked, hits, explanation, found, places, offer }: ReadingOrderProps) {
+export function ReadingOrder({ steps, files, step, file, words, onWords, asked, hits, explanation, found, places, offer, keys }: ReadingOrderProps) {
   const { t } = useTranslation()
   const [isPlain, setPlain] = useState(false)
   const shown = useDeferredValue(hits.value)
@@ -163,7 +164,7 @@ export function ReadingOrder({ steps, files, step, file, words, onWords, asked, 
           <div className="flex flex-col gap-1.5">
             <p id="pull-request-progress" className="text-label-sm text-secondary" data-progress={`${read}/${all}`}>{t('web.pullRequests.order.progress', { read: formatNumber(read), number: formatNumber(all), count: all })}</p>
             <div role="progressbar" aria-labelledby="pull-request-progress" aria-valuemin={0} aria-valuemax={all} aria-valuenow={read} className="h-2 overflow-hidden rounded-full bg-fill-hover"><div className="h-full rounded-full bg-accent-solid motion-safe:transition-[width]" style={{ width: `${all === 0 ? 0 : (read / all) * 100}%` }} /></div>
-            <p className="text-label-sm text-tertiary max-sm:hidden">{t('web.pullRequests.order.keys')}</p>
+            {keys}
           </div>
           <LookAt explanation={explanation} found={found} places={places} />
         </>

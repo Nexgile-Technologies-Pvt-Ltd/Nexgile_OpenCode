@@ -17,14 +17,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1020 channels.
+1035 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 804 | 0 |
+| Served by runner | 811 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 151 | |
+| Not offered | 159 | |
 
 ### Planned, by issue
 
@@ -1432,9 +1432,21 @@ Works in the cloud:
 | `previews:comment` | Served by runner | platform services only | SHW-2: gives what a visitor of a shared app wrote to the chat of the app, as a message from outside, from platform-api's previews service (runner only). |
 | `previews:link` | Served by runner | platform services only | SHW-2: puts the address of a shared app into the text of its thread's pull request and into its report, or takes it out, from platform-api's previews service (runner only). |
 
-### chatMoves
+### webEditor
 
 3 channels: 3 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `webEditor:open` | Served by runner | platform services only | SHW-6: starts the editor in the browser of one person, or opens a file in the one that runs, from platform-api's web-editor service (runner token). |
+| `webEditor:state` | Served by runner | platform services only | SHW-6: how the editor of one person is: its start, its memory, its extensions, from platform-api's web-editor service (runner token). |
+| `webEditor:close` | Served by runner | platform services only | SHW-6: ends the editor of one person, from platform-api's web-editor service (runner token). |
+
+### chatMoves
+
+6 channels: 6 work.
 
 Works in the cloud:
 
@@ -1443,6 +1455,9 @@ Works in the cloud:
 | `chatMoves:prepare` | Served by runner | platform services only | CLI-5: which commits and sources of a chat that a person wants to move here the workspace has already, from platform-api's chat-moves service (runner only). |
 | `chatMoves:take` | Served by runner | platform services only | CLI-5: makes the chat, its folder and its changes from what the person sent, once for each move, from platform-api's chat-moves service (runner only). |
 | `chatMoves:drop` | Served by runner | platform services only | CLI-5: takes away what a move that did not end has made, from platform-api's chat-moves service (runner only). |
+| `chatMoves:look` | Served by runner | platform services only | CLI-6: what a chat of the workspace holds and which commits it builds on, for a computer that wants it, from platform-api's chat-moves service (runner only). |
+| `chatMoves:give` | Served by runner | platform services only | CLI-6: makes the file with which a chat goes to a person's computer and stores it, from platform-api's chat-moves service (runner only). |
+| `chatMoves:gone` | Served by runner | platform services only | CLI-6: writes into the chat that it is on a person's computer now, from platform-api's chat-moves service (runner only). |
 
 ### workbench
 
@@ -1835,7 +1850,7 @@ Works in the cloud:
 
 ### threads
 
-74 channels: 72 work, 2 not offered.
+75 channels: 73 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1913,6 +1928,7 @@ Works in the cloud:
 | `threads:startOutsideThread` | Served by runner | platform services only | DOR-1: a thread that a person starts from outside the app (API, chat program, comment, terminal), from platform-api's cowork-doors service acting for them. Its folder only inside the checkouts folder (runner override). |
 | `threads:sendToOutsideThread` | Served by runner | platform services only | DOR-1: a later message from outside the app for such a thread, from the same service. |
 | `threads:readOutsideThread` | Served by runner | platform services only | DOR-2: the chat of such a thread in pages, or the files that it changed, for whoever follows it outside the app. Only reads, and never wakes a workspace. |
+| `threads:answerOutsideAsk` | Served by runner | platform services only | DOR-4: the answer to what such a thread asks to approve, which a person pressed in a chat program, from platform-api's cowork-chat service acting for them. Only what the chat showed whole; never a merge. |
 
 Not offered:
 
@@ -2148,6 +2164,23 @@ Not offered:
 | `chatToCloud:goOn` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
 | `chatToCloud:stop` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
 | `chatToCloud:changed` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
+
+### chatToComputer
+
+8 channels: 0 work, 8 not offered.
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
+| `chatToComputer:getOverview` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |
+| `chatToComputer:look` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |
+| `chatToComputer:folder` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |
+| `chatToComputer:bring` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |
+| `chatToComputer:goOn` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |
+| `chatToComputer:stopStep` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |
+| `chatToComputer:stop` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |
+| `chatToComputer:changed` | The desktop app brings a chat of a cloud workspace to its computer (CLI-6), with its own cloud sign-in; the web app opens the desktop app for it. |
 
 ### workItems
 

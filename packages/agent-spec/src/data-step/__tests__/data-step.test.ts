@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { parse } from 'yaml'
+import type { Json } from '../../expr/index.ts'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
 import { type DataResult, PACKAGE_LIMITS, WorkflowSchema } from '../../schema/index.ts'
 import { checkExpressions } from '../../places/index.ts'
@@ -187,6 +188,7 @@ describe('what an area hides', () => {
   test('may be put together with other things, where it is found again', () => {
     expect(got('all: join(${input.names}, "-")', { names: ['a', '4711'] }, { hides })).toEqual({ all: 'a-4711' })
     expect(got('all: to_csv(${input.lines}, "part, quantity")', { lines: [{ part: 'n 4711', plant: 'x', quantity: 1 }] }, { hides })).toEqual({ all: 'part,quantity\r\nn 4711,1\r\n' })
+    expect(got('all: to_short_table(${input.lines})', { lines: [{ part: 'n 4711', quantity: 1 }, { part: '4711', quantity: 2 }] }, { hides })).toEqual({ all: '[2]{part,quantity}:\n  n 4711,1\n  "4711",2' })
     expect(got('all: hash(${input.text}, "k")', { text: '4711' }, { hides, hashKey: () => 'secret' })).toEqual({ all: expect.any(String) })
   })
   test('cannot be written in a form in which nobody would find it again', () => {
@@ -199,6 +201,11 @@ describe('what an area hides', () => {
     expect(got('all: to_csv(${input.lines}, "part, price", ";", "de")', lines('a', '4711.50'), { hides })).toStartWith('hidden_value at results.all')
     expect(got('all: to_csv(${input.lines}, "part, price", ";")', lines('a', '4711.50'), { hides })).toEqual({ all: 'part;price\r\na;4711.50\r\n' })
     expect(got('all: to_csv(${input.lines}, "part")', lines('4711"', '1'), { hides })).toStartWith('hidden_value at results.all')
+    // so does the short form, with a line break, a backslash and a number that JSON writes with an exponent
+    const short = (one: Json) => got('all: to_short_table(${input.lines})', { lines: [{ part: 'a', plant: one }] }, { hides: (text) => /47"11|47\n11|47\\11|4\.7e\+21/.test(text) })
+    const rewritten: Json[] = ['47"11', '47\n11', '47\\11', 4.7e21, [['47"11']], { inside: '47\n11' }, { '47"11': 1 }]
+    for (const one of rewritten) expect(short(one)).toStartWith('hidden_value at results.all')
+    expect(short('47-11')).toEqual({ all: '[1]{part,plant}:\n  a,47-11' })
   })
 })
 

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Language } from '../../i18n/index.ts'
 import { textsOf } from '../../i18n/all.ts'
 import type { RunNames } from '../types.ts'
-import { type CallOfModel, linesOfTime, marksOf, NamesAt, numbersAtTop, otherTries, type RowOfTime, stoppedText, type TimesOfRun, whyText } from '../where-time-went.ts'
+import { type CallOfModel, linesOfTime, marksOf, NamesAt, numbersAtTop, otherTries, pauseAfter, type RowOfTime, stoppedText, type TimesOfRun, whyText } from '../where-time-went.ts'
 import { NAMES, started, views, wordsFor } from './made-up.ts'
 
 const PARTS: TimesOfRun['parts'] = { model: 7400, tool: 1290, person: 5400, queue: 100, wait: 0, rule: 10, rest: 0 }
@@ -123,5 +123,20 @@ describe('the sentences about other tries', () => {
 
   test('say that nobody answered', () => {
     expect(sentences(call({ model: null, failure: 'away', passedOver: [{ ...A, reason: 'away' }, { ...B, reason: 'price_unknown' }] }))).toEqual(['“Read the letter” was answered by nobody: large: it was away, small: nobody has set its price.'])
+  })
+})
+
+describe('the pause until a model was asked again', () => {
+  const call = (number: number, fromMs: number, more: Partial<CallOfModel> = {}): CallOfModel => ({ run: 'run-1', number, step: 'read', fromMs, ms: 50, failure: 'rate_limited', ...more }) as CallOfModel
+
+  test('goes from the end of a call without an answer to the next one of its step, in its run', () => {
+    const calls = [call(1, 0), call(2, 1000, { step: 'write' }), call(3, 2000, { run: 'run-2' }), call(4, 3050), call(5, 9100, { failure: null })]
+    expect(calls.map((one) => pauseAfter(calls, one))).toEqual([3000, null, null, 6000, null])
+  })
+
+  test('is none when it was broken off, when nobody measured it, when nobody asked again, and when nobody would notice it', () => {
+    const next = call(2, 5000, { failure: null })
+    expect([{ failure: 'canceled' }, { ms: null }, { step: 'write' }, { fromMs: 4851 }].map((more) => pauseAfter([call(1, 0, more as Partial<CallOfModel>), next], call(1, 0, more as Partial<CallOfModel>)))).toEqual([null, null, null, null])
+    expect(pauseAfter([call(1, 4850), next], call(1, 4850))).toBe(100)
   })
 })

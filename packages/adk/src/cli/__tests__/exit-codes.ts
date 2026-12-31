@@ -7,7 +7,8 @@ import { join, resolve } from 'node:path'
 import { generateKeys, keySigner, signRelease } from '@nexgile/agent-spec/release'
 import { openFiles } from '../folder.ts'
 import { CHECK_SECRET, type CompanyDouble, startCompany, startExample } from './company-double.ts'
-import { changed, EXAMPLE_IN_TYPESCRIPT, MEMORY_KEY, MISTAKES, startMemory } from './memory-double.ts'
+import { changed, EXAMPLE_IN_TYPESCRIPT, MEMORY_KEY, startMemory } from '../../../../../infra/dev/own-memory-example.ts'
+import { MISTAKES } from './memory-double.ts'
 import { RUN, STOP, type Mode } from './runtime-double.ts'
 
 export interface ExitCase {

@@ -230,6 +230,24 @@ describe('callRunner', () => {
     expect(broke.message).toContain('the handler broke')
   })
 
+  it('is disconnected when another start of the workspace refuses the handshake: that runner is no older one', async () => {
+    const called: RunningRunner = { endpoint: runner.endpoint(), runnerInstanceId: RID, readyAt: null }
+    let there: RunningRunner | null = { ...called, runnerInstanceId: '0199a000-0000-7000-8000-0000000000ff' }
+    const h = harness({ ensure: async () => called, running: () => there })
+    runner.refuse = true
+    for (const now of [there, null]) {
+      there = now
+      const e = await failure(h.calls.callRunner(target, 'test:echo', [], asUser))
+      expect([e.reason, e.detail]).toEqual(['disconnected', 'runner_replaced'])
+    }
+    // The one that was called refuses it, or nobody can say which one it is
+    there = called
+    expect((await failure(h.calls.callRunner(target, 'test:echo', [], asUser))).detail).toBe('handshake_refused')
+    const h2 = harness({ ensure: async () => called, running: () => { throw new Error('database is down') } })
+    expect((await failure(h2.calls.callRunner(target, 'test:echo', [], asUser))).detail).toBe('handshake_refused')
+    runner.refuse = false
+  })
+
   it('is disconnected when the runner cannot be reached or the endpoint is not a WebSocket URL', async () => {
     const closed = new WsRpcServer({ host: '127.0.0.1', port: 0, requireAuth: true, validateToken: async () => true })
     await closed.listen()
@@ -567,6 +585,31 @@ describe('subscribeRunner', () => {
     await until(() => h2.calls.openConnections() === 1 && h2.lines().some((l) => l.outcome === 'subscribed'))
     await it2.return!()
     expect(await pending).toEqual({ value: undefined, done: true })
+  })
+
+  it('a connection that is lost while the reader is busy with the push before it ends no process: they hear it at their next look (#2287)', async () => {
+    const other = await startTestRunner()
+    const h = harness({ running: () => ({ endpoint: other.endpoint(), runnerInstanceId: RID, readyAt: null }) })
+    const unheard: unknown[] = []
+    const hears = (reason: unknown) => void unheard.push(reason)
+    process.on('unhandledRejection', hears)
+    try {
+      const it = h.calls.subscribeRunner(target, 'test:tick', asUser)[Symbol.asyncIterator]()
+      const first = it.next()
+      await until(() => other.connected() === 1)
+      other.push('test:tick', 'a')
+      expect(await first).toEqual({ value: 'a', done: false })
+      // as an agent's answer does it: the next push is asked for, then this one is written down
+      const next = it.next()
+      other.close()
+      await until(() => h.calls.openConnections() === 0)
+      await Bun.sleep(20)
+      expect(unheard).toEqual([])
+      expect((await failure(next)).reason).toBe('disconnected')
+      expect((await failure(it.next())).reason).toBe('disconnected')
+    } finally {
+      process.off('unhandledRejection', hears)
+    }
   })
 
   it('listens before the call that follows it is sent, also when looking up the runner takes longer for the subscription', async () => {

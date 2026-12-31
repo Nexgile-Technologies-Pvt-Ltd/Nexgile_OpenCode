@@ -54,6 +54,19 @@ describe('the files for the sandboxes', () => {
     expect(statSync(folder).mode & 0o777).toBe(process.platform === 'win32' ? 0o666 : 0o700)
   })
 
+  test('the bwrap of the Claude CLI puts the devices of the workspace\'s graphics card into the new /dev (MCH-10), and for a session that is kept apart it does not', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nx-systems-'))
+    const folder = join(dir, 'systems')
+    const bwrap = join(dir, 'bwrap')
+    writeFileSync(bwrap, '#!/bin/bash\nprintf "%s\\n" "$@"\n', { mode: 0o755 })
+    new SystemsFolder({ folder, runtime: '/usr/bin/node', bwrap, card: ['/dev/nvidia0', '/dev/nvidiactl'] }).prepare()
+    const cli = ['--new-session', '--ro-bind', '/', '/', '--dev', '/dev', '--unshare-net', '--', 'bash', '-c', 'x --dev /dev']
+    const asked = (env: Record<string, string> = {}) => spawnSync(systemsFiles(folder).bwrap, cli, { env: { PATH: process.env.PATH!, ...env }, encoding: 'utf8' }).stdout.trimEnd().split('\n')
+    expect(asked()).toEqual([...cli.slice(0, 6), '--dev-bind-try', '/dev/nvidia0', '/dev/nvidia0', '--dev-bind-try', '/dev/nvidiactl', '/dev/nvidiactl', ...cli.slice(6)])
+    expect(asked({ [SANDBOX_APART_ENV]: '1' })).toEqual(cli)
+    rmSync(dir, { recursive: true, force: true })
+  })
+
   test('the bwrap of the Claude CLI puts the workspace\'s own system folders right after the image (MCH-5), and for a session that is kept apart it does not', () => {
     const dir = temp()
     const [folder, system] = [join(dir, 'systems'), join(dir, 'system')]

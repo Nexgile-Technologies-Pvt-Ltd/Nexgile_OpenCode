@@ -38,7 +38,7 @@ export const RUNS_OF: Record<TaskState, readonly RunState[]> = {
 
 export const WAITS_FOR: Record<RunWaitsFor['about'], string> = {
   approval: 'for a person here who approves the next step', question: 'for the answer of a person here', event: 'for an event of another system', time: 'for a time', worker: 'for a program of the company',
-  agent: 'for another agent', connection: 'until a connection is set up again',
+  agent: 'for another agent', connection: 'until a connection is set up again', file: 'until the pages of a file are read',
 }
 const FAILED: Partial<Record<RunState, string>> = { failed: 'The work ended without a result. The people who look after it here can see why.', overdue: 'The work was not done in the time that it has here.' }
 

@@ -18,12 +18,12 @@ describe('scope registry', () => {
     expect(API_TOKEN_SCOPES.map((s) => s.scope as string).sort()).toEqual(Object.keys(SCOPES).sort())
   })
 
-  test('the OAuth scopes (HND-06): specs:read and specs:write, also API token scopes (HND-04) with the same spec actions; SAG-03 skills:read and skills:write', () => {
+  test('the OAuth scopes (HND-06): specs:read and specs:write, also API token scopes (HND-04) with the same spec actions; SAG-03 skills:read and skills:write; DOR-3 cowork:read and cowork:write', () => {
     expect(Object.keys(OAUTH_SCOPE_ACTIONS)).toEqual([...OAUTH_SCOPES])
-    expect(OAUTH_SCOPES).toEqual(['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write'])
+    expect(OAUTH_SCOPES).toEqual(['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write', 'cowork:read', 'cowork:write'])
     for (const [name, actions] of Object.entries(OAUTH_SCOPE_ACTIONS)) {
       expect(name).toMatch(SCOPE_NAME)
-      if (name === 'workspaces:connect') continue
+      if (name === 'workspaces:connect' || name.startsWith('cowork:')) continue
       expect(isScope(name)).toBe(true)
       expect([...actions] as string[]).toEqual([...SCOPES[name as keyof typeof SCOPES]])
       // TST-1: the specs scopes also reach the Tests module's own actions (tests.read, tests.write, tests.comment); SCP-4: releases.read
@@ -40,6 +40,22 @@ describe('scope registry', () => {
     expect(OAUTH_SCOPE_ACTIONS['specs:read']).not.toContain('tests.write')
     expect([...OAUTH_SCOPE_ACTIONS['specs:write']]).toEqual(expect.arrayContaining(['tests.write', 'tests.comment']))
     expect(Object.values(SCOPES).flat()).not.toContain('tests.manage')
+  })
+
+  test('cowork:read and cowork:write (DOR-3) open what threads:read and threads:write of an API token do, and any client may ask for them, but gets them only then', () => {
+    expect(OAUTH_SCOPE_ACTIONS['cowork:read']).toEqual(SCOPES['threads:read'])
+    expect(OAUTH_SCOPE_ACTIONS['cowork:write']).toEqual(SCOPES['threads:write'])
+    for (const scope of ['cowork:read', 'cowork:write'] as const) {
+      expect(isScope(scope)).toBe(false)
+      expect(isOAuthScope(scope)).toBe(true)
+      expect(FIRST_PARTY_ONLY_OAUTH_SCOPES as readonly string[]).not.toContain(scope)
+      expect(DEFAULT_OAUTH_SCOPES as readonly string[]).not.toContain(scope)
+    }
+    expect(scopesCover(['cowork:read'], 'cowork.threads.start')).toBe(false)
+    expect(scopesCover(['cowork:write'], 'cowork.threads.start')).toBe(true)
+    expect(scopesCover(['specs:read', 'specs:write', 'workspaces:connect'], 'cowork.threads.start')).toBe(false)
+    // None of them approves, merges or touches limits, members, secrets or specs
+    for (const action of actionsOfScopes(['cowork:read', 'cowork:write'])) expect(['workspace.list', 'cowork.threads.start']).toContain(action)
   })
 
   test('workspaces:connect (HND-05) is an OAuth-only, first-party-only scope that lists and connects workspaces and nothing else', () => {

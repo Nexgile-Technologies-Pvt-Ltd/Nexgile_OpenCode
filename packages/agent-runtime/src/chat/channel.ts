@@ -27,6 +27,19 @@ export interface Place {
   isShared?: boolean
   /** Of a thread in the chat with one person: that chat itself. */
   within?: string
+  /** The channel or the group in which it is, as its settings name it. `name`, `isClosed` (only its members read it), `isArchived`: where the chat program says it. */
+  room?: Room
+}
+
+/** A channel or a group. What the chat program has not said is left out. */
+export interface Room {
+  id: string
+  name?: string
+  /** Only its members read it. */
+  isClosed?: boolean
+  isArchived?: boolean
+  /** People of another company read it too. */
+  isShared?: boolean
 }
 
 export type Language = 'en' | 'de'
@@ -46,15 +59,22 @@ export interface ChannelEvent {
   /**
    * `changed` and `deleted`: a message of before, `about` is its key, and `text` what it says now. `file`: the answer to a file that was offered.
    * `added` and `removed`: the bot itself, in this place. `home`: the person has opened the page that a bot has for each of them.
+   * `room`: the channel of the place has another name, or was put away: `place.room` says how it is now.
    */
-  kind: 'message' | 'changed' | 'deleted' | 'file' | 'added' | 'removed' | 'home'
+  kind: 'message' | 'changed' | 'deleted' | 'file' | 'added' | 'removed' | 'home' | 'room'
   about?: string
   /** `id` stays the same when the name or the address changes, and is another one for each tenant or workspace. Null: nobody, as when the bot was taken out. */
   person: { id: string; name: string } | null
+  /** Why this can be nobody of the company: a guest of the workspace, somebody of another one, or a program. */
+  stranger?: 'guest' | 'other_company' | 'bot'
+  /** It stands in a thread of a channel and does not name the bot. */
+  isAside?: true
   place: Place
   /** Of the kind `added`: this person has put the bot into their own chats, and waits for its first word. */
   isWaitingForWords?: true
   text: string
+  /** What it is about, for a list of tasks, where `text` says it in other words. */
+  title?: string
   files: ReceivedFile[]
   /** When it was written, where the chat program brings also what is older. ISO 8601 */
   writtenAt?: string
@@ -79,6 +99,9 @@ export interface SaidBefore {
   /** ISO 8601 */
   at: string
   text: string
+  /** As `ChannelEvent.key` has it. */
+  key?: string
+  files?: ReceivedFile[]
 }
 
 /** The page that a bot has for each person. */
@@ -90,6 +113,8 @@ export interface HomePage {
   agents: Array<{ title: string; description: string | null }>
   /** What waits for this person in the Console, the next deadline first, and how many more there are. Null: nobody knows who this is. */
   waiting: { entries: Array<{ title: string; until: string; link: string }>; more: number; link: string } | null
+  /** Lists of a bot that works on tasks: what each entry says below its title is a sentence. */
+  lists?: Array<{ title: string; /** In place of an empty list. */ nothing?: string; entries: Array<{ title: string; text: string; link: string }>; more: number }>
   buttons: Button[]
 }
 
@@ -114,7 +139,7 @@ export interface SignsIn {
 }
 
 /** `event`: something to work on. `answer`: the chat program wants this at once, such as when its address is set up. `nothing`: not for us. */
-export type Read = { kind: 'event'; event: ChannelEvent; /** What the chat program wants to hear for it at once. */ atOnce?: AtOnce } | ({ kind: 'answer' } & AtOnce) | ({ kind: 'signs_in' } & SignsIn) | { kind: 'nothing' }
+export type Read = { kind: 'event'; event: ChannelEvent; /** What the chat program wants to hear for it at once. */ atOnce?: AtOnce } | ({ kind: 'answer' } & AtOnce) | ({ kind: 'signs_in' } & SignsIn) | { kind: 'ended'; /** The bot was taken out of the whole chat program: its word for that. */ word: string } | { kind: 'nothing' }
 
 export type Button = { label: string; /** The one that most people press. */ isMain?: boolean } & ({ link: string } | { choice: string })
 
@@ -190,6 +215,8 @@ export class ChannelProblem extends Error {
     /** The word of the chat program, such as `channel_not_found`. Never a text of a message. */
     readonly word: string,
     readonly retryAfterMs: number | null = null,
+    /** The right that the app of the bot does not have, by its name in the chat program. */
+    readonly right: string | null = null,
   ) {
     super(`The chat program did not take it (${code}, ${word})`)
   }
@@ -234,6 +261,12 @@ export interface Channel {
    * message with this key. `without`: numbers of messages of the bot that the conversation has already.
    */
   before?(place: string, key: string, known: { since: string | null; without: ReadonlySet<string> }): Promise<SaidBefore[]>
+  /** What people have written in this thread after the message `key`, the oldest first. A program that hears them only once the bot takes part misses those that came before. */
+  after?(place: string, key: string): Promise<ChannelEvent[]>
+  /** The address at which a person opens a message there. */
+  linkTo?(place: string, key: string): Promise<string | null>
+  /** The channels in which the bot is now. */
+  rooms?(): Promise<Room[]>
   /**
    * People can answer approvals and questions there: it shows an `AskCard` with its fields, and `ChannelEvent.fields` has what they typed. `names`:
    * it says only what waits for somebody, with a way to the Console.
@@ -252,6 +285,9 @@ export interface Channel {
   leave?(): Promise<void>
   /** Bytes of a file that somebody has sent. */
   file?(ref: string): Promise<Uint8Array>
-  /** The name of the bot and of its tenant or workspace, or null where only a number of it is known. Whoever asks learns whether the login still holds. */
-  about(): Promise<{ bot: string; place: string | null }>
+  /**
+   * The name of the bot and of its tenant or workspace, or null where only a number of it is known. Whoever asks learns whether the login still holds.
+   * `missing`: rights that it needs and its app does not have, by their names in the chat program.
+   */
+  about(): Promise<{ bot: string; place: string | null; missing?: readonly string[] }>
 }

@@ -13,7 +13,7 @@
  * A message from the customer's own application (BTN-1) also says what it is (problem, wish, praise), how often the same words
  * came, what the application says about the page and the device, and which files did not arrive (`FromApplication`).
  *
- * An alarm from production (BTN-4) says how often it came and what was merged before it began (`FromProduction`), and is read again each
+ * An alarm from production (BTN-4) says how often it came and what was merged before it began (`FromProduction`), what an agent found out about it (`AlarmIncidents`), and is read again each
  * minute while it is open.
  *
  * Quotes (FB-1): the quoted parts of the text are marked, and the item's quotes are listed with their themes. People
@@ -50,6 +50,7 @@ import { detailsOf, feedbackProblem, isFeedbackKey, mayTriage, quoteProblem, SET
 import { ALARMS_REFRESH_MS } from './alarm-model'
 import { FeedbackFiles } from './FeedbackFiles'
 import { FromApplication, KindBadge } from './FromApplication'
+import { AlarmIncidents } from './AlarmIncidents'
 import { FromProduction } from './FromProduction'
 import { mayAddFiles } from './files'
 import { MoveDialog, MoveNotice, movableItem, useMoves, type Movable, type MoveResult } from './desk/moves'
@@ -84,6 +85,8 @@ export interface FeedbackItemViewProps {
   quoteForm?: ReactNode
   /** The documents that mention it. */
   mentionedIn?: ReactNode
+  /** AUT-6: what an agent found out about the alarm. */
+  lookedInto?: ReactNode
   /** **Delete name and address**, for people who may triage (FDB-3). */
   forget?: ReactNode
   /** FDB-2: it stands beside the list, which leads to the other pages. */
@@ -195,6 +198,7 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
       <div className="grid min-w-0 grid-cols-1 items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
         <div className="flex min-w-0 flex-col gap-4">
           <FromProduction item={item} orgSlug={orgSlug} projectKey={projectKey} now={now} />
+          {props.lookedInto}
           {/* the text an outsider wrote: plain text, its line breaks kept, the quoted parts marked */}
           <QuotedBody body={item.body} quotes={item.quotes} {...(props.bodyRef ? { bodyRef: props.bodyRef } : {})} />
           <BodyDiagrams body={item.body} />
@@ -499,6 +503,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
         linkBusy={linkBusy}
         addLink={canTriage ? <AddFeedbackLink key={item.id} client={client} orgId={org.orgId} from={{ kind: 'item', id: item.id }} specs={specs} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
         files={<FeedbackFiles client={client} orgId={org.orgId} itemId={item.id} files={item.attachments} missing={item.application?.missingFiles ?? []} canAdd={!project.switchedOff && mayAddFiles(item, me, canTriage, now)} onFiles={withFiles} />}
+        lookedInto={item.alarm && <AlarmIncidents client={client} orgId={org.orgId} orgSlug={org.slug} itemId={item.id} seen={item.lastAt + item.alarm.state} now={now} />}
         mentionedIn={<MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="feedback" itemRef={item.key} client={client} />}
         forget={canTriage ? <ForgetSender client={client} orgId={org.orgId} item={item} onItem={(next) => setLoad({ status: 'ready', item: next })} /> : null}
         bodyRef={bodyRef}

@@ -1,0 +1,5 @@
+id: rule-new-sprint-is-empty
+title: A new sprint has nothing in it
+rule: already-in
+input: {}
+expect: { output: ["decimal(${output.points}) == 0"] }

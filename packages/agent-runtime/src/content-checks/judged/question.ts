@@ -116,7 +116,7 @@ export function readPart(answer: string, rules: readonly RuleToJudge[], texts: r
 function stretchOf(text: string, { start, end }: JudgedSentence, words: string): FoundSentence['words'] {
   const parts = inOneLine(words).replace(/^["'“”„«»‚‘’]+|["'“”„«»‚‘’.]+$/gu, '').split(' ').filter((part) => part !== '')
   if (parts.length === 0 || parts.length > 60) return null
-  const pattern = new RegExp(parts.map((part) => part.replace(/[\\^$.*+?()[\]{}|/-]/g, String.raw`\$&`)).join(String.raw`\s+`), 'iu')
+  const pattern = new RegExp(parts.map((part) => part.replace(/[\\^$.*+?()[\]{}|/]/g, String.raw`\$&`)).join(String.raw`\s+`), 'iu')
   const found = pattern.exec(text.slice(start, end))
   return !found || found[0].length >= end - start - 1 ? null : { start: start + found.index, end: start + found.index + found[0].length }
 }

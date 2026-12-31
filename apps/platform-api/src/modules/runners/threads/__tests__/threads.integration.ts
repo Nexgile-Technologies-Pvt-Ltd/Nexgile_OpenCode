@@ -142,6 +142,26 @@ describe('the start', () => {
     await x.w.t.admin`update workspaces set own_machine_id = null where id = ${away}`
   })
 
+  test('no machine of a thread is larger than the sets of rules allow: a named size is refused, and one without a name gets what it may have', async () => {
+    const { w, ctx } = x
+    const ws = await x.workspace({ resourceClass: 'large' })
+    const flag = async (on: boolean) => {
+      await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.rule_sets', ${{ enabled: on, percent: 100 }}::jsonb, now(), 'test')
+        on conflict (key) do update set rules = excluded.rules, updated_at = now()`
+      for (let i = 0; i < 2; i++) await w.deps.flags.refresh()
+    }
+    await flag(true)
+    const id = Bun.randomUUIDv7()
+    await w.t.admin`insert into org_rule_sets (id, org_id, name, description, rules, created_by, updated_by) values (${id}, ${ctx.orgA.id}, 'Trying things', '', ${{ size: 'small' }}::jsonb, ${ctx.members.A.owner.userId}, ${ctx.members.A.owner.userId})`
+    await w.t.admin`insert into org_rule_set_places (id, org_id, set_id, workspace_id, given_by) values (${Bun.randomUUIDv7()}, ${ctx.orgA.id}, ${id}, ${ws}, ${ctx.members.A.owner.userId})`
+    const large = await x.call(ctx.members.A.owner, 'POST', x.path(ws), { threadId: 'named', resourceClass: 'medium' })
+    expect([large.status, large.body.error.details]).toEqual([403, { reason: 'rule_set', rule: 'size', sets: ['Trying things'], most: 'small' }])
+    const machine = await x.start(ws, 'unnamed')
+    await x.until(async () => (await x.machine(ws, machine.id))?.state === 'running')
+    expect((await x.machine(ws, machine.id))!.resourceClass).toBe('small')
+    await flag(false)
+  })
+
   test('a larger size is the thread’s own, its disk is never smaller than the workspace’s, and the plan is asked', async () => {
     const ws = await x.workspace({ resourceClass: 'medium' })
     const large = await x.start(ws, 'large', { resourceClass: 'large' })

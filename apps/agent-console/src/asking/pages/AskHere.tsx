@@ -3,8 +3,10 @@
  * and the record of the agent, and with the way to say whether an answer was right. What `/work` shows of it is one link away.
  */
 import { useEffect, useState } from 'react'
+import type { Answer } from '../../api/client.ts'
 import { EXAMPLE } from '../../chat/example.ts'
 import { Composer, draftOfNew } from '../../chat/pages/Composer.tsx'
+import { useChoiceOfTalk } from '../../choices/for-talk.tsx'
 import type { ConsolePageProps } from '../../pages/index.ts'
 import { useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { CARD } from '../../ui/card.ts'
@@ -14,7 +16,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Waiting } from '../../ui/Page.tsx'
 import { openedAt, questionsPath } from '../address.ts'
-import { useAskedAgents } from '../use-agents.ts'
+import { type AskedAgent, useAskedAgents } from '../use-agents.ts'
 import { AnswersHere } from './AnswersHere.tsx'
 import type { OfDatabase } from './AskPage.tsx'
 
@@ -23,9 +25,9 @@ export interface GivenFile { file: File }
 
 export function AskHere({ area, me, connection, database, given, onUsed }: OfDatabase & Pick<ConsolePageProps, 'me'> & { given: GivenFile | null; onUsed(): void }) {
   const { t, language } = useTexts()
-  const { address, client } = useConsole()
+  const { address } = useConsole()
   usePlace()
-  const { hasTalks, known: { data: known, error, isLost }, mine } = useAskedAgents(area, database.agents)
+  const { hasTalks, known: { data: known, error, isLost, refresh }, mine } = useAskedAgents(area, database.agents)
   const [wanted, setWanted] = useState<{ text: string } | null>(null)
   const [chosen, setChosen] = useState<string | null>(null)
   const talk = address.query().get('talk')
@@ -70,25 +72,46 @@ export function AskHere({ area, me, connection, database, given, onUsed }: OfDat
                       ))}
                     </ul>
                   )}
-                  <Composer
-                    key={agent.key}
-                    area={area.id}
-                    agent={visible(agent.title)}
-                    files={known.files}
-                    wanted={wanted}
-                    given={given}
-                    newest={null}
-                    at={null}
-                    draft={draftOfNew(agent.own)}
-                    send={(message, key) => client('conversations.begin', { params: { area: area.id }, body: { package: agent.package, agent: agent.id, ...message } }, { idempotencyKey: key })}
-                    onTaken={(taken) => {
-                      onUsed()
-                      if (taken) go(taken.conversation)
-                    }}
-                    onFailed={() => {}}
-                  />
+                  <FirstQuestion key={agent.key} area={area.id} agent={agent} files={known.files} wanted={wanted} given={given} onUsed={onUsed} onBegun={go} onRefused={() => void refresh()} />
                 </>
               )}
     </section>
+  )
+}
+
+/** The box for the first question to this agent, and what somebody chooses with it where the area has set up several connections. */
+function FirstQuestion({ area, agent, files, wanted, given, onUsed, onBegun, onRefused }: {
+  area: string
+  agent: AskedAgent
+  files: Answer<'conversations.agents'>['files']
+  wanted: { text: string } | null
+  given: GivenFile | null
+  onUsed(): void
+  onBegun(conversation: string): void
+  onRefused(): void
+}) {
+  const { client } = useConsole()
+  const choice = useChoiceOfTalk(agent.own.connections)
+  return (
+    <>
+      {choice.field}
+      <Composer
+        area={area}
+        agent={visible(agent.title)}
+        files={files}
+        wanted={wanted}
+        given={given}
+        newest={null}
+        at={null}
+        draft={draftOfNew(agent.own)}
+        isReady={choice.isReady}
+        send={(message, key) => client('conversations.begin', { params: { area }, body: { package: agent.package, agent: agent.id, ...message, ...choice.body } }, { idempotencyKey: key })}
+        onTaken={(taken) => {
+          onUsed()
+          if (taken) onBegun(taken.conversation)
+        }}
+        onFailed={onRefused}
+      />
+    </>
   )
 }

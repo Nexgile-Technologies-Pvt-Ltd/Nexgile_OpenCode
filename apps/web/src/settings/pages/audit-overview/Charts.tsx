@@ -2,7 +2,7 @@
  * The three charts above the audit log (SEE-6): by day, by kind of action, by what it was done to. Each part is a button that shows its events alone, here and in
  * the list, and shows all again when it is pressed once more. A part says its number in words, so nothing is said by length or colour alone.
  */
-import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type AuditOverview, auditTargetName } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
@@ -36,6 +36,12 @@ function Times({ overview, onFilter }: ChartsProps) {
   const active = Math.min(at, times.length - 1)
   const most = Math.max(1, ...times.map(({ events }) => events))
   const labels = barLabels(overview)
+  const row = useRef<HTMLDivElement>(null)
+  // a phone has no room for all days: then the newest ones are there first
+  const first = times[0]?.from
+  useLayoutEffect(() => {
+    if (row.current) row.current.scrollLeft = row.current.scrollWidth
+  }, [times.length, first])
   const go = (event: KeyboardEvent, index: number) => {
     const isRtl = getComputedStyle(event.currentTarget).direction === 'rtl'
     const next = { ArrowRight: index + (isRtl ? -1 : 1), ArrowLeft: index + (isRtl ? 1 : -1), Home: 0, End: times.length - 1 }[event.key]
@@ -46,7 +52,7 @@ function Times({ overview, onFilter }: ChartsProps) {
   }
   return (
     <Card name="times" title={t(`${KEY}.overview.by.${step}`)}>
-      <div role="group" aria-label={t(`${KEY}.overview.by.${step}`)} className="-m-1 flex min-h-36 min-w-0 flex-1 gap-1 p-1 max-sm:overflow-x-auto sm:gap-[min(0.5rem,1.5%)]">
+      <div ref={row} role="group" aria-label={t(`${KEY}.overview.by.${step}`)} className="-m-1 flex min-h-36 min-w-0 flex-1 gap-1 p-1 max-sm:overflow-x-auto sm:gap-[min(0.5rem,1.5%)]">
         {times.map(({ from, to, events, notWell }, index) => {
           const words = t(`${KEY}.overview.bar`, { when: spanWords(t, from, to), count: events, number: formatNumber(events), notWell: formatNumber(notWell) })
           return (

@@ -285,6 +285,25 @@
       ]
     },
     {
+      "name": "the line breaks at 70 percent of 40 MB: the file goes on from there, and only that piece comes twice",
+      "faults": [{"at": "^PATCH .*/files/.*from=29360128", "times": 1, "cutRequest": 500000}],
+      "steps": [
+        {"do": "sendFile", "as": "large", "with": {"name": "plans.bin", "size": 41943040}, "gives": {"state": {"$matches": "ready|given"}}},
+        {"world": "seen", "with": {"at": "^PATCH .*/files/.*from=(0|1048576|28311552)$"}, "gives": {"$length": 3}},
+        {"do": "digest", "as": "digest", "with": {"size": 41943040}},
+        {"do": "fetchFile", "with": {"file": "large"}, "gives": {"size": 41943040, "digest": "${digest}"}}
+      ]
+    },
+    {
+      "name": "a file that an earlier program has begun goes on behind what is there, and another one does not",
+      "steps": [
+        {"world": "begun", "as": "begun", "with": {"name": "plans.bin", "size": 5000000, "sent": 3000000}},
+        {"do": "sendFile", "as": "other", "with": {"name": "plans.bin", "size": 4000000, "goesOnWith": "${begun.id}"}, "fails": {"kind": "WrongUse", "text": {"$matches": "another one"}}},
+        {"do": "sendFile", "as": "file", "with": {"name": "plans.bin", "size": 5000000, "goesOnWith": "${begun.id}"}, "gives": {"id": "${begun.id}", "state": {"$matches": "ready|given"}, "far": [3000000, 4048576, 5000000]}},
+        {"world": "seen", "with": {"at": "^(POST|PATCH) .*/files"}, "gives": {"$length": 2}}
+      ]
+    },
+    {
       "name": "a file that comes for longer than a minute is read on, and fetched again when it breaks at its end",
       "open": {"patienceMs": 5000},
       "faults": [{"at": "^GET .*/content", "times": 1, "slowly": 64000}],
@@ -547,6 +566,37 @@
       "steps": [
         {"do": "start", "times": 60, "with": {"as": "run-${each}", "workflow": "fails", "input": {"order": "${unique}-${each}"}}},
         {"do": "runs", "with": {"filters": {"workflow": "fails"}, "most": 60}, "gives": {"$length": 60}}
+      ]
+    },
+    {
+      "name": "a run works with the connection that its start names, and says so",
+      "steps": [
+        {"world": "invoice", "as": "invoice"},
+        {"do": "start", "as": "south", "with": {"workflow": "pays", "input": {"invoiceId": "${invoice}"}, "connections": {"shop": "south"}}, "gives": {"isNew": true}},
+        {"do": "result", "with": {"of": "south"}, "gives": {"output": {"currency": "EUR"}}},
+        {"do": "info", "with": {"of": "south"}, "gives": {"state": "done", "connections": [{"name": "shop", "key": "south", "title": "South"}]}},
+        {"do": "start", "as": "usual", "with": {"workflow": "pays", "input": {"invoiceId": "${invoice}"}}, "gives": {"isNew": true}},
+        {"do": "info", "with": {"of": "usual"}, "gives": {"connections": [{"name": "shop", "key": "north", "title": "North"}]}}
+      ]
+    },
+    {
+      "name": "a connection that is not for this program is refused, with those that it may use",
+      "steps": [
+        {"do": "start", "as": "run", "with": {"workflow": "pays", "input": {"invoiceId": "inv-1"}, "connections": {"shop": "kept"}}, "fails": {"kind": "Refused", "status": 400, "reason": "choice_wrong", "fields": {"$has": {"field": "connections.shop", "code": "choice"}}, "text": {"$matches": "\"north\", \"south\""}}},
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}, "connections": {"shop": "north"}}, "fails": {"kind": "Refused", "status": 400, "reason": "choice_wrong"}},
+        {"world": "seen", "with": {"at": "^POST"}, "gives": {"$length": 2}}
+      ]
+    },
+    {
+      "name": "an agent is asked with the connection that the program names",
+      "open": {"accessKey": "${keys.platform}"},
+      "steps": [
+        {"world": "invoice", "as": "invoice"},
+        {"do": "send", "as": "task", "with": {"agent": "pays", "connections": {"shop": "south"}, "data": {"invoiceId": "${invoice}"}}, "gives": {"state": "completed", "data": {"currency": "EUR"}}},
+        {"do": "open", "with": {"as": "caller", "area": "finance", "address": "${line}", "accessKey": "${keys.caller}"}},
+        {"do": "run", "with": {"on": "caller", "as": "run", "id": "${task.id}"}},
+        {"do": "info", "with": {"of": "run"}, "gives": {"connections": [{"name": "shop", "key": "south", "title": "South"}]}},
+        {"do": "send", "with": {"as": "other", "agent": "pays", "connections": {"shop": "kept"}, "data": {"invoiceId": "${invoice}"}}, "fails": {"kind": "Refused"}}
       ]
     },
     {

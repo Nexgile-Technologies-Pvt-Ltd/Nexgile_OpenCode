@@ -252,11 +252,11 @@ describe('changing a tree by hand (WHL-2)', () => {
     const ids = await aTree()
     const steps: Array<{ what: string; make: (tree: RecoveryTree) => RecoveryTreeChange; then: (tree: RecoveryTree) => void }> = [
       { what: 'rename', make: (t) => ({ do: 'rename', ...of(t, 'Basket'), name: 'Rechnungen und Steuern', sentence: 'Something else', code: 'TAX' }), then: (t) => expect(named(t, 'Rechnungen und Steuern')).toMatchObject({ code: 'TAX', sentence: 'Something else', changed: ['code', 'name', 'sentence'], changedBy: 'person', version: 2 }) },
-      { what: 'move', make: (t) => ({ do: 'move', ...of(t, 'Returns'), parentId: named(t, 'Checkout and orders').id, after: null }), then: (t) => expect(drawn(t).slice(5)).toEqual(['ORD Checkout and orders', '  ORD-R Returns', '  ORD-P Place an order', '  ORD-C Cancel an order']) },
+      { what: 'move', make: (t) => ({ do: 'move', ...of(t, 'Returns'), parentId: named(t, 'Checkout and orders').id, after: null }), then: (t) => expect(drawn(t).slice(5)).toEqual(['ORD Checkout and orders', '  ORD-RET Returns', '  ORD-P Place an order', '  ORD-C Cancel an order']) },
       { what: 'join', make: (t) => ({ do: 'join', ...of(t, 'Search by meaning'), into: named(t, 'Browse and filter').id, intoVersion: 1 }), then: (t) => expect(named(t, 'Browse and filter')).toMatchObject({ files: 39, changed: ['joined'] }) },
       { what: 'divide', make: (t) => ({ do: 'divide', ...of(t, 'Checkout and orders'), where: 'beside', parts: [{ name: 'Old orders', places: [{ repository: ALPHA, path: 'src/orders/old/' }] }] }), then: (t) => expect(named(t, 'Old orders')).toMatchObject({ files: 15, parentId: null, position: 4, changed: ['added'] }) },
       { what: 'leave out', make: (t) => ({ do: 'leave_out', ...of(t, 'Checkout and orders'), reason: 'Only the old shop had this' }), then: (t) => { expect(named(t, 'Returns')).toMatchObject({ state: 'left_out', leftWith: named(t, 'Checkout and orders').id, reason: null }); expect(t.count).toEqual({ files: 131, inFeatures: 70, shared: 5, leftOut: 56 }) } },
-      { what: 'take back', make: (t) => ({ do: 'take_back', ...of(t, 'Returns') }), then: (t) => expect(drawn(t).slice(-5)).toEqual(['ORD Checkout and orders', '  ORD-R Returns', '  ORD-P Place an order (out)', '  ORD-C Cancel an order (out)', 'OO Old orders']) },
+      { what: 'take back', make: (t) => ({ do: 'take_back', ...of(t, 'Returns') }), then: (t) => expect(drawn(t).slice(-5)).toEqual(['ORD Checkout and orders', '  ORD-RET Returns', '  ORD-P Place an order (out)', '  ORD-C Cancel an order (out)', 'OO Old orders']) },
       { what: 'add', make: (t) => ({ do: 'add', parentId: null, after: null, name: 'Gift cards', sentence: 'A person gives somebody an amount' }), then: (t) => expect(t.features[0]).toMatchObject({ name: 'Gift cards', code: 'GC', files: 0, requirements: null, changed: ['added'] }) },
     ]
     const trees = [await get(ids)]
@@ -457,7 +457,7 @@ describe('a change in words (WHL-2)', () => {
     expect(prompt).toContain('put the returns under orders')
     expect(prompt).toContain('- RET: "Returns" - A person sends something back (8 files in "src/returns/")')
     const now = await get(ids)
-    expect(drawn(now)).toEqual(['CAT Catalogue and search', '  CAT-B Browse and filter', '  CAT-S Search by meaning (out)', 'BSK Basket', '  BSK-C Change a basket', 'ORD Checkout and orders', '  ORD-P Place an order', '  ORD-C Cancel an order', '  ORD-R Returns', 'GC Gift cards'])
+    expect(drawn(now)).toEqual(['CAT Catalogue and search', '  CAT-B Browse and filter', '  CAT-S Search by meaning (out)', 'BSK Basket', '  BSK-C Change a basket', 'ORD Checkout and orders', '  ORD-P Place an order', '  ORD-C Cancel an order', '  ORD-RET Returns', 'GC Gift cards'])
     expect(now).toMatchObject({ version: 2, ask: { state: 'done', answer: 'What the agent said about it.', skipped: 0, jobId: null } })
     expect([...now.ask!.featureIds].sort()).toEqual([named(now, 'Returns').id, named(now, 'Search by meaning').id, named(now, 'Gift cards').id].sort())
     expect(named(now, 'Returns')).toMatchObject({ changedBy: 'agent', changed: expect.arrayContaining(['moved']) })

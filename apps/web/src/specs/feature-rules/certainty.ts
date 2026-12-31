@@ -30,12 +30,15 @@ const REWORDED: CertaintyWords = { symbol: '○', word: 'specs.rules.certainty.r
 /** DPH-4: a file, a ticket or a person says it, and no code is named: "no code named" alone would read as if nobody had asked for it. */
 const TOLD: CertaintyWords = { symbol: '◆', word: 'specs.rules.certainty.told', sentence: 'specs.rules.certainty.toldSentence' }
 
+/** DPH-4: the agent named no source for it. Nobody looked for it in the code: "not read in the code" would send the reader there. */
+const UNNAMED: CertaintyWords = { ...CERTAINTY_WORDS.concluded, sentence: 'specs.rules.certainty.concludedUnnamedSentence' }
+
 /** QAL-2: it was read in the code, and the code does something else today: "read" beside such a rule was taken for "so it is". */
 const READ_EARLIER: CertaintyWords = { symbol: '○', word: 'specs.rules.certainty.readEarlier', sentence: 'specs.rules.certainty.readEarlierSentence' }
 
 /** `isOther`: whether the code does something else today, as far as the project knows (`isOtherRule`). */
-export const certaintyWordsOf = ({ state, evidence }: Pick<FeatureRuleCertainty, 'state' | 'evidence'>, isOther = false): CertaintyWords =>
-  state === 'without_evidence' && evidence.earlierWording > 0 ? REWORDED : state === 'without_evidence' && evidence.told ? TOLD : state === 'read' && isOther ? READ_EARLIER : CERTAINTY_WORDS[state]
+export const certaintyWordsOf = ({ state, evidence, reason }: Pick<FeatureRuleCertainty, 'state' | 'evidence'> & Partial<Pick<FeatureRuleCertainty, 'reason'>>, isOther = false): CertaintyWords =>
+  state === 'concluded' && reason && isNoSourceNamed(reason) ? UNNAMED : state === 'without_evidence' && evidence.earlierWording > 0 ? REWORDED : state === 'without_evidence' && evidence.told ? TOLD : state === 'read' && isOther ? READ_EARLIER : CERTAINTY_WORDS[state]
 
 /** Why a rule was concluded, or what was seen of it. DPH-4: that no source was named is said in the reader's language, and not in the document's. */
 export const reasonWords = ({ state, reason }: Pick<FeatureRuleCertainty, 'state' | 'reason'>): Words | null =>

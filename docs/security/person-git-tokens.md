@@ -96,7 +96,9 @@ before the agent's first command. While the feature is off, or the organisation 
 
 - **A folder for each session** beside the runner's credential socket (`/run/nexgile/git/<name>`) has the session's Git settings and two sockets: one for the
   access that Git asks for, one for `gh`. The sandbox of the session shows this folder alone, read-only, and not the socket that all shared before.
-  When the first folder is made, that socket is made anew, so a command that began earlier has nothing more of it.
+  When the first folder is made, that socket is made anew, so a command that began earlier has nothing more of it. The runner's own
+  Git (the clones, the refreshes) has a second socket beside it, `git-credentials.sock.own`, which no command's sandbox shows and
+  which stays: a clone that is under way goes on.
 - **`git commit`** gets the person's name and address as settings of the command, which count more than those of the checkout. A hook refuses a commit
   that would have our bot's name where only the person's may stand.
 - **`git push`** goes to the platform's address (`pushInsteadOf`), and the access for it is asked for at that moment. **`git fetch`** goes to the Git server as

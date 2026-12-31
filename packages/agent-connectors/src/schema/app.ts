@@ -8,7 +8,7 @@
  */
 import { z } from 'zod'
 import { CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules'
-import { DataSchemaSchema, DateSchema, DurationSchema, FieldNameSchema, HeaderNameSchema, IdSchema, ObjectDataSchema, text, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
+import { DataSchemaSchema, DateSchema, DurationSchema, FieldNameSchema, HeaderNameSchema, IdSchema, ObjectDataSchema, PathSchema, text, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
 import { FieldsSchema, PlaceSchema, type Place } from './places.ts'
 import { ASKS_FIRST, entryOf, GROUPS, hoursOf, LANGUAGES, rightsOf } from './parts.ts'
 import { referencesIn } from '../references.ts'
@@ -53,13 +53,24 @@ const KeySignInSchema = z.strictObject({
       header: z.union([z.literal('Authorization'), HeaderNameSchema]),
       with: line(500).refine((value) => value.split('${key}').length === 2, { error: 'Write ${key} once, where the key stands.' }).describe('What stands around the key, for a system that wants a word of its own in front of it, "Bot ${key}", or a setting beside it: OAuth app="${settings.app_key}", token="${key}".').optional(),
       in_address: z.strictObject({ name: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,49}$/, { error: 'Write the name behind the "?", such as "key".' }), at: z.array(IdSchema).min(1) }).describe('These of the addresses take the key only behind the "?", under this name, and no header: { name: key, at: [maps] }.').optional(),
+      signs: z
+        .strictObject({ at: z.array(IdSchema).min(1), title: WordsSchema.describe('What these words are called for whoever fills in the secret.') })
+        .describe('These of the addresses never get the key. Each request there brings a token for five minutes (JWT, HS256) that other words of the secret have signed, which both sides know: { at: [hooks], title: { en: ..., de: ... } }. A connection does without these words, and then nothing goes there.')
+        .optional(),
+      asks_itself: PathSchema.describe('A request to exactly this path of "api" gets the key behind it, for a system that answers there what a key may do: "/1/keys".').optional(),
     }).describe('The key stands in this header as it is. With "Authorization", there is no word in front of it.'),
     z.strictObject({ path: z.string().regex(/^\/[a-z][a-z0-9-]{0,29}$/, { error: 'Write what stands in front of the key in the address, such as "/bot".' }) }).describe('The key is a part of the address, right behind this: "https://api.example.com/bot<key>/messages".'),
     z.strictObject({ basic: line(200).describe('The name of the user, such as "${settings.mail}". The key is the password.') }),
   ]),
   title: WordsSchema.describe('What the key is called over there.'),
   from: link.describe('Where a person makes one.'),
-  rights: z.enum(['all', 'not_told']).describe('"all": a key may do everything that its owner may. "not_told": the system does not say what it may do.'),
+  rights: z
+    .union([z.enum(['all', 'not_told']), z.strictObject({ told_at: PlaceSchema.describe('Where the list of its rights stands in the answer of "account".') })])
+    .describe('"all": a key may do everything that its owner may. "not_told": the system does not say what it may do. { told_at: acl }: it says so when it is asked for the account, and the test of a connection names what is missing.'),
+  first: z
+    .strictObject({ title: WordsSchema.describe('What this key is called over there.'), rights: z.array(line(500)).min(1).max(20) })
+    .describe('A smaller key that is enough for some of the actions. The page asks for it first, and a new connection allows only what it opens.')
+    .optional(),
 })
 /** The page on which a person agrees (OAuth 2.0 with PKCE). It connects each person, and also an account that belongs to the area. */
 const ConsentSchema = z.strictObject({
@@ -784,7 +795,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     for (const [root = '', name = ''] of referencesIn(one)) {
       if (root !== 'settings') continue
       if (!Object.hasOwn(app.settings ?? {}, name)) say(path, `"settings" has no field "${name}".`)
-      else if (app.settings![name]!.optional && !mayBeMissing) say(path, `The setting "${name}" can be missing, so it can stand nowhere but in "event" of a start, in "own_tokens" and the address of such an interface, or beside a key or a program when there is another way to sign in.`)
+      else if (app.settings![name]!.optional && !mayBeMissing) say(path, `The setting "${name}" can be missing, so it can stand nowhere but in "event" of a start, in "own_tokens" and the address of such an interface, in an address that "signs" names, or beside a key or a program when there is another way to sign in.`)
     }
   }
   const startIsRight = (path: Array<string | number>, start: StartDescription) => {
@@ -898,15 +909,23 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     for (const [id, { changes }] of Object.entries(app.actions)) if (changes) say(['actions', id, 'changes'], 'Nobody signs in, so nobody could say who has changed something.')
   } else if (app.account.name === undefined) say(['account', 'name'], 'Say where the answer has it.')
   if (isItself !== undefined && !app.sign_in.program && !app.sign_in.certificate) say(['account', 'of_program'], 'No program signs in here.')
+  const first = app.sign_in.key?.first
+  if (first !== undefined) {
+    for (const one of first.rights) if (!Object.hasOwn(app.rights, one)) say(['sign_in', 'key', 'first', 'rights'], `"rights" does not say what "${one}" is.`)
+    const opened = Object.values(app.actions).filter(({ right, when_named: named }) => !named && rightsOf({ right }).every((one) => first.rights.includes(one))).length
+    if (opened === 0 || opened === Object.keys(app.actions).length) say(['sign_in', 'key', 'first', 'rights'], 'A smaller key opens some of the actions, and not all of them.')
+  }
   if (Object.values(app.rights).some(({ of_program: name }) => name !== undefined) && !app.sign_in.program && !app.sign_in.certificate && !app.sign_in.channel) say(['rights'], 'No program signs in here, so no right has a name for one.')
   for (const [name, { includes = [] }] of Object.entries(app.rights)) for (const one of includes) if (!Object.hasOwn(app.rights, one) || one === name) say(['rights', name], `There is no other right "${one}".`)
   // an interface with a token of its own can be left out, so its address can stand on a setting that nobody has filled in
-  const isOfOwn = (name: string): boolean => Object.hasOwn(app.own_tokens ?? {}, name)
+  const { in_address: inAddress, signs } = (typeof app.sign_in.key?.as === 'object' && 'header' in app.sign_in.key.as ? app.sign_in.key.as : {}) as { in_address?: { at: string[] }; signs?: { at: string[] } }
+  const isOfOwn = (name: string): boolean => Object.hasOwn(app.own_tokens ?? {}, name) || signs?.at.includes(name) === true
   for (const [name, at] of Object.entries(app.addresses)) requests(['addresses', name], at, isOfOwn(name))
   for (const [name, at] of Object.entries(app.addresses)) if (at.includes('*') && !(app.stores?.includes(name) && ANY_HOST.test(at))) say(['addresses', name], 'Only an address among "stores" can begin with "*.", followed by a name of its own such as "files.example.com".')
-  const asKey = app.sign_in.key?.as
-  const { in_address: inAddress } = (typeof asKey === 'object' && 'header' in asKey ? asKey : {}) as { in_address?: { at: string[] } }
   for (const one of inAddress?.at ?? []) if (!Object.hasOwn(app.addresses, one) || app.stores?.includes(one)) say(['sign_in', 'key', 'as', 'in_address', 'at'], Object.hasOwn(app.addresses, one) ? `The place for files "${one}" takes no sign-in.` : `"addresses" has no "${one}".`)
+  for (const one of signs?.at ?? []) {
+    if (one === 'api' || !Object.hasOwn(app.addresses, one) || app.stores?.includes(one)) say(['sign_in', 'key', 'as', 'signs', 'at'], one === 'api' ? 'The address "api" takes the key itself.' : Object.hasOwn(app.addresses, one) ? `The place for files "${one}" takes no sign-in.` : `"addresses" has no "${one}".`)
+  }
   for (const [name, { rights_begin: begin }] of Object.entries(app.own_tokens ?? {})) {
     const at = ['own_tokens', name]
     if (name === 'api' || !Object.hasOwn(app.addresses, name) || app.stores?.includes(name)) say(at, name === 'api' ? 'The address "api" is the one whose token the others do not take.' : Object.hasOwn(app.addresses, name) ? `The place for files "${name}" takes no sign-in.` : `"addresses" has no "${name}".`)

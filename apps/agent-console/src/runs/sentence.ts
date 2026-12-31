@@ -115,7 +115,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       switch (kind) {
         case 'person': return say('plain', sentence('runs.story.startedByPerson', { who: words.person(id), workflow }), ...given)
         case 'api': return say('plain', sentence('runs.story.startedByApi', { who: words.accessKey(id), workflow }), ...given)
-        case 'schedule': return say('plain', sentence('runs.story.startedBySchedule', { who: words.quoted(id), workflow }), ...given)
+        // a call belongs to no package, so its id says nothing to anybody
+        case 'schedule': return say('plain', id.startsWith('call._') ? sentence('runs.story.startedByClock', { workflow }) : sentence('runs.story.startedBySchedule', { who: words.quoted(id), workflow }), ...given)
         case 'event': return say('plain', sentence('runs.story.startedByEvent', { who: id, workflow }), ...given)
         case 'workflow': {
           const { package: of, agent } = event.startedBy
@@ -439,6 +440,13 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       if (event.failure === null) return say('plain', sentence(asked.isOtherModel(event) ? 'runs.story.modelBack' : 'runs.story.modelAnswered', { model }))
       return say('bad', sentence('runs.story.modelFailed', { model, code: event.failure }))
     }
+    case 'lists.sent': {
+      const { of: count, tokens, asJson } = event
+      const [read, json] = [words.number(String(tokens)), words.number(String(asJson))]
+      return say('plain', sentence(tokens < asJson ? 'runs.story.listsSentShort' : 'runs.story.listsSent', { count, agent: words.agent('id' in actor ? actor.id : ''), tokens: read, json }))
+    }
+    case 'lists.read':
+      return say('plain', sentence(event.isRead ? 'runs.story.listsRead' : 'runs.story.listsNotRead', { agent: words.agent('id' in actor ? actor.id : '') }))
     case 'model.thought':
       return say('plain', sentence('runs.story.modelThought'), fact('runs.fact.thought', event.text === null && view.values === 'shown' ? words.t('runs.story.modelThoughtHeld') : event.text), event.isCut ? fact('runs.fact.thoughtCut', words.t('runs.story.modelThoughtCut')) : null)
     case 'model.level': {
@@ -484,6 +492,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       }
       if (event.type === 'action.refused') return say('bad', sentence(read ? 'runs.story.readRefused' : 'runs.story.actionRefused', values), ...more)
       if (event.type === 'action.unknown') return say('bad', sentence(read ? 'runs.story.readUnknown' : 'runs.story.actionUnknown', values), ...more)
+      // the system has answered, and what the run waits for is not over there: nothing has failed, and it asks again
+      if (read && event.problem.code === 'still_at_work') return say('waiting', sentence('runs.story.readStillAtWork', values), ...more)
       if (!read && actor.kind === 'person' && isSeen(event.requestKey)) return say('bad', sentence('runs.story.actionFailedSeen', { who: words.person(actor.id), tool: values.tool }), ...more, fact('runs.fact.seen', event.saw))
       return say('bad', sentence(read ? 'runs.story.readFailed' : 'runs.story.actionFailed', values), ...more, fact('runs.fact.seen', event.saw))
     }

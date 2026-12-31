@@ -52,7 +52,7 @@ function expectLinksResolve(outDir: string, page: string): void {
 
 /** OPS-09's Cloud help pages, step 2 of the issue. */
 const CLOUD_PAGES = [
-  'cloud-getting-started', 'cloud-workspaces', 'cloud-tasks', 'cloud-repositories', 'cloud-ai-connections', 'cloud-differences', 'cloud-security',
+  'cloud-getting-started', 'cloud-workspaces', 'cloud-tasks', 'cloud-chats', 'cloud-repositories', 'cloud-ai-connections', 'cloud-differences', 'cloud-security',
   'cloud-admin', 'cloud-notifications', 'cloud-billing', 'cloud-sso', 'cloud-api', 'cloud-help',
 ] as const
 
@@ -284,7 +284,7 @@ describe('buildNexgileSite', () => {
     })
   })
 
-  it('publishes the thirteen Cloud help pages (OPS-09), listed on the docs home, each naming its product first, and their links and anchors resolve', async () => {
+  it('publishes the fourteen Cloud help pages (OPS-09), listed on the docs home, each naming its product first, and their links and anchors resolve', async () => {
     const cloudPages = readdirSync(DOCS_SOURCE).filter(file => file.startsWith('cloud-') && file.endsWith('.md')).map(file => file.slice(0, -3))
     expect(cloudPages.toSorted()).toEqual([...CLOUD_PAGES].toSorted())
     await withSite(async outDir => {

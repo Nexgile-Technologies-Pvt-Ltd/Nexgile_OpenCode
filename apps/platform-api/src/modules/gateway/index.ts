@@ -37,6 +37,7 @@ import { deniedError } from '../../authz/authorize.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { parseTraceparent } from '../../observability/tracing.ts'
 import type { WebSocketRoute } from '../../server.ts'
+import { type CameFrom, comesFrom, fromRequest, whereFrom } from '../address-lists/came-from.ts'
 import { nextIdleExpiry, sessionState, shouldTouch } from '../identity/session-expiry.ts'
 import { OAUTH_GRANT_REVOKED_CHANNEL } from '../oauth/grants.ts'
 import { SESSION_REVOKED_CHANNEL } from '../identity/store.ts'
@@ -426,11 +427,11 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
       let { status } = result.decision
       if (result.decision.reason === 'sso_required') deps.sso.metrics.enforcementRefusals.inc()
       // A workspace being deleted has no grants (403 from the resolver): it is answered as gone.
-      if (status === 403 && result.decision.reason !== 'sso_required') {
+      if (status === 403 && result.decision.reason !== 'sso_required' && result.decision.reason !== 'address_refused') {
         const ws = await db.withOrg(orgId, (tx) => getWorkspace(tx, workspaceId), { name: 'gateway.workspace_denied' })
         if (!ws || ws.state === 'deleting' || ws.state === 'deleted' || ws.desiredState === 'deleted') status = 404
       }
-      await recordDenied({ requestId: req.requestId, clientIp: req.clientIp, userAgent: req.userAgent, principal, orgId, workspaceId, status, reason: result.decision.reason })
+      if (!result.decision.isRepeat) await recordDenied({ requestId: req.requestId, clientIp: req.clientIp, userAgent: req.userAgent, principal, orgId, workspaceId, status, reason: result.decision.reason })
       return { kind: 'denied', status, error: status === 404 ? new ApiError('not_found') : deniedError(result.decision, 'You were not added to this workspace.') }
     }
     if (result.value.kind === 'no_access') {
@@ -466,7 +467,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
   }
 
   /** The data of a socket before its person is known: a token connection until its handshake (`admitToken`). */
-  const tokenSocketData = (connectionId: string, orgId: string, workspaceId: string, traceparent: string | null): GatewayData => ({
+  const tokenSocketData = (connectionId: string, orgId: string, workspaceId: string, traceparent: string | null, from: CameFrom): GatewayData => ({
     connectionId,
     connectionKind: 'token',
     userId: '',
@@ -479,6 +480,8 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     place: { role: 'viewer', rights: [] },
     displayName: '',
     traceparent,
+    from,
+    caller: null,
   })
 
   /** HND-05: the upgrade of a token connection (`?auth=token`; see the module comment and token.ts). */
@@ -496,7 +499,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     const limited = await upgradeRateRefusal([['ip', UPGRADES_PER_MINUTE_PER_IP, `ip:${clientIp}`]])
     if (limited) return refuseToken(limited, 'rate_limited')
     metrics.upgrades.inc({ kind: 'token', outcome: 'accepted' })
-    return { data: tokenSocketData(Bun.randomUUIDv7(), orgId.toLowerCase(), workspaceId.toLowerCase(), upgradeTraceparent(req, new URL(req.url))) }
+    return { data: tokenSocketData(Bun.randomUUIDv7(), orgId.toLowerCase(), workspaceId.toLowerCase(), upgradeTraceparent(req, new URL(req.url)), fromRequest(req, clientIp, config.trustProxyHops)) }
   }
 
   const upgrade: WebSocketRoute<GatewayData>['upgrade'] = async (req, _server, meta) => {
@@ -596,6 +599,8 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
           place: v.place,
           displayName: v.displayName,
           traceparent: upgradeTraceparent(req, url),
+          from: whereFrom(user),
+          caller: user,
         },
       }
     } catch (err) {
@@ -648,7 +653,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     }
     const checked = await deps.oauth.verifier.check(read.token, `${config.publicUrl.replace(/\/+$/, '')}${GATEWAY_RESOURCE_PATH}`)
     const failure = tokenFailure(checked.outcome, checked.principal?.scopes ?? null)
-    const principal = checked.principal
+    const principal = checked.principal && comesFrom(checked.principal, d.from)
     if (failure || !principal) return endAdmission(a, CLOSE.sessionEnded, failure ?? 'invalid_token', failure ?? 'invalid_token')
     if (a.closed) return
     if (!deps.flags.isEnabled(DESKTOP_WORKSPACES_FLAG, { orgId: d.orgId, userId: principal.userId })) {
@@ -666,6 +671,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     const v = await authorizeConnection(principal, d.orgId, d.workspaceId, d.connectionId, { requestId, clientIp, userAgent: null, log: requestLog })
     switch (v.kind) {
       case 'denied':
+        return endAdmission(a, CLOSE.sessionEnded, v.error.code === 'address_refused' ? 'address_refused' : 'access_removed')
       case 'no_access':
         return endAdmission(a, CLOSE.sessionEnded, 'access_removed')
       case 'gone':
@@ -691,6 +697,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
       tokenExpiresAtMs: principal.expiresAt * 1000,
       place: v.place,
       displayName: v.displayName,
+      caller: principal,
     } satisfies Partial<GatewayData>)
     track(() =>
       db.withOrg(
@@ -1044,6 +1051,9 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
         listen('workspace_state', onWorkspaceState),
         listen(OAUTH_GRANT_REVOKED_CHANNEL, onGrantRevoked),
       ])
+      // CTL-4: a list that is turned on or changed, and a way back that is over, end what is open already
+      const forget = deps.addressLists.onLook(() => closeWhere(({ data }) => data.caller !== null && deps.addressLists.outside(data.caller, data.orgId), CLOSE.sessionEnded, 'address_refused'))
+      subscriptions.push({ unlisten: async () => forget() })
       if (options.timers !== false) {
         const every = (ms: number, fn: () => unknown) => {
           const t = setInterval(() => void fn(), ms)

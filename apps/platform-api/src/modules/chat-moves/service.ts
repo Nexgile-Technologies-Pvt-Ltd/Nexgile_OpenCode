@@ -24,6 +24,7 @@ import { bodyBytesMoved } from '../storage/body-gc.ts'
 import { MultipartIncompleteError, PartLengthError } from '../storage/object-store.ts'
 import type { ServerUploadRef } from '../storage/objects-service.ts'
 import { CHAT_MOVE_CLASS } from './object-class.ts'
+import { dropMoveOut } from './out.ts'
 import { findMove, insertMove, lockMover, moveAgain, moveArrived, moveDropped, moveFailed, moveHanded, movesUnderWay, moveTaken, partArrived, type MoveRow } from './store.ts'
 
 export const CHAT_MOVES_FLAG = 'cloud.handoff'
@@ -31,8 +32,8 @@ export const TAKE_JOB = 'chat_moves.take'
 export const TAKE_ATTEMPTS = 6
 
 /** How long one question may keep a person waiting; a workspace that needs longer to wake up is asked again. */
-const ASK_MS = 20_000
-const ASK_STARTING_MS = 15_000
+export const ASK_MS = 20_000
+export const ASK_STARTING_MS = 15_000
 /** A workspace that begins to run gets its repositories first. */
 const STARTING_MS = 600_000
 const TAKE_MS = 600_000
@@ -47,10 +48,10 @@ export interface Mover {
   userAgent?: string | null
 }
 
-interface MoveAddress { orgId: string; workspaceId: string; moveId: string }
+export interface MoveAddress { orgId: string; workspaceId: string; moveId: string }
 
-const conflict = (reason: string, message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })
-const GONE = () => conflict('upload_gone', 'What was sent of this chat is gone. Start again.')
+export const conflict = (reason: string, message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })
+export const GONE = () => conflict('upload_gone', 'What was sent of this chat is gone. Start again.')
 
 export function moveJson(move: MoveRow): ChatMove {
   return {
@@ -73,10 +74,10 @@ export async function mayMoveInto(tx: OrgTx, workspaceId: string, userId: string
   if (!workspace || workspace.state === 'deleted' || workspace.state === 'deleting' || workspace.desiredState === 'deleted') throw new ApiError('not_found')
 }
 
-/** The person's own move into this workspace. Somebody else's is not there. */
-async function ownMove(tx: OrgTx, at: MoveAddress, userId: string, lock = false): Promise<MoveRow> {
+/** The person's own move with this workspace. Somebody else's is not there, and neither is one of the other way. */
+export async function ownMove(tx: OrgTx, at: MoveAddress, userId: string, { lock = false, way = 'to_cloud' }: Parameters<typeof findMove>[2] = {}): Promise<MoveRow> {
   await mayMoveInto(tx, at.workspaceId, userId)
-  const move = await findMove(tx, at.moveId, { lock })
+  const move = await findMove(tx, at.moveId, { lock, way })
   if (!move || move.workspaceId !== at.workspaceId || move.createdBy !== userId) throw new ApiError('not_found')
   return move
 }
@@ -101,9 +102,10 @@ export async function askWorkspace(deps: MovesDeps, at: Omit<MoveAddress, 'moveI
   return { state: 'ready', ...answer.data }
 }
 
-/** A runner from before CLI-5 knows neither the service nor the channel. */
-const isOutdated = (err: RunnerCallError) => err.reason === 'refused' && (err.detail === 'handshake_refused' || err.detail === 'CHANNEL_NOT_FOUND')
-const isStillStarting = (err: RunnerCallError) => err.reason === 'timeout' || err.reason === 'disconnected' || (err.reason === 'workspace_unavailable' && (err.detail === 'timeout' || err.detail === 'starting' || err.detail === 'not_running'))
+/** What a runner from before CLI-5 or CLI-6 says: it knows neither the service nor the channel, or a list of channels in which this one is not offered. */
+const NOT_KNOWN: ReadonlySet<string | null> = new Set(['handshake_refused', 'CHANNEL_NOT_FOUND', 'NOT_OFFERED_IN_CLOUD'])
+export const isOutdated = (err: RunnerCallError) => err.reason === 'refused' && NOT_KNOWN.has(err.detail)
+export const isStillStarting = (err: RunnerCallError) => err.reason === 'timeout' || err.reason === 'disconnected' || (err.reason === 'workspace_unavailable' && (err.detail === 'timeout' || err.detail === 'starting' || err.detail === 'not_running'))
 
 // ── the file ────────────────────────────────────────────────────────────────
 
@@ -112,15 +114,13 @@ export async function beginMove(deps: MovesDeps, at: MoveAddress, by: Mover, siz
   return deps.db.withOrg(at.orgId, async (tx) => {
     await mayMoveInto(tx, at.workspaceId, by.userId)
     await lockMover(tx, by.userId)
-    const before = await findMove(tx, at.moveId)
+    const before = await findMove(tx, at.moveId, { way: 'any' })
     if (before) {
-      if (before.workspaceId !== at.workspaceId || before.createdBy !== by.userId || before.sizeBytes !== sizeBytes) throw conflict('other_move', 'Another move has this number. Take a new one.')
+      if (before.way !== 'to_cloud' || before.workspaceId !== at.workspaceId || before.createdBy !== by.userId || before.sizeBytes !== sizeBytes) throw conflict('other_move', 'Another move has this number. Take a new one.')
       return before
     }
     const now = new Date(deps.now())
-    if ((await movesUnderWay(tx, by.userId, now)) >= CHAT_MOVE_LIMITS.underWay) throw tooMany(`${CHAT_MOVE_LIMITS.underWay} chats of yours are on their way. Wait until one is there, or stop one.`, 'too_many_under_way', 30)
-    const hour = await deps.rateLimitStore.hit(`chat_moves.begin:${at.orgId}:${by.userId}`, CHAT_MOVE_LIMITS.hourly, 3600)
-    if (!hour.allowed) throw tooMany(`You moved ${CHAT_MOVE_LIMITS.hourly} chats in the last hour. Try again later.`, 'hourly', Math.max(1, Math.ceil((hour.resetAt - deps.now()) / 1000)))
+    await assertMayBegin(deps, tx, at.orgId, by.userId, now)
     const upload = await deps.objects.beginServerUpload({ orgId: at.orgId, class: CHAT_MOVE_CLASS, contentType: CHAT_MOVE_PART_TYPE })
     const move = await insertMove(tx, { id: at.moveId, workspaceId: at.workspaceId, createdBy: by.userId, sizeBytes, upload, at: now })
     await record(deps, tx, by, move, 'chat_move.begun', { workspace_id: move.workspaceId, size_bytes: sizeBytes })
@@ -128,18 +128,26 @@ export async function beginMove(deps: MovesDeps, at: MoveAddress, by: Mover, siz
   }, { userId: by.userId, name: 'chat_moves.begin' })
 }
 
+/** Three at the same time and thirty in an hour, whichever way they go. */
+export async function assertMayBegin(deps: Pick<MovesDeps, 'now' | 'rateLimitStore'>, tx: OrgTx, orgId: string, userId: string, now: Date): Promise<void> {
+  if ((await movesUnderWay(tx, userId, now)) >= CHAT_MOVE_LIMITS.underWay) throw tooMany(`${CHAT_MOVE_LIMITS.underWay} chats of yours are on their way. Wait until one is there, or stop one.`, 'too_many_under_way', 30)
+  const hour = await deps.rateLimitStore.hit(`chat_moves.begin:${orgId}:${userId}`, CHAT_MOVE_LIMITS.hourly, 3600)
+  if (!hour.allowed) throw tooMany(`You moved ${CHAT_MOVE_LIMITS.hourly} chats in the last hour. Try again later.`, 'hourly', Math.max(1, Math.ceil((hour.resetAt - deps.now()) / 1000)))
+}
+
 const tooMany = (message: string, reason: string, retryAfter: number) => new ApiError('rate_limited', message, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter, reason } })
 
-type MoveAction = 'chat_move.begun' | 'chat_move.taken' | 'chat_move.failed' | 'chat_move.dropped'
+type MoveAction = Extract<Parameters<MovesDeps['auditSink']['record']>[0]['action'], `chat_move.${string}`>
+const FAILURES = new Set<MoveAction>(['chat_move.failed', 'chat_move.out_failed'])
 
-const record = <A extends MoveAction>(deps: Pick<MovesDeps, 'auditSink'>, tx: OrgTx, by: Mover, move: MoveRow, action: A, details: AuditDetailsOf<A>) =>
+export const record = <A extends MoveAction>(deps: Pick<MovesDeps, 'auditSink'>, tx: OrgTx, by: Mover, move: MoveRow, action: A, details: AuditDetailsOf<A>) =>
   deps.auditSink.record(
-    { orgId: tx.orgId, actor: by.actor, action, target: { type: 'chat_move', id: move.id }, outcome: action === 'chat_move.failed' ? 'failure' : 'success', details, requestId: by.requestId ?? null, ip: by.ip ?? null, userAgent: by.userAgent ?? null },
+    { orgId: tx.orgId, actor: by.actor, action, target: { type: 'chat_move', id: move.id }, outcome: FAILURES.has(action) ? 'failure' : 'success', details, requestId: by.requestId ?? null, ip: by.ip ?? null, userAgent: by.userAgent ?? null },
     tx,
   )
 
-const uploadRef = (move: MoveRow): ServerUploadRef => {
-  if (move.state !== 'uploading' || !move.upload) throw conflict('not_uploading', 'Nothing is being sent for this move.', { state: move.state })
+export const uploadRef = (move: MoveRow): ServerUploadRef => {
+  if ((move.state !== 'uploading' && move.state !== 'packing') || !move.upload) throw conflict('not_uploading', 'Nothing is being sent for this move.', { state: move.state })
   return { orgId: move.orgId, class: CHAT_MOVE_CLASS, ...move.upload }
 }
 
@@ -153,6 +161,11 @@ export interface PartInput {
 /** Takes one part, streamed into storage; the same part again replaces it. Without a transaction: it can take minutes. */
 export async function putPart(deps: MovesDeps, at: MoveAddress, by: Mover, p: PartInput): Promise<{ part: number; sizeBytes: number }> {
   const move = await deps.db.withOrg(at.orgId, (tx) => ownMove(tx, at, by.userId), { userId: by.userId, name: 'chat_moves.part' })
+  return storePart(deps, move, p)
+}
+
+/** The same for both ways: a computer sends it, or a runner. */
+export async function storePart(deps: MovesDeps, move: MoveRow, p: PartInput): Promise<{ part: number; sizeBytes: number }> {
   const ref = uploadRef(move)
   const parts = chatMoveParts(move.sizeBytes)
   if (p.part > parts) throw new ApiError('bad_request', `This move has ${parts} parts.`, { details: { reason: 'part_number', parts } })
@@ -176,7 +189,7 @@ export async function putPart(deps: MovesDeps, at: MoveAddress, by: Mover, p: Pa
   bodyBytesMoved(expected)
   // It counts as arrived only now: sent again it replaces what is stored
   if (hash.digest('hex') !== p.sha256) throw new ApiError('checksum_mismatch', `Part ${p.part} did not arrive as it was sent. Send it again.`)
-  await deps.db.withOrg(at.orgId, (tx) => partArrived(tx, at.moveId, p.part), { userId: by.userId, name: 'chat_moves.part_arrived' })
+  await deps.db.withOrg(move.orgId, (tx) => partArrived(tx, move.id, p.part), { userId: move.createdBy, name: 'chat_moves.part_arrived' })
   return { part: p.part, sizeBytes: expected }
 }
 
@@ -197,7 +210,7 @@ const WRITTEN_DOWN_PAUSE_MS = 200
 /** All parts are there, or it is to be tried once more: the workspace takes the chat. Asked again, it answers how far that is. */
 export async function finishMove(deps: MovesDeps, at: MoveAddress, by: Mover): Promise<MoveRow> {
   const move = await deps.db.withOrg(at.orgId, async (tx) => {
-    const now = await ownMove(tx, at, by.userId, true)
+    const now = await ownMove(tx, at, by.userId, { lock: true })
     if (now.state !== 'failed') return now
     const again = await moveAgain(tx, now.id)
     if (!again) throw GONE()
@@ -238,15 +251,16 @@ export async function finishMove(deps: MovesDeps, at: MoveAddress, by: Mover): P
   return taking!
 }
 
-export const readMove = (deps: MovesDeps, at: MoveAddress, by: Mover): Promise<MoveRow> => deps.db.withOrg(at.orgId, (tx) => ownMove(tx, at, by.userId), { userId: by.userId, name: 'chat_moves.get' })
+export const readMove = (deps: MovesDeps, at: MoveAddress, by: Mover): Promise<MoveRow> => deps.db.withOrg(at.orgId, (tx) => ownMove(tx, at, by.userId, { way: 'any' }), { userId: by.userId, name: 'chat_moves.get' })
 
 /** Throws away what was sent. Not possible any more once the workspace makes the chat: then it is there in a moment, and a chat like every other. */
 export async function dropMove(deps: MovesDeps, at: MoveAddress, by: Mover): Promise<MoveRow> {
   const now = await readMove(deps, at, by)
+  if (now.way === 'to_computer') return dropMoveOut(deps, at, by)
   // The workspace may have made the chat although its answer never came here. What does not reach it now goes when it starts again
   const there = now.state === 'failed' && now.handedAt ? await dropInWorkspace(deps, at, by) : null
   const { before, after } = await deps.db.withOrg(at.orgId, async (tx) => {
-    const before = await ownMove(tx, at, by.userId, true)
+    const before = await ownMove(tx, at, by.userId, { lock: true })
     if (before.state === 'dropped' || before.state === 'expired') return { before, after: before }
     if (before.state === 'taken' || there) throw conflict('chat_is_there', 'The chat is in the workspace already.', { chatId: before.chatId ?? there })
     if (before.state === 'taking' && before.handedAt) throw conflict('being_taken', 'The workspace is making the chat already.')

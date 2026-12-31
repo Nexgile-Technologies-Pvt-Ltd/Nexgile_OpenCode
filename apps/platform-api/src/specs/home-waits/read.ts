@@ -12,7 +12,7 @@
  * - `hidden` are the entries that the person put off until tomorrow (put-off.ts): they are not counted, or only they are (`show`).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { dateInTimeZone, DEMAND_LIMITS, HOME_PAGE_ALERTS, isDevelopmentAddress, LATE_ITEM_STATUSES, PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, testBugTitle, type WorkItemPriority, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type LongRunNeed, type OpenPointKind, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
+import { dateInTimeZone, DEMAND_LIMITS, HOME_PAGE_ALERTS, isDevelopmentAddress, LATE_ITEM_STATUSES, PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, testBugTitle, type WorkItemPriority, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type LongRunNeed, type PastWorkNeed, type OpenPointKind, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
 import { automationActionsOf } from '../../automations/authz.ts'
 import { waitsForSql, waitsSql, placesOf } from '../../drift/differences/store.ts'
 import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
@@ -48,7 +48,7 @@ import { wrongCode } from './wrong-code.ts'
 import { ownerOf } from '../source-changes/rows.ts'
 import { rewordedIds, wordsAreSettled } from '../work-items/begun-with.ts'
 import { uuidArray } from '../work-items/rules.ts'
-import { inOrder, weighed, weighedAlert, weighedRun } from './order.ts'
+import { inOrder, weighed, weighedAlert, weighedPast, weighedRun } from './order.ts'
 import { cut, firstLine } from './words.ts'
 import { ofToday } from '../past-work/today.ts'
 
@@ -114,6 +114,8 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgI
     page_alert: may('document.edit') && !who.seesNoCode,
     old_system: may('document.edit') && !who.seesNoCode,
     long_run: may('document.edit') && !who.seesNoCode && deps.flags.isEnabled('specs.recovery_runs', at) && fullDepthOn(deps.flags, at.orgId, at.userId),
+    // a repository may be closed to them (`past-work/reads.ts`); then the page says so, and here is no number of it
+    past_work: (may('document.edit') || may('workItem.write')) && !who.seesNoCode && fullDepthOn(deps.flags, at.orgId, at.userId),
     written_page: may('spec.create') && fullDepthOn(deps.flags, at.orgId, at.userId),
     suggestion: may('suggestion.decide'),
     proposed_point: may('document.edit') && deps.flags.isEnabled(OPEN_POINTS_FLAG, at),
@@ -877,7 +879,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
     const rows = await tx.named('specs.home.waits.long_runs')<Counted & { id: string; needs: LongRunNeed; waiting: number; since: Date }>`
       with r as (
         select r.id, r.org_id, case when r.state = 'planned' then 'tree' when r.state = 'paused' then 'go_on' else 'pages' end as needs,
-          case when r.state = 'planned' then coalesce(r.planned_at, r.created_at) when r.state = 'paused' then r.updated_at else r.ended_at end as since
+          case when r.state = 'planned' then coalesce(r.read_at, r.planned_at, r.created_at) when r.state = 'paused' then r.updated_at else r.ended_at end as since
         from recovery_runs r
         where r.org_id = ${tx.orgId} and r.project_id = ${project.id} and r.kind = 'write' and coalesce(r.started_by, r.created_by) = ${reader.userId}::uuid
           and ((r.state = 'planned' and r.way = 'tree') or (r.state = 'paused' and r.pause <> 'daily_limit') or r.ended_at >= ${from})
@@ -905,6 +907,24 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       needs: r.needs,
       waiting: r.waiting,
     }))
+  },
+
+  /**
+   * PAS-2: the reading of the work already done, for the person who started it: it is paused until somebody lets it go on, or it is over and finished
+   * items of it are neither work items nor taken out. Of a reading that somebody stopped, what was found until then waits the same way.
+   */
+  async past_work(q) {
+    const { tx, project, reader } = q
+    const from = new Date(reader.now.getTime() - PROJECT_HOME_LIMITS.writtenPageDays * DAY_MS)
+    const rows = await tx.named('specs.home.waits.past_work')<Counted & { id: string; needs: PastWorkNeed; since: Date }>`
+      select p.id, case when p.state = 'paused' then 'go_on' else 'items' end as needs, coalesce(p.ended_at, p.updated_at) as since, count(*) over ()::int as total
+      from past_work p
+      where p.org_id = ${tx.orgId} and p.project_id = ${project.id} and p.started_by = ${reader.userId}::uuid and ${asked(q, tx.fragment`p.id`)}
+        and case when p.state = 'paused' then p.pause <> 'daily_limit' and ${reader.allowed.has('document.edit')}
+          else p.state in ('done', 'stopped') and coalesce(p.ended_at, p.updated_at) >= ${from} and ${reader.allowed.has('workItem.write')}
+            and exists (select 1 from past_work_items i where i.org_id = p.org_id and i.past_work_id = p.id and i.work_item_id is null and i.taken_out_at is null and i.taken_over_at is null) end
+      limit ${q.limit}`
+    return found(rows, (r) => ({ id: `past_work:${r.id}`, kind: 'past_work', ...weighedPast(r.needs), title: null, person: null, byAgent: true, since: iso(r.since), dueOn: null, needs: r.needs }))
   },
 
   /** One entry for each that waits for a person, with the step that is next. */

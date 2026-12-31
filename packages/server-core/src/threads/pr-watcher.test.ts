@@ -11,6 +11,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { type RulesInForce, setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -490,6 +491,39 @@ describe('Merge when ready', () => {
       expect(get(th.id).pr).not.toHaveProperty('mergeWhenReadyBy')
     } finally {
       setPersonRights(null)
+    }
+  })
+
+  it('is not to be had where a set of rules says that a person merges, also for one that was on before (CTL-6)', async () => {
+    const th = threadWithPr()
+    const no: RulesInForce = { rules: { mergeWhenReady: false }, saidBy: { mergeWhenReady: ['Payments'] } }
+    let strict: string[] = ['person:mia']
+    setRulesOfSessions(() => null, from => from.some(one => strict.includes(one)) ? no : null)
+    try {
+      await expect(watcher.setMergeWhenReady('ws', projectId, th.id, true, 'mia')).rejects.toThrow('The rules do not let this pull request merge by itself when it is ready (set of rules: Payments).')
+      expect(get(th.id).pr).not.toHaveProperty('mergeWhenReady')
+      github.view.reviewDecision = 'REVIEW_REQUIRED'
+      await watcher.setMergeWhenReady('ws', projectId, th.id, true, 'ana')
+      await runner.settled()
+      // The set comes while it waits
+      strict = ['person:ana']
+      github.view.reviewDecision = 'APPROVED'
+      for (let i = 0; i < 2; i++) {
+        await watcher.poll('ws', projectId, th.id)
+        await runner.settled()
+      }
+      expect(github.merges).toHaveLength(0)
+      expect(readProjectChat(root, slug).filter(e => e.kind === 'event' && e.news === 'merge_failed')).toMatchObject([{ detail: expect.stringContaining('set of rules: Payments') }])
+      // Off can always be had
+      await watcher.setMergeWhenReady('ws', projectId, th.id, false, 'ana')
+      expect(get(th.id).pr).not.toHaveProperty('mergeWhenReady')
+      strict = []
+      await watcher.setMergeWhenReady('ws', projectId, th.id, true, 'ana')
+      await watcher.poll('ws', projectId, th.id)
+      await runner.settled()
+      expect(github.merges).toEqual([{ method: 'squash', head: HEAD }])
+    } finally {
+      setRulesOfSessions(null)
     }
   })
 

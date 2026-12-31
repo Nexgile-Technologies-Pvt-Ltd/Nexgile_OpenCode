@@ -49,6 +49,21 @@ export function boxOfWords(page: Sheet, words: ReadonlyArray<Pick<WordView, 'x' 
   return { x: (left + right - width) / 2, y: (top + bottom - height) / 2, width, height }
 }
 
+/** So much of the height of a page stands there at least, so that somebody sees where on it they are. */
+const LEAST_OF_PAGE = 0.3
+/** The strip of the page in which all of these lie, as wide as the page. */
+export function boxAround(page: Sheet, places: ReadonlyArray<Pick<WordView, 'x' | 'y' | 'w' | 'h'>>): Box {
+  const whole = boxOfPage(page)
+  const sides = places.map(({ x, y, h }) => {
+    const middle = upright(page, x, y)
+    return { top: middle.y - h / 2, bottom: middle.y + h / 2 }
+  })
+  const [top, bottom] = [Math.min(...sides.map((one) => one.top)), Math.max(...sides.map((one) => one.bottom))]
+  const height = Math.min(whole.height, Math.max(bottom - top + whole.height * 0.08, whole.height * LEAST_OF_PAGE))
+  const y = Math.min(Math.max((top + bottom - height) / 2, whole.y), whole.y + whole.height - height)
+  return { ...whole, y, height }
+}
+
 /** The same around one thing, which can be as large as the page. */
 export function boxOfPiece(page: Sheet, { x, y, w, h }: Pick<WordView, 'x' | 'y' | 'w' | 'h'>): Box {
   const middle = upright(page, x, y)

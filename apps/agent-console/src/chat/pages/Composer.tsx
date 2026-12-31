@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { ApiError, Unreachable } from '../../api/client.ts'
-import { FileRow, type FileRules, useEnds, useFileDesk } from '../../files/FileField.tsx'
+import { FileRow, type FileRules, limitsOf, useEnds, useFileDesk } from '../../files/FileField.tsx'
 import { type FileLimits, isOnItsWay } from '../../files/sending.ts'
 import { problemOfCode } from '../../files/sending.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
@@ -42,6 +42,8 @@ export interface ComposerProps<Taken> {
   given?: { file: File } | null
   /** The person has come here to write. */
   isFirst?: boolean
+  /** False: something else on the page is missing before a message can go, and the page says what. */
+  isReady?(): boolean
   /** Null: it was taken, and only the conversation says so. */
   onTaken(taken: Taken | null): void
   /** Looks what holds now. */
@@ -62,7 +64,7 @@ export function moveDraft(from: string, to: string): void {
 }
 export const hasDraft = (place: string): boolean => (drafts.get(place) ?? '').trim() !== ''
 
-export function Composer<Taken>({ area, agent, files: rules, send, newest, at, draft, wanted = null, given = null, isFirst = false, onTaken, onFailed, children }: ComposerProps<Taken>) {
+export function Composer<Taken>({ area, agent, files: rules, send, newest, at, draft, wanted = null, given = null, isFirst = false, isReady, onTaken, onFailed, children }: ComposerProps<Taken>) {
   const { t } = useTexts()
   const { voice } = useConsole()
   const id = useId()
@@ -78,7 +80,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
   const sent = useRef<{ text: string; files: string[]; key: string; behind: number } | null>(null)
   const isBusy = useRef(false)
   const words = text.trim()
-  const limits: FileLimits = { types: null, most: rules?.most ?? 0 }
+  const limits: FileLimits = rules ? limitsOf(rules) : { types: null, most: 0 }
   const own = keys.flatMap((key) => desk?.known.get(key) ?? [])
   const isComing = own.some(isOnItsWay)
   useEnds(own, limits)
@@ -121,6 +123,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
     if (isComing) return voice.say(t('chat.files.wait'))
     const ready = own.flatMap((file) => (file.state === 'ready' && file.id !== null ? [{ key: file.key, id: file.id }] : []))
     if (words === '' && ready.length === 0) return field.current?.focus()
+    if (isReady && !isReady()) return
     const files = ready.map((file) => file.id)
     if (sent.current?.text !== words || sent.current.files.join() !== files.join()) sent.current = { text: words, files, key: crypto.randomUUID(), behind: newest?.number ?? 0 }
     isBusy.current = true

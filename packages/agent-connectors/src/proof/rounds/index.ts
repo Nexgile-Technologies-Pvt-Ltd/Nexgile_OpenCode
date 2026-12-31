@@ -2,6 +2,7 @@
 import type { Round } from '../round.ts'
 
 export const ROUNDS: Readonly<Record<string, () => Promise<Round>>> = {
+  algolia: async () => (await import('./algolia.ts')).algolia,
   apollo: async () => (await import('./apollo.ts')).apollo,
   arxiv: async () => (await import('./arxiv.ts')).arxiv,
   asana: async () => (await import('./asana.ts')).asana,
@@ -10,6 +11,7 @@ export const ROUNDS: Readonly<Record<string, () => Promise<Round>>> = {
   clickup: async () => (await import('./clickup.ts')).clickup,
   confluence: async () => (await import('./confluence.ts')).confluence,
   'confluence-data-center': async () => (await import('./confluence.ts')).confluence,
+  contentful: async () => (await import('./contentful.ts')).contentful,
   discord: async () => (await import('./discord.ts')).discord,
   docusign: async () => (await import('./docusign.ts')).docusign,
   dropbox: async () => (await import('./dropbox.ts')).dropbox,
@@ -28,6 +30,7 @@ export const ROUNDS: Readonly<Record<string, () => Promise<Round>>> = {
   linear: async () => (await import('./linear.ts')).linear,
   linkedin: async () => (await import('./linkedin.ts')).linkedin,
   'microsoft-365': async () => (await import('./microsoft-365.ts')).microsoft365,
+  n8n: async () => (await import('./n8n.ts')).n8n,
   notion: async () => (await import('./notion.ts')).notion,
   salesforce: async () => (await import('./salesforce.ts')).salesforce,
   'sap-s4hana': async () => (await import('./sap-s4hana.ts')).sapS4hana,

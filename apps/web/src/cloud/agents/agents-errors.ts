@@ -17,6 +17,7 @@
  */
 import type { PlaceProblem } from '@nexgile/platform-client'
 import { formatList } from '../../format'
+import { ruleSetWords } from '../../rule-sets/refusal'
 import { apart } from '../../shell/display'
 import { codeOf, detailNumber, detailString, detailStrings, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { PLACE_PROBLEM_KEYS, POOL_PROBLEM_KEYS } from './state-labels'
@@ -61,6 +62,7 @@ export const MACHINE_REFUSAL_KEYS: Readonly<Record<string, string>> = {
   machine_clock: 'cloud.workspace.machine.refused.clock',
   machine_not_ready: 'cloud.workspace.machine.refused.notReady',
   machine_not_trusted: 'cloud.workspace.machine.refused.notTrusted',
+  machine_no_card: 'cloud.workspace.machine.refused.noCard',
   machine_full: 'cloud.workspace.machine.refused.full',
   machine_emptied: 'cloud.workspace.machine.refused.emptied',
 }
@@ -105,6 +107,8 @@ export function agentsProblem(error: unknown, opts: { onWorkspace?: boolean } = 
   if (code === 'capacity_full') return { key: 'cloud.capacity.full' }
   if (code === 'confirm_mismatch') return { key: 'cloud.workspace.delete.mismatch' }
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
+  const rules = ruleSetWords(error)
+  if (rules) return rules
   if (status === 403 || code === 'forbidden') return { key: 'cloud.common.notAllowed' }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
   const requestId = requestIdOf(error)

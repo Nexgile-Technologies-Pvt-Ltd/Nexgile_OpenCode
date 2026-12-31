@@ -1,0 +1,27 @@
+id: search-news
+title: Search the news
+connection: press
+call: { search: "${input.words}", finds: news, since: "${input.since}", until: "${input.until}", limit: 5 }
+input:
+  type: object
+  properties:
+    words: { type: string, title: What is searched, description: A few plain words. Never the name or the number of a customer., minLength: 1, maxLength: 300 }
+    since: { type: string, title: Since when, description: 'A day such as "2027-01-31", or "day", "week", "month" or "year".' }
+    until: { type: string, title: Until when, description: 'The last day that counts, only beside a first one.' }
+  required: [words]
+output:
+  type: array
+  maxItems: 5
+  items:
+    type: object
+    properties:
+      title: { type: string }
+      address: { type: string, format: uri }
+      changed_at: { type: string }
+      text: { type: string }
+      by: { type: string }
+    required: [title, address, text]
+state: approved
+source: { kind: person, ref: Mia Berg }
+owner: role:logistics-lead
+valid: { from: 2027-01-01, until: null }

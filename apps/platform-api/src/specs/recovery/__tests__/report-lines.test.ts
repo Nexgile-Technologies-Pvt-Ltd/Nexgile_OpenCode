@@ -1,5 +1,6 @@
 /** WHL-5: a sentence of the tree as a line of the report (report-lines.ts). */
 import { describe, expect, test } from 'bun:test'
+import { foldersToName } from '../report.ts'
 import { withoutFiles } from '../report-lines.ts'
 
 describe('the files that a sentence names at its end', () => {
@@ -25,4 +26,9 @@ describe('the files that a sentence names at its end', () => {
     for (const s of [`x (${'a.md; '.repeat(20_000)}`, `${'(a '.repeat(20_000)}b.md)`, `x (${'a.'.repeat(20_000)}md)`]) withoutFiles(s)
     expect(performance.now() - from).toBeLessThan(500)
   })
+})
+
+test('what was left out names folders, and not the top of the repository (WLK-2)', () => {
+  expect(foldersToName(['/', 'scripts/', 'tools/'])).toEqual(['scripts/', 'tools/'])
+  expect(foldersToName(['/'])).toEqual([])
 })

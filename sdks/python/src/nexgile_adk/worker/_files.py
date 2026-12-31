@@ -55,7 +55,7 @@ class Files:
         return self._read(file)
 
     def give(self, name: str, data: bytes | bytearray | memoryview, *, type: str | None = None) -> str:
-        """Hands a file over that the function has made, of 50 MB at most.
+        """Hands a file over that the function has made, of 50 MB at most, or as much as the area takes when that is more: 100 MB.
 
         ``return {"letter": call.files.give("letter.pdf", data)}``: what it gives stands for the file in the output, at a field that is made with ``data.file()``.
         One that is in no output is deleted. ``type`` is what it is, when you know it. The Runtime looks for itself.

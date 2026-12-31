@@ -130,6 +130,7 @@ somebody asks for it, so a name that is changed in a document is the name on the
 | a `component` block with a `kind` | a part of that kind; with `part_of` too, or as `kind: piece`, a piece |
 | a `component` block without one | a piece of the document's part; in an overview, a service |
 | an `integration` sheet | a system of others |
+| a document of the scope Service that has one `integration` sheet, nothing else, and a title such as "Cardway integration" | that system of others, called Cardway: such a page is about nothing that we run |
 | a row of the Services table of an overview | a part |
 | a name in `depends_on` that nobody describes | a box that says "not written yet" |
 
@@ -337,7 +338,7 @@ map stays what the documents say:
 | a new piece or job of a part | a block in the part's own document; in the overview, with `part_of`, when it has none |
 | another name of a box with a document of its own | the document's title, and its first heading when that said the same |
 | another name of another box | the `title` of its block |
-| another line | the `responsibility` of its block, else the first sentence of its document |
+| another line | the `responsibility` of its block, else the first sentence of its document (on the map without the lines of code that prove it) |
 | a new arrow | an entry of `depends_on` in the block of the box it starts at |
 | there is such a part (`confirm`) | its block without `concluded_from`: an agent concluded it, and now a person says it |
 
@@ -487,6 +488,11 @@ what each document points at:
   The desktop app shows such a reference in a steering file as text ("file in the repository acme/api: …"), never as a
   missing file, unless the file is there: the project folder is a checkout of that repository (one of its Git remotes),
   or holds a checkout of it under its full name.
+  **How a reference reads.** On the page, in the cards beside it and in the text beside the map a reference is its file and its lines,
+  `cancel-order.ts:7-14`, a folder with a slash behind it. Two files of one name say as much of their folders as tells
+  them apart (`desk/src/main.ts`, `shop-web/src/main.ts`), one path in two repositories the repository too. The title has
+  the whole path. The document itself is not changed: copying, exporting and searching use the reference as it is
+  written, and while you edit, a caret inside it shows it so.
 - **Outside links**: an address with a scheme (`https://…`, `mailto:`) or starting `//`. They are listed but never
   opened by the service.
 - A path that climbs above the repository root is `outside_repo`, and so is a reference that starts with `/`
@@ -755,7 +761,8 @@ reverse engineering run can leave out what is covered and name what is not.
 
 **Designs** (`/o/<org>/specs/<KEY>/design`) opens with [the map of the system](#the-map-of-the-system)
 (MAP-2, `apps/web/src/specs/design-map/`). At the left stands what there is: the whole system, the parts that run, the pieces that
-several parts use, the designs of the features, the decisions, and what must not be touched.
+several parts use, the designs of the features, the decisions, and what must not be touched. With `specs.full_depth` the pages about the whole
+system, such as the overview, stand below **Whole system**.
 
 - **Map, List, Text.** The picture and the list are made from the same answer, so they say the same: the same boxes in the
   same order, with their lines, what is known of the code, and their arrows. In a window of less than 768 pixels, and with
@@ -764,8 +771,8 @@ several parts use, the designs of the features, the decisions, and what must not
 - **Two of one name** are told apart by the short name of their document: "Checkout service" and "Checkout service (…-2)", on the
   map, in the list, at the left and where an arrow is drawn. The form that changes a box has its name as it is written.
 - **At most 12 boxes** on a level. Of more, those with the fewest arrows are joined, each kind into one box with a number ("9 more
-  services"), and a press shows them. A box that differs from the code, or that somebody works on, is joined last; a group says how many
-  in it differ.
+  services"), and a press shows them. What several parts share is joined first, so that what runs is seen without a press as long as
+  there is room. A box that differs from the code, or that somebody works on, is joined last; a group says how many in it differ.
 - **State, Work, Tests, Changes** (MAP-3): a switch under the picture and over the list says which of [the four](#what-each-box-says) the
   boxes show, one at a time, and under it what each word on the map means. Each state has a border of its own too, so that they are told
   apart without colour. It is in the address (`?show=work`), and on paper the meanings stand under the map. In a narrow window the list
@@ -776,7 +783,7 @@ several parts use, the designs of the features, the decisions, and what must not
   pieces too, a group those of all that it joins. The boxes say then only that their text and the code differ. The bar says how many features are placed.
   - **A press on a mark** looks at the feature: its parts and the arrows between them stay strong, the others step back, and numbers at the boxes show the way of a request
     where its design says one. Under the picture a card says where it lives and what says so, with its flags, work, tests, design and lines of code, each one press away, and
-    the way to its page. None of its parts is joined with others while one looks. A second press, the cross or Escape shows all again.
+    the way to its page. Of a design that nobody wrote yet it has [the place](features.md#how-a-feature-works-inside). None of its parts is joined with others while one looks. A second press, the cross or Escape shows all again.
   - **A press on a part** marks it, or opens it when it has pieces, and the card has its text, features, flags, work, tests and code with their numbers.
   - **Say where it lives**, for whoever may edit the page: carry the mark with the mouse to another part, or from the line under the picture that has the features that are not on the map yet; or tick
     the parts in a list, which is also the way with the keys and with a finger (a finger moves the map). A note says what changed, with **Undo**.
@@ -800,6 +807,8 @@ several parts use, the designs of the features, the decisions, and what must not
 - **Changes** of somebody else, such as another name of a part, come by themselves; what is open stays open.
 - **Forms:** whoever may suggest gets **+** (new part, piece, arrow) and **Change its words** on the page of a box. What they write is an
   edit or a suggestion, as [above](#what-is-written-on-the-map). A Viewer has none of them.
+  The map has at most 160 characters of a long first sentence, and the form says so: another line takes the place of the whole sentence, so one that still
+  ends with "…" is not taken.
 - **Take it along:** as a picture (PNG), or printed on one page of A4. Both are on light paper.
 - **No design yet:** read it from the code, start with a photo of a drawing on paper (it goes to the agent, with a request to
   suggest the parts), or write the first part down.

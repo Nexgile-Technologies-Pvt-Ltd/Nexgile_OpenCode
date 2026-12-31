@@ -347,9 +347,10 @@ export type AgentChatDelivered = (typeof AGENT_CHAT_DELIVERED)[number]
  * stopped it while it streamed. `running_limit`, `runner_time_limit` and `plan_limit`: the agent's workspace could not
  * start, because as many run as the plan allows, because the month's runner time is used, or because of another limit of
  * the plan. `budget_ended`: a budget in money of the person or the organisation is used up. `code_unavailable`: the workspace could not get the one repository that the answer had to read (an area of a
- * long recovery run). `context_full`: what the agent read left the model no room for an answer.
+ * long recovery run). `context_full`: what the agent read left the model no room for an answer. `mistakes`: its calls failed again
+ * and again, one after another, so it was stopped.
  */
-export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached', 'running_limit', 'runner_time_limit', 'plan_limit', 'budget_ended', 'code_unavailable', 'context_full', 'model_away'] as const
+export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached', 'running_limit', 'runner_time_limit', 'plan_limit', 'budget_ended', 'code_unavailable', 'context_full', 'model_away', 'mistakes'] as const
 export type AgentChatErrorCode = (typeof AGENT_CHAT_ERROR_CODES)[number]
 
 /** The markers an answer cites with, as the prompt asks for them (`item`: a work item of the project, AGT-1; `file`: an attachment of the chat, AGT-4.2). */
@@ -529,7 +530,8 @@ export type AgentChatTargetType = (typeof AGENT_CHAT_TARGET_TYPES)[number]
  * agent proposed, and the version it had then: applying it once the item changed answers 409 `version_conflict`). It
  * either moves the item to another phase (`phase`; null: no phase) or cancels it (`cancel`), never both; a cancel with
  * `duplicateOf` merges the item into that one (it is canceled as its duplicate, and each item's discussion names the
- * other). `reason` is the agent's one sentence on why.
+ * other). Or it adds lines to the item's Done when (`addDoneWhen`, WLK-6): what stands there stays. `reason` is the agent's
+ * one sentence on why.
  */
 export const AgentChatItemChange = z.strictObject({
   item: z.strictObject({ id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(WORK_ITEM_LIMITS.titleChars * 2) }),
@@ -537,6 +539,7 @@ export const AgentChatItemChange = z.strictObject({
   phase: z.strictObject({ id: Id, name: z.string().max(100) }).nullable().optional(),
   cancel: z.literal(true).optional(),
   duplicateOf: z.strictObject({ id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(WORK_ITEM_LIMITS.titleChars * 2) }).optional(),
+  addDoneWhen: z.array(z.string().min(1).max(AGENT_CHAT_LIMITS.workItemAcceptanceLineChars)).min(1).max(AGENT_CHAT_LIMITS.workItemAcceptanceLines).optional(),
   reason: z.string().max(AGENT_CHAT_LIMITS.itemChangeReasonChars * 2),
 })
 export type AgentChatItemChange = z.infer<typeof AgentChatItemChange>

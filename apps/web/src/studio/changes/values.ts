@@ -178,6 +178,13 @@ export const mailFact: Phrase = (value, say) => {
   const { label, value: own } = fieldsOf(value)
   return `${any(label, say)}: ${any(own, say)}`
 }
+/** A tool that people without an account may have, and how they prove first that the result is theirs. */
+export const visitorTool: Phrase = (value, say) => {
+  const { use, proof } = fieldsOf(value)
+  const { email, number } = fieldsOf(proof)
+  const tool = plain(use, say)
+  return email !== undefined ? say.t('studio.changes.visitorTool.email', { tool }) : number !== undefined ? say.t('studio.changes.visitorTool.number', { tool }) : tool
+}
 /** The subject of an email in the first of its languages. */
 export const mail: Phrase = (value, say) => {
   const texts = fieldsOf(fieldsOf(value).texts)
@@ -329,7 +336,7 @@ export const keyParts: Phrase = (value, say) => (Array.isArray(value) && value.l
 
 export const callKind: Phrase = (value, say) => {
   const call = fieldsOf(value)
-  const kind = 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'skill' in call ? 'skill' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'ask_facts' in call ? 'ask_facts' : 'files_in' in call ? 'files' : 'fetch' in call ? 'fetch' : 'put' in call ? 'put' : 'make_folder' in call ? 'make_folder' : 'remove_file' in call ? 'remove_file' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
+  const kind = 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'skill' in call ? 'skill' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'ask_facts' in call ? 'ask_facts' : 'ask_web' in call ? 'ask_web' : 'files_in' in call ? 'files' : 'fetch' in call ? 'fetch' : 'put' in call ? 'put' : 'make_folder' in call ? 'make_folder' : 'remove_file' in call ? 'remove_file' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
   return kind ? wordOf('call', kind, say) : any(value, say)
 }
 /** A folder, or the record that has the files. */
@@ -366,6 +373,12 @@ export const approved: Phrase = (value, say) => {
   return say.t('studio.changes.value.approvedBy', { who: who(by ?? MISSING, say), at: moment(at, say) })
 }
 /** Where an entry comes from: "the document refunds.pdf, page 4". */
+/** How the lists stand that an agent reads and writes, place by place. */
+export const formsOfLists: Phrase = (value, say) => {
+  const forms = fieldsOf(value)
+  const said = (['as', 'input', 'tools', 'knowledge', 'answer'] as const).flatMap((place) => (has(forms[place]) ? [say.t(`studio.changes.value.listsAt.${place}`, { form: word('lists')(forms[place], say) })] : []))
+  return said.length > 0 ? formatList(said) : raw(value)
+}
 export const sources: Phrase = (value, say) =>
   itemsOf(value).map((source) => {
     const { kind, ref, place } = fieldsOf(source)

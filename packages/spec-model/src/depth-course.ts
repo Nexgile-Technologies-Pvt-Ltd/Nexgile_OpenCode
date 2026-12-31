@@ -188,8 +188,8 @@ export function afterFill(c: RequirementCourse, fill: RequirementFill | null, o:
     const said = f.is === 'gap' ? fill?.findings.get(i) : undefined;
     if (!said) return f;
     const { filled } = said;
-    // somebody will read the other value in its source: people hear of it, whatever the page says now
-    const isTold = f.kind === 'sources_differ';
+    // somebody will read the other value in its source: people hear of it, whatever the page says now, unless one of them decided it
+    const isTold = f.kind === 'sources_differ' && !(filled.do === 'change' && filled.isDecided);
     switch (filled.do) {
       case 'criteria':
         return { ...f, is: isTold ? 'told' : 'changed' };
@@ -204,6 +204,12 @@ export function afterFill(c: RequirementCourse, fill: RequirementFill | null, o:
       }
       case 'nothing':
         return { ...f, is: isTold ? 'told' : 'none', said: filled.why };
+      case 'decided':
+        return { ...f, is: 'none', said: `"${cut(filled.words, DEPTH_CHARS.why - 2)}"` };
+      // the page says it, or asks somebody already
+      case 'answered':
+      case 'asked':
+        return { ...f, is: isTold ? 'told' : 'none', said: `"${cut(filled.words, DEPTH_CHARS.why - 2)}"` };
       default:
         return f;
     }

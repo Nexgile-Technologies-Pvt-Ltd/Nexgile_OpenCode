@@ -13,6 +13,7 @@ import { ApiError } from '../../http/errors.ts'
 import { requireRecentAuth } from '../../modules/identity/recent-auth.ts'
 import { contentDisposition } from '../../modules/storage/object-store.ts'
 import { studioEnv } from '../env.ts'
+import { judgesPrograms } from '../judges/on.ts'
 import { actorOf, standingIn } from '../projects/routes.ts'
 import type { ReleaseEnv } from './env.ts'
 import { setKey, signingOf, updateSigning } from './keys.ts'
@@ -35,6 +36,7 @@ const GZIP = 'application/gzip'
 export const releaseEnvOf = (deps: AppDeps): ReleaseEnv => ({
   ...studioEnv(deps), notifier: deps.notifier, namesOwners: (orgId) => deps.flags.holds('studio.gaps.lib', { orgId }),
   signsAgain: (orgId) => deps.flags.isEnabled('studio.gaps.cnx', { orgId }), saysHowBad: (orgId) => deps.flags.holds('studio.gaps.qua', { orgId }),
+  triesPrograms: (orgId) => judgesPrograms(deps.flags, { orgId }),
   asksKnownAnswers: (orgId) => deps.flags.holds('studio.gaps.dat', { orgId }),
   encryptForOrg: (tx, c, plaintext) => deps.keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => deps.keys.decryptForOrg(tx, c, value),
 })

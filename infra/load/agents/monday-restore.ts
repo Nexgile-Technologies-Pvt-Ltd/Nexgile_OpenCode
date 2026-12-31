@@ -116,6 +116,12 @@ export async function goBack(monday: Monday, copy: Copy, accepted: ReadonlySet<s
     return status === 200 ? true : null
   }
   for (const area of [AREA, EMPTY_AREA]) await until(`the area ${area} is open`, () => opened(area), 2 * 60_000)
+  // a stop that was taken away since the copy holds again, and an operator takes it away once more
+  const { stops } = (await installation.call('operator', 'GET', '/stops')).body as { stops: Array<{ stopId: string }> }
+  for (const { stopId } of stops) {
+    const { status } = await installation.call('operator', 'DELETE', `/stops/${stopId}`, { reason: 'It was taken away before the restore.' })
+    if (status !== 204) notes.push(`a stop that came back with the copy could not be taken away: ${status}`)
+  }
   // whoever was signed in is not any more
   const { normalAfterMs, after } = await untilNormal(monday, { ...trier, person: await installation.signIn(trier.id) }, usualFirstWordMs, performance.now())
   if (normalAfterMs === null) notes.push(`after the restore not normal: ${JSON.stringify(after)}`)

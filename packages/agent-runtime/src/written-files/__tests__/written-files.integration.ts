@@ -10,7 +10,7 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../../content-checks/index.ts'
 import type { JsonObject } from '../../contracts/index.ts'
 import { createDocumentReader, OfficeAway, type Printed, type Printer } from '../../documents/index.ts'
-import { FileParts, MOST_OF_A_FILE, scannerAt } from '../../files/index.ts'
+import { FileParts, MOST_OF_A_MADE_FILE, scannerAt } from '../../files/index.ts'
 import { TEST_VIRUS, type TestScanner, testClamd } from '../../files/testing/index.ts'
 import { flow, packageWith, workflowFile } from '../../interpreter/__tests__/made-up.ts'
 import { KEYS, RunsWorld } from '../../runs/__tests__/world.ts'
@@ -200,7 +200,7 @@ describe('the versions of a name', () => {
   })
 
   test('a file has at most 50 MB', async () => {
-    const large = service({ writer: { write: async () => ({ ok: true, bytes: new Uint8Array(MOST_OF_A_FILE + 1), holds: [] }) } })
+    const large = service({ writer: { write: async () => ({ ok: true, bytes: new Uint8Array(MOST_OF_A_MADE_FILE + 1), holds: [] }) } })
     expect(await large.write(await newCase(), file(''))).toMatchObject({ kind: 'refused', code: 'file_not_written', message: expect.stringContaining('larger than 50 MB') })
   })
 
@@ -329,7 +329,7 @@ describe('a PDF', () => {
   test('has at most 50 MB, counts for what the case may have, and a stop leaves nothing of it', async () => {
     const by = await newCase()
     const letter = (await service().write(by, { ...file('one'), as: 'docx' })) as FileWritten & { bytes: Uint8Array }
-    const large = service({ printer: { print: async () => ({ ok: true, pdf: new Uint8Array(MOST_OF_A_FILE + 1) }) } })
+    const large = service({ printer: { print: async () => ({ ok: true, pdf: new Uint8Array(MOST_OF_A_MADE_FILE + 1) }) } })
     expect(await large.print(by, { ...letter, isTrial: false })).toMatchObject({ kind: 'refused', code: 'pdf_not_made', message: 'List.pdf would be larger than 50 MB. Give it less data, or write several files.' })
     expect(await service({ printer: printer(), most: { files: 1, bytes: 1000 } }).print(by, { ...letter, isTrial: false })).toMatchObject({ kind: 'refused', code: 'too_many_files' })
     const stop = new AbortController()

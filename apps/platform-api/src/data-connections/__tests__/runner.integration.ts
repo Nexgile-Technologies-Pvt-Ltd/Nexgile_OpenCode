@@ -6,7 +6,7 @@ import type { Person } from '../../../test/helpers/two-orgs.ts'
 import { inLines } from '../runner-routes.ts'
 import { type DataWorld, dataWorld, openShop, PASSWORD } from './data-world.ts'
 
-const NOTHING = { databases: [], tables: null, named: null }
+const NOTHING = { databases: [], tables: null, named: null, notes: null }
 const SLOW = 'select count(*) as n from orders a cross join orders b cross join (select id from orders limit 8) c'
 
 let x: DataWorld
@@ -52,7 +52,7 @@ async function until(what: () => Promise<boolean>, ms = 10_000): Promise<void> {
 describe('what a session sees', () => {
   test('is what its person may ask, without an address, an account or a password', async () => {
     const list = await read({ what: 'list' })
-    expect(list).toEqual({ databases: [{ name: 'sales', about: 'Orders and customers', system: 'postgresql', state: 'ready', tables: 4, readAt: expect.any(String), limits: { seconds: 60, rows: 1_000, bytes: 1e14, dayBytes: 1e14, usedToday: expect.any(Number) } }], tables: null, named: null })
+    expect(list).toEqual({ databases: [{ name: 'sales', about: 'Orders and customers', system: 'postgresql', state: 'ready', tables: 4, readAt: expect.any(String), limits: { seconds: 60, rows: 1_000, bytes: 1e14, dayBytes: 1e14, usedToday: expect.any(Number) } }], tables: null, named: null, notes: null })
     const all = JSON.stringify([list, await read({ what: 'describe', connection: 'SALES' }), await read({ what: 'describe', connection: 'sales', table: 'orders' })])
     for (const secret of [PASSWORD, shop.reader, shop.name, '127.0.0.1', 'board room']) expect(all).not.toContain(secret)
   })
@@ -224,5 +224,18 @@ describe('while a question runs', () => {
     await x.w.t.admin`delete from workspace_access where workspace_id = ${theirs}`
     expect(await answer).toMatchObject({ line: 'answer', answer: { state: 'stopped', reason: 'stopped', rows: null } })
     await until(async () => (await running()) === 0)
+  }, 30_000)
+
+  test('a workspace that is deleted in the middle gets no rows, and none after it', async () => {
+    const theirs = await x.workspace()
+    const id = Bun.randomUUIDv7()
+    const answer = askIt(SLOW, { workspace: theirs, id })
+    await until(async () => (await running()) === 1)
+    await x.w.t.admin`update workspaces set state = 'deleting', desired_state = 'deleted' where id = ${theirs}`
+    expect(await answer).toMatchObject({ line: 'answer', answer: { state: 'stopped', reason: 'stopped', rows: null } })
+    await until(async () => (await running()) === 0)
+    expect(await kept(id)).toMatchObject({ state: 'stopped' })
+    expect(await askIt('select 1 as one', { workspace: theirs })).toEqual({ line: 'no', why: 'no_right' })
+    expect(await read({ what: 'list' }, { workspace: theirs })).toEqual(NOTHING)
   }, 30_000)
 })

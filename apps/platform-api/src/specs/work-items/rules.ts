@@ -68,6 +68,22 @@ export function sectionThatFits(text: string): string {
 }
 
 export const isTooLongForSection = (text: string | null | undefined): boolean => Boolean(text) && bytes(text as string) > WORK_ITEM_LIMITS.sectionBytes
+/** WLK-6: what is wrong with these lines of a Done when together, in words that follow its name; null: nothing. */
+export function tooMuchDoneWhen(lines: readonly string[]): string | null {
+  if (lines.length > WORK_ITEM_LIMITS.acceptanceLines) return `would have more than ${WORK_ITEM_LIMITS.acceptanceLines} lines`
+  return isTooLongForSection(lines.join('\n')) ? `would be longer than ${WORK_ITEM_LIMITS.sectionBytes} bytes` : null
+}
+/** Of these lines, by their place, those that a Done when has not yet: small and large letters, spaces and a full stop make no other line. */
+export function newDoneWhen(there: readonly string[], lines: readonly string[]): number[] {
+  const same = (line: string) => line.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').replace(/[.\s]+$/, '')
+  const known = new Set(there.map(same))
+  return lines.flatMap((line, n) => {
+    const words = same(line)
+    if (known.has(words)) return []
+    known.add(words)
+    return [n]
+  })
+}
 
 /** Equal as stored: arrays element by element, everything else by value. */
 export function sameValue(a: unknown, b: unknown): boolean {

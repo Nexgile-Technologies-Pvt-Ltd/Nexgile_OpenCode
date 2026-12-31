@@ -1286,8 +1286,8 @@ actions:
       en: "It goes to the bin, where a person can take it out again for 93 days. A folder has to be empty."
       de: "Sie kommt in den Papierkorb, aus dem eine Person sie 93 Tage lang zurückholen kann. Ein Ordner muss leer sein."
     words:
-      en: [remove a document, throw away a file, move a file to the bin, delete a folder]
-      de: [Dokument entfernen, Datei wegwerfen, Datei in den Papierkorb legen, Ordner löschen]
+      en: [remove a document, throw away a file, move a file to the bin, delete a folder, delete a document]
+      de: [Dokument entfernen, Datei wegwerfen, Datei in den Papierkorb legen, Ordner löschen, Dokument löschen]
     docs: https://learn.microsoft.com/en-us/graph/api/driveitem-delete
     changes: true
     undo: null
@@ -3355,8 +3355,8 @@ actions:
       en: "Takes away the filter of one column, or of all of them. Nothing in the table changes, and \"filter-table\" sets a filter again."
       de: "Nimmt den Filter einer Spalte weg oder die Filter aller Spalten. In der Tabelle ändert sich nichts, und „filter-table“ setzt wieder einen Filter."
     words:
-      en: [remove the filter in excel, unhide filtered rows, reset autofilter]
-      de: [Filter in Excel entfernen, gefilterte Zeilen einblenden, Autofilter zurücksetzen]
+      en: [remove the filter in excel, unhide filtered rows, reset autofilter, take the filter off a table]
+      de: [Filter in Excel entfernen, gefilterte Zeilen einblenden, Autofilter zurücksetzen, Filter aus der Tabelle nehmen]
     docs: https://learn.microsoft.com/en-us/graph/api/table-clearfilters
     changes: true
     undo: null
@@ -3708,8 +3708,8 @@ actions:
       en: "Shows which one it is first. The cells behind it stay. Nothing brings the chart back, but it can be made again."
       de: "Zeigt vorher, welches es ist. Die Zellen dahinter bleiben. Nichts bringt das Diagramm zurück, aber es lässt sich neu anlegen."
     words:
-      en: [remove a chart from excel, take the diagram out, throw away a graph]
-      de: [Diagramm aus Excel entfernen, Schaubild herausnehmen, Grafik wegwerfen]
+      en: [remove a chart from excel, take the diagram out, throw away a graph, remove a chart from a spreadsheet]
+      de: [Diagramm aus Excel entfernen, Schaubild herausnehmen, Grafik wegwerfen, Diagramm aus einer Tabelle löschen]
     docs: https://learn.microsoft.com/en-us/graph/api/chart-delete
     changes: true
     undo: null
@@ -4637,8 +4637,8 @@ actions:
       en: "Its channels, also those that another team shares with it, and what its members may do."
       de: "Seine Kanäle, auch solche, die ein anderes Team mit ihm teilt, und was seine Mitglieder dürfen."
     words:
-      en: [channels of a team, settings of a team, who may make channels, is the team public, is the team archived]
-      de: [Kanäle eines Teams, Einstellungen eines Teams, wer darf Kanäle anlegen, ist das Team öffentlich, ist das Team archiviert]
+      en: [channels of a team, settings of a team, who may make channels, is the team public, is the team archived, is the team private, what may the members do]
+      de: [Kanäle eines Teams, Einstellungen eines Teams, wer darf Kanäle anlegen, ist das Team öffentlich, ist das Team archiviert, ist das Team privat, was dürfen die Mitglieder]
     docs: https://learn.microsoft.com/en-us/graph/api/team-get
     changes: false
     right: [Team.ReadBasic.All, Channel.ReadBasic.All]
@@ -5169,7 +5169,7 @@ actions:
     added: 2026-12-30
     title: { en: Take a reaction back, de: Eine Reaktion zurücknehmen }
     about: { en: "Only the one of the account.", de: "Nur die des Kontos." }
-    words: { en: [remove a like, remove an emoji from a message], de: [Gefällt mir entfernen, Emoji von einer Nachricht entfernen] }
+    words: { en: [remove a like, remove an emoji from a message, take a thumbs up away], de: [Gefällt mir entfernen, Emoji von einer Nachricht entfernen, Daumen hoch wegnehmen] }
     docs: https://learn.microsoft.com/en-us/graph/api/chatmessage-unsetreaction
     changes: true
     undo: react-to-message
@@ -5413,7 +5413,7 @@ actions:
     about:
       en: "The account is in it too. With one person it is the chat that they have already. Nobody sees it before something is written in it."
       de: "Das Konto ist auch darin. Mit einer Person ist es der Chat, den es schon gibt. Niemand sieht ihn, bevor etwas darin steht."
-    words: { en: [create a group chat, chat with several people, talk with these people], de: [Gruppenchat erstellen, Chat mit mehreren Personen, mit diesen Personen sprechen] }
+    words: { en: [create a group chat, chat with several people, talk with these people, start a group chat], de: [Gruppenchat erstellen, Chat mit mehreren Personen, mit diesen Personen sprechen, Gruppenchat anfangen] }
     docs: https://learn.microsoft.com/en-us/graph/api/chat-post
     changes: true
     undo: null
@@ -5441,8 +5441,8 @@ actions:
       en: "Or to a private or shared channel, or to a chat with several people. They read then what is written there."
       de: "Oder in einen privaten oder geteilten Kanal, oder in einen Chat mit mehreren Personen. Dann lesen sie, was dort geschrieben wird."
     words:
-      en: [new member of a team, invite somebody to a channel, let somebody read a channel, add a colleague to a chat, make somebody owner]
-      de: [neues Mitglied im Team, jemanden in einen Kanal einladen, jemanden einen Kanal lesen lassen, Kollegen in einen Chat holen, jemanden zum Besitzer machen]
+      en: [new member of a team, invite somebody to a channel, let somebody read a channel, add a colleague to a chat, make somebody owner, add a person to a team]
+      de: [neues Mitglied im Team, jemanden in einen Kanal einladen, jemanden einen Kanal lesen lassen, Kollegen in einen Chat holen, jemanden zum Besitzer machen, Person zum Team hinzufügen]
     docs: https://learn.microsoft.com/en-us/graph/api/team-post-members
     changes: true
     undo: remove-member

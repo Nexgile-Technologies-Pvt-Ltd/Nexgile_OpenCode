@@ -7,6 +7,7 @@ import type { GitHubAccessHandle } from '../github/access.ts'
 import { credentialHelperValue } from '../github/gitconfig.ts'
 import type { PlatformApi } from '../platform-api.ts'
 import { sessionGitDirOf } from '../sandbox-launcher.ts'
+import { neverApproves } from '../agent-approvals.ts'
 import { ANSWER_MS, createPersonGitConnection } from './connection.ts'
 import { createPersonGit, LOOK_MS, type PersonGitOptions, type PersonGitSessions } from './index.ts'
 
@@ -41,6 +42,7 @@ export async function startPersonGit({ cfg, github, api, token, emit, mergeRefus
     configDir: cfg.configDir,
     emit,
     mergeRefusal,
+    neverApproves,
     lookMs: Math.max(1_000, LOOK_MS * cfg.timeScale),
   })
   github.setOpenAsPerson((by, remote, pull) => sessions.openPull(by, remote, pull))

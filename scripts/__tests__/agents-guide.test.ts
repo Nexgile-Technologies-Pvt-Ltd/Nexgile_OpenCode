@@ -37,7 +37,7 @@ const OF_OTHERS = new Set([
   'Accounts in this organizational directory only', 'Add New Webhook', 'Admin SDK API', 'API permissions', 'App Manifest', 'App registrations', 'App Tenant ID', 'Apps', 'Artifacts',
   'Authorized client applications', 'Bot', 'Built for your org', 'C#', 'Certificates & secrets', 'Change a delivery day', 'Copy Channel ID', 'Create a resource',
   'Create New App', 'Domain-wide delegation', 'Expose an API', 'External', 'Find a shipment', 'From a manifest', 'From Text/CSV', 'Google Drive API', 'Grant admin consent',
-  'Include HMAC Signature', 'Incoming Webhooks', 'Indexed columns', 'Install App', 'Instagram app secret', 'List settings', 'Manage apps', 'Manifest', 'OAuth & Permissions', 'OAuth 2.0',
+  'Include HMAC Signature', 'Incoming Webhooks', 'Indexed columns', 'Install App', 'Instagram app secret', 'JWT Auth', 'List settings', 'Manage apps', 'Manifest', 'OAuth & Permissions', 'OAuth 2.0',
   'Orders', 'Re-run failed jobs', 'Read Message History', 'Scoped access', 'Send on behalf', 'Sharing and permissions', 'Single Tenant', 'Teams apps', 'Turnover', 'Upload file',
   'Upload new app', 'YouTube Analytics API', 'YouTube Data API v3',
 ])
@@ -152,7 +152,7 @@ function wrongIn(call: string): string[] {
 /** A system whose guide says what cannot be taken back, and why. */
 const NO_WAY_BACK = '### What has no way back, and why'
 const parted = pagesIn(DOCS).flatMap(({ name, text }) => text.split(/^## /m).filter((part) => part.includes(NO_WAY_BACK)).map((part) => ({ name, system: part.split('\n')[0]!, table: part.split(NO_WAY_BACK)[1]!.split(/^#/m)[0]! })))
-test('the systems with many ways to change something say which of them cannot be taken back', () => expect(parted.map(({ system }) => system)).toEqual(expect.arrayContaining(['Asana', 'Trello'])))
+test('the systems with many ways to change something say which of them cannot be taken back', () => expect(parted.map(({ system }) => system)).toEqual(expect.arrayContaining(['Asana', 'Jira', 'Trello'])))
 test.each(parted)('$name: $system names each action that cannot be taken back, and no other one', ({ system, table }) => {
   const app = Object.values(APPS).find((one) => one.name === system)!
   const titles = Object.values(app.actions).filter(({ changes, undo }) => changes && undo === null).map(({ title }) => title.en)

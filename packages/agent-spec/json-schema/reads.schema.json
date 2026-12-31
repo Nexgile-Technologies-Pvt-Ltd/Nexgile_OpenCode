@@ -838,6 +838,40 @@
               "minimum": 1,
               "maximum": 100,
               "description": "The most parts of documents. It can be left out for a connection of the kind \"knowledge\": then the settings of the knowledge base say it."
+            },
+            "finds": {
+              "type": "string",
+              "enum": [
+                "pages",
+                "news",
+                "pictures",
+                "videos"
+              ],
+              "description": "Only for the web: what is looked for. \"pages\", when nothing is written. Not every search finds \"news\", \"pictures\" and \"videos\"."
+            },
+            "since": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only for the web: only what is not older, \"day\", \"week\", \"month\", \"year\" or a day such as \"2027-01-31\". \"${input.since}\" lets the agent choose."
+            },
+            "until": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only for the web, and only with a day in \"since\": the last day that counts, such as \"2027-03-31\"."
+            },
+            "country": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only for the web: the two letters of the country for which is searched, such as \"DE\". Without it, that of the settings of the connection."
+            },
+            "language": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only for the web: the two letters of the language in which is searched, such as \"de\". Without it, that of the settings of the connection."
             }
           },
           "required": [
@@ -899,6 +933,45 @@
           "required": [
             "ask_facts",
             "limit"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ask_web": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "The question, in plain words: \"${input.question}\". A service on the internet answers it from the sites that the area and this package allow, and names its sources."
+            },
+            "since": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only for the web: only what is not older, \"day\", \"week\", \"month\", \"year\" or a day such as \"2027-01-31\". \"${input.since}\" lets the agent choose."
+            },
+            "until": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only for the web, and only with a day in \"since\": the last day that counts, such as \"2027-03-31\"."
+            },
+            "country": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only for the web: the two letters of the country for which is searched, such as \"DE\". Without it, that of the settings of the connection."
+            },
+            "language": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only for the web: the two letters of the language in which is searched, such as \"de\". Without it, that of the settings of the connection."
+            }
+          },
+          "required": [
+            "ask_web"
           ],
           "additionalProperties": false
         },
@@ -1243,7 +1316,7 @@
             "max_bytes": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 52428800,
+              "maximum": 104857600,
               "description": "The largest file, in bytes."
             },
             "types": {

@@ -1,0 +1,10 @@
+id: end-of-a-sprint
+title: A sprint ends, and what is open goes into the next one
+workflow: end-sprint
+input: { board: Payments board, next: Sprint 15 }
+answers:
+  - { step: end, by: role:product-owner, answer: yes }
+expect:
+  result: ended
+  output: ["not is_missing(${output.page})", "not is_missing(${output.open}) and len(${output.open}) == 1", "not is_missing(${output.done}) and ${output.done} == 0"]
+  actions: [{ action: end-sprint-in-jira, times: 1 }]

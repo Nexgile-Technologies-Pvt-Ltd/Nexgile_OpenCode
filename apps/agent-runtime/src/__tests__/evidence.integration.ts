@@ -177,6 +177,6 @@ test('only administrators and auditors read it, and it is nowhere without the sw
   for (const path of ['', '/exceptions', '/changes', '/files']) expect((await ask(path, lea)).status, path).toBe(403)
   // what stands in one area is not in another
   expect((await ask('/changes?from=2027-01-01', lea, '/api/v1/areas/sales/evidence')).body).toEqual({ changes: [], next: null })
-  const off = await t.start({ clock, parts: () => [] }, t.settings((text) => text.replace(/^ +features: .*\n/gm, '')))
+  const off = await t.start({ clock, parts: () => [] }, t.settings((text) => text.replace(/^ +features: .*\n/gm, ''), 'as-written'))
   expect((await call(off, ada, 'GET', PATH)).status).toBe(404)
 }, 60_000)

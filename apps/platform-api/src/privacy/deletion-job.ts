@@ -582,7 +582,18 @@ async function authorsStep(ctx: DeletionStepContext): Promise<StepResult> {
         await n('spend_budgets_by', tx.named('privacy.authors_spend_budgets')`
           update spend_budgets set created_by = nullif(created_by, ${id}), updated_by = nullif(updated_by, ${id}) where created_by = ${id} or updated_by = ${id} returning id`),
         await n('spend_buckets', tx.named('privacy.spend_buckets')`delete from spend_buckets where org_id in (select id from organizations) and subject = ${`user:${id}`} returning org_id`),
+        await n('spend_places', tx.named('privacy.spend_places')`delete from spend_places where user_id = ${id} returning session_id`),
         await n('spend_notices', tx.named('privacy.spend_notices')`delete from spend_notices where subject = ${`user:${id}`} returning budget_id`),
+        // CTL-2: what they asked for goes with its reasons; what they decided about others stays, without them
+        await n('spend_requests', tx.named('privacy.spend_requests')`delete from spend_requests where user_id = ${id} returning id`),
+        await n('spend_requests_by', tx.named('privacy.authors_spend_requests')`
+          update spend_requests set first_user_id = nullif(first_user_id, ${id}), decided_by = nullif(decided_by, ${id}) where first_user_id = ${id} or decided_by = ${id} returning id`),
+        await n('spend_group_budgets', tx.named('privacy.authors_spend_group_budgets')`
+          update spend_group_budgets set owner_user_id = nullif(owner_user_id, ${id}), created_by = nullif(created_by, ${id}), updated_by = nullif(updated_by, ${id})
+          where owner_user_id = ${id} or created_by = ${id} or updated_by = ${id} returning id`),
+        await n('spend_group_choices', tx.named('privacy.spend_group_choices')`delete from spend_group_choices where user_id = ${id} returning org_id`),
+        await n('spend_group_choices_by', tx.named('privacy.authors_spend_group_choices')`update spend_group_choices set chosen_by = null where chosen_by = ${id} returning org_id`),
+        await n('spend_group_notices', tx.named('privacy.spend_group_notices')`delete from spend_group_notices where subject = ${`user:${id}`} returning budget_id`),
         await n('gateway_connections', tx.named('privacy.authors_gateway')`delete from gateway_connections where user_id = ${id} returning id`),
         await n('spec_projects', tx.named('privacy.authors_spec_projects')`update spec_projects set created_by = null where created_by = ${id} returning id`),
         await n('spec_project_members', tx.named('privacy.authors_spec_members')`update spec_project_members set added_by = null where added_by = ${id} returning user_id`),

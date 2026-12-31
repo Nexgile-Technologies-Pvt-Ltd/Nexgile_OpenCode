@@ -24,7 +24,7 @@ let people: People
 /** Each test has a database of its own: the days of one say something about the next. */
 async function begin(quality: object | null = { letters: POLITE }, { features, at = '2027-02-01T09:00:00Z' }: { features?: string[]; at?: string } = {}): Promise<void> {
   clock = new MovedClock(Date.parse(at) - Date.now())
-  t = await createInstallation(world.settings(quality, features))
+  t = await createInstallation(world.settings(quality, features), undefined, { off: features && !features.includes('quality') ? ['quality'] : undefined })
   program = await t.start({ clock, qualityTimes: TIMES })
   people = await peopleOf(program)
   await lettersIn(program)

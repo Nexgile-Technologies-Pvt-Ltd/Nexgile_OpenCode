@@ -87,7 +87,7 @@ async function arrive(at: TryAt, kind: MeetingConnectionKind): Promise<Look> {
 /** The person took the right away there. The next look is refused, and what came stays. */
 async function takeAway(at: TryAt, kind: MeetingConnectionKind): Promise<Look> {
   const { signedIn, ended, problem } = await signedInAt(at, kind)
-  if (ended > 0 && signedIn === 0) return passed({ people: ended })
+  if (ended > 0 && signedIn === 0) return passed({ signed_out: ended })
   if (signedIn === 0) return waiting('nobody_signed_in')
   if (problem && problem !== 'sign_in') return failed(wrongOf(problem))
   return waiting('still_signed_in')

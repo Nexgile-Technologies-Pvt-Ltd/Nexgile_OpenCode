@@ -18,6 +18,7 @@ interface Kept {
   commit: string
   pipeline: string
   jobs: MadeUpJob[]
+  at?: number
 }
 
 export interface NewBuild {
@@ -28,6 +29,8 @@ export interface NewBuild {
   /** Its pipeline's name: the newest build of each counts. */
   pipeline?: string
   jobs: readonly MadeUpJob[]
+  /** When it was queued. */
+  at?: number
 }
 
 const guidOf = (text: string) => {
@@ -94,6 +97,7 @@ export function createFakeAzureBuilds(refused: (status: number, message: string,
       if (area === 'build' && resource === 'builds') {
         const build = mine.find((b) => String(b.id) === id)
         if (!build) return noBuild(id!)
+        if (!what) return { status: 200, body: { id: build.id, buildNumber: `20261231.${build.id}`, sourceBranch: `refs/heads/${build.branch}`, sourceVersion: build.commit, queueTime: new Date(build.at ?? 0).toISOString(), definition: { id: numberOf(build.pipeline), name: build.pipeline }, ...RECORD[stateOfRun(build.jobs)] } }
         if (what === 'timeline') return { status: 200, body: { id: guidOf(`timeline:${build.id}`), changeId: 40, records: timeline(build) } }
         const job = what === 'logs' ? logOf(build, Number(third)) : undefined
         if (!job || job.log === null) return refused(404, `The log ${third} of the build ${id} could not be found.`, 'BuildLogNotFoundException')

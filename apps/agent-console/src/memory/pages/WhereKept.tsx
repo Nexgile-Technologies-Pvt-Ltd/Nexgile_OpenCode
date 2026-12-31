@@ -185,7 +185,7 @@ function OfService({ area, now, service, isNamed, children }: { area: AreaOfMe; 
         <Notice kind="bad">{t(forbiddenBy ? `memoryService.notHolding.${forbiddenBy}` : 'memoryService.notHolding', { service: name })}</Notice>
       ) : (
         <>
-          {!isLeaving && <p className="wrap-anywhere">{t(service.id === 'own' ? 'memoryService.leave.own' : 'memoryService.leave.now', { service: name })}</p>}
+          {!isLeaving && <p className="wrap-anywhere">{t(service.id === 'own' ? 'memoryService.leave.own' : service.join ? 'memoryService.leave.server' : 'memoryService.leave.now', { service: name })}</p>}
           {said && (
             <p className="wrap-anywhere text-secondary">
               {isLeaving ? t(other ? 'memoryService.left' : 'memoryService.broughtBack', said) : change.approvedBy ? t('memoryService.saidYes.two', { ...said, second: personName(texts, change.approvedBy) }) : t('memoryService.saidYes', said)}
@@ -198,6 +198,8 @@ function OfService({ area, now, service, isNamed, children }: { area: AreaOfMe; 
               {t('memoryService.there', { count: counts.there })} {counts.waiting > 0 && t('memoryService.waiting', { count: counts.waiting })}
             </p>
           )}
+          {!isLeaving && counts.deleting > 0 && <p>{t('memoryService.toDelete', { count: counts.deleting })}</p>}
+          {now.isStopped && !isLeaving && (state === 'moving' || counts.waiting > 0) && <p className="font-medium">{t('memoryService.stopped')}</p>}
           {!isLeaving && counts.kept > 0 && <p>{t('memoryService.kept', { count: counts.kept })}</p>}
           {service.talks && <TalksThere talks={service.talks} name={visible(now.offers.find(({ id }) => id === service.id)?.talks?.title ?? service.title)} moment={moment} />}
         </>

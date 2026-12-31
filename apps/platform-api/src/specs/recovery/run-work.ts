@@ -17,6 +17,7 @@ import { fitText } from '../fit-text.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
 import { titleKey } from '../work-items/extract.ts'
 import { projectWritingStandard } from '../templates.ts'
+import { workedOf } from './branch-pages.ts'
 import { areaOfDesigns } from './feature-designs.ts'
 import { productPagesSaid, productPageTitle } from './product-pages.ts'
 import { pagesOfReport, type ReportPage } from './report-pages.ts'
@@ -194,6 +195,7 @@ export async function workJson(tx: OrgTx, run: RunRow, userId: string, at: Date)
     const { language } = await projectWritingStandard(tx, run.projectId)
     for (const name of r.product) names.set(name, productPageTitle(name, language))
   }
+  const worked = await workedOf(tx, run.id, at)
   const helpers: RecoveryHelper[] = []
   for (const r of shown) {
     const now = r.state === 'running' ? working.find((w) => w.job.areaId === r.id) : undefined
@@ -211,6 +213,7 @@ export async function workJson(tx: OrgTx, run: RunRow, userId: string, at: Date)
       doing: now ? await doingOf(tx, run, userId, now, its, names, at) : null,
       startedAt: r.startedAt?.toISOString() ?? null,
       endedAt: r.state === 'done' || r.state === 'failed' ? (r.endedAt?.toISOString() ?? null) : null,
+      workedMs: worked.get(r.id) ?? 0,
       pages: written,
       wanted: wanted === null ? null : Math.max(wanted, written),
       done: howFar({ state: r.state, read: read.get(r.id) ?? 0, files: r.files, pages: written, wanted }),
@@ -219,7 +222,7 @@ export async function workJson(tx: OrgTx, run: RunRow, userId: string, at: Date)
     })
   }
   const other = (id: string, kind: RecoveryHelper['kind'], startedAt: Date, doing: RecoveryHelper['doing']): RecoveryHelper =>
-    ({ id, areaId: null, version: null, kind, name: null, state: 'running', doing, startedAt: startedAt.toISOString(), endedAt: null, pages: 0, wanted: null, done: 0, failed: 0, error: null })
+    ({ id, areaId: null, version: null, kind, name: null, state: 'running', doing, startedAt: startedAt.toISOString(), endedAt: null, workedMs: Math.max(0, at.getTime() - startedAt.getTime()), pages: 0, wanted: null, done: 0, failed: 0, error: null })
   for (const w of working) {
     const { job } = w
     if (job.kind !== 'area') helpers.push(other(job.id, OTHER_KINDS[job.kind], job.startedAt, await doingOf(tx, run, userId, w, undefined, names, at)))

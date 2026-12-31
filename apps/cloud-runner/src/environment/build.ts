@@ -36,11 +36,12 @@ import {
   type FetchedFeature,
   type ReadEnvironment,
 } from '@nexgile/shared/environments'
-import { createSecretMask } from '@nexgile/shared/agent/secret-output'
+import { createSecretMask, secretForms, type SecretForm, type SecretMask } from '@nexgile/shared/agent/secret-output'
 import {
   ENVIRONMENT_BUILD_ENDED,
   ENVIRONMENT_BUILD_LIMITS as LIMITS,
   type EnvironmentBuildErrorCode,
+  type EnvironmentBuildPackage,
   type EnvironmentBuildPhase,
   type EnvironmentBuildRequest,
   type EnvironmentBuildStatus,
@@ -49,6 +50,7 @@ import {
 import { getCommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
 import { BuildLog } from './build-log.ts'
 import { FEATURE_MINUTES, FeatureError, fetchFeatures, installCommand, installWords, type WantedFeature } from './features.ts'
+import { packagesOf } from './installed.ts'
 import { writeMarker } from './marker.ts'
 import { runCommand, type CommandRun, type RunningCommand } from './run-command.ts'
 import { PATH_BEFORE_ENV } from './start.ts'
@@ -91,6 +93,8 @@ export interface BuildHost {
     whyNoDocker(): string | null
     /** Ends Docker. The file of its disk, or null when no step used it. */
     endDocker(): Promise<string | null>
+    /** The Debian packages beside those of the image. */
+    debianPackages?(): Promise<Array<{ name: string; version: string; isAsked: boolean }>>
   }
   search?(request: SearchRequest): Promise<SearchResult>
   run?: typeof runCommand
@@ -105,6 +109,8 @@ const DISK_FULL_AT = 0.97
 const SEARCH_MS = 15 * 60_000
 const PACKAGES_MINUTES = 20
 const FETCH_MINUTES = 10
+/** Of what Git prints: enough for the paths of a repository with a million files. */
+const GIT_CHARS = 100_000_000
 
 class BuildError extends Error {
   constructor(readonly code: EnvironmentBuildErrorCode, message: string, readonly step?: number) {
@@ -138,12 +144,14 @@ export class EnvironmentBuild {
   private commits: EnvironmentBuildStatus['commits'] = []
   private error: EnvironmentBuildStatus['error'] = null
   private bytes: number | null = null
+  private packages: EnvironmentBuildPackage[] = []
   private readonly startedAt: Date
   private endedAt: Date | null = null
   private readonly log: BuildLog
   /** The values of the secrets that this build was given. */
   private given: Record<string, string> = {}
   private readonly tokens = new Set<string>()
+  private kept: { count: number; forms: readonly SecretForm[]; mask: SecretMask } | null = null
   private readonly running = new Set<RunningCommand>()
   private stopAsked = false
   private diskFull = false
@@ -156,7 +164,7 @@ export class EnvironmentBuild {
 
   constructor(readonly request: EnvironmentBuildRequest, private readonly host: BuildHost) {
     this.startedAt = this.now()
-    this.log = new BuildLog({ mask: () => this.mask(), now: () => this.now() })
+    this.log = new BuildLog({ mask: () => this.mask(), forms: () => this.hidden().forms, now: () => this.now() })
     this.ended = this.run()
   }
 
@@ -174,6 +182,7 @@ export class EnvironmentBuild {
   }
 
   status(after = 0): EnvironmentBuildStatus {
+    const log = this.log.after(after)
     return {
       buildId: this.request.buildId,
       phase: this.phase,
@@ -185,7 +194,8 @@ export class EnvironmentBuild {
       bytes: this.bytes,
       startedAt: this.startedAt.toISOString(),
       endedAt: this.endedAt?.toISOString() ?? null,
-      ...this.log.after(after),
+      ...log,
+      ...(this.good && !log.more ? { packages: this.packages } : {}),
     }
   }
 
@@ -302,6 +312,7 @@ export class EnvironmentBuild {
     this.check()
 
     this.enter('sealing')
+    await this.listPackages(checkouts)
     const { name, variables, pathBefore, pathAfter, ports } = this.merged(parts)
     writeMarker(this.host.dataDir, {
       buildId: this.request.buildId,
@@ -319,10 +330,16 @@ export class EnvironmentBuild {
   private read(checkouts: BuildCheckout[]): Part[] {
     const main = checkouts[0]!
     const parts: Part[] = []
+    const { proposed } = this.request
     const own = (checkout: BuildCheckout, folder: string): void => {
       const at = join(checkout.path, folder)
       if (!isFolderIn(checkout.path, at)) throw new BuildError('description', `There is no folder "${folder}" in ${checkout.fullName}.`)
-      const files = environmentFiles(checkout.path, at)
+      const files: Record<string, string> = { ...environmentFiles(checkout.path, at) }
+      if (proposed !== undefined) {
+        // It counts in place of the repository's own, whichever of its two names that has
+        delete files[OTHER_NAME]
+        files[ENVIRONMENT_FILE] = proposed
+      }
       parts.push({ read: readEnvironment(files, { path: at }), checkout, folder, texts: files })
     }
     if (this.request.description === undefined) own(main, this.request.folder)
@@ -340,7 +357,7 @@ export class EnvironmentBuild {
     const wanted = all.features.filter((f) => !hasIt(f.feature)).map((f) => f.feature.id)
     this.reading = {
       ...(all.name ? { name: all.name } : {}),
-      files: parts.flatMap((p) => p.read.files.map((path) => ({ repository: p.checkout.fullName, path: p.folder ? `${p.folder}/${path}` : path }))),
+      files: parts.flatMap((p) => p.read.files.map((path) => ({ repository: p.checkout.fullName, path: p.folder ? `${p.folder}/${path}` : path, ...(proposed !== undefined && path === ENVIRONMENT_FILE ? { proposed: true as const } : {}) }))),
       notes: [
         ...parts.flatMap((p) => p.read.notes.map((x) => ({ ...x, file: place(p, x.file) }))),
         ...all.features.filter((f) => hasIt(f.feature)).map((f) => ({ file: '', field: `features.${f.feature.id}`, state: 'used' as const, code: 'there_already' as const })),
@@ -413,8 +430,19 @@ export class EnvironmentBuild {
     })
   }
 
-  private mask(): (text: string) => string {
-    return createSecretMask({ ...this.given, ...Object.fromEntries([...this.tokens].map((t, i) => [`Git token ${i + 1}`, t])) }) ?? ((text) => text)
+  /** What is kept out of everything that is said, made anew when there is one more token: it is asked for with each line of a log. */
+  private hidden(): { forms: readonly SecretForm[]; mask: SecretMask } {
+    // Both only grow
+    const count = Object.keys(this.given).length + this.tokens.size
+    if (this.kept?.count !== count) {
+      const secrets = { ...this.given, ...Object.fromEntries([...this.tokens].map((t, i) => [`Git token ${i + 1}`, t])) }
+      this.kept = { count, forms: secretForms(secrets), mask: createSecretMask(secrets) ?? ((text) => text) }
+    }
+    return this.kept
+  }
+
+  private mask(): SecretMask {
+    return this.hidden().mask
   }
 
   /**
@@ -535,8 +563,8 @@ export class EnvironmentBuild {
     } finally {
       clearInterval(watch)
     }
-    const last = output.last()
     output.end()
+    const last = output.last()
     shown.ms = Math.round(performance.now() - started)
     // The first that failed by itself, not one that was stopped because of it
     const failed = results.find((r) => r.exitCode !== 0 && !r.stopped) ?? results.find((r) => r.exitCode !== 0)
@@ -620,11 +648,25 @@ export class EnvironmentBuild {
       const child = spawn('git', ['-C', cwd, ...args], { env: { ...this.host.env(), GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' }, stdio: ['ignore', 'pipe', 'pipe'] })
       let out = ''
       let err = ''
-      child.stdout.on('data', (c: Buffer) => { if (out.length < 1024 * 1024) out += c.toString('utf8') })
+      child.stdout.on('data', (c: Buffer) => { if (out.length < GIT_CHARS) out += c.toString('utf8') })
       child.stderr.on('data', (c: Buffer) => { err = (err + c.toString('utf8')).slice(-2_000) })
       child.on('error', fail)
       child.on('close', (code) => (code === 0 || may ? done(code === 0 ? out : '') : fail(new Error(`git ${args[0]} ended with ${code}: ${this.masked(err).slice(0, 300)}`))))
     })
+  }
+
+  // ── What it holds ───────────────────────────────────────────────────────────────────────────────────────────────
+
+  private async listPackages(checkouts: BuildCheckout[]): Promise<void> {
+    try {
+      const lists = []
+      for (const c of checkouts) lists.push({ path: c.path, files: (await this.git(c.path, ['ls-files', '-z'])).split('\0') })
+      this.packages = await packagesOf(lists, (await this.host.machine?.debianPackages?.()) ?? [])
+      if (this.packages.length > 0) this.log.say(`It has ${this.packages.length} packages, as the lock files name them.`)
+    } catch (error) {
+      // Only the comparison of two versions misses them
+      this.host.log?.('environment.build', { result: 'packages_error', build_id: this.request.buildId, reason: error instanceof Error ? error.message.slice(0, 300) : String(error) }, 'warn')
+    }
   }
 
   // ── Secrets ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -724,6 +766,9 @@ function isFolderIn(checkout: string, path: string): boolean {
   }
 }
 
+/** Our own file under the other name that YAML files have. */
+const OTHER_NAME = '.nexgile/environment.yml'
+
 /** The files of a folder that describe an environment. A link counts only when it stays in the checkout. */
 function environmentFiles(checkout: string, folder: string): EnvironmentFiles {
   const files: Record<string, string> = {}
@@ -739,7 +784,7 @@ function environmentFiles(checkout: string, folder: string): EnvironmentFiles {
     }
   }
   take(ENVIRONMENT_FILE)
-  take('.nexgile/environment.yml')
+  take(OTHER_NAME)
   take('.devcontainer.json')
   take('.devcontainer-lock.json')
   const dir = join(folder, '.devcontainer')

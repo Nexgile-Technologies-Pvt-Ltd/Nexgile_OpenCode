@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, CircleCheck, FileText } from 'lucide-react'
-import type { PagesToTake, PageToTake } from '@nexgile/platform-client'
+import type { PagesToTake, PageToTake, PageWithChanges } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { shortText } from '../../short-text'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -14,7 +14,7 @@ import { KindChip } from '../components/KindChip'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
-import { askPath, recoveryPath, takeOverPath } from '../paths'
+import { askPath, ownDocPath, recoveryPath, suggestionHref, takeOverPath } from '../paths'
 import { changeWords, flagWords, groupsOf, isForOnePress, madePath, mayReadPage, maySend, pageKey, typeWords, waits, writtenWords, type PagesOf } from './model'
 import { useKeptWords, wordsOf } from './kept-words'
 import { PageFacts, SaidLine, SentLine, SentWords, WhoMay, type PagePlace } from './parts'
@@ -87,6 +87,24 @@ function WaitingRow({ page, of, place, mayTake, isChanged, pages, sending, onTak
         )}
       </div>
       {problem && <div className="min-w-0 @xl:col-span-full"><SpecsProblemNotice problem={problem} /></div>}
+    </li>
+  )
+}
+
+/** WLK-2: a page that was there before the run: what it suggested waits on the page itself, where each change is accepted or refused. */
+function ThereRow({ page, place }: { page: PageWithChanges; place: PagePlace }) {
+  const { t } = useTranslation()
+  return (
+    <li className="grid min-w-0 grid-cols-1 gap-x-3 gap-y-2 py-3.5 @xl:grid-cols-[minmax(0,1fr)_auto] @xl:items-center" data-page-there={page.documentId} data-waiting={page.waiting}>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <h4 className="text-label-sm font-semibold wrap-anywhere"><span dir="auto">{page.title}</span></h4>
+        <p className="text-label-sm wrap-anywhere text-foreground/70">{t('specs.takeOver.there.waiting', { count: page.waiting, n: formatNumber(page.waiting) })}</p>
+      </div>
+      <div className="flex min-w-0">
+        <ShellLink href={suggestionHref(ownDocPath(place.orgSlug, place.projectKey, { kind: page.documentType, name: page.name }), page.suggestionId)} className={`${PRIMARY_BUTTON_CLASS} ${ROW_BUTTON}`} aria-label={t('specs.takeOver.there.reviewOf', { title: page.title })} data-page-there-review="">
+          {t('specs.takeOver.there.review')}
+        </ShellLink>
+      </div>
     </li>
   )
 }
@@ -165,6 +183,7 @@ export function PagesList({ list, of, place, owner, pages, many, sending, onAsk 
   const waiting = [...flagged, ...clean]
   const leave = useNextRow(waiting.map(pageKey), box)
   const all = list.items.length + list.more
+  const there = list.there ?? []
   const [cleanRows, takenRows, flaggedRows] = [useRows(clean.length), useRows(taken.length), useRows(flagged.length)]
   const n = (count: number) => ({ count, n: formatNumber(count) })
   const row = (page: PageToTake) => (
@@ -179,7 +198,7 @@ export function PagesList({ list, of, place, owner, pages, many, sending, onAsk 
   const isSent = 'sent' in of
   const from = isSent ? askPath(place.orgSlug, place.projectKey) : 'run' in of ? recoveryPath(place.orgSlug, place.projectKey, of.run) : askPath(place.orgSlug, place.projectKey, of.chat)
   const back = <ShellLink href={from} className={`${SPECS_LINK} text-accent`}>{isSent ? t('specs.takeOver.toAgent') : 'run' in of ? t('specs.takeOver.fromRun') : list.title ? t('specs.takeOver.fromChat', { title: shortText(list.title, 60) }) : t('specs.takeOver.fromAnyChat')}</ShellLink>
-  if (all === 0)
+  if (all === 0 && there.length === 0)
     return (
       <ProjectEmpty icon={FileText} data-take-over-none="">
         <p className="text-label-sm text-muted-foreground">{t(isSent ? 'specs.takeOver.send.noneHere' : 'specs.takeOver.none')}</p>
@@ -197,9 +216,9 @@ export function PagesList({ list, of, place, owner, pages, many, sending, onAsk 
     <div ref={box} className="@container flex min-w-0 flex-col gap-4" data-take-over-list={list.items.length}>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none" data-take-over-title="">{writtenWords(list.items, list.more, t)}</h2>
+          <h2 tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none" data-take-over-title="">{all === 0 ? t('specs.takeOver.there.title', n(there.length)) : writtenWords(list.items, list.more, t)}</h2>
           <p className="max-w-3xl text-label-sm wrap-anywhere text-foreground/70" data-take-over-sum="">
-            {first ? [...(clean.length > 0 ? [t('specs.takeOver.withoutFlag', n(clean.length))] : []), ...(flagged.length > 0 ? [t('specs.takeOver.needYou', n(flagged.length))] : [])].join(' ') : others.length === 0 ? t('specs.takeOver.allTaken') : t('specs.takeOver.noneWaits')} {isSent ? t('specs.takeOver.send.whatHere') : back}
+            {first ? [...(clean.length > 0 ? [t('specs.takeOver.withoutFlag', n(clean.length))] : []), ...(flagged.length > 0 ? [t('specs.takeOver.needYou', n(flagged.length))] : [])].join(' ') : all === 0 ? '' : others.length === 0 ? t('specs.takeOver.allTaken') : t('specs.takeOver.noneWaits')} {isSent ? t('specs.takeOver.send.whatHere') : back}
           </p>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -233,7 +252,15 @@ export function PagesList({ list, of, place, owner, pages, many, sending, onAsk 
               <ul className="divide-y divide-border">{flagged.slice(0, flaggedRows.shown).map(row)}{flaggedRows.more}</ul>
             </Panel>
           )}
-          {(clean.length > 0 || waiting.length === 0) && (
+          {there.length > 0 && (
+            <Panel
+              id="take-over-there" title={t('specs.takeOver.there.title', n(there.length))} count={there.length}
+              note={<p className="pt-2 text-label-sm wrap-anywhere text-foreground/70">{t('specs.takeOver.there.means')}</p>}
+            >
+              <ul className="divide-y divide-border">{there.map((page) => <ThereRow key={page.documentId} page={page} place={place} />)}</ul>
+            </Panel>
+          )}
+          {(clean.length > 0 || (waiting.length === 0 && there.length === 0)) && (
             <Panel id="take-over-clean" title={clean.length > 0 ? t('specs.takeOver.noFlag', n(clean.length)) : t('specs.takeOver.waitForYou', n(0))} count={clean.length}>
               {clean.length > 0 ? <ul className="divide-y divide-border">{clean.slice(0, cleanRows.shown).map(row)}{cleanRows.more}</ul> : <p className="py-3 text-label-sm text-foreground/70">{t('specs.takeOver.nothingWaits')}</p>}
             </Panel>

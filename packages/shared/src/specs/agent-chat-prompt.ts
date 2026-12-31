@@ -1167,7 +1167,7 @@ export const AGENT_CHAT_DIFFERENCES_TOOL_LINE =
   '- report_difference: the code and the documents, or two documents, say different things about one question (the requirement keeps a basket for 90 days, the code for 60). Report it with the words of each place in place of a comment; people decide which side is right, and you say what you think and why. Read each place yourself first, and call it once for each question. Never change a document or say that the code is wrong instead.';
 
 export const AGENT_CHAT_ITEM_CHANGES_TOOL_LINE =
-  "- propose_work_item_changes: changes of several work items at once, each with its reason: a phase for each (never earlier than the phase of an item it waits for), a cancel, or a merge of a duplicate into the item it duplicates. When the person presses Apply changes, all of them are made or none; a canceled item can be restored.";
+  "- propose_work_item_changes: changes of several work items at once, each with its reason: a phase for each (never earlier than the phase of an item it waits for), a cancel, a merge of a duplicate into the item it duplicates, or lines that are added to an item's Done when. When the person presses Apply changes, all of them are made or none; a canceled item can be restored. When the person asks for the criteria of an item that is there, propose its lines with this tool (addDoneWhen), never as a comment: they would have to copy them. What is still open about a line is a question to the person first.";
 
 /** DSI-4: the lines of the instructions on the project's terms, while `specs.terms` is on: what to read, and what to propose. */
 export const AGENT_CHAT_TERMS_READ_LINE =
@@ -2803,6 +2803,21 @@ export interface AgentChatTurnMessage {
   text: string;
   /** AGT-4: a question's references as `agentChatReferenceSummary` names them (an earlier question's, in a new session). */
   references?: string;
+}
+
+/**
+ * What the person wrote before the question, for a session that holds the chat and may never have got it: the answer to it did not begin
+ * (the server was stopped between the two, the runner did not take it). Without it the agent asks once more what was answered already.
+ */
+export function agentChatNotReadLines(messages: readonly AgentChatTurnMessage[]): string[] {
+  if (messages.length === 0) return [];
+  return [
+    '## What the person wrote before',
+    '',
+    'You may not have read this: your answer to it never began. The person sees it in the chat and takes it as said. It counts as if you had read it then; the question below comes after it.',
+    '',
+    ...messages.flatMap((m) => ['### The person wrote', '', m.text.trim(), '', ...(m.references ? [m.references, ''] : [])]),
+  ];
 }
 
 /** AGT-9: what a steer says in the conversation a new session gets (it comes right before the answer that read it). */

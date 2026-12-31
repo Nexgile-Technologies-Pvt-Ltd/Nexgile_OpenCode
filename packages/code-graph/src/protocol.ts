@@ -151,8 +151,11 @@ export interface UsesOfThing {
   more: boolean
 }
 
-/** Where a change starts: a name (as `UsesArguments`), lines of a file with the routine they are said to be in, or a file. */
-export type ReachStart = { symbol: string; column?: string; match?: string } | { file: string; from?: number; to?: number; routine?: string }
+/**
+ * Where a change starts: a name (as `UsesArguments`), lines of a file with the routine they are said to be in, a file, or a package from outside by the names
+ * that it is imported with (`inside`: what stands between it and a part of it, `/` when left out). Of a package, `things` are the lines that load it.
+ */
+export type ReachStart = { imports: string[]; inside?: string } | { symbol: string; column?: string; match?: string } | { file: string; from?: number; to?: number; routine?: string }
 
 export interface ReachArguments {
   /** At most 200. */

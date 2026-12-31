@@ -9,13 +9,15 @@
  */
 import { isNoText } from '../files/bytes.ts'
 import { isNotePath } from '../schema/package.ts'
-import { joinSequences, type SequenceConflict, type Side } from './sequence.ts'
+import { joinSequences, type SequenceConflict, type Side, type Words } from './sequence.ts'
+import { sideAt, sidesOf, type Decision, type Prefer } from './sides.ts'
 import { lines, paragraphs, statementName, statements } from './text-files.ts'
 import { joinYaml, type JoinedText, type Json, type Place, type Together } from './yaml-file.ts'
 
-export type { Json, Place }
+export type { Decision, Json, Place, Side, Words }
 export { joinOrAsk, type HalfJoined, type Undecided } from './decide.ts'
 export { replacedParts } from './sequence.ts'
+export { readForSingles, singleAt, singlesOf, withSingle, type Single, type SinglePlace } from './single.ts'
 
 /** The files of a package: path to text. */
 export type TextFiles = ReadonlyMap<string, string>
@@ -31,28 +33,34 @@ export type JoinedPackage =
       /** The files that both changed, and that now hold both changes. */
       both: string[]
     }
-  | { kind: 'conflict'; conflicts: Conflict[] }
+  | {
+      kind: 'conflict'
+      /** The places that a person has to decide. With decisions, those that nobody has decided yet. */
+      conflicts: Conflict[]
+    }
 
-/** With `prefer` there is no conflict: where both changed the same, this side counts. */
-export function joinPackages(base: TextFiles, theirs: TextFiles, mine: TextFiles, prefer?: Side): JoinedPackage {
+/** With a side as `prefer` there is no conflict: where both changed the same, this side counts, or what was there before (`base`). With decisions, each counts for its place alone. */
+export function joinPackages(base: TextFiles, theirs: TextFiles, mine: TextFiles, prefer?: Words | readonly Decision[]): JoinedPackage {
   const files = new Map<string, string>()
   const both: string[] = []
   const conflicts: Conflict[] = []
   for (const file of [...new Set([...base.keys(), ...theirs.keys(), ...mine.keys()])].sort()) {
     const [b, t, m] = [base.get(file), theirs.get(file), mine.get(file)]
-    const preferred = prefer === 'mine' ? m : t
+    const sides: Prefer | undefined = typeof prefer === 'object' ? sidesOf(prefer, file) : prefer
     let text: string | undefined
     if (m === b || m === t) text = t
     else if (t === b) text = m
-    else if (prefer && (b === undefined || t === undefined || m === undefined)) text = preferred
-    else if (t === undefined || m === undefined) conflicts.push({ file, path: [], what: t === undefined ? 'deleted_by_them' : 'deleted_by_me' })
-    else if (b === undefined) conflicts.push({ file, path: [], what: 'file' })
-    else {
-      const joined = joinTexts(file, b, t, m, prefer)
+    else if (b === undefined || t === undefined || m === undefined) {
+      const place: Place = { path: [], what: t === undefined ? 'deleted_by_them' : m === undefined ? 'deleted_by_me' : 'file' }
+      const side = sideAt(sides, place)
+      if (side) text = { base: b, theirs: t, mine: m }[side]
+      else conflicts.push({ file, ...place })
+    } else {
+      const joined = joinTexts(file, b, t, m, sides)
       if ('text' in joined) {
         text = joined.text
         both.push(file)
-      } else if (prefer) text = preferred
+      } else if (typeof sides === 'string') text = { base: b, theirs: t, mine: m }[sides]
       else conflicts.push(...joined.places.map(place => ({ file, ...place })))
     }
     if (text !== undefined) files.set(file, text)
@@ -64,23 +72,42 @@ export function joinPackages(base: TextFiles, theirs: TextFiles, mine: TextFiles
 const OF_NOTES: Together = { answers: 'grows', closed: 'once' }
 
 /** Two changes of one file, by its kind. A file of a kind that this package does not know is one piece. With `prefer`, only a file that cannot be read has places. */
-export function joinTexts(file: string, base: string, theirs: string, mine: string, prefer?: Side): JoinedText {
+export function joinTexts(file: string, base: string, theirs: string, mine: string, prefer?: Prefer): JoinedText {
   // the bytes of a picture or a Word file have no lines that can be put together
-  if ([base, theirs, mine].some(isNoText)) return { places: [{ path: [], what: 'file' }] }
+  if ([base, theirs, mine].some(isNoText)) return wholeFile(base, theirs, mine, prefer)
   if (/\.ya?ml$/i.test(file)) return joinYaml(base, theirs, mine, prefer, isNotePath(file) ? OF_NOTES : undefined)
   if (/\.cedar$/i.test(file)) return joinPieces(statements, statementName, base, theirs, mine, prefer)
   if (/\.md$/i.test(file)) return joinMarkdown(base, theirs, mine, prefer)
   // Line by line, as every tool for code does it. A second person reads the script before a release
   if (/\.(?:py|js)$/i.test(file)) return joinPieces(lines, line => line.trim().slice(0, 120), base, theirs, mine, prefer, true)
-  return { places: [{ path: [], what: 'file' }] }
+  return wholeFile(base, theirs, mine, prefer)
 }
 
-function joinPieces(cut: (text: string) => string[], name: (piece: string) => string, base: string, theirs: string, mine: string, prefer?: Side, isCode = false): JoinedText {
+const WHOLE: Place = { path: [], what: 'file' }
+/** A side for every place leaves a whole file to the caller, which knows of the files that one side deleted. */
+function wholeFile(base: string, theirs: string, mine: string, prefer: Prefer | undefined): JoinedText {
+  const side = typeof prefer === 'function' ? prefer(WHOLE) : undefined
+  return side === undefined ? { places: [WHOLE] } : { text: { base, theirs, mine }[side] }
+}
+
+function joinPieces(cut: (text: string) => string[], name: (piece: string) => string, base: string, theirs: string, mine: string, prefer?: Prefer, isCode = false): JoinedText {
   // A new last piece must not be glued to a last line without its end.
   const closed = [base, theirs, mine].map(text => (text === '' || text.endsWith('\n') ? text : `${text}\n`)) as [string, string, string]
-  const joined = joinSequences(cut(closed[0]), cut(closed[1]), cut(closed[2]), prefer, isCode)
-  if ('pieces' in joined) return { text: joined.pieces.join('') }
-  return { places: joined.conflicts.map(conflict => pieceConflict(conflict, name)) }
+  const open: Place[] = []
+  const known = new Map<string, number>()
+  const sideOf = (conflict: SequenceConflict): Words | undefined => {
+    const place = pieceConflict(conflict, name)
+    // two pieces can begin with the same words, and each is decided alone
+    const key = `${place.what} ${place.path[0]}`
+    const nth = known.get(key) ?? 0
+    known.set(key, nth + 1)
+    if (nth > 0) place.nth = nth
+    const side = sideAt(prefer, place)
+    if (side === undefined) open.push(place)
+    return side
+  }
+  const joined = joinSequences(cut(closed[0]), cut(closed[1]), cut(closed[2]), sideOf, isCode)
+  return 'pieces' in joined ? { text: joined.pieces.join('') } : { places: open }
 }
 
 function pieceConflict({ base, theirs, mine }: SequenceConflict, name: (piece: string) => string): Place {
@@ -92,12 +119,12 @@ function pieceConflict({ base, theirs, mine }: SequenceConflict, name: (piece: s
 const FRONT_MATTER = /^(---\r?\n)([\s\S]*?\r?\n)(---[ \t]*(?:\r?\n|$))/
 
 /** Know-how (`SKILL.md`): the fields of its head as in a YAML file, the text by paragraph. */
-function joinMarkdown(base: string, theirs: string, mine: string, prefer?: Side): JoinedText {
+function joinMarkdown(base: string, theirs: string, mine: string, prefer?: Prefer): JoinedText {
   const parts = [base, theirs, mine].map(text => FRONT_MATTER.exec(text)) as [RegExpExecArray | null, RegExpExecArray | null, RegExpExecArray | null]
   const heading = (piece: string) => piece.trim().split('\n', 1)[0]!.slice(0, 120)
   if (parts.every(part => part === null)) return joinPieces(paragraphs, heading, base, theirs, mine, prefer)
   const [b, t, m] = parts
-  if (!b || !t || !m) return { places: [{ path: [], what: 'file' }] }
+  if (!b || !t || !m) return wholeFile(base, theirs, mine, prefer)
   const head: JoinedText = m[2] === b[2] ? { text: t[2]! } : t[2] === b[2] || t[2] === m[2] ? { text: m[2]! } : joinYaml(b[2]!, t[2]!, m[2]!, prefer)
   const body = joinPieces(paragraphs, heading, base.slice(b[0].length), theirs.slice(t[0].length), mine.slice(m[0].length), prefer)
   if ('text' in head && 'text' in body) return { text: t[1]! + head.text + t[3]! + body.text }

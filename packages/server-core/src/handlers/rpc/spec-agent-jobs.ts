@@ -65,7 +65,7 @@ import {
   type SpecAgentJobStart,
   type SpecAgentJobStop,
 } from '@nexgile/shared/specs'
-import { saysModelAway, SPEC_AGENT_BUDGET_ENDED, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_MODEL_AWAY, SPEC_AGENT_READ_TOOL_PATTERNS, SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS } from '@nexgile/shared/specs/agent-chat-runner'
+import { saysModelAway, SPEC_AGENT_BUDGET_ENDED, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_MISTAKES, SPEC_AGENT_MODEL_AWAY, SPEC_AGENT_READ_TOOL_PATTERNS, SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS } from '@nexgile/shared/specs/agent-chat-runner'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import {
   prepareAgentJobCheckout,
@@ -77,9 +77,10 @@ import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager } from '../session-manager-interface'
 import { personBehind } from '../message-author'
 import { agentJobCheckouts, jobsWithCheckout } from './agent-job-checkouts'
+import { specsWork } from '../../sessions/session-manager/turn-persons'
 import { keepSpecAgentSessionApart, SPEC_AGENT_SESSION_NAMES, sweepSpecAgentSessions } from './spec-agent-sessions'
 import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
-import { TurnEndedAtBudget, waitForTurnReply } from './tasks'
+import { TurnEndedAtBudget, TurnEndedAtMistakes, waitForTurnReply } from './tasks'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.specs.RUN_AGENT_JOB,
@@ -154,6 +155,7 @@ function usageOf(sessions: AgentJobSessions, sessionId: string, fallbackModel?: 
 /** A short code for a failed turn, never the error's text (which may quote the model or a provider). */
 function failureDetail(err: unknown): string {
   if (err instanceof TurnEndedAtBudget) return SPEC_AGENT_BUDGET_ENDED
+  if (err instanceof TurnEndedAtMistakes) return SPEC_AGENT_MISTAKES
   const message = err instanceof Error ? err.message : ''
   if (/stalled/i.test(message)) return 'turn_stalled'
   if (/timed out/i.test(message)) return 'turn_timeout'
@@ -374,7 +376,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       throw err
     }
     const sessionId = session.id
-    sessions.setWork?.(sessionId, { kind: 'specs', goesOnBy: 'sender', ...(askedBy ? { askedBy } : {}) })
+    sessions.setWork?.(sessionId, specsWork(askedBy))
     setSessionForSpecsAgent(sessionId, true)
     // what other people asked and read on this machine is not this job's to read
     keepSpecAgentSessionApart(sessionId, true)

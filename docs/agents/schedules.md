@@ -49,6 +49,7 @@ Below the title of a schedule stands its form, and **New schedule** opens an emp
 2. **When**: every hour, day, working day (Monday to Friday), week, month, or on the last day of the month, at up to 24 times, in a time zone. **As text, for experts** has the same as [lines of five fields](starts.md#the-clock), and both follow each other. Several lines are one schedule, and a time that two of them name counts once. `L` in the third field is the last day of the month.
 3. **What is left out**: the [public holidays](#public-holidays) of a country or a region, and up to 400 days of its own.
 4. **What it begins with**: each field of the input is as the package says, always the same value, or a value that goes with the planned time, such as the day before or the first day of last month. A run that is late has the values of the time for which it was planned.
+   Where the area has [several connections under one name](connection-choices.md) for this workflow, it also says with which one its runs work. Without a usual one it has to, because nobody is there at six in the morning who could choose.
 5. **Catch up after a break**: what becomes of times that nobody started because the program was off or a stop held them. None, the last one, or all of them up to a number between 1 and 100, the newest of them. A time that is not more than a minute over is no missed one.
 6. **Start also when the last one still runs**: with **No**, the next one waits until it is over, or is left out. A run that waits for a person still runs, and so does one that failed and [is tried again](tries.md).
 7. **When it fails, try again**: how often, with which pause, until when, and after which failures. [A run that failed is tried again as a whole](tries.md) says how a try begins and why nothing is done twice.
@@ -84,10 +85,10 @@ Press **Keep** and write a reason for the record. It holds at once. **As the pac
 | What came | What happens |
 | --- | --- |
 | No connection was made, or 429 | It has not happened, so the same run tries it again after a pause, or after the time that the service names |
-| 401, 403, 404 and the other statuses from 400 to 499 | It has not happened. The run fails, and is [tried again](tries.md) when the schedule says so |
+| 401, 403, 404 and the other statuses from 400 to 499 | It has not happened. The run fails, and is [tried again](tries.md#which-failures) when the schedule does that after any failure |
 | A failure of the service (500 to 599), a wrong answer, a redirect, no answer in time, or a line that broke, for `GET` and `HEAD` | Asking again harms nobody: the run fails, and is tried again when the schedule says so |
-| The same for a method that can change something | Nobody knows whether it happened. It does not go out again by itself: the run waits in the [Inbox](console.md#a-result-that-nobody-knows) until a person has looked over there and says so |
-| The same, and the schedule says that **the service can get the same call twice and does the work once** | It goes again, each time with the same key in the header `Idempotency-Key`, or in another header that you name |
+| The same for a method that can change something | Nobody knows whether it happened. The run fails, and nothing goes out again by itself. It stands among the [results that nobody knows](console.md#a-result-that-nobody-knows) until an operator has looked over there and says so |
+| The same, and the schedule says that **the service can get the same call twice and does the work once** | It is tried again when the schedule says so, each time with the same key in the header `Idempotency-Key`, or in another header that you name |
 
 Several programs on one database call each time once. Killed at any place, a program that comes back finds what has left and does not send it a second time.
 
@@ -99,7 +100,7 @@ An administrator makes, changes and tries one out. For a method that can change 
 
 Each call is a run, over the [gateway](gateway.md) like that of an agent. So these hold without a word in the schedule: the hosts of `connectionHosts` and the ban on addresses of the machine and of clouds, [stops](stops.md), limits of the area, [budgets](budgets.md), the [rules for content](content-rules.md) with a person who has to say yes, and the [record](record.md). The record has the request, the status and the time, not the answer.
 
-- **The connection is changed**: the next call goes over the new one. **It is deleted**: whoever removes it reads first which schedules call over it. These stop, their page says why, and the area hears it under Problems. They go on by themselves when there is one with the same name again. Times that came in between are over.
+- **The connection is changed**: the next call goes over the new one. **It is deleted**: whoever removes it reads first which schedules call over it. These stop, their page says why, and the area hears it under [Problems](console.md) (`schedule.no_connection`). They go on by themselves when there is one with the same name again. Times that came in between are over.
 - **What it cannot do**: use the answer. For that there is a workflow, which reads it and goes on. A call sends no file.
 
 ## When the workflow is gone
@@ -179,6 +180,7 @@ The values of `time` are `day`, `day_before`, `week_start`, `last_week_start`, `
 - **In the record of the area**: `schedule.paused` and `schedule.went_on`, with who it was, and `setting.changed` for a new time or input. A run says whether the clock or a person has started it.
 - **In the database**: `triggers.by_area` is what the area says, and `schedule_starts` is the history, and `schedule_calls` what came back from each call. [database.md](database.md) has them.
 - **In the log**: as for [every schedule](starts.md#in-the-log).
+- **While a new version is put in place**: a program of a version that knows no calls takes them from the clock when it starts beside a new one. The new one looks once a minute and brings them back, with the times since then.
 
 | Route | Who | Does |
 | --- | --- | --- |

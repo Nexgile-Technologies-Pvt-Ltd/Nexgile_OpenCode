@@ -6,6 +6,8 @@
  *    comments, none by anybody else, and the work item is in review.
  * 2. Somebody else's ticket: a comment mentions the agent, it answers, and the assignee stays. A person without the right is told so once.
  * 3. The ticket is taken away in the middle: the thread stops, and the comment says so. A program and the agent's own comments start nothing.
+ * 4. The same in the made-up Linear (DOR-8, #2313), whose app is given an issue: plan, question, report and pull request stand in its session
+ *    there, and the work ends when somebody sends the agent away.
  *
  * The settings are in `specs-ticket-starts.e2e.ts`.
  */
@@ -19,6 +21,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { gate, landingPush, threadBranchIn } from '../support/scripted.ts'
 import { createReadyWorkspace, deleteWorkspaces } from '../support/workspace.ts'
 import { connected, copied, inStep, order, ownJira, SITE, ticketOf, type Jira } from './support/own-jira.ts'
+import { copiedIssues, order as inLinear, ownLinear, sessionsOf, type LinearSession } from './support/own-issues.ts'
 import { clientOf, createProject, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
@@ -204,4 +207,98 @@ test('mentioned in the ticket of somebody else, refused to a stranger, and stopp
     await expect(async () => expect((await threadsOf(team)).map((thread) => thread.state).sort()).toEqual(['finished', 'stopped'])).toPass({ timeout: 60_000 })
     expect(await shop.comments(taken)).toHaveLength(1)
   })
+})
+
+test('an issue of Linear: given to the app, asked, answered and finished in its session, and sent away in the middle of another @slow', async ({ page, browser, specsTeam, fakeGithub, scriptedModel }) => {
+  const [planned, second] = [gate(), gate()]
+  const steps = ['Ask how long a cart waits', 'Write the reminder', 'Open the pull request']
+  let half = 0
+  const model = await scriptedModel(plays((body, done, text) => {
+    if (text.includes('Change the footer')) {
+      if (done > 0) return report(body, 'Went on.')
+      half++
+      return { ...bash(body, note('half')), holdUntil: second.promise }
+    }
+    if (done === 0) return blocked(body, 'After how long is a cart left?', ['One hour', 'One day'])
+    if (!text.includes('One hour')) return undefined
+    if (done === 1) return todos(body, steps, 1)
+    if (done === 2) return { ...bash(body, note('reminder')), holdUntil: planned.promise }
+    if (done === 3) return bash(body, landingPush(body))
+    if (done === 4) return bash(body, `gh pr create --base main --head ${threadBranchIn(toolResultTexts(body))} --title 'Remind people of a cart' --body 'As the issue says.'`)
+    if (done === 5) return todos(body, steps, steps.length)
+    if (done === 6) return report(body, 'Carts are reminded after one hour.')
+    return undefined
+  }))
+  const team = await specsTeam(browser, [])
+  used = team
+  const { installed } = await createReadyWorkspace(page, team.org, { fakeGithub, model })
+  const repository = installed.repositories[0]!
+  await page.goto('about:blank')
+
+  // a team of Linear, followed by a project, whose app may be given issues; eddie there is the owner here
+  for (const flag of FLAGS) await setFlag(flag, '--enabled', 'true', '--allow-org', team.orgSlug)
+  const client = clientOf(team)
+  const { orgId } = team
+  const { id: projectId } = await createProject(team, { name: 'Shop', key: 'SHP' })
+  await client.call('specs.repositories.connect', { params: { orgId, projectId }, body: { gitRepositoryId: repository.id } })
+  const shop = await ownLinear()
+  const add = async (title: string, more: Record<string, unknown> = {}) => (await inLinear<{ issue: string }>('linearissue', { team: shop.place, title, by: 'eddie', ...more })).issue
+  await add('His already', { assignee: 'eddie' })
+  const trackerId = await copiedIssues(team, projectId, shop, 1)
+  const params = { orgId, trackerId }
+  await client.call('specs.trackerSync.update', { params, body: { on: true, owners: { status: 'nexgile' } } })
+  const { clientId, secret: password } = shop.entered as { clientId: string; secret: string }
+  await client.call('specs.trackerSending.start', { params, body: { credential: { clientId, secret: password } } })
+  const { sync } = await client.call('specs.trackerSync.makeWebhook', { params, body: { by: 'person' } })
+  await client.call('specs.trackerSync.makeWebhook', { params, body: { by: 'person', secret: await shop.hook({ url: sync.webhook!.url!, secret: '' }) } })
+  await client.call('specs.trackerSync.update', { params, body: { people: [{ accountId: sync.people.find((one) => one.name?.toLowerCase().includes('eddie'))!.accountId, userId: team.owner.userId }] } })
+  const { item } = await client.call('ticketStarts.read', { params })
+  const { item: on } = await client.call('ticketStarts.update', { params, body: { assigned: true, mentioned: true, version: item.version } })
+  expect([on.missing, on.assigned, on.mentioned]).toEqual([null, true, true])
+  // another test may have let the shared app only read a moment ago
+  const give = (issue: string) => expect(async () => void (await inLinear('linearissue', { issue, agent: 'acme-agents', by: 'eddie' }))).toPass({ timeout: 60_000 })
+  const session = async (issue: string): Promise<LinearSession> => (await sessionsOf(issue)).at(-1)!
+  const stateOf = async (issue: string) => (await inLinear<{ state: string }>('linearissue', { issue })).state
+  const said = (of: LinearSession) => of.activities.filter((one) => !one.ephemeral).map((one) => `${one.type}: ${one.body}`)
+
+  const key = await add('Remind people of a cart they left', { text: 'Send one mail when a cart was left.' })
+  // its work item, whose status goes to the issue
+  const { key: itemKey } = await client.call('specs.workItems.create', { params: { orgId, projectId }, body: { title: 'Remind people', status: 'ready' } }, { idempotencyKey: randomUUID() })
+  await client.call('specs.workItems.addLink', { params: { orgId, key: itemKey }, body: { kind: 'external', url: shop.page(key), title: key } })
+  await give(key)
+  await expect(async () => {
+    const asks = await session(key)
+    expect([asks.status, asks.activities.at(-1)]).toEqual(['awaitingInput', expect.objectContaining({ type: 'elicitation', signal: 'select', signalMetadata: { options: [{ label: 'One hour', value: 'One hour' }, { label: 'One day', value: 'One day' }] } })])
+    expect(said(asks).at(-1)).toContain('After how long is a cart left?')
+    expect(asks.links).toEqual([{ label: 'Open in Cowork', url: expect.stringContaining(`/o/${team.orgSlug}/`) }])
+  }).toPass({ timeout: LONG })
+
+  await inLinear('linearissue', { issue: key, comment: 'One hour', parent: (await session(key)).comment, by: 'eddie' })
+  await expect(async () => expect((await session(key)).plan).toEqual([{ content: steps[0], status: 'completed' }, { content: steps[1], status: 'inProgress' }, { content: steps[2], status: 'pending' }])).toPass({ timeout: LONG })
+  await expect(async () => expect((await session(key)).activities.at(-1)!.body).toContain('Step 2 of 3')).toPass({ timeout: LONG })
+  await expect.poll(() => stateOf(key), { timeout: LONG }).toBe('In Progress')
+  if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/linear-works.json`, JSON.stringify(await inLinear('linearissue', { issue: key }), null, 2))
+  planned.open()
+  await expect(async () => {
+    const [pull] = await fakeGithub.openPullRequestsFrom(repository.fullName, (await threadsOf(team))[0]!.branch!)
+    const over = await session(key)
+    expect(over.status).toBe('complete')
+    const reports = said(over).filter((one) => one.startsWith('response'))
+    expect(reports[0]).toContain('Carts are reminded after one hour.')
+    expect(reports.join()).toContain(`/pull/${pull!.number}`)
+    expect(over.plan!.map((one) => one.status)).toEqual(steps.map(() => 'completed'))
+    expect(over.links.map((one) => one.label)).toEqual(['Open in Cowork', `Pull request #${pull!.number}`])
+  }).toPass({ timeout: LONG })
+  expect(await sessionsOf(key)).toHaveLength(1)
+  await expect.poll(() => stateOf(key), { timeout: LONG }).toBe('In Review')
+  if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/linear.json`, JSON.stringify(await inLinear('linearissue', { issue: key }), null, 2))
+
+  const away = await add('Change the footer')
+  await give(away)
+  await expect.poll(() => half, { timeout: LONG }).toBe(1)
+  await inLinear('linearissue', { issue: away, dismiss: true, by: 'eddie' })
+  await expect(async () => expect((await threadsOf(team)).map((thread) => [thread.door, thread.state]).sort()).toEqual([['ticket', 'finished'], ['ticket', 'stopped']])).toPass({ timeout: 60_000 })
+  second.open()
+  // what it was told to leave it leaves: no report comes after that
+  expect(said(await session(away)).join()).not.toContain('Went on.')
 })

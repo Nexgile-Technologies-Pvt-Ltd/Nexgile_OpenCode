@@ -6,6 +6,7 @@
  *   at the server, one for each right;
  * - a changed role holds in the open page, within seconds, and in the workspace, within a minute: what she gains is there, what she loses is gone and refused;
  * - what the agent does for her: it merges only when she may, and Olivia's own words in the same workspace go on as before;
+ * - each right of a workspace: its call is answered with it alone and refused without it, and its control in the page is there and not there; publishing a skill too;
  * - the container is killed: after its start the same holds;
  * - the switch off: the own role counts for nothing, and Mia only looks on.
  *
@@ -13,7 +14,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import type { Browser, Page } from '@playwright/test'
-import type { OwnRole, RightId, Workspace } from '@nexgile/platform-client'
+import { COWORK_RIGHTS, RIGHTS, type CoworkRight, type OwnRole, type RightId, type Workspace } from '@nexgile/platform-client'
 import { autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolResultTexts, type FakeResponder } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
@@ -47,7 +48,7 @@ const openWorkspace = (page: Page, org: TestOrg, workspace: Workspace, at?: stri
 
 async function newChat(page: Page): Promise<void> {
   // the first page of the workspace is there: until then its own address may still come
-  await expect(composer(page)).toBeVisible({ timeout: 60_000 })
+  await expect(composer(page).or(page.getByTestId('project-chat-input')).first()).toBeVisible({ timeout: 60_000 })
   const before = route(page)
   await page.keyboard.press('Alt+n')
   await expect.poll(() => route(page), { timeout: 30_000 }).not.toBe(before)
@@ -247,5 +248,84 @@ test('the agent merges for whoever may, and for nobody else, also after its cont
   const now = await heads()
   expect(await ask(push('After the kill'))).toMatch(/may not merge here|could not be read from the platform/)
   expect(await heads()).toEqual(now)
+  await her.page.context().close()
+})
+
+test('each right of a workspace opens its call and its control; without it the call is refused and the control is not there', async ({ page, org, browser, fakeGithub, scriptedModel, addMember, signInAs, consoleGuard }) => {
+  test.setTimeout(480_000)
+  consoleGuard.allow(CONNECTION_LOST)
+  await setFlag('specs.skills_library', '--allow-org', org.slug)
+  const { workspace, target } = await place(page, org, fakeGithub, scriptedModel)
+  const her = await mia(browser, org, workspace, { add: email => addMember(org, email, 'viewer'), signIn: one => signInAs(one, 'member@acme.test') }, ['cowork.comment'])
+  const id = workspace.id
+  // None of them does anything: they name what is not there, or only what the test may leave behind
+  const CALLS: Record<CoworkRight, [channel: string, args: unknown[]]> = {
+    'cowork.threads.start': ['sessions:cancel', ['nothing']],
+    'cowork.comment': ['artifacts:deleteComment', [id, 'nothing', 'nothing']],
+    'cowork.approve': ['threads:answerAsk', [id, 'nothing', 'nothing', {}]],
+    'cowork.merge': ['prWatch:setAutoMerge', [id, 'nothing', true]],
+    'cowork.files.change': ['workbench:writeTextFile', [id, 'by-hand.txt', 'x']],
+    'cowork.terminal': ['terminal:close', ['nothing']],
+    'cowork.browser.use': ['browser-pane:close-session', ['nothing']],
+    'cowork.browser.sign_ins': ['browser-settings:forget-sign-in', [id, 'nothing']],
+    'cowork.sources.use': ['sources:test', [id, 'nothing']],
+    'cowork.settings': ['memory:deleteEntry', [id, 'nothing']],
+  }
+  await her.page.goto(`/o/${org.slug}/settings/members`)
+  const wrong: string[] = []
+  for (const right of COWORK_RIGHTS) {
+    const has = new Set<RightId>([right, ...('takes' in RIGHTS[right] ? (RIGHTS[right].takes as readonly RightId[]) : [])])
+    await her.change([...has])
+    for (const [other, [channel, args]] of Object.entries(CALLS) as Array<[CoworkRight, [string, unknown[]]]>) {
+      const answer = await runnerCall(her.page, target, channel, args)
+      const isRefusedHere = answer.kind === 'error' && answer.code === 'FORBIDDEN_ROLE'
+      if (answer.kind === 'closed') wrong.push(`${right}: ${channel} was not answered: ${answer.code} ${answer.reason}`)
+      else if (isRefusedHere === has.has(other)) wrong.push(`${right}: ${channel} ${isRefusedHere ? 'refused' : 'answered'}`)
+    }
+  }
+  expect(wrong).toEqual([])
+
+  // the controls, in a chat of Olivia's: first with everything but these four rights, then with them
+  await page.evaluate(async () => {
+    const api = (window as unknown as { electronAPI: { getWindowWorkspace(): Promise<string | null>; createSkill(workspaceId: string, input: object): Promise<unknown> } }).electronAPI
+    await api.createSkill((await api.getWindowWorkspace())!, { name: 'release-notes', description: 'Writes the release notes', location: 'workspace' })
+  })
+  await newChat(page)
+  const chat = route(page)!
+  const FOUR: RightId[] = ['cowork.files.change', 'cowork.terminal', 'cowork.browser.use', 'skills.publish']
+  const rest = COWORK_RIGHTS.filter(right => !FOUR.includes(right) && right !== 'cowork.browser.sign_ins')
+  const button = (name: string) => her.page.getByRole('button', { name: en(name), exact: true })
+  for (const has of [false, true]) {
+    await her.change(has ? [...rest, ...FOUR] : [...rest])
+    await openWorkspace(her.page, org, workspace, chat)
+    await expect(composer(her.page)).toBeVisible({ timeout: 60_000 })
+    // a terminal can be read by everybody who may look on, and typed in by whoever has the right
+    await button('terminal.togglePane').click()
+    await expect(her.page.locator('[data-terminal]').first()).toBeVisible()
+    await expect(her.page.locator('[data-terminal-view-only]')).toHaveCount(has ? 0 : 1)
+    await button('terminal.togglePane').click()
+    await button('browser.togglePane').click()
+    await expect(button('browser.newTab')).toHaveCount(has ? 1 : 0)
+    await shot(her.page, `browser-${has ? 'with' : 'without'}`)
+    await button('browser.togglePane').click()
+    await her.page.getByText('Toolkit', { exact: true }).click()
+    await her.page.getByRole('menuitem', { name: 'Skills', exact: true }).click()
+    await her.page.getByText('release-notes', { exact: true }).first().click({ timeout: 60_000 })
+    await expect(her.page.getByRole('heading', { name: 'release-notes' }).first()).toBeVisible()
+    await expect(her.page.getByTestId('skill-publish')).toHaveCount(has ? 1 : 0)
+    await shot(her.page, `skill-${has ? 'with' : 'without'}`)
+    await openWorkspace(her.page, org, workspace, chat)
+    await button('workbench.toggle').click()
+    await her.page.keyboard.press('Control+p')
+    const find = her.page.getByRole('dialog', { name: en('shortcuts.action.quickOpen') })
+    await find.getByRole('combobox').fill('README')
+    await find.getByRole('option', { name: /README/ }).first().click()
+    const line = her.page.getByRole('complementary', { name: en('workbench.title'), exact: true }).locator('.view-line').first()
+    await line.click()
+    await her.page.keyboard.type('mine')
+    if (has) await expect(line).toContainText('mine')
+    else await expect(line).not.toContainText('mine')
+    await shot(her.page, `editor-${has ? 'with' : 'without'}`)
+  }
   await her.page.context().close()
 })

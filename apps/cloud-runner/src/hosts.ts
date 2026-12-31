@@ -29,6 +29,7 @@ export const RUNNER_HOSTS: readonly RunnerHost[] = [
   { hook: 'taskLimitReached, taskLimitsSet, taskFullChanged', runner: 'installed', note: 'Runner-only: the limits of the tasks (AUT-5, `task-starts.ts`): a message for the owners of the workspace (`task_limits.reached`), what a person changed for the audit log (`task_limits.changed`), and which tasks are full now, for the platform (`POST /internal/v1/runner/tasks`). The desktop shows the first one as a notification of the system and installs neither of the others.' },
   { hook: 'outsideThreadChanged', runner: 'installed', note: 'Runner-only: the changes of a thread that somebody started from outside the app, as the runner event `outside_thread.changed` (DOR-1). The desktop installs none.' },
   { hook: 'outsideThreadsOff', runner: 'installed', note: 'Runner-only: whether the platform switched work from outside the app off (`cloud.start_outside`, DOR-1). The desktop installs none.' },
+  { hook: 'platformAddress', runner: 'installed', note: 'Runner-only: the public address of the platform. A thread from outside the app that calls the platform\'s own MCP server says which one it is (DOR-3). The desktop installs none.' },
   { hook: 'setBrowserPaneManager, setProjectFolderResolver', runner: 'installed', note: 'The agent\'s browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session\'s workspace.' },
   { hook: 'setChromeBrowserBridge, setBrowserPaneFnsOverride, setArtifactWebHost', runner: 'not installed', note: 'The person\'s Chrome and the desktop\'s artifact web host are not offered.' },
   { hook: 'setComputerUseHost', runner: 'installed', note: 'The workspace\'s own screen (MCH-7): `screen/computer-use-host.ts`, set by index.ts once the switch `cloud.desktop_screen` gives the workspace one.' },
@@ -63,6 +64,8 @@ export interface RunnerHostHooks {
   /** DOR-1: the changes of threads from outside the app, and whether such work is switched off. */
   outsideThreadChanged?: NonNullable<Hooks['outsideThreadChanged']>
   outsideThreadsOff?: NonNullable<Hooks['outsideThreadsOff']>
+  /** DOR-3: the platform's public address. */
+  platformAddress?: NonNullable<Hooks['platformAddress']>
 }
 
 /**
@@ -89,5 +92,6 @@ export function installRunnerHosts(_sessionManager: unknown, platform: PlatformS
     ...(runner?.taskFullChanged ? { taskFullChanged: runner.taskFullChanged } : {}),
     ...(runner?.outsideThreadChanged ? { outsideThreadChanged: runner.outsideThreadChanged } : {}),
     ...(runner?.outsideThreadsOff ? { outsideThreadsOff: runner.outsideThreadsOff } : {}),
+    ...(runner?.platformAddress ? { platformAddress: runner.platformAddress } : {}),
   })
 }

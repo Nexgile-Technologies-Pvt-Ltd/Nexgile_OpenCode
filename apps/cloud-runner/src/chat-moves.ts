@@ -7,6 +7,8 @@
  *   folder and the chat from it, once for each move and whole or not at all;
  * - `chatMoves:drop`: what a move that did not end has made goes again.
  *
+ * The other way (CLI-6) is in `chat-moves-out.ts`.
+ *
  * **Where the folder goes.** A repository that is connected here gets a worktree of its checkout in `<config>/worktrees`, as a
  * thread does: it is trusted as long as the checkout is. A folder that nobody knows here goes below the workspace root into
  * `moved`, and is as little trusted as a repository that was just connected: the owner decides, in the same way
@@ -19,21 +21,25 @@ import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, open, readdir, rm, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import {
-  ChatMovesDropArgs, ChatMovesPrepareArgs, ChatMovesTakeArgs, TRANSFER_CONTENT_TYPE, TRANSFER_PART_BYTES, TRANSFER_PART_TIMEOUT_SECONDS, TRANSFER_SIZE_HEADER,
+  ChatMovesDropArgs, ChatMovesGiveArgs, ChatMovesGoneArgs, ChatMovesLookArgs, ChatMovesPrepareArgs, ChatMovesTakeArgs, TRANSFER_CONTENT_TYPE, TRANSFER_PART_BYTES, TRANSFER_PART_TIMEOUT_SECONDS, TRANSFER_SIZE_HEADER,
   type ChatMovesDropResult, type ChatMovesPrepareResult, type ChatMovesTakeResult,
 } from '@nexgile/platform-client/internal'
-import { gitSays } from '@nexgile/server-core/chat-moves/git-call'
+import { commitsHere } from '@nexgile/server-core/chat-moves/commits-here'
 import { CannotTakeError } from '@nexgile/server-core/chat-moves/git-apply'
 import { NewerMoveError } from '@nexgile/server-core/chat-moves/manifest'
 import { PackFileError } from '@nexgile/server-core/chat-moves/pack-file'
-import { dropMove, NoRoomError, takeChat, takenChat, tidyMoves, type NewChat, type TakeHost } from '@nexgile/server-core/chat-moves/take'
+import { dropMove, NoRoomError, takeChat, takenChat, tidyMoves, type MoreOfChat, type NewChat, type Partner, type TakeHost } from '@nexgile/server-core/chat-moves/take'
+import type { ChatToMove } from '@nexgile/server-core/chat-moves/send'
 import type { RequestContext, RpcServer } from '@nexgile/server-core/transport'
+import type { ChatMoveMark } from '@nexgile/core/types'
 import { isSameRepository } from '@nexgile/shared/chat-moves/addresses'
+import type { PackedChat } from '@nexgile/shared/chat-moves/types'
 import { CodedError, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { atomicWriteJson } from './atomic-json.ts'
 import { isFeatureDisabled } from './disabled-features.ts'
 import type { ConnectedCheckout } from './github/checkouts.ts'
 import { logEvent } from './log.ts'
+import { RunnerChatMovesOut } from './chat-moves-out.ts'
 import { errorCode, INTERNAL_RUNNER_PREFIX } from './platform-api.ts'
 import type { TrustCheckout } from './trust/service.ts'
 
@@ -70,9 +76,18 @@ export class MovedFolders {
 
 export interface ChatMovesEngine {
   waitForSessionsLoaded(): Promise<void>
-  hasMovedChat(id: string): boolean
+  hasMovedChat(id: string, moveId: string): boolean
   makeMovedChat(workspaceId: string, chat: NewChat, personId?: string): Promise<void>
   deleteSession(id: string): Promise<void>
+  /** The folder in which a chat works now. */
+  foldersOfChat(id: string, workspaceId: string): string[] | null
+  partnerOfMoves(workspaceId: string, moves: NonNullable<PackedChat['moves']>): Promise<Partner | null>
+  joinMovedChat(workspaceId: string, chat: MoreOfChat): Promise<void>
+  forgetMove(id: string, moveId: string): Promise<void>
+  tellBeside(id: string, mark: ChatMoveMark): Promise<void>
+  chatToMove(id: string, workspaceId: string, options?: { isLook?: boolean }): Promise<ChatToMove | null>
+  endStep(id: string, how: 'after_step' | 'now' | null): Promise<boolean>
+  markChatMoved(id: string, moveId: string, mark: ChatMoveMark | null): Promise<void>
 }
 
 export interface RunnerChatMovesOptions {
@@ -96,42 +111,42 @@ export interface RunnerChatMovesOptions {
   backoffMs?: number
 }
 
+export function assertOn(): void {
+  if (isFeatureDisabled(CHAT_MOVES_FEATURE)) throw new CodedError('NOT_OFFERED_IN_CLOUD', 'Moving chats is switched off.')
+}
+
+export function engineOf(o: Pick<RunnerChatMovesOptions, 'engine'>): ChatMovesEngine {
+  const engine = o.engine()
+  if (!engine) throw new CodedError('HANDLER_ERROR', 'The workspace is still starting.', { reason: 'starting' })
+  return engine
+}
+
 /** The platform does not have the file any more, or not for this workspace. */
-class ContentGoneError extends Error {}
+export class ContentGoneError extends Error {}
 
 export class RunnerChatMoves {
   private readonly folder: string
   private tidied: Promise<void> | null = null
   private readonly running = new Map<string, Promise<ChatMovesTakeResult>>()
+  /** Chats that go from here to a computer. */
+  readonly out: RunnerChatMovesOut
 
   constructor(private readonly o: RunnerChatMovesOptions) {
     this.folder = join(o.configDir, 'chat-moves')
+    this.out = new RunnerChatMovesOut(o)
   }
 
   async prepare({ folders }: ChatMovesPrepareArgs): Promise<ChatMovesPrepareResult> {
-    this.assertOn()
+    assertOn()
     this.o.used()
     const checkouts = folders.map(folder => (folder.inside === undefined ? this.checkoutOf(folder.remotes.map(remote => remote.url)) : null))
-    const has = await Promise.all(folders.map(async (folder, i) => {
-      // A submodule lies in the folder around it, in the checkout as here
-      let place = checkouts[i]
-      const inner: string[] = []
-      for (let at = folder; at.inside !== undefined && at.inside < i; at = folders[at.inside]!) {
-        inner.unshift(at.at ?? '')
-        place = checkouts[at.inside] ?? place
-      }
-      const root = place && inner.length ? join(place, ...inner.flatMap(name => name.split('/'))) : place
-      if (!root || inner.some(name => name.split('/').includes('..')) || !existsSync(join(root, '.git'))) return []
-      const found: string[] = []
-      for (const sha of folder.commits) if (await gitSays(root, ['cat-file', '-e', `${sha}^{commit}`])) found.push(sha)
-      return found
-    }))
+    const has = await commitsHere(folders, checkouts)
     return { has, known: checkouts.map(checkout => checkout !== null), sources: this.o.sources() }
   }
 
   /** The platform asks again when it heard nothing: whoever asks while the chat is being made waits for the same answer. */
   async take(args: ChatMovesTakeArgs, personId: string): Promise<ChatMovesTakeResult> {
-    this.assertOn()
+    assertOn()
     const { moveId } = args
     const work = this.running.get(moveId) ?? this.takeNow(args, personId).finally(() => this.running.delete(moveId))
     this.running.set(moveId, work)
@@ -165,6 +180,7 @@ export class RunnerChatMoves {
   }
 
   async drop({ moveId }: ChatMovesDropArgs): Promise<ChatMovesDropResult> {
+    if (await this.out.drop(moveId)) return { chatId: null }
     await this.running.get(moveId)?.catch(() => {})
     await this.tidy()
     const host = this.host('')
@@ -196,14 +212,8 @@ export class RunnerChatMoves {
     await tidyMoves(this.host(''), cut)
   }
 
-  private assertOn(): void {
-    if (isFeatureDisabled(CHAT_MOVES_FEATURE)) throw new CodedError('NOT_OFFERED_IN_CLOUD', 'Moving chats is switched off.')
-  }
-
   private engine(): ChatMovesEngine {
-    const engine = this.o.engine()
-    if (!engine) throw new CodedError('HANDLER_ERROR', 'The workspace is still starting.', { reason: 'starting' })
-    return engine
+    return engineOf(this.o)
   }
 
   private checkoutOf(urls: readonly string[]): string | null {
@@ -218,14 +228,26 @@ export class RunnerChatMoves {
       journal: this.folder, parent, worktrees: join(o.configDir, 'worktrees'), system: 'linux', side: 'cloud', name: o.workspace()?.name, other: { side: 'computer' }, now: Date.now,
       checkoutOf: async folder => this.checkoutOf(folder.git?.remotes.map(remote => remote.url) ?? []),
       sources: async () => new Set(o.sources()),
+      // CLI-6: a chat that was here before goes on in the folder that it left, while nothing is open there. Nobody else works in it
+      goOnIn: async (folder, partner) => {
+        const [was] = partner && !partner.wentOn ? this.engine().foldersOfChat(partner.chatId, o.workspace()!.id) ?? [] : []
+        return was && folder.git && (was.startsWith(`${join(o.configDir, 'worktrees')}/`) || was.startsWith(`${parent}/`)) ? { folder: was, orBeside: true } : null
+      },
       folderMade: async folder => {
         if (folder.startsWith(`${parent}/`)) o.moved.add(folder)
       },
       chats: {
         newId: o.newChatId,
-        has: id => this.engine().hasMovedChat(id),
+        has: (id, moveId) => this.engine().hasMovedChat(id, moveId),
         make: chat => this.engine().makeMovedChat(o.workspace()!.id, chat, personId),
         remove: id => this.engine().deleteSession(id),
+        partnerOf: async moves => {
+          await this.out.arrivedWith(moves.map(move => move.id))
+          return o.workspace() ? this.engine().partnerOfMoves(o.workspace()!.id, moves) : null
+        },
+        join: chat => this.engine().joinMovedChat(o.workspace()!.id, chat),
+        forget: (id, moveId) => this.engine().forgetMove(id, moveId),
+        tellBeside: (id, mark) => this.engine().tellBeside(id, mark),
       },
     }
   }
@@ -247,30 +269,42 @@ export class RunnerChatMoves {
     }
   }
 
-  private async piece(moveId: string, offset: number, length: number, sizeBytes: number): Promise<Uint8Array> {
-    const route = `${INTERNAL_RUNNER_PREFIX}chat-moves/${moveId}/content`
-    for (let attempt = 1; ; attempt++) {
-      let reason: string
-      try {
-        const response = await (this.o.fetch ?? fetch)(`${this.o.baseUrl.replace(/\/+$/, '')}${route}?offset=${offset}`, {
-          headers: { authorization: `Bearer ${this.o.token()}`, accept: TRANSFER_CONTENT_TYPE }, signal: AbortSignal.timeout(TRANSFER_PART_TIMEOUT_SECONDS * 1000),
-        })
-        if (response.ok) {
-          const bytes = new Uint8Array(await response.arrayBuffer())
-          if (bytes.length === length && response.headers.get(TRANSFER_SIZE_HEADER) === String(sizeBytes)) return bytes
-          reason = 'short_piece'
-        } else {
-          reason = (await errorCode(response)) ?? String(response.status)
-          if (response.status < 500 && response.status !== 429 && response.status !== 401) throw new ContentGoneError(reason)
-        }
-      } catch (error) {
-        if (error instanceof ContentGoneError) throw error
-        reason = error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'network'
-      }
-      logEvent('runner.platform_call', { route: 'GET /internal/v1/runner/chat-moves/:id/content', status: reason, attempt }, 'warn')
-      if (attempt > RETRIES) throw new Error(`content_${reason}`)
-      await new Promise(resolve => setTimeout(resolve, (this.o.backoffMs ?? 1_000) * 2 ** (attempt - 1) * (0.5 + Math.random())))
+  private piece(moveId: string, offset: number, length: number, sizeBytes: number): Promise<Uint8Array> {
+    return askPlatform(this.o, 'GET', `${moveId}/content?offset=${offset}`, { headers: { accept: TRANSFER_CONTENT_TYPE } }, async response => {
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      if (bytes.length !== length || response.headers.get(TRANSFER_SIZE_HEADER) !== String(sizeBytes)) throw new NotWholeError()
+      return bytes
+    })
+  }
+}
+
+/** Another try may bring it whole. */
+export class NotWholeError extends Error {}
+
+/** One question about a move to the platform, asked again while nobody answers. `ContentGoneError`: it is over there. */
+export async function askPlatform<T>(
+  o: Pick<RunnerChatMovesOptions, 'baseUrl' | 'token' | 'fetch' | 'backoffMs'>, method: 'GET' | 'POST' | 'PUT', route: string, init: { headers?: Record<string, string>; body?: string | Uint8Array<ArrayBuffer> },
+  read: (response: Response) => Promise<T>, { retries = RETRIES, signal }: { retries?: number; signal?: AbortSignal } = {},
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    signal?.throwIfAborted()
+    let reason: string
+    try {
+      const response = await (o.fetch ?? fetch)(`${o.baseUrl.replace(/\/+$/, '')}${INTERNAL_RUNNER_PREFIX}chat-moves/${route}`, {
+        method, body: init.body, headers: { ...init.headers, authorization: `Bearer ${o.token()}` },
+        signal: AbortSignal.any([AbortSignal.timeout(TRANSFER_PART_TIMEOUT_SECONDS * 1000), ...(signal ? [signal] : [])]),
+      })
+      if (response.ok) return await read(response)
+      reason = (await errorCode(response)) ?? String(response.status)
+      if (response.status < 500 && response.status !== 429 && response.status !== 401) throw new ContentGoneError(reason)
+    } catch (error) {
+      signal?.throwIfAborted()
+      if (error instanceof ContentGoneError) throw error
+      reason = error instanceof NotWholeError ? 'short_piece' : error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'network'
     }
+    logEvent('runner.platform_call', { route: `${method} ${INTERNAL_RUNNER_PREFIX}chat-moves/:id/${route.split('/')[1]!.split('?')[0]}`, status: reason, attempt }, 'warn')
+    if (attempt > retries) throw new Error(`content_${reason}`)
+    await new Promise(resolve => setTimeout(resolve, Math.min((o.backoffMs ?? 1_000) * 2 ** (attempt - 1), 15 * (o.backoffMs ?? 1_000)) * (0.5 + Math.random())))
   }
 }
 
@@ -285,7 +319,7 @@ function failureOf(error: unknown): Extract<ChatMovesTakeResult, { state: 'faile
 }
 
 /** For the log: a kind, never the words of an error, which can hold a path. */
-function reasonOf(error: unknown): string {
+export function reasonOf(error: unknown): string {
   if (error instanceof CannotTakeError) return error.code
   const code = (error as NodeJS.ErrnoException | null)?.code
   if (typeof code === 'string') return code.slice(0, 64)
@@ -299,7 +333,7 @@ function personOf(ctx: RequestContext): string {
   return sub
 }
 
-export function registerChatMoveHandlers(server: RpcServer, moves: Pick<RunnerChatMoves, 'prepare' | 'take' | 'drop'> | null): void {
+export function registerChatMoveHandlers(server: RpcServer, moves: Pick<RunnerChatMoves, 'prepare' | 'take' | 'drop'> & { out: Pick<RunnerChatMovesOut, 'look' | 'give' | 'gone'> } | null): void {
   const there = () => {
     if (!moves) throw new Error('This workspace takes no chats.')
     return moves
@@ -307,4 +341,7 @@ export function registerChatMoveHandlers(server: RpcServer, moves: Pick<RunnerCh
   server.handle(RPC_CHANNELS.chatMoves.PREPARE, (_ctx, args: unknown) => there().prepare(ChatMovesPrepareArgs.parse(args)))
   server.handle(RPC_CHANNELS.chatMoves.TAKE, (ctx, args: unknown) => there().take(ChatMovesTakeArgs.parse(args), personOf(ctx)))
   server.handle(RPC_CHANNELS.chatMoves.DROP, (_ctx, args: unknown) => there().drop(ChatMovesDropArgs.parse(args)))
+  server.handle(RPC_CHANNELS.chatMoves.LOOK, (ctx, args: unknown) => (personOf(ctx), there().out.look(ChatMovesLookArgs.parse(args))))
+  server.handle(RPC_CHANNELS.chatMoves.GIVE, (ctx, args: unknown) => (personOf(ctx), there().out.give(ChatMovesGiveArgs.parse(args))))
+  server.handle(RPC_CHANNELS.chatMoves.GONE, (ctx, args: unknown) => (personOf(ctx), there().out.gone(ChatMovesGoneArgs.parse(args))))
 }

@@ -11,8 +11,9 @@ export const START = Date.parse('2026-12-31T09:00:00.000Z')
 export const minute = (n: number): string => new Date(START + n * 60_000).toISOString()
 export const areaId = (n: number): string => treeId(0x500 + n)
 
-export const helper = (n: number, name: string | null, over: Partial<RecoveryHelper> = {}): RecoveryHelper => ({
-  id: areaId(n), areaId: areaId(n), version: 4, kind: 'features', name, state: 'running', doing: { what: 'think', name: null, since: minute(13) }, startedAt: minute(3), endedAt: null, pages: 0, wanted: 4, done: 40, failed: 0, error: null, ...over,
+const NOW = 14
+export const helper = (n: number, name: string | null, { startedAt = minute(3), endedAt = null, ...over }: Partial<RecoveryHelper> = {}): RecoveryHelper => ({
+  id: areaId(n), areaId: areaId(n), version: 4, kind: 'features', name, state: 'running', doing: { what: 'think', name: null, since: minute(13) }, startedAt, endedAt, workedMs: startedAt ? Date.parse(endedAt ?? minute(NOW)) - Date.parse(startedAt) : 0, pages: 0, wanted: 4, done: 40, failed: 0, error: null, ...over,
 })
 export const HELPERS: RecoveryHelper[] = [
   helper(3, 'Checkout and orders', { doing: { what: 'write', name: 'Cancel an order', since: minute(13) }, done: 72, pages: 1 }),
@@ -37,7 +38,7 @@ export const PAGES: RecoveryWrittenPage[] = [
 ]
 
 export const work = (over: Partial<RecoveryWork> = {}): RecoveryWork => ({
-  at: minute(14), mark: 'm1', state: 'running', spentUsd: 4.1, rules: { checked: 704, all: 812 }, helpers: HELPERS, more: { waiting: 0, running: 0, done: 0, failed: 0 }, features: { written: 14, all: 23 }, ...over,
+  at: minute(NOW), mark: 'm1', state: 'running', spentUsd: 4.1, rules: { checked: 704, all: 812 }, helpers: HELPERS, more: { waiting: 0, running: 0, done: 0, failed: 0 }, features: { written: 14, all: 23 }, ...over,
 })
 /** WHL-7: the same for a product that nobody built: its own pages are written first, by the first helper. */
 export const newWork = (over: Partial<RecoveryWork> = {}): RecoveryWork =>

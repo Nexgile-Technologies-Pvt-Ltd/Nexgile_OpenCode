@@ -1260,6 +1260,15 @@ export interface ElectronAPI {
   goOnWithChatToCloud(id: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveUnderWay | null>
   stopChatToCloud(id: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveUnderWay | null>
   onChatsToCloudChanged(callback: (overview: import('@nexgile/shared/chat-moves/to-cloud').MoveOverview) => void): () => void
+  /** CLI-6: a chat of a cloud workspace comes to this computer. The desktop app only */
+  getChatsToComputer(): Promise<import('@nexgile/shared/chat-moves/to-computer').ToComputerOverview>
+  lookAtCloudChat(chat: import('@nexgile/shared/chat-moves/to-computer').CloudChat): Promise<import('@nexgile/shared/chat-moves/to-computer').ToComputerAnswer>
+  lookInFolderForCloudChat(chat: import('@nexgile/shared/chat-moves/to-computer').CloudChat, folder: string): Promise<import('@nexgile/shared/chat-moves/to-computer').FolderAnswer>
+  bringCloudChat(request: import('@nexgile/shared/chat-moves/to-computer').BringRequest): Promise<import('@nexgile/shared/chat-moves/to-computer').ComingChat>
+  goOnWithCloudChat(id: string): Promise<import('@nexgile/shared/chat-moves/to-computer').ComingChat | null>
+  stopStepOfCloudChat(id: string): Promise<import('@nexgile/shared/chat-moves/to-computer').ComingChat | null>
+  stopCloudChat(id: string): Promise<import('@nexgile/shared/chat-moves/to-computer').ComingChat | null>
+  onChatsToComputerChanged(callback: (overview: import('@nexgile/shared/chat-moves/to-computer').ToComputerOverview) => void): () => void
 
   // Work items from Nexgile Cloud, run on this computer (HND-03)
   listWorkItems(workspaceId: string, filter?: import('@nexgile/shared/cloud/work-items').WorkItemsListFilter): Promise<import('@nexgile/shared/cloud/work-items').WorkItemsListResult>

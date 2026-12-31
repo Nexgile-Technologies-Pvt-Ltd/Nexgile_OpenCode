@@ -12,6 +12,7 @@ import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK, SPECS_LINK_ACTION } from '../components/specs-styles'
 import { useSendOf } from '../hooks/use-send'
 import { knowledgeFilePath } from '../paths'
+import { TheRest } from './parts'
 import { Card } from './ProductTreeCards'
 import { treeProblem } from './product-tree'
 
@@ -69,10 +70,9 @@ export function SomethingOdd({ products, orders, place, onUse = null, onRead = (
           <p className="wrap-anywhere">{t('specs.recovery.odd.orders', { count: orders.length, formatted: formatNumber(orders.length) })}</p>
           <ul role="list" className="flex min-w-0 flex-col gap-2">{orders.slice(0, SHOWN).map(order)}</ul>
           {orders.length > SHOWN && (
-            <details className="min-w-0">
-              <summary className="cursor-pointer py-1.5 font-medium">{t('specs.recovery.odd.more', { count: orders.length - SHOWN, formatted: formatNumber(orders.length - SHOWN) })}</summary>
+            <TheRest words={t('specs.recovery.odd.more', { count: orders.length - SHOWN, formatted: formatNumber(orders.length - SHOWN) })}>
               <ul role="list" className="flex min-w-0 flex-col gap-2 pt-1">{orders.slice(SHOWN).map(order)}</ul>
-            </details>
+            </TheRest>
           )}
         </div>
       )}

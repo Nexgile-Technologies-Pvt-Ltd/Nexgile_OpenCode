@@ -56,7 +56,7 @@ import { KNOWLEDGE_OUTLINE_FLAG } from '../../knowledge/outline/switch.ts'
 import { trustOn } from '../../knowledge/trust/switch.ts'
 import { validityOn } from '../../knowledge/validity/switch.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
-import { SPEC_AGENT_BUDGET_ENDED } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_BUDGET_ENDED, SPEC_AGENT_MISTAKES } from '@nexgile/shared/specs/agent-chat-runner'
 import { isOwnerRow } from '../../authz/own-roles.ts'
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
@@ -438,6 +438,14 @@ async function leftOutOfJob(env: AgentJobsEnv, orgId: string | null, jobId: stri
   )
 }
 
+/** Jobs that wait for a place for longer than this one: they found none, and look again (`wait`). The ids are made in order. */
+async function waitedLonger(tx: OrgTx, jobId: string): Promise<number> {
+  const [row] = await tx.named('specs.agent_jobs.waited_longer')<{ n: number }>`
+    select count(*)::int as n from jobs q join agent_jobs j on j.org_id = q.org_id and j.id::text = q.payload ->> 'jobId'
+    where q.org_id = ${tx.orgId} and q.kind = ${DISPATCH_JOB} and q.status = 'queued' and q.payload ->> 'wait' is not null and j.status = 'queued' and j.id < ${jobId}`
+  return row?.n ?? 0
+}
+
 async function dispatchJob(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
   const env = agentJobsEnv()
   const jobId = String(payload.jobId ?? '')
@@ -471,7 +479,10 @@ async function dispatchJob(payload: Record<string, unknown>, ctx: JobContext): P
         return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'refused', errorCode: 'no_ai_connection', ...(readiness.reason ? { errorDetail: readiness.reason } : {}) }) }
       }
       await lockOrgAgentJobs(tx)
-      if ((await activeRunningJobs(tx)) >= (await agentLimit(tx, 'jobsAtOnce', env.config.orgConcurrentJobs))) {
+      // Whoever waits looks every ten seconds. The next step of a long run asks in the moment in which the last one ended, and would take
+      // each place before anybody else saw it: a new job lets those that waited longer go first, for one round.
+      const before = wait === 0 ? await waitedLonger(tx, jobId) : 0
+      if ((await activeRunningJobs(tx)) + before >= (await agentLimit(tx, 'jobsAtOnce', env.config.orgConcurrentJobs))) {
         const n = wait + 1
         // a workspace that waits for it would wait for the other jobs
         await leaveLine(tx, jobSubject(jobId), ctx.now(), 'gone')
@@ -1112,7 +1123,7 @@ const RUNNER_ERRORS: Readonly<Record<string, AgentJobErrorCode>> = { cost_limit:
 async function processResult(env: AgentJobsEnv, job: AgentJobRow, result: SpecAgentJobResult, plan: AgentJobRequestPlan): Promise<void> {
   const usage = turnUsage(result.usage)
   if (!result.ok || typeof result.reply !== 'string') {
-    const code = result.detail === SPEC_AGENT_BUDGET_ENDED ? SPEC_AGENT_BUDGET_ENDED : (result.error && RUNNER_ERRORS[result.error]) || 'turn_failed'
+    const code = result.detail === SPEC_AGENT_BUDGET_ENDED || result.detail === SPEC_AGENT_MISTAKES ? result.detail : (result.error && RUNNER_ERRORS[result.error]) || 'turn_failed'
     const ended = await endJob(env, job.orgId, job.id, {
       status: code === 'canceled' ? 'canceled' : 'failed',
       errorCode: code,

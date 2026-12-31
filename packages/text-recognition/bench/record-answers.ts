@@ -7,10 +7,9 @@
  */
 import { gzipSync } from 'node:zlib'
 import { openPageReader } from '../src/index.ts'
-import { ANSWERS, netsOf, recorded, RECORDED, type Recorded } from '../src/pieces/__tests__/answers.ts'
+import { ANSWERS, netsOf, pageOf, recorded, RECORDED, type Recorded } from '../src/pieces/__tests__/answers.ts'
 import { type Nets, openNets } from '../src/pieces/here/nets.ts'
 import { readHere } from '../src/pieces/here/read-here.ts'
-import { testPage, testPageWithSigns } from '../src/pieces/test-pages/pages.ts'
 
 const [folder, ...only] = process.argv.slice(2)
 if (!folder) throw new Error('usage: bun record-answers.ts <folder of the models> [page …]')
@@ -20,7 +19,7 @@ const short = (value: unknown): unknown => JSON.parse(JSON.stringify(value, (_, 
 const all: Record<string, Recorded> = only.length === 0 ? {} : Object.fromEntries(RECORDED.flatMap((number) => (recorded(number) ? [[String(number), recorded(number)]] : [])))
 for (const number of RECORDED) {
   if (only.length > 0 && !only.includes(String(number))) continue
-  const { picture } = number === 0 ? testPageWithSigns() : testPage(number)
+  const { picture } = pageOf(number)
   const { data, width, height } = picture
   const { angle, lines } = reader.read({ data: Uint8Array.from({ length: width * height }, (_, i) => (data[i * 3]! * 77 + data[i * 3 + 1]! * 151 + data[i * 3 + 2]! * 28) >> 8), width, height })
   const first = { angle, words: lines.flat(2).map(({ text, x, y, w, h, isSure }) => ({ text, x, y, w, h, isSure })) }

@@ -66,6 +66,7 @@ import type { ThreadMergeMethod, ThreadPr, ThreadPrNews, ThreadRecord } from '@n
 import { atomicWriteFileSync } from '@nexgile/shared/utils'
 import { failedLogs } from './failed-checks'
 import type { ThreadGitHub } from './github'
+import { mayNotMergeItself, threadFrom } from './rules'
 
 export const PR_WATCH_FILE = 'pr-watch.json'
 export const PR_WATCH_VERSION = 1
@@ -185,7 +186,9 @@ export class ThreadPrWatcher {
    * forgets the merges `gh` refused, so the next read tries again, and reads the PR now.
    */
   async setMergeWhenReady(workspaceId: string, projectIdOrSlug: string, threadId: string, on: boolean, personId?: string): Promise<ThreadRecord> {
-    const saved = await this.setSwitch(workspaceId, projectIdOrSlug, threadId, (pr) => {
+    const saved = await this.setSwitch(workspaceId, projectIdOrSlug, threadId, (pr, thread) => {
+      const refused = on && mayNotMergeItself([...threadFrom(thread), ...(personId ? [`person:${personId}`] : [])])
+      if (refused) throw new Error(refused)
       const { mergeWhenReady: _was, mergeWhenReadyBy: _by, ...rest } = pr
       const next: ThreadPr = on ? { ...rest, mergeWhenReady: true, ...(personId ? { mergeWhenReadyBy: personId } : {}) } : rest
       return next
@@ -200,7 +203,7 @@ export class ThreadPrWatcher {
     workspaceId: string,
     projectIdOrSlug: string,
     threadId: string,
-    change: (pr: ThreadPr) => ThreadPr,
+    change: (pr: ThreadPr, thread: ThreadRecord) => ThreadPr,
     entryChange?: (entry: PrWatchEntry) => void,
   ): Promise<ThreadRecord> {
     let saved: ThreadRecord | undefined
@@ -211,7 +214,7 @@ export class ThreadPrWatcher {
         const th = threads.find(t => t.id === threadId)
         if (!th) throw new Error(`Thread not found: ${threadId}`)
         if (!th.pr) throw new Error('This thread has no pull request.')
-        th.pr = change(th.pr)
+        th.pr = change(th.pr, th)
         saved = th
       })
       if (entryChange) {
@@ -462,6 +465,9 @@ export class ThreadPrWatcher {
     let method: ThreadMergeMethod
     try {
       if (may === 'no') throw new Error('Whoever turned on Merge when ready does not have the right to merge here.')
+      // CTL-6: a set of rules that came after somebody turned it on
+      const refused = mayNotMergeItself([...threadFrom(thread), ...(thread.pr?.mergeWhenReadyBy ? [`person:${thread.pr.mergeWhenReadyBy}`] : [])])
+      if (refused) throw new Error(refused)
       method = await this.github.mergeMethod(cwd, target.pr)
       await this.github.prMerge(cwd, target.pr, { method, head })
     } catch (error) {

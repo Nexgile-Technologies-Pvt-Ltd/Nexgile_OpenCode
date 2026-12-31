@@ -25,6 +25,7 @@ import { KNOWLEDGE_FILE_CONTENT_TYPES } from '@nexgile/platform-client/schemas/s
 import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import { REFUSALS } from '../modules/own-machines/wire/messages.ts'
 import {
+  CHAT_ROOM_WHO,
   AUDIT_LOOK_KINDS,
   CODE_FINDING_SAID_STATES,
   CODE_FINDING_SEVERITIES,
@@ -46,7 +47,10 @@ import {
   DATA_WAYS,
   AGENT_LIMIT_NAMES,
   BUDGET_PERIODS,
+  BUDGET_ASK_SCOPES,
+  BUDGET_REPORT_BY,
   BUDGET_SCOPES,
+  BUDGET_SHARES,
   BUDGET_WORKS,
   SPEND_WORKS,
   AI_PERMISSION_MODES,
@@ -97,7 +101,10 @@ import {
   COMMIT_IDENTITIES,
   GIT_SIGN_IN_PROVIDERS,
   GIT_INSTALL_ERRORS,
+  PULL_REQUEST_DECISIONS,
   PULL_REQUEST_HOSTS,
+  PULL_REQUEST_MERGE_WAYS,
+  PULL_REQUEST_SEND_PROBLEMS,
   GIT_PROVIDERS, GIT_SIGN_INS,
   INVITABLE_ROLES,
   LEGAL_VERSION_PATTERN,
@@ -149,6 +156,11 @@ import {
   NETWORK_LIMITS,
   OWN_ROLE_LIMITS,
   ROLE_HOLDER_KINDS,
+  RULE_PLACES,
+  MESSAGE_RULE_ACTIONS,
+  MESSAGE_RULE_KINDS,
+  MESSAGE_RULE_LIMITS,
+  RULE_SET_LIMITS,
   OPEN_FOR,
   RESOURCE_CLASS_NAMES,
   SECRET_KINDS,
@@ -220,7 +232,7 @@ import {
   HIDDEN_WORKSPACE_KINDS,
   ENVIRONMENT_BUILD_CAUSES,
   ENVIRONMENT_BUILD_FAILURES,
-  ENVIRONMENT_BUILD_STATES,
+  ENVIRONMENT_BUILD_STATES, ENVIRONMENT_PROPOSAL_FAILURES, ENVIRONMENT_PROPOSAL_STATES,
   PARITY_DECISIONS,
   CUTOVER_CHANGES,
   CUTOVER_ENTRIES,
@@ -234,6 +246,7 @@ import {
   PLACE_CHANGES,
   TRANSITION_CHANGES,
   CLOSING_CHANGES,
+  FINDING_SOURCE_KINDS,
   RETIREMENT_CHANGES,
   PRODUCT_MERGE_CHANGES,
   PARITY_LEVELS,
@@ -275,6 +288,7 @@ import {
   STUDIO_GIVEN_REPORTS,
   PEOPLE_COLUMNS, STUDIO_BUILDERS_BY, STUDIO_USE_BY,
   USAGE_LIST_KINDS,
+  ADDRESS_LIST_MODES, CALLER_GROUPS,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
@@ -294,6 +308,8 @@ export interface AuditActionSpec {
 }
 
 const Uuid = z.uuid()
+const CommitSha = z.string().max(64).regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
+const ApprovalRuleState = z.enum(['watch', 'approve', 'off'])
 const Code = z.string().max(64).regex(/^[a-z0-9_.:-]{1,64}$/)
 /** SGN-8: the deputy of the member the entry is about, their first and last day, and in how many projects (null: in all). */
 const DeputyDetails = z.strictObject({ deputy_user_id: Uuid, from: z.iso.date(), until: z.iso.date(), projects: z.number().int().min(1).max(50).nullable() })
@@ -311,6 +327,18 @@ const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+/** AUT-6: what an agent for alarms may do: names and numbers, never the address of a webhook or what is in a secret. */
+const IncidentAgentDetails = z.strictObject({
+  calledAs: z.string().max(80), isOn: z.boolean(), projectIds: z.array(Uuid).max(20), repositoryIds: z.array(Uuid).max(5), workspaceId: Uuid, sources: z.array(z.string().max(100)).max(20), readCommands: z.array(z.string().max(200)).max(5),
+  mayRead: z.array(z.string().max(100)).max(20), reportsTo: z.enum(['nobody', 'webhook', 'channel']), mayRepair: z.boolean(), budgetUsd: z.number().min(0), perDay: Count,
+})
+const INCIDENT_AGENT_SAMPLE = {
+  calledAs: 'Look into alerts', isOn: true, projectIds: ['01a2273d-97a2-7000-9e62-918f72541d23'], repositoryIds: ['01a2273d-97a2-7000-9e62-918f72541c95'], workspaceId: '01a2273d-97a2-7000-9e62-918f72541d29', sources: ['grafana'],
+  readCommands: ['kubectl logs'], mayRead: ['LOGS_READ_KEY'], reportsTo: 'webhook', mayRepair: false, budgetUsd: 3, perDay: 20,
+}
+const SecuritySettings = { acceptNeedsAdmin: z.boolean(), tellFrom: z.enum(CODE_FINDING_TELL_FROM), repairsAtOnce: Count } as const
+/** PRQ-9: how many of each a rule names, never which. */
+const APPROVAL_CONDITIONS = { paths: Count, max_lines: Count, accounts: Count, checks: Count, max_per_day: Count }
 /** A ready skill with its version and its language, as the head of a copy names it (BLD-6). */
 const ReadyCopy = z.string().max(80).regex(/^[a-z][a-z0-9-]{0,63} \d{1,3}\.\d{1,3} (?:en|de)$/)
 /** One system of a connection that is tried by itself (`TRY_PLACES`). */
@@ -555,6 +583,9 @@ const CloudRunDetails = z.strictObject({
   spentUsd: z.number().min(0).max(1_000_000).optional(),
   durationMs: Count.optional(),
 })
+/** DOR-4: which chat program (`slack`), and whose account in it; never its number or name there. */
+const ChatKind = z.string().max(40)
+const ChatAccountDetails = z.strictObject({ programId: Uuid, kind: ChatKind, userId: Uuid })
 /** DOR-1: a thread from outside: its door, where it works, how it stands and what it cost; never its title, task, messages or reports. */
 const CoworkThreadDetails = z.strictObject({
   door: z.enum(COWORK_THREAD_DOORS),
@@ -671,9 +702,18 @@ const AiGlobs = z.array(z.string().max(AI_POLICY_GLOB_MAX)).max(AI_POLICY_LIST_M
 /** CTL-3: the name of an own role, and rights by their names in packages/platform-client/src/schemas/rights.ts. */
 /** WIS-4: how people call a database that chats can ask, and what of it a person can change. */
 const DataName = z.string().min(1).max(DATA_LIMITS.nameChars)
+const DataPlace = z.enum(['me', 'chat', 'channel'])
 const DATA_FIELDS = ['name', 'about', 'place', 'secret', 'seen', 'hidden', 'views', 'limits', 'price', 'people', 'paused'] as const
 const RoleName = z.string().min(1).max(OWN_ROLE_LIMITS.name)
+const RuleSetName = z.string().min(1).max(RULE_SET_LIMITS.name)
+const MessageRuleName = z.string().min(1).max(MESSAGE_RULE_LIMITS.name)
+const MessageRuleSays = { kind: z.enum(MESSAGE_RULE_KINDS), then: z.enum(MESSAGE_RULE_ACTIONS).nullable(), on: z.boolean(), set: Uuid.nullable() }
+const RuleKinds = z.array(z.string().max(60)).max(50)
 const RoleRights = z.array(z.string().max(100)).max(500)
+const GROUP_BUDGET = { group_id: z.uuid(), share: z.enum(BUDGET_SHARES), work: z.enum(BUDGET_WORKS) }
+const GROUP_BUDGET_NUMBERS = { period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0), warn_percent: z.number().int(), owner_id: z.uuid().nullable() }
+const RAISE = { request_id: z.uuid(), scope: z.enum(BUDGET_ASK_SCOPES), group_id: z.uuid().optional(), work: z.enum(BUDGET_WORKS), period: z.enum(BUDGET_PERIODS), until: z.iso.datetime() }
+const RAISE_RULE = z.strictObject({ on: z.boolean(), amount_usd: z.number().min(0) })
 const BUDGET_NUMBERS = z.strictObject({ period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0).nullable(), warn_percent: z.number().int() })
 const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 'models', 'default_model', 'model_details', 'workspace_scope', 'workspaces'] as const
 const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug'] as const
@@ -895,6 +935,25 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ added: z.array(Host).max(200), removed: z.array(Host).max(200), count: Count }),
     description: "The organisation's egress allow list changed: the hosts added and removed.",
     sample: { added: ['api.example.com'], removed: ['*.example.org'], count: 1 },
+  },
+  // CTL-4: from which addresses the organisation is reached (docs/cloud/allowed-addresses.md)
+  'address_list.updated': {
+    targetType: ORG,
+    details: z.strictObject({ mode: z.enum(ADDRESS_LIST_MODES), mode_before: z.enum(ADDRESS_LIST_MODES), ranges: z.number().int().min(0), anywhere: z.array(z.enum(CALLER_GROUPS)).max(3), added: z.array(z.string().max(50)).max(50), removed: z.array(z.string().max(50)).max(50) }),
+    description: 'Somebody saved from which addresses the organisation is reached: whether the list is off, only watches or is on, how many ranges it has, which callers may come from anywhere, and the first 50 ranges that were added and removed.',
+    sample: { mode: 'on', mode_before: 'watch', ranges: 2, anywhere: ['service_tokens'], added: ['192.0.2.0/28'], removed: [] },
+  },
+  'address_list.way_back_sent': {
+    targetType: 'address_way_back',
+    details: z.strictObject({}),
+    description: 'An owner who came from an address that is not in the list asked for a way back in, and a link went to their own email address.',
+    sample: {},
+  },
+  'address_list.way_back_used': {
+    targetType: 'address_way_back',
+    details: z.strictObject({ until: z.iso.datetime() }),
+    description: 'The owner used the link: this one sign-in is let in from any address until then.',
+    sample: { until: '2026-12-31T10:00:00.000Z' },
   },
   'network.system_access_changed': {
     targetType: 'network_system',
@@ -1288,8 +1347,8 @@ export const AUDIT_ACTIONS = {
   // BRN-4: the organisation's Git settings
   'git.settings_changed': {
     targetType: ORG,
-    details: z.strictObject({ agent_reads_person_access: z.boolean(), commit_identity: z.enum(COMMIT_IDENTITIES).optional(), commit_identity_required: z.boolean().optional() }),
-    description: 'An owner or admin turned "Agents read only repositories the person can open on the Git host" on or off (BRN-4), or chose whose name stands on commits and pull requests (PRQ-6; then the event names the choice).',
+    details: z.strictObject({ agent_reads_person_access: z.boolean(), commit_identity: z.enum(COMMIT_IDENTITIES).optional(), commit_identity_required: z.boolean().optional(), approve_own: z.boolean().optional() }),
+    description: 'An owner or admin turned "Agents read only repositories the person can open on the Git host" on or off (BRN-4), or chose whose name stands on commits and pull requests (PRQ-6; then the event names the choice), or whether people may approve pull requests of their own (PRQ-5).',
     sample: { agent_reads_person_access: true },
   },
   // PRQ-6: how people sign in at a Git server that is not GitHub (never the application's id or secret)
@@ -1350,6 +1409,31 @@ export const AUDIT_ACTIONS = {
     description: "A person opened a pull request in Nexgile as the first one, or asked once more: its changes went to the organisation's model, which explains them (PRQ-4).",
     sample: { pr_number: 214, again: false },
   },
+  'review.sent': {
+    targetType: 'repository',
+    details: z.strictObject({ pr_number: Count, decision: z.enum(PULL_REQUEST_DECISIONS), as_person: z.boolean(), comments: Count, problem: z.enum(PULL_REQUEST_SEND_PROBLEMS).optional() }),
+    description:
+      'A person sent a review of a pull request from Nexgile to its Git host: how many comments, and whether they approved it or asked for changes. `as_person`: with their own account there; else our bot wrote it with their name, which it only does with comments. When it failed, `problem` says why, and `comments` counts what stands there all the same (PRQ-5).',
+    sample: { pr_number: 214, decision: 'approve', as_person: true, comments: 2 },
+  },
+  'review.merged': {
+    targetType: 'repository',
+    details: z.strictObject({ pr_number: Count, way: z.enum(PULL_REQUEST_MERGE_WAYS), state: z.enum(['merged', 'asked']) }),
+    description: 'A person merged a pull request in Nexgile, with their own account at its Git host. `asked`: the host was told to, and still works on it (PRQ-5).',
+    sample: { pr_number: 214, way: 'squash', state: 'merged' },
+  },
+  'review.question_asked': {
+    targetType: 'repository',
+    details: z.strictObject({ pr_number: Count }),
+    description: "A person asked something about a pull request in Nexgile: its changes, and files of the repository, went to the organisation's model, which answers. The question is not in the event (PRQ-5).",
+    sample: { pr_number: 214 },
+  },
+  'review.repair_requested': {
+    targetType: 'repository',
+    details: z.strictObject({ pr_number: Count, about: z.enum(['draft', 'conversation', 'check']), thread_id: Uuid }),
+    description: 'A person let an agent repair what a comment of a pull request says, or a check that failed: a thread works on it (PRQ-5).',
+    sample: { pr_number: 214, about: 'conversation', thread_id: '01a2273d-97a2-7000-9e62-918f72541c84' },
+  },
   'review.requested': {
     targetType: 'repository',
     details: z.strictObject({ pr_number: Count }),
@@ -1369,6 +1453,61 @@ export const AUDIT_ACTIONS = {
     }),
     description: 'An automatic review of a pull request is over (actor system): how it ended, how many findings are open, and what it cost (PRQ-1).',
     sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', pr_number: 214, status: 'completed', must: 1, should: 1, note: 2, cost_usd: 0.34 },
+  },
+  // PRQ-9: approving by a rule. Never a file, an account or a check, and not what the code host said.
+  'review.approvals_lock_opened': {
+    targetType: 'organization',
+    details: z.strictObject({}),
+    description: 'An owner opened the lock "Agents never approve": from now on a rule that has watched for 14 days may be let to approve (PRQ-9). Nothing is approved by that alone.',
+    sample: {},
+  },
+  'review.approvals_lock_closed': {
+    targetType: 'organization',
+    details: z.strictObject({ rules: Count, approvals: Count }),
+    description: 'An owner or admin closed the lock "Agents never approve": the rules that approved watch again (`rules`), and what stood is taken back (`approvals`; PRQ-9).',
+    sample: { rules: 1, approvals: 2 },
+  },
+  'review.approval_rule_created': {
+    targetType: 'review_approval_rule',
+    details: z.strictObject({ repository_id: Uuid, ...APPROVAL_CONDITIONS }),
+    description: 'An owner or admin made a rule for approving small pull requests of a repository; it only watches for 14 days (PRQ-9).',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', paths: 1, max_lines: 50, accounts: 0, checks: 2, max_per_day: 10 },
+  },
+  'review.approval_rule_changed': {
+    targetType: 'review_approval_rule',
+    details: z.strictObject({ repository_id: Uuid, state: ApprovalRuleState, old_state: ApprovalRuleState, conditions_changed: z.boolean(), ...APPROVAL_CONDITIONS, approvals: Count }),
+    description: 'An owner or admin let a rule approve, put it back to watching, turned it off, or changed what it asks for, after which it watches anew (PRQ-9). `approvals`: how many that stood are taken back.',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', state: 'approve', old_state: 'watch', conditions_changed: false, paths: 1, max_lines: 50, accounts: 0, checks: 2, max_per_day: 10, approvals: 0 },
+  },
+  'review.approval_rule_deleted': {
+    targetType: 'review_approval_rule',
+    details: z.strictObject({ repository_id: Uuid, old_state: ApprovalRuleState, approvals: Count }),
+    description: 'An owner or admin deleted a rule for approving pull requests (PRQ-9). `approvals`: how many that stood are taken back.',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', old_state: 'approve', approvals: 1 },
+  },
+  'review.approval_given': {
+    targetType: 'review_approval',
+    details: z.strictObject({ repository_id: Uuid, pr_number: Count, commit: CommitSha, rule_id: Uuid.optional() }),
+    description: 'A pull request was approved at the code host by a rule of the organisation, at this commit (actor system; PRQ-9).',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', pr_number: 214, commit: 'a94a8fe5ccb19ba61c4c0873d391e987982fbbd3', rule_id: '01a2273d-97a2-7000-9e62-918f72541c85' },
+  },
+  'review.approval_refused': {
+    targetType: 'review_approval',
+    details: z.strictObject({ repository_id: Uuid, pr_number: Count, commit: CommitSha, rule_id: Uuid.optional(), why: Code }),
+    description: 'The code host did not take an approval by a rule (actor system; PRQ-9).',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', pr_number: 214, commit: 'a94a8fe5ccb19ba61c4c0873d391e987982fbbd3', rule_id: '01a2273d-97a2-7000-9e62-918f72541c85', why: 'host_refused' },
+  },
+  'review.approval_withdrawn': {
+    targetType: 'review_approval',
+    details: z.strictObject({ repository_id: Uuid, pr_number: Count, commit: CommitSha, rule_id: Uuid.optional(), why: Code.optional() }),
+    description: 'An approval was taken back at the code host (actor system), and why: a new commit, the lock, the rule, a person, or because no rule had given it (PRQ-9).',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', pr_number: 214, commit: 'a94a8fe5ccb19ba61c4c0873d391e987982fbbd3', rule_id: '01a2273d-97a2-7000-9e62-918f72541c85', why: 'new_commit' },
+  },
+  'review.approval_taken_back': {
+    targetType: 'review_approval',
+    details: z.strictObject({ repository_id: Uuid, pr_number: Count, commit: CommitSha }),
+    description: 'A person took back an approval by a rule in Nexgile; no rule approves that pull request again (PRQ-9).',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', pr_number: 214, commit: 'a94a8fe5ccb19ba61c4c0873d391e987982fbbd3' },
   },
   'git.installation.detached': {
     targetType: 'git_installation',
@@ -1481,14 +1620,17 @@ export const AUDIT_ACTIONS = {
   // target is the workspace. Rows the reconciler writes have actor { type: 'system', id: 'runner.reconcile' }.
   'workspace.created': {
     targetType: 'workspace',
-    details: z.strictObject({ kind: z.enum([...WORKSPACE_KINDS, ...HIDDEN_WORKSPACE_KINDS]), resource_class: ResourceClass, repositories: Count, idle_stop_minutes: Count, machine_id: Uuid.optional(), pool_id: Uuid.optional() }),
-    description: 'A workspace was created (its kind, resource class, how many repositories and its idle time; on a machine of the organisation, which one; for a pool of them, which one, also while it waits for a machine there).',
+    details: z.strictObject({ kind: z.enum([...WORKSPACE_KINDS, ...HIDDEN_WORKSPACE_KINDS]), resource_class: ResourceClass, repositories: Count, idle_stop_minutes: Count, machine_id: Uuid.optional(), pool_id: Uuid.optional(), fresh_from: Uuid.optional() }),
+    description: 'A workspace was created (its kind, resource class, how many repositories and its idle time; on a machine of the organisation, which one; for a pool of them, which one, also while it waits for a machine there; with "Start fresh", the workspace whose settings it took).',
     sample: { kind: 'interactive', resource_class: 'small', repositories: 1, idle_stop_minutes: 30 },
   },
   'workspace.updated': {
     targetType: 'workspace',
-    details: z.strictObject({ fields: z.array(z.enum(['name', 'resource_class', 'idle_stop_minutes', 'time_zone'])).max(4), resource_class: ResourceClass.optional(), idle_stop_minutes: Count.optional() }),
-    description: 'A workspace was renamed or its resource class, idle time or time zone changed (field names; never the name).',
+    details: z.strictObject({
+      fields: z.array(z.enum(['name', 'resource_class', 'idle_stop_minutes', 'time_zone'])).max(4), resource_class: ResourceClass.optional(), idle_stop_minutes: Count.optional(),
+      was: ResourceClass.optional(), rule_set_ids: z.array(Uuid).min(1).max(20).optional(),
+    }),
+    description: 'A workspace was renamed or its resource class, idle time or time zone changed (field names; never the name). With `rule_set_ids` it got a smaller machine at its start, because these sets of rules allow no larger one.',
     sample: { fields: ['resource_class'], resource_class: 'medium' },
   },
   'workspace.started': {
@@ -1539,6 +1681,30 @@ export const AUDIT_ACTIONS = {
     description: 'A person stopped a move before the chat was in the workspace, and what was sent was deleted (CLI-5).',
     sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', arrived_parts: 3, parts: 12 },
   },
+  'chat_move.out_begun': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid, chat_id: z.string().max(200) }),
+    description: 'A person began to bring a chat of a workspace to their computer (CLI-6). What the chat is called and holds is not written down.',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '261231-calm-river' },
+  },
+  'chat_move.out_taken': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid, size_bytes: Count, chat_id: z.string().max(200) }),
+    description: 'A chat of a workspace is on the computer of the person who asked for it, with its folder and its changes (CLI-6). The one in the workspace stays.',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', size_bytes: 4_300_000, chat_id: '261231-calm-river' },
+  },
+  'chat_move.out_failed': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid, failure: z.enum(CHAT_MOVE_FAILURES) }),
+    description: 'A workspace could not make the file of a chat that a person wanted on their computer (CLI-6): its disk is full (no_room), it runs an older version (outdated), it could not be started (workspace), the chat weighs too much (too_large), Git is in the middle of something in its folder (folder), the chat is gone (no_chat), or something else (failed).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', failure: 'folder' },
+  },
+  'chat_move.out_dropped': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid }),
+    description: 'A person stopped to bring a chat to their computer, and what was stored of it was deleted (CLI-6).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
   'preview.created': {
     targetType: 'preview',
     details: z.strictObject({ workspace_id: Uuid, port: z.number().int().min(1024).max(65_535), audience: z.enum(PREVIEW_AUDIENCES), names_visitors: z.boolean(), days: Count }),
@@ -1577,9 +1743,28 @@ export const AUDIT_ACTIONS = {
   },
   'preview.ended': {
     targetType: 'preview',
-    details: z.strictObject({ workspace_id: Uuid, reason: z.enum(PREVIEW_END_REASONS) }),
-    description: 'The address of a preview ended: by a person (person), or by itself: its time was over (expired), its chat (chat_deleted) or its workspace (workspace_deleted) was deleted, who made it may no longer change the workspace (creator_left), or the rules of the organisation do not allow it any more (rules).',
+    details: z.strictObject({ workspace_id: Uuid, reason: z.enum(PREVIEW_END_REASONS), kind: z.literal('web_editor').optional() }),
+    description: 'The address of a preview, or of a person\'s own editor (kind web_editor), ended: by a person (person), or by itself: its time was over (expired), its chat (chat_deleted) or its workspace (workspace_deleted) was deleted, who made it may no longer change the workspace (creator_left), or the rules of the organisation do not allow it any more (rules).',
     sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', reason: 'person' },
+  },
+  // SHW-6: a person's own editor in the browser (web-editor/handlers.ts)
+  'web_editor.opened': {
+    targetType: 'workspace',
+    details: z.strictObject({}),
+    description: 'A person opened their own editor in this workspace in a browser: they got a way in for one minute. What they do there is not written down; what they change shows in the files and in Git.',
+    sample: {},
+  },
+  'web_editor.closed': {
+    targetType: 'workspace',
+    details: z.strictObject({}),
+    description: 'A person closed their own editor in this workspace, for every window of theirs. An editor that nobody looks at ends by itself after a while, without a row here.',
+    sample: {},
+  },
+  'web_editor.settings_forgotten': {
+    targetType: 'user',
+    details: z.strictObject({}),
+    description: 'A person had what the platform kept of their editor deleted: their settings files and the names of their extensions.',
+    sample: {},
   },
   'workspace.volume_deleted': {
     targetType: 'workspace',
@@ -1619,11 +1804,50 @@ export const AUDIT_ACTIONS = {
     description: 'Somebody asked for the end of a build. `state`: what it was doing.',
     sample: { number: 14, state: 'building' },
   },
+  'environment.version_pinned': {
+    targetType: 'environment',
+    details: z.strictObject({ number: Count, before: Count.optional() }),
+    description: 'Somebody chose the build that new workspaces start from, until the pin is taken out. `before`: the one that was pinned until then.',
+    sample: { number: 13 },
+  },
+  'environment.version_unpinned': {
+    targetType: 'environment',
+    details: z.strictObject({ number: Count }),
+    description: 'Somebody took the pin out: new workspaces start from the newest good build again.',
+    sample: { number: 13 },
+  },
   'environment.build_ended': {
     targetType: 'environment',
     details: z.strictObject({ number: Count, cause: z.enum(ENVIRONMENT_BUILD_CAUSES), state: z.enum(['good', 'failed', 'stopped']), seconds: Count, attempts: Count, reason: z.enum(ENVIRONMENT_BUILD_FAILURES).optional(), bytes: Bytes.optional() }),
     description: 'A build of an environment is over: how, after how many seconds and on how many machines, how large its disk is, and for a failed one the code of the reason.',
     sample: { number: 14, cause: 'nightly', state: 'good', seconds: 412, attempts: 1, bytes: 1_814_000_000 },
+  },
+  // MCH-4: "Write it for me" (environments/propose). No row holds a text of the repository, of the model or of a build
+  'environment.proposal_started': {
+    targetType: 'environment_proposal',
+    details: z.strictObject({ repository: Uuid, resource_class: ResourceClass }),
+    description: 'Somebody asked an agent to describe the environment of a repository: which one, and on how large a machine it is tried.',
+    sample: { repository: '01a2273d-97a2-7000-9e62-918f72541c91', resource_class: 'medium' },
+  },
+  'environment.proposal_stopped': {
+    targetType: 'environment_proposal',
+    details: z.strictObject({ state: z.enum(ENVIRONMENT_PROPOSAL_STATES) }),
+    description: 'Somebody asked for the end of it. `state`: what it was doing.',
+    sample: { state: 'writing' },
+  },
+  'environment.proposal_ended': {
+    targetType: 'environment_proposal',
+    details: z.strictObject({
+      state: z.enum(['proposed', 'failed', 'stopped']), tries: Count, questions: Count, usd: z.number().min(0), seconds: Count, reason: z.enum(ENVIRONMENT_PROPOSAL_FAILURES).optional(), pull_request: Count.optional(),
+    }),
+    description: 'The agent opened a pull request with a description that went well (`proposed`), or gave up: after how many builds and questions, what the model cost in US dollars, and for a failed one the code of the reason.',
+    sample: { state: 'proposed', tries: 2, questions: 2, usd: 0.0214, seconds: 640, pull_request: 41 },
+  },
+  'environment.proposal_deleted': {
+    targetType: 'environment_proposal',
+    details: z.strictObject({ state: z.enum(ENVIRONMENT_PROPOSAL_STATES), pull_request: Count.optional() }),
+    description: 'Somebody took a proposal that was over off the page. Its pull request stays.',
+    sample: { state: 'failed' },
   },
   // MCH-9: the machines that an organisation connects itself (modules/own-machines)
   'machine.key_made': {
@@ -1640,8 +1864,8 @@ export const AUDIT_ACTIONS = {
   },
   'machine.pair_refused': {
     targetType: 'machine_key',
-    details: z.strictObject({ reason: z.enum(['used', 'withdrawn', 'expired']) }),
-    description: "MCH-9: somebody tried to pair a machine with a key of the organisation that does not work any more: it was `used`, `withdrawn`, or its hour was over (`expired`). A key that never was one belongs to no organisation and is only logged.",
+    details: z.strictObject({ reason: z.enum(['used', 'withdrawn', 'expired', 'maker_gone']) }),
+    description: "MCH-9: somebody tried to pair a machine with a key of the organisation that does not work any more: it was `used`, `withdrawn`, its hour was over (`expired`), or whoever made it left the organisation or may not look after its machines any more (`maker_gone`). A key that never was one belongs to no organisation and is only logged.",
     sample: { reason: 'used' },
   },
   'machine.paired': {
@@ -4986,8 +5210,8 @@ export const AUDIT_ACTIONS = {
   },
   'security.finding_state_changed': {
     targetType: 'security_finding',
-    details: z.strictObject({ repositoryId: Uuid, from: z.enum(CODE_FINDING_STATES), to: z.enum(CODE_FINDING_SAID_STATES), until: z.iso.date().optional() }),
-    description: 'Someone said where a security finding stands: that it is confirmed, repaired, no problem, or accepted until a day. The reason that they gave stands at the finding and not here.',
+    details: z.strictObject({ repositoryId: Uuid, from: z.enum(CODE_FINDING_STATES), to: z.enum(CODE_FINDING_SAID_STATES), until: z.iso.date().optional(), source: z.string().max(100).optional() }),
+    description: 'Someone said where a security finding stands: that it is confirmed, repaired, no problem, or accepted until a day; or it was said in the scanner that `source` names. The reason that they gave stands at the finding and not here.',
     sample: { repositoryId: '01a2273d-97a2-7000-9e62-918f72541c95', from: 'new', to: 'accepted', until: '2027-01-31' },
   },
   'security.finding_assigned': {
@@ -5016,9 +5240,119 @@ export const AUDIT_ACTIONS = {
   },
   'security.settings_changed': {
     targetType: 'organization',
-    details: z.strictObject({ acceptNeedsAdmin: z.boolean(), tellFrom: z.enum(CODE_FINDING_TELL_FROM), before: z.strictObject({ acceptNeedsAdmin: z.boolean(), tellFrom: z.enum(CODE_FINDING_TELL_FROM) }) }),
-    description: 'An owner or an admin changed who may accept a security finding, or from which severity on owners and admins are told of a new one.',
-    sample: { acceptNeedsAdmin: true, tellFrom: 'high', before: { acceptNeedsAdmin: false, tellFrom: 'high' } },
+    details: z.strictObject({ ...SecuritySettings, before: z.strictObject(SecuritySettings) }),
+    description: 'An owner or an admin changed who may accept a security finding, from which severity on owners and admins are told of a new one, or how many pull requests of repairs in groups may be open at once.',
+    sample: { acceptNeedsAdmin: true, tellFrom: 'high', repairsAtOnce: 5, before: { acceptNeedsAdmin: false, tellFrom: 'high', repairsAtOnce: 5 } },
+  },
+  // SCN-3: other scanners. No row holds an address or a key, or what an entry says
+  'security.source_added': {
+    targetType: 'security_source',
+    details: z.strictObject({ kind: z.enum(FINDING_SOURCE_KINDS), calledAs: z.string().max(60), writesBack: z.boolean() }),
+    description: 'An owner or an admin connected another scanner whose findings are taken into the list: its kind, how the list calls it, and whether what is said here is written there.',
+    sample: { kind: 'sonarqube', calledAs: 'SonarQube', writesBack: true },
+  },
+  'security.source_changed': {
+    targetType: 'security_source',
+    details: z.strictObject({ kind: z.enum(FINDING_SOURCE_KINDS), calledAs: z.string().max(60), takesNew: z.boolean(), writesBack: z.boolean(), isPaused: z.boolean(), accessRenewed: z.boolean() }),
+    description: 'An owner or an admin changed how another scanner is read: whether its new projects are taken too, whether states are written there, whether it rests, and whether it got a new key (never the key).',
+    sample: { kind: 'snyk', calledAs: 'Snyk', takesNew: true, writesBack: false, isPaused: true, accessRenewed: false },
+  },
+  'security.source_removed': {
+    targetType: 'security_source',
+    details: z.strictObject({ kind: z.enum(FINDING_SOURCE_KINDS), calledAs: z.string().max(60) }),
+    description: 'An owner or an admin took another scanner away. Its key is deleted; what it found stays in the list.',
+    sample: { kind: 'github', calledAs: 'GitHub' },
+  },
+  'security.source_project_changed': {
+    targetType: 'security_source',
+    details: z.strictObject({ projectId: Uuid, repositoryId: Uuid.nullable(), isOn: z.boolean() }),
+    description: 'An owner or an admin said which repository a project of another scanner is, or whether it is read.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541d23', repositoryId: '01a2273d-97a2-7000-9e62-918f72541c95', isOn: true },
+  },
+  'security.state_written': {
+    targetType: 'security_finding',
+    details: z.strictObject({ repositoryId: Uuid, source: z.string().max(100), state: z.enum(['open', 'not_a_problem', 'accepted']), refused: Code.optional() }),
+    description: 'Nexgile wrote to another scanner what a person said about a finding, or the scanner did not take it (`refused` says why).',
+    sample: { repositoryId: '01a2273d-97a2-7000-9e62-918f72541c95', source: 'SonarQube', state: 'accepted' },
+  },
+  'security.batch_started': {
+    targetType: 'organization',
+    details: z.strictObject({ batchId: Uuid, group: z.string().max(200), pullRequests: Count, findings: Count }),
+    description: 'Someone let agents repair a group of security findings: which group, with how many pull requests, and how many findings it is about. Each of its repairs has a row of its own.',
+    sample: { batchId: '01a2273d-97a2-7000-9e62-918f72541d24', group: 'packages', pullRequests: 3, findings: 27 },
+  },
+  'security.batch_stopped': {
+    targetType: 'organization',
+    details: z.strictObject({ batchId: Uuid, leftOut: Count }),
+    description: 'Someone stopped the repair of a group: how many of its pull requests will not begin any more.',
+    sample: { batchId: '01a2273d-97a2-7000-9e62-918f72541d24', leftOut: 2 },
+  },
+  // AUT-6: no row holds what an alarm or a report says, or the address of a webhook
+  'incident.agent_added': {
+    targetType: 'incident_agent',
+    details: IncidentAgentDetails,
+    description: 'An owner or an admin set up an agent that looks into alarms: which projects it hears, what its threads may read, the names of the secrets that they get, whether it may prepare a repair, and what an incident may cost. Its threads work with their rights.',
+    sample: INCIDENT_AGENT_SAMPLE,
+  },
+  'incident.agent_changed': {
+    targetType: 'incident_agent',
+    details: IncidentAgentDetails.partial().extend({ calledAs: z.string().max(80), isOn: z.boolean() }),
+    description: 'An owner or an admin changed an agent that looks into alarms, or switched it on or off. From then on its threads work with their rights, unless it was only switched off.',
+    sample: { calledAs: 'Look into alerts', isOn: false },
+  },
+  'incident.agent_removed': {
+    targetType: 'incident_agent',
+    details: z.strictObject({ calledAs: z.string().max(80) }),
+    description: 'An owner or an admin removed an agent that looks into alarms. Its incidents stay.',
+    sample: { calledAs: 'Look into alerts' },
+  },
+  'incident.agent_tested': {
+    targetType: 'incident_agent',
+    details: z.strictObject({ ok: z.boolean(), problem: Code.nullable() }),
+    description: 'An owner or an admin sent a test message to where an agent for alarms reports, and whether it arrived.',
+    sample: { ok: true, problem: null },
+  },
+  'incident.looked_into': {
+    targetType: 'incident',
+    details: z.strictObject({ agentId: Uuid, threadId: Uuid, actsFor: Uuid, round: Count }),
+    description: 'An agent began to look into an incident, by itself (actor system): in which thread, and with whose rights.',
+    sample: { agentId: '01a2273d-97a2-7000-9e62-918f72541d25', threadId: '01a2273d-97a2-7000-9e62-918f72541d26', actsFor: '01a2273d-97a2-7000-9e62-918f72541d27', round: 1 },
+  },
+  'incident.look_asked': {
+    targetType: 'incident',
+    details: z.strictObject({ round: Count }),
+    description: 'Someone let an incident be looked into again.',
+    sample: { round: 2 },
+  },
+  'incident.reported': {
+    targetType: 'incident',
+    details: z.strictObject({ found: z.boolean(), causes: Count, reports: Count }),
+    description: 'The agent said what it found out about an incident (actor system): whether it knows the cause, how many it names, and how often it reported.',
+    sample: { found: true, causes: 2, reports: 1 },
+  },
+  'incident.repair_asked': {
+    targetType: 'incident',
+    details: z.strictObject({ round: Count }),
+    description: 'Someone let an agent prepare the repair of an incident as a pull request.',
+    sample: { round: 1 },
+  },
+  'incident.repair_started': {
+    targetType: 'incident',
+    details: z.strictObject({ threadId: Uuid, repositoryId: Uuid, actsFor: Uuid }),
+    description: 'The thread that prepares the repair of an incident began: asked for by a person, or by itself where that was allowed (actor system).',
+    sample: { threadId: '01a2273d-97a2-7000-9e62-918f72541d28', repositoryId: '01a2273d-97a2-7000-9e62-918f72541c95', actsFor: '01a2273d-97a2-7000-9e62-918f72541d27' },
+  },
+  'incident.draft_made': {
+    targetType: 'incident',
+    details: z.strictObject({ version: Count }),
+    description: 'Someone let the draft of the report on an incident be written from what was found.',
+    sample: { version: 1 },
+  },
+  'incident.draft_saved': {
+    targetType: 'incident',
+    details: z.strictObject({ version: Count }),
+    description: 'Someone changed the draft of the report on an incident.',
+    sample: { version: 2 },
   },
   // SCN-2: no row holds what was found, or what the team wrote for a search
   'code_search.started': {
@@ -5368,6 +5702,55 @@ export const AUDIT_ACTIONS = {
     details: CoworkThreadDetails,
     description: 'Such a thread ended: finished, failed or stopped, with its error code and what it spent. A message lets it go on, and then it ends once more.',
     sample: { door: 'api', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', state: 'finished', spentUsd: 1.2345 },
+  },
+  // DOR-4: chat programs (ids, kinds and settings; never a name, a login or what somebody wrote).
+  'cowork_chat.program_connected': {
+    targetType: 'cowork_chat_program',
+    details: z.strictObject({ kind: ChatKind, isNew: z.boolean() }),
+    description: 'Someone connected a chat program, or gave its bot a new login, so that people can start threads of Cowork there.',
+    sample: { kind: 'slack', isNew: true },
+  },
+  'cowork_chat.program_changed': {
+    targetType: 'cowork_chat_program',
+    details: z.strictObject({ kind: ChatKind, paused: z.boolean() }),
+    description: 'Someone paused the bot of a chat program, or let it go on.',
+    sample: { kind: 'slack', paused: true },
+  },
+  'cowork_chat.program_removed': {
+    targetType: 'cowork_chat_program',
+    details: z.strictObject({ kind: ChatKind }),
+    description: 'Someone removed a chat program, with the links of its people and the settings of its channels.',
+    sample: { kind: 'slack' },
+  },
+  'cowork_chat.room_changed': {
+    targetType: 'cowork_chat_room',
+    details: z.strictObject({ programId: Uuid, kind: ChatKind, repositoryId: Uuid.nullable(), who: z.enum(CHAT_ROOM_WHO), showsReports: z.boolean(), showsCode: z.boolean(), showsCost: z.boolean() }),
+    description: "Someone changed a channel of a chat program: the repository that threads work in, who may start one, or what its messages show.",
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', repositoryId: '01a2273d-97a2-7000-9e62-918f72541cb3', who: 'linked', showsReports: true, showsCode: false, showsCost: false },
+  },
+  'cowork_chat.account_linked': {
+    targetType: 'cowork_chat_account',
+    details: ChatAccountDetails,
+    description: 'Someone linked their account in a chat program: what they write to the bot there is done with their rights.',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', userId: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'cowork_chat.account_refused': {
+    targetType: 'cowork_chat_account',
+    details: ChatAccountDetails,
+    description: 'A wrong number was given for the link of an account in a chat program; after a few of them the link ends.',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', userId: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'cowork_chat.account_unlinked': {
+    targetType: 'cowork_chat_account',
+    details: ChatAccountDetails,
+    description: 'An account in a chat program is linked with nobody any more, by its person or by somebody who looks after the connections.',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', userId: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'cowork_chat.approval_answered': {
+    targetType: 'cowork_thread',
+    details: z.strictObject({ programId: Uuid, kind: ChatKind, workspaceId: Uuid, answer: z.enum(['approve', 'allow_thread', 'deny']) }),
+    description: 'Someone answered from a chat program what a thread asked to be allowed (never what it wants to do).',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', answer: 'approve' },
   },
   // SAG-07: Rebuild index (ids only).
   'code_index.rebuild_requested': {
@@ -5977,8 +6360,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.tracker.webhook_refused': {
     targetType: 'tracker_project',
-    details: z.strictObject({ reason: z.enum(['missing', 'malformed', 'invalid']) }),
-    description: "JSY-2: a message of a project's webhook was refused with 401, because its signature or secret is missing or wrong (at most one row per webhook a minute).",
+    details: z.strictObject({ reason: z.enum(['missing', 'malformed', 'invalid', 'old']) }),
+    description: "JSY-2: a message of a project's webhook was refused with 401, because its signature or secret is missing or wrong, or because it was signed more than a minute ago (`old`, Linear; at most one row per webhook a minute).",
     sample: { reason: 'invalid' },
   },
   // DSI-5: files in Figma whose frames requirements show (ids and counts; never a name or an address).
@@ -7470,6 +7853,73 @@ export const AUDIT_ACTIONS = {
     description: 'A workspace used money that it never reported (it was killed in the middle of a call, or its report was changed). The amount counts as spent for the person (`user_id`) and the organisation.',
     sample: { amount_usd: 0.42, work: 'chat', workspace_id: '01890a5d-ac96-774b-bcce-b302099a8057' },
   },
+  // CTL-2: budgets of groups, and asking for more. Amounts in US dollars; no names, and nothing of the reason that somebody wrote
+  'budgets.group_created': {
+    targetType: ORG,
+    details: z.strictObject({ ...GROUP_BUDGET, ...GROUP_BUDGET_NUMBERS }),
+    description: 'An admin set a budget in money for a group (`group_id`): one amount for its people together (`shared`), or one for each of them (`each`). `owner_id` decides when somebody asks for more.',
+    sample: { group_id: '01890a5d-ac96-774b-bcce-b302099a8057', share: 'shared', work: 'all', period: 'month', amount_usd: 600, warn_percent: 80, owner_id: null },
+  },
+  'budgets.group_updated': {
+    targetType: ORG,
+    details: z.strictObject({ ...GROUP_BUDGET, from: z.strictObject(GROUP_BUDGET_NUMBERS), to: z.strictObject(GROUP_BUDGET_NUMBERS) }),
+    description: 'An admin changed the budget of a group, with its period, amount, warning and who decides before and after.',
+    sample: {
+      group_id: '01890a5d-ac96-774b-bcce-b302099a8057',
+      share: 'shared',
+      work: 'all',
+      from: { period: 'month', amount_usd: 600, warn_percent: 80, owner_id: null },
+      to: { period: 'month', amount_usd: 800, warn_percent: 80, owner_id: null },
+    },
+  },
+  'budgets.group_deleted': {
+    targetType: ORG,
+    details: z.strictObject({ ...GROUP_BUDGET, period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0), with_group: z.boolean().optional() }),
+    description: 'An admin took the budget of a group away. `with_group`: it went with its group, which somebody deleted here.',
+    sample: { group_id: '01890a5d-ac96-774b-bcce-b302099a8057', share: 'each', work: 'all', period: 'month', amount_usd: 40 },
+  },
+  'budgets.group_chosen': {
+    targetType: ORG,
+    details: z.strictObject({ user_id: z.uuid(), from: z.uuid().nullable(), to: z.uuid().nullable() }),
+    description: 'An admin said in which of their groups the use of a person counts. Null: nobody chose, it follows from the budgets.',
+    sample: { user_id: '01890a5d-ac96-774b-bcce-b302099a8057', from: null, to: '01890a5d-ac96-774b-bcce-b302099a8058' },
+  },
+  'budgets.raise_asked': {
+    targetType: ORG,
+    details: z.strictObject({ ...RAISE, amount_usd: z.number().min(0) }),
+    description: 'A person asked for more of a budget: their own, what their group shares, or that of the organisation, until the end of a day.',
+    sample: { request_id: '01890a5d-ac96-774b-bcce-b302099a8057', scope: 'person', work: 'all', period: 'day', until: '2026-12-31T23:00:00.000Z', amount_usd: 20 },
+  },
+  'budgets.raise_granted': {
+    targetType: ORG,
+    details: z.strictObject({ ...RAISE, user_id: z.uuid(), asked_usd: z.number().min(0), amount_usd: z.number().min(0), by_rule: z.boolean() }),
+    description: 'Somebody gave a person (`user_id`) more of a budget, all that was asked for or less. `by_rule`: at once, because the organisation lets everybody have an amount once a week.',
+    sample: { request_id: '01890a5d-ac96-774b-bcce-b302099a8057', scope: 'person', work: 'all', period: 'day', until: '2026-12-31T23:00:00.000Z', user_id: '01890a5d-ac96-774b-bcce-b302099a8058', asked_usd: 20, amount_usd: 10, by_rule: false },
+  },
+  'budgets.raise_refused': {
+    targetType: ORG,
+    details: z.strictObject({ ...RAISE, user_id: z.uuid(), asked_usd: z.number().min(0) }),
+    description: 'Somebody said no to a person (`user_id`) who asked for more of a budget.',
+    sample: { request_id: '01890a5d-ac96-774b-bcce-b302099a8057', scope: 'person', work: 'all', period: 'day', until: '2026-12-31T23:00:00.000Z', user_id: '01890a5d-ac96-774b-bcce-b302099a8058', asked_usd: 20 },
+  },
+  'budgets.raise_taken_back': {
+    targetType: ORG,
+    details: z.strictObject({ request_id: z.uuid(), scope: z.enum(BUDGET_ASK_SCOPES), group_id: z.uuid().optional(), work: z.enum(BUDGET_WORKS), period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0) }),
+    description: 'A person took back that they asked for more of a budget, before anybody answered.',
+    sample: { request_id: '01890a5d-ac96-774b-bcce-b302099a8057', scope: 'person', work: 'all', period: 'day', amount_usd: 20 },
+  },
+  'budgets.rule_changed': {
+    targetType: ORG,
+    details: z.strictObject({ from: RAISE_RULE, to: RAISE_RULE }),
+    description: 'An admin changed whether everybody gets an amount of their own budget once a week without asking, or how much it is.',
+    sample: { from: { on: false, amount_usd: 20 }, to: { on: true, amount_usd: 20 } },
+  },
+  'budgets.report_exported': {
+    targetType: ORG,
+    details: z.strictObject({ by: z.enum(BUDGET_REPORT_BY), month: z.string().max(7), lines: Count }),
+    description: 'A member downloaded what the organisation spent in a month and in the one before it, by group, person, repository, model or kind of work.',
+    sample: { by: 'group', month: '2026-12', lines: 4 },
+  },
   // CTL-3: the organisation's own roles (docs/cloud/roles.md): the name that the role had then, and names of rights
   'role.created': {
     targetType: 'role',
@@ -7502,6 +7952,68 @@ export const AUDIT_ACTIONS = {
     sample: { role: 'Reviewer', kind: 'group', from: '01a2273d-97a2-7000-9e62-918f72541c95' },
   },
   // WIS-4: the databases that a chat can ask (docs/cloud/data-connections.md). The name that people gave the connection, ids and numbers; never an address, an account, a statement or a value.
+  // CTL-6: the named sets of rules (docs/cloud/rule-sets.md): the name that the set had then, and kinds of rules, never what a rule says
+  'rule_set.created': {
+    targetType: 'rule_set',
+    details: z.strictObject({ set: RuleSetName, kinds: RuleKinds }),
+    description: 'Somebody made a [set of rules](rule-sets.md): its name, and which kinds of rules it has (`kinds`).',
+    sample: { set: 'Strict', kinds: ['mode', 'network'] },
+  },
+  'rule_set.changed': {
+    targetType: 'rule_set',
+    details: z.strictObject({ set: RuleSetName, set_before: RuleSetName.optional(), kinds: RuleKinds }),
+    description: 'Somebody changed a set of rules: its name, what it is for, or its rules (`kinds`: those that are other ones now). It holds within a minute.',
+    sample: { set: 'Strict', kinds: ['threadsAtOnce'] },
+  },
+  'rule_set.deleted': {
+    targetType: 'rule_set',
+    details: z.strictObject({ set: RuleSetName, places: z.number().int().min(0) }),
+    description: 'Somebody deleted a set of rules, which held in this many places (`places`).',
+    sample: { set: 'Trying things out', places: 2 },
+  },
+  'rule_set.given': {
+    targetType: 'rule_set',
+    details: z.strictObject({ set: RuleSetName, kind: z.enum(RULE_PLACES), to: z.string().max(200) }),
+    description: 'Somebody gave a set of rules to a repository, a group, a group of the directory, a workspace, a scheduled task (`to`: its workspace and its id), an automation or a door for threads from outside.',
+    sample: { set: 'Strict', kind: 'repository', to: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'rule_set.taken': {
+    targetType: 'rule_set',
+    details: z.strictObject({ set: RuleSetName, kind: z.enum(RULE_PLACES), from: z.string().max(200) }),
+    description: 'Somebody took a set of rules away from one of these places (`from`).',
+    sample: { set: 'Strict', kind: 'group', from: '01a2273d-97a2-7000-9e62-918f72541c95' },
+  },
+  // CTL-13: the rules for messages (docs/cloud/message-rules.md): the name and the kind of a rule, never a word, a pattern, a subject, a file or an address that it says
+  'message_rule.created': {
+    targetType: 'message_rule',
+    details: z.strictObject({ rule: MessageRuleName, ...MessageRuleSays }),
+    description: 'Somebody made a [rule for messages](message-rules.md): its name, what kind of thing it looks for (`kind`), what happens then (`then`; null: a service of the organisation decides), and the set of rules with which it holds (`set`; null: everywhere). Never what exactly it looks for.',
+    sample: { rule: 'Bank accounts', kind: 'personal', then: 'hide', on: true, set: null },
+  },
+  'message_rule.changed': {
+    targetType: 'message_rule',
+    details: z.strictObject({ rule: MessageRuleName, rule_before: MessageRuleName.optional(), ...MessageRuleSays, changed: z.array(z.enum(['name', 'what', 'then', 'on', 'set'])).min(1).max(5) }),
+    description: 'Somebody changed a rule for messages: `changed` says what is another one now, the other fields how the rule stands after it.',
+    sample: { rule: 'Bank accounts', kind: 'personal', then: 'refuse', on: true, set: null, changed: ['then'] },
+  },
+  'message_rule.deleted': {
+    targetType: 'message_rule',
+    details: z.strictObject({ rule: MessageRuleName }),
+    description: 'Somebody deleted a rule for messages.',
+    sample: { rule: 'Bank accounts' },
+  },
+  'message_rule.secret_renewed': {
+    targetType: 'message_rule',
+    details: z.strictObject({ rule: MessageRuleName }),
+    description: 'Somebody made a new secret for a checking service of the organisation. The one of before signs too for a day.',
+    sample: { rule: 'Our checking service' },
+  },
+  'message_rules.changed_for_all': {
+    targetType: ORG,
+    details: z.strictObject({ changed: z.array(z.enum(['contact', 'exceptions', 'excerpts'])).min(1).max(3), exceptions: z.number().int().min(0).max(MESSAGE_RULE_LIMITS.exceptions), excerpts: z.boolean() }),
+    description: 'Somebody changed what holds for all rules for messages: whom people ask, what everybody may read (`exceptions`: how many), or whether the record keeps an excerpt (`excerpts`).',
+    sample: { changed: ['excerpts'], exceptions: 2, excerpts: true },
+  },
   'data.connection_created': {
     targetType: 'data_connection',
     details: z.strictObject({ connection: DataName, system: z.enum(DATA_SYSTEMS), way: z.enum(DATA_WAYS), relay: z.boolean() }),
@@ -7531,6 +8043,66 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ connection: DataName, question: Uuid, state: z.enum(DATA_QUESTION_STATES), reason: z.enum(DATA_REASONS).nullable(), workspace: Uuid.nullable(), rows: z.number().int().min(0).nullable(), bytes: z.number().min(0).nullable() }),
     description: 'A person asked such a database, in a chat or on a page: what became of it, how many rows it gave and how much it read. The statement is in the record of the connection under the same id, never here; the rows are nowhere.',
     sample: { connection: 'sales', question: '01a2273d-97a2-7000-9e62-918f72541c96', state: 'ok', reason: null, workspace: '01a2273d-97a2-7000-9e62-918f72541c97', rows: 12, bytes: 81_000_000 },
+  },
+  'data.note_added': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, note: Uuid, about: z.enum(['table', 'term']), from_agent: z.boolean() }),
+    description: 'A person wrote down what a table or a word of such a database means, or an agent that worked for them proposed it (`from_agent`). The text of the note is never here.',
+    sample: { connection: 'sales', note: '01a2273d-97a2-7000-9e62-918f72541c98', about: 'term', from_agent: false },
+  },
+  'data.note_changed': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, note: Uuid, fields: z.array(z.enum(['about', 'note', 'kept'])).max(3) }),
+    description: 'A person changed such a note, or took over what an agent had proposed (`kept`): only from then on do agents get it.',
+    sample: { connection: 'sales', note: '01a2273d-97a2-7000-9e62-918f72541c98', fields: ['kept'] },
+  },
+  'data.note_deleted': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, note: Uuid, about: z.enum(['table', 'term']), was: z.enum(['kept', 'proposed']) }),
+    description: 'A person deleted such a note, or said no to one that an agent had proposed.',
+    sample: { connection: 'sales', note: '01a2273d-97a2-7000-9e62-918f72541c98', about: 'table', was: 'proposed' },
+  },
+  'data.page_kept': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, page: Uuid, opens_with: z.enum(['again', 'kept']) }),
+    description: 'A person kept an answer of such a database as a page: everybody who may ask the database can open it, and it asks again with their rights, or shows the numbers of then. Neither its title nor a number is here.',
+    sample: { connection: 'sales', page: '01a2273d-97a2-7000-9e62-918f72541c98', opens_with: 'again' },
+  },
+  'data.page_changed': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, page: Uuid, fields: z.array(z.enum(['title', 'opens_with', 'numbers'])).max(3) }),
+    description: 'A person changed such a page, or put the numbers of now in the place of the kept ones (`numbers`).',
+    sample: { connection: 'sales', page: '01a2273d-97a2-7000-9e62-918f72541c98', fields: ['title'] },
+  },
+  'data.page_deleted': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, page: Uuid, schedules: z.number().int().min(0) }),
+    description: 'A person deleted such a page, and with it so many orders to ask it by the clock, their own and those of others.',
+    sample: { connection: 'sales', page: '01a2273d-97a2-7000-9e62-918f72541c98', schedules: 1 },
+  },
+  'data.schedule_added': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, page: Uuid, schedule: Uuid, to: DataPlace, place: Uuid.nullable() }),
+    description: 'A person ordered that such a page is asked by the clock, with their rights, and where the answer goes: to them in the app and by email (`me`), to their own chat with the bot (`chat`) or to a channel. `place`: the number of the chat program or of the channel.',
+    sample: { connection: 'sales', page: '01a2273d-97a2-7000-9e62-918f72541c98', schedule: '01a2273d-97a2-7000-9e62-918f72541c99', to: 'channel', place: '01a2273d-97a2-7000-9e62-918f72541c9a' },
+  },
+  'data.schedule_changed': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, page: Uuid, schedule: Uuid, fields: z.array(z.enum(['time', 'to', 'when_away', 'paused'])).max(4), to: DataPlace, place: Uuid.nullable() }),
+    description: 'A person changed such an order, paused it or let it go on.',
+    sample: { connection: 'sales', page: '01a2273d-97a2-7000-9e62-918f72541c98', schedule: '01a2273d-97a2-7000-9e62-918f72541c99', fields: ['paused'], to: 'me', place: null },
+  },
+  'data.schedule_deleted': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, page: Uuid, schedule: Uuid }),
+    description: 'A person deleted such an order.',
+    sample: { connection: 'sales', page: '01a2273d-97a2-7000-9e62-918f72541c98', schedule: '01a2273d-97a2-7000-9e62-918f72541c99' },
+  },
+  'data.answer_sent': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, page: Uuid, schedule: Uuid, person: Uuid, to: DataPlace, place: Uuid.nullable() }),
+    description: 'An answer that was asked by the clock went to where the order says. `person`: with whose rights it was asked. Its questions are `data.asked`. No number is here.',
+    sample: { connection: 'sales', page: '01a2273d-97a2-7000-9e62-918f72541c98', schedule: '01a2273d-97a2-7000-9e62-918f72541c99', person: '01a2273d-97a2-7000-9e62-918f72541c9b', to: 'me', place: null },
   },
   // WIS-3: the wiki of a repository (docs/cloud/repository-wiki.md). Ids, addresses of pages, numbers and names of fields; never the text of a page.
   'wiki.write_requested': {
@@ -8001,6 +8573,49 @@ export const AUDIT_ACTIONS = {
     description: 'A person brought a deleted branch of a project back.',
     sample: { branchId: '0192f0c1-1111-7000-8000-000000000007', version: 9 },
   },
+  // BLD-9: what was brought from one branch of a project into another (ids and numbers; never a name of a branch or what somebody wrote). The target is the project of the main branch.
+  'studio.promotion.asked': {
+    targetType: 'studio_project',
+    details: z.strictObject({ promotionId: Uuid, from: Uuid, version: Count, into: Uuid, decided: Count }),
+    description: 'A person asked for a branch of a project (`from`, up to `version`) to be brought into another one (`into`), which only those change who may release the project. `decided`: about how many places that both branches changed they decided.',
+    sample: { promotionId: '0192f0c1-1111-7000-8000-000000000009', from: '0192f0c1-1111-7000-8000-000000000007', version: 14, into: '0192f0c1-1111-7000-8000-000000000001', decided: 1 },
+  },
+  'studio.promotion.answered': {
+    targetType: 'studio_project',
+    details: z.strictObject({ promotionId: Uuid, said: z.enum(['yes', 'no']) }),
+    description: 'A person who may release a project said yes or no to what waits for one of its branches.',
+    sample: { promotionId: '0192f0c1-1111-7000-8000-000000000009', said: 'yes' },
+  },
+  'studio.promotion.renewed': {
+    targetType: 'studio_project',
+    details: z.strictObject({ promotionId: Uuid, version: Count, decided: Count }),
+    description: 'What waits for a branch is about a newer version now, or about other decisions. Every answer that it had is gone.',
+    sample: { promotionId: '0192f0c1-1111-7000-8000-000000000009', version: 15, decided: 2 },
+  },
+  'studio.promotion.done': {
+    targetType: 'studio_project',
+    details: z.strictObject({ promotionId: Uuid, from: Uuid, version: Count, into: Uuid, newVersion: Count, changedFiles: Count, approvals: Count, cases: Count }),
+    description: 'A branch of a project (`from`, up to `version`) was brought into another one (`into`), which has it since its version `newVersion`. `approvals`: entries of the business map that people had approved with the same words; `cases`: cases of test sets that came along.',
+    sample: { promotionId: '0192f0c1-1111-7000-8000-000000000009', from: '0192f0c1-1111-7000-8000-000000000007', version: 14, into: '0192f0c1-1111-7000-8000-000000000001', newVersion: 23, changedFiles: 4, approvals: 1, cases: 46 },
+  },
+  'studio.promotion.merged': {
+    targetType: 'studio_project',
+    details: z.strictObject({ promotionId: Uuid, into: Uuid, number: Count, way: z.enum(['merge', 'squash', 'rebase', 'rebase_merge', 'fast_forward']), state: z.enum(['merged', 'asked']) }),
+    description: 'A person merged the pull request with which one branch of a project comes into another one (`into`), from Studio and with their own account at the Git host. `asked`: the host still worked on it.',
+    sample: { promotionId: '0192f0c1-1111-7000-8000-000000000009', into: '0192f0c1-1111-7000-8000-000000000001', number: 14, way: 'merge', state: 'merged' },
+  },
+  'studio.promotion.ended': {
+    targetType: 'studio_project',
+    details: z.strictObject({ promotionId: Uuid, state: z.enum(['withdrawn', 'closed']) }),
+    description: 'What waited for a branch does not come: a person took it back (`withdrawn`), or its pull request was closed at the host without merging it (`closed`).',
+    sample: { promotionId: '0192f0c1-1111-7000-8000-000000000009', state: 'withdrawn' },
+  },
+  'studio.promotion.undone': {
+    targetType: 'studio_project',
+    details: z.strictObject({ promotionId: Uuid, into: Uuid, newVersion: Count, changedFiles: Count, decided: Count, approvals: Count }),
+    description: 'A person brought back what had come into a branch of a project (`into`), as its new version `newVersion`. What others changed since then stayed.',
+    sample: { promotionId: '0192f0c1-1111-7000-8000-000000000009', into: '0192f0c1-1111-7000-8000-000000000001', newVersion: 24, changedFiles: 4, decided: 0, approvals: 1 },
+  },
   'studio.project.placed': {
     targetType: 'studio_project',
     details: z.strictObject({ from: Uuid.nullable(), to: Uuid.nullable() }),
@@ -8232,8 +8847,8 @@ export const AUDIT_ACTIONS = {
   },
   'studio.tests.set_changed': {
     targetType: 'studio_project',
-    details: z.strictObject({ setId: Uuid, changed: z.array(z.enum(['title', 'ownerId'])).min(1), ownerId: Uuid.nullable() }),
-    description: 'A person gave a set of settled cases another title or another owner. `ownerId`: who owns it now.',
+    details: z.strictObject({ setId: Uuid, changed: z.array(z.enum(['title', 'ownerId', 'allWithRelease'])).min(1), ownerId: Uuid.nullable(), allWithRelease: z.boolean().optional() }),
+    description: 'A person gave a set of settled cases another title or another owner, or said whether all its cases run with a release. `ownerId`: who owns it now. `allWithRelease`: true when the open cases run too, and not only the locked ones.',
     sample: { setId: '01a2273d-97a2-7000-9e62-918f72541c97', changed: ['ownerId'], ownerId: '01a2273d-97a2-7000-9e62-918f72541c98' },
   },
   'studio.tests.set_deleted': {
@@ -8946,9 +9561,22 @@ export const AUDIT_ACTIONS = {
   // QUA-1: the library of judges (ids, numbers and which kind it is; never a word of a judge, an answer or a reason, and never a mark)
   'studio.judge.written': {
     targetType: 'studio_judge',
-    details: z.strictObject({ version: Count, kind: z.enum(['yes_no', 'percent', 'points', 'levels', 'program']) }),
-    description: 'A person wrote a judge of the organisation, or a new version of it. No project has it before somebody takes it there. `kind`: how it counts, or that a program looks at the answer.',
+    details: z.strictObject({ version: Count, kind: z.enum(['yes_no', 'percent', 'points', 'levels', 'program']), projectId: Uuid.optional(), language: z.enum(['python', 'javascript']).optional() }),
+    description: 'A person wrote a judge of the organisation, or a new version of it. No project has it before somebody takes it there. `kind`: how it counts, or that a ready program looks at the answer. `language`: the judge is a program of its own, which came out of the project `projectId`, and it waits until a second person has read it.',
     sample: { version: 2, kind: 'points' },
+  },
+  // EVA-5: a judge that is a program (never a word of the program, and never what it said)
+  'studio.judge.decided': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ number: Count, decision: z.enum(['approve', 'refuse']), own: z.boolean() }),
+    description: 'A person approved the program of a version of a judge in the library, so that projects can take it, or refused it. `own`: they wrote it themselves, which only somebody who is alone in the organisation can approve.',
+    sample: { number: 2, decision: 'approve', own: false },
+  },
+  'studio.judge.tried': {
+    targetType: 'studio_project',
+    details: z.strictObject({ orderId: Uuid, from: z.enum(['tests', 'tries']), answers: Count, language: z.enum(['python', 'javascript']), version: Count }),
+    description: 'A person let a judge that is a program look at the last runs of a project, in the sealed box of an area for tests. `from`: the last tests, or the last tries of its drafts. `answers`: how many it looked at. `orderId`: the order for the connected Runtime.',
+    sample: { orderId: '0192f0c1-1111-7000-8000-000000000004', from: 'tests', answers: 20, language: 'python', version: 12 },
   },
   'studio.judge.deleted': {
     targetType: 'studio_judge',

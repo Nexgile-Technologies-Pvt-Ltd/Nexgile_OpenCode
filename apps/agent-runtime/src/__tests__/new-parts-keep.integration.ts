@@ -45,7 +45,8 @@ async function turnOff({ runtime: { store, clock, areaSettings, newParts, settin
 }
 
 beforeAll(async () => {
-  t = await createInstallation((text) => text.replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'))
+  // the parts go on and off through the page here, and what a settings file names is locked for it
+  t = await createInstallation((text) => text.replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'), undefined, { off: 'as-written' })
   program = await start({ parts: () => [] })
   await turnOn(program, AREA_FEATURES)
   await program.stop()

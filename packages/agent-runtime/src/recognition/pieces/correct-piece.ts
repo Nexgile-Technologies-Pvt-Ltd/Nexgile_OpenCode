@@ -6,11 +6,11 @@
  * - Two people at the same moment: for one thing, the second one is told. Two things of a page do not get into each other's way.
  */
 import type { PieceContent } from '@nexgile/text-recognition/pieces/piece'
-import type { Clock, JsonObject } from '../../contracts/index.ts'
-import { type RuntimeKeys, readCaseKey, type StoredRunRecord } from '../../record/index.ts'
-import { type AreaTx, correctPieces, getPagePieces, getReadPage, getRelease, getRun, type Store } from '../../store/index.ts'
+import type { JsonObject } from '../../contracts/index.ts'
+import { type AreaTx, correctPieces, getPagePieces, getReadPage, type Store } from '../../store/index.ts'
+import { heldFor, type ToldParts } from '../by-person.ts'
 import { openPage } from '../kept.ts'
-import type { OwnerOfFile } from '../owner.ts'
+import type { Owner } from '../owner.ts'
 import type { PageOfFile } from '../text.ts'
 import type { KeptPage } from '../words.ts'
 import { type KeptPiece, type KeptPieces, openPieces, sealPieces } from './kept.ts'
@@ -46,9 +46,9 @@ export function contentOf({ place: _, certainty: __, corrected: ___, ...content 
 }
 
 export class PieceCorrections {
-  constructor(private readonly options: { store: Store; keys: RuntimeKeys; record: Pick<StoredRunRecord, 'appendIn'>; clock: Pick<Clock, 'now'> }) {}
+  constructor(private readonly options: ToldParts & { store: Store }) {}
 
-  async correct(owner: OwnerOfFile, correction: PieceCorrection): Promise<PieceCorrected> {
+  async correct(owner: Owner, correction: PieceCorrection): Promise<PieceCorrected> {
     if (correction.now !== null && !isSameKind(correction.was.kind, correction.now.kind)) throw new Error('A thing on a page stays of its kind.')
     for (;;) {
       const done = await this.tryOnce(owner, correction)
@@ -57,17 +57,18 @@ export class PieceCorrections {
   }
 
   /** Null: another thing of the page was corrected at the same moment. */
-  private async tryOnce({ areaId, caseId, runId, reading }: OwnerOfFile, { fileId, page, piece: number, was, since, now, by }: PieceCorrection): Promise<PieceCorrected | null> {
-    const { store, keys, record, clock } = this.options
+  private async tryOnce(owner: Owner, { fileId, page, piece: number, was, since, now, by }: PieceCorrection): Promise<PieceCorrected | null> {
+    const { store, clock } = this.options
+    const { areaId, reading } = owner
     const meanwhile = new Error('The page has changed')
     const place = { areaId, fileId, page }
     try {
       return await store.inArea(areaId, async (tx): Promise<PieceCorrected> => {
+        const held = await heldFor(tx, this.options, owner, by)
+        if (!held?.key) return { kind: 'unknown' }
+        const { key, runId } = held
         const [row, words] = [await getPagePieces(tx, fileId, page), await getReadPage(tx, fileId, page)]
-        const run = await getRun(tx, runId)
-        const release = run && (await getRelease(tx, run.releaseId))
-        const key = await readCaseKey(keys, tx, { areaId, caseId })
-        if (!row?.content || !words || row.runId !== runId || !release || !key) return { kind: 'unknown' }
+        if (!row?.content || !words || row.runId !== runId) return { kind: 'unknown' }
         const found = openPieces(key, place, row.content)
         const there = found.pieces[number - 1]
         if (!there) return { kind: 'unknown' }
@@ -81,13 +82,12 @@ export class PieceCorrections {
         if (!isAsSeen) return { kind: 'changed', page: seen(row), is, by: there.corrected?.by ?? null }
         const right: KeptPiece = { ...(now ?? contentOf(there)), place: there.place, certainty: 100, corrected: { was: there.corrected?.was ?? was, by, at: at.toISOString(), isGone: now === null } }
         const content: KeptPieces = { ...found, pieces: found.pieces.map((piece, index) => (index === number - 1 ? right : piece)) }
-        // the run before the page, as everybody who deletes the values of a run holds them
-        await record.appendIn(tx, {
-          scope: { areaId, runId, caseId, releaseDigest: release.digest }, eventKey: `file.piece_corrected:${fileId}:${page}:${row.version}`, actor: { kind: 'person', id: by },
-          event: { type: 'file.piece_corrected', v: 1, file: fileId, page, piece: number, kind: was.kind, was: was as unknown as JsonObject, now: now as unknown as JsonObject | null },
+        await held.before(`file.piece_corrected:${fileId}:${page}:${row.version}`, {
+          type: 'file.piece_corrected', v: 1, file: fileId, page, piece: number, kind: was.kind, was: was as unknown as JsonObject, now: now as unknown as JsonObject | null,
         })
         const kept = { ...countsOf(first.content, content), content: sealPieces(key, place, content) }
         if (!(await correctPieces(tx, row, kept))) throw meanwhile
+        await held.after('base.page_corrected', { page, piece: number, kind: was.kind })
         return { kind: 'done', page: seen({ ...row, ...kept, version: row.version + 1 }) }
       }, 'pieces.correct')
     } catch (error) {

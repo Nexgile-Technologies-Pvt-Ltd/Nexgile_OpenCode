@@ -159,7 +159,7 @@ test('the form of a start: what its workflow wants to know, for whoever may star
     id: 'orders.returns.by-hand', kind: 'manual', title: null, package: 'orders', packageTitle: 'Orders', workflow: 'returns', workflowTitle: 'Take back an order', description: null,
     input: { type: 'object', properties: { order: { type: 'string', maxLength: 2000 }, pieces: { type: 'integer', minimum: 1 }, note: { type: 'string', maxLength: 100000 } }, required: ['order'] },
     // the area takes no files, and only a Runtime for a trial shows the tests of a package as examples
-    needsPerson: null, isInYourName: false, examples: [], files: null,
+    needsPerson: null, isInYourName: false, examples: [], files: null, connections: [],
   }])
   expect(await form(mia, 'orders.returns.nothing')).toMatchObject({ status: 404, body: { error: { reason: 'no_such_workflow' } } })
   for (const role of ['approver', 'auditor', 'administrator']) expect((await form(await addPerson(program, role, { finance: [role] }))).status).toBe(403)

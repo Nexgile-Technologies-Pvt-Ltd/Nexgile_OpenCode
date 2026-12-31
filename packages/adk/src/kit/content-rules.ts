@@ -16,6 +16,8 @@ export type ContentRule = Rules['data'][number]['then']
 export interface ContentRulesSpec {
   /** Personal data, account numbers and keys that the Runtime finds by itself. */
   data?: readonly { kinds: readonly ContentDataKind[]; /** All four when nothing is written. */ places?: readonly ContentPlace[]; then: ContentRule }[]
+  /** What is left to read of a hidden date or link. Nothing, when nothing is written. */
+  hiddenAs?: HiddenAsSpec
   /** Words and patterns of this package. */
   own?: readonly { name: string; words?: readonly string[]; /** As in "matches" of an expression: `K-[0-9]{6}`. */ pattern?: string; /** All four when nothing is written. */ places?: readonly ContentPlace[]; then: Rules['own'][number]['then']; /** How bad it is. Lists, alerts and the page Problems sort by it. */ severity?: ContentSeverity }[]
   /** Subjects that the agents do not hear or speak about. The area needs a model with the role "judge". */
@@ -32,6 +34,14 @@ export interface ContentRulesSpec {
   severity?: ContentSeveritySpec
   /** What the model with the role "judge" of the area looks for in each text: sentences against a law, and rules in words. Each text costs a call. */
   judged?: JudgedSpec
+}
+
+type HiddenAsWritten = NonNullable<Rules['hidden_as']>
+export interface HiddenAsSpec {
+  /** `moved`: a model reads other days, all of a case moved by the same number of weeks, and a system gets the true ones. `year`: the year alone. `whole`: nothing. */
+  date?: HiddenAsWritten['date']
+  /** `person`: only the part that names somebody is hidden. `whole`: the link. */
+  link?: HiddenAsWritten['link']
 }
 
 type OnlyTopicsWritten = NonNullable<PackageContentRules['only_topics']>
@@ -90,11 +100,12 @@ export interface JudgedRuleSpec {
   places?: readonly ContentPlace[]
 }
 
-export const CONTENT_RULES_FIELDS = ['data', 'own', 'topics', 'harm', 'ordersWait', 'onlyTopics', 'sense', 'severity', 'judged'] as const
+export const CONTENT_RULES_FIELDS = ['data', 'hiddenAs', 'own', 'topics', 'harm', 'ordersWait', 'onlyTopics', 'sense', 'severity', 'judged'] as const
 /** In the order in which they are written, so that the kit for Python writes the same bytes. */
 export const CONTENT_RULE_FIELDS = {
   data: ['kinds', 'places', 'then'], own: ['name', 'words', 'pattern', 'places', 'then', 'severity'], topics: ['name', 'about', 'places', 'then', 'severity'], harm: ['kinds', 'level', 'places', 'then'],
 } as const
+export const HIDDEN_AS_FIELDS = ['date', 'link'] as const
 export const ONLY_TOPICS_FIELDS = ['topics', 'sure', 'several', 'then', 'says', 'away'] as const
 export const ALLOWED_TOPIC_FIELDS = ['name', 'about', 'examples'] as const
 export const SENSE_FIELDS = ['least', 'then', 'says'] as const
@@ -120,12 +131,19 @@ export function contentRulesOf(spec: ContentRulesSpec | undefined): unknown {
       return said(Object.fromEntries(CONTENT_RULE_FIELDS[name].map((field) => [field, Array.isArray(written[field]) ? [...(written[field] as unknown[])] : written[field]])))
     })
   }
-  return said({ data: list('data'), own: list('own'), topics: list('topics'), harm: list('harm'), orders_wait: spec.ordersWait, only_topics: onlyTopicsOf(spec.onlyTopics), sense: senseOf(spec.sense), severity: severityOf(spec.severity), judged: judgedOf(spec.judged) })
+  return said({ data: list('data'), hidden_as: hiddenAsOf(spec.hiddenAs), own: list('own'), topics: list('topics'), harm: list('harm'), orders_wait: spec.ordersWait, only_topics: onlyTopicsOf(spec.onlyTopics), sense: senseOf(spec.sense), severity: severityOf(spec.severity), judged: judgedOf(spec.judged) })
 }
 
 /** The fields in their order, and a list as a list of its own. */
 const inOrder = (from: object, fields: readonly string[]) => said(Object.fromEntries(fields.map((field) => [field, copied((from as Record<string, unknown>)[field])])))
 const copied = (value: unknown): unknown => (Array.isArray(value) ? [...(value as unknown[])] : isGroup(value) ? { ...value } : value)
+
+function hiddenAsOf(spec: unknown): unknown {
+  if (spec === undefined) return undefined
+  if (!isGroup(spec)) throw new DescriptionError('"contentRules.hiddenAs" says what is left to read of a hidden date or link: { date: \'moved\', link: \'person\' }.')
+  only(spec, '"contentRules.hiddenAs"', HIDDEN_AS_FIELDS)
+  return inOrder(spec, HIDDEN_AS_FIELDS)
+}
 
 function onlyTopicsOf(spec: unknown): unknown {
   if (spec === undefined) return undefined

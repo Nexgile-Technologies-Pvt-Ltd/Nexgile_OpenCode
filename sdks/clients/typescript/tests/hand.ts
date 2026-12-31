@@ -63,19 +63,20 @@ const DOES: Record<string, (w: Values, waiting: { signal: AbortSignal; limitMs?:
   },
   starts: ({ on }) => of<Area>(on).starts(),
   call: ({ on, operation, values, body, headers }, waiting) => of<Area>(on).call(operation, values, { ...waiting, body, headers }),
-  async sendFile({ on, as, name, ...what }, waiting) {
-    const sent = await of<Area>(on).sendFile(madeUp(what), name, waiting)
+  async sendFile({ on, as, name, goesOnWith, ...what }, waiting) {
+    const far: number[] = []
+    const sent = await of<Area>(on).sendFile(madeUp(what), name, { ...waiting, goesOnWith, onPiece: (one) => far.push(one.sent) })
     kept.set(as, sent)
-    return { id: sent.id, name: sent.info.name, state: sent.info.state }
+    return { id: sent.id, name: sent.info.name, state: sent.info.state, far }
   },
   async fetchFile({ on, file, id }, waiting) {
     const bytes = await of<Area>(on).fetchFile(id ?? of<SentFile>(file), waiting)
     return { size: bytes.length, digest: await digestOf(bytes) }
   },
   digest: async (what) => await digestOf(madeUp(what)),
-  async send({ on, agent, as, data, text, files = {}, messageId, contextId }, waiting) {
+  async send({ on, agent, connections, as, data, text, files = {}, messageId, contextId }, waiting) {
     const sent = Object.fromEntries(Object.entries(files as Values).map(([field, { name, ...what }]) => [field, new File([madeUp(what) as Uint8Array<ArrayBuffer>], name)]))
-    return taskOf(as, await of<Area>(on).agent(agent).send(text ?? native(data), { files: sent, messageId, contextId, ...waiting }))
+    return taskOf(as, await of<Area>(on).agent(agent, { connections }).send(text ?? native(data), { files: sent, messageId, contextId, ...waiting }))
   },
   begin: async ({ on, agent, as, data, text, webhook, contextId }, waiting) => taskOf(as, await of<Area>(on).agent(agent).begin(text ?? native(data), { webhook, contextId, ...waiting })),
   task: async ({ on, agent, as, id }) => taskOf(as, await of<Area>(on).agent(agent).task(id)),

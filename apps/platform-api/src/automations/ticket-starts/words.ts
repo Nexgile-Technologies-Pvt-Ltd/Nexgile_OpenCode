@@ -6,9 +6,10 @@
  * the agent works, at most two questions, and the report. A third question stands in the comment that changes. Whoever may not give
  * the agent work is told so there too, each person once.
  */
-import type { CoworkThreadError, CoworkThreadPlanStep, CoworkThreadPullRequest } from '@nexgile/platform-client'
+import type { CoworkThreadPlanStep, CoworkThreadPullRequest } from '@nexgile/platform-client'
 import type { ThreadRow } from '../../cowork/threads/store.ts'
-import type { OwnComment, TalkAccount } from '../../trackers/talk.ts'
+import { whyFailed } from '../../cowork/threads/words.ts'
+import type { OwnComment, OwnStep, TalkAccount } from '../../trackers/talk.ts'
 import type { AgentComment, AgentRun, TicketWriting } from './store.ts'
 
 /** The agent's name in a ticket. */
@@ -18,6 +19,8 @@ export const QUESTIONS_OF_THEIR_OWN = 2
 /** The report is there before its pull request is found: for so long it waits for it. */
 export const PULL_REQUEST_FOLLOWS_MS = 60_000
 const PLAN_SHOWN = 10
+/** How the page of a thread is called where a tracker shows links beside the work. */
+const LINK_LABEL = 'Open in Cowork'
 
 export type ShownThread = Pick<ThreadRow, 'state' | 'waitsFor' | 'pause' | 'question' | 'report' | 'plan' | 'errorCode' | 'pullRequest' | 'openPullRequest' | 'isSettled' | 'branch' | 'stoppedBy' | 'endedAt'>
 export interface Shown {
@@ -41,7 +44,7 @@ export interface WantedComment {
   tells: boolean
 }
 
-const open = (link: string) => `[Open in Cowork](${link})`
+const open = (link: string) => `[${LINK_LABEL}](${link})`
 const lines = (...parts: ReadonlyArray<string | false | null | undefined>): string => parts.filter(Boolean).join('\n\n')
 /** Words of ours or of an agent in one line of Markdown. */
 const plain = (text: string): string => text.replace(/\s+/g, ' ').trim().replace(/([\\`*_[\]<>#|~])/g, '\\$1')
@@ -72,21 +75,6 @@ const NEEDS: Readonly<Record<string, string>> = {
   other_thread: 'I wait for other work that is not finished yet.',
 }
 
-const FAILED: Partial<Record<CoworkThreadError, string>> = {
-  quota_exceeded: 'the limits of this organisation left no room for it',
-  cost_limit: 'the limit for costs is reached',
-  daily_cap: 'the limit of runs for a day is reached',
-  budget_reached: 'the money for this work is used up',
-  paused: 'the work of agents is paused',
-  person_gone: 'the person who asked for it is no member any more',
-  access_lost: 'the person who asked for it may no longer work in the workspace',
-  repository_gone: 'the repository is not connected any more',
-  workspace_gone: 'its workspace was deleted',
-  workspace_unavailable: 'its workspace did not start',
-  runner_unavailable: 'its workspace did not start',
-  silent: 'its workspace said nothing any more',
-}
-
 const question = (words: AgentComment['words']): string => {
   const asked = words?.question
   if (!asked) return ''
@@ -105,6 +93,7 @@ const STOPPED: Readonly<Record<NonNullable<AgentRun['endedAs']>, string>> = {
   taken_away: 'I stopped, because the ticket was taken away from me.',
   closed: 'I stopped, because the ticket was closed.',
   gone: 'I stopped, because the ticket is not in this project any more.',
+  told_to: 'I stopped, because somebody stopped me here.',
 }
 const whyStopped = (s: Shown): string =>
   s.run.endedAs === null ? 'Somebody stopped me in the app.' : STOPPED[s.run.endedAs]
@@ -131,6 +120,9 @@ function badgeOf(s: Shown): NonNullable<OwnComment['badge']> {
   }
 }
 
+const NO_STEP: OwnStep = { kind: 'status', says: '', news: null, ends: null, asks: false, waits: false, once: null, plan: [], links: [], choices: [], to: null, also: [] }
+const linksOf = (s: Shown): OwnStep['links'] => [{ label: LINK_LABEL, url: s.link }, ...(s.thread.pullRequest ? [{ label: `Pull request #${s.thread.pullRequest.number}`, url: s.thread.pullRequest.url }] : [])]
+
 const isOver = (s: Shown): boolean => (s.thread.state === 'finished' && !waitsForPullRequest(s.thread, s.now)) || s.thread.state === 'failed' || s.thread.state === 'stopped'
 
 function statusComment(s: Shown): WantedComment {
@@ -140,24 +132,49 @@ function statusComment(s: Shown): WantedComment {
   const questions = s.comments.filter((c) => c.kind === 'question').sort((a, b) => a.n - b.n)
   const here = s.writing.questions ? questions.filter((c) => c.n > QUESTIONS_OF_THEIR_OWN).at(-1) : undefined
   const waiting = canAnswer(t)
-  const says = lines(
-    plan.length === 0 && !over && 'I work on this.',
-    t.state === 'queued' && t.waitsFor === 'active_runs' && 'I begin as soon as the organisation has room for one more run.',
-    plan.length > 0 && planText(plan),
-    t.state === 'working' && t.pause !== null && 'The AI model does not answer now. I go on by myself as soon as it does.',
-    waiting && here && !here.answered && `**A question:** ${question(here.words)}`,
-    waiting && here && !here.answered && 'Answer it with a comment here.',
-    waiting && !here && (s.writing.questions ? 'I have a question: see my comment below.' : 'I have a question. Answer it in the app.'),
-    t.state === 'needs_you' && !waiting && (NEEDS[t.question?.needs ?? ''] ?? 'I need somebody in the app.'),
-    s.run.textWaits && !over ? 'The text of the ticket changed while I work. I look at it as soon as my question is answered.' : s.run.textToldAt !== null && 'The text of the ticket changed while I work. I was told, and I look at it.',
+  const elsewhere = t.state === 'needs_you' && !waiting && (NEEDS[t.question?.needs ?? ''] ?? 'I need somebody in the app.')
+  const pause = t.state === 'working' && t.pause !== null && 'The AI model does not answer now. I go on by myself as soon as it does.'
+  const room = t.state === 'queued' && t.waitsFor === 'active_runs' && 'I begin as soon as the organisation has room for one more run.'
+  const asksHere = waiting && here && !here.answered && question(here.words)
+  const noQuestions = waiting && !here && !s.writing.questions && 'I have a question. Answer it in the app.'
+  const changed = s.run.textWaits && !over ? 'The text of the ticket changed while I work. I look at it as soon as my question is answered.' : s.run.textToldAt !== null && 'The text of the ticket changed while I work. I was told, and I look at it.'
+  // where there is no report of its own, this comment says how it ended
+  const end = [
     t.state === 'stopped' && whyStopped(s),
     t.state === 'stopped' && leftBehind(t),
-    // where there is no report of its own, this comment says how it ended
     over && t.state === 'finished' && !s.writing.report && (t.pullRequest ? pullRequest(t.pullRequest) : 'I am done. The report is in the app.'),
     over && t.state === 'failed' && !s.writing.report && failedText(t),
+  ]
+  const says = lines(
+    plan.length === 0 && !over && 'I work on this.',
+    room,
+    plan.length > 0 && planText(plan),
+    pause,
+    asksHere && `**A question:** ${asksHere}`,
+    asksHere && 'Answer it with a comment here.',
+    waiting && !here && s.writing.questions && 'I have a question: see my comment below.',
+    noQuestions,
+    elsewhere,
+    changed,
+    ...end,
     plan.length > 0 ? `${stepText(plan, over)} · ${open(s.link)}` : open(s.link),
   )
   const badge = badgeOf(s)
+  const now = plan.find((p) => p.state === 'now')
+  const ending = lines(...end)
+  const step: OwnStep = {
+    ...NO_STEP,
+    says: over ? ending : room || pause || asksHere || noQuestions || elsewhere || (now ? `${stepText(plan, over)}: ${plain(now.text)}` : 'I work on this.'),
+    once: changed ? { id: s.run.textWaits ? 'waits' : s.run.textToldAt!.toISOString(), words: changed } : null,
+    ends: !over ? null : t.state === 'failed' ? 'failed' : 'done',
+    // the question itself says that it waits, where it is one of its own
+    waits: waiting && !asksHere && !noQuestions,
+    asks: Boolean(asksHere || noQuestions || (elsewhere && t.question?.needs !== 'other_thread')),
+    plan,
+    links: linksOf(s),
+    choices: asksHere ? (here?.words?.question?.choices ?? []) : [],
+    also: s.run.asides.flatMap((a) => ('calls' in a ? [a.calls] : [])),
+  }
   return {
     kind: 'status',
     n: 1,
@@ -166,34 +183,40 @@ function statusComment(s: Shown): WantedComment {
       badge,
       ...(over ? {} : { note: 'this comment changes' }),
       body: says,
-      asides: s.run.asides.map((a) => ({ to: a.account, words: ASIDE })),
+      asides: s.run.asides.flatMap((a) => ('account' in a ? [{ to: a.account, words: ASIDE }] : [])),
+      step,
     },
     said: [badge.text, here && !here.answered ? `question ${here.n}` : '', s.run.asides.length, s.run.textWaits || s.run.textToldAt ? 'text' : ''].join('/'),
     tells: waiting && here !== undefined && !here.answered,
   }
 }
 
-const failedText = (t: ShownThread): string => `I could not finish this: ${FAILED[t.errorCode ?? 'thread_failed'] ?? 'something went wrong'}. The app says more.`
+const failedText = (t: ShownThread): string => `I could not finish this: ${whyFailed(t.errorCode)}. The app says more.`
 
 function reportComment(s: Shown): WantedComment | null {
   const t = s.thread
   if (!isOver(s)) return null
+  const step: OwnStep = { ...NO_STEP, kind: 'report', ends: 'done', links: linksOf(s) }
   // who took the ticket away reads that in the comment that changes; without one it stands here
   if (t.state === 'stopped') {
     if (s.writing.status) return null
-    return { kind: 'report', n: 1, comment: { title: AGENT_NAME, badge: { text: 'Stopped', colour: 'grey' }, body: lines(whyStopped(s), leftBehind(t), open(s.link)) }, said: 'stopped', tells: false }
+    return { kind: 'report', n: 1, comment: { title: AGENT_NAME, badge: { text: 'Stopped', colour: 'grey' }, body: lines(whyStopped(s), leftBehind(t), open(s.link)), step: { ...step, says: lines(whyStopped(s), leftBehind(t)) } }, said: 'stopped', tells: false }
   }
   if (t.state === 'failed') {
-    return { kind: 'report', n: 1, comment: { title: AGENT_NAME, badge: { text: 'Failed', colour: 'red' }, body: lines(failedText(t), leftBehind(t), open(s.link)) }, said: 'failed', tells: false }
+    return { kind: 'report', n: 1, comment: { title: AGENT_NAME, badge: { text: 'Failed', colour: 'red' }, body: lines(failedText(t), leftBehind(t), open(s.link)), step: { ...step, ends: 'failed', says: lines(failedText(t), leftBehind(t)) } }, said: 'failed', tells: false }
   }
   const badge = t.pullRequest && t.pullRequest.state !== 'closed' ? CHECKS[t.pullRequest.checks] : undefined
+  const about = t.pullRequest ? pullRequest(t.pullRequest) : t.openPullRequest && !t.isSettled && 'There is no pull request.'
+  const reported = [t.report?.trim() || 'I am done.', about] as const
   return {
     kind: 'report',
     n: 1,
     comment: {
       title: 'Finished',
       ...(badge ? { badge } : {}),
-      body: lines(t.report?.trim() || 'I am done.', t.pullRequest ? pullRequest(t.pullRequest) : t.openPullRequest && !t.isSettled && 'There is no pull request.', !s.writing.status && open(s.link)),
+      body: lines(...reported, !s.writing.status && open(s.link)),
+      // that checks run is worth no message of its own
+      step: { ...step, says: lines(`**Finished**${badge ? ` · ${badge.text}` : ''}`, ...reported), news: about && t.pullRequest?.checks !== 'pending' ? lines(badge && `**${badge.text}**`, about) : null },
     },
     said: `finished/${t.pullRequest?.number ?? ''}/${t.pullRequest?.state ?? ''}/${badge?.text ?? ''}`,
     tells: false,
@@ -204,7 +227,7 @@ function questionComment(s: Shown, c: AgentComment): WantedComment {
   return {
     kind: 'question',
     n: c.n,
-    comment: { title: 'A question:', body: lines(question(c.words), c.answered === 'app' ? '_Answered in the app._' : c.answered === null && canAnswer(s.thread) && `Answer it with a comment here, or in the app: ${open(s.link)}`) },
+    comment: { title: 'A question:', body: lines(question(c.words), c.answered === 'app' ? '_Answered in the app._' : c.answered === null && canAnswer(s.thread) && `Answer it with a comment here, or in the app: ${open(s.link)}`), step: { ...NO_STEP, kind: 'question', says: c.words?.question?.text.trim() ?? '', news: c.answered === 'app' ? 'The question was answered in the app.' : null, asks: true, links: linksOf(s), choices: c.words?.question?.choices ?? [] } },
     said: c.answered ?? 'asked',
     tells: false,
   }
@@ -239,7 +262,7 @@ export const REFUSALS = {
 } as const
 export type Refusal = keyof typeof REFUSALS
 
-export const refusalComment = (to: TalkAccount, why: Refusal): OwnComment => ({ title: AGENT_NAME, body: '', asides: [{ to, words: REFUSALS[why] }] })
+export const refusalComment = (to: TalkAccount, why: Refusal): OwnComment => ({ title: AGENT_NAME, body: '', asides: [{ to, words: REFUSALS[why] }], step: { ...NO_STEP, kind: 'refusal', says: REFUSALS[why], news: REFUSALS[why], ends: 'done', to } })
 
 // ── what the agent is told ───────────────────────────────────────────────────
 

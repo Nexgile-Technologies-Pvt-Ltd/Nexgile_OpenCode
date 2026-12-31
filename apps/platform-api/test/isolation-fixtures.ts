@@ -14,7 +14,7 @@
  * `setup` runs before every call, so each call has fresh data (an open invitation to revoke, a new slug to create).
  */
 import type { OrgTx } from '@nexgile/db'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, PERSONAL_DATA_KINDS, type RouteId } from '@nexgile/platform-client'
 import { treeOfDraft } from '@nexgile/spec-model/product-tree'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
@@ -110,6 +110,7 @@ import { setSystem, storeTools } from '../src/knowledge/systems/store.ts'
 import { markDue, storePublishing } from '../src/specs/publishing/store.ts'
 import { insertTarget as insertPublishTarget } from '../src/specs/publishing/target-store.ts'
 import { insertTracker } from '../src/trackers/store.ts'
+import { saveProgram } from '../src/cowork/chat/store.ts'
 import { createSource as createKnowledgeSource, pushFiles as pushKnowledgeFiles } from '../src/knowledge/sources.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
@@ -362,6 +363,29 @@ function reviewFixture(make: (r: { repoId: string; findingId: string }, ctx: Two
   }
 }
 
+/** PRQ-9: a rule of A that approved a pull request, with the lock open. */
+function approvalFixture(make: (r: { repoId: string; ruleId: string; approvalId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown; /** Nothing of A is in it but the organisation. */ namesNothing?: true }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const c = await aInstallation(ctx)
+      const org = ctx.orgA.id
+      const [ruleId, approvalId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [at, since] = [new Date(ctx.world.clock.now), new Date(ctx.world.clock.now - 20 * 86_400_000)]
+      const by = ctx.members.A.owner.userId
+      const rule = { paths: ['a-secret/**'], maxLines: 40, authors: [], checks: ['a secret check'], maxPerDay: 3 }
+      await ctx.world.t.admin`insert into org_git_settings (org_id, approvals_open, approvals_open_by, approvals_open_at, updated_at) values (${org}, true, ${by}, ${at}, ${at}) on conflict (org_id) do update set approvals_open = true`
+      await ctx.world.t.admin`
+        insert into review_approval_rules (id, org_id, repository_id, paths, max_lines, checks, max_per_day, state, watch_since, approve_since, created_by, created_at, changed_by, changed_at)
+        values (${ruleId}, ${org}, ${c.repoId}, array['a-secret/**'], 40, array['a secret check'], 3, 'approve', ${since}, ${at}, ${by}, ${since}, ${by}, ${at})`
+      await ctx.world.t.admin`
+        insert into review_approvals (id, org_id, repository_id, rule_id, rule, pr_number, head_sha, state, files, lines, checks, host_ref, given_at, looked_at, created_at, changed_at)
+        values (${approvalId}, ${org}, ${c.repoId}, ${ruleId}, ${rule}::jsonb, 7, ${'a'.repeat(40)}, 'approved', 1, 2, (${{ v: [{ name: 'a secret check', state: 'passed' }] }}::jsonb) -> 'v', '1', ${at}, ${at}, ${at}, ${at})`
+      const { namesNothing, ...input } = make({ repoId: c.repoId, ruleId, approvalId }, ctx)
+      return { input, ids: [c.repoId, c.fullName, ruleId, approvalId, 'a-secret/**', 'a secret check'], ...(!namesNothing && { mixed: underB(ctx, input) }) }
+    },
+  }
+}
+
 /** An open pull request of a repository of A (PRQ-4) with the page that it showed last, so that no Git host has to be asked. */
 async function aPullRequest(ctx: TwoOrgContext): Promise<{ repositoryId: string; url: string; ids: string[] }> {
   const repo = await aInstallation(ctx)
@@ -384,11 +408,12 @@ async function aPullRequest(ctx: TwoOrgContext): Promise<{ repositoryId: string;
   return { repositoryId: repo.repoId, url, ids: [repo.repoId, repo.fullName, id, title, path, request.headRef] }
 }
 const HEAD_7 = '7'.repeat(40)
+const SOME_ID = '01a2273d-97a2-7000-9e62-918f72541c84'
 /** A route of that pull request; asked with B's own organisation it is not there. */
-const pullRequestFixture = (rest: { query?: Record<string, string>; body?: unknown } = {}): IsolationFixture => ({
+const pullRequestFixture = ({ params: more, ...rest }: { params?: Record<string, string>; query?: Record<string, string>; body?: unknown } = {}): IsolationFixture => ({
   setup: async (ctx) => {
     const { repositoryId, ids } = await aPullRequest(ctx)
-    const params = { repositoryId, number: '7' }
+    const params = { repositoryId, number: '7', ...more }
     return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids, mixed: { params: { orgId: B(ctx), ...params }, ...rest } }
   },
 })
@@ -411,7 +436,7 @@ async function aWiki(ctx: TwoOrgContext): Promise<{ repositoryId: string; page: 
 }
 /** A database of A that a chat can ask (WIS-4), with a table and a question in its record. Its secret is never opened here: B's calls are refused before. */
 async function aDatabase(ctx: TwoOrgContext) {
-  const [id, question] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  const [id, question, note] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   const [name, table] = [`secret-sales-${++n}`, `secret_table_${n}`]
   const now = new Date(ctx.world.clock.now)
   await ctx.world.t.admin`
@@ -422,8 +447,29 @@ async function aDatabase(ctx: TwoOrgContext) {
   await ctx.world.t.admin`
     insert into data_questions (org_id, id, connection_id, connection_name, user_id, title, statement, state, asked_at, seen_at)
     values (${ctx.orgA.id}, ${question}, ${id}, ${name}, ${ctx.members.A.admin.userId}, ${`Secret question ${n}`}, ${`select 1 from ${table}`}, 'ok', ${now}, ${now})`
-  return { id, question, table, ids: [id, name, question, table] }
+  await ctx.world.t.admin`
+    insert into data_notes (org_id, id, connection_id, schema_name, table_name, note, state, person_id, created_at, updated_at)
+    values (${ctx.orgA.id}, ${note}, ${id}, 'public', ${table}, ${`Secret note ${n}`}, 'kept', ${ctx.members.A.admin.userId}, ${now}, ${now})`
+  const [page, schedule] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  await ctx.world.t.admin`
+    insert into data_pages (org_id, id, connection_id, title, statement, look, opens_with, kept, kept_rules, kept_at, created_by, created_at, updated_at)
+    values (${ctx.orgA.id}, ${page}, ${id}, ${`Secret page ${n}`}, ${`select 1 from ${table}`}, ${JSON.stringify(DATA_LOOK)}::text::jsonb, 'again', '{}'::jsonb, ${'0'.repeat(64)}, ${now}, ${ctx.members.A.admin.userId}, ${now}, ${now})`
+  await ctx.world.t.admin`
+    insert into data_schedules (org_id, id, page_id, person_id, days, minute, time_zone, goes_to, when_away, next_at, created_at, updated_at)
+    values (${ctx.orgA.id}, ${schedule}, ${page}, ${ctx.members.A.admin.userId}, ${'{1}'}::smallint[], 480, 'UTC', 'me', 'later', ${new Date(now.getTime() + 86_400_000)}, ${now}, ${now})`
+  await ctx.world.t.admin`
+    insert into data_schedule_runs (org_id, id, schedule_id, due_at, state, ended_at, created_at) values (${ctx.orgA.id}, ${Bun.randomUUIDv7()}, ${schedule}, ${now}, 'sent', ${now}, ${now})`
+  return { id, question, note, table, page, schedule, ids: [id, name, question, note, table, page, `Secret page ${n}`, schedule] }
 }
+const DATA_LOOK = { question: 'How many?', unit: null, period: null, dataUntil: null, why: null, valueColumn: 'n', labelColumn: null, seriesColumn: null, row: 'last', checkColumn: null, checkedHow: null, because: null }
+/** A route of a kept page, or of an answer that is asked again: the database is not in its address. */
+const dataPageFixture = (input: (database: Awaited<ReturnType<typeof aDatabase>>) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture => ({
+  setup: async (ctx) => {
+    const database = await aDatabase(ctx)
+    const { params, ...rest } = input(database)
+    return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids: database.ids, mixed: { params: { orgId: B(ctx), ...params }, ...rest } }
+  },
+})
 const dataFixture = (input: (database: Awaited<ReturnType<typeof aDatabase>>) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture => ({
   setup: async (ctx) => {
     const database = await aDatabase(ctx)
@@ -661,14 +707,25 @@ async function anEnvironment(ctx: TwoOrgContext): Promise<{ id: string; name: st
 }
 
 /** The routes of one environment, or of its build. */
-const environmentCase = (more: { params?: Record<string, unknown>; body?: Record<string, unknown> }) => async (ctx: TwoOrgContext) => {
+const environmentCase = (more: { params?: Record<string, unknown>; body?: Record<string, unknown>; query?: Record<string, string> }) => async (ctx: TwoOrgContext) => {
   const e = await anEnvironment(ctx)
-  const body = more.body ? { body: more.body } : {}
+  const { params, ...rest } = more
   return {
-    input: { params: { orgId: A(ctx), environmentId: e.id, ...more.params }, ...body },
+    input: { params: { orgId: A(ctx), environmentId: e.id, ...params }, ...rest },
     ids: [e.id, e.name, e.line],
-    mixed: { params: { orgId: B(ctx), environmentId: e.id, ...more.params }, ...body },
+    mixed: { params: { orgId: B(ctx), environmentId: e.id, ...params }, ...rest },
   }
+}
+
+/** A proposal of A (MCH-4), which went well or, for the routes that change it, is still written. */
+const proposalCase = (state: 'writing' | 'failed') => async (ctx: TwoOrgContext) => {
+  const { repoId } = await aInstallation(ctx)
+  const [id, words] = [Bun.randomUUIDv7(), `a-secret-description-${++n}`]
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into environment_proposals (org_id, id, repository_id, resource_class, time_zone, state, text, error_code, error_message, asked_by, asked_at, ended_at, look_at)
+    values (${ctx.orgA.id}, ${id}, ${repoId}, 'medium', 'UTC', ${state}, ${words}, ${state === 'failed' ? 'tries' : null}, ${words}, ${ctx.members.A.owner.userId}, ${now}, ${state === 'failed' ? now : null}, null)`
+  return { input: { params: { orgId: A(ctx), proposalId: id } }, ids: [id, words], mixed: { params: { orgId: B(ctx), proposalId: id } } }
 }
 
 /** A machine of a thread of A's workspace (MCH-1): asleep, started by A's owner. */
@@ -4109,6 +4166,44 @@ async function aBudget(ctx: TwoOrgContext): Promise<string> {
   return id
 }
 
+/** CTL-2: a budget that a group of A shares, whose owner is A's owner, a person of it who is in a second group too, and what they used. */
+async function aGroupBudget(ctx: TwoOrgContext) {
+  const { admin } = ctx.world.t
+  const [org, userId] = [A(ctx), ctx.members.A.viewer.userId]
+  await admin`delete from spend_group_budgets where org_id = ${org}`
+  const [groupId, otherId, budgetId, name, other] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), `A secret group ${++n}`, `Another secret group ${++n}`]
+  await admin`insert into org_groups (id, org_id, name, description, created_by) values (${groupId}, ${org}, ${name}, '', ${userId}), (${otherId}, ${org}, ${other}, '', ${userId})`
+  await admin`insert into org_group_members (org_id, group_id, user_id, added_by) values (${org}, ${groupId}, ${userId}, ${userId}), (${org}, ${otherId}, ${userId}, ${userId})`
+  await admin`insert into spend_group_budgets (org_id, id, group_id, share, work, period, amount_microusd, owner_user_id) values (${org}, ${budgetId}, ${groupId}, 'shared', 'all', 'month', 5000000, ${ctx.members.A.owner.userId})`
+  await admin`insert into spend_groups (org_id, id, name, from_directory) values (${org}, ${groupId}, ${name}, false) on conflict do nothing`
+  await admin`insert into spend_entries (org_id, key, at, user_id, group_id, work, model, connection_kind, microusd)
+    values (${org}, ${budgetId}, ${new Date(ctx.world.clock.now)}, ${userId}, ${groupId}, 'chat', 'a-model', 'byok', 1000000)`
+  return { budgetId, groupId, otherId, userId, ids: [budgetId, groupId, otherId, name, other] }
+}
+
+/** CTL-2: A's viewer asks for more of what their group shares, and says why. */
+async function aBudgetRequest(ctx: TwoOrgContext) {
+  const { groupId, budgetId, userId, ids } = await aGroupBudget(ctx)
+  const [requestId, reason, now] = [Bun.randomUUIDv7(), `a secret reason ${++n}`, new Date(ctx.world.clock.now)]
+  const end = new Date(now.getTime() + 3_600_000)
+  await ctx.world.t.admin`insert into spend_requests (org_id, id, user_id, scope, group_id, budget_id, work, period, period_start, period_end, amount_microusd, until_at, reason, created_at)
+    values (${A(ctx)}, ${requestId}, ${userId}, 'group', ${groupId}, ${budgetId}, 'all', 'month', ${now}, ${end}, 1000000, ${end}, ${reason}, ${now})`
+  return { requestId, ids: [...ids, requestId, reason] }
+}
+
+/** What A's owner used in a chat of a workspace of A, with the name of the chat (CTL-12). */
+async function anOwnUse(ctx: TwoOrgContext) {
+  const ws = await aWorkspace(ctx)
+  const { userId } = ctx.members.A.owner
+  const [sessionId, title, at] = [`session-of-a-${++n}`, `A secret chat ${n}`, new Date(ctx.world.clock.now)]
+  await ctx.world.t.admin`insert into spend_entries (org_id, key, at, user_id, workspace_id, session_id, work, model, connection_kind, microusd)
+    values (${A(ctx)}, ${sessionId}, ${at}, ${userId}, ${ws.id}, ${sessionId}, 'chat', ${`model-of-a-${n}`}, 'byok', 1000000)`
+  await ctx.world.t.admin`insert into spend_places (org_id, user_id, workspace_id, session_id, title, at) values (${A(ctx)}, ${userId}, ${ws.id}, ${sessionId}, ${title}, ${at})`
+  await ctx.world.t.admin`insert into spend_buckets (org_id, subject, at, work, slot, microusd) values (${A(ctx)}, ${`user:${userId}`}, ${new Date(Math.floor(at.getTime() / 900_000) * 900_000)}, 'chat', 0, 1000000)
+    on conflict (org_id, subject, at, work, slot) do update set microusd = spend_buckets.microusd + 1000000`
+  return { workspaceId: ws.id, sessionId, userId, ids: [ws.id, ws.name, sessionId, title, `model-of-a-${n}`] }
+}
+
 /** An own role of A (CTL-3) that its viewer has. */
 async function anOwnRole(ctx: TwoOrgContext) {
   const { admin } = ctx.world.t
@@ -4117,6 +4212,33 @@ async function anOwnRole(ctx: TwoOrgContext) {
   await admin`insert into org_roles (org_id, id, name, description, rights, known) values (${A(ctx)}, ${roleId}, ${name}, 'what a secret role of A is for', '{audit.read}', '{audit.read}')`
   await admin`insert into org_role_grants (org_id, id, role_id, user_id) values (${A(ctx)}, ${grantId}, ${roleId}, ${ctx.members.A.viewer.userId})`
   return { roleId, grantId, ids: [roleId, grantId, name, 'what a secret role of A is for'] }
+}
+
+/** A set of rules of A with a name and rules that nobody else may read, given to a repository of A. */
+async function aRuleSet(ctx: TwoOrgContext) {
+  const { admin } = ctx.world.t
+  const { repoId: repositoryId } = await aInstallation(ctx)
+  const [setId, placeId, name] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `A secret set ${++n}`]
+  await admin`delete from org_rule_sets where org_id = ${A(ctx)}`
+  await admin`insert into org_rule_sets (org_id, id, name, description, rules) values (${A(ctx)}, ${setId}, ${name}, 'what a secret set of A is for', '{"threadsAtOnce": 3}')`
+  await admin`insert into org_rule_set_places (org_id, id, set_id, repository_id) values (${A(ctx)}, ${placeId}, ${setId}, ${repositoryId})`
+  return { setId, placeId, repositoryId, ids: [setId, placeId, name, 'what a secret set of A is for'] }
+}
+
+/** A rule for messages of A, decided by a service of its own, in a set of rules, and one thing that it found. */
+async function aMessageRule(ctx: TwoOrgContext) {
+  const { admin, db } = ctx.world.t
+  const { setId } = await aRuleSet(ctx)
+  const [ruleId, hitId, name] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `A secret rule ${++n}`]
+  const url = 'https://check.a-secret-host.test/'
+  const secret = await db.withOrg(A(ctx), async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label: 'message-rule-secret', id: ruleId }, 'whsec_c2VjcmV0')), { name: 'test.seal' })
+  await admin`delete from org_message_rules where org_id = ${A(ctx)}`
+  await admin`delete from org_message_rules_for_all where org_id = ${A(ctx)}`
+  await admin`
+    insert into org_message_rules (org_id, id, name, what, set_id, secret_encrypted, secret_ends)
+    values (${A(ctx)}, ${ruleId}, ${name}, ${{ kind: 'service', url, seconds: 1, away: 'go_on', everywhere: false }}::jsonb, ${setId}, ${secret}, 'cret')`
+  await admin`insert into message_rule_hits (org_id, id, at, rule_id, rule_name, kind, count, outcome, place) values (${A(ctx)}, ${hitId}, now(), ${ruleId}, ${name}, 'service', 1, 'refused', 'message')`
+  return { ruleId, setId, hitId, ids: [ruleId, setId, name, url] }
 }
 
 /** A's billing customer (PLT-16): its reference must not reach B's members. */
@@ -4381,6 +4503,20 @@ async function aSystemSignIn(ctx: TwoOrgContext) {
   return { id, state, ids: [id, ...Object.values(made)] }
 }
 
+/** DOR-1: the page of a chat program that A's owner has open, before they come back from it. */
+async function aChatInstall(ctx: TwoOrgContext) {
+  const { deps, clock, t } = ctx.world
+  const [id, programId, state] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `cc.${A(ctx)}.${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')}`]
+  const userId = ctx.members.A.owner.userId
+  await t.db.withOrg(
+    A(ctx),
+    async (tx) => tx.sql`insert into cowork_chat_installs (id, org_id, user_id, kind, way, program_id, state_hash, credential_encrypted, created_at, expires_at) values (${id}, ${A(ctx)}, ${userId}, 'made_up', 'install', ${programId},
+      ${createHash('sha256').update(state).digest()}, ${packEncrypted(await deps.keys.encryptForOrg(tx, { label: 'cowork-chat-install', id }, '{}'))}, ${new Date(clock.now)}, ${new Date(clock.now + 600_000)})`,
+    { userId },
+  )
+  return { programId, state }
+}
+
 /** KNW-6: a Zoom that A connected, where A's person is signed in, with what they chose for A's project and a meeting that waits for them. */
 function arrivingMeetingFixture(build: (m: { projectId: string; connectionId: string; choiceId: string; meetingId: string }) => { params: Record<string, string>; body?: unknown; query?: Record<string, string> }): IsolationFixture {
   return {
@@ -4449,6 +4585,34 @@ function startedSourceFixture(more: { body?: unknown } = {}): IsolationFixture {
 }
 
 /** JSY-1.1: a Jira project of A's private Specs project, with a ticket. */
+/** DOR-4: a chat program of A with a channel and somebody's linked account. */
+async function aChatProgram(ctx: TwoOrgContext): Promise<{ id: string; roomId: string; accountId: string; ids: string[] }> {
+  const k = ++n
+  const made = { workspace: `A secret chat workspace ${k}`, outside: `TASECRET${k}`, room: `a-secret-channel-${k}`, account: `UASECRET${k}`, name: `A secret colleague ${k}` }
+  const at = new Date(ctx.world.clock.now)
+  const [id, roomId, accountId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  await ctx.world.t.db.withOrg(
+    A(ctx),
+    async (tx) => {
+      await saveProgram(tx, (t, c, plain) => ctx.world.deps.keys.encryptForOrg(t, c, plain), {
+        id, kind: 'made_up', outsideId: made.outside, name: made.workspace, botName: 'Nexgile', settings: {}, credential: { token: `a-secret-chat-token-${k}` }, by: ctx.members.A.owner.userId, at,
+      })
+      await tx.named('test.chat.room')`insert into cowork_chat_rooms (id, org_id, program_id, outside_id, name, created_at, updated_at) values (${roomId}, ${tx.orgId}, ${id}, ${`C${k}`}, ${made.room}, ${at}, ${at})`
+      await tx.named('test.chat.account')`
+        insert into cowork_chat_accounts (id, org_id, program_id, outside_id, name, user_id, linked_at, created_at, updated_at) values (${accountId}, ${tx.orgId}, ${id}, ${made.account}, ${made.name}, ${ctx.members.A.owner.userId}, ${at}, ${at}, ${at})`
+    },
+    { userId: ctx.members.A.owner.userId },
+  )
+  return { id, roomId, accountId, ids: [id, roomId, accountId, ...Object.values(made)] }
+}
+const chatProgramFixture = (more: (c: Awaited<ReturnType<typeof aChatProgram>>) => Partial<FixtureRequest> = () => ({})): IsolationFixture => ({
+  setup: async (ctx) => {
+    const c = await aChatProgram(ctx)
+    const { params, ...rest } = more(c)
+    return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids: c.ids, ...(params && { mixed: { params: { orgId: B(ctx), ...params }, ...rest } }) }
+  },
+})
+
 async function aTracker(ctx: TwoOrgContext): Promise<{ id: string; projectId: string; connectionId: string; ids: string[] }> {
   const f = await aKnowledgeFile(ctx)
   const [id, connectionId, ticketId, k] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), ++n]
@@ -4902,6 +5066,32 @@ function studioLockFixture(request: { of: 'project' | 'lock'; body?: unknown }):
   }
 }
 
+/** BLD-9: a fixture of a route about what goes from one branch into another. A's project has a second branch from which something waits, and something that is there. Only A knows what was written about them. */
+function studioPromotionFixture(request: { of: 'project' | 'asked' | 'done'; body?: (p: { branchId: string }) => unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [branchId, askedId, doneId, name, message] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), `a-secret-branch-${++n}`, `a secret reason ${n}`]
+      const { admin } = ctx.world.t
+      const { userId } = ctx.members.A.editor
+      await admin`insert into studio_projects (id, org_id, title, description, version, file_count, size_bytes, stored_bytes, created_by, branch_of, branch_name)
+        select ${branchId}, org_id, title, description, 1, file_count, size_bytes, size_bytes, ${userId}, id, ${name} from studio_projects where id = ${p.projectId}`
+      await admin`insert into studio_versions (org_id, project_id, version, made_by, created_by, created_at, message, based_on, joined, restored_from, file_count, size_bytes, changed_count)
+        select org_id, ${branchId}, 1, 'person', ${userId}, now(), '', null, false, null, file_count, size_bytes, 0 from studio_versions where project_id = ${p.projectId} and version = 1`
+      await admin`insert into studio_branches (org_id, project_id, made_from, made_from_name, made_from_version, main_version, own_version, made_by, made_at) values (${A(ctx)}, ${branchId}, ${p.projectId}, 'main', 1, 1, 1, ${userId}, now())`
+      await admin`insert into studio_promotions (org_id, id, project_id, source_id, source_name, source_version, target_id, target_name, way, state, message, asked_by, asked_at)
+        values (${A(ctx)}, ${askedId}, ${p.projectId}, ${branchId}, ${name}, 1, ${p.projectId}, 'main', 'direct', 'asked', ${message}, ${userId}, now())`
+      await admin`insert into studio_promotions (org_id, id, project_id, source_id, source_name, source_version, target_id, target_name, target_before, target_version, way, state, message, asked_by, asked_at, ended_by, ended_at)
+        values (${A(ctx)}, ${doneId}, ${p.projectId}, ${p.projectId}, 'main', 1, ${branchId}, ${name}, 1, 2, 'direct', 'done', ${message}, ${userId}, now(), ${userId}, now())`
+      await admin`insert into studio_promotion_answers (org_id, promotion_id, project_id, user_id, said, note, at) values (${A(ctx)}, ${askedId}, ${p.projectId}, ${ctx.members.A.admin.userId}, 'no', ${message}, now())`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, projectId: p.projectId, ...(request.of !== 'project' && { promotionId: request.of === 'asked' ? askedId : doneId }) }, ...(request.body && { body: request.body({ branchId }) }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, branchId, askedId, doneId, name, message], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** BLD-8: a fixture of a route about the branches of a project. A's project has a second one, whose name only A knows, and one that somebody deleted. */
 function studioBranchFixture(request: { of: 'project' | 'branch' | 'deleted'; body?: (b: { branchId: string; name: string }) => unknown; query?: Record<string, string> }): IsolationFixture {
   return {
@@ -5133,6 +5323,66 @@ function codeFindingFixture(request: (ids: { findingId: string; repositoryId: st
   }
 }
 
+/** SCN-3: a fixture of a route of the other scanners: one of A with a project, an entry and a repair of a group, in a repository of A, with words that name it. */
+function findingSourceFixture(request: (ids: { sourceId: string; projectId: string; batchId: string; repositoryId: string }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: boolean } = () => ({ namesNothing: true })): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await aInstallation(ctx)
+      const [sourceId, projectId, findingId, batchId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [name, address, project, title] = [`A secret scanner ${++n}`, `https://a-secret-scanner-${n}.test`, `a-secret-project-${n}`, `a-secret-package-${n}`]
+      const at = new Date(ctx.world.clock.now)
+      const sql = ctx.world.t.admin
+      await sql`
+        insert into security_sources (org_id, id, kind, name, address, credential, writes_back, next_read_at, created_by, created_at, changed_at)
+        values (${A(ctx)}, ${sourceId}, 'sonarqube', ${name}, ${address}, ${Buffer.from('not a key')}, true, ${at}, ${ctx.members.A.admin.userId}, ${at}, ${at})`
+      await sql`insert into security_source_projects (org_id, id, source_id, key, name, repository_id, open) values (${A(ctx)}, ${projectId}, ${sourceId}, ${project}, ${project}, ${r.repoId}, 1)`
+      await sql`
+        insert into security_findings (org_id, id, repository_id, area, kind, severity, confidence, title, told_by, dependency, group_key, state, state_at, first_seen_at, last_seen_at, opened_at, changed_at)
+        values (${A(ctx)}, ${findingId}, ${r.repoId}, 'security', 'vulnerable_dependency', 'high', 'sure', ${title}, 'scanner:x', ${{ ecosystem: 'npm', name: title, version: '1.0.0', fixedIn: '1.0.1' }}::jsonb, 'packages', 'new', ${at}, ${at}, ${at}, ${at}, ${at})`
+      await sql`
+        insert into security_finding_places (org_id, finding_id, source_kind, source_name, branch, severity, first_seen_at, last_seen_at) values (${A(ctx)}, ${findingId}, 'scanner', ${name}, 'main', 'high', ${at}, ${at})`
+      await sql`insert into security_source_entries (org_id, project_id, key, finding_id, number, state, first_seen_at, last_seen_at) values (${A(ctx)}, ${projectId}, 'k', ${findingId}, ${project}, 'open', ${at}, ${at})`
+      await sql`insert into security_batches (org_id, id, kind, group_key, asked_by, asked_at) values (${A(ctx)}, ${batchId}, 'packages', 'packages', ${ctx.members.A.editor.userId}, ${at})`
+      await sql`
+        insert into security_batch_pieces (org_id, batch_id, n, repository_id, packages, findings, changed_at)
+        values (${A(ctx)}, ${batchId}, 1, ${r.repoId}, ${[{ ecosystem: 'npm', name: title, from: ['1.0.0'], to: '1.0.1', files: [], step: 'small' }]}::jsonb, array[${findingId}::uuid], ${at})`
+      const { namesNothing, params, ...rest } = request({ sourceId, projectId, batchId, repositoryId: r.repoId })
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...params }, ...rest })
+      return { input: make(A(ctx)), ids: [r.id, r.repoId, r.login, r.fullName, sourceId, projectId, findingId, batchId, name, address, project, title], ...(!namesNothing && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+
+/** AUT-6: a fixture of a route of the incidents: one of A with its alarm, a report, a message and a draft, and the agent that looked into it, with words that name them. */
+function incidentFixture(request: (ids: { agentId: string; incidentId: string; projectId: string; repositoryId: string; itemId: string }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: boolean } = () => ({ namesNothing: true })): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await aInstallation(ctx)
+      const f = await aFeedback(ctx)
+      const ws = await aWorkspace(ctx)
+      const [agentId, incidentId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [name, host, title, cause, draft] = [`A secret agent ${++n}`, `a-secret-webhook-${n}.test`, `A secret incident ${n}`, `A secret cause ${n}`, `A secret draft ${n}`]
+      const at = new Date(ctx.world.clock.now)
+      const { userId } = ctx.members.A.admin
+      const db = ctx.world.t.admin
+      await db`
+        insert into incident_agents (org_id, id, name, on_since, project_ids, workspace_id, repository_ids, secrets, tell, tell_address, tell_host, budget_usd, per_day, time_zone, acts_for, created_by, created_at, changed_at)
+        values (${A(ctx)}, ${agentId}, ${name}, ${at}, array[${f.projectId}::uuid], ${ws.id}, array[${r.repoId}::uuid], '{A_SECRET_NAME}', 'webhook', ${new Uint8Array([1])}, ${host}, 3, 20, 'UTC', ${userId}, ${userId}, ${at}, ${at})`
+      const report = { title, found: true, summary: cause, causes: [{ what: cause, kind: 'code', speaksFor: [], speaksAgainst: [] }], doNow: 'A secret step', repair: 'A secret repair', notLooked: [], times: [], later: [] }
+      await db`
+        insert into incidents (org_id, id, number, agent_id, project_id, title, tool, repository_ids, state, began_at, first_alarm_at, last_alarm_at, round, report, report_at, reports, draft, draft_version, draft_at, draft_by, created_at, changed_at)
+        select ${A(ctx)}, ${incidentId}, coalesce(max(number), 0) + 1, ${agentId}, ${f.projectId}, ${title}, 'grafana', array[${r.repoId}::uuid], 'reported', ${at}, ${at}, ${at}, 1, ${report}::jsonb, ${at}, 1, ${draft}, 1, ${at}, ${userId}, ${at}, ${at}
+        from incidents where org_id = ${A(ctx)}`
+      await db`insert into incident_alarms (org_id, item_id, incident_id, added_at, seen_times, seen_state, seen_began_at) values (${A(ctx)}, ${f.itemId}, ${incidentId}, ${at}, 1, 'firing', ${at}) on conflict do nothing`
+      await db`insert into incident_events (org_id, id, incident_id, at, kind, data) values (${A(ctx)}, ${Bun.randomUUIDv7()}, ${incidentId}, ${at}, 'alarm', ${{ text: title }}::jsonb)`
+      await db`insert into incident_messages (org_id, id, incident_id, kind, n, place, content, wanted_at) values (${A(ctx)}, ${Bun.randomUUIDv7()}, ${incidentId}, 'report', 1, ${host}, ${{ text: cause, links: [] }}::jsonb, ${at})`
+      const { namesNothing, params, ...rest } = request({ agentId, incidentId, projectId: f.projectId, repositoryId: r.repoId, itemId: f.itemId })
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...params }, ...rest })
+      return { input: make(A(ctx)), ids: [...f.ids, r.id, r.repoId, r.login, r.fullName, ws.id, agentId, incidentId, name, host, title, cause, draft, 'A_SECRET_NAME', 'A secret step', 'A secret repair'], ...(!namesNothing && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+
 /** SCN-2: a fixture of a route of the searches: one of A that a person stopped, in a repository of A, with words that name it. */
 function codeSearchFixture(request: (ids: { searchId: string; repositoryId: string }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: true } = () => ({ namesNothing: true })): IsolationFixture {
   return {
@@ -5212,6 +5462,39 @@ function studioJudgeFixture(request: { of?: 'version' | 'answer' | 'project' | '
         ...(request.body && { body: request.body(name) }),
       })
       return { input: make(A(ctx)), ids: [...p.ids, judgeId, answerId, measurementId, name, title, words, 'a secret letter', 'a secret answer', 'a-secret-runtime', 'secret-area'], mixed: make(B(ctx)) }
+    },
+  }
+}
+
+/** EVA-5: a fixture of a route of a judge of A that is a program: a version waits in the library, the project has it, the last tests left what it can look at, and somebody tried it. */
+function studioProgramJudgeFixture(request: { of: 'library' | 'project' | 'try'; body?: (name: string) => unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [judgeId, tryId, orderId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [name, title, code] = [`a-secret-program-${++n}`, `A secret program ${n}`, 'def judge(seen):\n    return "right"  # a secret line\n']
+      const [{ userId }, admin, db] = [ctx.members.A.editor, ctx.members.A.admin.userId, ctx.world.t.admin]
+      const actor: StudioActor = { userId, audit: { type: 'user', id: userId }, meta: { requestId: 'isolation', ip: null, userAgent: null } }
+      const files = [{ path: `judges/${name}.yaml`, content: `id: ${name}\ntitle: ${title}\nversion: 1\ncode: { language: python, script: ${name} }\n` }, { path: `scripts/${name}.py`, content: `${code}# of the project\n` }]
+      await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => saveStudioVersion(studioEnv(ctx.world.deps), tx, actor, p.projectId, { base: 2, message: '', files, deleted: [] }), { userId })
+      await db`delete from studio_judges where org_id = ${A(ctx)} and id not in (select id from studio_judges where org_id = ${A(ctx)} order by id desc limit 20)`
+      await db`insert into studio_judges (id, org_id, name, version, created_by) values (${judgeId}, ${A(ctx)}, ${name}, 1, ${userId})`
+      await db`
+        insert into studio_judge_versions (org_id, judge_id, version, title, about, file, counts_as, least, most, good_from, note, written_by, written_at, code, language, state)
+        values (${A(ctx)}, ${judgeId}, 1, ${title}, '', ${files[0]!.content}, 'yes_no', 0, 1, 1, 'a secret note', ${userId}, now(), ${code}, 'python', 'waits')`
+      const seal = (label: string, id: string, value: unknown) => ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label, id }, JSON.stringify(value))))
+      const rows = { from: 'tests', runtime: 'a-secret-runtime', area: 'secret-area', scale: { least: 0, most: 1, goodFrom: 1 }, leftOut: 0, rows: [{ title: 'A secret test', test: 'secret-test', tryId: null, missing: null, seen: 'a secret answer' }] }
+      await db`
+        insert into studio_judge_tries (org_id, id, project_id, created_by, rows_encrypted, state, ended_at, results_encrypted) values (${A(ctx)}, ${tryId}, ${p.projectId}, ${admin}, ${await seal('studio-judge-try-rows', tryId, rows)}, 'done', now(),
+          ${await seal('studio-judge-try-results', tryId, { 0: { mark: 1, reason: 'a secret reason', line: null, printed: '', ms: 1, aroundMs: 2 } })})`
+      await db`
+        insert into studio_judged_runs (org_id, project_id, order_id, version, runs, left_out, content_encrypted, at)
+        values (${A(ctx)}, ${p.projectId}, ${orderId}, 2, 0, 0, ${await seal('studio-judged-runs', orderId, { runs: [], leftOut: 0 })}, now())`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, ...(request.of === 'library' ? { judgeId, version: '1' } : { projectId: p.projectId }), ...(request.of === 'try' && { id: tryId }) },
+        ...(request.body && { body: request.body(name) }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, judgeId, tryId, orderId, name, title, 'a secret line', 'a secret note', 'a-secret-runtime', 'secret-area', 'A secret test', 'a secret answer', 'a secret reason'], mixed: make(B(ctx)) }
     },
   }
 }
@@ -5966,6 +6249,19 @@ async function aPersonSource(ctx: TwoOrgContext) {
 }
 type PersonSourceRow = Awaited<ReturnType<typeof aPersonSource>>
 /** A route of such a source: `more` is what it takes beside the organisation. */
+async function anAddressList(ctx: TwoOrgContext): Promise<string[]> {
+  const { admin } = ctx.world.t
+  const [name, ask, id, agent] = [`A secret office ${++n}`, `Ask a secret person ${n}`, crypto.randomUUID(), `A secret browser ${n}`]
+  await admin`
+    insert into org_address_lists (org_id, mode, anywhere, ask, version, since, changed_at) values (${A(ctx)}, 'watch', '{}', ${ask}, 1, now(), now())
+    on conflict (org_id) do update set ask = excluded.ask, version = 1`
+  await admin`insert into org_address_ranges (org_id, range, name, groups) values (${A(ctx)}, '192.0.2.0/24', ${name}, '{people}') on conflict (org_id, range) do update set name = excluded.name`
+  await admin`
+    insert into org_address_refusals (org_id, id, refused, caller, who, user_id, address, user_agent, times, first_at, last_at)
+    values (${A(ctx)}, ${id}, false, 'people', ${ctx.members.A.owner.userId}, ${ctx.members.A.owner.userId}, '203.0.113.77', ${agent}, 1, now(), now())`
+  return [name, ask, id, agent, '192.0.2.0/24', '203.0.113.77']
+}
+
 const personSource = (more: (s: PersonSourceRow) => { params: Record<string, string>; query?: Record<string, string>; body?: object }): IsolationFixture => ({
   setup: async (ctx) => {
     const s = await aPersonSource(ctx)
@@ -6306,6 +6602,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.repositoryWiki': { exempt: "a runner's session token names its workspace and organisation; only the wikis of that workspace's own repositories are given, and the person it names must be able to open them where the organisation wants that (wiki/__tests__/agents.integration.ts)" },
   'runner.data': { exempt: "a runner's session token names its workspace and organisation, and the person it names must be in that workspace and may ask databases; only what is open for that person is given (data-connections/__tests__/runner.integration.ts)" },
   'runner.dataAsk': { exempt: "the same as runner.data: the connection is looked for by its name among those that are open for the person, in the organisation of the token (data-connections/__tests__/runner.integration.ts)" },
+  'runner.dataNote': { exempt: "the same as runner.data: a note is proposed for a connection that is open for the person, in the organisation of the token (data-connections/__tests__/notes.integration.ts)" },
   'runner.events': { exempt: "a runner's session token names its workspace and organisation; an event naming another one is invalid_data (runner-control.integration.ts)" },
   'runner.fileTransfers.content': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
   'runner.fileTransfers.claimed': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
@@ -6316,10 +6613,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.runFilms.picture': { exempt: "a runner's session token names its workspace and organisation; a film of another workspace or organisation is 404 (handoff-films.integration.ts)" },
   'runner.runFilms.part': { exempt: "a runner's session token names its workspace and organisation; a film of another workspace or organisation is 404 (handoff-films.integration.ts)" },
   'runner.runFilms.complete': { exempt: "a runner's session token names its workspace and organisation; a film of another workspace or organisation is 404 (handoff-films.integration.ts)" },
+  'runner.rules': { exempt: "a runner's session token names its workspace and organisation; takes no id, and answers with the sets of that organisation alone (src/modules/rule-sets/__tests__/rule-sets.integration.ts)" },
+  'runner.rulesHeld': { exempt: "a runner's session token names its workspace and organisation; takes no id, and writes one row for that workspace (src/modules/rule-sets/__tests__/rule-sets.integration.ts)" },
   'runner.personSources': { exempt: "a runner's session token names its workspace and organisation; takes no id of either, and what it tells is kept for that workspace alone (modules/person-sources/__tests__/person-sources.integration.ts)" },
   'runner.personSourceStates': { exempt: "a runner's session token names its workspace and organisation; a person who does not work in that workspace is nobody, and a source that it does not have is left out (modules/person-sources/__tests__/person-sources.integration.ts)" },
   'runner.sourceSignIns.create': { exempt: "a runner's session token names its workspace and organisation; a userId not on that workspace's access list is 403 (source-sign-ins.integration.ts)" },
   'runner.chatMoves.content': { exempt: "a runner's session token names its workspace and organisation; a move into another workspace or organisation is 404 (chat-moves.integration.ts)" },
+  'runner.chatMoves.begin': { exempt: "a runner's session token names its workspace and organisation; a move out of another workspace or organisation is 404 (chat-moves-out.integration.ts)" },
+  'runner.chatMoves.part': { exempt: "a runner's session token names its workspace and organisation; a move out of another workspace or organisation is 404 (chat-moves-out.integration.ts)" },
+  'runner.chatMoves.finish': { exempt: "a runner's session token names its workspace and organisation; a move out of another workspace or organisation is 404 (chat-moves-out.integration.ts)" },
+  'runner.webEditor.settings': { exempt: "a runner's session token names its workspace and organisation; only what somebody has there who has an editor in it is changed (web-editor.integration.ts)" },
   'runner.previews.create': { exempt: "a runner's session token names its workspace and organisation; an address is only ever made in that one (previews-sharing.integration.ts)" },
   'runner.codeIndex.report': { exempt: "a runner's session token names its workspace and organisation; a repository that workspace does not check out is 404 (runner-control.integration.ts)" },
   // OPS-10: an operator route on the internal listener; a cookie is no operator token (401), and it answers counts only
@@ -6352,6 +6655,45 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'environments.builds.get': { setup: environmentCase({ params: { number: 1 } }) },
   'environments.builds.stop': { setup: environmentCase({ params: { number: 1 } }) },
   'environments.builds.log': { setup: environmentCase({ params: { number: 1 } }) },
+  'environments.pin': { setup: environmentCase({ body: { number: 1 } }) },
+  'environments.unpin': { setup: environmentCase({}) },
+  'environments.compare': { setup: environmentCase({ query: { from: '1', to: '1' } }) },
+  'environments.proposals.create': {
+    setup: async (ctx) => {
+      const { repoId: repositoryId } = await aInstallation(ctx)
+      return { input: { params: { orgId: A(ctx) }, body: { repositoryId } }, ids: [repositoryId], mixed: { params: { orgId: B(ctx) }, body: { repositoryId } } }
+    },
+  },
+  'environments.proposals.list': {
+    setup: async (ctx) => {
+      const { ids } = await proposalCase('failed')(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids }
+    },
+  },
+  'environments.proposals.get': { setup: proposalCase('failed') },
+  'environments.proposals.stop': { setup: proposalCase('writing') },
+  'environments.proposals.delete': { setup: proposalCase('failed') },
+  'environments.choice': {
+    setup: async (ctx) => {
+      const e = await anEnvironment(ctx)
+      const query = { repositoryIds: e.repositoryId }
+      return { input: { params: { orgId: A(ctx) }, query }, ids: [e.id, e.name], mixed: { params: { orgId: B(ctx) }, query } }
+    },
+  },
+  'environments.workspaces.list': { setup: environmentCase({}) },
+  'environments.ofWorkspace': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  'environments.startFresh': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      const body = { name: 'started fresh' }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
   // MCH-9: the organisation's own machines. What a program on one calls names no organisation: its key or its certificate does
   'machines.list': {
     setup: async (ctx) => {
@@ -6559,6 +6901,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'webhooks.gitlab_issues': {
     exempt: "GitLab's webhook of the issues of one project: carries the secret of the one project it belongs to and takes no organisation id; an unknown id, a wrong secret and none all answer 401 (trackers/gitlab/__tests__/gitlab.integration.ts)",
   },
+  'webhooks.linear': {
+    exempt: "Linear's webhook of one team: signed with the secret of the one project it belongs to and takes no organisation id; an unknown id, a wrong signature and none all answer 401 (trackers/linear/__tests__/linear.integration.ts)",
+  },
   'webhooks.figma': {
     exempt: "Figma's webhook: carries the passcode of the one file it belongs to and takes no organisation id; an unknown id, a wrong passcode and none all answer 401 (specs/frames/__tests__/frames.integration.ts)",
     // the passcode is in the message, so one without a body is no message (400)
@@ -6657,6 +7002,24 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'me.sourceSignIns.list': { setup: async (ctx) => ({ input: { query: {} }, ids: (await aPersonSource(ctx)).ids, expect: 200 }) },
   'me.sourceSignIns.begin': personSource((s) => ({ params: { sourceId: s.id }, body: {} })),
   'me.sourceSignIns.end': personSource((s) => ({ params: { sourceId: s.id } })),
+  // CTL-4: the addresses that A listed, whom to ask, and who came from elsewhere. It only watches, so nobody is kept out of the other rows
+  'addressList.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: await anAddressList(ctx) }) },
+  'addressList.set': {
+    setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { mode: 'off', entries: [], anywhere: [], ask: '', version: 1 } }, ids: await anAddressList(ctx) }),
+  },
+  'addressList.refusals': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: await anAddressList(ctx) }) },
+  'me.waysBack.send': { setup: async (ctx) => ({ input: { body: { orgId: A(ctx) } }, ids: await anAddressList(ctx) }) },
+  // a link of A's Owner, in the hands of B's
+  'me.waysBack.use': {
+    setup: async (ctx) => {
+      const ids = await anAddressList(ctx)
+      const token = randomBytes(32).toString('base64url')
+      await ctx.world.t.admin`
+        insert into org_address_ways_back (org_id, id, user_id, token_hash, sent_at, expires_at)
+        values (${A(ctx)}, ${crypto.randomUUID()}, ${ctx.members.A.owner.userId}, ${createHash('sha256').update(token).digest()}, now(), now() + interval '15 minutes')`
+      return { input: { body: { token } }, ids }
+    },
+  },
   'network.systems.list': {
     setup: async (ctx) => {
       const s = await aNetworkSystem(ctx)
@@ -6732,6 +7095,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'reviews.get': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx) }, query: { repositoryId: r.repoId, number: '7' } })),
   'reviews.again': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx) }, body: { repositoryId: r.repoId, number: 7 } })),
   'reviews.findings.update': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), findingId: r.findingId }, body: { status: 'closed' } })),
+  'reviews.approvals.overview': approvalFixture((_r, ctx) => ({ namesNothing: true, params: { orgId: A(ctx) } })),
+  'reviews.approvals.lock': approvalFixture((_r, ctx) => ({ namesNothing: true, params: { orgId: A(ctx) }, body: { isOpen: false } })),
+  'reviews.approvals.rules.create': approvalFixture((r, ctx) => ({ params: { orgId: A(ctx) }, body: { repositoryId: r.repoId, paths: ['docs/**'], maxLines: 50, authors: [], checks: [], maxPerDay: 10 } })),
+  'reviews.approvals.rules.update': approvalFixture((r, ctx) => ({ params: { orgId: A(ctx), ruleId: r.ruleId }, body: { state: 'off', version: 1 } })),
+  'reviews.approvals.rules.delete': approvalFixture((r, ctx) => ({ params: { orgId: A(ctx), ruleId: r.ruleId }, query: { version: '1' } })),
+  'reviews.approvals.records': approvalFixture((_r, ctx) => ({ namesNothing: true, params: { orgId: A(ctx) } })),
+  'reviews.approvals.takeBack': approvalFixture((r, ctx) => ({ params: { orgId: A(ctx), approvalId: r.approvalId } })),
   'reviews.findings.fix': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), findingId: r.findingId } })),
   'repositories.list': {
     setup: async (ctx) => {
@@ -6779,6 +7149,18 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'pullRequests.explain': pullRequestFixture({ body: { head: HEAD_7 } }),
   'pullRequests.readFiles': pullRequestFixture({ body: { head: HEAD_7, files: [{ path: 'secret/file.ts', digest: 'x' }], isRead: true } }),
 
+  // PRQ-5: what a person says about one of them
+  'pullRequestReview.talk': pullRequestFixture({ query: { head: HEAD_7 } }),
+  'pullRequestReview.get': pullRequestFixture({ query: { head: HEAD_7 } }),
+  'pullRequestReview.save': pullRequestFixture({ body: { body: 'Good.', version: 0 } }),
+  'pullRequestReview.saveDraft': pullRequestFixture({ params: { draftId: SOME_ID }, body: { body: 'Why?', version: 0, at: { head: HEAD_7, place: { path: 'secret/file.ts', side: 'new', from: 1, to: 1 }, lines: ['one'], before: null, after: null } } }),
+  'pullRequestReview.deleteDraft': pullRequestFixture({ params: { draftId: SOME_ID } }),
+  'pullRequestReview.send': pullRequestFixture({ body: { head: HEAD_7, decision: 'comment', asMe: false, version: 0, drafts: [] } }),
+  'pullRequestReview.merge': pullRequestFixture({ body: { head: HEAD_7, way: 'merge' } }),
+  'pullRequestReview.questions': pullRequestFixture(),
+  'pullRequestReview.ask': pullRequestFixture({ body: { id: SOME_ID, head: HEAD_7, question: 'Why?' } }),
+  'pullRequestReview.repair': pullRequestFixture({ body: { head: HEAD_7, about: { kind: 'draft', draftId: SOME_ID } } }),
+
   // WIS-3: the wiki of a repository
   'data.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aDatabase(ctx)).ids }) },
   'data.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'B was here', system: 'postgresql', way: 'password', settings: { host: 'db.example.com', database: 'b', user: 'b' }, secret: { password: 'made-up' } } }, ids: [] }) },
@@ -6801,6 +7183,22 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     },
   },
   'data.question': dataFixture(({ question }) => ({ params: { questionId: question } })),
+  'data.notes': dataFixture(),
+  'data.addNote': dataFixture(({ table }) => ({ body: { about: { schema: 'public', table }, note: 'B was here' } })),
+  'data.updateNote': dataFixture(({ note }) => ({ params: { noteId: note }, body: { expectedVersion: 1, note: 'B was here' } })),
+  'data.deleteNote': dataFixture(({ note }) => ({ params: { noteId: note } })),
+  'data.askAgain': dataPageFixture(({ question }) => ({ body: { asked: question, checked: null, look: DATA_LOOK } })),
+  'data.pages': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aDatabase(ctx)).ids }) },
+  'data.keepPage': dataPageFixture(({ question }) => ({ body: { id: Bun.randomUUIDv7(), title: 'B was here', asked: question, checked: null, look: DATA_LOOK } })),
+  'data.page': dataPageFixture(({ page }) => ({ params: { pageId: page } })),
+  'data.updatePage': dataPageFixture(({ page }) => ({ params: { pageId: page }, body: { expectedVersion: 1, title: 'B was here' } })),
+  'data.deletePage': dataPageFixture(({ page }) => ({ params: { pageId: page } })),
+  'data.openPage': dataPageFixture(({ page }) => ({ params: { pageId: page }, body: {} })),
+  'data.places': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aDatabase(ctx)).ids }) },
+  'data.addSchedule': dataPageFixture(({ page }) => ({ params: { pageId: page }, body: { id: Bun.randomUUIDv7(), when: { days: [1] }, time: '08:00', timeZone: 'UTC', goesTo: { to: 'me' }, whenAway: 'later' } })),
+  'data.updateSchedule': dataPageFixture(({ page, schedule }) => ({ params: { pageId: page, scheduleId: schedule }, body: { expectedVersion: 1, isPaused: true } })),
+  'data.deleteSchedule': dataPageFixture(({ page, schedule }) => ({ params: { pageId: page, scheduleId: schedule } })),
+  'data.sendNow': dataPageFixture(({ page, schedule }) => ({ params: { pageId: page, scheduleId: schedule } })),
   'wiki.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aWiki(ctx)).ids }) },
   'wiki.org.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'wiki.org.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { expectedVersion: 0, isAutomatic: false, monthlyUsd: 1 } }, ids: [] }) },
@@ -7040,6 +7438,29 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'chatMoves.finish': { setup: ofChatMove },
   'chatMoves.get': { setup: ofChatMove },
   'chatMoves.drop': { setup: ofChatMove },
+  // CLI-6: the chats that A's people bring to their computers
+  'chatMoves.look': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      const body = { chatId: 'calm-river' }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
+  'chatMoves.out': {
+    setup: async (ctx) => {
+      const m = await aChatMove(ctx)
+      const body = { id: m.moveId, chatId: 'calm-river', has: [], stop: 'now' }
+      return { input: { params: { orgId: A(ctx), workspaceId: m.workspaceId }, body }, ids: m.ids, mixed: { params: { orgId: B(ctx), workspaceId: m.workspaceId }, body } }
+    },
+  },
+  'chatMoves.content': { setup: ofChatMove },
+  'chatMoves.arrived': {
+    setup: async (ctx) => {
+      const { input, ids, mixed } = await ofChatMove(ctx)
+      const body = { chatId: 'bright-lake' }
+      return { input: { ...input, body }, ids, mixed: { ...mixed, body } }
+    },
+  },
   // SHW-1: the addresses of the apps that run in A's workspaces
   'previews.create': {
     setup: async (ctx) => {
@@ -7089,6 +7510,26 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'previews.rules': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'previews.saveRules': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { owners: 'org', editors: 'org', days: 7 } }, ids: [] }) },
   'previews.unlock': { exempt: 'public: the password of an address opens it for whoever has it; every other name and password gets one answer (previews-sharing.integration.ts)' },
+  // SHW-6: the editor of a person of A in a workspace of A
+  'webEditor.state': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  'webEditor.open': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body: {} }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body: {} } }
+    },
+  },
+  'webEditor.close': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  'webEditor.forget': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   // the name is all that B's member knows: the answer is that of a name that never was
   'previews.open': {
     setup: async (ctx) => {
@@ -7537,6 +7978,32 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'security.file.take': codeFindingFixture(({ repositoryId }) => ({ query: { repositoryId }, body: { version: '2.1.0', runs: [] } })),
   'security.settings.get': codeFindingFixture(),
   'security.settings.set': codeFindingFixture(() => ({ namesNothing: true, body: { acceptNeedsAdmin: false, tellFrom: 'nothing', version: 0 } })),
+  'incidents.agents.list': incidentFixture(),
+  'incidents.agents.choices': incidentFixture(),
+  // what B may not see is a wrong value here, and a filter that finds nothing (incidents/__tests__/incident-routes.integration.ts)
+  'incidents.agents.add': incidentFixture(({ projectId, repositoryId }) => ({ namesNothing: true, body: { name: 'By B', projectIds: [projectId], repositoryIds: [repositoryId], workspaceId: null, tell: { to: 'nobody' }, timeZone: 'UTC' } })),
+  'incidents.agents.change': incidentFixture(({ agentId }) => ({ params: { agentId }, body: { version: 1, isOn: false } })),
+  'incidents.agents.remove': incidentFixture(({ agentId }) => ({ params: { agentId } })),
+  'incidents.agents.test': incidentFixture(({ agentId }) => ({ params: { agentId } })),
+  'incidents.list': incidentFixture(({ projectId, itemId }) => ({ namesNothing: true, query: { project: projectId, item: itemId } })),
+  'incidents.get': incidentFixture(({ incidentId }) => ({ params: { incidentId } })),
+  'incidents.look': incidentFixture(({ incidentId }) => ({ params: { incidentId } })),
+  'incidents.say': incidentFixture(({ incidentId }) => ({ params: { incidentId }, body: { text: 'By B' } })),
+  'incidents.repair': incidentFixture(({ incidentId }) => ({ params: { incidentId } })),
+  'incidents.draft.make': incidentFixture(({ incidentId }) => ({ params: { incidentId } })),
+  'incidents.draft.save': incidentFixture(({ incidentId }) => ({ params: { incidentId }, body: { text: 'By B', version: 1 } })),
+  'security.sources.list': findingSourceFixture(),
+  // the address is refused before anything is asked
+  'security.sources.add': findingSourceFixture(() => ({ namesNothing: true, body: { kind: 'sonarqube', address: 'http://sonar.test', key: 'k' } })),
+  'security.sources.change': findingSourceFixture(({ sourceId }) => ({ params: { sourceId }, body: { version: 1, isPaused: true } })),
+  'security.sources.remove': findingSourceFixture(({ sourceId }) => ({ params: { sourceId } })),
+  'security.sources.read': findingSourceFixture(({ sourceId }) => ({ params: { sourceId } })),
+  'security.sources.projects': findingSourceFixture(({ sourceId }) => ({ params: { sourceId } })),
+  'security.sources.project': findingSourceFixture(({ sourceId, projectId, repositoryId }) => ({ params: { sourceId, projectId }, body: { isOn: false, repositoryId } })),
+  'security.batches.offer': findingSourceFixture(),
+  'security.batches.list': findingSourceFixture(),
+  'security.batches.start': findingSourceFixture(() => ({ namesNothing: true, body: { key: 'packages' } })),
+  'security.batches.stop': findingSourceFixture(({ batchId }) => ({ params: { batchId } })),
 
   // DSI-2: the company's standards for designs, and the exceptions from them (a session only)
   'specs.standards.get': standardsFixture((_, ctx) => ({ params: { orgId: A(ctx) } })),
@@ -7675,6 +8142,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'budgets.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aBudget(ctx)] }) },
   'budgets.people': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: [await aBudget(ctx), ctx.members.A.viewer.userId] }) },
   'budgets.mine': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aBudget(ctx)] }) },
+  'budgets.use': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { period: 'day' } }, ids: (await anOwnUse(ctx)).ids }) },
+  'budgets.places': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { period: 'day' } }, ids: (await anOwnUse(ctx)).ids }) },
+  'budgets.chat': {
+    setup: async (ctx) => {
+      const { workspaceId, sessionId, ids } = await anOwnUse(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { workspaceId, sessionId } }, ids, mixed: { params: { orgId: B(ctx) }, query: { workspaceId, sessionId } } }
+    },
+  },
+  'budgets.each': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: [(await anOwnUse(ctx)).userId] }) },
   'budgets.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { scope: 'each_person', work: 'all', period: 'day', amountUsd: 0 } }, ids: [] }) },
   'budgets.update': {
     setup: async (ctx) => {
@@ -7686,6 +8162,91 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     setup: async (ctx) => {
       const budgetId = await aBudget(ctx)
       return { input: { params: { orgId: A(ctx), budgetId }, query: { expectedVersion: '1' } }, ids: [budgetId] }
+    },
+  },
+  // CTL-13: rules for messages. An intruder reads neither what is looked for nor what was found, and changes nothing
+  'messageRules.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aMessageRule(ctx)).ids }) },
+  'messageRules.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'intruder', what: { kind: 'keys' }, then: 'note' } }, ids: [] }) },
+  'messageRules.update': {
+    setup: async (ctx) => {
+      const { ruleId, ids } = await aMessageRule(ctx)
+      const body = { expectedVersion: 1, on: false }
+      return { input: { params: { orgId: A(ctx), ruleId }, body }, ids, mixed: { params: { orgId: B(ctx), ruleId }, body } }
+    },
+  },
+  'messageRules.delete': {
+    setup: async (ctx) => {
+      const { ruleId, ids } = await aMessageRule(ctx)
+      const query = { expectedVersion: '1' }
+      return { input: { params: { orgId: A(ctx), ruleId }, query }, ids, mixed: { params: { orgId: B(ctx), ruleId }, query } }
+    },
+  },
+  'messageRules.newSecret': {
+    setup: async (ctx) => {
+      const { ruleId, ids } = await aMessageRule(ctx)
+      const body = { expectedVersion: 1 }
+      return { input: { params: { orgId: A(ctx), ruleId }, body }, ids, mixed: { params: { orgId: B(ctx), ruleId }, body } }
+    },
+  },
+  'messageRules.forAll': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { expectedVersion: 0, contact: 'intruder', exceptions: [], excerpts: true } }, ids: (await aMessageRule(ctx)).ids }) },
+  'messageRules.try': {
+    setup: async (ctx) => {
+      const { setId, ids } = await aMessageRule(ctx)
+      return { input: { params: { orgId: A(ctx) }, body: { text: 'heron', setId } }, ids, mixed: { params: { orgId: B(ctx) }, body: { text: 'heron', setId } } }
+    },
+  },
+  'messageRules.hits': {
+    setup: async (ctx) => {
+      const { ruleId, hitId, ids } = await aMessageRule(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { ruleId } }, ids: [...ids, hitId], mixed: { params: { orgId: B(ctx) }, query: { ruleId } } }
+    },
+  },
+  // CTL-6: sets of rules. An intruder neither reads, makes, changes nor deletes one of another organisation, and gives nothing there one
+  'ruleSets.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aRuleSet(ctx)).ids }) },
+  'ruleSets.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'intruder', rules: {} } }, ids: [] }) },
+  'ruleSets.update': {
+    setup: async (ctx) => {
+      const { setId, ids } = await aRuleSet(ctx)
+      return { input: { params: { orgId: A(ctx), setId }, body: { expectedVersion: 1, name: 'intruder' } }, ids, mixed: { params: { orgId: B(ctx), setId }, body: { expectedVersion: 1, name: 'intruder' } } }
+    },
+  },
+  'ruleSets.delete': {
+    setup: async (ctx) => {
+      const { setId, ids } = await aRuleSet(ctx)
+      const query = { expectedVersion: '1', evenInUse: 'true' }
+      return { input: { params: { orgId: A(ctx), setId }, query }, ids, mixed: { params: { orgId: B(ctx), setId }, query } }
+    },
+  },
+  'ruleSets.places': {
+    setup: async (ctx) => {
+      const { setId, repositoryId, ids } = await aRuleSet(ctx)
+      return { input: { params: { orgId: A(ctx), setId }, query: {} }, ids: [...ids, repositoryId], mixed: { params: { orgId: B(ctx), setId } } }
+    },
+  },
+  'ruleSets.give': {
+    setup: async (ctx) => {
+      const { setId, repositoryId, ids } = await aRuleSet(ctx)
+      const body = { to: [{ kind: 'repository', id: repositoryId }, { kind: 'door', id: 'api' }] }
+      return { input: { params: { orgId: A(ctx), setId }, body }, ids, mixed: { params: { orgId: B(ctx), setId }, body } }
+    },
+  },
+  'ruleSets.take': {
+    setup: async (ctx) => {
+      const { setId, placeId, ids } = await aRuleSet(ctx)
+      return { input: { params: { orgId: A(ctx), setId, placeId } }, ids, mixed: { params: { orgId: B(ctx), setId, placeId } } }
+    },
+  },
+  'ruleSets.candidates': {
+    setup: async (ctx) => {
+      const { setId, repositoryId, ids } = await aRuleSet(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { kind: 'repository', setId } }, ids: [...ids, repositoryId], mixed: { params: { orgId: B(ctx) }, query: { kind: 'repository', setId } } }
+    },
+  },
+  // each member asks for themselves; a repository of A under B's organisation is none
+  'ruleSets.here': {
+    setup: async (ctx) => {
+      const { repositoryId, ids } = await aRuleSet(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { repositoryId } }, ids: [...ids, repositoryId], mixed: { params: { orgId: B(ctx) }, query: { repositoryId } } }
     },
   },
   // CTL-3: own roles. An intruder neither reads, makes, changes nor deletes one of another organisation, and gives nobody there anything
@@ -7734,6 +8295,61 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), userId } }, ids: [...ids, userId], mixed: { params: { orgId: B(ctx), userId } } }
     },
   },
+  // CTL-2: budgets of groups, the report, and asking for more. Nobody of another organisation learns of a group, a request or what was said to it
+  'budgets.groups': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: (await aGroupBudget(ctx)).ids }) },
+  'budgets.groups.find': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { q: 'secret' } }, ids: (await aGroupBudget(ctx)).ids }) },
+  'budgets.groups.create': {
+    setup: async (ctx) => {
+      const { otherId, ids } = await aGroupBudget(ctx)
+      return { input: { params: { orgId: A(ctx) }, body: { groupId: otherId, share: 'shared', work: 'all', period: 'month', amountUsd: 0 } }, ids }
+    },
+  },
+  'budgets.groups.update': {
+    setup: async (ctx) => {
+      const { budgetId, ids } = await aGroupBudget(ctx)
+      const body = { expectedVersion: 1, amountUsd: 0 }
+      return { input: { params: { orgId: A(ctx), budgetId }, body }, ids, mixed: { params: { orgId: B(ctx), budgetId }, body } }
+    },
+  },
+  'budgets.groups.delete': {
+    setup: async (ctx) => {
+      const { budgetId, ids } = await aGroupBudget(ctx)
+      return { input: { params: { orgId: A(ctx), budgetId }, query: { expectedVersion: '1' } }, ids, mixed: { params: { orgId: B(ctx), budgetId }, query: { expectedVersion: '1' } } }
+    },
+  },
+  'budgets.several': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: (await aGroupBudget(ctx)).ids }) },
+  'budgets.several.choose': {
+    setup: async (ctx) => {
+      const { userId, groupId, ids } = await aGroupBudget(ctx)
+      return { input: { params: { orgId: A(ctx), userId }, body: { groupId } }, ids, mixed: { params: { orgId: B(ctx), userId }, body: { groupId } } }
+    },
+  },
+  'budgets.lookedAfter': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aGroupBudget(ctx)).ids }) },
+  'budgets.report': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { by: 'group' } }, ids: (await aGroupBudget(ctx)).ids }) },
+  'budgets.report.csv': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { by: 'group' } }, ids: (await aGroupBudget(ctx)).ids }) },
+  'budgets.asks': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aBudgetRequest(ctx)).ids }) },
+  'budgets.ask': {
+    setup: async (ctx) => {
+      const { groupId, ids } = await aGroupBudget(ctx)
+      const body = { scope: 'group', groupId, work: 'all', period: 'month', amountUsd: 1, untilDay: usageDay(ctx, 0) }
+      return { input: { params: { orgId: A(ctx) }, body }, ids }
+    },
+  },
+  'budgets.ask.back': {
+    setup: async (ctx) => {
+      const { requestId, ids } = await aBudgetRequest(ctx)
+      return { input: { params: { orgId: A(ctx), requestId } }, ids, mixed: { params: { orgId: B(ctx), requestId } } }
+    },
+  },
+  'budgets.requests': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: (await aBudgetRequest(ctx)).ids }) },
+  'budgets.answer': {
+    setup: async (ctx) => {
+      const { requestId, ids } = await aBudgetRequest(ctx)
+      return { input: { params: { orgId: A(ctx), requestId }, body: { answer: 'yes', amountUsd: 1 } }, ids, mixed: { params: { orgId: B(ctx), requestId }, body: { answer: 'yes', amountUsd: 1 } } }
+    },
+  },
+  'budgets.rule': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'budgets.rule.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { on: true, amountUsd: 5 } }, ids: [] }) },
   'usage.threads': {
     setup: async (ctx) => {
       const m = await aThreadMachine(ctx)
@@ -9140,6 +9756,30 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.trackers.remove': trackerFixture({ query: { copy: 'delete' } }),
   'specs.trackers.mapping': trackerFixture(),
   'specs.trackers.saveMapping': trackerFixture({ body: { mapping: trackerMapping('Story'), saveAs: 'Another set' } }),
+  // DOR-4: threads from chat programs
+  'chatPrograms.list': chatProgramFixture(),
+  // no chat program can be connected in this suite: another organisation's answer is the same with and without one
+  'chatPrograms.connect': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { kind: 'made_up', way: 'token', programId: '01a2273d-97a2-7000-9e62-918f72541c90', fields: { token: 'x' } } }, ids: [] }) },
+  'chatPrograms.prepare': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { kind: 'made_up', way: 'token' } }, ids: [] }) },
+  // what A's person began at the page of a chat program, in the hands of B's people, is not_yours: 303 without A's address or the program
+  'chatPrograms.installed': {
+    setup: async (ctx) => {
+      const c = await aChatInstall(ctx)
+      return { input: { query: { state: c.state, code: 'iso-code' } }, ids: [c.programId, ctx.orgA.slug], expect: 303, signedOutRedirect: { status: 303, location: '/' } }
+    },
+  },
+  'chatPrograms.update': chatProgramFixture((c) => ({ params: { programId: c.id }, body: { paused: true, version: 1 } })),
+  'chatPrograms.check': chatProgramFixture((c) => ({ params: { programId: c.id } })),
+  'chatPrograms.problems': chatProgramFixture((c) => ({ params: { programId: c.id } })),
+  'chatPrograms.remove': chatProgramFixture((c) => ({ params: { programId: c.id } })),
+  'chatPrograms.rooms': chatProgramFixture(),
+  'chatPrograms.readRoom': chatProgramFixture((c) => ({ params: { roomId: c.roomId } })),
+  'chatPrograms.updateRoom': chatProgramFixture((c) => ({ params: { roomId: c.roomId }, body: { who: 'editors', version: 1 } })),
+  'chatPrograms.people': chatProgramFixture(),
+  'chatPrograms.unlink': chatProgramFixture((c) => ({ params: { accountId: c.accountId } })),
+  'chatPrograms.lookAtLink': { exempt: 'opened by the secret of a link, which only the person in the chat program got, in the body: it is looked for in the organisation of the path only, so that of another one is 404 (cowork/chat/__tests__/links.integration.ts)' },
+  'chatPrograms.claimLink': { exempt: 'the same link: 404 in another organisation (cowork/chat/__tests__/links.integration.ts)' },
+  'chatPrograms.hear': { exempt: "a chat program's event, with the program's own proof: it finds its organisation by the id of the program, and nothing is said about it without the proof (cowork/chat/__tests__/hear.integration.ts)", signedOut: { request: { params: { programId: '01a2273d-97a2-7000-9e62-918f72541c90' }, body: {} }, status: 404, code: 'not_found' } },
   'ticketStarts.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aTracker(ctx)).ids }) },
   'ticketStarts.updateWriting': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { report: false, version: 0 } }, ids: [] }) },
   'ticketStarts.read': trackerFixture(),
@@ -9327,6 +9967,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.pipeline.check': studioProjectFixture({ body: packageForm(SMALL_PACKAGE) }),
   'studio.pipeline.tests': studioTestRunFixture({ stop: true }),
   'studio.pipeline.release': studioReleaseFixture({ ofRelease: true }),
+  'studio.pipeline.places': studioProjectFixture(),
   'studio.projects.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { title: 'Made by B' } }, ids: [] }) },
   'studio.projects.get': studioProjectFixture(),
   'studio.projects.update': studioProjectFixture({ body: { title: 'Renamed by B' } }),
@@ -9354,6 +9995,19 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.branches.delete': studioBranchFixture({ of: 'branch', query: { version: '1' } }),
   'studio.branches.bringBack': studioBranchFixture({ of: 'deleted' }),
   'studio.branches.takeIn': studioGitFixture({ body: (_, { outside }) => ({ name: outside }) }),
+  // BLD-9: what goes from one branch into another
+  'studio.promotions.list': studioPromotionFixture({ of: 'project' }),
+  'studio.promotions.look': studioPromotionFixture({ of: 'project', body: ({ branchId }) => ({ into: branchId }) }),
+  'studio.promotions.compare': studioPromotionFixture({ of: 'project', body: ({ branchId }) => ({ into: branchId }) }),
+  'studio.promotions.files': studioPromotionFixture({ of: 'project', body: ({ branchId }) => ({ into: branchId, paths: ['agents/clerk.yaml'] }) }),
+  'studio.promotions.bring': studioPromotionFixture({ of: 'project', body: ({ branchId }) => ({ into: branchId, way: 'direct', version: 1, target: 1 }) }),
+  'studio.promotions.get': studioPromotionFixture({ of: 'asked' }),
+  'studio.promotions.answer': studioPromotionFixture({ of: 'asked', body: () => ({ said: 'no', note: 'Said by B' }) }),
+  'studio.promotions.renew': studioPromotionFixture({ of: 'asked', body: () => ({ version: 1, target: 1 }) }),
+  'studio.promotions.withdraw': studioPromotionFixture({ of: 'asked' }),
+  'studio.promotions.undo': studioPromotionFixture({ of: 'done', body: () => ({ target: 1 }) }),
+  'studio.promotions.request': studioPromotionFixture({ of: 'asked' }),
+  'studio.promotions.merge': studioPromotionFixture({ of: 'asked', body: () => ({ head: 'a'.repeat(40), way: 'merge' }) }),
   'studio.locks.list': studioLockFixture({ of: 'project' }),
   'studio.locks.lock': studioLockFixture({ of: 'project', body: { reason: 'Locked by B' } }),
   'studio.locks.unlock': studioLockFixture({ of: 'lock' }),
@@ -9453,7 +10107,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.registry.agentNotes': studioRegistryFixture(({ projectId }) => ({ params: { projectId, agent: 'secret-of-a' } })),
   'studio.registry.outsideNotes': studioRegistryFixture(({ outsideId }) => ({ params: { outsideId } })),
   'studio.registry.offerValues': studioRegistryFixture(({ field }) => ({ query: { note: field.id } })),
-  'studio.registry.setValues': studioRegistryFixture(({ projectId, field }) => ({ body: { changes: [{ of: { projectId, agent: 'secret-of-a' }, note: field.id, values: ['By B'], revision: 1 }] } })),
+  'studio.registry.setValues': studioRegistryFixture(({ projectId, field }) => ({ body: { changes: [{ of: { projectId, agent: 'secret-of-a' }, note: field.name, values: ['By B'], revision: 1 }] } })),
   'studio.registry.lookValuesFile': studioRegistryFixture(() => ({ namesNothing: true, body: { fileName: 'by-b.csv', content: Buffer.from('Agent,Project,By B\nsecret-of-a,,x').toString('base64') } })),
   'studio.registry.takeValuesFile': studioRegistryFixture(() => ({ namesNothing: true, body: { fileName: 'by-b.csv', content: Buffer.from('Agent,Project,By B\nsecret-of-a,,x').toString('base64'), columns: ['By B'], seen: 'nothing' } })),
   'studio.registry.settings': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { ownersNeeded: false } }, ids: [] }) },
@@ -9568,6 +10222,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.judges.severity': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), judgeId: 'tone' }, body: { severity: { critical: 1 }, was: { medium: 1, low: 3 } } }, ids: [A(ctx)] }) },
   'studio.judges.measure': studioJudgeFixture({ of: 'measure', body: () => ({ version: 1, runtimeId: Bun.randomUUIDv7(), area: 'finance' }) }),
   'studio.judges.stop': studioJudgeFixture({ of: 'measurement' }),
+  'studio.judges.propose': studioProgramJudgeFixture({ of: 'project', body: (name) => ({ name, base: 3, was: 1 }) }),
+  'studio.judges.decide': studioProgramJudgeFixture({ of: 'library', body: () => ({ decision: 'approve' }) }),
+  'studio.judges.runs': studioProgramJudgeFixture({ of: 'project' }),
+  'studio.judges.try': studioProgramJudgeFixture({
+    of: 'project',
+    body: (name) => ({ name, file: { title: 'By B', code: { language: 'python', script: 'by-b' } }, code: { language: 'python', text: 'def judge(seen):\n    return "right"\n' }, from: 'tests', runtimeId: Bun.randomUUIDv7(), area: 'finance' }),
+  }),
+  'studio.judges.tried': studioProgramJudgeFixture({ of: 'try' }),
+  'studio.judges.stopTry': studioProgramJudgeFixture({ of: 'try' }),
   'studio.classes.list': studioClassFixture({ of: 'project' }),
   'studio.classes.get': studioClassFixture(),
   'studio.classes.add': studioClassFixture({ body: () => ({ cases: [{ of: 'By B.', class: 'order' }] }) }),
@@ -9726,6 +10389,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.tests.lookPast': studioTestsFixture({ ofSet: true, body: { content: 'YSxiCjEsMgo=' } }),
   'studio.tests.keepPast': studioTestsFixture({ ofSet: true, body: { content: 'YSxiCjEsMgo=', reading: {}, seen: 'x' } }),
   'studio.tests.cases': studioTestsFixture({ ofSet: true }),
+  'studio.tests.withRelease': studioTestsFixture({ ofSet: true }),
   'studio.tests.decide': studioTestsFixture({ ofCase: true, body: { revision: 1, who: 'nobody' } }),
   'studio.tests.lock': studioTestsFixture({ ofSet: true, body: { share: 10 } }),
   'studio.tests.change': studioTestsFixture({ ofSet: true, ofRuns: true }),

@@ -3,6 +3,7 @@ import { CONNECTION_TRY_WRONGS, isTryPlace, KNOWLEDGE_CONNECTION_PROBLEMS, type 
 import { formatNumber } from '../../format'
 import { problemKey } from '../../settings/pages/connection-model'
 import { reasonOf, statusOf } from '../../shell/errors'
+import { connectionsPath, specsHomePath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { whySet } from './why'
 
@@ -36,6 +37,19 @@ export function stepKeys(place: TryPlace, step: string): { title: string; here: 
   const words = `specs.tries.step.${OWN_STEPS[place]?.includes(step) ? place : FAMILIES[place]}.${step}`
   // `there` is absent where nothing is pressed over there
   return { title: `${words}.title`, here: `${words}.here`, there: `specs.tries.there.${place}.${step}` }
+}
+
+/** Which steps are done on a page of the organisation: under Settings, Connections, or in a project. The others are done over there, or nowhere. */
+const AT_CONNECTIONS: ReadonlySet<string> = new Set(['meetings.connect', 'threads.connect', 'folders.connect'])
+const IN_A_PROJECT: ReadonlySet<string> = new Set([
+  'meetings.sign_in', 'meetings.choose', 'meetings.not_chosen', 'recordings.upload', 'recordings.right_words', 'mail.address', 'mail.quotes',
+  'threads.save', 'threads.change', 'threads.leave', 'folders.choose', 'folders.copy', 'folders.change', 'folders.delete',
+])
+/** The page of the organisation where the step is done, and what its link says. */
+export function stepPage(place: TryPlace, step: string, orgSlug: string): { href: string; key: string } | null {
+  const at = `${FAMILIES[place]}.${step}`
+  if (AT_CONNECTIONS.has(at)) return { href: connectionsPath(orgSlug), key: 'specs.tries.step.openConnections' }
+  return IN_A_PROJECT.has(at) ? { href: specsHomePath(orgSlug), key: 'specs.tries.step.openProjects' } : null
 }
 
 export type Tone = 'waits' | 'good' | 'quiet'
@@ -77,7 +91,7 @@ export const WHY_PLACES = ['first', 'second', 'third'] as const
 export const whyKeys = (wrong: string, place: TryPlace): string[] => WHY_PLACES.map((n) => `specs.tries.why.${whySet(WRONGS.has(wrong) ? (wrong as TryWrong) : 'other', place)}.${n}`)
 
 export const SEEN = [
-  'places', 'rights_missing', 'rights_too_many', 'own_account', 'people', 'choices', 'meetings', 'speakers', 'after_minutes', 'after_seconds', 'took_minutes', 'took_seconds', 'sound_minutes', 'sound_seconds', 'recordings', 'megabytes', 'recordings_deleted', 'recordings_kept', 'files',
+  'places', 'rights_missing', 'rights_too_many', 'own_account', 'people', 'signed_out', 'choices', 'meetings', 'speakers', 'after_minutes', 'after_seconds', 'took_minutes', 'took_seconds', 'sound_minutes', 'sound_seconds', 'recordings', 'megabytes', 'recordings_deleted', 'recordings_kept', 'files',
   'left_out', 'readers_named', 'readers_everybody', 'readers_unknown', 'addresses', 'mails', 'refused', 'threads',
 ] as const
 const KNOWN_SEEN: ReadonlySet<string> = new Set(SEEN)

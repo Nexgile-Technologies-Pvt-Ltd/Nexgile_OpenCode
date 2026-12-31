@@ -34,6 +34,7 @@ import { NoModelNote, useMissingModel } from './NoModelNote'
 import { DirectChatHeader } from './DirectChatHeader'
 import type { Props } from './DirectChatMenu'
 import type ConnectHere from './ConnectHere'
+import { UseSign } from '../../budgets/OwnUse'
 import './home-chat.css'
 
 const suggestions = pickNewChatSuggestions([])
@@ -193,6 +194,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
       <Terminal /><span className="hidden sm:inline">{t('cloud.cowork.direct.run')}</span>
     </button>}
     <div className="flex-1" />
+    <UseSign orgId={orgId} slug={slug} works={['chat']} isWorking={busy} />
     <button type="button" className="direct-action shrink-0 !text-accent" disabled={busy} aria-expanded={panel === 'mode'}
       onClick={() => toggle('mode')}><ShieldCheck />{t(repository ? 'cloud.cowork.direct.code' : 'cloud.cowork.direct.auto')}</button>
     {!repository && <button type="button" className="direct-action max-w-[46%]" disabled={busy} onClick={() => toggle('model')}
@@ -268,7 +270,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
           {panel === 'repository' ? <>
             <div className="chat-where" data-chat-code="">
               <CodePicker orgId={orgId} orgSlug={slug} userId={userId} value={repository} onChange={next => book.chooseRepository(next)} mayConnect={mayConnect} />
-              <ChatSetForYou orgSlug={slug} repository={repository} existing={existing} settings={settings} onChange={next => {
+              <ChatSetForYou orgId={orgId} orgSlug={slug} repository={repository} existing={existing} settings={settings} onChange={next => {
                 if (next.limitUsd !== settings.limitUsd) keepLimit(next.limitUsd)
                 setSettings(next)
               }} />

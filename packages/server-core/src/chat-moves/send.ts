@@ -11,6 +11,7 @@ import {
   type ChatMovePack, type KeyDecision, type MoveFolderStays, type MoveKeyFinding, type MoveLook, type PackedFolder,
 } from '@nexgile/shared/chat-moves/types'
 import type { ChatToMove } from '../sessions/session-manager/moves'
+export type { ChatToMove }
 import { lookAtChat, packChat } from './chat'
 import { closeFolders, commitsToAskFor, lookAtFolder, openFolders, packFolder, type FolderLook, type OpenFolder } from './folders'
 import { remotesOf } from './git-look'
@@ -93,25 +94,29 @@ function isInside(folder: string, path: string): boolean {
 }
 
 /** What the person looks at before sending. Nothing leaves this computer. */
-export async function lookAtMove(chat: ChatToMove, home: string = homedir()): Promise<MoveLook> {
+export const lookAtMove = async (chat: ChatToMove, home?: string): Promise<MoveLook> => (await lookAndAsk(chat, home)).look
+
+/** The same, with what the other side is asked about the folders (CLI-6: there the look goes to the side that will have the chat). */
+export async function lookAndAsk(chat: ChatToMove, home: string = homedir(), options: { keys?: boolean } = {}): Promise<{ look: MoveLook; asks: AskedFolder[] }> {
   const folders = await foldersOf(chat, home)
   try {
-    const [own, looks] = await Promise.all([lookAtChat(chat), looksOf(folders.opened)])
-    return {
+    const [own, looks, asks] = await Promise.all([lookAtChat(chat), looksOf(folders.opened, options), asksOf(folders.opened)])
+    const look: MoveLook = {
       chat: { id: chat.id, name: chat.name, steps: own.steps, pictures: own.pictures, files: own.files, bytes: own.bytes },
       folders: looks.map(one => one.look), stays: folders.stays,
       keys: [...looks.flatMap(one => one.keys), ...own.keys], hiddenInChat: own.hidden,
       notSearched: looks.flatMap(one => one.notSearched), lacks: chat.lacks,
       bytes: own.bytes + looks.reduce((sum, one) => sum + one.look.bytes, 0),
     }
+    return { look, asks }
   } finally {
     await closeFolders(folders.opened)
   }
 }
 
-const looksOf = async (opened: readonly OpenFolder[]): Promise<FolderLook[]> => {
+const looksOf = async (opened: readonly OpenFolder[], options: { keys?: boolean }): Promise<FolderLook[]> => {
   const looks: FolderLook[] = []
-  for (const [number, folder] of opened.entries()) looks.push(await lookAtFolder(folder, number))
+  for (const [number, folder] of opened.entries()) looks.push(await lookAtFolder(folder, number, options))
   return looks
 }
 
@@ -123,6 +128,11 @@ export interface AskedFolder {
   remotes: Array<{ name: string; url: string }>
   commits: string[]
 }
+
+const asksOf = (opened: readonly OpenFolder[]): Promise<AskedFolder[]> => Promise.all(opened.map(async folder => ({
+  name: folder.name, ...(folder.at !== undefined ? { at: folder.at, inside: folder.inside } : {}),
+  remotes: folder.plain ? [] : await remotesOf(folder.folder), commits: folder.plain ? [] : await commitsToAskFor(folder.state),
+})))
 
 export class OpenQuestionsError extends Error {
   constructor(readonly keys: MoveKeyFinding[]) {
@@ -143,7 +153,8 @@ export interface PackMoveOptions {
   /** Where the file is written; it must not be there yet. */
   path: string
   from: ChatMovePack['from']
-  answers: Readonly<Record<string, KeyDecision>>
+  /** `send`: every key goes along, since the person has all of it already where the chat comes from (CLI-6). */
+  answers: Readonly<Record<string, KeyDecision>> | 'send'
   /** Files that the person left out for another reason, by folder (`0:big.bin`). */
   leave?: readonly string[]
   ask(folders: AskedFolder[]): Promise<string[][]>
@@ -154,22 +165,19 @@ export interface PackMoveOptions {
 
 /** Makes the file. A folder that changes meanwhile is read again, three times at most. */
 export async function packMove(chat: ChatToMove, options: PackMoveOptions): Promise<{ bytes: number; pack: ChatMovePack }> {
-  const { answers, leave = [], signal, home = homedir() } = options
+  const { leave = [], signal, home = homedir() } = options
   const folders = await foldersOf(chat, home)
   let writer: PackWriter | null = null
   try {
-    const [own, looks] = [await lookAtChat(chat), await looksOf(folders.opened)]
+    const [own, looks] = [await lookAtChat(chat), await looksOf(folders.opened, {})]
     const blocked = looks.find(one => one.look.blocked && !(one.look.blocked === 'too_large' && leave.length))
     if (blocked) throw new FolderBlockedError(blocked.look.name, blocked.look.blocked!)
     const keys = [...looks.flatMap(one => one.keys), ...own.keys]
+    const answers = options.answers === 'send' ? Object.fromEntries(keys.map(key => [key.id, 'send' as const])) : options.answers
     const open = keys.filter(key => answers[key.id] === undefined)
     if (open.length) throw new OpenQuestionsError(open)
 
-    const asked = await Promise.all(folders.opened.map(async folder => ({
-      name: folder.name, ...(folder.at !== undefined ? { at: folder.at, inside: folder.inside } : {}),
-      remotes: folder.plain ? [] : await remotesOf(folder.folder), commits: folder.plain ? [] : await commitsToAskFor(folder.state),
-    })))
-    const has = await options.ask(asked)
+    const has = await options.ask(await asksOf(folders.opened))
     signal?.throwIfAborted()
     writer = await PackWriter.create(options.path, options.limit ?? CHAT_MOVE_MAX_BYTES)
     const packedChat = await packChat(writer, chat, answers, keys, signal)

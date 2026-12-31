@@ -3,7 +3,6 @@ import { afterAll, describe, expect, it } from 'bun:test'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { hear, LANGUAGES, languagesOf, openBalancer, type Served } from '../agents/customers.ts'
-import type { Program } from '../agents/installation.ts'
 import { Tally } from '../driver/stats.ts'
 
 describe('what a program of a customer says', () => {
@@ -39,7 +38,7 @@ describe('the load balancer', () => {
   afterAll(async () => void (await Promise.all(servers.map(({ stop }) => stop()))))
 
   it('gives a new connection to the next program that is ready, and none to one that is not', async () => {
-    const balancer = await openBalancer({ programs: servers.map(({ address }) => ({ address })) as Program[] })
+    const balancer = await openBalancer({ programs: servers })
     const asked = async (times: number): Promise<string[]> => {
       const said: string[] = []
       for (let time = 0; time < times; time++) said.push(await fetch(balancer.address, { headers: { connection: 'close' }, keepalive: false }).then((answer) => answer.text(), () => 'nobody'))

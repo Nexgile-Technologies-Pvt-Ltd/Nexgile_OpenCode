@@ -1,20 +1,9 @@
 /** The values that somebody types for the example (TLK-3), in place of the made-up ones: what they have written so far, and what the example gets of it. */
 import { useMemo, useState } from 'react'
-import { type CodeFacts, type CodeWish, jsonOf, treeOf } from '@nexgile/agent-spec/program-code'
+import { type Chosen, type CodeFacts, type CodeWish, jsonOf, treeOf, withoutFiles } from '@nexgile/agent-spec/program-code'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
-import { type Draft, draftOf, filesIn, inputOf } from '../starts/input.ts'
-import type { Chosen } from './chosen.ts'
+import { type Draft, draftOf, inputOf } from '../starts/input.ts'
 
-/** The same fields without those for a file, however deep. */
-export function withoutFiles(schema: ObjectData): ObjectData {
-  const properties: Record<string, ObjectData['properties'][string]> = {}
-  for (const [name, one] of Object.entries(schema.properties)) {
-    if (filesIn(one)) continue
-    const inside = one.type === 'object' ? withoutFiles(one) : one.type === 'array' && one.items.type === 'object' ? { ...one, items: withoutFiles(one.items) } : one
-    Object.defineProperty(properties, name, { value: inside, enumerable: true, configurable: true, writable: true })
-  }
-  return { ...schema, properties, required: schema.required?.filter((name) => Object.hasOwn(properties, name)) } as ObjectData
-}
 /** What stands in the example now, as somebody would have typed it. */
 export const sampleOf = (schema: ObjectData): Draft => draftOf(schema, jsonOf(treeOf(schema).tree, () => '')) ?? {}
 
@@ -24,6 +13,7 @@ export interface Typed {
   text?: string
   reply?: string
   hook?: string
+  connections?: Readonly<Record<string, string>>
 }
 export interface Own {
   typed: Typed
@@ -44,6 +34,7 @@ export function useOwnValues(facts: CodeFacts, { way }: Pick<Chosen, 'way'>): Ow
       typed, change: (more) => setTyped((all) => ({ ...all, ...more })), unclear: { input: given?.unclear ?? [], answer: answer?.unclear ?? [] },
       wish: {
         ...(given && { values: given.input }), ...(answer && { answer: answer.input }), ...(typed.text !== undefined && { text: typed.text }), ...(typed.reply !== undefined && { reply: typed.reply }),
+        ...(typed.connections && { connections: typed.connections }),
         ...(way === 'told' && typed.hook !== undefined && { hook: typed.hook }),
       },
     }
@@ -56,5 +47,5 @@ export const formsOf = ({ input, question }: Pick<CodeFacts, 'input' | 'question
   ({ input: orNull(withoutFiles(input ?? NONE)), answer: way === 'answer' && question ? orNull(withoutFiles(question.form)) : null })
 export function hasOwnValues(facts: CodeFacts, way: Chosen['way']): boolean {
   const { input, answer } = formsOf(facts, way)
-  return facts.kind === 'agent' || way === 'told' || input !== null || answer !== null
+  return facts.kind === 'agent' || Object.keys(facts.connections ?? {}).length > 0 || way === 'told' || input !== null || answer !== null
 }

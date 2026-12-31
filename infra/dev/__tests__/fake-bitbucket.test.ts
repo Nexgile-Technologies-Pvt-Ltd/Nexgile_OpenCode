@@ -29,7 +29,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and each token sees what it is for', async () => {
     const { body } = await own('/_dev')
     expect(body).toMatchObject({ workspace: 'https://bitbucket.org/fabrikam', tokens })
-    expect(Object.keys(body.commands)).toEqual(['repository', 'token', 'commit', 'pull_request', 'comment', 'pipeline', 'webhook', 'near_limit', 'fail', 'server_repository', 'server_token', 'server_commit', 'server_pull_request', 'server_comment', 'server_webhook'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['repository', 'token', 'commit', 'pull_request', 'comment', 'pipeline', 'webhook', 'near_limit', 'fail', 'server_repository', 'server_token', 'server_commit', 'server_pull_request', 'server_build', 'server_comment', 'server_webhook'].map(c => `POST /_dev/${c}`))
     const all = [...body.repositories].sort()
     expect(all).toEqual(['fabrikam/empty', 'fabrikam/infrastructure', 'fabrikam/order-service', 'fabrikam/web'])
     expect(await names('fabrikam', tokens.workspace)).toEqual(all)
@@ -198,8 +198,11 @@ describe('the Data Center server', () => {
       expect((await own('/_dev/server_webhook', { project: 'OPS', url: `http://127.0.0.1:${listener.port}/hook`, secret: 'made-up-secret' })).body.webhooks).toHaveLength(1)
       const { commit } = (await own('/_dev/server_commit', { ...where, branch: 'work', files: { 'a.md': 'a\n' } })).body
       const { opened } = (await own('/_dev/server_pull_request', { ...where, source: 'work', title: 'Work' })).body
+      expect((await own('/_dev/server_build', { ...where, branch: 'work', state: 'INPROGRESS' })).body.builds).toMatchObject([{ key: 'ci', state: 'INPROGRESS', updates: 1 }])
+      expect((await own('/_dev/server_build', { ...where, branch: 'work' })).body.builds).toMatchObject([{ key: 'ci', state: 'SUCCESSFUL', updates: 2 }])
+      expect((await own('/_dev/server_build', { ...where, branch: 'none' })).body.error).toContain('the branch none')
       const { pullRequests } = (await own('/_dev/server_pull_request', { ...where, merge: opened })).body
-      expect(pullRequests).toMatchObject([{ id: opened, state: 'MERGED', head: commit, builds: [] }])
+      expect(pullRequests).toMatchObject([{ id: opened, state: 'MERGED', head: commit, builds: [{ key: 'ci', state: 'SUCCESSFUL' }] }])
       for (let i = 0; i < 100 && heard.length < 4; i++) await Bun.sleep(20)
       expect(heard.map(h => [h.event, h.signed]).sort()).toEqual([['pr:merged', true], ['pr:opened', true], ['repo:refs_changed', true], ['repo:refs_changed', true]])
       // a server names the whole reference, and the platform reads no other

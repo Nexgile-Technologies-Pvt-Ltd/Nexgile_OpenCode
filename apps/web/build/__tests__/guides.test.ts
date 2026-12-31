@@ -55,7 +55,8 @@ describe("the guides' plugin", () => {
     start()
     const pages = load()
     expect(Object.keys(pages)).toEqual(GUIDES)
-    for (const id of GUIDES) expect(pages[id]!.blocks.length).toBeGreaterThan(20)
+    // the shortest one, Allowed addresses, has 19
+    for (const id of GUIDES) expect(pages[id]!.blocks.length, id).toBeGreaterThan(18)
     expect(watched).toEqual(GUIDES.map((id) => join(root, GUIDE_FILES[id])))
     expect(plugin.resolveId('virtual:something-else')).toBeNull()
     expect(plugin.load.call({ addWatchFile: () => {} }, 'x')).toBeNull()
@@ -78,6 +79,6 @@ describe("the guides' plugin", () => {
     const { start, load, warnings } = run('serve')
     start()
     expect(warnings).toHaveLength(1)
-    expect(Object.keys(load())).toEqual(['connect-sharepoint', 'connect-google-drive', 'connect-notion', 'connect-relay', 'connect-jira', 'connect-azure-boards', 'connect-github-issues', 'connect-gitlab-issues', 'connect-figma', 'connect-slack', 'connect-teams', 'connect-mcp', 'connect-teams-meetings', 'connect-zoom', 'connect-google-meet', 'meetings-arrive', 'connect-azure-devops', 'connect-bitbucket', 'connect-bitbucket-server', 'connect-gitlab', 'connect-git-server', 'connect-git-relay', 'inner-systems', 'api-threads', 'api-logs', 'test-accounts', 'good-examples', 'feedback-button'])
+    expect(Object.keys(load())).toEqual(['connect-sharepoint', 'connect-google-drive', 'connect-notion', 'connect-relay', 'connect-jira', 'connect-azure-boards', 'connect-github-issues', 'connect-gitlab-issues', 'connect-linear', 'connect-figma', 'connect-slack', 'connect-teams', 'connect-mcp', 'connect-teams-meetings', 'connect-zoom', 'connect-google-meet', 'meetings-arrive', 'connect-azure-devops', 'connect-bitbucket', 'connect-bitbucket-server', 'connect-gitlab', 'connect-git-server', 'connect-git-relay', 'inner-systems', 'allowed-addresses', 'message-rules', 'api-threads', 'cowork-slack', 'api-logs', 'test-accounts', 'good-examples', 'feedback-button'])
   })
 })

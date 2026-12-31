@@ -4,8 +4,11 @@ import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 
 /** `waiting`: who reads it was away, and it is asked again at `dueAt`. */
 export type PiecesState = 'reading' | 'waiting' | 'read' | 'failed'
-/** `no_money`: the limit of the day or of the file is reached. `too_many`: one file has more such pages than the area reads. */
-export type WhyNoPieces = 'too_much' | 'broken' | 'not_allowed' | 'no_money' | 'too_many' | 'away'
+/**
+ * `no_money`: the limit of the day or of the file is reached. `too_many`: one file has more such pages than the area reads. `stopped`: somebody has stopped
+ * the area, and the page is read once it goes on.
+ */
+export type WhyNoPieces = 'too_much' | 'broken' | 'not_allowed' | 'no_money' | 'too_many' | 'away' | 'stopped'
 
 export interface PagePiecesRow {
   fileId: string
@@ -100,7 +103,9 @@ export async function countPiecesOfFile(tx: AreaTx, fileId: string): Promise<num
 
 /** Another number: something was found on the pages of this file since, or put right. */
 export async function countPiecesSeen(tx: AreaTx, fileId: string): Promise<number> {
-  return one(await sqlOf(tx)<{ seen: number }>`select coalesce(sum(version), 0)::int as seen from page_pieces where area_id = ${tx.area} and file_id = ${fileId} and content is not null`)!.seen
+  return one(await sqlOf(tx)<{ seen: number }>`
+    select ((select coalesce(sum(version), 0) from page_pieces where area_id = ${tx.area} and file_id = ${fileId} and content is not null)
+      + (select coalesce(sum(version - 1), 0) from read_pages where area_id = ${tx.area} and file_id = ${fileId} and content is not null))::int as seen`)!.seen
 }
 
 /** `was`: the end of the time that we have now. False: the reading is not ours any more. */

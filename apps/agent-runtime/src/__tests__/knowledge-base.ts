@@ -2,6 +2,7 @@
 import { type Asker, BaseKeeper, type GivenDocument } from '@nexgile/agent-runtime/knowledge-bases'
 import { fillFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import { getBase, getBaseDocument } from '@nexgile/agent-runtime/store'
+import { pdfFile } from '@nexgile/agent-runtime/testing'
 import { hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 
@@ -55,6 +56,20 @@ const empty = new WeakMap<Program, Promise<MadeBase>>()
 export function emptyBase(program: Program): Promise<MadeBase> {
   const made = empty.get(program) ?? newBase(program, { isEmpty: true, stays: true })
   empty.set(program, made)
+  return made
+}
+
+const printed = new WeakMap<Program, Promise<MadeBase>>()
+/** One with a PDF, `letter`, whose only page has a text. For calls that change nothing. */
+export function printedBase(program: Program): Promise<MadeBase> {
+  const made = printed.get(program) ?? (async () => {
+    const base = await newBase(program, { stays: true })
+    const bytes = pdfFile([{ lines: ['We refund 80 euros for a night.'] }])
+    const change = await program.runtime.bases.put('finance', OWNER, base.id, { key: 'letter' }, { name: 'letter.pdf', size: bytes.length, bytes: (async function* () { yield bytes })() })
+    await program.runtime.bases.whenRead('finance', OWNER, base.id, change, 20_000)
+    return base
+  })()
+  printed.set(program, made)
   return made
 }
 

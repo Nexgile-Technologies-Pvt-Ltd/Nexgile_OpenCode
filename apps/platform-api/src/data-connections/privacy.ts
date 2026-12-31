@@ -1,6 +1,7 @@
 /**
  * The databases that a chat can ask in exports (WIS-4). An organisation gets its connections without their secrets, who may ask them, and the record of the
- * questions; a person gets the questions that they asked, in `data-questions.json`. What is in a database is not in it: that is read there again.
+ * questions, and the notes on tables and words (WIS-5); a person gets the questions that they asked, in `data-questions.json`, and the notes that they wrote or
+ * their agents proposed, in `data-notes.json`, and the pages that they kept with what they have asked by the clock, in `data-pages.json`. What is in a database is not in it: that is read there again.
  *
  * The columns are in `EXPORTED_COLUMNS` (privacy/export-tables.ts), held equal to docs/privacy/data-inventory.md by privacy/__tests__/export.test.ts.
  */
@@ -10,6 +11,8 @@ import { DATA_ORG_COLUMNS } from './export-columns.ts'
 
 export const DATA_EXPORT_PART = 'data_connections'
 const MINE_FILE = 'data-questions.json'
+const NOTES_FILE = 'data-notes.json'
+const PAGES_FILE = 'data-pages.json'
 const PAGE = 200
 
 type Row = Record<string, unknown>
@@ -39,6 +42,32 @@ const FILES: Record<string, TableFile> = {
         t.read_bytes::float8 as read_bytes, t.usd::float8 as usd, t.ms, t.asked_at
       from data_questions t where t.org_id = ${tx.orgId} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
   },
+  data_notes: {
+    columns: DATA_ORG_COLUMNS.data_notes,
+    page: (tx, after, limit) => tx.named('privacy.export_t_data_notes')<Row>`
+      select t.id, t.org_id, t.connection_id, t.schema_name, t.table_name, t.term, t.note, t.state, t.person_id, t.is_from_agent, t.kept_by, t.workspace_id, t.session_id, t.version, t.created_at, t.updated_at
+      from data_notes t where t.org_id = ${tx.orgId} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
+  },
+  data_pages: {
+    columns: DATA_ORG_COLUMNS.data_pages,
+    // two statements, and up to 500 rows of numbers
+    pageRows: PAGE,
+    page: (tx, after, limit) => tx.named('privacy.export_t_data_pages')<Row>`
+      select t.id, t.org_id, t.connection_id, t.title, t.statement, t.check_statement, t.look, t.note_ids::text[] as note_ids, t.opens_with, t.kept, t.kept_at, t.created_by, t.workspace_id, t.session_id, t.version, t.created_at, t.updated_at
+      from data_pages t where t.org_id = ${tx.orgId} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
+  },
+  data_schedules: {
+    columns: DATA_ORG_COLUMNS.data_schedules,
+    page: (tx, after, limit) => tx.named('privacy.export_t_data_schedules')<Row>`
+      select t.id, t.org_id, t.page_id, t.person_id, t.days, t.month_day, t.minute, t.time_zone, t.goes_to, t.program_id, t.room_id, t.when_away, t.paused, t.next_at, t.version, t.created_at, t.updated_at
+      from data_schedules t where t.org_id = ${tx.orgId} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
+  },
+  data_schedule_runs: {
+    columns: DATA_ORG_COLUMNS.data_schedule_runs,
+    page: (tx, after, limit) => tx.named('privacy.export_t_data_schedule_runs')<Row>`
+      select t.id, t.org_id, t.schedule_id, t.due_at, t.state, t.reason, t.message, t.tries, t.question_id, t.check_question_id, t.ended_at, t.created_at
+      from data_schedule_runs t where t.org_id = ${tx.orgId} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
+  },
 }
 
 async function orgPart(ctx: ExportPartContext): Promise<void> {
@@ -59,6 +88,36 @@ interface Asked {
   at: Date
 }
 
+interface Noted {
+  schema: string | null
+  table: string | null
+  term: string | null
+  note: string
+  state: string
+  isFromAgent: boolean
+  createdAt: Date
+  updatedAt: Date
+}
+
+interface Kept {
+  title: string
+  database: string
+  statement: string
+  checkStatement: string | null
+  opensWith: string
+  keptAt: Date
+}
+interface Ordered {
+  page: string
+  days: number[] | null
+  monthDay: number | null
+  minute: number
+  timeZone: string
+  goesTo: string
+  whenAway: string
+  paused: string | null
+}
+
 async function minePart(ctx: ExportPartContext): Promise<void> {
   const orgs = await ctx.db.withUser(
     ctx.userId,
@@ -67,7 +126,30 @@ async function minePart(ctx: ExportPartContext): Promise<void> {
     { name: 'data.export_orgs' },
   )
   const mine: object[] = []
+  const notes: object[] = []
+  const pages: object[] = []
   for (const { id: orgId } of orgs) {
+    const wrote = await ctx.db.withOrg(
+      orgId,
+      (tx) => tx.named('data.export_my_notes')<Noted>`
+        select schema_name as schema, table_name as "table", term, note, state, is_from_agent as "isFromAgent", created_at as "createdAt", updated_at as "updatedAt" from data_notes
+        where org_id = ${tx.orgId} and person_id = ${ctx.userId} order by id`,
+      { name: 'data.export_my_notes' },
+    )
+    notes.push(...wrote.map(({ createdAt, updatedAt, ...note }) => ({ orgId, ...note, createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString() })))
+    const [kept, ordered] = await ctx.db.withOrg(
+      orgId,
+      async (tx) => [
+        await tx.named('data.export_my_pages')<Kept>`
+          select p.title, c.name as database, p.statement, p.check_statement as "checkStatement", p.opens_with as "opensWith", p.kept_at as "keptAt" from data_pages p join data_connections c on c.org_id = p.org_id and c.id = p.connection_id
+          where p.org_id = ${tx.orgId} and p.created_by = ${ctx.userId} order by p.id`,
+        await tx.named('data.export_my_schedules')<Ordered>`
+          select p.title as page, s.days, s.month_day as "monthDay", s.minute, s.time_zone as "timeZone", s.goes_to as "goesTo", s.when_away as "whenAway", s.paused from data_schedules s join data_pages p on p.org_id = s.org_id and p.id = s.page_id
+          where s.org_id = ${tx.orgId} and s.person_id = ${ctx.userId} order by s.id`,
+      ] as const,
+      { name: 'data.export_my_pages' },
+    )
+    if (kept.length + ordered.length > 0) pages.push({ orgId, kept: kept.map(({ keptAt, ...page }) => ({ ...page, keptAt: keptAt.toISOString() })), schedules: ordered.map((one) => ({ ...one })) })
     for (let after: string | null = null; ; ) {
       const rows: Asked[] = await ctx.db.withOrg(
         orgId,
@@ -83,6 +165,10 @@ async function minePart(ctx: ExportPartContext): Promise<void> {
   }
   ctx.archive.addRedactedJson(MINE_FILE, mine)
   ctx.count('dataQuestions', mine.length)
+  ctx.archive.addRedactedJson(NOTES_FILE, notes)
+  ctx.count('dataNotes', notes.length)
+  ctx.archive.addRedactedJson(PAGES_FILE, pages)
+  ctx.count('dataPages', pages.length)
 }
 
 let isRegistered = false

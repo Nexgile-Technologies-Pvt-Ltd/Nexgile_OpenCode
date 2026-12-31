@@ -89,7 +89,7 @@ export function EverywhereView(props: EverywhereViewProps) {
       <div className="flex min-w-0 flex-col gap-3">
         <form
           role="search"
-          aria-label={t('specs.search.box.label')}
+          aria-label={t('specs.search.box.everything')}
           onSubmit={(event) => {
             event.preventDefault()
             results.current?.querySelector<HTMLAnchorElement>('[data-search-result-link]:not([tabindex="-1"])')?.focus()

@@ -1,6 +1,6 @@
 /** What came back from each call of a schedule: when, with which status, how long it took and how the answer begins. The secrets in it are hidden before anybody sees it. */
 import { useState } from 'react'
-import type { AreaOfMe } from '../../pages/index.ts'
+import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useNow, useTexts } from '../../state/console.tsx'
 import { EndOfTries, OpenTries, type TriesDone } from '../../tries/pages/Tries.tsx'
@@ -145,6 +145,16 @@ function OneCall({ area, start, call, isNewest, showsAnswers, timeZone }: RowPro
         )}
         {problem !== null && <span className="block">{problem}</span>}
         {call.begins === null && problem === null && <span className="text-secondary">{t(showsAnswers ? 'schedules.calls.empty' : isGood ? 'schedules.calls.good' : 'schedules.calls.bad')}</span>}
+        {series === null && start.run?.id === call.run && start.run.error === 'action_unknown' && (
+          <span className="mt-1 block">
+            {t('schedules.calls.unclear')}{' '}
+            {maySee({ needs: 'unknown_results.list' }, area.roles) && (
+              <Link to={areaPath(area.id, 'inbox', 'unknown')} className="font-medium underline underline-offset-2">
+                {t('schedules.calls.unclear.go')}
+              </Link>
+            )}
+          </span>
+        )}
         {number > 1 && <span className="block text-secondary">{t('schedules.calls.try', { count: number })}</span>}
         {isNewest && series && !['done', 'waits', 'runs'].includes(series.state) && (
           <span className="mt-1 block">
@@ -162,18 +172,16 @@ function NoCall({ area, start, timeZone }: RowProps) {
   const { t } = texts
   const { plannedAt, run, by } = start
   const why = whyWords(texts, start)
+  // of one that is on its way nobody can say that it was not called
+  const nothing = <None text={isAtWork(start) && run?.state !== 'waiting' ? t('schedules.calls.atWork') : t('schedules.calls.notCalled')} />
   return (
     <Row data-call={run?.id ?? start.id}>
       <RowName>
         <When area={area.id} at={plannedAt} run={run?.id ?? null} timeZone={timeZone} />
         {by && <span className="block font-normal text-secondary">{t('schedules.calls.by', { who: by.name === null ? t('shell.somebody') : visible(by.name) })}</span>}
       </RowName>
-      <Cell of="code">
-        <None text={t('schedules.calls.notCalled')} />
-      </Cell>
-      <Cell of="took">
-        <None text={t('schedules.calls.notCalled')} />
-      </Cell>
+      <Cell of="code">{nothing}</Cell>
+      <Cell of="took">{nothing}</Cell>
       <Cell of="answer">
         {run?.state === 'waiting' ? t('schedules.calls.waits') : isAtWork(start) ? t('schedules.calls.atWork') : endedWords(texts, start)}
         {run?.state === 'failed' && <span className="block text-secondary">{t('schedules.calls.refused')}</span>}

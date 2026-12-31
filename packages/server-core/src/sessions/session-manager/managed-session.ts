@@ -98,6 +98,8 @@ export interface ManagedSession {
   turnLimitNotice?: string
   /** Set when user requests stop - allows event loop to drain before clearing isProcessing */
   stopRequested?: boolean
+  /** CLI-6: the chat is to go to a computer. The agent stops as soon as its step is done (moves.ts) */
+  endsAfterStep?: boolean
   lastMessageAt: number
   streamingText: string
   /** Identity of the unfinished assistant text, used for retry discard boundaries. */
@@ -441,6 +443,8 @@ export interface ManagedSession {
   cutOffByStop?: boolean
   /** Main-agent tool calls that failed in a row in this request (the profile's error limit, PRV-04). */
   consecutiveToolErrors?: number
+  /** The error limit stopped the turn: how many calls had failed in a row. Taken once, when the turn's end is told. */
+  turnMistakes?: number
   /**
    * Runtime-only: Pi SDK message id → Craft assistant message id.
    * Populated when a `text_complete` arrives carrying `sdkMessageId`, and read
@@ -596,7 +600,7 @@ export function createManagedSession(
   } as ManagedSession
 
   // A chat that was saved with a level the organization forbids since, a task or an automation runs at the one it leaves
-  if (managed.permissionMode) managed.permissionMode = permittedPermissionMode(getManagedSettings(), managed.permissionMode)
+  if (managed.permissionMode) managed.permissionMode = permittedPermissionMode(getManagedSettings(managed.id), managed.permissionMode)
 
   if (managed.branchFromMessageId && !managed.branchContextStrategy) {
     managed.branchContextStrategy = managed.branchFromSdkSessionId

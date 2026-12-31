@@ -14,10 +14,11 @@ import { CODE_UPLOADS_FLAG } from '../../specs/code-imports/service.ts'
 import { uploadsFor } from '../../specs/code-imports/workspaces.ts'
 import { lockMembership } from './access.ts'
 import { checkCapacity } from './capacity.ts'
-import { tokenCreatorLeftConflict } from './errors.ts'
+import { noCardInCloud, tokenCreatorLeftConflict } from './errors.ts'
 import { plainRequest } from './line/line.ts'
 import { OWN_MACHINES_PROVIDER } from './providers/own-machines.ts'
 import { getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, orgSuspended, PERSONAL_CREATED, personalWorkspaceId, repositoriesOf, type WorkspaceRow } from './store.ts'
+import { mayHaveSize } from '../rule-sets/hold.ts'
 
 /**
  * Workspaces one organisation may create in an hour (OPS-13's bound: 20 an hour or stricter), counted after
@@ -49,6 +50,8 @@ export interface NewWorkspace {
   /** MCH-9, MCH-10. Without either the rules of the organisation's pools say where, else our cloud, or its machines where the installation has no cloud. */
   runsOn?: 'cloud' | 'own_machines' | undefined
   poolId?: string | undefined
+  /** MCH-4, "Start fresh": the workspace of whose settings it is made, for the audit log. */
+  freshFrom?: string
 }
 
 const auditOf = (asker: WorkspaceAsker, orgId: string, workspaceId: string) => ({
@@ -91,11 +94,14 @@ export async function createWorkspace(deps: AppDeps, tx: OrgTx, asker: Workspace
   if (input.repositoryIds.some((rid) => !found.has(rid.toLowerCase()))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
   const removed = input.repositoryIds.find((rid) => found.get(rid.toLowerCase())?.removed)
   if (removed) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: removed } })
+  await mayHaveSize(tx, input.resourceClass, { repositoryIds: input.repositoryIds, people: [asker.userId] })
   await lockOrgLimits(tx)
   const { placement } = deps.ownMachines
   // MCH-10: where it goes, by what was chosen and by the rules of the pools. A personal one is made without a machine, and its first start asks the rules.
   const work = { repositoryIds: input.repositoryIds.map((r) => r.toLowerCase()), userId: asker.userId.toLowerCase() }
-  const to = personal ? ({ kind: 'cloud' } as const) : await placement.destination(tx, work, input, runners.provider !== null)
+  // The size `gpu` goes to our cloud only where that has a card for the organisation; else to where the organisation has its own
+  const isInCloud = runners.provider !== null && (input.resourceClass !== 'gpu' || (await deps.ownMachines.cloudFor(tx))?.card != null)
+  const to = personal ? ({ kind: 'cloud' } as const) : await placement.destination(tx, work, input, isInCloud)
   // A suspension that committed since the route's authorization (it takes this lock first, OPS-13).
   if (await orgSuspended(tx)) throw new ApiError('org_suspended')
   if (personal) {
@@ -112,11 +118,12 @@ export async function createWorkspace(deps: AppDeps, tx: OrgTx, asker: Workspace
   const taken = to.kind === 'cloud' ? 'cloud' : await placement.take(tx, to, { userId: asker.userId, isAdmin: memberAllows(who, 'machine.manage'), size: input.resourceClass })
   if (taken === 'cloud' && !personal) runners.require()
   const isElsewhere = taken !== 'cloud'
+  if (!isElsewhere && input.resourceClass === 'gpu' && !runners.cardOfCloud(tx.orgId)) throw noCardInCloud()
   const pool = isElsewhere && to.kind === 'pool' ? to.pool : null
   const waitsForMachine = isElsewhere && 'waits' in taken
   // A personal workspace starts through the normal start checks on first use.
   const starts = !personal && !waitsForMachine && !(await waitsInLine(isElsewhere))
-  await runners.quota.beforeCreate(tx, input.resourceClass, starts)
+  await runners.quota.beforeCreate(tx, input.resourceClass, starts, isElsewhere)
   if (isElsewhere && 'refused' in taken) throw taken.refused
   // One of a pool gets its machine when it starts: until then any of them may take it
   const machine = isElsewhere && 'machine' in taken && (starts || !pool) ? taken.machine : null
@@ -144,7 +151,7 @@ export async function createWorkspace(deps: AppDeps, tx: OrgTx, asker: Workspace
   })
   await insertEvent(tx, id, null, starts ? 'pending' : 'stopped', reason, { type: 'user', id: asker.userId }, at)
   await deps.auditSink.record(
-    { ...auditOf(asker, tx.orgId, id), action: 'workspace.created', details: { kind: 'interactive', resource_class: input.resourceClass, repositories: input.repositoryIds.length, idle_stop_minutes: input.idleStopMinutes, ...(machine ? { machine_id: machine.id } : {}), ...(pool ? { pool_id: pool.id } : {}) } },
+    { ...auditOf(asker, tx.orgId, id), action: 'workspace.created', details: { kind: 'interactive', resource_class: input.resourceClass, repositories: input.repositoryIds.length, idle_stop_minutes: input.idleStopMinutes, ...(machine ? { machine_id: machine.id } : {}), ...(pool ? { pool_id: pool.id } : {}), ...(input.freshFrom ? { fresh_from: input.freshFrom } : {}) } },
     tx,
   )
   if (!personal && (line.isOn(tx.orgId) || waitsForMachine)) await askInLine(deps, tx, asker, (await getWorkspace(tx, id))!)

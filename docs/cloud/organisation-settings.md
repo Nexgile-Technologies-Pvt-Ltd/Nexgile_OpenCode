@@ -15,9 +15,9 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 |---|---|
 | Organisation | Setup, General, Data |
 | People | Members, Guests, Roles, Single sign-on |
-| Code and agents | Workspaces, Environments, Machines, Databases, Git, AI, Automations, New parts of Studio, Design of emails |
+| Code and agents | Workspaces, Environments, Machines, Databases, Git, AI, Automations, Chat programs, New parts of Studio, Design of emails |
 | Documents | Knowledge, Connections, Files nobody can read |
-| Security | Secrets, Network access, API tokens, Audit log |
+| Security | Rule sets, Sign-in and data, Secrets, Network access, API tokens, Audit log |
 | Usage | Usage and plan, Billing, Activity |
 
 A group without a page that your role can see is not shown.
@@ -41,11 +41,15 @@ A group without a page that your role can see is not shown.
 | Automatic review | opened from Git: the settings and limits of each repository, the numbers, the rules, reviews to make up ([automatic-review.md](automatic-review.md)) | as owner | the numbers of repositories that they may open; adds lines to the rules | read only: the same numbers |
 | AI | shared AI connections, the rules for AI | as owner | read only | read only |
 | Automations | pause and resume every automation | as owner | read only | read only |
+| Chat programs | connect a program, change its channels, end anybody's link | as owner | the open channels and their own link | as editor |
 | New parts of Studio | turn on what is open, turn it off, ask for the rest | as owner | read only | read only |
 | Design of emails | make, change, take into use, delete; the pages that may stand in front | as owner | read only | read only |
 | Knowledge | the organisation's knowledge files and the rules for files | as owner | read only | read only |
 | Connections | the document systems knowledge is read from | as owner | not shown | not shown |
 | Files nobody can read | the copies whose readers are not known, with the reason | as owner | not shown | not shown |
+| Rule sets | sets of rules that differ from the organisation, where each one holds, and what holds for a person in a workspace ([rule-sets.md](rule-sets.md)); behind the switch `cloud.rule_sets` | as owner | not shown | not shown |
+| Message rules | what is looked for in a text before a model gets it, and what the rules found ([message-rules.md](message-rules.md)); behind the switch `cloud.message_rules` | as owner | not shown | not shown |
+| Sign-in and data | from which addresses the organisation is reached, who was refused ([allowed-addresses.md](allowed-addresses.md)); behind the switch `cloud.ip_list` | as owner | not shown | not shown |
 | Secrets | add, replace, delete | as owner | not shown | not shown |
 | Network access | the hosts workspaces may reach, and which [systems in the company's own network](inner-systems.md) (behind a switch) | as owner | not shown | not shown |
 | Previews | the apps of workspaces that are open to others, with who came; end them; who may share with whom, and for how long (behind the switch `cloud.previews`) | as owner | not shown | not shown |
@@ -225,6 +229,8 @@ it** on the Workspaces page.
 - **Stored encrypted, never shown again.** After you save a secret nobody can read it back, in the web app or through
   the API. The table shows its name, kind, the last four characters of a value of 16 characters or more (`••••3456`, or
   only `••••`), when it was changed and last used, and when it expires.
+- **Who may only see which secrets there are** (the right **See names of secrets** of an [own role](roles.md)) has the page without
+  the buttons and without those four characters.
 - **Names** are environment variable names: capital letters, digits and `_`, not starting with a digit, at most 128
   characters. Letters you type become capitals. Names the platform sets in workspaces cannot be used: those starting
   with `NEXGILE_`, `GH_`, `GITHUB_`, `GIT_`, `BUN_` or `LD_`, and `PATH`, `HOME` and `NODE_OPTIONS`.
@@ -294,6 +300,19 @@ agent waits for it.
 
 Owners let members sign in through the company's identity provider and, with enforcement, make it the only way in: the domains,
 the providers and what each does are in [single sign-on](single-sign-on.md).
+
+## Message rules
+
+Behind the switch `cloud.message_rules`. What must not go to a model: keys and passwords, personal data, your own words and patterns, subjects and files by
+their name, and what a checking service of your own refuses. For each rule the page says what happens then and how often it did in the last seven days.
+**Try it** shows what a model would get of a text or a file, and the record says what was found, where and in whose work. How the rules work and what they do
+not see: [message-rules.md](message-rules.md).
+
+## Sign-in and data
+
+Behind the switch `cloud.ip_list`. **Only from these addresses** lets an organisation be reached only from the office or the VPN: the ranges with their names and for
+whom each is, the three states Off, Only watch and On, and who was or would have been refused. The page says from where you came, and does not save a list that
+would refuse you. How it works, what is refused and how an Owner comes back in: [allowed-addresses.md](allowed-addresses.md).
 
 ## API tokens
 
@@ -401,6 +420,11 @@ organisation's own changes, and threads and tasks that finished or failed in wor
 **Pause all automations** stops every automation of the organisation: new runs are skipped, and those that are queued or running
 are cancelled within a minute. Each project's Automations page says that they are paused. **Resume** lets them run again. Every
 member sees whether they run ([automations](../specs/automations.md)).
+
+## Chat programs
+
+The chat programs from which people start and follow threads, what holds in each of their channels, and whose account is whose
+([chat programs](chat-programs.md)). The page is there while `cloud.chat_programs` is on.
 
 ## New parts of Studio
 
