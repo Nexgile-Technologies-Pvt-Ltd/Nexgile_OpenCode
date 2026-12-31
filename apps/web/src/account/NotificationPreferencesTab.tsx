@@ -102,9 +102,13 @@ export default function NotificationPreferencesTab() {
     void store.load()
   }, [store])
 
-  // the list of the devices as it is now: another one may have been allowed since this page read it
+  // the list of the devices as it is now: one may have been allowed or ended since, in another tab or on the phone that lies beside this computer
   useEffect(() => {
-    if (isPushOpen) void pushStore.load(true)
+    if (!isPushOpen) return
+    const read = () => void pushStore.load(true)
+    read()
+    window.addEventListener('focus', read)
+    return () => window.removeEventListener('focus', read)
   }, [isPushOpen])
 
   const savedRounds = snap.savedRound + push.savedRound
