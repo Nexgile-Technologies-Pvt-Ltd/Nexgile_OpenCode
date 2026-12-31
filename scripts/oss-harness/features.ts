@@ -97,7 +97,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'specs/connect-coding-agents', 'specs/question-sets', 'specs/expert-interviews',
     ],
     routes: [
-      'mcp', 'skills', 'specs.skills', 'specs.skillProposals', 'specs.agentChats', 'specs.pagesToTake', 'specs.agentJobs', 'specs.automations', 'specs.aiTestSets', 'specs.questionSets',
+      'mcp', 'skills', 'specs.skills', 'specs.skillProposals', 'specs.agentChats', 'specs.pagesToTake', 'specs.pageTakes', 'specs.sentPages', 'specs.agentJobs', 'specs.automations', 'specs.aiTestSets', 'specs.questionSets',
       'specs.questionAnswers', 'specs.expertInterviews', 'specs.expertQuestions', 'specs.shares',
       // Studio (ADR 0033) has no group of its own: there are as many groups as people, one deep part for each
       'studio', 'studioLink',

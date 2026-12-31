@@ -25823,7 +25823,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Suggest a spec change",
     },
-    "description": "Propose an insert, delete or replace in a spec document, anchored by quoting its text, with a note saying why; or, with at: end, new paragraphs, list items or sections after its last block. A person accepts or rejects it in the editor; never edit spec files in the repository instead.",
+    "description": "Propose an insert, delete or replace in a spec document, anchored by quoting its text, with a note saying why; or, with at: end, new paragraphs, list items or sections after its last block. A person accepts or rejects it; never edit spec files in the repository instead.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -34308,6 +34308,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "blocked_item",
             "automation_call",
             "question_set",
+            "sent_page",
             "rule_check",
             "rule_sample",
             "expert_question",
@@ -34371,6 +34372,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "blocked_item",
                       "automation_call",
                       "question_set",
+                      "sent_page",
                       "rule_check",
                       "rule_sample",
                       "expert_question",
@@ -34399,7 +34401,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 ],
                 "type": "object",
               },
-              "maxItems": 25,
+              "maxItems": 26,
               "type": "array",
             },
             "keptByLabel": {
@@ -34420,6 +34422,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "blocked_item",
                   "automation_call",
                   "question_set",
+                  "sent_page",
                   "rule_check",
                   "rule_sample",
                   "expert_question",
@@ -34441,7 +34444,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 ],
                 "type": "string",
               },
-              "maxItems": 25,
+              "maxItems": 26,
               "type": "array",
             },
             "next": {
@@ -34482,7 +34485,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     },
                     "id": {
                       "maxLength": 80,
-                      "pattern": "^(?:urgent_fix|late_items|approval|comment|blocked_item|automation_call|question_set|rule_check|rule_sample|expert_question|restricted_text|contract_clause|open_point|refused_feedback|difference|wrong_code|reworded_item|chat_question|page_alert|old_system|meeting|suggestion|proposed_point|status_proposal|skill_proposal):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                      "pattern": "^(?:urgent_fix|late_items|approval|comment|blocked_item|automation_call|question_set|sent_page|rule_check|rule_sample|expert_question|restricted_text|contract_clause|open_point|refused_feedback|difference|wrong_code|reworded_item|chat_question|page_alert|old_system|meeting|suggestion|proposed_point|status_proposal|skill_proposal):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                       "type": "string",
                     },
                     "kind": {
@@ -34494,6 +34497,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "blocked_item",
                         "automation_call",
                         "question_set",
+                        "sent_page",
                         "rule_check",
                         "rule_sample",
                         "expert_question",
@@ -35487,7 +35491,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Save a workflow's progress",
     },
-    "description": "Save where a guided workflow stands in a project, replacing what was saved: call it after each step the person confirmed, so that a later chat resumes from there. It changes no document. The project's people see it: write the feature names and the note for them.",
+    "description": "Save where a guided workflow stands in a project, replacing what was saved: call it after each step the person confirmed, so a later chat resumes there. It changes no document. The project's people see it: write the feature names and the note for them.",
     "execution": {
       "taskSupport": "forbidden",
     },

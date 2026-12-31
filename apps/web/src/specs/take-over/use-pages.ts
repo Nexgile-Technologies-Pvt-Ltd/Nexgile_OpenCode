@@ -11,7 +11,9 @@ import { keepWords, wordsOf } from './kept-words'
 export type PagesState = { status: 'loading' } | { status: 'error'; problem: SpecsProblem } | { status: 'ready'; pages: PagesToTake }
 
 const readPages = (client: SpecsClient, orgId: string, projectId: string, of: PagesOf): Promise<PagesToTake> =>
-  'run' in of
+  'sent' in of
+    ? client.call('specs.sentPages.list', { params: { orgId, projectId } })
+    : 'run' in of
     ? client.call('specs.pagesToTake.ofRun', { params: { orgId, projectId, runId: of.run } })
     : client.call('specs.pagesToTake.ofChat', { params: { orgId, chatId: of.chat }, query: of.answer ? { messageId: of.answer } : {} })
 
@@ -38,7 +40,7 @@ export function usePages(client: SpecsClient, orgId: string, projectId: string, 
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const [problems, setProblems] = useState<ReadonlyMap<string, SpecsProblem>>(new Map())
   const [said, setSaid] = useState<Said | null>(null)
-  const from = 'run' in of ? `run ${of.run}` : `chat ${of.chat} ${of.answer ?? ''}`
+  const from = 'sent' in of ? 'sent' : 'run' in of ? `run ${of.run}` : `chat ${of.chat} ${of.answer ?? ''}`
   const asked = useRef(0)
   const answered = useRef(0)
   const at = useRef(of)
@@ -92,14 +94,14 @@ export function usePages(client: SpecsClient, orgId: string, projectId: string, 
       setProblem(null)
       setSaid(null)
       try {
-        const took = await takeOver(client, orgId, page, own)
+        const took = await takeOver(client, { orgId, projectId }, page, own)
         if (!(took.is === 'there' && took.ownWordsLeft)) keepWords(owner, key, null)
         const now = await reload()
         // the page as it is by now says where it is
         setSaid({ page: now?.items.find((one) => isSamePage(one, page)) ?? page, took })
         announceAppliedProposal({ orgId, kind: 'document' })
         // the chat may stand open beside the page, or in another tab
-        if (page.chatId !== null) chatTabs().tellAll({ orgId, projectId, chatId: page.chatId })
+        if (page.chatId !== null && page.of === null) chatTabs().tellAll({ orgId, projectId, chatId: page.chatId })
         return took
       } catch (error) {
         setProblem(takeOverProblem(error))

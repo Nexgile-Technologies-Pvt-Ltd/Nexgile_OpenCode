@@ -2868,6 +2868,31 @@ function pageToTakeFixture(make: (r: { projectId: string; chatId: string; messag
   }
 }
 
+/** BIG-3: pages of an answer in A's chat that one press took over, one made and one that could not be; and a page that A's owner sent to A's member. */
+function pageTakeFixture(make: (r: { projectId: string; chatId: string; messageId: string; takeId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await anAgentChat(ctx)
+      const { owner, editor } = ctx.members.A
+      const titles = [`A's page that was taken ${++n}`, `A's page that was sent ${n}`]
+      const page = (id: string, title: string) => ({ id, kind: 'document', documentType: 'notes', title, summary: `what it holds ${title}`, markdown: `# ${title}\n\nA secret line ${n}.`, applied: null })
+      await ctx.world.t.admin`update spec_agent_chat_messages set proposals = proposals || ${JSON.stringify([page('p2', titles[0]!), page('p3', titles[1]!)])}::text::jsonb where org_id = ${ctx.orgA.id} and id = ${r.messageId}`
+      const takeId = Bun.randomUUIDv7()
+      await ctx.world.t.admin`
+        insert into page_takes (id, org_id, project_id, taken_by, chat_id, message_id, state, done_at)
+        values (${takeId}, ${ctx.orgA.id}, ${r.projectId}, ${owner.userId}, ${r.chatId}, ${r.messageId}, 'done', now())`
+      await ctx.world.t.admin`
+        insert into page_take_pages (id, org_id, project_id, take_id, position, message_id, proposal_id, document_type, title, state, problem)
+        values (${Bun.randomUUIDv7()}, ${ctx.orgA.id}, ${r.projectId}, ${takeId}, 0, ${r.messageId}, 'p2', 'notes', ${titles[0]!}, 'failed', '{"code":"unavailable","details":{}}')`
+      await ctx.world.t.admin`
+        insert into page_sends (id, org_id, project_id, message_id, proposal_id, sent_by, sent_to)
+        values (${Bun.randomUUIDv7()}, ${ctx.orgA.id}, ${r.projectId}, ${r.messageId}, 'p3', ${owner.userId}, ${editor.userId})`
+      const input = make({ ...r, takeId }, ctx)
+      return { input, ids: [...r.ids, takeId, ...titles, `A secret line ${n}`], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** LIV-3: a route that names a helper of an answer in A's chat, with what the helper looks into and told the agent. */
 function agentChatHelperFixture(): IsolationFixture {
   return {
@@ -5836,6 +5861,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'orgs.keepRecordings.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.keepRecordings.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: true } }, ids: [] }) },
   'orgs.refuseSecretFiles.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: true } }, ids: [] }) },
+  'orgs.acceptOneByOne.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.acceptOneByOne.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: false } }, ids: [] }) },
   'orgs.realTestData.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.realTestData.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: true } }, ids: [] }) },
   'orgs.personalData.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
@@ -7876,6 +7903,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.modelWords.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.agentChats.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { context: { documentId: p.documentIds[0] } } })),
   'specs.agentChats.get': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
+  'specs.pageTakes.create': pageTakeFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, body: { of: { chatId: r.chatId }, pages: [{ messageId: r.messageId, proposalId: 'p2' }] } })),
+  'specs.pageTakes.get': pageTakeFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId, takeId: r.takeId } })),
+  'specs.pageTakes.again': pageTakeFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId, takeId: r.takeId }, body: {} })),
+  'specs.pageTakes.undo': pageTakeFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId, takeId: r.takeId }, body: {} })),
+  'specs.sentPages.list': pageTakeFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId } })),
+  'specs.sentPages.people': pageTakeFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId } })),
+  'specs.sentPages.send': pageTakeFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, body: { to: ctx.members.A.editor.userId, pages: [{ messageId: r.messageId, proposalId: 'p2' }] } })),
+  'specs.sentPages.get': pageTakeFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId, messageId: r.messageId, proposalId: 'p3' } })),
+  'specs.sentPages.take': pageTakeFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId, messageId: r.messageId, proposalId: 'p3' }, body: {} })),
   'specs.pagesToTake.ofChat': pageToTakeFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId }, query: { messageId: r.messageId } })),
   'specs.pagesToTake.get': pageToTakeFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId, messageId: r.messageId, proposalId: 'p2' } })),
   'specs.agentChats.events': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),

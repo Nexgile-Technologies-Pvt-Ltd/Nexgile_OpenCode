@@ -723,6 +723,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.open_point.overdue': (data, ctx) => openPointEmail(data.ownerName ? 'overdue' : 'overdue_nobody', data, ctx, { dueOn: data.dueOn, ownerName: data.ownerName }),
   'specs.open_point.look_again': (data, ctx) => openPointEmail(data.why, data, ctx, data.dueOn ? { dueOn: data.dueOn } : {}),
   'specs.open_point.decided': (data, ctx) => openPointEmail(data.outcome, data, ctx, { actorName: data.actorName }),
+  'specs.pages.sent': pagesSentEmail,
   'specs.rule_checks.sent': (data, ctx) => ruleChecksEmail('sent', data, ctx, { actorName: data.actorName ?? String(ctx.t(`${P}.specs.rule_checks.someone`)) }),
   'specs.rule_checks.reminder': (data, ctx) => ruleChecksEmail('reminder', data, ctx, {}),
   'specs.rule_samples.asked': ruleSamplesEmail,
@@ -1158,6 +1159,18 @@ function expertInterviewEmail(kind: 'sent' | 'done', data: { projectKey: string;
 }
 
 /** RUL-3: rules that wait for the recipient, by their number. Never a rule's words. */
+function pagesSentEmail(data: NotificationPayload<'specs.pages.sent'>, ctx: RenderContext): EmailBody {
+  const params = { count: data.count, projectKey: data.projectKey, actorName: data.actorName ?? String(ctx.t(`${P}.specs.pages.someone`)) }
+  const subject: Msg = { key: `${P}.specs.pages.sent.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.pages.sent.body`, params }],
+    action: { label: { key: `${P}.specs.pages.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/take-over?sent=1` },
+    reason: reason(ctx),
+  }
+}
+
 function ruleChecksEmail(kind: 'sent' | 'reminder', data: { projectKey: string; count: number }, ctx: RenderContext, about: { actorName?: string }): EmailBody {
   const params = { count: data.count, projectKey: data.projectKey, ...about }
   const subject: Msg = { key: `${P}.specs.rule_checks.${kind}.subject`, params }

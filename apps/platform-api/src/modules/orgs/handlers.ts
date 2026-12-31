@@ -19,6 +19,8 @@
  * PUT    /api/v1/orgs/:orgId/settings/time-zone             orgs.timeZone.set         org.update (TRC-4)
  * GET    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.get  org.read (DRD-9)
  * PUT    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.set  org.update (DRD-9)
+ * GET    /api/v1/orgs/:orgId/settings/accept-one-by-one     orgs.acceptOneByOne.get     org.read (BIG-3)
+ * PUT    /api/v1/orgs/:orgId/settings/accept-one-by-one     orgs.acceptOneByOne.set     org.update (BIG-3)
  * GET    /api/v1/orgs/:orgId/settings/real-test-data        orgs.realTestData.get      org.read (OLD-8)
  * PUT    /api/v1/orgs/:orgId/settings/real-test-data        orgs.realTestData.set      test_data.real (OLD-8)
  * GET    /api/v1/orgs/:orgId/settings/keep-recordings       orgs.keepRecordings.get     org.read (DRD-14)
@@ -156,6 +158,8 @@ export function orgHandlers(
   'orgs.timeZone.set': HandlerDef<Routes['orgs.timeZone.set']>
   'orgs.refuseSecretFiles.get': HandlerDef<Routes['orgs.refuseSecretFiles.get']>
   'orgs.refuseSecretFiles.set': HandlerDef<Routes['orgs.refuseSecretFiles.set']>
+  'orgs.acceptOneByOne.get': HandlerDef<Routes['orgs.acceptOneByOne.get']>
+  'orgs.acceptOneByOne.set': HandlerDef<Routes['orgs.acceptOneByOne.set']>
   'orgs.realTestData.get': HandlerDef<Routes['orgs.realTestData.get']>
   'orgs.realTestData.set': HandlerDef<Routes['orgs.realTestData.set']>
   'orgs.keepRecordings.get': HandlerDef<Routes['orgs.keepRecordings.get']>
@@ -407,6 +411,25 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         return { enabled: await store.setRefuseSecretFiles(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
+      },
+    },
+
+    // BIG-3: whether the pages of a spec are accepted one by one
+    'orgs.acceptOneByOne.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { enabled: await store.acceptOneByOne(orgScope(ctx).tx) }
+      },
+    },
+
+    'orgs.acceptOneByOne.set': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return { enabled: await store.setAcceptOneByOne(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
       },
     },
 

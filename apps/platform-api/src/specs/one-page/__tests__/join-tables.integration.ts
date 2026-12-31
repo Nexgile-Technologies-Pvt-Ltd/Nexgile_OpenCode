@@ -61,7 +61,7 @@ const STAYS: Record<string, string> = {
   'approvals are given for a text at its place: the page is approved for itself, and the list says so': `
     spec_phase_approvals.spec_id spec_phase_reopens.spec_id spec_review_requests.spec_id`,
   'a record of what was done, which keeps saying where': `
-    agent_jobs.document_id agent_jobs.spec_id org_guest_reads.document_id spec_activity.document_id spec_activity.spec_id spec_decision_undos.document_id spec_design_updates.document_id
+    agent_jobs.document_id agent_jobs.spec_id org_guest_reads.document_id page_take_pages.document_id page_take_pages.spec_id spec_activity.document_id spec_activity.spec_id spec_decision_undos.document_id spec_design_updates.document_id
     spec_design_updates.spec_id spec_document_files.document_id spec_document_files.spec_id spec_exports.spec_ids spec_review_passes.document_id spec_review_walks.document_id`,
   'only of a spec that changes what is built, or of an item that somebody builds: such a spec is not joined, and what is left says nothing about the page': `
     spec_rule_holds.spec_id work_item_requirement_words.spec_id`,

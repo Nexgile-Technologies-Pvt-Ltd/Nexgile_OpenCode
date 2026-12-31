@@ -34,6 +34,8 @@ import { alertsReader, findAlerts, type AlertsReader, type FoundAlert } from '..
 import { questionSetsOn } from '../question-sets/flag.ts'
 import { MEETING_POINTS_FLAG } from '../meetings/store.ts'
 import { waitingSystems } from '../old-system/waiting.ts'
+import { fullDepthOn } from '../full-depth.ts'
+import { waitingSends } from '../page-sends/store.ts'
 import { ruleChecksOn } from '../rule-checks/service.ts'
 import { queueOf } from '../rule-checks/store.ts'
 import { ruleSamplesOn } from '../rule-samples/routes.ts'
@@ -92,6 +94,7 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgI
     blocked_item: true,
     automation_call: true,
     question_set: questionSetsOn(deps.flags, orgId, who.userId),
+    sent_page: may('spec.create') && fullDepthOn(deps.flags, at.orgId, at.userId),
     rule_check: may('document.suggest') && ruleChecksOn(deps, at),
     // graded on the page of the old system, which who has a part of the project does not see
     rule_sample: may('document.suggest') && !who.seesNoCode && ruleSamplesOn(deps, at),
@@ -385,6 +388,15 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       fixId: r.id,
       key: r.key,
     }))
+  },
+
+  /** BIG-3: one entry for the pages that were sent to them: they stand on one page. */
+  async sent_page(q) {
+    const { tx, project, reader } = q
+    if (!isAsked(q, project.id)) return NOTHING
+    const sent = await waitingSends(tx, project.id, reader.userId)
+    if (!sent) return NOTHING
+    return foundAll(q, [{ id: `sent_page:${project.id}`, kind: 'sent_page', ...weighed('sent_page'), title: null, person: person(sent.sentByName), byAgent: false, since: iso(sent.since), dueOn: null, waiting: sent.waiting }])
   },
 
   /** One entry for the queue: its rules are answered one after the other on one page. */

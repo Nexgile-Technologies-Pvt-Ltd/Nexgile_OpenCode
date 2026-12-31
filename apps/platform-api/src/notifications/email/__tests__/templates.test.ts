@@ -155,6 +155,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const outcome of ['decided', 'confirmed', 'wrong', 'dismissed'] as const) one('specs.open_point.decided', { ...SAMPLE_PAYLOADS['specs.open_point.decided'], actorName: null, outcome }, ctx)
   // RUL-3: one rule to check, from somebody whose account is gone
   one('specs.controls.went_back', { ...SAMPLE_PAYLOADS['specs.controls.went_back'], count: 1 }, ctx)
+  // BIG-3: one page, from somebody whose account is gone
+  one('specs.pages.sent', { ...SAMPLE_PAYLOADS['specs.pages.sent'], count: 1, actorName: null }, ctx)
   one('specs.rule_checks.sent', { ...SAMPLE_PAYLOADS['specs.rule_checks.sent'], count: 1, actorName: null }, ctx)
   // LRN-5: whoever sent the proposal has no name any more
   one('specs.skill_proposal.for_you', { ...SAMPLE_PAYLOADS['specs.skill_proposal.for_you'], actorName: null }, ctx)
@@ -889,6 +891,7 @@ describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () =
     'specs.suggestion.proposed': /spec agent/, // it made them before AI was turned off
     'setup.step_received': /which AI models/, // that step is not handed over there (setup-steps.ts of the web app)
     'setup.handover_finished': /what agents may use/, // the same step
+    'specs.pages.sent': /of the agent|The agent wrote/, // it wrote them before AI was turned off, and they wait
     'knowledge.connection_ending': /the agent/, // a system that only an agent asks: nobody is told while none may (connections/care.ts)
   }
   const VARIANT = /_noAi(_(?:one|other))?$/

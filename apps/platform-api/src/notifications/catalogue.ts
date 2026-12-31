@@ -296,6 +296,8 @@ export const SourceQuestionsReminderPayload = RuleChecksReminderPayload
 /** SCP-7: how many controls of a regulation went back, for the link `/o/:orgSlug/specs/:projectKey/demands?list=:listId&view=gaps`. Never their words or the list's name. */
 export const ControlsWentBackPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), listId: Id, count: z.number().int().min(1).max(100_000) })
 export const RuleChecksSentPayload = RuleChecksReminderPayload.extend({ actorName: z.string().max(200).nullable() })
+/** BIG-3: pages that an agent wrote and that the recipient may take over now (at `…/take-over?sent=1`): how many, and who sends them. Never a title. */
+export const PagesSentPayload = RuleChecksSentPayload
 /** OLD-5: rules of an old system to grade (at `…/old-system?system=…&step=experts`): about how many, and who asks. */
 export const RuleSamplesAskedPayload = RuleChecksSentPayload.extend({ systemId: Id })
 /** RUL-5: questions that wait for the recipient (at `…/checks`, as rules do), and an interview whose person answered everything (`…/checks/interviews/:interviewId`). Never a question or an answer. */
@@ -1209,6 +1211,14 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'REG-1',
     payload: OpenPointDecidedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // BIG-3: somebody sent pages of an answer to the recipient, who reads them and takes them over; one for a send, whatever the number.
+  'specs.pages.sent': {
+    category: 'specs',
+    owner: 'BIG-3',
+    payload: PagesSentPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },

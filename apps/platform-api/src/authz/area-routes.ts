@@ -256,6 +256,17 @@ const ROUTES = [
   'specs.agentChats.apply',
   'specs.pagesToTake.ofChat',
   'specs.pagesToTake.get',
+  // BIG-3: a press on pages of their own answers, each made with the rights that they have
+  'specs.pageTakes.create',
+  'specs.pageTakes.get',
+  'specs.pageTakes.again',
+  'specs.pageTakes.undo',
+  // … and pages that were sent to them; who has a part of the project sends to nobody, for they are not told who works on it
+  'specs.sentPages.list',
+  'specs.sentPages.people',
+  'specs.sentPages.send',
+  'specs.sentPages.get',
+  'specs.sentPages.take',
   // WHL-5: of a long run the pages that they may open, and what is to be decided about these
   'specs.recovery.report.runs',
   'specs.recovery.report.get',

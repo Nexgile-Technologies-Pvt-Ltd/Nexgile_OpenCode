@@ -13,6 +13,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Locator, Page } from '@playwright/test'
 import { PROJECT_WAIT_KINDS, type ProjectWaitKind } from '@nexgile/platform-client'
+import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
@@ -247,6 +248,14 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
       await expect(page.locator('[data-item-changed]')).toHaveCount(0)
     },
   },
+  sent_page: {
+    // BIG-3: the pages of the agent that somebody sent, with their text and **Take over** on the same page
+    opens: (page) => page.locator('[data-take-over-list] [data-page-to-take]').filter({ hasText: 'Basket 1' }),
+    async does(page) {
+      await page.locator('[data-page-to-take] [data-page-take]').first().click()
+      await expect(page.locator('[data-page-to-take]')).toHaveAttribute('data-page-state', 'taken', { timeout: 20_000 })
+    },
+  },
   chat_question: {
     // GRN-2: the card of the chat, on the page of the agent
     opens: (page) => page.locator('[data-project-ask] [data-questions-state="open"] [data-questions-form]'),
@@ -317,12 +326,14 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
   },
 }
 
-const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'wrong_code', 'difference', 'reworded_item', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'proposed_point', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
+const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'sent_page', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'wrong_code', 'difference', 'reworded_item', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'proposed_point', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
 
 test('one of each kind: the first button of the home opens the exact place, the thing is done there, and coming back the line is gone, until nothing waits', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
+  // pages that somebody sent are there with the full depth only (BIG-3)
+  await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
   const { project, url, o, page } = await shopOf(team, 'EACH')
   const real = await savedBasket(team, project.id)
   const meeting = await aMeetingFile(team, project.id)

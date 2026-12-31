@@ -1143,8 +1143,8 @@ export function askPath(orgSlug: string, key: string, chatId?: string | null): s
 }
 
 /** The pages that the agent wrote in a chat (or in one answer of it) or in a long run; with `page` one of them, open to be read (BIG-2). */
-export function takeOverPath(orgSlug: string, key: string, of: { chat: string; answer?: string | null } | { run: string }, page?: { messageId: string; proposalId: string } | null): string {
-  const from = 'run' in of ? `run=${enc(of.run)}` : `chat=${enc(of.chat)}${of.answer ? `&answer=${enc(of.answer)}` : ''}`
+export function takeOverPath(orgSlug: string, key: string, of: { chat: string; answer?: string | null } | { run: string } | { sent: true }, page?: { messageId: string; proposalId: string } | null): string {
+  const from = 'sent' in of ? 'sent=1' : 'run' in of ? `run=${enc(of.run)}` : `chat=${enc(of.chat)}${of.answer ? `&answer=${enc(of.answer)}` : ''}`
   return `${projectPath(orgSlug, key)}/take-over?${from}${page ? `&page=${enc(`${page.messageId}.${page.proposalId}`)}` : ''}`
 }
 

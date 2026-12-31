@@ -847,6 +847,8 @@ describe('the registry', () => {
       ...Object.fromEntries(['get', 'about', 'place'].map((id) => [`specs.mapFeatures.${id}`, 'specs.full_depth'])),
       // BIG-2: the pages that an agent wrote and that wait for a person
       ...Object.fromEntries(['ofChat', 'ofRun', 'get', 'getOfRun'].map((id) => [`specs.pagesToTake.${id}`, 'specs.full_depth'])),
+      ...Object.fromEntries(['create', 'get', 'again', 'undo'].map((id) => [`specs.pageTakes.${id}`, 'specs.full_depth'])),
+      ...Object.fromEntries(['list', 'people', 'send', 'get', 'take'].map((id) => [`specs.sentPages.${id}`, 'specs.full_depth'])),
       // SOU-2: the flags of a page that an agent proposes, and deciding one (the comments they become are there without)
       'specs.flags.proposed': 'specs.full_depth',
       'specs.flags.decide': 'specs.full_depth',

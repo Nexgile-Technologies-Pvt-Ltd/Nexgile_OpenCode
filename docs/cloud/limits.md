@@ -244,6 +244,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `objects.parts` (GET /api/v1/orgs/:orgId/objects/:objectId/parts) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
 | `openapi.get` (GET /api/v1/openapi.json) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `ops.launchStatus` (GET /internal/v1/ops/launch-status) | all callers together | 30 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-10 |
+| `orgs.acceptOneByOne.get` (GET /api/v1/orgs/:orgId/settings/accept-one-by-one) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-3 |
+| `orgs.acceptOneByOne.set` (PUT /api/v1/orgs/:orgId/settings/accept-one-by-one) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-3 |
 | `orgs.agentHelpers.get` (GET /api/v1/orgs/:orgId/settings/agent-helpers) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | LIV-3 |
 | `orgs.agentHelpers.set` (PUT /api/v1/orgs/:orgId/settings/agent-helpers) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIV-3 |
 | `orgs.apiTokens.create` (POST /api/v1/orgs/:orgId/api-tokens) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-14 |
@@ -1208,6 +1210,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.ownTopics.delete` (DELETE /api/v1/orgs/:orgId/spec-topics/:topicId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.ownTopics.list` (GET /api/v1/orgs/:orgId/spec-topics) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.ownTopics.put` (PUT /api/v1/orgs/:orgId/spec-topics/:topicId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.pageTakes.again` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/page-takes/:takeId/again) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-3 |
+| `specs.pageTakes.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/page-takes) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-3 |
+| `specs.pageTakes.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/page-takes/:takeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-3 |
+| `specs.pageTakes.undo` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/page-takes/:takeId/undo) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-3 |
 | `specs.pagesToTake.get` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/pages/:proposalId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-2 |
 | `specs.pagesToTake.getOfRun` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/pages/:messageId/:proposalId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-2 |
 | `specs.pagesToTake.ofChat` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/pages) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-2 |
@@ -1550,6 +1556,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.secondLook.take` (POST /api/v1/orgs/:orgId/documents/:documentId/second-look/take) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-6 |
 | `specs.securityContacts.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/security-contacts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.securityContacts.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/security-contacts) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.sentPages.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/sent-pages/:messageId/:proposalId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-3 |
+| `specs.sentPages.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/sent-pages) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-3 |
+| `specs.sentPages.people` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/sent-pages/people) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-3 |
+| `specs.sentPages.send` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/sent-pages) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-3 |
+| `specs.sentPages.take` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/sent-pages/:messageId/:proposalId/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-3 |
 | `specs.shared.answer` (POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/shared-answer) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
 | `specs.shared.available` (GET /api/v1/orgs/:orgId/documents/:documentId/shared-requirements) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
 | `specs.shared.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/shared-requirements/:sharedId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
@@ -2658,6 +2669,9 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.orgTerms.update` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
 | A request body of `specs.ownTopics.create` | request | 32 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.ownTopics.put` | request | 32 KiB | — | 413 `payload_too_large` | SPC-01 |
+| A request body of `specs.pageTakes.again` | request | 1 KiB | — | 413 `payload_too_large` | BIG-3 |
+| A request body of `specs.pageTakes.create` | request | 256 KiB | — | 413 `payload_too_large` | BIG-3 |
+| A request body of `specs.pageTakes.undo` | request | 1 KiB | — | 413 `payload_too_large` | BIG-3 |
 | A request body of `specs.parityRuns.import` | request | 24 MiB | — | 413 `payload_too_large` | RPL-6 |
 | A request body of `specs.phases.approve` | request | 1 MiB | — | 413 `payload_too_large` | SPC-07 |
 | A request body of `specs.quality.create` | request | 96 KiB | — | 413 `payload_too_large` | SCP-5 |
@@ -2666,6 +2680,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.requirementCases.put` | request | 512 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.returnedFiles.add` | request | 8 MiB | — | 413 `payload_too_large` | SGN-3 |
 | A request body of `specs.returnedFiles.read` | request | 50 MiB | — | 413 `payload_too_large` | SGN-3 |
+| A request body of `specs.sentPages.send` | request | 256 KiB | — | 413 `payload_too_large` | BIG-3 |
+| A request body of `specs.sentPages.take` | request | 1 MiB | — | 413 `payload_too_large` | BIG-3 |
 | A request body of `specs.signing.start` | request | 1 MiB | — | 413 `payload_too_large` | SGN-11 |
 | A request body of `specs.suggestions.create` | request | 128 KiB | — | 413 `payload_too_large` | SPC-04 |
 | A request body of `specs.suggestions.write` | request | 256 KiB | — | 413 `payload_too_large` | SPC-04 |

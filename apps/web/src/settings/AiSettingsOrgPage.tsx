@@ -24,6 +24,7 @@
  * - Helpers of the agent (LIV-3, `AgentHelpersPanel.tsx`): how many read at the same time for an answer.
  * - The agent may search the web (AGT-8, `SpecsWebSearchPanel.tsx`): the Ask the agent chat's web search, on by
  *   default; owners and admins switch it, everyone else reads it.
+ * - Pages of a spec that the agent wrote are accepted one by one (BIG-3, `AcceptOneByOnePanel.tsx`, behind `specs.full_depth`), off by default.
  * - The agent may look at pictures in files (DRD-8, `DescribePicturesPanel.tsx`), off by default.
  * - Specs in Cowork (CWK-1, `CoworkSpecsPanel.tsx`), on by default.
  * - ACC-5's "Nexgile's model" (`AiHostedModelPanel.tsx`), only while the platform offers it: whether the Specs agent
@@ -32,7 +33,7 @@
  * Changes reach running workspaces at their next heartbeat (about 30 seconds, within a minute).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Cable, Globe, Images, ListTodo, Plus, ShieldCheck, Unplug } from 'lucide-react'
+import { Cable, FileCheck, Globe, Images, ListTodo, Plus, ShieldCheck, Unplug } from 'lucide-react'
 import { SettingsCard } from './components/SettingsCard'
 import { ListCount, ListEmpty } from './components/SettingsList'
 import { SettingsSwitch } from './components/SettingsSwitch'
@@ -42,6 +43,7 @@ import { AI_CONNECTIONS_PER_ORG, type AiConnection, type AiPolicy } from '@nexgi
 import { PERMISSION_LEVEL_LABEL_KEYS } from '@/lib/permission-labels'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { useCurrentOrg } from '../shell/OrgRoute'
+import { useFlagOffByDefault } from '../shell/flags'
 import { platform } from '../shell/platform'
 import { AgentHelpersPanel } from './AgentHelpersPanel'
 import { AgentLimitsPanel } from './AgentLimitsPanel'
@@ -60,6 +62,7 @@ import { settingsProblem, type SettingsProblem } from './settings-errors'
 import { CoworkSpecsPanel } from './CoworkSpecsPanel'
 import { DescribePicturesPanel } from './DescribePicturesPanel'
 import { ModelWordsPanel } from './ModelWordsPanel'
+import { AcceptOneByOnePanel } from './AcceptOneByOnePanel'
 import { SpecsWebSearchPanel } from './SpecsWebSearchPanel'
 import { UsesAiPanel, useUsesAi } from './UsesAiPanel'
 import {
@@ -124,6 +127,7 @@ function HandedPolicies() {
 function AiSettings() {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
+  const fullDepth = useFlagOffByDefault('specs.full_depth', org.orgId)
   const locale = i18n.language || 'en'
   const controls = aiPageControls(org.role)
   const presets = useMemo(() => orgPresetOptions(), [])
@@ -312,6 +316,12 @@ function AiSettings() {
       <SettingsCard icon={Globe} id="settings-ai-web-search" title={t('web.settings.ai.webSearch.title')}>
         <SpecsWebSearchPanel canEdit={controls.editPolicy} />
       </SettingsCard>
+
+      {fullDepth === 'on' && (
+        <SettingsCard icon={FileCheck} id="settings-ai-one-by-one" title={t('web.settings.ai.oneByOne.title')}>
+          <AcceptOneByOnePanel canEdit={controls.editPolicy} />
+        </SettingsCard>
+      )}
 
       <SettingsCard icon={Images} id="settings-ai-pictures" title={t('web.settings.ai.pictures.title')}>
         <DescribePicturesPanel canEdit={controls.editPolicy} />

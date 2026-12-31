@@ -26,6 +26,7 @@ import type { Standing } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import { requireUnchanged } from '../../http/unchanged.ts'
 import { refusesSecretFiles } from '../../knowledge/hide-secrets.ts'
+import { acceptsOneByOne } from '../../specs/page-takes/one-by-one.ts'
 import { keepsRecordings } from '../../knowledge/recordings/store.ts'
 import { tellOpenPages } from '../../notifications/open-pages.ts'
 import { realTestDataAllowed } from '../../testing/test-data/store.ts'
@@ -655,6 +656,24 @@ export class OrgStore {
       set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || jsonb_build_object('refuseSecretFiles', ${enabled}::boolean), true)
       where id = ${tx.orgId}`
     await this.record(tx, actor, 'org.refuse_secret_files_changed', { type: 'organization', id: tx.orgId }, { enabled })
+    return enabled
+  }
+
+  /** BIG-3: whether the pages of a spec are accepted one by one (`settings.specs.acceptOneByOne`; absent: no). */
+  async acceptOneByOne(tx: OrgTx): Promise<boolean> {
+    return acceptsOneByOne(tx)
+  }
+
+  /** BIG-3: ask for that or not; a press that works on many pages at that moment hears of it at its next page. `org.accept_one_by_one_changed` when it changed. */
+  async setAcceptOneByOne(tx: OrgTx, actor: Actor, enabled: boolean): Promise<boolean> {
+    const rows = await tx.named('orgs.accept_one_by_one_lock')<{ id: string }>`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    if (rows.length === 0) throw new ApiError('not_found')
+    if ((await acceptsOneByOne(tx)) === enabled) return enabled
+    await tx.named('orgs.accept_one_by_one_set')`
+      update organizations
+      set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || jsonb_build_object('acceptOneByOne', ${enabled}::boolean), true)
+      where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.accept_one_by_one_changed', { type: 'organization', id: tx.orgId }, { enabled })
     return enabled
   }
 

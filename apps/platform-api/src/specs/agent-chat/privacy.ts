@@ -26,6 +26,7 @@ import { safeAssetName } from '../attachment-names.ts'
 import { shownLists } from '../taken/lists.ts'
 import { takenOf } from '../taken/store.ts'
 import { deleteFilesOfChats } from './attachments.ts'
+import { forgetTakenPages } from '../page-takes/store.ts'
 import { shownProposals } from './store.ts'
 import { pagesJson, pagesOf } from './written-pages.ts'
 
@@ -76,8 +77,10 @@ export async function purgeAgentChats(db: Db, nowMs: number, retentionDays: numb
             if (due.length === 0) return []
             const ids = due.map((d) => d.id)
             if (objects) await deleteFilesOfChats(tx, objects, ids)
-            return tx.named('specs.agent_chat.purge')<{ id: string }>`
+            const gone = await tx.named('specs.agent_chat.purge')<{ id: string }>`
               delete from spec_agent_chats where org_id = ${org_id} and id = any(${uuidArray(ids)}::uuid[]) returning id`
+            await forgetTakenPages(tx)
+            return gone
           },
           { name: 'specs.agent_chat.purge' },
         )
@@ -126,9 +129,10 @@ export async function deleteAgentChatsOf(db: Db, userId: string, objects?: ChatF
   }
   const rows = await db.system(
     'privacy.deletion',
-    (tx) => tx.named('specs.agent_chat.person_delete')<{ id: string }>`delete from spec_agent_chats where user_id = ${userId} returning id`,
+    (tx) => tx.named('specs.agent_chat.person_delete')<{ orgId: string }>`delete from spec_agent_chats where user_id = ${userId} returning org_id as "orgId"`,
     { name: 'specs.agent_chat.person_delete' },
   )
+  for (const orgId of new Set(rows.map((r) => r.orgId))) await db.withOrg(orgId, forgetTakenPages, { name: 'specs.agent_chat.person_taken' })
   return rows.length
 }
 

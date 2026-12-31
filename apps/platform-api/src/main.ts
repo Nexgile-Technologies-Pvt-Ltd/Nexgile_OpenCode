@@ -123,6 +123,8 @@ import { recoveryPlanEnv, recoveryWorkEnv } from './specs/recovery/routes.ts'
 import { registerRecoveryWork } from './specs/recovery/work.ts'
 import { registerFlagsJob } from './specs/flags/job.ts'
 import { registerSettledJob, startSettled } from './specs/flags/settled.ts'
+import { pageTakesEnv } from './specs/page-takes/env.ts'
+import { registerPageTakesJob } from './specs/page-takes/job.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
 import { prSyncEnv, registerPrSyncJobs, repositoryIsBack, startPrSync } from './specs/github/pr-sync.ts'
@@ -1515,6 +1517,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFlagsJob(registry, () => configuredAgentChatEnv() ?? agentChatEnvOf(deps))
     // DGN-3: a flag that was decided is suggested in the design that calls it open
     registerSettledJob(registry, () => configuredAgentChatEnv() ?? agentChatEnvOf(deps))
+    // BIG-3: many pages that one press took over, or takes back
+    registerPageTakesJob(registry, () => pageTakesEnv(deps))
     registerRuleVerdictJobs(registry, () => ruleVerdictsEnv(deps))
     registerDepthCheckJobs(registry, () => depthCheckEnv(deps))
     // RUL-7: what changed in the code since the rules of the features were read, and the agent's reading of it

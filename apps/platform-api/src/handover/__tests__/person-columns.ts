@@ -101,6 +101,9 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'feature_joins.joined_by',
     'feature_joins.taken_back_by',
     'feature_map_places.said_by',
+    // BIG-3: who pressed Take over, and who sent a page of the agent to somebody
+    'page_takes.taken_by',
+    'page_sends.sent_by',
     'feature_retirements.asked_by',
     'feature_retirements.back_by',
     'feature_retirements.decided_by',
@@ -645,6 +648,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
   'Who an owner in a CODEOWNERS file is: it goes with their membership, and the project then shows the owner without anybody.': ['spec_code_owner_people.user_id'],
   'Whom somebody asked which side of a difference is right (DFT-1): without them it waits for whoever looks after it.': ['drift_differences.asked_user_id'],
   'Who was asked about a difference too, because nobody answered (DFT-5): it still waits for the others, and the Admins are asked after some days.': ['drift_difference_asks.user_id'],
+  'To whom somebody sent a page that the agent wrote (BIG-3): whoever had it written takes it back, or sends it to somebody else.': ['page_sends.sent_to'],
   'Whom somebody asked to take over what a meeting decided (KNW-4): everybody who may can do it, and the next press asks somebody else.': ['spec_meeting_points.asked_user_id'],
   'Whom somebody asked about a finding (RVW-5): without them it is open for everybody again.': ['spec_review_passes.asked_user_id'],
   'Who looks after a finding of an agent (EVA-8): without them whoever answers for the agent does, and hears of it.': ['studio_findings.given_to'],

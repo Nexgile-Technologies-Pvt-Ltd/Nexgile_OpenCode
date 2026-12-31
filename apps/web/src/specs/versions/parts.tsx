@@ -6,7 +6,7 @@ import type { DocumentVersionSummary } from '@nexgile/platform-client'
 import { formatDate, formatShortDateTime } from '../../settings/format'
 import { ShellLink } from '../components/parts'
 import { askPath, skillProposalPath } from '../paths'
-import { authorNames, initialsOf, KIND_KEYS, takenOverBy, versionSourceBadges, versionTitle } from './history-model'
+import { authorNames, initialsOf, KIND_KEYS, takenOverWords, versionSourceBadges, versionTitle } from './history-model'
 
 /** "14:05" in the person's language and time zone. */
 export function formatTime(iso: string, locale: string): string {
@@ -87,10 +87,10 @@ export function VersionChats({ version, orgSlug, projectKey }: { version: Pick<D
 }
 
 /** Whose changes a version holds; of a page that arrived with the agent's text (BIG-2), who wrote it and who took it over, in words. */
-export function VersionBy({ version }: { version: Pick<DocumentVersionSummary, 'authors' | 'sources' | 'revision' | 'createdBy' | 'createdByName'> }) {
-  const { t } = useTranslation()
-  const name = takenOverBy(version, t)
-  if (name !== null) return <span className="min-w-0 text-label-sm wrap-anywhere" data-version-taken-over="">{t('specs.versions.takenOver', { name })}</span>
+export function VersionBy({ version }: { version: Pick<DocumentVersionSummary, 'authors' | 'sources' | 'revision' | 'createdBy' | 'createdByName' | 'takenWith'> }) {
+  const { t, i18n } = useTranslation()
+  const taken = takenOverWords(version, t, i18n.language || 'en')
+  if (taken !== null) return <span className="min-w-0 text-label-sm wrap-anywhere" dir="auto" data-version-taken-over="">{taken}</span>
   return (
     <>
       <Authors version={version} />

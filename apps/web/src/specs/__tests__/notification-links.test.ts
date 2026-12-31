@@ -257,6 +257,7 @@ describe('specsNotificationLink', () => {
   })
 
   test('RUL-3: rules to check open the queue of the person', () => {
+    expect(link('specs.pages.sent', { projectId: 'p', projectKey: 'NEX', count: 4 })).toBe('/o/acme-dev/specs/NEX/take-over?sent=1')
     for (const type of ['specs.rule_checks.sent', 'specs.rule_checks.reminder']) {
       expect(link(type, { projectId: 'p', projectKey: 'NEX', count: 12 })).toBe('/o/acme-dev/specs/NEX/checks')
       expect(link(type, { projectId: 'p', projectKey: 'nex/../x', count: 12 })).toBe('/o/acme-dev/specs')

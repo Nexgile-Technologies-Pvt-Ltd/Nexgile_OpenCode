@@ -110,6 +110,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('specs.open_point.overdue', 'specs', true, true, false),
   entry('specs.open_point.look_again', 'specs', true, true, false),
   entry('specs.open_point.decided', 'specs', true, true, false),
+  entry('specs.pages.sent', 'specs', true, true, false),
   entry('specs.rule_checks.sent', 'specs', true, true, false),
   entry('specs.rule_checks.reminder', 'specs', true, true, false),
   entry('specs.rule_samples.asked', 'specs', true, true, false),

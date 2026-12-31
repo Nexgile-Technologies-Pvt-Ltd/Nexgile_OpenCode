@@ -48,6 +48,7 @@ beforeAll(async () => {
     await addMember(w, A, P[who], 'editor')
   }
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxDocumentsPerProject: 5000 }, now: () => w.clock.now }
+  await flag('specs.full_depth', true)
 }, 120_000)
 
 afterAll(async () => {
@@ -127,6 +128,7 @@ describe('the list', () => {
       ['contract_clause', 'stops_others', 'read'],
       ['restricted_text', 'stops_others', 'decide'],
       ['expert_question', 'stops_others', 'answer'],
+      ['sent_page', 'stops_others', 'read'],
       ['rule_check', 'stops_others', 'answer'],
       ['rule_sample', 'stops_others', 'answer'],
       ['question_set', 'stops_others', 'answer'],
@@ -159,6 +161,7 @@ describe('the list', () => {
     expect(of.contract_clause).toMatchObject({ title: 'The shop hands over its data.', number: '2.4', dueOn: dayAt(w.clock.now, 13), delivery: 'not_started' })
     expect(of.reworded_item).toMatchObject({ title: 'Keep the basket for thirty days', key: expect.stringMatching(/^WT\w+-\d+$/), criteria: ['1.1'], count: 1, dueOn: null, person: null, byAgent: false })
     expect(of.question_set).toMatchObject({ title: 'Before we build the basket', waiting: 1, setId: made.question_set })
+    expect([of.sent_page.waiting, of.sent_page.person]).toEqual([1, { name: expect.any(String) }])
     expect([of.rule_check.waiting, of.expert_question.waiting, of.expert_question.toRead, of.restricted_text.waiting]).toEqual([1, 2, 0, 1])
     expect(of.rule_sample).toMatchObject({ title: 'The old till', systemId: made.old_system, waiting: 3, byAgent: false, person: { name: expect.any(String) } })
     expect(of.difference).toMatchObject({ title: 'How long is a basket kept?', sides: [{ kind: 'requirement', value: '30 days' }, { kind: 'code', value: '90 days' }], document: { kind: 'requirements' }, anchor: '1.1', threadId: null })
@@ -896,10 +899,10 @@ describe('somebody was faster', () => {
     const [{ name }] = (await w.t.admin`select display_name as name from users where id = ${e}`) as [{ name: string }]
     for (const entry of entries) {
       const state = await stateOf(P.mia, p, entry)
-      const isOwn = ['rule_check', 'expert_question', 'restricted_text', 'chat_question'].includes(entry.split(':')[0]!)
+      const isOwn = ['sent_page', 'rule_check', 'expert_question', 'restricted_text', 'chat_question'].includes(entry.split(':')[0]!)
       expect([entry, state]).toEqual([entry, isOwn ? { waits: true, done: null } : { waits: false, done: /^(?:page_alert|old_system|rule_sample|proposed_point|refused_feedback|late_items):/.test(entry) ? null : { by: name, byMe: false, at: expect.any(String) } }])
     }
-    expect((await allOf(P.mia, p)).length).toBe(4)
+    expect((await allOf(P.mia, p)).length).toBe(5)
     // the editor did it, and is told so
     expect((await stateOf(P.editor, p, `comment:${made.comment}`)).done).toMatchObject({ byMe: true })
     // a thing that never was

@@ -633,6 +633,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.urgentFixes.settings.readOnly': 'team',
   'specs.workItems.sharedChats.errors.forbidden': 'team',
   'specs.workItems.statuses.readOnly': 'team',
+  'web.settings.ai.oneByOne.offReadOnly': 'team',
+  'web.settings.ai.oneByOne.onReadOnly': 'team',
   'web.settings.ai.pictures.offReadOnly': 'team',
   'web.settings.ai.pictures.onReadOnly': 'team',
   'web.settings.ai.coworkSpecs.offReadOnly': 'team',

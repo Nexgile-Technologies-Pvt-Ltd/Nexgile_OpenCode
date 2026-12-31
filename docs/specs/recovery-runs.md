@@ -305,7 +305,7 @@ pages of the design and the designs of features link and read in the same way.
 
 The pages of a run are drafts: they belong to the run until somebody takes them over. **Everybody who reads the project reads them**, page by page and as soon as the agent has
 written them: **Read the pages and take them over** on the page of the run, or `/o/<organisation>/specs/<KEY>/take-over?run=<id>`. Only the person whose chat it is [takes them
-over](ask-the-agent.md#take-over-pages-that-the-agent-wrote).
+over](ask-the-agent.md#take-over-what-the-agent-wrote).
 
 - Until then a draft is nowhere else: not in the lists of features and designs, the search, the counts, an export, the code coverage or what another agent reads.
 - When the agent of a branch got words of a file of Knowledge that you may not open, you see the titles of its pages and not their words.
@@ -710,7 +710,7 @@ under it. Everything is ticked but what is there already, a feature that is the 
 [rules are still checked](rule-verdicts.md) against the code. Such a document says how many of its rules that are, and is ticked by itself once they are checked;
 you can create it before, but what is corrected later then waits in it as a suggestion. One press creates
 what is ticked, one document after another, each with the text of the agent. **Read** beside one, and **Read the pages and take them over** on the
-run, show them whole before that: [Take over pages that the agent wrote](ask-the-agent.md#take-over-pages-that-the-agent-wrote). (While `specs.full_depth`
+run, show them whole before that: [Take over what the agent wrote](ask-the-agent.md#take-over-what-the-agent-wrote). (While `specs.full_depth`
 is off, the words wait in each as suggestions that somebody accepts, and there is no such page.) When a part of a text did not arrive, the document says how many sections are missing: the whole text
 is in the chat of the area. A name that is in use by now is named, and the others are created; another refusal ends it, and
 pressing the button again goes on from there. To read a proposal first, or to answer the questions, open the chat of the area.

@@ -500,6 +500,8 @@ const AgentChatDetails = z.strictObject({
   /** AGT-6: a chat shared on a work item (the copy's id) and the item. */
   share_id: Uuid.optional(),
   work_item_id: Uuid.optional(),
+  /** BIG-3: whom pages were sent to; null: they were taken back. */
+  to_user_id: Uuid.nullable().optional(),
 })
 /** SAG-08: a status proposal decided (ids, the state, the commit; never the evidence). */
 const StatusProposalDetails = z.strictObject({
@@ -937,6 +939,12 @@ export const AUDIT_ACTIONS = {
     targetType: ORG,
     details: z.strictObject({ enabled: z.boolean() }),
     description: 'A file with a line that looks like a secret is refused as a whole, or read without that line again (DRD-9).',
+    sample: { enabled: true },
+  },
+  'org.accept_one_by_one_changed': {
+    targetType: ORG,
+    details: z.strictObject({ enabled: z.boolean() }),
+    description: 'Pages of a spec that the agent wrote are accepted one by one only, or many with one press again (BIG-3).',
     sample: { enabled: true },
   },
   'org.keep_recordings_changed': {
@@ -5165,6 +5173,12 @@ export const AUDIT_ACTIONS = {
     description:
       'Someone took back what a card of an Ask the agent answer did, within a day (Take back): work items, changes to work items or Draft test cases. count is how many went or have again what they had, skipped_count how many stayed because somebody worked on them since. Each item and test case has its own row, too.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '01a2273d-97a2-7000-9e62-918f72541c97', message_id: '01a2273d-97a2-7000-9e62-918f72541c98', proposal_id: 'p1', kind: 'work_items', count: 12, skipped_count: 2 },
+  },
+  'specs.agent_chat.pages_sent': {
+    targetType: 'spec_agent_chat',
+    details: AgentChatDetails,
+    description: 'Someone sent pages of an Ask the agent answer to another person of the project, who reads them and may take them over (Send to somebody), or took them back (to_user_id is null). count is how many; never a title or a word of a page.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '01a2273d-97a2-7000-9e62-918f72541c97', to_user_id: '01a2273d-97a2-7000-9e62-918f72541c99', count: 4 },
   },
   'specs.agent_chat.deleted': {
     targetType: 'spec_agent_chat',

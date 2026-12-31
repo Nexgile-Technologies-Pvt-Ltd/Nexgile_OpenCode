@@ -317,7 +317,7 @@ The order is always the same, for everybody and for the agent:
    overdue; a clause of a contract, a set of questions or an open point whose last day is over; a call of an automation that is
    dropped within a day.
 2. **Somebody cannot go on without you**: an approval that you were asked for, a comment that asks you something, a blocked work item
-   of yours, a call of an automation that waits, questions, rules to confirm, a [sample of rules](rule-checks.md#how-sure-can-we-be) that
+   of yours, a call of an automation that waits, questions, [pages of the agent](ask-the-agent.md#take-over-what-the-agent-wrote) that somebody sent you to read and accept, rules to confirm, a [sample of rules](rule-checks.md#how-sure-can-we-be) that
    you are to grade, as long as it has a rule for you, texts from restricted sources, a clause that is due within 14 days, an [open point](open-points.md) that you are to decide (who may only comment writes there what they know, and
    it does not wait for them after that), an application whose people [cannot send feedback](feedback.md#connect) because its address is not
    allowed, if you may allow it, decisions of a meeting that somebody asked you to put into pages.

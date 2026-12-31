@@ -94,6 +94,8 @@ import { SPECS_RECOVERY_ROUTES } from './schemas/specs-recovery.ts'
 import { SPECS_RECOVERY_TREE_ROUTES } from './schemas/specs-recovery-tree.ts'
 import { SPECS_RECOVERY_REPORT_ROUTES } from './schemas/specs-recovery-report.ts'
 import { SPECS_RECOVERY_WORK_ROUTES } from './schemas/specs-recovery-work.ts'
+import { SPECS_PAGE_TAKE_ROUTES } from './schemas/specs-page-takes.ts'
+import { SPECS_SENT_PAGE_ROUTES } from './schemas/specs-sent-pages.ts'
 import { SPECS_PAGES_TO_TAKE_ROUTES } from './schemas/specs-pages-to-take.ts'
 import { SPECS_CONNECTION_ROUTES } from './schemas/specs-connections.ts'
 import { SPECS_DESIGN_MAP_ROUTES } from './schemas/specs-design-map.ts'
@@ -300,6 +302,8 @@ export const ROUTES = {
   ...SPECS_RECOVERY_REPORT_ROUTES,
   ...SPECS_RECOVERY_WORK_ROUTES,
   ...SPECS_PAGES_TO_TAKE_ROUTES,
+  ...SPECS_PAGE_TAKE_ROUTES,
+  ...SPECS_SENT_PAGE_ROUTES,
   ...SPECS_RECHECK_ROUTES,
   ...SPECS_OLD_SPECS_ROUTES,
   ...SPECS_CODE_SORTS_ROUTES,

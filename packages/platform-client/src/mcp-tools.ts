@@ -7187,7 +7187,7 @@ export const SPECS_MCP_TOOLS = {
     access: 'write',
     title: 'Suggest a spec change',
     description:
-      'Propose an insert, delete or replace in a spec document, anchored by quoting its text, with a note saying why; or, with at: end, new paragraphs, list items or sections after its last block. A person accepts or rejects it in the editor; never edit spec files in the repository instead.',
+      'Propose an insert, delete or replace in a spec document, anchored by quoting its text, with a note saying why; or, with at: end, new paragraphs, list items or sections after its last block. A person accepts or rejects it; never edit spec files in the repository instead.',
     input: SuggestSpecChangeInput,
     output: SuggestSpecChangeOutput,
   }),
@@ -7537,7 +7537,7 @@ export const SPECS_MCP_TOOLS = {
     agentOnly: true,
     title: "Save a workflow's progress",
     description:
-      "Save where a guided workflow stands in a project, replacing what was saved: call it after each step the person confirmed, so that a later chat resumes from there. It changes no document. The project's people see it: write the feature names and the note for them.",
+      "Save where a guided workflow stands in a project, replacing what was saved: call it after each step the person confirmed, so a later chat resumes there. It changes no document. The project's people see it: write the feature names and the note for them.",
     input: SetWorkflowStateInput,
     output: WorkflowStateOutput,
   }),

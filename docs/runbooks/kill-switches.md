@@ -1121,7 +1121,7 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
   ([../specs/ask-the-agent.md](../specs/ask-the-agent.md#longer-work)). Off, a new request has one answer of 3 minutes, as before. Work that goes on at
   that moment ends with its part; what is on its cards stays and can be created.
 - **A page that the agent proposed** is made with its text in one step, and the pages of a chat or a run are listed with their flags before
-  ([../specs/ask-the-agent.md](../specs/ask-the-agent.md#take-over-pages-that-the-agent-wrote)). Off, **Create** makes the page with its title, and its text
+  ([../specs/ask-the-agent.md](../specs/ask-the-agent.md#take-over-what-the-agent-wrote)). Off, **Create** makes the page with its title, and its text
   arrives as suggestions, as before; the three lists are refused (403 `feature_disabled`). Pages that were made with their text stay as they are.
 - **A long recovery run** reads Knowledge and the copied tickets beside the code, each criterion says where it comes from, and what no code does stands under
   "Only on paper" ([../specs/recovery-runs.md](../specs/recovery-runs.md#what-a-run-reads)). Off, a run that began with it reads the code alone from its next

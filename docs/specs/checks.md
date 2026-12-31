@@ -329,7 +329,7 @@ That happens three times at most.
 - **Under the requirement**, in a box: "Open question.", what nobody says, and a button for each answer. **Ask …** asks the person who might know in a comment.
   **Something else …** opens the comment, for an answer in your own words. When somebody changed the line, the answers go and the question stays. A page with
   very many flags has them folded, with one press to open all.
-- **In the list of the pages that the agent wrote** ([Take over](ask-the-agent.md#take-over-pages-that-the-agent-wrote)): what the check left open is a flag of
+- **In the list of the pages that the agent wrote** ([Take over](ask-the-agent.md#take-over-what-the-agent-wrote)): what the check left open is a flag of
   its page.
 
 **How long and how much.** It is one agent job on the project's quick model. It has the limits of all agent jobs, and one of its own: 60 % of what the

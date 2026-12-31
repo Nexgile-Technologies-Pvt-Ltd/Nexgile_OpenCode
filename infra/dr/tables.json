@@ -825,6 +825,15 @@
   "own_machines": {
     "optional": true
   },
+  "page_sends": {
+    "optional": true
+  },
+  "page_take_pages": {
+    "optional": true
+  },
+  "page_takes": {
+    "optional": true
+  },
   "parity_closing_checks": {
     "optional": true
   },

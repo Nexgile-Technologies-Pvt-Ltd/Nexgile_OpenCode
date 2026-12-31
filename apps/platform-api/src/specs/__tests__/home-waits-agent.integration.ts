@@ -56,6 +56,7 @@ beforeAll(async () => {
   }
   sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
   await ensureInternalAgentClient(w.t.db)
+  await flag('specs.full_depth', true)
 }, 120_000)
 
 afterAll(async () => {
@@ -118,6 +119,7 @@ const SAYS: Record<ProjectWaitKind, { title: string | null; asked: string; fact:
   contract_clause: { title: 'The shop hands over its data.', asked: 'read it', fact: /Its number: 2\.4/, link: /\/demands\?list=[0-9a-f-]{36}&demand=[0-9a-f-]{36}$/ },
   restricted_text: { title: null, asked: 'decide', fact: /- 1 text$/m, link: /\/waiting-texts$/ },
   expert_question: { title: null, asked: 'answer', fact: /- 2 questions to answer$/m, link: /\/checks$/ },
+  sent_page: { title: null, asked: 'read it', fact: /- 1 page$/m, link: /\/take-over\?sent=1$/ },
   rule_check: { title: null, asked: 'answer', fact: /- 1 rule$/m, link: /\/checks\?first=rules$/ },
   rule_sample: { title: 'The old till', asked: 'answer', fact: /rules of an old system that chance picked[^\n]*\n(?:- [^\n]*\n)*- 3 rules$/m, link: /\/old-system\?system=[0-9a-f-]{36}&step=experts$/ },
   question_set: { title: 'Before we build the basket', asked: 'answer', fact: /- 1 question$/m, link: /\/answer\/[^/]+\/[0-9a-f-]{36}$/ },

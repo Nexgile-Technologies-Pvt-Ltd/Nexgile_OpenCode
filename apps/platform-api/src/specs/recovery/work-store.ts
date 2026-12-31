@@ -334,6 +334,14 @@ export async function recoveryDocumentCreated(tx: OrgTx, made: { messageId: stri
   return { children: rows.map((r) => r.id), designs: designs.map((r) => r.id) }
 }
 
+/** BIG-3: the page was taken back: the run has a document that waits again, and what it found of the page's rules is of that one. */
+export async function recoveryDocumentTakenBack(tx: OrgTx, documentId: string): Promise<void> {
+  await tx.named('specs.recovery.verdicts_back')`
+    update rule_verdicts v set recovery_document_id = d.id, document_id = null, rule_id = null from recovery_documents d
+    where v.org_id = ${tx.orgId} and v.document_id = ${documentId} and d.org_id = v.org_id and d.document_id = v.document_id and d.run_id = v.run_id`
+  await tx.named('specs.recovery.document_back')`update recovery_documents set document_id = null where org_id = ${tx.orgId} and document_id = ${documentId}`
+}
+
 /** What the key of a page's title begins with; a title's own key has no such sign. */
 const PAGE_KEY = 'page:'
 
