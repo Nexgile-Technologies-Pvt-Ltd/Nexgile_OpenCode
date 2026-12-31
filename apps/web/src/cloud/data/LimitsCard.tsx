@@ -24,7 +24,7 @@ export function LimitsCard({ connection, onSave }: { connection: DataConnection;
   const { limits, price, may } = connection
   const costs = [price.perTerabyte !== null && t('web.data.limits.perTerabyteValue', { amount: formatDollars(price.perTerabyte) }), price.perHour !== null && t('web.data.limits.perHourValue', { amount: formatDollars(price.perHour) })].filter((one) => one !== false)
   return (
-    <SettingsCard id="data-limits" title={t('web.data.limits.title')} icon={Gauge} subtitle={t('web.data.limits.about')} toolbar={may.manage ? <SecondaryButton aria-haspopup="dialog" onClick={() => setOpen(true)} data-change-limits="">{t('web.data.change')}</SecondaryButton> : undefined}>
+    <SettingsCard id="data-limits" title={t('web.data.limits.title')} icon={Gauge} subtitle={t('web.data.limits.about')} toolbar={may.manage ? <SecondaryButton aria-haspopup="dialog" onClick={() => setOpen(true)} data-change-limits="" aria-label={t('web.data.changeOf', { what: t('web.data.limits.title') })}>{t('web.data.change')}</SecondaryButton> : undefined}>
       <dl className="flex min-w-0 flex-col">
         <Fact label={t('web.data.limits.question')} name="question">{t('web.data.limits.questionValue', { size: sizeOf(limits.bytes), seconds: formatNumber(limits.seconds), count: limits.rows, rows: formatNumber(limits.rows) })}</Fact>
         <Fact label={t('web.data.limits.day')} name="day">{t('web.data.limits.dayValue', { size: sizeOf(limits.personDayBytes) })}</Fact>

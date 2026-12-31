@@ -66650,6 +66650,7 @@
   "web.data.andMore_one": "{{names}} and {{number}} more",
   "web.data.andMore_other": "{{names}} and {{number}} more",
   "web.data.change": "Change",
+  "web.data.changeOf": "Change: {{what}}",
   "web.data.check.about": "The platform goes the whole way that a question goes, and tries to make a table. Only a refusal proves that the account can only read. It is done again every day.",
   "web.data.check.answer.no": "no",
   "web.data.check.answer.not_tested": "not tested",

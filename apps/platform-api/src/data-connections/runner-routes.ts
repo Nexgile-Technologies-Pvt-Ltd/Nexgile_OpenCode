@@ -31,9 +31,17 @@ type Routes = typeof ROUTES
 
 const NOTHING: RunnerData = { databases: [], tables: null, named: null }
 
+/** This person is in this workspace now. One that is being deleted has nobody in it. */
+async function isIn(tx: OrgTx, workspaceId: string, person: string): Promise<boolean> {
+  if (!(await personAt(tx, workspaceId, person))) return false
+  const [there] = await tx.named('data.workspace_there')<{ id: string }>`
+    select id from workspaces where org_id = ${tx.orgId} and id = ${workspaceId} and desired_state <> 'deleted' and state not in ('deleting', 'deleted')`
+  return there !== undefined
+}
+
 /** Who asks, as the page knows them. Null: they are not in this workspace, or may not ask a database. */
 async function askerIn(tx: OrgTx, workspaceId: string, person: string): Promise<{ userId: string; manages: boolean } | null> {
-  if (!(await personAt(tx, workspaceId, person))) return null
+  if (!(await isIn(tx, workspaceId, person))) return null
   const standing = await standingIn(tx, person)
   return standing && memberAllows(standing, 'data.ask') ? { userId: person, manages: memberAllows(standing, 'data.manage') } : null
 }
@@ -115,7 +123,7 @@ export function dataRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)):
           const of = { orgId, connectionId: found.row.id, ...found.who, statement: body.statement }
           try {
             if (body.isEstimate) return { line: 'estimate', estimate: await estimate(env, of, signal) }
-            const { question, answer } = await ask(env, { ...of, questionId: body.id, workspaceId, sessionId: body.sessionId, title: body.title ?? body.statement.trim().replace(/\s+/g, ' ').slice(0, DATA_LIMITS.titleChars), isHere: async (tx) => (await personAt(tx, workspaceId, body.personId)) !== null }, signal)
+            const { question, answer } = await ask(env, { ...of, questionId: body.id, workspaceId, sessionId: body.sessionId, title: body.title ?? body.statement.trim().replace(/\s+/g, ' ').slice(0, DATA_LIMITS.titleChars), isHere: (tx) => isIn(tx, workspaceId, body.personId) }, signal)
             ctx.log.info('A session asked a database', { event: 'data.session_asked', org_id: orgId, workspace_id: workspaceId, runner_instance_id: runnerInstanceId, connection_id: of.connectionId, question_id: body.id, state: question.state, reason: question.reason, rows: question.rows, ms: question.ms })
             const { id, state, reason, message, statedBytes, readBytes, usd, ms, at } = question
             return { line: 'answer', answer: { id, state, reason, message, statedBytes, readBytes, usd, ms, at: at.toISOString(), rows: answer } }

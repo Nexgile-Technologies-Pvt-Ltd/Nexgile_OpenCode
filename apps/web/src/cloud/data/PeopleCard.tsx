@@ -27,7 +27,7 @@ export function PeopleCard({ connection, onSave }: { connection: DataConnection;
   const [isOpen, setOpen] = useState(false)
   const { audience, people } = connection
   return (
-    <SettingsCard id="data-people" title={t('web.data.people.title')} icon={Users} subtitle={t('web.data.people.about')} toolbar={<SecondaryButton aria-haspopup="dialog" onClick={() => setOpen(true)} data-change-people="">{t('web.data.change')}</SecondaryButton>}>
+    <SettingsCard id="data-people" title={t('web.data.people.title')} icon={Users} subtitle={t('web.data.people.about')} toolbar={<SecondaryButton aria-haspopup="dialog" onClick={() => setOpen(true)} data-change-people="" aria-label={t('web.data.changeOf', { what: t('web.data.people.title') })}>{t('web.data.change')}</SecondaryButton>}>
       <p className="text-label wrap-anywhere" data-audience={audience}>
         {audience === 'everyone' ? t('web.data.people.everyone') : people.length === 0 ? t('web.data.people.nobody') : namesOf(people.map(({ name }) => name ?? t('web.data.record.gone')), t)}
       </p>
