@@ -139,7 +139,7 @@ test('the normal way: the repository and a picked home folder, without its keys,
   })
 })
 
-const inside = (workspace: Workspace, script: string, user = '10001'): string => docker('exec', '-u', user, containerOf(workspace), 'sh', '-c', `cd "$(dirname "$(find /data/workspace -maxdepth 6 -name .git 2>/dev/null | head -1)")" && ${script}`)
+const inside = (workspace: Workspace, script: string, user = '10001'): string => docker('exec', '-u', user, containerOf(workspace), 'sh', '-c', `cd "$(dirname "$(find /data/workspace -maxdepth 6 -name .git -not -path '*/.index/*' 2>/dev/null | head -1)")" && ${script}`)
 const settingsPage = (page: Page, name: string) => page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name, exact: true })
 
 test('who only looks on takes nothing over, also not by calling it, and another organisation finds nothing', async ({ page, browser, org, fakeGithub, fakeModel, addMember, signInAs }) => {
@@ -252,11 +252,13 @@ test('on a phone, in both themes, with the keyboard alone, and with names of eve
   await page.setViewportSize({ width: 1280, height: 900 })
   await openPage(page, org, workspace)
   const commands = group(page, 'command-repository')
-  const title = commands.getByRole('button', { name: '2 commands', exact: true })
+  const title = commands.getByRole('button', { name: '3 commands', exact: true })
   await title.focus()
   await page.keyboard.press('Enter')
   await expect(title).toHaveAttribute('aria-expanded', 'true')
-  await expect(commands.getByTestId('setup-entry')).toHaveCount(2)
+  await expect(commands.getByTestId('setup-entry')).toHaveCount(3)
+  // The app has a /review of its own
+  await expect(commands.getByText('/review has another use here, so it gets another name.')).toBeVisible()
   await expect(commands.getByText('/Ärger 🚀 <b>fett<b>').first()).toBeVisible()
   await shot(page, 'open')
   const hook = group(page, 'hook-repository')
@@ -301,7 +303,7 @@ test('@speed 1,000 entries are there in under a second, and can be searched', as
   })
   await test.info().attach('measured', { body: samples.join(' ms, '), contentType: 'text/plain' })
   test.info().annotations.push({ type: 'measured', description: samples.join(' ms, ') })
-  await page.getByRole('searchbox', { name: b('searchLabel') }).fill('many-777')
+  await page.getByRole('searchbox', { name: b('searchLabel') }).fill('many-377')
   await expect(page.getByTestId('setup-entry')).toHaveCount(1)
   await page.getByRole('searchbox', { name: b('searchLabel') }).fill('nothing like this')
   await expect(page.getByText(b('noMatch'))).toBeVisible()
