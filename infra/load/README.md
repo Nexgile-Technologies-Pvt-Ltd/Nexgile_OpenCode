@@ -66,7 +66,8 @@ bun run load:run --scenario S1 --env local --scale 1 --duration 1h
   `bun infra/load/specs/record.ts --project <KEY>` opens every page of a project of the local stack in a browser and writes the file. It
   takes ten minutes, and works with `bun run local:dev --local-db` too. Its first lines say how to make the project.
 - **On Linux each of the two programs gets one processor,** as on a machine of the product. For numbers that count, nothing else runs beside it.
-- **`WALK_PROFILE=<folder>`** writes there where each program spent its time.
+- **`WALK_PROFILE=<folder>`** writes there where each program spent its time. `DATABASE_POOL_MAX` is how many connections each of the two
+  programs may open (20, as in the product).
 - `bun run test:platform infra/load/specs` is the same walk through a tenth of the product, in some five minutes. It asks whether
   anything is lost, doubled or shown to the wrong person, not how fast the pages are.
 

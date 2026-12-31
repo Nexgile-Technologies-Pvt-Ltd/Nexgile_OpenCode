@@ -39,7 +39,7 @@ export const S1: Scenario = {
       const at = (p: number) => (allPages.length === 0 ? null : Math.round(allPages[Math.min(allPages.length - 1, Math.ceil(allPages.length * p) - 1)]!))
       return {
         load: S1.plan(scale),
-        limits: { secondsBetweenActs: (READ_MS[0] + READ_MS[1]) / 2_000, databaseConnectionsPerProgram: 20, processorsPerProgram: pinnedTo(0).length > 0 ? 1 : null, budgetPageMs: 1_000 },
+        limits: { secondsBetweenActs: (READ_MS[0] + READ_MS[1]) / 2_000, databaseConnectionsPerProgram: Number(process.env.DATABASE_POOL_MAX ?? 20), processorsPerProgram: pinnedTo(0).length > 0 ? 1 : null, budgetPageMs: 1_000 },
         environment: { programs: 'platform-api as api and as worker', database: ((await world.sql<Array<{ version: string }>>`select version()`)[0]?.version ?? '').split(' on ')[0] },
         metrics: {
           'specs.pages_over': done.pages.filter((one) => one.isOver).length,
