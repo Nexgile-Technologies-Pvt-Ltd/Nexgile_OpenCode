@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto'
 import { domainToASCII } from 'node:url'
-import type { StudioHosted } from '@nexgile/platform-client'
+import { isNamedHost, type StudioHosted } from '@nexgile/platform-client'
 import type { HostedRegion } from './settings.ts'
 
 /** Two words at the end that belong to nobody: `*.co.uk` would be half a country. */
@@ -46,7 +46,8 @@ export function ownAddresses({ studioAddress, region, signIn }: OwnAddressesOf):
   add(entryOf(studioAddress), 'studio')
   if (region.buckets) add(entryOf(region.buckets.address), 'files')
   if (region.copies && 'buckets' in region.copies) add(entryOf(region.copies.buckets.address), 'copies')
-  if (signIn) for (const one of [entryOf(signIn.issuer), ...(signIn.hosts ?? [])]) add(one, 'sign_in')
+  // a service may say of itself that a part of it is at a number: with one in its list the gateway would not begin, and with it the whole Runtime
+  if (signIn) for (const one of [entryOf(signIn.issuer), ...(signIn.hosts ?? [])]) if (one !== null && isNamedHost(one.replace(/:\d+$/, ''))) add(one, 'sign_in')
   return all.slice(0, 12)
 }
 
