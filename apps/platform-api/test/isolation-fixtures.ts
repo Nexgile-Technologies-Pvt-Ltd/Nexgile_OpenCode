@@ -5430,9 +5430,8 @@ function publicCodeFixture(request: (ids: { repositoryId: string }) => { query?:
       await ctx.world.t.admin`
         insert into public_code_settings (org_id, is_on, rules, service_address, service_agreed_at, changed_at) values (${A(ctx)}, true, ${{ permissive: 'note', weak: 'note', strong: 'rewrite', unknown: 'note' }}::jsonb, ${`https://${host}`}, ${at}, ${at})
         on conflict (org_id) do update set service_address = excluded.service_address`
-      const rest = request({ repositoryId: r.repoId })
-      const make = (orgId: string): FixtureRequest => ({ params: { orgId }, ...rest })
-      return { input: make(A(ctx)), ids: [r.id, r.repoId, r.login, r.fullName, id, branch, path, project, host], mixed: make(B(ctx)) }
+      // No `mixed`: a route here takes no id of A in its place. The filter `repositoryId` finds nothing at B (routes.integration.ts)
+      return { input: { params: { orgId: A(ctx) }, ...request({ repositoryId: r.repoId }) }, ids: [r.id, r.repoId, r.login, r.fullName, id, branch, path, project, host] }
     },
   }
 }
