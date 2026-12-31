@@ -40,6 +40,11 @@ describe('failingTestFiles', () => {
     expect(failingTestFiles(output)).toEqual(['packages/shared/src/b.test.ts'])
   })
 
+  it('names a file whose process ended in the middle, beside others', () => {
+    const output = ['a.test.ts:', '(pass) a [0.04ms]', '', 'c.test.ts:', '✗ c.test.ts (worker crashed: SIGKILL)', '', 'd.test.ts:', '✗ a sentence of a test'].join('\n')
+    expect(failingTestFiles(output)).toEqual(['c.test.ts'])
+  })
+
   it('reads the isolated runs that follow the main run, each with its own header', () => {
     const output = [
       'packages/a/x.test.ts:',

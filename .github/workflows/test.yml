@@ -110,9 +110,9 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          bun scripts/ci/unit-part.ts ${{ matrix.part }}/6 2>&1 | tee "$RUNNER_TEMP/unit-output.txt"
+          bun scripts/ci/unit-part.ts ${{ matrix.part }}/6 "$RUNNER_TEMP/failing-test-files.txt" 2>&1 | tee "$RUNNER_TEMP/unit-output.txt"
 
-      # The list DSK-06 (Windows), DSK-12 (macOS) and DSK-11 (Linux) work from.
+      # The list DSK-06 (Windows), DSK-12 (macOS) and DSK-11 (Linux) work from. A file that passed alone is not in it
       - name: List failing test files
         if: failure()
         shell: bash
@@ -120,9 +120,8 @@ jobs:
           {
             echo "### Failing test files (${{ matrix.os }}, part ${{ matrix.part }})"
             echo ""
-            bun scripts/ci/failing-test-files.ts "$RUNNER_TEMP/unit-output.txt" | sed 's/^/- /'
+            sed 's/^/- /' "$RUNNER_TEMP/failing-test-files.txt"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          bun scripts/ci/failing-test-files.ts "$RUNNER_TEMP/unit-output.txt" > "$RUNNER_TEMP/failing-test-files.txt"
 
       - name: Upload the failing test files
         if: failure()

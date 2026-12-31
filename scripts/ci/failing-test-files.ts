@@ -13,7 +13,8 @@
 import { readFileSync } from 'fs'
 
 const HEADER = /^(?:::group::)?(\S.*?\.(?:test|spec|isolated)\.[cm]?[jt]sx?|\S.*?_(?:test|spec)\.[cm]?[jt]sx?):$/
-const FAILURE = /^\(fail\) |^# Unhandled error between tests|^error: Cannot find module/
+/** With `--parallel` a file whose process ended in the middle is `✗ <file> (worker crashed: SIGKILL)`. */
+const FAILURE = /^\(fail\) |^✗ .*\(worker crashed|^# Unhandled error between tests|^error: Cannot find module/
 /** The end of one `bun test` run: its totals, or a recap of the failed tests that names no file. */
 const RUN_END = /^\s*\d+ (?:pass|fail)$|^\d+ tests? failed:$|^Ran \d+ tests? across/
 

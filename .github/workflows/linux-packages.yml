@@ -464,7 +464,7 @@ jobs:
         run: |
           uname -m
           set -o pipefail
-          bun scripts/ci/unit-part.ts ${{ matrix.part }}/6 2>&1 | tee "$RUNNER_TEMP/unit-output.txt"
+          bun scripts/ci/unit-part.ts ${{ matrix.part }}/6 "$RUNNER_TEMP/failing-test-files.txt" 2>&1 | tee "$RUNNER_TEMP/unit-output.txt"
 
       - name: List the failing test files
         if: ${{ failure() }}
@@ -472,5 +472,5 @@ jobs:
           {
             echo "### Failing test files on arm64 (part ${{ matrix.part }}; compare with the x64 unit jobs of the same commit)"
             echo
-            bun scripts/ci/failing-test-files.ts "$RUNNER_TEMP/unit-output.txt" | sed 's/^/- /'
+            sed 's/^/- /' "$RUNNER_TEMP/failing-test-files.txt"
           } >> "$GITHUB_STEP_SUMMARY"

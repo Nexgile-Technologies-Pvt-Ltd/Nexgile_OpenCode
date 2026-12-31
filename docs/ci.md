@@ -100,7 +100,10 @@ job's own limit (two macOS e2e shards on 3 Dec 2026, runs 47016844775 and 470392
   `fail-fast: false`): uv (for the Office export tools), then `bun scripts/ci/unit-part.ts <part>/6`, which
   builds the Pi agent bundle and runs `bun test --parallel --shard=<part>/6`: each processor takes a file at a time,
   and each file has its own globals. Part 1 then also runs `scripts/run-isolated-tests.ts` (each `*.isolated.ts`
-  file in its own `bun test ./<file>` process), also when a file before was red. In one job, one file after the
+  file in its own `bun test ./<file>` process), also when a file before was red. A red file of the parallel run runs
+  once more alone, and that counts: some tests measure how long something takes, and beside three others on a busy
+  machine they can be red for that alone. Such a file is named in a warning of the run, since a test can also have
+  found two things that meet; look at one that comes back. With more than 20 red files none runs again. In one job, one file after the
   other, the suite came to no end any more: on 31 Dec 2026 the Linux job was stopped at 60 minutes with 956 of 6,811
   files done (run 52878227212), and `main` had red tests behind them that nobody saw. To see what one part of GitHub
   did, run the same command here; `bun run test` still runs everything in one process. When the parts come near
@@ -110,8 +113,8 @@ job's own limit (two macOS e2e shards on 3 Dec 2026, runs 47016844775 and 470392
   `continue-on-error: true` until DSK-06 is done and it passes on Bun 1.4.4
   (Bun 1.3.10 crashed there partway through the suite). When the job fails it
   lists the failing test files in
-  the job summary and uploads them (`unit-failures-<os>-<part>`, 14 days), using
-  `scripts/ci/failing-test-files.ts` on the saved output. In the nightly run and
+  the job summary and uploads them (`unit-failures-<os>-<part>`, 14 days), read
+  from the output by `scripts/ci/failing-test-files.ts`. In the nightly run and
   runs by hand part 2 on Windows then runs `bun run typecheck:all`, also when the
   tests failed: `bun run` goes through Bun Shell on Windows (see
   [Scripts that run on Windows](#ci-guards)). A run started by hand

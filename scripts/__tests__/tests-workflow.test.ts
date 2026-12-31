@@ -83,7 +83,7 @@ describe('test.yml', () => {
       const unit = job as { name: string; 'timeout-minutes': number; strategy: { 'fail-fast': boolean; matrix: { part: number[] } } }
       expect(unit).toMatchObject({ name, 'timeout-minutes': 60, strategy: { 'fail-fast': false, matrix: { part: [1, 2, 3, 4, 5, 6] } } })
       // a pipe into the saved output must not hide the exit code
-      expect(run).toMatch(/set -o pipefail\nbun scripts\/ci\/unit-part\.ts \$\{\{ matrix\.part \}\}\/6 2>&1 \| tee /)
+      expect(run).toMatch(/set -o pipefail\nbun scripts\/ci\/unit-part\.ts \$\{\{ matrix\.part \}\}\/6 "\$RUNNER_TEMP\/failing-test-files\.txt" 2>&1 \| tee /)
     }
     // Two parts of one system must not write over each other's list of what is red
     expect(workflow.jobs.unit!.steps!.find(s => s.name === 'Upload the failing test files')!.with).toMatchObject({ name: 'unit-failures-${{ matrix.os }}-${{ matrix.part }}' })
