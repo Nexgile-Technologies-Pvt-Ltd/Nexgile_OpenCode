@@ -88,8 +88,9 @@ test.describe('sources that people sign in to themselves (CTL-7)', () => {
     await dialog.locator('[data-whose-sign-in-save]').click()
     await expect(dialog).toHaveCount(0)
     await expect(whose(admin)).toHaveAttribute('data-whose-sign-in', 'own')
-    // the platform asks there, so what the workspace may reach plays no part
-    await expect(admin.getByText(en('cloud.sources.notReachable'))).toHaveCount(0)
+    // the platform asks there, so what the workspace may reach plays no part; and the page says so at once, not when the workspace has heard of it
+    await expect(admin.getByText(en('cloud.sources.notReachable'))).toHaveCount(0, { timeout: 3_000 })
+    await expect(admin.getByTestId('source-sign-in')).toHaveCount(0, { timeout: 3_000 })
 
     // Mia and Eddie look at the same chat
     const session = await owner.call<{ id: string }>('sessions:create', engine, { permissionMode: 'allow-all', llmConnection: 'pi-api-key', workingDirectory: 'none', enabledSourceSlugs: [slug] })

@@ -255,8 +255,8 @@ export interface HostSourceSignIns {
   /** In a chat that waits for the person: the button with which they sign in, its `children` beside it, and below them what became of it. */
   SignIn: ComponentType<{ card: SourceSignInCard; onSignedIn(): void; children: ReactNode }>
   /** On the page of a source: whose sign-in is used, the person's own, and for administrators all the others. Draws nothing where nobody has
-   *  one. `onChanged`: what the source has for this person is not what it was. */
-  OfSource: ComponentType<{ slug: string; name: string; onChanged(): void }>
+   *  one. `onChanged`: what the source has for this person is not what it was. `onWhose`: whose sign-in is used, null while that is not known. */
+  OfSource: ComponentType<{ slug: string; name: string; onChanged(): void; onWhose(mode: 'all' | 'own' | 'both' | null): void }>
 }
 
 /**

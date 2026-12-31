@@ -71,3 +71,16 @@ export function deriveConnectionStatus(source: {
 export function statusAfterToolsRequest(status: ShownSourceStatus, serverFailed: boolean): ShownSourceStatus {
   return serverFailed && status === 'connected' ? 'failed' : status
 }
+
+type OfSignIns = { ownSignIn?: { id: string; mode: 'own' | 'both' } }
+
+/** Whether a page that shows one of them has nothing to draw anew for the other. */
+export function isSameSource<S extends OfSignIns & { config: object }>(a: S, b: S): boolean {
+  return JSON.stringify([a.config, a.ownSignIn]) === JSON.stringify([b.config, b.ownSignIn])
+}
+
+/** The source with what the host says of whose sign-in is used there (CTL-7); null: the host says nothing. */
+export function withWhoseSignIn<S extends OfSignIns>(source: S | null, mode: 'all' | 'own' | 'both' | null): S | null {
+  if (!source || mode === null || mode === (source.ownSignIn?.mode ?? 'all')) return source
+  return { ...source, ownSignIn: mode === 'all' ? undefined : { id: source.ownSignIn?.id ?? '', mode } }
+}
