@@ -647,6 +647,19 @@ export const FLAGS = [
     enforcedIn: 'modules/previews/door.ts, handlers.ts (previews.open and previews.unlock) and making.ts (runner.previews.create), and the runner, through the heartbeat (apps/cloud-runner/src/previews.ts)',
   },
   {
+    key: 'cloud.shared_chats',
+    description:
+      'One chat of a workspace, shared with people or groups of the organisation (SHW-4): they read along on a page of its own, or write in it, without a place in the workspace and without seeing anything else of it; their page is a copy that the workspace sends, without secrets and without what was left out. Off by default, until the release notes say it. Off: nobody shares, reads or writes that way (403 feature_disabled) and the workspaces send nothing; what is shared stays as it is, and whoever shares it can still end it.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['sharedChats.ofChat', 'sharedChats.look', 'sharedChats.give', 'sharedChats.hide', 'sharedChats.open', 'sharedChats.entries', 'sharedChats.file', 'sharedChats.say', 'sharedChats.answer'] },
+    enforcedIn: 'cowork/shares/runner.ts, for what the runners send and get (runner.sharedChats.*); sharedChats.list, take, end and the rules work whatever this says; the web app through useFlag',
+  },
+  {
     key: 'cloud.web_editor',
     description:
       'The editor that developers know, in the browser (SHW-6): whoever may change files and use the terminal in a workspace opens an open build of VS Code there, at a file, a thread or the changes, each person with their own settings and extensions, which come along into their next workspace. A workspace gets it when somebody opens it for the first time. It needs the preview domain (PLATFORM_PREVIEWS_ADDRESS). Off by default, until the release notes say it. While it is off nobody opens one (403 feature_disabled), its addresses lead nowhere within seconds, and the runners end those that run; the settings that people have are kept, and each person can have theirs forgotten.',

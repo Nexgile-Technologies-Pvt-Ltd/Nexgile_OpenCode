@@ -34,6 +34,7 @@ export const SETTING_REQUESTS = {
   containers: ['orgs.containers.set'],
   previews: ['previews.saveRules'],
   'published-pages': ['publications.saveRules'],
+  'shared-chats': ['sharedChats.saveRules'],
   addresses: ['addressList.set'],
   'ai-connections': ['ai.connections.update', 'ai.connections.rotateKey', 'ai.connections.delete'],
   'ai-use': ['ai.use.put'],

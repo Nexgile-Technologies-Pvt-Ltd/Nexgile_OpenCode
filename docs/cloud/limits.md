@@ -632,6 +632,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.runFilms.part` (PUT /internal/v1/runner/run-films/:filmId/parts/:partNumber) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CWK-5 |
 | `runner.runFilms.picture` (PUT /internal/v1/runner/run-films/:filmId/pictures/:place) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CWK-5 |
 | `runner.secrets` (GET /internal/v1/runner/secrets) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
+| `runner.sharedChats.copy` (GET /internal/v1/runner/shared-chats/:sharedChatId) | runner instance | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `runner.sharedChats.file` (PUT /internal/v1/runner/shared-chats/:sharedChatId/files/:key) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `runner.sharedChats.gone` (POST /internal/v1/runner/shared-chats/:sharedChatId/gone) | runner instance | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `runner.sharedChats.list` (GET /internal/v1/runner/shared-chats) | runner instance | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `runner.sharedChats.taken` (POST /internal/v1/runner/shared-chats/words/:wordsId/taken) | runner instance | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `runner.sharedChats.tell` (POST /internal/v1/runner/shared-chats/:sharedChatId) | runner instance | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
 | `runner.sourceSignIns.create` (POST /internal/v1/runner/source-sign-ins) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-16 |
 | `runner.specsAccess` (POST /internal/v1/runner/specs-access) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | CWK-1 |
 | `runner.spend` (POST /internal/v1/runner/spend) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
@@ -704,6 +710,20 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `setupHandovers.lookup` (POST /api/v1/setup-handovers/lookup) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `setupHandovers.lookup` (POST /api/v1/setup-handovers/lookup) | IP address | 2,000 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `setupHandovers.mine` (GET /api/v1/me/setup-handovers) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `sharedChats.answer` (POST /api/v1/orgs/:orgId/shared-chats/:sharedChatId/answer) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `sharedChats.end` (DELETE /api/v1/orgs/:orgId/shared-chats/:sharedChatId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `sharedChats.entries` (GET /api/v1/orgs/:orgId/shared-chats/:sharedChatId/entries) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `sharedChats.file` (GET /api/v1/orgs/:orgId/shared-chats/:sharedChatId/files/:key) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `sharedChats.give` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/shared-chats/:chatId/people) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `sharedChats.hide` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/shared-chats/:chatId/hides) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `sharedChats.list` (GET /api/v1/orgs/:orgId/shared-chats) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `sharedChats.look` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/shared-chats/:chatId/look) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `sharedChats.ofChat` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/shared-chats/:chatId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `sharedChats.open` (GET /api/v1/orgs/:orgId/shared-chats/:sharedChatId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `sharedChats.rules` (GET /api/v1/orgs/:orgId/shared-chat-rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `sharedChats.saveRules` (PUT /api/v1/orgs/:orgId/shared-chat-rules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `sharedChats.say` (POST /api/v1/orgs/:orgId/shared-chats/:sharedChatId/messages) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `sharedChats.take` (DELETE /api/v1/orgs/:orgId/shared-chats/:sharedChatId/people/:personId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
 | `skills.library.approve` (POST /api/v1/orgs/:orgId/skills/:skillId/versions/:version/approve) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
 | `skills.library.bundle` (GET /api/v1/orgs/:orgId/skills/:skillId/versions/:version/bundle) | person | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
 | `skills.library.deprecate` (POST /api/v1/orgs/:orgId/skills/:skillId/deprecate) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
@@ -3017,6 +3037,10 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.runFilms.complete` | request | 1 MiB | — | 413 `payload_too_large` | CWK-5 |
 | A request body of `runner.runFilms.part` | request | 5 MiB | — | 413 `payload_too_large` | CWK-5 |
 | A request body of `runner.runFilms.picture` | request | 2 MiB | — | 413 `payload_too_large` | CWK-5 |
+| A request body of `runner.sharedChats.file` | request | 25 MiB | — | 413 `payload_too_large` | SHW-4 |
+| A request body of `runner.sharedChats.gone` | request | 1 MiB | — | 413 `payload_too_large` | SHW-4 |
+| A request body of `runner.sharedChats.taken` | request | 1 MiB | — | 413 `payload_too_large` | SHW-4 |
+| A request body of `runner.sharedChats.tell` | request | 1 MiB | — | 413 `payload_too_large` | SHW-4 |
 | A request body of `runner.sourceSignIns.create` | request | 1 MiB | — | 413 `payload_too_large` | WEB-16 |
 | A request body of `runner.specsAccess` | request | 1 MiB | — | 413 `payload_too_large` | CWK-1 |
 | A request body of `runner.spend` | request | 1 MiB | — | 413 `payload_too_large` | CTL-1 |
@@ -3038,6 +3062,11 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `settingsApi.change` | request | 512 KiB | — | 413 `payload_too_large` | CLI-10 |
 | A request body of `settingsApi.check` | request | 4 MiB | — | 413 `payload_too_large` | CLI-10 |
 | A request body of `settingsApi.create` | request | 512 KiB | — | 413 `payload_too_large` | CLI-10 |
+| A request body of `sharedChats.answer` | request | 256 KiB | — | 413 `payload_too_large` | SHW-4 |
+| A request body of `sharedChats.give` | request | 1 MiB | — | 413 `payload_too_large` | SHW-4 |
+| A request body of `sharedChats.hide` | request | 1 MiB | — | 413 `payload_too_large` | SHW-4 |
+| A request body of `sharedChats.look` | request | 1 MiB | — | 413 `payload_too_large` | SHW-4 |
+| A request body of `sharedChats.say` | request | 128 KiB | — | 413 `payload_too_large` | SHW-4 |
 | A request body of `skills.library.publish` | request | 10 MiB | — | 413 `payload_too_large` | SAG-03 |
 | A request body of `specs.agentChats.apply` | request | 1 MiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentChats.changeWaiting` | request | 512 KiB | — | 413 `payload_too_large` | TIM-4 |
@@ -3363,6 +3392,24 @@ What the chats and threads of every workspace are now, in one list ([all-work.md
 | A question that is answered in the list | entry | 1,000 characters and 4 suggested answers | — | the chat is opened to answer it | CLI-8 |
 | The last words of a chat | entry | 600 characters, for 30 days after its last change | — | the rest is in the chat | CLI-8 |
 
+## Shared chats
+
+One chat of a workspace, shared with people of the organisation ([share-a-chat.md](share-a-chat.md)).
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| People and groups that a chat is shared with | chat | 50 | — | 422 `limit_reached` | SHW-4 |
+| Chats that are shared at the same time | workspace | 200 | — | 422 `limit_reached` | SHW-4 |
+| How far away the day may be on which it ends | person or group | 366 days | — | 400 `validation_failed`; without a day it does not end by itself | SHW-4 |
+| Messages and steps in the copy | chat | 10,000 | — | the first ones are left out, and the page says so | SHW-4 |
+| A message, or what a step returned | message | 20,000 characters | — | the rest is left out, and the page says so | SHW-4 |
+| Files that the copy shows | chat | 1,000, at most 24 for each message and 25 MiB each | — | the page names the file and says why it is not there | SHW-4 |
+| What a reader writes | message | 20,000 characters | — | 400 `validation_failed` | SHW-4 |
+| Messages that wait for a workspace that sleeps | chat | 20 | — | 422 `limit_reached` | SHW-4 |
+| Messages and steps in one answer | request | 200 | — | the page asks for older ones when somebody goes up | SHW-4 |
+| How long a page waits for the next change | request | 25 seconds | — | an answer without a change; the page asks again | SHW-4 |
+| Steps that somebody leaves out, or lets through, one by one | chat | 2,000 of each | — | 400 `validation_failed` | SHW-4 |
+
 ## Storage
 
 Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
@@ -3397,6 +3444,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `run_film` | object | 32 MiB, kept until deleted | — | 413 `payload_too_large` | CWK-5 |
 | One object of class `run_film_picture` | object | 2 MiB, kept until deleted | — | 413 `payload_too_large` | CWK-5 |
 | One object of class `code_index` | object | 4 GiB, kept until deleted | — | 413 `payload_too_large` | WIS-1 |
+| One object of class `shared_chat_file` | object | 25 MiB, kept until deleted | — | 413 `payload_too_large` | SHW-4 |
 
 ## Notifications and email
 

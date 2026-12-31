@@ -744,6 +744,29 @@ const ofVisitor = (body: Record<string, unknown> = {}) => ({
   },
 })
 const WITH_THE_LINK = { exempt: 'public: a page that is for everybody with the link opens for whoever has it; every other name gets one answer (publications.integration.ts)' }
+/** SHW-4: a chat of a workspace of A that A's owner shared with A's editor, for writing. */
+async function aSharedChat(ctx: TwoOrgContext) {
+  const ws = await aWorkspace(ctx)
+  const [sharedChatId, personId, chatId, title] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `261231-secret-otter-${++n}`, `A secret chat ${n}`]
+  const now = new Date(ctx.world.clock.now)
+  const [{ admin }, { owner, editor }] = [ctx.world.t, ctx.members.A]
+  await admin`
+    insert into shared_chats (id, org_id, workspace_id, chat_id, title, hides, created_by, created_at, changed_at)
+    values (${sharedChatId}, ${A(ctx)}, ${ws.id}, ${chatId}, ${title}, ${'{"files":false,"until":null,"steps":[],"shown":[]}'}::text::jsonb, ${owner.userId}, ${now}, ${now})`
+  await admin`
+    insert into shared_chat_people (id, org_id, shared_chat_id, user_id, can, given_by, given_at) values (${personId}, ${A(ctx)}, ${sharedChatId}, ${editor.userId}, 'write', ${owner.userId}, ${now})`
+  return { workspaceId: ws.id, sharedChatId, personId, chatId, ids: [ws.id, ws.name, sharedChatId, personId, chatId, title] }
+}
+type SharedChatRowOfA = Awaited<ReturnType<typeof aSharedChat>>
+/** A route of a shared chat, by the chat in its workspace or by the number of what is shared. */
+const sharedChat = (more: (c: SharedChatRowOfA) => { params: Record<string, string>; query?: Record<string, string>; body?: object }): IsolationFixture => ({
+  setup: async (ctx) => {
+    const c = await aSharedChat(ctx)
+    const { params, ...rest } = more(c)
+    return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids: c.ids, mixed: { params: { orgId: B(ctx), ...params }, ...rest } }
+  },
+})
+const NOTHING_LEFT_OUT = { files: false, until: null, steps: [], shown: [] }
 
 /** A chat that A's owner is sending into a workspace of A. */
 async function aChatMove(ctx: TwoOrgContext): Promise<{ workspaceId: string; moveId: string; ids: string[] }> {
@@ -6805,6 +6828,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.chatMoves.part': { exempt: "a runner's session token names its workspace and organisation; a move out of another workspace or organisation is 404 (chat-moves-out.integration.ts)" },
   'runner.chatMoves.finish': { exempt: "a runner's session token names its workspace and organisation; a move out of another workspace or organisation is 404 (chat-moves-out.integration.ts)" },
   'runner.webEditor.settings': { exempt: "a runner's session token names its workspace and organisation; only what somebody has there who has an editor in it is changed (web-editor.integration.ts)" },
+  'runner.sharedChats.list': { exempt: "a runner's session token names its workspace and organisation, and only what is shared of that one is in the answer (shared-chats.integration.ts)" },
+  'runner.sharedChats.copy': { exempt: "a runner's session token names its workspace and organisation; a shared chat of another one is 404 (shared-chats.integration.ts)" },
+  'runner.sharedChats.tell': { exempt: "a runner's session token names its workspace and organisation; a shared chat of another one is 404 (shared-chats.integration.ts)" },
+  'runner.sharedChats.file': { exempt: "a runner's session token names its workspace and organisation; a shared chat of another one is 404 (shared-chats.integration.ts)" },
+  'runner.sharedChats.gone': { exempt: "a runner's session token names its workspace and organisation; a shared chat of another one is not touched (shared-chats.integration.ts)" },
+  'runner.sharedChats.taken': { exempt: "a runner's session token names its workspace and organisation; a message for another one is not touched (shared-chats.integration.ts)" },
   'runner.previews.create': { exempt: "a runner's session token names its workspace and organisation; an address is only ever made in that one (previews-sharing.integration.ts)" },
   'runner.codeIndex.report': { exempt: "a runner's session token names its workspace and organisation; a repository that workspace does not check out is 404 (runner-control.integration.ts)" },
   // OPS-10: an operator route on the internal listener; a cookie is no operator token (401), and it answers counts only
@@ -7813,6 +7842,33 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'publications.linkPage': WITH_THE_LINK,
   'publications.linkRows': WITH_THE_LINK,
   'publications.linkWrite': WITH_THE_LINK,
+  // SHW-4: a chat that A's owner shared with A's editor
+  'sharedChats.ofChat': sharedChat(({ workspaceId, chatId }) => ({ params: { workspaceId, chatId } })),
+  'sharedChats.look': sharedChat(({ workspaceId, chatId }) => ({ params: { workspaceId, chatId }, body: { hides: NOTHING_LEFT_OUT } })),
+  'sharedChats.give': {
+    setup: async (ctx) => {
+      const c = await aSharedChat(ctx)
+      const params = { workspaceId: c.workspaceId, chatId: c.chatId }
+      const body = { to: { userId: ctx.members.A.editor.userId }, can: 'read', until: null, was: { can: 'write', until: null } }
+      return { input: { params: { orgId: A(ctx), ...params }, body }, ids: c.ids, mixed: { params: { orgId: B(ctx), ...params }, body } }
+    },
+  },
+  'sharedChats.hide': sharedChat(({ workspaceId, chatId }) => ({ params: { workspaceId, chatId }, body: { hides: { ...NOTHING_LEFT_OUT, files: true }, revision: 1 } })),
+  'sharedChats.list': {
+    setup: async (ctx) => {
+      const { ids } = await aSharedChat(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { which: 'by_me' } }, ids }
+    },
+  },
+  'sharedChats.open': sharedChat(({ sharedChatId }) => ({ params: { sharedChatId } })),
+  'sharedChats.entries': sharedChat(({ sharedChatId }) => ({ params: { sharedChatId } })),
+  'sharedChats.file': sharedChat(({ sharedChatId }) => ({ params: { sharedChatId, key: 'a'.repeat(64) } })),
+  'sharedChats.say': sharedChat(({ sharedChatId }) => ({ params: { sharedChatId }, body: { id: Bun.randomUUIDv7(), text: 'Hello from somebody else' } })),
+  'sharedChats.answer': sharedChat(({ sharedChatId }) => ({ params: { sharedChatId }, body: { askId: 'q1', answer: { text: 'Yes' } } })),
+  'sharedChats.take': sharedChat(({ sharedChatId, personId }) => ({ params: { sharedChatId, personId } })),
+  'sharedChats.end': sharedChat(({ sharedChatId }) => ({ params: { sharedChatId } })),
+  'sharedChats.rules': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'sharedChats.saveRules': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { most: 'nobody', revision: 0 } }, ids: [] }) },
   // SHW-6: the editor of a person of A in a workspace of A
   'webEditor.state': {
     setup: async (ctx) => {

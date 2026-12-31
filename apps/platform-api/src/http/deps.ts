@@ -13,6 +13,7 @@ import { notConnectedDb } from '../database.ts'
 import { FlagService } from '../flags/flags.ts'
 import { hostedModelGate } from '../modules/ai-settings/hosted-model.ts'
 import { dbFlagSource } from '../flags/store.ts'
+import { SHARED_CHATS_CHANNEL } from '../cowork/shares/store.ts'
 import { ThreadFollowers } from '../cowork/threads/api/follow.ts'
 import { Lifecycle } from '../lifecycle.ts'
 import { ReadinessRegistry } from '../modules/health/readiness.ts'
@@ -228,6 +229,8 @@ export interface AppDeps {
   relays: RelayService
   /** DOR-2: the calls that wait for the next change of a thread. */
   threadFollowers: ThreadFollowers
+  /** The same for the pages of shared chats (SHW-4, cowork/shares/). */
+  sharedChatFollowers: ThreadFollowers
   /** Studio's requests that read whole packages wait here, so that they never hold every connection to the database (#1544). */
   packagePlaces: PackagePlaces
   /** STU-12: the Runtimes in the customers' networks that are connected with Studio. */
@@ -623,6 +626,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   )
   const lifecycle = overrides.lifecycle ?? new Lifecycle()
   const threadFollowers = overrides.threadFollowers ?? new ThreadFollowers({ db, logger, isDraining: () => lifecycle.draining })
+  const sharedChatFollowers = overrides.sharedChatFollowers ?? new ThreadFollowers({ db, logger, isDraining: () => lifecycle.draining, channel: SHARED_CHATS_CHANNEL })
   const threadCopies = overrides.threadCopies ?? new ThreadCopies({ db, queue: runners.queue, runners, callRunner: runnerCalls.callRunner, logger, metrics, now })
   return {
     knowledgeConnectors,
@@ -707,6 +711,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     incidentWebhooks: overrides.incidentWebhooks ?? (config.chatProgramsFakeUrl ? madeUpWebhooks(config.chatProgramsFakeUrl) : {}),
     relays,
     threadFollowers,
+    sharedChatFollowers,
     ownMachines,
     hostedCode: overrides.hostedCode ?? createHostedCodeSearch({ config, db, now, logger, metrics, objects, keys, flags, git }),
     packagePlaces,

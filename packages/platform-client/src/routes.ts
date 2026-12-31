@@ -24,6 +24,7 @@ import { PREVIEW_ROUTES } from './schemas/previews.ts'
 import { PUBLICATION_ROUTES } from './schemas/publications.ts'
 import { WEB_EDITOR_ROUTES } from './schemas/web-editor.ts'
 import { ALL_WORK_ROUTES } from './schemas/all-work.ts'
+import { SHARED_CHAT_ROUTES } from './schemas/shared-chats.ts'
 import { CHAT_MOVE_ROUTES } from './schemas/chat-moves.ts'
 import { FLAGS_ROUTES } from './schemas/flags.ts'
 import { GIT_ROUTES } from './schemas/git.ts'
@@ -326,6 +327,7 @@ export const ROUTES = {
   ...PUBLICATION_ROUTES,
   ...WEB_EDITOR_ROUTES,
   ...ALL_WORK_ROUTES,
+  ...SHARED_CHAT_ROUTES,
   ...CHAT_MOVE_ROUTES,
   ...SOURCE_SIGN_IN_ROUTES,
   ...NOTIFICATION_ROUTES,

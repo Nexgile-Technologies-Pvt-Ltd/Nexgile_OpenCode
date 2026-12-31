@@ -6,13 +6,14 @@
  * Each call:
  * 1. is refused before any network call when the channel is not in the service's entry of `PLATFORM_SERVICES`
  *    (`@nexgile/platform-client/internal`; the runner checks the same map) or `actingFor` is not a user id or an
- *    automation id: `RunnerCallError` `refused`;
+ *    automation id: `RunnerCallError` `refused`. For somebody who has one chat of the workspace and nothing else (`actingFor.oneChat`, SHW-4) the same
+ *    happens to every channel outside the list of `one-chat.ts`, and to a call on it that names another chat;
  * 2. with `wake` (the default) asks PLT-07's `ensureRunning(orgId, workspaceId, 'platform_call')`, which starts a
  *    stopped workspace and waits up to its start timeout (audited `workspace.started`, actor `platform:<service>`);
  *    without it, a workspace that is not running now is `workspace_unavailable`;
  * 3. opens (or reuses) a `WsRpcClient` to the runner's RPC endpoint with a token from `signWithPlatformKey`
  *    (`typ: nexgile-platform-call+jwt`, `PlatformCallClaims`: `sub: platform:<service>`, `act.sub` the person or
- *    `automation:<id>`, 60 s). A connection belongs to one runner instance, service and `act.sub`; it is reused by the
+ *    `automation:<id>`, 60 s). A connection belongs to one runner instance, service and `act`; it is reused by the
  *    next call of the same three and closed after 60 s without a call or a subscription. It never reconnects by
  *    itself (a token is single use at the runner): the next call opens a new one. A runner opens its RPC listener a
  *    moment after it registers and answers health (the real runner loads its engine first, about a second), so while
@@ -54,6 +55,7 @@ import {
   type PlatformCallActingFor,
   type PlatformServiceEntry,
 } from '@nexgile/platform-client/internal'
+import { oneChatRefusal } from '@nexgile/shared/protocol/one-chat'
 import { WsRpcClient, type TransportConnectionState, type WsRpcClientOptions } from '@nexgile/server-core/transport/client'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
@@ -186,16 +188,28 @@ function serviceEntryOf(services: Readonly<Record<string, PlatformServiceEntry>>
   return Object.prototype.hasOwnProperty.call(services, service) ? services[service] : undefined
 }
 
-/** The service's entry and `act.sub`, or a refusal (`createFakeRunnerCalls` makes the same checks). */
-export function checkPlatformCall(services: Readonly<Record<string, PlatformServiceEntry>>, service: string, channel: string, kind: 'channel' | 'push', actingFor: PlatformCallActingFor): { actSub: string } {
+/** For whom a call acts, as its token says it: `act.sub`, and with `chat` the one chat of the workspace that they have (SHW-4). */
+interface Acting {
+  sub: string
+  chat?: string
+}
+const actingKey = ({ sub, chat }: Acting): string => (chat === undefined ? sub : `${sub}\u0000${chat}`)
+
+/** For whom the call acts, or a refusal (`createFakeRunnerCalls` makes the same checks). `args`: for somebody with one chat, what they name is checked too. */
+export function checkPlatformCall(
+  services: Readonly<Record<string, PlatformServiceEntry>>, service: string, channel: string, kind: 'channel' | 'push', actingFor: PlatformCallActingFor, args: readonly unknown[] = [],
+): { acting: Acting } {
   const entry = serviceEntryOf(services, service)
   if (!entry || !PLATFORM_SERVICE_NAME.test(service)) throw new RunnerCallError('refused', `${service.slice(0, 64)} is not a platform service (PLATFORM_SERVICES)`, 'service_unknown')
   const allowed = kind === 'channel' ? entry.channels : entry.pushes
   if (typeof channel !== 'string' || !allowed.includes(channel)) {
     throw new RunnerCallError('refused', `${String(channel).slice(0, 100)} is not a ${kind === 'channel' ? 'channel' : 'push'} the ${service} service may use (PLATFORM_SERVICES)`, kind === 'channel' ? 'channel_not_allowed' : 'push_not_allowed')
   }
+  const chat = 'userId' in actingFor ? actingFor.oneChat : undefined
+  const held = kind === 'push' && chat !== undefined ? 'channel' : oneChatRefusal(channel, args, chat)
+  if (held) throw new RunnerCallError('refused', `${channel} is not a call that somebody with one chat may make${held === 'chat' ? ' for another chat' : ''}`, `one_chat_${held}`)
   try {
-    return { actSub: actingForSubject(actingFor) }
+    return { acting: { sub: actingForSubject(actingFor), ...(chat !== undefined && { chat }) } }
   } catch (err) {
     throw new RunnerCallError('refused', err instanceof Error ? err.message : 'actingFor is not valid', 'acting_for_invalid')
   }
@@ -330,8 +344,8 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
    * same connection, because a runner answers some channels with a push to the connection that asked (SAG-01's
    * `specs:agentJobFinished`).
    */
-  async function open(target: RunnerCallTarget, running: RunningRunner, service: string, actSub: string): Promise<Connection> {
-    const key = `${running.runnerInstanceId}\u0000${running.endpoint.rpcUrl}\u0000${service}\u0000${actSub}`
+  async function open(target: RunnerCallTarget, running: RunningRunner, service: string, acting: Acting): Promise<Connection> {
+    const key = `${running.runnerInstanceId}\u0000${running.endpoint.rpcUrl}\u0000${service}\u0000${actingKey(acting)}`
     for (;;) {
       const existing = pool.get(key) ?? (await opening.get(key)?.catch(() => null))
       if (existing && !existing.closed) {
@@ -341,7 +355,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
       }
       if (!opening.has(key)) break
     }
-    const made = openNew(target, running, service, actSub, key)
+    const made = openNew(target, running, service, acting, key)
     opening.set(key, made)
     try {
       return await made
@@ -350,7 +364,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
     }
   }
 
-  async function openNew(target: RunnerCallTarget, running: RunningRunner, service: string, actSub: string, key: string): Promise<Connection> {
+  async function openNew(target: RunnerCallTarget, running: RunningRunner, service: string, acting: Acting, key: string): Promise<Connection> {
     const endpoint: RunnerEndpoint = running.endpoint
     const secure = endpoint.rpcUrl.startsWith('wss://')
     if (!secure && !endpoint.rpcUrl.startsWith('ws://')) throw new RunnerCallError('disconnected', 'The runner endpoint is not a WebSocket URL', 'endpoint_invalid')
@@ -360,7 +374,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
       iss: o.issuer,
       aud: runnerTokenAudience(target.workspaceId),
       sub: `platform:${service}`,
-      act: { sub: actSub },
+      act: { sub: acting.sub, ...(acting.chat !== undefined && { chat: acting.chat }) },
       org: target.orgId,
       ws: target.workspaceId,
       rid: running.runnerInstanceId,
@@ -400,11 +414,11 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
     return conn
   }
 
-  const listenerKey = (target: RunnerCallTarget, service: string, actSub: string) => `${target.orgId}\u0000${target.workspaceId}\u0000${service}\u0000${actSub}`
+  const listenerKey = (target: RunnerCallTarget, service: string, acting: Acting) => `${target.orgId}\u0000${target.workspaceId}\u0000${service}\u0000${actingKey(acting)}`
 
   /** Notes a subscription that is being opened, until it listens or could not be opened. */
-  function listenFrom(target: RunnerCallTarget, service: string, actSub: string, opened: Promise<void>): Promise<void> {
-    const key = listenerKey(target, service, actSub)
+  function listenFrom(target: RunnerCallTarget, service: string, acting: Acting, opened: Promise<void>): Promise<void> {
+    const key = listenerKey(target, service, acting)
     const pending = subscribing.get(key) ?? new Set()
     subscribing.set(key, pending.add(opened))
     const over = () => {
@@ -420,8 +434,8 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
    * still being opened. The call may be answered with a push at once (a job whose answer the runner has already), and
    * a push that nobody listens to is lost.
    */
-  async function listening(target: RunnerCallTarget, service: string, actSub: string): Promise<void> {
-    const pending = subscribing.get(listenerKey(target, service, actSub))
+  async function listening(target: RunnerCallTarget, service: string, acting: Acting): Promise<void> {
+    const pending = subscribing.get(listenerKey(target, service, acting))
     if (pending) await Promise.allSettled([...pending])
   }
 
@@ -441,10 +455,10 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
    * listening yet: `disconnected` `network`) is opened again with a backoff of 100 ms doubling to 1 s, until the
    * warm-up ends or the caller's time is up; any other failure is final.
    */
-  async function connect(target: RunnerCallTarget, running: RunningRunner, service: string, actSub: string, expired: () => boolean): Promise<Connection> {
+  async function connect(target: RunnerCallTarget, running: RunningRunner, service: string, acting: Acting, expired: () => boolean): Promise<Connection> {
     let delay = WARMUP_RETRY_FIRST_MS
     for (;;) {
-      const conn = await open(target, running, service, actSub)
+      const conn = await open(target, running, service, acting)
       try {
         await conn.ready
         return conn
@@ -464,12 +478,12 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
    * until it answers, has started, stops, or the time is up. Nothing is sent meanwhile; the call that follows uses the
    * connection, or meets the same refusal.
    */
-  async function reachStarted(target: RunnerCallTarget, service: string, actSub: string, opts: RunnerCallOptions): Promise<RunningRunner> {
+  async function reachStarted(target: RunnerCallTarget, service: string, acting: Acting, opts: RunnerCallOptions): Promise<RunningRunner> {
     let running = await reach(target, service, opts.wake ?? true)
     const end = performance.now() + Math.min(opts.startingMs ?? 0, MAX_STARTING_MS)
     for (let delay = STARTING_RETRY_FIRST_MS; running.starting === true && performance.now() < end; delay = Math.min(delay * 2, STARTING_RETRY_MAX_MS)) {
       try {
-        await (await open(target, running, service, actSub)).ready
+        await (await open(target, running, service, acting)).ready
         break
       } catch (err) {
         const e = runnerCallErrorOf(err, 'the connection')
@@ -507,17 +521,18 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
     /** Known to be still starting, and it took no connection yet. */
     let starting = false
     try {
-      actSub = checkPlatformCall(services, service, channel, 'channel', opts.actingFor).actSub
+      const { acting } = checkPlatformCall(services, service, channel, 'channel', opts.actingFor, args)
+      actSub = acting.sub
       const timeoutMs = callTimeoutOf(opts.timeoutMs)
-      const running = await reachStarted(target, service, actSub, opts)
+      const running = await reachStarted(target, service, acting, opts)
       runnerInstanceId = running.runnerInstanceId
       starting = running.starting === true
       const result = await within(timeoutMs, channel, async (expired) => {
-        const conn = await connect(target, running, service, actSub!, expired)
+        const conn = await connect(target, running, service, acting, expired)
         starting = false
         conn.calls++
         try {
-          await listening(target, service, actSub!)
+          await listening(target, service, acting)
           // The caller was told `timeout` while the connection opened: the call is not sent.
           if (expired()) throw new RunnerCallError('timeout', `${channel} did not answer within ${timeoutMs} ms`)
           return (await conn.client.invoke(channel, ...args)) as T
@@ -541,7 +556,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
   const subscribeRunner: SubscribeRunner = (target, channel, opts) => {
     const service = String(opts.service)
     const started = performance.now()
-    let checked: { actSub: string }
+    let checked: { acting: Acting }
     try {
       checked = checkPlatformCall(services, service, channel, 'push', opts.actingFor)
       callTimeoutOf(opts.timeoutMs)
@@ -571,7 +586,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
             conn.subscriptions--
             release(conn)
           }
-          if (conn) record(target, service, channel, checked.actSub, runnerInstanceId, started, error ? error.reason : 'closed', error?.detail ?? null, false)
+          if (conn) record(target, service, channel, checked.acting.sub, runnerInstanceId, started, error ? error.reason : 'closed', error?.detail ?? null, false)
           if (waiting) {
             const w = waiting
             waiting = null
@@ -589,7 +604,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
             const running = await reach(target, service, opts.wake ?? true)
             runnerInstanceId = running.runnerInstanceId
             const c = await within(callTimeoutOf(opts.timeoutMs), channel, async (expired) => {
-              const c = await connect(target, running, service, checked.actSub, expired)
+              const c = await connect(target, running, service, checked.acting, expired)
               if (expired()) {
                 release(c)
                 throw new RunnerCallError('timeout', `${channel} did not open in time`)
@@ -621,10 +636,10 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
                 }
               }
             })
-            record(target, service, channel, checked.actSub, runnerInstanceId, started, 'subscribed', null)
+            record(target, service, channel, checked.acting.sub, runnerInstanceId, started, 'subscribed', null)
           } catch (err) {
             const e = runnerCallErrorOf(err, channel)
-            record(target, service, channel, checked.actSub, runnerInstanceId, started, e.reason, e.detail)
+            record(target, service, channel, checked.acting.sub, runnerInstanceId, started, e.reason, e.detail)
             ended = { error: e }
             opts.signal?.removeEventListener('abort', onAbort)
             throw e
@@ -632,7 +647,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
         }
 
         const nextPush = async (): Promise<IteratorResult<unknown>> => {
-          opened ??= listenFrom(target, service, checked.actSub, start())
+          opened ??= listenFrom(target, service, checked.acting, start())
           await opened
           if (queue.length > 0) return { value: queue.shift(), done: false }
           if (ended) {

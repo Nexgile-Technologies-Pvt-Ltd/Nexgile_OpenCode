@@ -55,6 +55,7 @@ import { UpdatePersonSourceBody } from './person-sources.ts'
 import { PersonalDataSettingsBody } from './personal-data.ts'
 import { PreviewRules } from './previews.ts'
 import { PublicationRules } from './publications.ts'
+import { SharedChatMost } from './shared-chats.ts'
 import { SetSystemAccessBody } from './private-network.ts'
 import { PushOrgSettings } from './push.ts'
 import { OrgWikiSettingsBody, WikiSettingsBody } from './repository-wiki.ts'
@@ -145,6 +146,7 @@ export const SETTINGS_KINDS = {
   containers: { area: 'network', page: 'network', one: true, may: change },
   previews: { area: 'network', page: 'previews', one: true, may: change },
   'published-pages': { area: 'network', page: 'published-pages', one: true, may: change },
+  'shared-chats': { area: 'network', page: 'shared-chats', one: true, may: change },
   addresses: { area: 'network', page: 'sign-in-data', one: true, may: change, isProtected: true },
   'ai-connections': { area: 'tools', page: 'ai', may: all, key: 'slug', fixed: ['slug'], writeOnly: ['apiKey'], sets: ['workspaceIds'] },
   'ai-use': { area: 'tools', page: 'ai', one: true, may: change },
@@ -290,6 +292,7 @@ export const SETTINGS_VALUES = {
   containers: z.strictObject(containers),
   previews: PreviewRules,
   'published-pages': PublicationRules,
+  'shared-chats': SharedChatMost,
   addresses: z.strictObject(addresses),
   'ai-connections': z.strictObject({
     slug: connection.slug,

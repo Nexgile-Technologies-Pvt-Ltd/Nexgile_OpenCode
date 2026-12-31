@@ -71,6 +71,7 @@ export type ShellRouteName =
   | 'pullRequests'
   | 'allWork'
   | 'published'
+  | 'sharedChats'
   | 'connectChat'
   | 'orgSettingsHome'
   | 'orgSettings'
@@ -141,6 +142,7 @@ const AllWorkPage = lazy(withCoworkStrings(i18n, () => import('../cloud/all-work
 const PullRequestsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/pull-requests/PullRequestsPage')))
 const PublishedPagesPage = lazy(withCoworkStrings(i18n, () => import('../cloud/published/PublishedPagesPage')))
 const PublishedCreationPage = lazy(withCoworkStrings(i18n, () => import('../cloud/published/PublishedCreationPage')))
+const SharedChatsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/shared/SharedChatsPage')))
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
 const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage').then(module => ({ default: module.WorkspaceCreationPage })))
 
@@ -293,6 +295,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'allWork', pattern: '/o/:orgSlug/agents/work', page: AllWorkPage, signIn: true, area: 'agents', flag: 'cloud.handoff', flagOffByDefault: true },
   // SHW-3: the creations with an address, and one of them for who looks after it (docs/cloud/published-creations.md)
   { name: 'published', pattern: '/o/:orgSlug/agents/published/*', page: PublishedPagesPage, signIn: true, area: 'agents', flag: 'cloud.published_creations', flagOffByDefault: true },
+  // SHW-4: the chats that are shared alone, and one of them for whom it is shared with (docs/cloud/share-a-chat.md)
+  { name: 'sharedChats', pattern: '/o/:orgSlug/agents/shared/*', page: SharedChatsPage, signIn: true, area: 'agents', flag: 'cloud.shared_chats', flagOffByDefault: true },
   // DOR-4: the link that the bot of a chat program sends into somebody's own chat. Its secret stands behind `#`
   { name: 'connectChat', pattern: '/o/:orgSlug/connect-chat', page: ConnectChatPage, signIn: true, area: 'settings', flag: 'cloud.chat_programs', flagOffByDefault: true },
   // WEB-07's settings frame: its pages register in settings/pages/index.ts (WEB-07, WEB-16, WEB-17, WEB-18, OPS-07

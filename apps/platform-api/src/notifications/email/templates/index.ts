@@ -815,6 +815,19 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'chat.shared': (data, ctx) => {
+    const key = `${P}.chat.shared`
+    const who = data.actorName ? '' : 'NoName'
+    const params = { name: data.actorName ?? '', title: data.title }
+    const subject: Msg = ctx.detail === 'full' && data.title ? { key: `${key}.subject${who}`, params } : { key: `${key}.minimal${who}`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${key}.${data.can}` }, { key: `${key}.nothingElse` }],
+      action: { label: { key: `${key}.action` }, href: `${orgPath(ctx)}/agents/shared/${enc(data.sharedChatId)}` },
+      reason: reason(ctx),
+    }
+  },
   'workspace.retention_warning': (data, ctx) => {
     const params = { workspaceName: data.workspaceName, days: data.days, date: longDate(data.deleteAfter) }
     const subject: Msg = { key: `${P}.workspace.retention_warning.subject`, params }

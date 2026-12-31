@@ -591,6 +591,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'publication_rows.user_id',
     'publication_versions.published_by',
     'publications.created_by',
+    'shared_chats.created_by',
+    'shared_chat_rules.updated_by',
     'studio_trials.ended_by',
     'studio_trial_passes.user_id',
     'studio_trial_releases.asked_by',
@@ -737,6 +739,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'spend_group_choices.user_id',
     'person_deputies.user_id',
     'spec_document_shares.user_id',
+    'shared_chat_people.user_id',
     'spec_project_area_members.user_id',
     'studio_project_people.user_id',
     'studio_unlock_asks.user_id',
@@ -744,7 +747,9 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
   ],
   // AUT-6: begins nothing with their rights any more, and says so on its page, on the incident and in the channel, until an owner or an admin saves it and gives it theirs
   'An agent that looks into alarms: whoever saves it next is the one whose rights it has.': ['incident_agents.acts_for'],
-  [RUNNING]: ['agent_jobs.requested_by', 'thread_machines.started_by', 'thread_machines.kept_by', 'approval_signing_requests.user_id', 'file_transfers.requested_by', 'chat_moves.created_by', 'recovery_runs.started_by', 'depth_checks.requested_by', 'several_answers.requested_by', 'feature_rechecks.started_by', 'old_spec_plans.started_by', 'code_sorts.started_by', 'past_work.started_by', 'rule_reason_checks.started_by', 'word_changes.started_by', 'value_change_looks.changed_by', 'old_systems.auto_by', 'fork_comparisons.started_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by', 'spec_agent_chat_helpers.stopped_by', 'program_given_files.user_id', 'rule_sample_people.user_id', 'workspace_line.user_id', 'cowork_threads.acts_for', 'ticket_agent_runs.asked_by'],
+  // SHW-4: it ends in the moment that they may not work in the workspace any more; whoever still may shares it again
+  'A chat that they shared with somebody: the sharing ends with their place in its workspace.': ['shared_chat_people.given_by'],
+  [RUNNING]: ['shared_chat_words.user_id', 'shared_chat_reads.user_id', 'agent_jobs.requested_by', 'thread_machines.started_by', 'thread_machines.kept_by', 'approval_signing_requests.user_id', 'file_transfers.requested_by', 'chat_moves.created_by', 'recovery_runs.started_by', 'depth_checks.requested_by', 'several_answers.requested_by', 'feature_rechecks.started_by', 'old_spec_plans.started_by', 'code_sorts.started_by', 'past_work.started_by', 'rule_reason_checks.started_by', 'word_changes.started_by', 'value_change_looks.changed_by', 'old_systems.auto_by', 'fork_comparisons.started_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by', 'spec_agent_chat_helpers.stopped_by', 'program_given_files.user_id', 'rule_sample_people.user_id', 'workspace_line.user_id', 'cowork_threads.acts_for', 'ticket_agent_runs.asked_by'],
   'In whose name an address of a task works (AUT-1): when they may not start tasks there any more its messages wait, and the owner of the workspace makes a new address, which is theirs then.':
     ['cowork_task_starts.made_by'],
   'For whom a command in a comment works whose writer has not linked an account: once that person has left, such a command says that nobody is named, and the page shows the empty field.': [

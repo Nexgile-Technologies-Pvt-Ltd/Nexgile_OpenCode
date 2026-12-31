@@ -1772,6 +1772,17 @@ export const RPC_CHANNELS = {
     /** Push: a WorkChange */
     CHANGED: 'allWork:changed',
   },
+  /** One chat of a cloud workspace, shared alone (SHW-4: `internal/shared-chats.ts` of the platform client). On the runner, for platform-api only. */
+  sharedChats: {
+    /** () → void: what is shared has changed */
+    FOLLOW: 'sharedChats:follow',
+    /** (SharedChatAskedLook) → SharedChatLook */
+    LOOK: 'sharedChats:look',
+    /** (SharedChatWords) → SharedChatTaken; only for the chat that the token names (`one-chat.ts`) */
+    SAY: 'sharedChats:say',
+    /** (SharedChatRunnerAnswer) → SharedChatAnswerResult; the same */
+    ANSWER: 'sharedChats:answer',
+  },
   /** The program for the terminal (CLI-1) at the engine of this computer, which may be the desktop app's. Local only. */
   terminalProgram: {
     /** (sessionId, env, { endsWithClient? }) → boolean: the environment of the shell that the chat is used from, for the commands of its agent; whether it stops when this client is gone */

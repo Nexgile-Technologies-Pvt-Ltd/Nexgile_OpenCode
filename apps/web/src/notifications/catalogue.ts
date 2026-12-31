@@ -565,6 +565,8 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     return { key: `${key}.${when ? 'until' : 'plain'}`, values }
   },
   'workspace.task_off': ({ why, count }) => (typeof count === 'number' && (why === 'skipped' || why === 'failed') ? { key: `web.notifications.inbox.taskOff.${why}`, values: { count } } : null),
+  // SHW-4: the chat is the item's subject
+  'chat.shared': ({ can, actorName }, { somebody }) => (can === 'read' || can === 'write' ? { key: `web.notifications.inbox.chatShared.${can}`, values: { name: personName(actorName, somebody) } } : null),
   'budget.organization': budgetDetail,
   'budget.person': budgetDetail,
   'budget.group': budgetDetail,

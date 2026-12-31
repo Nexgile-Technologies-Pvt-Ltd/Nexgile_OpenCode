@@ -12,6 +12,9 @@
  *    entry says, and the arguments where these decide) → `FORBIDDEN_ROLE` too;
  * 5. otherwise the request goes to the runner.
  *
+ * Somebody with whom one chat was shared (SHW-4) has no place in the workspace, so no connection of theirs gets here. What they may have done in
+ * their chat goes through `callRunner`, which holds it to the list of `packages/protocol/src/one-chat.ts`, as the runner does again.
+ *
  * The runner's own guard (apps/cloud-runner/src/channel-guard.ts) checks the same table again with the token's role and rights;
  * refusing here keeps refused calls from ever reaching a runner. The same rule filters `registeredChannels` in the
  * runner's `handshake_ack`, and `CLOUD_CLIENT_CAPABILITIES` decides which client capabilities a tab may advertise.

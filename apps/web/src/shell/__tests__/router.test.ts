@@ -70,6 +70,8 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/o/acme/agents/work', 'allWork', { orgSlug: 'acme' }],
   ['/o/acme/agents/published', 'published', { orgSlug: 'acme', '*': '' }],
   ['/o/acme/agents/published/00000000-0000-4000-8000-000000000001', 'published', { orgSlug: 'acme', '*': '00000000-0000-4000-8000-000000000001' }],
+  ['/o/acme/agents/shared', 'sharedChats', { orgSlug: 'acme', '*': '' }],
+  ['/o/acme/agents/shared/00000000-0000-4000-8000-000000000001', 'sharedChats', { orgSlug: 'acme', '*': '00000000-0000-4000-8000-000000000001' }],
   ['/o/acme/connect-chat', 'connectChat', { orgSlug: 'acme' }],
   ['/o/acme/agents/security/00000000-0000-4000-8000-000000000001', 'security', { orgSlug: 'acme', '*': '00000000-0000-4000-8000-000000000001' }],
   ['/o/acme/agents/w/123', 'workspace', { orgSlug: 'acme', workspaceId: '123' }],

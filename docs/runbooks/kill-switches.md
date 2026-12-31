@@ -3649,6 +3649,20 @@ Off by default until the owner turns it on (`set cloud.published_creations --ena
 - **Less than all of it**: an administrator ends one page under **Published pages**, and says under **Settings, Published pages** how far people may publish. A narrower rule
   holds back the pages that go further at once (`nobody` closes all of them for visitors).
 
+### cloud.shared_chats
+
+Off by default until the owner turns it on (`set cloud.shared_chats --enabled true`, or `--allow-org <slug>` for some organisations).
+
+- **When**: a [shared chat](../cloud/share-a-chat.md) shows somebody something that must not leave its workspace, a message of a reader does more than it may, or the copies
+  make platform-api or the runners slow.
+- **Command and back on**: `set cloud.shared_chats --enabled false`, or `set cloud.shared_chats --deny-org <slug>` for one organisation, then
+  `set cloud.shared_chats --enabled true`. It counts at the next flag read (10 seconds) on platform-api.
+- **What people see**: the page of a shared chat says that this is switched off, and one that is open closes within five seconds. **Share** is not at the chats. The routes
+  answer 403 `feature_disabled`, except the list of what is shared, ending it and the rule of the organisation.
+- **What keeps working**: the chats and their workspaces. What is shared stays as it is, with its day, and whoever shares it or an administrator can end it. The runners send
+  nothing while it is off, and bring the copies up to date when it is back. A message that waited for a workspace waits on.
+- **Less than all of it**: an administrator ends one shared chat, lets the organisation's people share for reading only, or not at all, under **Settings, Shared chats**.
+
 ### cloud.web_editor
 
 Off by default until the owner turns it on (`set cloud.web_editor --enabled true`, or `--allow-org <slug>` for some organisations). It also needs

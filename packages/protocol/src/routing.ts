@@ -1266,6 +1266,12 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // allWork — CLI-8: a person's answer from the list of all work, on the cloud runner, for platform-api's all-work service
   RPC_CHANNELS.allWork.ANSWER,
 
+  // sharedChats — SHW-4: a chat that is shared alone, on the cloud runner, for platform-api's shared-chats service
+  RPC_CHANNELS.sharedChats.FOLLOW,
+  RPC_CHANNELS.sharedChats.LOOK,
+  RPC_CHANNELS.sharedChats.SAY,
+  RPC_CHANNELS.sharedChats.ANSWER,
+
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live
   RPC_CHANNELS.workbench.READ_TEXT_FILE,

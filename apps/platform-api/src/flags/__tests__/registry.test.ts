@@ -82,6 +82,7 @@ describe('the registry', () => {
       ['cloud.settings_api', false, '2027-06-28'],
       // SHW-1: addresses for the apps of workspaces, off until the owner has their domain
       ['cloud.previews', false, '2027-06-20'],
+      ['cloud.shared_chats', false, '2027-06-28'],
       ['cloud.web_editor', false, '2027-06-28'],
       // SHW-5: a page changed by hand, off until the owner turns it on
       ['cloud.page_edits', false, '2027-06-28'],
@@ -1283,6 +1284,8 @@ describe('the registry', () => {
       'security.settings.set',
       'security.sources.add', 'security.sources.change', 'security.sources.list', 'security.sources.project', 'security.sources.projects', 'security.sources.read', 'security.sources.remove',
       'settingsApi.change', 'settingsApi.check', 'settingsApi.create', 'settingsApi.delete', 'settingsApi.get', 'settingsApi.kinds', 'settingsApi.list', 'settingsApi.managed', 'settingsApi.unmark',
+      // SHW-4: one chat, shared; the list, ending it and the rules are not gated
+      'sharedChats.answer', 'sharedChats.entries', 'sharedChats.file', 'sharedChats.give', 'sharedChats.hide', 'sharedChats.look', 'sharedChats.ofChat', 'sharedChats.open', 'sharedChats.say',
       'skills.library.meInstall',
       'skills.library.publish',
       'skills.library.publishFromWorkspace',

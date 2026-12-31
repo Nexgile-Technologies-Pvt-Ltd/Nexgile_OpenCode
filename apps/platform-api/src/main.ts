@@ -264,6 +264,7 @@ import { registerAutomationDeletionStep, registerAutomationExportParts } from '.
 import { registerRunChangesExportPart } from './handoff/privacy.ts'
 import { registerCoworkThreadJobs } from './cowork/threads/dispatcher.ts'
 import { configureCallbacks, registerCallbackJob } from './cowork/threads/api/callbacks.ts'
+import { registerSharedChatHooks, registerSharedChatJobs } from './cowork/shares/jobs.ts'
 import { callbacksEnvOf, coworkThreadsEnvOf, registerCoworkThreadHooks } from './cowork/threads/env.ts'
 import { registerCoworkThreadsExportPart } from './cowork/threads/privacy.ts'
 import { configureCoworkThreads } from './cowork/threads/service.ts'
@@ -575,6 +576,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('orgs.member_days', () => deps.memberDays.settled())
   deps.lifecycle.onShutdown('relay.waiting', () => deps.relays.close())
   deps.lifecycle.onShutdown('cowork_threads.followers', () => deps.threadFollowers.close())
+  deps.lifecycle.onShutdown('shared_chats.followers', () => deps.sharedChatFollowers.close())
   deps.lifecycle.onShutdown('studio_link.waiting', () => deps.studioLink.close())
   deps.lifecycle.onShutdown('own_machines.connections', () => deps.ownMachines.close())
   deps.lifecycle.onShutdown('code_index.search', () => deps.hostedCode.close())
@@ -674,6 +676,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // below), and one stops as soon as the person whom it works for lost the workspace
   const removeCoworkThreadHooks = registerCoworkThreadHooks()
   deps.lifecycle.onShutdown('cowork_threads.hooks', async () => removeCoworkThreadHooks())
+  // SHW-4: what somebody shared of a workspace ends when they lose it
+  const removeSharedChatHooks = registerSharedChatHooks(deps)
+  deps.lifecycle.onShutdown('shared_chats.hooks', async () => removeSharedChatHooks())
   // PRQ-1: what stands on the code host under a finding follows the thread that repairs it
   const stopWatchingFixes = watchFixes()
   deps.lifecycle.onShutdown('review.fixes', async () => stopWatchingFixes())
@@ -1265,6 +1270,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SHW-1: preview addresses whose time is over
     registerPreviewJobs(registry, () => deps)
     registerPublicationJobs(registry, () => deps)
+    // SHW-4: shared chats whose day is over, or whose people are gone
+    registerSharedChatJobs(registry, () => deps)
     // SAG-02: uploaded knowledge files are converted (in a child process or the extract service), checked and indexed
     const knowledgeExtractor = extractorFor(config.knowledge, { onResult: (result) => metrics.knowledgeExtractRequests.inc({ result }) })
     const knowledgeRefuses = async (orgId: string, contentType: string) => (await deps.objects.classes.knowledge?.refuses?.(orgId, contentType)) ?? false

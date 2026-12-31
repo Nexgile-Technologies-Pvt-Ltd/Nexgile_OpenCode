@@ -1189,7 +1189,7 @@
  * and 2,403 gzip to main's 2,110,964 and 516,949, which had left 10,764 and 3,243. What each kind is stays with the server. The plans go on, so the
  * budget is now 2,088 KB minified and 512 KB gzip. Published creations (SHW-3: eighteen routes for who publishes and for who visits, 7 KB) make
  * it 2,100 KB and 516 KB. Questions to the code index of the platform (WIS-1: one route, three kinds of question and of answer, 3 KB) make it
- * 2,112 KB and 519 KB.
+ * 2,112 KB and 519 KB. Chats that are shared alone (SHW-4: fourteen routes and the copy of a chat, 13 KB) make it 2,124 KB and 524 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1205,7 +1205,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2112 * 1024, gzipBytes: 519 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2124 * 1024, gzipBytes: 524 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

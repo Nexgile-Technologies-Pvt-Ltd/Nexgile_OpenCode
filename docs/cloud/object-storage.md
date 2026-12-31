@@ -54,6 +54,7 @@ may read it.
 | `test_data` | OLD-8 | `objects` | 200 MiB | `text/csv` | the service | as long as its set of test data | yes | nobody through the object routes: `specs.testData.download` checks who may use the set | none |
 | `run_film` | CWK-5 | `objects` | 32 MiB | `video/webm` | platform-api, from the parts of 5 MiB that a workspace's runner sends it | for the days that the project says (90), or until its run or the next try of the round | yes | nobody through the object routes: `specs.cloudRuns.filmVideo` checks the role on the run's project | 15 minutes |
 | `run_film_picture` | CWK-5 | `objects` | 2 MiB | JPEG | platform-api, from a workspace's runner | as long as the run, or until the next try of the round | yes | nobody through the object routes: `specs.cloudRuns.filmPicture` checks the role on the run's project; the first one of a film also stands in the pull request of a private repository, under an address that nobody can guess (`specs.cloudRuns.publicPicture`) | 5 minutes |
+| `shared_chat_file` | SHW-4 | `objects` | 25 MiB | `application/octet-stream` | platform-api, from a workspace's runner | as long as the [shared chat](share-a-chat.md) shows it | yes | nobody through the object routes: `sharedChats.file` checks who may read the chat | none |
 
 `dev_demo` exists only in `development` and `test` (`storage.ts demo` and the tests use it). `personal_export` is the
 one class that belongs to a person instead of an organisation: its rows have no organisation and its keys are under

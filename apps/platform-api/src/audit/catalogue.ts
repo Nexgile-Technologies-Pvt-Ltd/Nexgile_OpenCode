@@ -79,6 +79,9 @@ import {
   PREVIEW_AUDIENCES,
   PREVIEW_REACHES, PUBLICATION_AUDIENCES, PUBLICATION_REACHES,
   PREVIEW_END_REASONS,
+  SharedChatCan,
+  SharedChatOf,
+  SharedChatRule,
   PROJECT_COPY_PARTS,
   CLOUD_RUN_MODES,
   CLOUD_RUN_STATUSES,
@@ -332,6 +335,9 @@ const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+/** SHW-4: with whom a chat is shared. */
+const SharedChatToKind = z.enum(['person', 'group', 'directory_group'])
+const SharedChatGiven = z.strictObject({ workspace_id: Uuid, chat_id: SharedChatOf, to: SharedChatToKind, to_id: Uuid, can: SharedChatCan, until: z.iso.datetime().nullable() })
 /** AUT-6: what an agent for alarms may do: names and numbers, never the address of a webhook or what is in a secret. */
 const IncidentAgentDetails = z.strictObject({
   calledAs: z.string().max(80), isOn: z.boolean(), projectIds: z.array(Uuid).max(20), repositoryIds: z.array(Uuid).max(5), workspaceId: Uuid, sources: z.array(z.string().max(100)).max(20), readCommands: z.array(z.string().max(200)).max(5),
@@ -1846,6 +1852,61 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ workspace_id: Uuid, reason: z.enum(PREVIEW_END_REASONS), kind: z.literal('web_editor').optional() }),
     description: 'The address of a preview, or of a person\'s own editor (kind web_editor), ended: by a person (person), or by itself: its time was over (expired), its chat (chat_deleted) or its workspace (workspace_deleted) was deleted, who made it may no longer change the workspace (creator_left), or the rules of the organisation do not allow it any more (rules).',
     sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', reason: 'person' },
+  },
+  // SHW-4: one chat, shared with people of the organisation (cowork/shares). Never what the chat says, nor what it is called.
+  'shared_chat.given': {
+    targetType: 'shared_chat',
+    details: SharedChatGiven,
+    description: 'A person who works in a workspace shared one chat of it with a person, a group of the organisation or a group of its directory (to, to_id), for reading or for writing, until a day or without an end (SHW-4).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '261231-bright-harbor', to: 'person', to_id: '01a2273d-97a2-7000-9e62-918f72541c91', can: 'read', until: '2027-01-13T22:59:59.000Z' },
+  },
+  'shared_chat.changed': {
+    targetType: 'shared_chat',
+    details: SharedChatGiven,
+    description: 'A person changed what somebody with whom a chat is shared may do there, or until when. The details say how it is now.',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '261231-bright-harbor', to: 'group', to_id: '01a2273d-97a2-7000-9e62-918f72541c91', can: 'write', until: null },
+  },
+  'shared_chat.taken': {
+    targetType: 'shared_chat',
+    details: z.strictObject({ workspace_id: Uuid, chat_id: SharedChatOf, to: SharedChatToKind, to_id: Uuid }),
+    description: 'A person ended the sharing of a chat with one person or group. Whoever had its page open lost it within seconds.',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '261231-bright-harbor', to: 'person', to_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'shared_chat.ended': {
+    targetType: 'shared_chat',
+    details: z.strictObject({ workspace_id: Uuid, chat_id: SharedChatOf, reason: z.enum(['person', 'nobody_left', 'rules', 'chat_deleted']) }),
+    description: 'A chat is not shared any more, and its copy was deleted: a person ended it (person), nobody was left with whom it was shared, because their day came, they left, or whoever shared it may not work in the workspace any more (nobody_left), the organisation does not allow it any more (rules), or the chat was deleted (chat_deleted).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '261231-bright-harbor', reason: 'person' },
+  },
+  'shared_chat.hidden': {
+    targetType: 'shared_chat',
+    details: z.strictObject({ workspace_id: Uuid, chat_id: SharedChatOf, steps: Count, shown: Count, files: z.boolean(), from_later: z.boolean() }),
+    description: 'A person changed what is left out of a shared chat: so many messages and steps, what was written into files (files), and everything up to a message (from_later). shown: steps that may hold personal data and that they let through after looking at them.',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '261231-bright-harbor', steps: 1, shown: 0, files: false, from_later: false },
+  },
+  'shared_chat.opened': {
+    targetType: 'shared_chat',
+    details: z.strictObject({ workspace_id: Uuid, chat_id: SharedChatOf }),
+    description: 'A person with whom a chat is shared opened its page. While they keep it open nothing more is written down.',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '261231-bright-harbor' },
+  },
+  'shared_chat.said': {
+    targetType: 'shared_chat',
+    details: z.strictObject({ workspace_id: Uuid, chat_id: SharedChatOf, message_id: Uuid, length: Count }),
+    description: 'A person with whom a chat is shared for writing sent a message to it, of so many signs. Its words are in the chat alone.',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '261231-bright-harbor', message_id: '01a2273d-97a2-7000-9e62-918f72541c92', length: 48 },
+  },
+  'shared_chat.answered': {
+    targetType: 'shared_chat',
+    details: z.strictObject({ workspace_id: Uuid, chat_id: SharedChatOf, with: z.enum(['words', 'choice']) }),
+    description: 'A person with whom a chat is shared for writing answered the question that its agent asked, in their own words or with a choice that it offered.',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '261231-bright-harbor', with: 'choice' },
+  },
+  'shared_chat.rules_changed': {
+    targetType: 'organization',
+    details: z.strictObject({ from: SharedChatRule, to: SharedChatRule, ended: Count }),
+    description: 'An administrator changed how far the people of the organisation may share a chat: not at all, for reading, or for writing too. ended: chats that were shared and are not any more.',
+    sample: { from: 'write', to: 'nobody', ended: 3 },
   },
   // SHW-6: a person's own editor in the browser (web-editor/handlers.ts)
   'web_editor.opened': {

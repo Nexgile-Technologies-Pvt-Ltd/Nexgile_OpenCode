@@ -69,6 +69,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
       one('setup.handover_ending', { ...SAMPLE_PAYLOADS['setup.handover_ending'], step, personName, opened: personName !== null }, ctx)
     }
   }
+  // SHW-4: to write in it, and nobody's name
+  for (const detail of ['full', 'minimal'] as const) for (const actorName of ['Mia Member', null]) one('chat.shared', { ...SAMPLE_PAYLOADS['chat.shared'], can: 'write', actorName }, { ...ctx, detail })
   one('join_request.made', { ...SAMPLE_PAYLOADS['join_request.made'], personName: null }, ctx)
   one('role_request.made', { ...SAMPLE_PAYLOADS['role_request.made'], personName: null }, ctx)
   one('member.joined', { ...SAMPLE_PAYLOADS['member.joined'], memberName: null }, ctx)
@@ -953,7 +955,7 @@ describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () =
   /** Emails that say what an agent did or asks, or what its connection or budget does: none of it happens there, so none of them is written. */
   const OF_AGENTS = (type: string) =>
     ['thread.', 'studio.', 'automations.', 'budget.', 'specs.recovery_run.', 'specs.agent_work.'].some((group) => type.startsWith(group)) ||
-    ['ai.connection_failing', 'environment.proposal_ended', 'git.account_needed', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
+    ['ai.connection_failing', 'chat.shared', 'environment.proposal_ended', 'git.account_needed', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
   /** What the others may say, and why. */
   const STAYS: Readonly<Record<string, RegExp>> = {
     'privacy.breach_notice': /files or chats\.$/, // chats of before are kept, so they can be affected

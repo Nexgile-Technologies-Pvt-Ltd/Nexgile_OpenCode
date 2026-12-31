@@ -74,6 +74,8 @@ export const FLAG_KEYS = [
   // CTL-7: sources that each person signs in to with their own account
   'cloud.personal_sign_ins',
   'cloud.previews',
+  // SHW-4: one chat shared with people of the organisation, to read or to work in
+  'cloud.shared_chats',
   // SHW-6: an open build of VS Code in the browser, for each person of a workspace
   'cloud.web_editor',
   // SHW-5: a page in the Browser panel changed by hand, for the agent to write into the code

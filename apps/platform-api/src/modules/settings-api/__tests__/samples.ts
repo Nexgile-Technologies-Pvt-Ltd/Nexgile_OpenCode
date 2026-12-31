@@ -67,6 +67,7 @@ export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   containers: async () => ({ id: 'org', change: (is) => ({ isOn: !is.isOn }) }),
   previews: async () => ({ id: 'org', change: { owners: 'org', days: 3 } }),
   'published-pages': async () => ({ id: 'org', change: { reach: 'people', days: 30 } }),
+  'shared-chats': async () => ({ id: 'org', change: { most: 'read' } }),
   'ai-connections': async () => ({
     create: { slug: `models-${++made}`, name: 'Our models', presetId: 'deepseek', providerType: 'pi', models: ['deepseek-chat'], defaultModel: 'deepseek-chat', apiKey: guardedValue(), workspaceScope: 'all' },
     change: { name: 'Our own models', apiKey: guardedValue() },

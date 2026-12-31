@@ -84,6 +84,34 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update incident_agents set tell_address = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and tell_address = ${r.value}`,
   },
   {
+    // SHW-4: the copy of a shared chat: what it does and asks now, its messages and steps, and messages on their way to it
+    name: 'shared_chats.now_encrypted',
+    label: 'shared-chat-now',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_shared_chat_now_read')<SealedRow>`
+      select id::text as id, now_encrypted as value from shared_chats
+      where org_id = ${tx.orgId} and id::text > ${after} and now_encrypted is not null and substring(now_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_shared_chat_now_write')`
+      update shared_chats set now_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and now_encrypted = ${r.value}`,
+  },
+  {
+    name: 'shared_chat_entries.body_encrypted',
+    label: 'shared-chat-entry',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_shared_chat_entry_read')<SealedRow>`
+      select id::text as id, body_encrypted as value from shared_chat_entries
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(body_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_shared_chat_entry_write')`
+      update shared_chat_entries set body_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and body_encrypted = ${r.value}`,
+  },
+  {
+    name: 'shared_chat_words.text_encrypted',
+    label: 'shared-chat-words',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_shared_chat_words_read')<SealedRow>`
+      select id::text as id, text_encrypted as value from shared_chat_words
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(text_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_shared_chat_words_write')`
+      update shared_chat_words set text_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and text_encrypted = ${r.value}`,
+  },
+  {
     name: 'org_ai_connections.key_ciphertext',
     label: 'org-ai-connection',
     read: (tx, before, after, limit) => tx.named('keys.sealed_ai_read')<SealedRow>`

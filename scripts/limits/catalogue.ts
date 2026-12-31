@@ -268,6 +268,7 @@ import {
   WORKSPACE_LINE_LIMITS,
   PREVIEW_MAX_DAYS,
   ALL_WORK_LIMITS,
+  SHARED_CHAT_LIMITS,
   CHAT_MOVE_LIMITS,
   PUBLICATION_DAYS,
   PUBLICATION_LIMITS,
@@ -564,6 +565,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['workspaces.*', 'PLT-07'],
   ['chatMoves.*', 'CLI-5'],
   ['allWork.*', 'CLI-8'],
+  ['sharedChats.*', 'SHW-4'],
+  ['runner.sharedChats.*', 'SHW-4'],
   ['runner.allWork', 'CLI-8'],
   ['runner.chatMoves.*', 'CLI-5'],
   ['publications.*', 'SHW-3'],
@@ -1565,6 +1568,29 @@ function allWorkArea(): LimitArea {
       row('An answer in words', 'answer', `${num(ALL_WORK_LIMITS.answer)} characters`, '400 `validation_failed`'),
       row('A question that is answered in the list', 'entry', `${num(ALL_WORK_LIMITS.question)} characters and ${num(ALL_WORK_LIMITS.choices)} suggested answers`, 'the chat is opened to answer it'),
       row('The last words of a chat', 'entry', `${num(ALL_WORK_LIMITS.result)} characters, for ${num(ALL_WORK_WORDS_DAYS)} days after its last change`, 'the rest is in the chat'),
+    ],
+  }
+}
+
+/** SHW-4: one chat of a workspace, shared with people of the organisation. */
+function sharedChatsArea(): LimitArea {
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'SHW-4' })
+  const L = SHARED_CHAT_LIMITS
+  return {
+    title: 'Shared chats',
+    intro: 'One chat of a workspace, shared with people of the organisation ([share-a-chat.md](share-a-chat.md)).',
+    limits: [
+      row('People and groups that a chat is shared with', 'chat', num(L.people), '422 `limit_reached`'),
+      row('Chats that are shared at the same time', 'workspace', num(L.perWorkspace), '422 `limit_reached`'),
+      row('How far away the day may be on which it ends', 'person or group', `${num(L.days)} days`, '400 `validation_failed`; without a day it does not end by itself'),
+      row('Messages and steps in the copy', 'chat', num(L.entries), 'the first ones are left out, and the page says so'),
+      row('A message, or what a step returned', 'message', `${num(L.text)} characters`, 'the rest is left out, and the page says so'),
+      row('Files that the copy shows', 'chat', `${num(L.files)}, at most ${num(L.filesPerEntry)} for each message and ${bytes(L.fileBytes)} each`, 'the page names the file and says why it is not there'),
+      row('What a reader writes', 'message', `${num(L.message)} characters`, '400 `validation_failed`'),
+      row('Messages that wait for a workspace that sleeps', 'chat', num(L.waiting), '422 `limit_reached`'),
+      row('Messages and steps in one answer', 'request', num(L.page), 'the page asks for older ones when somebody goes up'),
+      row('How long a page waits for the next change', 'request', `${num(L.waitSeconds)} seconds`, 'an answer without a change; the page asks again'),
+      row('Steps that somebody leaves out, or lets through, one by one', 'chat', `${num(L.chosen)} of each`, '400 `validation_failed`'),
     ],
   }
 }
@@ -3463,6 +3489,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     publicationsArea(),
     chatMovesArea(),
     allWorkArea(),
+    sharedChatsArea(),
     storageArea(config),
     notificationArea(config),
     specsArea(config),
