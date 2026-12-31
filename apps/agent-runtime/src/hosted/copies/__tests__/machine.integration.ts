@@ -7,6 +7,9 @@ import { SQL } from 'bun'
 import { DOOR, go, SEED, signIn, signInService, specOf } from '../../__tests__/world.ts'
 import type { State } from '../../machine.ts'
 import type { Spec } from '../../settings.ts'
+import { aboutName, readAbout } from '../base.ts'
+import { placeOf } from '../place.ts'
+import { once, seal, whole } from '../sealed.ts'
 import { HAS_POSTGRES, ownPostgres } from './own-postgres.ts'
 
 let service: Awaited<ReturnType<typeof signInService>>
@@ -161,6 +164,24 @@ describe.skipIf(!HAS_POSTGRES)('the machine and its copies', () => {
     expect(await notes('two')).toEqual(['before'])
     // and the Runtime goes on
     expect(await stateOf(machine)).toMatchObject({ answers: true })
+  }, 180_000)
+
+  test('a copy whose rows are other ones than were counted is not good, and nothing begins with it', async () => {
+    const machine = await first()
+    await note('one', 'before')
+    const id = await copy(machine)
+    const [there, keys] = [placeOf(copies.place), copies.keys]
+    const about = (await readAbout(there, keys, id))!
+    const [table] = Object.keys(about.counts!).filter((name) => name.endsWith('.test_notes'))
+    // the same number of rows, and another content
+    const other = JSON.stringify({ ...about, counts: { ...about.counts, [table!]: { ...about.counts![table!]!, sum: '1' } } })
+    await there.put(aboutName(id), await whole(seal(aboutName(id), copies.keys[0]!, once(new TextEncoder().encode(other)))))
+
+    const trying = await start('two')
+    await put(trying, specOf(service.issuer, { copies, use: 'try', begin: begin(id, { kind: 'point' }) }))
+    const { tried } = await until(trying, (state) => state.tried?.state === 'done')
+    expect(tried).toMatchObject({ step: 'counts', failed: 'counts', rows: { different: [table!] }, startMs: null, check: null })
+    expect(partsOf('two')).toEqual([])
   }, 180_000)
 
   test('people look into a copy in which nothing works or can be changed, and then it takes the place of the Runtime', async () => {

@@ -91,6 +91,17 @@ test('a whole copy at once and then one a day, each moment in between, what is t
   expect(tried.map(({ state }) => state)).toEqual(['done', 'done'])
   expect(await actionsOf(id)).toEqual(['studio.hosted.ordered', 'studio.hosted.sign_in_changed', 'studio.hosted.tried', 'studio.hosted.tried'])
   expect(there()).toEqual([1, 1])
+
+  // a place that says "deleted" and keeps the file, as one with a hold on it does: it counts as there until nothing of it is
+  const oldest = (await all.copies()).days.at(-1)!.id
+  const stateOf = async () => (await all.w.t.admin`select state from studio_hosted_copies where id = ${oldest}`)[0]!.state as string
+  const holding = [...all.second.buckets.values()].filter((bucket) => [...bucket.keys()].some((key) => key.startsWith('base/')))
+  for (const bucket of holding) bucket.delete = () => true
+  await passes(id, 2 * DAY)
+  expect(await stateOf()).toBe('made')
+  for (const bucket of holding) Reflect.deleteProperty(bucket, 'delete')
+  await passes(id, DAY)
+  expect(await stateOf()).toBe('deleted')
 }, 110_000)
 
 describe('what goes wrong with them', () => {
@@ -111,6 +122,10 @@ describe('what goes wrong with them', () => {
     Object.assign(volume.copies!, { until: undefined, problem: null })
     await passes(id, MINUTE)
     expect((await all.copies()).problem).toBeNull()
+    // a full place gets no better by itself: that is said at once
+    Object.assign(volume.copies!, { problem: 'full' })
+    await passes(id, 2 * MINUTE)
+    expect((await operatorsHeard()).filter(({ problem }) => problem === 'full')).toMatchObject([{ what: 'not_copied', region: 'eu' }])
   })
 
   test('one that cannot be tried without a fault: the page says it, an operator hears of it, and it is tried again the next day', async () => {
@@ -279,7 +294,10 @@ describe('back to a moment', () => {
     expect((await all.change('POST', `/restores/${second.id}/drop`, {})).restore!.state).toBe('withdrawn')
     // nobody answers: it is over after a day, and people hear of it
     const third = (await all.change('POST', '/restores', { hostedId: id, to: { at }, reason: REASON })).restore!
-    await passes(id, C.answerHours * HOUR + MINUTE)
+    // also in the moments before anybody has looked at the clock
+    await all.later(C.answerHours * HOUR + MINUTE)
+    expect(reasonOf(await all.call('POST', `/restores/${third.id}/answer`, { yes: true }, admin))).toEqual([409, 'answered'])
+    await passes(id, MINUTE)
     expect((await all.copies()).restore).toMatchObject({ id: third.id, state: 'expired' })
     await again()
     expect(reasonOf(await all.call('POST', `/restores/${third.id}/answer`, { yes: true }, admin))).toEqual([409, 'answered'])
@@ -297,7 +315,11 @@ describe('back to a moment', () => {
       await until(id, async () => (await all.copies()).restore!.state === 'ready')
       expect(there()).toEqual([2, 2])
       if (isDropped) await all.change('POST', `/restores/${restore!.id}/drop`, {})
-      else await passes(id, C.lookDays * DAY + MINUTE)
+      else {
+        await all.later(C.lookDays * DAY + MINUTE)
+        expect(reasonOf(await all.call('POST', `/restores/${restore!.id}/use`, {}))).toEqual([409, 'not_there'])
+        await passes(id, MINUTE)
+      }
       await calm(id)
       await until(id, async () => all.host.volumes.size === 1)
       expect((await all.copies()).restore).toMatchObject({ state: 'thrown', address: null })
@@ -352,6 +374,33 @@ describe('the volume is lost', () => {
     const windows = await all.w.t.admin`select kind from studio_hosted_windows where hosted_id = ${id} order by from_at`
     expect(windows.filter(({ kind }: { kind: string }) => kind === 'asked')).toEqual([])
   })
+
+  test('its machine ends each time before it is done: another one takes over, later each time, and the operators hear of it once', async () => {
+    const id = await all.ready()
+    await made(id)
+    await calm(id)
+    all.volumes.get(id)!.lost = 'gone'
+    const crash = () => {
+      for (const name of [...all.host.sandboxes.keys()]) all.host.crash(name, 137, 'no memory')
+    }
+    crash()
+    await until(id, async () => (await all.copies()).restore !== null)
+    const pauses: number[] = []
+    for (let nth = 0; nth < 6; nth++) {
+      // it says how far it is, as a machine does that still has everything before it
+      all.brings.push({ isSlow: true })
+      const from = all.w.clock.now
+      const { machine_id: before } = await rowOf(id)
+      await until(id, async () => (await rowOf(id)).machine_id !== before && (await all.copies()).restore!.progress !== null && (await rowOf(id)).machine_url !== null)
+      pauses.push(all.w.clock.now - from)
+      crash()
+    }
+    expect(pauses).toEqual(pauses.toSorted((a, b) => a - b))
+    expect(pauses.at(-1)!).toBeGreaterThanOrEqual(MINUTE)
+    expect((await operatorsHeard()).map(({ what }) => what)).toEqual(['lost', 'falls_over'])
+    await until(id, async () => (await all.look()).hosted!.state === 'ready')
+    expect(await rowOf(id)).toMatchObject({ tries: 0, problem: null })
+  }, 60_000)
 
   test('that one is broken too: the next ways are tried, and the one before brings it back', async () => {
     const id = await all.ready()

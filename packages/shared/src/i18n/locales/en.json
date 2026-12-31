@@ -62906,6 +62906,8 @@
   "web.notifications.email.studio.hosted.needs_you.why.settings": "The Runtime could not begin with its last settings. It goes on with those of before. Its page shows what was wrong, and in which place.",
   "web.notifications.email.studio.hosted.needs_you.why.shut": "Nexgile paused your access, so your Runtime stopped too. Nothing of it is deleted, and it goes on by itself when your access is back.",
   "web.notifications.email.studio.hosted.needs_you.why.signIn": "Your sign-in service does not answer the Runtime, so nobody can sign in. Whoever is signed in already works on.",
+  "web.notifications.email.studio.hosted.operators.falls_over.body": "In the region {{region}}, its machine ended three times in a row before it could work. Its data is still there, and another machine is tried again and again, with longer pauses. Look into the log of the machine now.",
+  "web.notifications.email.studio.hosted.operators.falls_over.subject": "The machine of the Runtime of {{organization}} ends again and again",
   "web.notifications.email.studio.hosted.operators.lost.body": "In the region {{region}}. The newest copy is brought back by itself now. Look whether it comes up.",
   "web.notifications.email.studio.hosted.operators.lost.subject": "The volume of the Runtime of {{organization}} is lost",
   "web.notifications.email.studio.hosted.operators.lost_for_good.body": "In the region {{region}}, its volume is lost and no copy could be used. It is tried again each hour. This needs a person now.",

@@ -75,6 +75,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.email.setup.step_received.subject_sign_in': 'team',
   'web.notifications.email.setup.step_received.subject_sign_in_anonymous': 'team',
   'web.notifications.email.studio.hosted.help_open.subject': 'otherSpace',
+  'web.notifications.email.studio.hosted.operators.falls_over.subject': 'otherSpace',
   'web.notifications.email.studio.hosted.operators.lost.subject': 'otherSpace',
   'web.notifications.email.studio.hosted.operators.lost_for_good.subject': 'otherSpace',
   'web.notifications.email.studio.hosted.operators.no_whole_copy.subject': 'otherSpace',
