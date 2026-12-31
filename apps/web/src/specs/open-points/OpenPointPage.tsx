@@ -214,7 +214,9 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, no
           )}
           {point.state === 'open' && point.verdict === 'unknown' && <p className="text-label-sm" data-point-unknown="">{t(oddity ? 'specs.oddities.unknown' : 'specs.openPoints.rule.unknown')}</p>}
           {/* anyone in the project can be made the owner, and the mail asks them to settle it: say what their role lets them do */}
-          {point.state === 'open' && point.ownerId === me && !rights.edit && rights.comment && <p className="text-label-sm" data-point-owner-comments="">{t('specs.openPoints.page.ownerComments')}</p>}
+          {point.state === 'open' && point.ownerId === me && !rights.edit && (rights.comment
+            ? <p className="text-label-sm" data-point-owner-comments="">{t('specs.openPoints.page.ownerComments')}</p>
+            : <p className="text-label-sm" data-point-owner-reads="">{t('specs.openPoints.page.ownerReads')}</p>)}
           {choices.length > 0 && <PointChoices choices={choices} busy={busy} onChoose={onOpen} />}
           <div className="flex flex-wrap gap-2 empty:hidden" data-point-actions="">
             {/* what an agent proposed can be answered at once: "accepted" alone would answer nothing (QAL-1) */}

@@ -193,6 +193,15 @@ describe('the page of a point', () => {
     expect(textOf(show(point({ ownerId: id(8), ownerName: 'Olivia Owner' })))).toContain('Olivia Owner')
   })
 
+  test('who can only read is named with that role, and is told so on a point that is theirs', () => {
+    const members = [{ userId: ME, displayName: 'Mia Member', role: 'editor' as const }, { userId: EDDIE, displayName: 'Eddie Editor', role: 'editor' as const, countsAs: 'viewer' as const }, { userId: id(9), displayName: null, role: 'viewer' as const }]
+    expect(textOf(/data-point-owner-select=""[^>]*>(.*?)<\/select>/.exec(show(point(), { members }))![1]!)).toBe('Nobody yet Me Eddie Editor (Viewer) Unnamed member (Viewer)')
+    const reads = 'You are the owner of this point, but you can only read this project.'
+    expect(textOf(show(point({ ownerId: ME }), { rights: viewer }))).toContain(reads)
+    for (const markup of [show(point({ ownerId: ME }), { rights: commenter }), show(point({ ownerId: ME }), { rights: editor }), show(point({ ownerId: EDDIE }), { rights: viewer }), show(point({ ownerId: ME, state: 'decided', decision }), { rights: viewer })]) expect(textOf(markup)).not.toContain(reads)
+    expect(textOf(show(point({ ownerId: ME }), { rights: commenter }))).toContain('Write what you know as a comment')
+  })
+
   test('the decision: what holds, why, who, when, and which side it follows', () => {
     const markup = show(point({ state: 'decided', decision }))
     const text = textOf(markup)

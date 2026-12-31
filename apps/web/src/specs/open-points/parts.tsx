@@ -1,7 +1,7 @@
 /** Pieces the pages of open points share (REG-1): the state, the date, the sides beside each other, what a point concerns. */
 import { SPECS_LINK_WRAP as LINK } from '../components/specs-styles'
 import { useTranslation } from 'react-i18next'
-import type { OpenPoint, OpenPointKind, OpenPointLink, OpenPointSide, OpenPointState } from '@nexgile/platform-client'
+import type { OpenPoint, OpenPointKind, OpenPointLink, OpenPointSide, OpenPointState, SpecsRole } from '@nexgile/platform-client'
 import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 import { kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import { formatDate } from '../../format'
@@ -14,6 +14,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { knowledgeDownloadPath } from '../knowledge/model'
 import { fileAt, OpenAtSource } from '../knowledge/OpenAtSource'
 import { openPointPath, specPath } from '../paths'
+import { roleThatCounts } from '../permissions'
 import { useProjectMembers } from '../project-people'
 import { placeName, TARGET_KIND_KEYS } from '../sources/model'
 import { workItemHref } from '../sources/work-item-href'
@@ -190,23 +191,24 @@ export function PointProblemNotice({ problem, at, onAddAnyway, busy = false, abo
   )
 }
 
-export type Members = ReadonlyArray<{ userId: string; displayName: string | null; accountDeleted?: true }>
+export type Members = ReadonlyArray<{ userId: string; displayName: string | null; accountDeleted?: true; role?: SpecsRole; countsAs?: SpecsRole }>
 
 /** The project's members, for the owner of a point. */
 export function useMembers(org: CurrentOrg, projectId: string, client: SpecsClient): Members {
   return useProjectMembers(client, org.orgId, projectId)
 }
 
-/** Who has a point settled. A person who may not assign others can take it or leave it. */
+/** Who has a point settled. A person who may not assign others can take it or leave it. Beside the name of a Viewer stands that role: they are asked, and cannot settle it. */
 export function OwnerOptions({ members, me, value, valueName, others, nobody = true }: { members: Members; me: string; value: string; valueName?: string | null; others: boolean; nobody?: boolean }) {
   const { t } = useTranslation()
   const unnamed = t('specs.members.unnamed')
   const rest = others ? members.filter((m) => m.userId !== me && !m.accountDeleted) : []
+  const nameOf = (m: Members[number]) => (m.role && roleThatCounts({ role: m.role, countsAs: m.countsAs }) === 'viewer' ? t('specs.openPoints.owner.withRole', { name: m.displayName ?? unnamed, role: t('specs.members.role.viewer') }) : m.displayName ?? unnamed)
   return (
     <>
       {nobody && <option value="">{t('specs.openPoints.owner.nobody')}</option>}
       <option value={me}>{t('specs.openPoints.owner.me')}</option>
-      {rest.map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? unnamed}</option>)}
+      {rest.map((m) => <option key={m.userId} value={m.userId}>{nameOf(m)}</option>)}
       {value && value !== me && !rest.some((m) => m.userId === value) && <option value={value}>{valueName ?? unnamed}</option>}
     </>
   )
