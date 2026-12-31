@@ -1621,7 +1621,7 @@
   "agents.release.refused.another_is_active": "Jemand war schneller: Eine andere Version ist jetzt aktiv. Sehen Sie sie an, und entscheiden Sie neu.",
   "agents.release.refused.bad_signature": "Die Signatur passt nicht zur Datei. Sie wurde geändert oder kam nicht vollständig an.",
   "agents.release.refused.breaks_others": "Andere Pakete benutzen dieses, und diese Version gibt ihnen nicht, was sie erwarten:",
-  "agents.release.refused.code_not_allowed": "Sie enthält Skripte, und in diesem Bereich darf kein Programm laufen. Die Administration erlaubt es auf der Seite „Abgeschlossene Box“.",
+  "agents.release.refused.code_not_allowed": "Sie enthält Skripte, und in diesem Bereich läuft kein Programm: Die Administration hat es nicht erlaubt, oder es gibt keinen Ort dafür. Die Seite „Abgeschlossene Box“ sagt, was fehlt.",
   "agents.release.refused.digest_differs": "Die Dateien darin sind nicht die, die signiert wurden.",
   "agents.release.refused.format_too_new": "Sie wurde für eine neuere Runtime gemacht als diese.",
   "agents.release.refused.in_use": "Sie ist aktiv, oder Läufe von ihr sind offen oder im Protokoll. Darum wird sie nicht gelöscht.",

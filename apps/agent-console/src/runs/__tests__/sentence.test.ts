@@ -623,6 +623,16 @@ test('a table with variants: which one decided, by which value it was chosen, an
   expect(said({ variant: 'constructor' })[0]).toStartWith('The rule “Which refund needs a person?”, in its variant “constructor”, decided')
 })
 
+test('a program that ran in an account outside of the network says where, and one in the own box says nothing of it', () => {
+  const at = (language: 'en' | 'de', result: string, way: string | null): string[] =>
+    sentenceOf(views([ended(result, { way })])[0]!, other, wordsFor(language, events)).facts.filter(({ label }) => label === (language === 'en' ? 'Runs at' : 'Läuft bei')).flatMap(({ values }) => values.map(({ value }) => value))
+  for (const result of ['done', 'failed', 'broke_off', 'lost']) {
+    expect(at('en', result, 'e2b')).toEqual(['E2B, outside of your network'])
+    expect(at('de', result, 'e2b')).toEqual(['E2B, außerhalb Ihres Netzes'])
+    for (const own of ['gvisor', 'container', null]) expect(at('en', result, own)).toEqual([])
+  }
+})
+
 test('what the Runtime itself does on a workbench has somebody who did it, too', () => {
   const [fetched] = views([[{ kind: 'system' }, worked({ act: 'fetch_repository', on: 'acme/shop' })]])
   expect(sentenceOf(fetched!, other, wordsFor('en', events)).text).toBe('The Runtime did this on the workbench: fetch a repository.')

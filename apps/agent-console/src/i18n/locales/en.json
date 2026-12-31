@@ -1621,7 +1621,7 @@
   "agents.release.refused.another_is_active": "Somebody else was faster: another release is active now. Look at it, and decide again.",
   "agents.release.refused.bad_signature": "The signature does not fit the file. It was changed, or did not arrive whole.",
   "agents.release.refused.breaks_others": "Other packages use this one, and this release does not give them what they expect:",
-  "agents.release.refused.code_not_allowed": "It has scripts, and no code may run in this area. An administrator allows it on the page \"Sealed box\".",
+  "agents.release.refused.code_not_allowed": "It has scripts, and no code runs in this area: no administrator has allowed it, or there is no place for it. The page “Sealed box” says which.",
   "agents.release.refused.digest_differs": "The files in it are not the ones that were signed.",
   "agents.release.refused.format_too_new": "It was made for a newer Runtime than this one.",
   "agents.release.refused.in_use": "It is active, or runs of it are open or in the record. So it is not deleted.",

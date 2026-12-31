@@ -31,7 +31,7 @@ What is not the same:
 | Personal data | Goes into the box | What your [rules for content](content-checks.md) hide from other systems is hidden before it goes out. By default that is an account number, for example: the program then sees a sign such as `[iban 1 kfzqt]` in its place, and can work with it as with a word |
 | Costs | Your machine | What E2B asks for each second of a machine ([prices](https://e2b.dev/pricing)). It stands on the bill of your account there, and not in the budgets of the Runtime |
 
-In the record `way: e2b` stands with each such program, and what the rules for content looked at before it went out.
+On the page of the run each such program says "Runs at E2B, outside of your network". In the record `way: e2b` stands with it, and what the rules for content looked at before it went out.
 
 **Browsers at Browserbase.** The program that drives the browser stays in your network. It opens, asks, holds back and hides the same things, the same people say yes and take over, and the pictures and the files come to the same places. What is not the same:
 
