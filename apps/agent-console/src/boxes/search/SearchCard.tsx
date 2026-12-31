@@ -170,8 +170,8 @@ function NotBegun({ error }: { error: ApiError }) {
 
 function CameBack({ area, begun: { of, finds, answer }, timeZone }: { area: AreaOfMe; begun: Begun; timeZone: string }) {
   return (
-    <div className="grid items-start gap-4 @3xl:grid-cols-2">
-      {finds && <FoundList area={area} of={of} id={finds.id} what={finds.what} timeZone={timeZone} />}
+    <div className={`grid items-start gap-4 ${finds && answer ? '@3xl:grid-cols-2' : ''}`}>
+      {finds && <FoundList area={area} of={of} id={finds.id} what={finds.what} timeZone={timeZone} isBeside={answer !== null} />}
       {answer && <AnswerBox area={area} of={of} id={answer} timeZone={timeZone} />}
     </div>
   )
@@ -181,17 +181,28 @@ interface OneTry { area: AreaOfMe; of: Search; id: string; timeZone: string }
 const useLook = ({ area, of, id }: OneTry) => useAnswer('connections.tries.look', { params: { area: area.id, connection: of.connection, try: id } }, { every: (last) => pauseOf(last, Date.now()) })
 const valueOf = (look: Look | undefined): unknown => (look?.output && 'value' in look.output ? look.output.value : null)
 
-function FoundList({ what, ...one }: OneTry & { what: Finds }) {
+function FoundList({ what, isBeside, ...one }: OneTry & { what: Finds; /** An answer stands on its right side. */ isBeside: boolean }) {
   const { t, language } = useTexts()
   const { data: look, error } = useLook(one)
   const found = look?.state === 'done' ? foundIn(valueOf(look)) : []
   const columns = useMemo((): Column[] => [{ id: 'found', name: t('websearch.found') }, { id: 'from', name: t('websearch.from'), className: 'w-2/5' }], [t])
   useHeard(() => (look?.state === 'done' ? t('websearch.found.count', { count: found.length }) : null), { when: look?.state, isAnswer: true })
-  const where = ({ site, day, about }: Found): string => [visible(site), day === null || Number.isNaN(Date.parse(day)) ? null : changedDayIn(language, day, one.timeZone), about && visible(about)].filter(Boolean).join(' · ')
+  const where = ({ site, day, about }: Found) => (
+    <>
+      {visible(site)}
+      {day !== null && !Number.isNaN(Date.parse(day)) && (
+        <>
+          {' · '}
+          <span className="whitespace-nowrap">{changedDayIn(language, day, one.timeZone)}</span>
+        </>
+      )}
+      {about && ` · ${visible(about)}`}
+    </>
+  )
   return (
     <div data-found={what} data-state={look?.state ?? 'works'} className="min-w-0 space-y-2 text-label">
       {found.length > 0 ? (
-        <div className="-mx-4">
+        <div className={isBeside ? '-mx-4 @3xl:mr-0' : '-mx-4'}>
           <Table label={t(`websearch.finds.${what}`)} columns={columns} look="tiny" isInCard>
             {found.map((page, index) => (
               <Row key={`${index} ${page.address}`}>

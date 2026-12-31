@@ -105,7 +105,7 @@ test('an administrator connects an account with a reason, tries it before, chang
   await expect(dialog(page)).toHaveCount(0)
   await expect(line(page, 'e2b')).toContainText('Used first')
   await expect(line(page, 'own')).toContainText('Steps in')
-  await expect(card(page, 'code')).toContainText(/Adam Admin connected E2B on .*: “Our server is <b>full<\/b> at the end of a month\.”\. At work there now: 0 of 4\./)
+  await expect(card(page, 'code')).toContainText(/Adam Admin connected E2B on .*: “Our server is <b>full<\/b> at the end of a month\.”\s*At work there now: 0 of 4\./)
   await expect(card(page, 'code').getByRole('button', { name: 'Change E2B' })).toBeFocused()
 
   // the other way round, with what was there before in the form, except the yes
@@ -145,7 +145,7 @@ test('what an account at Browserbase needs, and that a browser there is held to 
   await connected(bench, page, 'faraway', id)
   await bench.tell('refusedSite', { area: 'faraway', site: 'collect.example.net' })
   await page.reload()
-  await expect(line(page, 'browserbase', 'browsers')).toContainText(/Your account, region eu-central-1.*Used/s)
+  await expect(line(page, 'browserbase', 'browsers')).toContainText(/Your account · eu-central-1.*Used/s)
   await expect(card(page, 'browsers')).toContainText('“collect.example.net” was refused before Browserbase was asked.')
   await looksRight(page)
 })

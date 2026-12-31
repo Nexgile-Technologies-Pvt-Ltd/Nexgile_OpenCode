@@ -61,7 +61,7 @@ export interface OutsidePlacesOptions {
   socket(address: string): WebSocket
   log: KeeperLog
   /** For tests. */
-  times?: { againMs?: number; waitMs?: number; sessions?: OutsideSessionsOptions['times']; computers?: OutsideComputersOptions['times']; browsers?: RemoteBrowsersOptions['times'] }
+  times?: { againMs?: number; waitMs?: number; trialMs?: number; sessions?: OutsideSessionsOptions['times']; computers?: OutsideComputersOptions['times']; browsers?: RemoteBrowsersOptions['times'] }
 }
 
 interface Kept {
@@ -193,7 +193,7 @@ export class OutsidePlaces {
   /** One trial from the inside with settings that perhaps nobody has saved: what a person sees before the place is used. */
   async try<Name extends PlaceName>(areaId: string, name: Name, settings: PlaceSettings[Name], signal: AbortSignal): Promise<PlaceTrial> {
     if (name === 'browserbase') {
-      const over = AbortSignal.timeout(TRIAL_MS)
+      const over = AbortSignal.timeout(this.options.times?.trialMs ?? TRIAL_MS)
       return until(this.makeBrowsers(areaId, settings as BrowserbaseSettings).try(), AbortSignal.any([signal, over])).catch((error: unknown) => {
         signal.throwIfAborted()
         if (over.aborted) return { works: false, why: 'The browser there did not answer in time.', trials: [] }
@@ -207,10 +207,11 @@ export class OutsidePlaces {
   private async tryCode(areaId: string, settings: E2bSettings, signal: AbortSignal): Promise<BoxState> {
     const { keeper } = this.make(areaId, settings, await this.limitsNow())
     try {
-      const over = AbortSignal.any([signal, AbortSignal.timeout(TRIAL_MS)])
+      const late = AbortSignal.timeout(this.options.times?.trialMs ?? TRIAL_MS)
+      const over = AbortSignal.any([signal, late])
       await Promise.race([keeper.tried, new Promise<void>((resolve) => over.addEventListener('abort', () => resolve(), { once: true }))])
       signal.throwIfAborted()
-      return keeper.state
+      return late.aborted && !keeper.hasTried ? { ...keeper.state, why: 'The machine there did not answer in time.' } : keeper.state
     } finally {
       await keeper.stop()
     }

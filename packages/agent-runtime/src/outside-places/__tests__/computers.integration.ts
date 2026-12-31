@@ -32,10 +32,15 @@ const answerTo = (key: string, text: string) => ({
 class Copy {
   readonly outside: OutsideComputers
   keeper: ComputerKeeper | null
-  constructor({ beginsIn = 0, times = {} }: { beginsIn?: number; times?: OutsideComputersOptions['times'] } = {}) {
+  /** `without`: the first transaction of each of these names finds no database. */
+  constructor({ beginsIn = 0, times = {}, without = [] }: { beginsIn?: number; times?: OutsideComputersOptions['times']; without?: string[] } = {}) {
     this.keeper = this.newKeeper(beginsIn)
+    const inArea: TestStore['store']['inArea'] = async (area, work, name) => {
+      if (without.includes(name ?? '')) throw new Error(`no database for ${without.splice(without.indexOf(name ?? ''), 1)}`)
+      return t.store.inArea(area, work, name)
+    }
     this.outside = new OutsideComputers({
-      store: t.store, databaseUrl: t.ownerUrl, keys: KEYS, keeperOf: () => this.keeper,
+      store: Object.assign(Object.create(t.store) as TestStore['store'], { inArea }), databaseUrl: t.ownerUrl, keys: KEYS, keeperOf: () => this.keeper,
       log: { info: (event) => void said.push(event), warn: (event, details) => void said.push(`${event} ${JSON.stringify(details)}`) },
       times: { holdSeconds: 2, everyMs: 200, lookMs: 300, openMs: 5_000, ...times },
     })
@@ -215,6 +220,66 @@ describe('a browser outside that several copies want', () => {
     for (const last = performance.now() + 3_000; (await rows())[0] > 0 && performance.now() < last; ) await Bun.sleep(10)
     expect(await rows()).toEqual([0, 0])
     expect(await two.there.isOpen(its.id)).toBe(false)
+  }, 15_000)
+
+  test('is the same one for whoever asks for it once more, is ended at once by its own copy, and is another one with other settings', async () => {
+    // nothing here looks from time to time: what holds, holds at once
+    const one = new Copy()
+    const its = call()
+    expect(await one.there.open(its)).toMatchObject({ kind: 'open', isNew: true })
+    expect(await one.there.open(its)).toMatchObject({ kind: 'open', isNew: false })
+    expect([...open]).toHaveLength(1)
+    const [before] = open
+    one.keeper = one.newKeeper()
+    expect(await one.there.open(its)).toMatchObject({ kind: 'open', isNew: true })
+    expect([...open]).toHaveLength(1)
+    expect(open.has(before!)).toBe(false)
+    await one.there.close(its.id)
+    expect([open.size, ...(await rows())]).toEqual([0, 0, 0])
+    // and one that has ended by itself leaves nothing once somebody has noticed it
+    await one.there.open(its)
+    await one.keeper.close(its.id)
+    expect(await one.there.act(its.id, 'a', LOOK)).toMatchObject({ kind: 'gone' })
+    expect(await rows()).toEqual([0, 0])
+  }, 15_000)
+
+  test('that another copy begins and never gets ready keeps nobody waiting for ever', async () => {
+    const [one, two] = [new Copy({ beginsIn: 1_500 }).start(), new Copy({ times: { openMs: 500 } }).start()]
+    const its = call()
+    const opening = one.there.open(its)
+    for (const last = performance.now() + 3_000; (await rows())[0] === 0 && performance.now() < last; ) await Bun.sleep(5)
+    expect(await two.there.open(its)).toEqual({ kind: 'refused', code: 'busy', message: 'Another copy of the Runtime begins this browser, and it is not ready yet.' })
+    expect(await opening).toMatchObject({ kind: 'open', isNew: true })
+    expect(await two.there.open(its)).toMatchObject({ kind: 'open', isNew: false })
+  }, 15_000)
+
+  test('whose beginning or end the database did not hear of blocks nobody: it is ended, and its end is said again', async () => {
+    const [one, two] = [new Copy({ without: ['outside.opened', 'outside.forget', 'outside.forget'] }).start(), new Copy().start()]
+    // this one keeps the copy at work, so that it goes on to hold all that stands under its name
+    await one.there.open(call())
+      .catch((error: Error) => expect(error.message).toBe('no database for outside.opened'))
+    const other = call()
+    expect(await one.there.open(other)).toMatchObject({ kind: 'open', isNew: true })
+    const its = call()
+    await one.there.open(its)
+    await one.there.close(its.id)
+    expect([...open]).toHaveLength(1)
+    for (const last = performance.now() + 3_000; (await rows())[0] !== 1 && performance.now() < last; ) await Bun.sleep(10)
+    expect(await rows()).toEqual([1, 0])
+    expect(await two.there.open(its)).toMatchObject({ kind: 'open', isNew: true })
+    expect(await two.there.act(its.id, 'a', LOOK)).toMatchObject({ kind: 'said' })
+    expect(said.splice(0).filter((text) => text.startsWith('outside_computer_not_noted'))).toHaveLength(2)
+  }, 15_000)
+
+  test('that stands there without a browser is gone for whoever asks, and what a copy of long ago has left is cleaned away', async () => {
+    const [one, two] = [new Copy().start(), new Copy().start()]
+    await one.there.open(call())
+    await sql`insert into outside_computers (area_id, id, place, holder, is_open, held_until) select area_id, 'ghost', place, holder, true, held_until from outside_computers`
+    await sql`insert into outside_computers (area_id, id, place, holder, is_open, held_until) values ('finance', 'of-long-ago', 'browserbase', gen_random_uuid(), true, now() - interval '1 day')`
+    expect(await two.there.act('ghost', 'a', LOOK)).toMatchObject({ kind: 'gone' })
+    for (const last = performance.now() + 5_000; (await rows())[0] > 1 && performance.now() < last; ) await Bun.sleep(20)
+    expect(await rows()).toEqual([1, 0])
+    expect(done).toEqual([])
   }, 15_000)
 
   test('forty acts from three copies on five browsers: each once, and each with the answer to it', async () => {

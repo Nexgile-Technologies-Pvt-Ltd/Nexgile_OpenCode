@@ -56,6 +56,8 @@ export class OutsideComputers {
   private readonly me = randomUUID()
   private readonly times: typeof TIMES
   private readonly mine = new Map<string, Mine>()
+  /** Those that have ended here, but whose row stands there still, because the database was away: as long as it does, nobody can begin them anew. */
+  private readonly unsaid = new Set<string>()
   /** Who waits here for an answer. */
   private readonly waits = new Map<string, Set<() => void>>()
   /** What this program does for others now. */
@@ -123,19 +125,24 @@ export class OutsideComputers {
     const { store } = this.options
     const { id } = call
     this.mine.set(nameOf(areaId, id), { areaId, keeper })
+    this.unsaid.delete(nameOf(areaId, id))
+    const opening = async (): Promise<ComputerOpened> => {
+      try {
+        const opened = await keeper.open(call)
+        if (opened.kind === 'open') await store.inArea(areaId, async (tx) => {
+          await openedOutsideComputer(tx, { id, holder: this.me })
+          await tellOutsideComputers(tx, { act: nameOf(areaId, id) })
+        }, 'outside.opened')
+        else await this.forget(areaId, id)
+        return opened
+      } catch (error) {
+        // also when it is open and only the database does not know that: no other copy could find it
+        await this.end(areaId, id)
+        throw error
+      }
+    }
     // also when whoever wanted it has gone: then it is found the next time
-    const opening = keeper.open(call).then(async (opened) => {
-      if (opened.kind === 'open') await store.inArea(areaId, async (tx) => {
-        await openedOutsideComputer(tx, { id, holder: this.me })
-        await tellOutsideComputers(tx, { act: nameOf(areaId, id) })
-      }, 'outside.opened')
-      else await this.forget(areaId, id)
-      return opened
-    }, async (error: unknown) => {
-      await this.end(areaId, id)
-      throw error
-    })
-    return until(opening, signal)
+    return until(opening(), signal)
   }
 
   private async act(areaId: string, id: string, key: string, ask: ComputerAsk, signal?: AbortSignal): Promise<ComputerAnswer> {
@@ -195,11 +202,18 @@ export class OutsideComputers {
 
   private async forget(areaId: string, id: string): Promise<void> {
     const { store, log } = this.options
-    this.mine.delete(nameOf(areaId, id))
-    await store.inArea(areaId, async (tx) => {
-      await removeOutsideComputer(tx, { id, holder: this.me })
-      await tellOutsideComputers(tx, { act: nameOf(areaId, id) })
-    }, 'outside.forget').catch((error: unknown) => log.warn('outside_computer_not_noted', { area: areaId, why: (error as Error).message }))
+    const name = nameOf(areaId, id)
+    this.mine.delete(name)
+    this.unsaid.add(name)
+    try {
+      await store.inArea(areaId, async (tx) => {
+        await removeOutsideComputer(tx, { id, holder: this.me })
+        await tellOutsideComputers(tx, { act: name })
+      }, 'outside.forget')
+      this.unsaid.delete(name)
+    } catch (error) {
+      log.warn('outside_computer_not_noted', { area: areaId, why: (error as Error).message })
+    }
   }
 
   // --- What the copies tell each other -----------------------------------------------------------------------------------------------------------
@@ -262,6 +276,7 @@ export class OutsideComputers {
       if (this.over.signal.aborted) return
       try {
         if (this.mine.size > 0) await this.unwanted()
+        for (const name of [...this.unsaid]) if (!this.mine.has(name)) await this.forget(...(JSON.parse(name) as [string, string]))
         if (round % 12 === 0) await store.asAdministrator((tx) => cleanOutsideComputers(tx), 'outside.clean_computers')
       } catch (error) {
         log.warn('outside_computers_not_held', { why: (error as Error).message })

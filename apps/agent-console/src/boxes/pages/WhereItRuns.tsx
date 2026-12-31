@@ -67,7 +67,7 @@ function Card({ area, me, known, runs, own, places, timeZone, canChange, walls, 
           {places.map((place) => (
             <Line
               key={place.id} data={place.id} name={place.title} does={placeDoes(place, own)} why={place.forbiddenBy === null ? place.now?.state?.why ?? null : null}
-              about={place.now?.region ? t('places.yours.region', { region: place.now.region }) : t('places.yours')}
+              about={<>{t('places.yours')}{place.now?.region && <>{' · '}<span className="whitespace-nowrap">{place.now.region}</span></>}</>}
               leaves={<Pill tone="info">{t(LEAVES[place.leaves])}</Pill>}
             />
           ))}
@@ -84,7 +84,7 @@ function Card({ area, me, known, runs, own, places, timeZone, canChange, walls, 
 interface LineProps {
   data: string
   name: string
-  about: string | null
+  about: ReactNode
   does: Does
   /** In the words of the Runtime, or of the place. */
   why: string | null
@@ -120,10 +120,10 @@ function Connected({ area, me, known, place, timeZone, canChange }: Pick<CardPro
   return (
     <div data-connect={place.id} className="space-y-2 text-label">
       {now && (
-        <p className="text-secondary wrap-anywhere">
-          {t('places.by', { who: visible(now.by.name ?? now.by.id), at: momentIn(language, Date.parse(now.at), timeZone), service: title, reason: visible(now.reason) })}{' '}
-          {forbiddenBy === null && t(`places.open.${place.runs}`, { open: now.open, most: now.atOnce })}
-        </p>
+        <>
+          <p className="text-secondary wrap-anywhere">{t('places.by', { who: visible(now.by.name ?? now.by.id), at: momentIn(language, Date.parse(now.at), timeZone), service: title, reason: visible(now.reason) })}</p>
+          {forbiddenBy === null && <p className="text-secondary">{t(`places.open.${place.runs}`, { open: now.open, most: now.atOnce })}</p>}
+        </>
       )}
       {whyNot && (
         <p lang="en" className="wrap-anywhere">

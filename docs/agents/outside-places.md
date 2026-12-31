@@ -40,7 +40,7 @@ In the record `way: e2b` stands with each such program, and what the rules for c
 | Leaves your network | What goes to the allowed sites | The pages, what is written in them, and the files that are handed in: the browser stands there, so all of it can be read there |
 | Allowed sites | Held by the browser and by the service | Held by the browser and by the Runtime, on the line between them ([below](#the-list-of-sites)) |
 | A site in your own network | Can be opened | Cannot be opened: the browser is not in your network |
-| `sign_in: vault` | The box fills in the password | The password stays in the vault. The people of `ask` sign in with their own hands, as with `sign_in: person`. What a site remembers after a sign-in from the vault goes to no browser over there either A browser there that goes on for your own box begins on the page where that was, signed out, and without what stood behind a `?` in its address |
+| `sign_in: vault` | The box fills in the password | The password stays in the vault. The people of `ask` sign in with their own hands, as with `sign_in: person`. What a site remembers after a sign-in from the vault goes to no browser over there either. A browser there that goes on for your own box begins on the page where that was, signed out, and without what stood behind a `?` in its address |
 | When the Runtime ends | The browser goes on, and the next copy finds it | The browser ends. The next one begins with the open pages and with what the sites remember of the visitor |
 | Costs | Your machine | What Browserbase asks for the time of a browser ([prices](https://www.browserbase.com/pricing)), on the bill of your account there, and about 100 MB of memory in the Runtime for each browser |
 
@@ -146,6 +146,7 @@ Before each browser is used, a page of our own tries eight of these ways. While 
   ```
 
 - **For all areas:** the [rules of the organization](content-rules.md#what-stands-in-the-rules) have the part `outside`, with the same list. What a new version forbids stops at once.
+- **For some cases:** a [class of information](classes-of-information.md), such as PROTECTED, names the systems that may see its cases. A place that is not among them (`e2b`, `browserbase`) gets nothing of such a case: it runs in the own service, or waits for it. A browser that is open there when its case gets the class is ended, and the step goes on at home.
 
 ## What holds the walls there
 

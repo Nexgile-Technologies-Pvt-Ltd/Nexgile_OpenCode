@@ -10,6 +10,7 @@ import { ComputerKeeper, computersOf } from '../../box/computers.ts'
 import { ownBrowser } from '../../box/testing/index.ts'
 import type { ComputerCall, ComputerOpened } from '../../contracts/index.ts'
 import { NetworkProblem } from '../../http/index.ts'
+import { openWall } from '../browserbase/wall.ts'
 import { BrowserbaseApi, PlaceProblem, RemoteBrowsers, type RemoteBrowsersOptions } from '../index.ts'
 import { MadeUpSessions } from '../testing/index.ts'
 
@@ -101,6 +102,19 @@ describe('what the account says', () => {
     expect(await problemOf(large.file('x', 2999))).toMatchObject({ code: 'refused' })
     expect((await large.file('x', 3000)).length).toBe(3000)
   })
+
+  test('a refusal of anything is heard: what could not be ended or taken away there is not taken for ended', async () => {
+    const saying = (status: number) => new BrowserbaseApi({ fetch: (async () => Response.json({ message: 'Their sentence' }, { status })) as unknown as typeof fetch, address: 'https://browserbase.invalid', key: async () => KEY })
+    for (const [status, code] of [[401, 'key'], [429, 'busy'], [500, 'away']] as const) {
+      const api = saying(status)
+      for (const work of [api.end('x'), api.find('one'), api.files('x'), api.file('x', 10), api.forget('x')]) expect(await problemOf(work)).toMatchObject({ code, status })
+    }
+    // but one that is not there any more has ended, and so has a file
+    for (const status of [404, 409, 410]) await saying(status).end('x')
+    await saying(404).forget('x')
+    const away = new BrowserbaseApi({ fetch: (async () => Promise.reject(new Error('x'))) as unknown as typeof fetch, address: 'https://browserbase.invalid', key: async () => KEY })
+    expect(await problemOf(away.file('x', 10))).toMatchObject({ code: 'away', message: 'Browserbase did not give the file.' })
+  })
 })
 
 /** Tries everything that speaks with others past a request, in every place in which a page can run a program, and writes down what it found. */
@@ -180,6 +194,16 @@ describe.skipIf(ownBrowser() === null)('a browser there', () => {
     })
     return { remote, computers: computersOf(keeper) }
   }
+  type Said = { method?: string; params?: Record<string, unknown>; sessionId?: string }
+  /** A line on which somebody changes what is said to the browser, or by it. */
+  const changing = ({ out = (said) => said, into = (said) => said }: { out?(said: Said): Said; into?(said: Said): Said }) => (address: string): WebSocket => {
+    const its = new WebSocket(address)
+    const [send, listen] = [its.send.bind(its), its.addEventListener.bind(its)]
+    its.send = (text) => send(JSON.stringify(out(JSON.parse(String(text)))))
+    its.addEventListener = ((name: string, heard: (event: Event) => void) =>
+      (listen as (name: string, heard: (event: any) => void) => void)(name, name === 'message' ? ({ data }: MessageEvent) => heard(new MessageEvent('message', { data: JSON.stringify(into(JSON.parse(typeof data === 'string' ? data : Buffer.from(data).toString()))) })) : heard)) as typeof its.addEventListener
+    return its
+  }
   let count = 0
   const call = (over: Partial<ComputerCall> = {}): ComputerCall => ({ id: `one-${++count}`, sites: [CUSTOMS], never: [], forms: [], free: [], language: null, saved: null, keepSeconds: 60, ...over })
   const refusal = (opened: ComputerOpened): [string, string] => (opened.kind === 'refused' ? [opened.code, opened.message] : ['open', ''])
@@ -256,6 +280,65 @@ describe.skipIf(ownBrowser() === null)('a browser there', () => {
     expect(remote.state!.atWork).toBe(0)
     // the same step begins another one
     expect(await computers.open(one)).toMatchObject({ kind: 'open', isNew: true })
+  }, 60_000)
+
+  test('that leaves one way open, or does not say whether it does, is not used: each way by itself', async () => {
+    const ONLY_SOME = ['https://wall.nexgile.invalid/*', '*/fetch', '*/frame*', '*/beacon', '*/worker'].map((urlPattern) => ({ urlPattern, requestStage: 'Request' }))
+    const cases: Array<[string, (said: Said) => Said]> = [
+      ['the list of allowed sites does not hold: a picture went past it', (said) => (said.method === 'Fetch.enable' ? { ...said, params: { patterns: ONLY_SOME } } : said)],
+      ['an address that is loaded in advance, a line that stays open (WebSocket) went past it', (said) => (said.method === 'Target.createBrowserContext' ? { ...said, params: { ...said.params, proxyBypassList: '*' } } : said)],
+      ['the list of allowed sites does not hold: a line past every proxy (WebRTC, WebTransport) went past it', (said) => (said.method === 'Page.addScriptToEvaluateOnNewDocument' ? { ...said, params: { source: '' } } : said)],
+      ['The page that tries the wall did not open', (said) => (said.method === 'Fetch.enable' ? { ...said, params: { patterns: ONLY_SOME.slice(1) } } : said)],
+      ['The page that tries the wall did not say anything', (said) => (said.method === 'Runtime.evaluate' && String(said.params?.expression).startsWith('globalThis.tried') ? { ...said, params: { expression: 'null' } } : said)],
+      ['The browser gives no session of its own', (said) => (said.method === 'Target.attachToBrowserTarget' ? { ...said, method: 'Browser.getVersion' } : said)],
+    ]
+    for (const [words, out] of cases) {
+      const { remote, computers } = browsers({ times: { tryMs: 1_500 }, socket: changing({ out }) })
+      expect(refusal(await computers.open(call()))).toEqual(['no_box', expect.stringContaining(words) as unknown as string])
+      expect(remote.state).toMatchObject({ works: false, atWork: 0, why: expect.stringContaining(words) })
+      expect(places.browserbase.open.length).toBe(0)
+    }
+    // one that loads nothing in advance at all has nothing to hold there
+    const saysOff = (said: Said): Said => (said.method === 'Preload.prefetchStatusUpdated' ? { ...said, method: 'Preload.preloadEnabledStateUpdated', params: { disabledByPreference: true } } : said)
+    expect((await browsers({ socket: changing({ into: saysOff }) }).computers.open(call())).kind).toBe('open')
+    // and one with a wall that reaches no site is of no use
+    let networks = 0
+    const shutIn = (said: Said): Said => (said.method === 'Target.createBrowserContext' && ++networks === 2 ? { ...said, params: { ...said.params, proxyBypassList: '<-loopback>' } } : said)
+    expect(await browsers({ socket: changing({ out: shutIn }) }).remote.try()).toEqual({ works: false, why: expect.stringContaining('The wall holds, but a browser there did not open an allowed site (example.com: ') as unknown as string, trials: [] })
+  }, 90_000)
+
+  test('whose wall is taken away in the middle is gone at once, because nobody would look at its requests from there on', async () => {
+    for (const method of ['Target.detachedFromTarget', 'Inspector.detached']) {
+      let [line, wall]: [WebSocket | null, string | undefined] = [null, undefined]
+      const its = changing({ out: (said) => (said.method === 'Fetch.enable' && (wall ??= said.sessionId), said) })
+      const { remote, computers } = browsers({ socket: (address) => (line = its(address)) })
+      const one = call()
+      expect(await computers.open(one)).toMatchObject({ kind: 'open', isNew: true })
+      expect(wall).toBeString()
+      line!.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ method, params: { sessionId: wall }, sessionId: wall }) }))
+      expect(await computers.act(one.id, 'a', { do: 'open', by: 'agent', address: `https://${CUSTOMS}/offices` })).toMatchObject({ kind: 'gone' })
+      for (const until = performance.now() + 5_000; remote.state!.atWork > 0 && performance.now() < until; ) await Bun.sleep(20)
+      expect([remote.state!.atWork, places.browserbase.open.length]).toEqual([0, 0])
+    }
+  }, 60_000)
+
+  test('gives a file only to whoever knows the word of the line, and only one that the browser has said', async () => {
+    const api = apiAt(places)
+    const { id, line } = await api.make(ASKED)
+    const [asked, files]: [string[], Record<string, { bytes: Uint8Array } | { tooLarge: number } | null>] = [[], { 'list.csv': { bytes: new TextEncoder().encode('a;b') }, 'large.zip': { tooLarge: 9e9 }, 'never-came.csv': null }]
+    const wall = await openWall({ open: () => new WebSocket(line), sites: [CUSTOMS], never: [], file: async (name) => (asked.push(name), name in files ? files[name]! : Promise.reject(new Error('their words'))) })
+    const at = wall.line.replace('ws:', 'http:')
+    const get = async (address: string): Promise<[number, string]> => fetch(address).then(async (one) => [one.status, await one.text()])
+    expect(await get(`${at}/file?name=list.csv`)).toEqual([404, ''])
+    ;(wall.came as string[]).push(...Object.keys(files), 'broken.csv')
+    expect(await get(`${at}/file?name=list.csv`)).toEqual([200, 'a;b'])
+    expect(await Promise.all(['large.zip', 'never-came.csv', 'broken.csv', 'other.csv'].map((name) => get(`${at}/file?name=${name}`)))).toEqual([[413, ''], [404, ''], [502, ''], [404, '']])
+    expect(await get(`${new URL(at).origin}/guessed/file?name=list.csv`)).toEqual([404, ''])
+    expect(await get(`${at}/file`)).toEqual([404, ''])
+    expect(asked).toEqual(['list.csv', 'large.zip', 'never-came.csv', 'broken.csv'])
+    wall.end()
+    await wall.over
+    await api.end(id)
   }, 60_000)
 
   test('a trial opens one page, says what was refused, and leaves nothing. What cannot work says why', async () => {

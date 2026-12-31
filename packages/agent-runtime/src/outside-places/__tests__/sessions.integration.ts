@@ -197,6 +197,21 @@ describe('the places of an area', () => {
     expect(await one.whyNotKey('finance', 'e2b', settings(), 'e2b_other', signal)).toMatchObject({ code: 'key' })
   }, 15_000)
 
+  test('a trial at a place that never answers ends by itself, and says so', async () => {
+    const silent = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Promise<Response>(() => {}) })
+    const one = program({}, { trialMs: 300 })
+    const signal = new AbortController().signal
+    const address = `http://127.0.0.1:${silent.port}`
+    expect(await one.try('finance', 'e2b', settings({ address }), signal)).toEqual({ works: false, why: 'The machine there did not answer in time.', trials: [] })
+    expect(await one.try('finance', 'browserbase', { address, key: { named: 'browsers' }, region: 'eu-central-1', uses: 'first', atOnce: 1, leavesTheNetwork: true }, signal)).toEqual({ works: false, why: 'The browser there did not answer in time.', trials: [] })
+    // and whoever goes away meanwhile hears of no trial
+    const stop = new AbortController()
+    const trying = [one.try('finance', 'e2b', settings({ address }), stop.signal), one.try('finance', 'browserbase', { address, key: { named: 'browsers' }, region: 'eu-central-1', uses: 'first', atOnce: 1, leavesTheNetwork: true }, stop.signal)].map((it) => it.catch((error: Error) => error.message))
+    stop.abort(new Error('gone'))
+    expect(await Promise.all(trying)).toEqual(['gone', 'gone'])
+    await silent.stop(true)
+  }, 15_000)
+
   test('the end of the program ends what is open there', async () => {
     const one = program()
     const { boxes } = one.codeOf('finance')!
