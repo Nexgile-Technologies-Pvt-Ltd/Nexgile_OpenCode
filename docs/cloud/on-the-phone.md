@@ -164,4 +164,8 @@ Suggested alerts: `push_sends_total{result="refused"}` above 5% over 30 minutes 
 
 Browsers allow service workers on `http://localhost`, so everything but the push service itself works in the local stack. The tests use a made-up push
 service that checks the encryption and the signature strictly (`apps/platform-api/test/fakes/fake-push.ts`); `PLATFORM_PUSH_TEST_ORIGIN` lets the
-API call it. Real push services and real phones are tried by hand.
+API call it.
+
+**What was tried so far:** all of it with the made-up push service, in Chromium with the real service worker. Nobody tried it with the push services of
+Google, Apple, Mozilla and Microsoft yet, or on a real phone: the steps for that stand in
+[issue #2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294). Do them before the switch goes on for a customer.

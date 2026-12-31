@@ -11,8 +11,8 @@
  * - The page in front: the toast of the app and no message.
  * - Signing out ends it at once: nothing is sent any more, what stood on the screen is gone, and the same person signs in again without a question.
  * - Without a connection a page of its own; the app itself is never kept.
- * - With a real workspace: the question of a thread arrives within seconds with its two answers, one press answers it once, the thread goes on, and
- *   what it finishes arrives as the next message. A question that somebody answered in the app leaves the screen.
+ * - With a real workspace: the question of a thread arrives within seconds on two devices with its two answers, one press answers it once and takes it
+ *   off the other device, the thread goes on, and what it finishes arrives as the next message. A question that somebody answered in the app leaves the screen.
  */
 import { randomBytes } from 'node:crypto'
 import type { Page } from '@playwright/test'
@@ -114,6 +114,18 @@ test('on: allowed with one press, tried, and ended', async ({ page, org }) => {
   await expect.poll(() => browser.shown()).toEqual([])
   await page.reload()
   await expect(page.getByRole('button', { name: en('web.notifications.push.devices.allow.computer') })).toBeVisible()
+
+  // a browser that can install the app says so early, on whatever page: the button is there then, and the browser asks
+  await page.goto('/account')
+  await expect(page.getByLabel(en('web.account.name.label'))).toBeVisible()
+  await page.evaluate(() => {
+    const event = Object.assign(new Event('beforeinstallprompt'), { prompt: async () => void document.documentElement.setAttribute('data-e2e-asked', ''), userChoice: Promise.resolve({ outcome: 'accepted' }) })
+    window.dispatchEvent(event)
+  })
+  await page.getByRole('tab', { name: 'Notifications' }).or(page.getByRole('link', { name: 'Notifications', exact: true })).first().click()
+  await page.getByRole('button', { name: en('web.notifications.push.install.button.computer') }).click()
+  await expect(page.locator('html[data-e2e-asked]')).toHaveCount(1)
+  await expect(page.getByText(en('web.notifications.push.install.done.computer'))).toBeVisible()
 })
 
 test('every page closed: a message says what the person and the organisation allow, the newest stands in the place of the one before, and it goes when it was read elsewhere', async ({ page, org, fakeGithub }) => {
@@ -207,6 +219,7 @@ test('the page in front says it itself: a toast, and no message', async ({ page,
   await ownWorkspace(org, fakeGithub)
   try {
     const browser = await allowed(page, org)
+    await browser.ready()
     await page.bringToFront()
     await say(org, 'thread.needs_you', { threadId: 'thread-5', title: 'Told in the app' })
     await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'Told in the app' })).toBeVisible()
@@ -300,7 +313,7 @@ for (const scheme of ['light', 'dark'] as const) {
 test.describe('with a workspace', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
-  test('a question arrives with its two answers, one press answers it once, and the thread goes on', async ({ page, org, fakeGithub, scriptedModel }) => {
+  test('a question arrives on two devices with its two answers, one press answers it once, it leaves the other device, and the thread goes on', async ({ page, org, fakeGithub, scriptedModel, browser: chromium }) => {
     test.setTimeout(420_000)
     const hex = randomBytes(3).toString('hex')
     const title = `Payments ${hex}`
@@ -326,6 +339,14 @@ test.describe('with a workspace', () => {
       const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model })
       await startThreadsWithoutAsking(page, route)
       const browser = await allowed(page, org)
+      // a second computer of the same person, with a sign-in of its own
+      const elsewhere = await chromium.newContext({ baseURL: stack.web })
+      const second = await pushBrowser(elsewhere)
+      const there = await elsewhere.newPage()
+      await signInAs(there, org.owner.email, PAGE, { fresh: true })
+      await there.getByRole('button', { name: en('web.notifications.push.devices.allow.computer') }).click()
+      await expect(device(there)).toHaveCount(2)
+      await closeTheApp(elsewhere)
       const address = `/o/${org.slug}/agents/w/${workspace.id}?route=${encodeURIComponent(route)}`
       await page.goto(address)
       const input = page.getByTestId('project-chat-input')
@@ -339,13 +360,16 @@ test.describe('with a workspace', () => {
       console.log(`[push] question → message at the push service: ${Date.now() - askedAt} ms`)
       await browser.bring()
       await expect.poll(() => browser.shown()).toMatchObject([{ title: question, body: expect.stringContaining(title), actions: ['Stripe', 'PayPal'] }])
+      await expect.poll(async () => (await second.bring(), titles(second)), { timeout: 20_000 }).toEqual([question])
 
       await browser.press(question, 1)
+      await expect.poll(async () => (await second.bring(), titles(second)), { timeout: 60_000 }).not.toContain(question)
       const client = platformClient(page.context().request)
       const finished = async () => (await client.call('me.notifications.list', { query: { orgId: org.id, limit: 20 } })).items.filter((i) => i.type === 'thread.finished').length
       await expect.poll(finished, { timeout: 60_000 }).toBe(1)
       // the question is taken off the screen, and what came of it is there
-      await expect.poll(async () => (await browser.bring(), titles(browser)), { timeout: 20_000 }).toEqual([`The agent finished: ${title}`])
+      for (const one of [browser, second]) await expect.poll(async () => (await one.bring(), titles(one)), { timeout: 20_000 }).toEqual([`The agent finished: ${title}`])
+      await elsewhere.close()
 
       const again = await page.context().newPage()
       await again.goto(address)

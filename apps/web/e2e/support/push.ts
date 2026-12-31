@@ -34,6 +34,8 @@ export interface PushedBrowser {
   id(): string | null
   /** What the push service has for this browser, the oldest first. */
   messages(): Promise<PushPayload[]>
+  /** Opens the tab that hands messages over. It takes the front, so this comes before `bringToFront` of the page that the person looks at. */
+  ready(): Promise<void>
   /** Hands the messages over that this browser did not get yet; how many. */
   bring(): Promise<number>
   /** What stands on the screen now, as the service worker sees it. */
@@ -110,6 +112,7 @@ export async function pushBrowser(context: BrowserContext): Promise<PushedBrowse
     messages,
     shown,
     worker,
+    ready: async () => void (await deskOf()),
     async bring() {
       const waiting = (await messages()).slice(brought)
       if (waiting.length === 0) return 0

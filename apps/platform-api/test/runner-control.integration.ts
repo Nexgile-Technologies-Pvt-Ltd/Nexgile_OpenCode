@@ -1249,6 +1249,28 @@ describe('events', () => {
     }
   })
 
+  test('thread.wait_over closes the message about that wait on people’s phones, of this workspace and thread only (EVR-1)', async () => {
+    const r = await running()
+    const other = await running()
+    const owner = ctx.members.A.owner.userId
+    const said = async (workspaceId: string, threadId: string): Promise<string> => {
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`
+        insert into push_messages (org_id, id, user_id, type, kind, group_key, payload, status, send_after, sent_at)
+        values (${A()}, ${id}, ${owner}, 'thread.needs_you', 'waits', ${`wait:${workspaceId}:${threadId}`}, '{}'::jsonb, 'sent', now(), now())`
+      return id
+    }
+    const ids = [await said(r.id, 'thr_1'), await said(r.id, 'thr_2'), await said(other.id, 'thr_1')]
+    const over = { ...thread(), type: 'thread.wait_over', data: {} }
+    expect((await rc('POST', 'events', r.session, { events: [over] })).body).toEqual({ accepted: 1, rejected: [] })
+    const rows = (await w.t.admin`select id::text as id, status, why from push_messages where user_id = ${owner} and status <> 'dropped' order by id`) as Array<{ id: string; status: string; why: string | null }>
+    expect(rows.filter((m) => ids.includes(m.id))).toEqual([
+      { id: ids[0]!, status: 'closed', why: 'over' },
+      { id: ids[1]!, status: 'sent', why: null },
+      { id: ids[2]!, status: 'sent', why: null },
+    ])
+  })
+
   test('a batch with one unknown type: the others are accepted, the bad one listed; one extra orgId field is invalid_data', async () => {
     const r = await running()
     const unknown = anEvent('thread.renamed', {})

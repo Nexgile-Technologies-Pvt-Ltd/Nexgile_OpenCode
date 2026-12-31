@@ -90,8 +90,8 @@ export interface WorkerBrowser {
   words: WorkerWords
 }
 
-/** A page that does not answer in this time is asleep. A message has to be on the screen within seconds. */
-const TOLD_MS = 400
+/** Only a page that the person looks at is asked, and on a busy computer it can need a moment: a short wait would tell them twice. */
+const TOLD_MS = 1_500
 /** The browser lets a press open one window, for some seconds after it. */
 const OPEN_MS = 600
 /** More windows than these are not asked, one after the other. */

@@ -148,6 +148,8 @@ export default function NotificationPreferencesTab() {
   return (
     <div className="flex min-w-0 flex-col gap-4 sm:gap-6" data-preferences="">
       {hasPush && snap.status === 'ready' && <PushPart id={id} snap={push} memberships={memberships} types={typesOfAll} preferences={store} rows={snap.rows} saved={saved} />}
+      {/* what comes from the platform a moment later has its place already */}
+      {isPushOpen && push.status !== 'error' && !push.state && snap.status !== 'loading' && <SettingsTableSkeleton />}
       {isPushOpen && push.status === 'error' && !push.state && (
         <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive" data-push-failed="">
           <span className="flex-1">{t('web.notifications.push.loadFailed')}</span>
