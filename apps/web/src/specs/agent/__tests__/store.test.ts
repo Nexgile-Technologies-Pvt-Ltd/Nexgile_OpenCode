@@ -256,6 +256,27 @@ describe('the agent job store', () => {
     expect(store.snapshot().job?.status).toBe('running')
   })
 
+  test('cancel, while the start is not answered yet and the stream showed its job: it goes out with that answer, once', async () => {
+    let answer!: (v: unknown) => void
+    const slow = new Promise((resolve) => (answer = resolve))
+    const { store, calls } = storeWith({
+      'specs.agentJobs.create': [() => slow],
+      'specs.agentJobs.list': [{ jobs: [job(6)] }],
+      'specs.agentJobs.cancel': [{ job: job(6, { status: 'canceled', errorCode: 'canceled', finishedAt: '2026-12-02T10:00:30.000Z' }) }],
+    })
+    const started = store.start({ kind: 'draft', target: 'requirements', specId: SPEC })
+    await store.load(true)
+    expect(store.snapshot()).toMatchObject({ job: { id: job(6).id }, busy: true })
+    const canceled = [store.cancel(), store.cancel()]
+    await flush()
+    expect(calls.filter((c) => c.id === 'specs.agentJobs.cancel')).toHaveLength(0)
+    answer({ job: job(6) })
+    expect(await started).toBe(true)
+    await Promise.all(canceled)
+    expect(calls.filter((c) => c.id === 'specs.agentJobs.cancel')).toHaveLength(1)
+    expect(store.snapshot()).toMatchObject({ job: { status: 'canceled' }, busy: false, problem: null })
+  })
+
   test('a load that answers after a press never puts the older job back', async () => {
     let answer!: (v: unknown) => void
     const slow = new Promise((resolve) => (answer = resolve))
