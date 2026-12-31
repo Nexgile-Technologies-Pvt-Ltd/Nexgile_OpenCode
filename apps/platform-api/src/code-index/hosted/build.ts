@@ -232,8 +232,28 @@ const anew = async (held: Held): Promise<Again> => {
 
 // ---- its end ----
 
+/** Times that one build asks for a larger machine: a rule about sizes may take it back at each start. */
+const LARGER_AT_MOST = 3
+
+/** True: the machine was too small for the file, and it is asked for once more in a larger one. */
+async function getsLarger(held: Held): Promise<boolean> {
+  const { env, orgId, row } = held
+  const { workspaceId } = row
+  if (!workspaceId || !env.machines || row.tries >= LARGER_AT_MOST) return false
+  const isLarger = await inOrg(held, async (tx, at) => {
+    if (!(await env.machines!.enlarge(tx, workspaceId))) return false
+    await saveRow(tx, held, { step: 'starting', ask: crypto.randomUUID(), heardAt: at, tries: row.tries + 1 }, later(at, STARTING_MS), at)
+    return true
+  })
+  if (!isLarger) return false
+  env.logger.info('The machine of the code index gets more memory', { event: 'hosted_code.machine_enlarged', org_id: orgId, repository_id: row.repositoryId, workspace_id: workspaceId })
+  await env.machines.kick(orgId, workspaceId)
+  return true
+}
+
 async function ended(held: Held, kind: CodePackKind, code: HostedError): Promise<Again> {
   const { env, orgId, row } = held
+  if (code === 'memory' && (await getsLarger(held))) return false
   env.metrics.builds.inc({ kind, result: code })
   env.logger.warn('A file of the code index could not be made', { event: 'hosted_code.failed', org_id: orgId, repository_id: row.repositoryId, kind, code, tries: row.tries + 1 })
   await inOrg(held, async (tx, at) => {

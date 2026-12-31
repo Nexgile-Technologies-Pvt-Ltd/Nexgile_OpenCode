@@ -98,6 +98,12 @@ export interface FakeGithubHelpers {
   setCollaboratorRole(repo: string, login: string, role: 'admin' | 'maintain' | 'write' | 'triage' | 'read' | 'none'): Promise<void>
   /** QAL-1's `POST /_dev/repos/:owner/:repo/change`: the repository has another name from now on, and its webhook is sent. */
   renameRepository(repo: string, fullName: string): Promise<void>
+  /** The same address: another branch is the default one from now on, and its webhook is sent. */
+  setDefaultBranch(repo: string, branch: string): Promise<void>
+  /** The id that GitHub gave the repository. */
+  repositoryNumber(repo: string): Promise<number>
+  /** GitHub's `POST /orgs/{org}/repos` with the App's token: a repository without a commit, in the installation of `beside`. Answers its full name. */
+  createEmptyRepository(beside: string, name: string): Promise<string>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/merge`. */
   mergePullRequest(repo: string, number: number): Promise<void>
   /** `POST /_dev/pulls/:owner/:repo/:number/revert`: what the Revert button makes of a merged pull request; resolves with the new one's number. */
@@ -346,6 +352,16 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     async renameRepository(repo, fullName) {
       const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ full_name: fullName }) })
       await json(r, `POST /_dev/repos/${repo}/change`)
+    },
+    async setDefaultBranch(repo, branch) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ default_branch: branch }) })
+      await json(r, `POST /_dev/repos/${repo}/change`)
+    },
+    repositoryNumber: async (repo) => (await get<{ id: number }>(repo, '')).id,
+    async createEmptyRepository(beside, name) {
+      const [account] = beside.split('/')
+      const r = await fetch(`${stack.fakeGithub}/orgs/${account}/repos`, { method: 'POST', headers: { authorization: `token ${await tokenFor(beside)}`, 'content-type': 'application/json' }, body: JSON.stringify({ name, private: true }) })
+      return (await json<{ full_name: string }>(r, `POST /orgs/${account}/repos`)).full_name
     },
     async mergePullRequest(repo, number) {
       const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/merge`, { method: 'POST' })

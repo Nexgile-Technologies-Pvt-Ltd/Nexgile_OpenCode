@@ -181,9 +181,11 @@ export interface Connected {
 }
 
 /** The connected repositories in the order in which the plan has room for them: the ones that were picked by hand first, then the oldest. */
-export const connectedRepositories = (tx: OrgTx): Promise<Array<Connected & { choice: 'in' | 'out' | null; state: HostedState | null }>> =>
-  tx.named('hosted_code.connected')<Connected & { choice: 'in' | 'out' | null; state: HostedState | null }>`
-    select r.id, r.full_name as "fullName", h.choice, h.state from repositories r left join hosted_code_indexes h on h.org_id = r.org_id and h.repository_id = r.id
+export const connectedRepositories = (tx: OrgTx): Promise<Array<Connected & { choice: 'in' | 'out' | null; state: HostedState | null; isKeptOut: boolean }>> =>
+  tx.named('hosted_code.connected')<Connected & { choice: 'in' | 'out' | null; state: HostedState | null; isKeptOut: boolean }>`
+    select r.id, r.full_name as "fullName", h.choice, h.state,
+      coalesce(h.state = 'failed' and h.error = 'kept_out', false) and not exists (select 1 from hosted_code_files f where f.org_id = h.org_id and f.repository_id = h.repository_id) as "isKeptOut"
+    from repositories r left join hosted_code_indexes h on h.org_id = r.org_id and h.repository_id = r.id
     where r.org_id = ${tx.orgId} and r.removed_at is null order by (h.choice is not distinct from 'in') desc, r.id`
 
 /** Those that have a row, but are not connected any more. */
@@ -201,13 +203,14 @@ export async function dropRow(tx: OrgTx, repositoryId: string): Promise<{ upload
 /** Whether a repository is to have an index: what was said of it by name, else what holds for all. */
 export const isWanted = (scope: HostedScope, choice: 'in' | 'out' | null): boolean => choice === 'in' || (choice === null && scope === 'all')
 
-/** Puts the row of a repository where the choices want it. A new index is due at once. */
-export async function putState(tx: OrgTx, repositoryId: string, state: 'waiting' | 'off' | 'over_limit', at: Date): Promise<void> {
-  const due = state === 'waiting' ? at : null
+/** Puts the row of a repository where the choices and the rules want it. A new index is due at once. */
+export async function putState(tx: OrgTx, repositoryId: string, target: 'waiting' | 'off' | 'over_limit' | 'kept_out', at: Date): Promise<void> {
+  const [state, error] = target === 'kept_out' ? ['failed', target] : [target, null]
+  const due = target === 'waiting' ? at : null
   await tx.named('hosted_code.put')`
-    insert into hosted_code_indexes as h (org_id, repository_id, state, due_at, changed_at) values (${tx.orgId}, ${repositoryId}, ${state}, ${due}, ${at})
+    insert into hosted_code_indexes as h (org_id, repository_id, state, error, due_at, changed_at) values (${tx.orgId}, ${repositoryId}, ${state}, ${error}, ${due}, ${at})
     on conflict (org_id, repository_id) do update set state = excluded.state, due_at = excluded.due_at, changed_at = excluded.changed_at, doing = null, step = null, ask = null, tries = 0,
-      error = null, graph_error = null, wanted_commit = null, wanted_at = null, building_commit = null, building_at = null, workspace_id = null, claim = null, claimed_until = null`
+      error = excluded.error, graph_error = null, wanted_commit = null, wanted_at = null, building_commit = null, building_at = null, workspace_id = null, claim = null, claimed_until = null`
 }
 
 export async function writeChoice(tx: OrgTx, repositoryId: string, choice: 'in' | 'out' | null, at: Date): Promise<void> {
@@ -248,13 +251,15 @@ export async function askNow(tx: OrgTx, repositoryId: string, at: Date): Promise
 
 // ---- over all organisations (code_index.hosted_settle) ----
 
-/** Organisations where something was connected or removed that no row knows yet. */
-export const orgsToSettle = async (db: Db): Promise<string[]> =>
+/** Organisations where something was connected or removed that no row knows yet, and those whose rules for our cloud (MCH-10) were changed after `since`. */
+export const orgsToSettle = async (db: Db, since: Date): Promise<string[]> =>
   (await db.system(
     'code_index.hosted',
     (tx) => tx.named('hosted_code.orgs_to_settle')<{ id: string }>`
       select distinct r.org_id as id from repositories r join organizations o on o.id = r.org_id and o.deleted_at is null and o.suspended_at is null
-        left join hosted_code_indexes h on h.org_id = r.org_id and h.repository_id = r.id where (r.removed_at is null) = (h.repository_id is null)`,
+        left join hosted_code_indexes h on h.org_id = r.org_id and h.repository_id = r.id where (r.removed_at is null) = (h.repository_id is null)
+      union select p.org_id from own_machine_pools p join organizations o on o.id = p.org_id and o.deleted_at is null and o.suspended_at is null
+        where p.updated_at >= ${since} or p.removed_at >= ${since}`,
     { name: 'hosted_code.orgs_to_settle' },
   )).map((r) => r.id)
 

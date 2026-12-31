@@ -308,6 +308,57 @@ describe('when something fails', () => {
     expect(await commits(id)).toEqual({ index: commit })
   })
 
+  describe('a file that does not fit into the memory of the machine', () => {
+    const plan = (classes: string[]) => h.w.t.admin`
+      insert into org_plans (org_id, plan_id, overrides, assigned_by) values (${A()}, 'default', ${JSON.stringify({ 'runner.resource_classes': classes })}::text::jsonb, 'test') on conflict (org_id) do update set overrides = excluded.overrides`
+    /** The machines say so while they are smaller than `enough`; null: always. */
+    const needs = (enough: string | null) => {
+      h.code.says = (a) => (a.kind === 'pack' && a.request.kind === 'graph' && [...h.fake.runners.values()].some((r) => r.spec.workspaceId === a.workspaceId && r.phase === 'running' && r.spec.resourceClass !== enough) ? { state: 'failed', code: 'memory' } : null)
+    }
+    const larger = async () => (await h.w.t.admin`
+      select e.details->>'was' as was, e.details->>'resource_class' as now from audit_events e where e.org_id = ${A()} and e.action = 'workspace.updated' and e.actor_id = 'code-index' and e.target_id = ${(await machines())[0]!.id}::text order by e.id`) as Array<{ was: string; now: string }>
+
+    test('it becomes a larger one by itself, once for two repositories, and both have their graph', async () => {
+      needs('large')
+      const [one, two] = [await h.repository(A()), await h.repository(A())]
+      const pushed = [await h.code.push(one.id, FILES), await h.code.push(two.id, { 'q.ts': 'export const q = 1\n' })]
+      await h.sweep()
+      await h.settle({ max: 120 })
+      expect([await commits(one.id), await commits(two.id)]).toEqual(pushed.map((commit) => ({ index: commit, graph: commit })))
+      expect((await h.row(one.id))!).toMatchObject({ state: 'ready', graph_error: null, tries: 0 })
+      expect(await machines()).toMatchObject([{ resource_class: 'large' }])
+      expect(await larger()).toEqual([{ was: 'medium', now: 'large' }])
+      // It stays: the next push needs no second start
+      const { commit } = await push(one.id, { ...FILES, 'src/new.ts': 'export const isNew = true\n' })
+      await h.settle({ ms: BETWEEN_BUILDS_MS, max: 120 })
+      expect(await commits(one.id)).toEqual({ index: commit, graph: commit })
+      expect(await larger()).toHaveLength(1)
+    })
+
+    test('the largest is not enough: words are found all the same, the page says it, and nothing is tried again by itself', async () => {
+      needs(null)
+      const { id, commit } = await indexed()
+      expect(await h.row(id)).toMatchObject({ state: 'ready', graph_error: 'memory', due_at: null })
+      expect(await commits(id)).toEqual({ index: commit })
+      expect(await larger()).toEqual([{ was: 'medium', now: 'large' }])
+    })
+
+    test('the plan has no larger one: it stays as it is; a plan with small ones only gets a small one', async () => {
+      needs(null)
+      await plan(['small', 'medium'])
+      const one = await indexed()
+      expect(await h.row(one.id)).toMatchObject({ state: 'ready', graph_error: 'memory' })
+      expect(await machines()).toMatchObject([{ resource_class: 'medium' }])
+      expect(await larger()).toEqual([])
+      await h.removeRepository(one.id)
+      await h.sweep()
+      await plan(['small'])
+      const two = await indexed()
+      expect(await machines()).toMatchObject([{ resource_class: 'small' }])
+      expect(await commits(two.id)).toEqual({ index: two.commit })
+    })
+  })
+
   test('an answer that no runner gives is an error of the index, and never stored', async () => {
     const { id } = await h.repository(A())
     await h.code.push(id, FILES)
@@ -537,6 +588,28 @@ describe('several at once', () => {
   })
 })
 
+describe('more repositories than one machine takes', () => {
+  test('201: the last one has a second machine, and each is asked where its clone is', async () => {
+    // 200 in which nothing was pushed yet: they take their place in a machine as every other one
+    const first = await indexed()
+    await Promise.all(Array.from({ length: 199 }, () => h.repository(A())))
+    await h.sweep()
+    await h.settle({ max: 1_500 })
+    const last = await indexed({ 'z.ts': 'export const z = 1\n' })
+    const two = await machines()
+    expect(two).toHaveLength(2)
+    const held = (await h.w.t.admin`select workspace_id, count(*)::int as n from workspace_repositories where workspace_id = any(${`{${two.map((m) => m.id).join(',')}}`}::uuid[]) group by 1`) as Array<{ workspace_id: string; n: number }>
+    expect(new Map(held.map((r) => [r.workspace_id, r.n]))).toEqual(new Map([[two[0]!.id, 200], [two[1]!.id, 1]]))
+    const askedOf = (id: string) => [...new Set(h.code.asked.filter((a) => a.request.repositoryId === id).map((a) => a.workspaceId))]
+    expect([askedOf(first.id), askedOf(last.id)]).toEqual([[two[0]!.id], [two[1]!.id]])
+    expect([await commits(first.id), await commits(last.id)]).toEqual([{ index: first.commit, graph: first.commit }, { index: last.commit, graph: last.commit }])
+    // The second one goes with its only repository, the first one stays
+    await h.removeRepository(last.id)
+    await h.sweep()
+    expect((await machines()).map((m) => m.id)).toEqual([two[0]!.id])
+  }, 60_000)
+})
+
 describe('what goes', () => {
   test('a repository that is not connected any more: its rows, its files and its clone, and with the last one the machine', async () => {
     const [one, two] = [await indexed(), await indexed({ 'z.ts': 'export const z = 1\n' })]
@@ -552,6 +625,51 @@ describe('what goes', () => {
     await h.sweep()
     expect(await machines()).toEqual([])
     expect(await h.objects(A())).toBe(0)
+  })
+
+  test('a rule of the organisation keeps it out of our cloud: what there is of it goes within a minute, a push brings nothing, and without the rule it is made again', async () => {
+    const [kept, other] = [await indexed(), await indexed({ 'z.ts': 'export const z = 1\n' })]
+    const objects = (await h.files(kept.id)).map((f) => f.object_id as string)
+    const pool = Bun.randomUUIDv7()
+    const rule = async (onlyHere: boolean) => {
+      const at = new Date(h.w.clock.now)
+      await h.w.t.admin`
+        insert into own_machine_pools (id, org_id, name, used_by, only_here, created_at, updated_at) values (${pool}, ${A()}, 'Data centre', 'listed', ${onlyHere}, ${at}, ${at})
+        on conflict (org_id, id) do update set only_here = excluded.only_here, updated_at = excluded.updated_at`
+      await h.w.t.admin`insert into own_machine_pool_repositories (org_id, pool_id, repository_id) values (${A()}, ${pool}, ${kept.id}) on conflict do nothing`
+    }
+    try {
+      // A pool that is only offered changes nothing
+      await rule(false)
+      expect(await h.sweep()).toMatchObject({ begun: 0, ended: 0, failed: 0 })
+      await rule(true)
+      expect(await h.sweep()).toMatchObject({ begun: 0, ended: 1, failed: 0 })
+      expect(await h.row(kept.id)).toMatchObject({ state: 'failed', error: 'kept_out', due_at: null })
+      expect(await h.files(kept.id)).toEqual([])
+      expect(((await h.w.t.admin`select state from objects where id = any(${`{${objects.join(',')}}`}::uuid[])`) as Array<{ state: string }>).map((o) => o.state)).toEqual(['deleting', 'deleting'])
+      expect((await h.w.t.admin`select repository_id from workspace_repositories r join workspaces w on w.id = r.workspace_id where w.org_id = ${A()} and w.kind = 'code_index' and w.desired_state <> 'deleted'`) as unknown[]).toEqual([{ repository_id: other.id }] as never)
+      // The rule holds: nothing more happens, also not by a push, a second look or an hour later
+      const { commit } = await push(kept.id, { 'src/new.ts': 'export const isNew = true\n' })
+      await h.settle()
+      expect(await h.row(kept.id)).toMatchObject({ state: 'failed', error: 'kept_out' })
+      expect(await h.files(kept.id)).toEqual([])
+      expect(await h.sweep(true)).toMatchObject({ begun: 0, ended: 0 })
+      expect(h.code.asked.some((a) => a.request.repositoryId === kept.id && (a.request as { commit?: string }).commit === commit)).toBe(false)
+      expect(await commits(other.id)).toEqual({ index: other.commit, graph: other.commit })
+      // A copy that somebody picked by name, and a plan with one place: the rule comes first and takes no place
+      await h.w.t.admin`
+        insert into org_plans (org_id, plan_id, overrides, assigned_by) values (${A()}, 'default', '{"code_index.repositories.max": 1}', 'test') on conflict (org_id) do update set overrides = excluded.overrides`
+      expect(await h.sweep(true)).toMatchObject({ begun: 0, ended: 0 })
+      expect((await h.row(other.id))!.state).toBe('ready')
+      await h.w.t.admin`update org_plans set overrides = '{}' where org_id = ${A()}`
+
+      await rule(false)
+      expect(await h.sweep()).toMatchObject({ begun: 1, ended: 0 })
+      await h.settle()
+      expect(await commits(kept.id)).toEqual({ index: commit, graph: commit })
+    } finally {
+      await h.w.t.admin`delete from own_machine_pools where id = ${pool}`
+    }
   })
 
   test('removed while it is built: the build ends, and nothing of it is stored', async () => {

@@ -1,6 +1,8 @@
 /**
- * What changes by itself (WIS-1), looked at once a minute: a repository was connected or removed, the plan has room for more or for fewer, the switch was turned off,
- * the bytes of a file are gone or belong to nobody, a new release reads code in another way. Every organisation is settled again once an hour, those with a new or a removed repository at once.
+ * What changes by itself (WIS-1), looked at once a minute: a repository was connected or removed, the plan has room for more or for fewer, a rule of the
+ * organisation keeps a repository out of our cloud, the switch was turned off,
+ * the bytes of a file are gone or belong to nobody, a new release reads code in another way. Every organisation is settled again once an hour, those with a new or a removed repository
+ * or a changed rule at once.
  *
  * With the switch off, the machines go and nothing is built or searched; the files stay, so that nothing has to be made again when it was off by mistake. They go with
  * their repositories, whether it is on or not.
@@ -12,6 +14,8 @@ import { askForLost, askForOlder, filesOfNobody, orgsToSettle, orgsWithIndexes }
 
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
+/** A rule for our cloud that was changed since then is looked at: longer than two looks lie apart. */
+const RULES_MS = 5 * 60_000
 /** Bytes of nobody that one look deletes at most. */
 const PER_LOOK = 500
 
@@ -30,7 +34,7 @@ export async function sweepIndexes(env: HostedCodeEnv, everybody: boolean, signa
   const swept: Swept = { begun: 0, ended: 0, lost: 0, older: 0, files: 0, machines: 0, failed: 0 }
   const { indexed, machines } = await orgsWithIndexes(env.db)
   const has = new Set(indexed)
-  const orgs = new Set((await orgsToSettle(env.db)).filter((id) => env.flagOn(id) || has.has(id)))
+  const orgs = new Set((await orgsToSettle(env.db, new Date(env.now() - RULES_MS))).filter((id) => env.flagOn(id) || has.has(id)))
   if (everybody) for (const id of indexed) orgs.add(id)
   const tried = async (orgId: string, work: () => Promise<void>) => {
     try {

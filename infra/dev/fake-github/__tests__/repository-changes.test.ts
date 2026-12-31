@@ -71,6 +71,8 @@ describe('a repository is another one', () => {
     git(['branch', 'next', 'main'], { cwd })
     expect((await change('acme-dev/hello-world', { default_branch: 'next' })).body.told).toEqual(['edited'])
     expect(received.map((r) => [r.body.action, r.body.repository.default_branch])).toEqual([['edited', 'next']])
+    // which is the one that a clone of it begins with
+    expect(git(['symbolic-ref', 'HEAD'], { cwd }).stdout.trim()).toBe('refs/heads/next')
   })
 
   it('is archived: everybody reads it, nobody writes to it; and is taken out of the archive again', async () => {

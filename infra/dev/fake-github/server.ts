@@ -702,6 +702,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       if (typeof body.default_branch === 'string' && body.default_branch !== repo.defaultBranch) {
         if (!state.sha(repo.fullName, body.default_branch)) return json({ message: `${repo.fullName} has no branch ${body.default_branch}` }, 422)
         repo.defaultBranch = body.default_branch
+        // What `git clone` checks out
+        git(['symbolic-ref', 'HEAD', `refs/heads/${body.default_branch}`], { cwd: state.gitDir(repo.fullName) })
         told.push('edited')
       }
       if (typeof body.archived === 'boolean' && body.archived !== (repo.archived === true)) {
