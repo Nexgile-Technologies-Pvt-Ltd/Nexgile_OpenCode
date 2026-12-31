@@ -306,7 +306,8 @@ have a page looked at with **Fill the gaps** under "Is it complete?" in the Agen
 1. The first goes through each requirement with the [cases of the project](templates.md) and says of each case where it is answered, that it is not
    needed and why, or that nothing answers it. It never sees what the writing agent thought. Where the words of the requirement bring
    a case up, its "answered" or "not needed" is then asked about once more: a sentence that is about something else does not answer a case. What does not hold is
-   a gap for the writing agent. When that one finds the case answered or not needed too, two of three say so and it is settled.
+   a gap for the writing agent, and so is an answer to **Each field and button**, **Dates and languages**, **Done twice** or **Two people at once** whose
+   sentence has no word of it, also when both looks take it for one ("shows the price before the member confirms" names no field and no button). When that one finds the case answered or not needed too, two of three say so and it is settled.
 2. The second holds the page beside what it was made from (the files, the pages, the code and the chat that the answer read), and says what a source
    says and the page leaves out, what the two say differently, what stands twice, and what is so unclear that nobody can test it.
    What people of the project decided under [Open points](open-points.md) is one of these sources, and it holds where a document says something else. So does

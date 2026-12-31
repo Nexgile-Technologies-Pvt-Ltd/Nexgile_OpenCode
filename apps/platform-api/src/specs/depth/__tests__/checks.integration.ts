@@ -113,7 +113,9 @@ const count = (kind: string) => kinds().filter((k) => k === kind).length
 
 const requirement = (n: number, title: string, criteria: string[]) => `### Requirement ${n}: ${title}\n\n**User Story:** As a clerk, I want ${title}, so that it works.\n\n#### Acceptance Criteria\n\n${criteria.map((text, i) => `${i + 1}. ${text}`).join('\n')}\n`
 const pageOf = (...requirements: string[]) => `# Requirements Document\n\n## Requirements\n\n${requirements.join('\n')}`
-const says = (id: string, words = 'do its part') => `THE SYSTEM SHALL ${words} (case ${id}).`
+/** Cases whose answers have words of their own (`mayAnswer`): without one, an answer is a gap however it is marked. */
+const WORDS: Readonly<Record<string, string>> = { done_twice: 'do its part once', two_at_once: 'do its part for the first', dates_languages: 'do its part in the form of the site' }
+const says = (id: string, words = WORDS[id] ?? 'do its part') => `THE SYSTEM SHALL ${words} (case ${id}).`
 const FULL = ABOUT.map((id) => says(id))
 /** Lacks `limits`, which the handbook settles, and `done_twice`, of which nobody knows. */
 const VOUCHERS = requirement(1, 'Redeem a voucher', [says('normal_way', 'take the voucher off the price')])
