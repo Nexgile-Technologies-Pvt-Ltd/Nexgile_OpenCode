@@ -366,7 +366,9 @@ export const connectionRoutes = [
     answer: ConnectionForms,
     handle: async ({ runtime, area }) => {
       const has = (feature: AreaFeature): boolean => hasFeature(runtime.settings, area, feature)
-      const hasBrowser = (await runtime.hasBrowser?.()) === true
+      // the browser of an agent can also run in an account outside, and the area needs no browser of its own for it
+      const [isHere, isOutside] = [(await runtime.hasBrowser?.()) === true, has('computers') && runtime.outsidePlaces.browserOf(area) !== null]
+      const hasBrowser = isHere || isOutside
       return formsOfArea({ hasFiles: has('files'), hasBrowser, hasKnowledge: has('knowledge'), hasComputers: hasBrowser && has('computers'), hasWorkbench: has('workbench') })
     },
   }),

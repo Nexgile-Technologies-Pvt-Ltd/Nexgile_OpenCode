@@ -17,6 +17,7 @@ const STAYS: Readonly<Record<string, readonly string[]>> = {
   instagram: ['answer-message', 'write-post'],
   // a mail that went out is there for whoever got it, and a credit that was used does not come back
   instantly: ['answer-mail', 'check-address'],
+  'instantly-at-night': ['answer-mail', 'check-address'],
   // nobody takes back what a workflow does
   n8n: ['start-workflow'],
   // a message is there for whoever got it
