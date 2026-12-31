@@ -461,6 +461,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   codeSort: 'specs',
   // OLD-5: a sample of the rules of an old system that experts grade, and how sure it makes.
   ruleSamples: 'specs',
+  // EAS-6: the verdicts of experts without an account, as a table that goes out and comes back.
+  verdictFiles: 'specs',
   // OLD-7: what an old system does, published as pages, Excel, PDF and JSON: the page, and the words in the files.
   oldSystemFiles: 'specs',
   // Where a page says something else than the code does today, in files that are given away (QAL-2).

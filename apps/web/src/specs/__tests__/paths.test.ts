@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { addressOfNewKey, orgResultsPath, resultsPath, ruleReasonsPath, aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, backToOldSystemPath, cloudRunPath, codeForOldSystemPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, differencePath, differencesPath, drawingPath, drawingsPath, epicsPath, featurePath, featuresPath, feedbackConnectPath, feedbackItemPath, feedbackPath, forOldSystem, goalsPath, isDocumentId, isForOldSystem, keepOldSystem, knowledgeNotePath, knowledgePath, lostProgramPath, lostProgramsPath, matchSpecsRoute, measurementsPath, mergePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, runReportPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, severalAnswersPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specPlanPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, takeOverPath, testBugPath, testBugsPath, testCasePath, testDataPath, testDataSetPath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath, wordChangesPath } from '../paths'
+import { addressOfNewKey, orgResultsPath, resultsPath, ruleReasonsPath, aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, backToOldSystemPath, cloudRunPath, codeForOldSystemPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, differencePath, differencesPath, drawingPath, drawingsPath, epicsPath, featurePath, featuresPath, feedbackConnectPath, feedbackItemPath, feedbackPath, forOldSystem, goalsPath, isDocumentId, isForOldSystem, keepOldSystem, knowledgeNotePath, knowledgePath, lostProgramPath, lostProgramsPath, matchSpecsRoute, measurementsPath, mergePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, runReportPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, severalAnswersPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specPlanPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, takeOverPath, testBugPath, testBugsPath, testCasePath, testDataPath, testDataSetPath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath, wordChangesPath, verdictFilePath, samplePath } from '../paths'
 
 test('QAL: the address of a project that has another key now is the same page under the new key; its home when it is no page of it', () => {
   const now = (at: string) => addressOfNewKey(at, 'acme-dev', 'NEX', 'SHOP')
@@ -201,6 +201,12 @@ describe('matchSpecsRoute', () => {
     // OLD-1: the old system in seven steps; which one of several is in the query
     ['NEX/old-system', { page: 'oldSystem', key: 'NEX' }],
     ['NEX/old-system/words', { page: 'wordChanges', key: 'NEX' }],
+    // EAS-6: a table of verdicts that came back
+    ['NEX/old-system/verdicts/01A2C9A6-267D-7704-92C2-A1A4C063FB24/01a2c9a6-2cc1-70ac-8515-1ef97c6eaa91', { page: 'verdictFile', key: 'NEX', sampleId: '01a2c9a6-267d-7704-92c2-a1a4c063fb24', fileId: '01a2c9a6-2cc1-70ac-8515-1ef97c6eaa91' }],
+    ['NEX/old-system/verdicts', { page: 'notFound' }],
+    ['NEX/old-system/verdicts/01a2c9a6-267d-7704-92c2-a1a4c063fb24', { page: 'notFound' }],
+    ['NEX/old-system/verdicts/01a2c9a6-267d-7704-92c2-a1a4c063fb24/7', { page: 'notFound' }],
+    ['NEX/old-system/verdicts/01a2c9a6-267d-7704-92c2-a1a4c063fb24/01a2c9a6-2cc1-70ac-8515-1ef97c6eaa91/more', { page: 'notFound' }],
     // RPL-7: where each feature is live
     ['NEX/places', { page: 'places', key: 'NEX' }],
     // IMP-9: what the project has on SAP and Salesforce, and one upgrade
@@ -375,6 +381,8 @@ describe('paths', () => {
     expect(backToOldSystemPath('acme-dev', 'NEX', `?system=${system}`)).toBeNull()
     expect([came, forOldSystem(null), `?system=${system}`, '?source=agent', ''].map(keepOldSystem)).toEqual([`?for=old-system&system=${system}`, '?for=old-system', '', '', ''])
     expect(wordChangesPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/old-system/words')
+    expect(verdictFilePath('acme-dev', 'NEX', 's1', 'f1')).toBe('/o/acme-dev/specs/NEX/old-system/verdicts/s1/f1')
+    expect(samplePath('acme-dev', 'NEX', 'y1', 's1')).toBe('/o/acme-dev/specs/NEX/old-system?system=y1&step=experts&sample=s1')
     expect(runReportPath('acme-dev', 'NEX', '01a2273d-97a2-7000-9e62-918f72541cb0')).toBe('/o/acme-dev/specs/NEX/recovery/report?run=01a2273d-97a2-7000-9e62-918f72541cb0')
     expect(recoveryPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/recovery')
     expect(ruleReasonsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/requirements/reasons')

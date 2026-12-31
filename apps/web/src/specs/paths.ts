@@ -118,6 +118,7 @@
  *   '<KEY>/recovery/report'              what a run left: the report of the newest one, or `?run=…` (WHL-5)
  *   '<KEY>/old-system'                   what the old system does, in seven steps, `?system=…&step=…` (OLD-1)
  *   '<KEY>/old-system/words'             one word instead of another in all rules, `?change=<id>` or `?change=new` (OLD-6; the same)
+ *   '<KEY>/old-system/verdicts/<sampleId>/<fileId>'   a table of verdicts that came back from an expert, `?show=problem` (EAS-6)
  *   '<KEY>/places'                       where each feature is live: the matrix of features and places (RPL-7)
  *   '<KEY>/upgrades'                     what the project has on SAP and Salesforce, and the vendors' upgrades (IMP-9)
  *   '<KEY>/upgrades/<upgradeId>'         one of them: what the vendor's notes touch
@@ -346,6 +347,7 @@ export type SpecsRoute =
   /** OLD-1: an old system in seven steps. */
   | { page: 'oldSystem'; key: string }
   | { page: 'wordChanges'; key: string }
+  | { page: 'verdictFile'; key: string; sampleId: string; fileId: string }
   /** RPL-7: where each feature is live. */
   | { page: 'places'; key: string }
   /** RUL-7: the features whose code changed since their rules were last right. */
@@ -431,11 +433,12 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   const parts = rest === '' ? [] : rest.split('/')
   if (parts.length === 0) return { page: 'home' }
   const [first, second, third, fourth, ...more] = parts as [string, string | undefined, string | undefined, string | undefined, ...string[]]
-  // The only addresses of five parts: `<KEY>/s/<spec>/contract/<id>` (DSI-1) and `<KEY>/items/<item>/runs/<id>` (CWK-2)
+  // The only addresses of five parts: `<KEY>/s/<spec>/contract/<id>` (DSI-1), `<KEY>/items/<item>/runs/<id>` (CWK-2) and `<KEY>/old-system/verdicts/<sample>/<file>` (EAS-6)
   const fifth = more.length === 1 ? more[0]! : undefined
   const contractId = second === 's' && fourth === CONTRACT_SEGMENT ? fifth : undefined
   const itemRunId = second === 'items' && fourth === ITEM_RUNS_SEGMENT ? fifth : undefined
-  if (more.length > 0 && contractId === undefined && itemRunId === undefined) return NOT_FOUND
+  const verdictFileId = second === 'old-system' && third === 'verdicts' ? fifth : undefined
+  if (more.length > 0 && contractId === undefined && itemRunId === undefined && verdictFileId === undefined) return NOT_FOUND
   if (first === 'start' && parts.length === 1) return { page: 'start' }
   if (first === 'new' && parts.length === 1) return { page: 'newProject' }
   if (first === 'new-programme' && parts.length === 1) return { page: 'newProgramme' }
@@ -593,7 +596,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'merge') return third === undefined ? { page: 'merge', key } : NOT_FOUND
   if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : third === 'report' && fourth === undefined ? { page: 'runReport', key } : NOT_FOUND
   if (second === 'take-over') return third === undefined ? { page: 'takeOver', key } : NOT_FOUND
-  if (second === 'old-system') return third === undefined ? { page: 'oldSystem', key } : third === 'words' && fourth === undefined ? { page: 'wordChanges', key } : NOT_FOUND
+  if (second === 'old-system') {
+    if (third === 'verdicts') return fourth !== undefined && verdictFileId !== undefined && UUID.test(fourth) && UUID.test(verdictFileId) ? { page: 'verdictFile', key, sampleId: fourth.toLowerCase(), fileId: verdictFileId.toLowerCase() } : NOT_FOUND
+    return third === undefined ? { page: 'oldSystem', key } : third === 'words' && fourth === undefined ? { page: 'wordChanges', key } : NOT_FOUND
+  }
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'progress') {
     const stage = PROJECT_STAGE_LISTS.find((s) => s === third)
@@ -1373,6 +1379,10 @@ export function backToOldSystemPath(orgSlug: string, key: string, search: string
   const system = new URLSearchParams(search).get('system')
   return isForOldSystem(search) ? `${oldSystemPath(orgSlug, key)}${system ? `?${new URLSearchParams({ system })}` : ''}` : null
 }
+/** One of the samples of its rules, on the step where experts grade it (OLD-5). */
+export const samplePath = (orgSlug: string, key: string, systemId: string, sampleId: string): string => `${oldSystemStepPath(orgSlug, key, systemId, 'experts')}&sample=${enc(sampleId)}`
+/** A table of verdicts that came back from an expert (EAS-6). */
+export const verdictFilePath = (orgSlug: string, key: string, sampleId: string, fileId: string): string => `${oldSystemPath(orgSlug, key)}/verdicts/${enc(sampleId)}/${enc(fileId)}`
 /** One word instead of another in all rules (OLD-6). */
 export function wordChangesPath(orgSlug: string, key: string): string {
   return `${oldSystemPath(orgSlug, key)}/words`

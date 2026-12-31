@@ -162,7 +162,7 @@ somebody confirmed it before. The draw follows from a number that is kept with t
 | Answer | For the figure | What becomes of it |
 | --- | --- | --- |
 | **Right** | Right | The rule is confirmed in the person's name, as in the queue |
-| **Nearly, let me correct it** | Not right, and shown apart | A suggestion in the person's name on the words that differ |
+| **Partly, let me correct it** | Not right, and shown apart | A suggestion in the person's name on the words that differ |
 | **Wrong** | Not right | Whoever sent rules or drew the sample sees it under **Progress of the checks** |
 | **The handbook is right** | Not right | An [open point](open-points.md#a-rule-that-looks-wrong): the code does it wrong, and this is how it is meant |
 | **I do not know** | Does not count | The rule goes to somebody else. When nobody knows it, the next rule of the draw takes its place |

@@ -85,6 +85,11 @@ export interface ProgressViewProps {
   onPassOn(from: { id: string | null; name: string; waiting: number }): void
 }
 
+type ProgressPerson = RuleCheckProgress['people'][number]
+/** Somebody without an account answered in a table (EAS-6): they have a name, and no id. */
+const personName = (p: ProgressPerson, t: (key: string) => string): string => (p.isOutside && p.name !== null ? p.name : p.id === null ? t('specs.ruleChecks.overview.deleted') : (p.name ?? t('specs.members.unnamed')))
+const keyOfPerson = (p: ProgressPerson): string => (p.isOutside ? `outside:${p.name}` : (p.id ?? 'deleted'))
+
 const NUMBER_WORDS = {
   rules: 'specs.ruleChecks.overview.rules',
   confirmed: 'specs.ruleChecks.overview.confirmed',
@@ -109,7 +114,7 @@ export function ProgressView({ progress, place, filters, onFilters, onPassOn }: 
     { show: 'disagree' as const, count: attention.disagree, words: 'specs.ruleChecks.overview.disagree' },
   ].filter((a) => a.count > 0)
   const gone = progress.people.filter((p) => !p.active && p.counts.waiting > 0)
-  const nameOf = (p: RuleCheckProgress['people'][number]) => (p.id === null ? t('specs.ruleChecks.overview.deleted') : (p.name ?? t('specs.members.unnamed')))
+  const nameOf = (p: RuleCheckProgress['people'][number]) => personName(p, t)
   const passOn = (p: RuleCheckProgress['people'][number]) => (
     <SecondaryButton className="px-3" onClick={() => onPassOn({ id: p.id, name: nameOf(p), waiting: p.counts.waiting })} aria-label={t('specs.ruleChecks.overview.passOnOf', { name: nameOf(p) })} data-progress-pass-on={p.id ?? 'deleted'}>{t('specs.ruleChecks.overview.passOn')}</SecondaryButton>
   )
@@ -159,9 +164,14 @@ export function ProgressView({ progress, place, filters, onFilters, onPassOn }: 
           </thead>
           <tbody className="max-md:block">
             {progress.people.map((p) => (
-              <tr key={p.id ?? 'deleted'} className="border-t border-border max-md:block max-md:py-3" data-progress-person={p.id ?? 'deleted'}>
+              <tr key={keyOfPerson(p)} className="border-t border-border max-md:block max-md:py-3" data-progress-person={p.id ?? (p.isOutside ? 'outside' : 'deleted')}>
                 <th scope="row" className={`${CELL} text-start font-medium`}>
-                  <button type="button" className={LINKISH} onClick={() => onFilters({ ...filters, show: 'all', person: p.id ?? 'deleted', feature: null })}>{nameOf(p)}</button>
+                  {p.isOutside ? (
+                    // EAS-6: nobody here has their rules, so there is nothing to choose them by
+                    <><bdi>{nameOf(p)}</bdi><span className="block font-normal text-foreground/70">{t('specs.verdictFiles.by.noAccount')}</span></>
+                  ) : (
+                    <button type="button" className={LINKISH} onClick={() => onFilters({ ...filters, show: 'all', person: p.id ?? 'deleted', feature: null })}>{nameOf(p)}</button>
+                  )}
                   {!p.active && p.id !== null && <span className="block font-normal text-foreground/70">{t('specs.ruleChecks.overview.inactive')}</span>}
                 </th>
                 <td className={CELL} data-progress-answered={answeredOf(p.counts)}>{small(t('specs.ruleChecks.overview.answeredColumn'))}<Answers counts={p.counts} n={n} /></td>
@@ -224,9 +234,10 @@ export function CheckedRuleRow({ item, place }: { item: CheckedRule; place: Prog
           const [newest, ...earlier] = check.answers
           const spared = check.state === 'waiting' && check.waits === false
           return (
-            <li key={check.id} className="min-w-0 border-s-2 border-border ps-2" data-checked-by={check.person?.id ?? 'deleted'} data-checked-state={check.state}>
+            <li key={check.id} className="min-w-0 border-s-2 border-border ps-2" data-checked-by={check.person?.id ?? (check.outside ? 'outside' : 'deleted')} data-checked-state={check.state}>
               <p className="min-w-0 wrap-anywhere">
-                <span className="font-medium">{check.person ? (check.person.name ?? t('specs.members.unnamed')) : t('specs.ruleChecks.overview.deleted')}</span>
+                <span className="font-medium">{check.outside ? <bdi>{check.outside.name}</bdi> : check.person ? (check.person.name ?? t('specs.members.unnamed')) : t('specs.ruleChecks.overview.deleted')}</span>
+                {check.outside && <span className="text-foreground/70" data-checked-outside=""> ({t('specs.verdictFiles.by.noAccount')})</span>}
                 {': '}
                 {t(spared ? 'specs.ruleChecks.states.notNeeded' : STATE_WORDS[check.state])}
                 {check.state !== 'waiting' && newest && <span className="text-foreground/70"> · {date(newest.at)}</span>}
@@ -281,7 +292,7 @@ function RulesSection({ list, total, progress, place, filters, onFilters, onMore
         {field('person', t('specs.ruleChecks.overview.person'), (
           <select id={`${id}-person`} className={SELECT} value={filters.person ?? ''} onChange={(e) => onFilters({ ...filters, person: e.target.value || null })} data-checked-person="">
             <option value="">{t('specs.ruleChecks.rules.everybody')}</option>
-            {progress.people.map((p) => <option key={p.id ?? 'deleted'} value={p.id ?? 'deleted'}>{p.id === null ? t('specs.ruleChecks.overview.deleted') : (p.name ?? t('specs.members.unnamed'))}</option>)}
+            {progress.people.filter((p) => !p.isOutside).map((p) => <option key={keyOfPerson(p)} value={p.id ?? 'deleted'}>{personName(p, t)}</option>)}
           </select>
         ))}
         {field('feature', t('specs.ruleChecks.overview.feature'), (
