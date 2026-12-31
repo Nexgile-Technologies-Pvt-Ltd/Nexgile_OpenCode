@@ -987,6 +987,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `results.<name>.columns.<name>.column` |  | text | Its letter, where a heading is missing or is there twice. |
 | `results.<name>.columns.<name>.type` |  | `text`, `whole`, `decimal`, `date`, `time`, `boolean` | What stands in its cells: text (when nothing is written), whole, decimal, date, time (a day with a time) or boolean. |
 | `results.<name>.columns.<name>.optional` |  | `true` | True: a cell may be empty. The field is left out then. |
+| `results.<name>.where` |  | by name: text | Only the rows in which each of these fields has this value, or one of this list: { part: "pick(${steps.order.output.lines}, \"part\")" }. The others are passed over while the file is read, so it can be much longer than the list that comes out. |
 
 **`kind: script`**
 

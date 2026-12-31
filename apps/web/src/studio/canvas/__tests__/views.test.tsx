@@ -333,10 +333,13 @@ describe('the words about a step', () => {
     const { text } = rowsOf(bulk.context, bulk.step('order')).find(({ label }) => label === 'What it makes of it')!
     expect((text as string[]).slice(0, 2)).toEqual([
       'lines: the rows of “file” from the start, sheet “Order”, numbers written as in German: part is the column “Part number”, a text; pieces is the column “Pieces”, a whole number; needed is the column “Needed by”, a day, and may be empty; remark is the column “Remark”, a text, and may be empty',
-      'prices: the rows of “file” from the start, sheet 2, headings in row 2: number is column A, a text; price is the column “Price, net”, a number',
+      'prices: the rows of “file” from the start, sheet 2, headings in row 2, only rows in which number is “part” of each item of “lines” of “Take the rows of the order”: number is column A, a text; price is the column “Price, net”, a number',
     ])
     const half = (results: unknown) => ({ ...bulk.step('order'), value: { ...bulk.step('order').value, results } }) as never
     expect(factsInWords(bulk.context, half({ a: { rows_of: '' } }))[0]!.text).toBe('rows of a file')
+    const only = half({ a: { rows_of: '${input.file}', columns: { part: {} }, where: { part: '${input.number}' } } })
+    expect(rowsOf(bulk.context, only).find(({ label }) => label === 'What it makes of it')!.text).toEqual(['a: the rows of “file” from the start, first sheet, only rows in which part is “number” from the start: part is the column “part”, a text'])
+    expect(factsInWords(bulk.context, half({ a: { rows_of: '${input.file}', where: 'x' } }))[0]!.text).toBe('rows of a file')
     // half-written, or with a word that nobody knows: it is said as it stands there
     expect(rowsOf(bulk.context, half({ a: { rows_of: '${input.file}', columns: { b: { type: 'colour' }, c: null } } })).find(({ label }) => label === 'What it makes of it')!.text).toEqual(['a: the rows of “file” from the start, first sheet: b is the column “b”, colour; c is the column “c”, a text'])
   })

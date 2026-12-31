@@ -108,9 +108,9 @@ The Runtime never has a large file in its memory. It lies in the object store in
 | ZIP | 100 MB | 40 PDFs | 277 MB | 8 s |
 | Email | 100 MB | a PDF as its attachment | 280 MB | 3 s |
 
-The program itself grows by less than 30 MB meanwhile. At most three such processes run at once, so [plan 1 GB for them](sizing.md) in an area with large files. An agent gets the text of a file in pieces and never the whole of it: for a table of a million rows it [asks for rows](#files-that-an-agent-opens).
+The program itself grows by less than 30 MB meanwhile. At most three such processes run at once, so [plan 1 GB for them](sizing.md) in an area with large files. An agent gets the text of a file in pieces and never the whole of a large one, and hears what is missing. Of a table it gets the first 100,000 cells: for one with a million rows, let a step [take the rows that are needed](reshape-data.md#only-the-rows-that-are-needed), and give the agent these.
 
-**What a table cannot do.** A question to the rows of a file is answered from at most 200,000 rows, because all of them have to be compared. With more, it is refused with that reason: ask for rows by their numbers, or split the file.
+**What a table cannot do.** A question to the rows of a file is answered from at most 200,000 rows, because all of them have to be compared. With more, it is refused with that reason. In a workflow, a step can [take the rows that are needed](reshape-data.md#only-the-rows-that-are-needed) out of a table of any length.
 
 **In front of the Runtime.** The Console and the [four libraries](program-libraries.md#files) send a file in pieces of 1 MB, which every proxy lets through. Only a program that sends a whole file in one request, or [a start with its files](#a-start-with-its-files-in-one-request), needs [a proxy that takes that much](runtime.md#behind-a-proxy).
 

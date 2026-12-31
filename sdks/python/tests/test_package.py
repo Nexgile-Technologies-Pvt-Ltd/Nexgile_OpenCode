@@ -77,7 +77,7 @@ from nexgile_adk import (
 )  # fmt: skip
 from nexgile_adk import number as a_number
 from nexgile_adk._yaml import block
-from nexgile_adk.expr import is_missing, length, lower, parse_json, where
+from nexgile_adk.expr import is_missing, length, lower, parse_json, pick, where
 from nexgile_adk.keeping import Kept
 from nexgile_adk.part import duration_text, json_of
 
@@ -364,7 +364,7 @@ def test_the_rows_of_a_file() -> None:
             header=3,
             language="de",
         )
-        order.rows("prices", "${input.file}", {"part": column()}, sheet=2)
+        order.rows("prices", "${input.file}", {"part": column()}, sheet=2, where={"part": pick(lines, "part")})
         order.result("count", length(lines))
 
     [order] = steps_of(describe)
@@ -380,7 +380,12 @@ def test_the_rows_of_a_file() -> None:
                 "price": {"column": "AB", "type": "decimal"},
             },
         },
-        "prices": {"rows_of": "${input.file}", "sheet": 2, "columns": {"part": {}}},
+        "prices": {
+            "rows_of": "${input.file}",
+            "sheet": 2,
+            "columns": {"part": {}},
+            "where": {"part": 'pick(${steps.order.output.lines}, "part")'},
+        },
         "count": "len(${steps.order.output.lines})",
     }
 

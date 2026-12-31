@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { FileSpreadsheet, LoaderCircle, Plus, X } from 'lucide-react'
 import { MOST_FILE_ROWS } from '@nexgile/agent-spec/data-step'
 import { LANGUAGE_NAMES } from '@nexgile/agent-spec/expr'
-import { COLUMN_TYPES, type ColumnType, type FileTable } from '@nexgile/agent-spec/schema'
+import { COLUMN_TYPES, type ColumnType, type RowsResult } from '@nexgile/agent-spec/schema'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatBytes, formatLanguageName } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -17,8 +17,8 @@ import { CONTROL } from '../form/inputs'
 import { FOCUS_INSIDE } from '../changes/parts'
 import { columnWords } from '../data-words'
 import { EXAMPLE_KINDS, MOST_EXAMPLE_BYTES, MOST_EXAMPLE_ROWS } from './example-file'
-import { BOXES, Missing, OPTION, Part, SMALL, type PartProps } from './parts'
-import { NEW_COLUMN, resultOf, sheetOf, tableOf, whatIsOpen, type Column, type Rows } from './recipes'
+import { BOXES, Missing, OPTION, Part, Parts, SMALL, type PartProps } from './parts'
+import { NEW_COLUMN, resultOf, sheetOf, tableOf, whatIsOpen, withColumns, type Column, type Rows, type Where } from './recipes'
 import type { Examples, WhyNoExample } from './use-examples'
 
 export interface RowsFieldsProps {
@@ -31,11 +31,16 @@ export interface RowsFieldsProps {
   part(of: string): Omit<PartProps, 'children'>
   set(next: Rows): void
   listChoice(of: 'file', value: string, onChange: (text: string) => void): ReactNode
+  /** The values that are known here and can stand in a cell of this kind, also as one of a list, by where they come from. */
+  valuesFor(type: ColumnType): ReadonlyMap<string, readonly ValueForCell[]>
+  /** An expression in words. */
+  inWords(expression: string): string
 }
+export interface ValueForCell { text: string; words: string }
 
 const NAMED = 'named:'
 
-export function RowsFields({ id, recipe, disabled, examples, timeZone, part, set, listChoice }: RowsFieldsProps) {
+export function RowsFields({ id, recipe, disabled, examples, timeZone, part, set, listChoice, valuesFor, inWords }: RowsFieldsProps) {
   const { t } = useTranslation()
   const { file, sheetBy, sheet, header, columns } = recipe
   const [isSheetOpen, isHeaderOpen] = [part('sheet').isOpen, part('header').isOpen]
@@ -56,8 +61,8 @@ export function RowsFields({ id, recipe, disabled, examples, timeZone, part, set
     if (isFree) set({ ...recipe, ...table, header: header || table.header })
   })
 
-  const result = resultOf(recipe) as ({ rows_of: string } & FileTable) | null
-  const { rows_of: _, ...asked } = result ?? { rows_of: '', columns: {} }
+  const result = resultOf(recipe) as RowsResult | null
+  const { rows_of: _, where: __, ...asked } = result ?? { rows_of: '', columns: {} }
   const count = result && example ? example.countOf(asked, timeZone) : null
   return (
     <>
@@ -100,11 +105,12 @@ export function RowsFields({ id, recipe, disabled, examples, timeZone, part, set
       <Part {...part('header')} label={t('studio.reshape.rows.header')} isOpen={false} problem={isHeaderOpen ? t('studio.reshape.rows.headerWrong') : null} hint={header === '' ? `${t('studio.reshape.rows.headerAbout')}${proposed?.head ? ` ${t('studio.reshape.rows.headerFound', { name: example!.name, number: proposed.head })}` : ''}` : undefined}>
         <input id={`${id}-header`} value={header} inputMode="numeric" maxLength={7} autoComplete="off" disabled={disabled} aria-invalid={isHeaderOpen || undefined} aria-describedby={`${id}-header-about`} onChange={({ target }) => set({ ...recipe, header: target.value })} className={`${CONTROL} h-9`} data-header-row="" />
       </Part>
-      <ColumnsChoice {...part('columns')} columns={columns} proposed={table?.columns ?? []} disabled={disabled} onChange={(next) => set({ ...recipe, columns: next })}>
+      <ColumnsChoice {...part('columns')} columns={columns} proposed={table?.columns ?? []} disabled={disabled} onChange={(next) => set(withColumns(recipe, next))}>
         {table && !isProposed && table.columns.length > 0 && (
           <SecondaryButton disabled={disabled} onClick={() => set({ ...recipe, ...table, header: header || table.header })} className="self-start" data-take-proposed="">{t('studio.reshape.rows.takeProposed', { count: table.columns.length })}</SecondaryButton>
         )}
       </ColumnsChoice>
+      <WhereChoice {...part('where')} id={id} recipe={recipe} disabled={disabled} set={set} valuesFor={valuesFor} inWords={inWords} />
       <Part {...part('language')} label={t('studio.reshape.rows.language')} isOpen={false}>
         <select id={`${id}-language`} value={recipe.language} disabled={disabled} onChange={({ target }) => set({ ...recipe, language: target.value })} className={`${CONTROL} h-9 truncate`} data-choose-language="">
           <option value="">{t('studio.reshape.rows.languageNone')}</option>
@@ -112,6 +118,55 @@ export function RowsFields({ id, recipe, disabled, examples, timeZone, part, set
         </select>
       </Part>
     </>
+  )
+}
+
+/** Which rows are taken: a column and what stands in it. Without one, all of them. */
+function WhereChoice({ id, recipe, disabled, set, valuesFor, inWords, ...part }: Pick<RowsFieldsProps, 'id' | 'recipe' | 'disabled' | 'set' | 'valuesFor' | 'inWords'> & Omit<PartProps, 'children'>) {
+  const { t } = useTranslation()
+  const box = useRef<HTMLDivElement>(null)
+  const { where } = recipe
+  const columns = recipe.columns.filter(({ field }) => field.trim() !== '')
+  const change = (at: number, next: Partial<Where>) => set({ ...recipe, where: where.map((one, index) => (index === at ? { ...one, ...next } : one)) })
+  if (columns.length === 0 && where.length === 0) return null
+  return (
+    <Parts {...part} id={`${id}-where`}>
+      <p className="text-label-sm text-secondary">{t('studio.reshape.rows.whereAbout', { count: MOST_FILE_ROWS })}</p>
+      <div ref={box} className="flex min-w-0 flex-col gap-3 empty:hidden">
+        {where.map(({ field, is }, index) => {
+          const choices = valuesFor(columns.find((one) => one.field.trim() === field)?.type ?? 'text')
+          return (
+            <div key={index} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1" data-where={index}>
+              <select value={field} disabled={disabled} aria-label={t('studio.reshape.rows.whereField', { number: index + 1 })} onChange={({ target }) => change(index, { field: target.value, is: '' })} className={`${CONTROL} h-9 min-w-0 truncate`} data-where-field="">
+                <option value="">{t('studio.form.choose')}</option>
+                {field !== '' && !columns.some((one) => one.field.trim() === field) && <option value={field}>{t('studio.form.missing', { name: field })}</option>}
+                {columns.map((one) => <option key={one.field} value={one.field.trim()} disabled={where.some((other, at) => at !== index && other.field === one.field.trim())}>{one.field.trim()}</option>)}
+              </select>
+              <span className="shrink-0 text-label-sm text-secondary">{t('studio.reshape.rows.whereIs')}</span>
+              <select value={is} disabled={disabled} aria-label={t('studio.reshape.rows.whereValue', { number: index + 1 })} onChange={({ target }) => change(index, { is: target.value })} className={`${CONTROL} h-9 min-w-0 truncate`} data-where-value="">
+                <option value="">{t('studio.form.choose')}</option>
+                {is !== '' && ![...choices.values()].flat().some(({ text }) => text === is) && <option value={is}>{inWords(is)}</option>}
+                {[...choices].map(([from, all]) => <optgroup key={from} label={from}>{all.map(({ text, words }) => <option key={text} value={text}>{words}</option>)}</optgroup>)}
+              </select>
+              <button
+                type="button" disabled={disabled} aria-label={t('studio.reshape.rows.takeWhere', { number: index + 1 })} title={t('studio.reshape.rows.takeWhere', { number: index + 1 })} className={SMALL} data-take-where=""
+                onClick={() => {
+                  dropSecondClick(window)
+                  set({ ...recipe, where: where.filter((_, at) => at !== index) })
+                  focusSoon(() => box.current?.querySelector<HTMLElement>(`[data-where="${Math.max(0, index - 1)}"] select`) ?? box.current?.parentElement?.querySelector<HTMLElement>('[data-add-where]'))
+                }}
+              ><X aria-hidden="true" className="size-3.5" /></button>
+            </div>
+          )
+        })}
+      </div>
+      {where.length < columns.length && (
+        <button
+          type="button" disabled={disabled} className={`${PANEL_BUTTON} self-start`} data-add-where=""
+          onClick={(event) => { if (event.detail < 2) { set({ ...recipe, where: [...where, { field: '', is: '' }] }); focusSoon(() => box.current?.querySelector<HTMLElement>(`[data-where="${where.length}"] select`)) } }}
+        ><Plus aria-hidden="true" className="size-3.5 shrink-0" />{t('studio.reshape.rows.addWhere')}</button>
+      )}
+    </Parts>
   )
 }
 

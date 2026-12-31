@@ -29,11 +29,11 @@ def take_order(w: Steps) -> Mapping[str, Value]:
         "needed": column("Needed by", type="date", optional=True),
         "remark": column("Remark", optional=True),
     }, sheet="Order", language="de")  # fmt: skip # some customers write numbers as text, and they do it as in German
-    # This sheet has two rows with headings, and no name above the numbers of the parts.
+    # This sheet has two rows with headings, and no name above the numbers of the parts. Of all prices, only those of this order are taken.
     prices = order.rows("prices", w.input.file, {
         "number": column(letter="A"),
         "price": column("Price, net", type="decimal"),
-    }, sheet=2, header=2)  # fmt: skip
+    }, sheet=2, header=2, where={"number": pick(lines, "part")})  # fmt: skip
     priced = order.each("priced", merge(lines, prices, "part = number", "both"), {"total": order.item.pieces * order.item.price})
     order.result("total", sum_of(priced, "total"))
     order.result("without_price", length(lines) - length(priced))

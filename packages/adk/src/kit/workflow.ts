@@ -43,7 +43,7 @@ export const STEP_FIELDS = {
   repeat: ['max'],
   wait: ['for', 'until', 'event', 'key', 'deadline', 'output'],
   data: ['only'],
-  rows: ['sheet', 'header', 'language'],
+  rows: ['sheet', 'header', 'language', 'where'],
   column: ['heading', 'column', 'type', 'optional'],
   code: ['connection', 'function', 'version', 'with', 'output'],
   remember: WAY_FIELDS,
@@ -221,13 +221,15 @@ export interface ColumnSpec {
   /** A cell may be empty. The field is left out then. */
   readonly optional?: true
 }
-interface FileRowsOptions {
+interface FileRowsOptions<Of extends Columns> {
   /** The name of the sheet, or its number among those that Excel shows. The first one when nothing is said. */
   sheet?: string | number
   /** The number of the row with the headings. Without it, the first row that has all of them. */
   header?: number
   /** How numbers are written that stand in the file as a text: `'de'` for 1.234,50. */
   language?: Language
+  /** Only the rows in which these columns have this value, or one of this list. The others are passed over while the file is read, so it can have a million rows. */
+  where?: { readonly [Name in keyof Of]?: AnyExpr | string }
 }
 type Columns = { readonly [field: string]: ColumnSpec }
 type CellOf<Column extends ColumnSpec> = Column extends { type: infer Type extends keyof CellWords } ? CellWords[Type] : 'text'
@@ -259,8 +261,9 @@ export interface ResultBuilder {
    *
    * @example
    * const lines = data.rows('lines', w.input.file, { part: { heading: 'Part number' }, pieces: { heading: 'Pieces', type: 'whole' } }, { sheet: 'Order' })
+   * const prices = data.rows('prices', w.input.prices, { part: {}, price: { type: 'decimal' } }, { where: { part: lines.pick('part') } })
    */
-  rows<const Of extends Columns>(name: string, file: TextExpr | UnknownExpr | string, columns: Of, options?: FileRowsOptions): ListExpr<RowOf<Of>>
+  rows<const Of extends Columns>(name: string, file: TextExpr | UnknownExpr | string, columns: Of, options?: FileRowsOptions<Of>): ListExpr<RowOf<Of>>
 }
 
 /** The functions that write steps down. `w` in `workflow(id, spec, (w) => …)`, and `b` inside a branch, a loop or `onFailure`. */
@@ -1174,9 +1177,11 @@ class ResultList {
       only(column, `The column "${field}" of the result "${name}"`, STEP_FIELDS.column)
       return [field, { ...column }]
     }))
-    const { sheet, header, language } = options
+    const { sheet, header, language, where } = options
+    if (where !== undefined && (!isGroup(where) || isExpr(where))) throw new DescriptionError(`"where" of the result "${name}" says by the names of the columns what stands in them: { part: lines.pick('part') }.`)
+    const wanted = where && Object.fromEntries(Object.entries(where).map(([field, value]) => [field, expressionText(value, `The value of "${field}" in "where" of the result "${name}"`)]))
     const cells = Object.entries(read).map(([field, { type = 'text', optional: isOptional }]): [string, FieldSpec] => [field, isOptional ? optional(WORD_OF_CELL[type] ?? 'text') : (WORD_OF_CELL[type] ?? 'text')])
-    return this.write(name, said({ rows_of: expressionText(file, `The file of the result "${name}"`), sheet, header, language, columns: read }), dataOf(list(Object.fromEntries(cells))), file)
+    return this.write(name, said({ rows_of: expressionText(file, `The file of the result "${name}"`), sheet, header, language, columns: read, where: wanted }), dataOf(list(Object.fromEntries(cells))), file)
   }
 
   /** What the function gave back: what has no name yet gets it now. */
