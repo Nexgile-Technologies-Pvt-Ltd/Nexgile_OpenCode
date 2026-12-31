@@ -363,6 +363,7 @@ async function isInUse(tx: OrgTx, file: FileRow): Promise<boolean> {
       or exists (select 1 from vendor_upgrade_notes x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from vendor_upgrade_findings x where x.org_id = ${tx.orgId} and x.said_file = ${file.id})
       or exists (select 1 from recovery_promises x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
+      or exists (select 1 from recovery_orders x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from rule_wishes x where x.org_id = ${tx.orgId} and x.file_id = ${file.id})
       or exists (select 1 from old_spec_files x where x.org_id = ${tx.orgId} and (x.file_id = ${file.id} or x.copy_of = ${file.id}))
       or exists (select 1 from knowledge_files x where x.org_id = ${tx.orgId} and x.superseded_by = ${file.id} and x.status <> 'deleted')

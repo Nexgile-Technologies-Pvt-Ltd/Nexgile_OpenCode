@@ -1082,6 +1082,9 @@
   "recovery_jobs": {
     "optional": true
   },
+  "recovery_orders": {
+    "optional": true
+  },
   "recovery_promises": {
     "optional": true
   },

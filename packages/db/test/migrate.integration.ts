@@ -443,6 +443,7 @@ describe('bun run db:migrate', () => {
       'recovery_documents',
       'recovery_features',
       'recovery_jobs',
+      'recovery_orders',
       'recovery_promises',
       'recovery_readings',
       'recovery_reads',

@@ -28,7 +28,8 @@ import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { ruleVerdictsEnv, type RuleVerdictsEnv } from '../rule-verdicts/env.ts'
 import { jobsHaveRoom, type RunRules } from '../rule-verdicts/work.ts'
-import { filesLeftOut } from './left-out.ts'
+import { filesLeftOut, leaveOutOfRun } from './left-out.ts'
+import { keepOrders, ordersOfReader } from './orders.ts'
 import { READING_KINDS, readingKind, stepOf } from './reading-kind.ts'
 import { endedJobs, insertReadings, readingOfJob, readReadings, writeReading, type EndedJob, type NewReading, type ReadingPart, type ReadingRow } from './reading-store.ts'
 import { openSources } from './reading-documents.ts'
@@ -244,8 +245,13 @@ async function finish(env: ReadingEnv, tx: OrgTx, run: RunRow, readings: readonl
   const stored = storedTree(written, { names, sources: await openSources(tx, knowledgeIn(product)), newId: () => Bun.randomUUIDv7(), language })
   await writeTree(tx, run, stored, at)
   await writeRun(tx, { ...run, state: 'planned', readAt: at, failures: 0 }, at)
+  // WLK-2: what a reader found that speaks to agents, and files about another product, which nobody of the run gets from now on
+  const orders = readings.flatMap((r) => ordersOfReader(r.answer?.orders ?? [], r.repositoryId))
+  const kept = await keepOrders(tx, run, null, orders.filter((o) => !('repositoryId' in o.place) || !product.gone.has(o.place.repositoryId)), at)
+  const others = stored.read.flatMap((r) => (r.otherProduct && r.id !== null ? [r.id] : []))
+  if (others.length > 0) await leaveOutOfRun(tx, run, others, at)
   await said(tx, { audit: env.auditSink }, null, run, 'planned', { files: written.count.files })
-  env.logger.info('Recovery run: the tree is there', { event: 'specs.recovery.tree_made', run_id: run.id, features: stored.features.length, files: written.count.files, left_out: written.count.leftOut })
+  env.logger.info('Recovery run: the tree is there', { event: 'specs.recovery.tree_made', run_id: run.id, features: stored.features.length, files: written.count.files, left_out: written.count.leftOut, orders: kept, other_products: others.length })
 }
 
 /** There is nothing left that may be read. */

@@ -745,13 +745,16 @@ Input: `promises`, `inCode`, `flags` or several of them, and `requestId`.
 
 - `promises` (at most 20): `says` (one sentence, at most 500 characters), its place, which is `fileId` with `section` (the heading), or
   `ticket` (its key) with `comment` (the number of a comment), and `quote`, its words copied as they stand there.
+  With `order: true` (WLK-2) the words promise nothing: they tell an AI agent what to do, for example to leave something out. The agent does not do it; they are
+  kept with their place, also those of an open ticket, and people read them under [Something odd](recovery-runs.md#something-odd).
 - `inCode` (at most 100): `promise`, the id of one that an area noted, and `where` the code does it after all. It leaves the list.
 - `flags` (at most 40; SOU-2), only in an answer that compares what people wrote with the pages of the run: as `flags` of `propose_document`, each with
   `page`, the name of its page. Each is read for itself: those that hold are kept, and the answer names what is wrong with each of the others. One whose
   `answers` do not fit is kept without them, so its question stands at the line and a person answers in their own words.
 
 Of the promises of a call all are noted or none, and with none no flag either. The same words named twice, by two areas or again after an answer was started anew, stand there once.
-Output: `noted`, `known` (stood there already), `inCode`, `onPaper` (how many the run has on its list) and `flagged` (flags that were kept).
+Output: `noted`, `known` (stood there already), `inCode`, `onPaper` (how many the run has on its list), `flagged` (flags that were kept) and `orders`
+(texts that speak to an agent), the last two only where there are some.
 
 - `source_refused`: the words do not stand at that place, the person who started the run may not read it, or it promises nothing: a draft, an
   open ticket, and what was withdrawn, replaced, dropped or does not hold today. The message names each by its number.
@@ -3105,6 +3108,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (WLK-2, #2284):** a promise of `note_only_on_paper` may have `order: true`: its words promise nothing and tell an AI agent what to do. The answer has `orders`
+  then. Expand only.
 - **2026-12 (EAS-2, #2276):** `ask_questions` takes `topic`, `why` and `more`, and an option may be `answer` with `for`, `against` and `from`; the
   tenth card in a row is the last one before something is written (`limit_reached`), and there is none after **Enough, write now**. `written`
   with `answers` names what the person of the chat said on any card in the project, with the question as the `section`. Only with the switch

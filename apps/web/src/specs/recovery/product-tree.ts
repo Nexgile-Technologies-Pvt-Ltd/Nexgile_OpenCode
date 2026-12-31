@@ -5,7 +5,7 @@
  * A change is made in the page at once with the function by which the service makes it (`changeTree`), and `ProductTreeStore`
  * sends it. What the page cannot know is only the id of a new feature: until the answer comes it has one of the page's own.
  */
-import { RECOVERY_LIMITS, RECOVERY_TREE_LIMITS, type RecoveryFeature, type RecoveryFeatureChange, type RecoveryNoFeatureReason, type RecoveryRun, type RecoveryTree, type RecoveryTreeChange, type RecoveryTreeLeftOut, type RecoveryTreeQuestion, type RecoveryTreeRead, type RecoveryTreeRefusal, type RecoveryTreeSource, type RecoveryUnreadKind } from '@nexgile/platform-client'
+import { RECOVERY_LIMITS, RECOVERY_TREE_LIMITS, type RecoveryFeature, type RecoveryFeatureChange, type RecoveryNoFeatureReason, type RecoveryRun, type RecoveryTree, type RecoveryTreeFeatureChange, type RecoveryTreeLeftOut, type RecoveryTreeQuestion, type RecoveryTreeRead, type RecoveryTreeRefusal, type RecoveryTreeSource, type RecoveryUnreadKind } from '@nexgile/platform-client'
 import { branchOf, builtOf, changeTree, chosenBranches, familiesWithin, partsOf, treeEstimate, type BuiltState, type ProductTreeContext, type ProductTreeEstimate, type ProductTreeRefusal } from '@nexgile/spec-model/product-tree'
 import { formatDay, formatDollars, formatMonth, formatNumber } from '../../format'
 import { reasonOf } from '../../shell/errors'
@@ -30,7 +30,7 @@ export const isUnsent = (id: string | null): boolean => id?.startsWith(OWN_ID) =
 /** What one press changes: all of it or nothing, and taken back in one step. `key`: of the request that sends it. */
 export interface SentChange {
   key: string
-  changes: readonly RecoveryTreeChange[]
+  changes: readonly RecoveryTreeFeatureChange[]
 }
 
 /** The features after a press, as the service will have them. */
@@ -52,7 +52,7 @@ export const withChanges = (features: readonly RecoveryFeature[], changes: reado
   }, [...features])
 
 /** The same change of the features as they are now: for somebody who read what another person did meanwhile, and still wants it. */
-export function again(change: RecoveryTreeChange, features: readonly RecoveryFeature[]): RecoveryTreeChange {
+export function again(change: RecoveryTreeFeatureChange, features: readonly RecoveryFeature[]): RecoveryTreeFeatureChange {
   if (change.do === 'add') return change
   const versionOf = (id: string, was: number) => features.find((f) => f.id === id)?.version ?? was
   const own = { ...change, version: versionOf(change.id, change.version) }
@@ -70,6 +70,7 @@ const REFUSAL_KEYS = {
   tree_parent_left_out: 'specs.recovery.tree.refused.parentLeftOut',
   tree_two_pages: 'specs.recovery.tree.refused.twoPages',
   tree_place_gone: 'specs.recovery.tree.refused.placeGone',
+  tree_document_gone: 'specs.recovery.tree.refused.documentGone',
   tree_nothing: 'specs.recovery.tree.refused.nothing',
   tree_no_change: 'specs.recovery.tree.refused.noChange',
   tree_asked: 'specs.recovery.tree.refused.asked',
@@ -99,7 +100,7 @@ const refusal = (reason: RecoveryTreeRefusal): RecoveryProblem => ({
 export const localProblem = (reason: ProductTreeRefusal): RecoveryProblem => (reason === 'version' ? { key: 'specs.recovery.tree.refused.changed', stale: true } : refusal(LOCAL_REASONS[reason]))
 
 /** Why a change cannot be made; null: it can. */
-export function refusedBefore(features: readonly RecoveryFeature[], change: RecoveryTreeChange): RecoveryProblem | null {
+export function refusedBefore(features: readonly RecoveryFeature[], change: RecoveryTreeFeatureChange): RecoveryProblem | null {
   const made = changed(features, { key: '', changes: [change] })
   return made.ok ? null : localProblem(made.reason)
 }
@@ -218,7 +219,7 @@ export { builtOf, type BuiltState }
 // ---- moving ----
 
 export type NoMove = 'first' | 'last' | 'noPrevious' | 'top'
-export type Moved = { ok: true; change: Extract<RecoveryTreeChange, { do: 'move' }> } | { ok: false; reason: NoMove }
+export type Moved = { ok: true; change: Extract<RecoveryTreeFeatureChange, { do: 'move' }> } | { ok: false; reason: NoMove }
 export type Arrow = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight'
 
 /** The one before `id` under the same feature, the left out ones too, since they keep their places. */
@@ -249,7 +250,7 @@ export function arrowMove(features: readonly RecoveryFeature[], own: RecoveryFea
 
 export type DropZone = 'before' | 'inside' | 'after'
 /** The move of a feature that is let go on the row of another; null: on its own. */
-export function dropOn(features: readonly RecoveryFeature[], own: RecoveryFeature, on: RecoveryFeature, zone: DropZone): RecoveryTreeChange | null {
+export function dropOn(features: readonly RecoveryFeature[], own: RecoveryFeature, on: RecoveryFeature, zone: DropZone): RecoveryTreeFeatureChange | null {
   if (own.id === on.id) return null
   const base = { do: 'move', id: own.id, version: own.version } as const
   if (zone === 'inside') return { ...base, parentId: on.id }
@@ -416,7 +417,7 @@ export function timeRoughly(minutes: number): { key: string; values: { count: nu
 // ---- words ----
 
 /** What was done, in one sentence: said after a change, and shown over the tree. `features`: as they are after it. */
-export function doneWords(change: RecoveryTreeChange, before: readonly RecoveryFeature[], features: readonly RecoveryFeature[], t: T): string {
+export function doneWords(change: RecoveryTreeFeatureChange, before: readonly RecoveryFeature[], features: readonly RecoveryFeature[], t: T): string {
   const nameOf = (id: string | null) => (features.find((f) => f.id === id) ?? before.find((f) => f.id === id))?.name ?? ''
   if (change.do === 'add') return t('specs.recovery.tree.done.add', { name: change.name })
   const name = before.find((f) => f.id === change.id)?.name ?? ''
@@ -442,7 +443,7 @@ export function doneWords(change: RecoveryTreeChange, before: readonly RecoveryF
   }
 }
 /** What a person wanted, for one that was not made: "rename Returns". */
-export function wantedWords(change: RecoveryTreeChange, features: readonly RecoveryFeature[], t: T): string {
+export function wantedWords(change: RecoveryTreeFeatureChange, features: readonly RecoveryFeature[], t: T): string {
   if (change.do === 'add') return t('specs.recovery.tree.wanted.add', { name: change.name })
   const name = features.find((f) => f.id === change.id)?.name ?? ''
   if (change.do === 'rename' && change.name !== undefined && change.name !== name) return t('specs.recovery.tree.wanted.rename', { before: name, name: change.name })
@@ -521,7 +522,9 @@ const WHY_KEYS = {
 const dayWords = (date: string): string => (/^\d{4}(?:-01-01)?$/.test(date) ? date.slice(0, 4) : /^\d{4}-\d\d(?:-01)?$/.test(date) ? formatMonth(date.slice(0, 7)) : formatDay(date))
 
 /** How much of a source was read: "all read", "2023, 24 pages", "700 of 778 read", and why not all of it. */
-export function readWords({ kind, files, read, amount, date, why }: RecoveryTreeRead, t: T, isNew = false): { much: string; why: string | null } {
+export function readWords({ kind, files, read, amount, date, why, otherProduct }: RecoveryTreeRead, t: T, isNew = false): { much: string; why: string | null } {
+  // WLK-2: what is said of it stands under "Something odd"
+  if (otherProduct && !otherProduct.isUsed) return { much: t('specs.recovery.tree.read.none'), why: t('specs.recovery.tree.read.otherProduct') }
   // nobody counted the files of what could not be opened
   const isAll = files > 0 ? read >= files : why === null
   const year = date && (isNew ? (kind === 'knowledge' ? dayWords(date) : formatDay(date)) : date.slice(0, 4))
@@ -530,6 +533,10 @@ export function readWords({ kind, files, read, amount, date, why }: RecoveryTree
   // everybody of the project sees the tree, so a file that only some may open is not read for it
   return { much, why: isAll || why === null ? null : t(why === 'no_text' && read === 0 ? 'specs.recovery.tree.read.noTextAtAll' : why !== 'no_access' ? WHY_KEYS[why] : kind === 'knowledge' ? 'specs.recovery.tree.read.notForAll' : files === 0 ? 'specs.recovery.tree.read.notOpened' : WHY_KEYS.no_access) }
 }
+
+/** WLK-2: the files that the agent took for ones about another product, as the page shows them. */
+export const oddProducts = (tree: Pick<RecoveryTree, 'read'>): Array<{ fileId: string; file: string; name: string; why: string; isUsed: boolean }> =>
+  tree.read.flatMap((r) => (r.otherProduct && r.id !== null ? [{ fileId: r.id, file: r.name, ...r.otherProduct }] : []))
 
 /** What a run does one after another; `now` waits for a person or goes on. */
 export type TodoState = 'done' | 'now' | 'open'

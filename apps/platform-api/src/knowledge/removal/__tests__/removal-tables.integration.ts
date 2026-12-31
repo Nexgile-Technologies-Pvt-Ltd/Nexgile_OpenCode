@@ -75,6 +75,8 @@ const GOES = [
   // which parts of it a long recovery run read, and what it promises that no code does (SOU-1)
   'recovery_reads',
   'recovery_promises',
+  // and what in it tells an agent what to do (WLK-2)
+  'recovery_orders',
   'objects',
 ]
 
@@ -338,6 +340,7 @@ async function fileEverywhere(mark: string) {
   await sql`insert into recovery_reads (id, org_id, run_id, message_id, file_id, reading, parts, chars, read_at) values (gen_random_uuid(), ${org}, ${recovery}, gen_random_uuid(), ${file}, 1, '{[0,1)}', 100, now())`
   await sql`insert into recovery_promises (id, org_id, run_id, message_id, says, file_id, file_version, label, heading_path, quote, quote_key, created_at)
     values (gen_random_uuid(), ${org}, ${recovery}, gen_random_uuid(), ${`The ${mark} deal closes in May`}, ${file}, 2, ${`pricing-${n}.md`}, ${`{"The ${mark} deal"}`}::text[], ${sentence}, ${KEY}, now())`
+  await sql`insert into recovery_orders (id, org_id, run_id, file_id, label, quote, quote_key, created_at) values (gen_random_uuid(), ${org}, ${recovery}, ${file}, ${`pricing-${n}.md`}, ${sentence}, ${KEY}, now())`
 
   // TRC-9: what an agent wrote from the file and nobody let through yet
   await sql`insert into spec_held_texts (id, org_id, project_id, person_id, origin, caller, tool, content, file_ids, expires_at)
@@ -616,7 +619,7 @@ describe('what the report reads', () => {
     // the page that an area writes, by its kind and its names
     recovery_areas: 'repository_name name paths state commit_sha last_error words branch page page_key page_name',
       // `models` and `away`: the names of models and connections
-    recovery_runs: 'state pause error repositories kind model_word way report models away',
+    recovery_runs: 'state pause error repositories kind model_word way report models away left_out',
     recovery_report_lines: 'same_key same_as costs weighed_by choice',
     recovery_features: 'code places state changed changed_by page_name',
     recovery_tree_changes: 'changed_by state error',

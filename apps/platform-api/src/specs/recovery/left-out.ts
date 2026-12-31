@@ -4,12 +4,13 @@
  * - A file is meant with every newer version of it, and a source with every file that is copied from it, also those that come while the run works.
  * - None of the run's agents gets them: not the ones that read the product, not those that write, and not the second one that looks what a page lacks.
  *   It is the way of TRC-9: a chat has them in `left_out_files`, and a job too.
+ * - WLK-2: so are the files that the agent of the tree saw to be about another product, until a person says that they are about this one.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { RecoveryLeaveOut } from '@nexgile/platform-client'
 import { uuidArray } from '../work-items/rules.ts'
 import { leaveOut } from '../restricted/held.ts'
-import type { LeftOutOfRun } from './store.ts'
+import type { LeftOutOfRun, RunRow } from './store.ts'
 
 /** What of it is there for this person in this project. What is not cannot be read either, so nobody is told of it. */
 export async function leftOutOfBody(tx: OrgTx, who: { userId: string; projectId: string }, body: RecoveryLeaveOut | undefined): Promise<LeftOutOfRun | null> {
@@ -38,4 +39,22 @@ export async function filesLeftOut(tx: OrgTx, run: { leftOut: LeftOutOfRun | nul
 export async function leaveOutInChat(tx: OrgTx, run: { leftOut: LeftOutOfRun | null }, chatId: string, at: Date): Promise<void> {
   const files = await filesLeftOut(tx, run)
   if (files.length > 0) await leaveOut(tx, chatId, files, at)
+}
+
+/** WLK-2: from now on nobody of the run gets these files. The caller holds the run's row. */
+export async function leaveOutOfRun(tx: OrgTx, run: Pick<RunRow, 'id' | 'leftOut'>, files: readonly string[], at: Date): Promise<LeftOutOfRun> {
+  const out: LeftOutOfRun = { files: [...new Set([...(run.leftOut?.files ?? []), ...files])], sources: run.leftOut?.sources ?? [] }
+  await writeLeftOut(tx, run.id, out, at)
+  return out
+}
+
+/** They get this file again: a person says that it is about the product. What the person left out at the start by its source stays out. */
+export async function readAgainInRun(tx: OrgTx, run: Pick<RunRow, 'id' | 'leftOut'>, file: string, at: Date): Promise<void> {
+  const files = (run.leftOut?.files ?? []).filter((f) => f !== file)
+  const sources = run.leftOut?.sources ?? []
+  await writeLeftOut(tx, run.id, files.length + sources.length === 0 ? null : { files, sources }, at)
+}
+
+async function writeLeftOut(tx: OrgTx, runId: string, leftOut: LeftOutOfRun | null, at: Date): Promise<void> {
+  await tx.named('specs.recovery.leave_out')`update recovery_runs set left_out = nullif((${{ v: leftOut }}::jsonb) -> 'v', 'null'::jsonb), updated_at = ${at} where org_id = ${tx.orgId} and id = ${runId}`
 }

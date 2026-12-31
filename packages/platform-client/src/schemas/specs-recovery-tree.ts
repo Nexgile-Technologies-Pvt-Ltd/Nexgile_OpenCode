@@ -60,6 +60,8 @@ export const RECOVERY_TREE_LIMITS = {
   read: 500,
   leftOut: 300,
   shared: 300,
+  /** Texts that speak to an agent. */
+  orders: 200,
   /** Files that one place lists, and what is shown of the text of one. */
   placeFiles: 500,
   fileChars: 200_000,
@@ -192,6 +194,11 @@ export const RecoveryTreeRead = z.strictObject({
   amount: z.strictObject({ unit: z.enum(RECOVERY_AMOUNT_UNITS), count: Count }).optional(),
   /** The day of its text, where it is known: an old handbook is read otherwise than a new one. */
   date: z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/).optional(),
+  /**
+   * WLK-2, of a file of Knowledge: it is about another product, as the agent saw it. Nobody of the run gets it from then on, unless a person says that it is about this
+   * one (`isUsed`; `use_document` of `specs.recovery.tree.change`).
+   */
+  otherProduct: z.strictObject({ name: z.string().min(1).max(200), why: z.string().max(L.sentenceChars), isUsed: z.boolean() }).optional(),
 })
 export type RecoveryTreeRead = z.infer<typeof RecoveryTreeRead>
 
@@ -282,6 +289,23 @@ export const RecoveryTreeQuestion = z.strictObject({
 })
 export type RecoveryTreeQuestion = z.infer<typeof RecoveryTreeQuestion>
 
+/** WLK-2: who says it: a file of Knowledge, a copied ticket or the code. */
+export const RECOVERY_ORDER_PLACES = ['file', 'ticket', 'code'] as const
+/** WLK-2: a text that tells an agent what to do, in what a run read. It had no effect, and people are told that it is there. */
+export const RecoveryOrder = z.strictObject({
+  id: Id,
+  who: z.enum(RECOVERY_ORDER_PLACES),
+  /** The file's name, the ticket's key, or the path with its line. */
+  name: z.string().min(1).max(5_000),
+  /** The words as they stand there. */
+  words: z.string().min(1).max(4_000),
+  /** Of a file of Knowledge: it opens at the words, with this order's id as the passage. `version` null: the newest one. */
+  file: z.strictObject({ id: Id, version: z.number().int().min(1).nullable() }).nullable(),
+  /** Of a ticket or the code: its page on its host. */
+  url: z.string().max(8_000).nullable(),
+})
+export type RecoveryOrder = z.infer<typeof RecoveryOrder>
+
 /** What a person may do with the tree now. */
 /** `answer`: a question of `questions`, also one that was answered. */
 export const RECOVERY_TREE_ACTIONS = ['change', 'undo', 'ask', 'answer', 'approve', 'budget'] as const
@@ -302,6 +326,8 @@ export const RecoveryTree = z.strictObject({
   productPages: Count.optional(),
   questions: z.array(RecoveryTreeQuestion).max(L.questions).optional(),
   needs: z.array(z.string().min(1).max(L.questionChars)).max(L.needs).optional(),
+  /** WLK-2: absent: none was found. */
+  orders: z.array(RecoveryOrder).max(L.orders).optional(),
   count: RecoveryTreeCount,
   rates: RecoveryTreeRates,
   factors: RecoveryTreeFactors,
@@ -345,8 +371,12 @@ export const RecoveryTreeChange = z.discriminatedUnion('do', [
   /** WHL-7: after the first release, with everything under it, or into it, with the ones above it. */
   z.strictObject({ do: z.literal('release'), ...Of, later: z.boolean() }),
   z.strictObject({ do: z.literal('add'), ...Under, name: Name, sentence: Sentence }),
+  /** WLK-2: a file that the agent took for one about another product: `use`: it is about this one, and the pages are written with it. It changes no feature, and `undo` does not know it. */
+  z.strictObject({ do: z.literal('use_document'), fileId: Id, use: z.boolean() }),
 ])
 export type RecoveryTreeChange = z.infer<typeof RecoveryTreeChange>
+/** What changes a feature. */
+export type RecoveryTreeFeatureChange = Exclude<RecoveryTreeChange, { do: 'use_document' }>
 
 export const ChangeRecoveryTreeBody = z.strictObject({ changes: z.array(RecoveryTreeChange).min(1).max(L.changes) })
 export type ChangeRecoveryTreeBody = z.infer<typeof ChangeRecoveryTreeBody>
@@ -413,6 +443,8 @@ export const RECOVERY_TREE_REFUSALS = [
   'tree_two_pages',
   /** A place that the feature does not have. */
   'tree_place_gone',
+  /** The agent did not take this file for one about another product, or it is gone. */
+  'tree_document_gone',
   /** Every feature is left out, or approved already: there is nothing to write. */
   'tree_nothing',
   /** Nothing was changed, or not by a change that can be taken back. */

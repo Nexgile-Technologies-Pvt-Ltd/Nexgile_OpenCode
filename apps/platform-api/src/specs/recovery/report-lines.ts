@@ -29,14 +29,14 @@ import type { ProductFeature } from '@nexgile/spec-model/product-tree'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { ticketAddress } from '../../trackers/client.ts'
 import { trackersOf } from '../../trackers/store.ts'
-import { repositoryUrlSql } from '../code-imports/address.ts'
 import { fitText } from '../fit-text.ts'
 import type { SettledFlag } from '../flags/stored.ts'
 import { pointRows, pointsFor, type OpenPointRow } from '../open-points/store.ts'
 import { filePage } from '../repo-sync/host-pages.ts'
-import { codeLinesUrl, type CodeRepositoryAddress } from '../rule-evidence/rows.ts'
+import { codeLinesUrl } from '../rule-evidence/rows.ts'
 import { listVerdicts, type VerdictRow } from '../rule-verdicts/store.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { codeAddresses } from './code-addresses.ts'
 import type { ReportPage } from './report-pages.ts'
 import { quoteKeyOf, readPromises, type PromisePlace, type PromiseRow } from './source-store.ts'
 import { flagsOfRun, isAbout, saysTheSame, sideOfFlag, type FlagLine } from './report-flags.ts'
@@ -255,20 +255,11 @@ const pageOf = (p: ReportPage): NonNullable<RunLine['page']> => ({
   proposal: p.documentId === null ? { messageId: p.messageId, proposalId: p.proposalId } : null,
 })
 
-async function addressesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, CodeRepositoryAddress>> {
-  const wanted = [...new Set(ids)]
-  if (wanted.length === 0) return new Map()
-  const rows = await tx.named('specs.recovery.report_addresses')<CodeRepositoryAddress & { id: string }>`
-    select c.id, r.provider, ${repositoryUrlSql(tx)} as "htmlUrl" from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
-    where c.org_id = ${tx.orgId} and c.id = any(${uuidArray(wanted)}::uuid[])`
-  return new Map(rows.map((r) => [r.id, r]))
-}
-
 async function rules(tx: OrgTx, run: RunRow, pages: readonly ReportPage[]): Promise<Unread[]> {
   const rows: Array<VerdictRow & { isDecided: boolean }> = []
   for (const state of ['person', 'decided'] as const) rows.push(...(await listVerdicts(tx, run.id, { state, after: null, limit: L.lines })).map((r) => ({ ...r, isDecided: state === 'decided' })))
   if (rows.length === 0) return []
-  const addresses = await addressesOf(tx, rows.flatMap((r) => r.code[0]?.repositoryId ?? []))
+  const addresses = await codeAddresses(tx, rows.flatMap((r) => r.code[0]?.repositoryId ?? []))
   return rows.map((r) => {
     const page = pages.find((p) => (r.recoveryDocumentId !== null ? p.id === r.recoveryDocumentId : p.documentId !== null && p.documentId === r.documentId))
     const read = r.versions.findLast((v) => v.verdict !== null)
@@ -318,7 +309,7 @@ async function tree(tx: OrgTx, run: RunRow, flags: readonly FlagLine[], pages: r
     return own ? pageOf(own) : { title: f.name, kind: 'feature', documentId: f.documentId, name: null, isGone: false, proposal: null }
   }
   const repositories = await readRepositories(tx, run.id)
-  const addresses = await addressesOf(tx, repositories.map((r) => r.id))
+  const addresses = await codeAddresses(tx, repositories.map((r) => r.id))
   /** Where a place that the agent named opens: a document of the feature, or a file of the code as the run read it. */
   const placeOf = (f: ProductFeature, name: string): NonNullable<Side['places']>[number] => {
     const fileId = f.sources.find((s) => s.fileId !== null && s.title === name)?.fileId ?? null

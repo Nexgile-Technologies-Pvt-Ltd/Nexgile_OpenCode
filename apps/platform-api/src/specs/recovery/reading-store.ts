@@ -2,6 +2,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { TreeAnswer, TreeDiffers } from '@nexgile/spec-model/product-reading'
 import type { DocumentPiece } from './read-parts.ts'
+import type { KeptOrder } from './orders.ts'
 import type { KnownPage } from './reading-tree.ts'
 import type { WorkModel } from './step-models.ts'
 import type { RunRow } from './store.ts'
@@ -30,6 +31,8 @@ export interface ReadingPart {
 /** What came of it: findings of a part; the tree; what differs, by the code of the feature. */
 export interface ReadingAnswer {
   findings?: KeptFinding[]
+  /** WLK-2: texts in what it read that tell an agent what to do. */
+  orders?: KeptOrder[]
   tree?: TreeAnswer
   differs?: Record<string, TreeDiffers[]>
 }
