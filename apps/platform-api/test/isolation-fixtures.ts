@@ -5909,6 +5909,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.gitCredentials': { exempt: "a runner's session token names its workspace and organisation; repository ids of another workspace are 403 (runner-control.integration.ts)" },
   'runner.protectorKey': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
   'runner.secrets': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
+  // MCH-2: in src/modules/runners/threads/__tests__/thread-line.integration.ts a workspace reaches the machines of its own threads and no other,
+  // and a machine its own workspace and no other: whatever else is named, of the same organisation or of another, is 404
+  'runner.threadMachines': { exempt: "a runner's session token names its workspace and organisation; takes no id (thread-line.integration.ts)" },
+  'runner.threadMachineStart': { exempt: "a runner's session token names its workspace and organisation; the person it names counts only with their role in that workspace (thread-line.integration.ts)" },
+  'runner.threadMachineRest': { exempt: "a runner's session token names its workspace and organisation; the machine of another workspace is 404 (thread-line.integration.ts)" },
+  'runner.threadMachineCall': { exempt: "a runner's session token names its workspace and organisation; the machine of another workspace is 404 (thread-line.integration.ts)" },
+  'runner.threadHome': { exempt: "a runner's session token names its workspace and organisation, and through them the one workspace it can speak to (thread-line.integration.ts)" },
   'runner.systems': { exempt: "a runner's session token names its workspace and organisation; takes no id (src/relay/systems/__tests__/systems.integration.ts: a workspace hears of its own organisation's systems alone)" },
   'runner.aiSettings': { exempt: "a runner's session token names its workspace and organisation; takes no id (ai-settings.integration.ts: another organisation's and another workspace's connections never reach it)" },
   'runner.librarySkills.list': { exempt: "a runner's session token names its workspace and organisation; takes no id (skills-library.integration.ts: a runner of another workspace gets that workspace's list, never this one's)" },

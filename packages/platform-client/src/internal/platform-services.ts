@@ -110,10 +110,10 @@ export const PLATFORM_SERVICES = {
   skills: { channels: ['workspaces:get', 'skills:exportBundle', 'skills:syncLibrary'], pushes: [] },
   /**
    * Machines of threads (MCH-1): the workspace stands still for the moment in which its volume is copied (`machine:hold`)
-   * and goes on (`machine:release`). The card of a thread asks what of its machine is in use (`machine:load`). Nothing is
-   * pushed back.
+   * and goes on (`machine:release`). The card of a thread asks what of its machine is in use (`machine:load`). MCH-2 hands on
+   * what a workspace and the machines of its threads say to each other (`machine:thread`, `machine:home`). Nothing is pushed back.
    */
-  'thread-machines': { channels: ['machine:hold', 'machine:release', 'machine:load'], pushes: [] },
+  'thread-machines': { channels: ['machine:hold', 'machine:release', 'machine:load', 'machine:thread', 'machine:home'], pushes: [] },
   /**
    * Environments (MCH-3): platform-api starts the build of an environment on the machine that it made for it, asks how far
    * it is and ends it. The runner answers these for that kind of workspace only. Nothing is pushed back.

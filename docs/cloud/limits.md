@@ -344,6 +344,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.spend` (POST /internal/v1/runner/spend) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `runner.systems` (GET /internal/v1/runner/systems) | runner instance | 900 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.tasks` (POST /internal/v1/runner/tasks) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `runner.threadHome` (POST /internal/v1/runner/thread-home) | runner instance | 1,500 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-2 |
+| `runner.threadMachineCall` (POST /internal/v1/runner/thread-machines/call) | runner instance | 1,500 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-2 |
+| `runner.threadMachineRest` (POST /internal/v1/runner/thread-machines/rest) | runner instance | 240 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-2 |
+| `runner.threadMachineStart` (POST /internal/v1/runner/thread-machines/start) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-2 |
+| `runner.threadMachines` (GET /internal/v1/runner/thread-machines) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-2 |
 | `runner.workspace` (GET /internal/v1/runner/workspace) | runner instance | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `scim.config` (GET /api/v1/orgs/:orgId/scim/v2/ServiceProviderConfig) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `scim.groups.create` (POST /api/v1/orgs/:orgId/scim/v2/Groups) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
@@ -2540,6 +2545,10 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.specsAccess` | request | 1 MiB | — | 413 `payload_too_large` | CWK-1 |
 | A request body of `runner.spend` | request | 1 MiB | — | 413 `payload_too_large` | CTL-1 |
 | A request body of `runner.tasks` | request | 1 MiB | — | 413 `payload_too_large` | AUT-1 |
+| A request body of `runner.threadHome` | request | 8 MiB | — | 413 `payload_too_large` | MCH-2 |
+| A request body of `runner.threadMachineCall` | request | 8 MiB | — | 413 `payload_too_large` | MCH-2 |
+| A request body of `runner.threadMachineRest` | request | 1 MiB | — | 413 `payload_too_large` | MCH-2 |
+| A request body of `runner.threadMachineStart` | request | 1 MiB | — | 413 `payload_too_large` | MCH-2 |
 | A request body of `scim.groups.create` | request | 8 MiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `scim.groups.replace` | request | 8 MiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `scim.groups.update` | request | 8 MiB | — | 413 `payload_too_large` | PLT-18 |

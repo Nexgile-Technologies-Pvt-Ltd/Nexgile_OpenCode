@@ -135,6 +135,10 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   ...Object.fromEntries(
     (['list', 'start', 'get', 'update', 'stop', 'end', 'load'] as const).map((of) => [`threadMachines.${of}`, 'the switch cloud.thread_machines is off here: src/modules/runners/threads/__tests__/threads.integration.ts (every answer parsed with its schema)']),
   ),
+  // MCH-2: the same switch, and both ends are runners
+  ...Object.fromEntries(
+    (['threadMachines', 'threadMachineStart', 'threadMachineRest', 'threadMachineCall', 'threadHome'] as const).map((of) => [`runner.${of}`, 'src/modules/runners/threads/__tests__/thread-line.integration.ts (two real runner credentials)']),
+  ),
   // TIM-4: specs.full_depth is off by default
   'workspaces.line': 'the switch specs.full_depth is off here: src/modules/runners/line/__tests__/who.integration.ts (every answer parsed with its schema)',
   'workspaces.line.ask': 'src/modules/runners/line/__tests__/who.integration.ts (every answer parsed with its schema)',

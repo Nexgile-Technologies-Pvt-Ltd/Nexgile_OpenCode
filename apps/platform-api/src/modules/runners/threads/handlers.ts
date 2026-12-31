@@ -30,6 +30,15 @@ export const THREAD_STARTS_PER_WORKSPACE_HOUR = 120
 const READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
 const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 
+/** Refuses the start of one more machine for a thread of the workspace when there were too many in the last hour, by whomever. */
+export async function mayStartMore(deps: Pick<AppDeps, 'rateLimitStore' | 'metrics' | 'now'>, workspaceId: string): Promise<void> {
+  const quota = await deps.rateLimitStore.hit(`threadMachines.start:${workspaceId}`, THREAD_STARTS_PER_WORKSPACE_HOUR, 3600)
+  if (quota.allowed) return
+  const retryAfter = Math.max(1, Math.ceil((quota.resetAt - deps.now()) / 1000))
+  deps.metrics.rateLimitRefusals.inc({ route: 'threadMachines.start' })
+  throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
+}
+
 const mayChange = (v: WorkspaceView): boolean => v.orgAdmin || v.myAccess === 'owner' || v.myAccess === 'editor'
 
 export function threadMachineHandlers(deps: AppDeps): {
@@ -112,12 +121,7 @@ export function threadMachineHandlers(deps: AppDeps): {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const machine = await change(ctx, params, 'threadMachines.start', async (tx, view, by) => {
-          const quota = await deps.rateLimitStore.hit(`threadMachines.start:${view.id}`, THREAD_STARTS_PER_WORKSPACE_HOUR, 3600)
-          if (!quota.allowed) {
-            const retryAfter = Math.max(1, Math.ceil((quota.resetAt - deps.now()) / 1000))
-            deps.metrics.rateLimitRefusals.inc({ route: 'threadMachines.start' })
-            throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
-          }
+          await mayStartMore(deps, view.id)
           try {
             return await deps.threadMachines.start(tx, (await getWorkspace(tx, view.id))!, body, by)
           } catch (error) {

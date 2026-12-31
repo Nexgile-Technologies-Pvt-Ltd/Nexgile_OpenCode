@@ -31,6 +31,7 @@ import { orgHandlers } from './modules/orgs/handlers.ts'
 import { runnerControlHandlers } from './modules/runners/control-handlers.ts'
 import { workspaceHandlers } from './modules/runners/handlers.ts'
 import { threadMachineHandlers } from './modules/runners/threads/handlers.ts'
+import { threadLineHandlers } from './modules/runners/threads/line-routes.ts'
 import { storageHandlers } from './modules/storage/handlers.ts'
 import { previewHandlers } from './modules/previews/index.ts'
 import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
@@ -182,6 +183,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...reviewHandlers(deps),
     ...workspaceHandlers(deps),
     ...threadMachineHandlers(deps),
+    ...threadLineHandlers(deps),
     ...codeIndexHandlers(deps),
     ...environmentHandlers(deps),
     ...codeIndexReportHandlers(deps),

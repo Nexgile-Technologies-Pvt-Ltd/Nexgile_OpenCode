@@ -996,6 +996,10 @@ export const RPC_CHANNELS = {
     RELEASE: 'machine:release',
     // (MachineLoadRequest) → MachineLoad
     LOAD: 'machine:load',
+    // MCH-2: (MachineThreadCall) → the answer of the thread's machine to its workspace
+    THREAD: 'machine:thread',
+    // MCH-2: (MachineHomeCall) → the answer of the workspace to the machine of one of its threads
+    HOME: 'machine:home',
   },
   /**
    * SHW-1: which app of the workspace answers on a port, and whose it is, before platform-api makes a preview address for

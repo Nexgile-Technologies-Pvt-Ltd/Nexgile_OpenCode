@@ -29,6 +29,11 @@
  * POST /internal/v1/runner/spend            runner.spend                 the session token (CTL-1)
  * POST /internal/v1/runner/tasks            runner.tasks                 the session token (AUT-1)
  * GET  /internal/v1/runner/systems          runner.systems               the session token (MCH-12)
+ * GET  /internal/v1/runner/thread-machines  runner.threadMachines        the session token (MCH-2)
+ * POST /internal/v1/runner/thread-machines/start  runner.threadMachineStart  the session token (MCH-2)
+ * POST /internal/v1/runner/thread-machines/rest   runner.threadMachineRest   the session token (MCH-2)
+ * POST /internal/v1/runner/thread-machines/call   runner.threadMachineCall   the session token (MCH-2)
+ * POST /internal/v1/runner/thread-home      runner.threadHome            the session token (MCH-2)
  * POST /internal/v1/runner/run-films                           runner.runFilms.begin     the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/pictures/:place   runner.runFilms.picture   the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/parts/:partNumber runner.runFilms.part      the session token (CWK-5)
@@ -36,7 +41,7 @@
  *
  * The credential names the runner instance, its workspace and organisation: no path, query or body field does. A
  * refused credential answers 401 `unauthenticated` with `details.reason`, one of `RUNNER_AUTH_REFUSALS`.
- * Bodies are at most 1 MiB. Routes that other issues add under `/internal/v1/runner/` follow the same rules.
+ * Bodies are at most 1 MiB (8 MiB between a workspace and its threads' machines). Routes that other issues add under `/internal/v1/runner/` follow the same rules.
  *
  * Browser-safe: zod only, no Node imports.
  */
@@ -81,6 +86,18 @@ import { LIBRARY_SKILLS_ROUTE, RUNNER_LIBRARY_BUNDLE_CONTENT_TYPE, RunnerLibrary
 import { RunnerSpendRequest, RunnerSpendResponse, SPEND_ROUTE } from './spend.ts'
 import { RunnerSpecsAccess, RunnerSpecsAccessRequest, SPECS_ACCESS_ROUTE } from './specs-access.ts'
 import { RUNNER_TASKS_ROUTE, RunnerTasksRequest, RunnerTasksResponse } from './task-starts.ts'
+import {
+  RunnerThreadHome,
+  RunnerThreadLineAnswer,
+  RunnerThreadMachineAnswer,
+  RunnerThreadMachineCall,
+  RunnerThreadMachineRest,
+  RunnerThreadMachines,
+  RunnerThreadMachineStart,
+  THREAD_HOME_ROUTE,
+  THREAD_LINE_MAX_BYTES,
+  THREAD_MACHINES_ROUTE,
+} from './thread-line.ts'
 import { RunnerSystems, SYSTEMS_ROUTE } from './systems.ts'
 import { REPOSITORY_WIKI_ROUTE, RunnerWiki, RunnerWikiRequest } from './repository-wiki.ts'
 
@@ -359,6 +376,55 @@ export const RUNNER_ROUTES = {
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // MCH-2: the line between a workspace and the machines of its threads (modules/runners/threads/line-routes.ts).
+  'runner.threadMachines': defineRoute({
+    id: 'runner.threadMachines',
+    method: 'GET',
+    path: `/internal/v1/runner/${THREAD_MACHINES_ROUTE}`,
+    response: RunnerThreadMachines,
+    auth: 'runner',
+    scope: 'none',
+  }),
+  'runner.threadMachineStart': defineRoute({
+    id: 'runner.threadMachineStart',
+    method: 'POST',
+    path: `/internal/v1/runner/${THREAD_MACHINES_ROUTE}/start`,
+    body: RunnerThreadMachineStart,
+    response: RunnerThreadMachineAnswer,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.threadMachineRest': defineRoute({
+    id: 'runner.threadMachineRest',
+    method: 'POST',
+    path: `/internal/v1/runner/${THREAD_MACHINES_ROUTE}/rest`,
+    body: RunnerThreadMachineRest,
+    response: RunnerThreadMachineAnswer,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.threadMachineCall': defineRoute({
+    id: 'runner.threadMachineCall',
+    method: 'POST',
+    path: `/internal/v1/runner/${THREAD_MACHINES_ROUTE}/call`,
+    body: RunnerThreadMachineCall,
+    response: RunnerThreadLineAnswer,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: THREAD_LINE_MAX_BYTES,
+  }),
+  'runner.threadHome': defineRoute({
+    id: 'runner.threadHome',
+    method: 'POST',
+    path: `/internal/v1/runner/${THREAD_HOME_ROUTE}`,
+    body: RunnerThreadHome,
+    response: RunnerThreadLineAnswer,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: THREAD_LINE_MAX_BYTES,
   }),
   // MCH-12: the systems of the company's network that programs in the workspace reach (their connections: SYSTEMS_TUNNEL_PATH).
   'runner.systems': defineRoute({

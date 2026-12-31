@@ -852,10 +852,12 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'codeHistory:lines': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-3.2: which commits changed some lines of a repository, with their texts and the lines before and after, from platform-api\'s specs-agent service (runner only).' },
   'codeHistory:merged': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'PAS-1: what was merged into the default branch of a repository, the newest first and some at a time, with its texts and the paths of its files, from platform-api\'s specs-agent service (runner only).' },
 
-  // machine (3): The machine of a thread (MCH-1), for platform-api only.
+  // machine (5): The machine of a thread (MCH-1, MCH-2), for platform-api only.
   'machine:hold': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-1: stops the programs of the workspace for the moment in which its volume is copied for a thread, from platform-api\'s thread-machines service (runner only).' },
   'machine:release': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-1: lets the programs of the workspace go on, from platform-api\'s thread-machines service (runner only).' },
   'machine:load': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-1: how much of the processors, the memory and the disk of a thread\'s machine is in use, for its card, from platform-api\'s thread-machines service (runner only).' },
+  'machine:thread': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-2: what a workspace asks of the machine of one of its threads (its chat, its files, its terminal), with the person and their role as the platform read them, from platform-api\'s thread-machines service (runner only).' },
+  'machine:home': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-2: what the machine of a thread tells its workspace (its steps, its questions, its report), from platform-api\'s thread-machines service (runner only).' },
   // previews (1): The app a preview address leads to (SHW-1), for platform-api only.
   'previews:describe': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-1: which app of the workspace answers on a port, and whose it is, from platform-api\'s previews service (runner only).' },
 

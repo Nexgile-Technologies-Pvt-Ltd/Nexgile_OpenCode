@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-987 channels.
+989 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 778 | 0 |
+| Served by runner | 780 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 144 | |
@@ -1392,7 +1392,7 @@ Works in the cloud:
 
 ### machine
 
-3 channels: 3 work.
+5 channels: 5 work.
 
 Works in the cloud:
 
@@ -1401,6 +1401,8 @@ Works in the cloud:
 | `machine:hold` | Served by runner | platform services only | MCH-1: stops the programs of the workspace for the moment in which its volume is copied for a thread, from platform-api's thread-machines service (runner only). |
 | `machine:release` | Served by runner | platform services only | MCH-1: lets the programs of the workspace go on, from platform-api's thread-machines service (runner only). |
 | `machine:load` | Served by runner | platform services only | MCH-1: how much of the processors, the memory and the disk of a thread's machine is in use, for its card, from platform-api's thread-machines service (runner only). |
+| `machine:thread` | Served by runner | platform services only | MCH-2: what a workspace asks of the machine of one of its threads (its chat, its files, its terminal), with the person and their role as the platform read them, from platform-api's thread-machines service (runner only). |
+| `machine:home` | Served by runner | platform services only | MCH-2: what the machine of a thread tells its workspace (its steps, its questions, its report), from platform-api's thread-machines service (runner only). |
 
 ### previews
 
