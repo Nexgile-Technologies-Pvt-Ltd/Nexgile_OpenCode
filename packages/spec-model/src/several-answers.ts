@@ -76,7 +76,7 @@ function shared({ question, before, open, sources, leftOut }: AskedQuestion): st
 }
 
 const LANGUAGE = 'Write in the language in which the question is asked, in short and plain sentences.';
-const CITE = 'Behind each statement that a source says stands its key in square brackets, such as [S2]. What no source says is your own view: say so in words ("nothing in the project says …") and never put a key behind it.';
+const CITE = 'Behind each statement that a source says stands its key in square brackets, such as [S2]. What no source says is your own view: say so in words ("nothing in the project says …") and never put a key behind it. Nobody who reads you knows the keys: inside a sentence call a page by its name, never by its key.';
 
 /** A model that has the time thinks before it writes; these steps have little, and it does so in the first field of its answer, which nobody reads. */
 const LOOKED = '`looked` is where you think before you decide.';

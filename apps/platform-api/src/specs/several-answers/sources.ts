@@ -101,9 +101,10 @@ export async function collectSources(env: SeveralEnv, orgId: string, asked: Ques
   const sources = all.map(({ key, name, kind, date, text }): SharedSource => ({ key, name, kind, date, text }))
   const open = all.find((f) => f.id === read.openId)
   const question: AskedQuestion = { question: redactSecretsInText(asked.text), before: read.before, open: open ? `${open.key} ("${open.name}")` : null, sources, leftOut: read.leftOut }
+  const ownWords = new Set([question.question, ...question.before.map((m) => m.text), ...sources.flatMap((s) => [s.name, s.text])].flatMap((text) => text.match(/(?<![\p{L}\p{N}_])S\d+(?![\p{L}\p{N}_])/gu) ?? []))
   return {
     asked: question,
-    kept: all.map(({ key, name, marker }) => ({ key, name, marker })),
+    kept: all.map(({ key, name, marker }) => ({ key, name, marker, ...(ownWords.has(key) ? { isWord: true as const } : {}) })),
     sha: new Bun.CryptoHasher('sha256').update(JSON.stringify(question)).digest('hex'),
     given: all.flatMap((f) => f.fileId ?? []),
     keptFiles: read.keptFiles,

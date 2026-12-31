@@ -298,6 +298,17 @@ describe('three models', () => {
     expect(prompt).not.toContain(' open.\n')
   })
 
+  test('a key of a source that a model wrote as a word of its sentence is no riddle for the reader: it is the link, or the name of the page', async () => {
+    const p = await newProject()
+    play((step) => (step === 'result' ? block('several-result', { ...RESULT, recommendation: 'S1 says that it stays a voucher (S1).', differ: [{ ...RESULT.differ[0]!, why: 'A never uses S1.' }], lines: { A: 'does not name S1', B: 'names S1' } }) : null))
+    const { answer, detail } = await whole(p)
+    expect(JSON.stringify(detail)).not.toMatch(/[^A-Za-z0-9]S1[^A-Za-z0-9]/)
+    expect(detail.result!.recommendation).toMatch(/^\[doc:[0-9a-f-]+\] says that it stays a voucher \[doc:[0-9a-f-]+\]\.$/)
+    expect(detail.result!.differ[0]!.why).toMatch(/^A never uses \[doc:[0-9a-f-]+\]\.$/)
+    expect(detail.answers.map((a) => a.line)).toEqual(expect.arrayContaining([`does not name “${detail.sources[0]}”`]))
+    expect(answer.text).not.toContain('S1')
+  })
+
   test('the next answer of the chat knows what the models said, and the risks', async () => {
     const p = await newProject()
     const { chatId } = await whole(p)
