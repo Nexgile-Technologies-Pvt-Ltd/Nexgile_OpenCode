@@ -132,10 +132,19 @@ export async function createModels(base: ModelsBase): Promise<ModelClient> {
 export const createPictures = (base: ModelsBase): PictureModels => createPictureModels({ ...ofEveryCall(base), states: statesOf(base), isOn: (area) => hasFeature(base.settings, area, 'files') })
 
 type OfOneModel = Omit<ModelsBase, 'releases' | 'rules'>
-/** Asks one model of an area alone, for a test of it. `line`: another way there, on which a check sees what comes back (RDY-4). */
-export const asksOneModel = ({ settings, areaSettings, secrets, network, azure, store, stops, whyNot, clock, machineClock }: OfOneModel) => ({ fetch = network.fetch, hears }: { fetch?: Network['fetch']; hears?: ModelClientParts['hears'] } = {}): ReturnType<typeof askOne> =>
+interface HowToAsk {
+  /** Another way there, on which a check sees what comes back (RDY-4). */
+  fetch?: Network['fetch']
+  hears?: ModelClientParts['hears']
+  /** A connection that nobody has saved yet, with the key that somebody has typed (BLD-1). */
+  unsaved?: { name: string; connection: ConnectionSettings; secrets: SecretSource }
+}
+/** Asks one model of an area alone, for a test of it. */
+export const asksOneModel = ({ settings, areaSettings, secrets, network, azure, store, stops, whyNot, clock, machineClock }: OfOneModel) => ({ fetch = network.fetch, hears, unsaved }: HowToAsk = {}): ReturnType<typeof askOne> =>
   askOne({
-    connectionsOf: (area) => areaSettings.of(area, 'modelConnections'), secrets, network: { ...network, fetch }, azure, stops, whyNot, tell: tellOperators({ store, clock }), clock: machineClock,
+    connectionsOf: (area) => (unsaved ? { [unsaved.name]: unsaved.connection } : areaSettings.of(area, 'modelConnections')), secrets: unsaved?.secrets ?? secrets, network: { ...network, fetch }, azure, stops, whyNot,
+    // whoever tries what is not saved sees at once what is wrong with it
+    tell: unsaved ? () => Promise.resolve() : tellOperators({ store, clock }), clock: machineClock,
     hasNewWays: (area) => hasFeature(settings, area, 'models'), staysAtItsAddress: isOfArea(settings), ...(hears && { hears }),
   })
 
