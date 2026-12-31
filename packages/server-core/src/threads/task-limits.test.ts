@@ -149,7 +149,8 @@ describe('every way in which a task starts goes through its limits', () => {
     expect(await view()).toMatchObject({ kind: 'outside', use: { hour: { runs: 4 }, working: 4 }, skipped: { hour: 16 }, full: { by: 'hour' } })
     for (const limits of manager.taskLimitsOf.values()) limits.close()
     expect(notices).toEqual([expect.objectContaining({ workspaceId, taskId: 'task1', projectId: project.id, projectSlug: project.slug, kind: 'skipped', by: 'hour', count: 16 })])
-    expect(fullTold).toBe(0)
+    // each of the two answers that a limit was in
+    expect(fullTold).toBe(2)
   })
 
   it('Run now, a wake link, a message, its time and a test share one count', async () => {
@@ -291,6 +292,37 @@ describe('starts that wait', () => {
     })
     // the start that was held is its own again, not a second one
     expect((await starts(a)).results[0]).toMatchObject({ state: 'started', repeated: true })
+  })
+
+  it('what the platform skipped before a start counts before it, and the platform hears how many are left', async () => {
+    writeTasks(matcher({ limits: { perHour: 1, offAfter: 30 } }))
+    const { starts, view, manager } = app()
+    expect(manager.fullTasks(workspaceId)).toBeNull()
+    await manager.heardOfTaskStarts(workspaceId, { addresses: ['task1'], skipped: [] })
+    await starts(startOf())
+    expect(manager.fullTasks(workspaceId)).toEqual([{ taskId: 'task1', by: 'hour', until: expect.any(String), waits: false, skips: 30 }])
+    expect(fullTold).toBe(0)
+    expect(states(await starts(startOf({ skippedBefore: { total: 28, by: 'hour' } })))).toEqual(['skipped'])
+    expect([fullTold, manager.fullTasks(workspaceId)![0]!.skips, (await view()).skipped.hour]).toEqual([1, 1, 29])
+    // it is no part of what the run is asked with
+    expect(states(await starts(startOf({ skippedBefore: { total: 28, by: 'hour' } })))).toEqual(['skipped'])
+    await until(async () => (await view()).off !== null)
+    expect(await view()).toMatchObject({ off: { why: 'skipped', count: 30 }, platformSkips: 28 })
+    expect(manager.fullTasks(workspaceId)).toEqual([])
+    await manager.heardOfTaskStarts(workspaceId, { addresses: ['task1'], skipped: [{ taskId: 'task1', total: 31 }] })
+    expect((await view()).skipped.hour).toBe(33)
+  })
+
+  it('the runner is told when a start that waits is due', async () => {
+    writeTasks(matcher({ limits: { perHour: 1, whenFull: 'wait' } }))
+    const { run, manager } = app()
+    await run()
+    expect(manager.nextTaskLimitAt(Date.now())).toBeNull()
+    await run('wake_link')
+    const next = manager.nextTaskLimitAt(Date.now())!
+    expect(next).toBeGreaterThan(Date.now())
+    expect(next - Date.now()).toBeLessThanOrEqual(3_600_000)
+    expect(manager.nextTaskLimitAt(next)).toBeNull()
   })
 
   it('Run now while as many work as may: it begins by itself when one ends', async () => {

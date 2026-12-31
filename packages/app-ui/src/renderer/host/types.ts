@@ -206,6 +206,8 @@ export interface HostTaskRun {
 export interface HostTaskStarts {
   /** A React hook: whether the person has it here now. Without it the page is as it always was. */
   useOn(): boolean
+  /** A React hook: how many messages of a task the platform skipped by itself while a limit held it back (AUT-5), and how many wait there; null while that is not known. */
+  useOutside(taskId: string): { skipped: number; waiting: number } | null
   /** Below **When**: the address that starts the task. */
   Address: ComponentType<{ taskId: string }>
   /** Beside it: what came in, and what became of it. */

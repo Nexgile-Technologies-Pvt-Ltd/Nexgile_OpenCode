@@ -25,6 +25,8 @@ function world(options: { root?: string; zone?: string; tasks?: LimitedTask[]; n
     stands: new Map<string, PlaceStand>(),
     notices: [] as TaskLimitNotice[],
     off: [] as string[],
+    /** What happens before automations.json has a task switched off. */
+    beforeOff: undefined as (() => Promise<void>) | undefined,
     changed: [] as string[],
     started: [] as WaitingStart[],
     /** What becomes of a start that waited, when it is asked for again. */
@@ -68,7 +70,11 @@ function world(options: { root?: string; zone?: string; tasks?: LimitedTask[]; n
         tasks: () => w.tasks,
         stands: places => places.map(place => w.stands.get(place.threadId ?? place.sessionId!) ?? null),
         past: () => ({ runs: [], outside: false, places: [], ...options.past }),
-        switchOff: id => { w.off.push(id); w.tasks = w.tasks!.map(other => (other.id === id ? { ...other, enabled: false } : other)) },
+        switchOff: async id => {
+          w.off.push(id)
+          if (w.beforeOff) await w.beforeOff()
+          w.tasks = w.tasks!.map(other => (other.id === id ? { ...other, enabled: false } : other))
+        },
         startWaiting: (id, start) => { w.started.push(start); return w.start(id, start) },
         tell: notice => { w.notices.push(notice) },
         changed: id => { w.changed.push(id) },
@@ -275,6 +281,61 @@ describe('it switches itself off', () => {
     expect(w.off).toEqual(['watch'])
     expect(w.notices).toEqual([expect.objectContaining({ kind: 'off', why: 'failed', count: 3 })])
     expect(w.notices[0]!.by).toBeUndefined()
+  })
+})
+
+describe('it switches itself off, and its file comes a moment later', () => {
+  const full = () => {
+    const w = fresh({ perHour: 1, offAfter: 2 })
+    w.run()
+    return w
+  }
+  it('a page that looks meanwhile does not take it for one that a person switched on again', async () => {
+    const w = full()
+    const { promise, resolve } = Promise.withResolvers<void>()
+    w.beforeOff = () => promise
+    w.ask()
+    w.ask()
+    expect(w.view().off).toBeNull()
+    w.ledger.look()
+    resolve()
+    await Bun.sleep(0)
+    expect(w.tasks![0]!.enabled).toBe(false)
+    expect(w.view().off).toMatchObject({ why: 'skipped', count: 2 })
+    // a person switches it on: it begins to count anew
+    w.tasks = w.tasks!.map(one => ({ ...one, enabled: true }))
+    expect(w.view().off).toBeNull()
+    w.ask()
+    expect(w.off).toHaveLength(1)
+    expect(w.notices.filter(notice => notice.kind === 'off')).toHaveLength(1)
+  })
+  it('killed before the file was written: it is written after the start, and its owner is told once', async () => {
+    const w = full()
+    w.beforeOff = () => new Promise(() => {})
+    w.ask()
+    w.ask()
+    expect(w.tasks![0]!.enabled).toBe(true)
+    w.beforeOff = undefined
+    w.again()
+    w.ledger.look()
+    await Bun.sleep(0)
+    expect([w.tasks![0]!.enabled, w.view().off?.count, w.notices.length]).toEqual([false, 2, 1])
+    w.again()
+    expect(w.view().off?.count).toBe(2)
+    expect(w.off).toHaveLength(2)
+  })
+  it('a file that cannot be written is asked for again a minute later, not at each look', async () => {
+    const w = full()
+    w.beforeOff = async () => { throw new Error('the disk is full') }
+    w.ask()
+    w.ask()
+    for (let n = 0; n < 20; n++) { w.ledger.look(); await Bun.sleep(0) }
+    expect(w.off).toHaveLength(1)
+    w.beforeOff = undefined
+    w.now += MINUTE
+    w.ledger.look()
+    await Bun.sleep(0)
+    expect([w.off.length, w.view().off?.count]).toEqual([2, 2])
   })
 })
 
@@ -517,10 +578,81 @@ describe('what the platform skipped by itself', () => {
     expect(w.notices).toEqual([expect.objectContaining({ kind: 'off', count: 31 })])
   })
 
+  it('what was skipped before a start that comes with it counts before that start', () => {
+    const w = fresh({ perHour: 1, offAfter: 30 })
+    w.run('watch', { trigger: 'start' })
+    w.ledger.heardOfSkips('watch', { total: 29, by: 'hour' })
+    expect([w.off, w.view().skipped.hour]).toEqual([[], 29])
+    expect(outcomes([w.ask('watch', { trigger: 'start' })])).toEqual(['hour'])
+    expect(w.off).toEqual(['watch'])
+    // told a second time with the next one, and in the list of all
+    w.ledger.heardOfSkips('watch', { total: 29, by: 'hour' })
+    w.ledger.heardOfPlatform({ addresses: ['watch'], skipped: [{ taskId: 'watch', total: 29, by: 'hour' }] })
+    expect(w.view().skipped.hour).toBe(30)
+    w.ledger.heardOfSkips('gone', { total: 3 })
+  })
+
+  it('a ledger that was made anew takes the number of then as its beginning', () => {
+    const w = fresh({ perHour: 1, offAfter: 30 })
+    w.ledger.heardOfPlatform({ addresses: [], skipped: [{ taskId: 'watch', total: 400 }] })
+    expect(w.off).toEqual(['watch'])
+    const other = fresh({ perHour: 1, offAfter: 30 })
+    writeFileSync(join(other.root, 'automations-usage.json'), 'no JSON')
+    other.again()
+    other.ledger.heardOfPlatform({ addresses: [], skipped: [{ taskId: 'watch', total: 400 }] })
+    expect([other.off, other.view().skipped.hour]).toEqual([[], 0])
+    other.ledger.heardOfPlatform({ addresses: [], skipped: [{ taskId: 'watch', total: 402 }] })
+    expect(other.view().skipped.hour).toBe(2)
+    // the platform forgot the task, and began again
+    other.ledger.heardOfPlatform({ addresses: [], skipped: [] })
+    other.ledger.heardOfPlatform({ addresses: [], skipped: [{ taskId: 'watch', total: 1 }] })
+    expect(other.view().skipped.hour).toBe(3)
+  })
+
   it('a task with an address gets the stricter standards before its first message', () => {
     const w = fresh(undefined)
     w.ledger.heardOfPlatform({ addresses: ['watch'], skipped: [] })
     expect(w.view().kind).toBe('outside')
+  })
+})
+
+describe('which tasks are full, for the platform', () => {
+  it('those of which a start would be held back now, until when, and how many more may be skipped', () => {
+    const w = fresh({ perHour: 1, offAfter: 30 })
+    expect(w.ledger.full()).toEqual([])
+    w.run('watch', { trigger: 'start' })
+    expect(w.ledger.full()).toEqual([{ taskId: 'watch', by: 'hour', until: '2026-12-31T11:00:00.000Z', waits: false, skips: 30 }])
+    w.ask('watch', { trigger: 'start' })
+    expect(w.ledger.full()[0]!.skips).toBe(29)
+    w.ledger.raise(w.tasks![0]!, { perHour: 5 })
+    expect(w.ledger.full()).toEqual([])
+    w.ledger.raise(w.tasks![0]!, null)
+    expect(w.ledger.full()).toHaveLength(1)
+    w.pass(HOUR)
+    expect(w.ledger.full()).toEqual([])
+  })
+
+  it('one that lets them wait, and one with as many runs as it may have at once', () => {
+    const w = fresh({ perHour: 1, whenFull: 'wait' })
+    w.run()
+    expect(w.ledger.full()).toEqual([{ taskId: 'watch', by: 'hour', until: '2026-12-31T11:00:00.000Z', waits: true, skips: null }])
+    const other = fresh({ atOnce: 1 })
+    const first = other.run()
+    expect(other.ledger.full()).toEqual([{ taskId: 'watch', by: 'at_once', until: null, waits: true, skips: null }])
+    other.ends(first, 0.1)
+    expect(other.ledger.full()).toEqual([])
+  })
+
+  it('not one that is off, nor an automation that no message can start; one of money while its use cannot be read', () => {
+    const w = fresh({ perHour: 0 })
+    expect(w.ledger.full()).toEqual([{ taskId: 'watch', by: 'hour', until: null, waits: false, skips: 100 }].map(full => ({ ...full, skips: w.view().limits.offAfter })))
+    w.tasks = [task('watch', { limits: { perHour: 0 }, enabled: false }), task('react', { event: 'SessionStatusChange', limits: { perHour: 0 } })]
+    expect(w.ledger.full()).toEqual([])
+    const lost = fresh({ perHour: 5 })
+    rmSync(lost.root, { recursive: true, force: true })
+    lost.ledger.look()
+    lost.open()
+    expect(lost.ledger.full()).toEqual([{ taskId: 'watch', by: 'unknown', until: null, waits: false, skips: null }])
   })
 })
 

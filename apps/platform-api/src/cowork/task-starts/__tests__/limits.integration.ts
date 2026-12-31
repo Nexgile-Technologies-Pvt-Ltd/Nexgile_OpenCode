@@ -337,7 +337,7 @@ function counting(ws: string, limits: ChosenTaskLimits) {
       root, timeZone: () => 'UTC', now: () => s.w.clock.now, tasks: () => [the],
       stands: (places) => places.map((p) => stands.get(p.threadId!) ?? null),
       past: () => ({ runs: [], places: [], outside: false }),
-      switchOff: () => void (the.enabled = false),
+      switchOff: async () => void (the.enabled = false),
       startWaiting: async () => false,
       tell: (notice) => void notices.push(notice),
       changed: () => {},

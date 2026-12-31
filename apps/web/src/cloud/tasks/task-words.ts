@@ -32,6 +32,11 @@ export const REASONS: Readonly<Record<NonNullable<TaskMessage['reason']>, string
   task_gone: 'cloud.taskStarts.reason.taskGone',
   waited_too_long: 'cloud.taskStarts.reason.waitedTooLong',
   rights: 'cloud.taskStarts.reason.rights',
+  limit_hour: 'cloud.taskStarts.reason.limitHour',
+  limit_day: 'cloud.taskStarts.reason.limitDay',
+  limit_month: 'cloud.taskStarts.reason.limitMonth',
+  limit_zero: 'cloud.taskStarts.reason.limitZero',
+  limit_unknown: 'cloud.taskStarts.reason.limitUnknown',
   other: 'cloud.taskStarts.reason.other',
 }
 
@@ -45,9 +50,10 @@ export const WAITS: Readonly<Record<TaskWaitReason, string>> = {
   owner_left: 'cloud.taskStarts.wait.ownerLeft',
   unreachable: 'cloud.taskStarts.wait.unreachable',
   old_version: 'cloud.taskStarts.wait.oldVersion',
+  limit: 'cloud.taskStarts.wait.limit',
 }
 /** What goes by itself; for the others somebody has to do something. */
-export const goesByItself = (reason: TaskWaitReason): boolean => reason === 'waking' || reason === 'line' || reason === 'unreachable'
+export const goesByItself = (reason: TaskWaitReason): boolean => reason === 'waking' || reason === 'line' || reason === 'unreachable' || reason === 'limit'
 
 const PROBLEMS: Readonly<Record<string, string>> = {
   stale: 'cloud.taskStarts.problem.stale',
@@ -58,6 +64,11 @@ const CONFLICTS: Readonly<Record<string, string>> = {
   waiting: 'cloud.taskStarts.problem.waits',
   no_content: 'cloud.taskStarts.problem.noContent',
   too_many: 'cloud.taskStarts.problem.tooMany',
+  limit_hour: 'cloud.taskStarts.problem.limitHour',
+  limit_day: 'cloud.taskStarts.problem.limitDay',
+  limit_month: 'cloud.taskStarts.problem.limitMonth',
+  limit_zero: 'cloud.taskStarts.problem.limitZero',
+  limit_unknown: 'cloud.taskStarts.problem.limitUnknown',
 }
 
 export function taskProblem(error: unknown): AgentsProblem {

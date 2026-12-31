@@ -128,7 +128,8 @@ interface LedgerTask {
   tell?: { since: number; by: TaskLimitName };
   /** The day for which its owner was told. */
   told?: number;
-  off?: { at: number; why: 'skipped' | 'failed'; count: number; by?: TaskLimitName };
+  /** `done`: automations.json has it switched off. On again after that, a person did it; before it, the file has yet to be written. */
+  off?: { at: number; why: 'skipped' | 'failed'; count: number; by?: TaskLimitName; done?: true };
   /** Messages that the platform skipped by itself since the task began, as it said last. Absent in a ledger that was made anew: then the next number is where it goes on. */
   platformSkips?: number;
 }
@@ -149,8 +150,8 @@ export interface TaskLedgerDeps {
   stands: (places: readonly RunPlace[]) => Array<PlaceStand | null>;
   /** The runs that a task had before there was a ledger. */
   past: (task: LimitedTask) => TaskPast & { places: Array<RunPlace & { at: number; usd: number }> };
-  /** Switches a task off in automations.json. */
-  switchOff: (taskId: string) => void;
+  /** Switches a task off in automations.json; it is asked again when that failed. */
+  switchOff: (taskId: string) => Promise<void>;
   /** Starts what waited; the start is asked for again (`admit` with `waited`). True: a limit holds it back again, so it waits on. */
   startWaiting: (taskId: string, start: WaitingStart) => Promise<boolean>;
   /** A message to the task's owner. */
@@ -174,6 +175,8 @@ export const TELL_AFTER_MS = 60_000;
 const BEGINS_MS = 10 * 60_000;
 /** A thread or chat that has not begun to work after this time will not. */
 const STARTS_MS = 60_000;
+/** A task that could not be switched off is switched off again after this time. */
+const SWITCH_AGAIN_MS = 60_000;
 const KEPT_STARTS_MS = 49 * 3_600_000;
 const KEPT_PLACES_MS = 72 * 3_600_000;
 const KEPT_PLACES = 500;
@@ -191,6 +194,8 @@ export class TaskLedger {
   /** Why it cannot be read or written now. */
   private broken: string | null = null;
   /** Starts of this process whose thread or chat is not known yet: they work already. */
+  /** Tasks that switch themselves off, and when their file was asked for last. */
+  private readonly switching = new Map<string, number>();
   private readonly beginning = new Map<string, Set<{ at: number }>>();
   /** Starts that waited and are asked for again at this moment. */
   private readonly asked = new Set<string>();
@@ -467,7 +472,7 @@ export class TaskLedger {
     const isOutside = start.trigger === 'start' || start.trigger === 'github' || start.trigger === 'wake_link';
     if (!entry) return this.withoutLedger(task);
     if (isOutside && isTimed(task)) entry.outside = true;
-    if (task.enabled && entry.off) this.isOnAgain(entry);
+    this.settleOff(task, entry, now);
     this.prune(entry, now);
     const waited = start.waited === undefined ? undefined : entry.waiting?.find((other) => other.id === start.waited);
     if (waited?.counted !== undefined) {
@@ -616,13 +621,36 @@ export class TaskLedger {
     delete entry.waiting;
     this.save();
     this.deps.log?.info(`[task-limits] task ${task.id} switches itself off: ${count} starts in a row ${why === 'failed' ? 'failed' : 'were skipped'}`);
-    this.deps.switchOff(task.id);
+    this.switchOff(task.id, now);
     this.tell(task, { kind: 'off', why, count, ...(limit ? { by: limit } : {}) });
   }
 
-  private isOnAgain(entry: LedgerTask): void {
+  private switchOff(taskId: string, now: number): void {
+    this.switching.set(taskId, now);
+    void this.deps.switchOff(taskId).then(
+      () => this.look([taskId]),
+      (error: unknown) => this.deps.log?.warn(`[task-limits] task ${taskId} is not switched off yet: ${error instanceof Error ? error.message : String(error)}`),
+    );
+  }
+
+  /** A task that switched itself off: whether the file says so by now, or a person switched it on again. True: something changed. */
+  private settleOff(task: LimitedTask, entry: LedgerTask, now: number): boolean {
+    const { off } = entry;
+    if (!off) return false;
+    if (task.enabled && !off.done) {
+      // the program was killed before the file was written, or it could not be
+      if (now - (this.switching.get(task.id) ?? 0) >= SWITCH_AGAIN_MS) this.switchOff(task.id, now);
+      return false;
+    }
+    if (!task.enabled) {
+      if (off.done) return false;
+      off.done = true;
+      this.switching.delete(task.id);
+      return true;
+    }
     delete entry.off;
     delete entry.row;
+    return true;
   }
 
   private tell(task: LimitedTask, notice: Pick<TaskLimitNotice, 'kind' | 'why' | 'count' | 'by' | 'until'>): void {
@@ -644,10 +672,7 @@ export class TaskLedger {
     for (const task of tasks) {
       const entry = file.tasks[task.id];
       if (!entry || (taskIds && !taskIds.includes(task.id))) continue;
-      if (task.enabled && entry.off) {
-        this.isOnAgain(entry);
-        isChanged = true;
-      }
+      isChanged = this.settleOff(task, entry, now) || isChanged;
       const seen = this.refresh(entry, now);
       if (seen.ended > 0) this.offWhenDue(task, entry, now);
       let isTold = seen.changed;

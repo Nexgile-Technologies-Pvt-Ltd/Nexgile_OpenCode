@@ -490,8 +490,9 @@ const projectRequestDetail = (kind: unknown, payload: Record<string, unknown>, l
   return found && request && neededBy && (date || !found.dated) ? { key: found.key, values: { request, neededBy, date } } : null
 }
 
-/** CTL-1: how much of a budget in money is used, and when the next one begins. */
+/** AUT-5: the limit that a task reached. */
 const TASK_FULL_KEYS = new Map<unknown, string>(TASK_FULL_BY.map((by) => [by, `web.notifications.inbox.taskFull.${by}`]))
+/** CTL-1: how much of a budget in money is used, and when the next one begins. */
 const budgetDetail = ({ mark, percent, amountUsd, resetsAt, timeZone }: Record<string, unknown>, { locale }: { locale: string }): NotificationDetail | null => {
   if (typeof percent !== 'number' || typeof amountUsd !== 'number' || typeof resetsAt !== 'string') return null
   const values = { percent, amount: formatDollars(amountUsd, { locale }), when: formatDateTime(resetsAt, { locale, ...(typeof timeZone === 'string' ? { timeZone } : {}) }) }
@@ -510,7 +511,8 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'workspace.task_full': ({ by, count, until }, { locale }) => {
     const key = TASK_FULL_KEYS.get(by)
     if (!key || typeof count !== 'number') return null
-    return typeof until === 'string' && (by === 'hour' || by === 'day' || by === 'month') ? { key: `${key}.until`, values: { count, when: formatDateTime(until, { locale }) } } : { key: `${key}.plain`, values: { count } }
+    if (typeof until === 'string' && (by === 'hour' || by === 'day' || by === 'month')) return { key: `${key}.until`, values: { count, when: formatDateTime(until, { locale }) } }
+    return { key: `${key}.plain`, values: { count } }
   },
   'workspace.task_off': ({ why, count }) => (typeof count === 'number' && (why === 'skipped' || why === 'failed') ? { key: `web.notifications.inbox.taskOff.${why}`, values: { count } } : null),
   'budget.organization': budgetDetail,

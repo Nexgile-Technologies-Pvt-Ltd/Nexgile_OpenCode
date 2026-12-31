@@ -176,7 +176,7 @@ export class WorkspaceLimits {
         return places.map(place => this.stand(place, kept))
       },
       past: task => this.past(task),
-      switchOff: taskId => { void this.switchOff(taskId) },
+      switchOff: taskId => this.switchOff(taskId),
       startWaiting: (taskId, start) => this.startWaiting(taskId, start),
       tell: notice => this.tell(notice),
       changed: taskId => this.push(taskId),
@@ -211,18 +211,14 @@ export class WorkspaceLimits {
   }
 
   private async switchOff(taskId: string): Promise<void> {
-    try {
-      const { updateAutomationsFile } = await import('../../handlers/rpc/automations')
-      await updateAutomationsFile(this.workspace.rootPath, config => {
-        const matcher = Object.values(config.automations ?? {}).flat().find(m => m?.id === taskId)
-        if (!matcher || matcher.enabled === false) return { changed: false, result: undefined }
-        matcher.enabled = false
-        return { changed: true, result: undefined }
-      })
-      this.manager.broadcastAutomationsChanged(this.workspace.id)
-    } catch (error) {
-      sessionLog.error(`[task-limits] task ${taskId} could not be switched off:`, error)
-    }
+    const { updateAutomationsFile } = await import('../../handlers/rpc/automations')
+    await updateAutomationsFile(this.workspace.rootPath, config => {
+      const matcher = Object.values(config.automations ?? {}).flat().find(m => m?.id === taskId)
+      if (!matcher || matcher.enabled === false) return { changed: false, result: undefined }
+      matcher.enabled = false
+      return { changed: true, result: undefined }
+    })
+    this.manager.broadcastAutomationsChanged(this.workspace.id)
   }
 
   private async startWaiting(taskId: string, start: WaitingStart): Promise<boolean> {
