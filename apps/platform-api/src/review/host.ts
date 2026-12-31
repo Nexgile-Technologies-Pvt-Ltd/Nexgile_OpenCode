@@ -49,6 +49,15 @@ export interface WrittenHow {
   commentId: number | null
 }
 
+/** A comment that somebody wrote beside a line. */
+export interface HostComment {
+  body: string
+  /** The first comment of its conversation; null: it is the first one. */
+  conversation: number | null
+  /** Null: a program wrote it, or nobody whom the host names. */
+  writer: { login: string; accountId: number } | null
+}
+
 export interface CheckState {
   status: 'queued' | 'in_progress' | 'completed'
   /** Never `action_required`: a review asks nobody for anything. */
@@ -70,6 +79,17 @@ export interface ReviewHost {
   markSolved(number: number, comment: OwnComment, body: string): Promise<void>
   /** Closes the conversation under a comment, or opens it again, where we may. */
   setConversation(number: number, comment: OwnComment, closed: boolean): Promise<void>
+  /** A comment beside a line, as it is now; null: there is none any more. */
+  readComment(commentId: number): Promise<HostComment | null>
+  /** Whether this account of the host may write to the repository. */
+  mayWrite(login: string): Promise<boolean>
+  /** Shows the person that their comment beside a line was seen. */
+  markSeen(commentId: number): Promise<void>
+  /**
+   * Our one answer in the conversation under a comment, made or changed. `mark` is a hidden line of `body` by which it is found again. Returns its
+   * number; null: the conversation is gone, or somebody deleted the answer.
+   */
+  answer(number: number, conversation: number, answerId: number | null, mark: string, body: string): Promise<number | null>
   /** The one summary of the pull request, made or changed. Returns its number. */
   writeSummary(number: number, commentId: number | null, body: string): Promise<number>
   /** The check of the commit, made or changed. Returns its number. */
@@ -78,5 +98,7 @@ export interface ReviewHost {
 
 export const FINDING_MARK = /<!-- nexgile-review:finding:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) -->/
 export const findingMark = (id: string): string => `<!-- nexgile-review:finding:${id} -->`
+/** Our answer to the comment that asked for a repair. */
+export const fixMark = (commentId: number): string => `<!-- nexgile-review:fix:${commentId} -->`
 export const SUMMARY_MARK = '<!-- nexgile-review:summary -->'
 export const REVIEW_CHECK_NAME = 'Nexgile review'

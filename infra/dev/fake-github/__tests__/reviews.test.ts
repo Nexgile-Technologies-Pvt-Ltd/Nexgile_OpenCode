@@ -134,6 +134,31 @@ describe('one comment', () => {
   })
 })
 
+describe('answers of a program', () => {
+  it('stand under the first comment of a conversation, and only there', async () => {
+    const sha = headOf()
+    const { body: root } = await api('POST', `pulls/${number}/comments`, { commit_id: sha, path: 'src/a.txt', line: 10, side: 'RIGHT', body: 'here' })
+    const reply = await api('POST', `pulls/${number}/comments/${root.id}/replies`, { body: 'It works' })
+    expect([reply.status, reply.body.in_reply_to_id, reply.body.user.login]).toEqual([201, root.id, gh.state.botLogin])
+    expect((await api('POST', `pulls/${number}/comments/${reply.body.id}/replies`, { body: 'x' })).status).toBe(404)
+    expect((await api('POST', `pulls/${number}/comments/1/replies`, { body: 'x' })).status).toBe(404)
+    expect((await api('POST', `pulls/${number}/comments/${root.id}/replies`, { body: '' })).status).toBe(422)
+    expect((await api('POST', `pulls/${number}/comments/${root.id}/replies`, { body: 'x' }, await token({ pull_requests: 'read' }))).status).toBe(403)
+    const ids = async (query: string) => (await api('GET', `pulls/${number}/comments${query}`)).body.map((c: any) => c.id)
+    expect(await ids('?sort=created&direction=desc')).toEqual([reply.body.id, root.id])
+    expect(await ids('?direction=desc')).toEqual([root.id, reply.body.id])
+  })
+
+  it('a mark at a comment is there once for each account, and is one of eight', async () => {
+    const { body: c } = await api('POST', `pulls/${number}/comments`, { commit_id: headOf(), path: 'src/a.txt', line: 10, side: 'RIGHT', body: 'here' })
+    const mark = (content: string, by?: string) => api('POST', `pulls/comments/${c.id}/reactions`, { content }, by)
+    expect([(await mark('eyes')).status, (await mark('eyes')).status, (await mark('ok')).status]).toEqual([201, 200, 422])
+    expect((await mark('eyes', await token({ pull_requests: 'read' }))).status).toBe(403)
+    expect((await api('POST', 'pulls/comments/1/reactions', { content: 'eyes' })).status).toBe(404)
+    expect(gh.state.pull(REPO, number)!.reviewComments[0]!.reactions).toHaveLength(1)
+  })
+})
+
 describe('conversations', () => {
   it('are closed and opened with Contents write besides Pull requests write, and say by whom', async () => {
     await review([{ path: 'src/a.txt', line: 10, body: 'here' }])

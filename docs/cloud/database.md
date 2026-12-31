@@ -2298,6 +2298,9 @@ The base tables:
   its own, how far it is copied and when it gets a new version, and four tables below it on the tenant convention: `studio_hosted_copies`, each whole copy by when and
   how much; `studio_hosted_restores`, each time that one was brought back, with the machine beside the Runtime and its door key, encrypted with the organisation's key;
   `studio_hosted_updates`, each change of its version; and `studio_hosted_exports`. Expand only: columns that may be empty, or have a usual value, and four new tables.
+- `0628_review_fixes.sql` (PRQ-1) adds three columns to `pull_request_review_findings`: `fix_thread_id`, the newest thread from outside (`cowork_threads`) that
+  repairs the finding, and `fix_asked_in` and `fix_reply_id`, the comment on the code host that asked for it and our answer there. Its index is built concurrently in
+  `0629_review_fixes_index.sql`.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

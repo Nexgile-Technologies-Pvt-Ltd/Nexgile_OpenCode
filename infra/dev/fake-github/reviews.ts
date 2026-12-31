@@ -5,7 +5,8 @@
  *   (https://docs.github.com/en/rest/pulls/reviews): `body` is needed for `COMMENT` and `REQUEST_CHANGES`, nobody approves their own pull request, and one
  *   comment whose line is not in the difference refuses the whole review with 422.
  * - `POST …/pulls/:n/comments` (a line, a range, a whole file with `subject_type: file`, an answer with `in_reply_to`), `PATCH` and `DELETE …/pulls/comments/:id`
- *   (https://docs.github.com/en/rest/pulls/comments).
+ *   (https://docs.github.com/en/rest/pulls/comments). `POST …/pulls/:n/comments/:id/replies` answers under the first comment of a conversation only.
+ * - `POST …/pulls/comments/:id/reactions` (https://docs.github.com/en/rest/reactions/reactions): one of eight, once for each account.
  * - Development routes, as those of dev-pulls.ts (a person at GitHub; no auth):
  *
  * | Route                                                                          | Changes                                    | Webhook sent                              |
@@ -26,6 +27,8 @@ const forbidden = () => json({ message: 'Resource not accessible by integration'
 const refused = (errors: unknown[], documentation = `${DOCS}/pulls/comments#create-a-review-comment-for-a-pull-request`) => json({ message: 'Unprocessable Entity', errors, documentation_url: documentation }, 422)
 /** GitHub's limit for a comment's text. */
 const BODY_MAX = 65_536
+
+const REACTIONS = new Set(['+1', '-1', 'laugh', 'confused', 'heart', 'hooray', 'rocket', 'eyes'])
 
 type Side = 'LEFT' | 'RIGHT'
 interface HunkLines { LEFT: Set<number>; RIGHT: Set<number> }
@@ -135,7 +138,28 @@ export async function reviewsRoute(s: FakeState, actor: Actor, req: Request, ful
     c.updatedAt = s.iso()
     return json(reviewCommentJson(s, p, c, b))
   }
+  if (rest[1] === 'comments' && rest.length === 4 && rest[3] === 'reactions' && req.method === 'POST') {
+    const c = s.pullsOf(fullName).flatMap((x) => x.reviewComments).find((x) => x.id === Number(rest[2]))
+    if (!c) return notFound()
+    if (!canWrite) return forbidden()
+    const { content } = (await req.json().catch(() => ({}))) as { content?: unknown }
+    if (typeof content !== 'string' || !REACTIONS.has(content)) return refused(['Content is not included in the list'], `${DOCS}/reactions/reactions#create-reaction-for-a-pull-request-review-comment`)
+    const login = s.actorLogin(actor)
+    const known = c.reactions?.find((r) => r.login === login && r.content === content)
+    const made = known ?? { id: s.id(), content, login }
+    if (!known) (c.reactions ??= []).push(made)
+    return json({ id: made.id, node_id: nodeId('REA', made.id), content, user: authorJson(s, login, b), created_at: s.iso() }, known ? 200 : 201)
+  }
   const p = /^[1-9]\d*$/.test(rest[1]!) ? s.pull(fullName, Number(rest[1])) : undefined
+  if (rest[2] === 'comments' && rest.length === 5 && rest[4] === 'replies' && req.method === 'POST') {
+    // "Replies to replies are not supported."
+    const root = p?.reviewComments.find((c) => c.id === Number(rest[3]) && !c.answers)
+    if (!p || !root) return notFound()
+    if (!canWrite) return forbidden()
+    const { body } = (await req.json().catch(() => ({}))) as { body?: unknown }
+    if (typeof body !== 'string' || body === '') return refused(['Body cannot be blank'])
+    return json(reviewCommentJson(s, p, answer(s, p, root, s.actorLogin(actor), body), b), 201)
+  }
   if (rest[2] === 'reviews') {
     if (!p) return notFound()
     if (rest.length === 5 && rest[4] === 'comments' && req.method === 'GET') {

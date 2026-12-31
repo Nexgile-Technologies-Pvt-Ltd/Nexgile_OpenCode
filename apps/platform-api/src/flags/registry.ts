@@ -346,7 +346,7 @@ export const FLAGS = [
     created: '2026-12-30',
     expires: '2027-06-27',
     needsAi: true,
-    gates: { routes: ['reviews.repositories.list', 'reviews.repositories.update', 'reviews.get', 'reviews.again', 'reviews.findings.update'] },
+    gates: { routes: ['reviews.repositories.list', 'reviews.repositories.update', 'reviews.get', 'reviews.again', 'reviews.findings.update', 'reviews.findings.fix'] },
     enforcedIn: 'review/pull-request-job.ts (each pull request), review/run.ts (each step of a review), per organisation',
   },
   {

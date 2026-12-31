@@ -80,6 +80,7 @@ export interface ReviewComment {
   reviewId?: number
   /** The first comment of the conversation that this one answers in. */
   answers?: number
+  reactions?: Array<{ id: number; content: string; login: string }>
 }
 
 export interface CheckRun {

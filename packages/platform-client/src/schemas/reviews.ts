@@ -6,6 +6,7 @@
  * GET   /api/v1/orgs/:orgId/review/pull-request                 reviews.get                  repo.list
  * POST  /api/v1/orgs/:orgId/review/pull-request/again           reviews.again                workspace.create (editors and up)
  * PATCH /api/v1/orgs/:orgId/review/findings/:findingId          reviews.findings.update      workspace.create
+ * POST  /api/v1/orgs/:orgId/review/findings/:findingId/fix      reviews.findings.fix         workspace.create, with `cloud.start_outside` on
  *
  * A pull request is named by its repository, `repositoryId` or `repository` (`owner/name`), and its number. Nothing here approves,
  * merges or asks for changes: a finding is a comment, and what becomes of the pull request is for people.
@@ -16,6 +17,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { COWORK_THREAD_STATES, CoworkThreadPullRequest } from './cowork-threads.ts'
 
 const Org = z.strictObject({ orgId: Id })
 const Sha = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/)
@@ -85,6 +87,17 @@ export const FINDING_CATEGORIES = ['correctness', 'security', 'data', 'concurren
 export const FINDING_STATUSES = ['open', 'solved', 'closed'] as const
 export type FindingStatus = (typeof FINDING_STATUSES)[number]
 
+/** The thread that repairs a finding: the newest one, when there were several. */
+export const ReviewFix = z.strictObject({
+  threadId: Id,
+  state: z.enum(COWORK_THREAD_STATES),
+  /** The page of the thread in the app; null until it is there. */
+  link: z.string().nullable(),
+  /** Its repair, which goes into the branch of the reviewed pull request. */
+  pullRequest: CoworkThreadPullRequest.nullable(),
+})
+export type ReviewFix = z.infer<typeof ReviewFix>
+
 export const ReviewFinding = z.strictObject({
   id: Id,
   path: z.string().max(1000),
@@ -108,6 +121,8 @@ export const ReviewFinding = z.strictObject({
   solvedSha: Sha.nullable(),
   /** Its comment on the code host. */
   url: z.string().max(2048).nullable(),
+  /** Null: nobody asked an agent to repair it. */
+  fix: ReviewFix.nullable(),
 })
 export type ReviewFinding = z.infer<typeof ReviewFinding>
 
@@ -191,5 +206,16 @@ export const REVIEW_ROUTES = {
     response: ReviewFinding,
     auth: 'session',
     scope: 'org',
+  }),
+  'reviews.findings.fix': defineRoute({
+    id: 'reviews.findings.fix',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/review/findings/:findingId/fix',
+    params: z.strictObject({ orgId: Id, findingId: Id }),
+    response: ReviewFinding,
+    status: 202,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
   }),
 } as const
