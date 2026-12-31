@@ -113,7 +113,7 @@ try {
       for (const kept of section.lines) {
         named++
         const file = host.fileAt('main', kept.path)
-        if (file === null || printOf(linesOf(file), kept) !== kept.print) gone++
+        if (!file || printOf(linesOf(file), kept) !== kept.print) gone++
       }
       const read = readSection(section.body, args.language ?? 'en')
       for (const { words, lines } of saidIn(read.blocks)) {
