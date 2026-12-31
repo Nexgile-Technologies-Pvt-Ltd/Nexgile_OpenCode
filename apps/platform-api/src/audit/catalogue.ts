@@ -7058,6 +7058,13 @@ export const AUDIT_ACTIONS = {
     description: 'An admin chose which model does hard, simple and other work: the words that changed, and what stands behind each now (connection/model); `cleared`: the choice was taken back.',
     sample: { changed: ['strong'], recommended: 'acme-openai/gpt-5.5', strong: 'acme-openai/gpt-5.5-pro', quick: 'acme-openai/gpt-5.5-mini' },
   },
+  // EVR-3: where speech is turned into text (docs/cloud/dictation.md)
+  'ai_dictation.updated': {
+    targetType: ORG,
+    details: z.strictObject({ place: z.enum(['any', 'connection', 'browser']), connection: AiSlug.optional() }),
+    description: 'An admin chose where speech is turned into text: at any AI connection that can listen, at one connection (`connection`), or only in the browser of who speaks.',
+    sample: { place: 'connection', connection: 'acme-openai' },
+  },
   'agent_limits.updated': {
     targetType: ORG,
     details: z.strictObject({ changes: z.array(z.strictObject({ limit: z.enum(AGENT_LIMIT_NAMES), from: z.number().min(0), to: z.number().min(0) })).max(AGENT_LIMIT_NAMES.length) }),

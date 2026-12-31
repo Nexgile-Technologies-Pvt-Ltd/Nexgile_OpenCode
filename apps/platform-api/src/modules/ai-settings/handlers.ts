@@ -15,6 +15,8 @@
  * PUT    /api/v1/orgs/:orgId/ai-hosted-model                   ai.hostedModel.put        billing.manage      30 a minute per person
  * GET    /api/v1/orgs/:orgId/ai-model-words                    ai.modelWords.get         org.read           120 a minute per person
  * PUT    /api/v1/orgs/:orgId/ai-model-words                    ai.modelWords.put         org.update          30 a minute per person
+ * GET    /api/v1/orgs/:orgId/ai-dictation                      ai.dictation.get          org.read           120 a minute per person
+ * PUT    /api/v1/orgs/:orgId/ai-dictation                      ai.dictation.put          org.update          30 a minute per person
  * GET    /internal/v1/runner/ai-settings                       runner.aiSettings         runner session     120 an hour per runner instance
  *
  * Members see every connection without key data (`keyLast4: null`); owners and admins (`secret.org.manage`) see the
@@ -39,6 +41,7 @@ import { hostedModelGate } from './hosted-model.ts'
 import { createAiSettingsMetrics } from './metrics.ts'
 import { coworkModels, coworkResponse } from './cowork.ts'
 import { checkKey } from './key-check.ts'
+import { getDictation } from '../dictation/place.ts'
 import { AiSettingsService, type AiSettingsActor, type OrgAiPolicy } from './service.ts'
 
 type Routes = typeof ROUTES
@@ -48,7 +51,7 @@ const WRITES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 /** Each one asks a provider, which costs the organisation a little. */
 const CHECKS: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 60 }
 const RUNNER_FETCHES: RateLimitRule = { key: 'runner', limit: 120, windowSeconds: 3600 }
-const OWN_AUDIT = 'the AI settings service writes its own audit rows (ai_connection.*, ai_policy.updated, ai_use.updated, ai_hosted_model.updated, ai_model_words.updated) in the transaction of the change'
+const OWN_AUDIT = 'the AI settings service writes its own audit rows (ai_connection.*, ai_policy.updated, ai_use.updated, ai_hosted_model.updated, ai_model_words.updated, ai_dictation.updated) in the transaction of the change'
 
 function actorOf(ctx: RequestContext): AiSettingsActor {
   if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
@@ -83,6 +86,8 @@ export function aiSettingsHandlers(
   'ai.hostedModel.put': HandlerDef<Routes['ai.hostedModel.put']>
   'ai.modelWords.get': HandlerDef<Routes['ai.modelWords.get']>
   'ai.modelWords.put': HandlerDef<Routes['ai.modelWords.put']>
+  'ai.dictation.get': HandlerDef<Routes['ai.dictation.get']>
+  'ai.dictation.put': HandlerDef<Routes['ai.dictation.put']>
   'runner.aiSettings': HandlerDef<Routes['runner.aiSettings']>
 } {
   const service = options.service ?? new AiSettingsService({ keys: deps.keys, audit: deps.auditSink, now: deps.now, env: deps.config.env, hostedModel: hostedModelGate(deps) })
@@ -231,6 +236,26 @@ export function aiSettingsHandlers(
       async handle(ctx, { body }) {
         noStore(ctx)
         return service.putModelWords(orgScope(ctx).tx, actorOf(ctx), body)
+      },
+    },
+    // EVR-3: where speech is turned into text (../dictation). Every member reads it, for the microphone says it; admins choose
+    'ai.dictation.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        noStore(ctx)
+        const scope = orgScope(ctx)
+        return getDictation(scope.tx, { send: roleAllows(scope.role, 'workspace.create'), change: roleAllows(scope.role, 'org.update') })
+      },
+    },
+    'ai.dictation.put': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        noStore(ctx)
+        return service.putDictation(orgScope(ctx).tx, actorOf(ctx), body)
       },
     },
     'runner.aiSettings': {

@@ -285,6 +285,23 @@ accounts under Account, Git accounts.
   the person under "Authorized GitHub Apps", ends it at GitHub. At another server, whoever manages the application there deletes it or makes a new
   secret: every access and renewal of it is then of no use.
 
+### cloud.dictation_languages
+
+Not a kill switch: the rollout of dictation in the person's language (EVR-3, [the guide](../cloud/dictation.md)), off by default. While it is on for an
+organisation, people choose the language, words appear while they speak, every long field has the microphone, and a person can have speech turned into text
+in the browser.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.dictation_languages --allow-org <slug> …`.
+- **When to take it away**: the microphone stops people from writing, or speech goes to a provider where it should not.
+  `bun run admin flags kill cloud.dictation_languages …`. It counts at the next flag read (10 seconds) for the routes, and in an open page when it asks for
+  its flags again.
+- **What people see**: the microphone of the chat as before, in English. Comments, Specs and the quick chat have none. **Settings, AI** has no section
+  Dictation.
+- **What keeps working**: the choice of an organisation where speech may go. Its workspaces keep to it, so that a rollback sends no speech to a provider
+  that somebody ruled out.
+- **To stop all speech to providers at once**: `update org_ai_policies set dictation = '{"kind":"browser"}', dictation_version = dictation_version + 1` for
+  the organisation, and raise `org_ai_settings.version`, or have an Owner choose **Only in the browser**.
+
 ### cloud.own_machines
 
 Not a kill switch: the rollout of machines that an organisation connects itself (MCH-9, [the guide](../cloud/own-machines.md),

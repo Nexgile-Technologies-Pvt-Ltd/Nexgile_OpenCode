@@ -900,6 +900,8 @@ export const RPC_CHANNELS = {
     SUGGEST: 'chatContext:suggest',
     /** Which files the agent ignore files exclude (`#current`, `#code`, Cmd/Ctrl+L editor content) */
     CHECK_FILES: 'chatContext:checkFiles',
+    /** The names of a project's files, functions and packages, for dictation (EVR-3) */
+    NAMES: 'chatContext:names',
   },
   /**
    * The hosted code index of a cloud workspace (SAG-07: protocol/code-index.ts), answered only by a cloud runner and

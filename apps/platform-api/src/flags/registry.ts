@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { BUDGET_ROUTES, ENVIRONMENT_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ROUTES, type RouteTable, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup } from '@nexgile/platform-client'
+import { BUDGET_ROUTES, DICTATION_ROUTES, ENVIRONMENT_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ROUTES, type RouteTable, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -392,6 +392,19 @@ export const FLAGS = [
     needsAi: true,
     gates: { routes: ['reviews.repositories.list', 'reviews.repositories.update', 'reviews.get', 'reviews.again', 'reviews.findings.update', 'reviews.findings.fix'] },
     enforcedIn: 'review/pull-request-job.ts (each pull request), review/run.ts (each step of a review), per organisation',
+  },
+  {
+    key: 'cloud.dictation_languages',
+    description:
+      "Dictation in the person's language, everywhere one writes (EVR-3): while on for an organisation, people choose the language or leave it to the model that listens, words appear while they speak, names of files and functions are written right, and every long field has the microphone. An Owner or Admin says under Settings, AI where speech is turned into text, and a person can have it done in the browser by a model that is fetched when they choose it. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes, and the microphone of the chat works as before, in English. A choice under Settings, AI holds in the workspaces even then, so that no speech goes where an organisation did not want it.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    needsAi: true,
+    gates: { routes: Object.keys(DICTATION_ROUTES) },
+    enforcedIn: 'the web app through useFlag (host.dictation); modules/ai-settings/service.ts gives a choice to the workspaces whatever this says',
   },
   {
     key: 'cloud.person_budgets',

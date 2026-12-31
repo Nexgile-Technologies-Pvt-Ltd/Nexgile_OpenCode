@@ -1133,6 +1133,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.chatContext.STATUS,
   RPC_CHANNELS.chatContext.SUGGEST,
   RPC_CHANNELS.chatContext.CHECK_FILES,
+  RPC_CHANNELS.chatContext.NAMES,
 
   // coworkSpecs — the specs of the repositories that the workspace's chats work in (CWK-1): the workspace's server has the access
   RPC_CHANNELS.coworkSpecs.GET_STATUS,

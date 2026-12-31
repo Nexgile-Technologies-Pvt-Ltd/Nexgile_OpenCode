@@ -39,6 +39,8 @@ export const FLAG_KEYS = [
   // PRQ-6: commits and pull requests in the person's name
   'cloud.person_commits',
   'cloud.own_machines',
+  // EVR-3: dictation in the person's language, everywhere one writes
+  'cloud.dictation_languages',
   // EVR-1: messages on phones and computers
   'cloud.push',
   // EVR-6: a hint for a first message that leaves out something important

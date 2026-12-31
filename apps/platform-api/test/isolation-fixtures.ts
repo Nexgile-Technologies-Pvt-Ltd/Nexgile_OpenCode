@@ -6410,6 +6410,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'ai.modelWords.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'ai.modelWords.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { expectedVersion: 0, models: null } }, ids: [] }) },
+  // EVR-3: the organisation has no connection that listens, so nothing leaves the test; the files of a model are everybody's
+  'ai.dictation.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'ai.dictation.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { expectedVersion: 0, place: { kind: 'browser' } } }, ids: [] }) },
+  'ai.dictation.transcribe': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { audio: 'QUFB'.repeat(20), language: 'de' } }, ids: [] }) },
+  'ai.dictation.model': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), model: 'small' }, query: { device: 'cpu' } }, ids: [] }) },
+  'ai.dictation.modelFile': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), model: 'small' }, query: { device: 'cpu', sha256: '0'.repeat(64), part: '0' } }, ids: [] }) },
   'ai.agentLimits.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'ai.agentLimits.put': {
     setup: async (ctx) => ({

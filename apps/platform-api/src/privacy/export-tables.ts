@@ -477,12 +477,12 @@ export const TABLE_FILES: Record<string, TableFile> = {
       order by connection_id, workspace_id limit ${limit}`,
   },
   org_ai_policies: {
-    columns: ['org_id', 'allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug', 'hosted_model_enabled', 'uses_ai', 'model_words', 'model_words_version', 'model_words_at', 'version', 'updated_by', 'updated_at'],
+    columns: ['org_id', 'allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug', 'hosted_model_enabled', 'uses_ai', 'model_words', 'model_words_version', 'model_words_at', 'dictation', 'dictation_version', 'dictation_at', 'version', 'updated_by', 'updated_at'],
     page: async (tx, after) =>
       after
         ? []
         : tx.named('privacy.export_t_org_ai_policies')<Row>`
-            select org_id, allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, hosted_model_enabled, uses_ai, model_words, model_words_version, model_words_at, version, updated_by, updated_at
+            select org_id, allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, hosted_model_enabled, uses_ai, model_words, model_words_version, model_words_at, dictation, dictation_version, dictation_at, version, updated_by, updated_at
             from org_ai_policies where org_id = ${tx.orgId}`,
   },
   org_agent_limits: {

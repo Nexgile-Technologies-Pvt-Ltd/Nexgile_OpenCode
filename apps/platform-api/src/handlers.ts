@@ -9,6 +9,7 @@ import { codeIndexHandlers } from './code-index/handlers.ts'
 import { codeIndexReportHandlers } from './code-index/report.ts'
 import { agentLimitsHandlers } from './agent-limits/handlers.ts'
 import { aiSettingsHandlers } from './modules/ai-settings/handlers.ts'
+import { dictationHandlers } from './modules/dictation/handlers.ts'
 import { flagHandlers } from './flags/handlers.ts'
 import type { Handlers } from './http/bind-routes.ts'
 import type { AppDeps } from './http/deps.ts'
@@ -264,6 +265,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...legalHandlers(deps),
     ...subprocessorListHandlers(deps),
     ...aiSettingsHandlers(deps),
+    ...dictationHandlers(deps),
     ...agentLimitsHandlers(deps),
     ...wikiHandlers(deps),
     ...withPlaces(deps.packagePlaces, {

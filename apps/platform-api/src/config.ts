@@ -273,6 +273,8 @@ export interface PlatformConfig {
   /** Workspaces and their runners (PLT-07): the provider, the runner image, timings and the default limits. */
   runners: RunnersConfig
   ownMachines: OwnMachinesConfig
+  /** DICTATION_MODEL_DIR: a folder with the models that turn speech into text in the browser (EVR-3); null: they are copied from their publisher. */
+  dictationModelDir: string | null
   /** The abuse detector (OPS-13 step 6, docs/runbooks/abuse.md). */
   abuse: AbuseConfig
   /** Workspace volume snapshots (OPS-06): whether the scheduler runs and where its daily copies go. */
@@ -1363,6 +1365,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_HOSTED_MODEL_DAILY_COST_USD',
   'PLATFORM_HOSTED_MODEL_FAKE_URL',
   'PLATFORM_DIRECT_MODEL_FAKE_URL',
+  'DICTATION_MODEL_DIR',
   'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS',
   'AZURE_DEVOPS_FAKE_URL',
   'BITBUCKET_FAKE_URL',
@@ -1623,6 +1626,7 @@ const EnvSchema = z.object({
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   OWN_MACHINES_DIR: z.string().max(500).optional(),
+  DICTATION_MODEL_DIR: z.string().max(500).optional(),
   OWN_MACHINES_PEER_URL: z.string().max(300).optional(),
   RUNNER_DIAL_PROXY: z.string().max(200).optional(),
   RUNNER_TLS_CA_KEY_FILE: z.string().max(4096).optional(),
@@ -3354,6 +3358,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     operators,
     gitHosts,
     ownMachines,
+    dictationModelDir: e.DICTATION_MODEL_DIR?.trim() ? resolvePath(process.cwd(), e.DICTATION_MODEL_DIR.trim()) : null,
     directModelFakeUrl,
     sso,
     oauth,

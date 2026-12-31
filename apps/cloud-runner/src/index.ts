@@ -44,6 +44,7 @@ import { startBackgroundWork } from './background-start.ts'
 import { isFeatureDisabled, isFeatureEnabled, keepEnabledFeaturesIn, onDisabledFeaturesChanged, onEnabledFeaturesChanged, TASKS_START_FEATURE } from './disabled-features.ts'
 import { CLOUD_SIGNIN_POLICY, enabledSignIns, setTestEnabledSignIns } from './providers/signin-policy.ts'
 import { withStandIns } from './key-proxy/stand-ins.ts'
+import { ANY_DICTATION_PLACE } from '@nexgile/shared/dictation'
 import { APPLIED_STATE_FILE_NAME, createOrgAiSettings, policyFilePath, setOrgAiSettings, type OrgAiSettings } from './providers/org-ai-settings.ts'
 import { connectionErrorReporter } from './providers/org-ai-connection-errors.ts'
 import type { RunnerLibrarySkills } from './library-skills.ts'
@@ -526,7 +527,7 @@ const [
   { bootstrapServer },
   { SessionManager, keepTurnPersonsIn, turnPersonOf, sessionModelNow, setSessionPlatform, setSessionRuntimeHooks, setTurnBudgets, setTurnTimeLimit, watchIdleAgents },
   { initModelRefreshService, setFetcherPlatform, getModelRefreshService },
-  { setSearchPlatform, setImageProcessor, setVoiceMeter },
+  { setSearchPlatform, setImageProcessor, setDictationPlace, setVoiceMeter },
   { getCredentialManager },
   { enableDebug },
   { createRunnerGuard, registerRunnerHandlers, runnerChannelTable, runnerClientCleanup },
@@ -1335,6 +1336,8 @@ if (platformApi && session && orgPolicyFile) {
       })
     },
   })
+  // EVR-3: speech goes only where the organisation lets it go, asked again for each recording
+  setDictationPlace(() => orgAi?.dictationPlace() ?? ANY_DICTATION_PLACE)
   setOrgAiSettings(orgAi)
   orgAi.restore()
   await orgAi.start()

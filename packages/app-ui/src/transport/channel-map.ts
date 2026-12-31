@@ -711,6 +711,7 @@ export const CHANNEL_MAP = {
   chatContextStatus: invoke(RPC_CHANNELS.chatContext.STATUS),
   suggestChatContextArguments: invoke(RPC_CHANNELS.chatContext.SUGGEST),
   checkChatContextFiles: invoke(RPC_CHANNELS.chatContext.CHECK_FILES),
+  chatContextNames: invoke(RPC_CHANNELS.chatContext.NAMES),
   workbenchReadTextFile: invoke(RPC_CHANNELS.workbench.READ_TEXT_FILE),
   workbenchWriteTextFile: invoke(RPC_CHANNELS.workbench.WRITE_TEXT_FILE),
   workbenchWatchFiles: invoke(RPC_CHANNELS.workbench.WATCH_FILES),

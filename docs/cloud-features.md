@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-989 channels.
+990 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 780 | 0 |
+| Served by runner | 781 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 144 | |
@@ -1302,7 +1302,7 @@ Works in the cloud:
 
 ### chatContext
 
-4 channels: 4 work.
+5 channels: 5 work.
 
 Works in the cloud:
 
@@ -1312,6 +1312,7 @@ Works in the cloud:
 | `chatContext:status` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `chatContext:suggest` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `chatContext:checkFiles` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `chatContext:names` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 
 ### codebaseIndex
 

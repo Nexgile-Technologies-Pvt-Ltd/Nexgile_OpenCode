@@ -21,6 +21,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `ai.connections.update` (PATCH /api/v1/orgs/:orgId/ai-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.cowork` (POST /api/v1/orgs/:orgId/ai/cowork) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.cowork.models` (GET /api/v1/orgs/:orgId/ai/cowork/models) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.dictation.get` (GET /api/v1/orgs/:orgId/ai-dictation) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.dictation.model` (GET /api/v1/orgs/:orgId/dictation/models/:model) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.dictation.modelFile` (GET /api/v1/orgs/:orgId/dictation/models/:model/file) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.dictation.put` (PUT /api/v1/orgs/:orgId/ai-dictation) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.dictation.transcribe` (POST /api/v1/orgs/:orgId/dictation) | person | 90 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.hostedModel.get` (GET /api/v1/orgs/:orgId/ai-hosted-model) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.hostedModel.put` (PUT /api/v1/orgs/:orgId/ai-hosted-model) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.modelWords.get` (GET /api/v1/orgs/:orgId/ai-model-words) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
@@ -2494,6 +2499,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body, at the edge | request | 50 MB (`edge_max_body_mb`) | — | 413 from the edge | OPS-13 |
 | A request body | request | 1 MiB (`PLATFORM_MAX_BODY_BYTES`) | — | 413 `payload_too_large` | PLT-01 |
 | A request body of `ai.cowork` | request | 512 KiB | — | 413 `payload_too_large` | WEB-17 |
+| A request body of `ai.dictation.put` | request | 1 KiB | — | 413 `payload_too_large` | WEB-17 |
+| A request body of `ai.dictation.transcribe` | request | 2,562,390 bytes | — | 413 `payload_too_large` | WEB-17 |
 | A request body of `ai.modelWords.put` | request | 4 KiB | — | 413 `payload_too_large` | WEB-17 |
 | A request body of `auth.email.start` | request | 16 KiB | — | 413 `payload_too_large` | PLT-03 |
 | A request body of `auth.email.verify` | request | 4 KiB | — | 413 `payload_too_large` | PLT-03 |
