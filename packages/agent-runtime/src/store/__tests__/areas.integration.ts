@@ -2413,6 +2413,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   getFile: { call: async (tx) => [await store.getFile(tx, FILE.coming), await store.getFile(tx, FILE.given)], answer: [null, null] },
   getFiles: { call: (tx) => store.getFiles(tx, [FILE.coming, FILE.given]), answer: new Map() },
   addFilePart: { call: (tx) => store.addFilePart(tx, { id: FILE.coming, from: 0, part: { name: 'b'.repeat(64), size: 1 }, until: at }), answer: null },
+  addPartOfLink: { call: (tx) => store.addPartOfLink(tx, { id: FILE.waiting, from: 1, part: { name: 'b'.repeat(64), size: 0 } }), answer: null },
   endFile: { call: (tx) => store.endFile(tx, FILE.coming), answer: null },
   takeLook: { call: (tx) => store.takeLook(tx, FILE.waiting, new Date('2030-01-01'), new Date('2031-01-01')), answer: null },
   keepLook: { call: (tx) => store.keepLook(tx, FILE.waiting, new Date('2031-01-01')), answer: false },
