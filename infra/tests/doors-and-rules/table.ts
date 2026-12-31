@@ -92,6 +92,7 @@ export const NO_COLUMN: Readonly<Record<string, string>> = {
   'The inner listener': 'Runners reach it, people do not.',
   'What a runner asks the platform': 'A runner asks, for the person whose thread it is. The platform looks at the rules of that person again.',
   'Git for a workspace': 'A runner asks. What a person may not read or merge is tried from the page and from the terminal.',
+  'Browser sign-ins for the whole organisation': 'A runner asks, for a browser of its workspace. No thread begins there.',
   'Sources with the sign-in of a person': 'The row about own sign-ins tries it from every door.',
   'The relay': 'A program of the customer connects from inside. No person comes through it.',
   'Systems in the network of a customer': 'Behind the network of a workspace. Whoever uses them came through the page or the terminal.',

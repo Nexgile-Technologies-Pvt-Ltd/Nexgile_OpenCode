@@ -84,6 +84,8 @@ export const FLAG_KEYS = [
   'cloud.personal_sign_ins',
   // CTL-8: secrets of one person in a shared workspace
   'cloud.personal_secrets',
+  // SHW-9: a sign-in of the browser that holds for the whole organisation
+  'cloud.org_sign_ins',
   'cloud.previews',
   // SHW-4: one chat shared with people of the organisation, to read or to work in
   'cloud.shared_chats',

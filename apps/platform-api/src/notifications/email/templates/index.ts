@@ -632,6 +632,19 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  // SHW-9: which environment, and why a person is needed
+  'browser.sign_in_stopped': (data, ctx) => {
+    const base = `${P}.browser.sign_in_stopped`
+    const params = { environment: data.environment, host: data.name }
+    const subject: Msg = { key: `${base}.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${base}.${data.why}`, params }, { key: `${base}.until`, params }],
+      action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/browser-sign-ins` },
+      reason: reason(ctx),
+    }
+  },
   // SCN-1: that there is something to look at, and in which repository; never what it is or where
   'security.findings.new': (data, ctx) => {
     const base = `${P}.security.findings.new`

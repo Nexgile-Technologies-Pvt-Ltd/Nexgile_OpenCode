@@ -548,6 +548,18 @@ export const FLAGS = [
     enforcedIn: 'modules/personal-secrets/switch.ts (personalSecretsOn: the start of a runner, each heartbeat, and each question of a runner for a person), per organisation; the web app through useFlag',
   },
   {
+    key: 'cloud.org_sign_ins',
+    description:
+      "Sign-ins of the browser for the whole organisation (SHW-9, docs/cloud/browser-sign-ins.md): while on for an organisation, its Owners and Admins share a sign-in at a test environment from the browser of a workspace, each workspace whose approved project file names the same environment and address opens it signed in, a test account makes a sign-in that ended new by itself, and the page Settings, Browser sign-ins shows, renews and ends them. Off by default, because cookies of a test environment then go to other workspaces: it is turned on for one organisation at a time.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['browserSignIns.list', 'browserSignIns.offer', 'browserSignIns.share', 'browserSignIns.uses', 'browserSignIns.renew', 'browserSignIns.end'] },
+    enforcedIn: 'modules/browser-sign-ins/handlers.ts (each question of a runner) and modules/browser-sign-ins/service.ts (forRunner: without a version of the heartbeat no runner asks), per organisation',
+  },
+  {
     key: 'cloud.own_machines',
     description:
       "Machines that an organisation connects itself (MCH-9, docs/cloud/own-machines.md): while on for an organisation, its Owners and Admins pair machines in their own network, and a new workspace can run on one of them, with its code and its disk there. MCH-10: the machines can stand in pools with a rule for which repositories and people use them. Off by default: it is turned on for one organisation at a time, after its steps on #2294. Off: 403 feature_disabled for every route of the machines and for a new workspace on one, a program is told so and tries again later, and a workspace that is on such a machine cannot be reached until the switch is on again. A rule that keeps a repository or a person out of our cloud holds all the same: those workspaces do not start. Nothing on the machine is deleted.",

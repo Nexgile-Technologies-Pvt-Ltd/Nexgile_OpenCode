@@ -2698,6 +2698,10 @@ The base tables:
   day (UTC), and the talk that goes on now. Expand only: columns that may be empty or have a default, and a new table.
 - `0771_phone_licences.sql` (MCH-8, [phone apps](phone-apps.md)) adds `org_phone_licences` on the tenant convention with `guest_limit`: who accepted the licence of the
   Android tools for an organisation, when, and the date of the text. Expand only: a new table.
+- `0772_browser_sign_ins.sql` (SHW-9, [browser sign-ins for the whole organisation](browser-sign-ins.md)) adds on the tenant convention with `guest_limit`: `browser_sign_ins`, one row for the
+  sign-in of an environment, by its name and its whole address, with the cookies and the test account encrypted, until when it holds, and which workspace signs in again now;
+  `browser_sign_in_offers`, what waits 15 minutes for an administrator; `browser_sign_in_uses`, which workspace opened it and when, for 90 days; and `browser_production_places`, the
+  addresses that a project file marks as production. A sign-in that ended has no cookies and no password any more. Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

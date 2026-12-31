@@ -58,6 +58,8 @@ export interface SharedAppHostExtras {
   publishing?: AppHost['publishing']
   /** CLI-6: its chats go on at the person's computer (`cloud/chat-moves/host-computer.tsx`). */
   computer?: AppHost['computer']
+  /** SHW-9: a sign-in of its browser holds for the whole organisation (`cloud/browser-sign-ins/host.tsx`). */
+  browserSignIns?: AppHost['browserSignIns']
   /** SHW-6: the editor in the browser (`cloud/web-editor/`). */
   webEditor?: AppHost['webEditor']
   /** CTL-7: signing in to its sources with an account of one's own (`cloud/source-sign-ins/host-source-sign-ins.tsx`). */
@@ -99,6 +101,7 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities' | 'uplo
     ...(extras.previews ? { previews: extras.previews } : {}),
     ...(extras.publishing ? { publishing: extras.publishing } : {}),
     ...(extras.computer ? { computer: extras.computer } : {}),
+    ...(extras.browserSignIns ? { browserSignIns: extras.browserSignIns } : {}),
     ...(extras.webEditor ? { webEditor: extras.webEditor } : {}),
     ...(host.uploads ? { fileUploads: host.uploads } : {}),
     ...(extras.sourceSignIns ? { sourceSignIns: extras.sourceSignIns } : {}),

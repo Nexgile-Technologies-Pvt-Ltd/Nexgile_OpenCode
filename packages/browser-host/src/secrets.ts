@@ -32,12 +32,14 @@ import {
   type TypedSecretsProject,
   type TypedText,
 } from '@nexgile/server-core/browser/typed-secrets'
+import { fillName, parseSecretRef, type AccountField, type BrowserEnvironment } from '@nexgile/shared/config/browser-project-file'
 import { getSecretCommandEnv } from '@nexgile/shared/agent/extra-env'
 import { getBrowserSecret } from '@nexgile/shared/config/browser-credentials'
 import { parseDotEnv, resolveFillValue, totpCode, type BrowserFillTarget, type ResolveFillContext } from '@nexgile/shared/config/browser-test-accounts'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import type { BrowserHostLog } from './log'
 import type { BrowserMetrics } from './metrics'
+import type { SharedTestAccount } from './shared-sign-ins'
 
 /** Where `secret:<key>` values live (RUN-04's store on the runner). */
 export interface BrowserSecretStore {
@@ -128,7 +130,15 @@ export class TestAccounts {
    * text names one, the text itself otherwise. Throws, typing nothing, when the name may not be typed.
    * `refusal` is asked when a value would be typed: whoever the browser works for has no right to its saved sign-ins (CTL-3).
    */
-  async resolve(browserId: string, project: TypedSecretsProject | null, text: string, pageUrl: string, refusal?: () => string | undefined): Promise<TypedText> {
+  async resolve(
+    browserId: string,
+    project: TypedSecretsProject | null,
+    text: string,
+    pageUrl: string,
+    refusal?: () => string | undefined,
+    /** SHW-9: the organisation's test account of that name, where the workspace has no value of its own. */
+    shared?: (target: BrowserFillTarget) => Promise<SharedTestAccount | null>,
+  ): Promise<TypedText> {
     let generated = this.generated.get(browserId)
     if (!generated) {
       generated = new Map()
@@ -146,7 +156,7 @@ export class TestAccounts {
         resolveValue: (target, context) => {
           const why = refusal?.()
           if (why) throw new TypedSecretError(why, 'no_right', target)
-          return this.valueOf(target, context, project)
+          return this.valueOf(target, context, project, shared)
         },
       })
     } catch (error) {
@@ -171,7 +181,46 @@ export class TestAccounts {
     this.generated.delete(browserId)
   }
 
-  private async valueOf(target: BrowserFillTarget, context: ResolveFillContext, project: TypedSecretsProject | null): Promise<string> {
+  /**
+   * SHW-9: the test accounts of an environment that this workspace has a user name and a password for, to share them with the organisation. The
+   * values come from where typing by name takes them; a password that is made up for each browser is nobody's account elsewhere.
+   */
+  async accountsOf(project: TypedSecretsProject, environment: BrowserEnvironment): Promise<SharedTestAccount[]> {
+    const context: ResolveFillContext = { folder: project.folder, parsed: project.parsed, generated: new Map() }
+    const out: SharedTestAccount[] = []
+    for (const [name, config] of Object.entries(environment.accounts)) {
+      const value = async (field: AccountField): Promise<string | undefined> => {
+        const ref = parseSecretRef(config[field], field)
+        if (!ref.ok || (ref.ref.kind !== 'literal' && ref.ref.kind !== 'secret' && ref.ref.kind !== 'env')) return undefined
+        return this.storedValueOf({ name: fillName(environment.name, name, field), environment, account: name, field, ref: ref.ref }, context, project).catch(() => undefined)
+      }
+      const user = (await value('username')) ?? (await value('email'))
+      const password = await value('password')
+      if (!user || !password) continue
+      const authenticator = config.authenticator === undefined ? undefined : await value('authenticator')
+      out.push({ name, user, password, ...(authenticator ? { authenticator } : {}) })
+    }
+    return out
+  }
+
+  private async valueOf(target: BrowserFillTarget, context: ResolveFillContext, project: TypedSecretsProject | null, shared?: (target: BrowserFillTarget) => Promise<SharedTestAccount | null>): Promise<string> {
+    const { ref, field } = target
+    // a literal, or a password that `seed` and `generate` make for this browser
+    if (ref.kind === 'literal' || ref.kind === 'seed' || ref.kind === 'generate') return resolveFillValue(target, context)
+    let value: string
+    try {
+      value = await this.storedValueOf(target, context, project)
+    } catch (error) {
+      const theirs = ref.kind === 'secret' && !project?.project && error instanceof TypedSecretError && error.reason === 'no_value' ? await shared?.(target) : null
+      const one = theirs && (field === 'password' ? theirs.password : field === 'authenticator' ? theirs.authenticator : theirs.user)
+      if (!one) throw error
+      value = one
+    }
+    return field === 'authenticator' ? totpCode(value) : value
+  }
+
+  /** The value where it is kept: an authenticator's key, not its code. */
+  private async storedValueOf(target: BrowserFillTarget, context: ResolveFillContext, project: TypedSecretsProject | null): Promise<string> {
     const { ref } = target
     switch (ref.kind) {
       case 'secret': {
@@ -181,26 +230,25 @@ export class TestAccounts {
         if (project?.project) {
           const value = project.project.secrets.get(ref.key)
           if (!value) throw new TypedSecretError(projectSecretNotSetError(target.name, ref.key), 'no_value', target)
-          return target.field === 'authenticator' ? totpCode(value) : value
+          return value
         }
         if (await this.store.locked()) throw new TypedSecretError(secretsLockedError(target.name), 'locked', target)
         const value = await this.store.get(ref.key)
         if (!value) throw new TypedSecretError(secretNotSetError(target.name, ref.key), 'no_value', target)
-        return target.field === 'authenticator' ? totpCode(value) : value
+        return value
       }
       case 'env': {
         // #793: a test run of the project's agent workspace has the project's settings and files, not a workspace's secrets
         const secrets = project?.project ? {} : (this.options.workspaceSecrets ?? getSecretCommandEnv)()
         const value = (Object.hasOwn(secrets, ref.name) ? secrets[ref.name] : undefined) || projectEnvValue(context.folder, ref.name)
         if (!value) throw new TypedSecretError(projectEnvMissingError(target.name, ref.name), 'no_value', target)
-        return target.field === 'authenticator' ? totpCode(value) : value
+        return value
       }
       case 'op':
       case 'vault':
         throw new TypedSecretError(notInCloudError(target.name, ref.kind), 'not_in_cloud', target)
       default:
-        // A literal, or a password `seed` or `generate` makes for this browser
-        return resolveFillValue(target, context)
+        return ref.kind === 'literal' ? ref.value : resolveFillValue(target, context)
     }
   }
 

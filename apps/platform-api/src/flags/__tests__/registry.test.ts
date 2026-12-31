@@ -66,6 +66,8 @@ describe('the registry', () => {
       ['cloud.personal_sign_ins', false, '2027-06-28'],
       // CTL-8: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.personal_secrets', false, '2027-06-28'],
+      // SHW-9: it gives every workspace an administrator's sign-in at a test environment, so it is turned on for one organisation at a time
+      ['cloud.org_sign_ins', false, '2027-06-28'],
       // MCH-9 (#2334): off until its steps on #2294 are done
       ['cloud.own_machines', false, '2027-06-27'],
       // MCH-10: a size that costs much, so it is turned on for one organisation at a time
@@ -209,6 +211,13 @@ describe('the registry', () => {
       'personalSecrets.list': 'cloud.personal_secrets',
       'personalSecrets.rules': 'cloud.personal_secrets',
       'personalSecrets.setRules': 'cloud.personal_secrets',
+      // SHW-9: the browser's sign-ins for the whole organisation
+      'browserSignIns.list': 'cloud.org_sign_ins',
+      'browserSignIns.offer': 'cloud.org_sign_ins',
+      'browserSignIns.share': 'cloud.org_sign_ins',
+      'browserSignIns.uses': 'cloud.org_sign_ins',
+      'browserSignIns.renew': 'cloud.org_sign_ins',
+      'browserSignIns.end': 'cloud.org_sign_ins',
       'specs.exports.create': 'specs.repo_sync',
       'specs.imports.create': 'specs.repo_sync',
       'specs.imports.apply': 'specs.repo_sync',
@@ -1041,6 +1050,13 @@ describe('the registry', () => {
       'benefit.lines.csv',
       'benefit.peopleShown',
       'benefit.settings.set',
+      // SHW-9: the browser's sign-ins for the whole organisation
+      'browserSignIns.end',
+      'browserSignIns.list',
+      'browserSignIns.offer',
+      'browserSignIns.renew',
+      'browserSignIns.share',
+      'browserSignIns.uses',
       // CTL-1: budgets in money (what a runner asks answers "not on" by itself)
       'budgets.answer',
       'budgets.ask',

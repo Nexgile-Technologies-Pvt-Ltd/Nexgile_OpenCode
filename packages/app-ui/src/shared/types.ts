@@ -1469,7 +1469,7 @@ export interface ElectronAPI {
     /** Answer the page's dialog, file chooser or field picker card (BRW-11). `ok` false: the card had changed. */
     answerPageCard(id: string, answer: import('@nexgile/shared/protocol').BrowserPageCardAnswer): Promise<{ ok: boolean; result?: string }>
     /** The sign-in bar (BRW-12): Save (or Replace), Not now, or Forget the kept sign-in. */
-    signIn(id: string, action: 'save' | 'dismiss' | 'forget'): Promise<{ ok: boolean; error?: string }>
+    signIn(id: string, action: 'save' | 'dismiss' | 'forget' | 'share'): Promise<{ ok: boolean; error?: string; offer?: { id: string; until: string } }>
     /** The page's issues for the Browser panel's list, oldest first (BRW-06) */
     diagnostics(id: string): Promise<import('@nexgile/shared/protocol').BrowserDiagnostic[]>
     /** Clear all issues of a browser's list (BRW-06) */

@@ -49,6 +49,8 @@ import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
 import { registerCommitsSink } from './modules/git/person/commits.ts'
 import { registerPersonGitHooks, registerPersonGitJobs } from './modules/git/person/jobs.ts'
 import { registerCommitSigningJobs } from './modules/git/signing/jobs.ts'
+import { registerBrowserSignInHooks } from './modules/browser-sign-ins/hooks.ts'
+import { registerBrowserSignInJobs } from './modules/browser-sign-ins/jobs.ts'
 import { registerPersonSourceHooks } from './modules/person-sources/hooks.ts'
 import { registerSourceSignInsExportPart } from './modules/person-sources/privacy.ts'
 import { registerPersonalSecretHooks } from './modules/personal-secrets/hooks.ts'
@@ -798,6 +800,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   })
   // CTL-8: the record says that their own secrets went with them, and what was for a workspace that they left is for nothing any more
   deps.lifecycle.onShutdown('personal_secrets.hooks', once(registerPersonalSecretHooks))
+  // SHW-9: and a sign-in of the browser that was their own, and not one of a test account, holds for nobody any more
+  const removeBrowserSignIns = once(() => registerBrowserSignInHooks(deps.browserSignIns))
+  deps.lifecycle.onShutdown('browser_sign_ins.hooks', async () => removeBrowserSignIns())
   const studioRegistryOn = (orgId: string): boolean => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.lib', { orgId })
   // LIB-1: nobody answers any more for the agents of somebody who is no member, and the Owners and Admins hear so
   const removeLeavers = once(() => registerStudioRegistryLeavers({ notifier: deps.notifier, enabled: studioRegistryOn }))
@@ -1473,6 +1478,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     startKnowledgeChunksGauge({ db, gauge: metrics.knowledgeChunks, waiting: deps.embedder ? metrics.knowledgePassagesWaiting : null, lifecycle: deps.lifecycle, logger })
     // WEB-16: source sign-in rows go a day after they expired
     registerSourceSignInJobs(registry)
+    registerBrowserSignInJobs(registry, deps.browserSignIns)
     registerAddressListJobs(registry)
     registerCloudSignInJobs(registry)
     registerMessageRuleJobs(registry)

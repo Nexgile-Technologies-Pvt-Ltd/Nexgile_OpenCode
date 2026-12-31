@@ -36,7 +36,8 @@ export const SIGN_IN_CHANNELS = {
   RESTORE_STORAGE: 'browser-page:restore-storage',
 } as const
 
-export type BrowserSignInAction = 'save' | 'dismiss' | 'forget'
+/** `share` is for cloud workspaces alone (SHW-9): a sign-in on somebody's own machine is never given to their organisation. */
+export type BrowserSignInAction = 'save' | 'dismiss' | 'forget' | 'share'
 
 interface SignInRecord {
   environment: string
@@ -307,6 +308,7 @@ async function exportState(instance: BrowserInstance, environment: BrowserEnviro
 
 /** Save, Not now or Forget, from the Browser panel's sign-in bar. */
 export async function signInAction(this: BrowserPaneManager, id: string, action: BrowserSignInAction): Promise<{ ok: boolean; error?: string }> {
+  if (action === 'share') return { ok: false, error: 'Only the browser of a cloud workspace can share a sign-in with the organisation.' }
   const instance = this.instances.get(id)
   const state = instance ? states.get(instance) : undefined
   const record = state?.currentEnvironment ? state.signIns.get(state.currentEnvironment) : undefined

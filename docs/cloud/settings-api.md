@@ -321,6 +321,7 @@ Scopes: `settings_workspaces:read` and `settings_workspaces:write`.
 | An outside service that is asked whether new code is like public code | Fingerprints of the code go there: a person who has just signed in reads what goes there and agrees to it. |
 | Taking a library away, and the rule that deletes files which are gone at their source | Files go for good with it: an Owner or Admin decides it on the page. |
 | Installing the app on GitHub | GitHub asks the person who installs it, in the browser. |
+| A sign-in of the browser at a test environment for every workspace | Somebody signs in there in a browser first, and an administrator who is signed in says for how long it holds for all. |
 | Connecting a chat program, and whose account is whose there | The chat program asks the person who connects it, in the browser. |
 | Plan and payment | It is a purchase: a person makes it at the payment provider, and says where the invoices go. |
 | Opening a new part of Studio, and who is in charge of Studio | Whoever opens a part says why, and that stands beside it. |

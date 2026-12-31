@@ -587,6 +587,7 @@ const [
   { startPersonGit },
   { startPublicCodeCheck },
   { createPersonSources },
+  { BrowserSignIns },
   { createWorkspacePeople, STALE_MS },
   { personRefusal, setPersonRights, stillMay },
   { createRepositoryWiki },
@@ -661,6 +662,7 @@ const [
   import('./person-git/start.ts'),
   import('./public-code/index.ts'),
   import('./person-sources/start.ts'),
+  import('./browser-sign-ins.ts'),
   import('./workspace-people.ts'),
   import('@nexgile/shared/agent/person-rights'),
   import('./repository-wiki.ts'),
@@ -1554,6 +1556,16 @@ const used = (): void => {
 // inbound sockets, which the dev-server host lists (`terminals`, made below; nothing asks before the first session)
 let devServerSockets: RunnerTerminalsT | null = null
 const portRouter = createRunnerPortRouter({ inboundSockets: () => [...(devServerSockets?.inboundSockets() ?? []), ...(machine?.inboundSockets() ?? []), ...(webEditors?.inboundSockets() ?? [])] })
+// SHW-9: the sign-ins of test environments that hold for the whole organisation, and what the browsers here have of them
+const sharedBrowserSignIns = platformApi && session && !building
+  ? new BrowserSignIns({
+    configDir: cfg.configDir,
+    api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs: 8_000, logs: 'failures' }),
+    token: session.token,
+    browsers: () => browserManager,
+  })
+  : null
+let browserManager: Pick<import('@nexgile/browser-host').HeadlessBrowserPaneManager, 'sharedSignInIds' | 'sharedSignInsEnded'> | null = null
 const browserHost = await createHeadlessBrowserHost({
   configDir: cfg.configDir,
   runnerMode: cfg.mode,
@@ -1563,6 +1575,7 @@ const browserHost = await createHeadlessBrowserHost({
   ...(secrets.browseSecret ? { browseSecret: secrets.browseSecret } : {}),
   memberOf: sessionId => browserSessions?.sessions.get(sessionId)?.startedBy ?? null,
   signInsRefusal: ({ sessionId, member }) => (sessionId ? personRefusal(sessionId, 'sign_ins') : people.refusal(member ? [member] : people.everybody(), 'sign_ins')),
+  ...(sharedBrowserSignIns ? { sharedSignIns: sharedBrowserSignIns } : {}),
   projectFolderOf: (sessionId, workspaceId) => {
     const sm = browserSessions
     const managed = sm?.sessions.get(sessionId)
@@ -1575,6 +1588,7 @@ const browserHost = await createHeadlessBrowserHost({
   // RUN-08's kill switch: the host reads `cloud.browser_tool` in the heartbeat's `disabledFeatures` itself
   ports: portRouter,
 }).catch((error: unknown) => fail(`the agent's browser could not be set up: ${error instanceof Error ? error.message : String(error)}`, 1))
+browserManager = browserHost.manager
 // AGT-8: a Specs agent workspace's web reader (`NEXGILE_SPECS_WEB_SEARCH=on`): a Chromium of its own, started on the
 // first page, through the gateway's browse listener; null in any other workspace (specs:agentWebOpen answers no_browser)
 const webReader = await createRunnerWebReader({
@@ -2441,6 +2455,7 @@ if (platformApi && session) {
       await innerSystems?.onHeartbeat(answer.systemsVersion)
       await personSources?.onHeartbeat(answer.personSourcesVersion)
       cloudSignIns?.onHeartbeat(answer.cloudSignInsVersion)
+      void sharedBrowserSignIns?.onHeartbeat(answer.browserSignInsVersion)
       // WEB-17: the organisation changed its shared connections or policies
       await orgAi?.onHeartbeat(answer.aiSettingsVersion)
       const protector = credentials.protector

@@ -1023,6 +1023,22 @@ curl 'http://127.0.0.1:4130/incidents/_dev/record?run=night-1'                  
 The source of the workspace is `http://host.docker.internal:4130/incidents/night-1/mcp` with the token `made-up-grafana-token` (a workspace in a container; `127.0.0.1` for the host runner). The fake AI
 model plays the agent (`infra/dev/made-up-investigator.ts`): it asks the sources and gives the report that a careful person would write.
 
+## A made-up test environment to sign in to
+
+[Sign-ins of the browser](browser-sign-ins.md) need a site that asks for one. `fake-oauth-mcp` has as many as you like at `http://host.docker.internal:4130/test-shop/<name>`: each name is a shop
+of its own, made when somebody opens it (`infra/dev/fake-test-shop.ts`). The user is `buyer@shop.test`, the password `made-up-shop-word-41`, and the key of its authenticator `JBSWY3DPEHPK3PXP`.
+A workspace in a container reaches it when the organisation allows `host.docker.internal` under **Settings > Network access**. Name it in `.nexgile/browser.json`:
+
+```json
+{ "environments": { "staging": { "kind": "staging", "url": "http://host.docker.internal:4130/test-shop/web", "accounts": { "buyer": { "username": "buyer@shop.test", "password": "secret:SHOP_PASSWORD" } } } } }
+```
+
+```sh
+curl http://127.0.0.1:4130/test-shop/_dev/web                      # how many are signed in, and each try: whether it got in
+curl -d '{"end":true}' http://127.0.0.1:4130/test-shop/_dev/web    # every session ends, as with a site that ends them after an hour
+curl -d '{"password":"another"}' http://127.0.0.1:4130/test-shop/_dev/web    # also "code": true, "riddle": true, "tied": true, "hours": 1, "slowMs": 5000
+```
+
 ## A made-up shop to ask
 
 [Databases that a chat can ask](data-connections.md) need a database. This makes one in the PostgreSQL of the stack: customers, orders, articles

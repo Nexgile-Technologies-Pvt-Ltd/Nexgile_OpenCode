@@ -757,6 +757,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['relay.systems', 'MCH-12'],
   ['relay.*', 'SRC-10'],
   ['network.systems.*', 'MCH-12'],
+  ['browserSignIns.*', 'SHW-9'],
+  ['runner.browserSignIns.*', 'SHW-9'],
   ['personSources.*', 'CTL-7'],
   ['addressList.*', 'CTL-4'],
   ['me.waysBack.*', 'CTL-4'],

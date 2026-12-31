@@ -487,6 +487,14 @@ const AI_STOP_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['policy', 'web.settings.ai.lastErrorDataPolicy'],
 ])
 
+const BROWSER_STOP_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['no_form', 'web.notifications.inbox.browserSignIn.noForm'],
+  ['not_let_in', 'web.notifications.inbox.browserSignIn.notLetIn'],
+  ['asks_more', 'web.notifications.inbox.browserSignIn.asksMore'],
+  ['not_open', 'web.notifications.inbox.browserSignIn.notOpen'],
+  ['refused', 'web.notifications.inbox.browserSignIn.refused'],
+])
+
 const GIT_ACCOUNT_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['asked', 'web.notifications.inbox.gitAccount.asked'],
   ['several', 'web.notifications.inbox.gitAccount.several'],
@@ -587,6 +595,11 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   // The connection is the item's subject
   'ai.connection_failing': ({ stop }) => {
     const key = AI_STOP_KEYS.get(stop)
+    return key ? { key, values: {} } : null
+  },
+  // SHW-9: the address is the item's subject
+  'browser.sign_in_stopped': ({ why }) => {
+    const key = BROWSER_STOP_KEYS.get(why)
     return key ? { key, values: {} } : null
   },
   // SCN-1: the repository is the item's subject

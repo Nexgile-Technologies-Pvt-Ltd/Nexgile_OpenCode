@@ -98,6 +98,20 @@ export const TABLE_FILES: Record<string, TableFile> = {
       from person_sources where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
+  browser_sign_ins: {
+    columns: ['id', 'org_id', 'environment', 'address', 'kind', 'sites', 'account', 'days', 'saved_by', 'saved_at', 'renewed_at', 'expires_at', 'ended_at', 'ended_by', 'end_reason'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_browser_sign_ins')<Row>`
+      select id, org_id, environment, address, kind, sites, account, days, saved_by, saved_at, renewed_at, expires_at, ended_at, ended_by, end_reason
+      from browser_sign_ins where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  browser_sign_in_uses: {
+    columns: ['id', 'org_id', 'sign_in_id', 'workspace_id', 'used_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_browser_sign_in_uses')<Row>`
+      select id, org_id, sign_in_id, workspace_id, used_at
+      from browser_sign_in_uses where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
   join_requests: {
     columns: ['id', 'org_id', 'user_id', 'email', 'name', 'note', 'created_at', 'expires_at', 'decided_at', 'decided_by', 'accepted', 'role'],
     page: (tx, after, limit) => tx.named('privacy.export_t_join_requests')<Row>`

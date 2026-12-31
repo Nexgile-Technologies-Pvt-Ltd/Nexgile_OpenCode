@@ -775,6 +775,18 @@
   "git_person_apps": {
     "optional": true
   },
+  "browser_sign_ins": {
+    "optional": true
+  },
+  "browser_sign_in_offers": {
+    "optional": true
+  },
+  "browser_sign_in_uses": {
+    "optional": true
+  },
+  "browser_production_places": {
+    "optional": true
+  },
   "person_sources": {
     "optional": true
   },

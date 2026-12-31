@@ -1872,6 +1872,10 @@ export interface BrowserSignInInfo {
   saved?: { savedAt: number; expiresAt: number }
   /** This browser session opened with it. */
   restored?: { savedAt: number }
+  /** SHW-9: an Owner or Admin can share the sign-in of this environment with the organisation (`browser-pane:sign-in` with `share`). */
+  mayShare?: true
+  /** This browser opened it with the sign-in of the organisation. `endsAt` null: made for this workspace alone. */
+  forAll?: { savedAt: number; endsAt: number | null }
 }
 
 // ---------------------------------------------------------------------------

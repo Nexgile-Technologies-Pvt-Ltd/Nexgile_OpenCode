@@ -595,6 +595,21 @@ happens then.
 - **How to see that it works**: `message_rules_service_away` in the platform's log says that a checking service of an organisation did not answer (with
   the ids of the organisation and the rule, never an address or a text), `message_rules_no_model` that no model could be asked for a subject.
 
+### cloud.org_sign_ins
+
+Not a kill switch: the rollout of sign-ins of the browser that hold for the whole organisation (SHW-9, [the guide](../cloud/browser-sign-ins.md)), off by default.
+While it is on for an organisation, its Owners and Admins share a sign-in at a test environment from the browser of a workspace, and every workspace whose approved
+project file names the same environment at the same address opens it signed in.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.org_sign_ins --allow-org <slug> …`. Nothing changes until an Owner or Admin shares one.
+- **When to take it away**: a workspace got a sign-in that is not for it, which must never happen; cookies or a password stood where they do not belong; or signing in
+  again by itself locks accounts at a test environment. `bun run admin flags kill cloud.org_sign_ins …`, or `--remove-allow-org <slug>` for one organisation. To stop
+  a single one, an Owner or Admin ends it under **Settings, Browser sign-ins**.
+- **What people see**: the page and the button **For the whole organisation** are gone. Within a minute the browsers that opened an environment with a shared
+  sign-in are signed out of it, and a workspace signs in for itself, as before.
+- **What keeps working**: the browser, the test accounts of each workspace, and the sign-ins that a workspace keeps for itself.
+- **Back on**: `--allow-org <slug>` again. What was shared is as it was, unless its days are over.
+
 ### cloud.own_roles
 
 Not a kill switch: the rollout of roles that an organisation puts together itself (CTL-3, [the guide](../cloud/roles.md)), off by default. While it is

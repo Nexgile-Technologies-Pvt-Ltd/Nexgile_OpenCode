@@ -211,6 +211,8 @@ export const RunnerHeartbeatResponse = z.object({
   systemsVersion: z.string().min(1).max(64).optional(),
   /** CTL-7: another one when something else holds for the sources that people sign in to themselves; absent: nothing does, or it is off. */
   personSourcesVersion: z.string().min(1).max(64).optional(),
+  /** SHW-9: another one when a sign-in of the browser that holds for the whole organisation changed (browser-sign-ins.ts); absent: the switch is off. */
+  browserSignInsVersion: z.string().min(1).max(64).optional(),
   /** CTL-6: another one when other sets of rules hold for some work here (rules.ts), or theirs changed; absent: the switch is off. */
   rulesVersion: z.string().min(1).max(64).optional(),
   /** MCH-13: another one when a sign-in to a cloud account that can count here changed (cloud-sign-ins.ts); absent: the switch is off. */

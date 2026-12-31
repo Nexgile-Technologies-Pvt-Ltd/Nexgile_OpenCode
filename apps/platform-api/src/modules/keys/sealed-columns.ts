@@ -34,6 +34,8 @@ export const LEAVE_BY_THEMSELVES: Record<string, string> = {
   'connected_system_sign_ins.verifier_encrypted': 'good for 10 minutes; deleted when the person comes back, at the latest by the daily job source_sign_ins.sweep',
   'person_git_sign_ins.verifier_encrypted': 'good for 15 minutes; deleted when the person comes back, at the latest by the daily job git.person_accounts.sweep',
   'person_source_tries.verifier_encrypted': 'good for 10 minutes; deleted when the person comes back, at the latest by the daily job source_sign_ins.sweep',
+  'browser_sign_in_offers.state_encrypted': 'good for 15 minutes; deleted when it is shared, at the latest by the hourly job browser_sign_ins.sweep',
+  'browser_sign_in_offers.accounts_encrypted': 'as the state of the same offer',
   'cowork_chat_installs.credential_encrypted': 'good for 10 minutes; deleted when the person comes back from the chat program, or begins again',
   'email_outbox.data_encrypted': 'emptied when the e-mail is sent or given up',
   'relay_orders.order_encrypted': 'deleted when the order ends, at the latest when it expires',
@@ -202,6 +204,26 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       where org_id = ${tx.orgId} and repository_id::text || ':' || kind > ${after} and substring(key_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
     write: (tx, r, next) => tx.named('keys.sealed_hosted_code_write')`
       update hosted_code_files set key_encrypted = ${next} where org_id = ${tx.orgId} and repository_id::text || ':' || kind = ${r.id} and key_encrypted = ${r.value}`,
+  },
+  {
+    // SHW-9: the cookies and the site storage of a sign-in that holds for the whole organisation
+    name: 'browser_sign_ins.state_encrypted',
+    label: 'browser-sign-in',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_browser_sign_in_read')<SealedRow>`
+      select id::text as id, state_encrypted as value from browser_sign_ins
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(state_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_browser_sign_in_write')`
+      update browser_sign_ins set state_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and state_encrypted = ${r.value}`,
+  },
+  {
+    // SHW-9: the test account with which it signs in again
+    name: 'browser_sign_ins.account_encrypted',
+    label: 'browser-sign-in-account',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_browser_account_read')<SealedRow>`
+      select id::text as id, account_encrypted as value from browser_sign_ins
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(account_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_browser_account_write')`
+      update browser_sign_ins set account_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and account_encrypted = ${r.value}`,
   },
   {
     name: 'person_source_sign_ins.tokens_encrypted',

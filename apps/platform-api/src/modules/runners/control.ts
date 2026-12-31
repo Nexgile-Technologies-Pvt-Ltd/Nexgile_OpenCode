@@ -174,6 +174,8 @@ export interface RunnerControlOptions {
   phones?: (tx: OrgTx) => Promise<RunnerPhones | undefined>
   /** CTL-7: what holds for the sources that people sign in to themselves; nothing does when left out. */
   personSources?: () => { forRunner(tx: OrgTx, workspaceId: string): Promise<{ version: string } | null> }
+  /** SHW-9: the sign-ins of the browser that hold for the whole organisation; none when left out. */
+  browserSignIns?: () => { forRunner(tx: OrgTx): Promise<string | null> }
   /** What runs the runner's workspace (`RunnerServices.providerOf`): the runner's view of the platform's URLs. */
   providerOf: (ws: Pick<WorkspaceRow, 'orgId' | 'ownMachineId'>) => RunnerProvider | null
   keys: Pick<KeyServices, 'workspaceKeys' | 'secrets' | 'signWithPlatformKey'>
@@ -503,6 +505,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         // customer is in a network of theirs, and its own administrator says what workspaces there reach (MCH-9, `network.reach`): no relay leads around that
         const systems = p.ownMachineId ? undefined : await o.systems?.().forRunner(tx, p.homeWorkspaceId)
         const systemsVersion = systems && systems.open.length + systems.closed.length > 0 ? systems.version : undefined
+        const browserSignInsVersion = (await o.browserSignIns?.().forRunner(tx)) ?? undefined
         const personSourcesVersion = (await o.personSources?.().forRunner(tx, p.homeWorkspaceId))?.version
         const containers = await o.containers?.(tx)
         const phones = await o.phones?.(tx)
@@ -513,7 +516,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const cloudSignIns = await cloudSignInsVersion(tx, p.homeWorkspaceId)
         // CTL-8: the same for the own secrets of the people who work here
         const personalSecrets = await personalSecretsVersion(tx, p.homeWorkspaceId, o.now())
-        return { ws, diskWarning, systemsVersion, personSourcesVersion, rules, cloudSignIns, personalSecrets, containers, phones, people, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
+        return { ws, diskWarning, systemsVersion, personSourcesVersion, browserSignInsVersion, rules, cloudSignIns, personalSecrets, containers, phones, people, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
       },
       { name: 'runners.heartbeat' },
     )
@@ -535,6 +538,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       ...features,
       ...(out.spend ? { spend: out.spend } : {}),
       ...(out.systemsVersion !== undefined ? { systemsVersion: out.systemsVersion } : {}),
+      ...(out.browserSignInsVersion !== undefined ? { browserSignInsVersion: out.browserSignInsVersion } : {}),
       ...(out.personSourcesVersion !== undefined ? { personSourcesVersion: out.personSourcesVersion } : {}),
       ...(out.rules !== undefined ? { rulesVersion: out.rules } : {}),
       ...(out.cloudSignIns !== undefined ? { cloudSignInsVersion: out.cloudSignIns } : {}),

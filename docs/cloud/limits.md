@@ -70,6 +70,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `billing.plans.list` (GET /api/v1/orgs/:orgId/billing/plans) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.portal` (POST /api/v1/orgs/:orgId/billing/portal) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.webhook` (POST /api/v1/webhooks/billing/:provider) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `browserSignIns.end` (DELETE /api/v1/orgs/:orgId/browser-sign-ins/:signInId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-9 |
+| `browserSignIns.list` (GET /api/v1/orgs/:orgId/browser-sign-ins) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-9 |
+| `browserSignIns.offer` (GET /api/v1/orgs/:orgId/browser-sign-ins/offers/:offerId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-9 |
+| `browserSignIns.renew` (POST /api/v1/orgs/:orgId/browser-sign-ins/:signInId/renew) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-9 |
+| `browserSignIns.share` (POST /api/v1/orgs/:orgId/browser-sign-ins) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-9 |
+| `browserSignIns.uses` (GET /api/v1/orgs/:orgId/browser-sign-ins/:signInId/uses) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-9 |
 | `budgets.answer` (POST /api/v1/orgs/:orgId/budgets/requests/:requestId/answer) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.ask` (POST /api/v1/orgs/:orgId/budgets/requests) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.ask.back` (DELETE /api/v1/orgs/:orgId/budgets/requests/:requestId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
@@ -627,6 +633,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `ruleSets.update` (PATCH /api/v1/orgs/:orgId/rule-sets/:setId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-6 |
 | `runner.aiSettings` (GET /internal/v1/runner/ai-settings) | runner instance | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `runner.allWork` (POST /internal/v1/runner/work) | runner instance | 180 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-8 |
+| `runner.browserSignIns.account` (POST /internal/v1/runner/browser-sign-ins/account) | runner instance | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-9 |
+| `runner.browserSignIns.held` (POST /internal/v1/runner/browser-sign-ins/held) | runner instance | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-9 |
+| `runner.browserSignIns.offer` (POST /internal/v1/runner/browser-sign-ins/offer) | runner instance | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SHW-9 |
+| `runner.browserSignIns.open` (POST /internal/v1/runner/browser-sign-ins/open) | runner instance | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-9 |
+| `runner.browserSignIns.renewed` (POST /internal/v1/runner/browser-sign-ins/renewed) | runner instance | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-9 |
 | `runner.chatMoves.begin` (POST /internal/v1/runner/chat-moves/:moveId/begin) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `runner.chatMoves.content` (GET /internal/v1/runner/chat-moves/:moveId/content) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `runner.chatMoves.finish` (POST /internal/v1/runner/chat-moves/:moveId/finish) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
@@ -3069,6 +3080,11 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `relay.systems` | request | 2 MiB | — | 413 `payload_too_large` | MCH-12 |
 | A request body of `relay.work` | request | 64 KiB | — | 413 `payload_too_large` | SRC-10 |
 | A request body of `runner.allWork` | request | 1 MiB | — | 413 `payload_too_large` | CLI-8 |
+| A request body of `runner.browserSignIns.account` | request | 1 MiB | — | 413 `payload_too_large` | SHW-9 |
+| A request body of `runner.browserSignIns.held` | request | 1 MiB | — | 413 `payload_too_large` | SHW-9 |
+| A request body of `runner.browserSignIns.offer` | request | 4 MiB | — | 413 `payload_too_large` | SHW-9 |
+| A request body of `runner.browserSignIns.open` | request | 1 MiB | — | 413 `payload_too_large` | SHW-9 |
+| A request body of `runner.browserSignIns.renewed` | request | 4 MiB | — | 413 `payload_too_large` | SHW-9 |
 | A request body of `runner.chatMoves.begin` | request | 1 MiB | — | 413 `payload_too_large` | CLI-5 |
 | A request body of `runner.chatMoves.finish` | request | 1 MiB | — | 413 `payload_too_large` | CLI-5 |
 | A request body of `runner.chatMoves.part` | request | 5 MiB | — | 413 `payload_too_large` | CLI-5 |

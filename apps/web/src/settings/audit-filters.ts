@@ -91,6 +91,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'person_source',
   'llm_connection',
   'browser_secret',
+  'browser_sign_in',
   'browser_project_file',
   'ai_connection',
   'ai_dictation',

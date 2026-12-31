@@ -4565,6 +4565,21 @@ Rollout flag `cloud.private_network` (off; [kill switches](../../docs/runbooks/k
 `relay_tunnel_open_seconds`, `relay_tunnel_bytes_total`. Tests: `systems.integration.ts`, and `tunnels.integration.ts` with two copies of this
 service in one process.
 
+### Browser sign-ins for the whole organisation
+
+`src/modules/browser-sign-ins/` (SHW-9, #2347; migration `0772_browser_sign_ins.sql`; guide [docs/cloud/browser-sign-ins.md](../../docs/cloud/browser-sign-ins.md)) keeps the
+sign-ins at test environments that an Owner or Admin shares, and gives them to the runners whose approved project file names the same environment at the same address.
+
+- **Two steps.** A runner brings an offer (`runner.browserSignIns.offer`), sealed for 15 minutes. The person who pressed the button shares it with their own session
+  (`browserSignIns.share`): so the right, a second look at the sign-in of the person and the audit log are those of every other route, and a runner alone can never share one.
+- **`browserAddress`** (platform-client) writes an address the same way on both sides: protocol, host, port and path, without a slash at the end. An address of the machine itself has none.
+- **One at a time.** `open` locks the place (environment and address), and gives one runner the turn to sign in again for 90 seconds. An answer after that changes nothing.
+  Three tries that went wrong stop it until **Renew** or a new sign-in, and the Owners and Admins are told (`browser.sign_in_stopped`).
+- **Production.** Every question of a runner names what its file marks as production. These addresses are kept (`browser_production_places`), end a sign-in that is there, and refuse a new one.
+- **`browser_sign_ins.sweep`** (hourly) ends what is over and deletes offers, uses after 90 days, and what ended 30 days ago.
+
+Rollout flag `cloud.org_sign_ins` (off; [kill switches](../../docs/runbooks/kill-switches.md)). Audit: `browser_sign_in.shared`, `.renew_asked`, `.renewed`, `.ended`.
+
 ### Own sign-ins at sources
 
 `src/modules/person-sources/` (CTL-7, #2387; migration `0666_person_sources.sql`; guide

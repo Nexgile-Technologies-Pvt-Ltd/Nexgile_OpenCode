@@ -71,6 +71,7 @@ import { CLOUD_SIGN_IN_ROUTES, IDENTITY_ROUTES } from './schemas/cloud-sign-ins.
 import { RULE_SET_ROUTES } from './schemas/rule-sets.ts'
 import { MESSAGE_RULE_ROUTES } from './schemas/message-rules.ts'
 import { NETWORK_ROUTES } from './schemas/private-network.ts'
+import { BROWSER_SIGN_IN_ROUTES } from './schemas/browser-sign-ins.ts'
 import { PERSON_SOURCE_ROUTES } from './schemas/person-sources.ts'
 import { PERSONAL_SECRET_ROUTES } from './schemas/personal-secrets.ts'
 import { ADDRESS_LIST_ROUTES } from './schemas/address-list.ts'
@@ -496,6 +497,7 @@ export const ROUTES = {
   ...NETWORK_ROUTES,
   ...PERSON_SOURCE_ROUTES,
   ...PERSONAL_SECRET_ROUTES,
+  ...BROWSER_SIGN_IN_ROUTES,
   // CTL-4: from which addresses the organisation is reached
   ...ADDRESS_LIST_ROUTES,
   ...KNOWLEDGE_PRIVATE_ROUTES,

@@ -108,6 +108,8 @@ export interface WorkspaceAppPageProps {
   publishing?: AppHost['publishing']
   /** CLI-6: its chats go on at the person's computer. */
   computer?: AppHost['computer']
+  /** SHW-9: a sign-in of its browser holds for the whole organisation. */
+  browserSignIns?: AppHost['browserSignIns']
   /** SHW-6: the editor in the browser. */
   webEditor?: AppHost['webEditor']
   /** CTL-7: signing in to its sources with an account of one's own. */
@@ -126,7 +128,7 @@ export interface WorkspaceAppPageProps {
 
 let mountedOnce = false
 
-export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess, workspaceRights, memberId, featureFlags, libraryOrganisation, PullRequestReview, useAnswerHandoffs, taskStarts, ownUse, dictation, threadMachines, previews, publishing, computer, webEditor, sourceSignIns, databases, chatShares, rules, allWork, ownComputers, cowork, connectingFallback }: WorkspaceAppPageProps) {
+export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess, workspaceRights, memberId, featureFlags, libraryOrganisation, PullRequestReview, useAnswerHandoffs, taskStarts, ownUse, dictation, threadMachines, previews, publishing, computer, browserSignIns, webEditor, sourceSignIns, databases, chatShares, rules, allWork, ownComputers, cowork, connectingFallback }: WorkspaceAppPageProps) {
   const { t } = useTranslation()
   // What this page reads its words from: under a personal space's route it asks for the personal wording
   const wording = usePageWording()
@@ -147,8 +149,8 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
     return () => observer.disconnect()
   }, [])
   // Read at each attempt, so a new callback from the parent never reconnects by itself
-  const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, workspaceRights, memberId, featureFlags, libraryOrganisation, PullRequestReview, useAnswerHandoffs, taskStarts, ownUse, dictation, threadMachines, previews, publishing, computer, webEditor, sourceSignIns, databases, chatShares, rules, allWork, ownComputers, wording })
-  props.current = { connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, workspaceRights, memberId, featureFlags, libraryOrganisation, PullRequestReview, useAnswerHandoffs, taskStarts, ownUse, dictation, threadMachines, previews, publishing, computer, webEditor, sourceSignIns, databases, chatShares, rules, allWork, ownComputers, wording }
+  const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, workspaceRights, memberId, featureFlags, libraryOrganisation, PullRequestReview, useAnswerHandoffs, taskStarts, ownUse, dictation, threadMachines, previews, publishing, computer, browserSignIns, webEditor, sourceSignIns, databases, chatShares, rules, allWork, ownComputers, wording })
+  props.current = { connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, workspaceRights, memberId, featureFlags, libraryOrganisation, PullRequestReview, useAnswerHandoffs, taskStarts, ownUse, dictation, threadMachines, previews, publishing, computer, browserSignIns, webEditor, sourceSignIns, databases, chatShares, rules, allWork, ownComputers, wording }
 
   useEffect(() => {
     // The shared app mounts once per page load (FND-03's host is installed once)
@@ -222,6 +224,7 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
         previews: props.current.previews,
         publishing: props.current.publishing,
         computer: props.current.computer,
+        browserSignIns: props.current.browserSignIns,
         webEditor: props.current.webEditor,
         sourceSignIns: props.current.sourceSignIns,
         databases: props.current.databases,

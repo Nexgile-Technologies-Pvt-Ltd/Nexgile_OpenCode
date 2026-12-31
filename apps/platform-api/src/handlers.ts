@@ -101,6 +101,7 @@ import { skillsLibraryRunnerHandlers } from './skills-library/runner-routes.ts'
 import { coworkRunnerHandlers } from './cowork/routes.ts'
 import { personGitRunnerHandlers } from './modules/git/person/runner-routes.ts'
 import { addressListHandlers } from './modules/address-lists/handlers.ts'
+import { browserSignInHandlers } from './modules/browser-sign-ins/handlers.ts'
 import { personSourceHandlers } from './modules/person-sources/handlers.ts'
 import { personalSecretHandlers } from './modules/personal-secrets/handlers.ts'
 import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
@@ -286,6 +287,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...publicCodeRunnerHandlers(deps),
     ...personSourceHandlers(deps),
     ...personalSecretHandlers(deps),
+    ...browserSignInHandlers(deps),
     ...addressListHandlers(deps),
     ...taskStartHandlers(deps),
     ...taskTriggerHandlers(deps),

@@ -1383,6 +1383,18 @@ MCP server, an API source discovered from `baseUrl` and an API source with an `a
 refresh before each use near expiry (rotation checked), an expired token, the owner's revoke at the server (editors and
 viewers refused) and a grant revoked at the server behind the runner's back.
 
+### Sign-ins of the browser for the whole organisation (SHW-9)
+
+An Owner or Admin can share a sign-in at a test environment with every workspace ([browser-sign-ins.md](../../docs/cloud/browser-sign-ins.md)).
+`src/browser-sign-ins.ts` is the connection to the platform; what a browser does with a sign-in is in `packages/browser-host/src/shared-sign-ins.ts`:
+
+- **The heartbeat** brings `browserSignInsVersion`, another word whenever something changed. Then the runner says which sign-ins its browsers have, and takes those out that
+  ended. While the platform is away the browsers keep what they have, and the next heartbeat asks again. No version: it is switched off, and all of them go out.
+- **A question of the browser** (what is there for this environment, the test account by its name) is asked three times at most, because a person or an agent waits. What
+  this runner made anew is brought to the platform for as long as its turn lasts, 90 seconds.
+- **`browser-sign-ins.json`** of the config folder names the sign-ins that the profiles on disk have, by their numbers: so one that ended while the workspace slept is
+  taken out when it wakes. No cookie and no password is in it, nor in a line of the log (`browser_sign_ins.*`).
+
 ### Sources that each person signs in to themselves (CTL-7)
 
 An Owner or Admin can choose for a source that each person uses their own account there

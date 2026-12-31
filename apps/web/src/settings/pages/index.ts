@@ -59,6 +59,8 @@ registerOrgSettingsPage({ id: 'published-pages', group: 'security', titleKey: 'w
 registerOrgSettingsPage({ id: 'shared-chats', group: 'security', titleKey: 'web.titles.sharedChats', order: 62, action: 'org.update', flag: 'cloud.shared_chats', teamOnly: true, load: () => import('./SharedChatsPage') })
 // CLI-7: how far people may let their own chats use folders of their computers
 registerOrgSettingsPage({ id: 'own-computers', group: 'security', titleKey: 'web.titles.ownComputers', order: 63, action: 'org.update', flag: 'cloud.local_folder', load: () => import('./OwnComputersPage') })
+// SHW-9: the browser's sign-ins at test environments that hold for the whole organisation
+registerOrgSettingsPage({ id: 'browser-sign-ins', group: 'security', titleKey: 'web.settings.browserSignIns.title', order: 64, action: 'org.update', flag: 'cloud.org_sign_ins', load: () => import('./BrowserSignInsPage') })
 // WEB-18. API tokens: owners and admins.
 registerOrgSettingsPage({ id: 'api-tokens', group: 'security', titleKey: 'web.settings.apiTokens.title', order: 70, action: 'api_token.service.manage', load: () => import('./ApiTokensPage') })
 // Every member sees the plan block; the meters and the daily view need `usage.read` (owners and admins).

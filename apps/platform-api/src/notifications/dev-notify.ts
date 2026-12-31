@@ -115,6 +115,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { installationId: crypto.randomUUID(), host: 'gitlab.example.test', label: 'development', expiresAt: at(14 * day) }
     case 'knowledge.connection_ending':
       return { connectionId: crypto.randomUUID(), name: 'Company handbook', system: 'sharepoint', kind: 'ends', on: at(14 * day), closesOn: at(21 * day) }
+    case 'browser.sign_in_stopped':
+      return { signInId: crypto.randomUUID(), name: 'staging.shop.test', environment: 'staging', why: 'not_let_in' }
     case 'knowledge.relay_away':
       return { connectionId: crypto.randomUUID(), name: 'Company network', since: at(-3_600_000) }
     case 'data.answer':

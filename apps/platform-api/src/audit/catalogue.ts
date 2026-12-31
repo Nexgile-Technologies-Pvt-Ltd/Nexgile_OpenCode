@@ -67,6 +67,7 @@ import {
   AI_WORKSPACE_SCOPES,
   AuditExportFilters as AuditExportFiltersSchema,
   ATTACHMENT_TARGET_TYPES,
+  BROWSER_SIGN_IN_ENDS,
   AUTOMATION_ACTION_TYPES,
   AUTOMATION_EDIT_FIELDS,
   SKILL_PROPOSAL_KINDS,
@@ -678,6 +679,9 @@ const WrittenRules = {
 }
 /** A DNS name or `*.` wildcard of the egress allow list (PLT-04 `EgressHost`, at most 253 characters). */
 const Host = z.string().max(253)
+const BrowserEnvironmentName = z.string().max(32)
+/** Its first 200 characters: the whole one stands at the sign-in. */
+const BrowserEnvironmentAddress = z.string().max(200)
 /** PLT-07: workspace kinds, resource classes, states and the reason codes of desired-state changes. */
 const WorkspaceKind = z.enum(WORKSPACE_KINDS)
 const ResourceClass = z.enum(RESOURCE_CLASS_NAMES)
@@ -1021,6 +1025,30 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ kind: z.enum(PERSON_SOURCE_KINDS), user_id: Uuid }),
     description: "CTL-7: a source does not take a person's own sign-in any more, and they have to sign in again.",
     sample: { kind: 'mcp', user_id: '0197f3a2-7c1e-7b3a-9d2f-1a2b3c4d5e6f' },
+  },
+  'browser_sign_in.shared': {
+    targetType: 'browser_sign_in',
+    details: z.strictObject({ environment: BrowserEnvironmentName, address: BrowserEnvironmentAddress, workspace_id: Uuid, days: z.number().int().min(1).max(30), account: z.string().max(100).nullable(), again: z.boolean() }),
+    description: "SHW-9: an Owner or Admin shared a sign-in of the browser at a test environment with the whole organisation, from the browser of `workspace_id`, for `days`. `account`: the test account that makes it new when it ended. `again`: in the place of one that held.",
+    sample: { environment: 'staging', address: 'https://test.shop.example', workspace_id: '0197f3a2-7c1e-7b3a-9d2f-1a2b3c4d5e6f', days: 7, account: 'buyer', again: false },
+  },
+  'browser_sign_in.renew_asked': {
+    targetType: 'browser_sign_in',
+    details: z.strictObject({ environment: BrowserEnvironmentName, address: BrowserEnvironmentAddress }),
+    description: 'SHW-9: an Owner or Admin asked for a new sign-in: the old cookies were deleted, and the next workspace that opens the environment signs in again with the test account.',
+    sample: { environment: 'staging', address: 'https://test.shop.example' },
+  },
+  'browser_sign_in.renewed': {
+    targetType: 'browser_sign_in',
+    details: z.strictObject({ environment: BrowserEnvironmentName, address: BrowserEnvironmentAddress, workspace_id: Uuid, account: z.string().max(100) }),
+    description: 'SHW-9: the browser of `workspace_id` signed in again by itself with the shared test account, and the new sign-in holds for the whole organisation.',
+    sample: { environment: 'staging', address: 'https://test.shop.example', workspace_id: '0197f3a2-7c1e-7b3a-9d2f-1a2b3c4d5e6f', account: 'buyer' },
+  },
+  'browser_sign_in.ended': {
+    targetType: 'browser_sign_in',
+    details: z.strictObject({ environment: BrowserEnvironmentName, address: BrowserEnvironmentAddress, reason: z.enum(BROWSER_SIGN_IN_ENDS) }),
+    description: "SHW-9: a shared sign-in of the browser ended, and its cookies and its test account were deleted: by an Owner or Admin, because its days were over, because the environment did not take it any more, because the person whose own sign-in it was left, or because a project file marks its address as production.",
+    sample: { environment: 'staging', address: 'https://test.shop.example', reason: 'person' },
   },
   'org.specs_web_search_changed': {
     targetType: ORG,

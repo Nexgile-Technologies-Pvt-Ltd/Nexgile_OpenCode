@@ -36,6 +36,7 @@
  * POST /internal/v1/runner/thread-home      runner.threadHome            the session token (MCH-2)
  * POST /internal/v1/runner/person-sources   runner.personSources         the session token (CTL-7)
  * POST /internal/v1/runner/person-sources/states  runner.personSourceStates  the session token (CTL-7)
+ * POST /internal/v1/runner/browser-sign-ins/{offer,open,renewed,held,account}  runner.browserSignIns.*  the session token (SHW-9)
  * POST /internal/v1/runner/run-films                           runner.runFilms.begin     the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/pictures/:place   runner.runFilms.picture   the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/parts/:partNumber runner.runFilms.part      the session token (CWK-5)
@@ -124,6 +125,10 @@ import {
   THREAD_LINE_MAX_BYTES,
   THREAD_MACHINES_ROUTE,
 } from './thread-line.ts'
+import {
+  BROWSER_SIGN_INS_ROUTE, RUNNER_BROWSER_SIGN_INS_LIMITS, RunnerSharedAccount, RunnerSharedAccountRequest, RunnerSignInAnswer, RunnerSignInKept, RunnerSignInOffer, RunnerSignInOffered, RunnerSignInOpen, RunnerSignInRenewed,
+  RunnerSignInsEnded, RunnerSignInsHeld,
+} from './browser-sign-ins.ts'
 import { PERSON_SOURCES_ROUTE, RunnerPersonSources, RunnerPersonSourcesRequest, RunnerPersonSourceStates, RunnerPersonSourceStatesRequest } from './person-sources.ts'
 import { IDENTITY_TOKENS_ROUTE, RunnerIdentityTokens, RunnerIdentityTokensRequest } from './cloud-sign-ins.ts'
 import { PERSONAL_SECRETS_ROUTE, RunnerPersonalSecrets, RunnerPersonalSecretsRequest } from './personal-secrets.ts'
@@ -793,6 +798,57 @@ export const RUNNER_ROUTES = {
     path: `/internal/v1/runner/${PERSON_SOURCES_ROUTE}/states`,
     body: RunnerPersonSourceStatesRequest,
     response: RunnerPersonSourceStates,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // SHW-9: sign-ins of the browser that hold for the whole organisation (internal/browser-sign-ins.ts).
+  'runner.browserSignIns.offer': defineRoute({
+    id: 'runner.browserSignIns.offer',
+    method: 'POST',
+    path: `/internal/v1/runner/${BROWSER_SIGN_INS_ROUTE}/offer`,
+    body: RunnerSignInOffer,
+    response: RunnerSignInOffered,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_BROWSER_SIGN_INS_LIMITS.bodyBytes,
+  }),
+  'runner.browserSignIns.open': defineRoute({
+    id: 'runner.browserSignIns.open',
+    method: 'POST',
+    path: `/internal/v1/runner/${BROWSER_SIGN_INS_ROUTE}/open`,
+    body: RunnerSignInOpen,
+    response: RunnerSignInAnswer,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.browserSignIns.renewed': defineRoute({
+    id: 'runner.browserSignIns.renewed',
+    method: 'POST',
+    path: `/internal/v1/runner/${BROWSER_SIGN_INS_ROUTE}/renewed`,
+    body: RunnerSignInRenewed,
+    response: RunnerSignInKept,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_BROWSER_SIGN_INS_LIMITS.bodyBytes,
+  }),
+  'runner.browserSignIns.held': defineRoute({
+    id: 'runner.browserSignIns.held',
+    method: 'POST',
+    path: `/internal/v1/runner/${BROWSER_SIGN_INS_ROUTE}/held`,
+    body: RunnerSignInsHeld,
+    response: RunnerSignInsEnded,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.browserSignIns.account': defineRoute({
+    id: 'runner.browserSignIns.account',
+    method: 'POST',
+    path: `/internal/v1/runner/${BROWSER_SIGN_INS_ROUTE}/account`,
+    body: RunnerSharedAccountRequest,
+    response: RunnerSharedAccount,
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,

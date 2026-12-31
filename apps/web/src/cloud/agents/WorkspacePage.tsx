@@ -71,6 +71,7 @@ import { hostDatabases } from '../data/host-databases'
 import { hostComputers } from '../computers/host-computers'
 import { hostChatShares } from '../shared/host-chat-shares'
 import { hostRules } from '../../rule-sets/host-rules'
+import { hostBrowserSignIns } from '../browser-sign-ins/host'
 import { hostComputer } from '../chat-moves/host-computer'
 import { workspacePreviews } from '../previews/ShareApp'
 import { hostPublishing } from '../published/host-publishing'
@@ -430,6 +431,9 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const publishing = useMemo(() => hostPublishing({ orgId: org.orgId, orgSlug: org.slug, workspaceId, isAllowed: mayPublish }), [mayPublish, org.orgId, org.slug, workspaceId])
   // CLI-6: its chats go on at the person's computer
   const computer = useMemo(() => hostComputer({ client: platform, orgId: org.orgId, orgSlug: org.slug, workspaceId }), [org.orgId, org.slug, workspaceId])
+  // SHW-9: a sign-in of its browser for the whole organisation
+  const isManager = memberAllows(org, 'org.update')
+  const browserSignIns = useMemo(() => hostBrowserSignIns({ client: platform, orgId: org.orgId, orgName: org.name, isManager }), [org.orgId, org.name, isManager])
   // SHW-6: the editor in the browser
   const mayEdit = mayHaveEditor(access, knownWorkspace?.myRights)
   const webEditor = useMemo(() => workspaceWebEditor({ client: platform, orgId: org.orgId, workspaceId, isAllowed: mayEdit }), [org.orgId, workspaceId, mayEdit])
@@ -540,6 +544,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         previews={previews}
         publishing={publishing}
         computer={computer}
+        browserSignIns={browserSignIns}
         webEditor={creation ? undefined : webEditor.host}
         sourceSignIns={sourceSignIns}
         databases={databases}

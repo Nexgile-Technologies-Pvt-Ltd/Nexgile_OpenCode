@@ -1198,6 +1198,8 @@
  * make it 2,160 KB and 535 KB. Workstreams that live in a channel (AUT-8: five routes, when a summary comes and what holds one, 5 KB) make it 2,165 KB
  * and 537 KB.
  * Secrets of one person (CTL-8: seven routes, what an organisation allows, and which names a shell needs itself, 4 KB) make it 2,169 KB and 538 KB.
+ * The browser's sign-ins for the whole organisation (SHW-9: six routes, one entry of the list, how an address is written, and the words of its limits,
+ * 6 KB) make it 2,184 KB and 536 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1213,7 +1215,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2182 * 1024, gzipBytes: 540 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2188 * 1024, gzipBytes: 540 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

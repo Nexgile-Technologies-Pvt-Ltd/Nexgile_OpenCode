@@ -88,6 +88,7 @@ Ways in without a column, because nothing that a company forbids can be had ther
 - [The inner listener](doors-of-cowork.md#the-inner-listener): Runners reach it, people do not.
 - [What a runner asks the platform](doors-of-cowork.md#what-a-runner-asks-the-platform): A runner asks, for the person whose thread it is. The platform looks at the rules of that person again.
 - [Git for a workspace](doors-of-cowork.md#git-for-a-workspace): A runner asks. What a person may not read or merge is tried from the page and from the terminal.
+- [Browser sign-ins for the whole organisation](doors-of-cowork.md#browser-sign-ins-for-the-whole-organisation): A runner asks, for a browser of its workspace. No thread begins there.
 - [Sources with the sign-in of a person](doors-of-cowork.md#sources-with-the-sign-in-of-a-person): The row about own sign-ins tries it from every door.
 - [The relay](doors-of-cowork.md#the-relay): A program of the customer connects from inside. No person comes through it.
 - [Systems in the network of a customer](doors-of-cowork.md#systems-in-the-network-of-a-customer): Behind the network of a workspace. Whoever uses them came through the page or the terminal.

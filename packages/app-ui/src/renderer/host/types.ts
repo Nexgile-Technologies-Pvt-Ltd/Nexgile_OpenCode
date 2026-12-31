@@ -311,6 +311,16 @@ export interface HostComputer {
 }
 
 /**
+ * SHW-9: a sign-in of the browser for the whole organisation. The browser of the workspace makes an offer of it (`browser-pane:sign-in` with `share`); here the
+ * person says for how long, and shares it as themselves.
+ */
+export interface HostBrowserSignIns {
+  /** Whether this person may: Owners and Admins, where it is turned on. */
+  useMayShare(): boolean
+  Question: ComponentType<{ offerId: string; onClose(isShared: boolean): void }>
+}
+
+/**
  * SHW-6: the editor that developers know, which runs in this workspace. The host shows it beside the app; the app only says what to open there.
  */
 export interface HostEditorPlace {
@@ -537,6 +547,8 @@ export interface AppHost {
   publishing?: HostPublishing
   /** CLI-6: a chat goes on at the person's computer. Not set on desktop, which brings it itself. */
   computer?: HostComputer
+  /** SHW-9: the browser's sign-ins for the whole organisation. Not set on desktop, whose sign-ins stay in the keychain of the computer. */
+  browserSignIns?: HostBrowserSignIns
   /** SHW-6: the editor in the browser. Not set on desktop, whose person has their own editor beside the app. */
   webEditor?: HostWebEditor
   /** SHW-8: adding files from the person's computer to the folders of the workspace. Not set on desktop, whose folders are the computer's own. */

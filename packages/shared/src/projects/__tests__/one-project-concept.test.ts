@@ -194,6 +194,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isRoleRightKey = (key: string) => key.startsWith('web.roles.right.specs.') || key.startsWith('web.roles.right.studio.');
   // AUT-2 (#2349): a trigger of a task listens to a project of Specs, and says so; only the web app has the form
   const isTaskTriggerKey = (key: string) => key.startsWith('cloud.taskStarts.triggers.');
+  // SHW-9 (#2347): which project file (`.nexgile/browser.json`) names an environment, as Settings, Browser calls it; only the web app has the dialog and the page
+  const isBrowserSignInKey = (key: string) => key.startsWith('cloud.browser.forAll.') || key.startsWith('web.settings.browserSignIns.');
   // EVR-5 (#2399): what a connector, a skill or a recipe says of itself: the projects of Linear, GitLab and Firebase, and of Claude Code's memory
   const isBuiltInText = (key: string) => key.startsWith('builtIn.');
   /** A sentence that calls something a project (a cloud provider's "project ID" is that provider's word, not ours). */
@@ -223,7 +225,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
       .filter(([, value]) => saysProject(value))
-      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !isBuiltInText(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isLeavingKey(key) && !isAuditKey(key) && !isRoleRightKey(key) && !isMembersKey(key) && !isPausedAutomationKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isScannerKey(key) && !isPublicCodeKey(key) && !isIncidentsKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key) && !isTaskTriggerKey(key))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !isBuiltInText(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isLeavingKey(key) && !isAuditKey(key) && !isRoleRightKey(key) && !isMembersKey(key) && !isPausedAutomationKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isScannerKey(key) && !isPublicCodeKey(key) && !isIncidentsKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key) && !isTaskTriggerKey(key) && !isBrowserSignInKey(key))
       .map(([key, value]) => `${key}: ${value}`);
     expect(offenders).toEqual([]);
   });
