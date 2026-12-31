@@ -84,6 +84,14 @@ async function askedIn(team: SpecsTeam, target: EditorSpec, email: string, quest
   await expect(open(page)).toBeVisible({ timeout: 20_000 })
   return { page, chatId: chat.id }
 }
+/** The same chat beside the home of the project, where the question box stands over the lower end of it. */
+async function besideHome(page: Page, team: SpecsTeam, target: EditorSpec, chatId: string, press: (at: Locator) => Promise<void> = (at) => at.click()): Promise<void> {
+  const way = page.locator('[data-agent-drawer-toggle]').filter({ visible: true }).first()
+  await openShown(page, team, specsPaths.project(team.orgSlug, target.project.key), way)
+  await press(way)
+  await press(page.locator(`[data-agent-drawer] [data-chat-item="${chatId}"]`))
+  await expect(open(page)).toBeVisible({ timeout: 20_000 })
+}
 const asks = (chatId: string, questions: readonly AgentChatQuestion[], text = 'I read your files.') => finishWith(chatId, text, { questions })
 
 /** The agent's next question is on the screen, and it is this one. */
@@ -306,6 +314,8 @@ test('several questions on one card come one after the other, by keyboard alone,
   await expect(open(page).locator('[data-course-stand]')).toHaveText(/Question 1, about 2 more/)
   await part(page, 'question').focus()
   // WLK-1: on a screen too low for the answers and their button together, the one that the keys are on is read whole
+  await besideHome(page, team, target, chatId)
+  await part(page, 'question').focus()
   const before = page.viewportSize()!
   await page.setViewportSize({ width: before.width, height: 640 })
   await page.keyboard.press('1')
@@ -402,9 +412,7 @@ test('WLK-1: on a phone the question has the screen, and the box for something e
   const context = await browser.newContext({ storageState: await page.context().storageState(), viewport: { width: 390, height: 844 }, hasTouch: true, ...(browserName === 'firefox' ? {} : { isMobile: true }), baseURL: new URL(page.url()).origin })
   try {
     const phone = await context.newPage()
-    const item = phone.locator(`[data-chat-item="${chatId}"]`)
-    await phone.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/ask`)
-    await item.tap({ timeout: 30_000 })
+    await besideHome(phone, team, target, chatId, (at) => at.tap())
     await expect(part(phone, 'question')).toHaveText(APPROVES.text, { timeout: 20_000 })
     const dock = phone.locator('[data-agent-drawer] [data-chat-dock]')
     const box = dock.locator('[data-chat-question]')

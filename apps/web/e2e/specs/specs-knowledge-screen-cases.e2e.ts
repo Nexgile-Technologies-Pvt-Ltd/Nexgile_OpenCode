@@ -311,8 +311,10 @@ test('on a phone the list comes first and a file is a page; nothing is cut at 39
   })
 })
 
-test('WLK-1: once the first documents of a new product are read the page says what comes next, on a phone too, until something is specified', async ({ page, browser, specsTeam }) => {
+test('WLK-1: once the first documents of a new product are read the page says what comes next, on a phone too, until something is specified', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(180_000)
+  // no model is connected here: the agent opens and says so
+  consoleGuard.allow(/status of 409/)
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
   const shop = await knowledgeShop(team, { [VIEWER]: 'viewer' })
   const next = page.locator('[data-knowledge-next]')
