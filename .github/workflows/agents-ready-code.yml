@@ -1,0 +1,65 @@
+name: Agents, ready code
+
+# TLK-3 (#2178): every example of code that the Console and Studio show for an agent or a workflow, in cURL (sh and PowerShell), Python, TypeScript, Java and C#.
+# Each one is written into a file as the page gives it and run against a real Runtime (`agents:dev`), with a key that can do what the page says and nothing
+# else. An example that does not work fails here before anybody copies it (docs/agents/ready-code.md).
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - .github/workflows/agents-ready-code.yml
+      - apps/agent-runtime/**
+      - packages/agent-runtime/**
+      - packages/agent-spec/src/**
+      - packages/adk/**
+      - sdks/clients/**
+      - scripts/agent-clients/**
+      - bun.lock
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # with many pushes a day no run would come to its end if a newer push stopped the one before it
+  group: ready-code-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  POWERSHELL_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  examples:
+    name: Every example of ready code
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      # Java, Maven, .NET, PowerShell and PostgreSQL are on this machine already. A language that is missing fails the job
+      - name: Run every example against a real Runtime
+        run: bun run test:ready-code

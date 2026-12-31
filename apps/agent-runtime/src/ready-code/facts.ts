@@ -47,6 +47,8 @@ export interface ReadyFacts extends ReadyName {
   webhookHosts: string[] | null
   hasFiles: boolean
   hasChat: boolean
+  /** What the package of an agent gives people to begin with, in its own words. */
+  examples: readonly string[]
   /** What the caller themselves may do here. */
   may: { start: boolean; talk: boolean; makeKey: boolean }
   /** Who can make a key or give a role: the names of administrators, for whoever is none. */
@@ -118,6 +120,7 @@ export async function factsFor(runtime: Runtime, area: string, of: ReadyName, ca
       areaVersion: served.version, isAreaOpen: served.isOn, callers: callers.filter((one) => one.address === row?.address).map((one) => one.key),
     },
     tool: toolUrlOf(settings, area, of), webhookHosts: seesAllRuns(caller, area) ? hosts.sort() : null, hasFiles: has('files'), hasChat: isAgent && has('chat') && pkg.agents[id]!.chat !== undefined,
+    examples: isAgent ? (pkg.agents[id]!.chat?.examples ?? []) : [],
     may: { start: caller.kind === 'person' ? workflow !== null && mayStart(roles, pkg, id) : MAY_START.some((role) => roles.has(role)), talk: isAgent && mayTalk(roles, pkg, id), makeKey: isAdministrator },
     administrators: people.map((one) => one.name),
   }

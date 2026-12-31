@@ -87,6 +87,8 @@ export const readyCodeRoutes = [
       hasFiles: z.boolean(),
       /** People talk with this agent. */
       hasChat: z.boolean(),
+      /** What its package gives people to begin a conversation with. */
+      examples: z.array(z.string()),
       may: z.object({ start: z.boolean(), talk: z.boolean(), makeKey: z.boolean() }),
       /** The names of at most five administrators, for whoever is none. */
       administrators: z.array(z.string()),
@@ -94,8 +96,8 @@ export const readyCodeRoutes = [
     async handle({ runtime, area, caller, query }) {
       const facts = await factsFor(runtime, area, query, caller)
       if (!facts) throw nothing()
-      const { input, output, question, ...others } = facts
-      return { ...others, input: input && { ...input }, output: output && { ...output }, question: question && { ...question, form: { ...question.form } } }
+      const { input, output, question, examples, ...others } = facts
+      return { ...others, examples: [...examples], input: input && { ...input }, output: output && { ...output }, question: question && { ...question, form: { ...question.form } } }
     },
   }),
   route({

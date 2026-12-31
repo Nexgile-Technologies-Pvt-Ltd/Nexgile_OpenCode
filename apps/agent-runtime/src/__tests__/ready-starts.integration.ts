@@ -13,6 +13,10 @@ setDefaultTimeout(60_000)
 const FLOWS: Record<string, string> = {
   ...RETURNS, ...PAYS,
   ...flow('one-by-one', { input: ORDER, steps: `  - { id: rest, title: A rest, kind: wait, for: 1h }\n${DONE}`, triggers: TRIGGERS.replace('kind: api', 'kind: api, limit: { at_once: 1 }').replace('kind: manual', 'kind: manual, limit: { at_once: 1 }') }),
+  ...flow('four-starts', {
+    input: ORDER, steps: DONE,
+    triggers: 'triggers:\n  - { id: for-heads, kind: manual, open_to: [role:finance-lead] }\n  - { id: for-shops, kind: manual, open_to: [role:shop-floor] }\n  - { id: from-shop, kind: api }\n  - { id: from-till, kind: api }\n',
+  }),
 }
 const AREA = '/api/v1/areas/finance'
 /** `role`: a key of the role builder over REST. The others are keys for one example, by the right that they have. */
@@ -39,6 +43,11 @@ async function keyFor(name: string, may: ProgramMay): Promise<TestCaller> {
 
 type Outcome = { runId: string } | { refused: string; fields: string[] }
 const byName = (fields: string[]): string[] => [...new Set(fields)].sort()
+/** A tool that is called, and what it says. */
+async function useTool(who: TestCaller, workflow: string, input: Record<string, unknown>): Promise<any> {
+  const { body } = await call(w.program, who, 'POST', `${AREA}/workflows/orders/${workflow}/mcp`, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: workflow, arguments: input } }, { accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25' })
+  return (typeof body === 'string' ? JSON.parse(/^data: (\{.*)$/m.exec(body)![1]!) : body).result.structuredContent
+}
 async function begin(way: Way, workflow: string, input: Record<string, unknown>): Promise<Outcome> {
   const who = keys.get(`${way} ${workflow}`)!
   if (way === 'role' || way === 'start') {
@@ -46,8 +55,7 @@ async function begin(way: Way, workflow: string, input: Record<string, unknown>)
     return status < 300 ? { runId: body.runId } : { refused: body.error.reason ?? body.error.code, fields: byName((body.error.fields ?? []).map(({ field }: any) => field)) }
   }
   if (way === 'tool') {
-    const { body } = await call(w.program, who, 'POST', `${AREA}/workflows/orders/${workflow}/mcp`, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: workflow, arguments: input } }, { accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25' })
-    const { state, code, run, fields = [] } = (typeof body === 'string' ? JSON.parse(/^data: (\{.*)$/m.exec(body)![1]!) : body).result.structuredContent
+    const { state, code, run, fields = [] } = await useTool(who, workflow, input)
     return state === 'refused' ? { refused: code, fields: byName(fields.map(({ field }: any) => field)) } : { runId: run }
   }
   const { body } = await call(w.program, who, 'POST', `/a2a/finance/${workflow}`, { jsonrpc: '2.0', id: 1, method: 'SendMessage', params: { message: { messageId: crypto.randomUUID(), role: 'ROLE_USER', parts: [{ data: input }] }, configuration: { returnImmediately: true } } }, { 'a2a-version': '1.0' })
@@ -92,6 +100,19 @@ describe('what comes in', () => {
       if (way === 'start') expect(JSON.stringify(await w.api(keys.get('start returns')!, 'GET', `runs/${id}/events`))).not.toContain('4111 1111')
     }
   })
+})
+
+test('a tool takes the first start that is for its caller, where a workflow has several', async () => {
+  const [tom, viola] = [await addPerson(w.program, 'Tom', { finance: ['shop-floor'] }), await addPerson(w.program, 'Viola', { finance: ['viewer'] })]
+  const startOf = async (who: TestCaller, order: string): Promise<string> => {
+    const { run } = await useTool(who, 'four-starts', { order })
+    return (await w.t.owner`select trigger_id as id from starts where run_id = ${run}`)[0].id
+  }
+  expect(await startOf(await keyFor('four-starts', 'tool'), 'by-key')).toBe('orders.four-starts.from-shop')
+  expect(await startOf(uma, 'by-lead')).toBe('orders.four-starts.for-heads')
+  expect(await startOf(tom, 'by-shop')).toBe('orders.four-starts.for-shops')
+  // whoever may begin with none of them hears of no tool
+  expect((await call(w.program, viola, 'POST', `${AREA}/workflows/orders/four-starts/mcp`, { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { accept: 'application/json, text/event-stream' })).status).toBe(404)
 })
 
 describe('the record', () => {

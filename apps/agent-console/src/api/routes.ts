@@ -31114,6 +31114,7 @@ export interface ApiRoutes {
       webhookHosts: Array<string> | null
       hasFiles: boolean
       hasChat: boolean
+      examples: Array<string>
       may: {
         start: boolean
         talk: boolean

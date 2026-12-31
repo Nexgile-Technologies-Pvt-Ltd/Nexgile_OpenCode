@@ -248041,6 +248041,12 @@
                     "hasChat": {
                       "type": "boolean"
                     },
+                    "examples": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "may": {
                       "type": "object",
                       "properties": {
@@ -248089,6 +248095,7 @@
                     "webhookHosts",
                     "hasFiles",
                     "hasChat",
+                    "examples",
                     "may",
                     "administrators"
                   ],

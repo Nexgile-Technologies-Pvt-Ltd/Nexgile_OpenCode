@@ -14,8 +14,8 @@ import { beginRun } from '../routes/starts.ts'
 import { readEnd } from '../runs/end-of-run.ts'
 import { isOver } from '../runs/follow.ts'
 import { whenEnough } from '../runs/following.ts'
-import { rolesOf, runsOf } from '../runs/may-see.ts'
-
+import { MAY_START, rolesOf, runsOf } from '../runs/may-see.ts'
+import { isOpenTo } from './grant.ts'
 
 /** The tools beside the one that does the work. An id of a package has no underscore, so no workflow and no agent is called like this. */
 export const RUN_TOOL = 'state_of_run'
@@ -71,6 +71,14 @@ async function saidOfRun(ctx: Context, caller: Caller, { run, waits }: { run: Ru
   })
 }
 
+/** A tool has no field for it, so it takes the first start that is for this caller, as over A2A. Undefined: there is none, and the start says why. */
+function startFor(caller: Caller, area: string, { pkg, id }: ToolPlace): string | undefined {
+  const { triggers } = pkg.workflows[id]!
+  if (caller.kind !== 'person') return triggers.find(({ kind }) => kind === 'api')?.id
+  const roles = rolesOf(caller, area)
+  return triggers.find((one) => one.kind === 'manual' && (MAY_START.some((role) => roles.has(role)) || isOpenTo(roles, one.open_to)))?.id
+}
+
 function toolsOfWorkflow(ctx: Context, caller: Exclude<Caller, { kind: 'nobody' }>, place: ToolPlace): ReadyTool[] {
   const { runtime, request, area } = ctx
   const { title, description, input } = place.pkg.workflows[place.id]!
@@ -82,7 +90,7 @@ function toolsOfWorkflow(ctx: Context, caller: Exclude<Caller, { kind: 'nobody' 
       description: `${wordsOf(description, place.pkg)} It begins the work and gives the result, or says that a person has to do something first.`,
       input: jsonSchemaOf(input),
       call: (given) => orRefused(async () => {
-        const { runId } = await beginRun({ runtime, request, caller, area, params: { workflow: place.id } }, { input: given, package: place.pkg.manifest.name, ...(caller.kind === 'person' && { inMyName: true }) })
+        const { runId } = await beginRun({ runtime, request, caller, area, params: { workflow: place.id } }, { input: given, package: place.pkg.manifest.name, trigger: startFor(caller, area, place), ...(caller.kind === 'person' && { inMyName: true }) })
         const seen = await wait(runId)
         return seen ? await saidOfRun(ctx, caller, seen) : noRun()
       }),

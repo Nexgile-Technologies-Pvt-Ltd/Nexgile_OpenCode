@@ -69,7 +69,7 @@ Every answer has a `state`:
 | `failed`, `canceled`, `stopped` | It has begun and gave no result |
 | `not_known_yet` | Nobody could say it now, and the work may have begun |
 
-A call waits for the end for at most 20 seconds, and says at once when a person has to do something first. The same case gives the run that is there, so a call that comes twice does the work once.
+A call waits for the end for at most 20 seconds, and says at once when a person has to do something first. The same case gives the run that is there, so a call that comes twice does the work once. Where a workflow has several starts, the tool takes the first one that is for its caller.
 
 Besides a key with `tool`, a person who is signed in and may start the workflow or talk with the agent can use the address, and for a workflow every key that may start it.
 
