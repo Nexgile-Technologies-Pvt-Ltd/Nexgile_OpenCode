@@ -83,8 +83,12 @@ const asSend = <Row extends RawSend>({ fromDay, toDay, ...row }: Row) => ({ ...r
  */
 export async function takeUseSends(tx: AreaTx, { now, until, limit }: { now: Date; until: Date; limit: number }): Promise<UseSendRow[]> {
   return all(await sqlOf(tx)<RawSend>`
-    with first as (
-      select report, due_at from use_report_sends where area_id = ${tx.area} and state = 'waits' and next_at <= ${now} and (taken_until is null or taken_until <= ${now})
+    with ready as (
+      select id, report, due_at from use_report_sends where area_id = ${tx.area} and state = 'waits' and next_at <= ${now} and (taken_until is null or taken_until <= ${now})),
+    first as (
+      -- the first row of a report stands for all of them: whoever holds it makes the report, and another program goes on with another report
+      select report, due_at from use_report_sends where area_id = ${tx.area} and id in (select min(id) from ready group by report, due_at)
+        and state = 'waits' and next_at <= ${now} and (taken_until is null or taken_until <= ${now})
         and not exists (select 1 from recoveries r where r.area_id = ${tx.area} and r.opened_at is null)
       order by next_at, id limit 1 for update skip locked)
     update use_report_sends s set taken_until = ${until}, tries = s.tries + 1

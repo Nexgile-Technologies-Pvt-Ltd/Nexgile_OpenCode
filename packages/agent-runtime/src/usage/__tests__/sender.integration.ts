@@ -5,7 +5,7 @@ import type { InsideRules } from '../../http/inside.ts'
 import { type Mail, MailDelayed, MailRefused } from '../../people/mail/mailer.ts'
 import { isSigned, Receiver } from '../../programs/testing/index.ts'
 import {
-  type AreaTx, getPersonInArea, giveRole, listAreaEvents, listLastUseSends, listTroubles, listUseReportTimes, putPerson, takeEveryRole, type UseSums,
+  type AreaTx, getPersonInArea, giveRole, listAreaEvents, listLastUseSends, listTroubles, listUseReportTimes, putPerson, takeEveryRole, takeUseSends, type UseSums,
 } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { keyOfSecret } from '../../triggers/index.ts'
@@ -198,16 +198,31 @@ describe('a report', () => {
     expect((await inFinance(listUseReportTimes))[0]!.nextAt.toISOString()).toBe('2027-02-08T06:00:00.000Z')
   })
 
-  test('goes out once, however many programs look at the same moment', async () => {
+  test('belongs to one program as a whole: while it begins with the first of three people, another one takes nothing of it', async () => {
+    rule('week', mailTo('operator', 'administrator'))
+    await step(sender())
+    clock.at = new Date(MONDAY)
+    await sender().round('finance')
+    const take = () => inFinance((tx) => takeUseSends(tx, { now: clock.now(), until: new Date(Date.parse(MONDAY) + HOUR), limit: 100 }))
+    await sql.begin(async (other) => {
+      expect(await other`select id from use_report_sends where state = 'waits' order by id limit 1 for update`).toHaveLength(1)
+      expect(await take()).toEqual([])
+    })
+    expect((await take()).map(({ report }) => report)).toEqual(['week', 'week', 'week'])
+  })
+
+  test('is made once and goes out once, however many programs look at the same moment', async () => {
     const all = Array.from({ length: 6 }, () => sender())
     rule('week', mailTo('operator', 'administrator'))
     rule('hook', hook())
     await Promise.all(all.map((one) => step(one)))
-    clock.at = new Date(MONDAY)
-    await Promise.all(all.map((one) => step(one)))
-    await Promise.all(all.map((one) => step(one)))
-    expect([tos(), receiver.got.length, made.length]).toEqual([['ada@acme.test', 'olga@acme.test', 'otto@acme.test'], 1, 2])
-    expect((await events()).map(({ type }) => type).toSorted()).toEqual(['report.left_out', ...Array<string>(4).fill('report.sent')])
+    for (let week = 1; week <= 8; week++) {
+      clock.at = new Date(Date.parse(MONDAY) + (week - 1) * 7 * DAY)
+      await Promise.all(all.map((one) => step(one)))
+      await Promise.all(all.map((one) => step(one)))
+      expect([tos(), receiver.got.length, made.length]).toEqual([['ada@acme.test', 'olga@acme.test', 'otto@acme.test'].flatMap((to) => Array<string>(week).fill(to)), week, 2 * week])
+    }
+    expect((await events()).map(({ type }) => type).toSorted()).toEqual([...Array<string>(8).fill('report.left_out'), ...Array<string>(8 * 4).fill('report.sent')])
   })
 })
 
