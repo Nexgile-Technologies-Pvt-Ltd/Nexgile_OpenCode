@@ -108,7 +108,9 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
     /**
      * Does an action many times. Each time the line breaks for good at another of its requests, before it arrives or after it was done, and then the
      * same action is asked for once more with the same key, as the gateway does it. `check` looks what is there in the end. `pause`: so many
-     * milliseconds later, for a system that takes one request a second.
+     * milliseconds later, for a system that takes one request a second. At last each change is done, and the system answers it with a failure of its
+     * own, while the line holds: then the connector itself may ask once more, and must not take its own work for the work of somebody else. The number
+     * that comes back is that of the broken lines.
      */
     async broken(action: string, setUp: () => Promise<JsonObject>, check: (output: any, where: string) => Promise<void> | void, pause = 0): Promise<number> {
       let runs = 0
@@ -143,6 +145,29 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
           if (second.kind !== 'done') throw new Error(`${where}: ${JSON.stringify(second)}`)
           await check(second.output, where)
         }
+      }
+      for (let at = 0; ; at++) {
+        const kept = { ...settings }
+        await fresh()
+        Object.assign(settings, kept)
+        const input = await setUp()
+        world.later(pause)
+        const { call, written } = callOf(action, input)
+        let passed = 0
+        onTheWay = async (asked, send) => {
+          const answer = await send()
+          return isChange(asked) && passed++ === at ? new Response('{"error":"Internal failure"}', { status: 500, headers: { 'content-type': 'application/json' } }) : answer
+        }
+        let outcome = await connector.write(call)
+        onTheWay = (_, send) => send()
+        if (passed <= at) break
+        const where = `${action}, change ${at + 1}, it is done and answered with a failure`
+        if (outcome.kind !== 'done' && outcome.kind !== 'refused') {
+          world.later(pause)
+          outcome = await connector.write({ ...call, memory: { ...call.memory!, known: written() } })
+        }
+        if (outcome.kind !== 'done') throw new Error(`${where}: ${JSON.stringify(outcome)}`)
+        await check(outcome.output, where)
       }
       if (runs === 0) throw new Error(`"${action}" asked for nothing.`)
       return runs
