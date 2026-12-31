@@ -88,7 +88,13 @@ export function TreeApproval({ org, project, client, params, run, userId, seq, i
 
   if (!tree) return problem ? <SpecsProblemNotice problem={problem} onRetry={readAgain} /> : <SkeletonRows rows={6} label={t('specs.recovery.tree.loading')} />
   const shared = { org, project, client, params, tree, features, store }
-  return isReading ? <TreeCard {...shared} isReading /> : <Asked {...shared} run={run} userId={userId} isSaving={isSaving} stuck={stuck} problem={problem} onApproved={onApproved} onReadRun={onReadRun} onDiscard={onDiscard} />
+  if (isReading) return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {tree.questions && <TreeQuestions questions={tree.questions} mayAnswer={false} isAsked={false} onAnswer={(answer) => store.answerQuestion(answer)} onRead={readAgain} isSettled />}
+      <TreeCard {...shared} isReading />
+    </div>
+  )
+  return <Asked {...shared} run={run} userId={userId} isSaving={isSaving} stuck={stuck} problem={problem} onApproved={onApproved} onReadRun={onReadRun} onDiscard={onDiscard} />
 }
 
 interface TreeProps {

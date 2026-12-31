@@ -1060,7 +1060,7 @@ function recoveryReportEmail(data: NotificationPayload<'specs.recovery_run.ended
     heading: subject,
     paragraphs: [
       { key: `${key}.${costUsd === null ? 'written' : 'writtenFor'}`, params: { count: pages, requirements: String(requirements), criteria: String(criteria), ...took } },
-      { key: `${key}.${things > 0 ? 'decide' : 'agrees'}`, params: things > 0 ? { differs: String(differs), nobody: String(nobody) } : {} },
+      { key: `${key}.${things > 0 ? 'decide' : 'agrees'}${report.newProduct ? 'New' : ''}`, params: things > 0 ? { differs: String(differs), nobody: String(nobody) } : {} },
       { key: `${key}.${data.state === 'done' && data.failed === 0 ? 'counts' : 'missing'}` },
     ],
     action: { label: { key: `${key}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/recovery/report?run=${enc(data.runId)}` },

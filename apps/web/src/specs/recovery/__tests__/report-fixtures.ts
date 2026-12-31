@@ -104,6 +104,16 @@ export function report(over: Partial<RecoveryReport> = {}): RecoveryReport {
   }
 }
 
+/** WHL-7: of a product that nobody had built: only the documents can differ, and what was left out are wishes and no files. */
+export const newReport = (): RecoveryReport => report({
+  newProduct: true,
+  lines: LINES.map((l) => ({ ...l, sides: l.sides.filter((s) => s.who !== 'code') })),
+  written: { features: 23, designs: 0, requirements: 161, criteria: 1284, edges: 402, parts: null, taken: 0, waiting: 27, gone: 0 },
+  checked: null,
+  leftOut: [{ why: 'not_wanted', text: 'Paying invoices is not part of the product.', files: 0, names: [] }, { why: 'person', text: null, files: 0, names: ['Export as a table'] }],
+  models: [{ step: 'compare', model: 'large-model', insteadOf: null, count: 5 }],
+})
+
 export const bigReport = (n: number): RecoveryReport =>
   report({ lines: Array.from({ length: n }, (_, i) => line({ n: i, kind: i % 3 === 2 ? 'missing' : 'contradicts', title: `Difference number ${i + 1}`, ...(i % 3 === 2 ? { mayKnow: KIM } : { paper: `The handbook says ${i}`, code: `The code does ${i + 1}` }) })) })
 

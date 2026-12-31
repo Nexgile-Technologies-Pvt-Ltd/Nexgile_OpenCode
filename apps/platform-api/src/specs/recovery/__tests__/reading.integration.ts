@@ -42,7 +42,6 @@ import { createProjectDoc } from '../../project-docs.ts'
 import { wordingKey } from '../../rule-certainty.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { registerRecoveryJobs } from '../jobs.ts'
-import { newProducts } from '../new-product.ts'
 import { READING_FINISHED_SUBSCRIBER, startReading } from '../reading.ts'
 import type { ReadingRow } from '../reading-store.ts'
 import { readReadings } from '../reading-store.ts'
@@ -267,7 +266,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   stopReading()
-  newProducts.isOn = false
   configureAgentJobs(null)
   await agentJobWaitsIdle()
   await runners?.close()
@@ -289,7 +287,6 @@ beforeEach(async () => {
   Object.assign(limit, { orgConcurrentJobs: 4, jobMaxCostUsd: 1 })
   Object.assign(day, { orgDailyCostUsd: 1000, areaMaxCostUsd: 5 })
   script = () => undefined
-  newProducts.isOn = true
   failed.length = 0
   requests.length = 0
   await w.t.admin`update recovery_runs set state = 'stopped', pause = null, ended_at = now() where ended_at is null`
@@ -1305,9 +1302,6 @@ describe('a product without code', () => {
     expect((await treeIn(s, id)).read).toEqual(before!.read)
 
     expect((await app.call(P.outsider, 'GET', address)).status).toBe(404)
-    newProducts.isOn = false
-    expect(await asked()).toBeNull()
-    newProducts.isOn = true
     on['specs.full_depth'] = false
     expect(await asked()).toBeNull()
     on['specs.full_depth'] = true
@@ -1349,16 +1343,12 @@ describe('a product without code', () => {
     }
   })
 
-  test('with the switch off nothing starts without a repository, and one without code is no new product', async () => {
+  test('with the switch off nothing starts without a repository', async () => {
     const s = await written({ description: 'There is a list of suppliers.' })
     on['specs.full_depth'] = false
     expect(answered(await create(s))).toEqual([409, 'conflict', 'recovery_no_repository'])
     on['specs.full_depth'] = true
-    newProducts.isOn = false
-    expect(answered(await create(s))).toEqual([409, 'conflict', 'recovery_no_repository'])
-    await fill(OWN, { 'README.md': '# Invoices\n\nAn invoice needs an approval.\n' })
-    const empty = await written({ repos: [OWN], description: 'There is a list of suppliers.' })
-    expect(await get(empty, await readAll(empty))).toMatchObject({ state: 'failed', error: 'no_code' })
+    expect((await create(s)).status).toBe(201)
   })
 
   test('pages that the project has stay in the tree with their names, and what a reader found is nowhere lost', async () => {

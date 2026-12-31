@@ -164,6 +164,7 @@ export function todoNow(run: Pick<RecoveryRun, 'way' | 'pages' | 'map' | 'areas'
   const { features, rules } = work ?? { features: { written: 0, all: null }, rules: null }
   const design = pagesOf(run)
   const product = work?.product
+  const isLookedAt = work?.helpers.some((h) => h.kind === 'check') ?? false
   const isAtWork = run.areas.waiting + run.areas.running > 0
   // a family that failed for good leaves features without a page; the numbers say so, and the step is over
   const isWritten = work !== null && !isAtWork
@@ -176,7 +177,9 @@ export function todoNow(run: Pick<RecoveryRun, 'way' | 'pages' | 'map' | 'areas'
       : []),
     ...(product ? [{ step: 'overview', state: isWritten || product.written >= product.all ? 'done' : 'now', of: { done: product.written, all: product.all } } as const] : []),
     { step: 'features', state: isWritten ? 'done' : product && product.written < product.all && features.written === 0 ? 'open' : 'now', ...(features.all === null ? {} : { of: { done: features.written, all: features.all } }) },
-    ...(rules ? [{ step: 'check', state: rules.all === 0 ? 'open' : isWritten && rules.checked >= rules.all ? 'done' : 'now', of: { done: rules.checked, all: rules.all } } as const] : []),
+    ...(rules ? [{ step: 'check', state: rules.all === 0 ? 'open' : isWritten && rules.checked >= rules.all ? 'done' : 'now', of: { done: rules.checked, all: rules.all } } as const]
+      // no rule of it is compared with code: each names its source when it is written, and another agent looks at the pages once more
+      : run.isNew ? [{ step: 'check', state: !isWritten ? 'open' : isLookedAt ? 'now' : 'done' } as const] : []),
     { step: 'report', state: 'open' },
   ]
   return list

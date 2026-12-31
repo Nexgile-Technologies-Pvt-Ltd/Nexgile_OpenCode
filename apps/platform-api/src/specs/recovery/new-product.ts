@@ -15,9 +15,6 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { PRODUCT_STARTER_LINES } from '../where-to-begin.ts'
 import type { DocumentToRead } from './read-parts.ts'
 
-/** Until helpers can write pages without code (WHL-3, #2246) nobody starts such a run: its tree could not be approved. The tests switch it on; it goes with the last part of WHL-7. */
-export const newProducts = { isOn: false }
-
 /** Names for the agent: the page has its own words for them. */
 const DESCRIPTION = 'Description of the project'
 const ANSWERS = 'Answers in Get started'

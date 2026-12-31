@@ -244,7 +244,7 @@ describe('what is said of it (WHL-7)', () => {
     await b.go(ids)
     expect(b.problems).toEqual([])
     const report = await read<RecoveryReport>(SPECS_RECOVERY_REPORT_ROUTES['specs.recovery.report.get'], ids)
-    expect(report).toMatchObject({ state: 'done', early: null, checked: null, leftOut: [], written: { features: 4, designs: 0, waiting: 8 } })
+    expect(report).toMatchObject({ newProduct: true, state: 'done', early: null, checked: null, leftOut: [], written: { features: 4, designs: 0, waiting: 8 } })
     expect(report.lines.filter((l) => l.sides.some((s) => s.who === 'code'))).toEqual([])
     expect((await b.w.t.admin`select 1 from rule_verdicts where run_id = ${ids.runId}`).length).toBe(0)
   })

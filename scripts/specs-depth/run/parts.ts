@@ -5,11 +5,13 @@
 import type { AgentChatMessage, MeetingPoints, RecoveryArea, RecoveryRun } from '@nexgile/platform-client'
 import { casesSoFar, questionsIn } from '../../../apps/web/src/specs/knowledge/meeting/needs.ts'
 import { TAKE_AT_ONCE } from '../../../apps/web/src/specs/knowledge/meeting/store.ts'
+import { ideasOf } from '../../../apps/web/src/specs/recovery/product-tree.ts'
 import { areaErrorKey, chosenFirst, createDocuments, documentKey, isOver, PAUSE_KEYS, REPOSITORY_ERROR_KEYS } from '../../../apps/web/src/specs/recovery/model.ts'
 import { GET_STARTED_SOURCE } from '../../../packages/spec-model/src/skills/rubric-checks.ts'
 import { all } from '../all-pages.ts'
 import { requirementsOf } from '../read-page.ts'
 import type { RunPart } from '../shape.ts'
+import { answerCard, NO_ANSWER } from './answers.ts'
 import { answerQuestions, ask, endedAs, goOnBody, lastAnswer, newChat, orGiveUp, TRIES } from './ask.ts'
 import { untilPagesLookedAt } from './looks.ts'
 import type { RunRequest, STEPS } from './state.ts'
@@ -52,6 +54,9 @@ const REQUIREMENTS_ARE_THERE: ReadonlySet<string> = new Set(['design', 'work_ite
 /** Cards and sentences of one conversation; Get started needs about six. */
 const TURNS_MAX = 24
 
+/** The answer of Get started that leads to the page of a long run (get-started.md, step 3). */
+const IN_ONE_GO = /\bin one go\b/i
+
 const answersCard = (answer: AgentChatMessage): boolean => answer.status === 'done' && (answer.questions?.length ?? 0) > 0
 
 async function takeOver(w: World, chatId: string, answer: AgentChatMessage): Promise<number> {
@@ -60,7 +65,8 @@ async function takeOver(w: World, chatId: string, answer: AgentChatMessage): Pro
   return taken + (await acceptAll(w, projectOf(w)))
 }
 
-async function getStarted(w: World): Promise<void> {
+async function getStarted(s: StepsOf): Promise<void> {
+  const { w } = s
   const projectId = projectOf(w)
   const params = { orgId: w.orgId, projectId }
   const step = async (): Promise<string | null> => (await w.api.call('specs.workflows.get', { params: { ...params, workflow: 'get_started' } })).run?.step ?? null
@@ -90,9 +96,13 @@ async function getStarted(w: World): Promise<void> {
       still = taken > 0 || answersCard(answer) ? 0 : still + 1
       if (still >= TRIES || turn >= TURNS_MAX) throw new Failed(`No requirements were written: Get started stands at the step "${before ?? 'not begun'}" after ${w.part.requests.length} answers`)
       if (answersCard(answer)) {
-        answer = await answerQuestions(w, w.part.chatId!, answer)
+        const card = answerCard(answer.questions!)
+        if (card.said.some((one) => IN_ONE_GO.test(one.answer))) w.part.inOneGo = true
+        answer = await answerQuestions(w, w.part.chatId!, answer, card)
         continue
       }
+      // the agent names the page, and the person goes on there
+      if (w.part.inOneGo && endedAs(answer) !== 'failed' && endedAs(answer) !== 'stopped') return await inOneGo(s)
       const more = goOnBody(answer)
       if (more) {
         answer = await ask(w, w.part.chatId!, more, more.text!)
@@ -105,6 +115,31 @@ async function getStarted(w: World): Promise<void> {
     const text = isBegun ? WORDS.goOn : WORDS.start
     answer = await ask(w, w.part.chatId, { text, skillId: skill.id }, text)
   }
+}
+
+/**
+ * WHL-7: one tree of all features, approved once, and helpers write the pages. Whoever plays the person knows no more than the documents say, so the
+ * questions of the tree get the recommended answer, which the tree is made with, and what no document asks for is left out.
+ */
+async function inOneGo(s: StepsOf): Promise<void> {
+  const { w } = s
+  // a run that was killed left one that is approved, or over by now
+  if (w.part.recoveryId === null || !['planned', 'running', 'done'].includes((await runOf(w)).state)) await plan(s)
+  const params = { orgId: w.orgId, projectId: projectOf(w), runId: w.part.recoveryId! }
+  if ((await runOf(w)).state === 'planned') {
+    const tree = await w.api.call('specs.recovery.tree.get', { params })
+    const asked = [
+      ...(tree.questions ?? []).map((q) => ({ id: `tree:${q.id}`, text: `${q.text} (told: ${q.options[q.recommended]?.label ?? NO_ANSWER})` })),
+      ...(tree.needs ?? []).map((text, i) => ({ id: `needs:${i + 1}`, text })),
+    ]
+    for (const q of asked) if (!w.part.questions.some((one) => one.id === q.id)) w.part.questions.push({ ...q, page: null })
+    const ideas = ideasOf(tree.features)
+    if (ideas.length > 0) await w.api.call('specs.recovery.tree.change', { params, body: { changes: ideas.map((f) => ({ do: 'leave_out' as const, id: f.id, version: f.version })) } })
+    w.save()
+    w.say(`tree: ${tree.features.filter((f) => f.state === 'in').length} features, ${ideas.length} ideas left out, ${asked.length} questions`)
+  }
+  await longRun(s)
+  await takeAreas(w)
 }
 
 // ---- existing ----
@@ -136,9 +171,9 @@ async function plan({ w, budgetLeft }: StepsOf): Promise<void> {
   if (run.state === 'paused') throw whyPaused(w, run)
   if (run.treeVersion !== undefined) {
     // WHL-1: it read the whole product, and its areas are cut once somebody approved the tree
-    const { features } = await w.api.call('specs.recovery.tree.get', { params: { ...params, runId: run.id } })
+    const { features, isNew } = await w.api.call('specs.recovery.tree.get', { params: { ...params, runId: run.id } })
     const own = features.filter((f) => f.state === 'in').length
-    if (own === 0) throw new Failed('The tree has no feature: there is no code to write about')
+    if (own === 0) throw new Failed(`The tree has no feature: there is ${isNew ? 'nothing' : 'no code'} to write about`)
     w.say(`read: ${own} features, ${run.files} files, $${run.spentUsd.toFixed(2)}`)
     return
   }
@@ -181,7 +216,8 @@ async function whileRun(w: World, goesOn: (run: RecoveryRun) => boolean, look?: 
       const { done, waiting, running } = run.areas
       // the platform adds up an area once it is written; the model costs all the time
       w.save()
-      w.say(waiting + running > 0 ? `at work: ${done} of ${done + waiting + running} areas, $${w.part.usd.toFixed(2)}` : `every area is written, their rules are read beside the code, $${w.part.usd.toFixed(2)}`)
+      if (isPlanned(run)) w.say(`it reads the product, $${w.part.usd.toFixed(2)}`)
+      else w.say(waiting + running > 0 ?`at work: ${done} of ${done + waiting + running} areas, $${w.part.usd.toFixed(2)}` : `every area is written, their rules are read beside the code, $${w.part.usd.toFixed(2)}`)
     }
     const mark = `${run.areasMark}:${run.spentUsd}:${run.state}`
     if (mark !== last.mark) last = { mark, at: w.now() }
@@ -433,7 +469,7 @@ type Steps = { [P in RunPart]: { [S in Exclude<(typeof STEPS)[P][number], 'expor
 
 /** What each step does. The step `export` is the same for all parts (export.ts). */
 export const DO: Steps = {
-  new: { load: (s) => s.load({ without: [MEETING] }), write: ({ w }) => getStarted(w) },
+  new: { load: (s) => s.load({ without: [MEETING] }), write: getStarted },
   existing: { load: (s) => s.load({ without: [] }), plan, write: longRun, 'take-over': ({ w }) => takeAreas(w) },
   change: { load: (s) => s.load({ without: [] }), read: ({ w }) => readMeeting(w), 'take-over': ({ w }) => takeMeeting(w) },
   page: { load: (s) => s.load({ without: [MEETING] }), ask: ({ w }) => onePage(w) },

@@ -414,7 +414,7 @@ the team from what the project already knows to the first work items, one step a
 2. It interviews you for the five product documents (Product, Problem and goals, Users and journeys, Measures of
    success, Constraints and non-goals) and suggests the text of each section.
 3. It proposes the features of the first release and asks whether to write one feature first (recommended) or all
-   of them.
+   of them. Where the whole product can be written [in one go](#all-features-in-one-go), it offers that first.
 4. For each chosen feature it proposes a living feature document and a Requirements-First spec whose requirements
    follow the project's writing rules. The two are linked ([features.md](features.md#linking-a-spec-to-its-features)),
    so the feature document is brought up to date when the spec is finished.
@@ -450,6 +450,31 @@ decides, and it never approves a phase or accepts a suggestion for you.
 - **Switched off.** The button and the strip need guided workflows (`specs.agent_workflows`) and Ask the agent with
   its skills and writes (`specs.agent_chat`, `specs.agent_chat_skills`, `specs.agent_writes`) on for the
   organisation. With guided workflows off, neither shows, and a saved run is kept for when they are on again.
+
+### All features in one go
+
+In step 3 the agent can offer a shorter way for a new product with more than one feature: **All features in one go**. One tree of the whole
+product is approved once, and several agents write every page at the same time, each as deep as if it were the only one. *It is there where
+the depth of the specification (`specs.full_depth`) is on for your organisation.*
+
+
+1. **Choose it on the card.** The agent gives you the link to the page. Accept what it suggested in the product documents first: the tree is
+   made of what stands there.
+2. **Look at what will be read:** the description of the project, the product documents with text of their own, your answers, and
+   [Knowledge](knowledge.md). What cannot be read is named with the reason. Press **Make the tree**.
+3. **Look at the tree.** Each feature says which document asks for it. An **idea** is one that nobody asked for and that people may expect: keep it,
+   leave it out, or leave out all of them with one press. A feature marked **Later** comes after the first release. Move, rename, add and leave
+   out what you like, or say in words what should change. Up to five questions stand above the tree, only such whose answer would change it. They have
+   a recommended answer already, so you may leave them.
+4. **Say what it may cost, and approve once.** You can close the page. The pages of the product come first (the problem, the people, the measures, the
+   limits), so that every agent uses the same words. Then the features are written, several at the same time. You can read each page as soon as it is there.
+5. **Take the pages over** when you have read them. A feature for later has a page that says what it is for, and no requirement, so
+   that nobody builds it by mistake. What two documents say differently, and what nobody wrote, is marked at its place.
+6. Say "continue Get started" to go on with the design.
+
+Nothing here needs code. When there is some, connect the repository and plan a run: the same tree is held against it, and it
+[says what is built](recovery-runs.md#when-the-code-comes-later). How a run works, what it costs and what you can do while it writes is in
+[recovery-runs.md](recovery-runs.md#a-product-without-code).
 
 ### Partly built, partly new
 

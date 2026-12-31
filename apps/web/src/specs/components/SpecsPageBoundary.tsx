@@ -11,7 +11,7 @@ import { useFeatureTools } from '../menu/menu-choices'
 import { ProjectMenu, ProjectMenuLoading } from '../menu/ProjectMenu'
 import { PageCatch } from './PageCatch'
 import { menuPlaceOf, type FeatureTool, type PlaceId } from './project-places'
-import { ProjectPlaceholder, PublishFrame, type LoadingFrame } from './project-frame-context'
+import { ProjectPlaceholder, PublishFrame, PublishPlace, type LoadingFrame } from './project-frame-context'
 import { SkeletonRows } from './parts'
 import { SPECS_PAGE } from './specs-styles'
 import './made-larger.css'
@@ -103,7 +103,8 @@ export function SpecsPageBoundary({ route, above, children }: { route: SpecsRout
   const [frame, publish] = useState<LoadingFrame | null | undefined>(undefined)
   const key = 'key' in route ? route.key : null
   const isDocument = DOCUMENT_PAGES.has(route.page)
-  const place = placeOf(route)
+  const [ownPlace, setOwnPlace] = useState<PlaceId | null>(null)
+  const place = ownPlace ?? placeOf(route)
   const isInDepth = useSetFlag('specs.full_depth', org?.orgId ?? null)
   const tool = isInDepth ? featureToolOf(route) : null
   const placeholder = useMemo(() => {
@@ -140,7 +141,7 @@ export function SpecsPageBoundary({ route, above, children }: { route: SpecsRout
       {isWithMenu && (project ? <ProjectMenu org={org} project={project} current={tool ?? menuPlaceOf(place)} page={address} firstSteps={firstSteps} /> : failedAt !== address && <ProjectMenuLoading />)}
       <div className="min-w-0 flex-1 outline-none specs-thumb" data-specs-page="" {...(isWithMenu && { tabIndex: -1, 'data-skip-target': '' })}>
         {above}
-        <PublishFrame.Provider value={publish}>
+        <PublishFrame.Provider value={publish}><PublishPlace.Provider value={setOwnPlace}>
           <ProjectPlaceholder.Provider value={placeholder}>
             <PageCatch address={address} onFailed={setFailedAt}>
               <Suspense key={page} fallback={placeholder ?? <div className={SPECS_PAGE}><SkeletonRows rows={4} /></div>}>
@@ -148,7 +149,7 @@ export function SpecsPageBoundary({ route, above, children }: { route: SpecsRout
               </Suspense>
             </PageCatch>
           </ProjectPlaceholder.Provider>
-        </PublishFrame.Provider>
+        </PublishPlace.Provider></PublishFrame.Provider>
       </div>
       {org && project && firstSteps?.isShown && <FirstStepsDrawer org={org} project={project} steps={firstSteps} />}
     </>

@@ -249,7 +249,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   const { waiting, written } = isTree ? await readyBranches(tx, run, toDo, at) : { waiting: toDo, written: [] }
   const rules = env.verdicts ? await checksLeft(env.verdicts, tx, run, at) : { left: false, reservedUsd: 0, running: 0 }
   // DPH-5: a second agent looks at what its answers wrote
-  const depth = await checksOfRun(tx, run.id)
+  const depth = await checksOfRun(tx, run.id, at)
   const checks = { left: rules.left || depth.running > 0, reservedUsd: rules.reservedUsd + depth.reservedUsd, running: rules.running + depth.running }
   // it costs nothing, so no budget and no limit of the day holds it up
   if (map === 'draw') return { ...plan, draws: true }
@@ -308,8 +308,8 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
       const money = moneyOf(run, reserved, day, page)
       const most = Math.min(work === 'map' ? MAP_MAX_USD : Infinity, mostOf(area, day.areaUsd))
       const share = shareOf(money, Math.min(atOnce - atWork, next.length - i), most)
-      // what works now may leave some of its money: it is looked at again when that ended
-      if (share === null) return atWork > 0 || lastAtWork ? plan : pause(budgetLeft(money) < leastOf(page, most) ? 'budget' : 'daily_limit')
+      // what works now, and a check of what is written, may leave some of its money: it is looked at again when that ended, or in a minute
+      if (share === null) return atWork > 0 || checks.running + depth.coming > 0 ? plan : pause(budgetLeft(money) < leastOf(page, most) ? 'budget' : 'daily_limit')
       cap = share
     } else {
       const day = await dayHasRoom(env, tx, run, at)

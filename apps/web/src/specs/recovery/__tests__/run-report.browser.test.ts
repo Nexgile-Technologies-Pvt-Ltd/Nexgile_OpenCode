@@ -415,6 +415,17 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     expect(await page.locator('[data-report-start="questions"]').count()).toBe(0)
   }), 60_000)
 
+  test('of a product that nobody had built: only documents differ, no word of files or code, and Get started goes on (WHL-7)', () => open('?new', async (page) => {
+    expect(await page.locator('[data-report-group="differs"] h3').innerText()).toBe('Documents say something else, 7')
+    expect(await text(page, '[data-report-left-out]')).toBe('What was left out Not wanted, says a source: Paying invoices is not part of the product Left out by a person (Export as a table)')
+    expect(await page.locator('[data-report-left-out] a').count()).toBe(0)
+    await page.locator('[data-recovery-models-did] summary').click()
+    expect(await text(page, '[data-recovery-models-did]')).toContain('Comparing what the documents say')
+    await page.locator('[data-report-next-step="tests"]').waitFor()
+    expect(await page.locator('[data-report-next-step]').evaluateAll((all) => all.map((one) => one.getAttribute('data-report-next-step')))).toEqual(['design', 'tests', 'questions'])
+    expect(await text(page, '[data-report-next]')).not.toMatch(/\bcode\b/i)
+  }), 60_000)
+
   test('a thousand lines are there at once, and all of them on paper', () => open('?lines=1000', async (page) => {
     await title(page, /1,000 things need you/)
     expect(await page.locator('[data-report-line]').count()).toBe(10)

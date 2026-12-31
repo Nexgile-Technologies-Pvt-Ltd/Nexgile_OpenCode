@@ -25,9 +25,11 @@ export interface TreeQuestionsProps {
   isAsked: boolean
   onAnswer(answer: AnswerRecoveryTreeBody): Promise<void>
   onRead(): void
+  /** The tree was approved: the answers are in it, and an answer that is another one now belongs into the pages. */
+  isSettled?: boolean
 }
 
-export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead }: TreeQuestionsProps) {
+export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead, isSettled = false }: TreeQuestionsProps) {
   const { t } = useTranslation()
   const id = useId()
   const [chosen, setChosen] = useState<string | null>(null)
@@ -52,6 +54,7 @@ export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead 
         {shown && questions.length > 1 && <p className="text-label-sm text-secondary">{t('specs.recovery.tree.question.at', { number: formatNumber(questions.indexOf(shown) + 1), count: questions.length })}</p>}
       </div>
       <p role="status" className={said ? 'text-label-sm text-secondary' : 'sr-only'}>{said}</p>
+      {isSettled && <p className="text-label-sm text-secondary" data-tree-questions-settled="">{t('specs.recovery.tree.question.settled')}</p>}
       {shown && (
         <Question
           key={shown.id}

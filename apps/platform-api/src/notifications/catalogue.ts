@@ -186,7 +186,7 @@ export const RecoveryAreasReadyPayload = RecoveryRunRef.extend({ areas: Many, do
 export const RecoveryBudgetPayload = RecoveryRunRef.extend({ spentUsd: Money, budgetUsd: Money })
 export const RecoveryPausedPayload = RecoveryRunRef.extend({ reason: z.enum(RECOVERY_PAUSES) })
 /** WHL-5: what the report of a run has: pages with their requirements and criteria, and what a person has to decide (`differs`: documents and code do not agree; `nobody`: nobody could say). */
-const RecoveryReportSummary = z.strictObject({ pages: Many, requirements: Many, criteria: Many, minutes: Many.nullable(), costUsd: z.number().min(0).nullable(), differs: Many, nobody: Many })
+const RecoveryReportSummary = z.strictObject({ pages: Many, requirements: Many, criteria: Many, minutes: Many.nullable(), costUsd: z.number().min(0).nullable(), differs: Many, nobody: Many, /** WHL-7: of a product without code only the documents can differ. */ newProduct: z.literal(true).optional() })
 /** `documents`: those that nobody created yet. `rules` (OLD-3): how many say what the code does, and for how many a person decides. `report` (WHL-5): it opens that. */
 export const RecoveryEndedPayload = RecoveryRunRef.extend({ state: z.enum(['done', 'stopped']), done: Many, failed: Many, documents: Many, rules: z.strictObject({ agree: Many, person: Many, /** New words for rules wait in the documents. */ toAccept: Many.optional() }).optional(), report: RecoveryReportSummary.optional() })
 /**

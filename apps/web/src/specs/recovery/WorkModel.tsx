@@ -104,9 +104,9 @@ export function ModelsAway({ model, state }: { model: RunModel; state: RecoveryR
 }
 
 /** Which model did which step, one line for each step. */
-export function ModelsDid({ did }: { did: RunModel['did'] }) {
+export function ModelsDid({ did, newProduct }: { did: RunModel['did']; newProduct?: boolean }) {
   const { t } = useTranslation()
-  const lines = modelLines(did, { t, number: formatNumber })
+  const lines = modelLines(did, { t, number: formatNumber }, newProduct)
   if (lines.length === 0) return null
   return (
     <details className="min-w-0 text-label-sm" data-recovery-models-did={lines.length}>

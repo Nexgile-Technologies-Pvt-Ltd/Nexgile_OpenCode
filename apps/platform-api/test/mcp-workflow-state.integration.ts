@@ -18,7 +18,6 @@ import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../src/modules/oauth/internal-agent.ts'
 import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
 import { createProjectDoc } from '../src/specs/project-docs.ts'
-import { newProducts } from '../src/specs/recovery/new-product.ts'
 import { createProject, putMember } from '../src/specs/store.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { BASE, orgsWorld, type OrgsWorld, type WorldApp } from './helpers/two-orgs.ts'
@@ -251,7 +250,6 @@ describe('the whole product in one go (WHL-7)', () => {
   }
   const clean = () => w.t.admin`delete from recovery_runs where project_id = ${f.project.id}`
   afterEach(async () => {
-    newProducts.isOn = false
     await setFlag('specs.full_depth', null)
     await clean()
   })
@@ -266,7 +264,6 @@ describe('the whole product in one go (WHL-7)', () => {
       }
       const saved = (state: object) => call(c, SET, { ...at(), state })
       expect((await saved({ step: 'features', product: 'new' })).structuredContent.wholeProduct).toBeUndefined()
-      newProducts.isOn = true
       expect((await whole()).at).toBeUndefined()
       await setFlag('specs.full_depth', { enabled: true, allowOrgs: [A] })
 

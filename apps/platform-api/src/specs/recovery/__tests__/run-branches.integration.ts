@@ -232,6 +232,19 @@ describe('the money of six branches (WHL-3)', () => {
     }
   })
 
+  test('what an answer wrote is looked at by a second agent: the run keeps money for it before it gives the rest to the next branch', async () => {
+    const atOnce = (n: number) => b.w.t.admin`insert into org_agent_limits (org_id, jobs_at_once) values (${b.A}, ${n}) on conflict (org_id) do update set jobs_at_once = excluded.jobs_at_once`
+    await atOnce(1)
+    b.agent.script = writesAll({ minutes: 1, costUsd: 0.1 })
+    const ids = await started(families(2, 2), 3)
+    await b.go(ids).finally(() => atOnce(6))
+    expect(await b.run(ids)).toMatchObject({ state: 'done' })
+    const [first, second] = await b.jobs(ids)
+    expect(second!.startedAt.getTime() - first!.finishedAt!.getTime()).toBeLessThan(60_000)
+    expect(first!.max).toBeCloseTo(2.91, 6)
+    expect(second!.max).toBeCloseTo(2.91 - first!.cost - 0.3, 6)
+  })
+
   test('the money of a day ends in the middle: the run goes on by itself on the next day', async () => {
     const features = families(6, 2)
     b.agent.script = writesAll({ minutes: 2, costUsd: 0.2, steps: 4 })

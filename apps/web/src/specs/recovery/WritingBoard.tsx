@@ -86,12 +86,14 @@ function Numbers({ run, work, pages, isUnpriced }: { run: RecoveryRun; work: Rec
     ...(written ? [{ name: 'differs', value: formatNumber(written.differs) }] : []),
     { name: 'cost', value: hasNoPrice ? t('specs.agent.price.notKnown') : run.budgetUsd === null ? usd(work.spentUsd) : t('specs.recovery.work.of', { done: usd(work.spentUsd), all: money(run.budgetUsd) }), ...(hasNoPrice || run.budgetUsd === null ? {} : { percent: share(work.spentUsd, run.budgetUsd) }) },
   ]
+  // the last one takes what is left of its row: an empty field reads as a number that is missing
+  const last = `${cells.length % 2 === 1 ? 'col-span-2' : ''} ${['@2xl:col-span-1', '@2xl:col-span-3', '@2xl:col-span-2'][cells.length % 3]} @5xl:col-auto`
   return (
     <section aria-labelledby={id} className={`${SPECS_PANEL} min-w-0`} data-work-numbers="">
       <h3 id={id} className="sr-only">{t('specs.recovery.work.numbers')}</h3>
       <dl className="grid min-w-0 grid-cols-2 gap-px overflow-hidden rounded-xl bg-border @2xl:grid-cols-3 @5xl:grid-flow-col @5xl:grid-cols-none @5xl:auto-cols-fr">
-        {cells.map(({ name, value, percent }) => (
-          <div key={name} className="flex min-w-0 flex-col gap-1 bg-raised px-4 py-3" data-work-number={name}>
+        {cells.map(({ name, value, percent }, i) => (
+          <div key={name} className={`flex min-w-0 flex-col gap-1 bg-raised px-4 py-3 ${i === cells.length - 1 ? last : ''}`} data-work-number={name}>
             <dt className="text-label-sm text-foreground/70">{t(name === 'checked' && run.isNew ? 'specs.recovery.work.new.checked' : `specs.recovery.work.number.${name}`)}</dt>
             <dd className="flex min-w-0 flex-1 flex-col justify-between gap-2">
               <span className="text-label-lg font-semibold tabular-nums wrap-anywhere">{value}</span>

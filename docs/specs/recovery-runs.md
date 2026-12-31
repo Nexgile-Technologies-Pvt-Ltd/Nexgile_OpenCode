@@ -171,8 +171,7 @@ most 2 US dollars, or half a cent for each file up to 25 US dollars.
 
 ### A product without code
 
-*In work ([#2250](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2250)): nobody can start such a run yet, because the
-pages are not written yet.* For a product that nobody built, the same tree is made of **what people wrote for it**: the description of the
+For a product that nobody built, the same tree is made of **what people wrote for it**: the description of the
 project, its product pages with text of their own (Problem, Users, Measures, Constraints), what the person who started the run answered in Get
 started, and Knowledge, by the same rules as above. Nothing of a page that only has its starter text is read, and nothing of somebody else's chats.
 Such a run needs no repository. One that is connected and holds no code yet is no hindrance, and its guides are read; one that cannot be read

@@ -6,6 +6,7 @@ import type { DepthSourceKind } from '@nexgile/spec-model/depth-shown'
 import type { SourceNote } from '@nexgile/spec-model/depth-sources'
 import type { WorkModel } from '../recovery/step-models.ts'
 import { notifyAnswer } from '../agent-chat/store.ts'
+import { DEPTH_ANSWER_KEY, DEPTH_START_JOB } from './check-queue.ts'
 import type { KeptRequirement, StoredCourse } from './check-course.ts'
 
 /** A page of a check: a card of its answer, or a document. */
@@ -153,11 +154,33 @@ export const checkJson = (c: DepthCheckRow): DepthCheck => ({
 
 // ── a long run ──────────────────────────────────────────────────────────────
 
-/** The checks of a run's answers that are at work, and what they may cost together. */
-export async function checksOfRun(tx: OrgTx, runId: string): Promise<{ running: number; reservedUsd: number }> {
-  const [row] = await tx.named('specs.depth_check.of_run')<{ running: number; reservedUsd: number }>`
-    select count(*)::int as running, coalesce(sum(max_cost_usd), 0)::float8 as "reservedUsd" from depth_checks where org_id = ${tx.orgId} and run_id = ${runId} and ended_at is null`
-  return row!
+/** A check may always cost this, when the money is there. */
+export const CHECK_LEAST_USD = 0.3
+/** A check that did not begin by then holds no money any more. */
+const BEGINS_WITHIN_MS = 120_000
+
+export interface ChecksOfRun {
+  /** At work now. */
+  running: number
+  /** Asked for by an answer that just ended, and not begun yet. */
+  coming: number
+  /** What both may cost. */
+  reservedUsd: number
+}
+
+/**
+ * The checks of a run's answers. The end of an answer has the run go on and its pages checked at the same moment: without the ones that come, a run
+ * that is first gives all of its money to the next branches. `but`: not the one of this answer, which begins now.
+ */
+export async function checksOfRun(tx: OrgTx, runId: string, at: Date, but: string | null = null): Promise<ChecksOfRun> {
+  const [row] = await tx.named('specs.depth_check.of_run')<ChecksOfRun>`
+    select count(*)::int as running, coalesce(sum(max_cost_usd), 0)::float8 as "reservedUsd",
+      (select count(*)::int from recovery_jobs r join jobs q on q.dedupe_key = ${DEPTH_ANSWER_KEY} || r.message_id::text
+        where r.org_id = ${tx.orgId} and r.run_id = ${runId} and r.message_id is distinct from ${but}::uuid and r.finished_at > ${new Date(at.getTime() - BEGINS_WITHIN_MS)}
+          and q.org_id = r.org_id and q.kind = ${DEPTH_START_JOB} and q.status in ('queued', 'running')
+          and not exists (select 1 from depth_checks d where d.org_id = r.org_id and d.message_id = r.message_id)) as coming
+    from depth_checks where org_id = ${tx.orgId} and run_id = ${runId} and ended_at is null`
+  return { ...row!, reservedUsd: row!.reservedUsd + row!.coming * CHECK_LEAST_USD }
 }
 
 /** What checks of a run cost that ended since it was asked last: it is told once. The caller holds the run. */

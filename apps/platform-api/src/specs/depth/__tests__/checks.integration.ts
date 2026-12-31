@@ -765,14 +765,46 @@ describe('an answer of a long run', () => {
     expect(check).toMatchObject({ began: 'run', state: 'done' })
     expect(check!.maxCost).toBeCloseTo(0.2, 4)
     expect((await chatOf(a)).depth).toMatchObject({ state: 'done' })
-    const took = await w.t.db.withOrg(A, async (tx) => [await checksOfRun(tx, runId), await takeCostOfRun(tx, runId), await takeCostOfRun(tx, runId)] as const)
-    expect(took[0]).toEqual({ running: 0, reservedUsd: 0 })
+    const took = await w.t.db.withOrg(A, async (tx) => [await checksOfRun(tx, runId, new Date(w.clock.now)), await takeCostOfRun(tx, runId), await takeCostOfRun(tx, runId)] as const)
+    expect(took[0]).toEqual({ running: 0, coming: 0, reservedUsd: 0 })
     expect(took[1]).toBeCloseTo(check!.cost, 6)
     expect(took[2]).toBe(0)
     await w.t.admin`update recovery_runs set spent_usd = 9.99 where id = ${runId}`
     const b = await inRun([card('p1', pageOf(VOUCHERS))])
     await settle()
     expect((await chatOf(b)).depth).toMatchObject({ state: 'failed', reason: 'cost_limit', costUsd: 0 })
+  })
+
+  test('WHL-7: an answer that ended leaves its check room, also when it might have cost the whole budget and the run does not know yet that it ended', async () => {
+    const p = await newProject()
+    const runId = await aRecoveryRun(w.t.admin, { orgId: A, projectId: p.id, person: P.eddie.userId, now: w.clock.now }, { state: 'running' })
+    await w.t.admin`update recovery_runs set budget_usd = 10, spent_usd = 1 where id = ${runId}`
+    const at = () => new Date(w.clock.now)
+    const inRun = async (state: 'running' | 'done', maxCostUsd: number, costUsd: number, sent = true) => {
+      const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))], { costUsd })
+      if (!sent) await w.t.admin`delete from jobs where dedupe_key = ${`depth-check:${a.messageId}`}`
+      await w.t.admin`insert into recovery_jobs (id, org_id, project_id, run_id, kind, message_id, chat_id, state, max_cost_usd, cost_usd, lease_until, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${runId}, 'area', ${a.messageId}, ${a.chatId}, ${state}, ${maxCostUsd}, ${state === 'done' ? costUsd : null}, now(), ${state === 'done' ? at() : null})`
+      return a
+    }
+    const held = (but?: string) => w.t.db.withOrg(A, (tx) => checksOfRun(tx, runId, at(), but))
+    // another branch writes, and holds a dollar; this one ended for one, and held all of the rest
+    await inRun('running', 1, 0, false)
+    const mine = await inRun('running', 7.9, 1)
+    await settle()
+    const [check] = await checksOf(p.id)
+    expect(check).toMatchObject({ began: 'run', state: 'done' })
+    expect(check!.maxCost).toBeCloseTo(0.6, 4)
+    expect((await chatOf(mine)).depth).toMatchObject({ state: 'done' })
+
+    // asked for and not begun: the run holds money for it, but not for ever, and the check itself does not count its own
+    const next = await inRun('done', 1, 1)
+    expect([await held(), await held(next.messageId)]).toEqual([{ running: 0, coming: 1, reservedUsd: 0.3 }, { running: 0, coming: 0, reservedUsd: 0 }])
+    w.clock.now += 121_000
+    expect(await held()).toEqual({ running: 0, coming: 0, reservedUsd: 0 })
+    w.clock.now -= 121_000
+    await settle()
+    expect((await chatOf(next)).depth).toMatchObject({ state: 'done' })
+    expect(await held()).toEqual({ running: 0, coming: 0, reservedUsd: 0 })
   })
 
   test('WHL-7: a page of a product without code is held beside the description and the pages that a person wrote; of any other run it is not', async () => {

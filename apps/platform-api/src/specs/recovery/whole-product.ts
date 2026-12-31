@@ -7,7 +7,7 @@ import type { FlagKey, RecoveryNewProduct, RecoveryRunState } from '@nexgile/pla
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { projectRepositories } from '../design-docs/coverage.ts'
 import { fullDepthOn } from '../full-depth.ts'
-import { documentsOf, newProducts, writtenForProduct, writtenRead, type Written } from './new-product.ts'
+import { documentsOf, writtenForProduct, writtenRead, type Written } from './new-product.ts'
 import { documentParts, type DocumentPiece, type DocumentToRead } from './read-parts.ts'
 import { knowledgeRead, knowledgeToRead, type KnowledgeToRead } from './reading-documents.ts'
 import { readRuns } from './store.ts'
@@ -28,7 +28,7 @@ export function documentsToRead(written: readonly Written[], knowledge: Knowledg
 
 /** What a run of the person would read of a product without a repository; null: it has one, or nobody may start such a run. */
 export async function newProductOf(on: On, tx: OrgTx, who: { userId: string; projectId: string }): Promise<RecoveryNewProduct | null> {
-  if (!newProducts.isOn || !fullDepthOn({ isEnabled: on }, tx.orgId, who.userId) || (await projectRepositories(tx, who.projectId)).length > 0) return null
+  if (!fullDepthOn({ isEnabled: on }, tx.orgId, who.userId) || (await projectRepositories(tx, who.projectId)).length > 0) return null
   const written = await writtenForProduct(tx, who)
   const knowledge = on('specs.knowledge', { orgId: tx.orgId, userId: who.userId }) ? await knowledgeToRead(tx, who.userId, who.projectId) : { documents: [], files: [], closed: 0 }
   const { parts, read } = documentsToRead(written, knowledge)
@@ -37,7 +37,7 @@ export async function newProductOf(on: On, tx: OrgTx, who: { userId: string; pro
 
 /** For Get started: where the newest run that makes one tree of the product stands; `state` null: there was none. Null: the person may start none. */
 export async function wholeProductOf(on: On, tx: OrgTx, who: { userId: string; projectId: string }): Promise<{ state: RecoveryRunState | null; runId: string | null } | null> {
-  if (!newProducts.isOn || !on('specs.recovery_runs', { orgId: tx.orgId, userId: who.userId }) || !fullDepthOn({ isEnabled: on }, tx.orgId, who.userId)) return null
+  if (!on('specs.recovery_runs', { orgId: tx.orgId, userId: who.userId }) || !fullDepthOn({ isEnabled: on }, tx.orgId, who.userId)) return null
   const project = await findLiveProject(tx, who.projectId)
   if (!project || !(await allowedSpecsActions(tx, { userId: who.userId }, project)).allowed.includes('document.edit')) return null
   const run = (await readRuns(tx, who.projectId, 20)).find((r) => r.way === 'tree')

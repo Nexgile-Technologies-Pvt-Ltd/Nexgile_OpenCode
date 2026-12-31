@@ -74,13 +74,15 @@ describe('the steps', () => {
   })
   test('of a product without code: its own pages before its features, and no design (WHL-7)', () => {
     const run = writing({ isNew: true, pages: undefined } as never)
-    expect(steps(run, newWork())).toEqual(['read done', 'find done', 'agree done', 'overview now 3/4', 'features open 0/6', 'check now 0/12', 'report open'])
+    expect(steps(run, newWork())).toEqual(['read done', 'find done', 'agree done', 'overview now 3/4', 'features open 0/6', 'check open', 'report open'])
     expect(steps(run, newWork({ product: { written: 4, all: 4 } })).slice(3, 5)).toEqual(['overview done 4/4', 'features now 0/6'])
     // somebody wrote all of them before
     expect(steps(run, newWork({ product: undefined }))[3]).toBe('features now 0/6')
     // they failed, and the features go on without them
     expect(steps(run, newWork({ features: { written: 2, all: 6 } })).slice(3, 5)).toEqual(['overview now 3/4', 'features now 2/6'])
-    expect(steps({ ...run, areas: { waiting: 0, running: 0, done: 2, failed: 1, left_out: 0 } }, newWork({ features: { written: 6, all: 6 } })).slice(3, 5)).toEqual(['overview done 3/4', 'features done 6/6'])
+    expect(steps({ ...run, areas: { waiting: 0, running: 0, done: 2, failed: 1, left_out: 0 } }, newWork({ features: { written: 6, all: 6 } })).slice(3)).toEqual(['overview done 3/4', 'features done 6/6', 'check now', 'report open'])
+    // the other agent looked at all of them
+    expect(steps({ ...run, areas: { waiting: 0, running: 0, done: 3, failed: 0, left_out: 0 } }, newWork({ helpers: [], features: { written: 6, all: 6 } })).at(-2)).toBe('check done')
   })
   test('the pages of the design wait for the map', () => {
     const run = { pages: { waiting: 11, running: 0, done: 0, failed: 0, left_out: 0 } }

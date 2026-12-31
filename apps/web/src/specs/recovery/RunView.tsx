@@ -476,7 +476,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
     <>
       {run.state !== 'planning' && total > 0 && (
         <div className="flex min-w-0 flex-col gap-1">
-          <p className="text-label-sm" data-recovery-progress={`${ended}/${total}`}>{[progress, t('specs.recovery.progressFiles', { count: run.files, done: formatNumber(run.filesDone), files: formatNumber(run.files) }), ...(run.areas.failed > 0 ? [t('specs.recovery.progressFailed', { count: run.areas.failed, areas: formatNumber(run.areas.failed) })] : [])].join(' ')}</p>
+          <p className="text-label-sm" data-recovery-progress={`${ended}/${total}`}>{[progress, ...(run.files > 0 ? [t('specs.recovery.progressFiles', { count: run.files, done: formatNumber(run.filesDone), files: formatNumber(run.files) })] : []), ...(run.areas.failed > 0 ? [t('specs.recovery.progressFailed', { count: run.areas.failed, areas: formatNumber(run.areas.failed) })] : [])].join(' ')}</p>
           <ProgressBar done={ended} of={total} label={t('specs.recovery.progressLabel')} text={progress} />
         </div>
       )}
@@ -497,7 +497,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
           }}
         />
       )}
-      {run.model && <ModelsDid did={run.model.did} />}
+      {run.model && <ModelsDid did={run.model.did} newProduct={run.isNew} />}
       {run.state !== 'planning' && !isCheck && <LeftOut tree={run.way === 'tree'} repositories={run.repositories} unusedHref={unusedOn ? (repository) => unusedCodePath(org.slug, project.key, { repository }) : null} />}
     </>
   )
