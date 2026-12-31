@@ -183,6 +183,7 @@ An administrator turns the [parts of an area](new-parts.md) on, one by one. Each
 | [Knowledge bases](knowledge-bases.md) | Agents answer from what others have written (O7, N6) | An owner for each base who approves a new version |
 | [Limits](budgets.md) | Nothing new. It makes the damage smaller (O6, D3) | Set the limit of the area first |
 | [Models for new agents](models.md#studio-proposes-one) | Studio hears what the models of the area cost and can do, and a try costs money at their vendors (P7) | Switch it on only in an area for tests |
+| [More for the memory](memory.md) | What one run or another program writes there, the next run believes (N10, N13, S13). A memory service outside holds what agents remember (S9) | Look at the page "Memory" from time to time. Say yes to a service outside only with a contract |
 | [More of MCP](mcp.md) | A server of tools may ask people something and send files (O2, O3) | Connect only servers that you would trust without an agent |
 | [Other agents](other-agents.md) | Agents of other companies answer yours, and give them work (N2, N3) | Hide personal data in the connection. Offer only workflows with small limits |
 | [Outside index](company-index.md) | Agents answer from a store that somebody else may write to, or your documents lie in one more place (O7, S2) | Let only the program that fills it write there |
@@ -201,7 +202,6 @@ An administrator turns the [parts of an area](new-parts.md) on, one by one. Each
 | [Short tours](tours.md) | Nothing new. It shows people where things are | Nothing |
 | [Signs of life](connect-studio.md) | Each agent is asked something once an hour, and that costs a little (P6) | Nothing |
 | [The web](web.md) | Agents read pages that anybody can write (O1, O5) | Name the sites. Give the same agent no secrets and no customer data |
-| [Values of workflows](kept-values.md) | What one run keeps, the next one believes (N10, N13, S13) | Look at the page "Memory" from time to time |
 | [Workbenches for agents](workbench.md) | An agent runs commands, and can send what it has to the allowed sites (N12, N17) | Allow no site that it does not need. Name packages one by one |
 
 ## Before the first real case

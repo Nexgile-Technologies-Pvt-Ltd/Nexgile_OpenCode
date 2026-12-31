@@ -324,7 +324,7 @@ test('two turn the same part at the same moment, and more works with it than som
 
 test('an error, an answer after five seconds and an impatient person: what somebody has written stays, and it is done once', async ({ context, bench }) => {
   const { page } = await open(bench, context, 'signalbox')
-  await row(page, 'Values of workflows').getByRole('button').click()
+  await row(page, 'More for the memory').getByRole('button').click()
   await dialog(page).getByLabel(WHY).fill('It is <b>needed</b> 🗓️')
   const go = dialog(page).getByRole('button', { name: 'Turn it on' })
   const isTurn = (url: URL) => url.pathname.endsWith('/new-parts')
@@ -345,7 +345,7 @@ test('an error, an answer after five seconds and an impatient person: what someb
   await go.dblclick()
   await page.keyboard.press('Enter')
   await expect(dialog(page)).toContainText('Being sent…')
-  await expect(switchOf(page, 'Values of workflows')).toBeChecked({ timeout: 10_000 })
+  await expect(switchOf(page, 'More for the memory')).toBeChecked({ timeout: 10_000 })
   expect(sent).toBe(1)
   await expect(history(page).getByRole('listitem').filter({ hasText: 'It is <b>needed</b> 🗓️' })).toHaveCount(1)
 })
