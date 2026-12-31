@@ -7239,6 +7239,8 @@
   "connections.actions.repeat.look": "After a lost answer the Runtime looks whether it was done.",
   "connections.actions.repeat.never": "After a lost answer a person looks whether it was done. It is never sent again by itself.",
   "connections.actions.right.administrator": "an administrator agrees over there",
+  "connections.actions.right.more_one": "and {{count}} more",
+  "connections.actions.right.more_other": "and {{count}} more",
   "connections.actions.right.none": "None",
   "connections.actions.right.person": "only with the account of a person",
   "connections.actions.right.vendor": "{{system}} has to let your app in",

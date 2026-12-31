@@ -284,3 +284,37 @@ describe('rights', () => {
     expect(missingRights(both, ['c'], ['a'])).toEqual(['c'])
   })
 })
+
+describe('on the page of one system', () => {
+  const inOne = (app: string, text: string): string[] =>
+    new CatalogueSearch([SUMMARIES.find(({ id }) => id === app)!]).find(text, { most: Infinity, inOne: true }).flatMap(({ id }) => (id === null ? [] : [id]))
+
+  test('a word that the system says of itself finds only what is about it: "sprint" is a word of Jira, and not each of its actions ends one', () => {
+    for (const words of ['sprint', 'finish the sprint', 'Sprint beenden']) {
+      const found = inOne('jira', words)
+      expect(found, words).toContain('close-sprint')
+      for (const other of ['find-people', 'write-comment', 'make-project']) expect(found, words).not.toContain(other)
+    }
+    expect(inOne('jira', 'finish the sprint')[0]).toBe('close-sprint')
+  })
+  test('for each system, few of its own words find everything, and none of them finds nothing', () => {
+    let [words, everything] = [0, 0]
+    for (const app of SUMMARIES) {
+      const search = new CatalogueSearch([app])
+      for (const word of new Set([...app.words.en, ...app.words.de])) {
+        // "to do" has only words that stand in every sentence
+        if (wordsIn(word).length === 0) continue
+        const found = search.find(word, { most: Infinity, inOne: true }).filter(({ kind }) => kind !== 'app').length
+        expect(found, `${app.id}: ${word}`).toBeGreaterThan(0)
+        words++
+        if (found === app.actions.length + app.starts.length) everything++
+      }
+    }
+    expect(everything / words).toBeLessThan(1 / 3)
+  })
+  test('its name finds everything that it can do, and a word that nobody says finds nothing', () => {
+    const jira = SUMMARIES.find(({ id }) => id === 'jira')!
+    expect(inOne('jira', 'Jira')).toHaveLength(jira.actions.length + jira.starts.length)
+    expect(inOne('jira', 'umbrella')).toEqual([])
+  })
+})

@@ -39,9 +39,15 @@ describe.each(JIRAS)('$app', (kind) => {
     test('two of the same in one list are two, and none is made when none of them can be', async () => {
       const { made, issues } = await done('make-issues', { project: 'PAY', issues: [story(1), story(1)] })
       expect([made, new Set(issues.map((one: any) => one.issue)).size]).toEqual([2, 2])
+      // the same run asks for a third one: the two that are there are found again, each as itself
+      const run = inOneRun()
+      const three = async (count: number) => ((await run('make-issues', { project: 'PAY', issues: Array.from({ length: count }, () => story(9)) })) as { output: any }).output
+      expect((await three(2)).made).toBe(2)
+      const again = await three(3)
+      expect([again.made, again.there, new Set(again.issues.map((one: any) => one.issue)).size]).toEqual([1, 2, 3])
       await notDone('make-issues', { project: 'PAY', issues: [story(2, { kind: 'Feature' }), story(3, { labels: ['a b'] })] }, /None of them can be made\. 1\. "Story 2": .*2\. "Story 3": /)
       await notDone('make-issues', { project: 'PAY', issues: Array.from({ length: 51 }, (_, place) => story(place)) }, /./)
-      expect(titled('Story ')).toHaveLength(2)
+      expect(titled('Story ')).toHaveLength(5)
     })
     test('an answer that is lost fifty times leaves each issue there once', async () => {
       for (let round = 1; round <= 50; round++) {
@@ -99,6 +105,10 @@ describe.each(JIRAS)('$app', (kind) => {
       await notDone('release-version', { project: 'PAY', version: '1.1' }, /put away/)
       await notDone('release-version', { project: 'PAY', version: '9.9' }, /no "9\.9" among the versions/)
       expect(await version('1.2')).toBe(made.version)
+      // what was open really stands in the next one, which nobody has to believe the answer for
+      later(MINUTE)
+      const next = await done('release-version', { project: 'PAY', version: '1.2', day: '2027-05-14' })
+      expect([next.open.map((one: any) => one.issue).toSorted(), next.movedTo]).toEqual([['PAY-2', 'PAY-3'], null])
     })
     test('a start tells once that one was released', async () => {
       const look = world.looking('version-released', { project: 'PAY' })

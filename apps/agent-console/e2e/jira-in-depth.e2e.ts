@@ -7,6 +7,7 @@ import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { looksRight } from './support/looks-right.ts'
 import { settled } from './support/settled.ts'
+import { signInEnds } from './support/sign-in-ends.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const form = (page: Page) => main(page).getByRole('region', { name: /^Try it: / })
@@ -62,11 +63,19 @@ test('every action stands under what it is about, in both languages, with whethe
   const line = (action: string) => main(page).getByRole('row').filter({ has: page.getByRole('link', { name: action, exact: true }) })
   for (const [action, effect] of [['List sprints', 'Reads'], ['Make a sprint', 'Changes'], ['Start a sprint', 'Asks a person first'], ['Close a sprint', 'Asks a person first'], ['Release a version', 'Asks a person first'], ['Make a project', 'Asks a person first']] as const)
     await expect(line(action), action).toContainText(effect)
+  // it needs seven rights: a line has room for the first ones, and the opened action names each
+  await expect(line('Read a sprint')).toContainText(/and [1-9] more/)
+  await expect(line('Read a sprint')).not.toContainText('read:jql:jira')
+  await line('Read a sprint').getByRole('link').click()
+  await expect(main(page).getByText('read:jql:jira', { exact: true })).toBeVisible()
+  await expect(main(page).getByText('read:sprint:jira-software', { exact: true })).toBeVisible()
   await looksRight(page)
   const search = main(page).getByRole('searchbox', { name: 'Find an action' })
   for (const [words, found] of [['finish the sprint', 'Close a sprint'], ['Sprint beenden', 'Close a sprint'], ['many issues at once', 'Make up to 50 issues'], ['duplicate of', 'Link two issues'], ['Zeit buchen', 'Write a work log']] as const) {
     await search.fill(words)
     await expect(main(page).getByRole('link', { name: new RegExp(`^${found}`) }).first(), words).toBeVisible()
+    // a word of Jira itself, such as the sprint, does not bring each of its actions
+    await expect(main(page).getByRole('link', { name: 'Find people', exact: true }), words).toHaveCount(0)
   }
   await search.fill('')
   await german(page)
@@ -168,4 +177,52 @@ test('a board with 1,000 issues: they are there on the page in a second after th
   took.sort((a, b) => a - b)
   console.log(`the page of Jira, 21 times: ${Math.round(took[10]!)} ms in the middle, ${Math.round(took[19]!)} ms p95`)
   expect(took[19]!).toBeLessThan(1_000)
+})
+
+test('strange names stay as they were typed, and a fault, the end of the sign-in and a slow Jira lose nothing and make one sprint', async ({ page, context, bench }) => {
+  const strange = `Zahlung über 1.000 € <b>nicht fett</b> 🧾 \u05ea\u05e9\u05dc\u05d5\u05dd ${'sehr lang '.repeat(20)}`.slice(0, 200).trim()
+  const board = unique('Board <i>ü</i> 🧭')
+  await inJira(bench, 'board', { name: board, projects: ['PAY'] })
+  const { issue } = await inJira(bench, 'issue', { project: 'PAY', title: strange })
+  await open(page, bench, context, 'read-issue')
+  await field(page, /^Key/).fill(issue)
+  await expect(await press(page)).toContainText(strange)
+  await fits(page)
+
+  await go(page, bench, 'make-sprint')
+  const name = unique('Sprint <b>1</b> ü')
+  await field(page, /^Board/).fill(board)
+  await field(page, /^Name/).fill(name)
+  const everythingStands = async () => {
+    await expect(field(page, /^Board/)).toHaveValue(board)
+    await expect(field(page, /^Name/)).toHaveValue(name)
+  }
+  const again = form(page).getByRole('button', { name: 'Try it', exact: true })
+  const isTry = (url: URL) => /\/connections\/jira\/tries?$/.test(url.pathname)
+  await page.route(isTry, (route) => (route.request().method() === 'GET' ? route.fallback() : route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong.', requestId: 'r-42' } } })))
+  await again.click()
+  await expect(main(page).getByRole('alert')).toContainText('r-42')
+  await everythingStands()
+  await page.unroute(isTry)
+
+  const signIn = await signInEnds(page)
+  await again.click()
+  await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
+  await signIn()
+  await page.keyboard.press('Escape')
+  await everythingStands()
+
+  let sent = 0
+  await page.route(isTry, async (route) => {
+    if (route.request().method() === 'GET') return route.fallback()
+    sent++
+    await new Promise((done) => setTimeout(done, 5_000))
+    await route.continue()
+  })
+  const before = await tries(page).count()
+  await again.dblclick()
+  await expect(tries(page)).toHaveCount(before + 1, { timeout: 20_000 })
+  await expect(tries(page).first()).toHaveAttribute('data-state', 'done', { timeout: 20_000 })
+  await expect(tries(page).first()).toContainText(name)
+  expect([sent, (await sprints(bench)).filter((one) => one.name === name).length]).toEqual([1, 1])
 })
