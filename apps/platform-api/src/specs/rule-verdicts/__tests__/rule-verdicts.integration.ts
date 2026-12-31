@@ -42,6 +42,7 @@ import { registerSpecsActivityJobs, specsActivityJobKind } from '../../activity.
 import { agentJobWaitsIdle, registerAgentJobJobs } from '../../agent-jobs/dispatcher.ts'
 import { agentJobsEnvOf } from '../../agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB } from '../../agent-jobs/service.ts'
+import { LOST_AT_MOST } from '../../agent-jobs/turns.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { sharedTrees } from '../../design-docs/link-check.ts'
 import { fullDepthOn } from '../../full-depth.ts'
@@ -1164,6 +1165,11 @@ describe('answers without use, money, and runs that end early', () => {
     }
     limit.jobMaxCostUsd = 0.4
     const id = await started(s)
+    // it is asked for the same work again before it is given up
+    for (let n = 0; n < LOST_AT_MOST; n++) {
+      await settle()
+      w.clock.now += 1_000
+    }
     await settle()
     expect([...(await w.t.admin`select status, error_code as error, cost_usd as cost from agent_jobs where project_id = ${s.projectId}`)]).toEqual([{ status: 'failed', error: 'lost', cost: null }])
     expect(await get(s, id)).toMatchObject({ state: 'running', spentUsd: 0.4, rules: { open: 1 } })

@@ -1582,16 +1582,63 @@ describe("the runner's failures", () => {
     expect(text).not.toMatch(/specs_agent_job_failures_total\{[^}]*error_code="canceled"/)
   })
 
-  test('the subscription is lost while the turn runs: failed / lost, the runner told to stop (C10)', async () => {
-    const spec = await newSpec()
-    script = () => null
-    const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
-    await runQueued()
-    expect((await jobRow(id))!.status).toBe('running')
-    runner.end('specs:agentJobFinished')
-    await agentJobWaitsIdle()
-    expect(await jobRow(id)).toMatchObject({ status: 'failed', errorCode: 'lost' })
-    expect(stopsOf(id)).toHaveLength(1)
+  describe('the line to the runner is cut while the turn runs (C10)', () => {
+    /** The job is in the queue again and is given out. */
+    const again = async (id: string) => {
+      w.clock.now += 1_000
+      expect(await w.t.admin`update jobs set run_at = now() where kind = ${DISPATCH_JOB} and status = 'queued' and payload->>'jobId' = ${id} returning id`).toHaveLength(1)
+      expect(await runQueued()).toEqual([null])
+    }
+    const cut = async () => {
+      runner.end('specs:agentJobFinished')
+      await agentJobWaitsIdle()
+    }
+
+    test('the job waits for the same turn again and gets its answer, with what it cost; nothing is stopped', async () => {
+      const spec = await newSpec()
+      script = () => null
+      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId }, freshApp())
+      await runQueued()
+      expect((await jobRow(id))!.status).toBe('running')
+      const before = requests.length
+      await cut()
+      expect(await jobRow(id)).toMatchObject({ status: 'queued', startedAt: null, runnerSessionId: null, errorCode: null, costUsd: null })
+      script = () => ({ reply: DRAFT_REPLY })
+      await again(id)
+      await agentJobWaitsIdle()
+      expect(requests.slice(before).map((r) => r.jobId)).toEqual([id])
+      expect(await jobRow(id)).toMatchObject({ status: 'succeeded', errorCode: null })
+      expect((await jobRow(id))!.costUsd).toBeGreaterThan(0)
+      expect((await suggestionsOf(spec.docs.requirements!)).length).toBeGreaterThan(0)
+      expect(stopsOf(id), 'the turn went on').toHaveLength(0)
+    })
+
+    test('cut every time: failed / lost, and the runner is told to stop', async () => {
+      const spec = await newSpec()
+      script = () => null
+      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId }, freshApp())
+      await runQueued()
+      for (let n = 1; n <= LOST_AT_MOST; n++) {
+        await cut()
+        expect((await jobRow(id))!.status, `cut ${n} times`).toBe('queued')
+        await again(id)
+        expect((await jobRow(id))!.status).toBe('running')
+      }
+      await cut()
+      expect(await jobRow(id)).toMatchObject({ status: 'failed', errorCode: 'lost', errorDetail: 'disconnected:test_end' })
+      expect(stopsOf(id)).toHaveLength(1)
+    })
+
+    test('stopped by its person in the same moment: it stays stopped', async () => {
+      const spec = await newSpec()
+      script = () => null
+      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId }, freshApp())
+      await runQueued()
+      await w.t.admin`update agent_jobs set status = 'canceled', error_code = 'canceled', finished_at = now() where id = ${id}`
+      await cut()
+      expect(await jobRow(id)).toMatchObject({ status: 'canceled', errorCode: 'canceled' })
+      expect(await w.t.admin`select 1 from jobs where kind = ${DISPATCH_JOB} and status = 'queued' and payload->>'jobId' = ${id}`).toHaveLength(0)
+    })
   })
 
   describe('a database that does not answer for a moment (#1288)', () => {
