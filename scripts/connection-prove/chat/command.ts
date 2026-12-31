@@ -173,7 +173,7 @@ async function proveBot({ id, program, address, door, given, over, files, termin
     const report = await check.run()
     if (report.left.every(({ isForGood }) => isForGood)) journal.end()
     left = [...left, ...report.left]
-    const isOdd = writeDown({ report, name: `A bot in ${program.name}`, way: 'with the login of a bot', left, terminal, folder, tests: madeUp !== undefined ? folder : join(repository, 'scripts/connection-prove/__tests__/found') })
+    const isOdd = writeDown({ report, name: `A bot in ${program.name}`, way: 'with the login of a bot', isMadeUp: madeUp !== undefined, left, terminal, folder, repositoryTests: join(repository, 'scripts/connection-prove/__tests__/found') })
     return stop.signal.aborted ? 130 : isOdd ? 1 : 0
   } finally {
     stop.end()

@@ -115,7 +115,8 @@ describe('each way to sign in', () => {
     for (const place of [one.read(), listed, during, filesOf(its.folder)]) expect(place.includes(key)).toBe(false)
     expect(one.read()).toContain('(not shown)')
     expect([marksIn(apps, 'todoist'), its.journals()]).toEqual([[], []])
-    expect(its.files('.md')).toHaveLength(1)
+    // whoever reads the report in an issue must not take it for a real account
+    expect(its.files('.md')).toEqual([expect.stringMatching(/^# Todoist, checked with a made-up copy\n\nIt says nothing about the real system\.\n/)])
   }, 30_000)
 
   test('the browser: somebody agrees on the page of the service, and the check goes on by itself', async () => {
