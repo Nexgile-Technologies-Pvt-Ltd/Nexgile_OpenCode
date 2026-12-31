@@ -2280,6 +2280,14 @@ the log `runner.disk` at error. Below 90% the refusal is lifted (`{ "diskFull": 
 info); in between nothing changes. Existing sessions keep working, so the agent or the person can delete files.
 The status heartbeat (with a platform) carries `diskFull` from the same watcher, and a change sends one at once.
 
+`/tmp` is a gigabyte of memory in the container, and every chat and thread of the workspace shares it. The engine writes the whole of a long
+command output there and tells the agent where; it never deletes such a file. So two things keep it small (LST-4):
+
+- Of one command at most its first 16 MB and its last 1 MB are kept (`packages/pi-agent-server/src/bounded-output.ts`). The file says how much is
+  missing between the two, and the agent still gets the end of the output.
+- Every 5 s the runner takes the oldest of these files away until the others are within 256 MB (`src/output-files.ts`, the log
+  `runner.output_files`); files of the last 15 s stay. Only in the image: a runner on a developer's machine shares `/tmp` with other programs.
+
 ## Exit codes
 
 | Code | When |

@@ -143,6 +143,7 @@ import { createLargeResultGateClient } from './large-result-gate.ts';
 import { addCommandTimeoutNote, appliedCommandTimeout } from '../../shared/src/agent/core/command-timeout.ts';
 import type { PiCredential } from './adapt-credential.ts';
 import { resolveCraftAgentDir } from './agent-dir.ts';
+import { withBoundedOutput } from './bounded-output.ts';
 import { createSandboxedBashOperations } from './sandboxed-bash.ts';
 import { chatRules, refusedAddress, setChatRules, withoutTakenAway } from './chat-rules.ts';
 import { createProfileBashToolDefinition } from './profile-shell.ts';
@@ -786,7 +787,7 @@ async function createMainSession(): Promise<AgentSession> {
   );
   const webTools = [searchTool, webFetchTool];
   // Variables the session's hooks keep for the agent's commands (CLAUDE_ENV_FILE)
-  const withHookEnvFiles = (operations: BashOperations) => withHookCommandEnv(withoutTakenAway(operations), () =>
+  const withHookEnvFiles = (operations: BashOperations) => withHookCommandEnv(withoutTakenAway(withBoundedOutput(operations)), () =>
     initConfig?.workspaceRootPath && initConfig.sessionId
       ? hookEnvDir(getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId))
       : undefined,

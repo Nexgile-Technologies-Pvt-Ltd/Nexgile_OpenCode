@@ -179,7 +179,7 @@ export const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 
 const DEFAULT_CREDENTIAL_FILE = '/run/nexgile/runner-credential'
 /** The image's helper folder (infra/Dockerfile.runner); a checkout uses infra/runner/bin. */
-const IMAGE_GIT_HELPERS_DIR = '/opt/nexgile/bin'
+export const IMAGE_GIT_HELPERS_DIR = '/opt/nexgile/bin'
 /** A Unix socket path must fit `sun_path` (108 bytes on Linux, 104 on macOS). */
 const MAX_SOCKET_PATH_BYTES = 100
 const MIN_DEV_TOKEN_LENGTH = 32

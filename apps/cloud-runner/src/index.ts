@@ -36,7 +36,7 @@ import { accessSync, constants, existsSync, mkdirSync, readFileSync } from 'node
 import { totalmem } from 'node:os'
 import { join } from 'node:path'
 import type { IncomingMessage } from 'node:http'
-import { EXIT_CONFIG, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
+import { EXIT_CONFIG, IMAGE_GIT_HELPERS_DIR, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
 import { createTokenVerifierHandle } from './auth.ts'
 import { makeProcessNonDumpable } from './harden-process.ts'
 import { neverApproves } from './agent-approvals.ts'
@@ -54,6 +54,7 @@ import { threadNotifier, threadWaitOverNotifier } from './notifications.ts'
 import { nextScheduledRun, ScheduleWatch } from './schedules.ts'
 import { StatusReporter } from './status-reporter.ts'
 import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
+import { keepOutputFilesSmall } from './output-files.ts'
 import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
 import { workstreamGoals } from './workstream-goals.ts'
 import { createTaskStarts, taskEventNotifier, taskLimitNotifier, taskLimitsSetNotifier, taskRunNotifier } from './task-starts.ts'
@@ -503,6 +504,8 @@ const disk = createDiskWatch({
   },
 })
 disk.start()
+// A runner outside of its image shares `/tmp` with whoever works on that machine: there nothing is taken away
+const stopOutputFiles = cfg.gitHelpersDir === IMAGE_GIT_HELPERS_DIR ? keepOutputFilesSmall(files => logEvent('runner.output_files', { files, effect: 'the oldest long outputs of commands were taken away from /tmp' })) : null
 metrics?.gauge('runner_disk_used_ratio', () => [
   { labels: { mount: '/data' }, value: disk.state().data.usedRatio },
   { labels: { mount: '/tmp' }, value: disk.state().tmp.usedRatio },
@@ -2244,7 +2247,7 @@ const shutdown = createShutdown({
     },
     // RUN-12: the last spans and metrics, time-capped by the stop limit like every step
     { name: 'telemetry', run: () => operator?.shutdown() },
-    { name: 'disk', run: () => disk.stop() },
+    { name: 'disk', run: () => { disk.stop(); stopOutputFiles?.() } },
     {
       name: 'volume',
       run: () => {
