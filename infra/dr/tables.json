@@ -671,6 +671,10 @@
     "optional": true,
     "counts": false
   },
+  "oauth_device_codes": {
+    "optional": true,
+    "counts": false
+  },
   "oauth_grants": {
     "optional": true
   },

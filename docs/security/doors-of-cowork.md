@@ -169,13 +169,13 @@ an old version of a call; two at the same moment; too much of everything; and th
 
 ### Tools of other agents, and their sign-in
 
-- **Addresses:** `POST /mcp`, `GET /.well-known/oauth-authorization-server`, `GET /.well-known/oauth-protected-resource/api`, `GET /.well-known/oauth-protected-resource/gateway`, `GET /.well-known/oauth-protected-resource/mcp`, `GET /api/v1/oauth/authorize`, `POST /api/v1/oauth/register`, `POST /api/v1/oauth/token`, `POST /api/v1/oauth/revoke`
-- **Switch:** `specs.mcp`, `specs.oauth_registration`, for threads `cloud.start_outside`
+- **Addresses:** `POST /mcp`, `GET /.well-known/oauth-authorization-server`, `GET /.well-known/oauth-protected-resource/api`, `GET /.well-known/oauth-protected-resource/gateway`, `GET /.well-known/oauth-protected-resource/mcp`, `GET /api/v1/oauth/authorize`, `POST /api/v1/oauth/device_authorization`, `POST /api/v1/oauth/register`, `POST /api/v1/oauth/token`, `POST /api/v1/oauth/revoke`
+- **Switch:** `specs.mcp`, `specs.oauth_registration`, for threads `cloud.start_outside`, for a sign-in with a code `cloud.terminal_program`
 - **Who may come:** an agent in another tool, after its person said yes on our page.
 - **What is behind it:** the specs that the person may read and change, and threads of Cowork.
 - **The worst:** an app gets an access without the yes of the person, or uses it for something else than it asked for.
-- **What holds it:** PKCE and an exact address to come back to; a code works once and for 60 seconds, an access for an hour and for one resource; a renewal that is used twice ends all of them; the page says what the app will be able to do.
-- **Tests:** [`oauth.integration.ts`](../../apps/platform-api/test/oauth.integration.ts), [`mcp.integration.ts`](../../apps/platform-api/test/mcp.integration.ts), [`redirects.test.ts`](../../apps/platform-api/src/modules/oauth/__tests__/redirects.test.ts), [`specs.isolation.ts`](../../infra/tests/isolation/specs.isolation.ts)
+- **What holds it:** PKCE and an exact address to come back to; a code works once and for 60 seconds, an access for an hour and for one resource; a renewal that is used twice ends all of them; the page says what the app will be able to do. A sign-in with a code, which a person types for a program in a terminal, is only for our own programs; the page asks each time and says from where the program asks.
+- **Tests:** [`oauth.integration.ts`](../../apps/platform-api/test/oauth.integration.ts), [`mcp.integration.ts`](../../apps/platform-api/test/mcp.integration.ts), [`redirects.test.ts`](../../apps/platform-api/src/modules/oauth/__tests__/redirects.test.ts), [`device.integration.ts`](../../apps/platform-api/src/modules/oauth/__tests__/device.integration.ts), [`specs.isolation.ts`](../../infra/tests/isolation/specs.isolation.ts)
 - **Tried:** nobody yet
 - **Open:** nothing
 
@@ -548,6 +548,7 @@ says of a conversation (`packages/redaction`); its test holds one made-up key of
 | Link in an email: invitation, handover | 32 random bytes | an email; its hash | 7 days, once | use, taking it back | nothing without a session of the address it was sent to |
 | Link of a chat program to an account | 32 random bytes | a private message; its hash | 10 minutes, once | use | nothing without a session in the same organisation |
 | API token of a person, of a service | `ngp_`, `ngs_` | with the person or their program; its hash | 1 to 366 days, 90 if nobody chooses | revoking it, a person who leaves, their role is looked at in each call | the scopes that it was given, in one organisation, never more than the role |
+| A program's sign-in with a code that a person types | `ngdc_` | with that program; its hash | 10 minutes, once | not allowing it, or switching `cloud.terminal_program` off | what the person allows then, nothing before |
 | Another agent's sign-in: code, token, renewal | `ngac_`, `ngat_`, `ngrt_` | with that program; their hashes | 60 seconds, once; 1 hour; 30 days without use, 90 days at most | taking the permission back; a renewal used twice ends all of them | the tools of Nexgile that this person allowed, for one address |
 | Start address | `nxs_`, the organisation and 24 random bytes | in the system that calls; its hash | until it is replaced or switched off | "New address", the switch of the automation | starting this one task with a text; no answer, no reading |
 | Secret of a call that we send or get | `whsec_` and 32 random bytes | with the other system; sealed here | until it is renewed; the old one counts a day longer | renewing it | making up a call that looks like ours, at the other system |

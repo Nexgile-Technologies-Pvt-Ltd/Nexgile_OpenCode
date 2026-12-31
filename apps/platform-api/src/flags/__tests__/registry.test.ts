@@ -42,6 +42,8 @@ describe('the registry', () => {
       ['cloud.start_outside', false, '2027-06-28'],
       // DOR-9: commands in the comments of pull requests, off until the owner turns it on
       ['cloud.comment_commands', false, '2027-06-28'],
+      // CLI-1: the terminal program, off until the owner turns it on
+      ['cloud.terminal_program', false, '2027-06-28'],
       // AUT-1: off until the test walk of #2299
       ['cloud.task_starts', false, '2027-06-20'],
       // DOR-7: off until its steps on #2294 are done

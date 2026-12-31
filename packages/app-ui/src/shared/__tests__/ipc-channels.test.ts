@@ -245,6 +245,8 @@ const EXPECTED_CHANNELS: string[] = [
   'cloudAccount:getGatewayToken',
   'cloudAccount:listWorkspaces',
   'cloudAccount:signIn',
+  'cloudAccount:signInWithCode',
+  'cloudAccount:waitForCode',
   'cloudSpecs:cancelSignIn',
   'cloudSpecs:changed',
   'cloudSpecs:getStatus',

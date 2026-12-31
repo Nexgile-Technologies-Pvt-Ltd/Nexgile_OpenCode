@@ -170,6 +170,17 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
   our answers follow them; to end those, stop the threads.
 - **Back on**: `bun run admin flags set cloud.comment_commands --enabled true --allow-org <slug> …`. Comments that were written in between start nothing.
 
+### cloud.terminal_program
+
+- **For one organisation**: `set cloud.terminal_program --enabled true --allow-org <slug>`. Its people see **Account**, **Terminal**, with the download of
+  the terminal program, and can sign in with it ([Sign in with a code](../cloud/oauth.md#sign-in-with-a-code)).
+- **When to take it away**: somebody uses the sign-in with a code to trick people into allowing a program that is not theirs, or the download is wrong.
+- **Command**: `bun run admin flags set cloud.terminal_program --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.terminal_program …` for all.
+- **What people see**: the page is gone, and a code is refused. Once nobody has the switch, the program hears that this address offers no sign-in with a code.
+- **What keeps working**: the program itself on each computer, and who is signed in. To end a sign-in, the person revokes the app under **Account**,
+  **Connected apps**; for all people see [OAuth](oauth.md).
+- **Back on**: `bun run admin flags set cloud.terminal_program --enabled true --allow-org <slug> …`.
+
 ### cloud.task_starts
 
 - **For one organisation**: `set cloud.task_starts --enabled true --allow-org <slug>`. It is off as well where `cloud.ai` is.

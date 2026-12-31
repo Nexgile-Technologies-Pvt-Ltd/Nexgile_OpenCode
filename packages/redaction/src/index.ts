@@ -346,7 +346,7 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string | ((all: string, prefix: strin
   [/\b(fig(?!ma_)[a-z]{1,2}_)[A-Za-z0-9_-]{32,}/g, `$1${REDACTED_VALUE}`],
   // Nexgile's own (LST-5): of a person, a program, an app, a trial, a runner, the address of a task or of alarms, a sender, the key proxy, the Runtime of an agent;
   // and the key that pairs a machine. Each has 43 letters or more, so a name like `nfs_mount_options` stays
-  [/\b((?:ng(?:p|s|at|rt|ac|t)|nr[bs]|nx(?:[acdgmprs]|kp)|nf[as])_)[A-Za-z0-9_-]{40,}/g, `$1${REDACTED_VALUE}`],
+  [/\b((?:ng(?:p|s|at|rt|ac|dc|t)|nr[bs]|nx(?:[acdgmprs]|kp)|nf[as])_)[A-Za-z0-9_-]{40,}/g, `$1${REDACTED_VALUE}`],
   // a cookie of ours, wherever its name stands
   [/\b(nexgile(?:_session|_signin|-preview)=)[^\s;,"'<>&]{16,}/g, `$1${REDACTED_VALUE}`],
   [/\b(NXM-)(?:[0-9A-Z]{4}-){3}[0-9A-Z]{4}\b/g, `$1${REDACTED_VALUE}`],

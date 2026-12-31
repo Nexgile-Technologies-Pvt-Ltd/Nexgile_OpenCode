@@ -326,6 +326,8 @@ export const FLAG_KEYS = [
   // DOR-1: threads of Cowork that are started from outside the app
   'cloud.start_outside',
   'cloud.comment_commands',
+  // CLI-1: the page with the terminal program, and its sign-in with a code
+  'cloud.terminal_program',
   // MCH-7: a workspace's screen for programs that are no web page
   'cloud.desktop_screen',
   'cloud.side_services',

@@ -309,6 +309,18 @@ export const FLAGS = [
     enforcedIn: '`commandsOn` of cowork/commands (webhooks.ts: no comment is taken; job.ts: one that waits does nothing). `cloud.start_outside` stops it too',
   },
   {
+    key: 'cloud.terminal_program',
+    description:
+      'The terminal program (CLI-1), an agent on a person\'s own computer: the page of the account with the download of `nexgile` and how to sign in with it, and its sign-in with a code that somebody types in the browser. Off: no page, the authorization server names no such sign-in and refuses it. The program on a computer works without this, and one that signed in stays signed in.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    enforcedIn: 'modules/oauth/device.ts (whoever has an organisation in which it is on), and the account page of the web app',
+  },
+  {
     key: 'cloud.task_starts',
     description:
       'What starts a scheduled task of a Cowork workspace from outside (#2299): its address, that any tool can send a message to, what came in for it, and starting it again. Off: the page of a task, its schedule and its runs are as before; an address answers 403 and nothing starts; addresses and messages stay.',

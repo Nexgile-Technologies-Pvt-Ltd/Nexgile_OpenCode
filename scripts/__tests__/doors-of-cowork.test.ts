@@ -204,7 +204,7 @@ describe('the doors of Cowork', () => {
   })
 
   it('hides each key that the code makes, wherever it stands in a text', () => {
-    expect([...CODE.keys].sort()).toEqual(['NXM-', 'nfa_', 'nfb_', 'nfs_', 'ngac_', 'ngat_', 'ngp_', 'ngrt_', 'ngs_', 'nrb_', 'nrs_', 'nxkp_', 'nxs_', 'whsec_'])
+    expect([...CODE.keys].sort()).toEqual(['NXM-', 'nfa_', 'nfb_', 'nfs_', 'ngac_', 'ngat_', 'ngdc_', 'ngp_', 'ngrt_', 'ngs_', 'nrb_', 'nrs_', 'nxkp_', 'nxs_', 'whsec_'])
     for (const key of CODE.keys) {
       const rest = key === 'NXM-' ? 'AB12-CD34-EF56-GH78' : 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0u1V'
       // the key of a sender stands in the page of a customer

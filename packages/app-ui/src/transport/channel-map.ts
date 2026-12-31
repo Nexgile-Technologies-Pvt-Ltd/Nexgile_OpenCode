@@ -254,6 +254,8 @@ export const CHANNEL_MAP = {
   onCoworkSpecsChanged: listener(RPC_CHANNELS.coworkSpecs.CHANGED),
   listCloudWorkspaces: invoke(RPC_CHANNELS.cloudAccount.LIST_WORKSPACES),
   signInToCloudAccount: invoke(RPC_CHANNELS.cloudAccount.SIGN_IN),
+  signInToCloudWithCode: invoke(RPC_CHANNELS.cloudAccount.SIGN_IN_WITH_CODE),
+  waitForCloudCode: invoke(RPC_CHANNELS.cloudAccount.WAIT_FOR_CODE),
   addCloudWorkspace: invoke(RPC_CHANNELS.cloudAccount.ADD_WORKSPACE),
   getChatsToCloud: invoke(RPC_CHANNELS.chatToCloud.GET_OVERVIEW),
   lookAtChatToCloud: invoke(RPC_CHANNELS.chatToCloud.LOOK),

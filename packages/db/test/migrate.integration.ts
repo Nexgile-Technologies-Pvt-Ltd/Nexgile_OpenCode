@@ -323,6 +323,7 @@ describe('bun run db:migrate', () => {
       'notifications',
       'oauth_clients',
       'oauth_codes',
+      'oauth_device_codes',
       'oauth_grants',
       'oauth_requests',
       'oauth_tokens',

@@ -369,6 +369,7 @@ import type { RateLimitRule } from '../../apps/platform-api/src/http/middleware/
 import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, type RouteLimits } from '../../apps/platform-api/src/limits/catalogue.ts'
 import { BURST_FACTOR, USER_MESSAGES_PER_SECOND } from '../../apps/platform-api/src/modules/gateway/limits.ts'
 import { OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE } from '../../apps/platform-api/src/modules/oauth/auth.ts'
+import { DEVICE_INTERVAL_SECONDS } from '../../apps/platform-api/src/modules/oauth/device.ts'
 import { MAX_LIVE_GRANTS } from '../../apps/platform-api/src/modules/oauth/store.ts'
 import { FILES_KEPT, FOLDERS_KEPT } from '../../apps/platform-api/src/specs/new-code/folders.ts'
 import { FILES_READ } from '../../apps/platform-api/src/specs/release-fixes/answers.ts'
@@ -1057,6 +1058,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['billing.*', 'PLT-16'],
   ['sso.*', 'PLT-18'],
   ['scim.*', 'PLT-18'],
+  ['oauth.device*', 'CLI-1'],
   ['oauth.*', 'HND-06'],
   ['mcp.*', 'HND-01'],
   ['ops.*', 'OPS-10'],
@@ -1307,6 +1309,8 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
       },
       { what: 'An OAuth authorization request waiting for the person', key: 'request', limit: duration(OAUTH_REQUEST_TTL_SECONDS), window: '—', over: 'the consent page says the request is gone', owner: 'HND-06' },
       { what: 'An OAuth authorization code', key: 'code', limit: `${duration(OAUTH_CODE_TTL_SECONDS)}, used once`, window: '—', over: '400 `invalid_grant`; a second use also ends the tokens the first gave', owner: 'HND-06' },
+      { what: 'A program that waits for a sign-in with a code', key: 'code', limit: `${duration(OAUTH_REQUEST_TTL_SECONDS)}, used once`, window: '—', over: '400 `expired_token`: the program begins again; a second use of the device code also ends the tokens the first gave', owner: 'CLI-1' },
+      { what: 'How often a program asks whether its code was allowed', key: 'code', limit: `every ${DEVICE_INTERVAL_SECONDS} s`, window: '—', over: '400 `slow_down`, and 5 s more between two questions', owner: 'CLI-1' },
       { what: 'Apps signed in as one person (live OAuth grants)', key: 'person', limit: num(MAX_LIVE_GRANTS), window: 'at once', over: 'the grant used least recently is revoked (`grant_limit`)', owner: 'HND-06' },
       {
         what: 'Refused OAuth bearer tokens from one address',

@@ -381,6 +381,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `notifications.unsubscribe` (POST /api/v1/notifications/unsubscribe) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `notifications.unsubscribe.describe` (POST /api/v1/notifications/unsubscribe/describe) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `oauth.authorize` (GET /api/v1/oauth/authorize) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
+| `oauth.device.open` (POST /api/v1/oauth/device) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | HND-06 |
+| `oauth.deviceAuthorization` (POST /api/v1/oauth/device_authorization) | IP address | 60 | 10 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `oauth.register` (POST /api/v1/oauth/register) | IP address | 200 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `oauth.requests.decide` (POST /api/v1/oauth/requests/:requestId/decision) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `oauth.requests.get` (GET /api/v1/oauth/requests/:requestId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
@@ -2987,6 +2989,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `messageRules.update` | request | 512 KiB | — | 413 `payload_too_large` | CTL-13 |
 | A request body of `notifications.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `notifications.unsubscribe.describe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
+| A request body of `oauth.deviceAuthorization` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `oauth.register` | request | 16 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `oauth.revoke` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `oauth.token` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
@@ -3237,6 +3240,8 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 | An app's OAuth sign-in, from its code exchange, refreshes included | sign-in | 90 days (`OAUTH_REFRESH_ABSOLUTE_DAYS`) | — | 400 `invalid_grant`: the app signs in again | HND-06 |
 | An OAuth authorization request waiting for the person | request | 10 min | — | the consent page says the request is gone | HND-06 |
 | An OAuth authorization code | code | 1 min, used once | — | 400 `invalid_grant`; a second use also ends the tokens the first gave | HND-06 |
+| A program that waits for a sign-in with a code | code | 10 min, used once | — | 400 `expired_token`: the program begins again; a second use of the device code also ends the tokens the first gave | CLI-1 |
+| How often a program asks whether its code was allowed | code | every 5 s | — | 400 `slow_down`, and 5 s more between two questions | CLI-1 |
 | Apps signed in as one person (live OAuth grants) | person | 50 | at once | the grant used least recently is revoked (`grant_limit`) | HND-06 |
 | Refused OAuth bearer tokens from one address | IP address | 30 | 1 min | the address's next OAuth bearer requests answer 429 `rate_limited` with `Retry-After` | HND-06 |
 | Organisations a person created and belongs to | person | 10 (`PLATFORM_MAX_ORGS_PER_USER`) | at once | 402 `quota_exceeded` (`details.limit`: `orgs_per_user`) | PLT-04 |

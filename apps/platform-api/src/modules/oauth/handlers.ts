@@ -13,9 +13,11 @@
  * DOR-3: `cowork:read` and `cowork:write` are named, asked for and granted only while `cloud.start_outside` is on: in the documents for
  * anybody, on the consent page and in a grant for a person with an organisation that has it.
  *
+ * CLI-1: signing in with a code (RFC 8628) is device.ts, behind `cloud.terminal_program`.
+ *
  * Connected apps (`/api/v1/me/oauth-grants`, grants.ts) lists the signed-in person's grants and revokes one.
  */
-import { COWORK_OAUTH_SCOPES, DEFAULT_OAUTH_SCOPES, isCoworkOAuthScope, type Routes } from '@nexgile/platform-client'
+import { COWORK_OAUTH_SCOPES, DEFAULT_OAUTH_SCOPES, deviceUserCode, isCoworkOAuthScope, TERMINAL_PROGRAM_FLAG, type Routes } from '@nexgile/platform-client'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -23,9 +25,11 @@ import { ApiError } from '../../http/errors.ts'
 import { START_OUTSIDE_FLAG } from '../../cowork/threads/service.ts'
 import { organisationsWithThreads } from '../../mcp/cowork/access.ts'
 import { dbMcpStore } from '../../mcp/store.ts'
+import { trustedAddress, whereFrom } from '../address-lists/came-from.ts'
 import { authorizeRequest } from './authorize.ts'
 import { registerClient } from './clients.ts'
 import { consentView } from './consent.ts'
+import { beginDevice, DEVICE_CODES_PER_IP, DEVICE_CODES_TYPED, deviceOf, isDeviceRequest, maySignInWithACode, requestOfUserCode } from './device.ts'
 import { authorizationServerMetadata, issuerOf, METADATA_CACHE_CONTROL, protectedResourceMetadata } from './metadata.ts'
 import { checkRegistration } from './register.ts'
 import { scopeString } from './resources.ts'
@@ -50,6 +54,8 @@ type OAuthHandlers = {
   'oauth.authorize': HandlerDef<Routes['oauth.authorize']>
   'oauth.token': HandlerDef<Routes['oauth.token']>
   'oauth.revoke': HandlerDef<Routes['oauth.revoke']>
+  'oauth.deviceAuthorization': HandlerDef<Routes['oauth.deviceAuthorization']>
+  'oauth.device.open': HandlerDef<Routes['oauth.device.open']>
   'oauth.requests.get': HandlerDef<Routes['oauth.requests.get']>
   'oauth.requests.decide': HandlerDef<Routes['oauth.requests.decide']>
   'me.oauthGrants.list': HandlerDef<Routes['me.oauthGrants.list']>
@@ -84,6 +90,8 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
   const coworkOpen = () => deps.flags.isOpenForAnybody(START_OUTSIDE_FLAG)
   /** The names of the person's organisations in which these scopes count. */
   const coworkOf = async (userId: string) => (await organisationsWithThreads(deps, mcpStore, userId)).map(({ name }) => name)
+  /** CLI-1: nobody is told of signing in with a code while no organisation has the terminal program. */
+  const deviceOpen = () => deps.flags.isOpenForAnybody(TERMINAL_PROGRAM_FLAG)
   return {
     'oauth.serverMetadata': {
       authz: { public: PUBLIC_DOCUMENT },
@@ -91,7 +99,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
       audit: null,
       async handle(ctx) {
         ctx.responseHeaders.set('Cache-Control', METADATA_CACHE_CONTROL)
-        return authorizationServerMetadata(config.publicUrl, coworkOpen())
+        return authorizationServerMetadata(config.publicUrl, coworkOpen(), deviceOpen())
       },
     },
     'oauth.resourceMetadataMcp': {
@@ -217,6 +225,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
             log: ctx.log,
             now: new Date(deps.now()),
             meta: { ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent'), requestId: ctx.requestId },
+            deviceOpen: deviceOpen(),
           },
           form,
         )
@@ -237,6 +246,46 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
         return done ? {} : tokenError(400, 'invalid_request', 'token is required.')
       },
     },
+    'oauth.deviceAuthorization': {
+      authz: { public: 'the first step of signing in with a code (RFC 8628 §3.1): a program without a browser asks for its codes before anyone signs in' },
+      rateLimit: { key: 'ip', limit: DEVICE_CODES_PER_IP, windowSeconds: 600 },
+      audit: { none: 'nobody is signed in yet and nothing changes for anybody; the decision of the person is written down (oauth.requests.decide)' },
+      async handle(ctx, { bodyStream }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        const form = readForm(await new Response(bodyStream ?? null).text(), ['resource'])
+        if (!form.ok) return tokenError(400, 'invalid_request', form.description)
+        const answer = await beginDevice(
+          {
+            db: deps.db,
+            publicUrl: config.publicUrl,
+            isOpen: deviceOpen(),
+            coworkOpen: coworkOpen(),
+            log: ctx.log,
+            now: new Date(deps.now()),
+            askedFrom: trustedAddress(ctx.clientIp, ctx.headers.get('x-forwarded-for'), config.trustProxyHops),
+            userAgent: ctx.headers.get('user-agent'),
+          },
+          form,
+        )
+        return answer.ok ? answer.body : tokenError(400, answer.error, answer.description)
+      },
+    },
+    'oauth.device.open': {
+      authz: async (ctx) => (ctx.principal.kind === 'user' ? 'allow' : 'deny'),
+      rateLimit: { key: 'user', limit: DEVICE_CODES_TYPED, windowSeconds: 600 },
+      audit: { none: 'typing a code only shows what a program asks for; the decision writes the audit log (oauth.requests.decide)' },
+      async handle(ctx, { body }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        const userId = signedIn(ctx)
+        if (!(await maySignInWithACode(deps, mcpStore, userId))) throw new ApiError('feature_disabled', undefined, { details: { flag: TERMINAL_PROGRAM_FLAG } })
+        const now = new Date(deps.now())
+        const userCode = deviceUserCode(body.userCode)
+        const requestId = userCode && (await requestOfUserCode(deps.db, userCode, now))
+        // opening it makes it theirs: nobody else can answer it now
+        if (!requestId || !(await openRequest(deps.db, userId, requestId, now))) throw new ApiError('not_found')
+        return { requestId }
+      },
+    },
     'oauth.requests.get': {
       authz: async (ctx) => (ctx.principal.kind === 'user' ? 'allow' : 'deny'),
       rateLimit: { key: 'user', limit: 60, windowSeconds: 60 },
@@ -245,7 +294,8 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const request = await openRequest(deps.db, signedIn(ctx), params.requestId, new Date(deps.now()))
         if (!request) throw new ApiError('not_found')
-        return consentView(request, request.scopes.some(isCoworkOAuthScope) ? await coworkOf(signedIn(ctx)) : [])
+        const device = isDeviceRequest(request) ? await deviceOf(deps.db, request.id, whereFrom(ctx.principal)?.address ?? null) : null
+        return consentView(request, request.scopes.some(isCoworkOAuthScope) ? await coworkOf(signedIn(ctx)) : [], device)
       },
     },
     'oauth.requests.decide': {
@@ -259,6 +309,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
           allow: body.allow,
           scopes: body.scopes,
           hasCowork: coworkOpen() && (await coworkOf(signedIn(ctx))).length > 0,
+          hasDevice: await maySignInWithACode(deps, mcpStore, signedIn(ctx)),
           issuer: issuerOf(config.publicUrl),
           sessionId: sessionOf(ctx).sessionId,
           now,
@@ -267,6 +318,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
           requestId: ctx.requestId,
         })
         if (result.kind === 'not_found') throw new ApiError('not_found')
+        if (result.kind === 'device_off') throw new ApiError('feature_disabled', undefined, { details: { flag: TERMINAL_PROGRAM_FLAG } })
         if (result.kind === 'scope_not_requested') throw new ApiError('scope_not_requested')
         ctx.log.info('OAuth consent decided', { event: 'oauth_consent', client_id: result.clientId, decision: body.allow ? 'allow' : 'deny', grant_id: result.grantId })
         await touchClient(deps.db, result.clientId, now).catch((err) => ctx.log.warn('OAuth client last-use update failed', { event: 'oauth_client_touch_failed', client_id: result.clientId, err }))

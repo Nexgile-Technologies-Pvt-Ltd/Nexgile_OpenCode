@@ -1,5 +1,5 @@
 /**
- * The pure parts of HND-06's consent and error pages (`/oauth/consent?request=<id>`, `/oauth/error?code=<code>`):
+ * The pure parts of HND-06's consent and error pages (`/oauth/consent?request=<id>`, `/oauth/error?code=<code>`) and of `/oauth/device` (CLI-1):
  * reading the address, the message key of each case, and the problems of the two consent calls.
  */
 import { isCoworkOAuthScope, OAUTH_ERROR_PAGE_CODES, OAUTH_SCOPES, type OAuthErrorPageCode, type OAuthScope } from '@nexgile/platform-client'
@@ -79,6 +79,23 @@ export function consentProblem(error: unknown): ConsentProblem {
   if (statusOf(error) === 429) return { kind: 'rateLimited', seconds: retryAfterOf(error) }
   const requestId = requestIdOf(error)
   return requestId ? { kind: 'unexpected', requestId } : { kind: 'unexpected' }
+}
+
+/** What can be wrong with a code that somebody typed (CLI-1). */
+export type DeviceProblem = Extract<ConsentProblem, { kind: 'rateLimited' | 'unexpected' }> | { kind: 'noCode' | 'unknown' | 'off' }
+
+export function deviceProblem(error: unknown): DeviceProblem {
+  if (codeOf(error) === 'feature_disabled') return { kind: 'off' }
+  const problem = consentProblem(error)
+  return problem.kind === 'rateLimited' || problem.kind === 'unexpected' ? problem : { kind: 'unknown' }
+}
+
+export const DEVICE_PROBLEM_KEYS: Readonly<Record<DeviceProblem['kind'], string>> = {
+  noCode: 'web.oauth.device.noCode',
+  unknown: 'web.oauth.device.unknown',
+  off: 'web.oauth.device.off',
+  rateLimited: 'web.oauth.consent.rateLimited',
+  unexpected: 'web.oauth.consent.unexpected',
 }
 
 export const CONSENT_PROBLEM_KEYS: Readonly<Record<ConsentProblem['kind'], string>> = {
