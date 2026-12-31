@@ -28,6 +28,21 @@ describe('utils/redaction', () => {
     for (const kept of ['task_live_updates_of_the_whole_team', 'sk_live_…', 'the prefix whsec_ stands before it', 'glpat-<your token>', 'eyJhbGciOiJIUzI1NiJ9', 'pk_live_ keys are public']) expect(redactSecretsInText(kept)).toBe(kept);
   });
 
+  it('hides the tokens of the services that Cowork connects, and our own (LST-5)', () => {
+    const mixed = 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0';
+    const keys: Array<[begin: string, rest: string]> = [
+      ['xapp-', `1-A0123ABCD-1234567890-${mixed}`], ['xoxe-', `1-${mixed}`], ['xoxe.xoxb-', `1-${mixed}`], ['xoxe.xapp-', `1-${mixed}`],
+      ['gloas-', mixed], ['gldt-', mixed.slice(0, 20)], ['glrt-', `t1_${mixed}`], ['glptt-', mixed], ['glsoat-', mixed],
+      ['ATATT', `3xFfGF0${mixed}_${mixed}=ABCDEF01`], ['ATCTT', `3xFfGN0${mixed}`], ['lin_api_', mixed], ['lin_oauth_', mixed + mixed], ['lin_wh_', mixed], ['figd_', `${mixed}-_x`],
+      ['ngp_', `${mixed}-_abc`], ['ngs_', mixed], ['ngat_', mixed], ['ngrt_', mixed], ['ngac_', mixed], ['nrb_', mixed], ['nrs_', mixed], ['nxs_', mixed + mixed], ['nfs_', mixed], ['nfa_', mixed], ['nxkp_', mixed], ['nxr_', mixed], ['ngt_', `0192_${mixed}`], ['NXM-', 'AB12-CD34-EF56-GH78'],
+    ];
+    for (const [begin, rest] of keys) expect(redactSecretsInText(`Use ${begin}${rest}, then wait.`)).toBe(`Use ${begin}${REDACTED_VALUE}, then wait.`);
+    expect(redactSecretsInText(`curl https://app.example.test/api/v1/starts/nxs_${mixed}`)).toBe(`curl https://app.example.test/api/v1/starts/nxs_${REDACTED_VALUE}`);
+    for (const name of ['nexgile_session', '__Host-nexgile_session', '__Host-nexgile_signin', '__Host-nexgile-preview']) expect(redactSecretsInText(`document.cookie: ${name}=${mixed}; Path=/`)).toBe(`document.cookie: ${name}=${REDACTED_VALUE}; Path=/`);
+    // the public key of a sender is no secret; names, hints and examples only look alike
+    for (const kept of [`nfb_${mixed}`, 'ngp_…', 'lin_api_key_of_the_project_and_its_owner', 'nxs_<the secret of the address>', 'NXM-0000', 'figma_frames_of_the_whole_project_and_its_parts', 'glrt-<token>', 'ngs_kept_for_builds', 'nfs_mount_options_for_the_server', 'nexgile_session=…; Path=/']) expect(redactSecretsInText(kept)).toBe(kept);
+  });
+
   it('leaves a sentence that goes on after the colon as it is (#1918)', () => {
     for (const said of [
       'Signed in with a wrong password: the lamp is still in the basket.', 'With the old password: it says "They do not fit together".', 'An empty password: nothing happens.', 'Without a token: The page asks for one.',

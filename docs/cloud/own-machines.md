@@ -208,6 +208,11 @@ snapshots, pass on a connection to one of them. It touches no container and no d
 machine's to say. A program comes only with a signature ([New versions](#new-versions)). So somebody who broke into our platform could start workspaces on your machine, in their
 closed network, and could read what is in the workspaces; no more than that.
 
+**Whoever administers the machine sees what is on it.** They can read the code, the secrets and the keys of models of each workspace that runs there, and can call Nexgile in the name of that
+workspace as long as it runs, also with the Git and source sign-ins of a person while that person works in it. This is no hole that can be closed: a workspace has to have what it
+works with. So choose a machine whose administrators may see the code that is worked on there. Workspaces that run elsewhere are not in their reach, and the password or the token
+of a person's sign-in never comes to the machine.
+
 **The program runs as root,** as everything that may use Docker is root in all but name. It keeps its key in `/var/lib/nexgile-machine`, which only root reads. A copy of that folder on
 another machine is refused while the first one is connected, and the page says that there is a copy.
 

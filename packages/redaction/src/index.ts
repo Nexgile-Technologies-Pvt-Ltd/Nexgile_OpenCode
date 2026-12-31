@@ -328,13 +328,26 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string | ((all: string, prefix: strin
   // `ghs_<app id>_<JWT>` (dots, dashes and underscores) GitHub began rolling out on 2026-04-27.
   [/\b(gh[pousr]_)[A-Za-z0-9_.-]{20,}/g, `$1${REDACTED_VALUE}`],
   [/\b(xox[abprs]-)[A-Za-z0-9-]{10,}/g, `$1${REDACTED_VALUE}`],
+  // Slack's tokens of an app, those that renew others, and the ones that end after 12 hours (https://docs.slack.dev/authentication/using-token-rotation)
+  [/\b(xapp-|xoxe-|xoxe\.x(?:ox[bp]|app)-)[A-Za-z0-9-]{16,}/g, `$1${REDACTED_VALUE}`],
   // The key id of a user of AWS, and of a session
   [/\b(AKIA|ASIA)[A-Z0-9]{16}\b/g, `$1${REDACTED_VALUE}`],
   // The keys of payment providers and other services, whose letters say what they are wherever they stand
   [/\b([rs]k_(?:live|test)_)[A-Za-z0-9]{16,}/g, `$1${REDACTED_VALUE}`],
   [/\b(whsec_)[A-Za-z0-9+/=]{16,}/g, `$1${REDACTED_VALUE}`],
   [/\b(github_pat_)[A-Za-z0-9_]{20,}/g, `$1${REDACTED_VALUE}`],
-  [/\b(glpat-)[A-Za-z0-9_.-]{20,}/g, `$1${REDACTED_VALUE}`],
+  // GitLab's: of a person, an application, a deployment, a runner, a trigger, a job, SCIM (https://docs.gitlab.com/security/tokens/)
+  [/\b(gl(?:pat|oas|dt|rt|ptt|cbt|soat)-)[A-Za-z0-9_.-]{20,}/g, `$1${REDACTED_VALUE}`],
+  // Atlassian's, Linear's and Figma's
+  [/\b(AT[AC]TT)[A-Za-z0-9_=-]{24,}/g, `$1${REDACTED_VALUE}`],
+  [/\b(lin_(?:api|oauth|wh)_)[A-Za-z0-9]{24,}/g, `$1${REDACTED_VALUE}`],
+  [/\b(fig(?!ma_)[a-z]{1,2}_)[A-Za-z0-9_-]{32,}/g, `$1${REDACTED_VALUE}`],
+  // Nexgile's own (LST-5): of a person, a program, an app, a trial, a runner, the address of a task or of alarms, a sender, the key proxy, the Runtime of an agent;
+  // and the key that pairs a machine. Each has 43 letters or more, so a name like `nfs_mount_options` stays
+  [/\b((?:ng(?:p|s|at|rt|ac|t)|nr[bs]|nx(?:[acdgmprs]|kp)|nf[as])_)[A-Za-z0-9_-]{40,}/g, `$1${REDACTED_VALUE}`],
+  // a cookie of ours, wherever its name stands
+  [/\b(nexgile(?:_session|_signin|-preview)=)[^\s;,"'<>&]{16,}/g, `$1${REDACTED_VALUE}`],
+  [/\b(NXM-)(?:[0-9A-Z]{4}-){3}[0-9A-Z]{4}\b/g, `$1${REDACTED_VALUE}`],
   [/\b(AIza)[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g, `$1${REDACTED_VALUE}`],
   [/(\bhooks\.slack\.com\/services\/)T[A-Z0-9]{6,}\/B[A-Z0-9]{6,}\/[A-Za-z0-9]{16,}/g, `$1${REDACTED_VALUE}`],
   // A JSON Web Token. What only begins like one is passed as a whole: "-eyJ1-eyJ1-…" would be read again from each of them
