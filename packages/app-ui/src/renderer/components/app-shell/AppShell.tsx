@@ -1198,8 +1198,9 @@ function AppShellContent({
       contextValue.onSessionOptionsChange(effectiveSessionId, { permissionMode: nextMode })
     }
   }, {
-    // While the composer's /, @ or # menu is open, Shift+Tab belongs to that menu (NAM-01-12)
-    enabled: () => shiftTabCyclesPermissionMode() && !document.querySelector('[data-inline-menu]'),
+    // While the composer's /, @ or # menu is open, Shift+Tab belongs to that menu (NAM-01-12). Without a chat that has
+    // a mode (the web's chat that needs no workspace) it goes back to the control before, as everywhere
+    enabled: () => !!effectiveSessionId && shiftTabCyclesPermissionMode() && !document.querySelector('[data-inline-menu]'),
   })
 
   // Whether the next sidebar/list show-hide animates: pointer toggles glide (FLIP), keyboard toggles
