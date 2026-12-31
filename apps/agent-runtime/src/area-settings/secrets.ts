@@ -5,6 +5,7 @@
  * - A name of the settings file stays with the file, and a page shows it as fixed.
  * - A page lets one lie in a key service, a variable or a file only where the file has opened it to the area (`secretPlaces`).
  * - One that something uses is not deleted, and it does not move to a place that has another value.
+ * - One with `purposes` is a key for steps that encrypt and sign (STP-1). No connection can name it, and it stays a key.
  */
 import { actorOfChange, type KeyedKind, keyedKind } from '@nexgile/agent-runtime/area-settings'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
@@ -12,19 +13,26 @@ import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { forgetNamedSecret, MOST_SECRETS, type PlaceOfNamed, rowOfNamed, SECRET_NAME, secretSetting, type SecretSetting, type SecretSettings, writeSecret } from '@nexgile/agent-runtime/secrets'
 import { listNewestSettings } from '@nexgile/agent-runtime/store'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
+import type { KeyPurpose } from '@nexgile/agent-spec/protect'
+import { keysOfPackage } from '@nexgile/agent-spec/schema'
 import { keepPlace } from '../connectors-part.ts'
 import { isOpenPlace, outsideOf, PLACES_OUTSIDE } from '../secrets/places.ts'
 import { readValue, type Settings } from '../settings.ts'
-import { inWords, type SecretUses } from './secret-uses.ts'
+import type { ActiveReleases } from './model-users.ts'
+import { inWords, listed, type SecretUses } from './secret-uses.ts'
 
 export interface AroundSecrets {
   /** Why the Runtime cannot read what lies there, or why a secret that is used cannot move there. Null: it can. */
   look?(areaId: string, name: string, place: Exclude<PlaceOfNamed, 'stored'>): Promise<string | null>
+  /** Why the value that it has is no key that can do this. Null: it is one, or it has none yet. */
+  isKey?(areaId: string, name: string, purposes: readonly KeyPurpose[]): Promise<string | null>
+  /** Whose steps may name one as a key. */
+  activeReleases?: ActiveReleases
 }
 
 const isSame = (one: PlaceOfNamed, other: PlaceOfNamed): boolean => Bun.deepEquals(one, other)
 
-export function secretsKind({ areas, folder }: Pick<Settings, 'areas' | 'folder'>, clock: Pick<Clock, 'now'>, uses: SecretUses, { look }: AroundSecrets = {}): KeyedKind<SecretSetting> {
+export function secretsKind({ areas, folder }: Pick<Settings, 'areas' | 'folder'>, clock: Pick<Clock, 'now'>, uses: SecretUses, { look, isKey, activeReleases }: AroundSecrets = {}): KeyedKind<SecretSetting> {
   const byId = new Map(areas.map((area) => [area.id, area]))
   const NONE: SecretSettings = {}
   return keyedKind<SecretSetting>({
@@ -51,20 +59,34 @@ export function secretsKind({ areas, folder }: Pick<Settings, 'areas' | 'folder'
       ...(byId.get(id)?.features.includes('connections') ? [] : [{ path: [], message: `needs the part "connections", which is off in this area. ${howToTurnOn(['connections'])}` }]),
       ...(Object.keys(would).length > MOST_SECRETS ? [{ path: [], message: `would be more than ${MOST_SECRETS} secrets in this area` }] : []),
     ],
-    async look(id, { place }, key) {
+    async look(id, { place, purposes }, key) {
       const problem = place === 'stored' ? null : ((await look?.(id, key!, place)) ?? null)
-      return problem === null ? [] : [{ path: ['place'], message: problem }]
+      if (problem !== null) return [{ path: ['place'], message: problem }]
+      const wrong = purposes === undefined ? null : ((await isKey?.(id, key!, purposes)) ?? null)
+      return wrong === null ? [] : [{ path: ['purposes'], message: `does not fit to its value. ${wrong}` }]
     },
-    users: async (id) => ({
-      hold: async () => {},
-      async problems(tx, { key, before, after }) {
-        if (before === undefined || (after !== undefined && (isSame(before.place, after.place) || after.place !== 'stored'))) return []
-        const using = uses.of(id, await listNewestSettings(tx)).filter(({ secret }) => secret === key)
-        if (using.length === 0) return []
-        const by = inWords(using)
-        return [{ path: [], message: after === undefined ? `The secret is used by ${by}. Give ${using.length === 1 ? 'it' : 'them'} another one first.` : `The secret is used by ${by}, and the Runtime would have no value for ${using.length === 1 ? 'it' : 'them'}. Make a new secret that the Runtime keeps, and let ${using.length === 1 ? 'it' : 'them'} use that one.` }]
-      },
-    }),
+    users: async (id) => {
+      const releases = (await activeReleases?.(id)) ?? []
+      return {
+        // a release that is activated in this moment stands on the page a moment later, and says there that it has no key
+        hold: async () => {},
+        async problems(tx, { key, before, after }) {
+          if (before?.purposes && after && !after.purposes) return [{ path: ['purposes'], message: 'A key stays one, because as another secret it could leave the Runtime. Make another secret in its place.' }]
+          const goes = before?.purposes?.filter((purpose) => !after?.purposes?.includes(purpose)) ?? []
+          const steps = goes.length === 0 ? [] : releases.flatMap(({ pkg }) => keysOfPackage(pkg).filter((one) => one.key === key && goes.includes(one.purpose)).map(({ workflowTitle, stepTitle }) => `the step "${stepTitle}" of "${workflowTitle}"`))
+          if (steps.length > 0) return [{ path: after === undefined ? [] : ['purposes'], message: `The key is used by ${listed([...new Set(steps)])}. Give ${steps.length === 1 ? 'it' : 'them'} another one first.` }]
+          if (after?.purposes) {
+            const using = uses.of(id, await listNewestSettings(tx)).filter(({ secret }) => secret === key)
+            if (using.length > 0) return [{ path: ['purposes'], message: `It cannot become a key: it is used by ${inWords(using)}, and a key never leaves the Runtime. Make a secret of its own for it.` }]
+          }
+          if (before === undefined || (after !== undefined && (isSame(before.place, after.place) || after.place !== 'stored'))) return []
+          const using = uses.of(id, await listNewestSettings(tx)).filter(({ secret }) => secret === key)
+          if (using.length === 0) return []
+          const by = inWords(using)
+          return [{ path: [], message: after === undefined ? `The secret is used by ${by}. Give ${using.length === 1 ? 'it' : 'them'} another one first.` : `The secret is used by ${by}, and the Runtime would have no value for ${using.length === 1 ? 'it' : 'them'}. Make a new secret that the Runtime keeps, and let ${using.length === 1 ? 'it' : 'them'} use that one.` }]
+        },
+      }
+    },
     async apply(tx, { key: name, before, after, by, at }) {
       if (after === undefined) {
         await forgetNamedSecret(tx, name)

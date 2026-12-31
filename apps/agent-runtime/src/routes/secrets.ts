@@ -7,6 +7,8 @@ import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { pageServiceKind } from '@nexgile/agent-runtime/recognition'
 import { daysUntil, DEFAULT_KEEP_HOURS, type Looks, MOST_KEEP_HOURS, type NamedRefusal, type PlaceOfNamed, RENEW_NOTICE_DAYS, SECRET_NAME, type SecretSetting } from '@nexgile/agent-runtime/secrets'
 import { type ConnectionEventRow, listAccessKeys, ROLES } from '@nexgile/agent-runtime/store'
+import { KEY_PURPOSES, PROTECT_WAYS } from '@nexgile/agent-spec/protect'
+import { NEW_KEYS } from '@nexgile/protect'
 import { z } from 'zod'
 import { USES_OF } from '../area-settings/secret-uses.ts'
 import { programOf } from '../channel-programs.ts'
@@ -17,7 +19,7 @@ import { Day, Name, reason, RoleName, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
-import type { AnyRefused, SecretRefused, SecretToSee } from '../secrets/desk.ts'
+import type { AnyRefused, KeyToMake, SecretRefused, SecretToSee } from '../secrets/desk.ts'
 import { PLACES_OUTSIDE } from '../secrets/places.ts'
 import { settingRefusal } from './area-settings.ts'
 import { onlyInFile } from './connections.ts'
@@ -66,6 +68,8 @@ const Secret = z.object({
   /** Null: you may not see where it lies. */
   place: z.object({ kind: PlaceKind, /** What it is called there. Null: the Runtime keeps it. */ reference: z.string().nullable() }).nullable(),
   renewBy: Day.nullable(),
+  /** It is a key for steps that encrypt (`lock`) and sign (`sign`), and `secrets.key` tells more of it. Null: it is one with which places sign in. */
+  purposes: z.array(z.enum(KEY_PURPOSES)).nullable(),
   /** Until the end of that day. Below 0: it is over. */
   daysLeft: z.int().nullable(),
   /** `file`: the settings file names it. It is fixed there, and only its value is given here. */
@@ -93,7 +97,7 @@ const Secret = z.object({
   usedAt: Time.nullable(),
   uses: z.array(Use),
 })
-const HISTORY_OF = ['made', 'changed', 'removed', 'value_given', 'moved', 'new_put', 'new_tested', 'renewed', 'new_dropped', 'old_ended', 'renew_soon', 'deleted'] as const
+const HISTORY_OF = ['made', 'changed', 'removed', 'value_given', 'moved', 'new_put', 'new_tested', 'renewed', 'new_dropped', 'old_ended', 'old_key_given', 'old_key_deleted', 'renew_soon', 'deleted'] as const
 const Event = z.object({
   number: z.int(),
   at: Time,
@@ -109,11 +113,13 @@ const Event = z.object({
   /** Of `renewed`: it was taken although these places had not taken it, and why. */
   without: z.array(z.string()).nullable(),
   reason: z.string().nullable(),
+  /** Of `old_key_given` and `old_key_deleted`: the number of the key. */
+  key: z.string().nullable(),
   /** Of `renew_soon`: so many days before the day. 0: the day was over. */
   days: z.int().nullable(),
 })
 
-const OF_NAMED: Record<NamedRefusal, HttpErrorCode> = { not_there: 'not_found', only_read: 'conflict', not_usable: 'bad_request', same: 'conflict', waits_already: 'conflict', nothing_waits: 'conflict', places_missing: 'conflict', place_says_no: 'conflict' }
+const OF_NAMED: Record<NamedRefusal, HttpErrorCode> = { not_there: 'not_found', only_read: 'conflict', not_usable: 'bad_request', same: 'conflict', waits_already: 'conflict', nothing_waits: 'conflict', places_missing: 'conflict', not_the_key: 'bad_request', too_many_kept: 'conflict', place_says_no: 'conflict' }
 const OF_DESK: Record<SecretRefused['code'], HttpErrorCode> = { no_name: 'bad_request', exists: 'conflict', no_value: 'conflict', no_place: 'not_found', own: 'conflict', wrong_value: 'bad_request', second_first: 'conflict' }
 function refusal(refused: AnyRefused): HttpError {
   const { code, message } = refused
@@ -121,10 +127,11 @@ function refusal(refused: AnyRefused): HttpError {
     const { field } = refused as SecretRefused
     return new HttpError(OF_DESK[code as SecretRefused['code']], message, { reason: code, ...(field !== undefined && { fields: [{ field, message }] }) })
   }
-  if (Object.hasOwn(OF_NAMED, code) && !('problems' in refused) && code !== 'not_there' && code !== 'not_usable') {
+  if (Object.hasOwn(OF_NAMED, code) && !('problems' in refused) && code !== 'not_there' && code !== 'not_usable' && code !== 'not_the_key') {
     const { places = [] } = refused as { places?: string[] }
     return new HttpError(OF_NAMED[code as NamedRefusal], message, { reason: code, ...(places.length > 0 && { fields: places.map((place) => ({ field: place, message: 'has not taken the new value' })) }) })
   }
+  if (code === 'not_the_key') return new HttpError('bad_request', message, { reason: code, fields: [{ field: 'value', message }] })
   if (code === 'not_there') return notThere()
   if (code === 'not_usable' && !('problems' in refused)) return new HttpError('bad_request', message, { reason: code, fields: [{ field: 'value', message }] })
   const { code: asked, message: words, more } = settingRefusal(refused as Parameters<typeof settingRefusal>[0])
@@ -149,8 +156,8 @@ async function showing(runtime: Runtime, area: string, caller: Caller, all: read
   const who = await whoOf(runtime, area, actorsOf(all))
   const addresses = all.some(({ uses }) => uses.some(({ of }) => of === 'event_address')) ? new Map((await runtime.eventAddresses.list(area)).map((one) => [one.name, one])) : new Map<string, never>()
   const [now, timeZone] = [runtime.clock.now(), zoneOf(runtime, area)]
-  return ({ name, setting: { title = null, about = null, owner = null, place, renewBy = null }, value, next, uses, change, from, isWritable, oldUntil, usedAt }) => ({
-    name, title, about, owner, renewBy, change, from, isWritable, oldUntil, usedAt,
+  return ({ name, setting: { title = null, about = null, owner = null, place, renewBy = null, purposes = null }, value, next, uses, change, from, isWritable, oldUntil, usedAt }) => ({
+    name, title, about, owner, renewBy, purposes, change, from, isWritable, oldUntil, usedAt,
     daysLeft: renewBy === null ? null : daysUntil(renewBy, now, timeZone),
     place: isAll ? placeToSee(place) : null,
     value: value && { by: who(value.by), at: value.at, hasOldKey: value.hasOldKey },
@@ -174,7 +181,8 @@ const testedToSee = ({ at, places }: Looks) => ({ at: new Date(at), places })
 /** Which of them is meant by a filter of the page. */
 const FILTERS = {
   soon: ({ setting: { renewBy } }, { now, timeZone }) => renewBy !== undefined && daysUntil(renewBy, now, timeZone) <= RENEW_NOTICE_DAYS[0],
-  unused: ({ uses }) => uses.length === 0,
+  // who names a key is not known here: a package does, and no setting
+  unused: ({ uses, setting }) => uses.length === 0 && setting.purposes === undefined,
   old: ({ value }, { now }) => value !== null && now.getTime() - value.at.getTime() > OLD_DAYS * 86_400_000,
 } satisfies Record<string, (one: SecretToSee, at: { now: Date; timeZone: string }) => boolean>
 type Filter = keyof typeof FILTERS
@@ -193,13 +201,44 @@ const aboutIt = {
   owner: RoleName.optional(),
   place: Place.default('stored'),
   renewBy: Day.optional(),
+  purposes: z.array(z.enum(KEY_PURPOSES)).min(1).max(KEY_PURPOSES.length).refine((all) => new Set(all).size === all.length, 'names a purpose twice').optional(),
 }
+/** A key that the Runtime makes for steps that encrypt and sign. */
+const NewKey = z.strictObject({
+  /** `secret`: 32 random bytes, for AES-256-GCM and for HMAC. */
+  kind: z.enum(NEW_KEYS),
+  /** Of a key of OpenPGP: whose it is, such as `Acme payroll <payroll@acme.test>`. */
+  user: z.string().trim().min(1).max(200).optional(),
+  /** Of a key of OpenPGP: the last day on which somebody encrypts for it. */
+  until: Day.optional(),
+})
+const toMake = ({ kind, user, until }: z.output<typeof NewKey>): KeyToMake => ({ kind, user, ...(until !== undefined && { until: new Date(Date.parse(`${until}T00:00:00Z`) + 86_400_000) }) })
+/** What anybody may know of a key. */
+const Key = z.object({
+  /** `secret`: random bytes. */
+  kind: z.enum(['secret', 'rsa', 'ed25519', 'openpgp']),
+  /** Its number, which stands behind the name of the secret in what was encrypted or signed with it. */
+  id: z.string(),
+  /** Of OpenPGP: all of its 40 letters, to compare with a partner. */
+  fingerprint: z.string().nullable(),
+  /** False: only the half that everybody may have, such as the one of a partner. It encrypts and checks, and neither opens nor signs. */
+  isWhole: z.boolean(),
+  /** What it can do. */
+  can: z.array(z.enum(KEY_PURPOSES)),
+  /** Of an RSA key. */
+  bits: z.int().nullable(),
+  /** Of OpenPGP: whose it is. */
+  users: z.array(z.string()),
+  until: Time.nullable(),
+  /** What a partner gets. Null: it has no half that one may give away. */
+  publicText: z.string().nullable(),
+})
 const ShortName = z.string().max(63).regex(SECRET_NAME, 'has small letters, digits and "-", and at most 63 of them')
 const Why = reason('says nothing: write why, for the record')
 const Change_ = z.int().min(1).max(2_147_483_647)
 const PlaceId = z.string().min(3).max(500).regex(/^[A-Za-z]+\.[^\p{Cc}\p{Cs}]+$/u, 'is no place, such as "connections.shop"')
-const settingOf = ({ title, about, owner, place, renewBy }: { [K in keyof typeof aboutIt]?: unknown }): SecretSetting =>
-  Object.fromEntries(Object.entries({ title, about, owner, place, renewBy }).filter(([, one]) => one !== undefined)) as unknown as SecretSetting
+const settingOf = ({ title, about, owner, place, renewBy, purposes }: { [K in keyof typeof aboutIt]?: unknown }): SecretSetting =>
+  Object.fromEntries(Object.entries({ title, about, owner, place, renewBy, purposes }).filter(([, one]) => one !== undefined)) as unknown as SecretSetting
 
 /** What a secret is stands in the settings of the area. A value can be renewed without that part. */
 function assertSettings({ settings }: Runtime, area: string): void {
@@ -271,7 +310,8 @@ export const secretRoutes = [
       const { secretPlaces, roles } = runtime.settings.areas.find(({ id }) => id === area)!
       const [all, named] = await Promise.all([runtime.secretDesk.list(area), namedRoles(runtime, area)])
       return {
-        secrets: all.map(({ name, setting: { title = null, place }, value }) => ({ name, title, hasValue: value !== null || place !== 'stored' })),
+        // no place signs in with a key for steps
+        secrets: all.filter(({ setting }) => setting.purposes === undefined).map(({ name, setting: { title = null, place }, value }) => ({ name, title, hasValue: value !== null || place !== 'stored' })),
         roles: [...ROLES, ...[...new Set([...named.keys(), ...Object.keys(roles)])].filter((role) => !(ROLES as readonly string[]).includes(role)).sort()],
         places: PLACES_OUTSIDE.flatMap((kind) => (secretPlaces[kind] ? [{ kind, names: secretPlaces[kind] }] : [])),
         today: dayOf(runtime.clock.now(), zoneOf(runtime, area)),
@@ -290,15 +330,18 @@ export const secretRoutes = [
       name: ShortName.optional(),
       ...aboutIt,
       value: Value.optional(),
+      /** In place of a value, of a secret with `purposes`: the Runtime makes the key. */
+      newKey: NewKey.optional(),
       reason: Why,
-    }).refine(({ name, title }) => name !== undefined || title !== undefined, { path: ['title'], message: 'is missing' }),
+    }).refine(({ name, title }) => name !== undefined || title !== undefined, { path: ['title'], message: 'is missing' })
+      .refine(({ value, newKey }) => value === undefined || newKey === undefined, { path: ['value'], message: 'stands beside "newKey": write one of the two' }),
     anyText: 'a value can have any sign, and the one that no system takes is refused with a word for it',
     status: 201,
     errors: ['conflict', 'forbidden', 'too_large'],
     answer: Made,
-    async handle({ runtime, area, caller, body: { name, value, reason: why, ...about } }) {
+    async handle({ runtime, area, caller, body: { name, value, newKey, reason: why, ...about } }) {
       assertSettings(runtime, area)
-      const made = await runtime.secretDesk.make(area, { name, setting: settingOf(about), value: value ?? null, reason: why }, actorOf(caller))
+      const made = await runtime.secretDesk.make(area, { name, setting: settingOf(about), value: value ?? null, newKey: newKey && toMake(newKey), reason: why }, actorOf(caller))
       if (made.kind === 'refused') throw refusal(made)
       return { name: made.name, proposal: made.proposal }
     },
@@ -442,6 +485,89 @@ export const secretRoutes = [
     },
   }),
   route({
+    id: 'secrets.key',
+    method: 'GET',
+    path: `${AREA}/secrets/:secret/key`,
+    feature: 'connections',
+    who: READS,
+    summary: 'What is known of a key for steps that encrypt and sign: which one it is, the half that a partner gets, the keys of before that still open what was encrypted with them, and the steps that use it. Never its secret half.',
+    params,
+    answer: z.object({
+      /** Null: nobody has given one yet, or it cannot be read, and `problem` says why. */
+      key: Key.nullable(),
+      problem: z.string().nullable(),
+      /** The new one that waits. Null: none does, or you may not see it. */
+      next: Key.nullable(),
+      /** The newest first. `at`: since then it encrypts nothing any more. */
+      old: z.array(z.object({ id: z.string(), by: Who, at: Time })),
+      /** Of the active releases of packages. */
+      steps: z.array(z.object({ package: z.string(), workflow: z.string(), workflowTitle: z.string(), step: z.string(), stepTitle: z.string(), purpose: z.enum(KEY_PURPOSES), way: z.enum(PROTECT_WAYS) })),
+    }),
+    async handle({ runtime, area, caller, params: { secret } }) {
+      const found = await runtime.secretDesk.keyOf(area, secret)
+      if (!found) throw notThere()
+      const { key, problem, next, old, steps } = found
+      const who = await whoOf(runtime, area, old.map(({ by }) => by))
+      return { key, problem, next: seesAll(caller, area) ? next : null, old: old.map(({ id, by, at }) => ({ id, by: who(by), at })), steps: steps.map(({ key: _, ...one }) => one) }
+    },
+  }),
+  route({
+    id: 'secrets.make_key',
+    method: 'POST',
+    path: `${AREA}/secrets/:secret/key`,
+    feature: 'connections',
+    who: RENEWS,
+    summary: 'Makes a new key in the Runtime and puts it beside the one that holds, for a secret that is a key for steps. Nothing uses it before `secrets.take`. Where there is no key yet, it holds at once. Nobody ever gets its secret half.',
+    params,
+    body: NewKey.extend({
+      /** So long a key that signs goes on beside the new one, for signatures on their way. One that encrypts opens for good what it has encrypted. */
+      keepHours: z.int().min(0).max(MOST_KEEP_HOURS).default(DEFAULT_KEEP_HOURS),
+      /** The id of the new one that waits already, when this one takes its place. */
+      replaces: z.string().max(100).nullable().default(null),
+    }),
+    errors: ['not_found', 'conflict'],
+    answer: z.object({ state: z.enum(['waits', 'holds']), id: z.string().nullable() }),
+    async handle({ runtime, area, caller, params: { secret }, body: { keepHours, replaces, ...key } }) {
+      const put = await runtime.secretDesk.putNewKey(area, secret, toMake(key), { keepHours, replaces }, actorOf(caller))
+      if (put.kind === 'refused') throw refusal(put)
+      return { state: put.kind, id: put.kind === 'waits' ? put.id : null }
+    },
+  }),
+  route({
+    id: 'secrets.add_old_key',
+    method: 'POST',
+    path: `${AREA}/secrets/:secret/old-keys`,
+    feature: 'connections',
+    who: RENEWS,
+    summary: 'Gives a key with which somebody has encrypted before, such as another program: from now on, texts that were encrypted with it are opened. It encrypts nothing.',
+    params,
+    body: z.strictObject({ value: Value }),
+    anyText: 'a key can have any sign, and what is none is refused with a word for it',
+    status: 201,
+    errors: ['not_found', 'conflict'],
+    answer: z.object({ /** The number of the key. */ id: z.string() }),
+    async handle({ runtime, area, caller, params: { secret }, body: { value } }) {
+      const kept = await runtime.secretDesk.addOldKey(area, secret, value, actorOf(caller))
+      if (kept.kind === 'refused') throw refusal(kept)
+      return { id: kept.id }
+    },
+  }),
+  route({
+    id: 'secrets.delete_old_key',
+    method: 'DELETE',
+    path: `${AREA}/secrets/:secret/old-keys/:key`,
+    feature: 'connections',
+    who: RENEWS,
+    summary: 'Deletes a key of before. What was encrypted with it cannot be opened any more, by nobody.',
+    params: params.extend({ key: z.string().regex(/^[0-9a-f]{16}$/) }),
+    errors: ['not_found'],
+    answer: z.object({}),
+    async handle({ runtime, area, caller, params: { secret, key } }) {
+      if (!(await runtime.secretDesk.dropOldKey(area, secret, key, actorOf(caller)))) throw new HttpError('not_found', 'This secret has no such key of before.')
+      return {}
+    },
+  }),
+  route({
     id: 'secrets.test',
     method: 'POST',
     path: `${AREA}/secrets/:secret/test`,
@@ -544,6 +670,6 @@ function eventToSee({ number, at, type, details, settings }: ConnectionEventRow,
   const refused = [...(listOf(details.refused) ?? []), ...(listOf(details.noAnswer) ?? [])]
   return [{
     number, at, by, what, from: textOf(details.from), keepHours: numberOf(details.keepHours), works: numberOf(details.works), refused: what === 'new_tested' ? refused.length : null,
-    without: listOf(details.without), reason: textOf(details.reason), days: numberOf(details.days),
+    without: listOf(details.without), reason: textOf(details.reason), key: what === 'old_key_given' || what === 'old_key_deleted' ? textOf(details.number) : null, days: numberOf(details.days),
   }]
 }

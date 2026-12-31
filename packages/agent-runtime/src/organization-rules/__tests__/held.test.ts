@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { OrganizationRules, ReadRules } from '@nexgile/agent-spec/content-rules'
 import { type AreaChecks, looserChecks } from '../../company-checks/index.ts'
-import { type ContentPolicy, DEFAULT_CONTENT_POLICY, looserPlaces, parseContentPolicy, SHAPES_FOR_PEOPLE } from '../../content-checks/index.ts'
+import { type ContentPolicy, DEFAULT_CONTENT_POLICY, looserPlaces, parseContentPolicy, KINDS_FOR_PEOPLE } from '../../content-checks/index.ts'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '../../contracts/index.ts'
 import { connectionNotAllowed, holdRules, notAllowed, whyNotThisMemory, whyNotThisModel, withChecks, withRules } from '../index.ts'
 
@@ -90,7 +90,7 @@ describe('for a text of an area', () => {
   })
 
   test('an area cannot get out of it with its lists of what stays readable and of what people see', () => {
-    const area = { readable: ['Mia Kern', 'Acme GmbH'], shownToPeople: [...SHAPES_FOR_PEOPLE] }
+    const area = { readable: ['Mia Kern', 'Acme GmbH'], shownToPeople: [...KINDS_FOR_PEOPLE] }
     const names = { places: { to_model: { name: 'hide' }, to_system: { card: 'hide' } } } as const
     // the organisation names what stays, and cards are nothing that somebody has to read to decide
     expect(joined({ ...names, readable: ['Acme GmbH', 'Acme'] }, area)).toMatchObject({ readable: ['Acme GmbH', 'Acme'], shownToPeople: expect.not.arrayContaining(['card']) })
@@ -112,7 +112,7 @@ describe('for a text of an area', () => {
       own: Array.from({ length: next(3) }, (_, at) => ({ name: `rule ${at}`, words: [pick(['alpha', 'beta', 'gamma']), 'delta'], then: pick(CONTENT_RULES) })),
       topics: Array.from({ length: next(3) }, (_, at) => ({ name: `topic ${at}`, about: pick(['A question about the law', 'A question about health']), then: pick(['note', 'approval', 'refuse'] as const) })),
       readable: ['Acme', 'Rose', 'Mill'].slice(next(4)),
-      shownToPeople: SHAPES_FOR_PEOPLE.filter(() => next(2) === 0),
+      shownToPeople: KINDS_FOR_PEOPLE.filter(() => next(2) === 0),
       outsideCheckFails: pick(['note', 'approval', 'refuse'] as const),
       ...(next(2) === 0 && { onlyTopics: { topics: ['the law', 'health', 'cars'].slice(next(3)).map((about, at) => ({ name: `about ${at}`, about })), sure: pick(['loose', 'usual', 'strict'] as const), then: pick(['note', 'say', 'ask_again', 'refuse'] as const) } }),
       ...(next(2) === 0 && { sense: { least: pick(['0.5', '0.8', '0.95']), then: pick(['note', 'say', 'ask_again', 'refuse'] as const) } }),

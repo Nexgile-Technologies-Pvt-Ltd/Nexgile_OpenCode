@@ -31,6 +31,7 @@ import type { PictureModels } from '@nexgile/agent-runtime/pictures'
 import { StoredTrySupport } from '@nexgile/agent-runtime/tries'
 import { StoredBudgets, StoredRights } from '@nexgile/agent-runtime/teams'
 import { WorkerFunctions, type WorkerFunctionsDeps } from '@nexgile/agent-runtime/workers'
+import { type ProtectedFilesOptions, type ProtectKeys, StoredProtectedFiles } from '@nexgile/agent-runtime/protect'
 import { StoredWrittenFiles, type WrittenFilesOptions } from '@nexgile/agent-runtime/written-files'
 import { errorWords, type Log } from './log.ts'
 
@@ -68,10 +69,11 @@ export interface InterpreterBase {
   /** The workbenches on which they work with a shell. */
   workbenches: StoredWorkbenches
   hashKeys: HashKeys
+  protectKeys: ProtectKeys
   /** The windows in which people read an answer while it is written, and stop it. */
   live: Pick<LiveTalks, 'onStop'>
   /** Who reads the text of scans and photos and shows them to models that can see, and who looks into every file before anybody has it. */
-  files: PicturesOfCases & Pick<CasePicturesOptions, 'pages' | 'papers' | 'shower' | 'shownToModels'> & Required<Pick<WrittenFilesOptions, 'isOn' | 'lookOf'>> & WrittenFilesOptions['files'] & { office: OpensOldFiles | null; printer: Printer; shower: Pick<PageShower, 'count'> }
+  files: PicturesOfCases & Pick<CasePicturesOptions, 'pages' | 'papers' | 'shower' | 'shownToModels'> & Required<Pick<WrittenFilesOptions, 'isOn' | 'lookOf'>> & WrittenFilesOptions['files'] & ProtectedFilesOptions['files'] & { office: OpensOldFiles | null; printer: Printer; shower: Pick<PageShower, 'count'> }
   /** What agents read. The gateway answers questions about the tables in the same files, so a file is read once for both. */
   caseFiles: StoredCaseFiles
   /** The same files with their bytes, for a knowledge base. */
@@ -120,6 +122,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     callsAtWork: new StoredCallsAtWork({ store, clock }),
     sources: new StoredSourceAnswers({ store, clock }),
     files: base.caseFiles,
+    protectedFiles: new StoredProtectedFiles({ store, keys: base.settings.encryptionKeys, clock, files: base.files, isOn: (area) => base.files.isOn(area) }),
     writtenFiles: new StoredWrittenFiles({ store, keys: base.settings.encryptionKeys, clock, files: base.files, given: base.filesToSend, isOn: (area) => base.files.isOn(area), printer: base.files.printer, countPages: (pdf, signal) => base.files.shower.count(pdf, 'pdf', signal), office: base.files.office, lookOf: base.files.lookOf, isTest: base.settings.development !== null }),
     pictures: new StoredCasePictures({ store, keys: base.settings.encryptionKeys, clock, content: base.content, pages, papers, shower, shownToModels }),
     memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys, search: base.search.memory, services: base.memoryServices, onWritten: base.memoryWritten, rulesOf: base.memoryRules }),

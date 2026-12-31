@@ -15,7 +15,7 @@ import { HttpError } from '../http/errors.ts'
 import { Time } from '../http/fields.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
-import { askedAboutFile, type Found } from './given-file.ts'
+import { askedAboutFile, fileIsShut, type Found, isShut } from './given-file.ts'
 import { FoundOnPage, foundOnPage, foundSummary, FoundSummary } from './page-found.ts'
 import { isPrinted, PageState, stateOf } from './recognised.ts'
 
@@ -85,7 +85,7 @@ async function drawnFrom(runtime: Runtime, area: string, found: Found, signal: A
     return bytes === null ? { ok: false, why: 'lost' } : { ok: true, bytes }
   }
   const [made] = await runtime.store.inArea(area, (tx) => listPrintsOf(tx, file.id), 'files.printed')
-  const bytes = made?.told === null ? await bytesOf(runtime, area, { kind: 'start', file: made }) : null
+  const bytes = made?.told === null ? await bytesOf(runtime, area, { ...found, kind: 'start', file: made }) : null
   if (bytes !== null) return { ok: true, bytes }
   const { printed } = runtime.files
   try {
@@ -194,7 +194,9 @@ const WHY_NO_PAGES: Readonly<Record<'not_here' | 'too_much' | 'broken', string>>
 export const fileLost = (): HttpError => new HttpError('not_found', 'This file is not there any more as it was given.', { reason: 'file_lost' })
 
 /** Null: they are lost. */
-export async function bytesOf({ store, files }: Runtime, area: string, { kind, file }: Found): Promise<Uint8Array | null> {
+export async function bytesOf({ store, files }: Runtime, area: string, found: Found): Promise<Uint8Array | null> {
+  const { kind, file } = found
+  if (isShut(found)) throw fileIsShut()
   if (kind === 'answer') return loadFile(store.objects, area, file)
   if (file.state !== 'ready') throw new HttpError('conflict', 'Nobody has looked into this file yet, or it was refused. Nobody gets it.', { reason: 'file_not_ready' })
   try {

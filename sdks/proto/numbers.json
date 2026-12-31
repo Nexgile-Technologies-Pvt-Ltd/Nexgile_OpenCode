@@ -411,7 +411,8 @@
       "written": [17,".File.Written"],
       "read": [18,".File.Read"],
       "recognised": [19,".File.Recognised"],
-      "has_pictures": [20,"bool"]
+      "has_pictures": [20,"bool"],
+      "is_shut": [21,"bool"]
     },
     "FileMaker": {
       "agent": [1,"string"],

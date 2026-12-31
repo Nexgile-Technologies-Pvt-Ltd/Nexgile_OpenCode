@@ -8,7 +8,7 @@ import { Id } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { tableOf, TableView } from '../inbox/file-table.ts'
 import { askForReading, correctPiece, correctWord, countOfPages, FilePage, FilePageSummary, mayCorrect, pagesOf, PaperInFile, papersOf, pictureOfPage, summaryOf, viewOfPage } from '../inbox/file-pages.ts'
-import { filesOfCase, type Found, GivenFile, givenFile } from '../inbox/given-file.ts'
+import { fileIsShut, filesOfCase, type Found, GivenFile, givenFile, isShut } from '../inbox/given-file.ts'
 import { readingOf, ReadingOfFile } from '../inbox/page-found.ts'
 import { runsOf } from '../runs/may-see.ts'
 
@@ -21,9 +21,17 @@ const Seen = z.string().max(200).regex(/^(?:[^\p{Cc}\p{Cf}\p{Cs}]|[\u200c\u200d]
 type Context = Pick<RouteContext<unknown>, 'runtime' | 'area' | 'caller'>
 const nothing = (): HttpError => new HttpError('not_found', 'This does not exist here, or it is not for you.')
 
-export async function fileOf({ runtime, area, caller }: Context, id: string): Promise<Found> {
+/** What it is, and not what is in it. */
+export async function aboutFile({ runtime, area, caller }: Context, id: string): Promise<Found> {
   const found = await givenFile(runtime, area, caller, id)
   if (!found) throw nothing()
+  return found
+}
+
+/** For whoever reads what is in it. */
+export async function fileOf(ctx: Context, id: string): Promise<Found> {
+  const found = await aboutFile(ctx, id)
+  if (isShut(found)) throw fileIsShut()
   return found
 }
 

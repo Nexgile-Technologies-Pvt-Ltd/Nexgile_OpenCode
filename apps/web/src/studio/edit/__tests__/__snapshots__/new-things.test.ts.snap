@@ -622,3 +622,14 @@ exports[`a new step of the kind "workbench" says what it is, and asks for everyt
   ],
 }
 `;
+
+exports[`a new step of the kind "protect" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "do",
+    "way",
+    "key",
+    "value",
+  ],
+}
+`;

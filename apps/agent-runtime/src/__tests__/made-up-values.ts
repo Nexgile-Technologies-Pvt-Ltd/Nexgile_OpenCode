@@ -91,7 +91,7 @@ class Maker {
     const id = `s${++this.count}`
     const gives = (field = 'text') => seen.push(`\${steps.${id}.output.${field}}`)
     const text = this.text(seen)
-    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'write', 'write', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'keep', 'keep', 'find', 'find', 'shelve', 'shelve', 'shelve', 'shelf', 'decide', 'decide', 'sort', 'order', 'better', 'plan', 'plan', 'computer', 'computer', 'workbench', 'workbench', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
+    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'write', 'write', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'keep', 'keep', 'find', 'find', 'shelve', 'shelve', 'shelve', 'shelf', 'decide', 'decide', 'sort', 'order', 'better', 'plan', 'plan', 'computer', 'computer', 'workbench', 'workbench', 'seal', 'seal', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
     const step: Step = { id, title: id }
     switch (random.pick(kinds)) {
       case 'read':
@@ -136,6 +136,13 @@ class Maker {
         Object.assign(step, { kind: 'write-file', name: `${id} ${text}`, as: 'md', content: 'It says: {{text}}', with: { text }, on_failure: 'continue' })
         gives('name')
         break
+      case 'seal': {
+        // whoever locks a text and opens it again has it as before, and whose it is goes with it
+        const lock = { id: `${id}c`, title: 'Lock', kind: 'protect', do: 'encrypt', way: 'aes-256-gcm', key: 'sealer', value: random.pick(seen.slice(-3)) }
+        const open = { id: `${id}o`, title: 'Open', kind: 'protect', do: 'decrypt', way: 'aes-256-gcm', key: 'sealer', value: `\${steps.${id}c.output.value}`, ...random.pick([{ agents_may_read: true }, {}]) }
+        seen.push(`\${steps.${id}o.output.value}`)
+        return { id, title: id, kind: 'parallel', branches: [{ id: `b${id}`, title: 'Seal', steps: [lock, open] }] }
+      }
       case 'rule':
         Object.assign(step, { kind: 'rule', rule: 'hands-on', with: { text } })
         gives()

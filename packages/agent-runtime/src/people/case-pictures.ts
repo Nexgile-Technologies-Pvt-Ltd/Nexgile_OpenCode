@@ -4,7 +4,7 @@
  * too, because nobody can say whether it belongs to a number that is to be hidden. So the picture never tells more words than the text.
  */
 import type { CasePictures, ShownFile } from '../agent-step/index.ts'
-import type { Clock, ContentAbout, ContentAllowed, ContentChecks, ContentOf, ModelPicture, RunScope } from '../contracts/index.ts'
+import { type Clock, type ContentAbout, type ContentAllowed, type ContentChecks, type ContentOf, isHiddenFromAgents, type ModelPicture, type RunScope } from '../contracts/index.ts'
 import { FileParts } from '../files/index.ts'
 import { paperOf } from '../documents/index.ts'
 import { isUnclear, type KeptPage, linesOf, type PageOfFile, type PageShower, type PapersOfFiles, type ReadPages } from '../recognition/index.ts'
@@ -73,7 +73,7 @@ export class StoredCasePictures implements CasePictures {
     const files = new Map(await Promise.all(ids.map(async (id) => {
       const found = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'pictures.file')
       const owner = (found?.ofRun ?? found?.ofAnswer)?.caseId ?? null
-      return [id, found && owner !== null ? { found, read: await pages.kept({ areaId, caseId: owner }, id) } : null] as const
+      return [id, found && owner !== null && !(found.ofRun && isHiddenFromAgents(found.ofRun)) ? { found, read: await pages.kept({ areaId, caseId: owner }, id) } : null] as const
     })))
     return named.flatMap((picture) => {
       const file = files.get(picture.file)
