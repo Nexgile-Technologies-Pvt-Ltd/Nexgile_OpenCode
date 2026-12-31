@@ -106,7 +106,7 @@ export function FirstStepsView({ steps, mayConnect, takesRecordings, ways, whole
             <button type="button" onClick={steps.retry}>{t('specs.firstSteps.retry')}</button>
           </p>
         )}
-        {now === null ? !isFailed && <Waiting /> : isAllDone(now.steps) ? <Built ways={ways} /> : <Steps now={now} isNew={steps.isNew} mayConnect={mayConnect} takesRecordings={takesRecordings} code={code} onGo={steps.goOn} />}
+        {now === null || steps.isNew === null ? !isFailed && <Waiting /> : isAllDone(now.steps) ? <Built ways={ways} /> : <Steps now={now} isNew={steps.isNew} mayConnect={mayConnect} takesRecordings={takesRecordings} code={code} onGo={steps.goOn} />}
         {wholeHref && now !== null && !isAllDone(now.steps) && (
           <ShellLink href={wholeHref} className="first-steps-old" data-first-steps-whole="">
             <strong>{t(START_TITLE)}</strong>
@@ -127,7 +127,7 @@ export function FirstStepsView({ steps, mayConnect, takesRecordings, ways, whole
 }
 
 /** What a screen reader hears: the steps that were open when the drawer read them before and are done now. */
-function useSaid(now: ProjectFirstSteps | null, takesRecordings: boolean, isNew: boolean): string {
+function useSaid(now: ProjectFirstSteps | null, takesRecordings: boolean, isNew: boolean | null): string {
   const { t } = useTranslation()
   const [said, setSaid] = useState('')
   const before = useRef<ProjectFirstSteps | null>(null)
@@ -137,7 +137,7 @@ function useSaid(now: ProjectFirstSteps | null, takesRecordings: boolean, isNew:
     before.current = now
     if (done.length === 0) return
     const names = formatList(done.map((step) => t(firstStepTitle(step, takesRecordings))))
-    const next = nextOf(now.steps, isNew)
+    const next = nextOf(now.steps, isNew === true)
     setSaid(next ? t('specs.firstSteps.saidDone', { steps: names, next: t(firstStepTitle(next, takesRecordings)) }) : t('specs.firstSteps.saidAll', { steps: names }))
   }, [now, takesRecordings, isNew, t])
   return said
