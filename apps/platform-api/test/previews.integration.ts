@@ -477,6 +477,16 @@ describe('when the app is not there', () => {
       await all.settle(asleep)
       later()
     }
+    // At once, and not only when what is known of the preview is asked again
+    later()
+    expect((await all.go(there, '/.nexgile/enter?code=used', { cookie: owner.cookie })).headers.get('location')).toBe('/')
+    expect((await all.app.call(people().owner, 'POST', `/api/v1/orgs/${all.ctx.orgA.id}/workspaces/${asleep}/stop`)).status).toBe(200)
+    await all.settle(asleep)
+    const atOnce = await all.go(there, '/', { cookie: owner.cookie, headers: { 'sec-fetch-dest': 'empty', 'sec-fetch-site': 'same-origin' } })
+    expect([atOnce.status, ((await atOnce.json()) as { error: { code: string } }).error.code]).toEqual([503, 'workspace_sleeps'])
+    expect((await all.app.call(people().owner, 'POST', `/api/v1/orgs/${all.ctx.orgA.id}/workspaces/${asleep}/start`)).status).toBe(200)
+    await all.settle(asleep)
+    later()
     const wanted = async () => (await all.w.t.admin`select desired_state from workspaces where id = ${asleep}`)[0]!.desired_state as string
     await stop()
     const read = await all.go(there, '/', { cookie: admin.cookie, headers: PAGE })

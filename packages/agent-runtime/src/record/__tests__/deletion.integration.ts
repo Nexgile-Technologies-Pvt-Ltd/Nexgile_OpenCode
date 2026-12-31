@@ -649,7 +649,7 @@ describe('the personal data of a case', () => {
       select table_name as "table", column_name as "column", data_type as type, is_nullable = 'YES' as "isNullable" from information_schema.columns
       where table_schema = 'public' and data_type in ('text', 'jsonb', 'json', 'bytea', 'ARRAY') order by 1, 2`) as Array<{ table: string; column: string; type: string; isNullable: boolean }>
     // a new table that points to a run or a case belongs into TABLES. The question of a knowledge base is one that people ask again and again, and none of a run
-    const linked = new Set((await w.sql`select distinct table_name as name from information_schema.columns where table_schema = 'public' and column_name in ('run_id', 'case_id', 'approval_id', 'question_id', 'attempt_id') and not (column_name = 'question_id' and table_name in ('knowledge_marks', 'knowledge_measured'))`).map((row: { name: string }) => row.name))
+    const linked = new Set((await w.sql`select distinct table_name as name from information_schema.columns where table_schema = 'public' and column_name in ('run_id', 'case_id', 'approval_id', 'question_id', 'attempt_id') and not (column_name = 'question_id' and table_name in ('knowledge_marks', 'knowledge_measured', 'knowledge_group_measured'))`).map((row: { name: string }) => row.name))
     expect([...linked].filter((name) => !(name as string in TABLES))).toEqual([])
 
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
