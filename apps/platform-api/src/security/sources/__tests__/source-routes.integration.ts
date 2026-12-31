@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { FINDING_SOURCE_LIMITS, FINDING_SOURCE_ROUTES, type FindingSourceProject } from '@nexgile/platform-client'
 import { callWith, mintToken } from '../../../../test/helpers/api-tokens.ts'
+import { repositoryNamed } from '../read.ts'
 import { KEYS, SNYK_ORG, SONAR, sourcesWorld, type SourcesWorld } from './sources-world.ts'
 
 setDefaultTimeout(60_000)
@@ -299,4 +300,17 @@ test('a person who may not open the repository at the Git host sees neither its 
   } finally {
     await db()`update org_git_settings set agent_reads_person_access = false where org_id = ${s.f.org}`
   }
+})
+
+test('the repository of a project is only the one that its name can mean: two of one name are placed by hand', async () => {
+  const [one, other, gitlab] = [await s.f.newRepository('Umbrella/Parasol'), await s.f.newRepository('second/parasol'), await s.f.newRepository('umbrella/rain', { provider: 'gitlab' })]
+  const named = (...words: string[]) => s.f.w.t.db.withOrg(s.f.org, (tx) => repositoryNamed(tx, words), { name: 'test.named' })
+  expect([await named('umbrella/parasol'), await named('https://github.com/Umbrella/Parasol.git'), await named('git@github.com:second/parasol.git')]).toEqual([one, one, other])
+  // the name alone may be either of them; the next word may say it
+  expect([await named('parasol'), await named('parasol', 'second/parasol'), await named('rain'), await named('umbrel')]).toEqual([null, other, gitlab, null])
+  // the same name at two hosts
+  const twin = await s.f.newRepository('umbrella/rain')
+  expect([await named('umbrella/rain'), await named('rain')]).toEqual([null, null])
+  await db()`update repositories set removed_at = now() where id = ${twin}`
+  expect(await named('umbrella/rain')).toBe(gitlab)
 })
