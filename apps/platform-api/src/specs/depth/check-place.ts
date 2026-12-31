@@ -23,6 +23,7 @@ import type { StoredPlace } from '../comment-kinds.ts'
 import { casesFor } from '../requirement-cases/list.ts'
 import { requirementSha } from '../requirement-cases/rows.ts'
 import { recordFoundCases, type FoundCase } from '../requirement-cases/states.ts'
+import { sha256Hex } from '../question-sets/same.ts'
 import { textWithAccepted } from '../requirement-sources.ts'
 import type { DepthCheckEnv } from './check-env.ts'
 import { criterionIn, requirementIn } from './check-lines.ts'
@@ -142,8 +143,9 @@ async function placeThreads(env: DepthCheckEnv, tx: OrgTx, p: Placing, rows: rea
       const anchor = places.get('')
       if (!there && !anchor) continue
       const source = sourceOfQuestion(asked, out)
+      // the key is of one answer of the writer: another answer for the same requirement can use it again
       const threadId = there ?? (await thread(anchor!, question.question, {
-        kind: 'missing', says: saysOfQuestion(question, source, p.check.sources), from: `depth:${out[row]!.id}:${question.key}`, line: requirement.title, who: question.who, answers: answersOf(question, p, requirement.anchor, language), other: placeOf([source], p.check.sources),
+        kind: 'missing', says: saysOfQuestion(question, source, p.check.sources), from: `depth:${out[row]!.id}:${question.key}:${sha256Hex(question.question).slice(0, 12)}`, line: requirement.title, who: question.who, answers: answersOf(question, p, requirement.anchor, language), other: placeOf([source], p.check.sources),
       }))
       for (const q of about) q.threadId = threadId
     }
