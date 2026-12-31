@@ -108,7 +108,7 @@ const HOLDS_NONE: Record<string, string> = {
     org_slugs org_word_templates old_spec_plans code_sorts old_systems organizations plans platform_settings design_standard_settings feedback_forms feedback_senders feedback_alarm_addresses repository_templates spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links plan_tickets plan_ticket_runs code_imports demand_lists workspaces spec_document_files old_system_publications old_system_publication_files
     spec_folders spec_folder_items spec_put_offs automation_offers automation_offer_views automation_chances spec_alert_answers document_summaries spec_review_walks spec_review_passes project_places feature_place_states project_topic_checks connection_tries connection_try_steps connection_refusals connection_proofs knowledge_connection_tools publish_targets publish_projects spec_publications spec_code_owner_people`,
-  'keys and secrets, encrypted': `person_git_accounts person_git_sign_ins git_person_apps connected_system_people connected_system_sign_ins tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
+  'keys and secrets, encrypted': `connected_system_people connected_system_sign_ins tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events spend_budgets spend_buckets spend_entries spend_notices spend_purses spec_skill_uses abuse_signals subprocessor_notices`,
   'what happened, by ids and codes': `activity_events work_item_label_starts spec_agent_chat_steps audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events workspace_line
     schema_migrations design_standard_checks drift_checks drift_difference_asks drift_difference_findings spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters feedback_told test_counters spec_exports knowledge_removals knowledge_removal_places
@@ -147,9 +147,6 @@ const HOLDS_NONE: Record<string, string> = {
     `security_findings security_finding_places security_finding_events security_takes security_settings security_repairs`,
   'what another program sent to the address of a scheduled task, without its keys, which task it is for, and what became of it, and no knowledge file':
     `cowork_tasks cowork_task_starts cowork_task_messages cowork_task_queues`,
-  'threads that somebody starts from outside of the app: what was asked, until the workspace has it, and what the thread asks and said last (DOR-1), and no knowledge file':
-    `cowork_threads cowork_thread_changes cowork_thread_messages cowork_thread_files`,
-  'messages on a phone or a computer, with ids and short names, and the browsers that take them (EVR-1)': `push_keys push_devices push_settings push_messages push_deliveries`,
   'how far the tickets and change requests of a project are compared with its rules, and what that cost':
     `rule_reason_checks rule_reason_repositories rule_reason_rules rule_reason_jobs`,
   'numbers of tests, with their titles': `studio_test_numbers`,
@@ -600,8 +597,7 @@ describe('what the report reads', () => {
       // `models` and `away`: the names of models and connections
     recovery_runs: 'state pause error repositories kind model_word way report models away',
     recovery_report_lines: 'same_key same_as costs weighed_by choice',
-    // `idea`: why the agent thinks of a feature that no document asks for
-    recovery_features: 'code places state changed changed_by idea page_name',
+    recovery_features: 'code places state changed changed_by page_name',
     recovery_tree_changes: 'changed_by state error',
     // names and paths of files and documents; what an agent found in them is read
     recovery_readings: 'kind commit_sha part state error model',

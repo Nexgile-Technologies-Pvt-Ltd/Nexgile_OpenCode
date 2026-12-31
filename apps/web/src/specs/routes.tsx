@@ -50,6 +50,7 @@ const OpenPointPage = lazyPage(() => import('./open-points/OpenPointPage'))
 const DifferencePage = lazyPage(() => import('./differences/DifferencePage'))
 const DifferencesPage = lazyPage(() => import('./differences/DifferencesPage'))
 const OpenPointsPage = lazyPage(() => import('./open-points/OpenPointsPage'))
+const RuleReasonsPage = lazyPage(() => import('./rule-reasons/RuleReasonsPage'))
 const CheckProgressPage = lazyPage(() => import('./rule-checks/CheckProgressPage'))
 const InterviewPage = lazyPage(() => import('./expert-interviews/InterviewPage'))
 const RuleChecksPage = lazyPage(() => import('./rule-checks/RuleChecksPage'))
@@ -357,6 +358,8 @@ function PageOfRoute({ route }: { route: SpecsRoute }) {
       return <SecurityFindingPage key={`${route.key}/security/${route.findingId}`} projectKey={route.key} findingId={route.findingId} />
     case 'ruleChecks':
       return <RuleChecksPage key={`${route.key}/checks`} projectKey={route.key} />
+    case 'ruleReasons':
+      return <RuleReasonsPage key={`${route.key}/requirements/reasons`} projectKey={route.key} />
     case 'ruleCheckProgress':
       return <CheckProgressPage key={`${route.key}/checks/progress`} projectKey={route.key} />
     case 'expertInterview':

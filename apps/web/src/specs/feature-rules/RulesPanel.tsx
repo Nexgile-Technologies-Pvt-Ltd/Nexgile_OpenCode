@@ -25,10 +25,10 @@ import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { CodeToday, FeatureRuleChange, FeatureRuleList, FeatureRuleView, RuleSpec } from '@nexgile/platform-client'
+import type { CodeToday, FeatureRuleChange, FeatureRuleList, FeatureRuleView, RuleReasonRow, RuleSpec } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { nameProps } from '../../shell/display'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { CodeTodayNote } from '../components/CodeTodayNote'
@@ -40,6 +40,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { RuleHandbook, type RuleHandbookSource } from '../old-specs/RuleHandbook'
 import { specPath } from '../paths'
 import { SendRules } from '../rule-checks/SendRules'
+import { RuleReason, useReasonsOfFeature } from '../rule-reasons/RuleReason'
 import { SecondLookLink } from '../second-look/SecondLookLink'
 import { isOtherRule, countsWords, markedCounts, notConfirmed, wordsOfTheCode } from './certainty'
 import { changeStateKey, FILTER_KEYS, filterCounts, filterRules, holding, ruleBlocks, ruleLabel, RULE_FILTERS, type RuleFilter } from './model'
@@ -112,6 +113,7 @@ interface RuleItemProps {
   place: DecisionPlace | null
   why: WhyProps | null
   handbook: RuleHandbookSource | null
+  reason: RuleReasonRow | undefined
   hrefOf: HrefOf
   date(iso: string): string
   onShow(ruleId: string): void
@@ -126,7 +128,7 @@ const CriteriaList = ({ rule, children }: { rule: FeatureRuleView; children: Rea
   </ul>
 )
 
-function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, place, why, handbook, hrefOf, date, onShow, children }: RuleItemProps) {
+function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, place, why, handbook, reason, hrefOf, date, onShow, children }: RuleItemProps) {
   const { t } = useTranslation()
   // "What is live today" is the text as it holds: what is planned is left out
   const plans = filter !== 'today' && rule.changes.length > 0
@@ -165,6 +167,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
       {rule.certainty && ofTheCode === null && <RuleCertaintyState certainty={rule.certainty} marked={marked} isOther={isOtherRule(rule)} date={date} />}
       {rule.inText && rule.codeCheck && <RuleCodeState check={rule.codeCheck} place={place} date={date} />}
       {rule.inText && place && handbook && <RuleHandbook rule={rule} name={ruleLabel(rule, 60)} source={handbook} at={place} />}
+      {rule.inText && place && <RuleReason row={reason} orgSlug={place.orgSlug} projectKey={place.projectKey} />}
       {rule.decision && <RuleDecisionState decision={rule.decision} text={rule.text} place={place} date={date} />}
       {wrong && <RuleCodeWrong wrong={wrong} place={place} date={date} />}
       {rule.codeToday && <CodeTodayNote today={rule.codeToday.filter(isAsked)} at={place} />}
@@ -225,13 +228,15 @@ export interface RulesListProps {
   why?: WhyProps | null
   /** OLD-4: from where what an old handbook says of a rule is read; null for people the document is only shared with. */
   handbook?: RuleHandbookSource | null
+  /** SOU-5: who asked for a rule, by its id; empty while `specs.full_depth` is off, and where nothing was compared. */
+  reasons?: ReadonlyMap<string, RuleReasonRow>
   /** Go to the rule's line in the text. */
   onShow(ruleId: string): void
   onRetry(): void
 }
 
 /** The tab's body, apart from the request (unit tests render it with `react-dom/server`). */
-export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilter, onlyNotConfirmed = false, onOnlyNotConfirmed, confirm = null, decisions = null, place = null, why = null, handbook = null, onShow, onRetry }: RulesListProps) {
+export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilter, onlyNotConfirmed = false, onOnlyNotConfirmed, confirm = null, decisions = null, place = null, why = null, handbook = null, reasons, onShow, onRetry }: RulesListProps) {
   const { t } = useTranslation()
   const id = useId()
   if (state.status === 'loading') return <LoadingStatus aria-busy="true">{t('specs.rules.loading')}</LoadingStatus>
@@ -253,7 +258,7 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
     { id: 'retired', title: 'specs.rules.group.retired', blocks: inGroup(shown.filter((r) => r.state === 'retired')) },
   ].filter((g) => g.blocks.length > 0)
   const item = (rule: FeatureRuleView, criteria?: ReactNode) => (
-    <RuleItem key={rule.id} rule={rule} filter={filter} selected={rule.id === selectedRule} marked={numbers !== null} tested={tested !== null} confirm={confirm} decisions={decisions} place={place} why={why} handbook={handbook} hrefOf={hrefOf} date={date} onShow={onShow}>
+    <RuleItem key={rule.id} rule={rule} filter={filter} selected={rule.id === selectedRule} marked={numbers !== null} tested={tested !== null} confirm={confirm} decisions={decisions} place={place} why={why} handbook={handbook} reason={reasons?.get(rule.id)} hrefOf={hrefOf} date={date} onShow={onShow}>
       {criteria}
     </RuleItem>
   )
@@ -338,6 +343,8 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
     await reload(true)
   }, [documentId, reload])
   const confirm = useConfirmRule(client, ctx, changed)
+  const inDepth = useSetFlag('specs.full_depth', orgId)
+  const reasons = useReasonsOfFeature({ client, orgId, projectId: ctx.projectId, documentId }, inDepth && !ctx.shared && !ctx.part && !ctx.guest, eventsProjectOf(ctx))
   const decisions = useRuleDecisions(client, ctx, changed)
 
   // a rule that was confirmed leaves "Show what is not confirmed", and the focus goes on to the next one
@@ -395,6 +402,7 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
         place={org && key ? { orgSlug: org.slug, projectKey: key } : null}
         why={whyOn && ctx.shared !== true ? { client, ctx, price: state.status === 'ready' ? state.value.whyPrice : undefined } : null}
         handbook={ctx.shared !== true ? { client, orgId, projectId: ctx.projectId } : null}
+        reasons={reasons}
         onShow={showInText}
         onRetry={() => void reload(false)}
       />

@@ -407,6 +407,15 @@ not compared any more. **Does not fit** takes the ticket away from this rule for
 When somebody else said something different meanwhile, the page says so and changes nothing. An approved document stays as it is: the reason is
 kept here, and **Keep as the reason** writes it among the sources once the document is a draft again.
 
+**Where the reason stands.** Not only on this page:
+
+- **At the rule**, in the tab **Rules** of its feature: who asked for it, how well that fits, and **Why it fits** as the way here.
+- **In its [connections](connections.md)**, as what asked for it, with its number. Once a person kept it, it is one of its sources there.
+- **For an agent**, in the brief of a work item that names the rule or comes near to it: "Careful: somebody asked for what these rules say", with the ticket
+  and its sentence. It says whether a person said so or whether it was only compared.
+- **In the Excel of the rules** ([Publish what an old system does](publish-old-system.md)): the reason, how well it fits, when it was asked for and when it was done.
+- **Not in a [file of evidence](connections.md#save-it-as-evidence)**, as long as no person kept it: a comparison proves nothing.
+
 **Tickets that fit no rule** are listed too: tickets and requests that are done, and that no rule has as its reason. That is often a feature that nobody wrote down.
 
 **The second time** only what is new is compared: a new or changed ticket, a changed rule. With **Go on with what is new** this happens by itself, at most once an hour,

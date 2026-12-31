@@ -8,12 +8,17 @@
  * - What people say: kept, refused, taken back, many at once, two people at once, an approved document; the source at the rule.
  * - Budget, the limit of the day, jobs that fail, a worker that dies anywhere, a runner that does not answer, stopping.
  * - Roles, another organisation, closed files and repositories, the switch, logs.
+ * - The other places: what a rule is connected with, and what an agent is told before it changes one.
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { Connections } from '@nexgile/platform-client'
 import { clearPersonAccessCache } from '../../../modules/git/person-access.ts'
+import { connectionsOf } from '../../connections/service.ts'
 import { readExcel } from '../../old-system-files/__tests__/read-excel.ts'
+import { readerOf } from '../../requirement-sources.ts'
+import { reasonLine, registerRuleReasonsBriefSection } from '../agent.ts'
 import { inPrompt, noAnswer, ruleReasonsWorld, sha, SHOP, workOf, type CodeRule, type RuleReasonsWorld } from './rule-reasons-world.ts'
 
 setDefaultTimeout(120_000)
@@ -725,6 +730,13 @@ describe('who may what, and what is there to compare', () => {
     expect(await r.rules(s, 'state=none')).toHaveLength(1)
     expect((await r.rules(s, 'search=number%20130')).map((o) => o.text)).toEqual([many[129]!.text])
     expect(await r.rules(s, 'search=100%25')).toEqual([])
+    // a ticket leads to the rules that it is the reason of, and a rule to its page
+    expect(await r.rules(s, 'search=ord-14')).toHaveLength(130)
+    expect(await r.rules(s, 'search=ORD-14%20Remind%20people')).toHaveLength(130)
+    expect(await r.rules(s, 'search=ODD-201')).toEqual([])
+    expect((await r.rules(s, 'state=fits')).map((o) => o.state)).toEqual(Array.from({ length: 130 }, () => 'reason'))
+    const documents = (await r.w.t.admin`select id, name from spec_documents where project_id = ${s.projectId}`) as Array<{ id: string; name: string }>
+    expect(all.every((o) => documents.some((d) => d.id === o.documentId && d.name === o.slug))).toBe(true)
     const odd = await r.wishes(s)
     expect(odd).toHaveLength(122)
     expect(new Set(odd.map((o) => o.wish.id)).size).toBe(122)
@@ -747,5 +759,108 @@ describe('who may what, and what is there to compare', () => {
     expect(rules).toContain("'=HYPERLINK")
     expect(odd).toContain('SHP-12')
     expect(odd).not.toContain('SHP-77')
+  })
+})
+
+describe('the reason in the other places', () => {
+  /** Orders with four rules: SHP-77 fits the approval very well, SHP-78 may fit it, and an entry of a file fits the limit. */
+  const scene = async () => {
+    const s = await r.scene(RULES)
+    await r.tickets(s, [...TICKETS, { key: 'SHP-78', title: 'Orders over 500 euros', body: 'An order over 500 euros needs a person.' }])
+    const fileId = await r.file(s, 'Change requests.docx', [{ path: ['CR-1 Resellers'], text: 'A reseller gets at most 20 of one product in an order, says the board.' }])
+    r.x.fits = (rule, wish) => (rule.text === APPROVAL ? { 'SHP-77': 94, 'SHP-78': 63 }[wish.name] ?? null : rule.text === LIMIT && wish.name === 'CR-1' ? 88 : null)
+    await r.whole(s)
+    return { ...s, fileId }
+  }
+  type Scene = Awaited<ReturnType<typeof scene>>
+  const connected = async (s: Scene, of: string, who = r.P.viewer, depth = 1) => {
+    const res = await r.app.call(who, 'GET', `/api/v1/orgs/${r.A}/spec-projects/${s.projectId}/connections?of=${encodeURIComponent(of)}&depth=${depth}`)
+    expect([res.status, res.status === 200 ? null : res.body]).toEqual([200, null])
+    return Connections.parse(res.body)
+  }
+  const place = (s: Scene, n: number) => `requirement:${s.documentId}/REQ-SHP-00${n}`
+  /** What asked for the thing: its name, and how well it was compared. */
+  const askedBy = (c: Connections) =>
+    c.edges.filter((e) => e.meaning === 'asked_by').map((e) => {
+      const node = c.nodes.find((n) => n.ref === e.to)!
+      return 'hidden' in node ? 'hidden' : [node.kind, node.title, node.fact, e.quote ?? null]
+    })
+
+  test('a rule is connected with what fits it, and says how well; once a person kept it, it is its source and nothing more', async () => {
+    const s = await scene()
+    const approval = await connected(s, place(s, 1))
+    expect(askedBy(approval)).toEqual([['source', 'SHP-77 Accounting wants to see big orders', { code: 'fits', fit: 94 }, expect.stringContaining('Orders over 500 euros')]])
+    expect(askedBy(await connected(s, place(s, 2)))).toEqual([['knowledge', 'Change requests.docx', { code: 'fits', fit: 88 }, expect.stringContaining('at most 20')]])
+    expect(askedBy(await connected(s, place(s, 3)))).toEqual([])
+    // the page as a whole does not list what was compared for each of its rules: "Why the rules are as they are" does
+    expect(askedBy(await connected(s, `feature:${s.documentId}`))).toEqual([])
+
+    const one = await r.about(s, APPROVAL)
+    await r.decided(s, 'keep', [{ ruleId: one.ruleId, wishId: one.pairs.find((p) => p.wish.name === 'SHP-77')!.wish.id }])
+    const kept = await connected(s, place(s, 1))
+    expect(askedBy(kept)).toEqual([])
+    expect(kept.edges.filter((e) => e.meaning === 'decided_in').map((e) => kept.nodes.find((n) => n.ref === e.to))).toEqual([expect.objectContaining({ kind: 'source', title: expect.stringContaining('SHP-77'), fact: null })])
+    expect(JSON.stringify(kept)).not.toContain('fits')
+    // refused: it is no reason here either
+    const two = await r.about(s, LIMIT)
+    await r.decided(s, 'refuse', [{ ruleId: two.ruleId, wishId: two.pairs[0]!.wish.id }])
+    expect(askedBy(await connected(s, place(s, 2)))).toEqual([])
+  })
+
+  test('what was compared proves nothing: a file of evidence is without it; nor is it there while the switch is off, or from a file that is closed to somebody', async () => {
+    const s = await scene()
+    const who = readerOf({ kind: 'user', userId: r.P.viewer.userId } as never)
+    const of = (more: object) => connectionsOf({ ...r.deps }, { orgId: r.A, projectId: s.projectId, of: place(s, 1), depth: 3, offset: 0, who, orgRole: 'viewer', ...more }, r.deps.logger)
+    expect(askedBy(await of({}))).toHaveLength(1)
+    expect(askedBy(await of({ isProof: true }))).toEqual([])
+    r.on['specs.full_depth'] = false
+    expect(askedBy(await connected(s, place(s, 1)))).toEqual([])
+    r.on['specs.full_depth'] = true
+    await r.w.t.admin`update knowledge_files set access_state = 'unknown' where id = ${s.fileId}`
+    const closed = JSON.stringify(await connected(s, place(s, 2)))
+    expect(closed).not.toMatch(/Change requests|says the board|at most 20 of one product in an order, says/)
+  })
+
+  test('an agent reads the reason before it changes a rule: of the rules that its item names, and of those that it comes near to', async () => {
+    registerRuleReasonsBriefSection((orgId) => r.deps.flags.isEnabled('specs.full_depth', { orgId }))
+    const s = await scene()
+    const items = `/api/v1/orgs/${r.A}/spec-projects/${s.projectId}/work-items`
+    const item = async (body: object) => {
+      const res = await r.app.call(r.P.editor, 'POST', items, { contextDocumentId: s.documentId, ...body })
+      expect([res.status, res.status === 201 ? null : res.body]).toEqual([201, null])
+      return res.body.key as string
+    }
+    const brief = async (key: string, who = r.P.editor) => (await r.app.call(who, 'GET', `/api/v1/orgs/${r.A}/work-items/${key}?include=brief`)).body.brief as string
+    const HEAD = '## Why these rules are as they are'
+    const named = await item({ title: 'Let orders pass', description: { purpose: 'Take REQ-SHP-001 out.', acceptance: [] } })
+    const said = await brief(named)
+    expect(said).toContain(HEAD)
+    const [about, near] = [said.slice(said.indexOf('This item is about these rules:')), said.indexOf('It comes near to these rules')]
+    expect(about).toContain('- REQ-SHP-001 "An order over 500 euros waits until a person approved it.": asked for in SHP-77 "Accounting wants to see big orders", done 2021-03-09: "Orders over 500 euros have to wait until a person approved them." (compared, fits 94 of 100, nobody looked at it yet')
+    expect(near).toBe(-1)
+    // what only may fit is no reason to be careful
+    expect(said).not.toContain('SHP-78')
+    // it names no rule, and its words come near to one
+    const close = await brief(await item({ title: 'A reseller gets more of one product in an order' }))
+    expect(close).toContain('It comes near to these rules of the same features.')
+    expect(close).toContain('asked for in CR-1')
+    expect(close).not.toContain('This item is about these rules:')
+    // about something else, or about no feature at all
+    expect(await brief(await item({ title: 'Dark colours for the evening' }))).not.toContain(HEAD)
+    // a number that only begins like one of a rule names none
+    expect(await brief(await item({ title: 'Look at REQ-SHP-0011' }))).not.toContain(HEAD)
+
+    const one = await r.about(s, APPROVAL)
+    await r.decided(s, 'keep', [{ ruleId: one.ruleId, wishId: one.pairs.find((p) => p.wish.name === 'SHP-77')!.wish.id }])
+    expect(await brief(named)).toContain('(a person said that this is the reason')
+    r.on['specs.full_depth'] = false
+    expect(await brief(named)).not.toContain(HEAD)
+  })
+
+  test('the words of a ticket are data to the agent: signs of the brief are taken out of them, and a long one is cut', () => {
+    const line = reasonLine({ ruleId: 'x', documentId: 'd', ref: null, text: 'A rule\nin two lines', state: 'reason', fit: 80, quote: 'x'.repeat(900), wish: { id: 'w', kind: 'change', name: 'a1b2c3d', title: 'Do\u0007 this', on: '2024-01-02', done: null, url: null } } as never)
+    expect(line).toStartWith('- "A rule in two lines": came with a1b2c3d "Do this", asked for on 2024-01-02: "xxx')
+    expect(line).toContain('…"')
+    expect(line.length).toBeLessThan(600)
   })
 })

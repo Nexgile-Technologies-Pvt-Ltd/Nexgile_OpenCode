@@ -73,6 +73,8 @@ connected to any of it; when some of its requirements have a test and others do 
   asked for it; the design; the work items and the pull requests with their commit; each test with its last result, its date and its
   version; and what is missing. It never says that something is built in code that was read before the text changed: that stands among
   what is missing, until somebody says that the lines do what the text says now ([rule-evidence.md](rule-evidence.md)).
+- **Not what was only compared**: the map shows a ticket that fits a rule with its number, "94 of 100", before anybody looked at it
+  ([Why the rules are as they are](rule-evidence.md#why-the-rules-are-as-they-are)). The file names it once a person kept it as the reason.
 - **For a rule that an old handbook was compared with** ([old-specs.md](old-specs.md#where-code-and-handbook-differ)) it has the words of the handbook
   with their file and place, whether they say the same, and, where they do not, what a person decided: which of the two is right, who said so, when, and
   why. A difference that nobody decided yet stands among what is missing. A handbook that the person may not open is written without its name.

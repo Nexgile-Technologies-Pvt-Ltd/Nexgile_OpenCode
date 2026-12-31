@@ -167,6 +167,8 @@ export function factWords(node: OpenConnectionNode, at: WordsAt): string | null 
       return t('specs.connections.fact.places', { count: fact.count })
     case 'heading':
       return fact.text
+    case 'fits':
+      return t('specs.connections.fact.fits', { fit: fact.fit })
     case 'minute':
       return t('specs.connections.fact.minute', { time: clockOf(fact.second) })
     case 'lines':

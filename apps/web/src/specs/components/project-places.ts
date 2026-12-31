@@ -15,7 +15,7 @@
  */
 import {
   ArrowLeftRight, BadgeCheck, BookOpen, Bot, Boxes, ChartLine, ChartNoAxesCombined, CircleHelp, ClipboardCheck, ClipboardList, Cloud, FileCheck2, FileQuestion, Files, FileText, FlaskConical, GitCompare, GitCompareArrows,
-  GitFork, GitMerge, GitPullRequestArrow, History, House, Layers3, LayoutGrid, ListChecks, ListTodo, MapPin, MessageCircle, MessageCircleQuestion, MessageSquareText, Network, Package, Palette, RefreshCw, Scale,
+  GitFork, GitMerge, GitPullRequestArrow, History, House, Layers3, LayoutGrid, ListChecks, ListTodo, MapPin, MessageCircle, MessageCircleQuestion, MessageSquareQuote, MessageSquareText, Network, Package, Palette, RefreshCw, Scale,
   ScanSearch, Settings2, ShieldAlert, Sparkles, SquareKanban, Zap, type LucideIcon,
 } from 'lucide-react'
 import type { FlagKey, SpecProjectDetail } from '@nexgile/platform-client'
@@ -25,7 +25,7 @@ import { MEASUREMENTS_FLAG } from '../measurements/flag'
 import {
   askPath, automationsPath, changesPath, compareSystemsPath, cutoverPath, demandsPath, designPath, differencesPath, featuresPath, feedbackPath, forksPath, knowledgePath, lostProgramsPath, measurementsPath, mergePath, openPointsPath,
   parityPath, placesPath, platformUpgradesPath, productPath, programmePath, projectHistoryPath, projectPath, projectSettingsPath, questionSetsPath, oldSystemPath, releasesPath, requirementsPath, resultsPath, ruleCheckProgressPath,
-  ruleChecksPath, scopePath, securityFindingsPath, sharedRequirementsPath, skillsPath, sourcesToCheckPath, testsPath, toolsPath, topicsPath, whatChangedPath, workItemsPath,
+  ruleChecksPath, ruleReasonsPath, scopePath, securityFindingsPath, sharedRequirementsPath, skillsPath, sourcesToCheckPath, testsPath, toolsPath, topicsPath, whatChangedPath, workItemsPath,
 } from '../paths'
 import { projectAllows, seesLess, visibleSettingsTabs } from '../permissions'
 import { PLATFORM_UPGRADES_FLAG } from '../platform-upgrades/flag'
@@ -37,7 +37,7 @@ export type ProjectTab = 'programme' | 'specs' | 'items' | 'tests' | 'feedback' 
 /** EAS-1: the pages that stood as thirteen tiles below the list of features; with `specs.full_depth` they are tools (parity was one before). */
 export const FEATURE_TOOLS = ['cutover', 'merge', 'places', 'measurements', 'sharedRequirements', 'lostPrograms', 'upgrades', 'whatChanged', 'forks', 'compareSystems', 'ruleChecks', 'ruleCheckProgress'] as const
 export type FeatureTool = (typeof FEATURE_TOOLS)[number]
-export type PlaceId = ProjectTab | 'home' | 'tools' | 'differences' | 'recovery' | 'parity' | 'results' | FeatureTool
+export type PlaceId = ProjectTab | 'home' | 'tools' | 'differences' | 'recovery' | 'parity' | 'results' | 'ruleReasons' | FeatureTool
 /** The numbers of `specs.projects.counts`. */
 export type PlaceCounter = 'requirements' | 'work' | 'feedback'
 
@@ -161,6 +161,7 @@ export const PLACES: readonly Place[] = [
   { id: 'whatChanged', name: 'specs.whatChanged.link', says: 'specs.menu.tool.whatChangedSays', icon: RefreshCw, path: (org, { key }) => whatChangedPath(org, key), shownWhen: inDepth('specs.feature_rechecks') },
   { id: 'ruleChecks', name: 'specs.ruleChecks.title', says: 'specs.menu.tool.ruleChecksSays', icon: ClipboardCheck, path: (org, { key }) => ruleChecksPath(org, key), shownWhen: inDepth('specs.rule_checks', (project) => projectAllows(project, 'document.suggest')) },
   { id: 'ruleCheckProgress', name: 'specs.ruleChecks.overview.title', says: 'specs.menu.tool.ruleCheckProgressSays', icon: ListChecks, path: (org, { key }) => ruleCheckProgressPath(org, key), shownWhen: inDepth('specs.rule_checks', (project) => projectAllows(project, 'document.edit')) },
+  { id: 'ruleReasons', name: 'specs.ruleReasons.title', says: 'specs.menu.tool.ruleReasonsSays', also: 'specs.menu.tool.ruleReasonsAlso', icon: MessageSquareQuote, path: (org, { key }) => ruleReasonsPath(org, key), shownWhen: on('specs.full_depth') },
   { id: 'sharedRequirements', name: 'specs.shared.title', says: 'specs.menu.tool.sharedRequirementsSays', icon: Files, path: (org, { key }) => sharedRequirementsPath(org, key), shownWhen: inDepth(SHARED_REQUIREMENTS_FLAG) },
   { id: 'places', name: 'specs.places.link', says: 'specs.menu.tool.placesSays', also: 'specs.menu.tool.placesAlso', icon: MapPin, path: (org, { key }) => placesPath(org, key), shownWhen: inDepth('specs.places') },
   { id: 'forks', name: 'specs.forks.title', says: 'specs.menu.tool.forksSays', icon: GitFork, path: (org, { key }) => forksPath(org, key), shownWhen: inDepth('specs.product_forks') },
@@ -184,7 +185,7 @@ export const MENU_GROUPS: readonly PlaceGroup[] = [
 
 /** What stands on All tools. */
 export const TOOL_GROUPS: readonly PlaceGroup[] = [
-  { id: 'quality', name: 'specs.menu.group.quality', places: ['differences', 'security', 'openPoints', 'sourcesToCheck', 'questionSets', 'topics', 'ruleChecks', 'ruleCheckProgress', 'whatChanged'] },
+  { id: 'quality', name: 'specs.menu.group.quality', places: ['differences', 'security', 'openPoints', 'sourcesToCheck', 'questionSets', 'topics', 'ruleReasons', 'ruleChecks', 'ruleCheckProgress', 'whatChanged'] },
   { id: 'planning', name: 'specs.menu.group.planning', places: ['results', 'releases', 'demands', 'scope', 'changes'] },
   { id: 'oldSystems', name: 'specs.menu.group.oldSystems', places: ['recovery', 'parity', 'cutover', 'measurements', 'lostPrograms', 'upgrades'] },
   { id: 'products', name: 'specs.menu.group.products', places: ['sharedRequirements', 'places', 'forks', 'merge', 'compareSystems'] },

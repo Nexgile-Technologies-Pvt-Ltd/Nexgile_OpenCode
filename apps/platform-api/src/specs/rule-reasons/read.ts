@@ -11,6 +11,7 @@ import type { ListRuleReasonsQuery, ListRuleWishesQuery, RuleReasonPair, RuleRea
 import { RULE_REASON_REVIEW_LIMITS } from '@nexgile/platform-client'
 import { RULE_FIT } from '@nexgile/spec-model/rule-reasons-prompt'
 import { ApiError } from '../../http/errors.ts'
+import { orgGitSettings } from '../../modules/git/git-settings.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { peopleOf } from '../parity/reads.ts'
@@ -53,7 +54,7 @@ const SEEN = (tx: OrgTx, hidden: Hidden) => tx.fragment`
 /** Every rule in the text of the project's features with its state: `states`, one row each, and `pairs`, those that the person sees. */
 const STATES = (tx: OrgTx, projectId: string, hidden: Hidden, documentId: string | null = null) => tx.fragment`
   live as materialized (
-    select r.id, r.document_id, r.ref, r.anchor, r.text, r.position, r.text_key, d.title from (${RULES(
+    select r.id, r.document_id, r.ref, r.anchor, r.text, r.position, r.text_key, d.title, d.name as slug from (${RULES(
       tx,
       tx.fragment`f.project_id = ${projectId} and (${documentId}::uuid is null or f.document_id = ${documentId}::uuid)
         and exists (select 1 from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature' and d.spec_id is null)`,
@@ -247,13 +248,14 @@ interface StateRow {
   text: string
   position: number
   title: string
+  slug: string
   bestId: string | null
   others: number
   state: RuleReasonState
   textKey: string
 }
 const STATE_ROW = (tx: OrgTx) => tx.fragment`
-  s.id, s.document_id as "documentId", s.ref, s.anchor, s.text, s.position, s.title, s.best_id as "bestId", s.others, s.state, s.text_key as "textKey"`
+  s.id, s.document_id as "documentId", s.ref, s.anchor, s.text, s.position, s.title, s.slug, s.best_id as "bestId", s.others, s.state, s.text_key as "textKey"`
 
 /** The rules by feature and place; `most`: of one page, or all of them for a report. */
 export async function ruleReasonRows(tx: OrgTx, projectId: string, viewer: Viewer, query: ListRuleReasonsQuery, most: number = L.page): Promise<RuleReasonRows> {
@@ -268,7 +270,8 @@ export async function ruleReasonRows(tx: OrgTx, projectId: string, viewer: Viewe
   const rows = await tx.named('specs.rule_reasons.page')<StateRow>`
     with ${STATES(tx, projectId, hidden, query.documentId ?? null)}
     select ${STATE_ROW(tx)} from states s
-    where (${query.state ?? null}::text is null or s.state = ${query.state ?? null}) and (${search}::text is null or s.text ilike ${search} or s.ref ilike ${search} or s.title ilike ${search})
+    where (${query.state ?? null}::text is null or s.state = ${query.state ?? null} or (${query.state === 'fits'} and s.state in ('kept', 'reason'))) and (${search}::text is null or s.text ilike ${search} or s.ref ilike ${search} or s.title ilike ${search}
+        or exists (select 1 from fitting f join pairs p on p.id = f.id join rule_wishes w on w.org_id = p.org_id and w.id = p.wish_id where f.rule_id = s.id and w.name || ' ' || w.title ilike ${search}))
       and (${after === null} or (s.title collate "C", s.document_id, s.position, s.id) > (${after?.title ?? ''}::text collate "C", ${after?.documentId ?? null}::uuid, ${after?.position ?? 0}::int, ${after?.id ?? null}::uuid))
     order by s.title collate "C", s.document_id, s.position, s.id limit ${most + 1}`
   const page = rows.slice(0, most)
@@ -291,6 +294,7 @@ async function rowsJson(tx: OrgTx, rows: readonly StateRow[], hidden: Hidden): P
     ruleId: r.id,
     documentId: r.documentId,
     feature: r.title,
+    slug: r.slug,
     ref: r.ref,
     anchor: r.anchor,
     text: r.text,
@@ -320,7 +324,41 @@ export async function reasonsOfRules(tx: OrgTx, projectId: string, viewer: Pick<
   return [...new Set(ruleIds)].flatMap((id) => {
     const r = byId.get(id)
     if (!r) return []
-    return [{ ruleId: r.id, documentId: r.documentId, feature: r.title, ref: r.ref, anchor: r.anchor, text: r.text, state: r.state, since: r.since, pairs: pairs.flatMap((p) => (p.ruleId === id ? (shown.get(p.id) ?? []) : [])) }]
+    return [{ ruleId: r.id, documentId: r.documentId, feature: r.title, slug: r.slug, ref: r.ref, anchor: r.anchor, text: r.text, state: r.state, since: r.since, pairs: pairs.flatMap((p) => (p.ruleId === id ? (shown.get(p.id) ?? []) : [])) }]
+  })
+}
+
+/** The reason of a rule, for the places where its text stands. */
+export interface BestReason extends Pick<RuleReasonsOfRule, 'ruleId' | 'documentId' | 'feature' | 'ref' | 'text'>, Pick<RuleReasonPair, 'wish' | 'fit' | 'quote'> {
+  /** `kept`: a person said so. `reason`: it was compared, and nobody looked at it. */
+  state: 'kept' | 'reason'
+}
+/**
+ * The reasons of these rules, for a text that others read too. `forEverybody`: whoever reads the documents, so nothing of a file that only some
+ * may open. Where the organisation shows code only to who may open its repository, no merged work is named: who that is, only the host can say.
+ */
+export async function bestReasons(tx: OrgTx, projectId: string, who: { userId: string; forEverybody?: true }, of: { ruleIds: readonly string[] } | { documentIds: readonly string[] }): Promise<BestReason[]> {
+  const readable = (await orgGitSettings(tx)).agentReadsPersonAccess ? new Set<string>() : null
+  const hidden = await hiddenFrom(tx, projectId, { userId: who.userId, readable })
+  if (who.forEverybody) {
+    const closed = await tx.named('specs.rule_reasons.files_of_some')<{ id: string }>`
+      select distinct w.file_id as id from rule_wishes w where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.file_id is not null
+        and not exists (select 1 from knowledge_files f where f.org_id = w.org_id and f.id = w.file_id and f.access_state = 'open' and f.only_opened_by is null)`
+    hidden.files.push(...closed.map((f) => f.id))
+  }
+  const [column, ids] = 'ruleIds' in of ? [tx.fragment`s.id`, of.ruleIds] : [tx.fragment`s.document_id`, of.documentIds]
+  const rows = await tx.named('specs.rule_reasons.best_of')<StateRow>`
+    with ${STATES(tx, projectId, hidden)}
+    select ${STATE_ROW(tx)} from states s where s.state in ('kept', 'reason') and ${column} = any(${uuidArray([...new Set(ids)])}::uuid[]) order by s.title collate "C", s.document_id, s.position, s.id`
+  const pairs = new Map(
+    (await tx.named('specs.rule_reasons.best_pairs')<{ id: string; wishId: string; fit: number | null; quote: string | null }>`
+      select id, wish_id as "wishId", fit, quote from rule_reason_pairs where org_id = ${tx.orgId} and id = any(${uuidArray(rows.flatMap((r) => r.bestId ?? []))}::uuid[])`).map((p) => [p.id, p]),
+  )
+  const wishes = await shownWishes(tx, [...pairs.values()].map((p) => p.wishId))
+  return rows.flatMap((r) => {
+    const pair = pairs.get(r.bestId ?? '')
+    const wish = pair && wishes.get(pair.wishId)?.wish
+    return wish ? [{ ruleId: r.id, documentId: r.documentId, feature: r.title, ref: r.ref, text: r.text, state: r.state as BestReason['state'], wish, fit: pair.fit, quote: pair.quote }] : []
   })
 }
 
@@ -342,9 +380,9 @@ export async function wishesWithoutRule(tx: OrgTx, projectId: string, viewer: Vi
     order by coalesce(w.asked_on, date '1970-01-01') desc, w.id desc limit ${most + 1}`
   const page = rows.slice(0, most)
   const wishes = await shownWishes(tx, page.map((r) => r.id))
-  const nearest = await tx.named('specs.rule_reasons.nearest')<{ wishId: string; ruleId: string; documentId: string; ref: string | null; text: string; fit: number }>`
-    select distinct on (p.wish_id) p.wish_id as "wishId", f.id as "ruleId", f.document_id as "documentId", f.ref, f.text, p.fit from rule_reason_pairs p
-      join feature_rules f on f.org_id = p.org_id and f.id = p.rule_id and f.gone_at is null
+  const nearest = await tx.named('specs.rule_reasons.nearest')<{ wishId: string; ruleId: string; documentId: string; slug: string; ref: string | null; text: string; fit: number }>`
+    select distinct on (p.wish_id) p.wish_id as "wishId", f.id as "ruleId", f.document_id as "documentId", d.name as slug, f.ref, f.text, p.fit from rule_reason_pairs p
+      join feature_rules f on f.org_id = p.org_id and f.id = p.rule_id and f.gone_at is null join spec_documents d on d.org_id = f.org_id and d.id = f.document_id
     where p.org_id = ${tx.orgId} and p.wish_id = any(${uuidArray(page.map((r) => r.id))}::uuid[]) and p.decision is null and p.fit between 20 and ${RULE_FIT.maybe - 1} order by p.wish_id, p.fit desc, p.score desc, p.id`
   const near = new Map(nearest.map((n) => [n.wishId, n]))
   const last = page.at(-1)
@@ -352,7 +390,7 @@ export async function wishesWithoutRule(tx: OrgTx, projectId: string, viewer: Vi
     wishes: page.flatMap((r) => {
       const of = wishes.get(r.id)
       const n = near.get(r.id)
-      return of ? [{ wish: of.wish, nearest: n ? { ruleId: n.ruleId, documentId: n.documentId, ref: n.ref, anchor: n.ref, text: n.text, fit: n.fit } : null }] : []
+      return of ? [{ wish: of.wish, nearest: n ? { ruleId: n.ruleId, documentId: n.documentId, slug: n.slug, ref: n.ref, anchor: n.ref, text: n.text, fit: n.fit } : null }] : []
     }),
     nextCursor: rows.length > page.length && last ? cursorOf([last.on, last.id]) : null,
   }

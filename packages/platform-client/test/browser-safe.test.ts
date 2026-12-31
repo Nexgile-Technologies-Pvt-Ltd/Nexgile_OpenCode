@@ -1155,6 +1155,10 @@
  * MCH-12: the routes of the systems in a company's network, which the page Network access calls, add 3,167 bytes minified and 722 gzip
  * to main's 1,708,558 and 415,326, which the first tasks of the plan "Cowork without gaps" (#2293) had brought 4,622 past 1,664 KB and
  * 1,630 past 404 KB. That plan goes on, so the budget is now 1,728 KB minified and 420 KB gzip.
+ *
+ * SOU-5 (2026-12-31): the reasons of the rules (eight routes, a comparison with its report, and the wishes that fit no rule) add 5,642 bytes
+ * minified and 1,391 gzip to main's 1,769,053 and 430,384, which was 419 bytes below the budget and 304 bytes past the one for gzip: 5,223
+ * past 1,728 KB and 1,695 past 420 KB. The plans #2112, #2219 and #2293 go on, so the budget is now 1,792 KB minified and 436 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1170,7 +1174,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 1728 * 1024, gzipBytes: 420 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 1792 * 1024, gzipBytes: 436 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

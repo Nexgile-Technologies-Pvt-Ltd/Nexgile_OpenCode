@@ -68,6 +68,9 @@ export type RuleReasonChange = (typeof RULE_REASON_CHANGES)[number]
  */
 export const RULE_REASON_STATES = ['kept', 'reason', 'maybe', 'none', 'waiting'] as const
 export type RuleReasonState = (typeof RULE_REASON_STATES)[number]
+/** What a list of rules can be asked for: one of these, or `fits`, those that have a reason, whoever said so. */
+export const RULE_REASON_LISTS = [...RULE_REASON_STATES, 'fits'] as const
+export type RuleReasonList = (typeof RULE_REASON_LISTS)[number]
 export const RULE_REASON_DECISIONS = ['kept', 'refused'] as const
 export type RuleReasonDecision = (typeof RULE_REASON_DECISIONS)[number]
 
@@ -121,7 +124,9 @@ export type RuleReasonPair = z.infer<typeof RuleReasonPair>
 const RuleOfRow = {
   ruleId: Id,
   documentId: Id,
+  /** The name of the feature, and the one in its address. */
   feature: z.string(),
+  slug: z.string(),
   ref: z.string().nullable(),
   /** Its place in the document, for a link to it. */
   anchor: z.string().nullable(),
@@ -153,7 +158,7 @@ export type RuleReasonsOfRule = z.infer<typeof RuleReasonsOfRule>
 export const RuleWishRow = z.object({
   wish: RuleWish,
   /** The rule that comes nearest, with under 50. */
-  nearest: z.object({ ruleId: Id, documentId: Id, ref: z.string().nullable(), anchor: z.string().nullable(), text: z.string(), fit: z.number().int().min(0).max(100) }).nullable(),
+  nearest: z.object({ ruleId: Id, documentId: Id, slug: z.string(), ref: z.string().nullable(), anchor: z.string().nullable(), text: z.string(), fit: z.number().int().min(0).max(100) }).nullable(),
 })
 export type RuleWishRow = z.infer<typeof RuleWishRow>
 export const RuleWishRows = z.object({ wishes: z.array(RuleWishRow), nextCursor: z.string().nullable() })
@@ -194,7 +199,7 @@ export type RuleReasons = z.infer<typeof RuleReasons>
 const Cursor = z.string().min(1).max(NAME_CURSOR_CHARS)
 const Search = z.string().trim().min(1).max(L.searchChars)
 export const ListRuleReasonsQuery = z.strictObject({
-  state: z.enum(RULE_REASON_STATES).optional(),
+  state: z.enum(RULE_REASON_LISTS).optional(),
   documentId: Id.optional(),
   /** Words of the rule, or its id. */
   search: Search.optional(),

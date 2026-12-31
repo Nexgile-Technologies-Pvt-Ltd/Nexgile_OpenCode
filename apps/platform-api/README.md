@@ -1300,6 +1300,10 @@ people read about it: [docs/specs/expert-interviews.md](../../docs/specs/expert-
   organisation's left free. What an answer may say is checked in `packages/spec-model/src/rule-reasons-prompt.ts`.
 - **What people say** (`service.ts`): `decideReasons` keeps it and writes or takes away the source of the rule. With `seen`, the second of two people is told (409 `decided_meanwhile`).
 - **Who sees what** (`read.ts`): `hiddenFrom` leaves out closed files and repositories, also from the numbers.
+- **For agents** (`agent.ts`): the brief section `sou-5.rule-reasons`, "Why these rules are as they are". `read.ts`'s `bestReasons` gives it, the connections (`connections/links.ts`) and the Excel of
+  the rules (`old-system-files/collect.ts`) what fits a rule with 80 or more, or what a person kept.
+- **To try it out**: `scripts/seed-rule-reasons.ts` writes a comparison into a project of a database on this machine, without an agent. With a real model:
+  [bench/rule-reasons](bench/rule-reasons/README.md).
 - **What is new** (`follow.ts`, job `specs.rule_reasons.follow`, every 15 minutes, system task `rule_reasons.follow`): at most once an hour for a project.
 - **Events** `specs.rule_reasons.changed`: counts and codes. Switch `specs.full_depth`. Tests: `rule-reasons/__tests__/`, `packages/spec-model/src/__tests__/rule-reasons*.test.ts`.
 

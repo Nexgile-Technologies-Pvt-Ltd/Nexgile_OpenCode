@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FlaskConical, History, RefreshCw, Users, type LucideIcon } from 'lucide-react'
+import { FlaskConical, History, MessageSquareQuote, RefreshCw, Users, type LucideIcon } from 'lucide-react'
 import { createIdempotencyKey, PAST_WORK_LIMITS, type AutomationOfferId, type PagesToTake, type RecoveryReport, type RecoveryReportMissing, type SpecProjectDetail } from '@nexgile/platform-client'
 import { leftOutFiles, leftOutWords, missingWords } from '@nexgile/spec-model/run-report-words'
 import { formatList, formatNumber } from '../../format'
@@ -18,9 +18,10 @@ import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_LINK } from '../components/specs-styles'
 import { useSendOf } from '../hooks/use-send'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { designPath, featuresPath, knowledgePath, pastWorkPath, projectSettingsPath, recoveryPath, takeOverPath } from '../paths'
+import { designPath, featuresPath, knowledgePath, pastWorkPath, projectSettingsPath, recoveryPath, ruleReasonsPath, takeOverPath } from '../paths'
 import { mayChangeFeatures, projectAllows } from '../permissions'
 import { useProjectMembers } from '../project-people'
+import { budgetOffered, isAtWork } from '../rule-reasons/model'
 import { draftFlagsOn, draftTestCasesWithAgent } from '../tests/draft-with-agent'
 import { Buttons } from './dialogs'
 import { Card } from './ProductTreeCards'
@@ -277,6 +278,26 @@ function ListPastWork({ org, project, client }: NextProps) {
   return <NextRow icon={History} name="past-work" words={t('specs.pastWork.offer')} price={t(`${K}.next.atMost`, { cost: aboutMoney(PAST_WORK_LIMITS.budgetUsd) })} onStart={() => navigateShell(pastWorkPath(org.slug, project.key, { start: true }))} />
 }
 
+/** SOU-5: the pages say what holds; the tickets and change requests say why. Offered once pages of the run are pages of the project, while a requirement was not compared. */
+function CompareReasons({ org, project, client, pages }: NextProps) {
+  const { t } = useTranslation()
+  const [mostUsd, setMostUsd] = useState<number | null>(null)
+  const mayAsk = projectAllows(project, 'document.edit')
+  const [orgId, projectId] = [org.orgId, project.id]
+  const taken = takenOf(pages).length
+  useEffect(() => {
+    if (!mayAsk) return
+    let isCurrent = true
+    // unread it is not offered here: the page of the reasons has its own button
+    client.call('specs.ruleReasons.get', { params: { orgId, projectId } }).then((now) => isCurrent && setMostUsd(now.rules.waiting > 0 && now.allowed.includes('compare') && !isAtWork(now.check) ? budgetOffered(now) : null), () => {})
+    return () => {
+      isCurrent = false
+    }
+  }, [mayAsk, client, orgId, projectId, taken])
+  if (mostUsd === null) return null
+  return <NextRow icon={MessageSquareQuote} name="rule-reasons" words={t('specs.ruleReasons.offer')} price={t(`${K}.next.atMost`, { cost: aboutMoney(mostUsd) })} onStart={() => navigateShell(ruleReasonsPath(org.slug, project.key, null, { start: true }))} />
+}
+
 export function WhatComesNext(props: NextProps) {
   const { t } = useTranslation()
   // each row says itself whether there is something to start; without any the card has nothing to say
@@ -296,6 +317,7 @@ export function WhatComesNext(props: NextProps) {
         <ul ref={setList} role="list" className="flex min-w-0 flex-col divide-y divide-border text-label-sm">
           <DraftTests {...props} />
           <ListPastWork {...props} />
+          <CompareReasons {...props} />
           <SendQuestions {...props} />
           <StayInStep {...props} />
         </ul>
