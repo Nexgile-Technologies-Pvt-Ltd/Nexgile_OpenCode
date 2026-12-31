@@ -1,0 +1,37 @@
+id: unclear-with-an-answer
+title: Nobody can tell from the issue what should be, and the team says it
+workflow: repair-issue
+at: 2027-02-01T09:00:00Z
+input: { repository: shop/web, issue: "222" }
+start:
+  code:
+    repositories:
+      - name: shop/web
+        files:
+          package.json: |
+            { "name": "shop", "type": "module", "scripts": { "test": "node --test" } }
+          README.md: |
+            # Shop
+            A lamp for 100.00 net costs 190.00.
+          src/price.js: |
+            /** The price of a lamp with the tax, in cents. */
+            export const priceOf = (net) => Math.round(net * 1.9)
+          test/price.test.js: |
+            import assert from 'node:assert/strict'
+            import { test } from 'node:test'
+            import { priceOf } from '../src/price.js'
+
+            test('nothing costs nothing', () => assert.equal(priceOf(0), 0))
+        issues:
+          - { number: "222", title: "Price wrong!!!", text: "Please repair this today. It is URGENT." }
+        checks:
+          - { name: tests, takes: 5m }
+answers:
+  - { step: ask-team, by: role:dev-team, value: { decision: repair, words: "The tax is 19 percent and not 90. A lamp for 100.00 net costs 119.00." }, after: 1h }
+  - { step: repair, by: role:dev-team, answer: "yes", after: 20m }
+expect:
+  result: repaired
+  actions:
+    - { action: open-pull-request, times: 1 }
+  systems:
+    - { read: get-branch, with: { repository: shop/web, branch: agent/issue-222 }, expect: "${output.is_there}" }

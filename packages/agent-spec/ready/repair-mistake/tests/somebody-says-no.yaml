@@ -1,0 +1,34 @@
+id: somebody-says-no
+title: A person sees the change and says no
+workflow: repair-issue
+at: 2027-02-01T09:00:00Z
+input: { repository: shop/web, issue: "218" }
+start:
+  code:
+    repositories:
+      - name: shop/web
+        files:
+          package.json: |
+            { "name": "shop", "type": "module", "scripts": { "test": "node --test" } }
+          README.md: |
+            # Shop
+            A lamp for 100.00 net costs 190.00.
+          src/price.js: |
+            /** The price of a lamp with the tax, in cents. */
+            export const priceOf = (net) => Math.round(net * 1.9)
+          test/price.test.js: |
+            import assert from 'node:assert/strict'
+            import { test } from 'node:test'
+            import { priceOf } from '../src/price.js'
+
+            test('nothing costs nothing', () => assert.equal(priceOf(0), 0))
+        issues:
+          - { number: "218", title: "Lamps are sold at the wrong price", text: "With 19 percent tax a lamp for 100.00 net costs 119.00. The page says 190.00." }
+answers:
+  - { step: repair, by: role:dev-team, answer: "no", reason: We change all prices next week }
+expect:
+  result: for-the-team
+  actions:
+    - { action: open-pull-request, times: 0 }
+  systems:
+    - { read: get-branch, with: { repository: shop/web, branch: agent/issue-218 }, expect: "not ${output.is_there}" }

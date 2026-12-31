@@ -1,0 +1,32 @@
+id: not-in-this-code
+title: The mistake is not in this repository
+workflow: repair-issue
+at: 2027-02-01T09:00:00Z
+input: { repository: shop/web, issue: "228" }
+start:
+  code:
+    repositories:
+      - name: shop/web
+        files:
+          package.json: |
+            { "name": "shop", "type": "module", "scripts": { "test": "node --test" } }
+          src/order.js: |
+            /** Whether somebody can send an order with so many lamps. */
+            export const canSend = (lamps) => lamps >= 0 && lamps <= 500
+          test/order.test.js: |
+            import assert from 'node:assert/strict'
+            import { test } from 'node:test'
+            import { canSend } from '../src/order.js'
+
+            test('ten lamps can be ordered', () => assert.equal(canSend(10), true))
+            test('more than 500 are asked for by mail', () => assert.equal(canSend(501), false))
+        issues:
+          - { number: "228", title: "A lamp costs too much", text: "A lamp for 100.00 net costs 190.00 in the shop. It has to be 119.00." }
+expect:
+  result: for-the-team
+  actions:
+    - { action: open-pull-request, times: 0 }
+  systems:
+    - { read: get-branch, with: { repository: shop/web, branch: agent/issue-228 }, expect: "not ${output.is_there}" }
+  output:
+    - "not is_missing(${output.repositories}) and len(where(${output.repositories}, 'state', '==', 'unchanged')) == 1"

@@ -1,0 +1,28 @@
+id: who-goes-on
+title: Who goes on with an issue
+description: Only a small mistake that is described clearly is repaired at once. With everything else the team says what happens.
+input:
+  type: object
+  properties:
+    kind: { type: string, enum: [mistake, wish, question], title: What it is }
+    size: { type: string, enum: [small, large], title: How much it is }
+    is_clear: { type: boolean, title: It says what should be }
+  required: [kind, size, is_clear]
+output:
+  type: object
+  properties:
+    next: { type: string, enum: [repair, ask, leave] }
+    why: { type: string }
+  required: [next, why]
+table:
+  fits: first
+  rows:
+    - { id: question, when: { kind: question }, then: { next: leave, why: "It is a question, and there is nothing to repair." } }
+    - { id: wish, when: { kind: wish }, then: { next: ask, why: "It is a wish, and somebody has to want it first." } }
+    - { id: large, when: { size: large }, then: { next: ask, why: It looks like more than a small mistake. } }
+    - { id: unclear, when: { is_clear: false }, then: { next: ask, why: It does not say what should be. } }
+  otherwise: { next: repair, why: It is a small mistake with a clear description. }
+state: approved
+source: { kind: person, ref: "role:dev-lead" }
+owner: role:dev-lead
+valid: { from: 2026-01-01, until: null }

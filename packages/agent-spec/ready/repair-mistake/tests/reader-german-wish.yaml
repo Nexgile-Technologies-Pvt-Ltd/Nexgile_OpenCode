@@ -1,0 +1,7 @@
+id: reader-german-wish
+title: A wish in German
+agent: issue-reader
+input: { title: "Dunkle Farben für die Seite", text: "Abends wäre eine dunkle Seite angenehmer für die Augen." }
+expect:
+  output:
+    - "${output.kind} == 'wish'"

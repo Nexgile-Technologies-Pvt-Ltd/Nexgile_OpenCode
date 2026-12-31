@@ -1,0 +1,23 @@
+id: get-branch
+title: Where a branch stands
+object: repair
+connection: code
+call: { git: branch }
+input:
+  type: object
+  properties:
+    repository: { type: string, title: Repository }
+    branch: { type: string, title: Branch }
+    commit: { type: string, title: A commit that may be in it }
+  required: [repository, branch]
+output:
+  type: object
+  properties:
+    is_there: { type: boolean }
+    commit: { type: string }
+    has_commit: { type: boolean }
+  required: [is_there, commit, has_commit]
+state: approved
+source: { kind: person, ref: "role:dev-team" }
+owner: role:dev-team
+valid: { from: 2026-01-01, until: null }

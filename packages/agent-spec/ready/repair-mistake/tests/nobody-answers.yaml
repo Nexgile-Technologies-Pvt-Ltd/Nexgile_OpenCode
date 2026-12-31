@@ -1,0 +1,34 @@
+id: nobody-answers
+title: Nobody says what happens with a large one
+workflow: repair-issue
+at: 2027-02-01T09:00:00Z
+input: { repository: shop/web, issue: "223" }
+start:
+  code:
+    repositories:
+      - name: shop/web
+        files:
+          package.json: |
+            { "name": "shop", "type": "module", "scripts": { "test": "node --test" } }
+          README.md: |
+            # Shop
+            A lamp for 100.00 net costs 190.00.
+          src/price.js: |
+            /** The price of a lamp with the tax, in cents. */
+            export const priceOf = (net) => Math.round(net * 1.9)
+          test/price.test.js: |
+            import assert from 'node:assert/strict'
+            import { test } from 'node:test'
+            import { priceOf } from '../src/price.js'
+
+            test('nothing costs nothing', () => assert.equal(priceOf(0), 0))
+        issues:
+          - { number: "223", title: "People can sign in with an old password", text: "After a change of the password the old one still works for a day." }
+answers:
+  - { step: ask-team, answer: none }
+expect:
+  result: open
+  actions:
+    - { action: open-pull-request, times: 0 }
+  systems:
+    - { read: get-branch, with: { repository: shop/web, branch: agent/issue-223 }, expect: "not ${output.is_there}" }
