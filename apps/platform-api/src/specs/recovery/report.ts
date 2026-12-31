@@ -27,6 +27,9 @@ import { flaggedByChecks, unlookedOfRun } from '../depth/check-left.ts'
 import { fullDepthOf } from '../full-depth.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
+import { writtenPages } from './branch-pages.ts'
+import { familyName } from './branches.ts'
+import { keptFeatures } from './cut.ts'
 import { ordersFor, type OrdersReader } from './orders.ts'
 import { UNCHANGED } from './pages-before.ts'
 import { isWaiting, linesOfRun, pointsOf, type LinesFor, type RunLine } from './report-lines.ts'
@@ -244,12 +247,28 @@ async function earlyOf(tx: OrgTx, run: RunRow, row: RunReportRow | null, areas: 
 
 const names = (all: readonly string[]) => all.slice(0, L.named)
 
+/**
+ * What parts are called that did not get through. A family of features that has pages already is called by those that have none: when the code of one
+ * feature goes while the run writes, nobody should read that the others are missing (WLK).
+ */
+async function namesOfLeft(tx: OrgTx, run: RunRow, parts: readonly AreaRow[]): Promise<string[]> {
+  const ids = parts.flatMap((a) => (a.branch && a.branch.features.length > 1 ? a.branch.features : []))
+  if (ids.length === 0) return parts.map((a) => a.name)
+  const written = new Set((await writtenPages(tx, run.id, { features: ids })).flatMap((p) => (p.kind === 'feature' ? [p.featureId] : [])))
+  const byId = new Map(keptFeatures(await readFeatures(tx, run.id)).map((f) => [f.id, f]))
+  return parts.map((a) => {
+    const own = (a.branch?.features ?? []).flatMap((id) => byId.get(id) ?? [])
+    const left = own.filter((f) => f.documentId === null && !written.has(f.id))
+    return left.length > 0 && left.length < own.length ? familyName(left) : a.name
+  })
+}
+
 async function missingOf(tx: OrgTx, run: RunRow, userId: string, { areas, pages }: Pick<ReportLines, 'areas' | 'pages'>): Promise<RecoveryReport['missing']> {
   const out: RecoveryReport['missing'] = []
   const add = (what: RecoveryReportMissing, all: readonly string[], count = all.length) => count > 0 && out.push({ what, count, names: names(all) })
-  const inState = (...states: AreaRow['state'][]) => areas.filter((a) => states.includes(a.state)).map((a) => a.name)
-  add('areas_waiting', inState('waiting', 'running'))
-  add('areas_failed', inState('failed'))
+  const inState = (...states: AreaRow['state'][]) => namesOfLeft(tx, run, areas.filter((a) => states.includes(a.state)))
+  add('areas_waiting', await inState('waiting', 'running'))
+  add('areas_failed', await inState('failed'))
   add('repositories', (await readRepositories(tx, run.id)).filter((r) => r.error !== null || r.truncated).map((r) => r.fullName))
   if (run.withSources) {
     const { files } = await sourcesOfRun(tx, run, userId)

@@ -13,7 +13,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { RECOVERY_LIMITS, type PagesToTake, type PageToTakeText, type RecoveryArea } from '@nexgile/platform-client'
+import { RECOVERY_LIMITS, type PagesToTake, type PageToTakeText, type RecoveryArea, type RecoveryReport } from '@nexgile/platform-client'
 import { branchWorld, writesAll, type BranchScript, type BranchTurn, type BranchWorld, type Called, type Ids } from '../../../../test/helpers/branch-world.ts'
 import { allTitles, families, type MadeFeature } from '../../../../test/helpers/tree-run.ts'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
@@ -407,6 +407,9 @@ describe('the money of six branches (WHL-3)', () => {
     expect(await areaOf(ids, 'Doing F1')).toMatchObject({ state: 'failed', lastError: 'branch_budget', documents: 3 })
     expect((await areaOf(ids, 'Doing F1')).costUsd).toBeLessThanOrEqual(0.6)
     expect(await areaOf(ids, 'Doing F2')).toMatchObject({ state: 'done' })
+    // the report names what it did not get to, and not the family whose other pages are there
+    const missing = async () => b.ok<RecoveryReport>(await b.call(b.people.owner, 'specs.recovery.report.get', ids)).missing.filter((m) => m.what === 'areas_failed')
+    expect(await missing()).toEqual([{ what: 'areas_failed', count: 1, names: ['Doing F1-P3, Doing F1-P4'] }])
   })
 })
 
