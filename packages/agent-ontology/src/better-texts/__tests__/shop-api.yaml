@@ -389,7 +389,7 @@ components:
     Shp: { type: object, properties: { id: { type: string }, ordId: { type: string }, carrier: { type: string }, trkNo: { type: string, example: 00340434161094015902 }, st: { type: string, enum: [packed, handed_over, on_the_way, delivered] } } }
     ShpUpd: { type: object, required: [st], properties: { st: { type: string, enum: [packed, handed_over, on_the_way, delivered] }, carrier: { type: string } } }
     Evts: { type: object, properties: { evts: { type: array, items: { type: object, properties: { ts: { type: string, format: date-time }, town: { type: string }, st: { type: string } } } } } }
-    RetNew: { type: object, required: [ordId, rsn], properties: { ordId: { type: string }, rsn: { type: string, enum: [damaged, wrong_item, not_wanted] }, auth: { type: string, example: sk_live_9fGh27KqLm41ZxWv80Tr } } }
+    RetNew: { type: object, required: [ordId, rsn], properties: { ordId: { type: string }, rsn: { type: string, enum: [damaged, wrong_item, not_wanted] }, auth: { type: string, example: sk_live_9fGh27KqLm41ZxWv80Tr } } } # gitleaks:allow: a test value, not a secret (OPS-05)
     Ret: { type: object, properties: { id: { type: string }, ordId: { type: string }, rsn: { type: string, enum: [damaged, wrong_item, not_wanted] }, st: { type: string, enum: [announced, arrived, checked] } } }
     Stk: { type: object, properties: { sku: { type: string }, qty: { type: integer }, rsv: { type: integer } } }
     Rsv: { type: object, required: [qty], properties: { qty: { type: integer, minimum: 1 }, until: { type: string, format: date-time } } }

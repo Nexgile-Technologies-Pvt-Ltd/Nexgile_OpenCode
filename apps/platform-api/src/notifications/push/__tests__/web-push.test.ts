@@ -28,7 +28,7 @@ describe('encryptPush', () => {
     text: 'When I grow up, I want to be a watermelon',
     p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
     browserPrivate: 'q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94',
-    auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+    auth: 'BTBZMqHH6r4Tts7J_aSIgg', // gitleaks:allow: a test value, not a secret (OPS-05)
     salt: 'DGv6ra1nlYgDCS1FRnbzlw',
     serverPrivate: 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw',
     body: `DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27ml

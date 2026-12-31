@@ -111,7 +111,7 @@ func TestLimitsOfListsAndMaps(t *testing.T) {
 
 // What a secret is stands in no complaint, whichever rule it breaks, and neither does the line where it is written.
 func TestASecretIsInNoComplaint(t *testing.T) {
-	const secret = "hunter-2-of-nobody"
+	const secret = "hunter-2-of-nobody" // gitleaks:allow: a test value, not a secret (OPS-05)
 	for _, s := range []kinds.Shape{
 		{Type: "string", Enum: []string{"a", "b"}}, {Type: "string", MinLength: 90}, {Type: "string", MaxLength: 3}, {Type: "string", Pattern: "id"},
 		{Type: "string", Pattern: "time"}, {Type: "string", Pattern: "day"}, {Type: "string", Pattern: "^[0-9]+$"},

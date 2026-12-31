@@ -134,7 +134,7 @@ async function wrap(own: KeyProvider, text: string, aad: string): Promise<Wrappe
 
 async function unwrap(own: KeyProvider, { kek, iv, tag, data }: Wrapped, aad: string): Promise<string> {
   const key = await asOwn(own.unwrap({ kekId: kek.kekId, ciphertext: bytesOf(kek.ciphertext), iv: bytesOf(kek.iv), tag: bytesOf(kek.tag) }, aad))
-  const cipher = createDecipheriv('aes-256-gcm', key, bytesOf(iv)).setAAD(Buffer.from(aad)).setAuthTag(bytesOf(tag))
+  const cipher = createDecipheriv('aes-256-gcm', key, bytesOf(iv), { authTagLength: 16 }).setAAD(Buffer.from(aad)).setAuthTag(bytesOf(tag))
   return Buffer.concat([cipher.update(bytesOf(data)), cipher.final()]).toString('utf8')
 }
 
