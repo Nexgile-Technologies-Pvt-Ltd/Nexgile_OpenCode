@@ -86,7 +86,8 @@ describe('a try', () => {
     // counted before and after: jobs with their costs and records, and nothing else
     const after = await x.rows()
     const more = Object.keys(after).filter((t) => after[t] !== rows[t])
-    const allowed = ['agent_jobs', 'jobs', 'audit_events', 'spec_activity', 'usage_events', 'oauth_tokens', 'oauth_grants', 'rate_limits', 'org_plans', 'usage_daily']
+    // (the last four: the agent's workspace, which the line begins, TIM-4)
+    const allowed = ['agent_jobs', 'jobs', 'audit_events', 'spec_activity', 'usage_events', 'oauth_tokens', 'oauth_grants', 'rate_limits', 'org_plans', 'usage_daily', 'workspace_line', 'workspace_events', 'runner_instances', 'runner_credentials']
     expect(more.filter((t) => !allowed.includes(t))).toEqual([])
     expect(after.agent_jobs! - rows.agent_jobs!).toBe(10)
     expect(await content()).toEqual(text)
