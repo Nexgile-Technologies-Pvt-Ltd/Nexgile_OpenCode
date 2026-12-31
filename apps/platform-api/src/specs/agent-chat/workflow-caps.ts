@@ -118,12 +118,23 @@ export interface TurnCaps {
   maxCostUsd: number
   timeoutMs: number
   workflow: LongRun | null
+  /** TIM-2: a question that the strong model answers: it has more time than another question, and is one all the same. */
+  isSlow?: true
   /** TIM-1: the answer goes on over several parts: how its work begins. */
   work?: StoredWork
 }
 
 /** The caps of a turn that runs no workflow skill (`SPECS_AGENT_CHAT_MAX_COST_USD`, `…_TIMEOUT_MS`). */
 export const turnCapsOf = (config: Pick<SpecsAgentConfig, 'chatMaxCostUsd' | 'chatTimeoutMs'>): TurnCaps => ({ maxCostUsd: config.chatMaxCostUsd, timeoutMs: config.chatTimeoutMs, workflow: null })
+
+/** TIM-2: how much longer than another one a question to the strong model may take. It thinks before each step: three minutes were over before it had read. */
+export const STRONG_TIME = 2
+
+/** The same caps with the time of the strong model, for the same money and never longer than a workflow's. A workflow's own time stays as it is. */
+export function withStrongTime(config: Pick<SpecsAgentConfig, 'chatWorkflowTimeoutMs'>, caps: TurnCaps): TurnCaps {
+  const timeoutMs = Math.min(caps.timeoutMs * STRONG_TIME, config.chatWorkflowTimeoutMs)
+  return caps.workflow === null && timeoutMs > caps.timeoutMs ? { ...caps, timeoutMs, isSlow: true } : caps
+}
 
 /** The caps of a turn that runs `workflow`'s skill: never below a turn's own (a lower setting counts as those). */
 export function workflowCapsOf(config: Pick<SpecsAgentConfig, 'chatMaxCostUsd' | 'chatTimeoutMs' | 'chatWorkflowMaxCostUsd' | 'chatWorkflowTimeoutMs'>, workflow: LongRun): TurnCaps {

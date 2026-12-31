@@ -76,7 +76,7 @@ import {
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { agentChatCourseLines } from '@nexgile/shared/specs/one-question'
 import { featureTemplateLines } from '@nexgile/spec-model/feature-template'
-import { readSkillFrontMatter, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
+import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { termsPromptLines } from '@nexgile/spec-model/terms'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { asksToWrite, plansToWrite } from '@nexgile/spec-model/writing-request'
@@ -128,7 +128,7 @@ import { recordAnswerUses } from '../skill-uses/record.ts'
 import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, skillWords } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { helpersAtOnce } from './helpers.ts'
-import { chatWordsOn, choiceOfChat, connectionOfTurn, isOnHosted, modelByWord, modelOfChat, namedModel, quickModelOf, turnModelOf, workOfTurn, type ModelOfChat, type NamedModel, type TurnConnection } from './models.ts'
+import { chatWordsOn, choiceOfChat, connectionOfTurn, isOnHosted, modelByWord, modelOfChat, namedModel, quickModelOf, turnModelOf, wordOfSkill, workOfTurn, type ModelOfChat, type NamedModel, type TurnConnection } from './models.ts'
 import { isWritingTool, readsOfStreaming } from './workflow-caps.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, firstTurnPart, lowerTurnCaps, mayRaiseTurnCaps, raiseTurnCaps, roundUsd, startNext, watchdogOf, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type Misquoted, type TurnUsage } from './service.ts'
 import { TurnSteps, writeProgress } from './steps.ts'
@@ -490,16 +490,15 @@ async function connectionOf(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: A
 
 /** CWK-7: the model for the skill that the question was sent with, when the skill says how hard its work is. A chat whose person chose a model keeps that one. */
 async function modelOfSkill(env: AgentChatEnv, tx: OrgTx, turn: AgentChatTurnStart): Promise<NamedModel | null> {
-  const word = await wordOfSkill(env, tx, turn)
+  const word = await wordOfTurnSkill(env, tx, turn)
   return word ? modelByWord(tx, turn.projectId, { word, work: 'other' }) : null
 }
 
-async function wordOfSkill(env: AgentChatEnv, tx: OrgTx, turn: AgentChatTurnStart): Promise<ModelWord | null> {
+async function wordOfTurnSkill(env: AgentChatEnv, tx: OrgTx, turn: AgentChatTurnStart): Promise<ModelWord | null> {
   const who = { orgId: turn.orgId, userId: turn.userId }
   if (!env.flagEnabled('specs.model_words', who) || !env.flagEnabled('specs.agent_chat_skills', who)) return null
   const skillId = (await readMessage(tx, turn.questionId))?.skillIds[0]
-  const skill = skillId ? await readableSkill(tx, turn, skillId) : null
-  return (skill && readSkillFrontMatter(skill.markdown).model) ?? null
+  return skillId ? wordOfSkill(tx, turn, skillId) : null
 }
 
 /**
@@ -508,7 +507,7 @@ async function wordOfSkill(env: AgentChatEnv, tx: OrgTx, turn: AgentChatTurnStar
  */
 async function modelOfChatNow(env: AgentChatEnv, tx: OrgTx, turn: AgentChatTurnStart, chosen: ModelWord | null): Promise<ModelOfChat | null> {
   const [question, answer] = [await readMessage(tx, turn.questionId), await readMessage(tx, turn.messageId)]
-  const word = chosen && chosen !== 'recommended' ? chosen : ((await wordOfSkill(env, tx, turn)) ?? 'recommended')
+  const word = chosen && chosen !== 'recommended' ? chosen : ((await wordOfTurnSkill(env, tx, turn)) ?? 'recommended')
   return modelOfChat(tx, turn, { word, work: workOfTurn(answer?.work?.kind ?? null, question?.text ?? '') })
 }
 

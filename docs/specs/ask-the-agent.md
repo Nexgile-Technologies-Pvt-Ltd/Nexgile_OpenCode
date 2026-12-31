@@ -296,7 +296,8 @@ With *Specs in full depth* (`specs.full_depth`) the question box shows one word,
 
 - **Recommended** decides by what you ask: a strong model writes and checks, a quick one finds and sorts. It is chosen until you choose something
   else.
-- **Strong** is for long and hard pages, **Quick** for questions and small changes.
+- **Strong** is for long and hard pages, **Quick** for questions and small changes. The strong model thinks before each step, so a question that it
+  answers may take 6 minutes in place of 3, for the same money. This holds for **Recommended** too, where it takes the strong model.
 
 Beside each word stands about what it costs for what you have typed. "No price known" means that nobody entered a price for its model.
 
@@ -1172,7 +1173,7 @@ The rules:
 | What the agent gets of a chat | its newest 50,000 characters, and the summary with which it began (LIV-6), at most 10,000 |
 | Answers at a time | one per chat; while it is written, up to 3 more messages wait (**Queue**) or go into it (**Steer**, text only), [AGT-9](#asking-while-the-agent-answers) |
 | One answer's model cost | 0.50 USD, then it stops with "The answer stopped at its cost limit." |
-| One answer's time | 3 minutes. An agent that still looks things up in the last quarter of it (at most a minute) is stopped there and asked for its answer, so the answer has what it found and says what it did not get to. One that has written none by the end stops with "The answer took too long and was stopped. Ask for one part at a time. To have a whole document written, open it and choose Draft with agent." (a draft may run 10 minutes). |
+| One answer's time | 3 minutes, and 6 where the strong model answers (**Strong**, or **Recommended** for a check). An agent that still looks things up in the last quarter of it (at most a minute) is stopped there and asked for its answer, so the answer has what it found and says what it did not get to. One that has written none by the end stops with "The answer took too long and was stopped. Ask for one part at a time. To have a whole document written, open it and choose Draft with agent." (a draft may run 10 minutes). |
 | A request to write, with `specs.full_depth` (TIM-1) | an hour and 10 USD for all parts of its answer together, or what the organisation set; each part at most 15 minutes and 5 USD, and at most a third of what is left of the day's agent cost. See [Longer work](#longer-work). A new page holds at most 200,000 characters. |
 | A page that you changed before it was made (BIG-2) | 300,000 characters. A list of pages names 1,000, and 200 flags of one page. |
 | The answer of an [automation](automations.md) | 15 minutes, because nobody waits for it, and the cost limit of its run. |

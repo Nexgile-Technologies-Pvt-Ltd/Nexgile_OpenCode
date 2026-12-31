@@ -35,6 +35,7 @@ import {
   AGENT_CHAT_LIMITS,
   answersByCard,
   WORK_ITEM_LIMITS,
+  modelKindFor,
   TAKEN_LIMITS,
   type AgentChatAnswer,
   type AgentChatAnswers,
@@ -127,7 +128,7 @@ import { lockImport, ticketsAt } from '../../trackers/groups.ts'
 import { createPhase } from '../work-items/views.ts'
 import { agentDayCost, agentDayLimit, agentSpendToday, dailyCostDecision, dayCostRefusal, lockOrgAgentJobs, noteDailyCostRefusal, refusePastHostedPlanCap, type AgentLimit } from '../agent-jobs/limits.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
-import { chatWordsOn, modelOfAutomation, refuseUnofferedModel, refuseWord, turnModelOf, wordForWork, type WordedWork } from './models.ts'
+import { chatWordsOn, modelOfAutomation, refuseUnofferedModel, refuseWord, turnModelOf, wordForWork, wordOfSkill, workOfTurn, type WordedWork } from './models.ts'
 import { resolveCitations } from './citations.ts'
 import { fitText } from '../fit-text.ts'
 import { applyStructure } from './structure.ts'
@@ -136,7 +137,7 @@ import { attachToQuestion, deleteChatFiles, messageAttachmentOf, takeableAttachm
 import { withLinksThatOpen } from './own-links.ts'
 import { checkedReferences } from './references.ts'
 import { requireReadableSkill } from './skills.ts'
-import { asksForWriting, capsOfWork, decideTurnCaps, longRunRead, taskReads, workflowOfTurn, type LongRun, type TurnCaps } from './workflow-caps.ts'
+import { asksForWriting, capsOfWork, decideTurnCaps, longRunRead, taskReads, withStrongTime, workflowOfTurn, type LongRun, type TurnCaps } from './workflow-caps.ts'
 import { answerNow, enqueueWatch, goOnIn } from './go-on.ts'
 import { tellWorkEnded } from './work-notice.ts'
 import { goesOverParts, isAtWork, WORK_WATCH_MS, type StoredWork } from './work.ts'
@@ -237,6 +238,8 @@ export interface AgentChatTurnStart {
   maxCostUsd: number
   /** BRN-1.1: the turn's wall time when it is not `SPECS_AGENT_CHAT_TIMEOUT_MS` (a workflow skill's turn, workflow-caps.ts; an automation's, `automationTurnTimeoutMs`). */
   timeoutMs?: number
+  /** TIM-2: that time is the one of a question to the strong model: when the agent begins to write, it gets the time of longer work like any other. */
+  isSlow?: true
   startedAt: number
   /** RPO-7.2: it works on a long recovery run (recovery/work.ts): its worker keeps a lease, and it reads and proposes only what its area is about. */
   recovery?: true
@@ -542,7 +545,7 @@ export async function turnRoom(
   const workflow = workflowSkillsOn(env, tx.orgId, userId) ? await workflowOfTurn(tx, { userId, projectId: chat.projectId, chatId: chat.id }, skillId, { plans, task }) : null
   const day = await agentDayLimit(tx, env, hosted)
   const today = await agentDayCost(tx, tx.orgId, nowMs, { withRecovery: hosted })
-  const { caps, spend, fellBack } = await capsFor(env, tx, { userId, projectId: chat.projectId, chatId: chat.id }, { workflow, planOnly, task, text, answers }, { limitUsd: day.limitUsd, ...today }, nowMs)
+  const { caps, spend, fellBack } = await capsFor(env, tx, { userId, projectId: chat.projectId, chatId: chat.id }, { workflow, planOnly, task, text, answers, isStrong: (text !== null || answers) && (await asksStrongModel(env, tx, chat, userId, { skillId, workflow, text })) }, { limitUsd: day.limitUsd, ...today }, nowMs)
   if (!spend.allowed) {
     refused(env, tx.orgId, 'chat_daily_cost')
     throw dayCostRefusal("The organisation's agents reached today's cost limit.", spend, day.raisable)
@@ -564,7 +567,7 @@ async function capsFor(
   env: AgentChatEnv,
   tx: OrgTx,
   who: { userId: string; projectId: string; chatId: string },
-  asked: { workflow: LongRun | null; planOnly: boolean; task: AgentChatTask | null; text: string | null; answers: boolean },
+  asked: { workflow: LongRun | null; planOnly: boolean; task: AgentChatTask | null; text: string | null; answers: boolean; isStrong: boolean },
   day: { limitUsd: number; spentUsd: number; heldUsd: number },
   nowMs: number,
 ): Promise<ReturnType<typeof decideTurnCaps>> {
@@ -574,7 +577,17 @@ async function capsFor(
     const caps = workflow !== null && goesOverParts(workflow) ? capsOfWork(config, workflow, { requestUsd: await requestLimit(env, tx), spentUsd: day.spentUsd, nowMs }) : null
     if (caps) return { caps, spend: { allowed: true, spentUsd: day.spentUsd }, fellBack: false }
   }
-  return decideTurnCaps(config, asked.workflow, day.spentUsd, nowMs, day.heldUsd)
+  const decided = decideTurnCaps(config, asked.workflow, day.spentUsd, nowMs, day.heldUsd)
+  return asked.isStrong ? { ...decided, caps: withStrongTime(config, decided.caps) } : decided
+}
+
+/** TIM-2: whether the strong model answers: by the chat's word, the skill's when the person left it open, and what the question asks for. A named model is no word. */
+async function asksStrongModel(env: AgentChatEnv, tx: OrgTx, chat: AgentChatRow, userId: string, { skillId, workflow, text }: { skillId: string | null; workflow: LongRun | null; text: string | null }): Promise<boolean> {
+  const who = { orgId: tx.orgId, userId }
+  if (chat.modelConnection !== null || !chatWordsOn(env.flagEnabled, who)) return false
+  const chosen = chat.modelWord ?? 'recommended'
+  const bySkill = chosen === 'recommended' && skillId && env.flagEnabled('specs.agent_chat_skills', who) ? await wordOfSkill(tx, { userId, projectId: chat.projectId }, skillId) : null
+  return modelKindFor(bySkill ?? chosen, workOfTurn(workflow, text ?? '')) === 'strong'
 }
 
 const fullDepth = (env: AgentChatEnv, orgId: string, userId: string): boolean => env.flagEnabled('specs.full_depth', { orgId, userId })
@@ -585,7 +598,7 @@ const requestLimit = (env: AgentChatEnv, tx: OrgTx): Promise<number> => agentLim
 const workflowSkillsOn = (env: AgentChatEnv, orgId: string, userId: string): boolean => env.flagEnabled('specs.agent_chat_skills', { orgId, userId }) && env.flagEnabled('specs.agent_workflows', { orgId, userId })
 
 /** Whether a turn has a turn's own caps, and may get a workflow's while it runs. */
-export const mayRaiseTurnCaps = (turn: AgentChatTurnStart): boolean => turn.timeoutMs === undefined && !turn.recovery && !turn.summary
+export const mayRaiseTurnCaps = (turn: AgentChatTurnStart): boolean => (turn.timeoutMs === undefined || turn.isSlow === true) && !turn.recovery && !turn.summary
 
 /**
  * #1346: a workflow's raised caps for a running turn whose agent took such a skill by itself (`read_skill`), kept on its
@@ -667,7 +680,7 @@ export async function storeAnswer(env: AgentChatEnv, tx: OrgTx, chatId: string, 
 
 /** The turn `startTurn` gets for a stored question and answer. */
 export function turnStartOf(orgId: string, chat: Pick<AgentChatRow, 'id' | 'projectId'>, userId: string, questionId: string, answerId: string, caps: TurnCaps, startedAt: number): AgentChatTurnStart {
-  return { orgId, projectId: chat.projectId, chatId: chat.id, userId, questionId, messageId: answerId, maxCostUsd: caps.maxCostUsd, ...(caps.workflow ? { timeoutMs: caps.timeoutMs } : {}), startedAt, ...(caps.work ? { work: firstTurnPart(caps.work) } : {}) }
+  return { orgId, projectId: chat.projectId, chatId: chat.id, userId, questionId, messageId: answerId, maxCostUsd: caps.maxCostUsd, ...(caps.workflow || caps.isSlow ? { timeoutMs: caps.timeoutMs } : {}), ...(caps.isSlow ? { isSlow: true } : {}), startedAt, ...(caps.work ? { work: firstTurnPart(caps.work) } : {}) }
 }
 
 export const firstTurnPart = (work: StoredWork): TurnPart => ({ part: 1, since: Date.parse(work.startedAt), spentUsd: 0, text: '', steps: 0, helpers: 0 })

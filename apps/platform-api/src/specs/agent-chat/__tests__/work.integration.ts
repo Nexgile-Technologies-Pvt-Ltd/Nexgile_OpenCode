@@ -1194,6 +1194,30 @@ describe('without it', () => {
     }
   })
 
+  test('a question to the strong model has more time, and when its agent begins to write it goes on over several parts like any other (TIM-2)', async () => {
+    runner.onCall('specs:agentChatLimits', () => ({ set: true }))
+    const write: Model = async (t) => {
+      const [from, to] = t.part === 1 ? [0, 2] : [2, 3]
+      if (t.part === 1) {
+        t.push({ kind: 'step', step: { id: 's1', state: 'running', tool: 'propose_document' } })
+        await until(() => row(t.req.messageId), (r) => r.work !== null, 'the time of longer work')
+      }
+      const made = await t.call('propose_document', page('From a question', pieceOf(from, to), t.part === 1 ? { outline: TITLES.slice(0, 3) } : { goesOn: true }))
+      expect(made.isError, made.text).toBe(false)
+      if (t.part === 1) return t.over(0.2)
+      t.done('All three are on the card.', 0.1)
+    }
+    const chatId = await newChat(P.editor, write)
+    await w.t.admin`update spec_agent_chats set model_word = 'strong' where id = ${chatId}`
+    const messageId = await sent(P.editor, chatId, 'What does the matching of invoices do?')
+    const m = await ended(P.editor, { chatId, messageId })
+    expect(m).toMatchObject({ status: 'done', text: expect.stringContaining('All three are on the card.'), costUsd: 0.3 })
+    expect(m.work).toMatchObject({ part: 2, endedWhy: 'done' })
+    expect(titlesOf(cards(m)[0]!.markdown)).toEqual(TITLES.slice(0, 3))
+    // it began as a question with twice the time of one, and the second part has the time of longer work
+    expect(partsOf(messageId).map((r) => r.timeoutMs)).toEqual([2 * DEFAULTS.chatTimeoutMs, DEFAULTS.chatWorkflowTimeoutMs])
+  })
+
   test('a question, a person who may not write, and the switch off: one turn, as before', async () => {
     const once: Model = async (t) => {
       t.say('So far.')
