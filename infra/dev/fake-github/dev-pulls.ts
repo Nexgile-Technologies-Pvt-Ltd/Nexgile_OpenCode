@@ -39,9 +39,9 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { mergedCommit, mergeIntoBase } from './git-data.ts'
 import { git, gitEnv } from './repos.ts'
-import { devReviewsRoute, reactionRoute } from './reviews.ts'
+import { devReviewsRoute, reactionRoute, rollup } from './reviews.ts'
 import { authorJson, checkRunJson, pullJson, repoJson, type Bases } from './rest.ts'
-import { FakeGitHubError, type Actor, type CheckRun, type FakeState, type Pull } from './state.ts'
+import { FakeGitHubError, type Actor, type CheckRun, type FakeState, type Pull, type Reaction } from './state.ts'
 
 export interface DevPullsContext {
   state: FakeState
@@ -349,9 +349,10 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
 }
 
 /** An issue comment as GitHub's REST API answers it. */
-function issueCommentJson(s: FakeState, p: Pull, c: { id: number; author: string; body: string; createdAt: string; updatedAt?: string }, b: Bases) {
+function issueCommentJson(s: FakeState, p: Pull, c: { id: number; author: string; body: string; createdAt: string; updatedAt?: string; reactions?: Reaction[] }, b: Bases) {
+  const url = `${b.api}/repos/${p.repo}/issues/comments/${c.id}`
   return {
-    id: c.id, node_id: `IC_fake${c.id}`, url: `${b.api}/repos/${p.repo}/issues/comments/${c.id}`, html_url: `${b.web}/${p.repo}/pull/${p.number}#issuecomment-${c.id}`,
+    id: c.id, node_id: `IC_fake${c.id}`, url, reactions: rollup(url, c.reactions), html_url: `${b.web}/${p.repo}/pull/${p.number}#issuecomment-${c.id}`,
     issue_url: `${b.api}/repos/${p.repo}/issues/${p.number}`, body: c.body, user: authorJson(s, c.author, b), created_at: c.createdAt, updated_at: c.updatedAt ?? c.createdAt,
     author_association: 'NONE',
   }
