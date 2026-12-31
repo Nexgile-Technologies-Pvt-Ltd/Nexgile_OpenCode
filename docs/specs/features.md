@@ -430,7 +430,7 @@ other: edited together, commented, with a history and an export. (MAP-4, `apps/p
 `apps/web/src/specs/feature-designs/`.)
 
 **Where it is.** The [line under the name](editing.md#what-there-is-to-know-of-a-document-in-one-line) of a feature says how it stands with
-its design; a press opens **How it works inside** with the way to it, and the design names its feature there. In the tree beside a design, on the map of the system and in the lists of the Design page the designs of the features
+its design; a press opens **How it works inside** with the way to it, and the design names its feature there. With `specs.full_depth` both have **Where it lives on the map** there, which opens the map with [the parts of this feature](design-documents.md#the-features-on-the-map). In the tree beside a design, on the map of the system and in the lists of the Design page the designs of the features
 stand together under **By feature**. The map also names the designs of specs there, but no more once a spec is finished and what it decided stands
 in the design of each feature that it changed. **How features work inside**, in the menu (**…**) of the Features page, lists every feature with how new its design is.
 

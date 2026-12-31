@@ -461,7 +461,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
           features={hasFeatures ? { index: index!, read: sheetAbout, onLook: (id) => go({ feature: id, on: null }) } : null}
         />
       )}
-      {livesOfSheet && sheet && isFull && <LivesSheet org={org} project={project} sheet={sheet} feature={livesOfSheet.feature} tab={livesOfSheet.tab} index={index} read={sheetAbout} isReading={features.isReading} />}
+      {livesOfSheet && sheet && isFull && <LivesSheet org={org} project={project} sheet={sheet} feature={livesOfSheet.feature} tab={livesOfSheet.tab} index={index} read={sheetAbout} isReading={features.isReading} designs={system.map?.byFeature} />}
       {placing !== null && system.map && index?.byId.has(placing) && <PlaceFeature key={placing} orgId={org.orgId} client={client} system={system.map} feature={index.byId.get(placing)!} locale={locale} onClose={() => setPlacing(null)} onPlaced={(places: MapFeaturePlaces) => { put(places); setPlacing(null) }} onStale={() => void features.reload()} />}
       {ghost}
       {form && system.map && <MapForm of={form} orgId={org.orgId} projectId={project.id} client={client} system={system.map} onClose={() => setForm(null)} onDone={onDone} />}

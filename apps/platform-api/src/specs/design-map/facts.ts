@@ -55,9 +55,35 @@ const LINK = /\[((?:\\.|[^[\]\\])*)\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g
 /** A line that is all in italics: a template's hint. */
 const isHint = (text: string): boolean => /^_[^_].*_$/s.test(text) || /^\*[^*].*[^*]\*$/s.test(text)
 
+/** Words that say nothing without the place in the code behind them: "the rules are in cancel-order.ts". */
+const NEEDS_PLACE = new Set('in at by from of with see to is are and or through via im am an aus von mit durch siehe ist sind und oder dans de par avec voir est sont et ou à file folder module function datei ordner modul funktion fichier dossier fonction'.split(' '))
+const HAS_LINES = /#L\d+(?:-L\d+)?\]\]$/
+const LAST_WORD = /([\p{L}\p{N}]+)["'”»`*_)]*[ \t]+$/u
+/** What may stand between two places that prove the same words, and behind the last one. */
+const BETWEEN = /^(?:,|;|[ \t]+and)?[ \t]*$/
+const ENDS = /^(?:[.,;:!?)|\r\n]|[ \t]*(?:$|[\r\n|])|[ \t]+(?:and|or|und|oder|et|ou)[ \t])/
+
+/** The text without the lines of code that prove a sentence, which stand behind its last word: `keeps the order #[[file:src/order.ts#L4]].` */
+function withoutProof(text: string): string {
+  const places = [...text.matchAll(CODE_REFERENCE_PATTERN)].map((m) => ({ from: m.index, to: m.index + m[0].length, hasLines: HAS_LINES.test(m[0]) }))
+  let out = ''
+  let at = 0
+  for (let i = 0; i < places.length; i++) {
+    const first = i
+    while (i + 1 < places.length && BETWEEN.test(text.slice(places[i]!.to, places[i + 1]!.from))) i += 1
+    const { from } = places[first]!
+    const { to } = places[i]!
+    const word = LAST_WORD.exec(text.slice(Math.max(at, from - 80), from))?.[1]
+    if (word === undefined || NEEDS_PLACE.has(word.toLowerCase()) || !places.slice(first, i + 1).every((p) => p.hasLines) || !ENDS.test(text.slice(to, to + 80))) continue
+    out += text.slice(at, from).trimEnd()
+    at = to
+  }
+  return out + text.slice(at)
+}
+
 /** A place in the code as a word of the text: `#[[folder:acme/shop//services/ordering-api]]` is `ordering-api`. */
 const withNamedCode = (text: string): string =>
-  text.replace(CODE_REFERENCE_PATTERN, (whole, _kind: string, target: string) => {
+  withoutProof(text).replace(CODE_REFERENCE_PATTERN, (whole, _kind: string, target: string) => {
     const { repository, path } = codeReferenceTarget(target)
     return (path || (repository ?? '')).split('/').filter(Boolean).at(-1) ?? whole
   })

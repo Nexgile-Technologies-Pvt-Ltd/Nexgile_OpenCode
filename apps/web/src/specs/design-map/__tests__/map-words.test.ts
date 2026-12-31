@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import i18n, { type TFunction } from 'i18next'
 import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
 import { readingLines } from '../FromCode'
-import { changeOf, fieldFor, firstValues } from '../MapForm'
+import { changeOf, faultOf, fieldFor, firstValues, isLineCut } from '../MapForm'
 import { inOrder, shownMap } from '../map-model'
 import { madeByRun, missingLines, partsOnMap } from '../map-run'
 import { boxWords, calledInCode, spokenWords } from '../map-words'
@@ -112,6 +112,19 @@ describe('the forms send', () => {
     const of = { what: 'arrow', from: 'name:a' } as const
     expect(changeOf(of, { ...firstValues(of), to: 'name:b' })).toEqual({ what: 'arrow', from: 'name:a', to: 'name:b', word: null })
     expect(changeOf(of, { ...firstValues(of), to: 'name:b', word: ' mail ' })).toMatchObject({ word: 'mail' })
+  })
+  test('of a long first sentence the map has only the beginning: another one is written to its end, as it takes the place of all of it', () => {
+    const line = `Orders ${'keeps orders, '.repeat(10)}holding order…`
+    const of = { what: 'words', box: box('Orders', { line }) } as const
+    expect([isLineCut(of), isLineCut({ what: 'words', box: box('Orders', { line: 'Orders and so on…' }) }), isLineCut({ what: 'words', box: box('Orders') }), isLineCut({ what: 'part' })]).toEqual([true, false, false, false])
+    const fault = (more: Partial<ReturnType<typeof firstValues>>) => faultOf(of, { ...firstValues(of), ...more })
+    expect(fault({ line: `The ${line}` })).toEqual({ field: 'line', key: 'specs.designMap.form.lineEnd' })
+    // another name alone leaves the sentence as it is, and so does a line that was not touched
+    expect([fault({ name: 'Order service' }), fault({ line: 'Keeps the orders' }), fault({ line: '' })]).toEqual([null, null, null])
+    expect(fault({})).toEqual({ field: 'line', key: 'specs.designMap.form.noChange' })
+    expect(fault({ name: ' ' })).toEqual({ field: 'name', key: 'specs.designMap.form.nameRequired' })
+    const arrow = { what: 'arrow', from: 'name:a' } as const
+    expect([faultOf(arrow, firstValues(arrow)), faultOf(arrow, { ...firstValues(arrow), to: 'name:b' })]).toEqual([{ field: 'to', key: 'specs.designMap.form.bothEnds' }, null])
   })
 })
 

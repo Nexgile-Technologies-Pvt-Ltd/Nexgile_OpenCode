@@ -3,6 +3,7 @@
  * feature it belongs to. It is one of the facts under the name (PGE-5, `editor/FactsLine.tsx`). When a finished spec has decided
  * something that the design does not say, a card asks to bring it up to date; without a design, people who edit let the agent write one
  * or write it themselves: at the place that the design has already (DGN-5), or with the window for a new one where the switch is off.
+ * Where features stand on the map (DGN-4) both pages lead there: to the parts that the feature lives on.
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -11,10 +12,11 @@ import type { FeatureDesign, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { navigateShell } from '../../shell/router'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
 import type { AgentProblem } from '../agent/model'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { NewDesignDocDialog } from '../design-docs/NewDesignDocDialog'
+import { featureOnMapPath } from '../design-map/map-address'
 import { useDocumentAlerts, type DocumentAlert } from '../editor/DocumentAlerts'
 import { useInDocumentMenu } from '../editor/document-menu'
 import type { Fact } from '../editor/FactsLine'
@@ -67,6 +69,7 @@ export function useWorksInside({ client, orgId, orgSlug, project, featureId, on 
   const design = state.status === 'ready' ? state.data[0] : undefined
   // the agent writes it: where the organisation uses no AI, a person does
   const usesAi = useFlag('cloud.ai', orgId)
+  const isOnMap = useSetFlag('specs.full_depth', orgId)
   const mayWrite = usesAi && projectAllows(project, 'document.edit')
   const write = () =>
     run(async () => {
@@ -103,6 +106,7 @@ export function useWorksInside({ client, orgId, orgSlug, project, featureId, on 
             projectKey={project.key}
             design={design}
             on={on}
+            isOnMap={isOnMap}
             mayWrite={mayWrite}
             mayCreate={projectAllows(project, 'spec.create')}
             busy={busy}
@@ -182,6 +186,8 @@ export interface HowItWorksInsideViewProps {
   projectKey: string
   design: FeatureDesign
   on: 'feature' | 'design'
+  /** The map shows the features. */
+  isOnMap?: boolean
   mayWrite: boolean
   mayCreate: boolean
   busy: boolean
@@ -190,7 +196,7 @@ export interface HowItWorksInsideViewProps {
   onWriteMyself(): void
 }
 
-export function HowItWorksInsideView({ orgSlug, projectKey, design, on, mayWrite, mayCreate, busy, problem, onWrite, onWriteMyself }: HowItWorksInsideViewProps) {
+export function HowItWorksInsideView({ orgSlug, projectKey, design, on, isOnMap = false, mayWrite, mayCreate, busy, problem, onWrite, onWriteMyself }: HowItWorksInsideViewProps) {
   const { t } = useTranslation()
   const line = stateLine(design)
   const older = design.state === 'behind' ? behindLine(design, formatDate) : null
@@ -206,6 +212,7 @@ export function HowItWorksInsideView({ orgSlug, projectKey, design, on, mayWrite
           {design.state === 'running' && <LoaderCircle aria-hidden="true" className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" />}
           {t(line.key, line.values)}
         </span>
+        {isOnMap && <ShellLink href={featureOnMapPath(orgSlug, projectKey, design.featureId)} className={LINK} data-feature-design-on-map="">{t('specs.featureDesigns.onMap')}</ShellLink>}
         {design.state !== 'behind' && canWrite(design) && (
           <span className="flex min-w-0 flex-wrap gap-2 empty:hidden">
             {mayWrite && <SecondaryButton disabled={busy} onClick={() => void onWrite()} data-feature-design-write="">{t('specs.featureDesigns.write')}</SecondaryButton>}

@@ -488,7 +488,7 @@ what each document points at:
   The desktop app shows such a reference in a steering file as text ("file in the repository acme/api: …"), never as a
   missing file, unless the file is there: the project folder is a checkout of that repository (one of its Git remotes),
   or holds a checkout of it under its full name.
-  **How a reference reads.** On the page and in the cards beside it a reference is its file and its lines,
+  **How a reference reads.** On the page, in the cards beside it and in the text beside the map a reference is its file and its lines,
   `cancel-order.ts:7-14`, a folder with a slash behind it. Two files of one name say as much of their folders as tells
   them apart (`desk/src/main.ts`, `shop-web/src/main.ts`), one path in two repositories the repository too. The title has
   the whole path. The document itself is not changed: copying, exporting and searching use the reference as it is
@@ -761,7 +761,8 @@ reverse engineering run can leave out what is covered and name what is not.
 
 **Designs** (`/o/<org>/specs/<KEY>/design`) opens with [the map of the system](#the-map-of-the-system)
 (MAP-2, `apps/web/src/specs/design-map/`). At the left stands what there is: the whole system, the parts that run, the pieces that
-several parts use, the designs of the features, the decisions, and what must not be touched.
+several parts use, the designs of the features, the decisions, and what must not be touched. With `specs.full_depth` the pages about the whole
+system, such as the overview, stand below **Whole system**.
 
 - **Map, List, Text.** The picture and the list are made from the same answer, so they say the same: the same boxes in the
   same order, with their lines, what is known of the code, and their arrows. In a window of less than 768 pixels, and with
@@ -782,7 +783,7 @@ several parts use, the designs of the features, the decisions, and what must not
   pieces too, a group those of all that it joins. The boxes say then only that their text and the code differ. The bar says how many features are placed.
   - **A press on a mark** looks at the feature: its parts and the arrows between them stay strong, the others step back, and numbers at the boxes show the way of a request
     where its design says one. Under the picture a card says where it lives and what says so, with its flags, work, tests, design and lines of code, each one press away, and
-    the way to its page. None of its parts is joined with others while one looks. A second press, the cross or Escape shows all again.
+    the way to its page. Of a design that nobody wrote yet it has [the place](features.md#how-a-feature-works-inside). None of its parts is joined with others while one looks. A second press, the cross or Escape shows all again.
   - **A press on a part** marks it, or opens it when it has pieces, and the card has its text, features, flags, work, tests and code with their numbers.
   - **Say where it lives**, for whoever may edit the page: carry the mark with the mouse to another part, or from the line under the picture that has the features that are not on the map yet; or tick
     the parts in a list, which is also the way with the keys and with a finger (a finger moves the map). A note says what changed, with **Undo**.
