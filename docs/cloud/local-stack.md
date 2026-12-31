@@ -665,6 +665,17 @@ The browser tests that need it say so when they are skipped, and run with `NEXGI
 NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MADE_UP_NAMES=1 bun run test:e2e:web -- pull-request-review-hosts.e2e.ts --project=chromium
 ```
 
+The same program serves a small made-up web to the workspaces over plain HTTP (`infra/dev/made-up-sites.ts`: a search engine and two
+sites), so that an agent of Specs can search it. The real search engine asks many machines for a captcha, and the agent then stops
+([ADR 0017](../adr/0017-specs-agent-web-search.md)). platform-api and the test have to name the made-up one:
+
+```sh
+export SPECS_WEB_SEARCH_URL='http://search.contoso.test/html/?q={query}'
+NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
+bun infra/dev/made-up-names.ts up      # in a second terminal
+NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MADE_UP_NAMES=1 bun run test:e2e:web -- specs-agent-web.e2e.ts --project=chromium
+```
+
 ## Fake AI model
 
 `infra/dev/fake-llm.ts` (port 4120) is an OpenAI-compatible server with model `fake-model` that
