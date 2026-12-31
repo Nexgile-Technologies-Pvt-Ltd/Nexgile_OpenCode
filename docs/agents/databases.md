@@ -360,7 +360,7 @@ call:
 - Every digit of a number is kept: 34 of them in MongoDB (`Decimal128`), and 38 in DynamoDB. Give such a field the type text, or `format: decimal` for an amount.
 - `is_empty` finds documents without the field, with `null` in it, with a text without a letter (`""`), or with an empty list.
 - Capital letters matter, also where the collection takes "open" and "Open" for the same.
-- They take no query of your own. People can ask MongoDB [questions in plain language](questions.md#documents-of-mongodb), and DynamoDB not: [why](questions.md#why-dynamodb-takes-no-questions). Neither of the two knows a person, so `person: row_rules` is refused. Name the field with the person: `person: { column: owner }`.
+- They take no query of your own. People can ask MongoDB [questions in plain language](questions.md#documents-of-mongodb), and DynamoDB not: [why](questions.md#why-dynamodb-takes-no-questions). What is in a database, with a first description of its collections and tables, an administrator sees [in the Console](questions.md#in-the-console). Neither of the two knows a person, so `person: row_rules` is refused. Name the field with the person: `person: { column: owner }`.
 
 ## Prepare MongoDB
 

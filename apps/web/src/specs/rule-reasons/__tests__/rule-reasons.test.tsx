@@ -27,7 +27,7 @@ const row = (more: Partial<RuleReasonRow> = {}): RuleReasonRow => ({
   ruleId: id(10), documentId: id(20), feature: 'Orders', slug: 'orders', ref: 'REQ-ORD-014', anchor: 'req-ord-014', text: 'A paid order cannot be cancelled', state: 'reason', best: pair(), others: 1, dropped: null, ...more,
 })
 const check = (more: Partial<NonNullable<RuleReasons['check']>> = {}): NonNullable<RuleReasons['check']> => ({
-  state: 'done', pause: null, error: null, budgetUsd: 2, spentUsd: 0.01, follows: false, startedAt: '2026-12-30T10:00:00.000Z', startedBy: null, endedAt: null, notRead: [], ...more,
+  state: 'done', pause: null, error: null, budgetUsd: 2, spentUsd: 0.01, follows: false, startedAt: '2026-12-30T10:00:00.000Z', startedBy: null, endedAt: null, notRead: [], lines: null, ...more,
 })
 const rules = (more: Partial<RuleReasons['rules']> = {}): RuleReasons['rules'] => ({ all: 640, kept: 11, reason: 400, maybe: 118, none: 111, waiting: 0, ...more })
 const wishes = (more: Partial<RuleReasons['wishes']> = {}): RuleReasons['wishes'] => ({ tickets: 212, requests: 96, changes: 1_204, fitNone: 37, ...more })
@@ -107,6 +107,8 @@ describe('how far it is', () => {
   }
   test('while it is at work, why it stands still, and nothing once all is compared', () => {
     expect([said(null), said(check())]).toEqual([null, null])
+    expect(said(check({ state: 'reading' }))).toBe('The tickets, the change requests and the history of the code are being read.')
+    expect(said(check({ state: 'reading', lines: { done: 60, all: 1_139 } }))).toEndWith(': 60 of 1,139 requirements so far.')
     expect(said(check({ state: 'running' }), 40)).toBe('600 of 640 requirements are compared. You can go on working meanwhile.')
     expect(said(check(), 1)).toBe('1 requirement is new or changed and is not compared yet.')
     expect(said(check({ state: 'stopped' }), 1_200)).toBe('The comparison was stopped. 1,200 requirements are not compared yet.')

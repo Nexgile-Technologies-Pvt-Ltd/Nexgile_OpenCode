@@ -13,6 +13,8 @@ from nexgile_adk import (
     blocks,
     data,
     data_file,
+    form,
+    kept,
     model,
     money,
     role,
@@ -56,11 +58,21 @@ Do not write its price or its sizes: a program puts them on the page.
 )
 
 
+price_now = kept(
+    "price",
+    description="The price that stands on the page. The shop lead can change it until the page is right.",
+    holds=data.decimal(),
+    begin="0.00",
+    key="${run.caseId}",
+    keep="7d",
+)
+
+
 @workflow(
     "publish-product",
     title="Page of a product",
-    description="An agent writes the text. Programs make the page, the data for the shop, the lines for the store and the feed for a price "
-    "comparison.",
+    description="An agent writes the text, and the shop lead looks at the page before it goes on. Programs make the page, the data for the "
+    "shop, the lines for the store and the feed for a price comparison.",
     time_zone="Europe/Berlin",
     case_key=lambda c: c.input.sku,
     case_keep="365d",
@@ -81,31 +93,55 @@ Do not write its price or its sizes: a program puts them on the page.
             max=100,
         ),
     },
-    deadline="1d",
+    kept=[price_now],
+    deadline="7d",
 )
 def publish_product(w: Steps) -> Mapping[str, Value]:
     product = w.input
     story = w.agent("text", writer, {"name": product.name, "facts": product.facts}, title="Write about the product").output.story
-    page = w.write_file(
-        "page",
-        product.name,
-        title="Make the page",
-        description="The pictures stand in the file, so it can be opened anywhere.",
-        template=product_page,
-        language="en",
-        input={
-            "sku": product.sku,
-            "name": product.name,
-            "price": product.price,
-            "before": product.before,
-            "new": product.new,
-            "front": product.front,
-            "side": product.side,
-            "sole": product.sole,
-            "sizes": product.sizes,
-            "story": story,
-        },
-    )
+    w.remember("first-price", price_now, set=product.price, title="Begin with the price that came")
+    with w.repeat("until-it-is-right", max=5, title="Make the page until it is right") as right:
+        now = w.remember("price", price_now, look=True, title="Which price counts now?").output.value
+        page = w.write_file(
+            "page",
+            product.name,
+            title="Make the page",
+            description="The pictures stand in the file, so it can be opened anywhere. With another price it is the next version of the same file.",
+            template=product_page,
+            language="en",
+            input={
+                "sku": product.sku,
+                "name": product.name,
+                "price": now,
+                "before": product.before,
+                "new": product.new,
+                "front": product.front,
+                "side": product.side,
+                "sole": product.sole,
+                "sizes": product.sizes,
+                "story": story,
+            },
+        ).output
+        look = w.ask(
+            "look",
+            title="Is the page right?",
+            to=HEAD,
+            question=f"Version {page.version} of the page for {product.name} says {now} euros. Is it right? The page is {page.file}.",
+            form=[
+                form.choice(
+                    "answer",
+                    {"right": "Yes, it can go to the shop", "price": "No, it needs another price"},
+                    label="Is it right?",
+                    required=True,
+                ),
+                form.number("price", label="The other price in euros", min="0.01"),
+            ],
+            deadline="2d",
+        ).output
+        w.remember("new-price", price_now, set=look.price, title="Take the other price", when=none_of(is_missing(look.price)))
+        right.until(look.answer == "right")
+        right.gives({"page": page.file, "version": page.version, "price": now})
+    price = right.output.price
     same = w.write_file(
         "data",
         product.sku,
@@ -114,7 +150,7 @@ def publish_product(w: Steps) -> Mapping[str, Value]:
         value={
             "sku": product.sku,
             "name": product.name,
-            "price": {"amount": product.price, "currency": "EUR"},
+            "price": {"amount": price, "currency": "EUR"},
             "text": story,
             "sizes": product.sizes,
         },
@@ -132,11 +168,11 @@ def publish_product(w: Steps) -> Mapping[str, Value]:
         product.sku,
         title="Write the feed",
         template=feed,
-        input={"sku": product.sku, "name": product.name, "price": product.price, "before": product.before, "sizes": product.sizes},
+        input={"sku": product.sku, "name": product.name, "price": price, "before": product.before, "sizes": product.sizes},
     )
     return {
-        "page": page.output.file,
-        "version": page.output.version,
+        "page": right.output.page,
+        "version": right.output.version,
         "data": same.output.file,
         "lines": lines.output.file,
         "feed": xml.output.file,
@@ -254,7 +290,7 @@ The file for the books is written. {{#has_open}}Somebody has to look at **what i
 shoe = testing.package_test(
     "a-shoe-with-three-pictures",
     publish_product,
-    title="A shoe gets its page, its data, its lines and its place in the feed",
+    title="The shop lead wants another price, and the page, the data and the feed have it",
     input={
         "sku": "S-0815",
         "name": "Trail shoe Fjord",
@@ -266,11 +302,16 @@ shoe = testing.package_test(
         "sole": {"name": "sole.png"},
         "sizes": [{"size": "42", "pieces": 3}, {"size": "43", "pieces": 0}],
     },
+    answers=[
+        testing.filled("look", {"answer": "price", "price": "79.90"}, by=HEAD),
+        testing.filled("look", {"answer": "right"}, by=HEAD),
+    ],
     expect=testing.expect(
         output=[
-            lambda c: c.output.version == 1,
+            lambda c: c.output.version == 2,
             lambda c: all_of(*(none_of(is_missing(one)) for one in (c.output.page, c.output.data, c.output.lines, c.output.feed))),
-        ]
+        ],
+        kept=[testing.kept(price_now, "79.90", key="${run.caseId}")],
     ),
 )
 

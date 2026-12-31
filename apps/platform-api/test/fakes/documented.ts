@@ -4,7 +4,7 @@
  * has too, with the same kind of value, and it has nothing beside it that the page (or `also`) does not name.
  *
  * Read on 22 December 2026, Figma's, Google's and Notion's (SRC-12, #915) the lists and pages of a site (SRC-14, #917) and
- * Slack's and Teams' (SRC-13, #916) on 23 December, those about meetings (KNW-6, #1945) on the 28th. When a page changes, change the example and the fake together.
+ * Slack's and Teams' (SRC-13, #916) on 23 December, those about meetings (KNW-6, #1945) on the 28th and once more on the 31st (SWI-3, #2273). When a page changes, change the example and the fake together.
  */
 export interface Documented {
   name: string
@@ -731,7 +731,7 @@ const TRANSCRIPT = `${LEARN}/resources/calltranscript?view=graph-rest-1.0`
 export const MEETING_ANSWERS = {
   calendar: {
     name: "a person's calendar, with the fields that are asked for", source: `${LEARN}/user-list-calendarview?view=graph-rest-1.0`,
-    also: { ...from(`${LEARN}/resources/event?view=graph-rest-1.0`, 'value.isCancelled', 'value.seriesMasterId', 'value.attendees', 'value.onlineMeetingUrl'), '@odata.nextLink': ODATA },
+    also: { ...from(`${LEARN}/resources/event?view=graph-rest-1.0`, 'value.isCancelled', 'value.seriesMasterId', 'value.attendees', 'value.onlineMeetingUrl', 'value.sensitivity'), '@odata.nextLink': ODATA },
     example: {
       '@odata.context': 'https://graph.microsoft.com/v1.0/$metadata#users(…)/calendarView',
       value: [{
@@ -757,6 +757,19 @@ export const MEETING_ANSWERS = {
     also: from('https://learn.microsoft.com/en-us/graph/errors', 'error.innerError.date', 'error.innerError.request-id', 'error.innerError.client-request-id'),
     example: { error: { code: 'Forbidden', message: 'Graph API access to transcripts is disabled for this tenant.', innerError: { code: 'GraphAccessToTranscriptsDisabled' } } },
   },
+  speakersOff: {
+    name: 'a company that does not tell programs who spoke', source: 'https://learn.microsoft.com/en-us/microsoftteams/meeting-transcript-api-access',
+    also: from('https://learn.microsoft.com/en-us/graph/errors', 'error.innererror.date', 'error.innererror.request-id', 'error.innererror.client-request-id'),
+    // the page about the transcript writes `innerError`, the one about errors `innererror`
+    example: { error: { code: 'Forbidden', message: 'Speaker attribution is not allowed for this tenant.', innererror: { code: 'SpeakerAttributionNotAllowed' } } },
+  },
+  noMailbox: {
+    // no page of the reference has it; it is what Exchange answers, as people asked Microsoft about it
+    name: 'an account without a calendar', source: 'https://learn.microsoft.com/en-us/answers/questions/1161425/graph-api-mailboxnotenabledforrestapi-the-mailbox',
+    also: from('https://learn.microsoft.com/en-us/graph/errors', 'error.innerError.date', 'error.innerError.request-id', 'error.innerError.client-request-id'),
+    example: { error: { code: 'MailboxNotEnabledForRESTAPI', message: 'The mailbox is either inactive, soft-deleted, or is hosted on-premise.', innerError: {} } },
+  },
+  zoomRefuses: { name: 'what Zoom says for no', source: 'https://developers.zoom.us/docs/api/errors/', example: { code: 3001, message: 'Meeting does not exist.' } },
   recordings: {
     name: "a person's recordings", source: ZOOM,
     also: from(ZOOM, 'meetings.timezone', 'meetings.recording_files.status'),
@@ -776,7 +789,7 @@ export const MEETING_ANSWERS = {
     },
   },
   events: {
-    name: 'the events of a calendar, with the fields that are asked for', source: EVENT, also: from(EVENT, 'items.recurringEventId'),
+    name: 'the events of a calendar, with the fields that are asked for', source: EVENT, also: from(EVENT, 'items.recurringEventId', 'items.visibility'),
     example: {
       items: [{
         id: 'c9ab', status: 'confirmed', summary: 'Weekly', start: { dateTime: '2026-12-22T05:00:00Z', timeZone: 'UTC' }, end: { dateTime: '2026-12-22T06:00:00Z', timeZone: 'UTC' }, organizer: { email: 'mia@fabrikam.test', displayName: 'Mia Member' },

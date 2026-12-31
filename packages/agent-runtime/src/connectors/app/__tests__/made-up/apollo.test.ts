@@ -14,7 +14,7 @@ const known = (count: number, from = 1): number => guests(count, from).filter((_
 
 describe('Apollo', () => {
   const world = madeUpWorld({ app: 'apollo', service: 'apollo', secretOf: () => apolloKey('fabrikam'), person: 'mia' })
-  const { done, write, call, notRead, notDone, lost, later } = world
+  const { done, good, write, call, notRead, notDone, lost, later } = world
   const read: (action: string, input: JsonObject, more?: JsonObject & { limit?: number }) => Promise<any> = world.read
   const does = (command: string, input: JsonObject = {}) => world.apps.do('apollo', command, input) as Promise<any>
   const team = (): any => (world.state() as any)[0]
@@ -117,6 +117,13 @@ describe('Apollo', () => {
       expect(outputOf(await act('enrich-many', { people: guests(5) }, 0)).found).toBe(3)
       expect(used()).toBe(now)
     })
+    test('when Apollo does not say what it has cost, those who were found are counted', async () => {
+      await does('half_an_answer', { credits: false })
+      expect(await done('enrich-many', { people: [...guests(3), { mail: 'nobody@muster.test' }] })).toMatchObject({ found: 3, credits: 3 })
+    })
+    test('a question that Apollo does not take is no question without credits: nobody is paid for, and its words come back', async () => {
+      await notDone('enrich-many', { people: [{ person: 'no number' }] }, /did not take the question: .*no number is not a valid ID/, 'server_refused')
+    })
     test('companies page by page, and never a page behind the last one', async () => {
       const before = used()
       expect(fact(await shown('find-companies', { about: ['lamps'], pages: 3 }), 'costs')).toBe('3 credits at most')
@@ -148,6 +155,12 @@ describe('Apollo', () => {
       await notRead('read-mobile-phone', { phoneRequest: 'the phone of Nele' }, /number of a request/)
       await notRead('read-mobile-phone', { phoneRequest: '12345' }, /knows no question for a phone/)
     }, 15_000)
+    test('for somebody without a mobile phone Apollo says so at once, and there is nothing to wait for', async () => {
+      const before = used()
+      const one = await done('enrich-person', { mail: 'guest1@muster.test', withMobilePhone: true })
+      expect([one.isFound, one.mobilePhones, one.phoneRequest, used() - before]).toEqual([true, [], undefined, 1])
+      expect(world.apps.log.filter(({ what }) => what.includes('webhook'))).toEqual([])
+    })
     test('how many credits are left stands there by what they are for', async () => {
       const { credits, from, to } = await read('read-use', {})
       expect(credits.find((one: any) => one.for === 'people_and_companies')).toEqual({ for: 'people_and_companies', all: 10_000, used: 2_500, left: 7_500 })
@@ -244,6 +257,11 @@ describe('Apollo', () => {
       expect((await done('make-contact', { firstName: 'Otto', mail: 'otto@northwind.test', evenIfThere: true })).isNew).toBeTrue()
       expect(count()).toEqual([before[0]! + 1, before[1]! + 1])
     })
+    test('the answer says that somebody was there already, and a person without a name and a mail address is none', async () => {
+      expect((await good('make-contact', { mail: 'otto@northwind.test' })).notes).toEqual([expect.stringMatching(/was saved already, so nothing was made/)])
+      expect((await good('make-account', { name: 'Northwind Lamps' })).notes).toEqual([expect.stringMatching(/was saved already, so nothing was made/)])
+      await notDone('make-contact', { title: 'Buyer' }, /needs a name or a mail address/)
+    })
     test('a stage by its name, a colleague by name or mail, and a wrong one says which there are', async () => {
       const { contact: made } = await done('make-contact', { firstName: 'Ada', stage: 'interested', lists: ['Fair in Bonn'], title: 'Buyer' })
       expect(await read('read-person', { contact: made })).toMatchObject({ stage: 'Interested', lists: ['Fair in Bonn'], title: 'Buyer', mail: null, phones: [] })
@@ -262,6 +280,12 @@ describe('Apollo', () => {
     test('lists stop where they are told to, and say that there is more', async () => {
       const { output, more } = await world.answered('find-saved-people', {}, { limit: 2 }) as any
       expect([output.length, more]).toEqual([2, true])
+      // and nobody is asked for more pages than it takes
+      world.apps.fault({ fault: 'small_pages', service: 'apollo', times: 9 })
+      const asked = world.apps.log.length
+      expect((await world.answered('find-saved-people', {}, { limit: 2 }) as any).more).toBeTrue()
+      expect(world.apps.log.slice(asked).filter(({ what }) => what.includes('contacts/search'))).toHaveLength(3)
+      world.apps.clearFaults()
       expect(await read('find-saved-people', { madeSince: '2027-01-01T00:00:00Z' })).toHaveLength(2)
       expect((await read('find-people', { domains: ['muster.test'] }, { limit: 500 })).length).toBe(120)
       expect((await world.answered('find-people', { domains: ['muster.test'] }, { limit: 7 }) as any).more).toBeTrue()
@@ -284,17 +308,60 @@ describe('Apollo', () => {
     })
   })
 
+  describe('tasks', () => {
+    test('are found by the person, the colleague, the state and the day, each alone and together', async () => {
+      const task = async (key: string, owner: string, day: string) => (await done('make-task', { contact: contact(key), kind: 'call', dueAt: `2027-05-${day}T08:00:00Z`, owner })).task
+      const [ofOtto, ofKim, later] = [await task('otto', 'Mia Member', '03'), await task('kim2', 'Mia Member', '04'), await task('otto', 'Eddie Editor', '05')]
+      const found = async (input: JsonObject) => (await read('find-tasks', { dueFrom: '2027-05-01T00:00:00Z', ...input }, { limit: 20 })).map((one: any) => one.task).sort()
+      expect(await found({})).toEqual([ofOtto, ofKim, later].sort())
+      expect(await found({ contact: contact('otto') })).toEqual([ofOtto, later].sort())
+      expect(await found({ owner: 'Mia Member' })).toEqual([ofOtto, ofKim].sort())
+      expect(await found({ dueTo: '2027-05-04T23:59:59Z' })).toEqual([ofOtto, ofKim].sort())
+      expect(await found({ isOpen: false })).toEqual([])
+      expect(await found({ contact: contact('otto'), owner: 'Mia Member', isOpen: true })).toEqual([ofOtto])
+    })
+  })
+
+  describe('calls', () => {
+    test('are with somebody: a saved person, a saved company or a number', () => notDone('write-down-call', { startedAt: '2027-03-31T08:00:00Z', minutes: 3 }, /Say with whom it was/))
+    const at = { startedAt: '2027-03-31T08:00:00Z', minutes: 3 }
+    test('of one person are only those with this person, also when others were called more often', async () => {
+      const { call: ofOtto } = await done('write-down-call', { contact: contact('otto'), ...at })
+      for (const minutes of [1, 2, 4]) await done('write-down-call', { contact: contact('kim2'), startedAt: '2027-03-31T08:30:00Z', minutes })
+      const day = { from: '2027-03-31', to: '2027-03-31' }
+      expect((await read('find-calls', { contact: contact('otto'), ...day }, { limit: 1 })).map((one: any) => one.call)).toEqual([ofOtto])
+      expect((await world.answered('find-calls', { contact: contact('kim2'), ...day }, { limit: 2 }) as any).more).toBeTrue()
+    })
+    test('whose answer was lost is not taken for another one of that day', async () => {
+      const others = [{ contact: contact('kim2'), ...at, note: 'Yes' }, { contact: contact('otto'), ...at, note: 'No' }, { contact: contact('otto'), ...at, startedAt: '2027-03-31T08:00:05Z', note: 'Yes' }]
+      const there = []
+      for (const one of others) there.push((await done('write-down-call', one)).call)
+      const { found } = await lost('write-down-call', { contact: contact('otto'), ...at, note: 'Yes' }, { method: 'POST', pattern: '/api.apollo.io/api/v1/phone_calls' })
+      expect(found.kind).toBe('found')
+      expect(there).not.toContain((found as any).output.call)
+    })
+  })
+
   describe('sequences', () => {
     const wants = { sequence: FAIR, contacts: ['otto', 'kim2', 'kim', 'una', 'nele'].map(contact), from: 'member@acme.test' }
     test('a person sees who comes into it, who does not and why, and exactly these are added', async () => {
       const view = await shown('add-to-sequence', { ...wants, contacts: [...wants.contacts, contact('kim2'), apolloId('nobody')] })
       expect(view.parts.map(({ to }: any) => to)).toEqual(['Kim Kunde, kim.kunde@northwind.test'])
       expect(view.leftOut.map(({ why }: any) => why)).toEqual(['in_another', 'in_another', 'wants_none', 'no_address', 'twice', 'not_there'])
+      // a name and its address, and only the name of somebody without one
+      expect(view.leftOut.map(({ name }: any) => name).slice(0, 4)).toEqual(['Otto Outside, otto@northwind.test', 'Kim Kunde, kim@kunde.test', "Una O'Neill, una.o'neill@oneill.test", 'Nele Nordmann'])
       expect([view.as, view.people, fact(view, 'goes_to')]).toEqual([{ name: 'member@acme.test' }, 1, FAIR])
       expect(JSON.stringify(view.parts.map(({ to, title, text }: any) => ({ to, title, text })))).not.toContain('raw')
       const { added, leftOut } = await done('add-to-sequence', wants, { agreed: view })
       expect([added, leftOut]).toEqual([[contact('kim2')], []])
       expect((await read('read-person', { contact: contact('kim2') })).sequences).toMatchObject([{ state: 'active', from: 'member@acme.test' }])
+    })
+    test('an address that Apollo has not checked is left out, and the person sees why, unless somebody allows it', async () => {
+      const { contact: lea } = await done('make-contact', { firstName: 'Lea', mail: 'lea@northwind.test' })
+      const both = { ...wants, contacts: [contact('kim2'), lea] }
+      expect((await shown('add-to-sequence', both)).leftOut).toMatchObject([{ name: 'Lea, lea@northwind.test', why: 'not_checked' }])
+      expect((await shown('add-to-sequence', { ...both, evenUnverified: true })).parts.map(({ to }: any) => to)).toEqual(['Kim Kunde, kim.kunde@northwind.test', 'Lea, lea@northwind.test'])
+      await notDone('add-to-sequence', { ...wants, contacts: [lea] }, /Nobody of them can come into this sequence/)
     })
     test('nobody who has said no gets a mail, whatever else is allowed', async () => {
       const view = await shown('add-to-sequence', { ...wants, evenUnverified: true, evenInOthers: true, evenAfterOthers: true })
@@ -307,9 +374,23 @@ describe('Apollo', () => {
       const again = [await done('add-to-sequence', input, { agreed }), await done('add-to-sequence', input, { agreed })]
       expect(again[1]).toEqual(again[0])
       expect((await read('read-person', { contact: contact('kim2') })).sequences).toHaveLength(1)
+      // whoever is in this one is told apart from whoever is in another one, also when both are allowed
+      const view = await shown('add-to-sequence', { ...wants, contacts: ['kim2', 'otto', 'kim'].map(contact), evenInOthers: true, evenAfterOthers: true })
+      expect([view.leftOut, view.people]).toEqual([[{ name: 'Kim Kunde, kim.kunde@northwind.test', why: 'is_so_already' }], 2])
+      await notDone('add-to-sequence', { ...input, evenInOthers: true }, /in it already/)
       await done('take-out-of-sequence', { sequence: FAIR, contacts: [contact('kim2')] })
       expect((await read('read-person', { contact: contact('kim2') })).sequences).toEqual([])
       expect((await done('add-to-sequence', input, { agreed })).added).toEqual([contact('kim2')])
+    })
+    test('somebody who is gone between the yes and the call is not among those who were added, and nobody at all is no success', async () => {
+      const { contact: made } = await does('contact_made', { name: 'Ada Sample', email: 'ada@muster.test' })
+      const agreed = await shown('add-to-sequence', { ...wants, contacts: [contact('kim2'), made], evenUnverified: true })
+      expect(agreed.people).toBe(2)
+      await does('contact_deleted', { contact: made })
+      const { added, leftOut } = await done('add-to-sequence', { ...wants, contacts: [contact('kim2'), made] }, { agreed })
+      expect([added, leftOut]).toEqual([[contact('kim2')], [{ contact: made, why: 'contact_not_found' }]])
+      const alone = { ...agreed, parts: agreed.parts.filter(({ to }: any) => to.startsWith('Ada')) }
+      await notDone('add-to-sequence', { ...wants, contacts: [made] }, /added nobody: contact_not_found/, 'server_refused', { agreed: alone })
     })
     test('a mailbox that is not connected, a sequence that was put away and one that does not run are told before', async () => {
       const said = async (input: JsonObject) => ((await world.connector.shows!(call('add-to-sequence', { ...wants, ...input }))) as any).message
@@ -347,6 +428,16 @@ describe('Apollo', () => {
       expect(await world.entries('contact-made', { stage: 'Interested' })).toEqual([])
       later(20 * MINUTE)
       expect(await world.entries('contact-made')).toEqual([])
+    })
+    test('what happens while it is asked comes with the next question, and once', async () => {
+      later(MINUTE)
+      await does('contact_made', { name: 'Ada Sample', email: 'ada@muster.test' })
+      await does('deal_moved', { deal: apolloId('deal/hall'), stage: 'Closed Won' })
+      // the question is about the time before, and Apollo knows more already
+      later(-MINUTE)
+      expect([await world.entries('contact-made'), await world.entries('deal-changed')]).toEqual([[], []])
+      later(2 * MINUTE)
+      expect([await world.entries('contact-made', {}, 2), await world.entries('deal-changed', {}, 2)]).toEqual([[expect.objectContaining({ name: 'Ada Sample' })], [expect.objectContaining({ isWon: true })]])
     })
     test('a deal that moves, each time', async () => {
       const deal = apolloId('deal/hall')

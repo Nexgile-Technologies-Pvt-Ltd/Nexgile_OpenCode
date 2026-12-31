@@ -138,6 +138,7 @@ export class CaseReplacer {
     for (const [index, { kind, real, made }] of this.pieces.entries()) {
       this.places.set(`${kind}\n${real}`, index)
       this.owners.set(`${kind}\n${made}`, keyOf(kind, real))
+      if (kind === 'id') this.shared.forms.learn(real)
       if (kind === 'id' && WHOLE.test(real)) {
         this.inOrder.set(real, made)
         this.shared.inOrder.set(real, made)
@@ -234,7 +235,9 @@ export class CaseReplacer {
       return places.length === 0 && isNumber ? Number(real) : withPlaces(real, places)
     }
     const marked = mapTexts(checked.value, withFound, withFound)
-    return { marked, numbers: this.wholeNumbers(marked, this.isOpen(madeUp)) }
+    const isOpen = this.isOpen(madeUp)
+    this.learnForms(marked, isOpen)
+    return { marked, numbers: this.wholeNumbers(marked, isOpen) }
   }
 
   /** Whether a text that looks like a number can be one of a case. */
@@ -402,6 +405,17 @@ export class CaseReplacer {
 
   // ── the numbers of customers, orders and letters ──────────────────────────
 
+  /** What a field or a word in front says about one number, it says about all that look the same, in every case of the set. */
+  private learnForms(value: Json, isOpen: (text: string) => boolean): void {
+    const learn = (number: string): void => void (isOpen(number) && this.shared.forms.learn(number))
+    mapTexts(value, (text, fields, isKey) => {
+      if (!isKey && isNumberField(fields, text)) learn(text)
+      // with a blank in it, as in `order LX 2000`, the letters can be a word of its own
+      else for (const number of numbersIn(text).map(({ start, end }) => text.slice(start, end))) if (!/\s/.test(number)) learn(number)
+      return text
+    })
+  }
+
   private wholeNumbers(value: Json, isOpen: (text: string) => boolean): string[] {
     const found = new Set<string>()
     const look = (text: string, fields: readonly string[]): string => {
@@ -420,7 +434,7 @@ export class CaseReplacer {
       const isFree = (start: number, end: number): boolean => !places.some((place) => place.start < end && start < place.end)
       const before = places.length
       for (const { start, end } of passwordsIn(real)) if (isFree(start, end)) places.push({ start, end, piece: this.piece('secret', real.slice(start, end)) })
-      for (const { start, end } of numbersIn(real)) if (isFree(start, end) && isOpen(real.slice(start, end))) places.push({ start, end, piece: this.piece('id', real.slice(start, end)) })
+      for (const { start, end } of [...numbersIn(real), ...this.shared.forms.in(real)]) if (isFree(start, end) && isOpen(real.slice(start, end))) places.push({ start, end, piece: this.piece('id', real.slice(start, end)) })
       if (places.length === before) return text
       return withPlaces(real, places.toSorted((a, b) => a.start - b.start))
     }, (n, fields) => {

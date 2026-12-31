@@ -48,4 +48,8 @@ describe('forty people in a large product', () => {
     expect(done.strangerTried).toBeGreaterThan(100)
     expect(done.leaks).toEqual([])
   })
+
+  it('the logs hold no secret, and nothing that somebody wrote', () => {
+    expect(done.logged).toEqual([])
+  })
 })

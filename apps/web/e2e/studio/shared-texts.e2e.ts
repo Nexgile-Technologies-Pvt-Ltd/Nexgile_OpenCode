@@ -26,7 +26,8 @@ import { REAL_AREA, triesPath, tryArea, TryRuntime, value } from './support/trie
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
-  await openStudio(page.request, org)
+  // with the library the texts are its skills, and their page is another one
+  await openStudio(page.request, org, { without: ['lib'] })
 })
 test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
@@ -611,7 +612,7 @@ test.describe('with the library, an agent reads some texts always', () => {
     await expect(dialog.locator('[data-proposed-texts]')).toContainText(en('studio.texts.proposed.always'))
     await dialog.getByLabel(en('studio.projects.title'), { exact: true }).fill('Lamps')
     await dialog.locator('[data-proposed-text="our-returns"]').uncheck()
-    await dialog.locator('[data-studio-beginning] input').nth(1).check()
+    await dialog.locator('[data-studio-beginning] input:not([value="empty"], [value="file"])').first().check()
     await shot(page, 'new-project')
     await expectAccessible(page)
 

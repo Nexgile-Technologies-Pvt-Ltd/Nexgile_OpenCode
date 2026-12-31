@@ -599,21 +599,22 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
 
   server.handle(RPC_CHANNELS.input.GET_VOICE_ENGINES, async (ctx) => {
     const { getLlmConnections, getDefaultLlmConnection } = await import('@nexgile/shared/config')
-    const { listVoiceEngines, voiceMeter, withBudgetEnds } = await import('@nexgile/server-core/services')
+    const { dictationPlace, listVoiceEngines, voiceMeter, withBudgetEnds } = await import('@nexgile/server-core/services')
     const connections = getLlmConnections()
-    return withBudgetEnds(listVoiceEngines(connections, getDefaultLlmConnection(), await speechlessAddresses()), connections, authorOf(ctx.principal)?.id ?? null, voiceMeter())
+    return withBudgetEnds(listVoiceEngines(connections, getDefaultLlmConnection(), await speechlessAddresses(), dictationPlace()), connections, authorOf(ctx.principal)?.id ?? null, voiceMeter())
   })
 
   // Voice input: one recording to text, through the chosen connection's speech-to-text endpoint
   server.handle(RPC_CHANNELS.input.TRANSCRIBE_VOICE, async (ctx, request: import('@nexgile/server-core/services').VoiceTranscriptionRequest) => {
     const { getLlmConnections, getDefaultLlmConnection } = await import('@nexgile/shared/config')
     const { getCredentialManager } = await import('@nexgile/shared/credentials')
-    const { transcribeVoice, voiceMeter } = await import('@nexgile/server-core/services')
+    const { dictationPlace, transcribeVoice, voiceMeter } = await import('@nexgile/server-core/services')
     const result = await transcribeVoice(request ?? { audioBase64: '', mimeType: '' }, {
       connections: getLlmConnections(),
       defaultSlug: getDefaultLlmConnection(),
       getApiKey: slug => getCredentialManager().getLlmApiKey(slug),
       speechless: await speechlessAddresses(),
+      place: dictationPlace(),
       person: authorOf(ctx.principal)?.id ?? null,
       meter: voiceMeter(),
     })

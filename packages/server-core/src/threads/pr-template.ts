@@ -10,7 +10,7 @@
  */
 import {
   DESCRIPTION_ROOM, TEMPLATE_MAX_CHARS, chosenLine, isEmptyTemplate, templateFolders, templatePath, threadPrDescription, threadPrFacts, underTemplate,
-  type AskedTemplate, type GitFacts, type PrFacts, type PrTemplate, type TemplateHost,
+  shownPrText, type AskedTemplate, type GitFacts, type PrFacts, type PrTemplate, type ShownPrText, type TemplateHost,
 } from '@nexgile/shared/threads/pr-template'
 import { prRepoOf, requestHostOf } from '@nexgile/shared/threads/pull-requests'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
@@ -45,7 +45,8 @@ async function git(run: CommandRunner, cwd: string, args: readonly string[]): Pr
   return code === 0 && bytes <= OUTPUT_MAX ? (chunks.length ? Buffer.concat(chunks) : Buffer.from(stdout)) : null
 }
 
-const isBranch = (name: string | undefined): name is string => !!name && !name.startsWith('-') && !/[\s:~^?*[\\]|\.\./.test(name)
+/** Every use of a name has `origin/` or `refs/heads/` before it, so that none is an option of git. */
+const isBranch = (name: string | undefined): name is string => !!name && !/[\s:~^?*[\\]|\.\./.test(name)
 
 /** The default branch as the checkout knows it: `origin/main`. */
 async function defaultRef(run: CommandRunner, cwd: string): Promise<string | undefined> {
@@ -126,12 +127,12 @@ type TemplateReader = Pick<ThreadGitHost, 'prTemplate' | 'requestsBy'>
 type Log = (text: string) => void
 
 /** The template of the repository at `cwd`. Whatever goes wrong, the pull request is opened: with the reason where a template is there. */
-async function asked(host: TemplateReader, cwd: string, change: TemplateFor, log: Log): Promise<AskedTemplate> {
+async function asked(host: TemplateReader, cwd: string, change: TemplateFor, log: Log, waitMs = TEMPLATE_MS): Promise<AskedTemplate> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const template = await Promise.race([
       host.prTemplate?.(cwd, change),
-      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('it took too long')), TEMPLATE_MS) }),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('it took too long')), waitMs) }),
     ])
     return template && !isEmptyTemplate(template.text) ? { template } : {}
   } catch (error) {
@@ -144,8 +145,8 @@ async function asked(host: TemplateReader, cwd: string, change: TemplateFor, log
 }
 
 /** The description of a pull request that the app opens for a thread. */
-export async function descriptionFor(host: TemplateReader, cwd: string, thread: Pick<ThreadRecord, 'title' | 'lastReport' | 'workItem' | 'verification'>, change: TemplateFor, log: Log): Promise<string> {
-  const template = await asked(host, cwd, change, log)
+export async function descriptionFor(host: TemplateReader, cwd: string, thread: Pick<ThreadRecord, 'title' | 'lastReport' | 'workItem' | 'verification' | 'preview'>, change: TemplateFor, log: Log, waitMs?: number): Promise<string> {
+  const template = await asked(host, cwd, change, log, waitMs)
   const by = (await host.requestsBy?.(cwd).catch(() => undefined)) ?? 'agent'
   const git = template.template ? await changeFacts(cwd, change).catch(() => ({})) : {}
   return threadPrDescription(thread, template, git, by === 'agent' || by === 'none' ? 'github' : by)
@@ -195,4 +196,19 @@ export async function putOpenedUnderTemplate(host: Rewriter, cwd: string, url: s
   const head = (await git(run, cwd, ['branch', '--show-current']))?.toString().trim()
   const title = (await git(run, cwd, ['log', '-1', '--format=%s']))?.toString().trim() ?? ''
   return putUnderTemplate(host, { cwd, pr: { number, url, repo }, change: { title, ...(head ? { head } : {}) }, isOurs: () => true })
+}
+
+/**
+ * What the pull request on a card says now, and whether it follows the team's template. Of several templates one was chosen by the title that the
+ * thread or the pull request had then: `titles` has both.
+ */
+export async function cardPrText(host: Pick<Rewriter, 'prTemplate' | 'prBody'>, cwd: string, pr: PrAddress, change: Omit<TemplateFor, 'title'> & { titles: readonly string[] }, log: Log): Promise<ShownPrText> {
+  const { titles, ...rest } = change
+  const body = await host.prBody(cwd, pr)
+  let shown = shownPrText(body)
+  for (const title of new Set(titles)) {
+    if (!shown.text || shown.template) break
+    shown = shownPrText(body, (await asked(host, cwd, { ...rest, title }, log)).template)
+  }
+  return shown
 }

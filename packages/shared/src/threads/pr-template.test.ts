@@ -1,7 +1,7 @@
 /** PRQ-11 (#2325): where each host keeps a team's template for pull requests, and how it is filled. */
 import { describe, expect, it } from 'bun:test'
 import {
-  DESCRIPTION_ROOM, TEMPLATE_MAX_CHARS, fillTemplate, followsTemplate, isEmptyTemplate, templatePath, threadPrDescription, threadPrFacts, underTemplate,
+  DESCRIPTION_ROOM, SHOWN_TEXT_CHARS, TEMPLATE_MAX_CHARS, fillTemplate, followsTemplate, isEmptyTemplate, shownPrText, templatePath, threadPrDescription, threadPrFacts, underTemplate,
   type PrFacts, type TemplateHost,
 } from './pr-template.ts'
 import { threadPrBody } from './pull-requests.ts'
@@ -362,5 +362,36 @@ describe('what a thread knows', () => {
 
   it('a thread without a report still follows the template', () => {
     expect(threadPrDescription({ title: 'Voucher' } as ThreadRecord, { template: { text: TEMPLATE, from: 'x' } }, { files: [] }, 'gitlab')).toContain('## Changes\n\nNot known')
+  })
+})
+
+describe('what a card shows of a description', () => {
+  const template = { text: '---\nname: Change\n---\n<!-- fill in -->\n## Summary\n\n## Testing\n\n- [ ] Tests pass\n', from: '.github/pull_request_template.md' }
+
+  it('names the template that the text follows, whoever wrote it', () => {
+    const filled = fillTemplate(template.text, FACTS, 'github')!
+    expect(shownPrText(filled, template)).toEqual({ text: filled, template: template.from })
+    expect(shownPrText('Mine.\n\n## Summary\nx\n\n## Extra\n\n## testing\n', template).template).toBe(template.from)
+  })
+
+  it('names none that it does not follow, that asks for nothing, or beside no text', () => {
+    for (const body of ['Off once.', '## Testing\nx\n## Summary\ny', '## Summary\nonly', '', '<!-- fill in -->']) expect(shownPrText(body, template)).not.toHaveProperty('template')
+    expect(shownPrText('Off once.', { text: '<!-- nothing -->', from: 'x' })).toEqual({ text: 'Off once.' })
+    expect(shownPrText('Off once.')).toEqual({ text: 'Off once.' })
+  })
+
+  it('leaves out comments and nothing else', () => {
+    expect(shownPrText('---\nnot: a head\n---\n\n\n\n\nWords <!-- hidden\nnote -->here\n```html\n<!-- code -->\n```\n').text).toBe('---\nnot: a head\n---\n\nWords\nhere\n```html\n<!-- code -->\n```')
+  })
+
+  it('stops a very long one at the end of a line, and says so', () => {
+    const long = Array.from({ length: 9_000 }, (_, i) => `line ${i}`).join('\n')
+    const { text, isCut } = shownPrText(long)
+    expect(isCut).toBe(true)
+    expect(text.length).toBeLessThanOrEqual(SHOWN_TEXT_CHARS)
+    expect(long.startsWith(`${text}\n`)).toBe(true)
+    expect(shownPrText('x'.repeat(SHOWN_TEXT_CHARS + 5)).text).toHaveLength(SHOWN_TEXT_CHARS)
+    // the headings behind the cut count too
+    expect(shownPrText(`## Summary\n${long}\n## Testing\n`, template)).toMatchObject({ isCut: true, template: template.from })
   })
 })

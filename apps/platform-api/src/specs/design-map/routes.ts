@@ -25,6 +25,7 @@ import { specsCheckOf } from '../authz.ts'
 import { deputiesNow, standsInFor } from '../deputies/store.ts'
 import { coverageEnv } from '../design-docs/routes.ts'
 import { CATCH_UP_IN_REQUEST, catchUpDocumentFacts, hasFactsBehind } from '../document-facts.ts'
+import { designsByFeature } from '../feature-designs/places.ts'
 import { fullDepthOn } from '../full-depth.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../http.ts'
 import { ODDITIES_FLAG } from '../open-points/oddities.ts'
@@ -88,15 +89,18 @@ export function designMapHandlers(deps: AppDeps): Handlers<typeof SPECS_DESIGN_M
                 logger: deps.logger,
               })
               const level = levelOf(map, query.level, knownOf(map, around))
-              const run = level?.level === 'system' && fullDepthOn(deps.flags, params.orgId, userId) ? await runOfMap(tx, params.projectId, level.documents.map((d) => d.id)) : null
+              const isInDepth = level?.level === 'system' && fullDepthOn(deps.flags, params.orgId, userId)
+              const run = isInDepth ? await runOfMap(tx, params.projectId, level.documents.map((d) => d.id)) : null
+              // DGN-5: how each feature works inside, or the place where somebody writes it
+              const byFeature = isInDepth ? await designsByFeature(tx, params.projectId) : null
               const room = await shortRoom(tx, params.projectId, userId, 'designs', null, deps.now())
-              return { level: level && { ...level, waiting: await waitingIn(tx, level.documents), ...(run ? { run } : {}), ...(room ? { room } : {}) }, isBehind: tests && query.show === 'tests' && (await hasFactsBehind(tx, params.projectId)) }
+              return { level: level && { ...level, waiting: await waitingIn(tx, level.documents), ...(run ? { run } : {}), ...(byFeature ? { byFeature } : {}), ...(room ? { room } : {}) }, isBehind: (isInDepth || (tests && query.show === 'tests')) && (await hasFactsBehind(tx, params.projectId)) }
             },
             { userId, name: 'specs.designMap.read' },
           )
         let now = await read()
         if (now.isBehind) {
-          // the criteria of a text that was written a moment ago
+          // the criteria of a text that was written a moment ago, and that a feature has one
           await catchUpDocumentFacts(deps.db, params.orgId, { projectId: params.projectId }, CATCH_UP_IN_REQUEST)
           now = await read()
         }

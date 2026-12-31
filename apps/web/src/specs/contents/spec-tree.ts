@@ -6,7 +6,8 @@
  *   put it in a folder, stands first; the features come last, below one another as on the Features page.
  * - A document opens to its requirements. One without requirements opens to its headings.
  * - Beside a design the tree has the designs only: those of the specs and of the system, in their folders. How each feature works
- *   inside comes last, in a group of its own (MAP-4).
+ *   inside comes last, in a group of its own (MAP-4). DGN-5, where the server names the places (`designPlaces`): in that group each feature
+ *   stands where it stands among the features, with its design, or with the place where somebody will write it. A place counts nowhere.
  * - A folder's number is the sum of what stands directly in it. A feature's is its own.
  * - DPH-7, where the server says `onePage`: each name stands there once. The features come right after the overview, one with others below it
  *   looks like a folder, and a spec stands below the feature that it changes, under **Changes**, wherever its folder is. A folder that holds
@@ -83,6 +84,15 @@ export interface ItemNode extends NodeBase {
   agreed: boolean | null
   /** It stands with what it belongs to, wherever its folder is (MAP-4): nobody moves it here. */
   isFixed?: boolean
+  /** DGN-5: the design of a feature that holds others together: theirs stand below it. */
+  isGroup?: boolean
+}
+/** DGN-5: a feature among the designs that has no page there: the place of one, or without `href`, only what stands below it. */
+export interface PlaceNode extends NodeBase {
+  kind: 'place'
+  feature: TreeFeature
+  /** What the design will be called. */
+  name: string | null
 }
 export interface FeatureNode extends NodeBase {
   kind: 'feature'
@@ -109,7 +119,7 @@ export interface MoreNode extends NodeBase {
   kind: 'more'
   count: number
 }
-export type TreeNode = FolderNode | ItemNode | FeatureNode | FeaturesNode | ChangesNode | PartNode | MoreNode
+export type TreeNode = FolderNode | ItemNode | PlaceNode | FeatureNode | FeaturesNode | ChangesNode | PartNode | MoreNode
 
 export const FEATURES_KEY = 'features'
 export const changesKey = (featureId: string): string => `changes:${featureId}`
@@ -238,12 +248,36 @@ function featureDesignNodes(place: TreePlace, features: readonly FeatureNode[], 
     .flatMap((item) => itemNode(place, item, 'designs') ?? [])
     .map((node) => ({ ...node, isFixed: true }))
 }
+/** DGN-5: how each feature works inside, where the feature stands among the others: its design, or the place of one. */
+function designsByFeature(place: TreePlace, features: readonly FeatureNode[], items: readonly TreeItem[], places: NonNullable<SpecTree['designPlaces']>): TreeNode[] {
+  const designs = new Map(items.filter(isFeatureDesign).map((item) => [item.document!.featureId!, item]))
+  const names = new Map(places.map((p) => [p.featureId, p.name]))
+  const nodesOf = (among: readonly TreeNode[]): TreeNode[] =>
+    among.flatMap((node): TreeNode[] => {
+      if (node.kind !== 'feature') return []
+      const { feature } = node
+      const below = nodesOf(node.children)
+      const item = designs.get(feature.id)
+      designs.delete(feature.id)
+      const design = item && itemNode(place, item, 'designs')
+      if (design) return [{ ...design, isFixed: true, ...(below.length > 0 ? { isGroup: true, children: [...(design.children.every(isHeading) ? [] : design.children), ...below] } : {}) }]
+      const name = names.get(feature.id) ?? null
+      if (name === null && below.length === 0) return []
+      const counted = name === null ? { flags: sumOf(below), suggestions: suggestedIn(below) } : { flags: NOTHING }
+      return [{ kind: 'place', key: `place:${feature.id}`, title: feature.title, href: name === null ? null : designDocPath(place.orgSlug, place.projectKey, name), ...counted, children: below, feature, name }]
+    })
+  const nodes = nodesOf(features)
+  // one whose feature is not in the tree comes last
+  return [...nodes, ...[...designs.values()].flatMap((item) => itemNode(place, item, 'designs') ?? []).map((node) => ({ ...node, isFixed: true }))]
+}
+/** Of a page that only holds others together, the headings say nothing that its own page does not say better. */
+const isHeading = (node: TreeNode): boolean => node.kind === 'more' || (node.kind === 'part' && node.part.number === null)
 const isFeatureDesign = (item: TreeItem): boolean => item.document?.featureId !== undefined
 
 /** Two of one title are told apart, whatever they are: a design, a feature and a product document stand near each other. A spec has its title alone. */
 function tellApart(nodes: TreeNode[]): TreeNode[] {
   const documents = [...eachNode(nodes)].flatMap(({ node }) => {
-    const document = node.kind === 'feature' ? node.feature : node.kind === 'item' ? node.item.document : undefined
+    const document = node.kind === 'feature' ? node.feature : node.kind === 'item' ? node.item.document : node.kind === 'place' && node.name !== null ? { title: node.title, name: node.name } : undefined
     return document ? [{ id: node.key, title: document.title, name: document.name, node }] : []
   })
   const titles = documentsApart(documents)
@@ -292,8 +326,9 @@ function nodesOfHalf(place: TreePlace, tree: SpecTree, items: readonly TreeItem[
     })
   const others = finish(top)
   if (half === 'designs') {
-    const children = featureDesignNodes(place, ofFeatures, items)
-    return children.length === 0 ? [...first, ...others] : [...first, ...others, { kind: 'features', key: FEATURE_DESIGNS_KEY, title: names.features, href: null, flags: sumOf(children), suggestions: suggestedIn(children), children }]
+    const children = tree.designPlaces ? designsByFeature(place, ofFeatures, items, tree.designPlaces) : featureDesignNodes(place, ofFeatures, items)
+    const designs = [...eachNode(children)].flatMap(({ node }) => (node.kind === 'item' ? [node] : []))
+    return children.length === 0 ? [...first, ...others] : [...first, ...others, { kind: 'features', key: FEATURE_DESIGNS_KEY, title: names.features, href: null, flags: sumOf(designs), suggestions: suggestedIn(designs), children }]
   }
   if (isOnePage) return [...first, ...ofFeatures, ...others]
   if (tree.features.length === 0) return [...first, ...others]
@@ -311,7 +346,8 @@ export function* eachNode(nodes: readonly TreeNode[], above: readonly TreeNode[]
 
 export interface OpenPlace {
   key: string
-  documentId: string
+  /** Null: the place of a design that nobody wrote yet. */
+  documentId: string | null
   above: readonly string[]
 }
 
@@ -323,8 +359,8 @@ export function openAt({ orgSlug, projectKey }: TreePlace, nodes: readonly TreeN
       if (node.kind === 'item' || node.kind === 'feature') {
         const href = node.kind === 'item' && node.item.spec ? specPath(orgSlug, projectKey, node.item.spec.slug) : node.href!
         if (path === href || path.startsWith(`${href}/`)) return { key: node.key, documentId: node.documentId, above }
-        if (node.kind === 'item') continue
       }
+      if (node.kind === 'place' && path === node.href) return { key: node.key, documentId: null, above }
       const found = find(node.children, [...above, node.key])
       if (found) return found
     }
@@ -342,7 +378,7 @@ const wordsOfNode = new WeakMap<TreeNode, string>()
 function hasWords(node: TreeNode, wanted: readonly string[]): boolean {
   let words = wordsOfNode.get(node)
   if (words === undefined) {
-    const more = node.kind === 'part' ? (node.part.id.startsWith('#') ? '' : node.part.id) : node.kind === 'folder' ? (node.folder.description ?? '') : node.kind === 'feature' ? node.feature.name : node.kind === 'item' ? (node.item.spec?.slug ?? node.item.document!.name) : ''
+    const more = node.kind === 'part' ? (node.part.id.startsWith('#') ? '' : node.part.id) : node.kind === 'folder' ? (node.folder.description ?? '') : node.kind === 'feature' ? node.feature.name : node.kind === 'place' ? (node.name ?? node.feature.name) : node.kind === 'item' ? (node.item.spec?.slug ?? node.item.document!.name) : ''
     words = searchWords(`${node.title} ${more}`)
     wordsOfNode.set(node, words)
   }
@@ -373,13 +409,14 @@ export function filterNodes(nodes: readonly TreeNode[], filter: TreeFilter, hits
     const shows = isRight && (isNamed || picked.length > 0)
     const isAsked = isNamed && wanted.length > 0
     const below = node.children.flatMap((child): TreeNode[] => {
-      if (child.kind === 'feature') return keep(ofDocument(child, isAsked))
+      if (child.kind === 'feature' || child.kind === 'item') return keep(ofDocument(child, isAsked))
+      if (child.kind === 'place') return walk([child], isAsked)
       if (child.kind !== 'changes') return []
       const children = child.children.flatMap((change) => ofDocument(change, isAsked) ?? [])
       return children.length === 0 ? [] : [{ ...child, children, onTheWay: true, startsOpen: true }]
     })
     if (!shows && below.length === 0) return null
-    const own = !shows ? [] : picked.length > 0 ? picked : node.children.filter((child) => child.kind !== 'feature' && child.kind !== 'changes')
+    const own = !shows ? [] : picked.length > 0 ? picked : node.children.filter((child) => child.kind === 'part' || child.kind === 'more')
     return { ...node, children: [...own, ...below], onTheWay: !shows, startsOpen: picked.length > 0 || below.length > 0 }
   }
   const walk = (among: readonly TreeNode[], isInFound: boolean): TreeNode[] =>
@@ -400,6 +437,13 @@ export function filterNodes(nodes: readonly TreeNode[], filter: TreeFilter, hits
 export function foundIn(nodes: readonly TreeNode[]): number {
   let count = 0
   for (const { node } of eachNode(nodes)) if ((node.kind === 'item' || node.kind === 'feature') && !node.onTheWay) count++
+  return count
+}
+
+/** DGN-5: how many places of designs that nobody wrote yet a filter found; they are no documents. */
+export function placesIn(nodes: readonly TreeNode[]): number {
+  let count = 0
+  for (const { node } of eachNode(nodes)) if (node.kind === 'place' && node.href !== null && !node.onTheWay) count++
   return count
 }
 
@@ -475,7 +519,7 @@ export function isOpenIn({ closed, toggled, closedHere }: TreeOpen, open: OpenPl
   return (node) => {
     if (here.has(node.key)) return !closedHere.has(node.key)
     if (node.kind === 'folder') return !closed.has(node.folder.id)
-    return toggled.get(node.key) ?? (areFeaturesOpen && (node.kind === 'features' || (node.kind === 'feature' && node.isGroup === true)))
+    return toggled.get(node.key) ?? (areFeaturesOpen && (node.kind === 'features' || node.kind === 'place' || ((node.kind === 'feature' || node.kind === 'item') && node.isGroup === true)))
   }
 }
 

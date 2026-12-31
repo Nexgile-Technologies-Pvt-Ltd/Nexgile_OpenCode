@@ -285,6 +285,23 @@ accounts under Account, Git accounts.
   the person under "Authorized GitHub Apps", ends it at GitHub. At another server, whoever manages the application there deletes it or makes a new
   secret: every access and renewal of it is then of no use.
 
+### cloud.dictation_languages
+
+Not a kill switch: the rollout of dictation in the person's language (EVR-3, [the guide](../cloud/dictation.md)), off by default. While it is on for an
+organisation, people choose the language, words appear while they speak, every long field has the microphone, and a person can have speech turned into text
+in the browser.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.dictation_languages --allow-org <slug> …`.
+- **When to take it away**: the microphone stops people from writing, or speech goes to a provider where it should not.
+  `bun run admin flags kill cloud.dictation_languages …`. It counts at the next flag read (10 seconds) for the routes, and in an open page when it asks for
+  its flags again.
+- **What people see**: the microphone of the chat as before, in English. Comments, Specs and the quick chat have none. **Settings, AI** has no section
+  Dictation.
+- **What keeps working**: the choice of an organisation where speech may go. Its workspaces keep to it, so that a rollback sends no speech to a provider
+  that somebody ruled out.
+- **To stop all speech to providers at once**: `update org_ai_policies set dictation = '{"kind":"browser"}', dictation_version = dictation_version + 1` for
+  the organisation, and raise `org_ai_settings.version`, or have an Owner choose **Only in the browser**.
+
 ### cloud.own_machines
 
 Not a kill switch: the rollout of machines that an organisation connects itself (MCH-9, [the guide](../cloud/own-machines.md),
@@ -303,7 +320,7 @@ in their own network, and a new workspace can run on one. Do not turn it on for 
 
 ### cloud.auto_review
 
-Not a kill switch: the rollout of the automatic review of pull requests (PRQ-1, [the guide](../cloud/automatic-review.md)), off by default. While it is on
+Not a kill switch: the rollout of the automatic review of pull requests with its rules, limits and numbers (PRQ-1, PRQ-2, [the guide](../cloud/automatic-review.md)), off by default. While it is on
 for an organisation, its Owners and Admins choose the repositories in Settings, Git; nothing is reviewed before that.
 
 - **To offer it**: to one organisation, `bun run admin flags set cloud.auto_review --allow-org <slug> …`. The organisation needs an AI connection.
@@ -330,6 +347,20 @@ on for an organisation, a thread in a workspace can get a machine of its own ([t
 - **Back on**: `--allow-org <slug>` again. A machine that sleeps starts with its disk.
 - **Before an older version of the platform is deployed**: turn it off and end every machine first. A version from before MCH-1 does not know the kind `thread` and
   does not delete their disks.
+
+### cloud.own_roles
+
+Not a kill switch: the rollout of roles that an organisation puts together itself (CTL-3, [the guide](../cloud/roles.md)), off by default. While it is
+on for an organisation, Settings has the page **Roles**, and the rights of an own role count for whoever has it.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.own_roles --enabled true --allow-org <slug> …`.
+- **When to take it away**: somebody can do more than their roles say, or people of an organisation with own roles are refused what they may do
+  (`authz_denied_total` goes up there). `bun run admin flags kill cloud.own_roles …`, or `--remove-allow-org <slug>` for one organisation.
+- **What people see**: the page Roles and "What may this person do?" are gone, and the routes answer 403 `feature_disabled`. Everybody has what their
+  built-in role gives, from their next request on: somebody with the role Viewer and an own role is a Viewer again, also in the workspaces that they
+  have open, within a minute.
+- **What keeps working**: the built-in roles, "May approve in Studio" and "May read the audit log". The roles and who has them stay stored.
+- **Back on**: the same command as for the offer. The roles count again, as they were.
 
 ### cloud.person_budgets
 
@@ -365,6 +396,25 @@ Not a kill switch: the rollout of systems in a customer's network for the comman
   `feature_disabled` for its list, and tries again every five minutes.
 - **What keeps working**: documents, Git servers and Jira through the same relay, and everything that a workspace reaches on the public internet.
 - **Back on**: `--allow-org <slug>` again. What was opened for whom is as it was, and so is the record of who used what.
+
+### cloud.personal_sign_ins
+
+Not a kill switch: the rollout of sources that each person signs in to with their own account (CTL-7, [the guide](../cloud/personal-sign-ins.md),
+[ADR 0049](../adr/0049-calls-with-a-persons-sign-in.md)), off by default. While it is on for an organisation, its Owners and Admins choose on the page of a
+source whether one sign-in is for all, each person has their own, or both. For a person it is on in the organisations where it is on.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.personal_sign_ins --allow-org <slug> …`. Nothing changes until an Owner or Admin
+  chooses for a source. For sources of Google, Microsoft and Slack the deployment needs its own clients (`GOOGLE_OAUTH_CLIENT_ID` and so on), as for the
+  sign-in of a workspace.
+- **When to take it away**: a call went out as somebody else, which must never happen; a token stood where it does not belong; or the calls slow the service
+  down (`person_source_calls_total`, and the log line `person_sources.call` with its duration).
+  `bun run admin flags kill cloud.personal_sign_ins …`, or `--remove-allow-org <slug>` for one organisation. To stop one source, an Owner or Admin signs
+  everybody out on its page.
+- **What people see**: the choice on the page of a source and the list under **Account**, **Connected apps** are gone. Within a minute each source has the
+  one sign-in of its workspace again. Where each person had their own there is none, and somebody signs in for the workspace. An answer that is under way
+  ends within 15 seconds.
+- **What keeps working**: every source with one sign-in for all.
+- **Back on**: `--allow-org <slug>` again. What was chosen and who is signed in is as it was.
 
 ### cloud.push
 
@@ -1054,6 +1104,10 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
 - **A new long recovery run reads the whole product first** ([../specs/recovery-runs.md](../specs/recovery-runs.md#how-the-tree-is-made)): agents read the
   code and the documents by themselves, as soon as somebody plans a run, and one of them makes that tree. Off, a new run is cut by folders as before. A run
   that began to read goes on until its tree is there; stop it on its page, or pause all with [`specs.recovery_runs`](#specsrecovery_runs).
+- **One page for each feature** ([../specs/features.md](../specs/features.md#one-page-for-each-feature)): Get started and New change write the requirements of a new
+  feature into its page, the tree shows each name once with the changes below it, and work items, design and tests come from that page. A card offers to join
+  features that have a second page of the same name (log lines `specs.one_page.*`). Off, new products get a feature and a spec again, the card is gone and joining is refused (403
+  `feature_disabled`). What was joined stays joined and its old address goes on leading to the feature; it can be taken back while the switch is on, for 30 days.
 - **Requirements in full depth** on the page of a feature: agents may propose a feature whose requirements have a story and numbered criteria
   ([../specs/features.md](../specs/features.md#a-requirement-in-full-depth)), people insert one from the page's menu, and numbers come by themselves
   (log line `specs.rule_numbers.given`). A finished spec suggests its requirements on its features word for word
@@ -1071,7 +1125,7 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
   ([../specs/ask-the-agent.md](../specs/ask-the-agent.md#longer-work)). Off, a new request has one answer of 3 minutes, as before. Work that goes on at
   that moment ends with its part; what is on its cards stays and can be created.
 - **A page that the agent proposed** is made with its text in one step, and the pages of a chat or a run are listed with their flags before
-  ([../specs/ask-the-agent.md](../specs/ask-the-agent.md#take-over-pages-that-the-agent-wrote)). Off, **Create** makes the page with its title, and its text
+  ([../specs/ask-the-agent.md](../specs/ask-the-agent.md#take-over-what-the-agent-wrote)). Off, **Create** makes the page with its title, and its text
   arrives as suggestions, as before; the three lists are refused (403 `feature_disabled`). Pages that were made with their text stay as they are.
 - **A long recovery run** reads Knowledge and the copied tickets beside the code, each criterion says where it comes from, and what no code does stands under
   "Only on paper" ([../specs/recovery-runs.md](../specs/recovery-runs.md#what-a-run-reads)). Off, a run that began with it reads the code alone from its next
@@ -3288,9 +3342,11 @@ Off by default until the owner turns it on (`set cloud.previews --enabled true`,
 - **Command and back on**: `set cloud.previews --enabled false`, or `set cloud.previews --deny-org <slug>` for one organisation, then
   `set cloud.previews --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
 - **What people see**: every preview address answers like one that never was. What is open, a WebSocket too, ends within ten seconds. Nobody can make an
-  address; the routes answer 403 `feature_disabled`.
+  address, change one or write a comment; the routes answer 403 `feature_disabled`. **Share** and **Settings, Previews** are not there.
 - **What keeps working**: the workspaces, their apps and the Browser panel. The addresses stay as they are and work again when it is back, if their time is
-  not over.
+  not over. A pull request that names one keeps the line until it is back.
+- **Less than all of it**: an administrator ends one address, those of one person or all under **Settings, Previews**, and says there with whom people may share
+  (`owners` and `editors` at `nobody` keeps new ones from being made and ends the open ones).
 ### cloud.prompt_hints
 
 - **For one organisation**: `bun run admin flags set cloud.prompt_hints --enabled true --allow-org <slug> …`

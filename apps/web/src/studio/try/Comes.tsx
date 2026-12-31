@@ -15,18 +15,20 @@ const momentOf = (value: string): string => (Number.isNaN(Date.parse(value)) ? v
 export function WhatComes({ shows: { as, parts, others, people, records, leftOut, facts, rights, versions = [] } }: { shows: Comes }) {
   const { t } = useTranslation()
   const hasTexts = !rights && versions.length === 0 && parts.some(({ title, text }) => title !== null || text !== null)
+  const isChange = parts.some(({ before }) => before !== undefined)
   const may = (right: string | null): string => (right === null ? t('studio.try.comes.may.nothing') : isMay(right) ? t(`studio.try.comes.may.${right}`) : right)
   const reasons = [...new Set(leftOut.map(({ why }) => why))]
   const whom = [...(hasTexts ? [] : parts.map(({ to, title }) => to ?? title ?? '')), ...others]
   return (
     <div className="flex min-w-0 flex-col gap-1" data-try-comes={parts.length}>
-      <p className="text-label-sm font-medium text-secondary">{t(hasTexts ? 'studio.try.comes.goesOut' : 'studio.try.comes.changes')}</p>
+      <p className="text-label-sm font-medium text-secondary">{t(hasTexts && !isChange ? 'studio.try.comes.goesOut' : 'studio.try.comes.changes')}</p>
       {as && <p dir="auto" className="wrap-anywhere">{t('studio.try.comes.as', { name: as.handle ?? as.name })}</p>}
-      {hasTexts && parts.map(({ to, title, text, files, described = [] }, nth) => (
+      {hasTexts && parts.map(({ to, title, text, before, files, described = [] }, nth) => (
         <div key={nth} className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-sunken p-2" data-comes-part={nth}>
           {to !== null && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t('studio.try.comes.to', { name: to })}</p>}
           {title !== null && <p dir="auto" className="font-semibold wrap-anywhere">{title}</p>}
-          {text !== null && <p dir="auto" tabIndex={0} role="group" aria-label={title ?? to ?? t('studio.try.comes.goesOut')} className="max-h-80 overflow-auto whitespace-pre-wrap wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-accent">{text}</p>}
+          {before !== undefined && <><p className="text-label-sm text-secondary">{t('studio.try.comes.now')}</p><p dir="auto" tabIndex={0} role="group" aria-label={t('studio.try.comes.now')} className="max-h-80 overflow-auto whitespace-pre-wrap wrap-anywhere text-secondary outline-none focus-visible:ring-2 focus-visible:ring-accent">{before}</p><p className="text-label-sm text-secondary">{t('studio.try.comes.then')}</p></>}
+          {text !== null && <p dir="auto" tabIndex={0} role="group" aria-label={title ?? to ?? t(before === undefined ? 'studio.try.comes.goesOut' : 'studio.try.comes.then')} className="max-h-80 overflow-auto whitespace-pre-wrap wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-accent">{text}</p>}
           {files.length > 0 && <p className="text-label-sm text-secondary">{t('studio.try.comes.files', { count: files.length })}</p>}
           {described.map((words, at) => <p key={at} dir="auto" className="text-label-sm text-secondary wrap-anywhere">{words === null ? t('studio.try.comes.notDescribed', { number: at + 1 }) : t('studio.try.comes.described', { number: at + 1, words })}</p>)}
         </div>

@@ -20,7 +20,7 @@ import { en } from '../support/session-checks.ts'
 import { loseAnswers, slowAnswer } from './support/lost-answers.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
 import { askedRelease, releasesPath } from './support/releases.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, studioPaths } from './support/studio.ts'
+import { ALL_ON, expectNoSidewaysScroll, leaveStudio, openStudio, studioPaths } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -48,7 +48,10 @@ test('with the keyboard: the name and the description', async ({ page, org }) =>
   await expect(heading(page, 'Refund a customer')).toBeVisible()
   await menu(page).focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('menuitem')).toHaveText([en('studio.project.about.heading'), en('studio.texts.title'), en('studio.project.copy.heading'), en('studio.store.putIn.menu'), en('studio.project.delete.menu')])
+  const entries = [en('studio.project.about.heading'), en('studio.texts.title'), en('studio.project.copy.heading'), en('studio.store.putIn.menu'), en('studio.project.delete.menu')]
+  // the shared texts are a part of the page with the skills then
+  const withEveryPart = [entries[0]!, en('studio.skills.title'), en('studio.access.menu'), entries[2]!, en('studio.asFile.save.title'), en('studio.asFile.take.menu'), ...entries.slice(3)]
+  await expect(page.getByRole('menuitem')).toHaveText(ALL_ON ? withEveryPart : entries)
   await expectAccessible(page)
   await shot(page, 'menu')
   await page.keyboard.press('Enter')
@@ -281,7 +284,11 @@ test('on a phone and at 320 px everything has its place, and a viewer has no men
     const theirs = await context.newPage()
     await signInAs(theirs, 'viewer@acme.test', projectPath(org, project))
     await expect(theirs.locator('[data-studio-project][data-ready]')).toBeVisible()
-    await expect(menu(theirs)).toHaveCount(0)
+    // whoever may see it reads who else may, and may save it as a file
+    if (ALL_ON) {
+      await menu(theirs).click()
+      await expect(theirs.getByRole('menuitem')).toHaveText([en('studio.access.menu'), en('studio.asFile.save.title')])
+    } else await expect(menu(theirs)).toHaveCount(0)
     await theirs.goto(studioPaths.home(org.slug))
     await expect(theirs.locator('[data-studio-home][data-ready]')).toBeVisible()
     await expect(theirs.locator('[data-studio-deleted]')).toHaveCount(0)

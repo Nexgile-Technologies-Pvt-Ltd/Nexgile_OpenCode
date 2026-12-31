@@ -30,3 +30,14 @@ BENCH_API_KEY=... bun bench/rule-reasons/run.ts --model <model> --prices <in>,<o
 The targets are the right ticket for 90 % of the rules that have one, and under 3 % of the others with a ticket of 80 or more.
 
 ## Measured
+
+2026-12-31, `scripted-0dee5eef` (the quick model of the measurements, US$0.30 and US$1.20 per million tokens), without thinking. 102 rules and 40 tickets, each way twice:
+
+| Known besides the words | Right ticket, without a model | Right ticket | Without a ticket, but got one with 80 or more | Cost |
+|---|---|---|---|---|
+| `lines` | 42 of 43 | 42 and 43 of 43 | 1 and 2 of 59 | US$0.013 |
+| `files` | 40 of 43 | 41 and 43 of 43 | 0 and 2 of 59 | US$0.012 to 0.013 |
+| `words` | 43 of 43 | 43 and 43 of 43 | 1 and 0 of 59 | US$0.010 |
+
+Together 255 of 258 (98.8 %) right, and 6 of 354 (1.7 %) with a ticket that nobody wrote for them. What it gets wrong are tickets about the same thing:
+"A link for a new password" for the rule that signs a customer out everywhere after a password was changed. The answers differ a little from run to run.

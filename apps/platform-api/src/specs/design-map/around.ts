@@ -23,6 +23,7 @@ import { wordingKey } from '../rule-certainty.ts'
 import type { Place, SystemMap } from './build.ts'
 import { NOTHING_AROUND, type AroundAsk, type AroundDifference, type AroundItem, type AroundRelease, type AroundWork, type DocumentPlace, type MapAround } from './known.ts'
 import { repositoryNames } from './read.ts'
+import { ofToday } from '../past-work/today.ts'
 
 /** Differences and items that are read: a project with more has them in their lists. */
 const ROWS = 2_000
@@ -174,7 +175,7 @@ async function releaseOf(tx: OrgTx, projectId: string, documents: readonly strin
       select (e ->> 'id')::uuid as id from spec_release_records r cross join lateral jsonb_array_elements(r.entries) e
       where r.org_id = ${tx.orgId} and r.release_id = ${release.id} and r.section = 'workItems' and e ->> 'status' = 'done')
     select ${itemColumns(tx)} from work_items i ${withSpec(tx)}
-    where i.org_id = ${tx.orgId} and i.project_id = ${projectId} and i.status = 'done' and s.deleted_at is null and i.id not in (select id from was)
+    where i.org_id = ${tx.orgId} and i.project_id = ${projectId} and i.status = 'done' and s.deleted_at is null and i.id not in (select id from was) and ${ofToday(tx, 'i')}
     order by i.number desc limit ${ROWS}`
   return { ...release, held: new Map(held.map((h) => [h.id, h.text])), done }
 }

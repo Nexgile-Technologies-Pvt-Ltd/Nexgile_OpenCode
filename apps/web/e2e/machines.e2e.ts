@@ -3,10 +3,12 @@
  *
  * With runner containers (`NEXGILE_DEV_RUNNERS=provider`; skips without them) this computer is the machine, behind the proxy of a made-up company that
  * opens each connection (`support/company.ts`): an owner pairs it on the page, a new workspace runs there, a thread in it fixes the failing test and its
- * pull request opens; the machine goes away and comes back, the workspace stops and starts on the same disk, and the machine is removed. On any stack, with
- * the platform's answers put in: what each state looks like, the keys, the refusals, who sees the page at all, and axe at 1440 and 390 px.
+ * pull request opens; the machine goes away for a minute and comes back, the workspace stops and starts on the same disk, and the machine is removed. A
+ * second one: its terminal answers a key as fast as one of ours, and an app that runs there has a preview address. On any stack, with the platform's answers put in: what each state looks like, the keys, the refusals, who sees the page at all, and axe at 1440 and 390 px.
  */
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Page, Route } from '@playwright/test'
 import type { Machine, MachineList } from '@nexgile/platform-client'
 import { GPU, id, key, machine as machineOf, withCards } from '../src/settings/__tests__/machines-fixtures'
@@ -23,7 +25,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { cardState, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
-import { asOwner, deleteWorkspaces, trustRepositories } from './support/workspace.ts'
+import { asOwner, createReadyWorkspace, deleteWorkspaces, trustRepositories } from './support/workspace.ts'
 
 const FLAG = 'cloud.own_machines'
 const MODELS = 'models.company.test'
@@ -37,6 +39,66 @@ const picture = async (page: Page, name: string, fullPage = false) => {
   if (process.env.NEXGILE_E2E_PICTURES) await page.screenshot({ path: `${process.env.NEXGILE_E2E_PICTURES}/${name}.png`, fullPage })
 }
 
+/** A company behind its proxy, and a machine that stands in it. The names lead to the servers of the stack: the machine finds none of them without the proxy. */
+async function companyWithMachine(): Promise<{ company: Company; machine: OwnMachine }> {
+  const [web, github] = [new URL(stack.web), new URL(stack.fakeGithub)]
+  const company = await new Company({
+    [web.host]: { port: Number(web.port) },
+    [DEV_GH_HOST]: { to: `https://localhost:${DEV_GH_HOST.split(':')[1]}` },
+    [`host.docker.internal:${github.port}`]: { port: Number(github.port) },
+    [`${MODELS}:443`]: { to: stack.fakeLlm },
+  }).open()
+  return { company, machine: new OwnMachine({ server: stack.web, name: 'build-01', proxy: company.proxy, certificates: company.certificates }) }
+}
+
+/** The terminal of a new chat, with the keyboard; its last line, and how long a key takes until it stands there (the middle of `keys`, in ms). */
+async function openTerminal(page: Page) {
+  await page.getByTestId('project-threads-button').click()
+  await page.getByTestId('threads-panel-new-chat').click()
+  await expect(page.getByRole('button', { name: en('shortcuts.sendMessage') })).toBeVisible()
+  await page.getByRole('button', { name: en('terminal.togglePane'), exact: true }).click()
+  await expect(page.locator('[data-terminal]').first()).toHaveAttribute('data-terminal-state', 'running', { timeout: 60_000 })
+  const rows = page.locator('[data-terminal-view] .xterm-rows')
+  const screen = async () => (await rows.locator('> div').evaluateAll(all => all.map(one => (one.textContent ?? '').replace(/\u00a0/g, ' ').trimEnd()))).join('\n').trimEnd()
+  const shows = (text: string | RegExp) => expect.poll(screen, { timeout: 30_000 }).toMatch(text)
+  await shows(/\$\s*$/)
+  await page.locator('[data-terminal-view]').first().click()
+  return {
+    async run(command: string, until: string | RegExp): Promise<void> {
+      await page.keyboard.type(command)
+      await page.keyboard.press('Enter')
+      await shows(until)
+    },
+    async keyDelay(keys = 40): Promise<number> {
+      const took: number[] = []
+      for (let i = 0; i < keys; i++) {
+        const letter = 'abcdefghij'[i % 10]!
+        await rows.evaluate((el, letter) => {
+          const text = () => el.textContent!.replace(/\s/g, '').length
+          const state = window as unknown as { keyTook: Promise<number> }
+          state.keyTook = new Promise((resolve) => {
+            const before = text()
+            window.addEventListener('keydown', (event) => {
+              if (event.key !== letter) return
+              const at = performance.now()
+              const seen = new MutationObserver(() => {
+                if (text() <= before) return
+                seen.disconnect()
+                resolve(performance.now() - at)
+              })
+              seen.observe(el, { childList: true, subtree: true, characterData: true })
+            }, { capture: true, once: true })
+          })
+        }, letter)
+        await page.keyboard.press(letter)
+        took.push(await page.evaluate(() => (window as unknown as { keyTook: Promise<number> }).keyTook))
+      }
+      await page.keyboard.press('Control+U')
+      return took.sort((a, b) => a - b)[Math.floor(keys / 2)]!
+    },
+  }
+}
+
 test.describe('with a real machine', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
   test.setTimeout(600_000)
@@ -46,15 +108,7 @@ test.describe('with a real machine', () => {
     const repo = repositories[0]!.fullName
     await setFlag(FLAG, '--allow-org', org.slug)
     await asOwner(org, client => client.call('orgs.egress.set', { params: { orgId: org.id }, body: { allowedHosts: [MODELS] } }))
-    const [web, github] = [new URL(stack.web), new URL(stack.fakeGithub)]
-    // The names of the company and where they lead. The machine finds none of them without its proxy
-    const company = await new Company({
-      [web.host]: { port: Number(web.port) },
-      [DEV_GH_HOST]: { to: `https://localhost:${DEV_GH_HOST.split(':')[1]}` },
-      [`host.docker.internal:${github.port}`]: { port: Number(github.port) },
-      [`${MODELS}:443`]: { to: stack.fakeLlm },
-    }).open()
-    const machine = new OwnMachine({ server: stack.web, name: 'build-01', proxy: company.proxy, certificates: company.certificates })
+    const { company, machine } = await companyWithMachine()
     try {
       // 1. The page makes a key, and says so when the machine is there
       await page.goto(machinesPage(org))
@@ -104,7 +158,7 @@ test.describe('with a real machine', () => {
       expect((await fakeGithub.pullRequests(repo)).filter(pr => pr.state === 'open' && pr.head.ref === branch)).toHaveLength(1)
       expect(await fakeGithub.readFile(repo, GREET_PATH, branch)).toContain("name.trim() || 'world'")
       await picture(page, 'machines-pull-request')
-      expect(company.asked).toEqual(expect.arrayContaining([web.host, DEV_GH_HOST, `${MODELS}:443`]))
+      expect(company.asked).toEqual(expect.arrayContaining([new URL(stack.web).host, DEV_GH_HOST, `${MODELS}:443`]))
 
       // 4. The company's network is away while the workspace is open: each page says so, and goes on by itself when it is back
       const banner = page.getByText(en('transport.cloud.machineAway'), { exact: true })
@@ -120,8 +174,8 @@ test.describe('with a real machine', () => {
       await opener.goto(workspaceUrl)
       await expect(opener.locator('[data-runs-on="away"]')).toBeVisible({ timeout: 20_000 })
       await picture(opener, 'machines-away-opened')
-      // long enough for the pages to have grown slow to try again
-      await expect(state).toHaveText(/ (?:[3-5]\d sec|\d+ min)$/, { timeout: 90_000 })
+      // a minute: long enough for the pages to have grown slow to try again
+      await expect(state).toHaveText(/ (?:5\d sec|\d+ min)$/, { timeout: 100_000 })
       company.back()
       const back = Date.now()
       await expect(banner).toHaveCount(0, { timeout: 20_000 })
@@ -177,6 +231,56 @@ test.describe('with a real machine', () => {
       await company.close()
       await setFlag(FLAG, '--remove-allow-org', org.slug)
       if (process.env.NEXGILE_E2E_PICTURES) console.log(JSON.stringify({ refused: company.refused, said: machine.said.slice(-40) }, null, 1))
+    }
+  })
+
+  test('a key in its terminal shows as fast as on a runner of ours, and an app that runs there has a preview address', async ({ page, org, fakeGithub, fakeModel, consoleGuard, requestGuard }) => {
+    const [flags, target] = [[FLAG, 'cloud.previews'], { orgId: org.id }]
+    for (const flag of flags) await setFlag(flag, '--allow-org', org.slug)
+    await asOwner(org, client => client.call('orgs.egress.set', { params: target, body: { allowedHosts: [MODELS] } }))
+    const { company, machine } = await companyWithMachine()
+    try {
+      const { key } = await asOwner(org, client => client.call('machines.keys.create', { params: target, body: {} }))
+      await machine.type('pair', key, '--no-service')
+      machine.start()
+      await expect.poll(async () => (await asOwner(org, client => client.call('machines.list', { params: target }))).items[0]?.isReady, { timeout: 60_000 }).toBe(true)
+
+      const model = { baseUrl: `https://${MODELS}/v1`, model: fakeModel.model }
+      const files = { 'diary.py': readFileSync(join(import.meta.dirname, 'support', 'preview-apps', 'diary.py'), 'utf8') }
+      await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel, guard: consoleGuard }, { name: 'ours' })
+      const ours = await (await openTerminal(page)).keyDelay()
+      const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model, guard: consoleGuard }, { name: 'theirs', files, runsOn: 'own_machines' })
+      const terminal = await openTerminal(page)
+      const theirs = await terminal.keyDelay()
+      console.log(`a key took ${ours.toFixed(1)} ms on a runner of ours, and ${theirs.toFixed(1)} ms on the machine behind its proxy`)
+      expect(theirs - ours).toBeLessThan(60)
+
+      await terminal.run('clear; python3 diary.py 8000 &', /localhost:8000/)
+      const place = { ...target, workspaceId: workspace.id }
+      const { preview } = await platformClient(page.request).call('previews.create', { params: place, body: { port: 8000, audience: 'org', namesVisitors: false } })
+      const app = await page.context().newPage()
+      app.setDefaultTimeout(30_000)
+      requestGuard.allow(new URL(preview.url).origin)
+      await app.goto(preview.url)
+      await app.getByLabel('Your name').fill('Olivia')
+      await app.getByRole('button', { name: 'Sign in' }).click()
+      await expect(app.getByRole('heading', { level: 1 })).toHaveText('The diary of Olivia')
+      await expect(app.locator('#live')).toHaveText('connected')
+      await app.getByLabel('File').setInputFiles({ name: 'song.txt', mimeType: 'text/plain', buffer: Buffer.alloc(3_000_001, 'a') })
+      await app.getByRole('button', { name: 'Upload' }).click()
+      await expect(app.locator('#bytes')).toHaveText(/^3000\d{3}$/)
+      await app.goBack()
+      await expect(app.locator('#live')).toHaveText('connected')
+      await picture(app, 'machines-preview')
+      // It ends: what is open is cut there too
+      await platformClient(page.request).call('previews.end', { params: { ...place, previewId: preview.id } })
+      await expect(app.locator('#live')).toHaveText(/^closed /, { timeout: 12_000 })
+      await app.close()
+    } finally {
+      await deleteWorkspaces(org)
+      await machine.remove()
+      await company.close()
+      for (const flag of flags) await setFlag(flag, '--remove-allow-org', org.slug)
     }
   })
 })

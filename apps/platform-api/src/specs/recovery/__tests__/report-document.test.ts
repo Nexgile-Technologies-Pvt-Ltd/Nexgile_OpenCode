@@ -41,6 +41,16 @@ const rowsOf = (blocks: readonly TreeBlock[]) => blocks.flatMap((b) => (b.type =
 const paragraphs = (blocks: readonly TreeBlock[]) => blocks.flatMap((b) => (b.type === 'paragraph' ? [say(b.inline)] : []))
 const items = (blocks: readonly TreeBlock[]) => blocks.flatMap((b) => (b.type === 'list' ? b.items.map((i) => paragraphs(i)[0]!) : []))
 
+test('of a product that nobody had built it speaks of no code and of no files (WHL-7)', () => {
+  const over = { leftOut: [{ why: 'not_wanted' as const, text: 'Paying is not part of it.', files: 0, names: [] }, { why: 'person' as const, text: null, files: 0, names: ['Export'] }] }
+  const [isNew, isOld] = [tree({ ...over, newProduct: true }), tree(over)]
+  expect(heads(isNew)).toContain('Documents say something else, 0')
+  expect(paragraphs(isNew)).toContain('Your documents say the same.')
+  expect(items(below(isNew, 'What was left out'))).toEqual(['Not wanted, says a source: Paying is not part of it', 'Left out by a person (Export)'])
+  expect(heads(isOld)).toContain('Documents and code differ, 0')
+  expect(items(below(isOld, 'What was left out'))[0]).toBe('Not wanted, says a source: Paying is not part of it. 0 files')
+})
+
 describe('the head of the report', () => {
   const head = (over: Partial<RecoveryReport>) => reportHead(report(over), words)
   const written = (over: Partial<RecoveryReport['written']>) => ({ written: { ...report().written, ...over } })

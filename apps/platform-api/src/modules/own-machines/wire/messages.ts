@@ -16,7 +16,8 @@
  * | From | `k` | What it is |
  * | --- | --- | --- |
  * | platform | `call` | one piece of work: a `MachineCall`, then one `CallAnswer` |
- * | platform | `ws` | a WebSocket of the runner `ref`: the messages go through as they are |
+ * | platform | `ws` | a WebSocket of the runner `ref`: `WS_OPENED` once it is open, then the messages go through as they are |
+ * | platform | `preview` | a visitor of an app that runs in the workspace of the runner `ref` (docs/cloud/previews.md): a `PreviewAsk` and its body, then a `PreviewAnswer` and its body; for a WebSocket `openedWith`, then the messages as they are |
  * | platform | `health` | whether the runner `ref` is there: one `HealthAnswer` |
  * | platform | `moving` | this copy of platform-api stops: connect once more, and then leave this one |
  * | program | `http` | a request of a runner to the platform (its internal listener): `HttpAsk` in the header, the body, then `HttpAnswer` and its body |
@@ -99,8 +100,14 @@ export const signedText = (of: { platform: string; nonce: string; certificate: s
 
 /** Of a WebSocket, passed on to the runner. Everything else stays where it is. */
 export const WS_HEADERS = ['authorization', 'sec-websocket-protocol', 'x-request-id', 'traceparent'] as const
-/** The first message of the machine on a stream with a WebSocket: the runner opened it. When it does not, the stream is closed. */
+/** The first message of the machine on a stream with a WebSocket: the runner opened it, and speaks the subprotocol behind the space. When it does not open, the stream is closed. */
 export const WS_OPENED = 'open'
+export const openedWith = (protocol: string): string => (protocol ? `${WS_OPENED} ${protocol}` : WS_OPENED)
+/** The subprotocol of a WebSocket that is open ('' for none); null: this is another message. */
+export function protocolOfOpened(message: string | Uint8Array): string | null {
+  if (typeof message !== 'string') return null
+  return message === WS_OPENED ? '' : (/^open ([!#$%&'*+.^_`|~0-9A-Za-z-]{1,200})$/.exec(message)?.[1] ?? null)
+}
 /** Of a request of a runner, passed on to the platform, and of its answer. */
 export const HTTP_HEADERS = ['authorization', 'accept', 'content-type', 'content-length', 'idempotency-key', 'x-request-id', 'traceparent', 'user-agent', 'content-encoding', 'git-protocol', 'mcp-session-id', 'mcp-protocol-version', 'last-event-id'] as const
 export const HTTP_ANSWER_HEADERS = ['content-type', 'content-length', 'cache-control', 'retry-after', 'content-encoding', 'www-authenticate', 'mcp-session-id', 'x-request-id', 'allow'] as const
@@ -110,6 +117,7 @@ const Headers_ = z.record(z.string().max(60), z.string().max(16_384))
 export const StreamOpen = z.discriminatedUnion('k', [
   z.object({ k: z.literal('call') }),
   z.object({ k: z.literal('ws'), ref: Ref, headers: Headers_ }),
+  z.object({ k: z.literal('preview'), ref: Ref }),
   z.object({ k: z.literal('health'), ref: Ref }),
   z.object({ k: z.literal('moving') }),
   z.object({ k: z.literal('http'), workspace: Uuid, method: z.enum(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']), path: z.string().max(4_096).regex(/^\/[\x21-\x7e]*$/), headers: Headers_ }),
@@ -120,6 +128,19 @@ export type StreamOpen = z.infer<typeof StreamOpen>
 
 export const HttpAnswer = z.object({ status: z.number().int().min(200).max(599), headers: Headers_ })
 export type HttpAnswer = z.infer<typeof HttpAnswer>
+
+// ---- apps that run in a workspace ----
+
+/** As they came, in their order: an app may send `set-cookie` more than once. */
+const HeaderList = z.array(z.tuple([z.string().max(200), z.string().max(65_536)])).max(500)
+/** `path`: the visitor's own, with its query. The runner checks the token among the headers, which says for which app this is. */
+export const PreviewAsk = z.object({ method: z.string().max(20).regex(/^[A-Z]+$/), path: z.string().max(65_536).regex(/^\/[\x21-\x7e]*$/), headers: HeaderList, isSocket: z.boolean() })
+export type PreviewAsk = z.infer<typeof PreviewAsk>
+export const PreviewAnswer = z.object({ status: z.number().int().min(200).max(599), headers: HeaderList })
+export type PreviewAnswer = z.infer<typeof PreviewAnswer>
+/** Of one connection, and what the client and the server of the next one write themselves. */
+const OF_ONE_CONNECTION = new Set(['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'expect', 'host', 'sec-websocket-key', 'sec-websocket-version', 'sec-websocket-extensions', 'sec-websocket-accept'])
+export const headersToPassOn = (headers: Headers): Array<[string, string]> => [...headers].filter(([name]) => !OF_ONE_CONNECTION.has(name))
 
 /** `status`: what the runner's health answered; null: nobody answered. */
 export const HealthAnswer = z.object({ status: z.number().int().min(100).max(599).nullable(), body: z.string().max(16_384) })

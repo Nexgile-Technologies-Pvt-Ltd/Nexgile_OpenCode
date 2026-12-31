@@ -1065,6 +1065,8 @@
   padding-inline: .375rem;
   vertical-align: baseline;
   font-size: inherit;
+  /* as the words of such a link: its colour alone does not tell it from the sentence */
+  font-weight: 500;
 }
 .spec-editor .spec-editor-content a.spec-mention-chip:is(:hover, :focus-visible) {
   background: var(--accent-tint);

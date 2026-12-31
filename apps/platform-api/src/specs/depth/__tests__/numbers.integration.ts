@@ -509,6 +509,19 @@ describe('who sees it', () => {
     expect(JSON.stringify(res.body)).not.toMatch(/pricing|secret|PRI/)
     // the case list that counts is the project's for them too
     expect(body.items[0]!.depth.unchecked).toBe(ALL)
+    // the code is not theirs to see: that there is some makes a feature built, for them as for everybody
+    const stage = async () => {
+      const { items } = FeaturesNumbers.parse((await read(projectId, P.supplier)).body)
+      const drafts = await w.t.db.withOrg(A, (tx) => draftFeatures(tx, projectId, [theirs]), { userId: P.supplier.userId, areas: true })
+      return [items[0]!.work, items[0]!.isBuilt, items[0]!.code, drafts.size]
+    }
+    expect(await stage()).toEqual(['not_built', false, { paths: [], count: 0 }, 1])
+    await w.t.admin`with s as (insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, wording_key, source, created_at, activated_at)
+        values (gen_random_uuid(), ${A}, ${projectId}, ${theirs}, 'REQ-SHI-001', 'A place', 'code', ${'b'.repeat(64)}, 'agent', now(), now()) returning id, org_id, project_id)
+      insert into requirement_source_code (source_id, org_id, project_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at)
+        select id, org_id, project_id, 'octo/shop', 'src/secret-place.ts', 1, 2, ${'a'.repeat(40)}, 'x', 'checked', now() from s`
+    expect(await stage()).toEqual(['built', true, { paths: [], count: 0 }, 0])
+    expect(JSON.stringify((await read(projectId, P.supplier)).body)).not.toContain('secret-place')
   })
 
   test('while the switch is off nobody gets them, and the list of features is as before', async () => {

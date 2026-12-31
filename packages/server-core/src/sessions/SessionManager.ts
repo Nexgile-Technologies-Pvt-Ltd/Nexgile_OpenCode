@@ -1050,8 +1050,20 @@ export class SessionManager implements ISessionManager {
     return connectionRecovery.recoverMissingSessionConnection.call(this, sessionId)
   }
 
-  getOrCreateAgent(managed: ManagedSession): Promise<AgentInstance> {
-    return agentFactory.getOrCreateAgent.call(this, managed)
+  async getOrCreateAgent(managed: ManagedSession): Promise<AgentInstance> {
+    // One after the other: a second call while the agent is made (`warmAgent`) would make a second one
+    while (managed.agentInMaking) await managed.agentInMaking.catch(() => undefined)
+    const making = agentFactory.getOrCreateAgent.call(this, managed)
+    managed.agentInMaking = making
+    try {
+      return await making
+    } finally {
+      managed.agentInMaking = undefined
+    }
+  }
+
+  warmAgent(sessionId: string): Promise<void> {
+    return sendMessageModule.warmAgent.call(this, sessionId)
   }
 
   flagSession(sessionId: string): Promise<void> {

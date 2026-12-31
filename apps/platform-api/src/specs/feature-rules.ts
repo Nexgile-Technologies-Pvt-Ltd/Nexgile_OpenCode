@@ -67,6 +67,7 @@ import { knownDifferencesShown } from './source-changes/switch.ts'
 import { getSpecRow, limitReached, type SpecsChangeActor, type SpecsContext } from './store.ts'
 import { movedTo, movedWords } from './word-changes/moved.ts'
 import { uuidArray } from './work-items/rules.ts'
+import { ofToday } from './past-work/today.ts'
 
 export const FEATURE_RULES_FLAG = 'specs.rule_states'
 export const FEATURE_RULES_HANDLER = 'features.rules'
@@ -143,7 +144,7 @@ const LINK_COLUMNS = (tx: OrgTx) => tx.fragment`
   c.id, c.rule_id as "ruleId", c.spec_id as "specId", s.slug, s.title, c.criterion_id as "criterionId", c.criterion_gone_at is not null as "criterionGone", c.criterion_text as "criterionText", c.action, c.reason, c.status, c.landed_at as "landedAt",
   c.source, c.created_by as "createdBy", c.created_at as "createdAt", s.workflow, s.finished_at as "finishedAt", s.finish_count as "finishCount",
   s.deleted_at is not null as deleted,
-  coalesce((select array_agg(distinct i.status) from work_items i where i.org_id = s.org_id and i.spec_id = s.id), '{}') as statuses`
+  coalesce((select array_agg(distinct i.status) from work_items i where i.org_id = s.org_id and i.spec_id = s.id and ${ofToday(tx, 'i')}), '{}') as statuses`
 
 const stateOf = (r: Pick<LinkRow, 'workflow' | 'statuses' | 'deleted' | 'finishCount'>): SpecRuleState =>
   specRuleState({ workflow: r.workflow, items: r.statuses.map((status) => ({ status })), deleted: r.deleted, finishCount: r.finishCount })
@@ -732,7 +733,7 @@ export async function specProgress(tx: OrgTx, specIds: readonly string[]): Promi
   if (specIds.length === 0) return new Map()
   const rows = await tx.named('specs.rule_changes.progress')<{ id: string } & Pick<LinkRow, 'workflow' | 'statuses' | 'deleted' | 'finishCount' | 'finishedAt'>>`
     select s.id, s.workflow, s.finished_at as "finishedAt", s.finish_count as "finishCount", s.deleted_at is not null as deleted,
-           coalesce((select array_agg(distinct i.status) from work_items i where i.org_id = s.org_id and i.spec_id = s.id), '{}') as statuses
+           coalesce((select array_agg(distinct i.status) from work_items i where i.org_id = s.org_id and i.spec_id = s.id and ${ofToday(tx, 'i')}), '{}') as statuses
     from specs s where s.org_id = ${tx.orgId} and s.id = any(${uuidArray([...new Set(specIds)])}::uuid[])`
   return new Map(rows.map((r) => [r.id, { state: stateOf(r), finishedAt: r.finishedAt }]))
 }

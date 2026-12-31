@@ -12,6 +12,7 @@ import { examplesOf } from '@nexgile/agent-spec/trial'
 import { type AskerOfBudget, isOwnOf, OverBudget, toldOf } from '../budgets/index.ts'
 import { harmDesk } from '../content-checks/harm/desk.ts'
 import { wordsForHarms } from '../content-checks/harm/held.ts'
+import { saysBroken, saysToWriter } from '../content-checks/judged/words.ts'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import type { AppEntry, Json, JsonObject } from '../contracts/index.ts'
 import { type BroughtFiles, fieldOf, type FileFieldProblem, fileIdsIn, type FilePlace, filePlaces, fileProblems, isWaiting, withFilesBeside } from '../files/index.ts'
@@ -20,6 +21,7 @@ import { spelled } from '../ledger/key.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import { tellOfRefused } from '../people/harm.ts'
+import { tellOfNotLetIn } from '../people/rules.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
   addRun, addSeries, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
@@ -511,10 +513,16 @@ export class Starts {
     const hides = note.found.length > 0
     if (note.verdict === 'refuse') {
       const harms = (note.harms ?? []).filter(({ rule }) => rule === 'refuse')
-      const why = harms.length > 0 ? `The rules of the area do not let this input in, because it has ${wordsForHarms(harms)}.` : 'The rules of the area do not let this input in.'
+      const broken = harms.length > 0 ? null : saysBroken(note)
+      const why = broken ?? (harms.length > 0 ? `The rules of the area do not let this input in, because it has ${wordsForHarms(harms)}.` : 'The rules of the area do not let this input in.')
       const refusal = await this.refuse(asked, row.id, 'content_refused', note.refusedBy ? `The check "${note.refusedBy.name}" does not let this input in: ${note.refusedBy.reason}` : why)
-      if (harms.length === 0) return { hides, refusal }
       const { store, clock, harm = harmDesk() } = this.options
+      if (!asked.isTrial) await store.inArea(areaId, (tx) => tellOfNotLetIn(tx, { start: row.id, package: row.package }, note, clock.now()), 'starts.rules')
+      if (harms.length === 0) {
+        // the sentence goes to whoever wrote it alone, and never into the list of the problems
+        const say = note.refusedBy ? null : saysToWriter(note, JSON.stringify(input))
+        return { hides, refusal: { ...refusal, ...(say !== null && { say }) } }
+      }
       // a trial is of whoever tries it, and nobody is in danger
       if (!asked.isTrial) await store.inArea(areaId, (tx) => tellOfRefused(tx, { from: { trigger: row.id }, by: asked.by.kind === 'person' ? asked.by.id : null, harms, tells: harm.tells(areaId), at: clock.now() }), 'starts.harm')
       return { hides, refusal: { ...refusal, say: harm.answer(areaId, harms, JSON.stringify(input)) } }

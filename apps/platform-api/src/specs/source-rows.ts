@@ -110,7 +110,7 @@ async function joinSourcesInTx(tx: OrgTx, documentId: string, joined: ReturnType
       and exists (select 1 from requirement_sources o where o.org_id = r.org_id and o.document_id = r.document_id and o.anchor = c."into" and o.id <> r.id
         and o.removed_at is null and o.activated_at is not null and o.anchor_gone_at is null
         and (o.kind, o.created_at, o.activated_at) = (r.kind, r.created_at, r.activated_at)
-        and (o.created_by, o.file_id, o.quote_sha256, o.url, o.ref_id) is not distinct from (r.created_by, r.file_id, r.quote_sha256, r.url, r.ref_id))`
+        and (o.created_by, o.file_id, o.quote_sha256, o.url, o.ref_id, o.part) is not distinct from (r.created_by, r.file_id, r.quote_sha256, r.url, r.ref_id, r.part))`
 }
 
 /** The sources that count in a document now, as a version keeps them: `[{ id, a: the place }]`. `documentId`: an id, or a column of the caller's statement. */

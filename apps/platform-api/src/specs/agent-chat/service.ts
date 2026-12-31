@@ -56,7 +56,6 @@ import {
   extractAgentChatProposals,
   parseAgentChatCitations,
   removeAgentChatMarkers,
-  renderAgentChatAnswers,
   resolveAgentChatProposalLinks,
   withoutProposalIds,
   type AgentChatRawProposal,
@@ -96,6 +95,7 @@ import { readLiveDocument } from '../collab/index.ts'
 import { withLater } from '../flags/add.ts'
 import { lookAtFlagsLater } from '../flags/queue.ts'
 import { raiseFlags } from '../flags/raise.ts'
+import { lookAtNewDesign } from '../flags/settled.ts'
 import { flagsOfProposal, flagsOn } from '../flags/stored.ts'
 import { FOLDERS_FLAG } from '../folders/service.ts'
 import { askAboutCard } from '../restricted/cards.ts'
@@ -135,6 +135,7 @@ import { goesOverParts, isAtWork, WORK_WATCH_MS, type StoredWork } from './work.
 import { guestAgentUse, type GuestAgentUse } from './guest-limit.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
 import {
+  becomesDesignOf,
   applyItemChanges,
   applyTargetChange,
   createProposedDocument,
@@ -162,6 +163,7 @@ import {
 import { criteriaNow, featureCriteriaNow, refuseGoneCriteria, rewordedSince } from './drafted-from.ts'
 import { agreedChange, notChangeable } from './new-change.ts'
 import { STARTER_FLAGS } from '../starter-templates.ts'
+import { answersText, asksPerson } from './asked.ts'
 import { checkedAnswers } from './questions.ts'
 import { deliverSteer, enqueueQueueStart, startQueuedIn, storeWaiting, type QueuedStart } from './queue.ts'
 import { mayOnTests } from '../../testing/authz.ts'
@@ -171,6 +173,8 @@ import { citedReleases, finalCodeRead } from './code-read.ts'
 import { endHelpers } from './helpers.ts'
 import { endSteps } from './steps.ts'
 import { cardTakenBack, giveItemsBack, takeCasesBack, takeItemsBack, type CardUndo, type TakenBackOut, type WithUndo } from './take-back.ts'
+import { FULL_DEPTH_FLAG } from '../full-depth.ts'
+import { chatOfSent } from '../page-sends/store.ts'
 import { isWrittenPage, placeTakenSources, takenPage } from './with-text.ts'
 import { lastMessage, lockMessageAndChat, notifyAnswer, ownChat, readChat, readMessage, shownProposals, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 import { requireBudget } from '../../modules/usage/budget-gate.ts'
@@ -735,10 +739,10 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       let carriesOutPlan = false
       if (opts.answers) {
         const card = await lastMessage(tx, chatId)
-        if (!card || card.id !== opts.answers.messageId || card.role !== 'agent' || card.status !== 'done' || !card.questions) throw new ApiError('questions_closed')
-        answers = checkedAnswers(card.questions, opts.answers)
+        if (!card || card.id !== opts.answers.messageId || card.role !== 'agent' || card.status !== 'done' || !asksPerson(card)) throw new ApiError('questions_closed')
+        answers = checkedAnswers(card.questions ?? [], opts.answers, card.taken)
         carriesOutPlan = card.planOnly && !answers.skipped
-        question = fitText(renderAgentChatAnswers(card.questions, answers), AGENT_CHAT_LIMITS.textChars)
+        question = fitText(answersText(card, answers), AGENT_CHAT_LIMITS.textChars)
       }
       const nowMs = env.now()
       const { caps, fellBack } = await turnRoom(env, tx, chat, actor.userId, skillIds[0] ?? null, nowMs, { plans: planOnly || carriesOutPlan, planOnly, task, text: opts.answers ? null : question, answers: opts.answers !== undefined && opts.answers.skipped !== true })
@@ -1201,7 +1205,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
       steps_seq = case when ${stepsEnded > 0} then seq + ${stepsEnded} else steps_seq end,
       helpers_seq = case when ${helpersEnded > 0} then seq + ${stepsEnded + helpersEnded} else helpers_seq end,
       citations = ${JSON.stringify(citations)}::text::jsonb, proposals = ${JSON.stringify(proposals)}::text::jsonb,
-      questions = case when ${input.status}::text = 'done' then questions end, code_read = ${codeRead}::text::jsonb,
+      questions = case when ${input.status}::text = 'done' then questions end, taken = case when ${input.status}::text = 'done' then taken end, code_read = ${codeRead}::text::jsonb,
       knowledge_read = ${knowledgeRead.length > 0 ? JSON.stringify(knowledgeRead) : null}::text::jsonb,
       cost_usd = ${costUsd}::numeric, model = ${model}, tool_calls = ${toolCalls}::int, tools_unreachable = ${toolsUnreachable}, finished_at = ${at},
       work = ${work ? JSON.stringify(work) : null}::text::jsonb, work_beat_at = null
@@ -1315,9 +1319,9 @@ function partEnded(env: AgentChatEnv, now: { chat: AgentChatRow; message: AgentC
 }
 
 /** What came of a request to write: `written`, `asked` (it ended with questions to the person), `stopped` (the person did), or `nothing`. */
-export function writingOutcome(answer: Pick<AgentChatMessageRow, 'proposals' | 'questions' | 'pages' | 'writes'>, status: FinishTurnInput['status']): 'written' | 'asked' | 'stopped' | 'nothing' {
+export function writingOutcome(answer: Pick<AgentChatMessageRow, 'proposals' | 'questions' | 'taken' | 'pages' | 'writes'>, status: FinishTurnInput['status']): 'written' | 'asked' | 'stopped' | 'nothing' {
   if (answer.proposals.length > 0 || answer.writes > 0 || answer.pages.some((p) => p.written.length > 0)) return 'written'
-  return answer.questions !== null ? 'asked' : status === 'canceled' ? 'stopped' : 'nothing'
+  return asksPerson(answer) ? 'asked' : status === 'canceled' ? 'stopped' : 'nothing'
 }
 
 /** AGT-9: hands the turn of a message that waited to the runner, once its transaction committed (never throws). */
@@ -1441,6 +1445,8 @@ export interface ApplyInput {
   change?: ApplyAgentChatProposalBody['change']
   /** BIG-2: the page as the person changed it while they read it. */
   text?: string | undefined
+  /** BIG-3: the actor is not the person of the chat; the page was sent to them (page-sends/). */
+  isSent?: boolean
   actor: ChatActor
   /** SPC-10's context of the request (work items). */
   workItems: WorkItemsContext
@@ -1448,6 +1454,17 @@ export interface ApplyInput {
   specs: SpecsContext
   /** TST-1's context of the request (TST-2: the Draft test cases Create drafts makes); without it, 503 `unavailable`. */
   tests?: TestsEnv
+  /** BIG-3: the page is one of many that were taken over with one press (page-takes/). */
+  together?: Together
+}
+
+/** What a press on many pages does with each of them, in the transaction of the page. */
+export interface Together {
+  /** With the answer held, before anything is made. What it throws leaves the page as it was. */
+  before(tx: OrgTx, page: { chat: AgentChatRow; message: AgentChatMessageRow; proposal: DocumentProposal }): Promise<void>
+  made(tx: OrgTx, page: { proposal: DocumentProposal; created: NonNullable<AgentChatApplied['created']> }): Promise<void>
+  /** The page is there. The search, the rules and the counts still have to hear of it: `hear` tells them, while the next page is made. */
+  after(hear: () => Promise<boolean>): void
 }
 
 export interface Applied {
@@ -1455,9 +1472,9 @@ export interface Applied {
   proposal: AgentChatProposal
 }
 
-/** The proposal of an answer of the caller's chat, with the answer locked; 404 for anything else. */
+/** The proposal of an answer of the caller's chat, or a page that was sent to them, with the answer locked; 404 for anything else. */
 async function lockedProposal(tx: OrgTx, input: ApplyInput): Promise<{ chat: AgentChatRow; message: AgentChatMessageRow; proposal: AgentChatProposal }> {
-  const chat = await ownChat(tx, input.chatId, input.actor.userId)
+  const chat = input.isSent ? await chatOfSent(tx, input, input.actor.userId) : await ownChat(tx, input.chatId, input.actor.userId)
   const message = await readMessage(tx, input.messageId, { lock: true })
   if (!message || message.chatId !== chat.id || message.role !== 'agent') throw new ApiError('not_found')
   const proposal = message.proposals.find((p) => p.id === input.proposalId)
@@ -1498,7 +1515,7 @@ function auditTargetOf(proposal: AgentChatProposal, applied: AgentChatApplied | 
 
 type CardAction = 'specs.agent_chat.proposal_applied' | 'specs.agent_chat.proposal_taken_back'
 
-async function auditApplied(env: AgentChatEnv, tx: OrgTx, input: ApplyInput, chat: AgentChatRow, proposal: AgentChatProposal, count: number, skipped: number, applied: AgentChatApplied | null = null, action: CardAction = 'specs.agent_chat.proposal_applied'): Promise<void> {
+async function auditApplied(env: AgentChatEnv, tx: OrgTx, input: Pick<ApplyInput, 'orgId' | 'messageId' | 'actor'>, chat: AgentChatRow, proposal: AgentChatProposal, count: number, skipped: number, applied: AgentChatApplied | null = null, action: CardAction = 'specs.agent_chat.proposal_applied'): Promise<void> {
   await env.audit.record(
     {
       action,
@@ -1611,6 +1628,7 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
       if (locked.proposal.applied) throw new ApiError('proposal_applied', 'This proposal was applied already.', { details: { applied: locked.proposal.applied } })
       if (input.change && locked.proposal.kind !== 'document') throw notChangeable()
       const hasPage = isWrittenPage(env, { orgId: tx.orgId, userId: person.userId }, locked.proposal)
+      if (input.together && !hasPage) throw new ApiError('feature_disabled', undefined, { details: { flag: FULL_DEPTH_FLAG } })
       if (input.text !== undefined && !hasPage) throw new ApiError('validation_failed', 'body.text: only the text of a new page can be changed before it is made.')
       const proposal = input.change && locked.proposal.kind === 'document' ? agreedChange(locked.proposal as DocumentProposal, input.change) : locked.proposal
       // the answer keeps the card as the person agreed to it
@@ -1754,11 +1772,15 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             await setApplied(tx, message, proposal.id, { at })
             return { kind: 'note', chat, proposal: { ...(proposal as DocumentProposal), markdown } }
           }
+          await input.together?.before(tx, { chat, message, proposal: proposal as DocumentProposal })
           const page = hasPage ? takenPage({ agentChatId: chat.id, markdown: proposal.markdown }, input.text) : undefined
           const created = await createProposedDocument(tx, services, changer, chat.projectId, proposal as DocumentProposal, message.proposals, page)
           // RPO-7.3: a document of a long run: its area has one less that waits, and features of other areas that go under it do now
-          const { children } = await recoveryDocumentCreated(tx, { messageId: message.id, proposalId: proposal.id, documentId: created.id })
+          const { children, designs } = await recoveryDocumentCreated(tx, { messageId: message.id, proposalId: proposal.id, documentId: created.id })
           await placeEarlyChildren(tx, services, changer, chat.projectId, children, created.id)
+          for (const designId of designs) await becomesDesignOf(tx, services, changer, designId, created.id)
+          // DGN-3: what was decided since the design was written is suggested in it
+          for (const designId of created.type === 'system_design' ? [created.id] : designs) await lookAtNewDesign(tx, designId)
           const text = page?.made()
           if (page && text) {
             const now = new Date(env.now())
@@ -1775,6 +1797,7 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             // DPH-5: what the second agent asks about it stands in the document now
             if (await moveToDocument(tx, { messageId: message.id, proposalId: proposal.id, documentId: created.id })) await askInDocument(tx, created.id, now.getTime())
             await auditApplied(env, tx, input, chat, proposal, 1, text.leftOut.length, applied)
+            await input.together?.made(tx, { proposal: proposal as DocumentProposal, created })
             // SOU-2: looked at again once Create had the time for it, so that a flag is not lost with the program that was making it
             if (flagsOfProposal(proposal).length > 0) await lookAtFlagsLater(tx, { messageId: message.id, proposalId: proposal.id }, now)
             return { kind: 'page', message: row, proposal: proposal as DocumentProposal, made: { orgId: tx.orgId, projectId: chat.projectId, specId: created.specId, documentId: created.id, kind: text.kind, revision: 1 } }
@@ -1849,7 +1872,9 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
   if (rest.kind === 'done') return appliedOut(env, rest.message, input.proposalId)
   if (rest.kind === 'page') {
     // the search, the rules and the counts of the project know it, as after any change of a text
-    await runMaterializedHandlers(rest.made, env.logger)
+    const hear = () => runMaterializedHandlers(rest.made, env.logger)
+    if (input.together) input.together.after(hear)
+    else await hear()
     const { row } = await makeFlags(env, input, rest.proposal, rest.made.documentId)
     return appliedOut(env, row ?? rest.message, input.proposalId)
   }
@@ -2022,6 +2047,18 @@ export async function takeBackProposal(env: AgentChatEnv, input: ApplyInput): Pr
   )
   const [proposal] = shownProposals(message.proposals.filter((p) => p.id === input.proposalId)) as [AgentChatProposal]
   return { message, proposal }
+}
+
+/** BIG-3: the page that a card became, or the change that it made in a page, was taken back: the card waits again. False when the answer is gone, or the card says something else by now. */
+export async function pageTakenBack(env: AgentChatEnv, tx: OrgTx, page: { messageId: string; proposalId: string; documentId: string }, actor: ChatActor): Promise<boolean> {
+  const message = await readMessage(tx, page.messageId, { lock: true })
+  const proposal = message?.proposals.find((p) => p.id === page.proposalId)
+  const chat = message && (await readChat(tx, message.chatId))
+  const at = proposal?.kind === 'document' ? proposal.applied?.created?.id : proposal?.kind === 'suggestion' && proposal.applied ? proposal.documentId : null
+  if (!message || !chat || chat.deletedAt || !proposal || at !== page.documentId) return false
+  await setApplied(tx, message, proposal.id, null)
+  await auditApplied(env, tx, { orgId: tx.orgId, messageId: message.id, actor }, chat, proposal, 1, 0, proposal.applied, 'specs.agent_chat.proposal_taken_back')
+  return true
 }
 
 function appliedOut(env: AgentChatEnv, message: AgentChatMessageRow, proposalId: string): Applied {

@@ -91,7 +91,7 @@ export interface CanvasHandle {
 
 /** The page at the side: beside the picture, or above it where there is no room. */
 export function Aside({ label, isAbove = false, children }: { label: string; isAbove?: boolean; children: ReactNode }) {
-  return <aside aria-label={label} className={`min-w-0 border-t border-border bg-raised p-4 min-[50rem]:w-96 min-[80rem]:w-[26rem] min-[50rem]:shrink-0 min-[50rem]:overflow-y-auto min-[50rem]:has-[section[data-thing]]:scroll-pt-28 min-[50rem]:border-s min-[50rem]:border-t-0 ${isAbove ? 'max-[49.99rem]:order-first max-[49.99rem]:border-t-0 max-[49.99rem]:border-b' : ''}`} data-canvas-aside="">{children}</aside>
+  return <aside aria-label={label} className={`min-w-0 border-t border-border bg-raised p-4 min-[50rem]:w-96 min-[80rem]:w-[26rem] min-[50rem]:shrink-0 min-[50rem]:overflow-y-auto min-[50rem]:has-[section[data-sticky-heading]]:scroll-pt-28 min-[50rem]:border-s min-[50rem]:border-t-0 ${isAbove ? 'max-[49.99rem]:order-first max-[49.99rem]:border-t-0 max-[49.99rem]:border-b' : ''}`} data-canvas-aside="">{children}</aside>
 }
 
 export interface WorkflowCanvasProps {

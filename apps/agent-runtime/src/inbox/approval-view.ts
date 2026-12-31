@@ -9,6 +9,7 @@ import {
   getApproval, getPersonInArea, getRunFacts, listApprovalsOfRequest, listDecisions, listQuestionsAbout, listRuns, namesOfIds,
   type ApprovalRow, type DecisionRow, type Kept, type PersonInArea, type QuestionRow,
 } from '@nexgile/agent-runtime/store'
+import { SEVERITIES } from '@nexgile/agent-spec/content-rules'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { shownBefore, ShownBeforeView } from '@nexgile/agent-spec/shown-before'
 import { z } from 'zod'
@@ -90,7 +91,16 @@ export const ApprovalView = z.object({
   /** The agent that wants it, and gets what a person writes with a no. Null: a step of the workflow, or a run from before 2027. */
   agent: z.string().nullable(),
   /** The servers of the company that want a person to look, or that did not answer. `reason`: in the words of the server, null when it gave none or when the values are not `shown`. */
-  checks: z.array(z.object({ name: z.string(), reason: z.string().nullable(), isAway: z.boolean() })),
+  checks: z.array(z.object({
+    name: z.string(), reason: z.string().nullable(), isAway: z.boolean(),
+    /** It is no server of the company: a model has judged this sentence by a rule in words. Null: it is a server. */
+    judged: z.object({
+      /** The ready rule, such as `promises-return`. Null: the area has written it itself. */
+      question: z.string().nullable(), severity: z.enum(SEVERITIES), sets: z.array(z.string()),
+      /** Null: the values of this approval are not for you, or they are deleted. */
+      sentence: z.string().nullable(), words: z.string().nullable(),
+    }).nullable(),
+  })),
   /** Why the system itself wants a person to say yes, also when the package asks nobody: everybody can see it, it goes to many people, and so on. */
   asksFirst: z.array(z.enum(ASK_REASONS)),
   /** It rests on documents, and nobody has held what is done to what approved ones say. */
@@ -249,7 +259,10 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOfRequest(action?.input, request ?? {}), shows: request?.shows ? shownBefore(request.shows) : null, seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut, seenOnBench: onBench,
     sentences: request ? await sentencesOfApproval(runtime, { area, runId: row.runId, person }, row.id, request.input) : [],
     files: request ? await asOpenTo(runtime, area, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, filesShown(found.files, request.input), request.input) : [],
-    askedBy: row.rule, agent: request?.agent ?? null, checks: (request?.checks ?? []).map(({ check, reason, isAway }) => ({ name: check, reason: shows ? reason : null, isAway: isAway === true })), asksFirst: request?.asksFirst ?? [], hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
+    askedBy: row.rule, agent: request?.agent ?? null, checks: (request?.checks ?? []).map(({ check, reason, isAway, judged }) => ({
+      name: check, reason: shows ? reason : null, isAway: isAway === true,
+      judged: judged ? { question: judged.question, severity: judged.severity, sets: judged.sets, sentence: shows ? judged.sentence : null, words: shows ? judged.words : null } : null,
+    })), asksFirst: request?.asksFirst ?? [], hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
     inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), isUnread: isUnread === true })),
     computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),

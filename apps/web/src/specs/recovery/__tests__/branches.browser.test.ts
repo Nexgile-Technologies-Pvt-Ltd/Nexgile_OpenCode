@@ -83,11 +83,27 @@ describe.skipIf(fixture.isMissing)('the parts of a run that are written at the s
       expect(await page.evaluate(() => document.activeElement?.closest('[data-recovery-area]')?.getAttribute('data-recovery-area') ?? null)).toBe(await row(page, 1).getAttribute('data-recovery-area'))
       // the others are as they were
       expect(await row(page, 2).innerText()).toContain('The agent writes the design of Orders now.')
-      // its two pages can be taken over, and it can be started again as it was
-      expect(await presses(page, 1)).toEqual(['create', 'take_back', 'change', 'leave_out'])
+      // its two pages can be taken over, and it can be started again as it was, or with another limit
+      expect(await presses(page, 1)).toEqual(['create', 'take_back', 'change', 'limit', 'leave_out'])
       await press(page, 1, 'take_back')
       await row(page, 1).locator('[data-recovery-area-error]').waitFor({ state: 'detached' })
       expect((await sent(page)).at(-1)).toEqual({ version: 2, leftOut: false })
+    })
+  }, 60_000)
+
+  test('a part that somebody stopped goes on with another limit, in one step', async () => {
+    await open('', async (page) => {
+      await more(page, 1)
+      await press(page, 1, 'stop')
+      await row(page, 1).locator('[data-recovery-area-error="canceled"]').waitFor()
+      await press(page, 1, 'limit')
+      expect(await dialog(page).locator('[data-recovery-save]').innerText()).toBe('Save and go on')
+      await dialog(page).locator('input').fill('3')
+      await save(page)
+      await dialog(page).waitFor({ state: 'detached' })
+      await row(page, 1).locator('[data-recovery-area-error]').waitFor({ state: 'detached' })
+      expect((await sent(page)).at(-1)).toEqual({ version: 2, maxCostUsd: 3, leftOut: false })
+      expect(await row(page, 1).innerText()).toContain('$0.40 of $3.00')
     })
   }, 60_000)
 

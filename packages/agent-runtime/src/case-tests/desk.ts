@@ -14,10 +14,10 @@ import type { Clock, ContentChecks, JsonObject, Stops } from '../contracts/index
 import { type AreaActor, addCaseTest, agreeToCaseTest, type AreaTx, askForCaseTest, type CaseTestRow, type CaseTestWithBody, changeCaseTest, dropCaseTest, getCaseTest, getPersonInArea, getRelease, getRun, listCaseTests, listCaseTestsForStudio, listJudgedRuns, noteCaseTestLeaves, noteCaseTestSent, noteCaseTestWaits, returnCaseTest, rolesOf, type SeenCaseTest, sha256, type Store } from '../store/index.ts'
 import { readCaseKey, type RuntimeKeys, type StoredRunRecord } from '../record/index.ts'
 import { type AskedFor, type Body, closeBody, openBody } from './body.ts'
-import { buildCase, canBeTest, type NoTestOf, type NotInTest } from './build.ts'
+import { buildCase, canBeTest, type NoTestOf, type NoteOfTest } from './build.ts'
 import { type Finder, strictFinder } from './finder.ts'
 import { leftIn, lookedAtByRules, type Refused, scopeOf, titleOfCase, whenLookedAt } from './given-out.ts'
-import { type MadeUpCase, makeUp, replacerOf, type Right, testFile, withRight } from './made-up-case.ts'
+import { type MadeUpCase, makeUp, notesOf, replacerOf, type Right, testFile, withRight } from './made-up-case.ts'
 import { mapTexts, partsOf } from './marks.ts'
 import { PackageTexts } from './package-texts.ts'
 import type { Known } from './replace.ts'
@@ -53,7 +53,7 @@ export interface OpenCaseTest {
   /** Null: the data of its case is deleted, or its package is not there any more. */
   open: {
     shown: ShownCase
-    notes: NotInTest[]
+    notes: NoteOfTest[]
     /** Judges of the package that did not find the work of this run good. */
     judges: Body['judges']
     /** With the made-up values in the words of the person. */
@@ -122,7 +122,7 @@ export class CaseTestDesk {
       return file !== null && result !== null && result < goodFrom && Object.hasOwn(pkg.judges, file) ? [[file, title] as const] : []
     }))
     const id = randomUUID()
-    const body: Body = { made, notes: built.notes, judges: [...judges].map(([judge, title]) => ({ judge, title })), right: null, why: null, asks: [], file: null }
+    const body: Body = { made, notes: notesOf(built, made, pkg), judges: [...judges].map(([judge, title]) => ({ judge, title })), right: null, why: null, asks: [], file: null }
     const closed = await this.close(areaId, { id, runId }, body)
     const kept = closed && (await store.inArea(areaId, (tx) => addCaseTest(tx, { id, runId, body: closed, by, at: clock.now() }), 'case_tests.add'))
     if (!kept) return { problem: 'gone' }

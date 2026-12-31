@@ -196,6 +196,31 @@ for (const [name, runtime] of runtimes) {
       inner!.close()
     })
 
+    it.skipIf(process.platform !== 'linux')('SHW-2: names the ports that something listens on, from 1024 up and without its own, and no longer the one that closed', async () => {
+      const probe = await innerServer()
+      const proxyPort = probe!.port
+      probe!.close()
+      const [inner, other] = [await innerServer(), await innerServer('0.0.0.0')]
+      const bridge = await startBridge(runtime, SLEEP, { proxyPort })
+      const listed = async () => {
+        const answer = await talk(bridge.inbound, ['LIST\n'], { waitMs: 1500 })
+        expect(answer.closed).toBe(true)
+        expect(answer.data).toMatch(/^PORTS(?: \d+)*\n$/)
+        return answer.data.trim().split(' ').slice(1).map(Number)
+      }
+      const ports = await listed()
+      expect(ports).toContain(inner!.port)
+      expect(ports).toContain(other!.port)
+      expect(ports).not.toContain(proxyPort)
+      expect(ports).toEqual([...new Set(ports)].filter(port => port >= 1024).sort((a, b) => a - b))
+      // It looks and connects to nothing
+      expect(inner!.accepted()).toBe(0)
+      inner!.close()
+      expect(await listed()).not.toContain(inner!.port)
+      other!.close()
+      for (const line of ['list', 'LIST 1', ' LIST', 'LISTEN']) expect((await talk(bridge.inbound, [`${line}\n`], { waitMs: 1500 })).data).toBe('')
+    })
+
     it('RUN-22: answers ERR for its own proxy port, so the egress proxy is never reached through the inbound socket', async () => {
       const probe = await innerServer()
       const proxyPort = probe!.port

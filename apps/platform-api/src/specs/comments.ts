@@ -104,7 +104,9 @@ import { readLiveDocument } from './collab/index.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
 import { askedOf, checksOf, type StoredCheck } from './comment-checks/store.ts'
 import { changeOf, changesOf, checkedPlace, checkOfferPlace, dismissedFindings, dismissedThatSays, openFindingCounts, openThreadsOn, placeOfInput, placesOf, stillFits, textsOfOffer, threadThatSays, wordsAround, type OnlyOnce, type OpenThread, type StoredPlace } from './comment-kinds.ts'
+import { lookAtDesignLater } from './flags/settled.ts'
 import { flagsOf, markOf, placeMarkOf, writeAnswers, type NewFlag, type StoredFlag } from './flags/threads.ts'
+import { fullDepthOf } from './full-depth.ts'
 import { documentLink } from './document-link.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
 import { questionsOfThreads } from './source-questions/store.ts'
@@ -860,6 +862,8 @@ async function setStatus(
     await tx.named('specs.comments.reopen')`
       update spec_comment_threads set status = 'open', resolved_by = null, resolved_at = null, updated_at = ${now}, not_a_problem = null, not_a_problem_of = null, settled_by = null, kept = false where id = ${t.id} and org_id = ${tx.orgId}`
   }
+  // DGN-3: the design of a feature that begins with this point as not settled hears of it
+  if (t.kind !== null && fullDepthOf(tx.orgId)) await lookAtDesignLater(tx, t.documentId, `${t.id}:${now.getTime()}`)
   await recordSpecsEvent(tx, env.events, {
     ...commentEvent(to === 'resolved' ? 'specs.comment.resolved' : 'specs.comment.reopened', { thread: t, specId: t.specId, ...(rated ? { rating } : {}) }),
     ...eventActor(actor),

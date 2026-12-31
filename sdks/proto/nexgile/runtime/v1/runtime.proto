@@ -1,0 +1,1799 @@
+// The gRPC interface of the Nexgile Runtime: what programs do with runs, decisions, conversations and knowledge.
+// docs/agents/grpc.md says how to use it. apps/agent-runtime/scripts/proto.ts writes this file: change nothing here by hand.
+//
+// The fields are those of the REST interface (docs/agents/runtime-openapi.json): `caseKey` there is `case_key` here. What is null
+// there is not set here, and a list that is left out there is empty here. A time is text such as "2027-01-02T09:00:00.000Z".
+// "One of" can get new words: treat one that you do not know as you would treat "something else". A few names are other ones here,
+// because a language keeps the word for itself: `for` is `for_what`, `from` is `from_where`, `is` is `is_what`.
+
+syntax = "proto3";
+
+package nexgile.runtime.v1;
+
+import "google/protobuf/struct.proto";
+
+option csharp_namespace = "Nexgile.Runtime.V1";
+option go_package = "nexgile.com/runtime/v1;runtimev1";
+option java_multiple_files = true;
+option java_outer_classname = "RuntimeProto";
+option java_package = "com.nexgile.runtime.v1";
+
+// Runs of workflows: start one, wait for it, hear what happens in it, stop it, and give it files.
+service Runs {
+  // Starts a run of a workflow. It answers at once. `run_id` is the number of the run. In REST: POST
+  // /areas/{area}/workflows/{workflow}/runs
+  rpc Start(StartRequest) returns (Started);
+
+  // How a run stands. In REST: GET /areas/{area}/runs/{run}
+  rpc Get(GetRunRequest) returns (Run);
+
+  // Waits until a run is over, and says how it ended. When your deadline comes first, the run goes on: call again. In
+  // REST: GET /areas/{area}/runs/{run}
+  rpc Wait(WaitRequest) returns (Run);
+
+  // The runs of an area, the newest first. In REST: GET /areas/{area}/runs
+  rpc List(ListRunsRequest) returns (RunPage);
+
+  // What happens in a run, from its first event to its last one, each once and in its order. After a break, send the
+  // `number` of the last one as `after`. In REST: GET /areas/{area}/runs/{run}/events
+  rpc Follow(FollowRequest) returns (stream Event);
+
+  // What happens in all runs that you have started, from now on. After a break, send the `place` of the last message as
+  // `after`. A message of the type "alive" has only a place: the first one says from where you follow. In REST: GET
+  // /areas/{area}/events
+  rpc FollowArea(FollowAreaRequest) returns (stream Event);
+
+  // Stops a run, as the button in the Console does, with a reason for the record. In REST: POST /areas/{area}/stops
+  rpc Stop(StopRequest) returns (Stopped);
+
+  // Gives a file with which a run will begin, in pieces of up to 4 MB. The first message says what comes, the others
+  // have `data`. The answer has the `id` for the input of the start. In REST: POST /areas/{area}/files
+  rpc GiveFile(stream FilePart) returns (File);
+
+  // What a file is, and how much of it is here. In REST: GET /areas/{area}/files/{file}
+  rpc GetFile(GetFileRequest) returns (File);
+
+  // The files of a run: those that were given, and those that it has made. In REST: GET /areas/{area}/runs/{run}/files
+  rpc Files(ListFilesRequest) returns (RunFiles);
+
+  // A file itself, in pieces. In REST: GET /areas/{area}/files/{file}/content
+  rpc TakeFile(TakeFileRequest) returns (stream FileData);
+}
+
+// What a person decides or answers. A call comes in the name of a person: with their token of your sign-in service, and
+// never with an access key.
+service Decisions {
+  // What waits for you: approvals and questions. In REST: GET /areas/{area}/inbox
+  rpc List(ListDecisionsRequest) returns (Inbox);
+
+  // A question that a run asks a person, with the fields that the answer takes. In REST: GET
+  // /areas/{area}/questions/{question}
+  rpc GetQuestion(GetQuestionRequest) returns (Question);
+
+  // Answers a question, in the name of the person whose token came with the call. In REST: POST
+  // /areas/{area}/questions/{question}/answer
+  rpc Answer(AnswerRequest) returns (Answered);
+
+  // Keeps a file for a field of a question, in pieces. The answer has its `id` for `answer` of `Answer`. In REST: POST
+  // /areas/{area}/questions/{question}/files
+  rpc GiveFile(stream AnswerFilePart) returns (AnswerFile);
+
+  // What somebody is asked to approve, with everything that they have to see before. In REST: GET
+  // /areas/{area}/approvals/{approval}
+  rpc GetApproval(GetApprovalRequest) returns (Approval);
+
+  // Says yes or no to an approval, in the name of the person whose token came with the call. In REST: POST
+  // /areas/{area}/approvals/{approval}/decide
+  rpc Decide(DecideRequest) returns (Decided);
+}
+
+// Talks with an agent. A call comes in the name of a person, as with `Decisions`.
+service Conversations {
+  // Says something to an agent, and gives the answer while it is written. Without `conversation`, it begins one with
+  // `package` and `agent`. In REST: POST /areas/{area}/conversations/{conversation}/messages
+  rpc Talk(TalkRequest) returns (stream TalkPart);
+
+  // One of your conversations, without its messages. In REST: GET /areas/{area}/conversations/{conversation}
+  rpc Get(GetConversationRequest) returns (Conversation);
+
+  // Stops the answers that are on their way. What was said of them stays. In REST: POST
+  // /areas/{area}/conversations/{conversation}/stop
+  rpc Stop(StopTalkRequest) returns (TalkStopped);
+
+  // Ends a conversation: it takes no message any more, and can still be read. In REST: POST
+  // /areas/{area}/conversations/{conversation}/end
+  rpc End(EndTalkRequest) returns (TalkEnded);
+}
+
+// Searches in the knowledge bases of an area.
+service Knowledge {
+  // The knowledge bases of an area that you may use. In REST: GET /areas/{area}/knowledge-bases
+  rpc List(ListKnowledgeRequest) returns (KnowledgeBases);
+
+  // Searches a knowledge base, and shows only what you may read. In REST: POST
+  // /areas/{area}/knowledge-bases/{base}/search
+  rpc Search(SearchRequest) returns (Found);
+
+  // Searches several knowledge bases at once. In REST: POST /areas/{area}/knowledge-groups/search
+  rpc SearchGroup(SearchGroupRequest) returns (GroupFound);
+}
+
+message StartRequest {
+  string area = 1;
+  string workflow = 2;
+  google.protobuf.Struct input = 3;
+  optional string package = 4;
+  optional string trigger = 5;
+  optional bool in_my_name = 6;
+  optional bool trial = 7;
+  Webhook webhook = 8;
+  TryAgain try_again = 9;
+  // Your own name for this piece of work, such as "letter-104". When the answer got lost, send the same again with the
+  // same key: it is done once.
+  optional string key = 10;
+
+  message Webhook {
+    string address = 1;
+    // One of: run.done, run.failed, run.waits, approval.decided.
+    repeated string events = 2;
+  }
+
+  message TryAgain {
+    // How often it is tried again after the first run. 0: never, also when the package says otherwise.
+    int64 times = 1;
+    // The time between the end of a try and the next one: 30m without it.
+    optional string pause = 2;
+    // Each pause is twice as long as the one before, up to a day.
+    optional bool longer = 3;
+    // No try begins later: at a time of the day such as "06:00" in the zone of the schedule, or so long after the
+    // planned time, such as "4h".
+    optional string not_after = 4;
+    // Which failures are tried again: a system was away, the time was up, or any. What a rule or a person has refused
+    // is never tried again. Without it, the first two. One of: system_away, time_up, any.
+    repeated string errors = 5;
+    // How a try begins: "unchanged", at the beginning and only when nothing was changed outside yet, or in a way that
+    // the package calls safe. Without it, as the package says. One of: unchanged, from_start, from_failed_step.
+    optional string begins = 6;
+    // The operators are told at each try that failed, and not only after the last one.
+    optional bool tell_each = 7;
+  }
+}
+
+message Started {
+  string run_id = 1;
+  bool is_new = 2;
+  LimitWait waits_for = 3;
+  optional bool calls_webhook = 4;
+}
+
+message LimitWait {
+  // One of: unit, area, package, other_packages, agent, person, access_key.
+  string for_what = 1 [json_name = "for"];
+  optional string package = 2;
+  optional string agent = 3;
+  optional string unit = 4;
+  // One of: hour, day, week, month, any_60_minutes, any_24_hours, any_7_days.
+  string per = 5;
+  string until = 6;
+  bool is_held = 7;
+  optional bool is_closed = 8;
+  optional bool is_call = 9;
+  optional bool is_slow = 10;
+  // One of: full, grows.
+  optional string share = 11;
+  optional string says = 12;
+  Own own = 13;
+  optional int64 seconds = 14;
+  string message = 15;
+
+  message Own {
+    // One of: tokens, runs.
+    string what = 1;
+    int64 limit = 2;
+    int64 left = 3;
+  }
+}
+
+message GetRunRequest {
+  string area = 1;
+  string run = 2;
+}
+
+message Run {
+  string id = 1;
+  string case_key = 2;
+  optional string subject = 3;
+  string package = 4;
+  string workflow = 5;
+  // One of: queued, running, waiting, paused, done, failed, canceled, overdue.
+  string state = 6;
+  Starter started_by = 7;
+  bool is_test = 8;
+  string created_at = 9;
+  optional string ended_at = 10;
+  optional string deadline_at = 11;
+  string cost_usd = 12;
+  repeated Waiting waits_for = 13;
+  Door door = 14;
+  Release release = 15;
+  optional string parent_run_id = 16;
+  repeated Child children = 17;
+  Others others = 18;
+  Error error = 19;
+  GoesOnFrom goes_on_from = 20;
+  Repeats repeats = 21;
+  repeated RepeatedBy repeated_by = 22;
+  optional bool has_tries = 23;
+  bool is_settled = 24;
+  int64 events = 25;
+  optional string last_event_at = 26;
+  // One of: shown, own, own_conversation, hidden, conversation, deleted.
+  string values = 27;
+  optional string conversation = 28;
+  bool record_deleted = 29;
+  bool has_decision_record = 30;
+  Names names = 31;
+  map<string, string> searches = 32;
+  repeated Knowledge knowledge = 33;
+  RunFacts facts = 34;
+  LimitWait budget = 35;
+
+  message Release {
+    string version = 1;
+    string digest = 2;
+    // One of: installed, retired, revoked.
+    string state = 3;
+  }
+
+  message Child {
+    string id = 1;
+    string package = 2;
+    string workflow = 3;
+    optional string subject = 4;
+    // One of: queued, running, waiting, paused, done, failed, canceled, overdue.
+    string state = 5;
+    optional string step = 6;
+  }
+
+  message Others {
+    repeated Use uses = 1;
+    CalledBy called_by = 2;
+
+    message Use {
+      string package = 1;
+      string range = 2;
+      optional string version = 3;
+      optional string problem = 4;
+    }
+
+    message CalledBy {
+      string package = 1;
+      string version = 2;
+      optional string agent = 3;
+    }
+  }
+
+  message Error {
+    string code = 1;
+    optional string step = 2;
+  }
+
+  message GoesOnFrom {
+    string step = 1;
+    After after = 2;
+
+    message After {
+      string id = 1;
+      string workflow = 2;
+      // One of: queued, running, waiting, paused, done, failed, canceled, overdue.
+      string state = 3;
+    }
+  }
+
+  message Repeats {
+    string run = 1;
+    Strings from_where = 2 [json_name = "from"];
+  }
+
+  message RepeatedBy {
+    string id = 1;
+    // One of: queued, running, waiting, paused, done, failed, canceled, overdue.
+    string state = 2;
+    string created_at = 3;
+    optional string by = 4;
+  }
+
+  message Knowledge {
+    string step = 1;
+    string at = 2;
+    string base = 3;
+    optional string base_title = 4;
+    // One of: reads, waits, answers, refused, unreadable, replaced, gone.
+    string state = 5;
+    optional int64 version = 6;
+    int64 count = 7;
+    repeated Document documents = 8;
+    bool may_open = 9;
+
+    message Document {
+      string name = 1;
+      optional string title = 2;
+      // One of: put, remove.
+      string what = 3;
+      bool was_there = 4;
+      optional string why = 5;
+    }
+  }
+}
+
+message Starter {
+  // One of: person, api, schedule, event, workflow.
+  string kind = 1;
+  string id = 2;
+  optional string name = 3;
+}
+
+message Waiting {
+  // One of: approval, question, event, time, worker, agent, connection.
+  string about = 1;
+  string id = 2;
+  optional string role = 3;
+  repeated string people = 4;
+  optional string name = 5;
+  optional string key = 6;
+  string since = 7;
+  optional string until = 8;
+}
+
+message Door {
+  string agent = 1;
+  bool named_case = 2;
+}
+
+message Strings {
+  repeated string items = 1;
+}
+
+message Names {
+  map<string, string> workflows = 1;
+  map<string, Step> steps = 2;
+  map<string, string> tools = 3;
+  repeated string undo = 4;
+  map<string, Rule> rules = 5;
+  map<string, string> agents = 6;
+  map<string, Other> others = 7;
+
+  message Step {
+    string title = 1;
+    string kind = 2;
+    optional string parent = 3;
+    optional string branch = 4;
+    map<string, string> classes = 5;
+    Plan plan = 6;
+
+    message Plan {
+      string goal = 1;
+      int64 max = 2;
+      int64 at_once = 3;
+      int64 rounds = 4;
+      Money money = 5;
+      optional int64 tokens = 6;
+      optional int64 timeout_ms = 7;
+
+      message Money {
+        string amount = 1;
+        string currency = 2;
+      }
+    }
+  }
+
+  message Rule {
+    string title = 1;
+    map<string, string> notes = 2;
+  }
+
+  message Other {
+    string title = 1;
+    map<string, string> workflows = 2;
+    map<string, string> agents = 3;
+  }
+}
+
+message RunFacts {
+  string version = 1;
+  optional int64 took_ms = 2;
+  bool is_working = 3;
+  repeated Tool tools = 4;
+  repeated string tags = 5;
+
+  message Tool {
+    string id = 1;
+    optional string title = 2;
+    int64 times = 3;
+    int64 errors = 4;
+    int64 took_ms = 5;
+  }
+}
+
+message WaitRequest {
+  string area = 1;
+  string run = 2;
+  // Stops the run when you cancel this call or its deadline is over. Without it, only this answer ends, and the run
+  // goes on. A line that breaks stops nothing.
+  bool stop_with_call = 3;
+}
+
+message ListRunsRequest {
+  string area = 1;
+  optional string search = 2;
+  optional int64 ended_within_hours = 3;
+  // One of: 24h, 7d, 30d, 90d.
+  optional string last = 4;
+  optional string from_where = 5 [json_name = "from"];
+  optional string to = 6;
+  optional string package = 7;
+  optional string workflow = 8;
+  optional string agent = 9;
+  optional string release = 10;
+  optional string state = 11;
+  optional string who = 12;
+  optional string started_by = 13;
+  optional string model = 14;
+  optional string tool = 15;
+  optional int64 longer_than_ms = 16;
+  optional string dearer_than_usd = 17;
+  optional string error = 18;
+  optional string tag = 19;
+  optional string cost_centre = 20;
+  optional string proof = 21;
+  optional string has = 22;
+  optional string conversation = 23;
+  optional string case = 24;
+  optional int64 more_tokens_than = 25;
+  optional int64 fewer_tokens_than = 26;
+  optional int64 more_thinking_than = 27;
+  optional int64 first_word_over_ms = 28;
+  optional double score_from = 29;
+  optional double score_to = 30;
+  optional string mark = 31;
+  optional string channel = 32;
+  optional string language = 33;
+  optional string not = 34;
+  optional string own = 35;
+  optional string before = 36;
+  optional int64 limit = 37;
+  optional string with = 38;
+  optional string severity = 39;
+  optional string rule = 40;
+}
+
+message RunPage {
+  repeated Run runs = 1;
+  optional string next = 2;
+  optional string time_zone = 3;
+
+  message Run {
+    string id = 1;
+    string case_key = 2;
+    optional string subject = 3;
+    string package = 4;
+    string workflow = 5;
+    // One of: queued, running, waiting, paused, done, failed, canceled, overdue.
+    string state = 6;
+    Starter started_by = 7;
+    bool is_test = 8;
+    string created_at = 9;
+    optional string ended_at = 10;
+    optional string deadline_at = 11;
+    string cost_usd = 12;
+    repeated Waiting waits_for = 13;
+    Door door = 14;
+    optional string workflow_title = 15;
+    RunFacts facts = 16;
+  }
+}
+
+message FollowRequest {
+  string area = 1;
+  string run = 2;
+  optional int64 after = 3;
+  optional int64 limit = 4;
+  // Stops the run when you cancel this call or its deadline is over. Without it, only this answer ends, and the run
+  // goes on. A line that breaks stops nothing.
+  bool stop_with_call = 5;
+}
+
+message Event {
+  // What happened, such as "run.done". New ones can come: leave out what you do not know.
+  string type = 1;
+  // The run.
+  string run = 2;
+  int64 number = 3;
+  string at = 4;
+  Actor actor = 5;
+  google.protobuf.Struct event = 6;
+  // One of: shown, hidden, other_person, conversation, deleted, left, too_large.
+  string values = 7;
+  optional int64 bytes = 8;
+  // With "run.waits": "approval" or "question".
+  optional string for_what = 9 [json_name = "for"];
+  // With "run.waits" and "approval.decided": which one.
+  optional string id = 10;
+  // With "run.waits": who is asked. Not set when a person was asked by name.
+  optional string role = 11;
+  // With "run.waits": how long there is time.
+  optional string until = 12;
+  // With "run.done", "run.failed" and "approval.decided": how it ended.
+  optional string result = 13;
+  // With "run.failed": why.
+  optional string code = 14;
+  // With the events of a step: which one.
+  optional string step = 15;
+  // With "step.started": what kind of step it is.
+  optional string kind = 16;
+  // In `FollowArea`: for `after` of the next call.
+  optional string place = 17;
+  // In `FollowArea`: the package of the run.
+  optional string package = 18;
+  // In `FollowArea`: the workflow of the run.
+  optional string workflow = 19;
+  map<string, string> people = 20;
+  map<string, string> keys = 21;
+
+  message Actor {
+    // One of: person, agent, workflow, schedule, system.
+    string kind = 1;
+    optional string id = 2;
+    optional string called_by = 3;
+    optional string key = 4;
+  }
+}
+
+message FollowAreaRequest {
+  string area = 1;
+  // One of: mine, all.
+  optional string of = 2;
+  optional string package = 3;
+  optional string workflow = 4;
+  optional string events = 5;
+  // One of: yes, no.
+  optional string tries = 6;
+  optional string after = 7;
+}
+
+message StopRequest {
+  string area = 1;
+  string run = 2;
+  // One of: pause, end.
+  string form = 3;
+  string reason = 4;
+}
+
+message Stopped {
+  Stop stop = 1;
+  optional bool covered = 2;
+  optional string message = 3;
+  DidYouMean did_you_mean = 4;
+
+  message Stop {
+    string stop_id = 1;
+    // One of: run, agent, workflow, release, tool, connection, model, area, runtime.
+    string covers = 2;
+    optional string id = 3;
+    // One of: pause, end.
+    string form = 4;
+    bool allows_reserve = 5;
+    string reason = 6;
+    string by = 7;
+    string at = 8;
+  }
+
+  message DidYouMean {
+    // One of: run, agent, workflow, release, tool, connection, model, area.
+    string covers = 1;
+    string id = 2;
+  }
+}
+
+message FilePart {
+  string area = 1;
+  string name = 2;
+  optional int64 size = 3;
+  optional string digest = 4;
+  optional string type = 5;
+  // In the first message, in the place of `name`: goes on with this file after a break, together with `received`.
+  optional string file = 6;
+  // With `file`: how much of it is here already, as `GetFile` says it. `data` begins behind it.
+  optional int64 received = 7;
+  // The next bytes, at most 4 MB in a message.
+  bytes data = 8;
+}
+
+message File {
+  string id = 1;
+  string name = 2;
+  string type = 3;
+  int64 size = 4;
+  optional string given_by = 5;
+  FileMaker made_by = 6;
+  string added_at = 7;
+  optional string question = 8;
+  // One of: coming, waiting, ready, refused.
+  string state = 9;
+  int64 received = 10;
+  optional string digest = 11;
+  Problem problem = 12;
+  bool has_password = 13;
+  optional string looked_by = 14;
+  optional string until = 15;
+  optional string run = 16;
+  Written written = 17;
+  Read read = 18;
+  Recognised recognised = 19;
+  bool has_pictures = 20;
+
+  message Problem {
+    string code = 1;
+    string message = 2;
+  }
+
+  message Written {
+    int64 version = 1;
+    optional string newer = 2;
+    optional string made_from = 3;
+    HoldsList holds = 4;
+    bool stands_in = 5;
+
+    message Hold {
+      // One of: pages, sheets, rows, slides, script_out, frame_out, form_out, style_out, picture_out, address_out,
+      // link_out, other_out.
+      string what = 1;
+      int64 count = 2;
+    }
+
+    message HoldsList {
+      repeated Hold items = 1;
+    }
+  }
+
+  message Read {
+    optional string why = 1;
+    repeated Written.Hold holds = 2;
+    repeated Noticed noticed = 3;
+
+    message Noticed {
+      string code = 1;
+      int64 count = 2;
+    }
+  }
+
+  message Recognised {
+    int64 pages = 1;
+    int64 words = 2;
+    int64 unsure = 3;
+    int64 unread = 4;
+  }
+}
+
+message FileMaker {
+  optional string agent = 1;
+  string step = 2;
+  optional string template = 3;
+  Drawn drawn = 4;
+
+  message Drawn {
+    string model = 1;
+    int64 width = 2;
+    int64 height = 3;
+  }
+}
+
+message GetFileRequest {
+  string area = 1;
+  string file = 2;
+}
+
+message ListFilesRequest {
+  string area = 1;
+  string run = 2;
+}
+
+message RunFiles {
+  repeated File files = 1;
+  int64 hidden = 2;
+}
+
+message TakeFileRequest {
+  string area = 1;
+  string file = 2;
+}
+
+message FileData {
+  // The next bytes.
+  bytes data = 1;
+}
+
+message ListDecisionsRequest {
+  string area = 1;
+  // One of: me, role.
+  optional string for_what = 2 [json_name = "for"];
+  optional string role = 3;
+  // One of: approval, question.
+  optional string kind = 4;
+  // One of: yes, no.
+  optional string later = 5;
+  optional string until = 6;
+  optional string search = 7;
+  optional string after = 8;
+  optional int64 limit = 9;
+}
+
+message Inbox {
+  repeated Entry entries = 1;
+  optional string next = 2;
+  repeated string roles = 3;
+
+  message Entry {
+    // One of: approval, question.
+    string kind = 1;
+    string id = 2;
+    string title = 3;
+    // One of: reversible, compensated, final.
+    optional string effect = 4;
+    Amount amount = 5;
+    optional string role = 6;
+    bool stand_in_asked = 7;
+    string asked_at = 8;
+    string until = 9;
+    bool is_own = 10;
+    bool has_said_yes = 11;
+    optional string goes_at = 12;
+    string run = 13;
+    string case_key = 14;
+    optional string subject = 15;
+    bool is_test = 16;
+    bool is_talk = 17;
+
+    message Amount {
+      string value = 1;
+      string currency = 2;
+    }
+  }
+}
+
+message GetQuestionRequest {
+  string area = 1;
+  string question = 2;
+}
+
+message Question {
+  string id = 1;
+  // One of: open, answered, over, withdrawn.
+  string state = 2;
+  // One of: shown, not_yet, no_right, deleted, other_person, conversation.
+  string values = 3;
+  // One of: card, iban, us_ssn, email, phone, secret, name, address, birth_date, user_name, tax_id, national_id,
+  // health_id, passport, driving_licence, number_plate, bank_code, ip_address, mac_address, location.
+  repeated string true_values = 4;
+  string title = 5;
+  string text = 6;
+  google.protobuf.Struct form = 7;
+  map<string, Detail> details = 8;
+  google.protobuf.Value answer = 9;
+  optional string answered_by = 10;
+  optional string answered_in = 11;
+  repeated File files = 12;
+  optional string role = 13;
+  optional string stand_in = 14;
+  optional string stand_in_asked_at = 15;
+  repeated string to = 16;
+  repeated OutsidePerson outside = 17;
+  OutsideRule outside_rule = 18;
+  About about = 19;
+  optional string connects = 20;
+  // One of: sign_in, code.
+  optional string computer = 21;
+  optional string system = 22;
+  SentenceCheck sentences = 23;
+  string asked_at = 24;
+  string until = 25;
+  string ends_at = 26;
+  optional string ended_at = 27;
+  RunOfCase run = 28;
+  You you = 29;
+
+  message Detail {
+    map<string, string> options = 1;
+    optional string min = 2;
+    optional string max = 3;
+    repeated string types = 4;
+    optional int64 max_size = 5 [json_name = "maxBytes"];
+  }
+
+  message File {
+    string id = 1;
+    string field = 2;
+    string name = 3;
+    string type = 4;
+    int64 size = 5;
+    string added_at = 6;
+  }
+
+  message About {
+    string approval = 1;
+    string title = 2;
+    string asked_by = 3;
+  }
+
+  message You {
+    bool may = 1;
+    // One of: closed, not_here, not_asked, not_yet.
+    optional string why = 2;
+    bool as_stand_in = 3;
+  }
+}
+
+message OutsidePerson {
+  string id = 1;
+  optional string name = 2;
+  string address = 3;
+  // One of: en, de.
+  string language = 4;
+  // One of: asked, answered, not_needed, taken_back, over, closed, not_delivered, not_allowed.
+  string state = 5;
+  // One of: address, twice, domain, account, no_mail, content.
+  optional string why = 6;
+  string asked_at = 7;
+  string until = 8;
+  optional string opened_at = 9;
+  optional string reminded_at = 10;
+  optional string ended_at = 11;
+  optional string ended_by = 12;
+  optional string added_by = 13;
+  optional string instead_of = 14;
+  optional string same_as = 15;
+  optional string group = 16;
+  // One of: yes, no.
+  optional string said = 17;
+  optional string reason = 18;
+  google.protobuf.Struct answer = 19;
+  int64 link = 20;
+  repeated Mail mails = 21;
+  string subject = 22;
+  string text = 23;
+  repeated Fact facts = 24;
+  string page = 25;
+  bool may_act = 26;
+  bool may_renew = 27;
+  bool may_take_back = 28;
+  bool may_replace = 29;
+
+  message Mail {
+    // One of: asked, remind, again, taken_back, settled.
+    string kind = 1;
+    string created_at = 2;
+    optional string ended_at = 3;
+    // One of: sent, unsure, not_needed, refused, given_up.
+    optional string result = 4;
+  }
+
+  message Fact {
+    string label = 1;
+    string value = 2;
+  }
+}
+
+message OutsideRule {
+  google.protobuf.Value enough = 1;
+  // One of: open, reached, missed.
+  string stands = 2;
+  int64 missing = 3;
+  int64 yes = 4;
+  int64 no = 5;
+  int64 people = 6;
+  int64 most = 7;
+  repeated Group groups = 8;
+  bool is_short = 9;
+  optional int64 remind_ms = 10;
+  optional int64 end_ms = 11;
+  // One of: en, de.
+  repeated string languages = 12;
+  bool may_add = 13;
+  bool may_remind = 14;
+
+  message Group {
+    string name = 1;
+    // One of: yes, no, open.
+    string is_what = 2 [json_name = "is"];
+  }
+}
+
+message SentenceCheck {
+  string step = 1;
+  int64 claims = 2;
+  int64 held = 3;
+  int64 percent = 4;
+  string least = 5;
+  // One of: person, say_so, try_again.
+  string below = 6;
+  // One of: enough, said, again, asks, let_go, taken_out, stopped.
+  string became = 7;
+  optional string without = 8;
+  repeated Text texts = 9;
+  repeated Sentence sentences = 10;
+  repeated Passage passages = 11;
+  repeated Source sources = 12;
+
+  message Text {
+    string field = 1;
+    string text = 2;
+  }
+
+  message Sentence {
+    string field = 1;
+    int64 start = 2;
+    int64 end = 3;
+    // One of: held, none, nothing, unknown.
+    string is_what = 4 [json_name = "is"];
+    repeated string missing = 5;
+    repeated int64 by = 6;
+    optional string says = 7;
+  }
+
+  message Passage {
+    int64 source = 1;
+    string place = 2;
+    string mark = 3;
+    optional string quote = 4;
+  }
+
+  message Source {
+    // One of: input, file, person, earlier, read, action, rule, calculation, memory, know_how, package.
+    string kind = 1;
+    string title = 2;
+    optional string tool = 3;
+    optional string receipt = 4;
+    Document document = 5;
+    optional int64 number = 6;
+
+    message Document {
+      string page = 1;
+      string version = 2;
+      string address = 3;
+    }
+  }
+}
+
+message RunOfCase {
+  string id = 1;
+  string case_key = 2;
+  optional string subject = 3;
+  string package = 4;
+  string workflow = 5;
+  bool is_test = 6;
+  string created_at = 7;
+  Starter started_by = 8;
+  bool may_open = 9;
+}
+
+message AnswerRequest {
+  string area = 1;
+  string question = 2;
+  google.protobuf.Struct answer = 3;
+  // Says that the person does not answer what a business system asks. Then leave `answer` out.
+  bool no_answer = 4;
+}
+
+message Answered {
+  // One of: taken, late, refused.
+  string outcome = 1;
+  InputProblem problem = 2;
+  Question question = 3;
+}
+
+message InputProblem {
+  // One of: not_found, not_here, not_asked, not_yet, own, wanted, reason_missing, question_missing, too_long,
+  // bad_character, wanted_with_yes, wanted_unusable, said_before, too_many_questions, no_stand_in, no_later,
+  // time_wrong, time_over, time_too_late, answer_refused, content_refused, unknown_field, unknown_group, file_empty,
+  // file_too_large, file_kind, file_name, file_refused, file_not_looked_at, changed, used_before, said_no,
+  // nobody_answered, withdrawn, stopped.
+  string code = 1;
+  string message = 2;
+  optional string say = 3;
+  repeated Field fields = 4;
+
+  message Field {
+    string field = 1;
+    string code = 2;
+    string message = 3;
+  }
+}
+
+message AnswerFilePart {
+  string area = 1;
+  string question = 2;
+  string field = 3;
+  string name = 4;
+  optional string type = 5;
+  // The next bytes, at most 4 MB in a message.
+  bytes data = 6;
+}
+
+message AnswerFile {
+  // One of: taken, late, refused.
+  string outcome = 1;
+  InputProblem problem = 2;
+  Question.File file = 3;
+}
+
+message GetApprovalRequest {
+  string area = 1;
+  string approval = 2;
+}
+
+message Approval {
+  string id = 1;
+  // One of: open, given, refused, over, withdrawn, used.
+  string state = 2;
+  // One of: shown, not_yet, no_right, deleted.
+  string values = 3;
+  // One of: card, iban, us_ssn, email, phone, secret, name, address, birth_date, user_name, tax_id, national_id,
+  // health_id, passport, driving_licence, number_plate, bank_code, ip_address, mac_address, location.
+  repeated string true_values = 4;
+  string title = 5;
+  string action = 6;
+  bool takes_back = 7;
+  // One of: reversible, compensated, final.
+  string effect = 8;
+  Inbox.Entry.Amount amount = 9;
+  repeated Limit limits = 10;
+  google.protobuf.Struct input = 11;
+  InputFields input_fields = 12;
+  Shows shows = 13;
+  repeated Seen seen = 14;
+  repeated SentenceCheck sentences = 15;
+  repeated File files = 16;
+  int64 seen_left_out = 17;
+  int64 seen_on_bench = 18;
+  string asked_by = 19;
+  optional string agent = 20;
+  repeated Check checks = 21;
+  // One of: public, many, deletes, rights, costs, starts.
+  repeated string asks_first = 22;
+  bool has_open_documents = 23;
+  bool is_marked = 24;
+  bool is_calculated = 25;
+  repeated InFile in_files = 26;
+  Computer computer = 27;
+  Workbench workbench = 28;
+  Push push = 29;
+  TakenBack taken_back = 30;
+  optional string because = 31;
+  optional string own_allowed = 32;
+  optional string together = 33;
+  int64 people_needed = 34;
+  string role = 35;
+  optional string stand_in = 36;
+  optional string stand_in_asked_at = 37;
+  optional string handed_over_by = 38;
+  string asked_at = 39;
+  string until = 40;
+  string ends_at = 41;
+  optional string goes_at = 42;
+  optional string latest = 43;
+  optional string ended_at = 44;
+  optional string ended_reason = 45;
+  optional string replaced_by = 46;
+  repeated Earlier earlier = 47;
+  repeated Change changes = 48;
+  bool has_more_changes = 49;
+  repeated Question questions = 50;
+  repeated Earlier.Decision decisions = 51;
+  repeated OutsidePerson outside = 52;
+  OutsideRule outside_rule = 53;
+  RunOfCase run = 54;
+  You you = 55;
+  Names names = 56;
+
+  message Limit {
+    string name = 1;
+    string per = 2;
+    string max = 3;
+    string takes = 4;
+    string left = 5;
+    optional string currency = 6;
+    optional string until = 7;
+  }
+
+  message InputFields {
+    map<string, string> titles = 1;
+    map<string, Form> forms = 2;
+    map<string, string> people = 3;
+
+    message Form {
+      // One of: decimal, date-time.
+      string format = 1;
+      optional string currency = 2;
+      optional string currency_field = 3;
+    }
+  }
+
+  message Shows {
+    As as_whom = 1 [json_name = "as"];
+    repeated Part parts = 2;
+    repeated string others = 3;
+    optional int64 people = 4;
+    optional int64 records = 5;
+    repeated LeftOut left_out = 6;
+    repeated Fact facts = 7;
+    Rights rights = 8;
+    repeated Version versions = 9;
+
+    message As {
+      string name = 1;
+      optional string handle = 2;
+    }
+
+    message Part {
+      optional string to = 1;
+      optional string title = 2;
+      optional string text = 3;
+      repeated string files = 4;
+      google.protobuf.Value described = 5;
+      optional string before = 6;
+    }
+
+    message LeftOut {
+      string name = 1;
+      // One of: wants_none, no_address, bounced, not_there, twice, not_allowed, closed, is_so_already, not_checked,
+      // in_another.
+      string why = 2;
+    }
+
+    message Fact {
+      // One of: belongs_to, written_down_at, from_template, with_files, keeps, takes, makes, goes_to, stands_in,
+      // seen_by, at, until, costs, left, into, lacks.
+      string kind = 1;
+      string value = 2;
+    }
+
+    message Rights {
+      repeated Row rows = 1;
+      int64 more = 2;
+      int64 more_changes = 3;
+
+      message Row {
+        string who = 1;
+        optional string about = 2;
+        optional string before = 3;
+        optional string after = 4;
+      }
+    }
+
+    message Version {
+      string version = 1;
+      optional string by = 2;
+      optional string at = 3;
+      optional string comment = 4;
+      bool is_now = 5;
+    }
+  }
+
+  message Seen {
+    string receipt = 1;
+    Source source = 2;
+    optional string at = 3;
+    optional string for_person = 4;
+    // One of: shown, other_person, deleted, left, too_large, not_here.
+    string values = 5;
+    google.protobuf.Value question = 6;
+    google.protobuf.Value data = 7;
+    optional string newest = 8;
+    InputFields question_fields = 9;
+    InputFields fields = 10;
+
+    message Source {
+      // One of: read, action, code, unknown.
+      string kind = 1;
+      string id = 2;
+    }
+  }
+
+  message File {
+    string id = 1;
+    string name = 2;
+    string type = 3;
+    int64 size = 4;
+    optional string given_by = 5;
+    FileMaker made_by = 6;
+    optional int64 version = 7;
+    optional string newer = 8;
+    HoldsList holds = 9;
+    optional string looked_by = 10;
+    // One of: shown, other_person.
+    string values = 11;
+    .nexgile.runtime.v1.File.Read read = 12;
+    .nexgile.runtime.v1.File.Recognised recognised = 13;
+    bool has_pictures = 14;
+
+    message HoldsList {
+      repeated .nexgile.runtime.v1.File.Written.Hold items = 1;
+    }
+  }
+
+  message Check {
+    string name = 1;
+    optional string reason = 2;
+    bool is_away = 3;
+    Judged judged = 4;
+
+    message Judged {
+      optional string question = 1;
+      // One of: low, medium, high, critical.
+      string severity = 2;
+      repeated string sets = 3;
+      optional string sentence = 4;
+      optional string words = 5;
+    }
+  }
+
+  message InFile {
+    string id = 1;
+    optional string name = 2;
+    repeated Found found = 3;
+    bool is_unread = 4;
+
+    message Found {
+      string kind = 1;
+      optional string by = 2;
+      int64 count = 3;
+    }
+  }
+
+  message Computer {
+    string step = 1;
+    Picture picture = 2;
+
+    message Picture {
+      string digest = 1;
+      int64 bytes = 2;
+      int64 width = 3;
+      int64 height = 4;
+      Mark mark = 5;
+      int64 covered = 6;
+
+      message Mark {
+        double x = 1;
+        double y = 2;
+        double w = 3;
+        double h = 4;
+      }
+    }
+  }
+
+  message Workbench {
+    string step = 1;
+    string from_where = 2 [json_name = "from"];
+    string name = 3;
+    string why = 4;
+  }
+
+  message Push {
+    string step = 1;
+    string repository = 2;
+    string branch = 3;
+    optional string into = 4;
+    string commit = 5;
+  }
+
+  message TakenBack {
+    optional string person = 1;
+    string at = 2;
+  }
+
+  message Earlier {
+    string id = 1;
+    // One of: open, given, refused, over, withdrawn, used.
+    string state = 2;
+    Inbox.Entry.Amount amount = 3;
+    string asked_at = 4;
+    optional string ended_reason = 5;
+    repeated Decision decisions = 6;
+
+    message Decision {
+      string person = 1;
+      bool is_mine = 2;
+      // One of: yes, no.
+      string answer = 3;
+      optional string reason = 4;
+      google.protobuf.Struct wanted = 5;
+      optional string role = 6;
+      string at = 7;
+      optional string goes_at = 8;
+      optional string channel = 9;
+      string saw = 10;
+    }
+  }
+
+  message Change {
+    // One of: input, amount, data, shows.
+    string in_which = 1 [json_name = "in"];
+    optional string source = 2;
+    repeated string path = 3;
+    google.protobuf.Value before = 4;
+    google.protobuf.Value now = 5;
+  }
+
+  message Question {
+    string id = 1;
+    string text = 2;
+    string asked_by = 3;
+    string asked_at = 4;
+    // One of: open, answered, over, withdrawn.
+    string state = 5;
+    repeated string to = 6;
+    optional string role = 7;
+    optional string answer = 8;
+    optional string answered_by = 9;
+    optional string answered_at = 10;
+  }
+
+  message You {
+    bool may = 1;
+    // One of: closed, said_yes, not_here, not_asked, not_yet, own, wanted.
+    optional string why = 2;
+    bool as_stand_in = 3;
+    bool may_ask_back = 4;
+    bool may_hand_over = 5;
+    bool may_stop = 6;
+    bool may_move = 7;
+  }
+}
+
+message DecideRequest {
+  string area = 1;
+  string approval = 2;
+  // One of: yes, no.
+  string answer = 3;
+  optional string reason = 4;
+  google.protobuf.Struct wanted = 5;
+  optional string goes_at = 6;
+}
+
+message Decided {
+  // One of: taken, late, refused.
+  string outcome = 1;
+  InputProblem problem = 2;
+  Approval approval = 3;
+}
+
+message TalkRequest {
+  string area = 1;
+  optional string conversation = 2;
+  optional string text = 3;
+  repeated string files = 4;
+  Sheet sheet = 5;
+  optional string package = 6;
+  optional string agent = 7;
+  // Your own name for this piece of work, such as "letter-104". When the answer got lost, send the same again with the
+  // same key: it is done once.
+  optional string key = 8;
+  // Stops the answer of the agent when you cancel this call or its deadline is over. Without it, the agent goes on, and
+  // `Talk` with the same key gives the answer again. A line that breaks stops nothing.
+  bool stop_with_call = 9;
+
+  message Sheet {
+    int64 sheet = 1;
+    int64 version = 2;
+    View view = 3;
+
+    message View {
+      optional string search = 1;
+      repeated Where where = 2;
+      Sort sort = 3;
+
+      message Where {
+        string column = 1;
+        optional string has = 2;
+        optional string from_where = 3 [json_name = "from"];
+        optional string to = 4;
+        repeated string is_what = 5 [json_name = "is"];
+      }
+
+      message Sort {
+        string column = 1;
+        optional bool down = 2;
+      }
+    }
+  }
+}
+
+message TalkPart {
+  string type = 1;
+  optional int64 number = 2;
+  optional int64 turn = 3;
+  optional int64 from_where = 4 [json_name = "from"];
+  optional string text = 5;
+  Source source = 6;
+  optional string call = 7;
+  Approval.Seen.Source tool = 8;
+  optional string title = 9;
+  // One of: done, not_done, unknown.
+  optional string state = 10;
+  optional string id = 11;
+  optional int64 ms = 12;
+  optional bool of_tables = 13;
+  Sheet sheet = 14;
+  optional int64 after = 15;
+  File.Problem problem = 16;
+  optional bool can_try_again = 17;
+  repeated Ask asks = 18;
+  // In the first part, whose `type` is "conversation": in which one this is said.
+  optional string conversation = 19;
+  // In the first part: the run that answers.
+  optional string run = 20;
+  // In the first part: false when this `key` had come before.
+  optional bool is_new = 21;
+
+  message Source {
+    int64 number = 1;
+    string title = 2;
+    string tool = 3;
+    string receipt = 4;
+    Document document = 5;
+
+    message Document {
+      string page = 1;
+      string address = 2;
+      string version = 3;
+      optional string changed_at = 4;
+      repeated string places = 5;
+    }
+  }
+
+  message Sheet {
+    int64 sheet = 1;
+    int64 version = 2;
+  }
+
+  message Ask {
+    // One of: approval, question.
+    string kind = 1;
+    string id = 2;
+    optional string role = 3;
+    int64 said = 4;
+    bool is_stand_in_asked = 5;
+  }
+}
+
+message GetConversationRequest {
+  string area = 1;
+  string conversation = 2;
+}
+
+message Conversation {
+  string id = 1;
+  string package = 2;
+  string agent = 3;
+  string agent_title = 4;
+  // One of: open, waits, ended.
+  string state = 5;
+  bool is_at_work = 6;
+  int64 turns = 7;
+  optional int64 most_turns = 8;
+  Release release = 9;
+  string cost_usd = 10;
+  int64 tokens = 11;
+  string created_at = 12;
+  string last_at = 13;
+  optional string ended_at = 14;
+  string until = 15;
+  optional string title = 16;
+  // One of: program, person.
+  string title_by = 17;
+  Outside outside = 18;
+
+  message Release {
+    string version = 1;
+    string digest = 2;
+    string since = 3;
+  }
+
+  message Outside {
+    string service = 1;
+    string address = 2;
+    string person = 3;
+  }
+}
+
+message StopTalkRequest {
+  string area = 1;
+  string conversation = 2;
+  optional int64 turn = 3;
+}
+
+message TalkStopped {
+  repeated int64 turns = 1;
+}
+
+message EndTalkRequest {
+  string area = 1;
+  string conversation = 2;
+}
+
+message TalkEnded {
+}
+
+message ListKnowledgeRequest {
+  string area = 1;
+}
+
+message KnowledgeBases {
+  string time_zone = 1;
+  repeated Base bases = 2;
+  bool may_make = 3;
+
+  message Base {
+    string id = 1;
+    string title = 2;
+    string about = 3;
+    repeated string labels = 4;
+    repeated string examples = 5;
+    string owner = 6;
+    repeated string editors = 7;
+    repeated string searchers = 8;
+    repeated string agents = 9;
+    repeated string writers = 10;
+    bool needs_approval = 11;
+    bool for_tests = 12;
+    int64 keep_days = 13;
+    // One of: empty, reads, waits, unreadable, ready.
+    string state = 14;
+    Index index = 15;
+    int64 in_use = 16;
+    int64 latest = 17;
+    int64 documents = 18;
+    int64 parts = 19;
+    repeated string from_where = 20 [json_name = "from"];
+    int64 waiting = 21;
+    int64 unreadable = 22;
+    Worse worse = 23;
+    Slow slow = 24;
+    optional int64 read_before = 25;
+    May may = 26;
+    repeated User users = 27;
+    Starter made_by = 28;
+    string made_at = 29;
+    string changed_at = 30;
+    string seen = 31;
+
+    message Index {
+      // One of: read, write.
+      string use = 1;
+      string store = 2;
+      string title = 3;
+      optional string index = 4;
+      bool texts = 5;
+    }
+
+    message Worse {
+      int64 number = 1;
+      int64 version = 2;
+      int64 lost = 3;
+      int64 won = 4;
+      bool is_of_model = 5;
+    }
+
+    message Slow {
+      string since = 1;
+      bool is_building = 2;
+      optional int64 percent = 3;
+    }
+
+    message May {
+      bool search = 1;
+      bool change = 2;
+      bool set = 3;
+      bool give = 4;
+      bool approve = 5;
+    }
+
+    message User {
+      string package = 1;
+      // One of: agent, workflow, package.
+      string kind = 2;
+      string id = 3;
+      string title = 4;
+      optional bool brings = 5;
+      optional string label = 6;
+    }
+  }
+}
+
+message SearchRequest {
+  string area = 1;
+  string base = 2;
+  string question = 3;
+  // One of: words, meaning, both.
+  optional string by = 4;
+  optional int64 limit = 5;
+  optional int64 version = 6;
+  Tries tries = 7;
+  google.protobuf.Value as_whom = 8 [json_name = "as"];
+  repeated Condition where = 9;
+  optional bool is_for_decision = 10;
+
+  message Tries {
+    // One of: words, meaning, both.
+    optional string by = 1;
+    optional double meaning = 2;
+    optional int64 limit = 3;
+    optional double least = 4;
+    // One of: keep, once.
+    optional string alike = 5;
+    optional bool sort = 6;
+    optional bool draft = 7;
+    optional double draft_usd = 8;
+    repeated Where where = 9;
+    optional int64 length = 10;
+    optional int64 shared = 11;
+
+    message Where {
+      string field = 1;
+      // One of: equals, not_equals, less, at_most, more, at_least, one_of, begins_with, is_empty, is_not_empty.
+      string is_what = 2 [json_name = "is"];
+      repeated string values = 3;
+      optional bool today = 4;
+      optional bool or_empty = 5;
+    }
+  }
+}
+
+message Condition {
+  string field = 1;
+  // One of: equals, not_equals, less, at_most, more, at_least, one_of, begins_with, is_empty, is_not_empty.
+  string is_what = 2 [json_name = "is"];
+  repeated string values = 3;
+  optional bool today = 4;
+  optional bool or_empty = 5;
+}
+
+message Found {
+  int64 version = 1;
+  bool may_not = 2;
+  optional string known = 3;
+  repeated FoundPart parts = 4;
+  bool more = 5;
+  bool is_held = 6;
+  repeated FoundPart under = 7;
+  int64 under_total = 8 [json_name = "underCount"];
+  double least = 9;
+  repeated FoundPart alike = 10;
+  optional string without_meaning = 11;
+  int64 waiting = 12;
+  optional string sorted_by = 13;
+  optional string not_sorted = 14;
+  optional string draft = 15;
+  optional string not_drafted = 16;
+  Outside outside = 17;
+  repeated string not_asked = 18;
+  repeated string only_own = 19;
+  int64 ms = 20;
+
+  message Outside {
+    string title = 1;
+    string index = 2;
+    repeated string said = 3;
+  }
+}
+
+message FoundPart {
+  Document document = 1;
+  int64 number = 2;
+  string place = 3;
+  optional string address = 4;
+  string text = 5;
+  // One of: words, meaning, both.
+  string by = 6;
+  double score = 7;
+  optional int64 in_words = 8;
+  optional int64 in_meaning = 9;
+  optional double likeness = 10;
+  repeated string also_in = 11;
+  repeated string words = 12;
+  // One of: right, wrong.
+  optional string is_what = 13 [json_name = "is"];
+
+  message Document {
+    string name = 1;
+    string title = 2;
+    optional string address = 3;
+    int64 version = 4;
+    optional string at = 5;
+  }
+}
+
+message SearchGroupRequest {
+  string area = 1;
+  In in_which = 2 [json_name = "in"];
+  string question = 3;
+  // One of: words, meaning, both.
+  optional string by = 4;
+  optional int64 limit = 5;
+  map<string, int64> versions = 6;
+  google.protobuf.Value as_whom = 7 [json_name = "as"];
+  repeated Condition where = 8;
+  optional bool is_for_decision = 9;
+
+  message In {
+    optional string label = 1;
+    repeated string bases = 2;
+  }
+}
+
+message GroupFound {
+  Chosen chosen = 1;
+  repeated Base bases = 2;
+  repeated Part parts = 3;
+  int64 found = 4;
+  bool more = 5;
+  repeated Part alike = 6;
+  optional string sorted_by = 7;
+  optional string not_sorted = 8;
+  repeated string only_own = 9;
+  int64 ms = 10;
+
+  message Chosen {
+    // One of: all, meaning, model.
+    string by = 1;
+    optional string why = 2;
+    optional string model = 3;
+    int64 ms = 4;
+  }
+
+  message Base {
+    string id = 1;
+    string title = 2;
+    int64 version = 3;
+    // One of: asked, left, empty, closed.
+    string was = 4;
+    optional double score = 5;
+    int64 found = 6;
+    bool more = 7;
+    // One of: words, meaning, both.
+    optional string by = 8;
+    optional string without_meaning = 9;
+    // One of: late, failed.
+    optional string trouble = 10;
+    bool is_held = 11;
+    repeated string said = 12;
+    repeated string not_asked = 13;
+    int64 ms = 14;
+  }
+
+  message Part {
+    FoundPart.Document document = 1;
+    int64 number = 2;
+    string place = 3;
+    optional string address = 4;
+    string text = 5;
+    // One of: words, meaning, both.
+    string by = 6;
+    double score = 7;
+    optional int64 in_words = 8;
+    optional int64 in_meaning = 9;
+    optional double likeness = 10;
+    repeated string also_in = 11;
+    repeated string words = 12;
+    // One of: right, wrong.
+    optional string is_what = 13 [json_name = "is"];
+    string base = 14;
+    repeated AlsoInBase also_in_bases = 15;
+
+    message AlsoInBase {
+      string base = 1;
+      string name = 2;
+      string title = 3;
+    }
+  }
+}

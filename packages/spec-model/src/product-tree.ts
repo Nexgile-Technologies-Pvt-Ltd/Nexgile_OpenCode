@@ -568,7 +568,7 @@ export interface ProductTreeEstimate {
   pages: number;
   requirements: number;
   criteria: number;
-  /** Pages of designs: one for each family, and one for each part that several share; none of a product that nobody built. */
+  /** Pages of designs: one for each feature that is written with its requirements (DGN-3), and one for each part that several share, of which a product that nobody built has none. */
   designs: number;
   /** WHL-7: pages of a new product itself, which are written before its features. */
   product: number;
@@ -586,7 +586,7 @@ export interface ProductTreeWork {
   model: ProductTreeWord;
   /** Parts that several features use. */
   shared: number;
-  /** WHL-7: nobody built the product: so many pages of the product itself are to write first, and no design. */
+  /** WHL-7: nobody built the product: so many pages of the product itself are to write first, and none of a part that runs. */
   isNew?: { pages: number } | undefined;
 }
 
@@ -616,7 +616,7 @@ export function treeEstimate(features: readonly ProductFeature[], o: ProductTree
     pages: open.length,
     requirements,
     criteria: Math.round(requirements * rates.criteria),
-    designs: open.length === 0 || o.isNew ? 0 : families.size + o.shared,
+    designs: open.length === 0 ? 0 : open.filter((f) => !f.later).length + (o.isNew ? 0 : o.shared),
     product,
     minutes: Math.ceil(turns * rates.minutes * factor.minutes),
     lowUsd: cents((first + work) * rates.lowUsd * factor.usd),

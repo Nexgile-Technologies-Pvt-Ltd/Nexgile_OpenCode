@@ -19,12 +19,12 @@ import { refundFiles } from '@nexgile/agent-runtime/releases/testing'
 import { openStore, type Store } from '@nexgile/agent-runtime/store'
 import { COMPANY_SECRET, companyServer } from '@nexgile/agent-runtime/testing'
 import { compareChange } from '@nexgile/agent-spec/improve'
-import { StudioAllRuntimes, StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioRelease, StudioRuleTried, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers, StudioUseReport } from '@nexgile/platform-client'
+import { StudioAllRuntimes, StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioModelChoice, StudioRelease, StudioRuleTried, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers, StudioUseReport } from '@nexgile/platform-client'
 import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
 import { addPerson, call, type TestCaller } from '../../../../../agent-runtime/src/__tests__/callers.ts'
 import { helpdeskFiles, HELPS, withAgent } from '../../../../../agent-runtime/src/package-tests/__tests__/round-world.ts'
-import { type Asked, startScriptedModel } from '../../../../../agent-runtime/src/package-tests/__tests__/scripted-model.ts'
+import { type Asked, type ScriptAnswer, startScriptedModel } from '../../../../../agent-runtime/src/package-tests/__tests__/scripted-model.ts'
 import { movesDatabaseClock } from '../../../../../agent-runtime/src/__tests__/moved-database-clock.ts'
 import { createInstallation, type TestInstallation } from '../../../../../agent-runtime/src/__tests__/test-program.ts'
 import { until } from '../../../../../agent-runtime/src/__tests__/test-runs.ts'
@@ -44,6 +44,7 @@ import { newsTeller } from '../../improve/all/news.ts'
 import { groupsKeeper, improveKeeper } from '../../improve/told.ts'
 import { measurementKeeper } from '../../judges/measure.ts'
 import { roundKeeper } from '../../rounds/told.ts'
+import { keepersWithTries } from '../../pick-model/keeper.ts'
 import { reportKeeper } from '../../releases/test-runs.ts'
 import { rulesForRuntimes } from '../../units/for-runtimes.ts'
 import { StudioLinkService, type StudioLinkDeps } from '../link-service.ts'
@@ -361,7 +362,7 @@ beforeAll(async () => {
   }
   link = new StudioLinkService({
     db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
-    takesCases: (orgId) => w.deps.flags.isEnabled('studio.gaps.qua', { orgId }), releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }), simulate: roundKeeper, classify: classesKeeper({ ...keeping, ...keys }), groups: groupsKeeper({ now: () => w.clock.now, ...keys, tellNews: newsTeller({ notifier: w.deps.notifier, enabled: () => true }) }), improve: improveKeeper({ now: () => w.clock.now, ...keys }) }, ...keys,
+    takesCases: (orgId) => w.deps.flags.isEnabled('studio.gaps.qua', { orgId }), releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { ...keepersWithTries({ now: () => w.clock.now }, { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }) }), simulate: roundKeeper, classify: classesKeeper({ ...keeping, ...keys }), groups: groupsKeeper({ now: () => w.clock.now, ...keys, tellNews: newsTeller({ notifier: w.deps.notifier, enabled: () => true }) }), improve: improveKeeper({ now: () => w.clock.now, ...keys }) }, ...keys,
   })
   app = w.app({ deps: { studioLink: link } })
   openStudio()
@@ -1467,11 +1468,116 @@ test.skipIf(!hasOpenssl)('a mistake since Monday is a finding on Tuesday morning
   writeFileSync(settingsFile, settings)
 }, 400_000)
 
+test.skipIf(!hasOpenssl)('a model for a new agent: proposed from what the company says of its models, tried with each of them also when the program is killed, and taken into the draft (BLD-2)', async () => {
+  const before = settings
+  if (!settings.includes('testDatabase:')) letTestsRun()
+  const made = (name: string, input: string, output: string) => `{ connection: own, model: ${name}, prices: { input: "${input}", output: "${output}" }, contextTokens: 100000, maxOutputTokens: 8000 }`
+  settings = settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, tests]\n')
+    .replace(/^( {2}try-out:\n(?: {4}.*\n)*? {4}forTests: true\n)/m, '$1    features: [model_choice]\n')
+    .replace(/^ {4}try-out: \{ .*\}$/m, `    try-out: { main: ${made('made-up-middle', '1.00', '4.00')}, small: ${made('made-up-small', '0.10', '0.40')}, large: ${made('made-up-large', '3.00', '10.00')} }`)
+  writeFileSync(settingsFile, settings)
+  await command('studio', 'leave')
+  /** The small one cannot read the second page, and the large one says of itself that the work is hard. */
+  const asked: string[] = []
+  let isOpen = false
+  model.refuses = null
+  model.script = async ({ model: name, input, asked: [said = ''] }): Promise<ScriptAnswer> => {
+    asked.push(name)
+    if (said.includes('How strong does a language model have to be')) return { says: { reason: 'It reads forms of two pages.', level: 3 } }
+    while (!isOpen) await Bun.sleep(50)
+    return { says: { text: name === 'made-up-small' && String(input.text).includes('form') ? 'I do not know.' : 'The amount is on the second page.' } }
+  }
+  try {
+    arrived.length = 0
+    const { id, code, shown } = await makeRuntime('Nordstern V')
+    const first = await startRuntime()
+    expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+    await untilShown('Studio hears of the areas', async () => (await shown()).areas.length === 3)
+    const caseOf = (name: string, text: string) => ({ path: `tests/${name}.yaml`, content: `id: ${name}\ntitle: ${name}\nagent: helper\ninput: { text: ${text} }\nexpect: { output: ["contains(\${output.text}, 'second page')"] }\n` })
+    const draft = await r.approved([...packageFiles(), caseOf('old-form', 'An old form'), caseOf('a-letter', 'A letter')])
+    const [editor, at] = [await r.fresh(c.members.A.editor), '/agents/helper/model']
+    const place = { runtimeId: id, area: 'try-out' }
+    const read = async (rest = `?runtimeId=${id}&area=try-out`) => StudioModelChoice.parse((await r.call(editor, 'GET', draft, `${at}${rest}`)).body)
+    const press = async (what: string, body: object = {}) => {
+      const answer = await r.call(editor, 'POST', draft, `${at}${what}`, { version: (await r.files(draft)).version, ...place, ...body })
+      expect([what, answer.status, answer.body.error]).toEqual([what, 200, undefined])
+      return answer.body
+    }
+    await untilShown('Studio hears of the models', async () => (await read()).models === 3)
+
+    // ── at once, from what the area says of its models: nobody has asked one of them
+    const proposed = await read()
+    expect(proposed.picked.map(({ as, role, model: name, priceFrom, unsaid }) => [as, role, name, priceFrom, unsaid])).toEqual([['proposal', 'small', 'made-up-small', 'runtime', []], ['stronger', 'main', 'made-up-middle', 'runtime', []]])
+    expect(proposed.level).toMatchObject({ level: 'easy', byRules: 'easy' })
+    expect(asked).toEqual([])
+
+    // ── a model of the area says how hard it is: one step more, and no more than that
+    await press('/ask')
+    await untilShown('its answer', async () => (await read()).asked?.state === 'done')
+    expect(await read()).toMatchObject({ asked: { level: 'hard', reason: 'It reads forms of two pages.' }, level: { level: 'middle', byRules: 'easy' } })
+    const three = (await read()).picked.map(({ role }) => role)
+    expect(three.toSorted()).toEqual(['large', 'main', 'small'])
+
+    // ── each of them does the two tests of this agent three times, and the third test of the package does not run. The program is killed in the middle
+    asked.length = 0
+    await press('/tries', { roles: three })
+    await untilShown('the first one is asked', async () => asked.length > 0, 90_000)
+    expect(await first.stop('SIGKILL')).not.toBe(0)
+    isOpen = true
+    asked.length = 0
+    const second = await startRuntime()
+    await pass(3 * MINUTE)
+    await untilShown('the results', async () => (await read()).lastTry?.isOpen === false, 100_000)
+    const tried = await read()
+    expect(tried.lastTry!.models.map(({ role, state, message }) => [role, state, message])).toEqual(three.map((role) => [role, 'done', null]))
+    expect(tried.by).toBe('tests')
+    const result = Object.fromEntries(tried.picked.map((one) => [one.role, [one.as, one.result?.right, one.result?.tests, one.costOf1000?.from]]))
+    expect(result).toEqual({ main: ['proposal', 2, 2, 'tests'], small: ['cheaper', 1, 2, 'tests'], large: ['stronger', 2, 2, 'tests'] })
+    const costs = ['small', 'main', 'large'].map((role) => tried.picked.find((one) => one.role === role)!.costOf1000!.usd)
+    expect(costs).toEqual(costs.toSorted((a, b) => a - b))
+    // six runs with each. A run that failed once because the program was killed is not counted twice
+    expect(['small', 'middle', 'large'].map((name) => asked.filter((one) => one === `made-up-${name}`).length)).toEqual([6, 6, 6])
+
+    // ── the dearest one is taken: a hint says that another one did as well, and the draft holds roles and no name
+    const { version } = await r.files(draft)
+    expect(await press('/take', { role: 'large', reserve: 'main' })).toMatchObject({ saved: true, version: { version: version + 1 } })
+    const { files } = await r.files(draft)
+    expect(textOf(files, 'agents/helper.yaml')).toContain('\nmodel: large\n')
+    expect([...files.values()].some((bytes) => new TextDecoder().decode(bytes).includes('made-up-'))).toBe(false)
+    expect((await r.call(editor, 'GET', draft, '/model-hints')).body.hints).toMatchObject([{ agent: { id: 'helper' }, role: 'main' }])
+    expect(await press('/take', { role: 'main', reserve: 'large' })).toMatchObject({ saved: true })
+    expect((await r.call(editor, 'GET', draft, '/model-hints')).body.hints).toEqual([])
+
+    // ── an administrator turns the part off: Studio hears only the names again
+    expect(second.log.filter(({ level }) => level === 'error')).toEqual([])
+    const all = arrived.map(({ text }) => text).join('\n')
+    expect(all).toContain('"facts"')
+    const secrets = Object.entries(environment).filter(([name]) => /KEY|LOGIN|URL/.test(name)).map(([, value]) => value)
+    for (const word of ['Nordstern GmbH', 'nordstern.test', business.url, model.url, t.folder, 'nexgile_tests_', ...secrets]) expect([word, all.includes(word)]).toEqual([word, false])
+    expect(await second.stop()).toBe(0)
+    settings = settings.replace('    features: [model_choice]\n', '')
+    writeFileSync(settingsFile, settings)
+    arrived.length = 0
+    const third = await startRuntime()
+    await untilShown('Studio hears only the names', async () => (await read()).places.find(({ area }) => area === 'try-out')!.tellsFacts === false)
+    expect((await read()).picked.every(({ costOf1000 }) => costOf1000 === null || costOf1000.from === 'tests')).toBe(true)
+    expect(arrived.some(({ text }) => text.includes('"facts"'))).toBe(false)
+    expect(await third.stop()).toBe(0)
+  } finally {
+    isOpen = true
+    settings = before
+    writeFileSync(settingsFile, settings)
+    await command('studio', 'leave')
+  }
+}, 300_000)
+
 test.skipIf(!hasOpenssl)('the use of the agents: Studio has the same numbers as the Runtime itself, names people only when two administrators have said so, forgets them again, and no word of the work left (SEE-4)', async () => {
   const before = settings
   settings = settings.replace(/features: \[[^\]]*\]/, 'features: [settings, signs, usage]')
   writeFileSync(settingsFile, settings)
   await command('studio', 'leave')
+  // the tests before have used models in other areas of the same program, and this day has only the letters below
+  await pass(DAY)
   await withinADay()
   model.refuses = null
   model.script = () => ({ says: { text: 'We take care of all refunds.' } })

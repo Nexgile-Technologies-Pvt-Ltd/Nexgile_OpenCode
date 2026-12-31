@@ -3,6 +3,7 @@
  * and who works with it. What stands between, each kind draws itself. The page of an agent of another platform (`../../other-agents`) uses it too.
  */
 import { type ReactNode, useEffect, useId, useState } from 'react'
+import { questionsPath } from '../../asking/address.ts'
 import { ChangesStrip } from '../../connections/pages/ChangesStrip.tsx'
 import { CopyTo } from '../../connections/pages/CopyTo.tsx'
 import { useFrame } from '../../connections/pages/Frame.tsx'
@@ -19,7 +20,8 @@ import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { type Shown as Asked, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
-import { Link } from '../../ui/Link.tsx'
+import { CARD } from '../../ui/card.ts'
+import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
@@ -193,6 +195,7 @@ function More({ area, name, about, data, isUnsaved, hasTest, refresh }: { area: 
   return (
     <div className="max-w-4xl space-y-4">
       {!hasTest && <TestCard area={area} name={name} system={about} held={data} isUnsaved={isUnsaved} refresh={refresh} />}
+      {data.kind === 'sql' && isHere({ feature: 'questions' }, area) && <InPlainLanguage area={area.id} name={name} />}
       {proof !== null && maySee({ needs: 'proofs.look' }, area.roles) && <OpenPage page={LAST_PROOF} area={area.id} kind={proof} name={name} />}
       <ChangesStrip area={area} name={name} timeZone={data.timeZone} />
       <section className="space-y-2 pt-2">
@@ -202,6 +205,21 @@ function More({ area, name, about, data, isUnsaved, hasTest, refresh }: { area: 
       {/* an index or a graph belongs to one knowledge base, which only this area has */}
       {data.kind !== 'index' && data.kind !== 'graph' && <CopyTo area={area} name={name} kind={data.kind} />}
     </div>
+  )
+}
+
+/** The page on which somebody sees what the tables mean, and asks. */
+function InPlainLanguage({ area, name }: { area: string; name: string }) {
+  const { t } = useTexts()
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className={`${CARD} flex flex-wrap items-center justify-between gap-3`}>
+      <div className="min-w-0 flex-1 basis-64">
+        <h2 id={id} className="text-title">{t('connect.asking')}</h2>
+        <p className="text-label text-secondary">{t('connect.asking.what')}</p>
+      </div>
+      <LinkButton to={questionsPath(area, name)}>{t('connect.asking.open')}</LinkButton>
+    </section>
   )
 }
 

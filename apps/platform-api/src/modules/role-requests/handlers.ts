@@ -4,6 +4,7 @@
  */
 import type { ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { standingHere } from '../../authz/own-roles.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -74,9 +75,9 @@ export function roleRequestHandlers(deps: AppDeps): {
       rateLimit: DECIDES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
-        const { tx, role } = orgScope(ctx)
+        const { tx } = orgScope(ctx)
         const actor = actorOf(ctx)
-        const { userId } = await store.accept(tx, actor, role, params.requestId)
+        const { userId } = await store.accept(tx, actor, standingHere(orgScope(ctx)), params.requestId)
         await notifyRoleGiven(deps.notifier, tx, { requestId: params.requestId, userId, role: 'editor', acceptedBy: actor.userId })
         return undefined
       },

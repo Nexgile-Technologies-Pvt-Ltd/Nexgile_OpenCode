@@ -3,7 +3,7 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
-import { digestOfDesigns, readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOF_DAYS, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, type StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofDay, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkLimitNow, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
+import { digestOfDesigns, readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOF_DAYS, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofDay, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkLimitNow, StudioLinkModelFacts, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
@@ -40,6 +40,12 @@ export type StudioSaying =
   | { event: 'studio_case_set_sent'; set: string }
   | { event: 'studio_case_set_waits'; set: string; why: string }
 
+/** What an area for tests knows of its models by their role, and what one of another currency is in US dollars. */
+export interface FactsOfModels {
+  of: ReadonlyMap<string, StudioLinkModelFacts>
+  rates: Readonly<Record<string, string>>
+}
+
 export interface StudioLinkOptions {
   store: Store
   clock: Clock
@@ -52,6 +58,8 @@ export interface StudioLinkOptions {
   areas: ReadonlyArray<{ id: string; forTests: boolean; /** By their role, for areas for tests. */ models?: ReadonlyArray<{ role: string; model: string; writes?: false }>; /** It takes files. */ files?: boolean; /** People can talk with agents there. */ chat?: boolean; /** Its connections to databases for tests. */ databases?: readonly string[]; /** The areas with real work whose mistakes may be repaired in it. */ improves?: readonly string[]; /** Its ready connections that can say which fields the company has. */ systems?: readonly SystemWithFields[] }>
   /** Whether code of a package runs in an area now. */
   codeOf?(area: string): Promise<StudioLinkArea['code']>
+  /** What Studio may know of the models of an area for tests, by their role (BLD-2). Empty: no administrator has turned that on. */
+  factsOfModels?(area: string): Promise<FactsOfModels>
   /** The agents of the packages that are active in an area. */
   agentsOf(area: string): Promise<Array<{ package: string; agent: string }>>
   /** The budget of money of a whole area, as it is now. Null: it has none. */
@@ -279,7 +287,7 @@ export class StudioLink {
     for (const { id, forTests, models, files, chat, databases, improves, systems } of areas.slice(0, L.areas)) {
       const state = await store.inArea(id, readStudioArea, 'studio.area')
       for (const [code, count] of Object.entries(state.troubles)) troubles.set(code, (troubles.get(code) ?? 0) + count)
-      said.push({ id, isTest: forTests, open: state.open, active: state.active.slice(0, Math.min(L.packages, active)), ...(forTests && models && { models: models.slice(0, L.models) }), ...(forTests && files !== undefined && { files }), ...(forTests && chat !== undefined && { chat }), ...(forTests && codeOf && { code: await codeOf(id) }), ...(forTests && databases && takes.includes('tables') && { databases: databases.slice(0, L.databases) }), ...(forTests && improves && takes.includes('tests') && { improves: improves.slice(0, L.areas) }), ...(forTests && systems && takes.includes('fields') && { systems: systems.slice(0, L.systems) }) })
+      said.push({ id, isTest: forTests, open: state.open, active: state.active.slice(0, Math.min(L.packages, active)), ...(forTests && models && (await this.modelsWithFacts(id, models))), ...(forTests && files !== undefined && { files }), ...(forTests && chat !== undefined && { chat }), ...(forTests && codeOf && { code: await codeOf(id) }), ...(forTests && databases && takes.includes('tables') && { databases: databases.slice(0, L.databases) }), ...(forTests && improves && takes.includes('tests') && { improves: improves.slice(0, L.areas) }), ...(forTests && systems && takes.includes('fields') && { systems: systems.slice(0, L.systems) }) })
       active -= said.at(-1)!.active.length
     }
     const { row, client } = this.known!
@@ -293,6 +301,13 @@ export class StudioLink {
       ...(this.options.mailDesigns?.() && { mailDesigns: { heard: row.mailDesigns?.digest ?? null } }),
       ...(runners.text && takesOrder(takes, 'text') && { textKey: (await client.textKeys()).publicKey }),
     } satisfies StudioLinkAsk)
+  }
+
+  private async modelsWithFacts(area: string, models: Readonly<StudioLinkArea['models'] & {}>): Promise<Pick<StudioLinkArea, 'models' | 'rates'>> {
+    const told = await this.options.factsOfModels?.(area)
+    // a price that somebody wrote with twenty digits is left out, and the connection goes on
+    const [facts, rates] = [(role: string) => StudioLinkModelFacts.safeParse(told?.of.get(role)).data, StudioLinkArea.shape.rates.safeParse(told?.rates).data]
+    return { models: models.slice(0, L.models).map((one) => ({ ...one, ...(facts(one.role) && { facts: facts(one.role)! }) })), ...(rates && Object.keys(rates).length > 0 && { rates }) }
   }
 
   /** A share of a limit will soon not be enough: a question that is open is asked again, with what is needed. Not more often than `HURRY_MS`. */

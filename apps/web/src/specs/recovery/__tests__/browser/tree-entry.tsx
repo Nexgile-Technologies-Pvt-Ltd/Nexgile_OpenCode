@@ -23,6 +23,7 @@ const query = new URLSearchParams(window.location.search)
 flagsStore.isSetOn = () => query.get('plan') !== 'areas'
 const size = Number(query.get('features') ?? 0)
 const as = query.get('as')
+const isApproved = query.has('approved')
 const budget = query.get('budget')
 const first = {
   ...(size > 0 ? bigTree(size) : query.has('new') ? newTree() : query.has('paged') ? plannedTree(query.get('paged') !== '') : tree()),
@@ -47,7 +48,9 @@ function Page() {
         <SideSheetHost />
         <div style={{ padding: 24 }}>
           <h1 className="sr-only">Outdoor shop</h1>
-          {run.state === 'planned' || run.state === 'paused' ? (
+          {isApproved ? (
+            <TreeApproval org={org} project={project} client={service.client} params={{ orgId: org.orgId, projectId: project.id, runId: run.id }} run={run} userId={treeId(0xe1)} seq={seq} isReading />
+          ) : run.state === 'planned' || run.state === 'paused' ? (
             <TreeApproval org={org} project={project} client={service.client} params={{ orgId: org.orgId, projectId: project.id, runId: run.id }} run={run} userId={treeId(0xe1)} seq={seq} onApproved={(now, switched) => { setRun(now); setAnswers(switched) }} onReadRun={read} onDiscard={() => setAsked((n) => n + 1)} />
           ) : (
             <>

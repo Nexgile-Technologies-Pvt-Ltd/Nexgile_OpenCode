@@ -86,9 +86,10 @@ function comesOfIt(shows: ShownBefore, digest: string): string[] {
   const { as, parts, others, people, records, leftOut, facts, rights, versions = [] } = shownBefore(shows)
   const lines = ['What comes of a yes:']
   if (as) lines.push(`  In the name of: ${line(as.handle === null ? as.name : `${as.name}, ${as.handle}`)}`)
-  for (const { to, title, text, files, described } of parts) {
+  for (const { to, title, text, before, files, described } of parts) {
     lines.push(`  ${[...(to === null ? [] : [`To ${valueLine(to)}`]), ...(title === null ? [] : [valueLine(title)])].join(': ') || 'One'}`)
-    if (text !== null) lines.push(`    ${line(text)}`)
+    if (before !== undefined) lines.push(`    Now: ${valueLine(before)}`)
+    if (text !== null) lines.push(before === undefined ? `    ${line(text)}` : `    Afterwards: ${valueLine(text)}`)
     if (files.length > 0) lines.push(`    With the files: ${files.map((id) => line(id)).join(', ')}`)
     for (const [index, words] of (described ?? []).entries()) lines.push(`    For people who cannot see picture ${index + 1}: ${words === null ? 'nobody has written what it shows' : valueLine(words)}`)
   }

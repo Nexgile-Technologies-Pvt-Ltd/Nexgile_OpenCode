@@ -18,8 +18,10 @@ import { GrowthCard, MineCard } from './AroundMemory.tsx'
 import { Entries } from './Entries.tsx'
 import { FoundEntries } from './FoundEntries.tsx'
 import { KindChips } from './KindChips.tsx'
+import { OldKinds } from './OldKinds.tsx'
 import { ProgramCards } from './ProgramCards.tsx'
 import { RepairCard } from './RepairCard.tsx'
+import { TryCard } from './TryCard.tsx'
 import { WaitingCard } from './WaitingPage.tsx'
 import { WhereKept } from './WhereKept.tsx'
 
@@ -39,6 +41,7 @@ export function EntryList({ area: ofPerson, me }: { area: AreaOfMe; me: { name: 
   const isFinding = search !== ''
   const known = useAnswer<'memory.entries' | 'memory.find'>(isFinding ? 'memory.find' : 'memory.entries', { params: { area }, query: { ...which, ...(kind && { kind }), ...(isFinding ? { search } : { ...(after && { after }), limit: PAGE }) } })
   const { data } = known
+  const kinds = useAnswer('memory.kinds', { params: { area }, query: { ...which } })
   const found = data && 'without' in data ? data : null
   const listed = data && 'next' in data ? data : null
   const pathOf = (query: Record<string, string>): string => {
@@ -77,6 +80,7 @@ export function EntryList({ area: ofPerson, me }: { area: AreaOfMe; me: { name: 
         </ListField>
       </ListForm>
       <KindChips area={area} which={which} chosen={kind} isFinding={isFinding} pathOf={(one) => pathOf({ kind: one })} />
+      <OldKinds area={ofPerson} onNews={() => void Promise.all([kinds.refresh(), known.refresh()])} />
       <KnownPart known={known}>
         {shown?.count === 0 && <Notice>{nothing}</Notice>}
         {found && <FoundEntries area={area} search={search} found={found} />}
@@ -97,6 +101,7 @@ export function EntryList({ area: ofPerson, me }: { area: AreaOfMe; me: { name: 
       <WaitingCard area={ofPerson} />
       <div className="mt-6 grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
         <RepairCard area={ofPerson} />
+        <TryCard area={area} />
         <GrowthCard area={area} agent={growthOf(which)} />
         <div className="min-w-0 space-y-4">
           <MineCard area={ofPerson} me={me} />

@@ -1021,6 +1021,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.threads.PR_ACTION,
   RPC_CHANNELS.threads.SET_PR_SWITCH,
   RPC_CHANNELS.threads.GET_PR_JOB_LOG,
+  RPC_CHANNELS.threads.GET_PR_TEXT,
   RPC_CHANNELS.threads.GET_WAKE_LINK,
   RPC_CHANNELS.threads.ANSWER_BUDGET,
   RPC_CHANNELS.threads.ANSWER_ASK,
@@ -1132,6 +1133,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.chatContext.STATUS,
   RPC_CHANNELS.chatContext.SUGGEST,
   RPC_CHANNELS.chatContext.CHECK_FILES,
+  RPC_CHANNELS.chatContext.NAMES,
 
   // coworkSpecs — the specs of the repositories that the workspace's chats work in (CWK-1): the workspace's server has the access
   RPC_CHANNELS.coworkSpecs.GET_STATUS,
@@ -1169,12 +1171,19 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // codeHistory — DBR-3.2: which commits changed some lines; PAS-1: what was merged; on the cloud runner, for the same service
   RPC_CHANNELS.codeHistory.LINES,
   RPC_CHANNELS.codeHistory.MERGED,
-  // machine — MCH-1: the workspace stands still while its volume is copied, and what of its machine is in use; on the cloud runner, for platform-api
+  // machine — MCH-1: the workspace stands still while its volume is copied, and what of its machine is in use; MCH-2: what a workspace and the
+  // machines of its threads say to each other; on the cloud runner, for platform-api
   RPC_CHANNELS.machine.HOLD,
   RPC_CHANNELS.machine.RELEASE,
   RPC_CHANNELS.machine.LOAD,
-  // previews — SHW-1: which app answers on a port, on the cloud runner, for platform-api's previews service
+  RPC_CHANNELS.machine.THREAD,
+  RPC_CHANNELS.machine.HOME,
+  // previews — SHW-1 and SHW-2: the apps behind preview addresses, on the cloud runner, for platform-api's previews service
   RPC_CHANNELS.previews.DESCRIBE,
+  RPC_CHANNELS.previews.APPS,
+  RPC_CHANNELS.previews.START,
+  RPC_CHANNELS.previews.COMMENT,
+  RPC_CHANNELS.previews.LINK,
 
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live

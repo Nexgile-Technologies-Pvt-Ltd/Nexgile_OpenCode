@@ -33,6 +33,7 @@ describe('the words of a box', () => {
     expect(say('work_item', { state: 'in_progress' })).toBe('Work, in progress')
     expect(say('work_item', { state: 'in_review', fact: { code: 'status', name: 'Waiting for QA' } })).toBe('Work, Waiting for QA')
     expect(say('theme', { state: 'open', fact: { code: 'people', count: 2 } })).toBe('Theme, 2 people')
+    expect(say('work_item', { state: 'done', fact: { code: 'from_past' } })).toBe('Work, From the past')
     expect(say('theme', { state: 'planned' })).toBe('Theme, planned')
     expect(say('feedback', { state: 'triaged' })).toBe('Feedback, triaged')
     expect(say('pull_request', { state: 'merged' })).toBe('Pull request, merged')

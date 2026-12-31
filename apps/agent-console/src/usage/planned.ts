@@ -2,7 +2,7 @@
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { EMAIL, listOf } from '../alerts/addresses.ts'
-import { roleTitle, whyWords } from '../alerts/words.ts'
+import { roleTitle, whyWords } from '../alerts/shared.ts'
 import { tagOf } from '../runs/lengths.ts'
 import { visible } from '../ui/outside.ts'
 import { dayOf, momentIn, momentOfWall } from '../ui/time.ts'

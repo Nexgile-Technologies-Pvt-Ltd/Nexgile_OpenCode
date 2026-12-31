@@ -1320,6 +1320,8 @@ export interface ElectronAPI {
   chatContextStatus(request: import('@nexgile/shared/protocol').ChatContextStatusRequest): Promise<import('@nexgile/shared/protocol').ChatContextStatus | null>
   suggestChatContextArguments(request: import('@nexgile/shared/protocol').ChatContextSuggestRequest): Promise<import('@nexgile/shared/protocol').ChatContextArgumentSuggestion[]>
   checkChatContextFiles(request: import('@nexgile/shared/protocol').ChatContextCheckFilesRequest): Promise<import('@nexgile/shared/protocol').ChatContextIgnoredFile[]>
+  /** How a project's files, functions and packages are written, for dictation */
+  chatContextNames(request: import('@nexgile/shared/protocol').ChatContextNamesRequest): Promise<string[]>
   workbenchReadTextFile(path: string): Promise<import('@nexgile/shared/protocol').WorkbenchTextFile>
   workbenchWriteTextFile(path: string, content: string, eol?: 'LF' | 'CRLF', options?: import('@nexgile/shared/protocol').WorkbenchWriteOptions): Promise<import('@nexgile/shared/protocol').WorkbenchWriteResult>
   /** Replace the set of files this window watches (its open editor tabs) */
@@ -1580,6 +1582,8 @@ export interface ElectronAPI {
     setPrSwitch(workspaceId: string, projectIdOrSlug: string, threadId: string, name: 'watch' | 'mergeWhenReady', on: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** PRQ-8: the lines around the failure of a job that the PR card names (`ThreadPr.failing`); `folder`: the card of another repository of the thread. */
     getPrJobLog(workspaceId: string, projectIdOrSlug: string, threadId: string, job: { number: number; name: string; url?: string; folder?: string }): Promise<import('@nexgile/shared/threads/failed-jobs').ShownJobLog>
+    /** PRQ-11: what the pull request on a card says, and the team's template that it follows; `folder`: the card of another repository of the thread. */
+    getPrText(workspaceId: string, projectIdOrSlug: string, threadId: string, pr: { number: number; folder?: string }): Promise<import('@nexgile/shared/threads/pr-template').ShownPrText>
     /** THR-20: Copy wake link: the link a script opens to start a run of the project's scheduled task. */
     /** THR-20: a scheduled task's wake link, or with kind 'thread' a thread's own. */
     getWakeLink(workspaceId: string, projectIdOrSlug: string, id: string, kind?: 'task' | 'thread'): Promise<string>

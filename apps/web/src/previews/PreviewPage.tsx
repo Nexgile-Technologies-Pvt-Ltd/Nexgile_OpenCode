@@ -6,9 +6,11 @@
  * - The first visit: whose app it is, and what it learns about the visitor. An app can look like anything, also like our sign-in.
  * - Not shared with this person, who is in the organisation: whom to ask.
  * - Anything else, such as another organisation's: there is no preview here.
+ * - With a password, where the organisation lets apps be shared that way: the question for it stands beside each of these answers, whatever the name, so
+ *   it says nothing about one. Whoever comes in by it needs no account.
  * - Else straight on. The address of the app comes with a code that works once, for a minute, so it is never written into a link here.
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PREVIEW_NAME, type OpenPreviewResponse } from '@nexgile/platform-client/schemas/previews'
 import { RETURN_TO_MAX_LENGTH } from '@nexgile/platform-client/schemas/auth'
@@ -16,7 +18,7 @@ import { loadSignInMethods } from '../pages/email-sign-in'
 import { otherAccountUrl } from '../pages/invitation-link'
 import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { shortName } from '../shell/display'
-import { codeOf, isHandledBySession } from '../shell/errors'
+import { codeOf, isHandledBySession, retryAfterOf } from '../shell/errors'
 import { LoadingScreen } from '../shell/LoadingScreen'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
@@ -43,12 +45,16 @@ export function wayBack(name: string, path: string): string {
 }
 
 export default function PreviewPage({ params }: ShellPageProps) {
+  const { t } = useTranslation()
   const name = params.name ?? ''
   const [path] = useState(() => pathAskedFor(window.location.search))
   const { state, session, error, refresh } = useSession()
   const [look, setLook] = useState<PreviewLook | null>(null)
   const [round, setRound] = useState(0)
   const [isBusy, setBusy] = useState(false)
+  /** The password that let somebody in who reads now whose preview it is; kept here only, for the second request. */
+  const [password, setPassword] = useState<string | null>(null)
+  const [byPassword, setByPassword] = useState<PreviewLook | null>(null)
 
   const open = useCallback(async (seen: boolean): Promise<PreviewLook | null> => {
     if (!PREVIEW_NAME.test(name)) return { status: 'gone' }
@@ -79,9 +85,40 @@ export default function PreviewPage({ params }: ShellPageProps) {
     return () => window.removeEventListener('pageshow', again)
   }, [])
 
+  const unlock = async (typed: string, seen: boolean): Promise<string | null> => {
+    const wrong = t('web.preview.password.wrong')
+    if (!PREVIEW_NAME.test(name)) return wrong
+    try {
+      const answer = await platform.call('previews.unlock', { body: { name, password: typed, path, seen } })
+      if (answer.state === 'open') window.location.replace(answer.url)
+      else {
+        setPassword(typed)
+        setByPassword({ status: 'asked', ...answer })
+      }
+      return null
+    } catch (failure) {
+      const code = codeOf(failure)
+      if (code === 'rate_limited') return t('web.preview.password.tooOften', { count: Math.max(1, Math.ceil(retryAfterOf(failure) / 60)) })
+      return code === 'forbidden' || code === 'validation_failed' ? wrong : t('web.preview.password.failed')
+    }
+  }
+  if (byPassword && password !== null) {
+    return (
+      <PreviewCard
+        look={byPassword} isBusy={isBusy} isGuest
+        onMain={() => {
+          setBusy(true)
+          // The password was changed, or the preview ended, while they read: they type it again
+          void unlock(password, true).then(why => { if (why) { setByPassword(null); setPassword(null); setBusy(false) } })
+        }}
+      />
+    )
+  }
+  const withPassword = <PasswordEntry onOpen={typed => unlock(typed, false)} />
+
   if (state === 'error') return <SessionErrorScreen error={error} onRetry={() => void refresh()} />
   if (state === 'legal') return <AcceptScreen />
-  if (state === 'signed-out') return <PreviewCard look={{ status: 'signedOut' }} onMain={() => navigateShell(signInPathFor(wayBack(name, path)))} />
+  if (state === 'signed-out') return <PreviewCard look={{ status: 'signedOut' }} onMain={() => navigateShell(signInPathFor(wayBack(name, path)))}>{withPassword}</PreviewCard>
   if (state !== 'signed-in' || look === null) return <LoadingScreen />
   return (
     <PreviewCard
@@ -95,17 +132,22 @@ export default function PreviewPage({ params }: ShellPageProps) {
         setBusy(true)
         void loadSignInMethods(platform).then(methods => sessionStore.signOut({ next: otherAccountUrl(wayBack(name, path), methods) }))
       }}
-    />
+    >
+      {(look.status === 'gone' || (look.status === 'asked' && look.state === 'ask')) && withPassword}
+    </PreviewCard>
   )
 }
 
-export function PreviewCard({ look, email, visitor = null, isBusy = false, onMain, onOtherAccount }: {
+export function PreviewCard({ look, email, visitor = null, isBusy = false, isGuest = false, onMain, onOtherAccount, children }: {
   look: PreviewLook
   email?: string
   visitor?: string | null
   isBusy?: boolean
+  /** Came with the password: nobody knows their name, and Nexgile has no page for them. */
+  isGuest?: boolean
   onMain(): void
   onOtherAccount?(): void
+  children?: ReactNode
 }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
@@ -137,7 +179,7 @@ export function PreviewCard({ look, email, visitor = null, isBusy = false, onMai
               </>
             )}
             <dt className="text-foreground/65">{t('web.preview.first.learns')}</dt>
-            <dd className="wrap-anywhere">{asked.namesVisitors ? t('web.preview.first.yourName', { name: visitor ?? email ?? '' }) : t('web.preview.first.nothing')}</dd>
+            <dd className="wrap-anywhere">{asked.namesVisitors && !isGuest ? t('web.preview.first.yourName', { name: visitor ?? email ?? '' }) : t('web.preview.first.nothing')}</dd>
           </dl>
         )}
         {(look.status === 'signedOut' || look.status === 'failed' || asked?.state === 'first') && (
@@ -151,8 +193,54 @@ export function PreviewCard({ look, email, visitor = null, isBusy = false, onMai
             <SecondaryButton onClick={onOtherAccount} disabled={isBusy}>{t('web.invite.useAnotherAccount')}</SecondaryButton>
           </>
         )}
-        {look.status !== 'signedOut' && <a href="/" className="text-label-sm text-accent underline-offset-4 hover:underline">{t('web.shell.notFound.home')}</a>}
+        {children}
+        {look.status !== 'signedOut' && !isGuest && <a href="/" className="text-label-sm text-accent underline-offset-4 hover:underline">{t('web.shell.notFound.home')}</a>}
       </div>
     </div>
+  )
+}
+
+/** For whoever got a password with the address. Closed at first: most people sign in. `onOpen` answers why not, in words; null when it went on. */
+export function PasswordEntry({ onOpen }: { onOpen(password: string): Promise<string | null> }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [isOpen, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [isBusy, setBusy] = useState(false)
+  const busy = useRef(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const field = useRef<HTMLInputElement>(null)
+  if (!isOpen) return <button type="button" className="min-h-9 text-label-sm text-accent underline-offset-4 hover:underline max-sm:min-h-11" onClick={() => { setOpen(true); requestAnimationFrame(() => field.current?.focus()) }} data-preview-password-ask="">{t('web.preview.password.title')}</button>
+  return (
+    <form
+      noValidate
+      className="flex w-full max-w-md flex-col gap-2 border-t border-border pt-4 text-start"
+      data-preview-password-form=""
+      onSubmit={event => {
+        event.preventDefault()
+        if (busy.current || typed === '') return
+        busy.current = true
+        setBusy(true)
+        setProblem(null)
+        void onOpen(typed).then(why => {
+          busy.current = false
+          setBusy(false)
+          setProblem(why)
+          if (why) field.current?.select()
+        })
+      }}
+    >
+      <p id={`${id}-hint`} className="text-label-sm text-foreground/65 wrap-anywhere">{t('web.preview.password.text')}</p>
+      <label htmlFor={`${id}-password`} className="text-label-sm font-medium">{t('web.preview.password.label')}</label>
+      <div className="flex min-w-0 flex-wrap gap-2">
+        <input
+          ref={field} id={`${id}-password`} type="password" autoComplete="off" maxLength={200} value={typed} readOnly={isBusy} onChange={event => setTyped(event.target.value)}
+          aria-describedby={problem ? `${id}-problem ${id}-hint` : `${id}-hint`} aria-invalid={problem ? true : undefined}
+          className="h-9 min-w-0 flex-1 basis-40 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11" data-preview-password=""
+        />
+        <PrimaryButton type="submit" disabled={isBusy || typed === ''}>{t(isBusy ? 'web.preview.password.opening' : 'web.preview.password.open')}</PrimaryButton>
+      </div>
+      {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive wrap-anywhere">{problem}</p>}
+    </form>
   )
 }

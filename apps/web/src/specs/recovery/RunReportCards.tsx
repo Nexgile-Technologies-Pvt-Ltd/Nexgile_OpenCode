@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FlaskConical, History, MessageSquareQuote, RefreshCw, Users, type LucideIcon } from 'lucide-react'
+import { FlaskConical, History, MessageSquareQuote, Network, RefreshCw, Users, type LucideIcon } from 'lucide-react'
 import { createIdempotencyKey, PAST_WORK_LIMITS, type AutomationOfferId, type PagesToTake, type RecoveryReport, type RecoveryReportMissing, type SpecProjectDetail } from '@nexgile/platform-client'
 import { leftOutFiles, leftOutWords, missingWords } from '@nexgile/spec-model/run-report-words'
 import { formatList, formatNumber } from '../../format'
@@ -12,6 +12,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
+import { GET_STARTED_SOURCE } from '../agent/chat/get-started'
 import { FirstWeek, FirstWeekSaid, switchOnFirstWeek, useFirstWeek, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { about as aboutMoney } from '../automations/offers-model'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
@@ -22,7 +23,7 @@ import { designPath, featuresPath, knowledgePath, pastWorkPath, projectSettingsP
 import { mayChangeFeatures, projectAllows } from '../permissions'
 import { useProjectMembers } from '../project-people'
 import { budgetOffered, isAtWork } from '../rule-reasons/model'
-import { draftFlagsOn, draftTestCasesWithAgent } from '../tests/draft-with-agent'
+import { draftFlagsOn, draftTestCasesWithAgent, openChatWithSkill } from '../tests/draft-with-agent'
 import { Buttons } from './dialogs'
 import { Card } from './ProductTreeCards'
 import type { RecoveryProblem } from './model'
@@ -61,7 +62,7 @@ export function WhatWasWritten({ report, place }: { report: RecoveryReport; plac
         ))}
       </dl>
       {w.gone > 0 && <p className="text-label-sm text-foreground/70" data-report-gone={w.gone}>{n('gone', w.gone)}</p>}
-      {report.models && <ModelsDid did={report.models} />}
+      {report.models && <ModelsDid did={report.models} newProduct={report.newProduct} />}
     </Card>
   )
 }
@@ -98,7 +99,8 @@ export function WhatWasLeftOut({ report, place }: { report: RecoveryReport; plac
       <ul role="list" className="flex min-w-0 flex-col gap-1.5 text-label-sm text-foreground/80">
         {report.leftOut.map((l, i) => (
           <li key={i} className="min-w-0 wrap-anywhere" data-report-left={l.why}>
-            <bdi>{leftOutWords(l, say)}</bdi>. <ShellLink href={recoveryPath(place.orgSlug, place.projectKey, report.runId)} className={`${SPECS_LINK} decoration-border`}>{leftOutFiles(l.files, say)}</ShellLink>
+            <bdi>{leftOutWords(l, say)}</bdi>
+            {!report.newProduct && <>. <ShellLink href={recoveryPath(place.orgSlug, place.projectKey, report.runId)} className={`${SPECS_LINK} decoration-border`}>{leftOutFiles(l.files, say)}</ShellLink></>}
             {l.names.length > 0 && <span className="text-foreground/70"> (<bdi>{l.names.join(', ')}</bdi>)</span>}
           </li>
         ))}
@@ -154,7 +156,7 @@ function DraftTests({ report, org, project, pages, pagesProblem, readPages }: Ne
     if (isUnread) return readPages()
     if (taken.length === 0) return setEarly(true)
     const names = formatList(taken.slice(0, NAMED).map((title) => `"${title}"`))
-    const request = t(`${K}.next.testsRequest`, { count: taken.length, pages: taken.length > NAMED ? t(`${K}.next.testsMore`, { pages: names, count: taken.length - NAMED }) : names })
+    const request = t(report.newProduct ? `${K}.next.testsRequestNew` : `${K}.next.testsRequest`, { count: taken.length, pages: taken.length > NAMED ? t(`${K}.next.testsMore`, { pages: names, count: taken.length - NAMED }) : names })
     void draftTestCasesWithAgent({ orgId: org.orgId, projectId: project.id, request, from })
   }
   return (
@@ -298,6 +300,13 @@ function CompareReasons({ org, project, client, pages }: NextProps) {
   return <NextRow icon={MessageSquareQuote} name="rule-reasons" words={t('specs.ruleReasons.offer')} price={t(`${K}.next.atMost`, { cost: aboutMoney(mostUsd) })} onStart={() => navigateShell(ruleReasonsPath(org.slug, project.key, null, { start: true }))} />
 }
 
+/** The pages of a new product are its requirements: Get started goes on where they end. */
+function GoOnWithDesign({ report, org, project }: NextProps) {
+  const { t } = useTranslation()
+  if (report.isPart || report.written.features === 0 || !projectAllows(project, 'document.edit') || !draftFlagsOn(org.orgId)) return null
+  return <NextRow icon={Network} name="design" words={t(`${K}.next.design`)} price={null} onStart={(from) => void openChatWithSkill({ orgId: org.orgId, projectId: project.id, request: t(`${K}.next.designRequest`), source: GET_STARTED_SOURCE, from })} />
+}
+
 export function WhatComesNext(props: NextProps) {
   const { t } = useTranslation()
   // each row says itself whether there is something to start; without any the card has nothing to say
@@ -315,11 +324,13 @@ export function WhatComesNext(props: NextProps) {
     <div className={isEmpty ? 'hidden' : 'contents'} data-print-hide="">
       <Card title={t(`${K}.next.title`)} data-report-next="">
         <ul ref={setList} role="list" className="flex min-w-0 flex-col divide-y divide-border text-label-sm">
+          {props.report.newProduct && <GoOnWithDesign {...props} />}
           <DraftTests {...props} />
-          <ListPastWork {...props} />
-          <CompareReasons {...props} />
+          {/* what looks at code or asks why it is as it is has nothing to do in a product without any: each of its pages says who asked for what */}
+          {!props.report.newProduct && <ListPastWork {...props} />}
+          {!props.report.newProduct && <CompareReasons {...props} />}
           <SendQuestions {...props} />
-          <StayInStep {...props} />
+          {!props.report.newProduct && <StayInStep {...props} />}
         </ul>
       </Card>
     </div>

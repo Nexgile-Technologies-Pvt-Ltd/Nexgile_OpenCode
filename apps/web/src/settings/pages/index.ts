@@ -36,6 +36,8 @@ registerOrgSettingsPage({ id: 'secrets', group: 'security', titleKey: 'web.setti
 registerOrgSettingsPage({ id: 'ai', group: 'agents', titleKey: 'web.settings.ai.title', load: () => import('../AiSettingsOrgPage') })
 // Owners and admins (`org.update`, WEB-16): the hosts the organisation's cloud workspaces may reach besides the built-in ones.
 registerOrgSettingsPage({ id: 'network', group: 'security', titleKey: 'web.settings.network.title', action: 'org.update', minRole: 'admin', load: () => import('./NetworkAccessPage') })
+// SHW-2: the addresses at which apps of workspaces are open to others, and how far people may share
+registerOrgSettingsPage({ id: 'previews', group: 'security', titleKey: 'web.settings.previews.title', order: 60, action: 'org.update', minRole: 'admin', flag: 'cloud.previews', load: () => import('./PreviewsPage') })
 // WEB-18. API tokens: owners and admins.
 registerOrgSettingsPage({ id: 'api-tokens', group: 'security', titleKey: 'web.settings.apiTokens.title', order: 70, action: 'api_token.service.manage', minRole: 'admin', load: () => import('./ApiTokensPage') })
 // Every member sees the plan block; the meters and the daily view need `usage.read` (owners and admins).

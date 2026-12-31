@@ -37,7 +37,7 @@ import { laneWords } from './words.ts'
 
 type Run = Answer<'runs.get'>
 /** What a step did, with the story of its call: only whoever chooses a step needs it. */
-const SIDE = { path: 'runs/step-side', load: async () => (await withLateTexts(import('./StepSide.tsx'), 'inbox.problem', 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.steps', 'runs.story')).StepSide }
+const SIDE = { path: 'runs/step-side', load: async () => (await withLateTexts(import('./StepSide.tsx'), 'inbox.problem', 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.steps', 'runs.story', 'severity')).StepSide }
 /** Only for operators where the part `flows` is on. */
 const REPEAT = { path: 'runs/repeat-card', load: async () => (await withLateTexts(import('../repeat/RepeatCard.tsx'), 'picture', 'repeat', 'runs.fact', 'runs.problem', 'runs.steps')).RepeatCard }
 const LOOK = { path: 'runs/look-now', load: async () => (await withLateTexts(import('../repeat/LookNow.tsx'), 'repeat')).LookNow }

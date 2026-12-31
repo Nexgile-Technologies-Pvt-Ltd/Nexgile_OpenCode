@@ -54,6 +54,8 @@ const AFTER: OrganizationRules = {
     readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' },
     onlyTopics: { topics: [{ name: 'Computers', about: 'Laptops and screens.' }, { name: 'Network', about: 'WLAN and VPN.', examples: ['VPN asks again'] }], sure: 'strict', several: 'refuse', then: 'refuse', away: 'wait', says: { any: 'I help with computers.' } },
     sense: { least: '0.9', then: 'say', says: { any: 'What did you mean?' } },
+    severity: { then: { medium: 'ask', critical: 'refuse' }, asks: 'auditor', of: { iban: 'critical', speaks_to_model: 'critical', 'claims-human': 'critical' } },
+    judged: { sets: { gdpr: ['asks-health-data'], common: ['legal-advice'] }, own: [{ name: 'Discounts', rule: 'No discount above 10 percent is promised.', severity: 'high' }], places: ['input'], away: 'go_on', most: { usd: '0.02', seconds: 8 } },
   },
   checks: { http: { away: 'ask', places: ['input'] }, 'model-armor': { places: ['input'], found: 'refuse' } }, models: { names: ['gpt-*'], labels: ['eu', 'no-training'] }, memory: { services: ['agentcore', 'house'] },
 }
@@ -72,6 +74,18 @@ describe('what is different', () => {
       expect(`${what}|${before}|${after}`, JSON.stringify(change)).not.toMatch(/studio\.|undefined|\{\{|birth_date|self_harm|to_model|from_outside|invisible_|go_on/)
       expect([what, after].every(Boolean), JSON.stringify(change)).toBe(true)
     }
+  })
+  test('how bad a find is, what follows from it, and what a model looks for (GRD-4)', () => {
+    const content = (more: object): WrittenRules => ({ content: more as WrittenRules['content'] })
+    const old = content({ own: [{ name: 'Projects', words: ['Bluebird'], then: 'by_severity', severity: 'low' }], severity: { then: { medium: 'ask' }, of: { iban: 'high' } }, judged: { sets: { gdpr: ['asks-health-data'] }, own: [{ name: 'Discounts', rule: 'No discount above 10 percent is promised.', severity: 'high' }] } })
+    const now = content({ own: [{ name: 'Projects', words: ['Bluebird'], then: 'by_severity', severity: 'high' }], severity: { asks: 'auditor' }, judged: { sets: { common: ['legal-advice'] }, own: [{ name: 'Discounts', rule: 'No discount above 5 percent is promised.', severity: 'critical' }], places: ['input'], away: 'go_on', most: { usd: '0.002' }, model: 'judge-eu' } })
+    expect(lines(old, now)).toEqual([
+      ['Words “Projects”', 'As its severity says', 'As its severity says (another severity)'],
+      ['What follows from the severity “medium”', 'a person decides', 'it stands on the page Problems too'], ['Who decides when a severity asks a person', 'Whoever decides in the area', 'Auditors'], ['Severity of “Account numbers (IBAN)”', 'high', 'As usual'],
+      ['GDPR: “Asks for health data that is not needed”', 'Asked', 'Not asked'], ['For everybody: “Gives advice of a lawyer”', 'Not asked', 'Asked'], ['Rule in words “Discounts”', 'high', 'critical (another sentence and other places)'],
+      ['Where a model reads the texts: what goes out', 'Asked', 'Not asked'], ['The model that reads the texts', 'judge', 'judge-eu'], ['While this model is away', 'a person decides', 'the text goes on, and the record says it'], ['What this model may cost for a text', '$0.01', '$0.0020'],
+    ])
+    expect(summary(old, now)).toBe('one list of words changed, what follows from a severity changed, and checks by a model changed')
   })
   test('a set of rules for a law: it, its edition, an answer and a lawyer', () => {
     expect(lines({}, GDPR)[0]).toEqual(['Set “GDPR”', 'Off', 'In use'])

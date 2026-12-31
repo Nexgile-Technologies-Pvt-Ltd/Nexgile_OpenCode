@@ -37,7 +37,7 @@ import { DeleteFolderDialog, FolderDialog, MoveDialog } from './FolderDialogs'
 import { arrowMove, dropOn, entryOf, zoneAt, type PartMove } from './model'
 import { movedWords, refusedWords, stayedWords } from './move-words'
 import { contentsProblem } from './problems'
-import { anchorOfHash, countsBelow, FEATURES_KEY, filterNodes, foundIn, halfAt, isMovable, isOpenIn, isTreeFiltered, LONG_SPEC_TREE, openAt, TREE_CHOICES, treeNodes, treeRows, type TreeArrow, type TreeChoice, type TreeFilter, type TreeNode, type TreeRow } from './spec-tree'
+import { anchorOfHash, countsBelow, FEATURES_KEY, filterNodes, foundIn, halfAt, isMovable, isOpenIn, isTreeFiltered, LONG_SPEC_TREE, openAt, placesIn, TREE_CHOICES, treeNodes, treeRows, type TreeArrow, type TreeChoice, type TreeFilter, type TreeNode, type TreeRow } from './spec-tree'
 import { TreeFilterFields, TreeHead } from './TreeHead'
 import { openRow, TreeRows, type TreeDrop } from './TreeRows'
 import { placedFeatures, useSpecTree, useTreeSearch, type SpecTreeActions, type SpecTreeState } from './useSpecTree'
@@ -94,7 +94,7 @@ export function DocumentTree({ client, orgId, orgSlug, project }: DocumentTreePr
   const isLong = size > LONG_SPEC_TREE
   const isFilterOpen = opened ?? isLong
   const ofHalf = !ready || !isLong ? 0 : half === 'designs' ? ready.items.filter((i) => i.document?.kind === 'system_design').length : ready.tree.features.length
-  const count = ofHalf === 0 ? null : t(half === 'designs' ? 'specs.tree.count.designs' : 'specs.tree.count.features', { count: ofHalf, number: formatNumber(ofHalf) })
+  const count = ofHalf === 0 ? null : { number: formatNumber(ofHalf), words: t(half === 'designs' ? 'specs.tree.count.designs' : 'specs.tree.count.features', { count: ofHalf, number: formatNumber(ofHalf) }) }
   const mayEdit = ready?.tree.mayEdit === true
   const mayCreate = projectAllows(project, 'spec.create') && ready !== null && !ready.tree.partial
   const title = t(half === 'designs' ? 'specs.tree.designs' : 'specs.frame.tree')
@@ -331,7 +331,8 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
     ]
   }
 
-  const found = isSearching ? t('specs.tree.searching') : [t('specs.tree.found', { count: foundIn(shown) }), ...(failed ? [t('specs.tree.searchFailed')] : [])].join(' ')
+  const places = isFiltered ? placesIn(shown) : 0
+  const found = isSearching ? t('specs.tree.searching') : [places > 0 ? t('specs.tree.foundAlso', { count: places, documents: t('specs.tree.found', { count: foundIn(shown) }) }) : t('specs.tree.found', { count: foundIn(shown) }), ...(failed ? [t('specs.tree.searchFailed')] : [])].join(' ')
   return (
     <div className="flex min-w-0 flex-col gap-1" data-document-tree={rows.length} data-half={half}>
       {isFilterOpen && (

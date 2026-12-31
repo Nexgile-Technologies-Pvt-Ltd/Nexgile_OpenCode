@@ -5,6 +5,8 @@ import { type DoorMeta, type DoorOf, PreviewsDoor } from './door.ts'
 import { PREVIEWS_FLAG } from './service.ts'
 
 export { previewHandlers } from './handlers.ts'
+export { runnerPreviewHandlers } from './making.ts'
+export { orgPreviewHandlers } from './org-handlers.ts'
 export { registerPreviewJobs, sweepPreviews } from './jobs.ts'
 export { PREVIEW_SOCKET_KIND, previewSocketRoute } from './socket.ts'
 export { parsePreviews, type PreviewsConfig } from './settings.ts'

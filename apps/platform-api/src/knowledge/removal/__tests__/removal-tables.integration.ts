@@ -103,26 +103,27 @@ const HOLDS_NONE: Record<string, string> = {
   'who may do what, and how people sign in': `api_tokens ended_api_tokens beta_allowlist email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_grants
     join_requests role_requests org_directory_people org_directory_groups oauth_requests oauth_tokens org_domains org_guest_grants org_guest_settings org_guests org_identity_providers setup_handovers sign_in_attempts signing_keys source_sign_ins sso_break_glass_uses sso_saml_assertions
     user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
-    spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups org_studio_parts studio_skill_addresses studio_skill_sources studio_skill_follows org_unit_people org_unit_rules studio_project_people studio_access_settings`,
+    spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups org_roles org_studio_parts studio_skill_addresses studio_skill_sources studio_skill_follows org_unit_people org_unit_rules studio_project_people studio_access_settings`,
   'settings and names that people choose': `meeting_choices user_tours knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences notification_rules studio_finding_choices studio_finding_chats org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates old_spec_plans code_sorts old_systems organizations plans platform_settings design_standard_settings feedback_forms feedback_senders feedback_alarm_addresses repository_templates spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links plan_tickets plan_ticket_runs code_imports demand_lists workspaces spec_document_files old_system_publications old_system_publication_files
     spec_folders spec_folder_items spec_put_offs automation_offers automation_offer_views automation_chances spec_alert_answers document_summaries spec_review_walks spec_review_passes project_places feature_place_states project_topic_checks connection_tries connection_try_steps connection_refusals connection_proofs knowledge_connection_tools publish_targets publish_projects spec_publications spec_code_owner_people`,
   'keys and secrets, encrypted': `connected_system_people connected_system_sign_ins tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events spend_budgets spend_buckets spend_entries spend_notices spend_purses spec_skill_uses abuse_signals subprocessor_notices`,
-  'what happened, by ids and codes': `activity_events work_item_label_starts spec_agent_chat_steps audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events workspace_line
+  'what happened, by ids and codes': `activity_events work_item_label_starts spec_agent_chat_steps audit_anchors audit_chain_heads audit_day_actors audit_day_counts audit_events audit_export_locks audit_looks_seen audit_month_actors audit_person_countries audit_person_quarters audit_proofs data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events workspace_line
     schema_migrations design_standard_checks drift_checks drift_difference_asks drift_difference_findings spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters feedback_told test_counters spec_exports knowledge_removals knowledge_removal_places
     knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states spec_impact_approvals lost_program_sessions`,
   'what a person asks for from outside of the app, with the files that they send along, and what became of it, and no knowledge file': `cowork_threads cowork_thread_messages cowork_thread_files cowork_thread_changes`,
   'the machines of threads and what is kept of a workspace, by ids and states': `thread_machines workspace_copies`,
   'the accounts of people on a Git host, and the app with which they connect one, with their keys encrypted': `git_person_apps person_git_accounts person_git_sign_ins`,
+  'the sources that people sign in to with their own account, where they are and who is signed in, with the tokens encrypted': `person_sources person_source_places person_source_sign_ins person_source_tries`,
   'the last commits of agents, by their hashes, with whose name stands on each and what the chat was called': `agent_commits`,
   'the phones and computers that get messages, and the keys for them': `push_devices push_deliveries push_keys push_settings`,
   'code and repositories': `studio_git_commits code_sort_repositories code_sort_files code_sort_pieces code_sort_jobs rule_verdict_jobs word_change_jobs code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
     spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories release_branches workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
-    feature_rechecks project_forks fork_comparisons feature_code_commits feature_vectors feature_looks feature_look_pairs spec_code_owner_files pull_request_reviews pull_request_review_findings`,
+    feature_rechecks project_forks fork_comparisons feature_code_commits feature_vectors feature_looks feature_look_pairs spec_code_owner_files pull_request_reviews pull_request_review_findings review_repositories review_rules review_kinds`,
   'which program got words of which file, by ids': `program_given_files`,
-  'links between things, by ids and names': `studio_project_origins studio_given_projects feature_rule_prefixes feature_joins feature_join_rows feedback_links spec_document_mentions spec_feature_links spec_design_updates spec_overlaps test_bug_cases test_bug_work_items test_case_criteria test_case_item_lines work_item_ticks ai_target_cases rule_sightings work_item_dependencies work_item_links contract_scope_marks source_questions
+  'links between things, by ids and names': `studio_project_origins studio_given_projects feature_rule_prefixes feature_joins feature_join_rows page_takes page_sends feedback_links spec_document_mentions spec_feature_links spec_design_updates spec_overlaps test_bug_cases test_bug_work_items test_case_criteria test_case_item_lines work_item_ticks ai_target_cases rule_sightings work_item_dependencies work_item_links contract_scope_marks source_questions
     recovery_documents recovery_jobs product_merge_sides feature_comparison_cells published_page_edits`,
   'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
   'frames of a design in Figma, a source of its own that is no knowledge file': `figma_files figma_frames figma_frame_versions requirement_source_frames`,
@@ -141,6 +142,7 @@ const HOLDS_NONE: Record<string, string> = {
   'mistakes that come again and again in the work of an agent: a sentence of a model without personal data and the words of people, encrypted, with numbers for each day, and no knowledge file':
     `studio_findings studio_finding_runs studio_finding_events`,
   'how often the work of an agent is looked at by itself, and what that cost: no text': `studio_agent_watches`,
+  'the numbers of the tests with several models, their names, and why one gave no result: no text of a case': `studio_model_tries`,
   'the wiki of a repository: words made from its code, and what people wrote about the code, and no knowledge file':
     `repository_wikis repository_wiki_pages repository_wiki_sections repository_wiki_runs`,
   'what is weak in the code of a repository: words of whoever read the code, lines of it, and why a person closed it, and no knowledge file':
@@ -169,7 +171,7 @@ const HOLDS_NONE: Record<string, string> = {
   'the systems in the network of a company that its relays offer: their names and addresses, for which workspaces each is open, and who used which one how much': `relay_systems relay_system_uses`,
   'how many tries of a draft somebody asked for on a day, and what they cost': `studio_try_days`,
   'how bad a finding of a judge that comes with the program is in the organisation: its name and up to four numbers': `studio_judge_severities`,
-  'the addresses of apps that run in a workspace: the name of the chat, how the app is started, who made each, and who has one open': `previews preview_passes`,
+  'the addresses of apps that run in a workspace: the name of the chat, how the app is started, who made each and who has one open, and how far an organisation lets its people share': `previews preview_passes preview_guest_passes preview_rules`,
   'the trials that Nexgile runs: when each was made and ended, what it cost, who asked for it, who may open it, and which releases were sent to it': `studio_trials studio_trial_passes studio_trial_releases`,
   'the Runtimes for real work that Nexgile runs: their region, size, keys, settings and steps, the addresses that they may reach, and their own names with the certificates': `studio_hosted studio_hosted_addresses studio_hosted_domains studio_hosted_challenges`,
   'the whole copies of its database by when and how much, never what is in one, each time that one was brought back and why, its versions, and its exports': `studio_hosted_copies studio_hosted_restores studio_hosted_updates studio_hosted_exports`,
@@ -442,6 +444,7 @@ describe('what the report reads', () => {
     spec_agent_chat_messages: 'role status model',
     depth_checks: 'began state reason counts sources_sha model',
     depth_check_requirements: 'page_key anchor text_sha',
+    page_take_pages: 'proposal_id document_type state problem stays drawn',
     spec_agent_chat_helpers: 'state reason',
     spec_agent_chat_attachments: 'name content_type sha256 status reason reading_report',
     automation_pending_calls: 'tool status',

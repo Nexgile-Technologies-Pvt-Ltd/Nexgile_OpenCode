@@ -54,6 +54,11 @@ test('the whole way: corrected, taken over, folded away, found at its feature, a
   await expect(page.locator('[data-past-show="commits"]')).toHaveText(/1$/)
   await expect(page.locator('[data-past-show="ticket"]')).toHaveText(/1$/)
 
+  // PAS-3: each feature in the year of its first item, the year between that brought none, and what it is told from
+  const years = page.locator('[data-past-panel="years"] [data-past-year]')
+  await expect(years).toHaveText([/^2023: 2 features/, /^2024: 0 features/, /^2025: 1 feature/])
+  await expect(page.locator('[data-past-panel="years"]')).toContainText('From the code’s history.')
+
   // a number beside the phases shows only what it counts; the address says so, and Back leads to all
   await page.locator('[data-past-show="ticket"]').click()
   await expect(page.locator('[data-past-heading]')).toHaveText(en('specs.pastWork.show.ticket'))
@@ -75,6 +80,8 @@ test('the whole way: corrected, taken over, folded away, found at its feature, a
   await refuse.locator('[data-past-feature]').click()
   await refuse.locator('[data-past-feature-select]').selectOption({ label: 'Cancel an order' })
   await expect(refuse.locator('[data-past-feature]')).toHaveText('Cancel an order')
+  // it is a feature of its own now, and the chart follows
+  await expect(years.first()).toHaveText(/^2023: 3 features/)
 
   // two that are the same become one, with the sources of both
   for (const title of ['Place an order in one step', 'Order in a single step']) {

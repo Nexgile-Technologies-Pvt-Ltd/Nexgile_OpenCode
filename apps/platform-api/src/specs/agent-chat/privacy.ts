@@ -23,7 +23,10 @@ import { registerDeletionStep } from '../../privacy/deletion-job.ts'
 import { registerExportPart, type ExportPartContext } from '../../privacy/export-job.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { safeAssetName } from '../attachment-names.ts'
+import { shownLists } from '../taken/lists.ts'
+import { takenOf } from '../taken/store.ts'
 import { deleteFilesOfChats } from './attachments.ts'
+import { forgetTakenPages } from '../page-takes/store.ts'
 import { shownProposals } from './store.ts'
 import { pagesJson, pagesOf } from './written-pages.ts'
 
@@ -74,8 +77,10 @@ export async function purgeAgentChats(db: Db, nowMs: number, retentionDays: numb
             if (due.length === 0) return []
             const ids = due.map((d) => d.id)
             if (objects) await deleteFilesOfChats(tx, objects, ids)
-            return tx.named('specs.agent_chat.purge')<{ id: string }>`
+            const gone = await tx.named('specs.agent_chat.purge')<{ id: string }>`
               delete from spec_agent_chats where org_id = ${org_id} and id = any(${uuidArray(ids)}::uuid[]) returning id`
+            await forgetTakenPages(tx)
+            return gone
           },
           { name: 'specs.agent_chat.purge' },
         )
@@ -124,9 +129,10 @@ export async function deleteAgentChatsOf(db: Db, userId: string, objects?: ChatF
   }
   const rows = await db.system(
     'privacy.deletion',
-    (tx) => tx.named('specs.agent_chat.person_delete')<{ id: string }>`delete from spec_agent_chats where user_id = ${userId} returning id`,
+    (tx) => tx.named('specs.agent_chat.person_delete')<{ orgId: string }>`delete from spec_agent_chats where user_id = ${userId} returning org_id as "orgId"`,
     { name: 'specs.agent_chat.person_delete' },
   )
+  for (const orgId of new Set(rows.map((r) => r.orgId))) await db.withOrg(orgId, forgetTakenPages, { name: 'specs.agent_chat.person_taken' })
   return rows.length
 }
 
@@ -187,6 +193,7 @@ interface MessageExportRow {
   context: unknown
   refs: unknown
   questions: unknown
+  taken: unknown
   answers: unknown
   attachments: unknown
   skill_ids: string[] | null
@@ -279,7 +286,7 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           order by created_at, id`
         const rows = await tx.named('specs.agent_chat.export_messages')<MessageExportRow>`
           select m.id, m.org_id, m.chat_id, m.role, m.text, m.status, m.error_code, m.citations, m.proposals, m.tools_unreachable,
-                 m.cost_usd::text as cost_usd, m.model, m.model_fallback, m.answer_model, m.context, m.refs, m.questions, m.answers, m.attachments, m.skill_ids,
+                 m.cost_usd::text as cost_usd, m.model, m.model_fallback, m.answer_model, m.context, m.refs, m.questions, m.taken, m.answers, m.attachments, m.skill_ids,
                  m.delivery, m.steered_into, m.queued_at, m.plan_only, m.todo, m.written_pages, m.step_count, m.is_summary, m.edited_at, m.created_at, m.finished_at
           from spec_agent_chat_messages m join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
           where m.org_id = ${tx.orgId} and c.user_id = ${ctx.userId} and c.deleted_at is null
@@ -356,6 +363,8 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           references: m.refs ?? null,
           // GRN-2: an answer's Questions card, and the answers a person gave to one (null on every other message)
           questions: m.questions ?? null,
+          // DPH-8: what the answer took from pictures and notes
+          taken: takenOf(m.taken).length > 0 ? shownLists(takenOf(m.taken)) : null,
           answers: m.answers ?? null,
           // AGT-4.2: the files a question sent (their chips: id, name, type, size, pixels; null: none)
           attachments: m.attachments ?? null,

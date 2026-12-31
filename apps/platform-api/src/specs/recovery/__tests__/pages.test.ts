@@ -14,7 +14,7 @@ const R = 'acme/shop'
 const part = (name: string, o: Partial<RunMapPart> = {}): RunMapPart => ({ name, key: nameKey(name), kind: 'service', line: null, code: [{ repository: R, path: `services/${name.toLowerCase()}` }], uses: [], seenIn: [], ...o })
 const titles = (parts: RunMapPart[], repositories?: string[]) => pagesOf({ parts }, repositories ?? null).pages.map((p) => p.title)
 
-test('the client has the kinds that the pages have', () => expect([...RECOVERY_PAGE_KINDS]).toEqual([...DESIGN_PAGE_KINDS]))
+test('the client has the kinds that a run writes: the pages of the system, and the designs of features', () => expect<string[]>([...RECOVERY_PAGE_KINDS]).toEqual(DESIGN_PAGE_KINDS.map((k) => (k === 'feature' ? 'features' : k))))
 
 describe('which pages', () => {
   test('parts that run, then the pieces, then the overview; a store and an outside system have none', () => {

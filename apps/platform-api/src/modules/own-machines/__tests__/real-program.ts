@@ -18,17 +18,20 @@ export async function withoutDocker(): Promise<string | null> {
 }
 
 export const STUB_IMAGE = 'nexgile/own-machine-test:dev'
+/** The same, but it speaks with its platform, and keeps on its disk each runner that began there (`/data/workspace/boots`). */
+export const STUB_IMAGE_THAT_JOINS = 'nexgile/own-machine-test:joins'
 const STUB = resolve(import.meta.dir, '../../../../test/fixtures/runner-stub')
 
-/** Makes the real image with the stand-in for the runner in it, which goes on without a platform that knows it. Resolves with why it cannot, or null. */
-export async function stubImage(): Promise<string | null> {
+/** Makes the real image with the stand-in for the runner in it, which goes on without a platform that knows it unless it `joins`. Resolves with why it cannot, or null. */
+export async function stubImage({ joins = false } = {}): Promise<string | null> {
   const without = await withoutDocker()
   if (without) return without
   const context = mkdtempSync('/tmp/nxm-image-')
   cpSync(join(STUB, 'stub.ts'), join(context, 'stub.ts'))
   // refused by a platform, it would end: it calls a port of the gateway on which nobody listens, and tries again
-  writeFileSync(join(context, 'Dockerfile'), `FROM ${REAL_IMAGE}\nCOPY stub.ts /stub/stub.ts\nENTRYPOINT []\nCMD ["sh", "-c", "NEXGILE_PLATFORM_URL=http://platform.machine.internal:9 exec bun /stub/stub.ts"]\n`)
-  const built = await docker('build', '--pull=false', '-t', STUB_IMAGE, context)
+  const starts = joins ? 'mkdir -p /data/workspace && echo $NEXGILE_RUNNER_ID >> /data/workspace/boots && exec bun /stub/stub.ts' : 'NEXGILE_PLATFORM_URL=http://platform.machine.internal:9 exec bun /stub/stub.ts'
+  writeFileSync(join(context, 'Dockerfile'), `FROM ${REAL_IMAGE}\nCOPY stub.ts /stub/stub.ts\nENTRYPOINT []\nCMD ["sh", "-c", "${starts}"]\n`)
+  const built = await docker('build', '--pull=false', '-t', joins ? STUB_IMAGE_THAT_JOINS : STUB_IMAGE, context)
   rmSync(context, { recursive: true })
   return built.code === 0 ? null : `the image for the test could not be built: ${built.stderr.trim().split('\n').at(-1)}`
 }
@@ -77,7 +80,7 @@ export class Program {
     if (code !== 0) throw new Error(text)
     this.machineId = JSON.parse(readFileSync(join(this.folder, 'machine.json'), 'utf8')).machineId
     this.start()
-    await heard(this, until(async () => (await m.shown(this.machineId)).state === 'works', 30_000, 'the program is connected'))
+    await heard(this, until(async () => (await m.shown(this.machineId)).state === 'works', 30_000, 'the program is connected', 250))
   }
 
   start(): void {
@@ -97,6 +100,30 @@ export class Program {
     this.child?.kill(signal)
     await this.child?.exited
     this.child = null
+  }
+
+  /** Ends it at once, as a power cut or the kernel does: the whole program, or only the part that works (its supervisor starts that again). */
+  async kill(what: 'all' | 'worker'): Promise<void> {
+    const child = this.child
+    if (!child) return
+    const worker = Bun.spawnSync(['pgrep', '-P', String(child.pid)]).stdout.toString().split('\n').map(Number).filter(Boolean)
+    if (what === 'all') {
+      child.kill('SIGKILL')
+      await child.exited
+      this.child = null
+    }
+    for (const pid of worker) {
+      try {
+        process.kill(pid, 'SIGKILL')
+      } catch {
+        // it was over by itself
+      }
+    }
+  }
+
+  /** After `kill`: what a service does with a program that is gone. */
+  startAgain(): void {
+    if (!this.child) this.start()
   }
 
   status = async () => (await this.run('status')).text

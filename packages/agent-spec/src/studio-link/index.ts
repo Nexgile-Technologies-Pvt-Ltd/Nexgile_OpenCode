@@ -200,6 +200,30 @@ const ROLES_OF_SEARCH: ReadonlySet<string> = new Set(['embedding', 'search-sorti
 export const writingModels = (models: ReadonlyArray<{ role: string; model: string; writes?: boolean }>): Array<{ role: string; model: string }> =>
   models.filter(({ role, writes }) => writes ?? !ROLES_OF_SEARCH.has(role)).map(({ role, model }) => ({ role, model }))
 
+/** US dollars for a million tokens, as somebody wrote it: "0.25". */
+const PriceOfMillion = z.string().max(20).regex(/^\d{1,9}(?:\.\d{1,9})?$/)
+/**
+ * What an area for tests knows of one of its models, so that Studio can propose a model for a new agent (BLD-2, docs/agents/models.md#studio-proposes-one). It comes only when an
+ * administrator has turned on the part `model_choice` there. What nobody has said is left out. No address, no key and no name of a connection is in it.
+ */
+export const StudioLinkModelFacts = z.object({
+  price: z.object({ input: PriceOfMillion, output: PriceOfMillion }).optional(),
+  /** The most tokens that it reads at once, and that it writes in one answer. */
+  reads: Count.optional(),
+  answers: Count.optional(),
+  tools: z.boolean().optional(),
+  pictures: z.boolean().optional(),
+  /** What an administrator says of its connection, such as `eu`. */
+  labels: z.array(Id).max(20),
+  /** Models with the same number work through the same connection. */
+  line: z.int().min(0).max(1_000),
+  /** The day on which its maker turns it off. */
+  ends: z.iso.date().optional(),
+  /** The time until the first word, half of the calls of the last 30 days. */
+  firstWordMs: Count.optional(),
+})
+export type StudioLinkModelFacts = z.infer<typeof StudioLinkModelFacts>
+
 export const StudioLinkArea = z.object({
   id: AreaId,
   /** The settings mark it as an area for tests. */
@@ -208,7 +232,9 @@ export const StudioLinkArea = z.object({
   open: Count,
   active: z.array(z.object({ package: Id, version: PackageVersion, digest: Digest })).max(L.packages),
   /** The models of an area for tests, by the role that a package names. The first programs do not say it. */
-  models: z.array(z.object({ role: Id, model: z.string().max(2_048), /** False: it makes vectors or pictures, or sorts what a search found, so no agent answers with it. Not there: it writes, or the program does not say it yet. */ writes: z.boolean().optional() })).max(L.models).optional(),
+  models: z.array(z.object({ role: Id, model: z.string().max(2_048), /** False: it makes vectors or pictures, or sorts what a search found, so no agent answers with it. Not there: it writes, or the program does not say it yet. */ writes: z.boolean().optional(), /** Left out: no administrator of the area lets Studio know it. */ facts: StudioLinkModelFacts.optional() })).max(L.models).optional(),
+  /** What one of another currency is in US dollars, as the budgets of its agents are counted. With `facts` of its models (BLD-2). */
+  rates: z.record(z.string().regex(/^[A-Z]{3}$/), PriceOfMillion).optional(),
   /** A try can begin with a file, and a question of it can be answered with one. Only of an area for tests. */
   files: z.boolean().optional(),
   /** Somebody can talk with an agent of a draft there: the area has the part `chat`. Only of an area for tests. */
@@ -505,6 +531,8 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
     do: z.literal('tests'), ...order, tests: z.array(Id).max(10_000).nullable(), times: z.int().min(1).max(20),
     locked: z.array(z.record(z.string(), z.unknown())).max(10_000).optional(),
     before: StudioLinkRelease.pick({ version: true, digest: true, file: true }).optional(),
+    /** Only with the first model of each role (BLD-2): not once more with those that step in, with the levels of a role, or with one agent in the place of a team. A program that does not know it does these too. */
+    alone: z.boolean().optional(),
   }),
   /**
    * What a judge says about answers that people have marked (QUA-1). `judge` is a file of `judges/`. Nobody runs a package for it, so there is

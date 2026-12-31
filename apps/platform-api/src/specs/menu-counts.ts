@@ -16,6 +16,7 @@ import { allowedSpecsActions, findLiveProject, isReadOnly } from './authz.ts'
 import { actorOf, projectResource, READS, traceProject } from './http.ts'
 import { writingIn } from './recovery/run-writing.ts'
 import { waitingThreads } from './waiting-threads.ts'
+import { ofToday } from './past-work/today.ts'
 
 /** The documents that stand under Requirements: those of a spec, the features and the product documents. The others have a place of their own. */
 const IN_REQUIREMENTS: readonly SpecDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'contract', 'feature', 'product', 'steering']
@@ -28,7 +29,7 @@ export async function menuCounts(tx: OrgTx, projectId: string, userId: string, s
         left join specs s on s.org_id = d.org_id and s.id = d.spec_id
         where d.spec_id is null or s.deleted_at is null) as requirements,
       (select count(*)::int from work_items w
-        where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.assignee_user_id = ${userId}::uuid and w.status = 'in_progress'
+        where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.assignee_user_id = ${userId}::uuid and w.status = 'in_progress' and ${ofToday(tx)}
           and (w.spec_id is null or not exists (select 1 from specs s where s.org_id = w.org_id and s.id = w.spec_id and s.deleted_at is not null))) as work,
       case when ${sees.feedback}::boolean then (select count(*)::int from feedback_items f where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.status = 'new') end as feedback`
   return n!

@@ -70,12 +70,17 @@ describe.skipIf(fixture.isMissing)('the page of a run that works', () => {
       ['Check against the sources', 'Comparing the pages with their sources'],
     ])
     expect((await page.locator('[data-work-step]').allInnerTexts()).map((words) => words.replace(/\s+/g, ' ').trim())).toEqual([
-      'Read all sources (done)', 'Find what people want to do (done)', 'Agree the tree (done)You', 'Product pages: goals, users, measures, limits (now)3 of 4', 'All features with their criteria (comes later)0 of 6', 'Check each rule against its source (now)0 of 12', 'Report with gaps and next steps (comes later)',
+      'Read all sources (done)', 'Find what people want to do (done)', 'Agree the tree (done)You', 'Product pages: goals, users, measures, limits (now)3 of 4', 'All features with their criteria (comes later)0 of 6', 'Check each rule against its source (comes later)', 'Report with gaps and next steps (comes later)',
     ])
-    expect(await page.locator('[data-work-number] dt').allTextContents()).toContain('Checked against the source')
     expect(await page.locator('[data-work-page] th').evaluateAll((all) => all.map((one) => [one.querySelector('bdi')!.textContent, one.textContent!.includes('About the product')]))).toEqual([['Invoices', false], ['Problem', true], ['Users', true]])
     expect(await page.locator('[data-work-read]').last().getAttribute('href')).toBe('/o/acme-dev/specs/SHOP/product/users')
     expect(await text(page, '[data-writing-board]')).not.toMatch(/\bcode\b|design/i)
+    // the last number takes what is left of its row, however many stand in one
+    for (const width of [390, 1000, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      const [all, last] = await page.evaluate(() => ['[data-work-numbers] dl', '[data-work-number]:last-child'].map((one) => Math.round(document.querySelector(one)!.getBoundingClientRect().right)))
+      expect([width, last]).toEqual([width, all])
+    }
     await page.evaluate(() => (window as unknown as InPage).service.step({ product: { written: 4, all: 4 }, features: { written: 1, all: 6 } }))
     await page.locator('[data-work-step="overview"][data-work-step-state="done"]').waitFor()
     expect(await page.locator('[data-work-step="features"]').getAttribute('data-work-step-state')).toBe('now')

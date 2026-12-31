@@ -1,6 +1,8 @@
 /** The names that fit at a place: the things of the package that a field can name, and the fields that another thing has. */
 import { actionOf, appOf, startOf, type AppActionFacts, type AppFacts, type AppStartFacts } from '../apps/index.ts'
 import { CHAT_STEP } from '../chats/index.ts'
+import { nameOfQuestion } from '../content-rules/judged/names.ts'
+import { questionsAt } from '../content-rules/judged/questions.ts'
 import { type CalledKind, rangeFrom } from '../others/index.ts'
 import { STEP_KINDS, TESTED, workflowsOf, type PartName, type ProblemPath } from '../schema/index.ts'
 import { at, fieldsAt, Here, listAt, textAt, type Fields } from './here.ts'
@@ -168,6 +170,8 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
   // An amount whose currency stands in another field of the same group
   if (last === 'currency_field') return fieldsOf({ properties: at(file, path.slice(0, -2)) }).filter(({ name, shape }) => name !== path.at(-2) && isFields(shape) && shape.type === 'string').map(({ isRequired: _, ...name }) => name)
   switch (here.part) {
+    // the ready questions of a law that are not in its list yet (GRD-4)
+    case 'manifest': return questionsAt(path)?.filter(({ id }) => !listAt(file, path.slice(0, -1)).includes(id)).map(({ id, rule }) => ({ name: id, title: nameOfQuestion(id, 'en'), about: rule })) ?? null
     case 'agents':
       if (where === 'model' || where === 'chat.history.model' || where === 'memory.propose.model' || where === 'sources.model') return models(here)
       if (/^(?:tools|knows|team\.tools)\.\*$/.test(where)) return tools(here)

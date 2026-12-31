@@ -277,7 +277,7 @@ export function MapPicture({ scene, label, spot, onSpot, saysOf, workOf, isOpen,
         <BoxButton box={box} label={saysOf(box.id)} isOpen={isOpen(box.id)} isCurrent={current === box.id} isStrong={look ? look.strong.has(box.id) : undefined} onPress={press} onNear={onNear} />
         {features && box.chips.length > 0 && (
           <g transform={`translate(${box.x} ${box.y})`}>
-            {box.chips.map((chip): ReactNode => <ChipButton key={chip.id ?? 'more'} box={box} chip={chip} label={features.saysOf(chip, box.id)} isPressed={chip.id === null ? null : look?.id === chip.id} onPress={features.onPress} onGrab={features.onGrab} />)}
+            {box.chips.map((chip): ReactNode => <ChipButton key={chip.id ?? 'more'} box={box} chip={chip} label={features.saysOf(chip, box.id)} isPressed={chip.id === null ? null : look?.id === chip.id} isBack={look ? !look.strong.has(box.id) : false} onPress={features.onPress} onGrab={features.onGrab} />)}
           </g>
         )}
         {work && <WorkMark box={box} sign={work} />}

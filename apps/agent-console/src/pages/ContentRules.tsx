@@ -1,5 +1,6 @@
 /** What the Runtime looks for in the texts of an area, what happens with it, and what nobody looks at (docs/agents/content-checks.md). */
 import { countIn, guardPath, msIn } from '../guard/numbers.ts'
+import { JudgedRules } from '../rules/pages/JudgedRules.tsx'
 import { useAnswer, useTexts } from '../state/console.tsx'
 import { Link } from '../ui/Link.tsx'
 import { CloudChecks } from './CloudChecks.tsx'
@@ -107,6 +108,7 @@ export function ContentRules({ area, me, content, refresh }: Props) {
         </>
       )}
       <FitRules {...content} />
+      <JudgedRules {...content} area={area} />
       {sources && (
         <>
           <h3 className="mt-4 mb-2 font-medium">
@@ -117,7 +119,7 @@ export function ContentRules({ area, me, content, refresh }: Props) {
           </p>
         </>
       )}
-      <PackageRules packages={content.packages} places={places} />
+      <PackageRules area={area} packages={content.packages} places={places} />
       {isHere({ feature: 'organization_rules' }, area) && maySee({ needs: 'guard.use' }, area.roles) && <OfPrograms area={area} />}
       <h3 className="mt-4 mb-2 font-medium">{t('content.limits')}</h3>
       <ul className="list-disc space-y-1 pl-5 text-secondary">

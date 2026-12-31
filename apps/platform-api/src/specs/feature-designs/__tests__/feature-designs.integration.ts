@@ -8,7 +8,9 @@
  * - a feature that was retired, a design that was deleted, a spec that was reopened;
  * - the first text, for one feature or several, from the finished specs and the code; the same request twice, two people at once;
  * - no AI connection, a limit, an answer that is none: nothing half written, and the list says why;
- * - who may do what: roles, a part of the project only, another organisation.
+ * - who may do what: roles, a part of the project only, another organisation;
+ * - DGN-3, with `specs.full_depth`: what nobody decided about the feature stands first, a feature without code gets a proposal, and a decision
+ *   that was made before somebody accepted the text is suggested in it.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
@@ -37,6 +39,7 @@ import { createWorkItem } from '../../work-items/service.ts'
 import { readJob } from '../../agent-jobs/store.ts'
 import { startFeatureDesigns } from '../env.ts'
 import { DESIGN_UPDATE_JOB } from '../finish.ts'
+import { FLAGS_SETTLED_JOB, settleInDesign, startSettled } from '../../flags/settled.ts'
 import { designUpdateKind } from '../kind.ts'
 import { registerDesignUpdateJobs } from '../updates.ts'
 
@@ -104,7 +107,7 @@ beforeAll(async () => {
   jobsEnv = { ...agentJobsEnvOf(w.deps), config: cfg, flagEnabled: (key) => (key === 'specs.agent_drafting' ? flags.drafting : key !== 'specs.agent_job_tools' && key !== 'specs.full_depth'), runnerCalls: runner.deps, runners, waitPollMs: 25, flagPollMs: 100 }
   configureAgentJobs(jobsEnv)
   fenv = { db: w.t.db, logger: w.deps.logger, flagEnabled: (key) => (key === 'specs.feature_updates' ? flags.updates : key !== 'specs.full_depth' && flags.drafting), jobs: () => jobsEnv, now: () => w.clock.now }
-  stops = [startFeatureUpdates(fenv), startFeatureDesigns()]
+  stops = [startFeatureUpdates(fenv), startFeatureDesigns(), startSettled({ db: w.t.db })]
   registerSpecsActivityJobs(registry)
   registerFeatureUpdateJobs(registry, () => fenv)
   registerDesignUpdateJobs(registry, () => fenv)
@@ -803,5 +806,190 @@ describe('a feature of which nothing is built is designed from its requirements'
     await answered()
     expect(await jobsOf(documentId)).toMatchObject([{ status: expect.not.stringMatching('succeeded') }])
     expect(await suggestionsOf(documentId)).toEqual([])
+  })
+})
+
+// ── in full depth ───────────────────────────────────────────────────────────
+
+describe('in full depth the design says first what nobody decided (DGN-3)', () => {
+  const DAYS = 'How long is a basket kept?'
+  const GUESTS = 'Do guests have a basket?'
+  const FEATURE = '# Saved basket\n\n## Requirements\n\n#### REQ-BSK-001: Keep the basket\n\n1. THE shop SHALL keep the basket for some days.\n2. THE shop SHALL show it again.\n'
+  const INSIDE = `${DESIGN_FRONT('saved-basket')}# Saved basket\n\n## Parts that take part\n\nThe shop keeps it.\n\n## How it works\n\n1. The shop writes the basket down.\n`
+
+  const deep = async (on: boolean) => {
+    await changeFlag(w.t.db, 'specs.full_depth', () => (on ? { enabled: true, allowOrgs: [A] } : { enabled: false }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DGN-3' })
+    await api.deps.flags.refresh()
+    await w.deps.flags.refresh()
+  }
+  beforeAll(() => deep(true))
+  afterAll(() => deep(false))
+
+  /** Somebody asks this at these words of the document. */
+  async function aFlag(projectId: string, documentId: string, question: string, words: string, over: { membersOnly?: boolean; kind?: string } = {}): Promise<string> {
+    const id = Bun.randomUUIDv7()
+    const at = new Date((w.clock.now += 1000))
+    const anchor = { type: 'range', start: {}, end: {}, quote: { exact: words, prefix: '', suffix: '' } }
+    await w.t.admin`insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, kind, members_only, created_by, created_at, updated_at)
+      values (${id}, ${A}, ${projectId}, ${documentId}, ${anchor}::jsonb, ${over.kind ?? 'unclear'}, ${over.membersOnly ?? false}, ${P.editor.userId}, ${at}, ${at})`
+    await w.t.admin`insert into spec_comments (id, org_id, thread_id, author_user_id, source, body, created_at) values (${Bun.randomUUIDv7()}, ${A}, ${id}, ${P.editor.userId}, 'person', ${question}, ${at})`
+    return id
+  }
+  async function decided(thread: string, answer: string): Promise<void> {
+    expect((await w.call(P.editor, 'POST', `${org()}/comment-threads/${thread}/comments`, { body: answer })).status).toBe(201)
+    expect((await w.call(P.editor, 'POST', `${org()}/comment-threads/${thread}/resolve`, {})).status).toBe(200)
+  }
+  /** The keys of the open points as the prompt names them, by their questions. */
+  const keyOf = (prompt: string, question: string) => prompt.split('\n').find((l) => l.startsWith('- `') && l.includes(question))!.split('`')[1]!
+  const points = (...p: object[]) => `\n\`\`\`open-points\n${p.map((x) => JSON.stringify(x)).join('\n')}\n\`\`\`\n`
+  const allOf = async (documentId: string) => (await suggestionsOf(documentId)).map((s) => s.after).join('\n\n')
+  /** Accepts all, and waits until the text is stored. */
+  async function acceptAll(documentId: string): Promise<string> {
+    for (const s of await suggestionsOf(documentId)) await decide(s.id, 'accept')
+    await Bun.sleep(500)
+    return textOf(documentId)
+  }
+  /** Runs what waits because of a decision or of a new text. */
+  async function settled(): Promise<number> {
+    const jobs = (await w.t.admin`update jobs set status = 'done', finished_at = now() where kind = ${FLAGS_SETTLED_JOB} and status = 'queued' returning payload`) as Array<{ payload: { orgId: string; featureId: string } }>
+    let made = 0
+    for (const { payload } of jobs) made += await settleInDesign(jobsEnv, payload.orgId, payload.featureId)
+    return made
+  }
+  async function aWrittenFeature() {
+    const projectId = await aProject()
+    const feature = await aFeature(projectId)
+    await write(feature.id, FEATURE)
+    return { projectId, feature }
+  }
+  const asked = async (projectId: string, featureId: string) => {
+    const res = await ask(projectId, [featureId])
+    expect([res.status, res.body]).toMatchObject([202, { items: [{ reason: null }] }])
+    const { documentId } = WrittenFeatureDesigns.parse(res.body).items[0]!
+    await answered()
+    expect((await jobsOf(documentId!)).at(-1)).toMatchObject({ status: 'succeeded' })
+    return documentId!
+  }
+
+  test('a product without code: a proposal with choices; what is open stands at the beginning, also what the answer said nothing of', async () => {
+    const { projectId, feature } = await aWrittenFeature()
+    await aFlag(projectId, feature.id, DAYS, 'keep the basket for some days')
+    await aFlag(projectId, feature.id, GUESTS, 'show it again', { kind: 'missing' })
+    await aFlag(projectId, feature.id, 'A word among the members?', 'show it again', { membersOnly: true })
+    let prompt = ''
+    script = (p) => {
+      prompt = p
+      return { reply: `${answer(INSIDE)}${points({ flag: keyOf(p, DAYS), today: 'It is kept for 30 days, because most come back within one', otherwise: 'A job takes the older ones away' }, { flag: 'nobody', today: 'x', otherwise: 'y' })}` }
+    }
+    const design = await asked(projectId, feature.id)
+    expect(prompt).toContain('Propose how it is built')
+    expect(prompt).toContain('what speaks for and what against each')
+    expect(prompt.indexOf(DAYS)).toBeLessThan(prompt.indexOf('## Task'))
+    expect(prompt.split('\n').find((l) => l.includes(DAYS))).toContain('REQ-BSK-001')
+    expect(prompt).not.toContain('A word among the members?')
+    expect(prompt).not.toContain('#[[file:')
+    expect(requests.at(-1)).not.toHaveProperty('workingDirectory')
+    const text = await acceptAll(design)
+    expect(text.indexOf('## Not settled yet')).toBeGreaterThan(text.indexOf('# Saved basket'))
+    expect(text.indexOf('## Not settled yet')).toBeLessThan(text.indexOf('## Parts that take part'))
+    expect(text).toContain('Until it is decided, this design goes on with this: It is kept for 30 days, because most come back within one.')
+    expect(text).toContain(`**${GUESTS}**`)
+    expect(text).toContain('nobody has looked at it yet')
+    expect(text).not.toContain('the code does today')
+    expect(await designs(projectId)).toMatchObject([{ state: 'up_to_date' }])
+  })
+
+  test('a feature that nobody wrote yet: there are no requirements to propose from, and no document is left', async () => {
+    const projectId = await aProject()
+    const feature = await aFeature(projectId)
+    expect(await ask(projectId, [feature.id])).toMatchObject({ status: 409, body: { error: { details: { reason: 'no_requirements' } } } })
+    const other = await aFeature(projectId, 'told', 'Told')
+    await write(other.id, FEATURE)
+    expect(WrittenFeatureDesigns.parse((await ask(projectId, [feature.id, other.id])).body).items).toMatchObject([{ documentId: null, jobId: null, reason: 'no_requirements' }, { reason: null }])
+    expect((await designs(projectId)).map((d) => d.state)).toEqual(['none', 'running'])
+  })
+
+  test('decided before somebody accepts the text: once it is in, the decision is suggested in it, and accepted it is settled', async () => {
+    const { projectId, feature } = await aWrittenFeature()
+    const thread = await aFlag(projectId, feature.id, DAYS, 'keep the basket for some days')
+    script = (p) => ({ reply: `${answer(INSIDE)}${points({ flag: keyOf(p, DAYS), today: 'It is kept for 30 days', otherwise: 'A job takes the older ones away' })}` })
+    const design = await asked(projectId, feature.id)
+    await decided(thread, 'For 90 days.')
+    // the text waits as suggestions: there is nothing in the design yet that the decision could change
+    expect(await settled()).toBe(0)
+    const open = await acceptAll(design)
+    expect(open).toContain('## Not settled yet')
+    expect(await settled()).toBe(2)
+    const said = await allOf(design)
+    expect(said).toContain('For 90 days.')
+    expect(said).toContain('Settled since this was written')
+    // looked at again: the same is not suggested twice
+    await w.t.admin`update jobs set status = 'queued' where kind = ${FLAGS_SETTLED_JOB} and payload->>'featureId' = ${feature.id}`
+    expect(await settled()).toBe(0)
+    const text = await acceptAll(design)
+    expect(text).not.toContain('Not settled yet')
+    expect(text).toContain('Until then this design went on with this: It is kept for 30 days.')
+    expect(await settled()).toBe(0)
+  })
+
+  test('decided before it is written: the prompt says what was decided, and nothing stands as open', async () => {
+    const { projectId, feature } = await aWrittenFeature()
+    await decided(await aFlag(projectId, feature.id, DAYS, 'keep the basket for some days'), 'For 90 days.')
+    let prompt = ''
+    script = (p) => {
+      prompt = p
+      return { reply: answer(INSIDE) }
+    }
+    const design = await asked(projectId, feature.id)
+    expect(prompt).toContain(`${DAYS} Answer: For 90 days.`)
+    expect(prompt).not.toContain('What nobody decided yet')
+    expect(await acceptAll(design)).not.toContain('Not settled yet')
+  })
+
+  test('a finished spec: what is open comes into a design that did not name it, and what somebody wrote about it stays', async () => {
+    const { projectId, feature } = await aWrittenFeature()
+    const design = await aDesignOf(projectId, feature)
+    await write(design.id, INSIDE)
+    await aFlag(projectId, feature.id, DAYS, 'keep the basket for some days')
+    let prompt = ''
+    script = (p) => {
+      prompt = p
+      return { reply: `${answer(INSIDE.replace('writes the basket down', 'keeps the basket in the database'), { words: 'in the database', spec: 1 })}${points({ flag: keyOf(p, DAYS), today: 'Nothing takes it away', otherwise: 'A job takes the older ones away' })}` }
+    }
+    await finish(projectId, await aSpec(projectId, 'Kept', [feature], '# Design\n\nKept in the database.\n'))
+    await settle()
+    expect(prompt).toContain('What nobody decided yet')
+    expect(prompt).not.toContain('Propose how it is built')
+    const text = await acceptAll(design.id)
+    expect(text).toContain('This design says what the code does today: Nothing takes it away.')
+    expect(text).toContain('keeps the basket in the database')
+    // a person words the paragraph in another way; the next spec leaves it
+    await write(design.id, text.replace('Nothing takes it away', 'It stays, says the desk'))
+    script = (p) => ({ reply: `${answer(text.replace('The shop keeps it.', 'The shop keeps it for guests too.'), { words: 'for guests', spec: 1 })}${points({ flag: keyOf(p, DAYS), today: 'Other words', otherwise: 'Other words' })}` })
+    w.clock.now += 60_000
+    await finish(projectId, await aSpec(projectId, 'Guests', [feature], '# Design\n\nFor guests too.\n'))
+    await settle()
+    expect(await allOf(design.id)).not.toContain('Other words')
+  })
+
+  test('with the switch off nothing of it is read or written', async () => {
+    const { projectId, feature } = await aWrittenFeature()
+    await aFlag(projectId, feature.id, DAYS, 'keep the basket for some days')
+    await deep(false)
+    try {
+      expect(await ask(projectId, [feature.id])).toMatchObject({ status: 409, body: { error: { details: { reason: 'nothing_to_write_from' } } } })
+      await finish(projectId, await aSpec(projectId, 'Kept', [feature], '# Design\n\nKept.\n'))
+      await settle()
+      let prompt = ''
+      script = (p) => {
+        prompt = p
+        return { reply: answer(INSIDE) }
+      }
+      const design = await asked(projectId, feature.id)
+      expect(prompt).not.toContain(DAYS)
+      expect(await acceptAll(design)).not.toContain('Not settled yet')
+    } finally {
+      await deep(true)
+    }
   })
 })

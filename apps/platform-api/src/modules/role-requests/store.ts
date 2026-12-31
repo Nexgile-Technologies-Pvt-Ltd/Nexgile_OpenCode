@@ -11,6 +11,7 @@ import type { OrgTx } from '@nexgile/db'
 import { ROLE_REQUEST_AGAIN_DAYS, ROLE_REQUEST_DAYS, type OrgRole, type RoleAsk, type RoleAskResponse, type RoleRequest } from '@nexgile/platform-client'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
+import type { Who } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import { decodeCursor, encodeCursor, type Actor, type OrgStore } from '../orgs/store.ts'
 
@@ -152,14 +153,14 @@ export class RoleRequestStore {
   }
 
   /** The viewer is an editor from now on: `role_request.accepted`, beside the `member.role_changed` of any change of a role. */
-  async accept(tx: OrgTx, actor: Actor, callerRole: OrgRole, id: string): Promise<{ userId: string }> {
+  async accept(tx: OrgTx, actor: Actor, caller: Who, id: string): Promise<{ userId: string }> {
     const userId = await this.held(tx, id)
     // the role is the one of now: somebody may have changed it since, or a group may give it
     const [member] = await tx.named('role_requests.member_hold')<{ role: OrgRole; role_group: string | null }>`
       select role, role_group from memberships where org_id = ${tx.orgId} and user_id = ${userId} for update`
     if (member?.role !== 'viewer') throw new ApiError('not_found')
     if (member.role_group !== null) throw new ApiError('conflict', 'Their role comes from a group of your company’s directory by now.', { details: { reason: 'role_from_group' } })
-    await this.orgs.updateRole(tx, actor, callerRole, userId, 'editor')
+    await this.orgs.updateRole(tx, actor, caller, userId, 'editor')
     await this.decide(tx, actor, id, true)
     await this.record(tx, actor, 'role_request.accepted', { type: 'user', id: userId }, { request_id: id, role: 'editor' })
     return { userId }

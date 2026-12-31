@@ -68,6 +68,23 @@ function useRead<T>(key: string | null, read: () => Promise<T>, before: (key: st
   return { answer: now.answer, problem: now.answer ? null : now.problem, isReading: now.isReading, reload, change }
 }
 
+/** So long the map waits for its features before it is drawn without them. */
+const LATE_MS = 700
+
+/** That `waits` holds for longer than somebody should look at an empty page. */
+export function useIsLate(waits: boolean): boolean {
+  const [isLate, setLate] = useState(false)
+  useEffect(() => {
+    if (!waits) return
+    const timer = setTimeout(() => setLate(true), LATE_MS)
+    return () => {
+      clearTimeout(timer)
+      setLate(false)
+    }
+  }, [waits])
+  return waits && isLate
+}
+
 /** Every feature that the person may read, with the boxes on which it lives; nothing while `isOn` is false. */
 export function useMapFeatures(client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string, isOn: boolean): ReadFeatures {
   const { answer, problem, isReading, reload, change } = useRead<MapFeatures>(

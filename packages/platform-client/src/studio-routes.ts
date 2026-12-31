@@ -35,6 +35,7 @@ import { STUDIO_ROUND_ROUTES } from './schemas/studio-rounds.ts'
 import { STUDIO_FINDING_ROUTES } from './schemas/studio-agent-findings.ts'
 import { STUDIO_ALL_FINDINGS_ROUTES } from './schemas/studio-findings-of-all.ts'
 import { STUDIO_IMPROVE_ROUTES } from './schemas/studio-improve.ts'
+import { STUDIO_MODEL_CHOICE_ROUTES } from './schemas/studio-model-choice.ts'
 import { STUDIO_SYSTEMS_ROUTES } from './schemas/studio-systems.ts'
 import { STUDIO_HOSTED_ROUTES } from './schemas/studio-hosted.ts'
 import { STUDIO_HOSTED_COPIES_ROUTES } from './schemas/studio-hosted-copies.ts'
@@ -95,6 +96,7 @@ export const STUDIO_AREA_ROUTES = {
   ...STUDIO_ROUND_ROUTES,
   ...STUDIO_IMPROVE_ROUTES,
   ...STUDIO_FINDING_ROUTES,
+  ...STUDIO_MODEL_CHOICE_ROUTES,
   ...STUDIO_ALL_FINDINGS_ROUTES,
   ...STUDIO_CLASS_ROUTES,
   ...STUDIO_TRIAL_ROUTES,

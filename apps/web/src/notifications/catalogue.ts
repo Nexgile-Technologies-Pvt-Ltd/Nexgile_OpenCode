@@ -701,6 +701,7 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'specs.question_set.sent': counting('web.notifications.email.specs.question_set.sent.subject'),
   'specs.question_set.reminder': counting('web.notifications.email.specs.question_set.reminder.subject'),
   'specs.meeting.asked': counting('web.notifications.email.specs.meeting.asked.subject'),
+  'specs.pages.sent': counting('web.notifications.email.specs.pages.sent.subject'),
   'specs.rule_checks.sent': counting('web.notifications.email.specs.rule_checks.sent.subject'),
   'specs.rule_checks.reminder': counting('web.notifications.email.specs.rule_checks.reminder.subject'),
   'specs.rule_samples.asked': inProject('web.notifications.email.specs.rule_samples.asked.subject'),

@@ -2038,7 +2038,7 @@ in the Browser panel; infra/runner/README.md), RUN-09's break-out check 27
 inbound socket, and check 37 (`37-terminal-server.sh`) that a terminal's server is reached by the workspace's browser
 only: not by the runner, the gateway, another workspace or the host, and not after the shell's `exit`.
 
-## Visitors of an app (SHW-1)
+## Visitors of an app (SHW-1, SHW-2)
 
 An app of the workspace can have an address outside of it ([docs/cloud/previews.md](../../docs/cloud/previews.md)). platform-api lets
 the visitor in and brings the request to the runner's RPC port (`9100`), where `src/previews.ts` takes it. No other port is opened.
@@ -2058,12 +2058,26 @@ the visitor in and brings the request to the runner's RPC port (`9100`), where `
    is not reached any more, and `session.deleted` tells platform-api, which ends the address. Which chats have one is kept in `preview-chats.json` in the
    configuration folder, so that this also holds after a restart.
 7. **Awake.** platform-api keeps a workspace awake while somebody really uses the app; a page that is only left open does not.
+8. **What it shows.** Every answer says the branch and the commit of the app's folder (`X-Nexgile-Preview-Branch`, `-Commit`), read from the files of the
+   repository without starting Git (`src/git-state.ts`). The visitor's bar shows them.
 
-`previews:describe` (platform-api's service `previews` only) says which app listens on a port: its chat, its title and the command that started it.
+platform-api's service `previews`, and nobody else, calls these channels:
+
+| Channel | What it does |
+| --- | --- |
+| `previews:describe` | which app listens on a port: its chat, its title, its branch and the command that started it |
+| `previews:apps` | every app that runs now, without databases and debuggers |
+| `previews:start` | starts a shared app that does not run, as it was started before (`src/preview-apps.ts`, `src/preview-starters.ts`), and says how far it is. The caller names the app and never a command: those are kept in `preview-apps.json` in the configuration folder |
+| `previews:comment` | puts what a visitor wrote into the app's chat, or gives it to its thread, once for each id |
+| `previews:link` | the address for the text of the thread's pull request, or that it ended |
+
+The other way round, a thread whose workstream wants it asks for an address itself when its pull request opens: `POST /internal/v1/runner/previews` with the
+session token (`threads-previews.ts` in server-core).
 
 Logs: `preview.call`. Metric: `runner_preview_calls_total{kind,result}`.
 
-**Tests.** `src/__tests__/previews.test.ts` (the token, the headers, the limits, WebSockets, the end),
+**Tests.** `src/__tests__/previews.test.ts` (the token, the headers, the limits, WebSockets, the end), `preview-apps.test.ts`, `preview-starters.test.ts`,
+`git-state.test.ts`, `packages/server-core/src/handlers/rpc/__tests__/threads-previews.test.ts`,
 `packages/shared/src/sandbox/__tests__/http-relay.test.ts`, `packages/server-core/src/transport/__tests__/take-upgrade.test.ts`, and with platform-api
 `apps/platform-api/test/previews.integration.ts`.
 

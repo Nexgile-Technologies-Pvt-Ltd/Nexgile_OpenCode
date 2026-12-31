@@ -110,20 +110,23 @@ export const PLATFORM_SERVICES = {
   skills: { channels: ['workspaces:get', 'skills:exportBundle', 'skills:syncLibrary'], pushes: [] },
   /**
    * Machines of threads (MCH-1): the workspace stands still for the moment in which its volume is copied (`machine:hold`)
-   * and goes on (`machine:release`). The card of a thread asks what of its machine is in use (`machine:load`). Nothing is
-   * pushed back.
+   * and goes on (`machine:release`). The card of a thread asks what of its machine is in use (`machine:load`). MCH-2 hands on
+   * what a workspace and the machines of its threads say to each other (`machine:thread`, `machine:home`). Nothing is pushed back.
    */
-  'thread-machines': { channels: ['machine:hold', 'machine:release', 'machine:load'], pushes: [] },
+  'thread-machines': { channels: ['machine:hold', 'machine:release', 'machine:load', 'machine:thread', 'machine:home'], pushes: [] },
   /**
    * Environments (MCH-3): platform-api starts the build of an environment on the machine that it made for it, asks how far
    * it is and ends it. The runner answers these for that kind of workspace only. Nothing is pushed back.
    */
   environments: { channels: ['workspaces:get', 'environmentBuild:start', 'environmentBuild:status', 'environmentBuild:stop'], pushes: [] },
   /**
-   * Preview addresses (SHW-1): platform-api asks which app answers on a port, and whose it is, before it makes an address
-   * for it. It only reads. What a visitor then asks of the app goes over HTTP with a token of its own (preview-calls.ts).
+   * Preview addresses (SHW-1, SHW-2): platform-api asks which apps answer, and whose they are, before it makes an address
+   * for one. When a visitor comes to an app that does not run, it asks the runner to start it as it was started before:
+   * the runner keeps the command, nobody else says it. It hands over a visitor's comment for the app's chat, as a message
+   * from outside, and the address for the text of a thread's pull request. What a visitor asks of the app itself goes over
+   * HTTP with a token of its own (preview-calls.ts).
    */
-  previews: { channels: ['previews:describe'], pushes: [] },
+  previews: { channels: ['previews:describe', 'previews:apps', 'previews:start', 'previews:comment', 'previews:link'], pushes: [] },
   /**
    * Starts of tasks from outside (AUT-1): platform-api reads the runner's one local workspace id (`workspaces:get`) and hands over what
    * came in for its tasks, such as a message to a task's address, acting for the owner of the workspace who allowed it. Each start has an

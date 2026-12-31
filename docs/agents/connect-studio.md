@@ -26,6 +26,7 @@ as before, and tells its numbers when the line is back.
 | which version of the [rules of the organisation](content-rules.md) holds there, whether it takes new ones, and which kinds of rules do not hold | the number of the newest version, and its signed file |
 | each step of a [try](try-a-draft.md) with its values, and the result of a try or of tests, because somebody in Studio asked for it | what this person says to the try: yes or no, an answer, "go on now" |
 | the models of an area for tests, by their names, and which of them cannot answer a try | |
+| where an administrator turned on the part `model_choice` of an area for tests: of each of its models the price, how much it reads and writes, whether it calls tools and looks at pictures, the labels of its connection, the day on which it ends, and the time until the first word | "run these tests with this one model", and the question [how hard the work of an agent of a draft is](models.md#studio-proposes-one) |
 | "run the tests of this package again in this area for tests", because [the models of another area have changed](models.md#whose-tests-have-to-run-again). It names the package and its active release, and neither that area nor its models | |
 | for each group of [what went wrong](improve.md): its name, its kind, how many cases it had on each day and in each release, and the numbers of its newest runs; and how many runs the agent had on each day. When somebody in Studio asks for it, or has said [how often](improve.md#it-begins-by-itself), and an administrator of the area allows it. No piece of a sentence, no number and no name out of a case is in it | "look at what went wrong in the last days", with the names of the groups that Studio knows |
 | how many low marks of an agent no look has read yet, from an area that allows it: a number | |
@@ -224,6 +225,7 @@ has nothing of the real work:
   as often with the release before and with the reserve, and [one agent alone](teams.md) runs them too in the place of a team.
   Give the area a [budget](budgets.md) for the day, and a key of its own with a limit at the provider.
   When somebody of an area with real work asked for the tests [on its page](models.md#whose-tests-have-to-run-again), the models, values and keys of that area take the place of these.
+  When somebody [tries models for an agent](models.md#studio-proposes-one), each run has the first model of each role alone: neither the reserve nor one agent alone runs the tests too.
 - **One run after the other** in each program of the Runtime, and each needs as much memory as a second Runtime: with the tests of the example
   `refund`, a Runtime that had little else to do needed 512 MiB. The Helm chart allows 1 GiB for a pod (`resources`). Give it more when the real
   work needs most of that, because a pod that needs more than it may have is killed, with its real work.
@@ -232,7 +234,7 @@ has nothing of the real work:
 - **When the program ends, so do the tests.** The next program begins them again.
 
 What goes wrong is said on the page. The log of the Runtime has the errors of the process with the tests too, with the id of the order, and
-one line `studio_tests_ended` for each run. To see more, run it by hand: `test --settings <file> --area <id> --package <archive> --release`.
+one line `studio_tests_ended` for each run. To see more, run it by hand: `test --settings <file> --area <id> --package <archive> --release`, and with `--first-models` for the first model of each role alone.
 
 ### The tables of a database
 

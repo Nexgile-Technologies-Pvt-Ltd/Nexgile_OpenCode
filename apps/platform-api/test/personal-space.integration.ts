@@ -151,6 +151,7 @@ describe('what a space of one person cannot have', () => {
       ['studio.project.lock', 'POST', `${base}/studio/projects/${crypto.randomUUID()}/locks`, { reason: 'Nobody else is here.' }],
       ['studio.people.manage', 'GET', `${base}/studio/groups`],
       ['studio.unit.manage', 'POST', `${base}/studio/units`, { name: 'Europe', parentId: null }],
+      ['role.manage', 'POST', `${base}/roles`, { name: 'Reviewer', rights: [] }],
       ['org.update', 'PATCH', base, { name: 'Mine' }],
       ['org.update', 'PATCH', base, { slug: slug('mine') }],
     ]

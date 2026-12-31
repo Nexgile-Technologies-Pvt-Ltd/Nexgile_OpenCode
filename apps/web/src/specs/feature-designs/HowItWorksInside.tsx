@@ -2,14 +2,14 @@
  * MAP-4: on the page of a feature, how it works inside: the design that says it, and how new that is. On the page of that design, the
  * feature it belongs to. It is one of the facts under the name (PGE-5, `editor/FactsLine.tsx`). When a finished spec has decided
  * something that the design does not say, a card asks to bring it up to date; without a design, people who edit let the agent write one
- * or write it themselves.
+ * or write it themselves: at the place that the design has already (DGN-5), or with the window for a new one where the switch is off.
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LoaderCircle, Workflow } from 'lucide-react'
 import type { FeatureDesign, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
-import { SecondaryButton } from '../../pages/page-parts'
+import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { navigateShell } from '../../shell/router'
 import { useFlag } from '../../shell/flags'
 import type { AgentProblem } from '../agent/model'
@@ -23,6 +23,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { designDocPath, featurePath } from '../paths'
 import { projectAllows } from '../permissions'
 import type { T } from '../product-docs/facts'
+import { askFirstWords } from './first-words'
 import { behindLine, canWrite, notUpdatedKey, saysOldValue, stateLine, writeProblem } from './model'
 import { useFeatureDesigns } from './useFeatureDesigns'
 
@@ -197,7 +198,10 @@ export function HowItWorksInsideView({ orgSlug, projectKey, design, on, mayWrite
         {design.state !== 'behind' && canWrite(design) && (
           <span className="flex min-w-0 flex-wrap gap-2 empty:hidden">
             {mayWrite && <SecondaryButton disabled={busy} onClick={() => void onWrite()} data-feature-design-write="">{t('specs.featureDesigns.write')}</SecondaryButton>}
-            {mayCreate && design.state === 'none' && <SecondaryButton disabled={busy} onClick={onWriteMyself} data-feature-design-write-myself="">{t('specs.featureDesigns.writeMyself')}</SecondaryButton>}
+            {mayCreate && design.state === 'none' && design.place && (
+              <ShellLink href={designDocPath(orgSlug, projectKey, design.place.name)} className={SECONDARY_BUTTON_CLASS} onClick={() => askFirstWords(design.featureId)} data-feature-design-write-myself="">{t('specs.featureDesigns.writeMyself')}</ShellLink>
+            )}
+            {mayCreate && design.state === 'none' && !design.place && <SecondaryButton disabled={busy} onClick={onWriteMyself} data-feature-design-write-myself="">{t('specs.featureDesigns.writeMyself')}</SecondaryButton>}
           </span>
         )}
       </div>

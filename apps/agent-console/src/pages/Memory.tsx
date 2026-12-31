@@ -1,7 +1,8 @@
 /**
  * `areas/<area>/memory`: what agents remember from one case for the next one. `memory/<id>`: what one of them remembers about one subject (docs/agents/memory.md).
  * `memory/waiting`: what was found worth keeping in cases and waits for a yes. `memory/me`: what is kept about whoever looks at it. `memory/unused`: what
- * nobody has used for a year. `memory/repair`: what the nightly look has found, such as two entries that say the same. `memory/where`: the services of other companies that could keep it, and the one that does. `memory/service`: what
+ * nobody has used for a year. `memory/repair`: what the nightly look has found, such as two entries that say the same.
+ * `memory/activity`: what was done with it lately. `memory/try`: what an agent would get for a sentence. `memory/where`: the services of other companies that could keep it, and the one that does. `memory/service`: what
  * somebody has changed in such a service, and not here.
  * `memory/values` and `memory/values/<id>`: what workflows keep from one run for the next one (docs/agents/kept-values.md).
  */
@@ -16,14 +17,16 @@ import { areaPath } from '../state/address.ts'
 import { type AreaOfMe, type ConsolePageProps, isHere, maySee } from './index.ts'
 
 // what stands behind the list comes when somebody opens it: a start with this page has to stay small
-const MINE = { path: 'memory/mine', load: async () => (await withLateTexts(import('../memory/pages/MyMemory.tsx'), 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory')).MyMemory }
-const WAITING = { path: 'memory/waiting', load: async () => (await withLateTexts(import('../memory/pages/WaitingPage.tsx'), 'documents', 'inbox.problem', 'keeps', 'memories', 'memories.owners', 'memory')).WaitingPage }
-const UNUSED = { path: 'memory/unused', load: async () => (await withLateTexts(import('../memory/pages/UnusedPage.tsx'), 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory')).UnusedPage }
-const REPAIR = { path: 'memory/repair', load: async () => (await withLateTexts(import('../memory/pages/RepairPage.tsx'), 'documents', 'inbox.problem', 'keeps', 'memories', 'memories.owners', 'memory', 'memoryRepair')).RepairPage }
+const MINE = { path: 'memory/mine', load: async () => (await withLateTexts(import('../memory/pages/MyMemory.tsx'), 'agents', 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory')).MyMemory }
+const WAITING = { path: 'memory/waiting', load: async () => (await withLateTexts(import('../memory/pages/WaitingPage.tsx'), 'agents', 'documents', 'inbox.problem', 'keeps', 'memories', 'memories.owners', 'memory')).WaitingPage }
+const UNUSED = { path: 'memory/unused', load: async () => (await withLateTexts(import('../memory/pages/UnusedPage.tsx'), 'agents', 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory')).UnusedPage }
+const REPAIR = { path: 'memory/repair', load: async () => (await withLateTexts(import('../memory/pages/RepairPage.tsx'), 'agents', 'documents', 'inbox.problem', 'keeps', 'memories', 'memories.owners', 'memory', 'memoryRepair')).RepairPage }
+const ACTIVITY = { path: 'memory/activity', load: async () => (await withLateTexts(import('../memory/pages/ActivityPage.tsx'), 'agents', 'inbox.problem', 'keeps', 'memories', 'memories.owners', 'memory', 'memoryCalls')).ActivityPage }
+const TRY = { path: 'memory/try', load: async () => (await withLateTexts(import('../memory/pages/TryPage.tsx'), 'inbox.problem', 'keeps', 'memories', 'memories.owners', 'memory', 'memoryTry')).TryPage }
 const ONE = { path: 'memory/one', load: async () => (await withLateTexts(import('../memory/pages/MemoryPage.tsx'), 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory')).MemoryPage }
-const WHERE = { path: 'memory/where', load: async () => (await withLateTexts(import('../memory/pages/WherePage.tsx'), 'changes', 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory', 'memoryService', 'setting')).WherePage }
-const DIFFERENCES = { path: 'memory/service', load: async () => (await withLateTexts(import('../memory/pages/ServiceDifferences.tsx'), 'changes', 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory', 'memoryService')).ServiceDifferences }
-const KEPT = { path: 'memory/values', load: async () => (await withLateTexts(import('../kept/pages/KeptList.tsx'), 'keeps', 'memories', 'memory')).KeptList }
+const WHERE = { path: 'memory/where', load: async () => (await withLateTexts(import('../memory/pages/WherePage.tsx'), 'agents', 'changes', 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory', 'memoryService', 'setting')).WherePage }
+const DIFFERENCES = { path: 'memory/service', load: async () => (await withLateTexts(import('../memory/pages/ServiceDifferences.tsx'), 'agents', 'changes', 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory', 'memoryService')).ServiceDifferences }
+const KEPT = { path: 'memory/values', load: async () => (await withLateTexts(import('../kept/pages/KeptList.tsx'), 'agents', 'keeps', 'memories', 'memory')).KeptList }
 const ONE_KEPT = { path: 'memory/value', load: async () => (await withLateTexts(import('../kept/pages/KeptPage.tsx'), 'documents', 'inbox.problem', 'keeps', 'memory', 'sending', 'starts.form')).KeptPage }
 
 export function Memory({ area, me, rest: [id, kept] }: ConsolePageProps) {
@@ -38,6 +41,8 @@ export function Memory({ area, me, rest: [id, kept] }: ConsolePageProps) {
   if (hasParts && id === 'waiting') return <OpenPage<{ area: AreaOfMe }> page={WAITING} area={area} />
   if (hasParts && id === 'unused') return <OpenPage<{ area: AreaOfMe }> page={UNUSED} area={area} />
   if (hasParts && id === 'repair') return <OpenPage<{ area: AreaOfMe }> page={REPAIR} area={area} />
+  if (hasParts && id === 'activity') return <OpenPage<{ area: AreaOfMe }> page={ACTIVITY} area={area} />
+  if (hasParts && id === 'try') return <OpenPage<{ area: AreaOfMe }> page={TRY} area={area} />
   if (hasParts && id === 'service') return <OpenPage<{ area: AreaOfMe }> page={DIFFERENCES} area={area} />
   if (id !== 'values' || !hasParts) return <OpenPage<{ area: AreaOfMe; id: string }> key={id} page={ONE} area={area} id={id} />
   return kept === undefined ? <OpenPage<{ area: AreaOfMe }> page={KEPT} area={area} /> : <OpenPage<{ area: AreaOfMe; id: string }> key={kept} page={ONE_KEPT} area={area} id={kept} />

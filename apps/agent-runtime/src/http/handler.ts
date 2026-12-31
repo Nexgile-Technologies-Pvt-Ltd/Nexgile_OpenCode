@@ -164,7 +164,7 @@ async function answerRoute(route: Route, request: Request, runtime: Runtime, req
   }
 }
 
-export function requestHandler(runtime: Runtime, table: RouteTable, identify: Identify, consoleFiles: ConsoleFiles | null = null): (request: Request) => Promise<Response> {
+export function requestHandler(runtime: Runtime, table: RouteTable, identify: Identify, consoleFiles: ConsoleFiles | null = null, { over }: { /** The other interface through which its requests come, for the log. */ over?: 'grpc' } = {}): (request: Request) => Promise<Response> {
   const build = consoleFiles?.build ?? runtime.version
   return async (request) => {
     const began = performance.now()
@@ -200,7 +200,7 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
     // a health check comes every few seconds, and says itself when it is bad
     if (!routeId.startsWith('health.')) {
       const who = notedCaller(request) ?? caller
-      runtime.log.info('request', { request: requestId, route: routeId, method: request.method, status: response.status, ms: Math.round(performance.now() - began), caller: who.kind, ...(who.kind === 'nobody' ? {} : { callerId: who.id }) })
+      runtime.log.info('request', { request: requestId, route: routeId, method: request.method, ...(over && { over }), status: response.status, ms: Math.round(performance.now() - began), caller: who.kind, ...(who.kind === 'nobody' ? {} : { callerId: who.id }) })
     }
     return finish(response, runtime, requestId, caller.kind === 'nobody' ? null : build)
   }

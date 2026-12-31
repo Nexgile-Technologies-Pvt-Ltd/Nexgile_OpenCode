@@ -22,12 +22,11 @@ import { requirementSha } from '../requirement-cases/rows.ts'
 import { lookKey } from './check-course.ts'
 import type { DepthCheckEnv } from './check-env.ts'
 import { documentRow, kindOfCard, textsOf } from './check-pages.ts'
-import { changeCheck, checksOfRun, insertCheck, isOver, NO_COUNTS, readCheck, type CheckedPage, type DepthCheckRow } from './check-store.ts'
+import { changeCheck, CHECK_LEAST_USD, checksOfRun, insertCheck, isOver, NO_COUNTS, readCheck, type CheckedPage, type DepthCheckRow } from './check-store.ts'
 
 export const DEPTH_KIND = 'check_depth'
-/** What a check may cost: this part of what its answer cost, but never less than this, or than this for each requirement. */
+/** What a check may cost: this part of what its answer cost, but never less than `CHECK_LEAST_USD`, or than this for each requirement. */
 const PART_OF_WRITING = 0.6
-const LEAST_USD = 0.3
 const PER_REQUIREMENT_USD = 0.1
 /** With less than this left in the budget of a run nothing begins. */
 const RUN_LEAST_USD = 0.05
@@ -91,10 +90,10 @@ const rowOf = (want: Wanted, more: Pick<DepthCheckRow, 'agentJobId' | 'maxCostUs
 async function begun(env: DepthCheckEnv, tx: OrgTx, want: Wanted, isAsked: boolean): Promise<DepthCheckRow> {
   const jobs = env.jobs()
   const run = want.runId === null ? null : await readRun(tx, want.runId, { lock: true })
-  const room = run ? await roomInRun(tx, run) : Infinity
+  const room = run ? await roomInRun(tx, run, want, new Date(env.now())) : Infinity
   if (room < RUN_LEAST_USD) return notBegun(env, tx, want, 'cost_limit')
   const share = want.writingUsd === null ? PER_REQUIREMENT_USD * want.requirements : PART_OF_WRITING * want.writingUsd
-  const maxCostUsd = usd(Math.min(jobs.config.jobMaxCostUsd, Math.max(LEAST_USD, share), room))
+  const maxCostUsd = usd(Math.min(jobs.config.jobMaxCostUsd, Math.max(CHECK_LEAST_USD, share), room))
   const ready = isAsked ? null : await refuseWhenNotReady(tx, want.projectId, env.hostedModel)
   // TIM-3: in a run its word says which model looks; one that is away is not replaced in silence
   const chosen = run && ready ? (await modelsOfRun(tx, run, { switchOn: jobs.flagEnabled, hosted: ready.hostedModel, at: new Date(env.now()) }))('complete', run) : null
@@ -108,15 +107,20 @@ async function begun(env: DepthCheckEnv, tx: OrgTx, want: Wanted, isAsked: boole
   return shown(tx, check.id)
 }
 
-/** What the run may still spend, without what works for it now may cost. Its row is held. */
-async function roomInRun(tx: OrgTx, run: RunRow): Promise<number> {
+/**
+ * What the run may still spend, without what works for it now may cost. Its row is held. The answer that wrote these pages is over, and the run
+ * may not have seen it yet: it holds what it cost and not what it might have cost. The answers of a run hold nearly all of its budget between
+ * them, so otherwise what this one left is given to the next branch, and nobody looks whether its pages are complete.
+ */
+async function roomInRun(tx: OrgTx, run: RunRow, { messageId, writingUsd }: Pick<Wanted, 'messageId' | 'writingUsd'>, at: Date): Promise<number> {
   if (run.budgetUsd === null) return Infinity
   const areas = await readJobs(tx, run.id, { state: 'running' })
-  return run.budgetUsd - run.spentUsd - areas.reduce((n, j) => n + j.maxCostUsd, 0) - (await checksOfRun(tx, run.id)).reservedUsd
+  const held = areas.reduce((n, j) => n + (j.messageId === messageId && writingUsd !== null ? Math.min(j.maxCostUsd, writingUsd) : j.maxCostUsd), 0)
+  return run.budgetUsd - run.spentUsd - held - (await checksOfRun(tx, run.id, at, messageId)).reservedUsd
 }
 
 async function notBegun(env: DepthCheckEnv, tx: OrgTx, want: Wanted, reason: DepthCheckReason): Promise<DepthCheckRow> {
-  const check = rowOf(want, { agentJobId: null, maxCostUsd: LEAST_USD })
+  const check = rowOf(want, { agentJobId: null, maxCostUsd: CHECK_LEAST_USD })
   const at = new Date(env.now())
   if (!(await insertCheck(tx, check, at))) throw new AtWork()
   return changeCheck(tx, await shown(tx, check.id), { state: 'failed', reason, endedAt: at })

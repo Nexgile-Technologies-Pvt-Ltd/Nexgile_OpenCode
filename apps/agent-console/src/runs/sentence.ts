@@ -7,11 +7,13 @@ import { onWeb, pageOfDocument } from '../chat/source-place.ts'
 import { holdsText, noticedTexts, whyText } from '../files/holds.ts'
 import { kindName } from '../files/words.ts'
 import { keyNamed, type TextKey } from '../i18n/index.ts'
+import { isQuestionId, nameOfQuestion } from '@nexgile/agent-spec/content'
 import { titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
 import { answerInWords, titleOfQuestion } from '../inbox/own-question.ts'
 import { sizeOf } from '../ui/size.ts'
 import { replacedText } from './replaced.ts'
 import { someAct, someWork } from './act-words.ts'
+import { amountIn, lengthIn } from './lengths.ts'
 import { goesBack } from './run-index.ts'
 import { scoredFacts } from './scored.ts'
 import { fitFacts, fitText } from './fitted.ts'
@@ -736,7 +738,8 @@ function contentSentence(event: EventOf<'content.checked'>, words: Words): Sente
   const held = named(harms.filter(isHeld))
   const went = named(harms.filter((one) => !isHeld(one)))
   const parts: string[] = []
-  const checks = event.checks ?? []
+  const judged = (event.checks ?? []).filter((one) => one.judged)
+  const checks = (event.checks ?? []).filter((one) => !one.judged)
   const checksThat = (says: (typeof checks)[number]['says'], isAway: boolean): string => words.list(checks.filter((one) => one.says === says && (one.isAway ?? false) === isAway).map(({ check }) => words.quoted(check)))
   // what holds the text back comes first
   for (const [says, text] of [['refuse', 'runs.story.checkRefused'], ['ask', 'runs.story.checkAsks'], ['note', 'runs.story.checkNoted']] as const) {
@@ -744,11 +747,18 @@ function contentSentence(event: EventOf<'content.checked'>, words: Words): Sente
     if (answered) parts.push(sentence(text, { what: answered }))
     if (away) parts.push(sentence('runs.story.checkAway', { what: away }))
   }
+  // a sentence that is against a rule in words: which rule, how bad it is, and what followed
+  for (const [says, text] of [['refuse', 'runs.story.ruleRefused'], ['ask', 'runs.story.ruleAsks'], ['warn', 'runs.story.ruleWarned'], ['note', 'runs.story.ruleNoted']] as const) {
+    const rules = judged.filter((one) => one.says === says)
+    if (rules.length > 0) parts.push(sentence(text, { what: words.list([...new Set(rules.map((one) => ruleOf(one, words)))]) }))
+  }
   if (held.length > 0) parts.push(sentence(event.verdict === 'refuse' ? 'runs.story.contentRefuse' : 'runs.story.contentAsk', { what: words.list(held) }))
   if (event.verdict === 'refuse' && by('refuse').length > 0) parts.push(sentence('runs.story.contentRefuse', { what: counted(by('refuse')) }))
   if (by('ask').length > 0) parts.push(sentence('runs.story.contentAsk', { what: counted(by('ask')) }))
   if (by('hide').length > 0) parts.push(sentence('runs.story.contentHid', { what: counted(by('hide')) }))
-  if (by('note').length > 0) parts.push(sentence('runs.story.contentNoted', { what: counted(by('note')) }))
+  const [noted, warned] = [by('note').filter((one) => one.follows !== 'warn'), by('note').filter((one) => one.follows === 'warn')]
+  if (noted.length > 0) parts.push(sentence('runs.story.contentNoted', { what: counted(noted) }))
+  if (warned.length > 0) parts.push(sentence('runs.story.contentWarned', { what: counted(warned) }))
   if (went.length > 0) parts.push(sentence(event.verdict === 'pass' ? 'runs.story.contentHarmNoted' : 'runs.story.contentHarmAlso', { what: words.list(went) }))
   const orders = event.marks.filter(({ kind }) => kind !== 'topic')
   const topics = event.marks.filter(({ kind }) => kind === 'topic')
@@ -757,9 +767,27 @@ function contentSentence(event: EventOf<'content.checked'>, words: Words): Sente
   // that a server of the company did not answer is said already
   const gaps = event.gaps.filter(({ by: name }) => !checks.some(({ check, isAway }) => isAway && check === name))
   if (gaps.length > 0) parts.push(sentence('runs.story.contentGaps', { what: words.list([...new Set(gaps.map(({ kind }) => words.t(`runs.content.gap.${kind}`)))]) }))
-  if (event.verdict === 'refuse' && by('refuse').length === 0 && held.length === 0 && !checksThat('refuse', false)) parts.push(sentence('runs.story.contentStopped'))
+  if (event.verdict === 'refuse' && by('refuse').length === 0 && held.length === 0 && !checksThat('refuse', false) && !judged.some((one) => one.says === 'refuse')) parts.push(sentence('runs.story.contentStopped'))
   if (event.raisesApproval) parts.push(sentence('runs.story.contentRaises'))
-  return { text: parts.join(' '), tone: event.verdict === 'pass' ? 'plain' : event.verdict === 'ask' ? 'waiting' : 'bad', facts: words.facts(words.fact('runs.fact.details', words.t(`runs.content.place.${event.place}`)), words.companyFact(checks)) }
+  // a model has judged a text, and nothing in it is against a rule: the record says that somebody looked
+  if (parts.length === 0) parts.push(sentence('runs.story.ruleNothing', { count: event.judging?.asked ?? 0 }))
+  return { text: parts.join(' '), tone: event.verdict === 'pass' ? 'plain' : event.verdict === 'ask' ? 'waiting' : 'bad', facts: words.facts(words.fact('runs.fact.details', words.t(`runs.content.place.${event.place}`)), words.companyFact(checks), judgedFact(judged, words), judgingFact(event.judging, words)) }
+}
+
+type CheckOfRule = NonNullable<EventOf<'content.checked'>['checks']>[number]
+/** `“Promises a return” (high)` */
+const ruleOf = ({ check, judged }: CheckOfRule, words: Words): string =>
+  words.t('runs.content.rule', { rule: judged?.question && isQuestionId(judged.question) ? nameOfQuestion(judged.question, words.texts.language) : check, severity: words.t(`severity.${judged?.severity ?? 'high'}`) })
+/** Each sentence that is against a rule, and why a model says so. */
+function judgedFact(judged: readonly CheckOfRule[], words: Words): Fact | null {
+  if (judged.length === 0) return null
+  return { label: words.t('runs.fact.againstRules'), values: judged.map((one) => ({ name: ruleOf(one, words), value: `${words.quoted(one.judged!.sentence)}${one.reason === null ? '' : ` ${one.reason}`}` })) }
+}
+/** What the model that judges has cost, and how long it took: also when it found nothing. */
+function judgingFact(judging: EventOf<'content.checked'>['judging'], words: Words): Fact | null {
+  if (!judging || (judging.calls === 0 && judging.without === null)) return null
+  const { asked, tookMs, costUsd, without } = judging
+  return words.fact('runs.fact.judging', [words.t('runs.content.judging', { count: asked, time: lengthIn(words.texts.language, tookMs), amount: amountIn(words.texts.language, costUsd) }), ...(without === null ? [] : [words.t('runs.content.judging.without')])].join(' '))
 }
 
 /** How an agent found what it remembers. Null: it asked without words, or in an area without the search by meaning. */

@@ -1,5 +1,5 @@
 /** Which lines of what holds in an area come from the rules of the organisation, for the page that shows them: an area cannot make those looser. */
-import { looserSense, looserSources } from '@nexgile/agent-spec/content-rules'
+import { type AskedQuestion, looserSense, looserSources, type OwnJudgedRule, SEVERITIES } from '@nexgile/agent-spec/content-rules'
 import type { AreaChecks } from '../company-checks/index.ts'
 import { type ContentPolicy, type HarmPolicy, NOTHING_ASKED } from '../content-checks/index.ts'
 import { CONTENT_PLACES, CONTENT_SHAPES, type ContentShape, ORDER_MARKS } from '../contracts/index.ts'
@@ -7,8 +7,8 @@ import type { HeldRules } from './held.ts'
 
 export interface RulesLines {
   /**
-   * `places.input.email`, `marks.<mark>`, `checks.<id>`, `notKept.<kind>`, `sources`, `sense`, and `own.0`, `topics.2` or `onlyTopics.0`: which one of the list that holds,
-   * because the organisation and the area can use one name for two things. A line that the area makes stricter is the area's.
+   * `places.input.email`, `marks.<mark>`, `checks.<id>`, `notKept.<kind>`, `sources`, `sense`, `severity.then.high`, `severity.of.email`, and `own.0`, `topics.2`, `onlyTopics.0`, `judged.questions.3` or
+   * `judged.own.1`: which one of the list that holds, because the organisation and the area can use one name for two things. A line that the area makes stricter is the area's.
    */
   from: string[]
   /** What the organisation asks for about harmful content. Null: nothing. */
@@ -16,6 +16,9 @@ export interface RulesLines {
   /** What the area lets stay readable, or lets people see, and the organisation does not. It counts for nothing. */
   leftOut: { readable: string[]; shownToPeople: ContentShape[] }
 }
+
+/** A rule in words is the same one where it says the same, in the same places: the name of the second of two gets a number when they are put together. */
+const sameRule = (rule: AskedQuestion | OwnJudgedRule): string => JSON.stringify('id' in rule ? [rule.id, rule.places] : [rule.rule, rule.severity, rule.places])
 
 /** `own`: what the settings of the area alone say. `holds`: the two together, as `above` gives them. */
 export function linesOf({ content, checks }: HeldRules, own: ContentPolicy, holds: ContentPolicy): RulesLines {
@@ -35,6 +38,12 @@ export function linesOf({ content, checks }: HeldRules, own: ContentPolicy, hold
   // which of the lists, and `sense`
   from.push(...holds.onlyTopics.flatMap((list, index) => (content.onlyTopics.includes(list) ? [`onlyTopics.${index}`] : [])))
   if (content.sense && holds.sense && looserSense(content.sense, holds.sense).length === 0 && looserSense(holds.sense, content.sense).length === 0) from.push('sense')
+  for (const severity of SEVERITIES) if (content.severity?.then[severity] && content.severity.then[severity] === holds.severity?.then[severity]) from.push(`severity.then.${severity}`)
+  from.push(...Object.entries(content.severity?.of ?? {}).flatMap(([what, severity]) => (holds.severity?.of[what] === severity ? [`severity.of.${what}`] : [])))
+  for (const list of ['questions', 'own'] as const) {
+    const asks = (content.judged?.[list] ?? []).map(sameRule)
+    from.push(...(holds.judged?.[list] ?? []).flatMap((rule, index) => (asks.includes(sameRule(rule)) ? [`judged.${list}.${index}`] : [])))
+  }
   return {
     from,
     harm: content.harm && { places: content.harm.places, away: content.harm.away },

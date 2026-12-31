@@ -44,6 +44,8 @@ export interface Said {
   reason?: string
   failure?: string
   suggestion?: string | null
+  kind?: string | null
+  rule?: string | null
 }
 export interface LookAnswer { findings: Said[]; earlier?: Array<{ id: string; state: string }>; summary?: string }
 export interface CheckAnswer { findings: Array<{ id: string; holds: boolean; severity?: string; certainty?: string }>; earlier?: Array<{ id: string; state: string }> }
@@ -68,8 +70,12 @@ export interface Row {
   checkRunId: number | null
   hostError: string | null
   summary: string | null
+  maxCostUsd: number
+  limitedBy: string | null
+  rules: { branch: string; commit: string; files: Array<{ path: string; state: string }> } | null
+  isOver: boolean
 }
-export interface FoundRow { id: string; path: string; side: string | null; line: number | null; status: string; written: string | null; severity: string; title: string; code: string; reason: string; suggestion: string | null; solvedSha: string | null; closedBy: string | null; commentId: number | null }
+export interface FoundRow { kind: string | null; rule: string | null; rulePath: string | null; id: string; path: string; side: string | null; line: number | null; status: string; written: string | null; severity: string; title: string; code: string; reason: string; suggestion: string | null; solvedSha: string | null; closedBy: string | null; commentId: number | null }
 
 export const fencedJson = (v: unknown): string => `I read the change.\n\n\`\`\`json\n${JSON.stringify(v, null, 2)}\n\`\`\`\n`
 export const isLook = (req: SpecAgentJobRequest): boolean => req.prompt.startsWith('# Agent job: review of a pull request')
@@ -283,11 +289,11 @@ export class ReviewWorld {
     if (!res.ok) throw new Error(`_dev/pulls/${path} answered ${res.status} ${await res.text()}`)
     return (await res.json()) as { number: number; delivery: string }
   }
-  /** Files on the base branch, through a merged pull request. */
-  async onMain(files: Record<string, string>, repo = REPO): Promise<void> {
+  /** Files on the base branch (null takes one away), through a merged pull request. */
+  async onMain(files: Record<string, string | null>, repo = REPO, links: Record<string, string> = {}): Promise<void> {
     const was = this.isOn
     await this.switchTo(false)
-    const { number } = await this.dev(repo, { title: 'Before', head: `base-${++this.branches}`, files })
+    const { number } = await this.dev(repo, { title: 'Before', head: `base-${++this.branches}`, files, links })
     await this.dev(`${repo}/${number}/merge`)
     await this.settle()
     await this.switchTo(was)
@@ -340,12 +346,13 @@ export class ReviewWorld {
   rows(n: number, repo = REPO): Promise<Row[]> {
     return this.w.t.admin`
       select id, head_sha as "headSha", status, step, reason, trigger, tries, asked, taken_over as "takenOver", counts, not_read as "notRead", cost_usd::float8 as "costUsd", input_tokens::float8 as "inputTokens", model,
-        workspace_id as "workspaceId", check_run_id::float8 as "checkRunId", host_error as "hostError", summary
+        workspace_id as "workspaceId", check_run_id::float8 as "checkRunId", host_error as "hostError", summary,
+        max_cost_usd::float8 as "maxCostUsd", limited_by as "limitedBy", rules, is_over as "isOver"
       from pull_request_reviews where repository_id = ${this.repoId[repo]!} and pr_number = ${n} order by created_at, id` as unknown as Promise<Row[]>
   }
   found(n: number, repo = REPO): Promise<FoundRow[]> {
     return this.w.t.admin`
-      select id, path, side, line, status, written, severity, title, code, reason, suggestion, solved_sha as "solvedSha", closed_by as "closedBy", comment_id::float8 as "commentId"
+      select kind, rule, rule_path as "rulePath", id, path, side, line, status, written, severity, title, code, reason, suggestion, solved_sha as "solvedSha", closed_by as "closedBy", comment_id::float8 as "commentId"
       from pull_request_review_findings where repository_id = ${this.repoId[repo]!} and pr_number = ${n} order by created_at, line, id` as unknown as Promise<FoundRow[]>
   }
 }

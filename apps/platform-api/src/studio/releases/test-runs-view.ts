@@ -57,9 +57,10 @@ export async function reportIdOf(env: Env, tx: OrgTx, projectId: string, id: str
   return typeof report === 'string' ? report : null
 }
 
-/** The run that somebody started last, of whatever version, of those that the reader sees. */
+/** The run that somebody started last, of whatever version, of those that the reader sees. A try with another model (../pick-model) is none: it says nothing about a release. */
 export async function lastRun(env: Env, tx: OrgTx, projectId: string): Promise<StudioTestRun | null> {
   const [last] = await tx.named('studio.test_runs.last')<{ id: string }>`
-    select id from studio_runtime_orders o where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'tests' and exists (select 1 from studio_runtimes r where r.org_id = o.org_id and r.id = o.runtime_id) order by created_at desc, id desc limit 1`
+    select id from studio_runtime_orders o where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'tests' and exists (select 1 from studio_runtimes r where r.org_id = o.org_id and r.id = o.runtime_id)
+      and not exists (select 1 from studio_model_tries t where t.org_id = o.org_id and t.id = o.id) order by created_at desc, id desc limit 1`
   return last ? runOf(env, tx, projectId, last.id) : null
 }

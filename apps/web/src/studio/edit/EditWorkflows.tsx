@@ -89,10 +89,20 @@ interface Question {
   after(): void
 }
 
+/** With this in its address, the same page shows the proposal of a model and not the forms (`../pick-model`). */
+const LEAVES_WITH = ['model']
+
 /** The page of a project that people talk with has a button for so many of its agents. All of them are among its parts. */
 const MOST_OPENED = 3
 
-export default function EditWorkflows({ project, version, files: saved, findings: first, onReload, history, asFile, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
+interface EditWorkflowsProps extends ProjectViewProps {
+  client?: StudioClient
+  keeper?: DraftKeeper
+  /** The person comes back from a page about what the open form is about, so the focus goes into the form. */
+  beginsInForm?: boolean
+}
+
+export default function EditWorkflows({ project, version, files: saved, findings: first, onReload, history, asFile, client = platform, keeper, beginsInForm = false }: EditWorkflowsProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const choice = useId()
@@ -141,7 +151,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const canvas = useRef<CanvasHandle>(null)
   const heading = useRef<HTMLHeadingElement | null>(null)
   /** What gets the focus as soon as it is drawn. */
-  const wanted = useRef<{ heading: true } | { step: string } | null>(null)
+  const wanted = useRef<{ heading: true } | { step: string } | null>(beginsInForm && wantedThing !== null ? { heading: true } : null)
   useEffect(() => {
     const next = wanted.current
     if (next === null) return
@@ -382,7 +392,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
 
   const isStuck = now.code.changes.size > 0 && (isLocked || now.isWaiting || now.secrets.length > 0 || !now.isSaving)
   const [leave, setLeave] = useState<{ go(): void; signsOut: boolean } | null>(null)
-  useEffect(() => (isStuck ? guardLeaving((leaveNow, signsOut) => setLeave({ go: leaveNow, signsOut })) : undefined), [isStuck])
+  useEffect(() => (isStuck ? guardLeaving((leaveNow, signsOut) => setLeave({ go: leaveNow, signsOut }), LEAVES_WITH) : undefined), [isStuck])
 
   // --- The page --------------------------------------------------------------------------------------------------------------------------
 

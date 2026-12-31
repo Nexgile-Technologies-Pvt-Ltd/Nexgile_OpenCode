@@ -15,10 +15,11 @@ const CHIP = 'inline-flex min-w-0 items-center gap-1 rounded-full px-2 py-0.5 te
 const PLAIN = `${CHIP} bg-sunken text-secondary`
 const NOTICE = `${CHIP} border border-[color:var(--info-solid)] bg-raised text-foreground`
 
-const Cell = ({ name, label, children }: { name: string; label: string; children: ReactNode }) => (
+/** `isWritten`: names that people chose can break anywhere, and still have room beside a long name of a Runtime. Our own words and numbers never break in their middle. */
+const Cell = ({ name, label, isWritten = false, children }: { name: string; label: string; isWritten?: boolean; children: ReactNode }) => (
   <td role="cell" className="flex min-w-0 gap-2 py-0.5 text-start align-top @min-[60rem]:table-cell @min-[60rem]:px-2.5 @min-[60rem]:py-2.5" data-cell={name}>
     <span aria-hidden="true" className="w-28 shrink-0 text-secondary @min-[60rem]:hidden">{label}</span>
-    <div className="min-w-0 flex-1 wrap-anywhere tabular-nums">{children}</div>
+    <div className={`min-w-0 flex-1 tabular-nums ${isWritten ? 'wrap-anywhere @min-[60rem]:min-w-20' : 'wrap-break-word'}`}>{children}</div>
   </td>
 )
 
@@ -71,7 +72,7 @@ function Line({ line, orgSlug, now, hasUnits, days, from }: { line: StudioAreaLi
         {line.area === null && <span className="block text-secondary">{t('studio.allRuntimes.noArea')}</span>}
         <State line={line} now={now} />
       </th>
-      {hasUnits && <Cell name="unit" label={t('studio.allRuntimes.column.unit')}>{unit ? <UnitMark unit={unit} /> : <span className="text-secondary">{t('studio.allRuntimes.noUnit')}</span>}</Cell>}
+      {hasUnits && <Cell name="unit" label={t('studio.allRuntimes.column.unit')} isWritten>{unit ? <UnitMark unit={unit} /> : <span className="text-secondary">{t('studio.allRuntimes.noUnit')}</span>}</Cell>}
       <Cell name="agents" label={t('studio.allRuntimes.column.agents')}><Told told={agents}>{(value) => <Opens line={line} of={value} page="agents">{formatNumber(value)}</Opens>}</Told></Cell>
       <Cell name="runs" label={t('studio.allRuntimes.column.runs')}><Told told={runs}>{(value) => <Opens line={line} of={value} page={`runs?from=${from}`}>{formatNumber(value)}</Opens>}</Told></Cell>
       <Cell name="failed" label={t('studio.allRuntimes.column.failed')}>
@@ -97,7 +98,7 @@ function Line({ line, orgSlug, now, hasUnits, days, from }: { line: StudioAreaLi
           return isPoor(line) ? <Marked words={t('studio.allRuntimes.poor')}>{words}</Marked> : words
         }}</Told>
       </Cell>
-      <Cell name="owners" label={t('studio.allRuntimes.column.owners')}>
+      <Cell name="owners" label={t('studio.allRuntimes.column.owners')} isWritten>
         {owners.length > 0 ? <span dir="auto">{ownersWords(t, line)}</span> : agents.value ? <span className="text-secondary">{t('studio.registry.nobody')}</span> : <Told told={{ value: null, why: null }}>{() => null}</Told>}
       </Cell>
     </tr>

@@ -18,7 +18,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { ADMIN, AUDITOR, EDITOR, FINANCE, foundCompany, openConsole, PRIVATE, releaseBuild, tokenOf, type Company, type Place } from './support/company.ts'
 import { as as asProgram } from './support/releases.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps } from './support/studio.ts'
+import { ALL_ON, expectNoSidewaysScroll, leaveStudio, openStudio, setGaps } from './support/studio.ts'
 
 const GROUPS = ['org', 'obs', 'opn', 'saf', 'lib', 'qua'] as const
 const SOON = { timeout: 20_000 }
@@ -51,7 +51,7 @@ async function inStudio<T>(browser: Browser, email: string, use: (page: Page) =>
 }
 /** The pages of the Console of an area, with the heading of each. */
 const PAGES: Record<string, string> = {
-  overview: '', inbox: 'Inbox', runs: 'Runs', quality: 'Quality', agents: 'Agents', releases: 'Releases', cost: 'Cost', problems: 'Problems', starts: 'Starts', tools: 'Changed tools', sources: 'Changed sources',
+  overview: '', inbox: 'Inbox', runs: 'Runs', quality: 'Quality', agents: 'Agents', releases: 'Releases', cost: ALL_ON ? 'Use' : 'Cost', problems: 'Problems', starts: 'Starts', tools: 'Changed tools', sources: 'Changed sources',
   connections: 'Connections', pages: 'Approved documents', alerts: 'Alerts', changes: 'Changes', access: 'People and keys', 'access/roles': 'Who had which role, and when',
 }
 /** What a person whose only role is one of the package has: what waits for them and what they took part in. */

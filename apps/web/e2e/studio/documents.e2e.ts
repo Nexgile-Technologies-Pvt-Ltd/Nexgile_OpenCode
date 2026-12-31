@@ -13,7 +13,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { filesOf } from './support/code.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
-import { closeStudio, expectNoSidewaysScroll, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
+import { closeStudio, expectNoSidewaysScroll, noGaps, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -123,6 +123,7 @@ test('a workbook and slides become documents too, behind the switch (FIL-3)', as
   const fixture = (name: string) => readFileSync(join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures', name))
   const files = [file('fees.xlsx', fixture('excel-hidden.xlsx'), ''), file('slides.pptx', fixture('slides-notes.pptx'), '')]
   const project = await makeProject(page.request, org, 'Office', example('refund'))
+  await noGaps(page.request, org)
   await page.goto(documentsPath(org, project))
   await give(page, ...files)
   await expect(page.getByText(en('studio.documents.errors.type'))).toHaveCount(2)
@@ -197,6 +198,7 @@ test('fits on a phone, and a person who may only look sees no way to change it',
 })
 
 test('whether questions are compared by what they mean is one choice, behind its switch', async ({ page, org, addMember }) => {
+  await noGaps(page.request, org)
   const project = await makeProject(page.request, org, 'Shop', example('refund'))
   const compared = async () => [...(await filesOf(page, org, project)).files].filter(([name, text]) => /^ontology\/reads\//.test(name) && text.includes('search:')).map(([, text]) => /\bby: (\w+)/.exec(text)?.[1] ?? 'words')
   await page.goto(documentsPath(org, project))

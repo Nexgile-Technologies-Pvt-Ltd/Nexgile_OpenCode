@@ -16,7 +16,7 @@ import { type CaseTestDeskOptions, peopleOf } from './desk.ts'
 import { doublesIn, formOf } from './doubles.ts'
 import { type Finder, strictFinder } from './finder.ts'
 import { leftIn, lookedAtByRules, titleOfCase } from './given-out.ts'
-import { type CaseOfSet, type MadeUpCase, makeUpTogether, piecesIn, type Right, testFile } from './made-up-case.ts'
+import { type CaseOfSet, type MadeUpCase, makeUpTogether, notesOf, piecesIn, type Right, testFile } from './made-up-case.ts'
 import { madeUp } from './marks.ts'
 import { PackageTexts } from './package-texts.ts'
 import { seeCase, type SeenCase } from './seen.ts'
@@ -90,7 +90,7 @@ export async function makeSet(options: SetMakerOptions, making: MakingOfSet, sig
   const ids = new Set<string>()
   await eachOf(cases, async ({ run, place, version, ofSet, touched, says }, at) => {
     const one = made[at]
-    const its = { workflow: ofSet.built.shape.workflow, version, result: ofSet.built.shape.expect.result ?? ofSet.built.shape.expect.state ?? null, touched, notes: [...ofSet.built.notes] }
+    const its = { workflow: ofSet.built.shape.workflow, version, result: ofSet.built.shape.expect.result ?? ofSet.built.shape.expect.state ?? null, touched, notes: one ? notesOf(ofSet.built, one, ofSet.pkg, ofSet.texts) : [...ofSet.built.notes] }
     const cannot = (reason: string): void => void (rows[place] = rowOf(run, { ...its, state: 'cannot', reason, touched: [] }))
     if (!one) return cannot('not_looked_at')
     const { of, otherwise } = doubles[at]!
@@ -105,9 +105,9 @@ export async function makeSet(options: SetMakerOptions, making: MakingOfSet, sig
     if (Buffer.byteLength(written.text) > PACKAGE_LIMITS.fileBytes) return cannot('too_large')
     const checked = await making.again(() => lookedAtByRules(options, making.areaId, { runId: run, id }, { file: written.text, ...(one.data.said && { said: plainSaid(one) }) }, signal))
     if ('problem' in checked) return checked.problem === 'gone' ? void (rows[place] = rowOf(run, { state: 'left_out', reason: 'deleted' })) : cannot(checked.problem)
-    const body: Body = { made: one, notes: ofSet.built.notes, judges: [], right: AS_IT_CAME, why: null, asks: checked.asks, file: written.text }
+    const body: Body = { made: one, notes: its.notes, judges: [], right: AS_IT_CAME, why: null, asks: checked.asks, file: written.text }
     const closed = await making.again(() => closeOne(options, making.areaId, { id, runId: run }, body))
-    rows[place] = closed ? rowOf(run, { ...its, state: 'made', test: id, sameAs: otherwise === null ? null : cases[otherwise]!.run, says, asks: checked.asks.length > 0, body: closed }) : rowOf(run, { state: 'left_out', reason: 'deleted' })
+    rows[place] = closed ? rowOf(run, { ...its, state: 'made', test: id, sameAs: otherwise === null ? null : cases[otherwise]!.run, says, asks: checked.asks.length > 0 || its.notes.includes('names_not_found'), body: closed }) : rowOf(run, { state: 'left_out', reason: 'deleted' })
     await pause()
   })
   const kept = cases.flatMap(({ place }, at) => (rows[place]!.state === 'made' ? [made[at]!] : []))

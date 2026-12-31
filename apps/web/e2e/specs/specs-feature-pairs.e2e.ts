@@ -2,11 +2,13 @@
  * DPH-7: one page for each feature, with `specs.full_depth` on for the team's organisation (docs/specs/features.md#one-page-for-each-feature).
  *
  * A project from before has a feature and a second page of the same name: the card on Requirements, what would go where, joining all of them,
- * the old addresses, and taking it back; one first; stopped in the middle; what keeps two apart; who is offered it; from the page of a feature.
+ * the old addresses, and taking it back; one first; stopped in the middle; slow answers, errors and a sign-in that ends; what keeps two apart; who is offered it; from the page of a feature.
  */
 import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { signedInRequestContext } from '../support/fixtures.ts'
+import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { manyFeatures, putFeatures } from './support/feature-rows.ts'
 import { openStill, overflow } from './support/measure.ts'
@@ -169,6 +171,82 @@ test('one first, stopped in the middle, an answer that never comes: what is join
     await expect(dialog(page).locator('[data-joined]')).toHaveCount(6, { timeout: 30_000 })
   }
   expect(await counts()).toEqual([0, 6])
+})
+
+/** Names as people give them, each as long as the name of a spec may be. */
+const NAMES = ['Prüfung überfälliger Rechnungen für Käufer in Österreich 🧾', '請求書の照合と承認', 'مطابقة الفواتير', 'Totals <b>in bold</b> & "quotes"']
+
+test('slow answers, an error of the server, a sign-in that ends, two tabs and names of every kind', async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [])
+  await turnOn(team)
+  consoleGuard.allow(/status of (401|404|500)/)
+  const { project, pairs } = await projectWithPairs(team, 'INV', NAMES, { featureName: (_, n) => `feature-${n}` })
+  const counts = async () => {
+    const { total, joinedTotal } = await listOf(team, project.id)
+    return [total, joinedTotal]
+  }
+  const other = await page.context().newPage()
+  await openShown(other, team, requirementsAt(team, 'INV'), card(other))
+  await openShown(page, team, requirementsAt(team, 'INV'), card(page))
+  await card(page).locator('[data-pairs-open]').click()
+  // as they were written, whole, also at twice the size of everything
+  for (const size of [{ width: 1280, height: 800 }, { width: 640, height: 400 }]) {
+    await page.setViewportSize(size)
+    for (const name of NAMES) await expect(dialog(page).getByText(name, { exact: true }).first()).toBeAttached()
+    expect(await overflow(page), String(size.width)).toEqual([])
+    await expect(joinAll(page)).toBeInViewport()
+  }
+  await shot(page, 'pairs-zoom')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await shot(page, 'pairs-names')
+
+  // the server fails: one sentence, nothing changed, and Try again
+  await page.route(JOIN, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'Something went wrong.', requestId: 'r-1' } }) }))
+  await joinAll(page).click()
+  const problem = dialog(page).locator('[data-specs-problem]')
+  await expect(problem).toBeVisible({ timeout: 40_000 })
+  await expect(problem.getByRole('button')).toHaveText(en('common.retry'))
+  await shot(page, 'pairs-500')
+  expect(await counts()).toEqual([4, 0])
+  await page.unroute(JOIN)
+
+  // each answer takes five seconds: it says how far it is
+  await page.route(JOIN, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 5_000))
+    await route.continue().catch(() => {})
+  })
+  await problem.getByRole('button').click()
+  await expect(said(page)).toHaveText(words('progress.join', { done: '0', all: '4' }))
+  await expect(joinAll(page)).toHaveText(words('joining'))
+  await expect(problem).toHaveCount(0)
+  await expect(said(page)).toHaveText(words('ended.joined_other', { done: '4' }), { timeout: 60_000 })
+  await page.unroute(JOIN)
+  expect(await counts()).toEqual([0, 4])
+  for (const [n, name] of NAMES.entries()) expect((await storedMarkdown(team, pairs[n]!.featureId)).match(/SHALL/g), name).toHaveLength(3)
+
+  // the other tab says the same without a reload
+  await expect(card(other)).toContainText('4 features were joined with their second pages', { timeout: 30_000 })
+  await other.close()
+
+  // Back and Forward, and a reload: it is said once
+  await dialog(page).locator('[data-pairs-close]').click()
+  await openShown(page, team, featureAt(team, 'INV', 'feature-1'), editorContent(page))
+  await page.goBack()
+  await expect(card(page)).toContainText('4 features were joined', { timeout: 30_000 })
+  await page.goForward()
+  await expect(editorContent(page)).toBeVisible({ timeout: 30_000 })
+  await openShown(page, team, requirementsAt(team, 'INV'), card(page))
+
+  // the sign-in ends: nothing is taken back, and signing in is asked for
+  await card(page).locator('[data-pairs-open]').click()
+  await page.context().clearCookies()
+  await dialog(page).locator('[data-pairs-back-all]').click()
+  await expect(page.getByRole('button', { name: /sign in|continue with/i }).or(page.getByRole('link', { name: /sign in/i })).first()).toBeVisible({ timeout: 30_000 })
+  await shot(page, 'pairs-signed-out')
+  const { request } = await signedInRequestContext(team.org.owner.email)
+  expect((await platformClient(request).call('specs.featurePairs.list', { params: { orgId: team.orgId, projectId: project.id } })).joinedTotal).toBe(4)
+  await request.dispose()
 })
 
 test('what keeps two pages apart stands at them, the others are joined; two people press at the same moment', async ({ page, browser, specsTeam }) => {

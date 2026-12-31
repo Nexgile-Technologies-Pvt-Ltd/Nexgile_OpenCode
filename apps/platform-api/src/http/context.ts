@@ -61,6 +61,8 @@ export interface ApiTokenPrincipal {
   userId: string
   scopes: readonly string[]
   serviceRole: 'admin' | 'editor' | 'viewer' | null
+  /** The rights of the organisation's own roles that a service token has (CTL-3). */
+  serviceRights?: readonly string[]
 }
 
 export interface RunnerPrincipal {

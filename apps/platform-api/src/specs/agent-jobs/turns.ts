@@ -4,14 +4,18 @@
  *
  * - Each question is a turn of its own at the runner (`specs:runAgentJob`), under an id of its own, `<job>-<try>-<n>`: a session without a tool
  *   and without the words of the question before. `TURNS_AT_ONCE` of them run beside each other.
- * - What a turn cost is added to the job when it is known, so that neither a stopped job nor a lost instance hides it. A turn gets what is left
+ * - What a turn cost is added to the job when it is known, so that a stopped job does not hide it; of a lost instance only the turns that ran
+ *   in that moment are not counted. A turn gets what is left
  *   of the job's money and time; without any, the question is not asked (`TurnNotAnswered`).
  * - When the job is over (stopped, the switch went off) or another instance goes on with it, the turns that run are stopped and every question
  *   ends in `TurnsOver`. What is finished by then must be stored already: the next instance begins `converse` anew.
+ * - The instance that works on the job has a watchdog of its own, which it puts off again and again ({@link signOfLife}). When it is gone
+ *   without a word (killed, no memory left), that comes after `STILL_THERE_MS` and gives the job to the next instance, `LOST_AT_MOST` times.
  */
+import { createJobQueue } from '@nexgile/db'
 import type { SpecAgentJobResult, SpecAgentJobStop } from '@nexgile/spec-model'
 import { RunnerCallError } from '../../modules/runners/call-runner.ts'
-import { turnUsage, type AgentJobOutcome, type AgentJobsEnv, type FinishInput } from './service.ts'
+import { turnUsage, WATCHDOG_JOB, type AgentJobOutcome, type AgentJobsEnv, type FinishInput } from './service.ts'
 import type { AgentJobRow } from './store.ts'
 import { jobWatch } from './watch.ts'
 
@@ -22,6 +26,10 @@ const TRY_AGAIN_MS = 3_000
 /** With less than this a turn does not begin: it would end without an answer, and cost what it cost. */
 const LEAST_USD = 0.002
 const LEAST_MS = 10_000
+/** An instance that gave no sign of life for this long is gone. The database may be away for a minute without that. */
+export const STILL_THERE_MS = 120_000
+/** Whoever takes the instance down each time is not tried for ever. */
+export const LOST_AT_MOST = 3
 /** The runner ends a turn at its time; one that says nothing this long after that is given up. */
 const LATE_MS = 30_000
 
@@ -90,6 +98,32 @@ export async function addJobUsage(env: Pick<AgentJobsEnv, 'db' | 'logger'>, job:
     )
   } catch (err) {
     env.logger.warn('Agent job: what a turn cost could not be written down', { event: 'specs.agent_job.usage_lost', job_id: job.id, org_id: job.orgId, cost_usd: usage.costUsd, error: err instanceof Error ? err.name : 'error' })
+  }
+}
+
+/** Says at once and then every quarter of the time that this instance is still there, until it is told to end. `lost`: how often the job was lost before. */
+export function signOfLife(env: Pick<AgentJobsEnv, 'db' | 'logger' | 'now' | 'stillThereMs'>, job: Pick<AgentJobRow, 'id' | 'orgId'>, { turns, lost }: { turns: string; lost: number }): () => void {
+  const ms = env.stillThereMs ?? STILL_THERE_MS
+  const queue = createJobQueue(env.db)
+  const dedupeKey = `agent-job-watchdog:${job.id}:${turns}`
+  let isWatched = false
+  let isOver = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const say = async () => {
+    try {
+      const runAt = new Date(env.now() + ms)
+      await env.db.withOrg(job.orgId, async (tx) => void (isWatched ? await queue.putOff(dedupeKey, runAt, tx) : await queue.enqueue({ kind: WATCHDOG_JOB, payload: { jobId: job.id, turns, lost }, dedupeKey, maxAttempts: 3, runAt }, tx)), { name: 'specs.agent_jobs.sign_of_life' })
+      isWatched = true
+    } catch (err) {
+      // the next one is soon; when the database stays away, another instance goes on, and this one hears of it (`jobWatch`)
+      env.logger.warn('Agent job: its instance could not say that it is still there', { event: 'specs.agent_job.sign_of_life_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
+    }
+    if (!isOver) timer = setTimeout(() => void say(), ms / 4)
+  }
+  void say()
+  return () => {
+    isOver = true
+    clearTimeout(timer)
   }
 }
 

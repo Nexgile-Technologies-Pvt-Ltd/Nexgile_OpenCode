@@ -113,7 +113,7 @@ export interface RunnerHandlerOptions {
    */
   recordSignIn?: ((body: SourceSignInRecordRequest) => Promise<void>) | null
   /** SHW-1: the apps behind preview addresses. */
-  previews?: Pick<RunnerPreviews, 'describe'> | null
+  previews?: Pick<RunnerPreviews, 'describe' | 'running' | 'start' | 'comment' | 'link'> | null
   /** WEB-16: the hosted callback (default `NEXGILE_SOURCE_OAUTH_CALLBACK_URL`); tests pass their own. */
   sourceOAuthCallbackUrl?: () => string | null
 }
@@ -187,7 +187,7 @@ export function registerRunnerHandlers(
   // MCH-1: machine:hold, machine:release and machine:load (platform-api's thread-machines service only)
   registerMachineHandlers(guarded, options.volumeHold ?? null)
   registerMachineLoad(guarded, options.machineLoad ?? null)
-  // SHW-1: previews:describe (platform-api's previews service only)
+  // SHW-1, SHW-2: previews:describe, apps, start, comment and link (platform-api's previews service only)
   registerPreviewHandlers(guarded, options.previews ?? null)
   if (options.testHandlers) registerTestHandlers(guarded)
   // An override whose channel core no longer registers protects nothing: say so at start.

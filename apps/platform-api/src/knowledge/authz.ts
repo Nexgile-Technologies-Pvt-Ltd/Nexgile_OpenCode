@@ -37,7 +37,7 @@
  * of these may read (404 for others; the policy `shared_with`). Which of them count in one project: ./shared/rule.ts.
  */
 import type { FileReader, OrgTx } from '@nexgile/db'
-import type { OrgRole } from '@nexgile/platform-client'
+import { standingOf, type OrgRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
 import { callerOf as callerOfPrincipal, defaultResourceGrants, scopesOf, type ResourceGrantRegistry, type ResourceGrantResolver } from '../authz/authorize.ts'
 import { scopesCover } from '../authz/scopes.ts'
@@ -83,7 +83,10 @@ export function readerOfCaller(caller: Caller): FileReader {
 }
 
 /** The caller a principal is, or null for one that is nobody of an organisation. */
-export const knowledgeCallerOf = (principal: Principal): KnowledgeCaller | null => callerOfPrincipal(principal)
+export function knowledgeCallerOf(principal: Principal): KnowledgeCaller | null {
+  const caller = callerOfPrincipal(principal)
+  return caller && { userId: caller.userId, ...(caller.serviceRole && { serviceRole: standingOf(caller.serviceRole).role }) }
+}
 
 /** Where a file lives, as far as permissions go. */
 export type KnowledgeScope = { kind: 'project'; role: SpecsRole | null; areas?: true } | { kind: 'org'; orgRole: OrgRole | null }

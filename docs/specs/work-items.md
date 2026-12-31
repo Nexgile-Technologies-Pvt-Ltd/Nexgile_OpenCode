@@ -485,6 +485,7 @@ and so does the report of a run that has written down what the code does.
   one that should be nowhere. Several lines are chosen as in every other list; the bar at the foot joins, moves or takes them out.
 - **Beside the phases** stands how sure the items are, what is left to build, and what is not told. A press on a number shows what it counts: only those items, or the
   work behind it with its reason. A press on a title opens everything that the item was written from.
+- **Features by year** shows how many features each year brought, by the history of the code. A feature counts once, in the year of its first finished item.
 - **Take over** is the button at the top. Who may not press it reads who can.
 
 In the table, on the board and on the roadmap the work from before is folded away behind one line: **38 from before, show**. The address keeps the choice (`fromPast=with`).
@@ -506,7 +507,10 @@ them meanwhile, you are told who it was about, and nothing is overwritten. What 
   from the past gets its year: "Foundation (2023)".
 - **Nobody hears of it.** There is one entry in the activity for all of them, no notification, no automation, no message to a tracker and no comment in a pull request.
   A tracker pairs none of them with a ticket.
-- **Work on it again** and it is work of today: an item that is opened again loses the mark.
+- **They never count as work of today.** No number, chart, limit or report has them: they are on the board and in the lists when somebody opens them, at their
+  feature and what hangs together with it, in the search, and in **Features by year**. A project has room for as many items and phases from the past as for planned ones.
+- **Work on it again** and it is work of today: an item that is opened again loses the mark, and counts from that day. The days of the past go with the
+  mark, so that nothing is overdue that nobody planned; a day that somebody set on the item stays.
 - **Agents know them.** Asked whether something was tried before, an agent finds the item with its day and its pull request; the brief of new work on the
   same feature names what was done there before, what comes nearest first.
 

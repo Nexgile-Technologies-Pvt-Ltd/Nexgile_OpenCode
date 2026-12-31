@@ -134,7 +134,7 @@ import { TurnSteps, writeProgress } from './steps.ts'
 import { lookAfterWork, whyNotGoOn } from './go-on.ts'
 import { beat, beginAfterWait, costMore, isAtWork, ofPart, WORK_BEAT_MS } from './work.ts'
 import { titlesLeft } from './written-pages.ts'
-import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages } from './store.ts'
+import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, type AgentChatMessageRow } from './store.ts'
 import { afterRunLines } from '../recovery/prompt.ts'
 import { isStillOffered, MODEL_AWAY } from '../recovery/step-models.ts'
 import { LEASE_RENEW_MS, modelOfAnswer, recoveryTurnOf, renewLease, runDocumentsOfChat } from '../recovery/work-store.ts'
@@ -156,6 +156,7 @@ import { CODE_RELEASES_FLAG, releasesWithCode } from '../releases/code.ts'
 import { hasRepositoryTemplates } from '../repository-templates.ts'
 import { fitText } from '../fit-text.ts'
 import { decidedSince, leftOutOf } from '../restricted/held.ts'
+import { AGENT_CHAT_TAKEN_INSTRUCTIONS } from '@nexgile/shared/specs/taken-prompt'
 import { FULL_DEPTH_FLAG, fullDepthOf } from '../full-depth.ts'
 import { onePageFacts } from '../one-page/agent.ts'
 import { featureTemplateOf, projectWritingStandard } from '../templates.ts'
@@ -197,6 +198,8 @@ const LIMITS_CALL_TIMEOUT_MS = 5_000
 /** LIV-3: how long `specs:agentChatHelperStop` may take. */
 const HELPER_STOP_CALL_TIMEOUT_MS = 10_000
 const SERVICE = 'specs-agent'
+/** DPH-8: a link to a file in Figma. */
+const FIGMA_LINK = /\bfigma\.com\//i
 const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 
 export interface AgentChatTurnsDeps {
@@ -828,6 +831,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const costLines = paid > 0 && agentChatAsksCost(question.text) ? [agentChatCostLine(paid)] : []
       // TIM-1: the words ask to write, and nothing else says how: no skill or plan that the person chose, no button, no run
       const writeLines = longer?.kind === 'writing' && !soFar && chosenId === null && !planOnly && !question.answers && taskLines.length === 0 && !ofRun && asksToWrite(question.text) ? agentChatAskedToWriteLines() : []
+      // DPH-8: a picture, notes or a frame that the person gave: what was taken from them is shown before anything is written
+      const gave = (m: AgentChatMessageRow) => m.attachments.length > 0 || m.taken !== null || m.references.some((r) => r.kind === 'knowledgeFile') || FIGMA_LINK.test(m.text)
+      const takenLines = writes && questions && !planOnly && !ofRun && fullDepthOn && all.some(gave) ? AGENT_CHAT_TAKEN_INSTRUCTIONS : []
       // each prompt within what the runner takes: the references' text gives way first (turn-prompt.ts)
       const prompts = agentChatTurnPrompts({
         base: { ...base, ...(mayTakeTime ? { workMinutes: minutesOf(env.config.chatRequestTimeoutMs) } : {}), webSearch, systems, feedbackAvailable, securityFindingsAvailable: securityFindings && !narrow, goalsAvailable: base.goalsAvailable === true && !narrow, ...(index ? { specIndex: { ...indexForPrompt(index), organises: writes && !narrow && allowed.includes('document.edit') } } : {}) },
@@ -851,8 +857,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ruleFiles: ruleFilesOn && !narrow,
         messages,
         summary: summaryOf(everything, labels),
-        skill: (withTools) => [...partLines, ...costLines, ...agentChatLanguageLines(inLanguage(withTools)), ...(withTools ? standardLines : []), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...runLines(withTools), ...heldLines, ...proposalLines, ...carryOutLines(withTools), ...(withTools ? taskLines : []), ...writeLines],
-        followUpSkill: [...partLines, ...costLines, ...agentChatLanguageLines(inLanguage(true), contextNow === null), ...standardLines, ...newTerms, ...followUpLines, ...planLines(true), ...runLines(true), ...heldLines, ...proposalLines, ...carryOutLines(true), ...taskLines, ...writeLines],
+        skill: (withTools) => [...partLines, ...costLines, ...agentChatLanguageLines(inLanguage(withTools)), ...(withTools ? standardLines : []), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...(withTools ? takenLines : []), ...planLines(withTools), ...runLines(withTools), ...heldLines, ...proposalLines, ...carryOutLines(withTools), ...(withTools ? taskLines : []), ...writeLines],
+        followUpSkill: [...partLines, ...costLines, ...agentChatLanguageLines(inLanguage(true), contextNow === null), ...standardLines, ...newTerms, ...followUpLines, ...takenLines, ...planLines(true), ...runLines(true), ...heldLines, ...proposalLines, ...carryOutLines(true), ...taskLines, ...writeLines],
         references: referenceLines,
         goesOn: soFar ? (continued) => agentChatWorkGoesOnLines(soFar, continued) : null,
         contextNow,

@@ -6,7 +6,7 @@ import type { InsideRules } from '../../http/inside.ts'
 import type { Mail, Mailer } from '../../people/mail/mailer.ts'
 import { Receiver } from '../../programs/testing/index.ts'
 import { sealSecret } from '../../secrets/stored.ts'
-import { type AlertTimeRow, type AreaTx, giveRole, listAlertTimesNow, type PersonInArea, putAlertSecret, putConnection, putConnectionTest, putPerson } from '../../store/index.ts'
+import { addRuleFinds, type AlertTimeRow, type AreaTx, giveRole, listAlertTimesNow, type PersonInArea, putAlertSecret, putConnection, putConnectionTest, putPerson } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { AlertDesk, type AlertDeskOptions, type AlertRule, alertSchema, wayKey } from '../index.ts'
 
@@ -248,6 +248,17 @@ export class AlertsWorld {
       await this.sql`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, is_low, severity, chosen_at, ended_at) values ('finance', ${run}, ${agent}, 'refunds', ${at}::timestamptz::date, '1.0.0', 'sample', ${run}, 'judged', 1, true, ${severity}, ${at}, ${at})`
       await this.sql`insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, severity, at) values ('finance', ${run}, ${agent}, ${judge}, ${title}, 0, 0, 1, 1, ${severity}, ${at})`
     }
+  }
+
+  /** A rule found something: in runs that are tests for nobody's count of runs, or in texts that were not let in. */
+  async ruled(at: Date, severity: Severity, { rule = 'promises-return', runs = 1, texts = 0, agent = 'clerk' }: { rule?: string; runs?: number; texts?: number; agent?: string } = {}): Promise<void> {
+    const find = { what: 'rule' as const, rule, severity, follows: 'warn' as const, count: 1 }
+    for (let index = 0; index < runs; index++) {
+      const run = await this.begun(at, 'running', 'refund')
+      await this.over(run, at, 1000)
+      await this.t.store.inArea('finance', (tx) => addRuleFinds(tx, { run }, [find], at))
+    }
+    for (let index = 0; index < texts; index++) await this.t.store.inArea('finance', (tx) => addRuleFinds(tx, { agent, package: 'refunds' }, [find], at))
   }
 
   /** The last day of an agent. */

@@ -577,14 +577,17 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     await open('/?new', async (page) => {
       expect(await codes(page)).toEqual(['INV', '>INV-R', '>INV-C', '>INV-A', '>INV-D', 'SUP', 'LOG', '>LOG-E', 'EXP'])
       expect(await page.locator('[data-tree-read]').evaluateAll((all) => all.map((one) => [...one.querySelectorAll('span')].map((word) => word.textContent).join(' ')))).toEqual(['Description of the project All read', 'Page “Users and journeys” Dec 1, 2026', 'Answers in Get started Dec 20, 2026', 'Brief.md Nov 24, 2026', 'Minutes.vtt Dec 10, 2026, 30 min'])
-      expect(await row(page, 'INV-A').locator('[data-tree-asked-by] .sr-only').textContent()).toBe('Asked for in Description of the project, Brief.md, Minutes.vtt, and Answers in Get started')
+      // the row is called by what is seen of it, and described by all of its sources
+      expect(await row(page, 'INV-A').evaluate((li) => (li.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent).join(' '))).toBe('Asked for in Description of the project, Brief.md, Minutes.vtt, and Answers in Get started')
+      expect(await row(page, 'INV-A').evaluate((li) => document.getElementById(li.getAttribute('aria-labelledby')!)!.textContent)).toMatch(/Description of the project\D*3/)
       expect(await row(page, 'INV').locator('[data-tree-asked-by], [data-tree-idea]').count()).toBe(0)
       expect(await page.locator('[data-tree-releases]').textContent()).toBe('8 in the first release, 1 later')
-      // its own pages come first, and nobody designs what nobody built
-      expect(await page.locator('[data-tree-card="will"] dt').allTextContents()).toEqual(['Product pages', 'Feature pages', 'Requirements', 'Criteria', 'Time', 'Cost'])
+      // its own pages come first, and a design is proposed for each feature of the first release
+      expect(await page.locator('[data-tree-card="will"] dt').allTextContents()).toEqual(['Product pages', 'Feature pages', 'Requirements', 'Criteria', 'Design pages', 'Time', 'Cost'])
       expect(await page.locator('[data-tree-will="product"]').textContent()).toBe('4')
+      expect(await page.locator('[data-tree-will="designs"]').textContent()).toBe('8')
       expect(await page.locator('[data-tree-will="pages"]').textContent()).toBe('9')
-      expect(await page.locator('[data-tree-todo]').evaluateAll((all) => all.map((one) => one.getAttribute('data-tree-todo')))).toEqual(['read', 'find', 'agree', 'overview', 'features', 'check', 'report'])
+      expect(await page.locator('[data-tree-todo]').evaluateAll((all) => all.map((one) => one.getAttribute('data-tree-todo')))).toEqual(['read', 'find', 'agree', 'overview', 'features', 'design', 'check', 'report'])
       const left = await page.locator('[data-tree-card="left"]').innerText()
       expect(left).toContain('Paying the invoices: a source says that it is not wanted.')
       expect(left).not.toContain('0 files')
@@ -740,6 +743,20 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     })
   }, 60_000)
 
+  test('once it is approved the answers are there to read, with where another one goes; without a question there is no such card (WHL-7)', async () => {
+    await open('/?new&approved', async (page) => {
+      const card = page.locator('[data-tree-card="questions"]')
+      expect(await card.locator('[data-tree-questions-settled]').innerText()).toBe('Settled when the tree was approved. When an answer is another one now, change it in the pages: tell the agent there, and it suggests the new text.')
+      expect(await card.locator('button, input, textarea').count()).toBe(0)
+      expect(await card.innerText()).toContain('Whoever ordered')
+      expect(await page.locator('[data-tree-approve]').count()).toBe(0)
+    })
+    await open('/?approved', async (page) => {
+      await page.locator('[data-tree-card]').first().waitFor()
+      expect(await page.locator('[data-tree-card="questions"]').count()).toBe(0)
+    })
+  }, 60_000)
+
   test('the dialog before it says that the product is read, what that may cost and that nothing is written before the tree is approved; without the switch it is as it was', async () => {
     const dialogOf = async (query: string) => {
       let said = ''
@@ -784,7 +801,7 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       expect(costs).toHaveLength(3)
       expect(new Set(costs).size).toBe(3)
       await page.locator('[data-model-word-details]').click()
-      await page.locator('[data-model-word-names]').getByText('large-model').waitFor()
+      await page.locator('[data-model-word-names]').getByText('large-model writes and checks').waitFor()
       await page.keyboard.press('Escape')
       const recommended = await numbers()
       await press(page, 'strong')
@@ -794,7 +811,10 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       await picker(page).press('Enter')
       await page.locator('[data-model-word-menu]').waitFor()
       await page.keyboard.press('End')
+      // the menu moves the focus a moment after the key
+      await page.locator('[data-model-word-details]:focus').waitFor()
       await page.keyboard.press('ArrowUp')
+      await page.locator('[data-model-word="quick"]:focus').waitFor()
       await page.keyboard.press('Enter')
       await card.getByText('Quick is the fastest').waitFor()
       const quick = await numbers()

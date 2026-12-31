@@ -7,6 +7,7 @@
 import type { SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
 import { fileReaderOf, orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
+import { PAGE_KEY } from '@nexgile/file-readers/pictures'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
@@ -25,6 +26,8 @@ import { DESCRIBE_DRAWINGS_KIND, lastDescribeJob, registerDescribeDrawingsKind, 
 import { describePicture, describePicturesAllowed, forgetDescription, listPictures, pictureFile, type PictureChange } from './store.ts'
 
 type Routes = Pick<Handlers<typeof SPECS_KNOWLEDGE_ROUTES>, `specs.knowledge.pictures.${'list' | 'describe' | 'view' | 'confirm' | 'forget'}`>
+
+const PICTURE_NUMBER = /^number-([1-9]\d{0,2})$/
 
 /** The dialog asks again every few seconds while the agent works. */
 const LISTS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
@@ -112,7 +115,11 @@ export function pictureHandlers(deps: AppDeps): Routes {
           params.orgId,
           async (tx) => {
             const file = await pictureFile(tx, params.fileId)
-            return file?.pictures.some((p) => p.key === params.key && p.viewable) ? pictureSource(tx, file, params.key) : null
+            // DPH-8: a whole page of a PDF, or a picture by its number in the file's text
+            const isPage = PAGE_KEY.test(params.key) && file?.contentType === 'application/pdf'
+            const number = Number(PICTURE_NUMBER.exec(params.key)?.[1])
+            const found = file?.pictures.find((p) => (number ? p.number === number : p.key === params.key) && p.viewable)
+            return file && (isPage || found) ? pictureSource(tx, file, found?.key ?? params.key) : null
           },
           { name: 'knowledge.pictures.source', files: fileReaderOf(ctx.principal) },
         )

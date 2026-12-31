@@ -1,6 +1,6 @@
 /**
  * Nobody says yes to what does not stand there yet: the text that others will read and the lines that change come a moment after the rest of a question, on a slow line several
- * seconds. The buttons come after them, so they do not move away under a finger either. Where the lines cannot be had, the page says so in their place, and people decide knowing it.
+ * seconds. The buttons come after them, so they do not move away under a finger either. Where the Runtime cannot give the lines now, the page says so in their place and asks again.
  */
 import { useState } from 'react'
 import type { Approval } from './words.ts'

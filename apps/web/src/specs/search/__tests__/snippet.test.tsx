@@ -49,6 +49,25 @@ describe('a snippet', () => {
     expect(snippetParts({ text: '**', marks: [] })).toEqual([])
   })
 
+  test('nor are the sign of a heading, and the brackets and the address of a link; a mark in an address goes with it', () => {
+    const shown = (text: string) => snippetParts(marked(text)).map((part) => (part.marked ? `[[${part.text}]]` : part.text)).join('')
+    expect(shown('# [[Loyalty]] points, stores')).toBe('[[Loyalty]] points, stores')
+    expect(shown('…# [[Loyalty]] points ## Overview The [[loyalty]] of buyers')).toBe('…[[Loyalty]] points Overview The [[loyalty]] of buyers')
+    expect(shown('Parts it uses - [[[Loyalty]] points module 60](design-[[loyalty]]-points-module-60.md) - ![A picture](a.png)')).toBe('Parts it uses - [[Loyalty]] points module 60 - A picture')
+    // cut inside a link, at each end and between the two pieces
+    expect(shown('module-31.md) - [[[Loyalty]] points module 44](design-[[loyalty]]-poi…')).toBe(' - [[Loyalty]] points module 44…')
+    expect(shown('[[points]] module 44](design-44.md#parts) and more')).toBe('[[points]] module 44 and more')
+    expect(shown('- [[[Loyalty]] points](design-[[loyalty]] … module-9.md) - the [[points]]')).toBe('- [[Loyalty]] points …  - the [[points]]')
+    expect(markedWords(marked('[Weekly report](design-[[loyalty]].md) of [[points]]'))).toEqual(['points'])
+    // what only looks like one stays
+    for (const text of ['call handlers[name](event) and list[0] (see 4)', 'item # 5 of C# (new)', 'a [note] (not a link) and [x] done', '#1204 was closed']) expect(shown(text)).toBe(text)
+    // code is shown as it is written
+    expect(snippetParts(marked('## [a](b) **c** [[d]]'), true).map((part) => part.text).join('')).toBe('## [a](b) **c** d')
+    // the box's two lines never begin inside an address
+    const cut = fromFirstMark(marked(`Parts it uses - [Weekly report module 47](design-${'weekly-report-'.repeat(6)}47.md) - [[[Loyalty]] points module 60](design-60.md)`))
+    expect(cut.text).toBe('…it uses - Weekly report module 47 - Loyalty points module 60')
+  })
+
   test('the words a snippet marks, each once whatever its case: the editor highlights them', () => {
     expect(markedWords(marked('[[Lockout]] then a [[lockout]] and the [[locks]]'))).toEqual(['Lockout', 'locks'])
     expect(markedWords(marked('nothing marked'))).toEqual([])

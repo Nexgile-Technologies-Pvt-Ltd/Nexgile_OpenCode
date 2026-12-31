@@ -17,7 +17,7 @@ import { sawWords } from '../automations/proposals-model'
 import { DELIVERY_KEYS, demandsHref, todayOf } from '../demands/model'
 import { STEP_KEYS } from '../old-system/model'
 import { NO_FILTERS, POINT_KIND_KEYS, pointFiltersSearch } from '../open-points/model'
-import { alertHref, askedApprovalPath, askPath, assignBugPath, assignItemPath, automationRunPath, differencePath, feedbackConnectPath, lateItemsPath, meetingPath, oldSystemStepPath, openPointPath, openPointsPath, projectPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, testBugPath, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
+import { alertHref, askedApprovalPath, askPath, assignBugPath, assignItemPath, automationRunPath, differencePath, feedbackConnectPath, lateItemsPath, meetingPath, oldSystemStepPath, openPointPath, openPointsPath, projectPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, takeOverPath, testBugPath, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
 import { dayWords } from '../urgent/model'
 import { homeDocumentLabel, PHASE_DOCUMENT_KEYS, type HomePlace } from './home-model'
 
@@ -47,6 +47,7 @@ export const CHIP_KEYS: Readonly<Record<Exclude<ProjectWaitKind, 'page_alert'> |
   blocked_item: 'specs.project.waits.chip.blockedItem',
   automation_call: 'specs.project.waits.chip.automationCall',
   question_set: 'specs.project.waits.chip.questionSet',
+  sent_page: 'specs.project.waits.chip.sentPage',
   rule_check: 'specs.project.waits.chip.ruleCheck',
   rule_sample: 'specs.project.waits.chip.ruleCheck',
   expert_question: 'specs.project.waits.chip.expertQuestion',
@@ -87,6 +88,7 @@ export const KIND_KEYS: Readonly<Record<ProjectWaitKind, string>> = {
   blocked_item: 'specs.project.waits.kind.blockedItem',
   automation_call: 'specs.project.waits.kind.automationCall',
   question_set: 'specs.project.waits.kind.questionSet',
+  sent_page: 'specs.project.waits.kind.sentPage',
   rule_check: 'specs.project.waits.kind.ruleCheck',
   rule_sample: 'specs.project.waits.kind.ruleSample',
   expert_question: 'specs.project.waits.kind.expertQuestion',
@@ -140,6 +142,8 @@ export function waitHref(wait: ProjectWait, place: HomePlace): string {
       return automationRunPath(orgSlug, projectKey, wait.runId)
     case 'question_set':
       return memberQuestionsPath(orgSlug, wait.setId)
+    case 'sent_page':
+      return takeOverPath(orgSlug, projectKey, { sent: true })
     case 'rule_check':
       return rulesFirstPath(orgSlug, projectKey)
     case 'rule_sample':
@@ -205,6 +209,8 @@ export function waitTitle(wait: ProjectWait, t: Translate): string {
       return [wait.key, apart(wait.title ?? '')].filter(Boolean).join(' ')
     case 'contract_clause':
       return [wait.number, apart(wait.title ?? wait.listName ?? '')].filter(Boolean).join(' ')
+    case 'sent_page':
+      return t('specs.project.waits.sentPages', { count: wait.waiting, n: formatNumber(wait.waiting) })
     case 'rule_check':
       return t('specs.project.attention.rulesWaiting', { count: wait.waiting })
     case 'rule_sample':
@@ -291,6 +297,8 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
       ]
     case 'question_set':
       return [asked, { text: t('specs.project.waits.questions', { count: wait.waiting }) }, ...due]
+    case 'sent_page':
+      return [{ text: name ? t('specs.project.waits.sentPagesBy', { name, when }) : when }]
     case 'rule_check':
       return [asked, { text: t('specs.project.waits.rules', { count: wait.waiting }) }]
     case 'rule_sample':

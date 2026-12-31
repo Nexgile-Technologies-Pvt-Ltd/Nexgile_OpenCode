@@ -10,7 +10,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { ByHand } from './support/by-hand.ts'
 import { filesOf } from './support/code.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
+import { expectNoSidewaysScroll, leaveStudio, noGaps, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -82,6 +82,7 @@ test('a person writes a rule of every kind with the form, and the comparison say
 })
 
 test('without the switch nobody is offered them, and a package that has them keeps them and shows them', async ({ page, org }) => {
+  await noGaps(page.request, org)
   await open(page, org, example('refund'))
   const hand = new ByHand(page, bytesOf(example('refund')))
   await hand.open('manifest')

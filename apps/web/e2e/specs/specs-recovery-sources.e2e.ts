@@ -20,6 +20,7 @@ import type { FakeGithubHelpers, StartScriptedModel } from '../support/fixtures.
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
+import { designsTurn } from './support/design-page-agent.ts'
 import { uploadFile } from './support/meeting.ts'
 import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -89,6 +90,8 @@ async function anAgent(scriptedModel: StartScriptedModel, asked: { offered: bool
     if (rules) return rules
     const product = reading(text)
     if (product !== null) return { content: product }
+    const design = designsTurn(body ?? {}, KEY)
+    if (design) return design
     if (!text.includes('This answer works on one area of a long run') && !text.includes('This answer writes one branch of the tree of a long run')) return undefined
     const tool = (name: string) => offeredToolName(body, new RegExp(`${name}$`))
     const step = messages.filter((m) => m.role === 'assistant' && (m.tool_calls?.length ?? 0) > 0).length

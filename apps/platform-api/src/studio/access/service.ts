@@ -11,9 +11,10 @@
  */
 import { forNobody, type OrgTx } from '@nexgile/db'
 import {
-  roleAllows, STUDIO_ACCESS_LIMITS as L, STUDIO_PROJECT_RIGHTS, studioRightAllows, studioRightHolds, type OrgRole, type StudioAccessAdd, type StudioAccessChange, type StudioAccessFound, type StudioAccessOpen, type StudioAccessSettings, type StudioLetIn, type StudioProject,
+  memberAllows, STUDIO_ACCESS_LIMITS as L, STUDIO_PROJECT_RIGHTS, studioRightAllows, studioRightHolds, type OrgRole, type StudioAccessAdd, type StudioAccessChange, type StudioAccessFound, type StudioAccessOpen, type StudioAccessSettings, type StudioLetIn, type StudioProject,
   type StudioProjectAccess, type StudioShutProjects,
 } from '@nexgile/platform-client'
+import type { Standing } from '../../authz/policy.ts'
 import { studioProjectGrant } from '../../authz/studio-project.ts'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -29,7 +30,7 @@ import {
 export interface AccessEnv extends Pick<StudioEnv, 'audit' | 'now'> {
   notifier: Notifier
 }
-export type AccessActor = StudioActor & { userId: string; role: OrgRole }
+export type AccessActor = StudioActor & { userId: string; standing: Standing }
 
 /** People who hear that somebody let themselves in: those who manage the project themselves first, then those of its groups. */
 const TOLD = 50
@@ -44,9 +45,9 @@ export const lastManager = (details: Record<string, unknown> = {}): ApiError =>
   conflict('Somebody has to manage the project. Give that right to another person first.', { reason: 'last_manager', ...details })
 
 async function view(tx: OrgTx, actor: AccessActor, project: ProjectRow): Promise<StudioProjectAccess> {
-  const grant = await studioProjectGrant(tx, project.id, actor.userId, actor.role)
+  const grant = await studioProjectGrant(tx, project.id, actor.userId, actor.standing)
   return {
-    access: project.access, entries: await listEntries(tx, project.id), mayManage: grant !== null && studioRightAllows(grant, 'studio.project.share') && roleAllows(actor.role, 'studio.project.share'),
+    access: project.access, entries: await listEntries(tx, project.id), mayManage: grant !== null && studioRightAllows(grant, 'studio.project.share') && memberAllows(actor.standing, 'studio.project.share'),
     elsewhere: await seenElsewhere(tx, project.id), limit: L.entries,
   }
 }
@@ -57,7 +58,7 @@ export const viewAccess = async (tx: OrgTx, actor: AccessActor, projectId: strin
 async function holdToShare(tx: OrgTx, actor: AccessActor, projectId: string): Promise<ProjectRow> {
   await lockProject(tx, projectId)
   const project = await openProject(tx, projectId)
-  const grant = await studioProjectGrant(tx, projectId, actor.userId, actor.role)
+  const grant = await studioProjectGrant(tx, projectId, actor.userId, actor.standing)
   if (!grant) throw new ApiError('not_found')
   if (!studioRightAllows(grant, 'studio.project.share')) throw noProjectRight('studio.project.share', projectId)
   return project
@@ -159,7 +160,7 @@ export async function letIn(env: AccessEnv, tx: OrgTx, actor: AccessActor, proje
     if (!project || (project.deletedAt && project.deletedAt < goneBefore(env.now()))) throw new ApiError('not_found')
     // everybody sees it, and they manage it: there is nothing to let them into
     if (project.access === 'everyone') return
-    const grant = await studioProjectGrant(tx, projectId, actor.userId, actor.role)
+    const grant = await studioProjectGrant(tx, projectId, actor.userId, actor.standing)
     if (grant && studioRightHolds(grant.may, may)) return
     const told = await managersOf(tx, projectId, {}, TOLD)
     const at = new Date(env.now())

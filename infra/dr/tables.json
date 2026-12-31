@@ -41,12 +41,39 @@
   "audit_chain_heads": {
     "optional": false
   },
+  "audit_counted": {
+    "optional": true
+  },
+  "audit_day_actors": {
+    "optional": true
+  },
+  "audit_day_counts": {
+    "optional": true
+  },
   "audit_events": {
     "optional": false
   },
   "audit_export_locks": {
     "optional": true,
     "counts": false
+  },
+  "audit_looks_seen": {
+    "optional": true
+  },
+  "audit_month_actors": {
+    "optional": true
+  },
+  "audit_person_countries": {
+    "optional": true
+  },
+  "audit_person_quarters": {
+    "optional": true
+  },
+  "audit_proofs": {
+    "optional": true
+  },
+  "audit_readers": {
+    "optional": true
   },
   "automation_case_debounce": {
     "optional": true,
@@ -708,6 +735,18 @@
   "git_person_apps": {
     "optional": true
   },
+  "person_sources": {
+    "optional": true
+  },
+  "person_source_places": {
+    "optional": true
+  },
+  "person_source_sign_ins": {
+    "optional": true
+  },
+  "person_source_tries": {
+    "optional": true
+  },
   "agent_commits": {
     "optional": true
   },
@@ -718,6 +757,12 @@
     "optional": true
   },
   "org_guest_grants": {
+    "optional": true
+  },
+  "org_role_grants": {
+    "optional": true
+  },
+  "org_roles": {
     "optional": true
   },
   "org_guest_reads": {
@@ -778,6 +823,15 @@
     "optional": true
   },
   "own_machines": {
+    "optional": true
+  },
+  "page_sends": {
+    "optional": true
+  },
+  "page_take_pages": {
+    "optional": true
+  },
+  "page_takes": {
     "optional": true
   },
   "parity_closing_checks": {
@@ -861,7 +915,16 @@
   "platform_settings": {
     "optional": true
   },
+  "preview_guest_passes": {
+    "optional": true
+  },
   "preview_passes": {
+    "optional": true
+  },
+  "preview_people": {
+    "optional": true
+  },
+  "preview_rules": {
     "optional": true
   },
   "previews": {
@@ -1094,7 +1157,16 @@
   "restricted_findings": {
     "optional": true
   },
+  "review_kinds": {
+    "optional": true
+  },
   "review_repositories": {
+    "optional": true
+  },
+  "review_rules": {
+    "optional": true
+  },
+  "review_workspaces": {
     "optional": true
   },
   "rule_check_answers": {
@@ -2114,6 +2186,9 @@
     "optional": true
   },
   "studio_judge_measurements": {
+    "optional": true
+  },
+  "studio_model_tries": {
     "optional": true
   },
   "studio_judge_severities": {

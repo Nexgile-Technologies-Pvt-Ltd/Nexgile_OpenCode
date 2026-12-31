@@ -22,6 +22,7 @@ function row(over: Partial<AgentChatMessageRow>): AgentChatMessageRow {
     errorCode: null,
     seq,
     citations: [],
+    taken: null,
     proposals: [],
     work: null,
     depth: null,

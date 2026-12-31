@@ -223,6 +223,26 @@ export interface HostThreadMachines {
   End: ComponentType<{ threadId: string }>
 }
 
+/**
+ * SHW-2: **Share** beside an app that runs in this workspace, so that others open it in their own browser. Its part draws nothing where nobody may share
+ * and nothing is shared.
+ */
+export interface HostPreviewsProps {
+  /** The app's port; null when none is on the screen, and the person picks one of those that run. */
+  port: number | null
+  /** The chat whose app it is. */
+  sessionId?: string
+  /** It is a thread's app, so that its pull request can name the address. */
+  isThread?: boolean
+  /** `icon`: in a row of icon buttons. */
+  look: 'icon' | 'words'
+}
+export interface HostPreviews {
+  /** Whether apps can be shared here now: what is about sharing alone is hidden otherwise. */
+  useIsOffered(): boolean
+  Share: ComponentType<HostPreviewsProps>
+}
+
 export interface AppHost {
   api: ElectronAPI
   capabilities: HostCapabilities
@@ -281,6 +301,8 @@ export interface AppHost {
   taskStarts?: HostTaskStarts
   /** MCH-1: the machines of threads. Not set on desktop, whose threads work on the computer. */
   threadMachines?: HostThreadMachines
+  /** SHW-2: sharing the apps that run here. Not set on desktop, whose apps run on the person's own computer. */
+  previews?: HostPreviews
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;

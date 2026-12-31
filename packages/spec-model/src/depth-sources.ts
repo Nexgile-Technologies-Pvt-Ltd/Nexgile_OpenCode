@@ -8,7 +8,7 @@
  *
  * Pure and browser-safe.
  */
-import { cut, DATA, isAlike, isSameFinding, keyOf, listOf, NO_FINDING, oneLine, placesOf, sourceLines, string, type Places, type QuotedWords, type ShownSource } from './depth-shown.ts';
+import { answerNow, cut, DATA, isAlike, isSameFinding, keyOf, listOf, NO_FINDING, oneLine, placesOf, sourceLines, string, type Places, type QuotedWords, type ShownSource } from './depth-shown.ts';
 import { ruleKey } from './feature-rules.ts';
 import { escapeUntrustedData } from './untrusted.ts';
 
@@ -65,20 +65,11 @@ export function buildDepthReadPrompt(input: { sources: readonly ShownSource[]; p
   return `${[
     '# Specs agent job: what do these sources leave open?',
     '',
-    'You are the Specs agent of Nexgile. A team writes requirements from the sources below. You read the sources and name what does not fit together and what nobody decided. The team takes what is easy to take; you look for what they pass over in silence. Be strict and fair: name nothing that is not there.',
+    'You are the Specs agent of Nexgile. A team writes requirements from the sources at the end. You read the sources and name what does not fit together and what nobody decided. The team takes what is easy to take; you look for what they pass over in silence. Be strict and fair: name nothing that is not there.',
     '',
-    DATA,
-    '',
-    ...sourceLines(sources, 0),
     '## Task',
     '',
-    `Go through this part of ${part.key} from its first line to its last, tables, labels of buttons, numbers on a sketch and small remarks too:`,
-    '',
-    `<untrusted_part source="${part.key}">`,
-    escapeUntrustedData(part.text),
-    '</untrusted_part>',
-    '',
-    'Write one row for every statement, every value and every label, in the order in which they stand there. Hold each one beside every other place in all the sources that is about the same thing. Then ask whether somebody could build it from these words alone.',
+    'Go through the part of a source that stands at the end, from its first line to its last, tables, labels of buttons, numbers on a sketch and small remarks too. Write one row for every statement, every value and every label, in the order in which they stand there. Hold each one beside every other place in all the sources that is about the same thing. Then ask whether somebody could build it from these words alone.',
     '',
     '- `clear`: it can be built so, and every other place about it says the same. Or it is no rule of the product. Such a row has only `is` and its first 3 to 5 `words`.',
     '- `sources_differ`: another place says something else about the same thing: another number, date, name, role, way, order, or word of a button. Also when a table has another value than the text, and when a button says that something happens which the text denies. `other` and `other_words` are the other place.',
@@ -99,6 +90,17 @@ export function buildDepthReadPrompt(input: { sources: readonly ShownSource[]; p
     '{"rows":[{"words":"…","is":"clear"},{"words":"…","is":"sources_differ","other":"S3","other_words":"…","why":"…"},{"words":"…","is":"open","why":"…"}]}',
     '```',
     `\`why\` is in ${language}. \`words\` and \`other_words\` are 3 to 20 words in one piece, copied letter by letter from the source, in its own language.`,
+    '',
+    DATA,
+    '',
+    ...sourceLines(sources, 0),
+    `## The part that you go through, of ${part.key}`,
+    '',
+    `<untrusted_part source="${part.key}">`,
+    escapeUntrustedData(part.text),
+    '</untrusted_part>',
+    '',
+    answerNow(DEPTH_READ_LANGUAGE),
   ].join('\n')}\n`;
 }
 
@@ -108,11 +110,8 @@ export function buildDepthComparePrompt(input: { sources: readonly ShownSource[]
   return `${[
     '# Specs agent job: do these sources say the same?',
     '',
-    'You are the Specs agent of Nexgile. A team writes requirements from the sources below. You lay the sources side by side and say where they do not say the same about one thing.',
+    'You are the Specs agent of Nexgile. A team writes requirements from the sources at the end. You lay the sources side by side and say where they do not say the same about one thing.',
     '',
-    DATA,
-    '',
-    ...sourceLines(sources, 0),
     '## Task',
     '',
     'Collect everything that the sources say about each limit, amount, number, date, time, role, order of steps, state and button: in the text, in every cell of a table, on a sketch, in a message and in a meeting. Write one row for each thing that has a value at two places or more, also at two places of one source, and compare the values with each other:',
@@ -130,6 +129,11 @@ export function buildDepthComparePrompt(input: { sources: readonly ShownSource[]
     '{"rows":[{"thing":"…","is":"clear"},{"thing":"…","is":"sources_differ","where":"S1","words":"…","other":"S3","other_words":"…","why":"…"}]}',
     '```',
     `\`thing\` is 2 to 6 words. \`why\` is one or two short sentences in ${language}. \`words\` and \`other_words\` are 3 to 20 words in one piece, copied letter by letter from the source, in its own language.`,
+    '',
+    DATA,
+    '',
+    ...sourceLines(sources, 0),
+    answerNow(DEPTH_READ_LANGUAGE),
   ].join('\n')}\n`;
 }
 
@@ -190,16 +194,23 @@ export function buildDepthPlacePrompt(input: { notes: readonly SourceNote[]; pag
     '',
     'Write one row for every note:',
     '',
-    '- `at` is the key of the requirement that it is about, or that comes nearest to it. A label, a number or a tab on a screen belongs to the requirement that shows this screen or this list.',
+    ...(isPart
+      ? [
+          '- These pages are only a part of the product: the other pages are written later, and the notes about them have their turn then.',
+          '- `about` says in two to six words which part of the product the note is about, for example "approving large invoices", "the nightly export", "who may sign in".',
+          '- `at` is the key of a requirement when this part is what the title of the requirement says. Otherwise `at` is `later`, also when a requirement comes near to it: a step before or after it, a list, an export or a rule for everybody that no title names.',
+        ]
+      : ['- `at` is the key of the requirement that it is about, or that comes nearest to it. A label, a number or a tab on a screen belongs to the requirement that shows this screen or this list.']),
     '- `same` is the key of an earlier note, only when one answer settles both completely: the same value, the same person, the same moment. Two limits are two decisions, and so are a limit and the person who approves above it.',
-    ...(isPart ? ['- These pages are only a part of the product: the others are not written yet. `at` is `later` for a note about another part of it, which nobody has to know who builds these pages. It has its turn when that page is written. A note about something that one of these requirements says, does or rests on belongs here.'] : []),
-    '- `at` is `none` only for a note that has nothing to do with the product. Something that is left for later, or a word that nobody explains, has a requirement too: the one where somebody would stumble over it.',
+    `- \`at\` is \`none\` only for a note that has nothing to do with the product.${isPart ? '' : ' Something that is left for later, or a word that nobody explains, has a requirement too: the one where somebody would stumble over it.'}`,
     '',
     '## Answer',
     '',
     `Answer with one fenced code block tagged \`${DEPTH_PLACE_LANGUAGE}\` that holds one JSON object, and nothing after it. Every note from N1 to N${notes.length} is in it once:`,
     '```json',
-    '{"notes":[{"note":"N1","at":"P2.R1"},{"note":"N2","at":"P2.R1","same":"N1"},{"note":"N3","at":"none"}]}',
+    isPart
+      ? '{"notes":[{"note":"N1","about":"approving large invoices","at":"later"},{"note":"N2","about":"importing suppliers","at":"P1.R1"},{"note":"N3","about":"importing suppliers","at":"P1.R1","same":"N2"}]}'
+      : '{"notes":[{"note":"N1","at":"P2.R1"},{"note":"N2","at":"P2.R1","same":"N1"},{"note":"N3","at":"none"}]}',
     '```',
   ].join('\n')}\n`;
 }

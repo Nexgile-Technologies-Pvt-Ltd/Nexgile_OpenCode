@@ -90,6 +90,8 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 # beside it the one that reads what was found once more, 195 MB (#1997). Two files of each publisher by revision and checksum. Without it the folder is empty, and whoever wants to search by meaning gives a folder or a model of a vendor.
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4 AS search-model
 ARG SEARCH_MODEL=none
+# `--build-arg PAGE_MODEL=page-reader-1` puts the four small models beside them that read handwriting, formulas, charts and stamps on scans (BLD-4), 395 MB.
+ARG PAGE_MODEL=none
 WORKDIR /src
 COPY packages/text-vectors/src/model.ts packages/text-vectors/src/fetch-model.ts packages/text-vectors/src/
 RUN --mount=type=secret,id=extra_ca,required=false \
@@ -102,6 +104,11 @@ RUN --mount=type=secret,id=extra_ca,required=false \
         bun packages/text-vectors/src/fetch-model.ts granite /models/granite; \
         bun packages/text-vectors/src/fetch-model.ts sorting /models/hs-rerank-1 ;; \
       *) echo "SEARCH_MODEL is none or granite, not $SEARCH_MODEL" >&2; exit 1 ;; \
+    esac; \
+    case "$PAGE_MODEL" in \
+      none) ;; \
+      page-reader-1) bun packages/text-vectors/src/fetch-model.ts pages /models/page-reader-1 ;; \
+      *) echo "PAGE_MODEL is none or page-reader-1, not $PAGE_MODEL" >&2; exit 1 ;; \
     esac
 
 # The same packages without what no program loads (#2098): their tests, the TypeScript that they were made of, their builds for a browser. The

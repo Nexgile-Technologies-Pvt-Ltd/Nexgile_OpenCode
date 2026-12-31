@@ -94,6 +94,8 @@ describe('the program', () => {
     expect(readTestCommand([...one, '--release', '--before', 'b.tar.gz', '--by', 'person:mia@acme.test'])).toEqual({ package: 'a.tar.gz', release: { before: 'b.tar.gz', locked: null, by: 'person:mia@acme.test' } })
     expect(readTestCommand([...one, '--release'])).toMatchObject({ release: { before: null, by: 'agent-runtime test' } })
     expect(readTestCommand([...one, '--release', '--locked', 'c.json', '--area', 'try-out'])).toMatchObject({ area: 'try-out', release: { locked: 'c.json' } })
+    expect(readTestCommand([...one, '--release', '--first-models'])).toMatchObject({ release: { before: null, firstModels: true } })
+    expect(readTestCommand([...one, '--first-models'])).toBeNull()
     expect(readTestCommand([...one, '--area', 'try-out', '--models-on-input'])).toEqual({ package: 'a.tar.gz', area: 'try-out', modelsOnInput: true, release: null })
     expect(readTestCommand([...one, '--models-on-input'])).toBeNull()
   })

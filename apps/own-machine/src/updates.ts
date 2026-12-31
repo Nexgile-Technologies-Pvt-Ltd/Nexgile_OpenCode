@@ -24,6 +24,21 @@ const SOON_MS = 5 * 60_000
 /** So long it waits for a moment without work. */
 const IDLE_MS = 15 * 60_000
 
+/**
+ * Starts a program that was just written. The system refuses that as long as anybody holds the file open for writing, and for a moment that can be a command that this
+ * program started meanwhile, which has everything of ours until it becomes itself.
+ */
+async function started(command: string[]) {
+  for (let tries = 0; ; tries++) {
+    try {
+      return Bun.spawn(command, { stdin: 'ignore', stdout: 'pipe', stderr: 'ignore', timeout: 30_000 })
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ETXTBSY' || tries >= 50) throw err
+      await Bun.sleep(100)
+    }
+  }
+}
+
 export interface UpdatesOptions {
   way: Way
   settings: Settings
@@ -188,7 +203,7 @@ export class Updates {
       mkdirSync(join(file, '..'), { recursive: true, mode: 0o700 })
       await fetchFile(way, release, name, file, this.over.signal)
       chmodSync(file, 0o700)
-      const asked = Bun.spawn([file, 'version'], { stdin: 'ignore', stdout: 'pipe', stderr: 'ignore', timeout: 30_000 })
+      const asked = await started([file, 'version'])
       const says = (await new Response(asked.stdout).text()).trim()
       if ((await asked.exited) !== 0 || says !== next) throw new Fetching('image_not_started', 'the new program does not start on this machine')
       await this.image(release)

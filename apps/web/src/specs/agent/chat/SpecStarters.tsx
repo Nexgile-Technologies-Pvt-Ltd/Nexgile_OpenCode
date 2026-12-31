@@ -7,6 +7,8 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Boxes, Code2, FolderTree, PencilLine, Presentation, RefreshCw, Shrink, type LucideIcon } from 'lucide-react'
 import type { AgentChatMessageContext } from '@nexgile/platform-client'
+import { useSetFlag } from '../../../shell/flags'
+import { useOptionalCurrentOrg } from '../../../shell/OrgRoute'
 import { SUMMARY_STARTERS } from '../../summaries/model'
 import { useIsOnePageOpen } from '../../summaries/open-page'
 
@@ -26,6 +28,9 @@ export const SPEC_STARTERS: readonly Starter[] = [
   { id: 'change', icon: PencilLine, title: 'specs.agent.starters.change.title', detail: 'specs.agent.starters.change.detail', request: 'specs.agent.starters.change.request' },
 ]
 
+/** DPH-7: a new product gets one page for each feature where `specs.full_depth` is on, and no spec beside it. */
+export const ONE_PAGE_STARTERS: readonly Starter[] = SPEC_STARTERS.map((one) => (one.id === 'new' ? { ...one, detail: 'specs.onePage.starter.detail', request: 'specs.onePage.starter.request' } : one))
+
 const SUMMARY_ICONS: Readonly<Record<(typeof SUMMARY_STARTERS)[number]['id'], LucideIcon>> = { shorter: Shrink, board: Presentation, update: RefreshCw }
 
 const PAGES: ReadonlySet<string> = new Set(['specs', 'product', 'design'])
@@ -43,7 +48,8 @@ export function SpecStarters({ draft, onDraft }: { draft: string; onDraft(text: 
   const { t } = useTranslation()
   const headingId = useId()
   const isOnePage = useIsOnePageOpen()
-  const starters: readonly Starter[] = isOnePage ? SUMMARY_STARTERS.map((one) => ({ ...one, icon: SUMMARY_ICONS[one.id] })) : SPEC_STARTERS
+  const isInDepth = useSetFlag('specs.full_depth', useOptionalCurrentOrg()?.orgId ?? null)
+  const starters: readonly Starter[] = isOnePage ? SUMMARY_STARTERS.map((one) => ({ ...one, icon: SUMMARY_ICONS[one.id] })) : isInDepth ? ONE_PAGE_STARTERS : SPEC_STARTERS
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-2" data-spec-starters="">
       <h3 id={headingId} className="text-label-sm font-medium">

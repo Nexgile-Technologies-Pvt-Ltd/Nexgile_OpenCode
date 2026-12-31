@@ -47,6 +47,8 @@ export interface SharedAppHostExtras {
   taskStarts?: AppHost['taskStarts']
   /** MCH-1: the machines of its threads */
   threadMachines?: AppHost['threadMachines']
+  /** SHW-2: sharing its apps */
+  previews?: AppHost['previews']
 }
 
 export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extras: SharedAppHostExtras = {}): AppHost {
@@ -69,6 +71,7 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     ...(extras.useAnswerHandoffs ? { useAnswerHandoffs: extras.useAnswerHandoffs } : {}),
     ...(extras.taskStarts ? { taskStarts: extras.taskStarts } : {}),
     ...(extras.threadMachines ? { threadMachines: extras.threadMachines } : {}),
+    ...(extras.previews ? { previews: extras.previews } : {}),
     // Development builds only: the fake model's addresses pass the AI connection form's address check (WEB-06)
     ...(endpointHosts.length > 0 ? { devEndpointHosts: endpointHosts } : {}),
   }

@@ -295,34 +295,14 @@ actions:
   add-to-list:
     - input: { list: "2138228607284150283", person: "@kim_kunde" }
       agreed: { as: { name: Fabrikam, handle: "@fabrikam" }, parts: [ { to: "Kim Kunde, @kim_kunde", title: Press, raw: { list: "2138228607284150283", person: "1376936245" } } ], facts: [ { kind: stands_in, value: https://x.com/i/lists/2138228607284150283 }, { kind: seen_by, value: Everybody } ] }
-      written: { begun: true }
-      request: { method: POST, path: /lists/2138228607284150283/members, body: { user_id: "1376936245" } }
-      repeats: true
-      answer: { data: { is_member: true } }
-      output: { list: "2138228607284150283", person: "1376936245" }
-    - title: A second try
-      input: { list: "2138228607284150283", person: "@kim_kunde" }
-      agreed: { as: { name: Fabrikam, handle: "@fabrikam" }, parts: [ { to: "Kim Kunde, @kim_kunde", title: Press, raw: { list: "2138228607284150283", person: "1376936245" } } ], facts: [ { kind: stands_in, value: https://x.com/i/lists/2138228607284150283 }, { kind: seen_by, value: Everybody } ] }
-      known: { begun: true }
       request: { method: POST, path: /lists/2138228607284150283/members, body: { user_id: "1376936245" } }
       repeats: true
       answer: { data: { is_member: true } }
       output: { list: "2138228607284150283", person: "1376936245" }
   remove-from-list:
     - input: { list: "2138228607284150283", person: "@kim_kunde" }
-      written: { begun: true }
       request: { method: GET, path: /users/by/username/kim_kunde, query: { user.fields: "id,name,username,description,location,url,entities,protected,created_at,verified_type,public_metrics" } }
       answer: { data: { id: "1376936245", name: Kim Kunde, username: kim_kunde, created_at: 2018-02-03T10:00:00.000Z, description: Reads at night., protected: false, verified_type: none, url: "", public_metrics: { followers_count: 48, following_count: 1, post_count: 2, listed_count: 2 } } }
-      output: { list: "2138228607284150283", person: "1376936245" }
-      then:
-        - request: { method: DELETE, path: /lists/2138228607284150283/members/1376936245 }
-          repeats: true
-          answer: { data: { is_member: false } }
-    - title: A second try
-      input: { list: "2138228607284150283", person: "@kim_kunde" }
-      known: { begun: true }
-      request: { method: GET, path: /users/by/username/kim_kunde, query: { user.fields: "id,name,username,description,location,url,entities,protected,created_at,verified_type,public_metrics" } }
-      answer: { data: { id: "1376936245", name: Kim Kunde, username: kim_kunde, created_at: 2018-02-03T10:00:00.000Z, description: Reads at night., protected: false, verified_type: none, url: "", public_metrics: { followers_count: 48, following_count: 1, post_count: 2, listed_count: 1 } } }
       output: { list: "2138228607284150283", person: "1376936245" }
       then:
         - request: { method: DELETE, path: /lists/2138228607284150283/members/1376936245 }

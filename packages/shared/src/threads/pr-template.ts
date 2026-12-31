@@ -14,6 +14,7 @@
  *
  * Pure: `packages/server-core/src/threads/pr-template.ts` reads the files.
  */
+import { PREVIEW_SECTION_ROOM, withPreviewLink } from './previews.ts'
 import { openedBy, threadPrBody, type RequestHost } from './pull-requests.ts'
 import type { ThreadRecord } from './types.ts'
 import { workItemPrBodyLine } from './work-items.ts'
@@ -171,9 +172,11 @@ function inCode(lines: readonly string[]): boolean[] {
   })
 }
 
-/** Without its comments, and what a template says to the host alone (the lines between `---` at its top). */
+/** A template without what it says to the host alone: the lines between `---` at its top, and its comments. */
+const layoutOf = (template: string): string => withoutComments(template.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n/, ''))
+
 function withoutComments(text: string): string {
-  const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/^---\n[\s\S]*?\n---\n/, '').split('\n')
+  const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n')
   const code = inCode(lines)
   const out: string[] = []
   let open = false
@@ -244,16 +247,16 @@ function sectionsOf(text: string): Section[] {
   return sections
 }
 
-/** The headings of a template, as they are compared. */
-const headingsOf = (text: string): string[] => sectionsOf(withoutComments(text)).slice(1).map(s => plain(s.label)).filter(Boolean)
+/** The headings of a text, as they are compared. */
+const headingsOf = (text: string): string[] => sectionsOf(text).slice(1).map(s => plain(s.label)).filter(Boolean)
 
 /** Whether a description has the template's headings, in their order. */
 export function followsTemplate(body: string, template: string): boolean {
-  const wanted = headingsOf(template)
-  const has = headingsOf(body)
+  const wanted = headingsOf(layoutOf(template))
+  const has = headingsOf(withoutComments(body))
   if (wanted.length === 0) {
     // one without headings: its boxes and lines are there
-    const lines = withoutComments(template).split('\n').map(plain).filter(l => l.length > 3)
+    const lines = layoutOf(template).split('\n').map(plain).filter(l => l.length > 3)
     const text = plain(body)
     return lines.length === 0 || lines.filter(l => text.includes(l)).length * 2 >= lines.length
   }
@@ -347,7 +350,7 @@ const inOneLine = (text: string): string => {
 }
 
 /** A template that says nothing once its comments are gone. */
-export const isEmptyTemplate = (template: string): boolean => withoutComments(template) === ''
+export const isEmptyTemplate = (template: string): boolean => layoutOf(template) === ''
 
 const CUT = '… (cut short)'
 
@@ -357,7 +360,7 @@ const CUT = '… (cut short)'
  */
 export function fillTemplate(template: string, facts: PrFacts, host: TemplateHost, max = 60_000): string | undefined {
   if (template.length > TEMPLATE_MAX_CHARS) return undefined
-  const text = withoutComments(template)
+  const text = layoutOf(template)
   if (text === '') return undefined
   const own: Record<Exclude<Kind, 'none'>, string> = { summary: '', did: '', tests: '', item: '', open: '' }
   for (const kind of ['summary', 'did', 'tests', 'item', 'open'] as const) own[kind] = asText(facts[kind] ?? '', host)
@@ -541,7 +544,7 @@ function withoutMarked(body: string): { first: string[]; written: string; last: 
 
 function put(body: string, template: string, facts: PrFacts, host: TemplateHost, max: number): string | undefined {
   const found: Record<Exclude<Kind, 'none'>, string[]> = { summary: [], did: [], tests: [], item: [], open: [] }
-  const places = new Set<Kind | undefined>(['summary', 'did', 'item', ...sectionsOf(withoutComments(template)).slice(1).map(s => kindOf(s.label))])
+  const places = new Set<Kind | undefined>(['summary', 'did', 'item', ...sectionsOf(layoutOf(template)).slice(1).map(s => kindOf(s.label))])
   for (const section of sectionsOf(withoutComments(body))) {
     const text = section.lines.join('\n').trim()
     const kind = section.heading.length > 0 ? kindOf(section.label) : 'summary'
@@ -567,7 +570,7 @@ function put(body: string, template: string, facts: PrFacts, host: TemplateHost,
 /** What Git knows of the change, and nobody has to say. */
 export type GitFacts = Pick<PrFacts, 'files' | 'commits' | 'sourceBranch' | 'targetBranch'>
 
-type ThreadFacts = Pick<ThreadRecord, 'title' | 'lastReport'> & Partial<Pick<ThreadRecord, 'workItem' | 'verification'>>
+type ThreadFacts = Pick<ThreadRecord, 'title' | 'lastReport'> & Partial<Pick<ThreadRecord, 'workItem' | 'verification' | 'preview'>>
 
 /** The report of a thread as the parts of a description. What its own check found to be wrong counts as not done. */
 export function threadPrFacts(thread: ThreadFacts, git: GitFacts = {}): PrFacts {
@@ -593,12 +596,41 @@ export type AskedTemplate = { template?: PrTemplate; why?: undefined } | { templ
 /** The line that names the template of several that was taken. */
 export const chosenLine = (template: PrTemplate): string => `Template: \`${template.from.replace(/`/g, "'")}\``
 
-/** The description that the app writes for a thread: by the team's template, else its own (`threadPrBody`) with the reason when there is one. */
+/**
+ * The description that the app writes for a thread: by the team's template, else its own (`threadPrBody`) with the reason when there is one. Its last lines
+ * say where the thread's app is seen running, when it is shared (SHW-2).
+ */
 export function threadPrDescription(thread: ThreadFacts, { template, why }: AskedTemplate, git: GitFacts, host: TemplateHost): string {
+  const room = DESCRIPTION_ROOM[host]
+  const withApp = (text: string): string => (thread.preview ? withPreviewLink(text, thread.preview, undefined, room) : text)
   const own = threadPrBody(thread)
-  if (why) return `${own}\n\n${why}`
-  if (!template) return own
+  if (why) return withApp(`${own}\n\n${why}`)
+  if (!template) return withApp(own)
   const facts = threadPrFacts(thread, git)
-  const text = fillTemplate(template.text, { ...facts, opened: [template.isChosen ? chosenLine(template) : '', facts.opened].filter(Boolean).join('\n\n') }, host, DESCRIPTION_ROOM[host])
-  return text ?? own
+  const text = fillTemplate(template.text, { ...facts, opened: [template.isChosen ? chosenLine(template) : '', facts.opened].filter(Boolean).join('\n\n') }, host, room - (thread.preview ? PREVIEW_SECTION_ROOM : 0))
+  return withApp(text ?? own)
+}
+
+// ─── On the card ───────────────────────────────────────────────────────────
+
+/** More than a person reads on a card; the whole text stands at the host. */
+export const SHOWN_TEXT_CHARS = 30_000
+
+/** What a person is shown of a pull request's description on its card. */
+export interface ShownPrText {
+  /** Markdown, as the host has it now; empty when it says nothing. */
+  text: string
+  /** The rest is at the host. */
+  isCut?: true
+  /** Where the team's template is that the text follows. */
+  template?: string
+}
+
+/** The start of a description, up to a whole line, and whether it follows the template. */
+export function shownPrText(body: string, template?: PrTemplate): ShownPrText {
+  const text = withoutComments(body).replace(/\n{3,}/g, '\n\n').trim()
+  const isCut = text.length > SHOWN_TEXT_CHARS
+  const end = isCut ? text.lastIndexOf('\n', SHOWN_TEXT_CHARS) : -1
+  const follows = !!template && !isEmptyTemplate(template.text) && text !== '' && followsTemplate(body, template.text)
+  return { text: isCut ? text.slice(0, end > 0 ? end : SHOWN_TEXT_CHARS) : text, ...(isCut ? { isCut } : {}), ...(follows ? { template: template.from } : {}) }
 }

@@ -344,6 +344,18 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   checked({ place: 'input', verdict: 'ask', harms: [...harms('ask').slice(3), ...harms('note', 'low').slice(0, 1)] }),
   checked({ place: 'to_system', verdict: 'refuse', found: found('hide', ['card']), harms: [...harms('refuse').slice(1, 3), ...harms('ask', 'medium').slice(3)] }),
   checked({ gaps: CONTENT_GAPS.map((kind) => ({ kind, count: 1, paths: ['/a'] })) }),
+  // a model has judged the text by the rules in words: a ready one, and one of the area
+  ...(['note', 'warn', 'ask', 'refuse'] as const).map((says) => checked({
+    place: 'input', verdict: says === 'ask' || says === 'refuse' ? says : 'pass', judging: { asked: 3, calls: 1, costUsd: '0.0011', tookMs: 1100, without: null },
+    checks: [{ check: 'Promises a return', says, reason: 'It promises a gain.', judged: { question: 'promises-return', rule: 'Nobody promises a return.', sets: ['finance'], severity: 'high', path: '', sentence: 'You will double your money.', words: 'double your money' } }],
+  })),
+  checked({
+    place: 'to_system', verdict: 'refuse', judging: { asked: 1, calls: 0, costUsd: '0', tookMs: 0, without: null },
+    checks: [{ check: 'Discounts, large ones', says: 'refuse', reason: null, judged: { question: null, rule: 'No discount over 20 percent.', sets: [], severity: 'critical', path: '/text', sentence: 'I give you 40 percent.', words: null } }, { check: 'Export control', says: 'ask', reason: '101 pieces' }],
+  }),
+  checked({ place: 'input', judging: { asked: 1, calls: 1, costUsd: '0.0002', tookMs: 700, without: null } }),
+  checked({ judging: { asked: 20, calls: 2, costUsd: '0.0042', tookMs: 2400, without: 'too_long' } }),
+  checked({ found: found('note', ['iban']).map((one) => ({ ...one, severity: 'high' as const, follows: 'warn' as const })) }),
   { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'pause', person: 'person-2', reason: 'Ada Example has called.' },
   { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'end', person: 'person-2', reason: 'Ada Example has called.' },
   { type: 'run.continued', v: 1, stopId: 'stop-1', person: 'person-2', reason: 'Ada Example has called.' },

@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { signRelease, type Release } from '../../platform-api/src/modules/own-machines/wire/release.ts'
@@ -131,6 +131,14 @@ describe('a file of a release', () => {
     served.files[name] = new Uint8Array(5_000)
     expect(fetchFile(way, release, name, to, signal)).rejects.toMatchObject({ code: 'signature' })
     expect(fetchFile(way, release, 'nexgile-machine-windows-x64', to, signal)).rejects.toMatchObject({ code: 'fetch_failed' })
+  })
+  test('the disk is full in the middle of it: said as such, and the program goes on', async () => {
+    serve(NEXT)
+    const to = join(root, 'no-room')
+    // every write to it is answered as by a full disk
+    symlinkSync('/dev/full', to)
+    expect(fetchFile(way, JSON.parse(served.release) as Release, 'nexgile-runner-linux-x64.tar.gz', to, signal)).rejects.toMatchObject({ code: 'no_space' })
+    await Bun.sleep(100)
   })
   test('is not begun when the disk has no room for it, with what it is unpacked', async () => {
     serve(NEXT)

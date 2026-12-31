@@ -536,6 +536,7 @@ details):
 | `ai_use.updated` | `uses_ai`: an owner or admin said that the organisation uses no AI, or uses it again |
 | `ai_hosted_model.updated` | `enabled`: an owner turned Nexgile's model on or off |
 | `ai_model_words.updated` | the connection and the model behind each word, or that the choice was removed |
+| `ai_dictation.updated` | where speech is turned into text ([dictation.md](dictation.md)): `place`, and the `connection` when it is one |
 
 No audit row holds a key. [audit-log.md](audit-log.md) has the catalogue.
 
@@ -543,7 +544,7 @@ No audit row holds a key. [audit-log.md](audit-log.md) has the catalogue.
 
 `org_ai_connections` (the key encrypted, its last four characters, the last error a workspace reported: its code,
 time and workspace), `org_ai_connection_workspaces`, `org_ai_policies`
-(with `hosted_model_enabled`, the owners' switch for Nexgile's model, `uses_ai`, whether the organisation uses AI at all, and `model_words`, the models behind the three words) and `org_ai_settings` (the version, and
+(with `hosted_model_enabled`, the owners' switch for Nexgile's model, `uses_ai`, whether the organisation uses AI at all, `model_words`, the models behind the three words, and `dictation`, where speech is turned into text) and `org_ai_settings` (the version, and
 `hosted_delivered`: a fingerprint of the Nexgile's model settings the agent workspaces were last told, never the key)
 belong to the organisation: row-level security keeps each organisation's rows its
 own, they go when the organisation is deleted, and the organisation's export holds the connections without key data,

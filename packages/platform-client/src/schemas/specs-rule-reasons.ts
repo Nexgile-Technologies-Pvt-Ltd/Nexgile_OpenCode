@@ -180,6 +180,8 @@ export const RuleReasons = z.object({
       endedAt: Timestamp.nullable(),
       /** Repositories whose history could not be read: the comparison knows no lines of code of them. */
       notRead: z.array(z.object({ repository: z.string(), error: z.string().max(80) })),
+      /** While the history of the code is asked who wrote the lines of the rules: of how many it was asked. Null before that and after it. */
+      lines: z.object({ done: Count, all: Count }).nullable(),
     })
     .nullable(),
   /** The rules in the text of the project's features. */

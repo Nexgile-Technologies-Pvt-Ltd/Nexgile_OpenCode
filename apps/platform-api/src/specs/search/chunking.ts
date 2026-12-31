@@ -248,6 +248,12 @@ export function openPointChunk(p: { key: string; title: string; note: string | n
   return chunk(0, null, { key: p.key }, text)
 }
 
+/** A message of Feedback (EAS-5): one chunk of its key, its title and its text. Who sent it is no part of it. */
+export function feedbackChunk(m: { key: string; title: string; body: string }): SearchChunk {
+  const text = cleanSearchText([`${m.key} ${m.title}`, m.body].map((t) => t.trim()).filter(Boolean).join('\n\n')).slice(0, SEARCH_RECORD_CHARS)
+  return chunk(0, null, { key: m.key }, text)
+}
+
 /** A work item's one chunk. */
 export function workItemChunk(item: WorkItemSource): SearchChunk {
   const parts = [`${item.key} ${item.title}`, item.purpose, item.acceptance.map((line) => `- ${line}`).join('\n'), item.outOfScope, item.labels.join(', ')]

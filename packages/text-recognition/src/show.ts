@@ -32,22 +32,26 @@ export interface Shown {
 }
 
 /** Bytes of a file that has the picture on its page `page`. */
-export async function showPicture(file: Uint8Array, page: number, options: ShowOptions): Promise<Shown> {
-  if (isHeic(file)) return showDots(await photoOfHeic(file, PICTURE_MAX_PIXELS), options)
-  if (!isTiff(file)) return finish(new Bun.Image(file, { maxPixels: PICTURE_MAX_PIXELS }), options)
+export const showPicture = async (file: Uint8Array, page: number, options: ShowOptions): Promise<Shown> => finish(await dotsOfPicture(file, page, options.mostSide), options)
+
+export const showDots = async (dots: Dots, options: ShowOptions): Promise<Shown> => finish(await smaller(new Bun.Image(pngOfDots(dots), { maxPixels: PICTURE_MAX_PIXELS }), options.mostSide), options)
+
+/** The same in its colours and no larger than so many dots on its longer side, for a program that looks at it. */
+export async function dotsOfPicture(file: Uint8Array, page: number, mostSide: number): Promise<Dots> {
+  if (isHeic(file)) return smaller(new Bun.Image(pngOfDots(await photoOfHeic(file, PICTURE_MAX_PIXELS)), { maxPixels: PICTURE_MAX_PIXELS }), mostSide)
+  if (!isTiff(file)) return smaller(new Bun.Image(file, { maxPixels: PICTURE_MAX_PIXELS }), mostSide)
   const { png, higher } = await pngOfTiff(file, page)
   const open = () => new Bun.Image(png, { maxPixels: PICTURE_MAX_PIXELS })
-  if (higher === 1) return finish(open(), options)
+  if (higher === 1) return smaller(open(), mostSide)
   const { width, height } = await open().metadata()
-  const scale = Math.min(1, options.mostSide / Math.max(width, height * higher))
-  return finish(open().resize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * higher * scale)), { fit: 'fill' }), options, true)
+  const scale = Math.min(1, mostSide / Math.max(width, height * higher))
+  return dotsOf(open().resize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * higher * scale)), { fit: 'fill' }))
 }
+const smaller = (picture: Bun.Image, mostSide: number): Promise<Dots> => dotsOf(picture.resize(mostSide, mostSide, { fit: 'inside', withoutEnlargement: true }))
+const dotsOf = async (picture: Bun.Image): Promise<Dots> => dotsOfPng(await picture.png({ compressionLevel: 0 }).bytes())
 
-export const showDots = (dots: Dots, options: ShowOptions): Promise<Shown> => finish(new Bun.Image(pngOfDots(dots), { maxPixels: PICTURE_MAX_PIXELS }), options)
-
-async function finish(picture: Bun.Image, { mostSide, covers, turned = 0, as = 'webp' }: ShowOptions, isSized = false): Promise<Shown> {
-  const sized = isSized ? picture : picture.resize(mostSide, mostSide, { fit: 'inside', withoutEnlargement: true })
-  let dots = dotsOfPng(await sized.png({ compressionLevel: 0 }).bytes())
+async function finish(sized: Dots, { covers, turned = 0, as = 'webp' }: ShowOptions): Promise<Shown> {
+  let dots = sized
   if (covers) for (const place of covers.places) cover(dots, covers.of, place)
   for (let left = quartersOf(turned); left > 0; left--) dots = turnedLeft(dots)
   const drawn = new Bun.Image(pngOfDots(dots))

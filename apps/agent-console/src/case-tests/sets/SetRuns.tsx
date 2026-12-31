@@ -77,7 +77,7 @@ export function SetRuns({ area, set, asked, open, pathOf }: SetRunsProps) {
                     ) : run.state !== 'waits' && t(`caseSets.became.${run.state}`)}
                     {run.reason !== null && <span className="block text-secondary">{whyNotText(texts, run.reason)}</span>}
                     {run.sameAs !== null && <span className="block text-secondary">{t(run.state === 'double' ? 'caseSets.sameAs' : 'caseSets.otherwise')} <Link to={areaPath(area, 'runs', run.sameAs.run)} className="underline underline-offset-2"><bdi>{visible(caseInWords(t, run.sameAs, false))}</bdi></Link></span>}
-                    {run.asks && <span className="block font-medium">{t('caseSets.asks')}</span>}
+                    {run.asks && <span className="block font-medium">{t(run.notes.includes('names_not_found') ? 'caseSets.asks.letters' : 'caseSets.asks')}</span>}
                   </Cell>
                   <Cell of="result">{run.result && visible(run.result)}</Cell>
                   <Cell of="says">{run.says && t(`caseSets.says.${run.says}`)}</Cell>

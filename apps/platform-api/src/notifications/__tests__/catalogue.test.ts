@@ -169,8 +169,8 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', setId: Bun.randomUUIDv7(), reason: 'closed', missing: 1 } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
-      if (type.startsWith('specs.rule_checks.') || type.startsWith('specs.expert_interview.') || type.startsWith('specs.source_questions.')) {
-        // RUL-3, TRC-5: the project of the rules, or of the questions
+      if (type === 'specs.pages.sent' || type.startsWith('specs.rule_checks.') || type.startsWith('specs.expert_interview.') || type.startsWith('specs.source_questions.')) {
+        // RUL-3, TRC-5, BIG-3: the project of the rules, of the questions, or of the pages
         const projectId = Bun.randomUUIDv7()
         expect(spec.resource.of({ projectId, projectKey: 'NEX', count: 12 } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue

@@ -199,7 +199,7 @@ export function answerProblemKey(message: Pick<AgentChatMessage, 'status' | 'err
 /** QAL-1: an answer that ended well and holds nothing for the person: no words, nothing written or proposed, and no question. */
 export function isEmptyAnswer(message: AgentChatMessage): boolean {
   if (message.role !== 'agent' || message.status !== 'done' || message.nothingWritten) return false
-  return visibleAnswerText(message.text, false).trim() === '' && message.proposals.length === 0 && !message.changes?.length && !message.questions?.length && !message.keptFiles
+  return visibleAnswerText(message.text, false).trim() === '' && message.proposals.length === 0 && !message.changes?.length && !message.questions?.length && !message.taken && !message.keptFiles
 }
 
 /**

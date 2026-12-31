@@ -139,6 +139,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.open_point.overdue': { ...OPEN_POINT, dueOn: '2026-12-15', ownerName: 'Priya Shah' },
   'specs.open_point.look_again': { ...OPEN_POINT, why: 'code_changed', dueOn: null },
   'specs.open_point.decided': { ...OPEN_POINT, actorName: 'Dana Owner', outcome: 'decided' },
+  'specs.pages.sent': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', count: 8, actorName: 'Dana Owner' },
   'specs.rule_checks.sent': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', count: 40, actorName: 'Dana Owner' },
   'specs.controls.went_back': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', listId: '0195d8a4-6c1e-7a00-8000-0000000000e9', count: 3 },
   'specs.skill_proposal.for_you': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', proposalId: '0195d8a4-6c1e-7a00-8000-0000000000ea', actorName: 'Dana Owner' },

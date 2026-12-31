@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import type { PrTemplate, TemplateHost } from '@nexgile/shared/threads/pr-template'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { runCommand, ThreadGitHub, type CommandRunner, type PrAddress } from './github'
-import { changeFacts, descriptionFor, putOpenedUnderTemplate, putUnderTemplate, repositoryTemplate, TemplateProblem } from './pr-template'
+import { cardPrText, changeFacts, descriptionFor, putOpenedUnderTemplate, putUnderTemplate, repositoryTemplate, TemplateProblem } from './pr-template'
 
 const TEMPLATE = '## Summary\n<!-- what -->\n\n## Testing\n\n- [ ] I have added tests\n'
 const top = realpathSync(mkdtempSync(join(tmpdir(), 'prq11-')))
@@ -171,6 +171,12 @@ describe('the description of a pull request that the app opens', () => {
     expect(log).toEqual(['the template for pull requests could not be looked for: HTTP 502'])
   })
 
+  it('does not wait long for a host that does not answer', async () => {
+    const log: string[] = []
+    expect(await descriptionFor(host(() => new Promise(() => {})), repo, thread, { title: 'Voucher' }, text => { log.push(text) }, 20)).toBe(own)
+    expect(log).toEqual(['the template for pull requests could not be looked for: it took too long'])
+  })
+
   it('says why a template that is there was not used', async () => {
     expect(await descriptionFor(host(async () => { throw new TemplateProblem('The template `x.md` was not used: it is not text.') }), repo, thread, { title: 'Voucher' }, () => {})).toBe(`${own}\n\nThe template \`x.md\` was not used: it is not text.`)
   })
@@ -231,6 +237,38 @@ describe('the description of a pull request that an agent opened', () => {
     expect(h.state.edits).toBe(0)
     expect(await putOpenedUnderTemplate(h, repo, 'https://github.com/Acme/Shop/pull/7')).toBe('x.md')
     expect(h.state.body).toContain('## Summary\n\nDone.')
+  })
+})
+
+describe('the text on a card', () => {
+  const PR: PrAddress = { number: 7, url: 'https://github.com/acme/shop/pull/7', repo: 'acme/shop' }
+  const bug: PrTemplate = { text: '## Bug\n\n## Cause\n', from: 'bug.md', isChosen: true }
+  const general: PrTemplate = { text: TEMPLATE, from: 'default.md', isChosen: true }
+
+  it('is read once, and held against the template that either title chooses', async () => {
+    const log: string[] = []
+    const asked: string[] = []
+    let read = 0
+    const host = (body: string) => ({
+      prBody: async () => { read++; return body },
+      prTemplate: async (_cwd: string, change: { title: string; base?: string }) => { asked.push(`${change.title} into ${change.base}`); return change.title.includes('Fix') ? bug : general },
+    })
+    const text = (body: string, titles: string[]) => cardPrText(host(body), repo, PR, { titles, base: 'main' }, t => log.push(t))
+    expect(await text('## Bug\nx\n## Cause\ny', ['Voucher', 'Fix the voucher'])).toMatchObject({ template: 'bug.md' })
+    expect(asked).toEqual(['Voucher into main', 'Fix the voucher into main'])
+    expect(await text('## Summary\nx\n## Testing\ny', ['Voucher', 'Fix the voucher'])).toMatchObject({ template: 'default.md' })
+    expect(await text('Mine', ['Voucher', 'Voucher'])).toEqual({ text: 'Mine' })
+    expect(await text('', ['Voucher'])).toEqual({ text: '' })
+    expect(asked).toHaveLength(4)
+    expect(read).toBe(4)
+    expect(log).toEqual([])
+  })
+
+  it('is there without its template when that cannot be read, and an error when the text cannot', async () => {
+    const log: string[] = []
+    expect(await cardPrText({ prBody: async () => 'Mine', prTemplate: async () => { throw new Error('no answer') } }, repo, PR, { titles: ['a'] }, t => log.push(t))).toEqual({ text: 'Mine' })
+    expect(log.join()).toContain('no answer')
+    expect(cardPrText({ prBody: async () => { throw new Error('Could not read the description of #7') } }, repo, PR, { titles: ['a'] }, () => {})).rejects.toThrow('of #7')
   })
 })
 

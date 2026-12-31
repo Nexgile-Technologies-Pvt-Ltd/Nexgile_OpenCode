@@ -369,12 +369,12 @@ describe('what it will be', () => {
   test('pages, requirements, criteria, designs, time and cost follow each change', () => {
     const tree = shop()
     const all = treeEstimate(tree, o)
-    expect(all).toMatchObject({ pages: 10, designs: 8 })
+    expect(all).toMatchObject({ pages: 10, designs: 10 + 4 })
     expect(all.requirements).toBe(tree.reduce((n, f) => n + requirementsOf(f), 0))
     expect(all.criteria).toBe(all.requirements * 8)
     expect(all.highUsd).toBeGreaterThan(all.lowUsd)
     const less = treeEstimate(make(tree, { do: 'leave_out', ...of(tree, 'Checkout and orders') }), o)
-    expect(less).toMatchObject({ pages: 6, designs: 7 })
+    expect(less).toMatchObject({ pages: 6, designs: 6 + 4 })
     expect(less.highUsd).toBeLessThan(all.highUsd)
     expect(treeEstimate(make(tree, { do: 'add', parentId: null, name: 'Gift cards', sentence: '' }), o).requirements).toBe(all.requirements + 3)
   })
@@ -407,10 +407,12 @@ describe('what it will be', () => {
     expect(treeEstimate(tree.map((f) => ({ ...f, documentId: f.id })), o)).toEqual({ pages: 0, requirements: 0, criteria: 0, designs: 0, product: 0, minutes: 0, lowUsd: 0, highUsd: 0 })
     expect(paged.filter(isToWrite)).toHaveLength(tree.length - 1)
   })
-  test('WHL-7: of a product that nobody built: its own pages come first, once however many families there are, and no design', () => {
+  test('WHL-7: of a product that nobody built: its own pages come first, once however many families there are, and a design for each feature', () => {
     const tree = shop()
     const [built, planned] = [treeEstimate(tree, o), treeEstimate(tree, { ...o, shared: 0, isNew: { pages: 4 } })]
-    expect([planned.designs, planned.product, planned.pages]).toEqual([0, 4, built.pages])
+    expect([planned.designs, planned.product, planned.pages]).toEqual([10, 4, built.pages])
+    // what comes later has its purpose alone, and nobody thinks of how it is built
+    expect(treeEstimate(tree.map((f) => (f.name === 'Returns' ? { ...f, later: true } : f)), { ...o, shared: 0, isNew: { pages: 4 } }).designs).toBe(9)
     expect(planned.highUsd).toBeCloseTo(built.highUsd + 4 * o.rates.highUsd, 2)
     // nobody begins before they are there
     expect(planned.minutes).toBe(built.minutes + 4 * o.rates.minutes)

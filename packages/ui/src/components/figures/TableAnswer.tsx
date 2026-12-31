@@ -125,7 +125,10 @@ export function HowItWasAsked({ title, about, way, brief, sql, values, valuesLab
   return (
     <details open={isOpen} className="min-w-0 rounded-md bg-sunken px-3 py-2" data-how-asked="">
       <summary className="min-h-6 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] pointer-coarse:min-h-11">
-        <span className="font-medium">{title}</span> <span className="text-label-sm text-secondary max-sm:block sm:float-end sm:mt-0.5" data-how-about="">{about}</span>
+        {/* beside the sign that opens it. In a narrow card the words about it have a line of their own */}
+        <span className="inline-flex w-[calc(100%-1.25rem)] flex-wrap items-baseline justify-between gap-x-3 align-top">
+          <span className="font-medium">{title}</span> <span className="text-label-sm text-secondary" data-how-about="">{about}</span>
+        </span>
       </summary>
       <div className="mt-2 flex min-w-0 flex-col gap-2">
         {way !== undefined && <p dir="auto" className="wrap-anywhere" data-how-way="">{way}</p>}

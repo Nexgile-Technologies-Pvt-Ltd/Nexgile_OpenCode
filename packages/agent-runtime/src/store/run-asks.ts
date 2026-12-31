@@ -3,6 +3,7 @@
  * fields of `RunFinder` are asked with the same words, so one value and a list with that value alone find the same runs.
  */
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
+import type { Severity } from '@nexgile/agent-spec/content-rules'
 import type { Decimal } from '../contracts/json.ts'
 import { partOf, type AreaTx } from './internal.ts'
 import { FINAL_RUN_STATES, type RunState, type StarterKind } from './runs.ts'
@@ -42,6 +43,9 @@ export type RunAsk = {
   | { by: 'events'; any: readonly string[]; since?: Date }
   /** What one person at least thinks of it. */
   | { by: 'mark'; any: ReadonlyArray<'good' | 'bad'> }
+  /** A rule of the area found something as bad as one of these in it, or one of these rules did: `value/iban`, `rule/promises-return` (GRD-4). */
+  | { by: 'severity'; any: readonly Severity[] }
+  | { by: 'rule'; any: readonly string[] }
   /** Whole numbers: how long it worked, the time to the first word, and tokens. A run of which nobody knows the number is in neither part. */
   | { by: 'workedMs' | 'firstWordMs' | 'tokens' | 'thinking'; more?: number; less?: number }
   | { by: 'costUsd'; more?: Decimal; less?: Decimal }
@@ -138,6 +142,8 @@ function meantBy(tx: AreaTx, ask: RunAsk): SqlFragment {
     case 'who': return part`exists (select 1 from (${orOfRuns(tx, ask.any.map((who) => ownRuns(tx, who, true)))}) x where x.id = f.run_id)`
     case 'tag': return isIn(tx, part`run_tags x`, oneOf(tx, part`x.tag`, ask.any))
     case 'has': return orOf(tx, ask.any.map((one) => part`(${RUNS_WITH[one](tx)})`))
+    case 'severity': return isIn(tx, part`rule_finds x`, oneOf(tx, part`x.severity`, ask.any))
+    case 'rule': return isIn(tx, part`rule_finds x`, oneOf(tx, part`(x.what || '/' || x.rule)`, ask.any))
     case 'mark': return isIn(tx, part`run_marks x`, part`x.is_good = any(string_to_array(${ask.any.map((mark) => mark === 'good').join(',')}, ',')::boolean[])`)
     case 'channel': case 'language': {
       const column = ask.by === 'channel' ? part`x.channel` : part`x.language`

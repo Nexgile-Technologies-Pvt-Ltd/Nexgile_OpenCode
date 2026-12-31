@@ -451,6 +451,8 @@ describe('somebody with a part of the project', () => {
     expect(part!.boxes.every((b) => /^part:\d+$/.test(b.id))).toBe(true)
     const own = part!.boxes.find((b) => b.name === 'Shipping')!.id
     expect(all.items[0]!.boxes).toEqual([{ box: own, by: ['design'], files: 0 }])
+    // that it is built is told, and not where
+    expect(all.items[0]).toMatchObject({ work: 'built', code: 0 })
     // an arrow has no word where one of its ends is not theirs
     expect(part!.arrows.length).toBeGreaterThan(0)
     expect(part!.arrows.every((a) => a.word === null)).toBe(true)

@@ -123,7 +123,7 @@ function validPath(path: string): boolean {
 }
 
 /** One commit on `branch` writing `files` (null deletes a path), through a temporary index; `onto`: on that branch's commit, as a force push. */
-function commitOnBranch(s: FakeState, fullName: string, branch: string, files: Record<string, string | null>, message: string, onto?: string): string {
+function commitOnBranch(s: FakeState, fullName: string, branch: string, files: Record<string, string | null>, message: string, onto?: string, links: Record<string, string> = {}): string {
   const dir = s.gitDir(fullName)
   const before = s.sha(fullName, branch)
   const parent = onto ? s.sha(fullName, onto) : before
@@ -142,6 +142,7 @@ function commitOnBranch(s: FakeState, fullName: string, branch: string, files: R
       if (text === null) run(['update-index', '--force-remove', '--', path])
       else run(['update-index', '--add', '--cacheinfo', `100644,${run(['hash-object', '-w', '--stdin'], text)},${path}`])
     }
+    for (const [path, target] of Object.entries(links)) run(['update-index', '--add', '--cacheinfo', `120000,${run(['hash-object', '-w', '--stdin'], target)},${path}`])
     const tree = run(['write-tree'])
     const sha = run(['commit-tree', tree, '-p', parent, '-F', '-'], message)
     run(['update-ref', `refs/heads/${branch}`, sha, before])
@@ -192,8 +193,12 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     const base = typeof body.base === 'string' && body.base ? body.base : repo.defaultBranch
     if (body.files !== undefined && !validFiles(body.files)) return json({ message: FILES_WANTED }, 400)
     ensureHeadBranch(s, repo.fullName, head, base)
-    if (body.files) commitOnBranch(s, repo.fullName, head, body.files as Record<string, string | null>, title)
-    const p = s.createPull(repo.fullName, { title, body: typeof body.body === 'string' ? body.body : '', head, base, draft: body.draft === true, author: ctx.author })
+    // PRQ-2: symbolic links, by what they point to
+    if (body.links !== undefined && !validFiles(body.links)) return json({ message: 'links must map paths to what they point to' }, 400)
+    if (body.files || body.links) commitOnBranch(s, repo.fullName, head, (body.files ?? {}) as Record<string, string | null>, title, undefined, body.links as Record<string, string> | undefined)
+    // PRQ-2: opened by somebody else than the App's person
+    const author = typeof body.author === 'string' && body.author ? body.author : ctx.author
+    const p = s.createPull(repo.fullName, { title, body: typeof body.body === 'string' ? body.body : '', head, base, draft: body.draft === true, author })
     p.labels = labelsOf(body.labels)
     if (typeof body.fork === 'string' && body.fork) p.fork = body.fork
     return send(ctx, 'pull_request', pullRequestPayload(s, p, 'opened', b, ctx.author), p.number)

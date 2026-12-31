@@ -125,6 +125,17 @@ const MONTH: Record<AlertKind, Month> = {
       [{ ...REFUNDS, judge: 'ready:leaks-nothing@1' }, '4 00:20', '6 12:20'], [{ day: '2026-12-04' }, '4 07:00', '4 23:00'], [{ day: '2026-12-13' }, '13 07:00', '13 23:00'],
     ],
   },
+  rule_found: {
+    when: { atLeast: 2 },
+    does: [
+      // one alone, one that is not bad enough, and then two within the hour, one of them a text that was not let in
+      ['3 10:00', (at) => w.ruled(at, 'high')], ['3 10:30', (at) => w.ruled(at, 'medium', { runs: 5, rule: 'names-price' })], ['3 11:30', (at) => w.ruled(at, 'high', { runs: 0, texts: 1 })],
+      ['9 10:00', (at) => w.ruled(at, 'high')], ['9 10:40', (at) => w.ruled(at, 'high', { runs: 0, texts: 1 })],
+      // another rule is another alert
+      ['20 08:00', (at) => w.ruled(at, 'critical', { rule: 'asks-card-data', runs: 0, texts: 3 })],
+    ],
+    told: [[{ what: 'rule', rule: 'promises-return' }, '9 10:40', '9 11:00'], [{ what: 'rule', rule: 'asks-card-data' }, '20 08:00', '20 09:00']],
+  },
   connection_away: {
     when: {}, forMinutes: ALERT_NUMBERS.connectionMinutes,
     does: [
@@ -237,8 +248,8 @@ test('each kind comes when it should, and not when it should not', async () => {
   expect(found.length).toBe(told.length)
   // one message for its beginning and one for its end, and one between them on the 15th: the budget that was nearly used is used up
   expect(w.mails.filter(({ subject }) => subject.includes('is used up') && !subject.includes('Over:')).length).toBe(1)
-  // what was found on a day is told once, and nobody hears that the day is over. Of tries that are over there is no end
-  expect(w.mails.length).toBe(told.length + told.filter(({ alert, about, over }) => over !== null && about.day === undefined && alert !== 'tries-over').length + 1)
+  // what was found on a day is told once, and nobody hears that the day is over. Of tries that are over, and of what a rule has found, there is no end
+  expect(w.mails.length).toBe(told.length + told.filter(({ alert, about, over }) => over !== null && about.day === undefined && !['tries-over', 'rule-found'].includes(alert)).length + 1)
   expect(w.mails.map(({ subject }) => subject).filter((subject) => subject.includes('"refunds.refund" of '))).toEqual([
     '[Finance] "refunds.refund" of 2026-12-07 at 02:00 (Europe/Berlin) did not go well, 3 times', '[Finance] "refunds.refund" of 2026-12-21 at 03:00 (Europe/Berlin) failed, and somebody has to go on with it',
   ])

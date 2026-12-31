@@ -166,6 +166,24 @@ areas:
 
 The kind decides, and not the text. An entry that nobody has given a kind is for everybody, so name words for a kind that needs protection, and look through the entries without a kind.
 
+### Kinds for entries from before
+
+An entry that was written before the area had the part `memory`, or before a kind or its words stood in the settings, has no kind. As long as there are such entries, the page **Memory** says how many. An operator gives them one with **Give them a kind**. That happens once, in the background, and the page can be closed.
+
+1. **First the words** that the settings name for a kind. That costs nothing.
+2. **Then a model** reads the entries that are left, 20 in one call, and says for each which kind fits or that none does. It sees the text of an entry and nothing about whose it is. It is the model of the role `search-draft`, and without it `main`.
+
+**What it costs stands there before it begins**: the most that all of these calls can cost with the prices in the settings. The person writes how much it may cost, and it never costs more. With 0 only the words say it. In an area without a model, or with one of which nobody knows the price, the page says so, and there too only the words say it.
+
+While it is under way the page shows how many are looked at, how many a word and how many the model has said, and what it has cost. **End it** ends it, and what was said stays. It waits for a person, who presses **Go on**, when the money is used up, when the model has not answered four times in a row (the Runtime asks again after 1, 4 and 16 minutes), or when the settings name no model or no price any more.
+
+- **What a person or a writer has said stays.** Only entries of which nobody has said anything get a kind.
+- **Each entry is looked at once.** When no kind fits, it stays without one and is not asked about again, until somebody writes another text there. New entries of this sort can be there at any time, for example when an agent names no kind. The page then shows the number again.
+- **The rights of a kind hold at once.** When only some may have [entries of a kind](#who-may-have-entries-of-a-kind), the others do not get the entry from this moment on. A person can say something else for each entry.
+- **Nothing gets lost** when a program stops in the middle: another one goes on, and at the most the calls that were under way are paid twice. The money that was set aside for them counts as spent.
+
+As an API: `GET` and `POST /api/v1/areas/{area}/memory-old-kinds`.
+
 ## What programs know
 
 A CRM, a contract system or a tool for the staff knows things that an agent should know in its next case: that this customer has 30 days to pay, that this colleague is on leave. In an area with the part `memory` such a program writes them into the memory by itself, finds what is there, changes it and deletes it.
@@ -292,7 +310,7 @@ Two agents that each remember the same sentence are no mistake, because each of 
 
 ### What was done lately
 
-With `features: [memory]` the Runtime writes down each time an agent, a program or a person does something with the memory of the area, and what it deletes by itself. An operator or an auditor sees it in numbers, for the last 24 hours by the hour and for the last 7 or 30 days by the day, all together and for each agent, and as a list of the last calls.
+With `features: [memory]` the Runtime writes down each time an agent, a program or a person does something with the memory of the area, and what it deletes by itself. An operator or an auditor sees it on the page **Memory** under **Activity**, in numbers, for the last 24 hours by the hour and for the last 7 or 30 days by the day, all together and for each agent, and as a list of the **Last calls**. A press on a number shows it in the chart, and **In numbers** has the same as a table.
 
 | What | Counts |
 | --- | --- |
@@ -308,7 +326,7 @@ The Runtime keeps the lines for 35 days. A line has no text, and not what an age
 
 ### Trying what an agent gets
 
-An operator or an auditor can ask the memory as an agent does. They choose the agent, say whose memory it is, such as the number of a customer, and write a sentence. They see what the agent would get at this moment, in the same order, with the score of each entry: how well it fits the sentence, times its [weight](#what-an-entry-is-and-how-much-it-weighs), times its age. Below stands how many entries the agent does not get, because it may not have entries of their kind.
+An operator or an auditor can ask the memory as an agent does, with the card **Try it** below the entries or on the page of the same name. They choose the agent, say whose memory it is, such as the number of a customer, and write a sentence. They see what the agent would get at this moment, in the same order, with the score of each entry: how well it fits the sentence, times its [weight](#what-an-entry-is-and-how-much-it-weighs), times its age. Below stands how many entries the agent does not get, because it may not have entries of their kind. What they have typed stands in no address, because it can be the number of a customer.
 
 It is the same way that a run takes, so a run that asks the same a second later gets the same. With the key of a case, what programs have written about this case comes to it. Nothing is kept by a try: no line is written, and no entry counts as read. Where the area compares meanings, the sentence goes to the model of the area, as in a run. As an API: `POST /api/v1/areas/{area}/memory-try`.
 
@@ -490,7 +508,7 @@ What was [found after the answer](#what-is-worth-keeping-proposed-after-a-case) 
 
 What programs do is in the record of the area: `memory.program_wrote` says with which key, from which `sources`, how many entries were kept, changed, known already, refused or wait, and which ones. `memory.program_deleted` names the entry. An agent that read entries of programs has them in `memory.used` under `programs`.
 
-What people do is in the record of the area: `memory.proposal_kept` and `memory.proposal_refused` for an answer, `memory.corrected`, `memory.entry_set` for another kind, importance or fading, `memory.entry_deleted`, `memory.deleted` for one memory, `memory.finding_kept` when somebody leaves what the [nightly look](#what-is-wrong-in-the-memory) has found as it is, `memory.deleted_together` for many entries (`what` is `unused`, `subject`, `own` or `found`, with their number), `hold.put` and `hold.ended`. Each names the person and the reason, and none has a text of an entry. An entry that was deleted because of the nightly look has `found`, such as `same`, in the place of a reason, and `stays` names the entry that is left. What somebody does with the entries about themselves needs no reason, and neither do `memory.objected` and `memory.objection_ended`, when they want that nothing is remembered about them and when they take that back.
+What people do is in the record of the area: `memory.proposal_kept` and `memory.proposal_refused` for an answer, `memory.corrected`, `memory.entry_set` for another kind, importance or fading, `memory.entry_deleted`, `memory.deleted` for one memory, `memory.kinds_begun` and `memory.kinds_changed` when somebody lets [entries from before](#kinds-for-entries-from-before) get a kind, goes on with it or ends it, `memory.finding_kept` when somebody leaves what the [nightly look](#what-is-wrong-in-the-memory) has found as it is, `memory.deleted_together` for many entries (`what` is `unused`, `subject`, `own` or `found`, with their number), `hold.put` and `hold.ended`. Each names the person and the reason, where one was asked for, and none has a text of an entry. When the entries from before have been looked at, the Runtime writes `memory.kinds_given` with their numbers and what it has cost. An entry that was deleted because of the nightly look has `found`, such as `same`, in the place of a reason, and `stays` names the entry that is left. What somebody does with the entries about themselves needs no reason, and neither do `memory.objected` and `memory.objection_ended`, when they want that nothing is remembered about them and when they take that back.
 
 Of a [memory service of another company](#a-memory-service-of-another-company) the record of the area has the change of the setting `memoryServices.<service>` with its reason, and `memory.service_key_stored`, `memory.service_key_removed`, `memory.moved` (all entries are there, with their number, and `from` when they stood in another service before), `memory.sent_again`, `memory.deleted_there`, `memory.moved_back` (nothing is left there) `conversation.deleted_there` (copies of conversations, with their number) and `memory.service_given_up`. None has the key or a text.
 
@@ -502,7 +520,7 @@ What is proposed: `src/agent-step/propose-step.ts` asks the model, `src/agent-me
 
 What programs send: `src/agent-memory/programs.ts` (`ProgramMemories`) holds its rules, `owners.ts` says which field of an input means the same as which owner, and `src/store/program-memory.ts` has the queries. A memory of programs is a row of `agent_memories` without a package and an agent, and its `field` is `@customer`. `agent_memory_sent` of `migrations/0210_program_memory.sql` has the keys of the programs as digests, so that the same thing sent twice is one entry. The routes are in `apps/agent-runtime/src/routes/memory-entries.ts`.
 
-What an entry is and how much it weighs: `src/agent-memory/kinds.ts` has the kinds and the rights by kind, `weight.ts` the weight and the score. `kind`, `kind_by`, `importance` and `fades` stand in `agent_memory_state` (`migrations/0222_memory_kinds.sql`), because an entry itself is never written over.
+What an entry is and how much it weighs: `src/agent-memory/kinds.ts` has the kinds and the rights by kind, `weight.ts` the weight and the score. `kind`, `kind_by`, `importance` and `fades` stand in `agent_memory_state` (`migrations/0222_memory_kinds.sql`), because an entry itself is never written over. `old-kinds.ts` gives entries from before a kind: `KindDesk` is what people do, and `KindSorter` does the work. The table is `agent_memory_kind_jobs` of `migrations/0231_kinds_for_old_entries.sql`, and the queries are in `src/store/memory-kinds.ts`. `src/agent-memory/__tests__/kinds-set.ts` has 200 entries in four languages with the kind that is right for each, by which a change of the words for the model is measured.
 
 What is wrong in it: `src/agent-memory/alike.ts` finds the pairs and has the words for the model, `health.ts` (`MemoryHealth`) goes through an area at night, and `repairs.ts` (`MemoryRepairs`) does what a person has decided. The tables are `agent_memory_looks`, how far the look of an area is, and `agent_memory_findings`, of `migrations/0226_memory_health.sql`, and the queries are in `src/store/memory-health.ts`. `src/agent-memory/__tests__/alike-set.ts` has 180 entries with 20 pairs, by which a change of the rules is measured. In the program, it is `apps/agent-runtime/src/memory-health-part.ts`.
 

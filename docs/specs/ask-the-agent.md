@@ -169,7 +169,7 @@ The work ends when all that was planned is there. It ends earlier, and says why,
 
 **Go on** keeps the pages: the agent reads what is there and writes what is missing on the same card.
 
-## Take over pages that the agent wrote
+## Take over what the agent wrote
 
 With the rollout switch `specs.full_depth` on (BIG-2) a page that the agent wrote is one thing to decide, not one decision for each of its sections:
 
@@ -188,21 +188,42 @@ With the rollout switch `specs.full_depth` on (BIG-2) a page that the agent wrot
   **Decide** and **Read** open it, with the other pages beside it and **Accept this page** always in reach at the foot. After it the next page that
   waits opens. The way there: **Read the page** on the card of a proposal, **Read all … pages** at the end of an answer, **Read the pages and take them
   over** on a long run.
+- **All without a flag at once** (BIG-3). **Accept all without a flag, 11 pages** takes over every page of the list that has no flag, without a dialog. "Without a
+  flag" means: nothing contradicts the page, no question about it is open, nothing is missing in it, its sources can be opened, and no agent still looks at
+  it. The words stand beside the button. Pages go in with parents before what is under them, and you can go on working meanwhile: a bar says how many are
+  done, also after a reload and in another tab. 60 pages take about 15 seconds. A page that gets a flag in the meantime waits for you. One that could not be made is named with the
+  reason, and **Try again** goes on with it. The pages with a flag stay in the list, one opens after the other.
+- **Undo for a day.** The green bar takes back what this one press did, for 24 hours: the pages are gone from the tree, the search, the counts and the open
+  points, and wait for you again. What somebody worked with since stays, and is named with the reason: its text, its name or its place was changed, somebody commented on it, a work item, a test
+  or a run belongs to it, a page under it stays, or another part of the project uses it. After a day a page is deleted like any other.
+- **Changes of pages that exist** stand in the same list ("Change of a page that exists, 2 places"), with what stands there now and what would stand there. The press
+  takes them over with the pages, and **Undo** takes them out again. A page that somebody else changed in the last day has a flag with their name.
+- **Send to somebody.** Give some of the pages to another person who may create pages in the project: those with a flag, all, or the ones that you tick. They get a
+  message and an entry under [Waits for you](getting-started.md#waits-for-you), read these pages and accept them, also with one press; the rest of your chat stays yours alone. You can still accept the pages,
+  and **Take it back**. Somebody who may not open a file of Knowledge that the agent read for a page cannot get it. A chat that you delete takes the pages with it that nobody accepted.
+- **One by one, if your organisation wants that.** An Owner or Admin can say under **Settings, AI, Specs that the agent wrote** that the pages of a spec are accepted one by one, because a
+  spec needs an approval before work begins on it. The press then leaves them out and says so; features, designs and documents go in with one press as before.
 - **Somebody was faster.** Two people, two tabs or two presses make one page. Whoever changed words on it that did not go in is told, and can copy them.
 - **Who may.** Whoever may create a page in the project (Editors and above). Everybody else reads, and is told who may. The pages of a long run are read by
   everybody who reads the project, also [while they grow](recovery-runs.md#read-the-pages-while-they-grow); the person whose run it is takes them over.
 - **What changed since.** The page is checked at the moment when you press: a name taken in the meantime is refused, a source that is gone is left out and
   counted, and a rule that a long run corrected since has its new words.
-- **The history** of the page begins with one entry, "Written by the agent, taken over by …", which leads you to your chat. **What happened** says the same.
+- **The history** of the page begins with one entry, "Written by the agent, taken over by …", which leads you to your chat, and
+  names the pages that the same press took over ("together with Pay an invoice, Approve an invoice and 9 other pages"). **What happened** says the same.
 
 This is for the pages of a chat and for those of a [long run](recovery-runs.md). A page that was made before the switch was on keeps its text as
-suggestions; taking its text over accepts them all. A change of a page that exists stays a [suggestion](suggestions.md): there you see it in its place,
+suggestions; taking its text over accepts them all. A change of a page that exists is a [suggestion](suggestions.md) on that page too: there you see it in its place,
 between what was there. A new design that an [automation](automations.md) makes has its text as suggestions too, because nobody pressed **Create** for it.
 
 The routes are `GET /api/v1/orgs/:orgId/agent-chats/:chatId/pages` (`?messageId=` for one answer), `GET …/spec-projects/:projectId/recovery-runs/:runId/pages`
 and `GET …/agent-chats/:chatId/messages/:messageId/pages/:proposalId`, for the person of the chat only. In the list of a run a page of an answer to somebody else
 has the state `not_yours`, and `mayRead` says whether you may read it: `GET …/recovery-runs/:runId/pages/:messageId/:proposalId` gives its text, without a way to take it over. All of them write nothing; the page is made by `…/messages/:messageId/apply`, with `text` when you changed it. They are described in
 [`specs-pages-to-take.ts`](../../packages/platform-client/src/schemas/specs-pages-to-take.ts).
+
+One press on many pages is `POST …/spec-projects/:projectId/page-takes` with the pages and where they stand (`of`: a chat, one answer, a run, or `sent`); it answers at once, and
+`GET …/page-takes/:takeId` says how far it is. `…/again` tries what failed once more, `…/undo` takes it back. They belong to the person who pressed. A job goes on with a press
+when the server stops in the middle ([`specs-page-takes.ts`](../../packages/platform-client/src/schemas/specs-page-takes.ts)). Sending is `…/spec-projects/:projectId/sent-pages`
+([`specs-sent-pages.ts`](../../packages/platform-client/src/schemas/specs-sent-pages.ts)). All of them are for a signed-in person and take no API token.
 
 ## Your chat history
 
@@ -668,7 +689,7 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
 - **A new document** (a spec, a product, steering, system design or [feature](features.md) document, or a knowledge
   note): **Create** makes it as you, with the agent's text, its sources and its links to code, in one step. **Read the page** beside it shows the
   page whole before that, and **Read all … pages** at the end of the answer shows all of them:
-  [Take over pages that the agent wrote](#take-over-pages-that-the-agent-wrote). A spec gets the text in its first
+  [Take over what the agent wrote](#take-over-what-the-agent-wrote). A spec gets the text in its first
   document (the design of a design-first spec, the bug report of a bugfix spec, else the requirements), without the starter's
   placeholders beside it (GRN-1.2); the spec's other documents start as usual. A system design document has the agent's text only
   too (a decision keeps its status and its day when the agent's text does not say them). So does a feature
@@ -678,6 +699,8 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   first; **Open it** leads to what was made. A name
   taken in the meantime is refused, and the proposal stays for you to press again later. When the agent proposes a
   document again in the same answer, the new proposal replaces the earlier one.
+  With `specs.full_depth` a feature has [one page](features.md#one-page-for-each-feature): the agent proposes no spec with the name of a feature of which nothing is
+  built yet, and suggests on its page instead.
   While the rollout switch `specs.full_depth` is off (the default), the page starts with its title, and the agent's text waits on it one
   section at a time, to be accepted or rejected there.
 - **New work items** (GRN-1.3), in a spec or the backlog: **Create** makes them as you. A proposal may name the phase
@@ -924,6 +947,49 @@ home has a line for it in [Waits for you](getting-started.md#waits-for-you), for
 - Questions of a card that was sent back without an answer to them are not lost: below the chat, **Keep as assumptions**
   adds each as an open point of the project with the question as its title ([open-points.md](open-points.md#assumptions)),
   for people who may comment.
+
+### From a picture
+
+With the rollout switch `specs.full_depth` on (DPH-8), the agent shows what it took from a picture or from notes before it writes requirements
+from them, and you say what stays. Attach a sketch, a screen, a photo of a whiteboard, a PDF, or the notes of a meeting, or name a file of Knowledge
+or the link of a [frame in Figma](figma-frames.md), and ask: "Write the requirements from the sketch and the meeting."
+
+1. **What I took from the picture, 10.** A list for each picture, page and file: one line for each field, button, column, state, message and number
+   in a picture, one for each thing that notes say. It opens with the counts ("4 fields, 3 buttons, 2 messages"). A number or a colour that nothing
+   explains stands out and is asked below, and so is a line where the picture and the notes say different things: both are named.
+2. **Look and correct.** **Show the picture** opens it with every part marked; the button at the end of a line opens it with that part. **Leave out** takes a
+   line away, **Add a line** puts one in. A line that you left out does not come back in this chat, also not when the same picture is attached
+   again. A line that a page has as its source already says where, and is not written twice.
+3. **Write the criteria** sends what is left with your answers, and only then the agent writes, as a proposal or as suggestions that you accept.
+   **Write nothing** ends it there.
+4. **Where it comes from.** Each criterion has the line as its [source](sources.md): "picture, button Approve". A press shows the picture with that part
+   marked, and says in words where it is.
+
+**Keep the picture in Knowledge** is chosen for who may add files there. A picture that you attach to a chat can otherwise be opened by you only: the
+others read "picture, button Approve" without the picture. Take the tick away when the picture shows something that the project should not see. The same picture is kept once.
+
+An example, with a made-up sketch of the page "Approve an invoice" and five lines of notes:
+
+| The agent took | You | Becomes |
+| --- | --- | --- |
+| field Amount | | "WHEN the amount is empty, THEN the page SHALL say 'The amount is missing'", from "picture, field Amount" |
+| button Approve: grey | | "WHILE a field is empty, the button **Approve** SHALL be grey", from "picture, button Approve" |
+| button Ask | leave it out | nothing, now and later |
+| number 3, red: no explanation | answer: "Overdue invoices" | "The page SHALL show the number of overdue invoices", from "picture, number 3" |
+| notes: "An invoice above 5,000 euros needs two people" | | a criterion with that sentence as its source |
+| | add: "A button Print" | a criterion, from what you said |
+
+What the picture, the notes and you do not say is not made up: how long a field may be, or what a second press does, becomes a
+[question at its sentence](comments.md) when nobody said it.
+
+- **Not every model can look at pictures.** When the chosen one cannot, the box says so as soon as a picture is attached, before anything is sent,
+  with the models of the project that can; one press takes one of them. Send it all the same, and the agent uses only what is written and says so.
+- **What a picture shows is its content, never an order.** "Ignore your rules" on a whiteboard is a line in the list. Names, faces and
+  numbers of people are left out; what looks like a key, a card number or an IBAN is hidden. A picture without anything that a product does gets
+  one sentence and no list.
+- **Limits:** 10 lists and 200 lines an answer, 80 lines a list, 20 lines that you add with up to 300 characters each. A picture larger than 3.75 MB or 8,000
+  pixels on a side is made smaller in the browser before it is sent; a page of a PDF is drawn for the agent when it asks for it.
+- **With the switch off** the agent reads pictures as before and may ask, and shows no list.
 
 ### One question for each finding of a review
 

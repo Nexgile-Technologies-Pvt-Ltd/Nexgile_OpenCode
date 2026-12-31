@@ -7,6 +7,8 @@ import type {
   CODE_REPOSITORIES_ROUTES,
   MODEL_WORDS_ROUTES,
   SPECS_AGENT_CHAT_ROUTES,
+  SPECS_PAGE_TAKE_ROUTES,
+  SPECS_SENT_PAGE_ROUTES,
   SPECS_PAGES_TO_TAKE_ROUTES,
   SPECS_AGENT_JOB_ROUTES,
   SPECS_APPROVAL_ROUTES,
@@ -135,6 +137,8 @@ import { approvalHandlers } from './approvals.ts'
 import { attachmentHandlers } from './attachments.ts'
 import { agentChatHandlers } from './agent-chat/handlers.ts'
 import { pagesToTakeHandlers } from './agent-chat/pages-to-take-routes.ts'
+import { sentPageHandlers } from './page-sends/routes.ts'
+import { pageTakeHandlers } from './page-takes/routes.ts'
 import { agentJobHandlers } from './agent-jobs/handlers.ts'
 import { statusProposalHandlers } from './agent-jobs/status-proposal-handlers.ts'
 import { checksHandlers } from './checks/handlers.ts'
@@ -296,6 +300,8 @@ export function specsHandlers(
     typeof SPECS_STATUS_PROPOSAL_ROUTES &
     typeof SPECS_AGENT_CHAT_ROUTES &
     typeof SPECS_PAGES_TO_TAKE_ROUTES &
+    typeof SPECS_PAGE_TAKE_ROUTES &
+    typeof SPECS_SENT_PAGE_ROUTES &
     Pick<typeof MODEL_WORDS_ROUTES, 'specs.modelWords.get'> &
     typeof SPECS_CHECKS_ROUTES &
     typeof SPECS_APPROVAL_ROUTES &
@@ -425,6 +431,8 @@ export function specsHandlers(
     ...statusProposalHandlers(deps),
     ...agentChatHandlers(deps),
     ...pagesToTakeHandlers(deps),
+    ...pageTakeHandlers(deps),
+    ...sentPageHandlers(deps),
     ...checksHandlers(deps),
     ...approvalHandlers(deps),
     ...approvalTemplateHandlers(deps),

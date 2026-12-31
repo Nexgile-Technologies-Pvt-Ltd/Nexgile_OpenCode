@@ -1,6 +1,6 @@
 import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } from './boxes.ts'
 import type { ApprovalDecision } from './approvals.ts'
-import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
+import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding, Judging } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
 import type { WayStep } from './questions.ts'
 import type { TextFits } from './fit.ts'
@@ -1581,8 +1581,10 @@ interface ContentChecked {
   found: ContentFinding[]
   /** What can hurt people, by subject, with its worst level. Never a word of it. */
   harms?: HarmFinding[]
-  /** What servers of the company said, with their reasons. */
+  /** What servers of the company said, with their reasons, and what a model found against rules in words. */
   checks?: CheckFinding[]
+  /** Of the model that judges rules in words: its cost is a part of the cost of the run. */
+  judging?: Judging
   marks: ContentMark[]
   gaps: ContentGap[]
   /** From here on, an action of the run that changes something waits for a person. */

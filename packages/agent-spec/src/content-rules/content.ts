@@ -1,7 +1,11 @@
 /** What an area says about texts, as people write it: in the settings file, on a page, and in the rules of an organisation. */
 import { z } from 'zod'
 import { OnlyTopicsSchema, SenseSchema } from './fit.ts'
+import { JudgedSchema } from './judged/format.ts'
+import { QUESTION_IDS } from './judged/questions.ts'
 import { whyNoPattern } from './pattern.ts'
+import { FollowSchema, SeveritySchema } from './severity-schema.ts'
+import { BY_SEVERITY, isTableInOrder, SEVERITIES } from './severity.ts'
 import { SourcesRuleSchema } from './sources.ts'
 import {
   CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_ANSWERS, HARM_LEVELS, HARM_RULES, harmLevels, isInOrder, LONGEST_READABLE, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS, READABLE_MOST,
@@ -25,21 +29,35 @@ const ownFields = {
     const why = whyNoPattern(source)
     if (why !== null) ctx.addIssue({ code: 'custom', message: why, input: undefined })
   }).optional(),
-  then: z.enum(CONTENT_RULES).default('hide'),
+  /** `by_severity`: what the table under `severity.then` says for its severity (GRD-4). */
+  then: z.enum([...CONTENT_RULES, BY_SEVERITY]).default('hide'),
   places: partly(CONTENT_PLACES, z.enum(CONTENT_RULES)).optional(),
+  severity: SeveritySchema.optional(),
 }
+const needsSeverity = { message: `is "${BY_SEVERITY}", and no "severity" stands beside it`, path: ['then'] }
+const saysHowBad = ({ then, severity }: { then?: unknown; severity?: unknown }): boolean => then !== BY_SEVERITY || severity !== undefined
 const needsOne = [({ words, pattern }: { words?: unknown; pattern?: unknown }) => words !== undefined || pattern !== undefined, 'needs "words" or "pattern"'] as const
 /** Words and a pattern of somebody's own, which are found beside the kinds that the Runtime knows. */
-export const OwnRuleSchema = z.strictObject(ownFields).refine(...needsOne)
+export const OwnRuleSchema = z.strictObject(ownFields).refine(...needsOne).refine(saysHowBad, needsSeverity)
 /** The same in the rules of an organisation. `secret`: who only reads the rules sees the name, and not what is looked for. */
-export const OrganizationOwnRuleSchema = z.strictObject({ ...ownFields, secret: z.boolean().optional() }).refine(...needsOne)
+export const OrganizationOwnRuleSchema = z.strictObject({ ...ownFields, secret: z.boolean().optional() }).refine(...needsOne).refine(saysHowBad, needsSeverity)
 
 /** A subject that nobody shall hear or speak about. The model with the role `judge` says whether a text is about it. */
 export const TopicSchema = z.strictObject({
   name: OwnName,
   about: z.string().trim().refine((sentence) => sentence.length >= 10, 'needs a sentence that says what belongs to it').max(1_000, 'has more than 1,000 characters'),
   places: z.array(z.enum(CONTENT_PLACES)).min(1).optional(),
-  then: z.enum(TOPIC_RULES).default('refuse'),
+  then: z.enum([...TOPIC_RULES, BY_SEVERITY]).default('refuse'),
+  severity: SeveritySchema.optional(),
+}).refine(saysHowBad, needsSeverity)
+
+/** How bad a find is, and what follows from it (GRD-4): one table for every rule that says `by_severity`, and for all that a model judges. */
+export const SeverityRulesSchema = z.strictObject({
+  then: partly(SEVERITIES, FollowSchema).refine((table) => isTableInOrder(table), 'treats a worse find with less care than one of a smaller severity').optional(),
+  /** Who decides where a person is asked. */
+  asks: Role.optional(),
+  /** Another severity than the usual one, of a kind of value, a mark or a ready question. */
+  of: partly([...CONTENT_SHAPES, ...ORDER_MARKS, ...QUESTION_IDS], SeveritySchema).refine((of) => Object.keys(of).length > 0, 'names nothing').optional(),
 })
 
 /** One rule for every level, or one from a level on: `medium: refuse` lets a low one through. */
@@ -74,12 +92,17 @@ const contentFields = {
   onlyTopics: OnlyTopicsSchema.optional(),
   /** What becomes of a text by which nobody means anything (GRD-5). An empty one asks again in a friendly way. */
   sense: SenseSchema.optional(),
+  severity: SeverityRulesSchema.optional(),
+  /** What the model of the area judges: the questions of laws and standards, and rules in words (GRD-4). */
+  judged: JudgedSchema.optional(),
 }
 /** What happens with personal data, keys and hidden orders in texts, and with texts that can hurt people. */
 export const ContentSchema = z.strictObject({
   ...contentFields,
   /** Several, when a page of the Runtime was written on top of the settings file: a text has to belong to a topic of each list. */
   onlyTopics: z.union([OnlyTopicsSchema, z.array(OnlyTopicsSchema).min(1).max(5)]).optional(),
+  /** Several, when some questions are asked in other places than the others. */
+  judged: z.union([JudgedSchema, z.array(JudgedSchema).min(1).max(20)]).optional(),
 })
 export type Content = z.input<typeof ContentSchema>
 /** The same, for the rules of an organisation. */

@@ -253,7 +253,7 @@ export function thingsOf(walk: Walk): { things: Map<string, Thing>; edges: Conne
       }
       case 'work_item': {
         const i = details.items.get(id)
-        return i ? { ref, kind, key: `${project.key}-${i.number}`, title: i.title, state: i.status, fact: i.statusName ? { code: 'status', name: cut(i.statusName, 40) } : null, place: {} } : null
+        return i ? { ref, kind, key: `${project.key}-${i.number}`, title: i.title, state: i.status, fact: i.fromPast ? { code: 'from_past' } : i.statusName ? { code: 'status', name: cut(i.statusName, 40) } : null, place: {} } : null
       }
       case 'theme': {
         const h = details.themes.get(id)
@@ -358,6 +358,8 @@ function compareThings(a: Thing, b: Thing): number {
   if (a.step !== b.step) return a.step - b.step
   if (a.kind !== b.kind) return CONNECTION_KINDS.indexOf(a.kind) - CONNECTION_KINDS.indexOf(b.kind)
   if (!a.node || !b.node) return a.node ? -1 : b.node ? 1 : a.id < b.id ? -1 : 1
+  const past = (x: Thing) => (x.node?.fact?.code === 'from_past' ? 1 : 0)
+  if (past(a) !== past(b)) return past(a) - past(b)
   if (a.node.place.anchor && b.node.place.anchor && a.node.place.documentId === b.node.place.documentId) return compareAnchorIds(a.node.place.anchor, b.node.place.anchor)
   return numberOf(a.node.key) - numberOf(b.node.key) || a.node.title.localeCompare(b.node.title, 'en') || (a.id < b.id ? -1 : 1)
 }

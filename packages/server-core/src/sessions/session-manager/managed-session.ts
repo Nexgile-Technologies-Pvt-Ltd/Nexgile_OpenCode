@@ -22,7 +22,7 @@ import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
 import type { Session, FileAttachment, SendMessageOptions, BoundPr, PrMonitorState } from '@nexgile/shared/protocol'
 import type { BudgetWait, SpecReviewRecord } from '@nexgile/shared/sessions'
 import { endsStopped } from '@nexgile/shared/sessions/turn-stopped'
-import type { TurnInFlight } from './unfinished-turn'
+import type { TurnInFlight, UnheardMessages } from './unfinished-turn'
 import { tokenUsageNow } from './turn-usage-count'
 import type { Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
@@ -273,6 +273,8 @@ export interface ManagedSession {
   budgetWait?: BudgetWait
   /** The budget that stopped the running turn. */
   turnBudgetEnd?: BudgetEndNotice
+  // The messages that this process gives the agent, or (after a start) that one which stopped was giving it (persisted; unfinished-turn.ts)
+  unheard?: UnheardMessages
   // Spec mode: the document the user last asked to keep refining, by absolute path, as a hash:
   // spec_checkpoint refuses it unchanged (per session object, like planKeptAt)
   specKeptForRevision?: Map<string, string>
@@ -399,6 +401,8 @@ export interface ManagedSession {
   tokenRefreshManager: TokenRefreshManager
   // Metadata for sessions created by automations
   triggeredBy?: { automationName?: string; automationId?: string; event?: string; timestamp?: number; depth?: number; startId?: string }
+  /** The agent is being made: whoever wants it waits (`getOrCreateAgent`). */
+  agentInMaking?: Promise<unknown>
   // Promise that resolves when the agent instance is ready (for title gen to await)
   agentReady?: Promise<void>
   agentReadyResolve?: () => void

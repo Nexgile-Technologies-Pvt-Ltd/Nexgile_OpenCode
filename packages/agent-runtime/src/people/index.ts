@@ -12,6 +12,7 @@ export { type FilesToSendOptions, MOST_TO_LOOK_THROUGH, StoredFilesToSend } from
 export { peopleNamed } from './change.ts'
 export { missedBy, missedOf, type Missed } from './missed.ts'
 export { HARM_TROUBLE, tellOfRefused, tellsOfHarm } from './harm.ts'
+export { nameOfFind, RULE_TROUBLE, tellOfNotLetIn, tellsOfRules } from './rules.ts'
 export { InboxClockwork, type ClockworkOptions, type Round } from './clockwork.ts'
 export { OPERATOR_ROLE, type OutsideParts, type PeopleDeps, type PeopleLog, type RecordInTx } from './deps.ts'
 export { type AskedWords, askedWords } from './asked-words.ts'

@@ -145,7 +145,7 @@ export async function nameIsFree(parts: FunctionParts, name: string, folder: str
   if (all.some((one) => one.id !== except && one.name === name)) throw new BadInput(`This folder has something with the name "${name}" already. Take another name, or say in "sameName" that both can be there.`)
 }
 export const folderIn = ({ folder }: JsonObject): string => (isText(folder) ? folder.trim() : 'root')
-function nameIn(name: Json | undefined, usual?: string): string {
+export function nameIn(name: Json | undefined, usual?: string): string {
   const wanted = (isText(name) ? name : (usual ?? '')).replace(/[\r\n]+/g, ' ').trim()
   if (wanted === '') throw new BadInput('It needs a name.')
   return wanted
@@ -164,7 +164,7 @@ async function madeBefore(parts: Asks, id: string): Promise<DriveFile> {
   if (made === null) throw new TypeError('Drive says that the file is there, and does not show it.')
   return made
 }
-const NEW = { ...EVERYWHERE, fields: FIELDS }
+export const NEW = { ...EVERYWHERE, fields: FIELDS }
 
 const makeFolder: AppFunction = async (parts) => {
   const [name, folder] = [nameIn(parts.input.name), folderIn(parts.input)]

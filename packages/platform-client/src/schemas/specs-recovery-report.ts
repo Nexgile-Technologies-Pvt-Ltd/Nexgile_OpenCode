@@ -230,6 +230,8 @@ export const RecoveryReport = z.strictObject({
   product: z.string(),
   /** The reader may not read the whole project: it is the report of the pages that they may open, without the numbers of the rest and without the code. */
   isPart: z.boolean(),
+  /** WHL-7: of a product that nobody had built when the run began: there was no code that a document could contradict. */
+  newProduct: z.literal(true).optional(),
   /** While it works there is a report as well, of what is written until now: the page of the run shows its lines (WHL-4). */
   state: z.enum(['running', 'done', 'stopped', 'paused', 'failed']),
   early: z.enum(RECOVERY_REPORT_EARLY).nullable(),

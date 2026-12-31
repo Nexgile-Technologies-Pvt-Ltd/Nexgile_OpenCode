@@ -6,25 +6,28 @@
  * that have the words as their name (`boxEntries`), then "See all results", which opens the search page with the words (so does Enter with no result chosen). Up and Down choose a
  * result, Enter opens it, Escape closes the list. Results are the ones the server answers for this person; snippets
  * are text with `<mark>` (`Snippet.tsx`). A search stopped at 3 s says `specs.search.errors.timeout`; PostgreSQL down
- * says `specs.project.errors.unavailable`. When nothing holds all of the words, the list says so above what holds the most of them.
+ * says `specs.project.errors.unavailable`. With `specs.full_depth` (EAS-5) it shows the first result of three kinds, of the same search as the page. When nothing holds all of the words, the list says so above what holds the most of them.
  */
 import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search } from 'lucide-react'
-import type { SpecsSearchNamed, SpecsSearchResult } from '@nexgile/platform-client'
+import type { SearchEverywhereItem, SpecsSearchNamed, SpecsSearchResult } from '@nexgile/platform-client'
 import { isMac } from '@/lib/platform'
+import { useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { KeyBadge } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { searchPath } from '../paths'
+import { firstOfKinds, itemKeyOf, keyOf, kindOf, projectOf, titleOf, urlOf } from './everywhere/model'
+import { useEverywhere } from './everywhere/useEverywhere'
 import { openSearchResult } from './jump'
 import { boxEntries, BOX_RESULTS, fromFirstMark, hasOnlyFilters, KIND_KEYS, namedTells, resultPlace, resultTells, resultTitle, searchableQuery, searchShortcutLabel } from './model'
 import { NamedLine } from './NamedThings'
 import { useSearchShortcut } from './search-shortcut'
 import { Snippet } from './Snippet'
-import { useSpecsSearch, type SpecsSearchState } from './useSpecsSearch'
+import { IDLE_SEARCH, useSpecsSearch, type SpecsSearchState } from './useSpecsSearch'
 
 export interface SearchBoxViewProps {
   shortcutBadge?: boolean
@@ -41,6 +44,7 @@ export interface SearchBoxViewProps {
   onBlur(): void
   onOpen(result: SpecsSearchResult): void
   onOpenNamed(thing: SpecsSearchNamed): void
+  onOpenFound(item: SearchEverywhereItem): void
   onSeeAll(): void
   onActive(index: number): void
 }
@@ -65,8 +69,26 @@ function BoxResult({ result, tell }: { result: SpecsSearchResult; tell: string |
   )
 }
 
+/** EAS-5: the first result of its kind. */
+function BoxFound({ item }: { item: SearchEverywhereItem }) {
+  const { t } = useTranslation()
+  const project = projectOf(item)
+  const key = itemKeyOf(item)
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <span className="text-label-sm text-foreground/70">{t(kindOf(item))}</span>
+        {project.key && <KeyBadge projectKey={project.key} />}
+        {key && <span className="shrink-0 font-mono text-label-sm">{key}</span>}
+        <span className="min-w-0 font-medium wrap-anywhere" data-search-title="">{titleOf(t, item)}</span>
+      </div>
+      {item.kind !== 'named' && <Snippet snippet={fromFirstMark(item.kind === 'passage' ? item.hit.snippet : item.snippet)} className="line-clamp-2" />}
+    </div>
+  )
+}
+
 /** The box without its data hooks (unit tests render it with `react-dom/server`). */
-export function SearchBoxView({ value, open, active, state, mac, shortcutBadge, inputRef, onChange, onKeyDown, onFocus, onBlur, onOpen, onOpenNamed, onSeeAll, onActive }: SearchBoxViewProps) {
+export function SearchBoxView({ value, open, active, state, mac, shortcutBadge, inputRef, onChange, onKeyDown, onFocus, onBlur, onOpen, onOpenNamed, onOpenFound, onSeeAll, onActive }: SearchBoxViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const listId = `${id}-list`
@@ -136,17 +158,17 @@ export function SearchBoxView({ value, open, active, state, mac, shortcutBadge, 
           {shown &&
             results.map((entry, index) => (
               <li
-                key={entry.instead !== undefined ? 'instead' : entry.named ? `${entry.named.kind}:${entry.named.objectId}` : `${entry.result.objectType}:${entry.result.objectId}:${entry.result.anchor.block ?? ''}:${index}`}
+                key={entry.instead !== undefined ? 'instead' : entry.found ? keyOf(entry.found) : entry.named ? `${entry.named.kind}:${entry.named.objectId}` : `${entry.result.objectType}:${entry.result.objectId}:${entry.result.anchor.block ?? ''}:${index}`}
                 id={optionId(index)}
                 role="option"
                 aria-selected={active === index}
                 className={`cursor-pointer rounded px-2 py-1.5 ${active === index ? 'bg-accent/10' : 'hover:bg-foreground/5'}`}
                 onMouseDown={event => event.preventDefault()}
                 onMouseEnter={() => onActive(index)}
-                onClick={() => (entry.instead !== undefined ? onChange(entry.instead) : entry.named ? onOpenNamed(entry.named) : onOpen(entry.result))}
-                data-search-option={entry.instead !== undefined ? 'instead' : entry.named ? entry.named.kind : entry.result.objectType}
+                onClick={() => (entry.instead !== undefined ? onChange(entry.instead) : entry.found ? onOpenFound(entry.found) : entry.named ? onOpenNamed(entry.named) : onOpen(entry.result))}
+                data-search-option={entry.instead !== undefined ? 'instead' : entry.found ? (entry.found.tab ?? 'project') : entry.named ? entry.named.kind : entry.result.objectType}
               >
-                {entry.instead !== undefined ? <span className="text-label-sm font-medium wrap-anywhere">{t('specs.search.instead', { query: entry.instead })}</span> : entry.named ? <NamedLine thing={entry.named} tell={namedTell.get(entry.named)} /> : <BoxResult result={entry.result} tell={tells.get(entry.result)} />}
+                {entry.instead !== undefined ? <span className="text-label-sm font-medium wrap-anywhere">{t('specs.search.instead', { query: entry.instead })}</span> : entry.found ? <BoxFound item={entry.found} /> : entry.named ? <NamedLine thing={entry.named} tell={namedTell.get(entry.named)} /> : <BoxResult result={entry.result} tell={tells.get(entry.result)} />}
               </li>
             ))}
           {shown && (
@@ -184,7 +206,12 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon }
   const input = useRef<HTMLInputElement>(null)
   const query = searchableQuery(value)
   // the words in the box are searched whether the list shows or not, so Escape then Down shows the same results
-  const state = useSpecsSearch(org.orgId, query, { limit: BOX_RESULTS, client })
+  const isFullDepth = useSetFlag('specs.full_depth', org.orgId)
+  const ofText = useSpecsSearch(org.orgId, isFullDepth ? '' : query, { limit: BOX_RESULTS, client })
+  const everywhere = useEverywhere(org.orgId, { q: isFullDepth ? query : '', tab: 'all', since: null, place: null }, client)
+  const state: SpecsSearchState = isFullDepth
+    ? { ...IDLE_SEARCH, query: everywhere.q, status: everywhere.status, found: firstOfKinds(everywhere.items), instead: everywhere.items.length === 0 ? (everywhere.page?.instead ?? null) : null, partly: everywhere.page?.partly ?? false, problem: everywhere.problem }
+    : ofText
   const results = boxEntries(state)
   const options = results.length + 1
 
@@ -247,6 +274,12 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon }
     input.current?.blur()
     navigateShell(thing.url)
   }
+  const openFound = (item: SearchEverywhereItem, byKey = false) => {
+    if (item.kind === 'passage') return openResult(item.hit, byKey)
+    close()
+    input.current?.blur()
+    navigateShell(urlOf(item), { byLink: true })
+  }
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Escape') {
       if (open && query !== '') {
@@ -268,6 +301,7 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon }
       event.preventDefault()
       const chosen = open && active >= 0 && active < results.length ? results[active] : undefined
       if (chosen?.instead !== undefined) search(chosen.instead)
+      else if (chosen?.found) openFound(chosen.found, true)
       else if (chosen?.named) openNamed(chosen.named)
       else if (chosen) openResult(chosen.result, true)
       else seeAll()
@@ -288,6 +322,7 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon }
       onBlur={close}
       onOpen={openResult}
       onOpenNamed={openNamed}
+      onOpenFound={openFound}
       onSeeAll={seeAll}
       onActive={setActive}
     />

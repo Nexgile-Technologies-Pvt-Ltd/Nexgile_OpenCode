@@ -272,8 +272,8 @@ async function chatAnswers(q: Question): Promise<Found> {
     with f as (${first(
       q,
       tx.fragment`
-        select m.id, m.org_id, m.chat_id, m.error_code, m.todo -> 'lines' as todo, m.questions, c.context ->> 'documentId' as document_id, l.is_last, coalesce(m.finished_at, m.created_at) as since, l.in_line,
-          case m.status when 'streaming' then case when l.in_line then 'waits' else 'running' end when 'failed' then 'failed' when 'canceled' then 'stopped' else case when m.questions is not null and l.is_last then 'needs_you' else 'done' end end as state
+        select m.id, m.org_id, m.chat_id, m.error_code, m.todo -> 'lines' as todo, m.questions, m.taken is not null as has_lists, c.context ->> 'documentId' as document_id, l.is_last, coalesce(m.finished_at, m.created_at) as since, l.in_line,
+          case m.status when 'streaming' then case when l.in_line then 'waits' else 'running' end when 'failed' then 'failed' when 'canceled' then 'stopped' else case when (m.questions is not null or m.taken is not null) and l.is_last then 'needs_you' else 'done' end end as state
         from spec_agent_chats c join spec_agent_chat_messages m on m.org_id = c.org_id and m.chat_id = c.id and m.role = 'agent'
         cross join lateral (select not exists (select 1 from spec_agent_chat_messages n where n.org_id = m.org_id and n.chat_id = m.chat_id and n.created_at > m.created_at) as is_last,
           m.status = 'streaming' and ${inLine(tx, tx.fragment`'chat:' || m.id`)} as in_line) l
@@ -281,7 +281,7 @@ async function chatAnswers(q: Question): Promise<Found> {
           and (m.status = 'streaming' or (m.finished_at >= ${since} and m.finished_at - m.created_at >= make_interval(secs => ${AGENT_WORK_LIMITS.longAnswerSeconds})))
           and not exists (select 1 from recovery_jobs j where j.org_id = m.org_id and j.message_id = m.id)`,
     )})
-    select f.id, f.state, f.in_line as "inLine", f.since, f.total, f.active, f.error_code as "errorCode", f.chat_id as "chatId", f.document_id as "documentId", coalesce(jsonb_array_length(f.questions), 0) as questions, t.done as "todoDone", t.total as "todoTotal", f.is_last as "isLast"
+    select f.id, f.state, f.in_line as "inLine", f.since, f.total, f.active, f.error_code as "errorCode", f.chat_id as "chatId", f.document_id as "documentId", greatest(coalesce(jsonb_array_length(f.questions), 0), case when f.has_lists then 1 else 0 end) as questions, t.done as "todoDone", t.total as "todoTotal", f.is_last as "isLast"
     from f cross join lateral (
       select count(*) filter (where l ->> 'state' = 'done')::int as done, count(*) filter (where l ->> 'state' <> 'left_out')::int as total from jsonb_array_elements(coalesce(f.todo, '[]'::jsonb)) l) t
     order by ${rankSql(tx)}, f.since desc, f.id`

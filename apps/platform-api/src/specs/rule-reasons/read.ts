@@ -18,9 +18,9 @@ import { peopleOf } from '../parity/reads.ts'
 import { sortingPrice } from '../recovery/run-estimate.ts'
 import { readableOf } from '../recovery/sources.ts'
 import { commitPage } from '../repo-sync/host-pages.ts'
-import { HOLDS, RULES } from '../rule-certainty.ts'
+import { checkableRules, HOLDS, RULES } from '../rule-certainty.ts'
 import { estimateOf } from './estimate.ts'
-import { jobCosts, readCheck, repositoriesOf } from './store.ts'
+import { asksForLines, hasLines, jobCosts, readCheck, repositoriesOf, ruleRows } from './store.ts'
 import { TRIES, worksByItself } from './work.ts'
 
 const L = RULE_REASON_REVIEW_LIMITS
@@ -84,6 +84,13 @@ const FIT_NONE = (tx: OrgTx) => tx.fragment`
   -- the plan of other tickets is in what they ask for
   and not exists (select 1 from tracker_items i join tracker_items c on c.org_id = i.org_id and c.tracker_id = i.tracker_id and c.parent_key = i.key where i.org_id = w.org_id and i.id = w.tracker_item_id)`
 
+/** Of how many rules with a place in the code the history was asked (gather.ts). */
+async function linesRead(tx: OrgTx, projectId: string): Promise<{ done: number; all: number }> {
+  const rules = (await checkableRules(tx, projectId)).filter(hasLines)
+  const known = await ruleRows(tx, projectId)
+  return { done: rules.filter((rule) => !asksForLines(rule, known.get(rule.id))).length, all: rules.length }
+}
+
 export async function ruleReasons(tx: OrgTx, projectId: string, viewer: Viewer): Promise<RuleReasons> {
   const check = await readCheck(tx, { projectId })
   const hidden = await hiddenFrom(tx, projectId, viewer)
@@ -98,6 +105,7 @@ export async function ruleReasons(tx: OrgTx, projectId: string, viewer: Viewer):
   const works = check !== null && worksByItself(check)
   const notRead = check && check.state !== 'reading' ? (await repositoriesOf(tx, projectId)).filter((r) => r.state === 'failed' && !hidden.repositories.has(r.repositoryId)) : []
   const names = await repositoryNames(tx, notRead.map((r) => r.repositoryId))
+  const lines = check?.state === 'reading' && check.turn === 'lines' ? await linesRead(tx, projectId) : null
   const waiting = of('waiting')
   const may = viewer.enabled && viewer.mayEdit
   return {
@@ -112,6 +120,7 @@ export async function ruleReasons(tx: OrgTx, projectId: string, viewer: Viewer):
       startedBy: startedBy && { id: startedBy.id, name: startedBy.name?.slice(0, 200) ?? null },
       endedAt: iso(check.endedAt),
       notRead: notRead.map((r) => ({ repository: names.get(r.repositoryId)?.fullName ?? '', error: r.error! })),
+      lines,
     },
     rules: { all: states.reduce((n, s) => n + s.n, 0), kept: of('kept'), reason: of('reason'), maybe: of('maybe'), none: of('none'), waiting },
     wishes: wishes!,

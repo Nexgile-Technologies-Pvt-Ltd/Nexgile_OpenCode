@@ -29,6 +29,7 @@ import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { answerModelJson } from '../agent-jobs/answer-model.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
 import { countFlags, type WithFlags } from '../flags/stored.ts'
+import { shownLists, type StoredList } from '../taken/lists.ts'
 import type { DraftedFrom } from './drafted-from.ts'
 import type { WithUndo } from './take-back.ts'
 import { helperJson, helpersColumn, type HelperRow } from './helpers.ts'
@@ -114,6 +115,8 @@ export interface AgentChatMessageRow {
   references: StoredReference[]
   /** GRN-2: an answer's Questions card (null: it asked nothing). */
   questions: AgentChatQuestions | null
+  /** DPH-8: what the answer took from pictures and notes, before it writes (null: it showed no lists). */
+  taken: StoredList[] | null
   /** GRN-2: on a person's message that answered or skipped a card, the answers as given (null on any other). */
   answers: AgentChatAnswers | null
   /** AGT-4.2: the files a question carries, as its chips show them (attachments.ts); empty for answers and questions without any. */
@@ -162,7 +165,7 @@ export interface AgentChatMessageRow {
 }
 
 type RawChat = Omit<AgentChatRow, 'context'> & { context: unknown }
-type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'answers' | 'attachments' | 'skills' | 'repositoriesNotRead' | 'codeRead' | 'knowledgeRead' | 'todo' | 'helpers' | 'work' | 'pages'> & {
+type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'taken' | 'answers' | 'attachments' | 'skills' | 'repositoriesNotRead' | 'codeRead' | 'knowledgeRead' | 'todo' | 'helpers' | 'work' | 'pages'> & {
   work: unknown
   pages: unknown
   todo: unknown
@@ -174,6 +177,7 @@ type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citation
   context: unknown
   refs: unknown
   questions: unknown
+  taken: unknown
   answers: unknown
   attachments: unknown
   maxCostUsd: string | null
@@ -202,6 +206,7 @@ const messageOf = ({ refs, attachments, repositoriesNotRead, codeRead, knowledge
   context: r.role === 'person' ? messageContextOf(r.context) : undefined,
   references: r.role === 'person' ? storedReferencesOf(refs) : [],
   questions: Array.isArray(r.questions) && r.questions.length > 0 ? (r.questions as AgentChatQuestions) : null,
+  taken: Array.isArray(r.taken) && r.taken.length > 0 ? (r.taken as StoredList[]) : null,
   answers: r.answers !== null && typeof r.answers === 'object' && !Array.isArray(r.answers) ? (r.answers as AgentChatAnswers) : null,
   attachments: r.role === 'person' ? storedMessageAttachments(attachments) : [],
   skillIds: Array.isArray(r.skillIds) ? r.skillIds : [],
@@ -222,7 +227,7 @@ export const taskColumn = (tx: OrgTx) =>
 const messageColumns = (tx: OrgTx) =>
   tx.fragment`id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
     tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, model_fallback as "modelFallback", answer_model as "answerModel", context, refs,
-    questions, answers, attachments, skill_ids as "skillIds", repositories_not_read as "repositoriesNotRead", code_read as "codeRead", knowledge_read as "knowledgeRead",
+    questions, taken, answers, attachments, skill_ids as "skillIds", repositories_not_read as "repositoriesNotRead", code_read as "codeRead", knowledge_read as "knowledgeRead",
     kept_files as "keptFiles", given_files as "givenFiles", agent_model as "agentModel",
     case when cardinality(given_files) > 0 then coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'documentId', f.document_id)) from knowledge_files f
         join spec_projects a on a.org_id = f.org_id and a.id = f.project_id and a.kind = 'private'
@@ -261,7 +266,7 @@ const chatColumns = (tx: OrgTx) =>
     exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.status = 'streaming') as streaming,
     c.automation_id as "automationId", c.automation_run_id as "automationRunId", c.automation_message_id as "automationMessageId",
     (select a.name from automations a where a.org_id = c.org_id and a.id = c.automation_id) as "automationName",
-    coalesce((select m.role = 'agent' and m.status = 'done' and m.questions is not null from spec_agent_chat_messages m
+    coalesce((select m.role = 'agent' and m.status = 'done' and (m.questions is not null or m.taken is not null) from spec_agent_chat_messages m
               where m.org_id = c.org_id and m.chat_id = c.id and m.status not in ('queued', 'steering')
               order by m.created_at desc, m.id desc limit 1), false) as "needsInput",
     c.pinned_at as "pinnedAt", c.archived_at as "archivedAt", c.last_read_at as "lastReadAt",
@@ -538,6 +543,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     ...(m.context !== undefined ? { context: m.context } : {}),
     ...(m.references.length > 0 ? { references: m.references.map(referenceJson) } : {}),
     ...(m.questions ? { questions: m.questions } : {}),
+    ...(m.taken ? { taken: shownLists(m.taken) } : {}),
     ...(m.answers ? { answers: m.answers } : {}),
     ...(m.attachments.length > 0 ? { attachments: m.attachments } : {}),
     ...(m.skills.length > 0 ? { skills: m.skills } : {}),

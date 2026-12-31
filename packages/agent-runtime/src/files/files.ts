@@ -16,7 +16,8 @@ import {
   RUNTIME_FULL, type WholeRoom, addFile, addFilePart, addTrouble, type AreaActor, type AreaTx, dropFile, dropOldFiles, endFile, endLook, type FileFound, type FileGiver, type FileRow, getFile, getFiles, keepLook, letGoOfLook, settleTroubles, type Store, takeLook, type ToldFile,
 } from '../store/index.ts'
 import { sha256 } from '../store/objects.ts'
-import { folderOfFile, forgetGoneFiles, forgetOne } from './gone.ts'
+import { folderOfFile } from './folder.ts'
+import { forgetGoneFiles, forgetOne } from './gone.ts'
 import { FILE_ID, type FilePlace } from './in-input.ts'
 import { lookInto } from './look.ts'
 import { fileName } from './name.ts'

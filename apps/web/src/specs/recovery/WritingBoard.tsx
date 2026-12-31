@@ -28,7 +28,7 @@ import { usePersonName } from './parts'
 import { money, todoKey } from './product-tree'
 import { Card } from './ProductTreeCards'
 import { isMoving, lineOf } from './run-report'
-import { doingWords, HELPER_KEYS, helperKey, leftBy, minutesOf, needsOf, PAUSED_WORK_REFRESH_MS, pressOf, readyRows, RunWorkStore, share, todoNow, waitingOf, WORK_REFRESH_MS, type ReadyRow } from './run-work'
+import { doingWords, helperName, leftBy, minutesOf, needsOf, PAUSED_WORK_REFRESH_MS, pressOf, readyRows, RunWorkStore, share, todoNow, waitingOf, WORK_REFRESH_MS, type ReadyRow } from './run-work'
 import { LINE_SHEET, LineButton, LineChip, lineSheet, useStateWords, type LinePlace } from './RunReportLines'
 import { LineSheet } from './RunReportSheet'
 import { useAskLine, useReportStore, useSaid } from './use-report-store'
@@ -86,12 +86,14 @@ function Numbers({ run, work, pages, isUnpriced }: { run: RecoveryRun; work: Rec
     ...(written ? [{ name: 'differs', value: formatNumber(written.differs) }] : []),
     { name: 'cost', value: hasNoPrice ? t('specs.agent.price.notKnown') : run.budgetUsd === null ? usd(work.spentUsd) : t('specs.recovery.work.of', { done: usd(work.spentUsd), all: money(run.budgetUsd) }), ...(hasNoPrice || run.budgetUsd === null ? {} : { percent: share(work.spentUsd, run.budgetUsd) }) },
   ]
+  // the last one takes what is left of its row: an empty field reads as a number that is missing
+  const last = `${cells.length % 2 === 1 ? 'col-span-2' : ''} ${['@2xl:col-span-1', '@2xl:col-span-3', '@2xl:col-span-2'][cells.length % 3]} @5xl:col-auto`
   return (
     <section aria-labelledby={id} className={`${SPECS_PANEL} min-w-0`} data-work-numbers="">
       <h3 id={id} className="sr-only">{t('specs.recovery.work.numbers')}</h3>
       <dl className="grid min-w-0 grid-cols-2 gap-px overflow-hidden rounded-xl bg-border @2xl:grid-cols-3 @5xl:grid-flow-col @5xl:grid-cols-none @5xl:auto-cols-fr">
-        {cells.map(({ name, value, percent }) => (
-          <div key={name} className="flex min-w-0 flex-col gap-1 bg-raised px-4 py-3" data-work-number={name}>
+        {cells.map(({ name, value, percent }, i) => (
+          <div key={name} className={`flex min-w-0 flex-col gap-1 bg-raised px-4 py-3 ${i === cells.length - 1 ? last : ''}`} data-work-number={name}>
             <dt className="text-label-sm text-foreground/70">{t(name === 'checked' && run.isNew ? 'specs.recovery.work.new.checked' : `specs.recovery.work.number.${name}`)}</dt>
             <dd className="flex min-w-0 flex-1 flex-col justify-between gap-2">
               <span className="text-label-lg font-semibold tabular-nums wrap-anywhere">{value}</span>
@@ -110,9 +112,8 @@ function HelperMark({ state }: { state: RecoveryHelper['state'] }) {
   return <Icon aria-hidden="true" className={`size-4 shrink-0 ${look}`} />
 }
 
-/** One helper: what it writes, for how long, what it does now, and how far it is. */
 /** Stops one helper, or lets it go on. When its area changed since the last look, it is read again and the press counts once more. */
-function useHelperPress(client: SpecsClient, params: RunParams, store: RunWorkStore, onSaid: (words: string) => void) {
+function useHelperPress(client: SpecsClient, params: RunParams, store: RunWorkStore, isNew: boolean, onSaid: (words: string) => void) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<RecoveryProblem | null>(null)
@@ -131,7 +132,7 @@ function useHelperPress(client: SpecsClient, params: RunParams, store: RunWorkSt
         if (!now || pressOf(now, true) !== what) throw error
         await send(now)
       })
-      onSaid(t(what === 'stop' ? 'specs.recovery.work.stopped' : 'specs.recovery.work.goesOn', { name: helper.name ?? t(HELPER_KEYS[helper.kind]) }))
+      onSaid(t(what === 'stop' ? 'specs.recovery.work.stopped' : 'specs.recovery.work.goesOn', { name: helperName(t, helper, isNew) }))
     } catch (error) {
       setProblem(recoveryProblem(error))
     }
@@ -142,10 +143,11 @@ function useHelperPress(client: SpecsClient, params: RunParams, store: RunWorkSt
 }
 type HelperPress = Omit<ReturnType<typeof useHelperPress>, 'problem'> & { mayPlan: boolean }
 
+/** One helper: what it writes, for how long, what it does now, and how far it is. */
 function HelperCard({ helper, isNew, work, pages, press }: { helper: RecoveryHelper; isNew: boolean; work: RecoveryWork; pages: RecoveryWorkPages | null; press: HelperPress }) {
   const { t } = useTranslation()
   const { state, doing, failed, error } = helper
-  const name = helper.name ?? t(helperKey(helper.kind, isNew))
+  const name = helperName(t, helper, isNew)
   const minutes = minutesOf(helper, work.at)
   const left = state === 'done' ? leftBy(helper, pages) : null
   const said = doing ? doingWords(doing, isNew) : null
@@ -427,7 +429,7 @@ export function WritingBoard({ org, project, client, params, run, userId, seq, i
 
   const [said, onSaid] = useSaid()
   const { asking, problems, onAsk } = useAskLine(reports, onSaid)
-  const { problem: refused, ...press } = useHelperPress(client, params, store, onSaid)
+  const { problem: refused, ...press } = useHelperPress(client, params, store, run.isNew === true, onSaid)
   const sheet = useSheet()
   const shown = sheet?.kind === LINE_SHEET ? sheet : null
   const rest = useRef<HTMLDetailsElement>(null)

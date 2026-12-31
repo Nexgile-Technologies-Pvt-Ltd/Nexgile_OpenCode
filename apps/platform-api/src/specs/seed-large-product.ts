@@ -39,7 +39,10 @@ export interface LargeProductInput {
   designs: number
   specs: number
   shape?: LargeShape
-  /** Each requirement has its number, `REQ-F12-003`, so that a source or a line of code can be named for it. */
+  /**
+   * Each requirement as the agent writes it in full depth: with its number, `REQ-F12-003`, its story, and its criteria below their own heading.
+   * Only so are its requirements and criteria counted, and a source or a line of code can be named for them.
+   */
   numbered?: boolean
   /** The last part of every name, for a second set in one project. */
   suffix?: string
@@ -122,6 +125,7 @@ export function largeFeatureText(title: string, at: number, numbered = false): s
     [
       `### ${numbered ? `${largeRequirementId(at, r)}: ` : ''}${what}`,
       '',
+      ...(numbered ? [`**User Story:** As a customer, I want ${title.toLowerCase()} to do this for me, so that I need not call the shop.`, '', '#### Acceptance Criteria', ''] : []),
       `1. WHEN a customer opens ${title.toLowerCase()} THE SYSTEM SHALL answer within ${1 + ((at + r) % 9)} seconds (${what.toLowerCase()})`,
       `2. WHEN there are more than ${10 * (1 + ((at + r) % 20))} entries THE SYSTEM SHALL show them in pages`,
       `3. IF the entry was changed by somebody else THEN THE SYSTEM SHALL say so, and keep what was typed`,

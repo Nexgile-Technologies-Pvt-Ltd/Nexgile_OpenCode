@@ -165,6 +165,8 @@ test.describe('the features on the map', () => {
       await sheet(page).locator('[data-about-feature]').filter({ hasText: 'Browse and filter' }).click()
       await expect(card(page).locator('h2')).toContainText('Browse and filter')
       await expect.poll(() => strong(page)).toEqual(['Web shop'])
+      await expect(mark(page, 'Pay by card', 'Payment gateway')).toHaveCSS('opacity', '0.5')
+      await expect(mark(page, 'Place an order', 'Web shop')).toHaveCSS('opacity', '1')
       await page.keyboard.press('Escape')
       await expect(page.locator('[data-side-sheet]')).toHaveCount(0)
       await card(page).locator('[data-map-card-close]').click()
@@ -473,6 +475,22 @@ test.describe('the features on the map', () => {
       await page.locator('[data-map-features-again]').click()
       await expect(mark(page, 'Pay by card', 'Payment gateway')).toBeVisible()
       await expect(page.locator('[data-map-features-failed]')).toHaveCount(0)
+    })
+    await test.step('features that take long: the map is there before them, and says that they are on their way', async () => {
+      let answer = (): void => {}
+      const held = new Promise<void>((done) => { answer = done })
+      await page.route('**/design-map/features', async (route) => {
+        await held
+        await route.continue()
+      })
+      await openShown(page, team, shop.url(), named(page, 'Checkout service'))
+      await expect(page.locator('[data-map-reading]')).toBeVisible()
+      await expect(shows(page, 'features')).toHaveAttribute('aria-pressed', 'true')
+      await expect(map(page).locator('[data-map-feature]')).toHaveCount(0)
+      answer()
+      await expect(mark(page, 'Pay by card', 'Payment gateway')).toBeVisible()
+      await expect(page.locator('[data-map-reading]')).toHaveCount(0)
+      await page.unroute('**/design-map/features')
     })
     await test.step('an address with a feature that is not there, and one that says nothing', async () => {
       await openShown(page, team, shop.url('?feature=0198f000-0000-7000-8000-000000000001&on=name:nobody'), map(page))

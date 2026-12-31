@@ -203,7 +203,11 @@ describe('who takes a file in', () => {
     expect(theirs).toMatchObject({ changed: 0, seen: null, problems: [{ message: 'This case is locked. Only whoever may decide in this project changes it.' }] })
     expect(JSON.stringify(theirs)).not.toContain('order 1 ')
     // their own copy has no locked case, and nobody tells them that one is missing
-    expect(await w.look(project, await w.save(project, set, 'as=lines', w.eddie), set, w.eddie)).toMatchObject({ same: 7, missing: 0 })
+    for (const as of ['as=lines', 'as=csv']) {
+      const own = await w.save(project, set, as, w.eddie)
+      expect([own.includes(idOf(1)), own.includes('of order 1 '), own.includes(idOf(2))]).toEqual([false, false, true])
+      expect(await w.look(project, own, set, w.eddie)).toMatchObject({ same: 7, missing: 0, allProblems: 0 })
+    }
     const locked = await w.save(project, set, 'as=lines')
     const other = await w.project('Elsewhere')
     expect(await w.look(other, locked, undefined, w.eddie)).toMatchObject({ added: 7, allProblems: 1 })
@@ -272,6 +276,10 @@ test('ten thousand cases, the most that a project has: as a table and as JSON li
     const other = await w.project(`From ${as}`)
     expect(await timed(`${as} looked at and taken in`, () => w.keep(other, file, { title: 'All of them' }))).toMatchObject({ added: 10_000 })
     expect((await w.set(other)).cases.ready).toBe((await w.page(project)).sets[0]!.cases.ready)
+    if (as === 'csv') continue
+    const [one] = file.split('\n') as [string]
+    const { seen: ofOne, added } = await w.look(other, one)
+    expect([added, refusal(await w.tests(other, '/saved', 'POST', { content: packed(one), seen: ofOne, title: 'One more' }))]).toEqual([1, [422, 'limit_reached', null]])
   }
   console.log(JSON.stringify({ tenThousandCases: took }))
   for (const ms of Object.values(took)) expect(ms).toBeLessThan(30_000)

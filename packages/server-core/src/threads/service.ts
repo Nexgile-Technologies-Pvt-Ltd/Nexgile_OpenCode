@@ -124,6 +124,7 @@ import { ProjectCoordinator, ThreadStartRefusal, type CoordinatorSessions } from
 import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
 import { nobodyBehind, ThreadRunner, type PersonMessageExtra, type ThreadChatSend, type ThreadChecks, type ThreadRunnerSessions } from './runner'
 import { ThreadApps, type ThreadAppsDeps } from './apps'
+import { threadPreviewHost } from './preview-host'
 import type { TryOutBrowser } from './try-out'
 import type { DevServerHost } from '@nexgile/shared/dev-servers'
 import { threadAppCommand, type ThreadAppStatus } from '@nexgile/shared/threads/apps'
@@ -449,6 +450,7 @@ export class ThreadsService {
             this.watchProject(workspaceId, project.config.id)
             void this.prWatcher.poll(workspaceId, project.config.id, threadId)
           },
+          sharePreview: (app) => threadPreviewHost()?.(app),
           keepAwake: (on) => this.host.keepAwake?.(on),
           setSessionTools: (sessionId, tools) => this.host.setSessionTools?.(sessionId, tools),
           // THR-06: Verify threads / Second opinion before review, from the project's settings.
@@ -477,8 +479,10 @@ export class ThreadsService {
           pollMinutes: () => (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).prPollMinutes,
           place: (project, thread) => this.runner.prPlaceOf(project, thread),
           notifyThread: (workspaceId, projectId, threadId, text) => this.runner.notifyFromGitHub(workspaceId, projectId, threadId, text),
+          turnStarted: threadId => this.runner.turnStarted(threadId),
           resolveThread: (workspaceId, projectId, threadId) => this.runner.resolveThread(workspaceId, projectId, threadId, 'coordinator'),
           endMergeGrant: (thread) => this.runner.endMergeGrant(thread.sessionId),
+          lookUpPr: (workspaceId, projectId, threadId) => this.runner.lookUpMissedPr(workspaceId, projectId, threadId),
           followTemplate: (workspaceId, projectId, threadId, target, base) => this.runner.followTemplate(workspaceId, projectId, threadId, target, base),
           changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
           log: this.host.log,

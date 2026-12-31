@@ -275,6 +275,8 @@ export interface HttpMetrics {
   keysRotationLastSuccess: Gauge
   /** GitHub webhook deliveries, by event and outcome: on receipt `accepted`, `duplicate`, `requeued`, `signature_invalid`, `bad_request`; when the job ends `done`, `ignored`, `failed`, `dead` (PLT-05). */
   githubWebhooks: Counter
+  /** Calls to sources with a person's own sign-in (CTL-7), by what came of them. */
+  personSourceCalls: Counter
   /** Calls to GitHub's API, by endpoint id and status (`error` for no answer) (PLT-05). */
   githubApiRequests: Counter
   /** `x-ratelimit-remaining` of GitHub's last answer, by installation (GitHub's id; `app` for App JWT calls) (PLT-05). */
@@ -624,6 +626,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     flagKillSwitchChanges: registry.counter('flags_kill_switch_changes_total', 'Reads that found a kill switch changed, by flag (each instance counts its own).', ['flag']),
     secretsDecrypt: registry.counter('secrets_decrypt_total', 'Decryptions of organisation secrets and keys, by outcome (success or failure).', ['outcome']),
     keysRotationLastSuccess: registry.gauge('keys_rotation_last_success_timestamp', 'When the newest signing key was created (kind signing), in seconds since the epoch.', ['kind']),
+    personSourceCalls: registry.counter('person_source_calls_total', "Calls to sources with a person's own sign-in, by what came of them (CTL-7).", ['outcome']),
     githubWebhooks: registry.counter('github_webhooks_total', 'GitHub webhook deliveries, by event and outcome.', ['event', 'outcome']),
     githubApiRequests: registry.counter('github_api_requests_total', "Calls to GitHub's API, by endpoint id and status.", ['endpoint', 'status']),
     githubRateLimitRemaining: registry.gauge('github_rate_limit_remaining', "GitHub's x-ratelimit-remaining after the last call, by installation.", ['installation']),

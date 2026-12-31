@@ -2,7 +2,7 @@
  * Many real cases become tests in one go (EVA-6, #2191): somebody chooses runs, sees how many of them can be tests, and a program makes these in the background. docs/agents/case-tests.md#many-at-once
  * is the page. The runs that can be chosen are those that the caller sees and may read. What stood in the cases before is in no answer: only what takes its place.
  */
-import { type CaseSetDone, type CaseSetProblem, coveredBy, type CanCover, LONGEST_WHY_BACK, LOOK_AT, NOT_IN_TEST, type RunsToMakeOf, SET_PLANS, type ToLookAt } from '@nexgile/agent-runtime/case-tests'
+import { type CaseSetDone, type CaseSetProblem, coveredBy, type CanCover, LONGEST_WHY_BACK, LOOK_AT, NOTES_OF_TEST, type RunsToMakeOf, SET_PLANS, type ToLookAt } from '@nexgile/agent-runtime/case-tests'
 import {
   CASE_SET_STATES, CASE_TEST_STATES, type CaseSetRow, type CaseSetRunRow, getArea, listCaseSetRuns, listCaseSets, listRoundWorks, listRuns, MOST_IN_SET, SET_LEFT_OUT, SET_RUN_SAYS, SET_RUN_STATES,
 } from '@nexgile/agent-runtime/store'
@@ -182,7 +182,7 @@ const RunInSet = z.object({
   version: z.string().nullable(),
   /** How it ended. */
   result: z.string().nullable(),
-  notes: z.array(z.enum(NOT_IN_TEST)),
+  notes: z.array(z.enum(NOTES_OF_TEST)),
   /** A server of the company, or a rule of the area, wants that a person looks at it. */
   asks: z.boolean(),
   words: z.enum(WORDS),
@@ -196,7 +196,7 @@ async function shownRuns(runtime: Runtime, area: string, rows: readonly CaseSetR
   const byId = new Map(runs.map((run) => [run.id, run]))
   return rows.map(({ run, state, reason, test, testState, sameAs, says, workflow, version, result, notes, asks }) => ({
     run, ...runNames(byId.get(run)), state, reason, test, testState, sameAs: sameAs === null ? null : { run: sameAs, ...runNames(byId.get(sameAs)) }, says, workflow, workflowTitle: workflow === null ? null : titles(of, workflow), version, result,
-    notes: notes as Array<(typeof NOT_IN_TEST)[number]>, asks, words: words.get(run)!,
+    notes: notes as Array<(typeof NOTES_OF_TEST)[number]>, asks, words: words.get(run)!,
   }))
 }
 

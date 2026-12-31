@@ -226,6 +226,7 @@
         { "id": "specs-doubled", "metric": "specs.doubled", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "the same, there twice" },
         { "id": "specs-tree", "metric": "specs.tree_problems", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "mistakes in the tree of the features" },
         { "id": "specs-leaks", "metric": "specs.leaks", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "routes that answered somebody of another organisation" },
+        { "id": "specs-logged", "metric": "specs.logged", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "lines in the logs with a secret, or with what somebody wrote" },
         { "id": "specs-answers-missing", "metric": "specs.answers_missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "questions to the agent without an answer" },
         { "id": "specs-neighbour-p95", "metric": "specs.neighbour.p95_ms", "op": "<", "value": 1000, "unit": "ms", "source": "driver", "describe": "a page of the other organisation beside the forty people, p95" },
         { "id": "specs-runs", "metric": "specs.runs", "op": "==", "value": 3, "unit": "count", "source": "driver", "describe": "long runs that came to their end beside the forty people" },

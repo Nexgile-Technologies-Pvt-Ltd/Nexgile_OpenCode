@@ -1,6 +1,6 @@
 /** RUL-1: writing the ids of a feature's rules, and settling the ids of a text an agent wrote. */
 import { describe, expect, test } from 'bun:test'
-import { droppedRuleIds, highestNumbers, idsOfPassage, repeatedRuleIds, replaceRuleIds, ruleIdsOf, rulePrefixFor, rulesWithoutId, settleRuleIds, writeRuleIds } from '../feature-rule-ids.ts'
+import { droppedRuleIds, highestNumbers, idsOfPassage, misplacedRequirements, repeatedRuleIds, replaceRuleIds, ruleIdsOf, rulePrefixFor, rulesWithoutId, settleRuleIds, writeRuleIds } from '../feature-rule-ids.ts'
 import { parseFeatureRules } from '../feature-rules.ts'
 import { newFeatureMarkdown } from '../features.ts'
 
@@ -118,5 +118,22 @@ describe('an agent answers with a new text', () => {
     const base = FEATURE('- One rule.', 'Another rule.')
     expect(settleRuleIds(base, base.replace('One', 'REQ-ONE-001: One'))).toEqual({ markdown: base, restored: 0, fresh: [] })
     expect(settleRuleIds(base, base)).toEqual({ markdown: base, restored: 0, fresh: [] })
+  })
+})
+
+describe('a requirement outside the sections of rules (DPH-7)', () => {
+  const REQUIREMENT = "### REQ-BSK-001: Find the basket again\n\n**User Story:** As a customer, I want it, so that I go on.\n\n#### Acceptance Criteria\n\n1. WHEN a customer signs in THEN the shop SHALL show the basket.\n"
+  test('is found where nothing would count it: on a page without sections, under another heading, and as a section of its own', () => {
+    expect(misplacedRequirements('# Basket\n', `# Basket\n\n${REQUIREMENT}`)).toEqual(['REQ-BSK-001: Find the basket again'])
+    expect(misplacedRequirements('', `# Basket\n\n## Open points\n\n${REQUIREMENT}`)).toEqual(['REQ-BSK-001: Find the basket again'])
+    expect(misplacedRequirements('', `# Basket\n\n## Requirements\n\n${REQUIREMENT.replace('###', '##')}`)).toEqual(['REQ-BSK-001: Find the basket again'])
+    expect(misplacedRequirements('', '# Basket\n\n### Requirement 1: Find the basket again\n')).toEqual(['Requirement 1: Find the basket again'])
+  })
+  test('is none in the sections, in each language and also under "Not live", in a code block, or when it stood there before', () => {
+    for (const heading of ['Requirements', 'Anforderungen', 'Behaviour and rules', 'Regeln']) expect(misplacedRequirements('', `# Basket\n\n## ${heading}\n\n${REQUIREMENT}`), heading).toEqual([])
+    expect(misplacedRequirements('', `# Basket\n\n## Requirements\n\n### Not live\n\n#${REQUIREMENT}`)).toEqual([])
+    expect(misplacedRequirements('', `# Basket\n\n\`\`\`md\n${REQUIREMENT}\`\`\`\n`)).toEqual([])
+    expect(misplacedRequirements(`# Basket\n\n${REQUIREMENT}`, `# Basket\n\n${REQUIREMENT}\nMore words.\n`)).toEqual([])
+    expect(misplacedRequirements('', '# Basket\n\n## Overview\n\nSee REQ-BSK-001: it says how.\n\n- REQ-BSK-001: how\n\n### What a requirement is\n')).toEqual([])
   })
 })

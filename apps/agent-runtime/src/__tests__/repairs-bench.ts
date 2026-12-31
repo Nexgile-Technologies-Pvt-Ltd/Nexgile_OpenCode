@@ -86,6 +86,11 @@ export class RepairsBench {
   }
 
   readonly env = { REPAIRS_GIT_TOKEN: DEV_GIT_TOKEN }
+  /** What somebody types to connect this server in an area that has no connection to it. */
+  typed(): { url: string; key: string } {
+    if (!this.git.host.repository('acme/shop')) this.git.host.add(DEV_REPOSITORIES[0]!)
+    return { url: this.git.url, key: DEV_GIT_TOKEN }
+  }
   systems(area: string): string {
     if (!REPAIR_AREAS.includes(area)) return ''
     return `      computers: { kind: web, settings: { sites: [files.example.test], programs: true, packages: { npm: { address: "https://npm.example.test" } } } }\n      code: { kind: git, settings: { server: github, url: "${this.git.url}", repositories: ["acme/*"], branches: agent/ }, secret: { env: REPAIRS_GIT_TOKEN } }\n`

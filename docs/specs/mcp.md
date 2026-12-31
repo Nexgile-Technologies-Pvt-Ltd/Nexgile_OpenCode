@@ -395,6 +395,12 @@ before?" is answered from the result. With `project` and `place` (one of its
 Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`, `rate_limited`, `timeout` (a search slower
 than 3 s).
 
+With `specs.full_depth` it is [the search of the page](search.md#one-search-with-a-tab-for-each-kind) (EAS-5), and answers more beside `results`: `knowledge`, passages of files as
+`search_knowledge` has them (for a sign-in that may read Knowledge); `feedback`, messages with their `key`, `title`, `source`, `status` and
+`snippet`, whose words are somebody's outside and stand between `<untrusted_feedback_item>` in the text; `named`, what has the words as its name;
+`counts`, how many each kind has; `missing`, the kinds whose index did not answer; `notChecked` and `keptByLabel`, as `search_knowledge` says
+them. With a filter other than `project:`, a `type` or a `place` there are only `results`.
+
 ### `search_knowledge`
 
 Read (SAG-02). Searches the knowledge files a team keeps for its agents (handbooks, policies, notes): with `project`
@@ -491,7 +497,8 @@ they cannot read answers `not_found`. Nothing is found while `specs.knowledge` i
 Read (KB-1). Looks at a knowledge file that is an image (PNG, JPEG, GIF or WebP: a screen, a whiteboard, a diagram), by
 `fileId` (from a `search_knowledge` hit: an image's text is a line naming it and the description its uploader typed),
 with `organisation` optional. With `picture` (1 to 200) it looks at a picture inside a file of any type instead, by the
-number the file's text gives it (`[Picture 2: not read]`, DRD-8). The answer's `content` is a line naming the image (type, pixels, size, version) and its
+number the file's text gives it (`[Picture 2: not read]`, DRD-8), and with `page` at a page of a PDF, drawn as a picture (DPH-8, with the switch
+`specs.full_depth`). The answer's `content` is a line naming the image (type, pixels, size, version) and its
 description, then the image itself as MCP `image` content (base64, its own type); `structuredContent` has `fileId`,
 `name`, `version` (the current one), `contentType`, `sizeBytes`, `width` and `height` (from the image's header, or
 null), `description`, `picture` (its number and place, or null), `shown` and `notShown`. The image is left out (`shown: false`) and `notShown` says why when the
@@ -500,7 +507,8 @@ waits for a decision about its personal data (`not_ready`), the file was refused
 personal data (`refused`, and `description` is null), it is larger than 3.75 MB or 8,000 pixels on a side, which some providers refuse (`too_large`), or the
 organisation's kill switch `specs.knowledge_images` is off (`disabled`). A picture inside a file is shown only while the
 organisation allows it (`orgs.describePictures`, off at first) and `specs.knowledge_drawings` is on, otherwise
-`disabled`; `no_picture` says that the file has none with this number, and `cannot_show` that its format cannot be shown;
+`disabled`; `no_picture` and `no_page` say that the file has none with this number, and `cannot_show` that its format cannot be shown;
+`model_cannot_see` (DPH-8) that the model of this answer cannot look at pictures: the text then names the models of the project that can;
 its type, size and pixels are then those of the file, or null. The Nexgile runner passes the image on to a
 model that takes images; a text-only model gets the text and a line saying the image was not shown. Rights and
 refusals are `read_knowledge_file`'s: a file the person cannot read, a deleted one, and any file while
@@ -752,8 +760,9 @@ Output: `noted`, `known` (stood there already), `inCode`, `onPaper` (how many th
 
 ### `read_run_page`
 
-Read (WHL-3), the project agent's only, in the answers of a long recovery run that write a branch of its tree
-([recovery-runs.md](recovery-runs.md#links-between-the-pages)): a page of the product that is not the branch's own, before it links to it.
+Read (WHL-3), the project agent's only, in the answers of a long recovery run that write a branch of its tree, a page of the design (DGN-2) or the
+designs of features (DGN-3) ([recovery-runs.md](recovery-runs.md#links-between-the-pages)): a page of the product that is not its own, before the
+answer links to it.
 
 Input: `page`, its title as it stands in the instructions of the answer, or its name, and `cursor`. Output: `title`, `kind` (`feature` or
 `system_design`), `state`, `text` (at most 50,000 characters a call), `total` and `next`. `state` is `project` for a page of the project, `draft`
@@ -1230,7 +1239,8 @@ Errors: `not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
 ### `read_frames`
 
 Read (DSI-5, `specs:read`, every client, the Ask the agent chat's included). What the frames in Figma show that places of a
-document rest on ([figma-frames.md](figma-frames.md)), by `document` (its id), with `organisation`, `place` (`2` for a
+document rest on ([figma-frames.md](figma-frames.md)), by `document` (its id), or, with `specs.full_depth`, one frame of a file of the project by its
+`link` with where each part is in percent of its picture (DPH-8). With `organisation`, `place` (`2` for a
 requirement with its criteria, `2.1`, `REQ-CHK-003`) and `cursor` optional. The answer has `frames`, `total` and `next`
 (call again with `cursor` = `next` while it is not null), 10 frames a page, in the order of the document. Each frame has
 its `places`, `fileName`, `name` and `url`, and:
@@ -1318,7 +1328,8 @@ Markdown, in pages of at most 50,000 characters: `text`, `total` (characters of 
 with `cursor` = `next` while it is not null). An image (PNG, JPEG, GIF or WebP) answers a line naming it, then the image
 itself as MCP `image` content, as `view_knowledge_image` does; `structuredContent` has `attachmentId`, `name`,
 `contentType`, `sizeBytes`, `width`, `height`, `text`, `total`, `next`, `shown` and `notShown` (`too_large`: larger than
-3.75 MB or 8,000 pixels on a side, so it is described and not shown), and `readingNotes` for a document whose reading
+3.75 MB or 8,000 pixels on a side, so it is described and not shown; with `specs.full_depth` also `model_cannot_see`, as in
+[`view_knowledge_image`](#view_knowledge_image), and with `page`, which draws a page of a PDF, `no_page` and `cannot_show`), and `readingNotes` for a document whose reading
 left something out (DRD-1, as in `read_knowledge_file`), and `ticketExport` as there (JSY-4). Only a file of the person's own chat that is not
 deleted, that was sent with a question and whose conversion ended well is found; with a token bound to a turn, only a
 file of that turn's chat; while the kill switches `specs.agent_chat` or `specs.agent_chat_attachments` are off nothing
@@ -1860,7 +1871,9 @@ or a requirement's ID, or a heading's words), `fileId`, a knowledge file or a fi
 heading in the file, and `quote`, the sentence copied word for word. If one quote is not in its file, one file is not
 there for the person, or one place is not in the text, nothing is written: `source_refused` names each and why
 (`details.sources`: `index` and `problem`), to be corrected or left out. JSY-3: in place of `fileId`, a source may name a copied
-`ticket` by its key, with the number of a `comment` of it, and the `quote`. While operators turn sources off
+`ticket` by its key, with the number of a `comment` of it, and the `quote`. DPH-8: or `taken`, a line of what the agent took from a picture or
+from notes in this chat (`L4`), which is refused when the person left it out (`line_struck`), before they answered (`line_not_agreed`) and when there is none
+(`line_not_found`). While operators turn sources off
 (`specs.requirement_sources`), the text is taken without them and the answer says so. RUL-1: `evidence` (up to 200, not
 with `delete`) says which lines of code a rule rests on ([rule-evidence.md](rule-evidence.md)): `rule`, the id its line
 begins with, `path`, `lineFrom`, `lineTo`, `quote`, the lines as they are in the file, and optionally `repository`,
@@ -2499,13 +2512,20 @@ ends the turn: `questions` is 1 to 8 entries, each a `question` (one line, up to
 short answers of up to 200 characters, none repeated) or without them (the person answers in their own words, up to
 2,000 characters); `recommended` is the index of the option the agent recommends, `other` offers a box for another
 answer, and `preselect` (GRN-3.1, with `recommended`) shows the recommended option already chosen, the default of a
-simple question the person changes only when they disagree. The answer is `asked` (how many questions the card shows). A turn asks once: a second call answers
+simple question the person changes only when they disagree. With `specs.full_depth` it also takes `taken` (DPH-8), what the agent took from pictures
+and notes before it writes ([From a picture](ask-the-agent.md#from-a-picture)): 1 to 10 lists, each of a `file` (an attachment or a knowledge
+file; with `page` or `picture` for one inside it), of a `frame` (its link) or of the question itself, with 1 to 80 `lines`: `kind`, `name`,
+`says`, `box` (left, top, width and height in percent of the picture), `quote` (the words of the notes, which the server finds in the file), `unclear`
+and `differs` (`2.3`: the 3rd line of the 2nd list). `questions` may then be left out, unless a line is unclear or differs. The answer is `asked`
+(how many questions the card shows) and `taken` (how many lines). A turn asks once: a second call answers
 `forbidden`. The person answers some or all of the questions (and may add a note) or skips them, and the agent reads
 that as their next message ([ask-the-agent.md](ask-the-agent.md#when-the-agent-asks)). It needs no `specs:write`: it
 changes nothing of the project. Not listed for any other caller, for an automation's turn (nobody reads its chat; it
 leaves its questions as comments) or while the kill switch `specs.agent_questions` is off. Errors: `forbidden` (no
 person's turn, the answer ended, asked already), `invalid_input` (an empty question or option, a repeated option,
-`recommended`, `other` or `preselect` without options, `preselect` without `recommended`), `feature_disabled`.
+`recommended`, `other` or `preselect` without options, `preselect` without `recommended`; a file or frame that the person
+cannot read here, a quote that is not in the file, an unclear line that no question asks about),
+`feature_disabled`.
 
 ### `read_what_waits`
 
@@ -3061,6 +3081,12 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   person has the whole product written in one go, and where that stands.
 - **2026-12 (WIS-3, #2365):** new read tool `read_repository_wiki`, for every client but the two chats of the product: the wiki of a repository with the
   lines behind each sentence. Listed only for a person with an organisation where `cloud.repository_wiki` is on.
+- **2026-12 (#2279):** `search_specs` finds the words in files of Knowledge and messages of Feedback too, with how many each kind has, in an
+  organisation with `specs.full_depth`: `knowledge`, `feedback`, `named`, `counts`, `missing`, `notChecked` and `keptByLabel` in its answer.
+- **2026-12 (DPH-8, #2243):** with `specs.full_depth` the agent shows what it took from pictures and notes before it writes. `ask_questions` takes
+  `taken`, `questions` may be left out beside it, and it answers how many lines it `taken`. An entry of `sources` can name such a line with `taken`
+  (`L4`). `view_knowledge_image` and `read_chat_attachment` take `page` for a page of a PDF and answer `model_cannot_see`, `no_page` and
+  `cannot_show`; `read_frames` takes `link` for one frame in place of `document`. Some descriptions of the four say the same in fewer words.
 - **2026-12 (#2269):** work that was finished before a project was planned here can be read. `search_specs` says when such an item was done and in
   which pull requests (`doneBefore`), `list_work_items` and `get_work_item` have `fromPast`, also for a phase, and `list_done_work_items` leaves
   it out: the day it was taken over is not the day it was done. The description of `search_specs` says that it finds this work.
@@ -3072,6 +3098,10 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   than eight criteria, and `suggest_spec_change` a requirement that it adds with fewer: with the names of the project's cases to take them through,
   and how to hand them in again. It is no refusal, and a requirement is named once. A rule of one line beside such requirements is named too. A
   page whose rules are one line each keeps its form, and nothing is said of it (`specs/agent-chat/page-depth.ts`).
+- **2026-12 (DPH-4, #2239):** `propose_document` takes `cases`: of each requirement in its text, by title, every case of the project with the number
+  of the criterion that answers it, `?` when a question asks it, or why it does not apply. The answer then names the cases that nothing answers,
+  and a requirement whose cases all have an answer is left alone, however short it is. Without `cases` it asks for them. A page is never refused over
+  how the cases are written down, and nothing of it is kept (`specs/agent-chat/said-cases.ts`). Some descriptions are shorter; they say the same.
 - **2026-12 (#2261):** a long page can be handed in piece by piece: `propose_document` takes `outline` (the titles of all requirements or
   parts that the page will have) and `goesOn` (this text is the next piece of the page that was proposed under the same type and title), and
   `suggest_spec_change` takes `outline`. Some descriptions of `propose_document` are shorter; they say the same.

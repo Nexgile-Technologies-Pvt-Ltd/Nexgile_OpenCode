@@ -7,6 +7,7 @@ import { isFields, type JsonSchema } from '../hints/json-schema.ts'
 import { columnsAt, fieldNamesAt, namesAt, type Name } from '../hints/names.ts'
 import { placeFor, wantedAt } from '../hints/references.ts'
 import { actionOf, appOf, type AppActionFacts, type KnownSystems } from '../apps/index.ts'
+import { type QuestionId, questionsAt } from '../content-rules/judged/questions.ts'
 import type { DataSchema } from '../schema/data.ts'
 import { partOfPath, type PartName } from '../schema/package.ts'
 import { AnsweredBySchema } from '../schema/tests.ts'
@@ -198,8 +199,10 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
   return []
 }
 
-/** The kinds of files that can come from what stands beside `as`. Null: nothing there says it, or this place is another one. */
-function kindsBeside(part: PartName, path: StepPath, file: unknown): readonly WrittenKind[] | null {
+/** The choices that what stands around a place leaves of all of them: the kinds of files that fit beside `as`, the questions that a law has. Null: nothing there says it, or this place is another one. */
+function choicesBeside(part: PartName, path: StepPath, file: unknown): readonly (WrittenKind | QuestionId)[] | null {
+  // the format has one list of all ready questions, and each law some of them
+  if (part === 'manifest' && path[0] === 'content_rules') return questionsAt(path)?.map(({ id }) => id) ?? null
   if (path.at(-1) !== 'as') return null
   const beside = at(file, path.slice(0, -1))
   if (!isFields(beside)) return null
@@ -264,7 +267,7 @@ class Form {
     if (isStepList(part, path)) return whole({ kind: 'steps', count: Array.isArray(value) ? value.length : 0 })
     const choices = choicesOf(schemas)
     // one that does not fit stays there to be seen, and the check says why
-    const fitting = choices && kindsBeside(part, path, file)
+    const fitting = choices && choicesBeside(part, path, file)
     if (choices) return whole({ kind: 'choice', options: fitting ? choices.filter((one) => one === value || (fitting as readonly Json[]).includes(one)) : choices })
     const ways = waysOf(schemas)
     const way = wayOf(ways, value)

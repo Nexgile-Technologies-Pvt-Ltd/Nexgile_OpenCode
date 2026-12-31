@@ -293,6 +293,8 @@ const REFUSED: Array<[string, Change, string]> = [
   ['mailboxes beside a service account', (a) => { withServiceAccount(withMailboxes(a)) }, 'A service account has a list of its own.'],
   ['a right for a field that is not there', (a) => { a.actions['read-task'].right_with = { place: 'data:read' } }, 'The input has no field "place".'],
   ['a right for a field that nobody describes', (a) => { withMailboxes(a).actions['read-task'].right_with.mailbox = 'nothing' }, 'actions.read-task.right_with.mailbox'],
+  ['a right that is good to have and that nobody describes', (a) => { Object.assign(a.actions['read-task'], { right_too: 'nothing' }) }, '"rights" does not say what "nothing" is.'],
+  ['a right that is good to have for a request, which cannot do without', (a) => { Object.assign(a.actions['read-task'], { right_too: 'data:delete' }) }, 'Only a function can do without it.'],
   ['a name for a program where none signs in', (a) => { a.rights['data:read'].of_program = 'x' }, 'No program signs in here'],
   ['a program that is itself where none signs in', (a) => { a.account.of_program = 'itself' }, 'No program signs in here.'],
   ['a certificate for an account that nobody describes', (a) => { withCertificate(a, 'grant') }, 'so say with "account" what it is called'],

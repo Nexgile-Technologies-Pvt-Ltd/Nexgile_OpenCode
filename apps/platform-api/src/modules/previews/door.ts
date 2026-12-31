@@ -5,7 +5,11 @@
  * - **Who comes in:** a person with a session at the platform who may open this preview. Somebody without a pass for this address is sent to the web
  *   app's page `/previews/<name>`, on our own domain, which asks them to sign in and gives them a code that works once, for a minute. The code becomes a
  *   cookie of this one address. It holds as long as the person's session, their place in the organisation, the preview and the switch: each is asked
- *   again within `KNOWN_MS`, and for what stays open every `RECHECK_MS`.
+ *   again within `KNOWN_MS`, and for what stays open every `RECHECK_MS`. When somebody ends or changes a preview, every copy of the platform hears of it
+ *   at once (`changed`).
+ * - **With the password** (SHW-2): an address that is shared with everybody lets in whoever gave its password to the web app's page. They are nobody
+ *   here: no name, no session, no comment. Their pass goes with the password and with the preview.
+ * - **The visitor's bar** (SHW-2) stands on each page that a person opens: `bar.ts`. What they write goes through an address of its own: `comments.ts`.
  * - **What a stranger learns:** nothing. Without a pass every name gets the same answer, also one that no preview has.
  * - **What the app learns:** what the visitor sent, without the pass, their network address or anything of the servers between (`headers.ts`).
  * - **What another page can do:** nothing. A request that a page of another address sent with this browser's pass is refused; only following a link is
@@ -15,25 +19,30 @@
  */
 import { randomUUID } from 'node:crypto'
 import {
-  isPreviewCallProblem, PREVIEW_CALL_FROM_APP, PREVIEW_CALL_MAX_LIFETIME_SECONDS, PREVIEW_CALL_PREFIX, PREVIEW_CALL_RESULT_HEADER, PREVIEW_CALL_TOKEN_TYP,
+  isPreviewCallProblem, PREVIEW_CALL_BRANCH_HEADER, PREVIEW_CALL_COMMIT_HEADER, PREVIEW_CALL_FROM_APP, PREVIEW_CALL_MAX_LIFETIME_SECONDS, PREVIEW_CALL_PREFIX, PREVIEW_CALL_RESULT_HEADER, PREVIEW_CALL_TOKEN_TYP,
   type PreviewCallClaims, type PreviewCallProblem,
 } from '@nexgile/platform-client/internal'
 import type { WorkspaceRole } from '@nexgile/platform-client'
 import { isDbUnavailable } from '@nexgile/db'
 import type { AppDeps } from '../../http/deps.ts'
 import { showsEdgeSecret } from '../../http/middleware/edge-secret.ts'
+import { NOT_REACHED_HEADER } from '../own-machines/loopback.ts'
 import { caFileReader } from '../runners/tls-ca-file.ts'
 import { WorkspaceUnavailableError } from '../runners/errors.ts'
 import type { RunningRunner } from '../runners/index.ts'
+import { proxyTo } from '../runners/provider.ts'
 import { readCookie } from '../identity/cookie.ts'
 import { nextIdleExpiry, type SessionTimes, sessionState, shouldTouch } from '../identity/session-expiry.ts'
+import { askWhole, BAR_SCRIPT, barScriptAnswer, headersWithBar, isDocument, newNonce, pageWithBar, takesBar } from './bar.ts'
+import { PreviewComments } from './comments.ts'
 import { isFromElsewhere, toApp, toVisitor } from './headers.ts'
 import { Places, PREVIEW_BYTES, PREVIEW_LOOK_UPS, PREVIEW_REQUESTS, SharedCount } from './limits.ts'
 import { createPreviewMetrics, type PreviewKind, type PreviewMetrics, type PreviewResult } from './metrics.ts'
 import { doorPage, type DoorPage, isPage, PAGES } from './pages.ts'
 import { endPreview, hashOfPass, newPass, PREVIEW_PATHS } from './service.ts'
-import { previewNameOf, previewOrigin, type PreviewsConfig } from './settings.ts'
-import { insertPass, type PreviewRow, readPass, readVisit, takeCode } from './store.ts'
+import { COMMENT_HOST, previewNameOf, previewOrigin, type PreviewsConfig } from './settings.ts'
+import { insertGuestPass, insertPass, PREVIEW_CHANGED_CHANNEL, type PreviewRow, readGuestPass, readPass, readVisit, takeCode, takeGuestCode } from './store.ts'
+import { Starting } from './starting.ts'
 import { signVisitor, VISITOR_TOKEN_SECONDS } from './visitor-token.ts'
 
 /** So long an answer about a pass, and about where the app is, is taken as it was. */
@@ -51,12 +60,13 @@ export const PREVIEW_HOST_HEADER = 'x-nexgile-preview-host'
 export interface Visitor {
   orgId: string
   preview: PreviewRow
-  person: { id: string; name: string }
+  /** Null: somebody who came with the password. */
+  person: { id: string; name: string } | null
   /** Null: not on the workspace's access list. */
   role: WorkspaceRole | null
   workspace: { state: string; isWanted: boolean }
   ownerName: string
-  session: Pick<SessionTimes, 'lastSeenAt' | 'absoluteExpiresAt'> & { id: string }
+  session: (Pick<SessionTimes, 'lastSeenAt' | 'absoluteExpiresAt'> & { id: string }) | null
 }
 
 export interface DoorMeta {
@@ -67,7 +77,7 @@ export interface DoorMeta {
 }
 
 export interface DoorOf {
-  deps: Pick<AppDeps, 'auditSink' | 'authorizer' | 'config' | 'db' | 'keys' | 'logger' | 'now' | 'rateLimitStore' | 'runners'> & { metrics: Pick<AppDeps['metrics'], 'registry'> }
+  deps: Pick<AppDeps, 'auditSink' | 'authorizer' | 'config' | 'db' | 'keys' | 'logger' | 'now' | 'rateLimitStore' | 'runnerCalls' | 'runners'> & { metrics: Pick<AppDeps['metrics'], 'registry'> }
   previews: PreviewsConfig
   isOn(orgId: string): boolean
   /** Tests do not wait so long. */
@@ -83,6 +93,20 @@ export interface Way {
   token: string
 }
 
+/** The state of the code that an app shows. */
+interface Code {
+  branch: string | null
+  commit: string | null
+}
+
+const decoded = (text: string): string | null => {
+  try {
+    return decodeURIComponent(text).slice(0, 300)
+  } catch {
+    return null
+  }
+}
+
 /** Answers without a page of ours. */
 const plain = (status: number, code: string, message: string): Response => Response.json({ error: { code, message } }, { status, headers: { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' } })
 const redirect = (to: string, headers: Record<string, string> = {}): Response => new Response(null, { status: 303, headers: { location: to, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', ...headers } })
@@ -92,23 +116,66 @@ const GOODBYE_WORKER = "self.addEventListener('install',()=>self.skipWaiting());
 
 export class PreviewsDoor {
   readonly metrics: PreviewMetrics
-  private readonly known = new Map<string, { at: number; visitor: Promise<Visitor | null> }>()
+  private readonly known = new Map<string, { at: number; visitor: Promise<Visitor | null>; previewId?: string }>()
   private readonly ways = new Map<string, { at: number; way: Promise<Way | null> }>()
   private readonly names = new Map<string, { until: number; token: Promise<string> }>()
   readonly places: Places
+  private readonly comments: PreviewComments
+  /** The branch and the commit that each app showed last. */
+  private readonly shown = new Map<string, Code>()
   private readonly cookie: string
   private readonly requests: SharedCount
   private readonly bytes: SharedCount
   private readonly tlsCa: () => string | null
+  private readonly starting: Starting
+  /** What to do when a preview changed, by its id: what is open looks again. */
+  private readonly watching = new Map<string, Set<() => void>>()
+  private subscription: Promise<{ unlisten(): Promise<void> } | null> | null = null
 
   constructor(readonly o: DoorOf) {
     const { deps, previews } = o
     this.metrics = createPreviewMetrics(deps.metrics.registry)
     this.cookie = `${previews.address.protocol === 'https:' ? '__Host-' : ''}nexgile_preview`
     this.places = o.places ?? new Places()
+    this.starting = new Starting(deps)
+    this.comments = new PreviewComments(this)
     this.requests = new SharedCount('previews:requests', deps.rateLimitStore, deps.now, PREVIEW_REQUESTS)
     this.bytes = new SharedCount('previews:bytes', deps.rateLimitStore, deps.now, PREVIEW_BYTES)
     this.tlsCa = caFileReader(deps.config.runners.tlsCaFile, () => new Error('RUNNER_TLS_CA_FILE cannot be read'))
+  }
+
+  /** Hears of changes that other copies of the platform make. Without it they hold a few seconds later (`KNOWN_MS`, `RECHECK_MS`). */
+  listen(): Promise<unknown> {
+    const { db, logger } = this.o.deps
+    this.subscription ??= db.listen(PREVIEW_CHANGED_CHANNEL, (id) => this.changed(id), { onListen: () => this.known.clear() }).catch((err: unknown) => {
+      logger.warn('The door of the previews cannot listen for changes; it asks again instead', { event: 'preview_listen_failed', err })
+      return null
+    })
+    return this.subscription
+  }
+
+  async close(): Promise<void> {
+    await (await this.subscription)?.unlisten().catch(() => {})
+  }
+
+  /** Somebody ended or changed it: nothing that is known of it counts any more, and what is open is looked at now. */
+  changed(id: string): void {
+    this.ways.delete(id)
+    for (const [key, { previewId }] of this.known) if (previewId === undefined || previewId === id) this.known.delete(key)
+    for (const look of [...(this.watching.get(id) ?? [])]) look()
+  }
+
+  /** Calls `look` every few seconds and when the preview changed; what it gives back ends that. */
+  watch(id: string, look: () => void): () => void {
+    const mine = this.watching.get(id) ?? new Set()
+    this.watching.set(id, mine)
+    mine.add(look)
+    const timer = setInterval(look, this.recheckMs)
+    return () => {
+      clearInterval(timer)
+      mine.delete(look)
+      if (mine.size === 0 && this.watching.get(id) === mine) this.watching.delete(id)
+    }
   }
 
   get passCookie(): string {
@@ -129,6 +196,7 @@ export class PreviewsDoor {
   async answer(request: Request, name: string, meta: DoorMeta): Promise<Response> {
     const url = new URL(request.url)
     try {
+      if (name === COMMENT_HOST) return await this.comments.answer(request, url, meta)
       if (url.pathname.startsWith(`${PREVIEW_PATHS}/`) || url.pathname === PREVIEW_PATHS) return await this.own(request, url, name, meta)
       const came = await this.comeIn(request, url, name, meta, 'http')
       if (came instanceof Response) return came
@@ -173,7 +241,7 @@ export class PreviewsDoor {
   }
 
   /** Counted by network address: whoever is not known yet. Null: go on. */
-  private async lookUps(meta: DoorMeta): Promise<number | null> {
+  async lookUps(meta: DoorMeta): Promise<number | null> {
     const { allowed, resetAt } = await this.o.deps.rateLimitStore.hit(`previews:ip:${meta.clientIp}`, PREVIEW_LOOK_UPS.limit, PREVIEW_LOOK_UPS.windowSeconds)
     return allowed ? null : Math.max(1, Math.ceil((resetAt - this.o.deps.now()) / 1000))
   }
@@ -190,25 +258,33 @@ export class PreviewsDoor {
     let found = this.isKnown(name, pass) ? this.known.get(key)! : undefined
     if (!found) {
       if (this.known.size >= MOST_KNOWN) this.known.clear()
-      const visitor = this.lookUp(name, pass)
-      found = { at: this.o.deps.now(), visitor }
-      this.known.set(key, found)
-      const mine = found
+      const visitor = this.lookUp(name, hashOfPass(pass))
+      const mine: { at: number; visitor: Promise<Visitor | null>; previewId?: string } = found = { at: this.o.deps.now(), visitor }
+      this.known.set(key, mine)
       // Only a good answer is kept
-      visitor.then((one) => { if (!one && this.known.get(key) === mine) this.known.delete(key) }, () => { if (this.known.get(key) === mine) this.known.delete(key) })
+      visitor.then((one) => { if (one) mine.previewId = one.preview.id; else if (this.known.get(key) === mine) this.known.delete(key) }, () => { if (this.known.get(key) === mine) this.known.delete(key) })
     }
     const visitor = await found.visitor
     return visitor && this.o.isOn(visitor.orgId) ? visitor : null
   }
 
-  private async lookUp(name: string, pass: string): Promise<Visitor | null> {
+  /** The same for somebody who shows only the hash of their pass, asked anew. */
+  async visitorOfHash(name: string, hash: Uint8Array): Promise<Visitor | null> {
+    return this.lookUp(name, hash)
+  }
+
+  private async lookUp(name: string, hash: Uint8Array): Promise<Visitor | null> {
     const { deps, isOn } = this.o
     const at = deps.now()
-    const row = await deps.db.system('previews.door', (tx) => readPass(tx, name, hashOfPass(pass), new Date(at)), { name: 'previews.pass' })
+    const { row, guest } = await deps.db.system('previews.door', async (tx) => {
+      const row = await readPass(tx, name, hash, new Date(at))
+      return { row, guest: row ? null : await readGuestPass(tx, name, hash, new Date(at)) }
+    }, { name: 'previews.pass' })
+    if (guest) return this.lookUpGuest(guest, at)
     if (!row || sessionState(row, at) !== 'active' || !isOn(row.orgId)) return null
     const person = { kind: 'user', userId: row.userId, sessionId: row.sessionId, identityProviderId: row.provider } as const
     const answer = await deps.authorizer.inOrg(person, 'workspace.list', { orgId: row.orgId }, async ({ tx, role }) => {
-      const visit = await readVisit(tx, row.previewId, row.userId, role, new Date(at))
+      const visit = await readVisit(tx, row.previewId, { userId: row.userId, orgRole: role }, new Date(at))
       if (visit?.gone && visit.preview.endedAt === null) await endPreview(deps.auditSink, tx, visit.preview.id, new Date(at), visit.gone, { actor: { type: 'system', id: 'previews.door' } })
       return visit
     }, { name: 'previews.door' })
@@ -218,8 +294,17 @@ export class PreviewsDoor {
     return { orgId: row.orgId, preview, person: { id: row.userId, name: row.name?.trim().slice(0, 200) || 'Somebody' }, role, workspace, ownerName: ownerName?.trim() || 'the owner of the workspace', session: { id: row.sessionId, lastSeenAt, absoluteExpiresAt } }
   }
 
+  private async lookUpGuest({ orgId, previewId }: { orgId: string; previewId: string }, at: number): Promise<Visitor | null> {
+    const { deps, isOn } = this.o
+    if (!isOn(orgId)) return null
+    const visit = await deps.db.withOrg(orgId, (tx) => readVisit(tx, previewId, null, new Date(at)), { name: 'previews.door_guest' })
+    if (!visit?.mayOpen) return null
+    return { orgId, preview: visit.preview, person: null, role: null, workspace: visit.workspace, ownerName: visit.ownerName?.trim() || 'the owner of the workspace', session: null }
+  }
+
   /** Whoever works with a preview works with the platform: their session does not end meanwhile. */
   private async touch({ session, person }: Visitor): Promise<void> {
+    if (!session || !person) return
     const { deps } = this.o
     const at = deps.now()
     if (!shouldTouch(session.lastSeenAt, at)) return
@@ -241,8 +326,11 @@ export class PreviewsDoor {
   private async own(request: Request, url: URL, name: string, meta: DoorMeta): Promise<Response> {
     this.metrics.requests.inc({ kind: 'http', result: 'own' })
     const { deps } = this.o
+    if (request.method === 'GET' && url.pathname === BAR_SCRIPT) return barScriptAnswer()
+    if (request.method === 'GET' && url.pathname === `${PREVIEW_PATHS}/live` && name !== '') return this.live(request, name, meta)
     const wait = await this.lookUps(meta)
     if (wait !== null) return doorPage(request, PAGES.tooMany(wait))
+    if (request.method === 'GET' && url.pathname === `${PREVIEW_PATHS}/comment` && name !== '') return this.commentFrame(request, url, name)
     if (request.method === 'GET' || request.method === 'HEAD') {
       if (url.pathname === `${PREVIEW_PATHS}/enter` && request.method === 'GET' && name !== '') return this.enter(request, url, name)
       if (url.pathname === `${PREVIEW_PATHS}/entered` && name !== '') {
@@ -252,7 +340,30 @@ export class PreviewsDoor {
       }
       if (url.pathname === `${PREVIEW_PATHS}/keys.json`) return Response.json(await deps.keys.signing.jwks(), { headers: { 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff' } })
     }
+    if (request.method === 'POST' && url.pathname === `${PREVIEW_PATHS}/again` && name !== '') return this.startAgain(request, url, name)
     return plain(404, 'not_found', 'There is nothing here.')
+  }
+
+  /**
+   * What the bar asks every few seconds: what the app shows now, and whether this visitor may still see it. It wakes nothing, and a page that somebody
+   * left open does not keep their session alive.
+   */
+  private async live(request: Request, name: string, meta: DoorMeta): Promise<Response> {
+    const say = (status: number, body: object): Response => Response.json(body, { status, headers: { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' } })
+    const pass = isFromElsewhere(request, previewOrigin(this.o.previews, name)) ? null : readCookie(request.headers.get('cookie'), this.cookie)
+    if (pass === null) return say(401, { nexgile: 'over' })
+    if (!this.known.has(`${name}:${pass}`) && (await this.lookUps(meta)) !== null) return say(429, { nexgile: 'later' })
+    const visitor = await this.visitor(name, pass)
+    if (!visitor) return say(401, { nexgile: 'over' })
+    return say(200, { nexgile: 'open', ...(this.shown.get(visitor.preview.id) ?? { branch: null, commit: null }), until: visitor.preview.expiresAt.toISOString() })
+  }
+
+  /** The way to the frame in which this visitor writes. Only a frame gets it: a script of the app would see where it leads. */
+  private async commentFrame(request: Request, url: URL, name: string): Promise<Response> {
+    const isOurFrame = request.headers.get('sec-fetch-dest') === 'iframe' && request.headers.get('sec-fetch-site') === 'same-origin'
+    const pass = readCookie(request.headers.get('cookie'), this.cookie)
+    const visitor = isOurFrame && pass !== null ? await this.visitor(name, pass) : null
+    return visitor && pass !== null ? this.comments.enter(url, name, hashOfPass(pass), visitor) : plain(isOurFrame ? 401 : 403, isOurFrame ? 'not_signed_in' : 'forbidden', 'This cannot be opened by itself.')
   }
 
   /** A code for a pass. */
@@ -264,10 +375,16 @@ export class PreviewsDoor {
     const next = newPass()
     const used = await deps.db.system('previews.door', async (tx) => {
       const row = await takeCode(tx, name, hashOfPass(code), at)
-      if (!row) return null
+      if (!row) {
+        const guest = await takeGuestCode(tx, name, hashOfPass(code), at)
+        if (!guest) return null
+        await insertGuestPass(tx, guest.orgId, { previewId: guest.previewId, hash: hashOfPass(next), kind: 'pass', at, expiresAt: guest.expiresAt })
+        // Nobody knows whether it is the same person, except that this browser was here with the password before
+        return { expiresAt: guest.expiresAt, isSamePerson: before !== null && (await readGuestPass(tx, name, hashOfPass(before), at)) !== null }
+      }
       await insertPass(tx, row.orgId, { previewId: row.previewId, hash: hashOfPass(next), kind: 'pass', userId: row.userId, sessionId: row.sessionId, at, expiresAt: row.expiresAt })
       const last = before === null ? null : await readPass(tx, name, hashOfPass(before), at)
-      return { ...row, isSamePerson: last?.userId === row.userId }
+      return { expiresAt: row.expiresAt, isSamePerson: last?.userId === row.userId }
     }, { name: 'previews.enter' })
     const to = pathIn(url.searchParams.get('to'))
     // Used before, such as after "Back": whoever has a pass goes on with it, everybody else asks for a new code
@@ -317,7 +434,7 @@ export class PreviewsDoor {
   }
 
   /** The visitor's name for an app that may know it. */
-  private visitorName({ preview, person }: Visitor): Promise<string> {
+  private visitorName(preview: PreviewRow, person: NonNullable<Visitor['person']>): Promise<string> {
     const key = `${preview.id}:${person.id}`
     const at = this.o.deps.now()
     let known = this.names.get(key)
@@ -331,15 +448,14 @@ export class PreviewsDoor {
   }
 
   async headersFor(request: Request, visitor: Visitor, way: Way, kind: PreviewKind): Promise<Headers> {
-    const { preview } = visitor
-    return toApp(request.headers, { origin: previewOrigin(this.o.previews, preview.name), port: preview.port, passCookie: this.cookie, token: way.token, ...(preview.namesVisitors && { visitor: await this.visitorName(visitor) }) }, kind)
+    const { preview, person } = visitor
+    return toApp(request.headers, { origin: previewOrigin(this.o.previews, preview.name), port: preview.port, passCookie: this.cookie, token: way.token, ...(preview.namesVisitors && person !== null && { visitor: await this.visitorName(preview, person) }) }, kind)
   }
 
   /** What Bun's own `fetch` and `WebSocket` need to reach a runner. */
   connectOptions(base: string): { tls?: { ca: string; rejectUnauthorized: true }; proxy?: string } {
     const ca = base.startsWith('https:') ? this.tlsCa() : null
-    const { dialProxy } = this.o.deps.config.runners
-    return { ...(ca !== null && { tls: { ca, rejectUnauthorized: true as const } }), ...(dialProxy !== null && { proxy: dialProxy }) }
+    return { ...(ca !== null && { tls: { ca, rejectUnauthorized: true as const } }), ...proxyTo(base, this.o.deps.config.runners.dialProxy) }
   }
 
   /** Notes that something is open now; what it gives back says that it is over. */
@@ -375,6 +491,7 @@ export class PreviewsDoor {
     const late = setTimeout(() => ending.abort(new Error('late')), this.o.answerMs ?? ANSWER_MS)
     meta.allowSilence(Math.min(255, Math.ceil(ANSWER_MS / 1000) + 10))
     const isRead = request.method === 'GET' || request.method === 'HEAD'
+    const isWhole = isDocument(request)
     const up = isRead || request.body === null ? undefined : this.counted(request.body, preview.id, 'up', () => {})
     let answer: Response | null = null
     let way: Way | null
@@ -382,12 +499,15 @@ export class PreviewsDoor {
       way = await this.wayTo(visitor)
       for (let round = 0; way !== null; round++) {
         try {
+          const headers = await this.headersFor(request, visitor, way, 'http')
+          if (isWhole) askWhole(headers)
           answer = await fetch(`${way.base}${PREVIEW_CALL_PREFIX}${url.pathname}${url.search}`, {
-            method: request.method, headers: await this.headersFor(request, visitor, way, 'http'), body: up, redirect: 'manual', decompress: false,
+            method: request.method, headers, body: up, redirect: 'manual', decompress: false,
             signal: AbortSignal.any([request.signal, ending.signal]),
             // On a connection that was used before, a request can go wrong after the app got it. What changes something is never sent twice.
             keepalive: isRead, ...this.connectOptions(way.base),
           } as RequestInit)
+          if (answer.headers.has(NOT_REACHED_HEADER) && !answer.headers.has(PREVIEW_CALL_RESULT_HEADER)) throw new Error("the customer's machine with this workspace is away, or its runner is")
           break
         } catch (err) {
           if (request.signal.aborted || ending.signal.aborted || round > 0 || !isRead) throw err
@@ -419,21 +539,42 @@ export class PreviewsDoor {
       return this.problem(request, url, visitor, isPreviewCallProblem(result) ? result : 'no_answer', done, meta)
     }
     this.metrics.seconds.observe({}, (performance.now() - started) / 1000)
-    const headers = toVisitor(answer.headers, { origin: previewOrigin(this.o.previews, preview.name), port: preview.port, passCookie: this.cookie })
+    const origin = previewOrigin(this.o.previews, preview.name)
+    const headers = toVisitor(answer.headers, { origin, port: preview.port, passCookie: this.cookie })
+    const code = this.showsNow(preview.id, answer.headers)
+    const bar = isWhole && answer.body !== null && takesBar(answer) ? { nonce: newNonce(), origin, frame: visitor.person !== null && preview.sessionId !== null ? this.comments.origin : null } : null
+    if (bar) headersWithBar(headers, bar)
     if (!answer.body || request.method === 'HEAD') {
       giveBack()
       return done('app', new Response(null, { status: answer.status, headers }))
     }
     // The app decides how long it takes between two pieces, and the runner ends what is silent for ten minutes
     meta.allowSilence(0)
-    const look = setInterval(() => {
+    const unwatch = this.watch(preview.id, () => {
       this.visitor(preview.name, pass).then((still) => { if (!still) ending.abort(new Error('ended')) }, () => {})
-    }, this.recheckMs)
+    })
     const over = () => {
-      clearInterval(look)
+      unwatch()
       giveBack()
     }
-    return done('app', new Response(this.counted(answer.body, preview.id, 'down', over), { status: answer.status, headers }))
+    const body = this.counted(answer.body, preview.id, 'down', over)
+    if (!bar) return done('app', new Response(body, { status: answer.status, headers }))
+    const about = {
+      maker: preview.createdByName?.trim().slice(0, 200) || visitor.ownerName, ...code, until: preview.expiresAt.toISOString(), gone: `${this.o.deps.config.publicOrigin}/previews/${preview.name}`,
+      comments: bar.frame === null ? null : { origin: bar.frame },
+    }
+    return done('app', new Response(pageWithBar(body, about, bar), { status: answer.status, headers }))
+  }
+
+  /** The branch and the commit as the runner told them with an answer; without them, what is known from before. */
+  private showsNow(previewId: string, headers: Headers): Code {
+    const commit = headers.get(PREVIEW_CALL_COMMIT_HEADER)
+    if (commit === null || !/^[0-9a-f]{40,64}$/.test(commit)) return this.shown.get(previewId) ?? { branch: null, commit: null }
+    const said = headers.get(PREVIEW_CALL_BRANCH_HEADER)
+    const now: Code = { branch: said === null ? null : decoded(said), commit }
+    if (this.shown.size >= MOST_KNOWN) this.shown.clear()
+    this.shown.set(previewId, now)
+    return now
   }
 
   /** The same bytes, counted. When there may be no more of them today, it breaks off. */
@@ -481,7 +622,7 @@ export class PreviewsDoor {
     const { preview } = visitor
     if (why === 'busy') return done('busy', doorPage(request, PAGES.busy()))
     if (why === 'no_answer') return done('no_answer', doorPage(request, PAGES.noAnswer(preview.port)))
-    if (why === 'no_listener') return done('no_listener', doorPage(request, await this.nothingThere(visitor)))
+    if (why === 'no_listener') return done('no_listener', doorPage(request, isPage(request) ? await this.startOf(visitor, pathIn(`${url.pathname}${url.search}`)) : await this.nothingThere(visitor)))
     if (why === 'thread_ended') {
       await deps.db.withOrg(visitor.orgId, (tx) => endPreview(deps.auditSink, tx, preview.id, new Date(deps.now()), 'chat_deleted', { actor: { type: 'system', id: 'previews.door' }, requestId: meta.requestId }), { name: 'previews.door_end' })
       this.forget(preview)
@@ -493,7 +634,28 @@ export class PreviewsDoor {
     return done('no_answer', doorPage(request, PAGES.noConnection()))
   }
 
-  async nothingThere({ orgId, preview, role, ownerName }: Visitor): Promise<DoorPage> {
+  /** Somebody came to look, and the app does not run: it is started as it was before, and the page says how far it is. */
+  private async startOf(visitor: Visitor, to: string): Promise<DoorPage> {
+    const { preview, role, ownerName, orgId } = visitor
+    const said = await this.starting.ask(orgId, preview)
+    if (said === null || said.state === 'unknown') return this.nothingThere(visitor)
+    if (said.state === 'gone') return PAGES.threadClosed(ownerName)
+    if (said.state === 'running') return PAGES.appStarts({ seconds: 1, own: null })
+    const own = role === null ? null : { command: said.command, output: said.output }
+    if (said.state === 'starting') return PAGES.appStarts({ seconds: Math.max(1, Math.round((this.o.deps.now() - said.startedAt) / 1000)), own })
+    return PAGES.appFailed({ why: said.why, exitCode: said.exitCode, port: preview.port, askName: ownerName, own: own && { ...own, to: role === 'viewer' ? null : to } })
+  }
+
+  /** **Start it again** on the page of an app that failed: for those who may change the workspace. */
+  private async startAgain(request: Request, url: URL, name: string): Promise<Response> {
+    const pass = readCookie(request.headers.get('cookie'), this.cookie)
+    const visitor = pass === null || isFromElsewhere(request, previewOrigin(this.o.previews, name)) ? null : await this.visitor(name, pass)
+    if (!visitor || (visitor.role !== 'owner' && visitor.role !== 'editor')) return plain(403, 'forbidden', "Only the workspace's owner and its editors start an app again.")
+    await this.starting.ask(visitor.orgId, visitor.preview, true)
+    return redirect(pathIn(url.searchParams.get('to')))
+  }
+
+  private async nothingThere({ orgId, preview, role, ownerName }: Visitor): Promise<DoorPage> {
     const { deps } = this.o
     const start = role === 'owner' || role === 'editor'
     const [org] = start ? await deps.db.withOrg(orgId, (tx) => tx.named('previews.org_slug')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`, { name: 'previews.org_slug' }) : []
@@ -501,21 +663,21 @@ export class PreviewsDoor {
   }
 
   /**
-   * The workspace does not run. For a person on its access list it wakes up, when they came to look: a page that asks again by itself, or its pictures and
-   * data, wake nothing, so that a tab somebody forgot costs no money.
+   * The workspace does not run. It wakes up for everybody who may open the preview, when they came to look: a page that asks again by itself, or its
+   * pictures and data, wake nothing, so that a tab somebody forgot costs no money.
    */
   private async asleep(request: Request, visitor: Visitor, meta: DoorMeta): Promise<Response> {
     const { deps } = this.o
-    const { preview, role, workspace, ownerName, orgId, person } = visitor
+    const { preview, workspace, orgId, person } = visitor
     if (workspace.isWanted && workspace.state !== 'failed') return doorPage(request, PAGES.starts())
     const isOwnWill = request.headers.get('sec-fetch-user') === '?1' || (request.headers.get('sec-fetch-site') ?? 'none') !== 'same-origin'
-    if (role === null || !isPage(request) || !isOwnWill) return doorPage(request, PAGES.sleeps({ wake: role !== null, url: `${previewOrigin(this.o.previews, preview.name)}/`, askName: ownerName }))
+    if (!isPage(request) || !isOwnWill) return doorPage(request, PAGES.sleeps(`${previewOrigin(this.o.previews, preview.name)}/`))
     try {
-      await deps.runners.wake(orgId, preview.workspaceId, 'connect', { actor: { type: 'user', id: person.id } })
+      await deps.runners.wake(orgId, preview.workspaceId, 'connect', { actor: person ? { type: 'user', id: person.id } : { type: 'system', id: 'previews.door' } })
     } catch (err) {
       if (!(err instanceof WorkspaceUnavailableError)) throw err
       deps.logger.info('A workspace was not woken for a preview', { event: 'preview_not_woken', preview_id: preview.id, org_id: orgId, workspace_id: preview.workspaceId, request_id: meta.requestId, reason: err.reason })
-      return doorPage(request, PAGES.cannotWake())
+      return doorPage(request, PAGES.cannotWake(visitor.ownerName))
     }
     this.forget(preview)
     return doorPage(request, PAGES.starts())
@@ -528,8 +690,11 @@ export class PreviewsDoor {
   }
 }
 
-/** The runner's WebSocket address is its HTTP address too. */
-const baseOf = ({ endpoint }: RunningRunner): string => new URL(endpoint.rpcUrl.replace(/^ws/, 'http')).origin
+/** The runner's WebSocket address is its HTTP address too. For a workspace on a customer's machine (MCH-9) the path before `/rpc` says which runner it is. */
+export function baseOf({ endpoint }: Pick<RunningRunner, 'endpoint'>): string {
+  const { origin, pathname } = new URL(endpoint.rpcUrl.replace(/^ws/, 'http'))
+  return origin + pathname.replace(/\/(?:rpc)?$/, '')
+}
 
 const namesOfCookies = (header: string | null): string[] => [...new Set((header ?? '').split(';').map((one) => one.slice(0, Math.max(0, one.indexOf('='))).trim()).filter((name) => /^[A-Za-z0-9_.-]{1,100}$/.test(name)))]
 

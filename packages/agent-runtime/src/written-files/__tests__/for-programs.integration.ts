@@ -58,32 +58,49 @@ describe('a page of a product', () => {
     return { front: front!, side: side!, sole: sole! }
   }
   const story = (text: string): string => JSON.stringify({ story: text })
+  /** The shop lead looks at each version, and says one of these. */
+  const publish = async (input: JsonObject, ...answers: JsonObject[]) => {
+    await c.w.sql`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${area}, 'lea', 'shop-lead', 'hand', 'test', now()) on conflict do nothing`
+    const given = { ...input, ...(await pictures()) }
+    const runId = await c.w.start(pkg, given, { files: { front: given.front as string, side: given.side as string, sole: given.sole as string }, workflow: 'publish-product' })
+    let before = ''
+    for (const answer of answers) {
+      let questionId = ''
+      await c.w.until(async () => (questionId = (await c.w.openQuestion(runId))?.questionId ?? before) !== before, 'the next question')
+      expect(await c.w.questions.answer({ areaId: area, questionId, person: 'lea', answer })).toMatchObject({ kind: 'taken' })
+      before = questionId
+    }
+    return { runId, end: await c.w.over(runId) }
+  }
+  const RIGHT = { answer: 'right' }
 
-  test('has its three pictures inside, and the same data go into the JSON, the lines and the XML', async () => {
+  test('has its three pictures inside and the price that the shop lead has set, and the same data go into the JSON, the lines and the XML', async () => {
     c.says([story('Light, and **dry**. <script>alert(1)</script>')])
-    const { runId, end } = await run(pkg, { ...SHOE, ...(await pictures()) }, { workflow: 'publish-product' })
-    expect(end).toMatchObject({ result: 'done', output: { version: 1 } })
-    expect((await written(runId)).sort()).toEqual(['data S-0815.json 1', 'feed S-0815.xml 1', 'lines S-0815-sizes.jsonl 1', 'page Bergschuh „Höhe“ -script-b-.html 1'].sort())
-    const page = await textOf(runId, 'Bergschuh „Höhe“ -script-b-.html')
+    const { runId, end } = await publish(SHOE, { answer: 'price', price: '79.90' }, RIGHT)
+    expect(end).toMatchObject({ result: 'done', output: { version: 2 } })
+    const name = 'Bergschuh „Höhe“ -script-b-.html'
+    expect((await written(runId)).sort()).toEqual(['data S-0815.json 1', 'feed S-0815.xml 1', 'lines S-0815-sizes.jsonl 1', `page/1 ${name} 1`, `page/2 ${name} 2`].sort())
+    const page = await textOf(runId, name)
     expect(page.match(/src="data:image\/png;base64,/g)).toHaveLength(3)
     expect(page).not.toMatch(/<script|src="(?!data:)/)
     expect(page).toContain('<h1>Bergschuh „Höhe“ &lt;/script&gt;&lt;b&gt;</h1>')
     expect(page).toContain('<strong>dry</strong>')
+    expect(page).toContain('<p class="price">79.90 EUR</p>')
     const data = await textOf(runId, 'S-0815.json')
     expect(Object.keys(JSON.parse(data))).toEqual(['sku', 'name', 'price', 'text', 'sizes'])
-    expect(JSON.parse(data)).toMatchObject({ sku: SHOE.sku!, name: SHOE.name!, price: { amount: '89.90', currency: 'EUR' }, sizes: SHOE.sizes! })
+    expect(JSON.parse(data)).toMatchObject({ sku: SHOE.sku!, name: SHOE.name!, price: { amount: '79.90', currency: 'EUR' }, sizes: SHOE.sizes! })
     expect(await textOf(runId, 'S-0815-sizes.jsonl')).toBe('{"size":"42","pieces":3}\n')
     expect(await textOf(runId, 'S-0815.xml')).toContain('<Name>Bergschuh „Höhe“ &lt;/script&gt;&lt;b&gt;</Name>')
     const rows = await there(runId)
     expect(Object.fromEntries(rows.filter(({ step }) => step !== null).map(({ step, type, holds }) => [step, [type, holds]]))).toEqual({
-      page: ['text/html', null], data: ['application/json', null], lines: ['application/jsonl', [{ what: 'rows', count: 1 }]], feed: ['application/xml', null],
+      'page/1': ['text/html', null], 'page/2': ['text/html', null], data: ['application/json', null], lines: ['application/jsonl', [{ what: 'rows', count: 1 }]], feed: ['application/xml', null],
     })
   })
 
   test('is the same byte for byte in another run, and of another price only the files with a price are others', async () => {
     const digests = async (price: string) => {
       c.says([story('Light.')])
-      const { runId } = await run(pkg, { ...SHOE, ...(await pictures()), price }, { workflow: 'publish-product' })
+      const { runId } = await publish({ ...SHOE, price }, RIGHT)
       return Object.fromEntries((await c.w.events(runId, 'file.written')).map(({ step, digest }) => [step, digest]))
     }
     const [first, same, other] = [await digests('89.90'), await digests('89.90'), await digests('79.90')]

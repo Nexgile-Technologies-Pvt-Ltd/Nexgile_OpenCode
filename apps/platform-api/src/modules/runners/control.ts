@@ -161,6 +161,8 @@ export interface RunnerControlOptions {
   auditSink: AuditSink
   /** MCH-12: the systems in the company's network that the workspace reaches; none when left out. */
   systems?: () => { forRunner(tx: OrgTx, workspaceId: string): Promise<{ version: string; open: readonly unknown[]; closed: readonly unknown[] } | null> }
+  /** CTL-7: what holds for the sources that people sign in to themselves; nothing does when left out. */
+  personSources?: () => { forRunner(tx: OrgTx, workspaceId: string): Promise<{ version: string } | null> }
   /** What runs the runner's workspace (`RunnerServices.providerOf`): the runner's view of the platform's URLs. */
   providerOf: (ws: Pick<WorkspaceRow, 'orgId' | 'ownMachineId'>) => RunnerProvider | null
   keys: Pick<KeyServices, 'workspaceKeys' | 'secrets' | 'signWithPlatformKey'>
@@ -480,7 +482,8 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         // customer is in a network of theirs, and its own administrator says what workspaces there reach (MCH-9, `network.reach`): no relay leads around that
         const systems = p.ownMachineId ? undefined : await o.systems?.().forRunner(tx, p.homeWorkspaceId)
         const systemsVersion = systems && systems.open.length + systems.closed.length > 0 ? systems.version : undefined
-        return { ws, diskWarning, systemsVersion, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
+        const personSourcesVersion = (await o.personSources?.().forRunner(tx, p.homeWorkspaceId))?.version
+        return { ws, diskWarning, systemsVersion, personSourcesVersion, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
       },
       { name: 'runners.heartbeat' },
     )
@@ -502,6 +505,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       ...features,
       ...(out.spend ? { spend: out.spend } : {}),
       ...(out.systemsVersion !== undefined ? { systemsVersion: out.systemsVersion } : {}),
+      ...(out.personSourcesVersion !== undefined ? { personSourcesVersion: out.personSourcesVersion } : {}),
     }
   }
 

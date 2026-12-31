@@ -461,8 +461,8 @@ describe('a feature is the one page of its name (DPH-7)', () => {
     expect(specOf(tree, shop).featureIds!.toSorted()).toEqual([shop.docs.checkout!, shop.docs.later!].toSorted())
     expect(tree.specs.find((x) => x.id === loose)).not.toHaveProperty('featureIds')
     const off = await treeOf(shop, s.P.whole, await depth(false))
-    // (`depth` is DPH-6's, under the same switch)
-    const added = new Set(['onePage', 'featureIds', 'depth'])
+    // (`depth` is DPH-6's and `designPlaces` DGN-5's, under the same switch)
+    const added = new Set(['onePage', 'featureIds', 'depth', 'designPlaces'])
     expect(off).toEqual(JSON.parse(JSON.stringify(tree), (key, value) => (added.has(key) ? undefined : value)))
     // a feature that is in the bin is none
     await s.w.t.admin`update spec_documents set deleted_at = now() where id = ${shop.docs.later!}`

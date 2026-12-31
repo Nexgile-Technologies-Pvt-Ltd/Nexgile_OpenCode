@@ -252,7 +252,7 @@ export const findRunRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/runs/choices',
     who: { kind: 'any_role' },
-    summary: 'What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors, cost centres, chat programs, languages and tags of the runs of a time that the caller may see.',
+    summary: 'What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors, cost centres, chat programs, languages, rules for texts and tags of the runs of a time that the caller may see.',
     query: z.object({ last: FINDER.last, from: FINDER.from, to: FINDER.to }),
     answer: z.object({
       packages: z.array(
@@ -275,6 +275,8 @@ export const findRunRoutes = [
       /** The chat programs over which people have written to agents, such as `slack`, and the languages in which they wrote, such as `de`. */
       channels: z.array(z.string()),
       languages: z.array(z.string()),
+      /** The rules for texts that found something in these runs, as `rule` of the filter takes them: `value/iban`, `rule/promises-return`. Empty for whoever has only a role that a package names. */
+      rules: z.array(z.string()),
       /** Of all runs of the area, whatever the time is. Empty for whoever has only a role that a package names. */
       tags: z.array(z.string()),
     }),
@@ -306,7 +308,7 @@ export const findRunRoutes = [
           startedBy: STARTS.filter((kind) => found.startedBy.some((one) => one.kind === kind) || (kind === 'workflow' && found.hasInner)),
           models: found.models.toSorted(), errors: found.errors.toSorted(), channels: found.channels, languages: found.languages,
           costCentres: centres.length === 0 ? [] : [...byName(centres.map((id) => ({ id, title: titles.get(id) ?? null }))), ...(found.costCentres.includes(null) ? [{ id: NO_CENTRE, title: null }] : [])],
-          tags: seesAllRuns(caller, area) ? found.tags : [],
+          rules: seesAllRuns(caller, area) ? found.rules : [], tags: seesAllRuns(caller, area) ? found.tags : [],
         }
       }, 'runs.choices')
     },

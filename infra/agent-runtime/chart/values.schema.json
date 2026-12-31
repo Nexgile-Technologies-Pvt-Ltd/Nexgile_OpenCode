@@ -86,6 +86,23 @@
         "tlsSecret": { "type": "string" }
       }
     },
+    "grpc": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "service": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": { "enum": ["ClusterIP", "NodePort", "LoadBalancer"] },
+            "port": { "$ref": "#/definitions/port" },
+            "headless": { "type": "boolean" },
+            "annotations": { "$ref": "#/definitions/words" }
+          }
+        },
+        "from": { "type": "array", "items": { "type": "object" } }
+      }
+    },
     "network": {
       "type": "object",
       "additionalProperties": false,

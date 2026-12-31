@@ -7,6 +7,7 @@
  * the two differ, so a change of the matrix edits both files in one commit.
  */
 import { z } from 'zod'
+import { actionsOfRight, BUILT_IN_ONLY_ACTIONS, isRight, RIGHT_IDS, rightsOpen, type RightId } from './rights.ts'
 
 export const ORG_ROLES = ['owner', 'admin', 'editor', 'viewer'] as const
 export type OrgRole = (typeof ORG_ROLES)[number]
@@ -31,12 +32,16 @@ const ADMINS = [
   'member.invite',
   'member.remove',
   'member.role.update',
+  // CTL-3: the organisation's own roles: make them, and say who has which
+  'role.manage',
   // SGN-2: see every guest, end their access, and set the rules for them
   'guest.manage',
   'git.installation.manage',
   'knowledge.connect',
   // SRC-19: delete a knowledge file for legal reasons, and read what was removed
   'knowledge.erase',
+  // CTL-3: which secrets there are, never what is in them
+  'secret.org.read',
   'secret.org.manage',
   'audit.read',
   'usage.read',
@@ -53,6 +58,8 @@ const ADMINS = [
   'environment.manage',
   'org.export',
   'automations.pause',
+  // CTL-3: counts as an Admin in every spec project, and looks after what the organisation has for all of them
+  'specs.manage',
   // WIS-3: what the wiki of a repository says, how often and for how much it is written
   'wiki.manage',
   // SAG-03: approve, reject and deprecate library skills, For everyone (the settings that weaken review also need an owner)
@@ -71,8 +78,8 @@ const ADMINS = [
   'security.manage',
 ] as const
 
-/** Creating a workspace (PLT-07), changing a page of a repository's wiki (WIS-3) and a spec project (SPC-01), publishing a skill (SAG-03), building in Studio (STU-1), saying who sees a project there that they manage (ORG-1), locking it (ORG-4), looking after a unit that they manage (ORG-3) and saying what becomes of a security finding (SCN-1): every role but the view-only one. */
-const WRITERS = ['workspace.create', 'wiki.edit', 'specs.project.create', 'skills.publish', 'studio.project.create', 'studio.package.edit', 'studio.project.lock', 'studio.project.share', 'studio.unit.manage', 'security.write'] as const
+/** Creating a workspace (PLT-07), changing a page of a repository's wiki (WIS-3) and a spec project (SPC-01), publishing a skill (SAG-03), building in Studio (STU-1), saying who sees a project there that they manage (ORG-1), locking it (ORG-4), looking after a unit that they manage (ORG-3) and saying what becomes of a security finding (SCN-1): every role but the view-only one. `specs.work`: the role in a spec project counts as it is, not as a Viewer's at most. `cowork.*`: what somebody does in a workspace that they were let into (CTL-3, rights.ts). */
+const WRITERS = ['workspace.create', 'cowork.approve', 'cowork.browser.sign_ins', 'cowork.browser.use', 'cowork.comment', 'cowork.files.change', 'cowork.merge', 'cowork.settings', 'cowork.sources.use', 'cowork.terminal', 'cowork.threads.start', 'specs.work', 'wiki.edit', 'specs.project.create', 'skills.publish', 'studio.project.create', 'studio.package.edit', 'studio.project.lock', 'studio.project.share', 'studio.unit.manage', 'security.write'] as const
 
 /** The actions each role has on its organisation without a resource grant, sorted. */
 export const ROLE_ACTIONS: Readonly<Record<OrgRole, readonly string[]>> = {
@@ -106,17 +113,49 @@ export interface MemberStanding {
   role: OrgRole
   studioApprover?: boolean | undefined
   auditor?: boolean | undefined
+  /** CTL-3: the rights of the organisation's own roles that they have, by themselves or through a group (rights.ts). They only add to the role. Absent: no own role; empty: own roles without a right. */
+  rights?: readonly string[] | undefined
 }
 
 /** A role alone, or a member with their extra rights. */
 export const standingOf = (who: OrgRole | MemberStanding): MemberStanding => (typeof who === 'string' ? { role: who } : who)
 
-/** `roleAllows` for a member, whose extra rights hold with any role. */
+/** `roleAllows` for a member, whose extra rights and own roles hold with any role. */
 export function memberAllows(member: MemberStanding, action: string): boolean {
   return roleAllows(member.role, action)
     || (member.studioApprover === true && STUDIO_APPROVER_ACTIONS.includes(action))
     || (member.auditor === true && AUDITOR_ACTIONS.includes(action))
+    || (member.rights !== undefined && rightsOpen(member.rights, action))
 }
+
+/** The rights of the catalogue that a built-in role has: those whose actions it has. */
+export const rightsOfRole = (role: OrgRole): RightId[] => RIGHT_IDS.filter((id) => actionsOfRight(id).every((action) => roleAllows(role, action)))
+
+/** Every right that somebody has: of their role, of what an administrator gave them on top of it, and of their own roles. */
+export const rightsOfMember = (member: MemberStanding): RightId[] => RIGHT_IDS.filter((id) => actionsOfRight(id).every((action) => memberAllows(member, action)))
+
+/**
+ * What nobody can give: the rights among `wanted` that the giver does not have themselves. Empty: they may. A right that this version does not
+ * know is one that they do not have.
+ */
+export const rightsLackedBy = (giver: MemberStanding, wanted: readonly string[]): string[] => wanted.filter((id) => !isRight(id) || !actionsOfRight(id).every((action) => memberAllows(giver, action)))
+
+/**
+ * Whether somebody may give a built-in role: they can do everything it opens, or whoever gets it can already by the built-in role that they have
+ * (`before`). So an Admin makes no Owner, and somebody whose own role lets them look after people makes no Admin.
+ */
+export const mayGiveRole = (giver: OrgRole | MemberStanding, role: OrgRole, before: OrgRole | null = null): boolean =>
+  ROLE_ACTIONS[role].every((action) => memberAllows(standingOf(giver), action) || (before !== null && roleAllows(before, action)))
+
+/** Whether somebody may change what this member is, or take them out: nobody does so with whom has a power of the built-in roles that they lack themselves. */
+export const mayChangeMember = (who: OrgRole | MemberStanding, member: OrgRole | MemberStanding): boolean =>
+  BUILT_IN_ONLY_ACTIONS.every((action) => !memberAllows(standingOf(member), action) || memberAllows(standingOf(who), action))
+
+/** An Owner: the only one who can make another, and whose rights no own role holds. */
+export const isOwner = (who: OrgRole | MemberStanding | null | undefined): boolean => !!who && standingOf(who).role === 'owner'
+
+/** Whether they came in with the view-only role, whatever an own role gives them on top. For words and defaults, never for a decision. */
+export const isViewOnly = (who: OrgRole | MemberStanding | null | undefined): boolean => !!who && standingOf(who).role === 'viewer'
 
 /**
  * What nobody may do in a personal space (ADR 0014), whatever their role: it has one member, its owner, so there is
@@ -124,7 +163,7 @@ export function memberAllows(member: MemberStanding, action: string): boolean {
  * Studio (STU-1), and it is deleted with its owner's account, not by itself. The server refuses these with 403 `forbidden`, `details.reason: 'personal_space'` (`decide()` reads
  * this list; `role-actions.test.ts` checks every name is an action); the web app hides their pages and buttons.
  */
-export const PERSONAL_SPACE_BLOCKED_ACTIONS: readonly string[] = ['directory.sync', 'guest.manage', 'member.invite', 'member.remove', 'member.role.update', 'org.delete', 'org.sso.manage', 'org.transfer', 'studio.people.manage', 'studio.project.lock', 'studio.project.share', 'studio.release.approve', 'studio.unit.manage']
+export const PERSONAL_SPACE_BLOCKED_ACTIONS: readonly string[] = ['directory.sync', 'guest.manage', 'member.invite', 'member.remove', 'member.role.update', 'org.delete', 'org.sso.manage', 'org.transfer', 'role.manage', 'studio.people.manage', 'studio.project.lock', 'studio.project.share', 'studio.release.approve', 'studio.unit.manage']
 
 /** True when `action` is possible in a personal space at all (the role still has to allow it). */
 export function personalSpaceAllows(action: string): boolean {

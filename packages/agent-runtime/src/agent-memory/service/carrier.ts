@@ -3,7 +3,7 @@
  * trigger in the transaction of whoever changed an entry: so nothing is lost while the service does not answer, and a program that ends at any place
  * leaves the rest to the next one. An entry counts as kept there when the service has shown it with our text, and as deleted when it was asked again.
  */
-import { Ones, pause } from '../../clock/index.ts'
+import { AreaRounds } from '../../clock/index.ts'
 import type { Clock } from '../../contracts/index.ts'
 import { addAreaEvent } from '../../record/index.ts'
 import {
@@ -97,7 +97,7 @@ interface Round {
 }
 
 export class MemoryCarrier {
-  private bell = Promise.withResolvers<void>()
+  private readonly rounds = new AreaRounds()
   /** Until when nobody asks a service, and how often in a row it was in vain. By the id of its row. */
   private readonly paused = new Map<string, { areaId: string; until: number; times: number; isFull?: boolean }>()
   private readonly told = new Map<string, number>()
@@ -108,7 +108,7 @@ export class MemoryCarrier {
   /** Something was written or deleted, or there are other settings: look now. `isNew`: with another key or another address nobody waits either. */
   ring(areaId?: string, isNew = false): void {
     if (areaId !== undefined && isNew) this.goOn(areaId)
-    this.bell.resolve()
+    this.rounds.ring(areaId)
   }
 
   /** Whoever waits for a service of this area waits no longer. */
@@ -116,17 +116,9 @@ export class MemoryCarrier {
     for (const [id, one] of this.paused) if (one.areaId === areaId) this.paused.delete(id)
   }
 
-  async run(signal: AbortSignal): Promise<void> {
+  run(signal: AbortSignal): Promise<void> {
     const { areas, clock, onError } = this.parts
-    const works = new Ones(signal)
-    while (!signal.aborted) {
-      this.bell = Promise.withResolvers()
-      for (const areaId of areas()) void works.run(areaId, () => this.round(areaId, signal).catch((error: unknown) => void (signal.aborted || onError(areaId, error))))
-      const over = new AbortController()
-      await Promise.race([this.bell.promise, pause(clock, LOOK_EVERY_MS, AbortSignal.any([signal, over.signal])).catch(() => {})])
-      over.abort()
-    }
-    await works.all()
+    return this.rounds.run({ clock, everyMs: LOOK_EVERY_MS, areas }, (areaId) => this.round(areaId, signal).catch((error: unknown) => void (signal.aborted || onError(areaId, error))), signal)
   }
 
   /** All that is due in this area, until there is nothing left or the services do not answer. One that is away does not hold up another one. */

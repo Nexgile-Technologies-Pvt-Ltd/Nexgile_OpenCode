@@ -9,6 +9,7 @@
  *   `validation_failed` naming the field.
  * - `action`: exact names match with `=`, prefixes (`member.*`) with `starts_with(action, 'member.')`. One exact name
  *   is sent as a single value so the planner walks audit_events_org_action_idx in order (migration 0008).
+ * - `kind` is a word for many actions (kinds.ts): it goes to the database as the names of them.
  * - Each optional filter is written `(${value} is null or column = ${value})`, and the transaction plans with the
  *   actual values (`plan_cache_mode = force_custom_plan`), so a missing filter costs nothing and the right index is
  *   used whichever filters are set (a generic plan of a prepared statement could not choose it).
@@ -19,9 +20,10 @@
  *   row.
  */
 import type { OrgTx } from '@nexgile/db'
-import { AUDIT_DEFAULT_RANGE_DAYS, AUDIT_MAX_RANGE_DAYS, type AuditEventSummary } from '@nexgile/platform-client'
+import { AUDIT_DEFAULT_RANGE_DAYS, AUDIT_MAX_RANGE_DAYS, type AuditEventSummary, type AuditKind } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
 import { encodeCursor, type Cursor } from '../modules/orgs/store.ts'
+import { actionsOfKind } from './kinds.ts'
 
 const DAY_MS = 86_400_000
 
@@ -37,6 +39,8 @@ export interface AuditFilters {
   outcome: string | null
   /** The `action` values as given (exact names and `prefix.*`), without repeats. */
   actions: string[]
+  /** What kind of thing the action is (kinds.ts). */
+  kind: AuditKind | null
 }
 
 export interface AuditFilterInput {
@@ -48,6 +52,7 @@ export interface AuditFilterInput {
   targetType?: string | undefined
   targetId?: string | undefined
   outcome?: string | undefined
+  kind?: AuditKind | undefined
 }
 
 function invalid(path: string, message: string): ApiError {
@@ -85,6 +90,7 @@ export function auditFilters(input: AuditFilterInput, now: Date, where: 'query' 
     targetId: input.targetId ?? null,
     outcome: input.outcome ?? null,
     actions,
+    kind: input.kind ?? null,
   }
 }
 
@@ -125,7 +131,28 @@ export function filtersRecord(f: AuditFilters): Record<string, unknown> {
   if (f.targetType !== null) out.targetType = f.targetType
   if (f.targetId !== null) out.targetId = f.targetId
   if (f.outcome !== null) out.outcome = f.outcome
+  if (f.kind !== null) out.kind = f.kind
   return out
+}
+
+/**
+ * The filters as conditions on the columns of an event `e`: the same words in the list, the export and the overview, so that a number above the list is the number
+ * of its rows. Not the time, which each of them has its own way for.
+ */
+export function matching(tx: OrgTx, f: AuditFilters) {
+  const m = actionMatch(f.actions)
+  const kind = f.kind === null ? null : actionsOfKind(f.kind)
+  const ofKind = textArray(kind?.actions ?? [])
+  return tx.fragment`(${m.one}::text is null or e.action = ${m.one}::text)
+        and (not ${m.set}::boolean or e.action = any(${m.exact}::text[])
+             or exists (select 1 from unnest(${m.prefixes}::text[]) as pre(p) where starts_with(e.action, pre.p)))
+        and (${f.actorType}::text is null or e.actor_type = ${f.actorType}::text)
+        and (${f.actorId}::text is null or e.actor_id = ${f.actorId}::text)
+        and (${f.targetType}::text is null or e.target_type = ${f.targetType}::text)
+        and (${f.targetId}::text is null or left(e.target_id, 200) = left(${f.targetId}::text, 200) and e.target_id = ${f.targetId}::text)
+        and (${f.outcome}::text is null or e.outcome = ${f.outcome}::text)
+        and (not ${kind !== null && !kind.isNone}::boolean or e.action = any(${ofKind}::text[]))
+        and (not ${kind?.isNone === true}::boolean or e.action <> all(${ofKind}::text[]))`
 }
 
 /**
@@ -233,7 +260,6 @@ const summaryOf = (r: Omit<ListRow, 'us'>, names: ReadonlyMap<string, string | n
 /** One page of the organisation's events matching `f`, newest first (`occurred_at desc, id desc`). */
 export async function listAuditEvents(tx: OrgTx, f: AuditFilters, page: { limit: number; cursor: Cursor | null }): Promise<{ items: AuditEventSummary[]; nextCursor: string | null }> {
   await planWithValues(tx)
-  const m = actionMatch(f.actions)
   const after = page.cursor
   const rows = await tx.named('audit.list')<ListRow>`
       select e.id, e.occurred_at, (extract(epoch from e.occurred_at) * 1000000)::bigint::text as us, e.actor_type, e.actor_id,
@@ -242,14 +268,7 @@ export async function listAuditEvents(tx: OrgTx, f: AuditFilters, page: { limit:
       from audit_events e
       where e.org_id = ${tx.orgId}
         and e.occurred_at >= ${f.from}::timestamptz and (${f.to}::timestamptz is null or e.occurred_at < ${f.to}::timestamptz)
-        and (${m.one}::text is null or e.action = ${m.one}::text)
-        and (not ${m.set}::boolean or e.action = any(${m.exact}::text[])
-             or exists (select 1 from unnest(${m.prefixes}::text[]) as pre(p) where starts_with(e.action, pre.p)))
-        and (${f.actorType}::text is null or e.actor_type = ${f.actorType}::text)
-        and (${f.actorId}::text is null or e.actor_id = ${f.actorId}::text)
-        and (${f.targetType}::text is null or e.target_type = ${f.targetType}::text)
-        and (${f.targetId}::text is null or e.target_id = ${f.targetId}::text)
-        and (${f.outcome}::text is null or e.outcome = ${f.outcome}::text)
+        and ${matching(tx, f)}
         and (${after?.us ?? null}::bigint is null
              or (e.occurred_at <= to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond'
                  and (e.occurred_at, e.id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid)))

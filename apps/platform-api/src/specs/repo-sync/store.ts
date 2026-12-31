@@ -39,6 +39,7 @@ import { gitBlobSha } from './git-host.ts'
 import { HOST_NAMES, isConnectedHost, type ConnectedHost } from './host-error-types.ts'
 import { CONTRACTS_FOLDER, projectDocumentText, type LayoutContents, type LayoutDocument, type LayoutSpec } from './layout.ts'
 import { isArchivedSql } from './unread.ts'
+import { ofToday } from '../past-work/today.ts'
 
 // ── the connected repository ────────────────────────────────────────────────
 
@@ -787,7 +788,7 @@ export async function specSummaries(tx: OrgTx, specIds: readonly string[]): Prom
     select w.spec_id as "specId", count(*)::int as count,
            (array_agg(p.key || '-' || w.number order by w.number))[1:50] as keys
     from work_items w join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
-    where w.org_id = ${tx.orgId} and w.spec_id = any(${uuidArray(specIds)}::uuid[])
+    where w.org_id = ${tx.orgId} and w.spec_id = any(${uuidArray(specIds)}::uuid[]) and ${ofToday(tx)}
     group by w.spec_id`
   for (const i of items) out.get(i.specId)!.workItems = { count: i.count, keys: i.keys }
   return out

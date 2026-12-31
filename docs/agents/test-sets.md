@@ -71,7 +71,7 @@ Until the set is whole, the page says how many of the runs are here. When the pr
 | Wrong | `N` | nothing yet. The form asks what would have been right: another result, other values of an action, one action more or less, or an answer in one's own words, which a model compares |
 | Leave this run out | | nothing: it is no test |
 
-The arrow keys go to the next run and to the one before. What somebody writes stays when the page is left and opened again in the same window. When the wording alone was wrong, the sentence takes the place of the text that came out.
+The arrow keys go to the next run and to the one before. The keys are for the run that somebody has clicked, or gone to with Tab. What somebody writes stays when the page is left and opened again in the same window. When the wording alone was wrong, the sentence takes the place of the text that came out.
 
 **Into the project.** What people have decided is still no test of the project. Somebody proposes it (`…/sets/:setId/ask`), and somebody else accepts or declines it. Nobody accepts their own proposal, Owners included, unless there is nobody else in the project who may decide. Whoever accepts reads how many
 runs come, how many of them expect something else than what came out, and which ones the newest version cannot run, and accepts exactly these: when a case was changed in the meantime, the answer is 409 and they look again.
@@ -90,7 +90,7 @@ Every test set can be saved and taken in again: a set of real runs, and a set of
 
 | Form | For whom |
 | --- | --- |
-| CSV | People with a spreadsheet. A row for each case: what went in, what came out, `is_it_right`, what is right, the note, who decided and when. The last columns, `nexgile_data_1` and on, hold the whole case packed, with a checksum. Leave them as they are |
+| CSV | People with a spreadsheet. A row for each case: what went in, what came out, `is_it_right`, what is right, the note, who decided and when. The last columns, `nexgile_data_1` and on, hold the whole case for the program, packed when it is long. Leave them as they are |
 | JSON lines | Programs. One JSON object in each line, with everything that Studio knows of the case. A case that is too large for the cells of a spreadsheet is saved only this way |
 
 A locked case is in the file only when somebody saves it who may read it. The [audit log](../cloud/audit-log.md) says who saved which set, how many cases, and how many of them were locked.
@@ -98,7 +98,7 @@ A locked case is in the file only when somebody saves it who may read it. The [a
 **Change it in a spreadsheet.** `is_it_right` takes `right`, `wrong`, `open` and `left out`. What is right stands in the `right.` columns, and the note in `note`. What went in can be changed too. Columns that only show something, such as
 `was.` and `decided_at`, count for nothing, and the page names a change there. Rows can be sorted, taken out and doubled.
 
-**A spreadsheet changes a table when it saves it**: 480.00 becomes 480, 007 becomes 7, a day gets the form of the country, a list in one cell may become a day, and letters that its character set does not have become `?`. The packed
+**A spreadsheet changes a table when it saves it**: 480.00 becomes 480, 007 becomes 7, a day gets the form of the country, a list in one cell may become a day, and letters that its character set does not have become `?`. The last
 columns say what stood in each cell, so such a cell counts as the same, and only what a person has changed is a change. The page says how many cells that were.
 
 **Take it in.** The page shows what the file changes before anything is stored: new cases, changed cells with what stood there and what stands there now, rows that are not used with their reason, and new texts that look like personal data. Then

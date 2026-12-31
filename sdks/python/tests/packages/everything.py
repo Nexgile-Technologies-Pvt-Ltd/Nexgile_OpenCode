@@ -693,11 +693,11 @@ package = agent_package(
     owner=MIA,
     content_rules=content.rules(
         data=[content.data("name", "birth_date", places=["from_outside", "to_model"], then="hide"), content.data("iban", then="refuse")],
-        own=[content.own("Price list", words=["Preisliste 2027", "price list 2027"], pattern="K-[0-9]{6}", places=["to_system"], then="ask")],
+        own=[content.own("Price list", words=["Preisliste 2027", "price list 2027"], pattern="K-[0-9]{6}", places=["to_system"], then="ask", severity="critical")],
         topics=[
             content.topic(
                 "Legal advice", about="Whether somebody has a right, how a lawsuit would end, or what to write to a court.",
-                places=["input", "to_system"], then="approval",
+                places=["input", "to_system"], then="by_severity", severity="medium",
             ),
         ],
         harm=[content.harm("threats", "hate", level="medium", places=["input"], then="note")],
@@ -711,6 +711,17 @@ package = agent_package(
             says={"de": "Ich helfe Ihnen bei Bestellungen und Rückgaben.", "any": "I can help you with orders and returns."},
         ),
         sense=content.sense(least="0.9", then="say", says="I did not understand that."),
+        severity=content.severity(low="warn", medium="ask", high="ask", critical="refuse", of={"iban": "critical", "claims-human": "critical"}),
+        judged=content.judged(
+            sets={"gdpr": ["asks-health-data", "refuses-rights"], "common": ["legal-advice"]},
+            own=[
+                content.in_words(
+                    "Discounts", rule="No discount above 10 percent is promised.", against=["You get 25 percent off."], fine=["You get 5 percent off."],
+                    severity="high", places=["to_system"],
+                ),
+            ],
+            places=["input", "to_system"], model="judge", away="go_on", most_usd="0.02", most_seconds=8,
+        ),
     ),
     keep_files="90d",
     parts=[

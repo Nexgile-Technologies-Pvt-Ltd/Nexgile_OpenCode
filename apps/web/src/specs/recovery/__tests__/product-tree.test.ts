@@ -165,11 +165,11 @@ describe('a part first', () => {
 describe('what it will be', () => {
   test('the numbers follow the tree, the word for the model and the part that is chosen', () => {
     const all = planOf(shop, features, null, 'strong', 25)
-    expect(all.estimate).toMatchObject({ pages: 23, requirements: 153, criteria: 1224, designs: 11 })
+    expect(all.estimate).toMatchObject({ pages: 23, requirements: 153, criteria: 1224, designs: 23 + 2 })
     expect(all.within).toBeNull()
     expect(planOf(shop, features, null, 'quick', 25).estimate.highUsd).toBeLessThan(all.estimate.lowUsd)
     const part = planOf(shop, features, ids('ORD'), 'strong', 25)
-    expect(part.estimate).toMatchObject({ pages: 4, requirements: 29, designs: 1 })
+    expect(part.estimate).toMatchObject({ pages: 4, requirements: 29, designs: 4 })
     const without = make(features, { do: 'leave_out', id: by('ORD').id, version: 1 })
     expect(planOf(shop, without, null, 'strong', 25).estimate.requirements).toBe(153 - 29)
   })
@@ -311,9 +311,9 @@ describe('words', () => {
   })
   test('of the list of what is done and comes', () => {
     expect(todoOf().map((x) => x.state)).toEqual(['done', 'done', 'now', 'open', 'open', 'open', 'open', 'open'])
-    // WHL-7: nobody designs what nobody built, and the pages of the product come only while nobody wrote them
-    expect(todoOf(newOf({ isNew: true, productPages: 4 })).map((x) => x.step)).toEqual(['read', 'find', 'agree', 'overview', 'features', 'check', 'report'])
-    expect(todoOf(newOf({ isNew: true, productPages: 0 })).map((x) => x.step)).toEqual(['read', 'find', 'agree', 'features', 'check', 'report'])
+    // WHL-7: of what nobody built a design is a proposal and comes after its feature (DGN-3), and the pages of the product come only while nobody wrote them
+    expect(todoOf(newOf({ isNew: true, productPages: 4 })).map((x) => x.step)).toEqual(['read', 'find', 'agree', 'overview', 'features', 'design', 'check', 'report'])
+    expect(todoOf(newOf({ isNew: true, productPages: 0 })).map((x) => x.step)).toEqual(['read', 'find', 'agree', 'features', 'design', 'check', 'report'])
   })
 })
 

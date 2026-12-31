@@ -46,7 +46,6 @@ export function pairCommands(of: { way: PairWay; origin: string; key: string; ne
       '  -v /var/lib/nexgile-machine:/var/lib/nexgile-machine -v /etc/nexgile-machine:/etc/nexgile-machine:ro \\',
       `  nexgile/machine:${newestVersion ?? 'latest'}`,
       `docker exec nexgile-machine nexgile-machine pair ${key}`,
-      'docker restart nexgile-machine',
     ]
   }
   const server = origin === DEFAULT_SERVER ? '' : ` --server ${origin}`

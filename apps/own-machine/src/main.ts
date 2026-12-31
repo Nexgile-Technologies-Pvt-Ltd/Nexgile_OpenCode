@@ -3,7 +3,7 @@
  * connection to Nexgile from inside; nothing calls it, and it opens no port to the network. docs/cloud/own-machines.md is the guide for administrators.
  *
  *     nexgile-machine pair <key>   makes this machine one of the organisation that made the key, and starts it as a service
- *     nexgile-machine run          works until it is stopped (what the service does)
+ *     nexgile-machine run          works until it is stopped (what the service does); not paired yet, it waits for that
  *     nexgile-machine check        looks at the settings, at Docker and at the way to Nexgile, and says what is wrong
  *     nexgile-machine status       what the one that runs does now
  *     nexgile-machine update       takes a new version now, without waiting for its time
@@ -20,7 +20,7 @@ import { MACHINE_KEY } from '@nexgile/platform-client/schemas/own-machines'
 import service from '../linux/nexgile-machine.service' with { type: 'text' }
 import { dockerCall } from '../../platform-api/src/modules/runners/providers/docker.ts'
 import { confinementOf, loadAppArmor, tryOut } from './confinement.ts'
-import { ask, type Status } from './control.ts'
+import { ask, askOrWaits, type Status } from './control.ts'
 import { machineDocker } from './docker.ts'
 import { OUTSIDE } from './egress.ts'
 import { diskOf, dockerInfo, type DockerInfo } from './facts.ts'
@@ -34,7 +34,7 @@ import { FOLDER, Problem, readSettings, SETTINGS_FILE, takeProxy, type CompanyPr
 import { HOPELESS, supervise } from './supervisor.ts'
 import { VERSION } from './version.ts'
 import { newestRelease, NoWay, pairWith, Refused } from './way.ts'
-import { factsOf, namedProxy, selfOf, wayOf, work } from './worker.ts'
+import { factsOf, namedProxy, NOT_PAIRED, selfOf, untilPaired, wayOf, work } from './worker.ts'
 
 /** Where a new machine connects when its command names no other address. */
 export const DEFAULT_SERVER = 'https://app.nexgileaidynamics.com'
@@ -148,18 +148,24 @@ async function pair(command: Command, file: string, folder: string): Promise<num
   good(`${facts.processors} processors, ${gib(facts.memoryMiB)}, ${disk(facts.diskGiB)}${cards.length > 0 ? `, ${cards.length} graphics card${cards.length > 1 ? 's' : ''}` : ''}`)
   const way = wayOf(settings, proxy)
   const { publicKey, privateKey } = newKey()
+  const there = await askOrWaits(folder, 'status')
   const paired = await pairWith(way, { key, publicKey, name: settings.name ?? defaultName(), machine: selfOf(settings, docker, facts) })
   writeIdentity(folder, { machineId: paired.machineId, server: settings.server, name: paired.name, organisation: paired.organisation, certificate: { ...paired.certificate, privateKey }, before: null, next: null })
   good(`Paired with ${paired.organisation} as "${paired.name}"${way.proxy ? `, through ${namedProxy(way.proxy)}` : ''}`)
-  if (command.switches.has('no-service') || !canBeService(settings)) {
-    say(`Start it with: nexgile-machine run${await ask(folder, 'status') ? ' (one runs already: start that one again)' : ''}`)
-    return 0
+  // one that waited for this sees it by itself
+  if (there && there !== 'not_paired') await ask(folder, 'again')
+  if (!there) {
+    if (command.switches.has('no-service') || !canBeService(settings)) {
+      say('Start it with: nexgile-machine run')
+      return 0
+    }
+    await startService()
   }
-  await startService()
   let last: Status | null = null
-  for (const until = performance.now() + 60_000; performance.now() < until && !last?.isConnected; await Bun.sleep(300)) last = await ask(folder, 'status').catch(() => null)
-  if (!last?.isConnected) {
-    bad('The service was started and has no connection yet. Look with: nexgile-machine status, and: journalctl -u nexgile-machine')
+  const works = () => last?.isConnected && last.machineId === paired.machineId
+  for (const until = performance.now() + 60_000; performance.now() < until && !works(); await Bun.sleep(300)) last = await ask(folder, 'status').catch(() => null)
+  if (!last || !works()) {
+    bad(`${there ? 'The program that runs here' : 'The service was started and'} has no connection yet. Look with: nexgile-machine status${there ? '' : ', and: journalctl -u nexgile-machine'}`)
     return 1
   }
   good(`Connected outwards${last.proxy ? ` through ${last.proxy}` : ''}`)
@@ -248,7 +254,11 @@ export function statusLines(s: Status): string[] {
 }
 
 async function status(folder: string): Promise<number> {
-  const s = await ask(folder, 'status')
+  const s = await askOrWaits(folder, 'status')
+  if (s === 'not_paired') {
+    bad(NOT_PAIRED)
+    return 1
+  }
   if (!s) {
     bad(`No nexgile-machine runs here with ${folder}.`)
     return 1
@@ -278,7 +288,7 @@ async function update(folder: string): Promise<number> {
 // ---- remove ----
 
 async function remove({ switches }: Command, folder: string): Promise<number> {
-  if (await ask(folder, 'status')) throw new Problem('It runs. Stop it first: systemctl disable --now nexgile-machine')
+  if (await askOrWaits(folder, 'status')) throw new Problem('It runs. Stop it first: systemctl disable --now nexgile-machine')
   const list = async (args: string[]) => (await dockerCall(machineDocker, args)).stdout.split('\n').map((l) => l.trim()).filter(Boolean)
   const mine = `label=${MACHINE_LABEL}`
   const [containers, volumes, networks] = [await list(['ps', '--all', '--quiet', '--filter', mine]), await list(['volume', 'ls', '--quiet', '--filter', mine]), await list(['network', 'ls', '--filter', mine, '--format', '{{.Name}}'])]
@@ -335,7 +345,10 @@ export async function main(args: readonly string[]): Promise<number> {
         // Bun's types of `process` name one event of its own and hide the signals behind it
         const signals: NodeJS.EventEmitter = process
         for (const signal of ['SIGTERM', 'SIGINT']) signals.on(signal, () => over.abort())
-        if (name === 'run') return await supervise({ programs: new Programs(folder), log: consoleLog, signal: over.signal, args: ['--settings', file, '--folder', folder] })
+        if (name === 'run') {
+          await untilPaired(folder, over.signal, consoleLog)
+          return await supervise({ programs: new Programs(folder), log: consoleLog, signal: over.signal, args: ['--settings', file, '--folder', folder] })
+        }
         const settings = readSettings(file, folder)
         return await work(settings, takeProxy(settings), over.signal, consoleLog)
       }

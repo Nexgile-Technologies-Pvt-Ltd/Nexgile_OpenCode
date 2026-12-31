@@ -101,6 +101,10 @@ export interface TableDescription extends TableName {
    * the document: `lines[].sku`, and also the fields above it. `keys`: fields that no two of these documents have alike. `documents`: so many there are, when somebody knows it.
    */
   list?: { of: string; path: string; keys: string[][]; documents: number | null }
+  /** For documents: out of so many of them the fields are known. */
+  looked?: number
+  /** For documents: fields that no query can name, because their names hold a point or begin with a dollar sign. */
+  unnamed?: string[]
   /** For documents: the lists in them that can be asked as tables of their own. */
   lists?: string[]
   /** For documents: the fields of each index, in its order. */

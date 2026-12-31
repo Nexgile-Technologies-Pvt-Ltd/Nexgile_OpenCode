@@ -466,6 +466,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   depth: 'specs',
   // DPH-5: a second agent looks whether a page is complete.
   depthCheck: 'specs',
+  // DPH-8: what the agent took from a picture or from notes, before it writes.
+  taken: 'specs',
   // SOU-3: a value, a name or a rule that changed, and every other place that still has the old one.
   valueChange: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.
@@ -535,6 +537,12 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'cloud.cowork.direct.*': 'apps/web/src/cloud/agents/DirectChatHeader.tsx',
   // EVR-1: what a message on a phone says, by its kind; `news` and `offline` are built into the service worker (apps/web/build/service-worker.ts).
   'web.push.*': 'apps/platform-api/src/notifications/push/words.ts',
+  // SEE-6: the kinds of actions and targets of the audit log, what stands above its list, the lines worth a look and the state of the seal: the page and the PDF say the same.
+  'web.settings.audit.kind.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
+  'web.settings.audit.target.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
+  'web.settings.audit.look.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
+  'web.settings.audit.seal.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
+  'web.settings.audit.overview.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
   // SCN-1: how bad a finding is, how sure, its kind, its state, who found it and the columns of the file.
   'web.security.kind.*': 'apps/platform-api/src/security/findings/csv.ts',
   'web.security.severity.*': 'apps/platform-api/src/security/findings/csv.ts',
@@ -940,6 +948,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.tours.said.*': 'apps/web/src/studio/tours/StudioTours.tsx',
   'studio.findings.audit.csv.*': 'apps/platform-api/src/studio/improve/all/audit-view.ts',
   'studio.findings.report.csv.*': 'apps/platform-api/src/studio/improve/all/report.ts',
+  // The message that a press on "Send a test" sends to Teams, Slack or an own address.
+  'studio.findings.chatTest.*': 'apps/platform-api/src/studio/improve/all/chat-words.ts',
   'studio.trend.csv.*': 'apps/platform-api/src/studio/trend/csv.ts',
   'studio.trend.about.*': 'apps/web/src/studio/trend/Trend.tsx',
   'studio.trend.measure.*': 'apps/web/src/studio/trend/Trend.tsx',

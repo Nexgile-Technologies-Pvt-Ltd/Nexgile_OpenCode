@@ -116,11 +116,11 @@ export function takenAlong(texts: Texts, answer: AnswerMessage): string {
   return [wordsOf(text, (number) => `[${number}]`), ...(cited.length > 0 ? [`${texts.t('chat.copy.sources')}\n${cited.join('\n')}`] : [])].join('\n\n')
 }
 
-const MARK = 'mx-0.5 inline-flex max-w-60 min-h-6 items-center gap-1 rounded-full bg-accent-tint px-2 align-baseline text-label leading-tight font-medium text-accent'
+const MARK = 'mx-0.5 inline-flex max-w-[min(15rem,calc(100%-0.25rem))] min-h-6 items-center gap-1 rounded-full bg-accent-tint px-2 align-baseline text-label leading-tight font-medium text-accent'
 
 const UNSOURCED = 'rounded-sm bg-info-tint box-decoration-clone'
 const NO_SOURCE = 'mx-0.5 inline-flex min-h-6 items-center rounded-full bg-info-tint px-2 align-baseline text-label leading-tight font-medium'
-const HAS_SOURCE = 'mx-0.5 inline-flex max-w-60 min-h-6 items-center rounded-full bg-success-tint px-2 align-baseline text-label leading-tight font-medium'
+const HAS_SOURCE = 'mx-0.5 inline-flex max-w-[min(15rem,calc(100%-0.25rem))] min-h-6 items-center rounded-full bg-success-tint px-2 align-baseline text-label leading-tight font-medium'
 const SIGN = /\[source \d{1,6}\]/
 
 /** What stands behind a sentence. One whose sources the agent has named itself needs no second sign. */

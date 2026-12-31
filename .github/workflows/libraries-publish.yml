@@ -158,6 +158,10 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile --ignore-scripts
 
+      # one of the scenarios takes the library in a page of a browser
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+
       # NEXGILE_LIBRARIES_REQUIRED: a language that is missing here fails the job. On a machine of a developer it is left out
       - name: Every scenario against registries on this machine
         env:

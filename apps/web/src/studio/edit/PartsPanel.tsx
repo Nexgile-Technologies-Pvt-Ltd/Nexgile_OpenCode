@@ -33,7 +33,7 @@ export const PartsPanel = forwardRef<HTMLHeadingElement, { editing: Editing; onO
               <Icon aria-hidden="true" className="size-4 shrink-0 text-accent" />
               <h4 className="min-w-0 text-label-sm font-semibold wrap-anywhere">{partsWord(t, part)}</h4>
               <span className="rounded-full border border-border bg-raised px-1.5 text-xs text-secondary tabular-nums">{things.length}</span>
-              {canAdd && !isLocked && <button type="button" onClick={() => onNew(part)} aria-label={t('studio.edit.parts.add', { what: partWord(t, part) })} className={`ms-auto inline-flex min-h-7 scroll-mt-24 shrink-0 items-center gap-1 rounded-md border border-border bg-raised px-2 text-label-sm font-medium text-accent hover:border-accent hover:bg-accent-tint ${FOCUS}`} data-new-part={part}><Plus aria-hidden="true" className="size-3.5" />{t('studio.edit.parts.addShort')}</button>}
+              {canAdd && !isLocked && <button type="button" onClick={() => onNew(part)} aria-label={t('studio.edit.parts.add', { what: partWord(t, part) })} className={`ms-auto inline-flex min-h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-raised px-2 text-label-sm font-medium text-accent hover:border-accent hover:bg-accent-tint ${FOCUS}`} data-new-part={part}><Plus aria-hidden="true" className="size-3.5" />{t('studio.edit.parts.addShort')}</button>}
             </div>
             {things.length === 0
               ? <p className="px-3 py-2 text-label-sm text-secondary">{t('studio.form.empty')}</p>
@@ -41,7 +41,7 @@ export const PartsPanel = forwardRef<HTMLHeadingElement, { editing: Editing; onO
                   <ul role="list" className="flex min-w-0 flex-col divide-y divide-border px-1">
                     {things.map((thing) => (
                       <li key={thing.id} className="min-w-0">
-                        <button type="button" onClick={() => onOpen(thing)} className={`my-1 flex min-h-8 scroll-mt-24 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start text-label-sm hover:bg-accent-tint hover:text-accent ${FOCUS}`} data-open-part={`${part}/${thing.id}`}>
+                        <button type="button" onClick={() => onOpen(thing)} className={`my-1 flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start text-label-sm hover:bg-accent-tint hover:text-accent ${FOCUS}`} data-open-part={`${part}/${thing.id}`}>
                           <span dir="auto" className="min-w-0 flex-1 wrap-anywhere">{titleOfThing(files, thing) || partsWord(t, part)}</span>
                           {isWrong(thing) && <TriangleAlert aria-label={t('studio.canvas.toRepair')} className="size-4 shrink-0 text-destructive" />}
                           <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-secondary rtl:rotate-180" />

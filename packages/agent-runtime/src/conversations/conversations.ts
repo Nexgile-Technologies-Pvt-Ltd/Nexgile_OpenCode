@@ -18,6 +18,7 @@ import { CannotRun, type ChatTurn, inputOfTurn } from '../interpreter/index.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import { tellOfRefused } from '../people/harm.ts'
+import { tellOfNotLetIn } from '../people/rules.ts'
 import { newCaseKey, wrapCaseKey } from '../record/case-keys.ts'
 import { addAreaEvent, CaseIsHeld, CaseIsOpen, cleanUp, deletePersonalData, readCaseKey } from '../record/index.ts'
 import { sizeOfPrivate } from '../record/private-part.ts'
@@ -323,12 +324,13 @@ export class Conversations {
     const { store, clock, content, harm = harmDesk() } = this.options
     const checked = await checkMessage({ content, harm }, { areaId, caseId, release, text: said, ...(files && { files }), ...(before && { before }), ...(sheet && { sheet }), ...(by && { agent: by.agent }) })
     if ('refusal' in checked) {
-      const { harms } = checked
+      const { harms, note } = checked
+      if (by && note) await store.inArea(areaId, (tx) => tellOfNotLetIn(tx, { agent: by.agent, package: null }, note, clock.now()), 'conversations.rules')
       if (by && harms.length > 0) await store.inArea(areaId, (tx) => tellOfRefused(tx, { from: { agent: by.agent }, by: by.person, harms, tells: harm.tells(areaId), at: clock.now() }), 'conversations.harm')
       return checked
     }
     const hidden = await hiddenHeader(content, { areaId, caseId, release }, passOn)
-    return hidden ? { hides: true, harms: [], refusal: refused('header_wrong', hidden.message) } : checked
+    return hidden ? { hides: true, harms: [], note: null, refusal: refused('header_wrong', hidden.message) } : checked
   }
 
   /** The names under which this message can stand in the database, that of the current key first. Without a name, it is another message each time. */

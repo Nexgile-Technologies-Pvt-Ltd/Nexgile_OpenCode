@@ -61,6 +61,18 @@ describe('the ten words', () => {
     expect(goodExample('criterion')).toBe('/guides/good-examples#a-criterion')
   })
 
+  test('where a feature has one page, screens and guides say the same two sentences (DPH-7)', () => {
+    const both = 'The page of a feature says what it does. A change says what will be different.'
+    const one = wordWords('requirement-page', t, true)
+    expect(one).toEqual({ ...wordWords('requirement-page', t), answer: both })
+    expect(count([one.question, one.answer, one.makeNew, one.putUnder, one.doNot].join(' '))).toBeLessThanOrEqual(50)
+    for (const word of WORD_IDS.slice(1)) expect(wordWords(word, t, true)).toEqual(wordWords(word, t))
+    expect(en('specs.onePage.newFeature')).toStartWith(both)
+    const words = (path: string) => read(path).replace(/\*\*/g, '').replace(/\s+/g, ' ')
+    for (const guide of ['getting-started', 'features', 'spec-folders']) expect({ guide, says: words(`docs/specs/${guide}.md`).includes(both) }).toEqual({ guide, says: true })
+    expect(words('docs/specs/good-examples.md')).toContain(both.slice(0, -1))
+  })
+
   test('Getting started says the same of each as its tip', () => {
     const rows = [...read('docs/specs/getting-started.md').split('## The ten words')[1]!.split('\n## ')[0]!.matchAll(/^\| \*\*(.+?)\*\* \| (.+?) \|$/gm)].map(([, word, meaning]) => [word!.toLowerCase(), meaning!])
     expect(rows).toHaveLength(10)

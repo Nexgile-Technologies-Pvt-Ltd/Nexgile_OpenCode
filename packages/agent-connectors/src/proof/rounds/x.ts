@@ -1,8 +1,5 @@
 import type { Round } from '../round.ts'
-import { has } from './help.ts'
-
-/** The smallest picture there is: one point. */
-const POINT = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (sign) => sign.charCodeAt(0))
+import { has, POINT } from './help.ts'
 
 /** What it posts can be seen by everybody until the check takes it away again. A message stays, and only a person can name the account in a post. */
 export const x: Round = {

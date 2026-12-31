@@ -2262,6 +2262,51 @@ export async function withdrawOwn(env: SuggestionsEnv, actor: SuggestionActor, o
   return { withdrawn }
 }
 
+/** Which of these suggestions have their marks in the document at this moment. */
+export async function marked(env: SuggestionsEnv, orgId: string, documentId: string, ids: readonly string[]): Promise<ReadonlySet<string>> {
+  const there = await (env.readLiveDocument ?? readLiveDocument)(orgId, documentId, ({ doc, adapter, kind }) => [...suggestionsIn(adapter.read(doc, kind)).keys()])
+  return new Set(ids.filter((id) => there?.includes(id)))
+}
+
+/**
+ * BIG-3: the undoing of a decision whose server stopped after the document had changed and before the records said so: accepted suggestions whose marks are there
+ * again. They wait again, as `undoDecisions` leaves them.
+ */
+export async function waitAgain(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, ids: readonly string[]): Promise<void> {
+  const back = [...(await marked(env, orgId, documentId, ids))]
+  if (back.length === 0) return
+  await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const rows = await tx.named('specs.suggestions.wait_again')<{ id: string; specId: string | null }>`
+        update spec_suggestions set status = 'pending', undo = null, accepted_text = null, decided_by = null, decided_at = null, decision_note = null, updated_at = ${new Date(env.now())}
+        where org_id = ${tx.orgId} and document_id = ${documentId} and id = any(${uuidArray(back)}::uuid[]) and status = 'accepted' and decided_by = ${actor.userId}
+        returning id, (select d.spec_id from spec_documents d where d.org_id = ${tx.orgId} and d.id = ${documentId}) as "specId"`
+      for (const { id, specId } of rows) {
+        const row = (await readRow(tx, id))!
+        await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.reopened', row, specId }), ...eventActor(actor), meta: actor.meta })
+      }
+    },
+    { userId: actor.userId, name: 'specs.suggestions.wait_again' },
+  )
+}
+
+/**
+ * BIG-3: takes marks out of a document that no record knows, for the server stopped after it had written them and before it wrote the record.
+ * `isOwn` says which of them the caller meant to make; those of a person who types at this moment are registered a little later, and stay.
+ */
+export async function dropUnrecorded(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, isOwn: (s: Pick<SuggestionInDoc, 'inserted' | 'deleted'>) => boolean): Promise<string[]> {
+  const found = (await (env.readLiveDocument ?? readLiveDocument)(orgId, documentId, ({ doc, adapter, kind }) => [...suggestionsIn(adapter.read(doc, kind)).values()].filter(isOwn).map((s) => s.id))) ?? []
+  if (found.length === 0) return []
+  const known = await env.db.withOrg(orgId, (tx) => tx.named('specs.suggestions.recorded')<{ id: string }>`select id from spec_suggestions where org_id = ${tx.orgId} and id = any(${uuidArray(found)}::uuid[])`, { userId: actor.userId, name: 'specs.suggestions.recorded' })
+  const gone = found.filter((id) => !known.some((k) => k.id === id))
+  if (gone.length > 0)
+    await change(env, orgId, documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: gone[0]! }, ({ doc, adapter, kind }) => {
+      adapter.edit(doc, kind, (tr) => { for (const id of gone) decideMarks(tr, id, 'reject') }, 'suggestions')
+    })
+  return gone
+}
+
 // ── after each new revision ─────────────────────────────────────────────────
 
 interface PendingOfDocument {

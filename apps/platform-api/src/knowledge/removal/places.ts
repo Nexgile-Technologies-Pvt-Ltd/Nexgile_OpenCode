@@ -47,7 +47,7 @@ export const SCANS: readonly Scan[] = [
     rows: 10,
     read: (tx, after, limit) => tx.named('knowledge.places.documents')<ScanRow>`
       select d.id::text as id, d.id::text as object, d.project_id as "projectId", d.id as "documentId", jsonb_build_array(d.title, d.markdown,
-        (select jsonb_agg(jsonb_build_array(r.quote, f.passage, f.was, f.now_passage)) from requirement_sources r left join requirement_source_files f on f.source_id = r.id and f.org_id = r.org_id
+        (select jsonb_agg(jsonb_build_array(r.quote, r.part, f.passage, f.was, f.now_passage)) from requirement_sources r left join requirement_source_files f on f.source_id = r.id and f.org_id = r.org_id
           where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is null),
         (select jsonb_agg(jsonb_build_array(u.named, u.different_reason)) from requirement_sources r join requirement_source_shared u on u.org_id = r.org_id and u.source_id = r.id where r.org_id = d.org_id and r.document_id = d.id),
         (select jsonb_agg(jsonb_build_array(p.quote, p.meaning)) from spec_past_versions p where p.org_id = d.org_id and p.document_id = d.id),
@@ -67,13 +67,14 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_build_array(h.lives, h.not_here) from feature_map_places h where h.org_id = d.org_id and h.document_id = d.id),
         (select jsonb_agg(jsonb_build_array(l.anchor_text, l.reason, l.goal_words)) from requirement_goals l where l.org_id = d.org_id and l.document_id = d.id),
         (select jsonb_agg(m.reason) from document_mark_removals m where m.org_id = d.org_id and m.document_id = d.id)) as text,
-        jsonb_build_array((select jsonb_agg(r.quote) from requirement_sources r where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is not null),
+        jsonb_build_array((select jsonb_agg(jsonb_build_array(r.quote, r.part)) from requirement_sources r where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is not null),
           (select jsonb_agg(jsonb_build_array(f.text, f.confirmed_text, f.read_text, f.retired_reason)) from feature_rules f where f.org_id = d.org_id and f.document_id = d.id),
           (select jsonb_agg(jsonb_build_array(t.reason, t.touched, t.told, t.decision_note, t.back_reason)) from feature_retirements t where t.org_id = d.org_id and t.document_id = d.id and t.state in ('refused', 'withdrawn', 'brought_back')),
           (select jsonb_agg(jsonb_build_array(g.words, (select jsonb_agg(jsonb_build_array(c.was, c.now, c.reason)) from goal_changes c where c.org_id = g.org_id and c.goal_id = g.id)))
             from project_goals g where g.org_id = d.org_id and g.document_id = d.id),
           (select jsonb_agg(jsonb_build_array(k.sources, k.notes)) from depth_checks k where k.org_id = d.org_id and k.document_id = d.id),
-          (select jsonb_agg(jsonb_build_array(k.title, k.course)) from depth_check_requirements k where k.org_id = d.org_id and k.document_id = d.id)) as old
+          (select jsonb_agg(jsonb_build_array(k.title, k.course)) from depth_check_requirements k where k.org_id = d.org_id and k.document_id = d.id),
+          (select jsonb_agg(p.title) from page_take_pages p where p.org_id = d.org_id and p.document_id = d.id)) as old
       from spec_documents d where d.org_id = ${tx.orgId} and d.id > ${after}::uuid order by d.id limit ${limit}`,
   },
   {
@@ -122,7 +123,7 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'chat',
-    tables: ['spec_agent_chats', 'spec_agent_chat_messages', 'spec_agent_chat_helpers', 'spec_agent_chat_attachments', 'automation_pending_calls', 'depth_checks'],
+    tables: ['spec_agent_chats', 'spec_agent_chat_messages', 'spec_agent_chat_helpers', 'spec_agent_chat_attachments', 'automation_pending_calls', 'depth_checks', 'page_take_pages'],
     rows: 10,
     read: (tx, after, limit) => tx.named('knowledge.places.chats')<ScanRow>`
       select c.id::text as id, c.id::text as object, c.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(c.title,
@@ -133,7 +134,8 @@ export const SCANS: readonly Scan[] = [
           join rule_verdicts v on v.org_id = r.org_id and v.recovery_document_id = r.id where m.org_id = c.org_id and m.chat_id = c.id),
         (select jsonb_agg(jsonb_build_array(p.arguments, p.reason, p.result, p.note)) from automation_pending_calls p where p.org_id = c.org_id and p.chat_id = c.id),
         (select jsonb_agg(jsonb_build_array(k.pages, k.sources, k.notes, (select jsonb_agg(jsonb_build_array(r.title, r.course)) from depth_check_requirements r where r.org_id = k.org_id and r.check_id = k.id)))
-          from spec_agent_chat_messages m join depth_checks k on k.org_id = m.org_id and k.message_id = m.id where m.org_id = c.org_id and m.chat_id = c.id)) as text
+          from spec_agent_chat_messages m join depth_checks k on k.org_id = m.org_id and k.message_id = m.id where m.org_id = c.org_id and m.chat_id = c.id),
+        (select jsonb_agg(jsonb_build_array(p.title, p.flag)) from spec_agent_chat_messages m join page_take_pages p on p.org_id = m.org_id and p.message_id = m.id where m.org_id = c.org_id and m.chat_id = c.id)) as text
       from spec_agent_chats c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
   },
   {

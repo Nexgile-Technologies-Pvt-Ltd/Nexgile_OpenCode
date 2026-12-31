@@ -236,7 +236,7 @@ describe('the areas', () => {
 })
 
 describe('DGN-2: the pages of the design', () => {
-  const page = (kind: 'overview' | 'part' | 'piece', over: Partial<NonNullable<RecoveryArea['page']>> = {}): Pick<RecoveryArea, 'page' | 'files' | 'paths'> => ({ page: { kind, name: `${kind}-page`, documentId: null, suggested: 0, ...over }, files: 0, paths: [{ path: 'services/ordering/', files: 0 }] })
+  const page = (kind: 'overview' | 'part' | 'piece' | 'features', over: Partial<NonNullable<RecoveryArea['page']>> = {}): Pick<RecoveryArea, 'page' | 'files' | 'paths'> => ({ page: { kind, name: `${kind}-page`, documentId: null, suggested: 0, ...over }, files: 0, paths: [{ path: 'services/ordering/', files: 0 }] })
   const counts = { waiting: 0, running: 0, done: 0, failed: 0, left_out: 0 }
 
   test('stand below the areas with what each is about, and without files, a number or a place in the order', () => {
@@ -257,6 +257,15 @@ describe('DGN-2: the pages of the design', () => {
     const html = list(run({ state: 'done' }), areas)
     expect(html).toContain('href="/design/ordering-part"')
     expect(textOf(html)).toMatch(/Ordering.*Open the page.*Money.*3 suggestions in the page.*Answer the suggestions/)
+  })
+
+  test('DGN-3: the designs of the features of an area are one of them, and are created together', () => {
+    const areas = [done(1, { name: 'Ordering' }), done(2, { name: 'Ordering', documents: 3, ...page('features') }), area(3, { name: 'System overview', ...page('overview') })]
+    const html = list(run({ state: 'running' }), areas, { userId: EDDIE.id })
+    expect(textOf(html)).toMatch(/Pages of the design.*Ordering.*How the features of this area work inside · 3 documents proposed.*Create these designs.*System overview/)
+    expect(textOf(html)).not.toContain('Create this page')
+    expect(textOf(html)).toContain('what of it nobody has decided yet')
+    expect(textOf(list(run({ state: 'done' }), [done(1, { documents: 0, ...page('features', { suggested: 2 }) })]))).toContain('2 suggestions in these designs')
   })
 
   test('one that failed says why in words that fit a page', () => {

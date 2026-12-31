@@ -1,5 +1,5 @@
 /** What the routes and the parts of the program share. */
-import type { MemoryCalls, MemoryDesk, MemoryRepairs, OwnMemory, ProgramMemories, ProposalDesk, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
+import type { KindDesk, MemoryCalls, MemoryDesk, MemoryRepairs, OwnMemory, ProgramMemories, ProposalDesk, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { AlertDesk } from '@nexgile/agent-runtime/alerts'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
@@ -61,6 +61,7 @@ import type { PartsInProgram } from './area-settings-part.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Asked } from './asked/asked.ts'
 import type { FileDesk } from './files-part.ts'
+import type { GrpcServer } from './grpc/server.ts'
 import type { HelpDoors } from './help-doors.ts'
 import type { GuardInProgram } from './guard-part.ts'
 import type { EventStreams } from './http/event-streams.ts'
@@ -70,11 +71,13 @@ import type { Log } from './log.ts'
 import type { McpServers } from './mcp-servers.ts'
 import type { ModelConnections } from './model-connections.ts'
 import type { OtherAgentPages } from './other-agents-page.ts'
+import type { RuleMeasures } from './rule-measures.ts'
 import type { SavedAlerts } from './saved-alerts.ts'
 import type { SavedChannels } from './saved-channels.ts'
 import type { SavedConnections } from './saved-connections.ts'
 import type { SecretDesk } from './secrets/desk.ts'
 import type { GraphDesk } from './graph-desk.ts'
+import type { TableDesk } from './table-desk/index.ts'
 import type { IndexDesk } from './index-desk.ts'
 import type { Part } from './parts.ts'
 import type { ModelsBefore } from './models-before.ts'
@@ -135,6 +138,8 @@ export interface Runtime {
   readonly indexDesk: IndexDesk
   /** Where the facts of each knowledge base lie, for the page that says it (KNW-4). */
   readonly graphDesk: GraphDesk
+  /** What people can ask the databases of the area in plain language, for the page that says it (KNW-6). */
+  readonly tableDesk: TableDesk
   /** Where the owners of documents say which of them agents may decide with. */
   readonly pages: PageDesk
   /** What agents remember, for the people who look after it. */
@@ -144,6 +149,8 @@ export interface Runtime {
   readonly memoryServicePages: MemoryServicePages
   /** What the nightly look has found in it, and what people do about that (REM-3). */
   readonly memoryRepairs: MemoryRepairs
+  /** Entries from before the area had kinds get one. */
+  readonly memoryKinds: KindDesk
   /** What was done with it lately, and what an agent would get from it (REM-3). */
   readonly memoryCalls: MemoryCalls
   readonly agentMemory: Pick<StoredAgentMemory, 'tryOut'>
@@ -219,6 +226,8 @@ export interface Runtime {
   readonly modelConnections: ModelConnections
   /** The servers that check texts and actions for the company: how long they take, and a try. */
   readonly companyChecks: Pick<CompanyChecks, 'msOf' | 'test'>
+  /** How often the model that judges is right about the rules in words (GRD-4). */
+  readonly ruleMeasures: RuleMeasures
   /** What people and programs hand in to begin a run with. */
   readonly files: FileDesk
   /** The only way in which a run begins, unless a step of another run starts it or somebody repeats one. */
@@ -320,6 +329,8 @@ export interface Runtime {
   readonly release: () => { version: string; releases: readonly LibraryRelease[] }
   /** The parts that work by themselves, in the order in which they start. */
   readonly parts: readonly Part[]
+  /** The port of the gRPC interface. Null: the settings open none. */
+  grpc: GrpcServer | null
   /** True from the moment the program was told to stop. */
   stopping: boolean
 }

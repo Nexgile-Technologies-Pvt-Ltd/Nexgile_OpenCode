@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { DocumentPart, OpenFlags, SpecFolder, SpecTree, TreeDocument, TreeFeature, TreeSpec, TreeSpecDocument } from '@nexgile/platform-client'
 import {
-  anchorOfHash, countsBelow, eachNode, filterNodes, foundIn, halfAt, isMovable, isOpenIn, isTreeFiltered, NO_TREE_FILTER, openAt, partHash, treeItems, treeKey, treeNodes, treeRows,
+  anchorOfHash, countsBelow, eachNode, filterNodes, foundIn, halfAt, isMovable, isOpenIn, isTreeFiltered, NO_TREE_FILTER, openAt, partHash, placesIn, treeItems, treeKey, treeNodes, treeRows,
   type ItemNode, type TreeFilter, type TreeHalf, type TreeOpen, type TreeRow,
 } from '../spec-tree'
 
@@ -119,6 +119,49 @@ describe('the nodes', () => {
     expect(openAt(place, designs, '/o/acme/specs/SHOP/design/d-out')).toEqual({ key: 'document:d-out', documentId: 'd-out', above: ['feature-designs'] })
     // beside the requirements they are documents like every other one
     expect(lines(treeRows(nodesOf('requirements', own), everything)).filter((line) => line.includes('inside'))).toEqual(['  Sign out inside', 'By a code inside'])
+  })
+
+  describe('DGN-5: where the server names the places of the designs', () => {
+    const inside = (id: string, title: string, featureId: string, over: Partial<TreeDocument> = {}) => document(id, 'system_design', title, { featureId, ...over })
+    const own: SpecTree = {
+      ...tree,
+      features: [...tree.features, feature('group', 'Money', null, { position: 'z' }), feature('refund', 'Refund', 'group')],
+      documents: [inside('d-gone', 'A feature that is gone', 'gone'), inside('d-code', 'By a code', 'by-code', { openFlags: flags(1), parts: [part('#text', 'A heading')] }), ...tree.documents],
+      designPlaces: [{ featureId: 'sign-in', name: 'sign-in' }, { featureId: 'sign-out', name: 'sign-out-2' }, { featureId: 'refund', name: 'refund' }],
+    }
+    const designs = nodesOf('designs', own)
+    const group = designs.at(-1)!
+    const only = (over: Partial<TreeFilter>) => filterNodes(designs, { ...NO_TREE_FILTER, ...over })
+
+    test('each feature stands where it stands among the features: with its design, or with the place of one', () => {
+      expect(lines(treeRows([group], everything))).toEqual(['Features', '  Sign in', '    By a code', '      A heading', '  Sign out', '  Money', '    Refund', '  A feature that is gone'])
+      const at = (key: string) => nodeAt(key, designs)
+      expect(['place:sign-in', 'place:sign-out', 'place:refund', 'document:d-code'].map((key) => at(key).href)).toEqual(['sign-in', 'sign-out-2', 'refund', 'd-code'].map((name) => `/o/acme/specs/SHOP/design/${name}`))
+      // a feature that only holds others together has none
+      expect(at('place:group')).toMatchObject({ kind: 'place', href: null, name: null })
+    })
+    test('a place counts nowhere, and what is open below one is said once', () => {
+      expect([group.flags, foundIn([group]), placesIn([group])]).toEqual([flags(1), 2, 3])
+      expect(nodeAt('place:sign-in', designs).flags).toEqual(flags())
+    })
+    test('the address of a place is found, with everything above it', () => {
+      expect(openAt(place, designs, '/o/acme/specs/SHOP/design/sign-out-2')).toEqual({ key: 'place:sign-out', documentId: null, above: ['feature-designs'] })
+      expect(openAt(place, designs, '/o/acme/specs/SHOP/design/refund')).toEqual({ key: 'place:refund', documentId: null, above: ['feature-designs', 'place:group'] })
+      expect(openAt(place, designs, '/o/acme/specs/SHOP/design/d-code')).toMatchObject({ documentId: 'd-code', above: ['feature-designs', 'place:sign-in'] })
+    })
+    test('a search finds a place by its words; a filter for what is open finds none', () => {
+      expect(lines(treeRows(only({ text: 'refund' }), everything))).toEqual(['Features', '  Money', '    Refund'])
+      expect(lines(treeRows(only({ text: 'a code' }), everything))).toEqual(['Features', '  Sign in', '    By a code', '      A heading'])
+      const open = only({ only: 'flags' })
+      expect([foundIn(open), placesIn(open)]).toEqual([3, 0])
+    })
+    test('nobody moves a place', () => {
+      expect(treeRows(designs, everything).filter((row) => row.node.kind === 'place' && isMovable(row))).toEqual([])
+    })
+    test('without the places the designs stand in one list, as before', () => {
+      const { designPlaces: _, ...before } = own
+      expect(lines(treeRows([nodesOf('designs', before).at(-1)!], everything))).toEqual(['Features', '  By a code', '    A heading', '  A feature that is gone'])
+    })
   })
 
   test('a folder has the sum of what is in it; a feature has its own', () => {

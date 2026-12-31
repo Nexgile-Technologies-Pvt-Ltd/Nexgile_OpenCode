@@ -10,7 +10,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { filesOf } from './support/code.ts'
 import { makeProject } from './support/projects.ts'
-import { closeStudio, expectNoSidewaysScroll, openStudio, setGaps } from './support/studio.ts'
+import { ALL_ON, closeStudio, expectNoSidewaysScroll, openStudio, setGaps } from './support/studio.ts'
 import { approvers, cells, checked, editor, ROWS, tablesPath, tableWith } from './support/tables.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -43,7 +43,7 @@ test('a file of another program opens as a table that nobody has saved, and a ce
   await give(page, FILE)
   await expect(dialog(page).locator('[data-dmn-tables="1"]')).toBeVisible()
   await expect(dialog(page).locator('[data-dmn-table]')).toContainText('> limit(kind)')
-  await expect(dialog(page).locator('[data-dmn-left="1"]')).toContainText('COLLECT SUM')
+  await expect(dialog(page).locator('[data-dmn-left="1"]')).toContainText(ALL_ON ? en('studio.tables.dmn.left.no_rows') : 'COLLECT SUM')
   for (const colorScheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme })
     await expectNoSeriousViolations(page)

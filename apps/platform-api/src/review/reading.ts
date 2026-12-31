@@ -7,10 +7,10 @@
  */
 import { lineMark, markMoved, parsePatch, plainLine, type ChangedFile, type DiffLine, type Hunk } from './diff.ts'
 
-/** Why a file is not read. `none_new`: every line of it was read by an earlier review. */
-export type NotReadWhy = 'lock' | 'generated' | 'binary' | 'renamed' | 'moved' | 'removed' | 'no_patch' | 'room' | 'none_new'
+/** Why a file is not read. `none_new`: every line of it was read by an earlier review. `left_out`: the settings of the repository say so. */
+export type NotReadWhy = 'lock' | 'generated' | 'binary' | 'renamed' | 'moved' | 'removed' | 'no_patch' | 'room' | 'none_new' | 'left_out'
 /** These say nothing that a reviewer would miss; the summary counts them and names only the others. */
-export const NOTHING_TO_READ: ReadonlySet<NotReadWhy> = new Set(['lock', 'generated', 'binary', 'renamed', 'moved', 'removed', 'none_new'])
+export const NOTHING_TO_READ: ReadonlySet<NotReadWhy> = new Set(['lock', 'generated', 'binary', 'renamed', 'moved', 'removed', 'none_new', 'left_out'])
 
 /** For each file the marks of the changed lines that were read; the same line twice stands there twice. */
 export type Marks = Readonly<Record<string, readonly string[]>>
@@ -98,7 +98,7 @@ const costOf = (hunk: Hunk): number => hunk.heading.length + 24 + hunk.lines.red
  * What this review reads. `readBefore` are the marks of the last finished review of the pull request (null: there is none): hunks in
  * which nothing is new are left out, and only the new lines count.
  */
-export function readingOf(changed: readonly ChangedFile[], readBefore: Marks | null, limits: { maxChars?: number; fileMaxChars?: number } = {}): Reading {
+export function readingOf(changed: readonly ChangedFile[], readBefore: Marks | null, limits: { maxChars?: number; fileMaxChars?: number } = {}, isLeftOut: (path: string) => boolean = () => false): Reading {
   const maxChars = limits.maxChars ?? READING_MAX_CHARS
   const fileMaxChars = Math.min(limits.fileMaxChars ?? READING_FILE_MAX_CHARS, maxChars)
   const parsed = changed.map((file) => ({ file, hunks: file.patch === null ? [] : parsePatch(file.patch) }))
@@ -107,7 +107,7 @@ export function readingOf(changed: readonly ChangedFile[], readBefore: Marks | n
   const notRead: Reading['notRead'] = []
   const candidates: Array<{ file: ChangedFile; hunks: Hunk[]; fresh: ReadonlySet<string> | null; weight: number }> = []
   for (const { file, hunks } of parsed) {
-    const why = nothingIn(file, hunks)
+    const why = isLeftOut(file.path) ? 'left_out' : nothingIn(file, hunks)
     if (why) {
       notRead.push({ path: file.path, why })
       continue

@@ -11,7 +11,7 @@
  */
 import type { Written } from './people.ts'
 import { addressOf, strangerTries, type Walker } from './people.ts'
-import { checkWritten, type Checked } from './check-written.ts'
+import { checkWritten, tellsTooMuch, type Checked } from './check-written.ts'
 import { rowsOf, slowQueries, timesOf, type Query, type Row } from './measure.ts'
 import { checkRuns, pagesOf, RunWatcher, type RunEnded } from './runs.ts'
 import type { World } from './world.ts'
@@ -37,6 +37,8 @@ export interface Walked {
   failures: string[]
   failedWhileAway: number
   leaks: string[]
+  /** Lines in the logs of the two programs with a secret, or with something that a person or a page says. */
+  logged: string[]
   strangerTried: number
   answers: { count: number; p50: number; p95: number; missing: string[] }
   together: { opened: number; moved: number; exportMs: number | null }
@@ -178,7 +180,7 @@ export async function walk(world: World, { workMs, awayMs, afterKillMs, log }: W
     pages: rowsOf(book.pages, () => PAGE_BUDGET_MS), routes: rowsOf(book.routes, () => PAGE_BUDGET_MS),
     neighboursAlone, neighboursBeside,
     requests: book.requests, failed: book.failed(), failures: book.failures.notes(), failedWhileAway: [...book.whileAway.counts.values()].reduce((sum, n) => sum + n, 0),
-    leaks: book.leaks, strangerTried,
+    leaks: book.leaks, strangerTried, logged: tellsTooMuch([...api.lines, ...worker.lines], [...walkers, ...neighbours, stranger].flatMap((one) => one.secrets)),
     answers: { count: answers.count, p50: answers.p50, p95: answers.p95, missing: ledger.unanswered },
     together: { ...met, exportMs }, written: { comment: count('comment'), item: count('item'), question: count('question'), typed: ledger.typed.filter((one) => one.isKept).length },
     checked, runs: { ended: runs.ended, written: world.runs.reduce((sum, run) => sum + pagesOf(run), 0), taken, tookOverMs, problems: runs.problems, missing, doubled, misplaced }, memory, processors, connections, queries, strange: [...strange],

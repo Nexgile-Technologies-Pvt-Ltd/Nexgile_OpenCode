@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, te
 import { COWORK_THREAD_LIMITS as L } from '@nexgile/platform-client'
 import { threadsWorld, type ThreadsWorld } from '../../../../test/helpers/threads-world.ts'
 import { ApiError } from '../../../http/errors.ts'
+import { useBudgets } from '../../../modules/usage/budget-gate.ts'
 import { listThreads, onThreadChange, readThread, ROOM_EVERY_MS, sendMessage, startThread, stopThread, threadStates, WORK_JOB, type StartThreadInput } from '../service.ts'
 import { ROOM_JOB } from '../store.ts'
 
@@ -467,9 +468,35 @@ describe('limits', () => {
     T.config.orgDailyBudgetUsd = 1_000_000
     T.config.personRunsPerHour = 1
     await T.start(T.P.ravi, { workspaceId: T.WS.ravi }).catch(() => null)
-    expect(await refused(T.start(T.P.ravi, { workspaceId: T.WS.ravi }))).toMatchObject({ code: 'rate_limited', details: { retryAfterSeconds: expect.any(Number) } })
+    expect(await refused(T.start(T.P.ravi, { workspaceId: T.WS.ravi }))).toMatchObject({
+      code: 'rate_limited', details: { limitKey: 'cowork_threads.person_hour', limit: 1, retryAfterSeconds: expect.any(Number), resetsAt: expect.any(String) },
+    })
     // an integration of the organisation has limits of its own at its door
     expect((await T.start(T.P.ravi, { workspaceId: T.WS.ravi }, { isService: true, tokenId: Bun.randomUUIDv7() })).created).toBe(true)
+  })
+
+  test('a budget in money that is used up lets nothing start and no message go, and leaves nothing behind', async () => {
+    const { thread } = await T.start(T.P.dana)
+    const asked: unknown[] = []
+    useBudgets({
+      endFor: async () => null,
+      requireRoom: async (_tx, what) => {
+        asked.push(what)
+        throw new ApiError('quota_exceeded', undefined, { details: { limitKey: 'budget' } })
+      },
+    })
+    try {
+      const ended = { code: 'quota_exceeded', details: { limitKey: 'budget' } }
+      const key = crypto.randomUUID()
+      expect(await refused(T.start(T.P.dana, { key }))).toMatchObject(ended)
+      expect(await refused(sendMessage(T.caller(T.P.dana), thread.id, { key: 'more', text: 'More.' }))).toMatchObject(ended)
+      expect(asked).toEqual([{ userId: T.P.dana.userId, work: 'thread' }, { userId: T.P.dana.userId, work: 'thread' }])
+      useBudgets(null)
+      expect((await T.start(T.P.dana, { key })).created).toBe(true)
+      expect((await sendMessage(T.caller(T.P.dana), thread.id, { key: 'more', text: 'More.' })).created).toBe(true)
+    } finally {
+      useBudgets(null)
+    }
   })
 
   test('at most 20 messages wait for one thread', async () => {

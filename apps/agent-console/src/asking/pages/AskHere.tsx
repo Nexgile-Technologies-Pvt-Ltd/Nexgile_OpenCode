@@ -1,0 +1,94 @@
+/**
+ * Somebody asks an agent about the database that they have before them. It is a conversation as every other one: with the rights of the person, the limits
+ * and the record of the agent, and with the way to say whether an answer was right. What `/work` shows of it is one link away.
+ */
+import { useEffect, useState } from 'react'
+import { EXAMPLE } from '../../chat/example.ts'
+import { Composer, draftOfNew } from '../../chat/pages/Composer.tsx'
+import type { ConsolePageProps } from '../../pages/index.ts'
+import { useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { CARD } from '../../ui/card.ts'
+import { FIELD } from '../../ui/field.ts'
+import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
+import { Notice } from '../../ui/Notice.tsx'
+import { visible } from '../../ui/outside.ts'
+import { Waiting } from '../../ui/Page.tsx'
+import { openedAt, questionsPath } from '../address.ts'
+import { useAskedAgents } from '../use-agents.ts'
+import { AnswersHere } from './AnswersHere.tsx'
+import type { OfDatabase } from './AskPage.tsx'
+
+/** A file that the card for JSON hands over to the next message. */
+export interface GivenFile { file: File }
+
+export function AskHere({ area, me, connection, database, given, onUsed }: OfDatabase & Pick<ConsolePageProps, 'me'> & { given: GivenFile | null; onUsed(): void }) {
+  const { t, language } = useTexts()
+  const { address, client } = useConsole()
+  usePlace()
+  const { hasTalks, known: { data: known, error, isLost }, mine } = useAskedAgents(area, database.agents)
+  const [wanted, setWanted] = useState<{ text: string } | null>(null)
+  const [chosen, setChosen] = useState<string | null>(null)
+  const talk = address.query().get('talk')
+  const go = (id: string | null): void => address.go(openedAt(questionsPath(area.id, connection), address.query(), { talk: id }), { replace: true })
+  // a file needs an agent that takes files
+  useEffect(() => {
+    if (!given) return
+    const taker = mine.find(({ key, takesFiles }) => key === chosen && takesFiles) ?? mine.find(({ takesFiles }) => takesFiles)
+    if (taker) setChosen(taker.key)
+    if (talk !== null) go(null)
+  }, [given])
+  const agent = mine.find(({ key }) => key === chosen) ?? mine.find(({ tables }) => tables.length > 0) ?? mine[0] ?? null
+  const { agents } = database
+  const names = new Intl.ListFormat(language).format(agents.map(({ title }) => visible(title)))
+  return (
+    <section aria-label={t('asking.ask')} data-ask className={`${CARD} space-y-3`}>
+      {!hasTalks ? <Notice>{t('asking.ask.off')}</Notice>
+        : talk !== null ? <AnswersHere key={talk} place={{ area, me }} id={talk} files={known?.files ?? null} onNew={() => go(null)} />
+          : error ? <ErrorNotice error={error} />
+            : known === undefined ? <Waiting isLost={isLost} />
+              : agent === null ? (
+                <Notice title={t(agents.length === 0 ? 'asking.ask.nobody' : 'asking.ask.notYours')}>
+                  <p>{agents.length === 0 ? t('asking.ask.nobody.how') : t('asking.ask.notYours.who', { agents: names, count: agents.length })}</p>
+                </Notice>
+              ) : (
+                <>
+                  <h2 className="text-title">{t('asking.ask')}</h2>
+                  {mine.length > 1 && (
+                    <label className="block text-label">
+                      <span className="mb-1 block text-secondary">{t('asking.ask.whom')}</span>
+                      <select value={agent.key} onChange={(event) => setChosen(event.target.value)} className={FIELD}>
+                        {mine.map(({ key, title }) => <option key={key} value={key}>{visible(title)}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  {agent.own.examples.length > 0 && (
+                    <ul aria-label={t('asking.ask.examples')} className="flex flex-col items-start gap-2">
+                      {agent.own.examples.map((text) => (
+                        <li key={text} className="max-w-full">
+                          <button type="button" onClick={() => setWanted({ text })} className={EXAMPLE}>{visible(text)}</button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <Composer
+                    key={agent.key}
+                    area={area.id}
+                    agent={visible(agent.title)}
+                    files={known.files}
+                    wanted={wanted}
+                    given={agent.takesFiles ? given : null}
+                    newest={null}
+                    at={null}
+                    draft={draftOfNew(agent.own)}
+                    send={(message, key) => client('conversations.begin', { params: { area: area.id }, body: { package: agent.package, agent: agent.id, ...message } }, { idempotencyKey: key })}
+                    onTaken={(taken) => {
+                      onUsed()
+                      if (taken) go(taken.conversation)
+                    }}
+                    onFailed={() => {}}
+                  />
+                </>
+              )}
+    </section>
+  )
+}

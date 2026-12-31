@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LoaderCircle } from 'lucide-react'
 import type { RecoveryReport, RecoveryReportCost, RecoveryReportKind, RecoveryReportLine } from '@nexgile/platform-client'
-import { decidedWords, kindWords, sideWords } from '@nexgile/spec-model/run-report-words'
+import { decidedWords, groupWords, kindWords, sideWords } from '@nexgile/spec-model/run-report-words'
 import { formatDate, formatList, formatNumber } from '../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { usePrinting } from '../../printing'
@@ -208,7 +208,7 @@ function Group({ group, beside, children, ...props }: LinesProps & { group: 'dif
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col" data-report-group={group} data-open={n.open} data-all={all}>
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-border pb-2">
-        <h3 id={id} className="text-label-lg font-semibold">{all === 0 ? t(`specs.recovery.report.group.${group}None`) : words(`group.${group}`, n.open)}</h3>
+        <h3 id={id} className="text-label-lg font-semibold">{groupWords(group, { newProduct: props.report.newProduct, all, count: n.open }, { t: (key, values) => t(key, values), number: formatNumber })}</h3>
         {open.length > 1 && beside}
       </div>
       {all > 0 && n.open === 0 && <p className="py-2.5 text-label-sm text-foreground/70" data-report-all-done="">{t('specs.recovery.report.group.allDone')}</p>}

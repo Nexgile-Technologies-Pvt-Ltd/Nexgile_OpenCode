@@ -190,9 +190,10 @@ test('ticked runs of two packages, what stays out and why, fewer of them, one th
   const refunds: string[] = []
   for (const customer of ['Clara Weißenfels', 'Björn Abendschein', 'Clara Weißenfels']) refunds.push((await bench.tell('refundCase', { area, input: { customer } })).id)
   await bench.tell('caseTest', { area, run: letters[4] })
-  const { page, api } = await open(bench, context, area, 'runs?last=24h')
+  // the runs that were judged ended yesterday at noon, which is longer ago than 24 hours in the afternoon
+  const { page, api } = await open(bench, context, area, 'runs?last=30d')
   const row = (run: string) => main(page).locator(`[data-row="${run}"]`)
-  await expect(main(page).getByRole('link', { name: 'Make tests of these', exact: true })).toHaveAttribute('href', new RegExp(`/areas/${area}/quality/make-tests\\?last=24h$`))
+  await expect(main(page).getByRole('link', { name: 'Make tests of these', exact: true })).toHaveAttribute('href', new RegExp(`/areas/${area}/quality/make-tests\\?last=30d$`))
   for (const run of [...letters, refunds[0]!]) await row(run).getByRole('checkbox').press('Space')
   await main(page).getByRole('link', { name: 'Make tests of 6' }).press('Enter')
   await expect(title(page, 'Make tests of many runs')).toBeFocused()
@@ -244,11 +245,11 @@ test('ticked runs of two packages, what stays out and why, fewer of them, one th
   // Back has the list of the runs again, with its filter
   for (let back = 0; back < 5; back++) await page.goBack()
   await expect(title(page, 'Runs')).toBeVisible()
-  await expect(page).toHaveURL(/last=24h/)
+  await expect(page).toHaveURL(/last=30d/)
 
   // the same filter once more has only what no test was made of, and the package with more of them is there first
   await main(page).getByRole('link', { name: 'Make tests of these', exact: true }).press('Enter')
-  await expect(main(page).locator('[data-which]')).toHaveText('Out of the runs of this filter: Last 24 hours.')
+  await expect(main(page).locator('[data-which]')).toHaveText('Out of the runs of this filter: Last 30 days.')
   await expect(field(page, 'Of which package')).toHaveValue('refund')
   await form.getByRole('button', { name: 'Make tests of 3 runs' }).press('Enter')
   await expect(title(page, /^Runs of /)).toBeFocused()

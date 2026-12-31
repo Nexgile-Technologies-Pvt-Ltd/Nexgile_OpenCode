@@ -3,6 +3,8 @@ import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES } from '@nexgile/agent-sp
 import type { Answer, CallInput } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { kindsInWords, type Place } from '../pages/kinds.ts'
+import { nameOfRule } from '../rules/names.ts'
+import { SET_NAMES, SETS } from '../rules/sets.ts'
 import { visible } from '../ui/outside.ts'
 import type { PillTone } from '../ui/Pill.tsx'
 import { CONDITIONS, type Condition, MAPS, TOOL_RULES, UNITS } from './form.ts'
@@ -45,6 +47,7 @@ export function findWords(texts: Pick<Texts, 't' | 'language'>, { what, kind, na
   if (what === 'harm') return HARMS.has(kind) ? t(`content.harm.${kind as (typeof CONTENT_HARMS)[number]}`) : visible(kind)
   if (what === 'tool') return t('guard.found.tool', { name: visible(name ?? kind) })
   if (what === 'topic') return t('guard.found.topic', { name: visible(name ?? kind) })
+  if (what === 'rule' && kind !== 'own') return nameOfRule(texts, { what, rule: kind })
   if (what === 'server') return t('guard.found.server', { name: visible(name ?? kind) })
   return Object.hasOwn(OF_WHAT, what) ? t(OF_WHAT[what as keyof typeof OF_WHAT]) : visible(name ?? kind)
 }
@@ -58,8 +61,8 @@ export interface PolicyLine {
   then: TextKey
   look: RuleLook
 }
-const THEN = { note: 'content.rule.note', hide: 'content.rule.hide', ask: 'content.rule.ask', refuse: 'content.rule.refuse', approval: 'guard.rule.approval', say: 'content.fit.say', ask_again: 'content.fit.ask_again' } as const satisfies Record<string, TextKey>
-const LOOKS: Record<keyof typeof THEN, RuleLook> = { note: 'note', hide: 'hide', ask: 'ask', refuse: 'refuse', approval: 'ask', say: 'ask', ask_again: 'ask' }
+const THEN = { note: 'content.rule.note', hide: 'content.rule.hide', ask: 'content.rule.ask', refuse: 'content.rule.refuse', approval: 'guard.rule.approval', say: 'content.fit.say', ask_again: 'content.fit.ask_again', by_severity: 'guard.rule.bySeverity' } as const satisfies Record<string, TextKey>
+const LOOKS: Record<keyof typeof THEN, RuleLook> = { note: 'note', hide: 'hide', ask: 'ask', refuse: 'refuse', approval: 'ask', say: 'ask', ask_again: 'ask', by_severity: 'ask' }
 const thenOf = (value: unknown, otherwise: keyof typeof THEN): Pick<PolicyLine, 'then' | 'look'> => {
   const then = oneOf(Object.keys(THEN) as Array<keyof typeof THEN>, value, otherwise)
   return { then: THEN[then], look: LOOKS[then] }
@@ -73,6 +76,8 @@ export function linesOf(texts: Texts, policy: unknown): PolicyLine[] {
   const inList = (words: readonly string[]): string => new Intl.ListFormat(language, { type: 'unit', style: 'long' }).format(words)
   const placesOf = (value: unknown, otherwise: readonly Place[] = CONTENT_PLACES): readonly Place[] => (value === undefined ? otherwise : known(CONTENT_PLACES, value))
   const only = isObject(rules.only_topics) ? rules.only_topics : null
+  const judged = isObject(rules.judged) ? rules.judged : {}
+  const judgedAt = placesOf(judged.places, ['input', 'to_system'])
   return [
     ...objects(rules.data).map((rule): PolicyLine => ({ what: kindsInWords(texts, known(CONTENT_SHAPES, rule.kinds), true), places: placesOf(rule.places), ...thenOf(rule.then, 'hide') })),
     ...objects(rules.own).map((rule): PolicyLine => ({ what: text(rule.name), about: t('guard.rule.own'), places: placesOf(rule.places), ...thenOf(rule.then, 'hide') })),
@@ -85,6 +90,13 @@ export function linesOf(texts: Texts, policy: unknown): PolicyLine[] {
     ...(rules.orders_wait === true ? [{ what: t('content.packages.orders'), places: CONTENT_PLACES, then: THEN.approval, look: LOOKS.approval }] : []),
     ...(only ? [{ what: t('guard.rule.only', { topics: inList(objects(only.topics).map(({ name }) => text(name))) }), places: null, ...thenOf(only.then, 'say') }] : []),
     ...(isObject(rules.sense) ? [{ what: t('content.sense'), places: null, ...thenOf(rules.sense.then, 'ask_again') }] : []),
+    ...SETS.flatMap((set): PolicyLine[] => {
+      const ids = isObject(judged.sets) ? strings(judged.sets[set]) : []
+      return ids.length === 0 ? [] : [{ what: t('guard.rule.set', { set: t(SET_NAMES[set]) }), about: inList(ids.map((rule) => nameOfRule(texts, { what: 'rule', rule }))), places: judgedAt, ...thenOf('by_severity', 'by_severity') }]
+    }),
+    ...objects(judged.own).map((rule): PolicyLine => ({
+      what: t('guard.rule.worded', { name: text(rule.name), severity: t(`severity.${oneOf(['low', 'medium', 'high', 'critical'] as const, rule.severity, 'high')}`) }), about: text(rule.rule), places: placesOf(rule.places, judgedAt), ...thenOf('by_severity', 'by_severity'),
+    })),
   ]
 }
 
@@ -116,7 +128,7 @@ export function mapWords({ t }: Pick<Texts, 't'>, policy: unknown): string {
 export const limitsOf = (policy: unknown): { says: string | null; perMinute: number | null; usdPerDay: string | null; asksModel: boolean } => {
   const value = isObject(policy) ? policy : {}
   const rules = isObject(value.rules) ? value.rules : {}
-  return { says: text(value.says) || null, perMinute: typeof value.perMinute === 'number' ? value.perMinute : null, usdPerDay: typeof value.usdPerDay === 'string' ? value.usdPerDay : null, asksModel: rules.topics !== undefined || rules.only_topics !== undefined }
+  return { says: text(value.says) || null, perMinute: typeof value.perMinute === 'number' ? value.perMinute : null, usdPerDay: typeof value.usdPerDay === 'string' ? value.usdPerDay : null, asksModel: rules.topics !== undefined || rules.only_topics !== undefined || rules.judged !== undefined }
 }
 
 /** What somebody wants to see of the calls. */

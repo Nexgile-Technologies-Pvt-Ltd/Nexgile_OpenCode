@@ -75,6 +75,21 @@ describe('from nothing to a wiki', () => {
     expect((await x.wiki(repo.id)).run!.state).toBe('done')
   })
 
+  test('two copies of the service are asked at the same moment: one run, one change, one entry each in the audit log', async () => {
+    const repo = await x.repository(FILES)
+    const other = x.makeApp()
+    const asks = await Promise.all([x.api, other, x.api, other].map((copy) => copy.call(x.P.admin, 'POST', `${x.at(repo.id)}/runs`, {})))
+    expect(asks.map(({ status }) => status)).toEqual([202, 202, 202, 202])
+    await x.work()
+    const [count] = await x.w.t.admin`select count(*)::int as runs from repository_wiki_runs where repository_id = ${repo.id}`
+    expect(count.runs).toBe(1)
+    const page = await x.page(repo.id, 'start-and-test-it')
+    const changes = await Promise.all([x.api, other].map((copy, n) => copy.call(x.P.editor, 'PUT', `${x.at(repo.id)}/pages/${page.slug}`, { expectedVersion: page.version, text: `${page.text}\n\n## Copy ${n}\n\nWritten here.\n` })))
+    expect(changes.map(({ status }) => status).sort()).toEqual([200, 409])
+    expect((await x.page(repo.id, page.slug)).sections.filter((section) => section.heading.startsWith('Copy'))).toHaveLength(1)
+    expect((await x.audits(repo.id)).map((row) => row.action)).toEqual(['wiki.write_requested', 'wiki.page_changed'])
+  })
+
   test('no model, a server without single files, no default branch: it says why, and no run begins', async () => {
     const repo = await x.repository(FILES)
     x.model.isThere = false
@@ -206,6 +221,24 @@ describe('who may do what', () => {
       expect((await setting(false)).status).toBe(200)
     }
     expect((await x.wiki(closed.id)).pages.length).toBeGreaterThan(0)
+  })
+
+  test('who loses the right in the middle, leaves, or is signed out does nothing more, from the next request on', async () => {
+    const repo = await x.written(FILES)
+    const [lowered, left, signedOut] = [await x.member('editor', 'lowered'), await x.member('admin', 'left'), await x.member('admin', 'signed-out')]
+    const page = await x.page(repo.id, 'start-and-test-it')
+    const tries = async (who: typeof left) => Promise.all([
+      ['GET', '', undefined], ['PUT', `/pages/${page.slug}`, { expectedVersion: page.version, text: 'Mine now.' }], ['POST', '/runs', {}], ['DELETE', '', undefined],
+    ].map(async ([method, path, body]) => (await x.api.call(who, method as string, `${x.at(repo.id)}${path as string}`, body)).status))
+    for (const who of [lowered, left, signedOut]) expect((await x.api.call(who, 'GET', x.at(repo.id))).body.wiki.may.edit).toBe(true)
+    await x.w.t.admin`update memberships set role = 'viewer' where org_id = ${x.A} and user_id = ${lowered.userId}`
+    await x.w.t.admin`delete from memberships where org_id = ${x.A} and user_id = ${left.userId}`
+    await x.w.t.admin`update user_sessions set revoked_at = now() where user_id = ${signedOut.userId}`
+    expect(await tries(lowered)).toEqual([200, 403, 403, 403])
+    expect(await tries(left)).toEqual([404, 404, 404, 404])
+    expect(await tries(signedOut)).toEqual([401, 401, 401, 401])
+    expect((await x.page(repo.id, page.slug)).version).toBe(page.version)
+    expect((await x.audits(repo.id)).map((row) => row.action)).toEqual(['wiki.write_requested'])
   })
 
   test('while the switch is off, there is none of it', async () => {

@@ -41,7 +41,8 @@
  *
  * A member whom an administrator lets approve in Studio (`memberships.studio_approver`) has the actions of
  * `STUDIO_APPROVER_ACTIONS` with any role, and an auditor (`memberships.auditor`) those of `AUDITOR_ACTIONS` (`memberAllows`,
- * policy.ts).
+ * policy.ts). The roles that an organisation puts together itself (CTL-3, own-roles.ts) add the actions of their rights in the same way, for a
+ * service token too.
  *
  * What is about a project of Studio (`studio_project`) is asked twice: the role as above, and then the person's right on the
  * project (studio-project.ts), which only takes away. A project that is shut to them is answered as one that is not there.
@@ -49,7 +50,7 @@
  * A role on a part of a project (SGN-7, docs/adr/0027-project-areas.md) counts only on the routes of `area-routes.ts`:
  * the resolver of a project's object gives it there (`OrgTx.areasOf`) and answers 404 anywhere else.
  */
-import { sqlState, type Db, type FileReader, type OrgTx } from '@nexgile/db'
+import { ownRolesOn, sqlState, type Db, type FileReader, type OrgTx } from '@nexgile/db'
 import { PERSONAL_SPACE_BLOCKED_ACTIONS, studioRightAllows, type OrgRole, type SetupHandoverStepName } from '@nexgile/platform-client'
 import type { Principal, RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
@@ -57,7 +58,7 @@ import { isOwnClient } from '../modules/oauth/own-clients.ts'
 import type { Action } from './actions.ts'
 import { guestProjects, guestStay, type GuestStay } from './guest.ts'
 import { heldStep, type HeldStep } from './handover.ts'
-import { memberAllows, POLICY } from './policy.ts'
+import { memberAllows, POLICY, type Standing } from './policy.ts'
 import { scopesCover } from './scopes.ts'
 import { NO_PROJECT_RIGHT, STUDIO_PROJECT, studioProjectGrant, type StudioProjectGrant } from './studio-project.ts'
 
@@ -68,6 +69,8 @@ export type Decision = Allowed | Denied
 export interface Allowed {
   allow: true
   role: OrgRole
+  /** Who they are in the organisation, with what counts besides the role (CTL-3): what else they may do is asked of this. Absent for a guest and for somebody with a step of the setup. */
+  standing?: Standing
   /** The member approves in Studio, whatever their role (`memberAllows`). */
   studioApprover?: true
   /** What they may do in the project of Studio that this is about (ORG-1). */
@@ -173,7 +176,7 @@ export function fileReaderOf(principal: Principal): FileReader {
 export interface Caller {
   /** The member; for a service token its creator, who is named as the author of what it writes. */
   userId: string
-  serviceRole?: OrgRole
+  serviceRole?: OrgRole | Standing
 }
 
 /** The caller a principal is, or null for one that is nobody of an organisation. */
@@ -182,7 +185,7 @@ export function callerOf(principal: Principal): Caller | null {
   if (!userId) return null
   if (principal.kind !== 'api_token' || principal.tokenKind !== 'service') return { userId }
   // a service token without a role can do nothing (`decide()` refuses it before any resolver)
-  return principal.serviceRole ? { userId, serviceRole: principal.serviceRole } : null
+  return principal.serviceRole ? { userId, serviceRole: principal.serviceRights?.length ? { role: principal.serviceRole, rights: principal.serviceRights } : principal.serviceRole } : null
 }
 
 /** A service token acts with its own role in the organisation, never as the person who made it (PLT-14). */
@@ -279,6 +282,8 @@ export async function decide(
   let personal = false
   let studioApprover = false
   let auditor = false
+  // CTL-3: of the organisation's own roles
+  let rights: readonly string[] | undefined
   // OPS-07: `org.restore` is the one action on a deleted organisation (its handler checks hardDeleteAfter); for every
   // other action a deleted organisation is not found.
   const deletedToo = action === 'org.restore'
@@ -290,11 +295,12 @@ export async function decide(
     role = org[0] && principal.kind === 'api_token' && principal.serviceRole ? principal.serviceRole : undefined
     suspended = org[0]?.suspended === true
     personal = org[0]?.personal === true
+    if (principal.kind === 'api_token' && principal.serviceRights?.length) rights = principal.serviceRights
   } else {
     // A person, or a personal token: the owner's current role, so a demoted or removed person's token loses rights at once.
     // `sso_provider_id`: the organisation's active provider when it is enforced (PLT-18; at most one is active).
-    const rows = await tx.named('authz.membership')<{ role: OrgRole; studio_approver: boolean; auditor: boolean; suspended: boolean; personal: boolean; slug: string; sso_provider_id: string | null }>`
-      select m.role, m.studio_approver, m.auditor, o.suspended_at is not null as suspended, o.personal, o.slug,
+    const rows = await tx.named('authz.membership')<{ role: OrgRole; studio_approver: boolean; auditor: boolean; rights: string[] | null; suspended: boolean; personal: boolean; slug: string; sso_provider_id: string | null }>`
+      select m.role, m.studio_approver, m.auditor, case when ${ownRolesOn(target.orgId)}::boolean then own_rights(m.org_id, m.user_id) end as rights, o.suspended_at is not null as suspended, o.personal, o.slug,
         (select p.id from org_identity_providers p where p.org_id = o.id and p.state = 'active' and p.enforced) as sso_provider_id
       from memberships m join organizations o on o.id = m.org_id
       where m.org_id = ${target.orgId} and m.user_id = ${userId} and (m.ends_at is null or m.ends_at > now()) and (o.deleted_at is null or ${deletedToo})`
@@ -303,6 +309,7 @@ export async function decide(
     personal = rows[0]?.personal === true
     studioApprover = rows[0]?.studio_approver === true
     auditor = rows[0]?.auditor === true
+    if (rows[0]?.rights) rights = rows[0].rights
     const providerId = rows[0]?.sso_provider_id
     const subject = ssoSubject(principal)
     if (role && !suspended && providerId && subject && subject.identityProviderId !== providerId && !options.ssoEnforcementOff) {
@@ -317,17 +324,18 @@ export async function decide(
   if (suspended) return SUSPENDED
   // ADR 0014: a personal space has one member and goes with their account, so these are refused to its owner too.
   if (personal && PERSONAL_SPACE_BLOCKED.has(action)) return PERSONAL_SPACE
-  const allowed = (r: OrgRole): Allowed => ({ allow: true, role: r, ...(studioApprover && { studioApprover }), ...(breakGlass && { breakGlass }) })
+  const standing: Standing = { role, ...(studioApprover && { studioApprover }), ...(auditor && { auditor }), ...(rights && { rights }) }
+  const allowed = (r: OrgRole): Allowed => ({ allow: true, role: r, standing, ...(studioApprover && { studioApprover }), ...(breakGlass && { breakGlass }) })
   const scopes = scopesOf(principal)
   // Rights are the intersection: the role must allow the action and a scope must cover it.
   if (scopes && !scopesCover(scopes, action)) return denied('scope', 403)
   // OPN-1: what happens in Studio counts as somebody's (who may not approve it, who sees the project), and a service token is nobody
   if (isServiceToken(principal) && action.startsWith('studio.')) return denied('scope', 403)
   const resource = target.resource
-  if (memberAllows({ role, studioApprover, auditor }, action)) {
+  if (memberAllows(standing, action)) {
     if (resource?.type !== STUDIO_PROJECT) return allowed(role)
     // ORG-1: the role allows it in the organisation; the project can allow less
-    const grant = resource.orgId === target.orgId ? await studioProjectGrant(tx, resource.id, isServiceToken(principal) ? null : userId, role) : null
+    const grant = resource.orgId === target.orgId ? await studioProjectGrant(tx, resource.id, isServiceToken(principal) ? null : userId, standing) : null
     if (!grant) return denied('resource', 404)
     return studioRightAllows(grant, action) ? { ...allowed(role), studioProject: grant } : denied('project_right', 403)
   }
@@ -345,8 +353,10 @@ export async function decide(
 /** What an organisation route's handler gets from the binder: the organisation, the caller's role, the transaction. */
 export interface OrgScope {
   orgId: string
-  /** The caller's organisation role; `viewer`, the lowest, for a guest, who has none (see `guest`). */
+  /** The caller's organisation role; `viewer`, the lowest, for a guest, who has none (see `guest`). For words and records: what they may do is asked of `standing` (own-roles.ts). */
   role: OrgRole
+  /** Who the caller is, with their extra rights and own roles (CTL-3); absent for a guest and for somebody with a step of the setup. */
+  standing?: Standing
   /** The member approves in Studio, whatever their role (`memberAllows`). */
   studioApprover?: true
   /** What the caller may do in the project of Studio of the route (ORG-1): set on every route below one. */
@@ -527,7 +537,7 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
             refusal = decision
             return undefined
           }
-          return run(tx, { orgId: target.orgId, role: decision.role, tx, ...(decision.studioApprover && { studioApprover: true }), ...(decision.studioProject && { studioProject: decision.studioProject }), ...(decision.breakGlass ? { breakGlass: decision.breakGlass } : {}) })
+          return run(tx, { orgId: target.orgId, role: decision.role, ...(decision.standing && { standing: decision.standing }), tx, ...(decision.studioApprover && { studioApprover: true }), ...(decision.studioProject && { studioProject: decision.studioProject }), ...(decision.breakGlass ? { breakGlass: decision.breakGlass } : {}) })
         },
         { userId, files: fileReaderOf(principal), name: opts?.name ?? `authz.${action}`, isServiceToken: isServiceToken(principal), areas: opts?.areas === true },
       )

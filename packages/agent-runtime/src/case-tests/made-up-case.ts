@@ -7,7 +7,7 @@ import { languageOf } from '@nexgile/agent-spec/judges'
 import { type AgentPackage, PACKAGE_LIMITS, type PackageTest, type RecordedKind } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
-import { type BuiltCase, type CaseData, type CaseShape, FILE } from './build.ts'
+import { type BuiltCase, type CaseData, type CaseShape, FILE, type NoteOfTest } from './build.ts'
 import { type DatesOfCase, datesIn, type Day, dayNumber, daysToMove, moveTogether, type Order, orderIn } from './dates.ts'
 import { type Finder, NotLookedAt } from './finder.ts'
 import { madeUp, mapTexts, partsOf } from './marks.ts'
@@ -70,6 +70,19 @@ export async function makeUp(pkg: AgentPackage, seen: SeenCase, built: BuiltCase
   const days = daysToMove({ ...dates, random }) ?? daysToMove({ ...withoutDocuments, random })
   const replacer = new CaseReplacer({ find, isInPackage: texts.has, isWordOfPackage: texts.hasWord, days, order, near, language })
   return madeOf(built, seen, replacer, await replacer.replace(built.data, [...people, ...knownOf(seen)], signal))
+}
+
+/** Two letters or more of a script that has no capitals: Arabic, Hebrew, Chinese, Japanese, Korean, Thai, those of India. The checks know a name by its capital letters, and find none in them. */
+const WITHOUT_CAPITALS = /\p{Lo}[\p{Lo}\p{M}]/u
+
+/** What a person reads about the test. In a script without capitals the names of people may still stand there, unless the package itself says these words. */
+export function notesOf({ notes }: BuiltCase, { data }: MadeUpCase, pkg: AgentPackage, texts: Pick<PackageTexts, 'has'> = new PackageTexts(pkg)): NoteOfTest[] {
+  let isOpen = false
+  mapTexts(data, (text, _fields, isKey) => {
+    isOpen ||= partsOf(text).some((part) => typeof part === 'string' && WITHOUT_CAPITALS.test(part) && !texts.has(isKey ? text : part))
+    return text
+  })
+  return isOpen ? [...notes, 'names_not_found'] : [...notes]
 }
 
 export interface CaseOfSet {

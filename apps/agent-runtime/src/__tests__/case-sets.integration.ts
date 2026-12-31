@@ -3,6 +3,7 @@
  * do what, what leaves the Runtime and when, and what the record says of it. What becomes made-up data is tested in packages/agent-runtime/src/case-tests, and that the tests run in src/package-tests.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import type { CaseSetDeskOptions } from '@nexgile/agent-runtime/case-tests'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { forgetCase, getRun } from '@nexgile/agent-runtime/store'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
@@ -211,9 +212,9 @@ describe('the whole way', () => {
 describe('which runs', () => {
   const caseOf = async (run: string): Promise<string> => (await t.owner`select case_id as id from runs where id = ${run}`)[0].id
 
-  test('no test is made of one that goes on, was a test, was ended, is deleted, is held or has one already: each is counted with the reason', async () => {
-    const all = (await runsOf(Array.from({ length: 9 }, (_, at) => 30 + at))).map(({ run }) => run)
-    const [good, going, tested, outside, ended, held, gone, single, other] = all as [string, string, string, string, string, string, string, string, string]
+  test('no test is made of one that goes on, was a test, was ended, is a talk or a question, is deleted, is held or has one already: each is counted with the reason', async () => {
+    const all = (await runsOf(Array.from({ length: 11 }, (_, at) => 30 + at))).map(({ run }) => run)
+    const [good, going, tested, outside, ended, held, gone, single, other, talk, question] = all as [string, string, string, string, string, string, string, string, string, string, string]
     await ask(people.olga, 'POST', `/runs/${single}/case-test`, {})
     await program.runtime.store.inArea('finance', async (tx) => forgetCase(tx, (await getRun(tx, gone))!.caseId))
     await t.owner.begin(async (tx: typeof t.owner) => {
@@ -222,12 +223,14 @@ describe('which runs', () => {
       await tx`update runs set is_test = true where id = ${tested}`
       await tx`update runs set door_agent = 'claims-clerk', door_case = true where id = ${outside}`
       await tx`update runs set state = 'canceled' where id = ${ended}`
+      await tx`update runs set workflow = 'chat:letter-clerk' where id = ${talk}`
+      await tx`update runs set workflow = 'ask:letter-clerk' where id = ${question}`
       await tx`insert into legal_holds (area_id, id, kind, target, reason, person, at) values ('finance', ${`hold-${crypto.randomUUID()}`}, 'case', ${await caseOf(held)}, 'A case at court', ${people.ada.id}, now())`
     })
-    const leftOut = { at_work: 1, test: 1, outside: 1, canceled: 1, held: 1, deleted: 1, has_test: 1 }
-    expect(await ask(people.olga, 'POST', '/case-sets/look', { runs: all })).toMatchObject({ found: 9, able: 2, leftOut, plans: { lot: 2 } })
+    const leftOut = { at_work: 1, test: 1, outside: 1, canceled: 1, conversation: 1, asked: 1, held: 1, deleted: 1, has_test: 1 }
+    expect(await ask(people.olga, 'POST', '/case-sets/look', { runs: all })).toMatchObject({ found: 11, able: 2, leftOut, plans: { lot: 2 } })
     const { set } = await made(all)
-    expect(set).toMatchObject({ found: 9, able: 2, runs: 2, leftOut, counts: { made: 2 } })
+    expect(set).toMatchObject({ found: 11, able: 2, runs: 2, leftOut, counts: { made: 2 } })
     expect((await rowsOf(set.id)).map(({ run }) => run).sort()).toEqual([good, other].sort())
     // nothing at all, and a number that nobody knows
     expect(await ask(people.olga, 'POST', '/case-sets/look', { runs: [going] })).toMatchObject({ found: 1, able: 0, package: null })
@@ -240,6 +243,25 @@ describe('which runs', () => {
     expect(await ask(people.olga, 'POST', '/case-sets/look', { runs: [good, other] })).toMatchObject({ able: 1, leftOut: { has_test: 1 } })
     expect((await rowsOf(set.id))[0]).toMatchObject({ state: 'left_out', reason: 'by_person', test: null, says: null })
     expect(await refused(people.olga, 'POST', `/case-sets/${set.id}/leave-out`, { revision: set.revision + 1, tests: [first.test] })).toEqual([409, 'nothing_there'])
+  })
+
+  test('no test is made of a run whose release cannot be read any more, also when it goes while the set is made', async () => {
+    const runs = (await runsOf([210, 211])).map(({ run }) => run)
+    const desk = program.runtime.caseSets as unknown as { options: CaseSetDeskOptions }
+    const { options } = desk
+    const gone = { load: async () => null }
+    try {
+      desk.options = { ...options, releases: gone }
+      expect(await ask(people.olga, 'POST', '/case-sets/look', { runs })).toMatchObject({ found: 2, able: 0, leftOut: { no_release: 2 } })
+      expect(await refused(people.olga, 'POST', '/case-sets', { id: crypto.randomUUID(), name: 'x', runs })).toEqual([409, 'nothing'])
+      // whoever chooses the runs still has it, and whoever makes the tests does not
+      let asked = 0
+      desk.options = { ...options, releases: { load: (area, digest) => (asked++ === 0 ? options.releases.load(area, digest) : gone.load()) } }
+      const { set } = await made(runs)
+      expect(set).toMatchObject({ state: 'draft', counts: { made: 0, cannot: 2 }, reasons: { no_workflow: 2 } })
+    } finally {
+      desk.options = options
+    }
   })
 
   test('a filter means the runs as they are now, and what somebody searched for is written down nowhere', async () => {
@@ -308,6 +330,26 @@ describe('what somebody does with a set', () => {
     expect((await get(set.id)).set.replaced).toContainEqual({ kind: 'by_hand', values: 1, places: 3, made: [...marked] })
     // the second person has seen the one of before
     expect(await refused(omar, 'POST', `/case-sets/${set.id}/replace`, { revision: set.revision, text: 'please' })).toEqual([409, 'changed'])
+  })
+
+  test('names in letters without capitals are found by nobody, so both people have to read those tests, and one mark replaces the name in all of them', async () => {
+    const [first, second] = [letterOf(180, customer++).letter, letterOf(181, customer++).letter].map((letter) => `${letter} (ليلى الحسيني)`) as [string, string]
+    const others = await runsOf(Array.from({ length: 22 }, (_, at) => 182 + at))
+    const own = await answered(program, people.olga, [first, second])
+    // they are the last ones: nobody would see them among the first ten, nor among the ten of the second person
+    const { set, look } = await made([...others.map(({ run }) => run), ...own])
+    const rows = await rowsOf(set.id)
+    const tests = rows.filter(({ run }) => own.includes(run)).map(({ test: one }) => one)
+    expect(rows.filter(({ asks }) => asks).map(({ test: one, notes }) => [one, notes])).toEqual(tests.map((one) => [one, ['names_not_found']]))
+    expect(look.tests).toHaveLength(10)
+    expect(look.tests).toEqual(expect.arrayContaining(tests))
+    for (const one of look.tests.filter((id: string) => id !== tests[1])) await openOne(set.id, one)
+    expect(await refused(people.olga, 'POST', `/case-sets/${set.id}/ask`, { revision: set.revision })).toEqual([409, 'look_first'])
+    expect((await openOne(set.id, tests[1])).open).toMatchObject({ asks: [] })
+    const { revision } = await ask(people.olga, 'POST', `/case-sets/${set.id}/replace`, { revision: set.revision, text: 'ليلى الحسيني' })
+    for (const one of tests) expect(JSON.stringify((await openOne(set.id, one)).open)).not.toMatch(/ليلى|الحسيني/)
+    await ask(people.olga, 'POST', `/case-sets/${set.id}/ask`, { revision })
+    expect((await get(set.id, omar)).look.tests).toEqual(expect.arrayContaining(tests))
   })
 
   test('comes back with a sentence at the test at which it was seen, and the sentence is gone with the next question', async () => {

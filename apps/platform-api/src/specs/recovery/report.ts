@@ -328,6 +328,7 @@ export async function reportJson(db: Db, tx: OrgTx, run: RunRow, viewer: ReportV
     projectId: run.projectId,
     product: await productOf(tx, run),
     isPart: false,
+    ...(run.isNew && { newProduct: true as const }),
     state: run.state as RecoveryReport['state'],
     early,
     endedAt: run.endedAt?.toISOString() ?? null,
@@ -360,6 +361,7 @@ export interface ReportSummary {
   /** Lines that nobody decided yet. */
   differs: number
   nobody: number
+  newProduct?: true
 }
 
 export async function reportSummary(tx: OrgTx, run: RunRow, userId: string, at: Date): Promise<ReportSummary> {
@@ -374,5 +376,6 @@ export async function reportSummary(tx: OrgTx, run: RunRow, userId: string, at: 
     costUsd: run.spentUsd > 0 ? Math.round(run.spentUsd * 100) / 100 : null,
     differs: waiting.filter((l) => groupOf(l) === 'differs').length,
     nobody: waiting.filter((l) => groupOf(l) === 'nobody').length,
+    ...(run.isNew && { newProduct: true as const }),
   }
 }

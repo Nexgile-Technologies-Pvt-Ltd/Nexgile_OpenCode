@@ -10,6 +10,7 @@ import { createJobQueue } from '@nexgile/db'
 import type { AgentWorkEnd } from '@nexgile/platform-client'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
+import { asksPerson } from './asked.ts'
 import type { AgentChatMessageRow, AgentChatRow } from './store.ts'
 import { readChat, readMessage } from './store.ts'
 import { pagesJson, titlesLeft } from './written-pages.ts'
@@ -58,7 +59,7 @@ export async function noticeOfWork(tx: OrgTx, notifier: SpecsNotifier, messageId
       projectId: chat.projectId,
       projectKey: project.key,
       chatId: chat.id,
-      why: message.questions !== null && why === 'done' ? 'asks' : why,
+      why: asksPerson(message) && why === 'done' ? 'asks' : why,
       pages: message.pages.length,
       written: pagesJson(message.pages, []).reduce((n, page) => n + page.written, 0),
       left: message.pages.reduce((n, page) => n + titlesLeft(page).length, 0),

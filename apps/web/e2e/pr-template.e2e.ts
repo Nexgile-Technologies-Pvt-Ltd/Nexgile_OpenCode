@@ -2,18 +2,22 @@
  * PRQ-11 (#2325): a pull request follows the team's template, on the local stack with runner containers
  * (`NEXGILE_DEV_RUNNERS=provider`; it skips without them).
  *
- * - GitHub: a thread opens its pull request with `gh` in its own words. The app looks at it and puts it under the template once; what a
- *   person writes there afterwards stays. The next thread's one is opened with **Create PR** and has the template at once.
+ * - GitHub: a thread opens its pull request with `gh` in its own words. The app looks at it and puts it under the template once, also when
+ *   the runner is killed before it did so; what a person writes there afterwards stays. The next thread's one is opened with **Create PR** and has the template at once.
  * - GitLab (`--gitlab=fake`, `@gitlab`): the runner opens the merge request, by the template of the project's group, then by the file of the
  *   repository, which counts before it.
+ *
+ * The card of each shows what the request says at its host now, with "Your template" where it follows the team's.
  *
  * The templates have a comment, a place for secrets and an order to the agent: none of it is followed.
  */
 import { randomBytes } from 'node:crypto'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { autoModeVerdict, lastMessageRole, offeredToolName, toolResultTexts, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expect, test } from './support/fixtures.ts'
 import { fakeGitlabAnswers, fakeGitlabMergeRequests, fakeGitlabRequest, fakeGitlabToken, NEEDS_FAKE_GITLAB } from './support/gitlab.ts'
+import { killRunner } from './support/killed-runner.ts'
+import { pictures } from './support/pictures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, landingPush, personSaid, SHOW_BRANCH, startThreadsWithoutAsking, threadBranchIn, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
@@ -86,10 +90,23 @@ async function runThread(page: Page, title: string): Promise<void> {
   await expect(cardState(page, title)).toHaveAttribute('data-thread-state', /^(finished|resolved)$/, { timeout: 120_000 })
 }
 
+const prCard = (page: Page, number: number): Locator => page.locator(`[data-chat-kind="pr-card"][data-pr-number="${number}"]`).first()
+
+/** Opens the text on a card, where it is read from the host anew. */
+async function showText(card: Locator): Promise<Locator> {
+  const toggle = card.getByTestId('pr-text-toggle')
+  await expect(toggle).toBeVisible()
+  if ((await toggle.getAttribute('aria-expanded')) === 'true') await toggle.click()
+  await expect(toggle).toHaveText(en('threads.pr.text.show'))
+  await toggle.click()
+  await expect(toggle).toHaveText(en('threads.pr.text.hide'), { timeout: 30_000 })
+  return card.getByTestId('pr-text')
+}
+
 test.describe("the team's template in every pull request", () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
-  test('GitHub: the one that a thread opens itself, and Create PR', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }) => {
+  test('GitHub: the one that a thread opens itself, and Create PR', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }, testInfo) => {
     test.setTimeout(600_000)
     allowFakeGithubFavicon(consoleGuard)
     const hex = randomBytes(3).toString('hex')
@@ -99,7 +116,7 @@ test.describe("the team's template in every pull request", () => {
     const agents = model([own, button])
     const scripted = await scriptedModel(agents.respond, { reply: 'Ready.' })
     try {
-      const { installed, route } = await createReadyWorkspace(page, org, { fakeGithub, model: scripted, guard: consoleGuard })
+      const { workspace, installed, route } = await createReadyWorkspace(page, org, { fakeGithub, model: scripted, guard: consoleGuard })
       const repo = installed.repositories[0]!.fullName
       await fakeGithub.pushCommit(repo, { '.github/pull_request_template.md': TEMPLATE }, 'A template for pull requests')
       await startThreadsWithoutAsking(page, route, { prPollMinutes: 1 })
@@ -108,11 +125,16 @@ test.describe("the team's template in every pull request", () => {
       await runThread(page, own.title)
       expect(agents.prompts[0]).toContain('template')
       expect(agents.said[0], 'gh opened it').toContain('/pull/')
+      // the runner dies before the app looked at the pull request, or found it
+      expect(headings(await bodyOf(own.title))).toEqual([])
+      await killRunner(page, org, workspace.id, route)
+      await expect(page.locator('[data-chat-kind="pr-card"]')).toHaveCount(1, { timeout: 90_000 })
       await expect.poll(async () => headings(await bodyOf(own.title)), { timeout: 150_000, intervals: [2_000] }).toEqual(HEADINGS)
       const first = await bodyOf(own.title)
       expectByTemplate(first, { summary: `I added own-${hex}.` })
       expect(first).toContain('## Testing\n\nI ran them.')
-      expect(first).toContain(signature)
+      expect(first.split(signature)).toHaveLength(2)
+      expect(first.split(`I added own-${hex}.`)).toHaveLength(2)
 
       await runThread(page, button.title)
       await threadCard(page, button.title).locator('[data-pr-action="create_pr"]').click()
@@ -121,13 +143,27 @@ test.describe("the team's template in every pull request", () => {
       expectByTemplate(second, { summary: `Added button-${hex}.` })
       expect(second).toContain(`## Changes\n\nOne file and its test for button-${hex}.`)
 
+      // the card shows it, with its headings and boxes
+      const requests = await fakeGithub.pullRequests(repo)
+      const card = prCard(page, requests.find(p => p.title.startsWith(button.title))!.number)
+      const shown = await showText(card)
+      await expect(shown).toContainText(en('threads.pr.text.title'))
+      await expect(shown.getByTestId('pr-text-template')).toHaveText(en('threads.pr.text.template'))
+      await expect(shown.getByTestId('pr-text-template')).toHaveAttribute('title', /\.github\/pull_request_template\.md/)
+      await expect(shown.getByRole('heading')).toHaveText(HEADINGS.map(h => h.slice(3)))
+      await expect(shown.getByTestId('pr-text-body')).toContainText(`Added button-${hex}.`)
+      await pictures(page, card, testInfo, 'pr-text', () => showText(card))
+
       // what a person writes there afterwards stays
-      const number = (await fakeGithub.pullRequests(repo)).find(p => p.title === own.title)!.number
+      const number = requests.find(p => p.title === own.title)!.number
       await fakeGithub.changePullRequest(repo, number, 'edit', { body: `In my own words.\n\n${signature}` })
       // the card shows the checks once the pull request was looked at again
       await fakeGithub.changePullRequest(repo, number, 'checks', { conclusion: 'success' })
-      await expect(page.locator(`[data-chat-kind="pr-card"][data-pr-number="${number}"]`).first()).toContainText(en('threads.pr.checks.passing'), { timeout: 150_000 })
+      await expect(prCard(page, number)).toContainText(en('threads.pr.checks.passing'), { timeout: 150_000 })
       expect(await bodyOf(own.title)).toBe(`In my own words.\n\n${signature}`)
+      const changed = await showText(prCard(page, number))
+      await expect(changed.getByTestId('pr-text-body')).toContainText('In my own words.')
+      await expect(changed.getByTestId('pr-text-template')).toHaveCount(0)
     } finally {
       await deleteWorkspaces(org).catch(() => {})
     }
@@ -171,6 +207,10 @@ test.describe("the team's template in every pull request", () => {
       await command('commit', { project, files: { '.gitlab/merge_request_templates/Default.md': TEMPLATE }, message: 'A template' })
       await runThread(page, file.title)
       expectByTemplate((await request(file.title)).description, { summary: `Added file-${hex}.` })
+      const shown = await showText(prCard(page, (await request(file.title)).iid))
+      await expect(shown).toContainText(en('threads.pr.text.mrTitle'))
+      await expect(shown.getByTestId('pr-text-template')).toHaveAttribute('title', /Default\.md/)
+      await expect(shown.getByRole('heading')).toHaveText(HEADINGS.map(h => h.slice(3)))
     } finally {
       await deleteWorkspaces(org).catch(() => {})
       await command('project', { project, remove: true }).catch(() => {})

@@ -9,18 +9,26 @@ import type { Action } from '../../../authz/actions.ts'
 export const NEEDS: Record<StudioProjectRight, string> = {
   look: `
     access.get locks.list branches.list projects.get versions.list versions.sittings versions.get versions.files versions.file versions.package versions.download versions.compare store.origin texts.ofProject readySkills.inProject readySkills.readers decisionTables.ofProject decisionTables.effect git.get
-    map.list map.reviewers map.get map.history map.source rounds.list rounds.get rounds.talk improve.page improve.get findings.get findings.people watches.list classes.list classes.get classes.case answers.ofChat answers.notRight examples.list tables.asked tables.places tables.work systems.places systems.work tests.get tests.files tests.cases tests.change tests.saved caseTests.list caseTests.get testReports.list testReports.get testReports.file judges.ofProject tries.list tries.look tries.chats tries.chat tryPins.list tries.input tryFiles.list releases.page releases.list releases.get releases.file pipeline.tests pipeline.release trial.release`,
+    map.list map.reviewers map.get map.history map.source rounds.list rounds.get rounds.talk improve.page improve.get modelChoice.get modelChoice.hints findings.get findings.people watches.list classes.list classes.get classes.case answers.ofChat answers.notRight examples.list tables.asked tables.places tables.work systems.places systems.work tests.get tests.files tests.cases tests.change tests.saved caseTests.list caseTests.get testReports.list testReports.get testReports.file judges.ofProject tries.list tries.look tries.chats tries.chat tryPins.list tries.input tryFiles.list releases.page releases.list releases.get releases.file pipeline.tests pipeline.release trial.release`,
   change: `
     answers.mark answers.unmark locks.ask branches.make branches.rename branches.delete branches.bringBack branches.takeIn projects.update versions.save versions.restore store.take texts.take readySkills.takeInto readySkills.newerIn readySkills.takeNewerIn decisionTables.take notes.people git.look git.decide map.drafts map.compare map.serviceFile map.checks tables.ask tables.stop systems.ask systems.stop documents.read
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
-    judges.use judges.measure judges.stop judges.setSeverity judges.takeAll rounds.start rounds.stop rounds.judge improve.look improve.start improve.stop improve.take improve.refuse improve.allow findings.state findings.give watches.set classes.add classes.mark classes.delete classes.take classes.measure classes.stop caseTests.take caseTests.decline
+    judges.use judges.measure judges.stop judges.setSeverity judges.takeAll rounds.start rounds.stop rounds.judge improve.look improve.start improve.stop improve.take improve.refuse improve.allow modelChoice.ask modelChoice.try modelChoice.stop modelChoice.take findings.state findings.give watches.set classes.add classes.mark classes.delete classes.take classes.measure classes.stop caseTests.take caseTests.decline
     tests.make tests.createSet tests.lookPast tests.keepPast tests.ask tests.takeBack tests.lookSaved tests.keepSaved tries.start tries.say tries.stop tryFiles.add tryFiles.text tryFiles.delete tryPins.add tryPins.delete releases.ask releases.signAgain releases.withdraw releases.addReport releases.runTests releases.stopTests pipeline.send pipeline.check trial.send`,
   release: `
     answers.done locks.lock locks.unlock map.settings map.decide map.approve tests.updateSet tests.deleteSet tests.decide tests.lock tests.accept tests.decline releases.approve releases.refuse releases.allow releases.statement releases.sign releases.takeBack`,
   manage: `access.open access.find access.add access.change access.remove units.placeProject git.connect git.disconnect git.owners git.make branches.rules projects.delete projects.bringBack`,
 }
 /** A route that asks for more when its request does, as the one of the isolation suite: the locked cases are for whoever may approve. */
-export const FOR_MORE: Record<string, { right: StudioProjectRight; action: Action }> = { 'studio.tests.files': { right: 'release', action: 'studio.entry.approve' } }
+export const FOR_MORE: Record<string, { right: StudioProjectRight; action: Action }> = {
+  'studio.tests.files': { right: 'release', action: 'studio.entry.approve' },
+  // somebody else has proposed what this takes back
+  'studio.tests.takeBack': { right: 'release', action: 'studio.entry.approve' },
+}
+const at = (right: StudioProjectRight) => STUDIO_PROJECT_RIGHTS.indexOf(right)
+/** With which reason a route below a project refuses somebody whose role allows it, and who has `has` on the project. Null: it answers. */
+export const refusalOf = (id: string, needs: StudioProjectRight, has: StudioProjectRight): 'project_right' | 'role' | null =>
+  at(FOR_MORE[id]?.right ?? needs) <= at(has) ? null : id === 'studio.tests.takeBack' && at(needs) <= at(has) ? 'role' : 'project_right'
 const idsOf = (words: string) => words.trim().split(/\s+/).map((id) => `studio.${id}`)
 export const BELOW = STUDIO_PROJECT_RIGHTS.flatMap((right) => idsOf(NEEDS[right]).map((id) => ({ id, needs: right })))
 /** The routes of the whole organisation. None of them tells of a project that is shut to whoever asks, but these: Owners and Admins find one with them, see which ones somebody else sees and manages (FIN-3), and read how many findings it has and how bad they are, without a word of them (EVA-8). */

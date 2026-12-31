@@ -79,6 +79,9 @@ export class MadeUpPlatform {
   areas: Area[] = []
   /** WHL-1: the features that a long run finds before it writes, for one approval; null: it is cut by folders */
   tree: string[] | null = null
+  /** WHL-7: of a product without code: names of `tree` that only the agent has thought of, its questions, and what nobody wrote */
+  ofNew: { ideas: string[]; questions: Array<{ id: string; text: string; options: Array<{ label: string }>; recommended: number }>; needs: string[] } | null = null
+  readonly leftOut: string[] = []
   /** How often it is looked at while it reads, and whether its budget ends there */
   reads = 1
   pausesWhileReading = false
@@ -225,7 +228,15 @@ export class MadeUpPlatform {
       this.run = { state: this.tree ? 'reading' : 'planned', started: false, budgetUsd: body.budgetUsd }
       return { id: 'run-1' }
     },
-    'specs.recovery.tree.get': () => ({ version: 3, features: [...this.tree!, 'Left out by somebody'].map((name, i) => ({ id: `f-${i}`, name, state: i < this.tree!.length ? 'in' : 'out' })) }),
+    'specs.recovery.tree.get': () => ({
+      version: 3,
+      features: [...this.tree!, 'Left out by somebody'].map((name, i) => ({ id: `f-${i}`, version: 1, parentId: null, approvedAt: null, name, state: i < this.tree!.length && !this.leftOut.includes(name) ? 'in' : 'out', ...(this.ofNew?.ideas.includes(name) ? { idea: 'People expect it.' } : {}) })),
+      ...(this.ofNew ? { isNew: true, questions: this.ofNew.questions, needs: this.ofNew.needs } : {}),
+    }),
+    'specs.recovery.tree.change': ({ body }) => {
+      this.leftOut.push(...body.changes.map((c: { id: string }) => this.tree![Number(c.id.slice(2))]!))
+      return { version: 4 }
+    },
     'specs.recovery.tree.approve': ({ body }) => {
       this.approved.push(body.version)
       this.run!.budgetUsd = body.budgetUsd

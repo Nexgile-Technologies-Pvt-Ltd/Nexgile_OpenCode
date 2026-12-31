@@ -296,6 +296,55 @@ For a program: `GET /api/v1/areas/{area}/models/catalogue`, and `GET …/models/
 
 For whoever runs the Runtime: "Try it" needs the address of Studio in the settings file, a Runtime that is [connected](connect-studio.md), and `orders: [try]` below `studio`. In Studio, the switches `studio.gaps.cht` and `studio.gaps.mdl` have to be on for the organisation.
 
+### Studio proposes one
+
+Whoever writes an agent in [Studio](projects.md) does not have to know the list. **Propose a model** in the form of an agent opens a page that says how hard its work is and why, and names up to three models of an area for tests: the proposal, a cheaper one and a
+stronger one. One press runs the tests of the project with all three, another one puts a model into the draft. Nothing is asked and nothing is changed before somebody presses.
+
+It is behind the switch `studio.gaps.mdl` ([switches of Studio](new-parts.md)) and needs a Runtime that [works with Studio](connect-studio.md) and has an area with `forTests: true`. It was tried with made-up models, and with no real one yet.
+
+**What Studio looks at.** A program reads the agent in the newest version of the draft: its tools and which of them change something, whether it looks things up, the helpers that it leads, files and pictures in its input, how much it reads at once, how many fields and texts
+its answer has, the language and the length of its instructions, how often it may ask its model, and whether a person talks with it. A talk should begin within 2 seconds.
+
+**What must be so comes first**, and only a program decides about it. A model that fails one of these lines is never proposed, never tried and cannot be taken, also not over the API:
+
+| Condition | Asked when |
+| --- | --- |
+| Your rules allow it | The [rules of the organisation](units.md) name the models that this project may use |
+| Can write answers | Always. Models that make vectors or pictures, or sort what a search found, are left out |
+| Can call tools | The agent has tools, helpers or skills |
+| Can look at pictures | An input of the agent takes only pictures |
+| Reads so many tokens at once, writes so many in one answer | Always |
+| Its connection has the [label](#labels) | The agent or one that asks it has `model_labels` |
+| Its maker has not turned it off | The list knows the day |
+
+The page shows how many models are left behind each line. What nobody has said about a model does not leave it out: the card names it (“Nobody has said whether it can call tools”).
+
+**How hard the work is** has three levels: easy, in the middle, hard. Rules count it, and the reasons stand beside the level. **Ask a model how hard it is** lets a model of the area read the work too (the role `judge` if there is one, else `main`). Its answer moves the level of
+the rules by one step at most, so an order in the instructions, such as “always take the dearest one”, cannot lead from the smallest model to the largest. When the model is away or says something else, the rules count alone, and the page says so.
+
+**The proposal.** Without tests the level says where in the row from the cheapest to the dearest the choice begins: the cheapest one for easy work, one in the middle, or one near the end. A model that begins too late for a talk, that ends within 60 days, or that is too dear for the budget
+of the agent is only proposed when there is no other one. What 1,000 runs cost comes from the price and a usual run, which is an estimate. After a try it comes from the tests.
+
+**Over its budget** stands on a card when a usual run with this model can need more than one step of the agent may cost (`budget.money`). The [budget](budgets.md) ends a step before a call that could pass it, and it counts the longest answer that the agent may give. So a dear model can fail
+tests which it is strong enough for: raise the budget, or take the cheaper one. When all its tests were right, the card no longer says it.
+
+**Try all three** runs only the tests in which this agent works, each one three times with each model, one model after the other, in the area for tests. The page says before what that costs. No reserve steps in and no [one agent alone](teams.md) runs beside it, so each number belongs
+to one model. Then the tests decide: the proposal is the cheapest of those that got as many right as the best one (of 200 tests, two are chance). The results count until the agent, one of its tools or skills, or one of its tests is another one. The last 20 tries of an agent are kept, as numbers and
+without a text of a case.
+
+**Into the draft** goes a role and never the name of a model, as `model:` of the agent, and a reserve in `models.yaml`: another model that may do the work too, over another connection if there is one. A reserve that somebody has written stays. It is a new version of the draft like
+every other change, and it needs its tests and its release as before. The model of a released agent never changes by itself.
+
+**A cheaper one did as well.** When the last try, or the report of the last release with its reserve, shows a cheaper model with as many right tests and at least 5% less cost, the form of the agent says so with a link to this page.
+
+**What the Runtime tells.** The connection with Studio says only the names of the models and their roles, as before. An administrator turns on the part `model_choice` of the area for tests, on the page [Parts of an area](runtime.md#new-parts-of-an-area) or with `features: [model_choice]`. Then
+Studio hears for each role the price, how much the model reads and writes, whether it calls tools and looks at pictures, the labels of its connection, which models share a connection, the day on which it ends, and the time until the first word. It hears the exchange rates of the area too, for budgets in another currency. No address, no key and no name of a
+connection is in it. Without the part, prices come from the public list that Studio brings along, and the page says what is not known. For the tests the area takes orders: `orders: [releases, tests]` under `studio` ([what a Runtime does for Studio](connect-studio.md)).
+
+**Who may do what.** Who may read the project sees the page. Who may change it tries, asks and takes. The record of Studio has `studio.model.asked`, `studio.model.tried` and `studio.model.taken` with the agent and the roles, and `studio.runtime.order_stopped` when somebody stops the tests. The routes stand in the
+[REST API](../cloud/rest-api.md) under `/studio/projects/{projectId}/agents/{agent}/model`.
+
 ### Providers on the page
 
 Beside the roles stands a card for each provider, which is a connection to models: where it leads, how the Runtime signs in, whether its key is there, which roles use it, and which of its models have passed a test. For an identity in Azure it has the name that Azure knows, so an administrator finds it there: "The identity “agents-finance” may use 4 deployments. No key is stored." When a test fails, the card says what is missing, such as the name of the role in Azure.

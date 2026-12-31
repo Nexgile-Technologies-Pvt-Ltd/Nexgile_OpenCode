@@ -24,6 +24,7 @@ export { docxFile, paragraph as docxParagraph, pdfFile } from './made-up-documen
 export { startDatabase, type TestDatabase, type TestSystem } from './databases.ts'
 export { makeOddCompany, type OddCompany } from './odd-company.ts'
 export { HANDBOOK_SERVER, handbookPackage } from './handbook-server.ts'
+export * from './made-up-judge.ts'
 export { MadeUpKeptValues } from './made-up-kept-values.ts'
 export { type MadeUpMemory, madeUpMem0 } from './made-up-memory-service.ts'
 export { type KeptThere, MADE_UP_CLOUD_MEMORIES, MADE_UP_FOUNDRY_CLIENT, madeUpAgentCore, type MadeUpCloudMemory, type MadeUpFaults, madeUpFoundry, madeUpMemoryBank } from './made-up-cloud-memories.ts'

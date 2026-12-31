@@ -139,6 +139,8 @@ export interface AgentJobsEnv {
   /** The dispatcher's wait: how often it reads the job's status (default 2 s) and the kill switch (default 10 s). */
   waitPollMs?: number
   flagPollMs?: number
+  /** How long a job that asks several times may give no sign of life (default 2 minutes, `STILL_THERE_MS` in turns.ts). */
+  stillThereMs?: number
 }
 
 let active: AgentJobsEnv | null = null

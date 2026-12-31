@@ -46,6 +46,9 @@ export interface ChannelGuardOptions {
 
 export const MAX_REFUSALS_LOGGED = 10_000
 
+/** MCH-2: calls that come several times in a second while threads work on machines of their own. Only a refused one is logged. */
+const OFTEN: ReadonlySet<string> = new Set(['machine:thread', 'machine:home'])
+
 /** A channel name as it goes into a log line: an unknown name a client sent is cut. */
 const forLog = (channel: string) => (channel.length > 128 ? `${channel.slice(0, 128)}…` : channel)
 
@@ -121,7 +124,7 @@ export function createChannelGuard(table: ChannelTable = CLOUD_CHANNELS, options
     }
     if (principal.kind === 'platform') {
       checkPlatform(ctx, principal, channel)
-      logEvent('runner.platform_request', { service: serviceOf(principal), channel, actingFor: principal.actingFor?.sub ?? null, result: 'allowed' })
+      if (!OFTEN.has(channel)) logEvent('runner.platform_request', { service: serviceOf(principal), channel, actingFor: principal.actingFor?.sub ?? null, result: 'allowed' })
       return
     }
     if (entry.callers === 'platform') refuse(ctx, channel, 'NOT_OFFERED_IN_CLOUD', `${channel} is only for platform services`)

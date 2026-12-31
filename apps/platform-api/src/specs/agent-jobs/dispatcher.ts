@@ -31,7 +31,8 @@
  *   minutes). The token is revoked when the wait ends (answer, failure, cancel, timeout or kill switch) and on every
  *   path that does not reach the wait; a token that cannot be issued leaves the job without tools. It is never logged.
  * - `specs.agent_job.watchdog` (`timeoutMs + 60 s` after dispatch): a job still `dispatched` or `running` then (the
- *   instance that waited for it restarted) ends `failed` / `lost`.
+ *   instance that waited for it restarted) ends `failed` / `lost`. DPH-5: a job that asks its agent several times has a second one,
+ *   which comes after two minutes without a sign of life of its instance and gives the job to the next one, which goes on with it (turns.ts).
  * - `specs.agent_job.retention` (daily): rows older than a year are deleted, organisation by organisation.
  *
  * Logs carry ids, codes, counts, durations and cost: never a prompt, an instruction, a document or an answer.
@@ -104,8 +105,8 @@ import { connectedRepositories, opensOnDemand, readingSplit } from './project-re
 import { promptJobSources, storedJobSourcesOf } from './sources.ts'
 import { openPointsOn } from '../open-points/service.ts'
 import { readJob, type AgentJobRow } from './store.ts'
-import { runTurns, type TurnRunner } from './turns.ts'
-import { jobWatch, readStatus } from './watch.ts'
+import { LOST_AT_MOST, runTurns, signOfLife, type TurnRunner } from './turns.ts'
+import { jobWatch, readStatus, turnsSession } from './watch.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** A job over the concurrency limit is looked at again this much later. */
@@ -175,9 +176,30 @@ export async function handOnAgentJobs(): Promise<void> {
   await agentJobWaitsIdle()
 }
 
+/** Tests: this instance is killed. It waits for nothing any more, and nobody is told. */
+export async function killAgentJobWaitsForTests(): Promise<void> {
+  for (const h of held.values()) {
+    h.handedOn = true
+    h.abort.abort()
+  }
+  await agentJobWaitsIdle()
+}
+
 /** Tests: an instance that waits for answers again after `handOnAgentJobs`. */
 export function resetAgentJobShutdownForTests(): void {
   shuttingDown = false
+}
+
+/** The job waits for the next instance. `lost`: how often it was lost with one that was killed. */
+async function putBack(env: Pick<AgentJobsEnv, 'db' | 'now'>, tx: OrgTx, jobId: string, lost = 0): Promise<void> {
+  await tx.named('specs.agent_jobs.hand_on')`update agent_jobs set status = 'queued', started_at = null, runner_session_id = null where id = ${jobId} and org_id = ${tx.orgId}`
+  const at = env.now()
+  // a number no earlier wait of the job used: the dedupe keys of its next waits and its next watchdog follow from it
+  const wait = Math.floor(at / 1000)
+  await createJobQueue(env.db).enqueue(
+    { kind: DISPATCH_JOB, payload: { jobId, wait, ...(lost > 0 ? { lost } : {}) }, dedupeKey: `agent-job:${jobId}:${wait}`, maxAttempts: DISPATCH_MAX_ATTEMPTS, runAt: new Date(at + HAND_ON_MS) },
+    tx,
+  )
 }
 
 async function handOn(h: HeldJob): Promise<void> {
@@ -190,14 +212,7 @@ async function handOn(h: HeldJob): Promise<void> {
       async (tx) => {
         const current = await readJob(tx, job.id, { lock: true })
         if (current?.status !== 'running') return
-        await tx.named('specs.agent_jobs.hand_on')`update agent_jobs set status = 'queued', started_at = null, runner_session_id = null where id = ${job.id} and org_id = ${tx.orgId}`
-        const at = env.now()
-        // a number no earlier wait of the job used: the dedupe keys of its next waits and its next watchdog follow from it
-        const wait = Math.floor(at / 1000)
-        await createJobQueue(env.db).enqueue(
-          { kind: DISPATCH_JOB, payload: { jobId: job.id, wait }, dedupeKey: `agent-job:${job.id}:${wait}`, maxAttempts: DISPATCH_MAX_ATTEMPTS, runAt: new Date(at + HAND_ON_MS) },
-          tx,
-        )
+        await putBack(env, tx, job.id)
       },
       { name: 'specs.agent_jobs.hand_on' },
     )
@@ -259,6 +274,8 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, Math.max(0,
 
 interface Prepared {
   job: AgentJobRow
+  /** How often it was lost with an instance that was killed. */
+  lost: number
   plan: AgentJobRequestPlan
   /** SRC-15: the AI connection it runs on: all that is read for it is read for that model. */
   model: ModelReader
@@ -421,6 +438,7 @@ async function dispatchJob(payload: Record<string, unknown>, ctx: JobContext): P
     return
   }
   const wait = Number.isInteger(payload.wait) ? Number(payload.wait) : 0
+  const lost = Number.isInteger(payload.lost) ? Number(payload.lost) : 0
   // BRN-4: before the transaction (it may ask GitHub): a job a person asked for reads what that person may read
   const scope = await jobScopeOf(env, orgId, jobId)
   const one: PhaseOne = await env.db.withOrg(
@@ -514,7 +532,7 @@ async function dispatchJob(payload: Record<string, unknown>, ctx: JobContext): P
         { kind: WATCHDOG_JOB, payload: { jobId, deadline }, dedupeKey: `agent-job-watchdog:${jobId}:${wait}:${ctx.attempt}`, maxAttempts: 3, runAt: new Date(deadline) },
         tx,
       )
-      return { kind: 'go', job: { ...job, status: 'dispatched' }, plan: byWord && !plan.model ? { ...plan, model: byWord } : plan, model, ...facts, ...(readiness.hostedModel === 'in_use' ? { hostedModel: true } : {}) }
+      return { kind: 'go', lost, job: { ...job, status: 'dispatched' }, plan: byWord && !plan.model ? { ...plan, model: byWord } : plan, model, ...facts, ...(readiness.hostedModel === 'in_use' ? { hostedModel: true } : {}) }
     },
     { name: 'specs.agent_jobs.dispatch' },
   )
@@ -874,7 +892,7 @@ function keepWaiting(env: AgentJobsEnv, hold: HeldJob, runnerWsId: string, wait:
 async function converseWith(env: AgentJobsEnv, ctx: JobContext, p: Prepared, turn: Omit<RunnerTurn, 'prompt' | 'token' | 'onWait'>, converse: NonNullable<AgentJobRequestPlan['converse']>): Promise<void> {
   const { job } = p
   const { workspaceId, target, actingFor, runnerWs } = turn
-  const started = await hasBegun(env, job, { workspaceId, session: `turns:${ctx.jobId}:${ctx.attempt}`, baseCommit: null })
+  const started = await hasBegun(env, job, { workspaceId, session: turnsSession(ctx), baseCommit: null })
   if (!started) return
   await turn.place.began()
   ctx.log.info('Agent job dispatched', { event: 'specs.agent_job.dispatched', job_id: job.id, org_id: job.orgId, kind: job.kind, attempt: ctx.attempt, specs_tools: 'off' })
@@ -899,7 +917,8 @@ async function converseWith(env: AgentJobsEnv, ctx: JobContext, p: Prepared, tur
     const over = await runTurns(env, started, runner, hold, (turns) => forModel(p.model, () => converse(turns)))
     if (over) await endJob(env, job.orgId, job.id, 'end' in over ? over.end : endOf(over.outcome))
   }
-  keepWaiting(env, hold, runnerWs.id, wait(), () => undefined)
+  const isOver = signOfLife(env, job, { turns: turnsSession(ctx), lost: p.lost })
+  keepWaiting(env, hold, runnerWs.id, wait().finally(isOver), () => undefined)
   // The shutdown began while this job was being dispatched
   if (shuttingDown) await handOn(hold)
 }
@@ -1129,6 +1148,15 @@ async function watchdog(payload: Record<string, unknown>, ctx: JobContext): Prom
     async (tx) => {
       const job = await readJob(tx, jobId, { lock: true })
       if (!job || job.finishedAt || job.status === 'queued') return null
+      if (typeof payload.turns === 'string') {
+        // the instance that this one watches gave the job to another one, which has a watchdog of its own
+        if (job.runnerSessionId !== payload.turns) return null
+        const lost = 1 + (Number.isInteger(payload.lost) ? Number(payload.lost) : 0)
+        if (lost > LOST_AT_MOST) return finishJob(env, tx, job, { status: 'failed', errorCode: 'lost', errorDetail: 'every_time' })
+        await putBack(env, tx, job.id, lost)
+        ctx.log.warn('Agent job: its instance is gone; the next one goes on', { event: 'specs.agent_job.instance_lost', job_id: jobId, org_id: orgId, lost })
+        return null
+      }
       // A later attempt started after this watchdog was set: its own deadline counts.
       const due = Math.max(planned, (await placeSince(tx, job, ctx.now())) + env.config.jobTimeoutMs + WATCHDOG_GRACE_MS, job.startedAt ? job.startedAt.getTime() + env.config.jobTimeoutMs + WATCHDOG_GRACE_MS : 0)
       if (due > nowMs) {

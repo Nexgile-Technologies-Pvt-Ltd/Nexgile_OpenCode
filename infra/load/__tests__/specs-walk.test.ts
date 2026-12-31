@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ROUTES } from '@nexgile/platform-client'
 import { allTitles } from '../../../apps/platform-api/test/helpers/tree-run.ts'
-import { countMarks, treeProblems } from '../specs/check-written.ts'
+import { countMarks, tellsTooMuch, treeProblems } from '../specs/check-written.ts'
 import { EventLines, eventSourceOf } from '../specs/event-source.ts'
 import { Book, memoryOfConnections, rowsOf, slowQueries, timesOf } from '../specs/measure.ts'
-import { filled, inTurn, longestRow, nameOf, PLACES, readPages, withPlaces, type Places } from '../specs/pages.ts'
+import { filled, inTurn, longestRow, nameOf, OFTEN, PLACES, readPages, withPlaces, type Places } from '../specs/pages.ts'
 import { LARGE, sizeAt } from '../specs/product.ts'
 import { familiesOf, pageMsFor } from '../specs/runs.ts'
 
@@ -35,7 +35,7 @@ describe('the recorded pages', () => {
   it('are the places that people work in all day, and the others', () => {
     const names = pages.map((page) => page.name)
     expect(new Set(names).size).toBe(names.length)
-    expect(names).toEqual(expect.arrayContaining(['/', '/requirements', '/features/*', '/design', '/design/*', '/s/*/requirements', '/s/*/tasks', '/items', '/items/*', '/knowledge', '/agent']))
+expect(Object.keys(OFTEN).filter((name) => !names.includes(name))).toEqual([])
   })
 })
 
@@ -159,6 +159,13 @@ describe('what was written', () => {
     expect(treeProblems([row('a', 'b', 'a0'), row('b', 'a', 'a0')], [])).toEqual(['a stands deeper than 5 levels, or below itself', 'b stands deeper than 5 levels, or below itself'])
     expect(treeProblems([row('a', 'x', 'a0')], [])).toEqual(['the parent of a is gone'])
     expect(treeProblems([row('a', null, 'a0'), row('b', null, 'a0')], [])).toEqual(['two features stand at one place below the top'])
+  })
+})
+
+describe('what the logs tell', () => {
+  it('a line with a secret, with words of a page or with what somebody typed is found, and its secret is not told again', () => {
+    const lines = ['{"route":"specs.features.tree","status":200}', '{"cookie":"nexgile_session=abc123def"}', '{"body":"Look at the entry walk-p1-2x"}', '{"text":"WHEN it is late THE SYSTEM SHALL say so"}', '{"org":"a-walk-1-myb0a2ev"}']
+    expect(tellsTooMuch(lines, ['abc123def', ''])).toEqual(['{"cookie":"nexgile_session=(a secret)"}', lines[2]!, lines[3]!])
   })
 })
 

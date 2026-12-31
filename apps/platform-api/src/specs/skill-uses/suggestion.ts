@@ -4,6 +4,7 @@
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import type { SkillUseFact, SkillUseList } from '@nexgile/platform-client'
+import { ofToday } from '../past-work/today.ts'
 
 interface Fact {
   fact: SkillUseFact
@@ -15,7 +16,7 @@ interface Fact {
 }
 
 const OPEN = `{backlog,ready,blocked,in_progress,in_review}`
-const itemsOf = (tx: OrgTx, projectId: string) => tx.fragment`from work_items where org_id = ${tx.orgId} and project_id = ${projectId}`
+const itemsOf = (tx: OrgTx, projectId: string) => tx.fragment`from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and ${ofToday(tx, 'work_items')}`
 
 /** What is found first is suggested. */
 export const FACTS: readonly Fact[] = [

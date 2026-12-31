@@ -312,14 +312,40 @@ describe('when something fails', () => {
     expect(first!.text).toBe('The shop takes orders. [[README.md:3]] It starts with npm. [[README.md:7]]')
   })
 
+  const TWO_SHOPS = {
+    'README.md': '# Two shops\n', 'products/tea/README.md': '# Tea\n\nSells tea.\n', 'products/tea/src/pay.ts': 'export const pay = () => 1\n', 'products/tea/src/main.ts': 'export const tea = 1\n',
+    'products/ink/README.md': '# Ink\n\nSells ink.\n', 'products/ink/src/mail.ts': 'export const mail = () => 1\n', 'products/ink/src/main.ts': 'export const ink = 1\n',
+  }
+
   test('a path that a model writes from the folder of its product is found, and one that could be two files is not', async () => {
-    const { id } = await w.repository({ 'README.md': '# Two shops\n', 'products/tea/README.md': '# Tea\n\nSells tea.\n', 'products/tea/src/pay.ts': 'export const pay = () => 1\n', 'products/ink/README.md': '# Ink\n\nSells ink.\n', 'products/ink/src/mail.ts': 'export const mail = () => 1\n' })
-    w.model.answer = (asked) => (asked.kind === 'page' ? 'The tea is paid. [[src/pay.ts:1]] It sells tea or ink. [[a/README.md:3]] It mails. [[shops/products/ink/src/mail.ts:1]]' : undefined)
+    const { id } = await w.repository(TWO_SHOPS)
+    w.model.answer = (asked) => (asked.kind === 'page' ? 'The tea is paid. [[src/pay.ts:1]] It begins here. [[src/main.ts:1]] It mails. [[shops/products/ink/src/mail.ts:1]]' : undefined)
     await w.write(id)
     const texts = (await w.pages(id)).map((page) => page.text).join('\n')
     expect(texts).toContain('The tea is paid. [[products/tea/src/pay.ts:1]]')
     expect(texts).toContain('It mails. [[products/ink/src/mail.ts:1]]')
-    expect(texts).not.toContain('It sells tea or ink.')
+    expect(texts).not.toContain('It begins here.')
+  })
+
+  test('a first page that leaves out a product is asked for again, once, and the better answer stays', async () => {
+    const both = '| Program | Folder |\n| --- | --- |\n| Tea | `products/tea` [[products/tea/README.md:3]] |\n| Ink | `products/ink` [[products/ink/README.md:3]] |'
+    const asked: string[] = []
+    // the second answer is shorter, and names all of them
+    const one = 'Tea is in `products/tea`. [[products/tea/README.md:3]] It sells tea. [[products/tea/README.md:3]] It is a shop. [[README.md:1]]'
+    for (const [answers, kept] of [[[one, both], 'products/ink'], [[one, 'NOTHING'], 'It is a shop.'], [[both, one], 'products/ink']] as const) {
+      const { id } = await w.repository(TWO_SHOPS)
+      asked.length = 0
+      w.model.answer = (question) => {
+        if (question.kind !== 'page' || !question.message.includes('The first page.')) return undefined
+        asked.push(question.message)
+        return answers[asked.length - 1]!
+      }
+      await w.write(id)
+      const [first] = await w.pages(id)
+      expect(first!.text).toContain(kept)
+      expect(asked).toHaveLength(answers[0] === both ? 1 : 2)
+      if (asked[1]) expect(asked[1]).toContain('the page does not name them: products/ink. Name each')
+    }
   })
 
   test('a page that lost much in the check is asked for again, once, with what its lines did not show', async () => {

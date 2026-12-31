@@ -6,7 +6,8 @@
  *
  *   bun infra/load/specs/agent.ts            prints `READY ws://127.0.0.1:<port>`, then one line of JSON for each turn that ended
  *
- * To a branch of a long run (WHL-3) it is the agent that writes the pages: one after the other, as its prompt asks for them.
+ * To a branch of a long run (WHL-3) it is the agent that writes the pages: one after the other, as its prompt asks for them. The same for the
+ * answer that writes the designs of a branch's features after it (DGN-3).
  *
  * WALK_THINKING_MS: how long it "thinks" between two calls of a tool (800). WALK_PAGE_MS: how long it writes a page of a run (5000).
  */
@@ -15,6 +16,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { SpecAgentChatEvent, SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import type { SpecAgentJobRequest } from '@nexgile/spec-model'
 import { saidIn } from '../../../apps/platform-api/test/helpers/branch-prompt.ts'
+import { designsAsked, designText } from '../../../apps/platform-api/test/helpers/design-answers.ts'
 import { startTestRunner } from '../../../apps/platform-api/test/helpers/test-runner.ts'
 
 const THINKING_MS = Number(process.env.WALK_THINKING_MS ?? 800)
@@ -102,12 +104,23 @@ async function writePages(req: SpecAgentChatRequest, pages: ReturnType<typeof sa
     return null
   }
   push({ kind: 'delta', text: 'I read the code. ' })
-  for (const [n, { title, kind }] of pages.entries()) {
+  const designs = new Map(designsAsked(req.prompt).map((one) => [one.name, one]))
+  for (const [n, { title, kind, name }] of pages.entries()) {
     const until = performance.now() + PAGE_MS * (0.7 + 0.6 * Math.random())
     while (performance.now() < until && !isOver()) await Bun.sleep(Math.min(500, Math.max(1, until - performance.now())))
     const isDesign = kind === 'system_design'
     const link = links[n % Math.max(1, links.length)]
-    const page = { type: kind, title: isDesign ? `${title} design` : title, summary: 'From the code', markdown: `## Overview\n\n${WORDS.repeat(12)}${link ? `It works with [[${link}]].` : ''}\n`, ...(isDesign ? { scope: 'service' } : {}) }
+    const text = `${WORDS.repeat(12)}${link ? `It works with [[${link}]].` : ''}`
+    const open = designs.get(name ?? '')?.open ?? []
+    const page = {
+      type: kind,
+      title: isDesign ? `${title} design` : title,
+      summary: 'From the code',
+      markdown: isDesign ? designText(text) : `## Overview\n\n${text}\n`,
+      ...(isDesign ? { scope: 'service' } : {}),
+      ...(name ? { name } : {}),
+      ...(open.length > 0 ? { open } : {}),
+    }
     let answer = await call('propose_document', page)
     if (answer?.structuredContent?.code === 'rules_not_read') {
       const project = /\b(?:WALK|MORE\d)\b/.exec(req.prompt)?.[0]

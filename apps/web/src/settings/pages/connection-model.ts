@@ -427,6 +427,8 @@ const PROBLEM_KEYS: Readonly<Record<string, string>> = {
   client_needed: 'web.settings.connections.mcp.clientNeeded',
   api_disabled: 'web.settings.connections.problem.apiDisabled',
   policy_blocked: 'web.settings.connections.problem.policyBlocked',
+  // SWI-3: of one person's account, which no check of the connection asks about
+  account_lacks: 'web.settings.connections.problem.accountLacks',
   personal_token: 'web.settings.connections.problem.personalToken',
   other_workspace: 'web.settings.connections.slack.otherWorkspace',
   unreachable: 'web.settings.connections.problem.unreachable',

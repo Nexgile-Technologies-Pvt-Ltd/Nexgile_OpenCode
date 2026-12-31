@@ -114,7 +114,7 @@ export async function closeMeetingsWorld(): Promise<void> {
 }
 
 /** People stay signed in here, however long the time that a test lets go by. */
-const stayHere = () => w.t.admin`update user_sessions set idle_expires_at = ${new Date(w.clock.now + 30 * DAY)}, absolute_expires_at = ${new Date(w.clock.now + 60 * DAY)}, last_seen_at = ${now()}`
+export const stayHere = () => w.t.admin`update user_sessions set idle_expires_at = ${new Date(w.clock.now + 30 * DAY)}, absolute_expires_at = ${new Date(w.clock.now + 60 * DAY)}, last_seen_at = ${now()}`
 
 /** Nothing is connected and nothing is there; the clock goes on by a day, so that the limits of an hour and a day begin again. */
 export async function nothingThere(): Promise<void> {
@@ -182,8 +182,11 @@ const syncDeps = () => {
 }
 
 const JOBS = { looks: [MEETINGS_LOOK_JOB], files: [SYNC_LIST_JOB, SYNC_COPY_JOB, REMOVE_GONE_JOB] }
-/** Runs the queued jobs of meetings and their files that are due, and what they queue; `only` one of the two, the others wait. The looks, as they ended. */
-export async function runDue(only?: keyof typeof JOBS): Promise<Looked[]> {
+/**
+ * Runs the queued jobs of meetings and their files that are due, and what they queue; `only` one of the two, the others wait. The looks, as they
+ * ended. `isAgain`: a job that fails runs once more a while later, as the queue does it; without it the test ends there.
+ */
+export async function runDue(only?: keyof typeof JOBS, { isAgain = false }: { isAgain?: boolean } = {}): Promise<Looked[]> {
   const looks: Looked[] = []
   const kinds = only ? JOBS[only] : [...JOBS.looks, ...JOBS.files]
   for (let i = 0; i < 400; i++) {
@@ -202,18 +205,21 @@ export async function runDue(only?: keyof typeof JOBS): Promise<Looked[]> {
       await w.t.admin`update jobs set status = 'done' where id = ${job.id}`
     } else {
       const out = await runJob(job, { deps: syncDeps() })
-      if (out instanceof Error) throw out
+      if (out instanceof Error && !isAgain) throw out
+      if (out instanceof Error) await w.t.admin`update jobs set run_at = ${new Date(w.clock.now + Math.min(2 ** (job.attempts + 1) * 10_000, HOUR))} where id = ${job.id}`
     }
   }
   throw new Error('the jobs do not end')
 }
+/** Queues the reading of each source whose time it is. */
+export const syncDue = () => startDueSyncs(syncDeps(), { db: w.t.db, now, log: log.logger })
 /** Time goes on, one minute after the other, with what happens in each. */
 export async function pass(minutes: number, only?: keyof typeof JOBS): Promise<Looked[]> {
   const looks: Looked[] = []
   for (let i = 0; i < minutes; i++) {
     w.clock.now += MINUTE
     if (only !== 'files') await lookForDue(look)
-    if (only !== 'looks') await startDueSyncs(syncDeps(), { db: w.t.db, now, log: log.logger })
+    if (only !== 'looks') await syncDue()
     looks.push(...(await runDue(only)))
   }
   return looks

@@ -1,6 +1,6 @@
 /**
- * Brings a model of search by meaning (model.ts) to a folder: `bun run models:fetch [granite|sorting] [folder]`. `granite` makes vectors and is
- * the one that is meant when none is named; `sorting` reads what was found once more. A
+ * Brings a model of search by meaning (model.ts) to a folder: `bun run models:fetch [granite|sorting|pages] [folder]`. `granite` makes vectors
+ * and is the one that is meant when none is named; `sorting` reads what was found once more; `pages` reads what stands on scans and photos. A
  * file that is there with the right checksum is kept; one with another checksum is refused and nothing is left behind.
  * infra/Dockerfile.api and infra/Dockerfile.agent-runtime run it in a stage of its own. Without a folder: `infra/.data/models/<name>`, where the
  * service looks in development. The publisher's site answers 429 to an address many people share, for up to five minutes: this waits.

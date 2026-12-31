@@ -24,6 +24,7 @@ import { CATCH_UP_IN_REQUEST, catchUpDocumentFacts, factsBehind } from './docume
 import { fullDepthOn } from './full-depth.ts'
 import { actorOf, projectResource, READS, traceProject } from './http.ts'
 import { pageSteps, type PageSteps } from './one-page/steps.ts'
+import { ofToday } from './past-work/today.ts'
 
 type Next = ProjectFirstSteps['next']
 interface StepsRow {
@@ -84,7 +85,7 @@ export async function readFirstSteps(tx: OrgTx, projectId: string, userId: strin
       select w.id, w.spec_id, w.number, w.status, w.created_at,
         ${itemFacts(tx)}
       from work_items w
-      where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.status <> 'canceled' and (w.spec_id is null or w.spec_id in (select id from written))
+      where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.status <> 'canceled' and ${ofToday(tx)} and (w.spec_id is null or w.spec_id in (select id from written))
     )
     select
       (select count(*)::int from knowledge_files f

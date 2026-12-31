@@ -27,6 +27,8 @@ export async function handleReviewDelivery(env: Pick<ReviewEnv, 'db' | 'enabled'
   const repository = await env.db.withOrg(orgId, (tx) => reviewRepository(tx, repositoryId), { name: 'review.repository' })
   if (!repository?.isOn) return 0
   const { deliveryId } = e
+  // PRQ-2: where drafts are reviewed too, one that becomes a draft again goes on
+  if (over === 'draft' && repository.drafts) return 0
   if (over) {
     await enqueuePullRequestJob(env, orgId, { repositoryId, prNumber: number as number, headSha: null, deliveryId, trigger: 'host', requestedBy: null, over })
     return 1

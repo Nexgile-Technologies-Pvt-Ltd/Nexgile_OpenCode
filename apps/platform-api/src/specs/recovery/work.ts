@@ -24,7 +24,8 @@
  *   then the map is drawn from the code and that answer, without a person, and only then the areas start, which are told of it. Whatever goes wrong
  *   with it, the areas are written.
  * - **The pages of the design come after the features** (DGN-2, pages.ts), so that they can link to them: one for each part that runs and for each piece that parts share, two
- *   at a time, and the overview last, since it says something of all of them, also which part has no page.
+ *   at a time, and the overview last, since it says something of all of them, also which part has no page. Between them stand the designs of the features (DGN-3,
+ *   feature-designs.ts), one answer for those of an area, once every difference between the sources is known: a design begins with what nobody decided.
  * - **At the end of the areas** one answer reads what people wrote and no area read, where the run reads that too (SOU-1, sources.ts), and one
  *   reads the list of all features and names those that describe the same thing; then come the pages, and the run is done.
  *
@@ -57,8 +58,10 @@ import { FULL_DEPTH_FLAG, fullDepthOf } from '../full-depth.ts'
 import type { RuleVerdictsEnv } from '../rule-verdicts/env.ts'
 import { checksLeft, jobsHaveRoom, workRules, type RunRules } from '../rule-verdicts/work.ts'
 import { checksOfRun, takeCostOfRun } from '../depth/check-store.ts'
+import { designsChatTitle, DESIGNS_GO_ON_TEXT, DESIGNS_TEXT } from './designs-prompt.ts'
 import { drawRunMap, type RunMapEnv } from './draw-map.ts'
-import { headingsOfPage, leftOfPage, suggestedBy } from './page-docs.ts'
+import { leftToDesign, makeDesignRows } from './feature-designs.ts'
+import { headingsOfPage, isOfSystem, leftOfPage, suggestedBy } from './page-docs.ts'
 import { PAGE_GOES_ON_TEXT, PAGE_TEXT } from './page-prompt.ts'
 import { makePages } from './page-rows.ts'
 import { AREA_GOES_ON_TEXT, AREA_TEXT, COMPARE_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf, SOURCES_CHAT_TITLE, SOURCES_TEXT } from './prompt.ts'
@@ -169,10 +172,18 @@ export async function workRun(env: RecoveryWorkEnv, orgId: string, runId: string
   let { starts, stops, draws } = await inOrg('look', (tx) => look(env, tx, runId))
   // the hosts are read for it, so it is in no transaction; what starts after it is seen by another look
   if (draws && (await drawRunMap(env.map, orgId, runId))) ({ starts, stops } = await inOrg('look', (tx) => look(env, tx, runId)))
-  for (const messageId of stops) await stopAnswer(env.chat, orgId, messageId, { status: 'canceled' })
-  // each start hands its turn to the runner and comes back; the answer's end has the run looked at again
-  for (const turn of starts) await startStoredTurn(env.chat, turn)
-  if (stops.length > 0) await inOrg('settle', async (tx) => void (await look(env, tx, runId)))
+  const stopped = new Set<string>()
+  for (;;) {
+    for (const messageId of stops) await stopAnswer(env.chat, orgId, messageId, { status: 'canceled' })
+    // each start hands its turn to the runner and comes back; the answer's end has the run looked at again
+    for (const turn of starts) await startStoredTurn(env.chat, turn)
+    stops.forEach((messageId) => stopped.add(messageId))
+    if (stops.length === 0) break
+    // what a stopped answer leaves free is given to the next one at once
+    const next = await inOrg('settle', (tx) => look(env, tx, runId))
+    starts = next.starts
+    stops = next.stops.filter((messageId) => !stopped.has(messageId))
+  }
   if (env.verdicts) await workRules(env.verdicts, orgId, runId, rules)
 }
 
@@ -244,12 +255,12 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   }
   const areas = all.filter((a) => a.page === null)
   // a run that began with the switch ends without them once it is off
-  const pages = isDeep ? all.filter((a) => a.page !== null) : []
+  let pages = isDeep ? all.filter((a) => a.page !== null) : []
   const toDo = areas.filter((a) => a.state === 'waiting')
   const { waiting, written } = isTree ? await readyBranches(tx, run, toDo, at) : { waiting: toDo, written: [] }
   const rules = env.verdicts ? await checksLeft(env.verdicts, tx, run, at) : { left: false, reservedUsd: 0, running: 0 }
   // DPH-5: a second agent looks at what its answers wrote
-  const depth = await checksOfRun(tx, run.id)
+  const depth = await checksOfRun(tx, run.id, at)
   const checks = { left: rules.left || depth.running > 0, reservedUsd: rules.reservedUsd + depth.reservedUsd, running: rules.running + depth.running }
   // it costs nothing, so no budget and no limit of the day holds it up
   if (map === 'draw') return { ...plan, draws: true }
@@ -260,6 +271,8 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   const sources = isWritten && !isPart ? await wantsSources(env, tx, run) : null
   const last = sources ? 'sources' : isWritten && (await wantsMerge(tx, run, areas)) ? 'merge' : null
   const areasOver = !map && !last && !isPart && waiting.length === 0 && running.every((j) => pages.some((p) => p.id === j.areaId))
+  // what the features are, and what is open about each, is known only now
+  if (isDeep && areasOver && (await makeDesignRows(tx, run, at)) > 0) pages = (await readAreas(tx, run.id)).filter((a) => a.page !== null)
   const nextPages = areasOver ? pagesNow(pages) : []
   const over = isWritten && !last && nextPages.length === 0
   if (over && !checks.left) {
@@ -308,8 +321,8 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
       const money = moneyOf(run, reserved, day, page)
       const most = Math.min(work === 'map' ? MAP_MAX_USD : Infinity, mostOf(area, day.areaUsd))
       const share = shareOf(money, Math.min(atOnce - atWork, next.length - i), most)
-      // what works now may leave some of its money: it is looked at again when that ended
-      if (share === null) return atWork > 0 || lastAtWork ? plan : pause(budgetLeft(money) < leastOf(page, most) ? 'budget' : 'daily_limit')
+      // what works now, and a check of what is written, may leave some of its money: it is looked at again when that ended, or in a minute
+      if (share === null) return atWork > 0 || checks.running + depth.coming > 0 ? plan : pause(budgetLeft(money) < leastOf(page, most) ? 'budget' : 'daily_limit')
       cap = share
     } else {
       const day = await dayHasRoom(env, tx, run, at)
@@ -331,7 +344,9 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
       projectId: run.projectId,
       userId: run.startedBy!,
       chatId: area ? (jobs.findLast((j) => j.areaId === area.id && j.chatId !== null)?.chatId ?? null) : null,
-      ...(typeof work === 'string' ? { ...OF_THE_RUN[work], ...(work === 'sources' && sources === 'compare' ? { text: COMPARE_TEXT } : {}) } : { title: work.name, text: textOf(work, jobs.some((j) => j.areaId === work.id)) }),
+      ...(typeof work === 'string'
+        ? { ...OF_THE_RUN[work], ...(work === 'sources' && sources === 'compare' ? { text: COMPARE_TEXT } : {}) }
+        : { title: work.page?.kind === 'features' ? designsChatTitle(work.name) : work.name, text: textOf(work, jobs.some((j) => j.areaId === work.id)) }),
       maxCostUsd: cap,
       timeoutMs: work === 'map' ? MAP_TIMEOUT_MS : AREA_TIMEOUT_MS,
     })
@@ -350,7 +365,10 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   return plan
 }
 
-const textOf = (area: AreaRow, isAgain: boolean) => (area.page ? (isAgain ? PAGE_GOES_ON_TEXT : PAGE_TEXT) : isAgain ? AREA_GOES_ON_TEXT : AREA_TEXT)
+const textOf = (area: AreaRow, isAgain: boolean) => {
+  if (area.page?.kind === 'features') return isAgain ? DESIGNS_GO_ON_TEXT : DESIGNS_TEXT
+  return area.page ? (isAgain ? PAGE_GOES_ON_TEXT : PAGE_TEXT) : isAgain ? AREA_GOES_ON_TEXT : AREA_TEXT
+}
 
 /** The answers of branches that a person stopped while they were written, and maybe took back since. */
 async function stoppedBranches(tx: OrgTx, run: RunRow, running: readonly JobRow[]): Promise<string[]> {
@@ -438,11 +456,11 @@ async function settle(tx: OrgTx, run: RunRow, job: JobRow, message: Ended, at: D
     const own = (await readDocuments(tx, run.id)).filter((d) => d.areaId === area.id)
     // the workspace says which commit an answer read: without one it never had the code, whatever the answer proposes
     // (the overview is made of the pages, and may need none)
-    if (!error && !calledOff && !message!.toolsUnreachable && job.commitSha === null && area.page?.kind !== 'overview') error = 'code_unavailable'
+    if (!error && !calledOff && !message!.toolsUnreachable && job.commitSha === null && area.page?.kind !== 'overview' && !run.isNew) error = 'code_unavailable'
     const { page } = area
     const suggested = page ? await suggestedBy(tx, job.messageId) : 0
     // DGN-2: an answer about a page that exists may find nothing to change in it; one that nobody wrote has to say something under each heading
-    const unsaid = page && !error && !calledOff ? await leftOfPage(tx, run, { ...area, page }, () => headingsOfPage(tx, run.projectId, page)) : []
+    const unsaid = page && !error && !calledOff ? await unsaidOf(tx, run, { ...area, page }, suggested > 0 || own.some((d) => d.messageId === job.messageId)) : []
     if (!error && !calledOff && (page ? unsaid === null : own.length === 0 && !run.withCovered)) error = message!.toolsUnreachable ? 'tools_unreachable' : 'no_documents'
     if (unsaid && unsaid.length > 0) error = 'page_not_whole'
     const changed: AreaRow = { ...area, suggested: area.suggested + suggested, costUsd: usd(area.costUsd + costUsd), documents: own.length, questions: area.questions + (message?.questions?.length ?? 0), commitSha: job.commitSha ?? area.commitSha }
@@ -469,6 +487,14 @@ async function settle(tx: OrgTx, run: RunRow, job: JobRow, message: Ended, at: D
   const after = withEnded(next, job.model, calledOff ? 'nothing' : modelSaid(error), at)
   await writeRun(tx, after, at)
   return after
+}
+
+/** What a row that is no area of code does not say yet: sections of its page, or features without a design; null: this answer wrote nothing of it. */
+async function unsaidOf(tx: OrgTx, run: RunRow, area: AreaRow & { page: NonNullable<AreaRow['page']> }, wrote: boolean): Promise<string[] | null> {
+  const { page } = area
+  if (isOfSystem(page)) return leftOfPage(tx, run, area, () => headingsOfPage(tx, run.projectId, page))
+  const left = await leftToDesign(tx, { runId: run.id, projectId: run.projectId, userId: run.startedBy!, isNew: run.isNew }, { id: area.id, key: page.key })
+  return left.length > 0 && !wrote ? null : left
 }
 
 async function tryHasRoom(tx: OrgTx, run: RunRow, area: AreaRow, job: JobRow, costUsd: number): Promise<boolean> {

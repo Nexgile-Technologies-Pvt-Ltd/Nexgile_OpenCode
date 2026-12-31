@@ -31,6 +31,8 @@ internal static class Api
         secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
         secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
         secrets.end_old POST /api/v1/areas/{area}/secrets/{secret}/end-old
+        connections.questions GET /api/v1/areas/{area}/connections/{connection}/questions
+        connections.questions.table GET /api/v1/areas/{area}/connections/{connection}/questions/table
         mcp_servers.list GET /api/v1/areas/{area}/mcp-servers
         other_agents.list GET /api/v1/areas/{area}/other-agents
         other_agents.get GET /api/v1/areas/{area}/other-agents/{connection}
@@ -91,6 +93,9 @@ internal static class Api
         releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
         releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
         releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
+        rule_finds.list GET /api/v1/areas/{area}/rule-finds
+        rule_measures.list GET /api/v1/areas/{area}/rule-measures
+        rule_measures.go POST /api/v1/areas/{area}/rule-measures
         runs.in_trouble GET /api/v1/areas/{area}/runs/in-trouble
         runs.failed GET /api/v1/areas/{area}/runs/failed
         runs.computers GET /api/v1/areas/{area}/runs/{run}/computers
@@ -210,6 +215,7 @@ internal static class Api
         memory.try POST /api/v1/areas/{area}/memory-try
         memory.health GET /api/v1/areas/{area}/memory-health
         memory.findings GET /api/v1/areas/{area}/memory-findings
+        memory.old_kinds GET /api/v1/areas/{area}/memory-old-kinds
         memory_entries.put POST /api/v1/areas/{area}/memory-entries
         memory_entries.list GET /api/v1/areas/{area}/memory-entries
         memory_entries.find GET /api/v1/areas/{area}/memory-entries-found
@@ -308,6 +314,7 @@ internal static class Api
         webhooks.list GET /api/v1/areas/{area}/webhooks
         webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
         libraries.get GET /api/v1/areas/{area}/libraries
+        grpc.look GET /api/v1/areas/{area}/grpc
         telemetry.content GET /api/v1/areas/{area}/telemetry/content
         worker.next POST /api/v1/worker/next
         worker.alive POST /api/v1/worker/calls/{ticket}/alive
@@ -337,7 +344,7 @@ public sealed record MeAreas
     [JsonPropertyName("name")] public string Name { get; init; } = null!;
     [JsonPropertyName("roles")] public IReadOnlyList<string> Roles { get; init; } = null!;
     [JsonPropertyName("sees")] public MeAreasSees Sees { get; init; } = null!;
-    /// <summary>a2a, alerts, answer_sources, budgets, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench</summary>
+    /// <summary>a2a, alerts, answer_sources, budgets, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench</summary>
     [JsonPropertyName("features")] public IReadOnlyList<string>? Features { get; init; }
     [JsonPropertyName("isCheck")] public JsonElement? IsCheck { get; init; }
 }
@@ -417,7 +424,7 @@ public sealed record GuardAnswerTool
 /// <summary>Of <c>guard.ask</c>.</summary>
 public sealed record GuardFind
 {
-    /// <summary>value, order, topic, harm, server, off_topic, no_sense, tool, sign, depth, stop</summary>
+    /// <summary>value, order, topic, harm, rule, server, off_topic, no_sense, tool, sign, depth, stop</summary>
     [JsonPropertyName("what")] public string What { get; init; } = null!;
     [JsonPropertyName("kind")] public string Kind { get; init; } = null!;
     [JsonPropertyName("name")] public string? Name { get; init; }

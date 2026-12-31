@@ -4,7 +4,7 @@
  * The types of the kit are written by hand. That this file compiles shows that they take each value that the format takes.
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
-import { CONTENT_HARMS, CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules'
+import { CONTENT_HARMS, CONTENT_SHAPES, ORDER_MARKS, QUESTION_IDS, questionOf, SETS_WITH_QUESTIONS } from '@nexgile/agent-spec/content-rules'
 import { action, agent, agentPackage, askTables, date, dateTime, document, email, example, fields, file, fromPerson, judge, kept, link, list, money, number, object, optional, otherAgent, read, role, rule, sql, template, testCase, text, time, wish, workflow } from '@nexgile/adk'
 import type { ColumnSpec, Language, RuleSpec, Shape } from '@nexgile/adk'
 import { LANGUAGE_NAMES } from '@nexgile/agent-spec/expr'
@@ -282,10 +282,13 @@ export default agentPackage({
       { kinds: ['secret'], places: ['to_system'], then: 'refuse' },
       { kinds: ['card'], places: ['input'], then: 'ask' },
     ],
+    own: (['note', 'hide', 'ask', 'refuse', 'by_severity'] as const).map((then) => ({ name: `Words to ${then}`, words: [`word to ${then}`], then, severity: 'medium' as const })),
     topics: (['note', 'approval', 'refuse'] as const).map((then) => ({ name: `What to ${then}`, about: `Something that this package wants to ${then}.`, then })),
     harm: (['low', 'medium', 'high'] as const).map((level, index) => ({ kinds: CONTENT_HARMS, level, then: (['note', 'ask', 'refuse'] as const)[index]! })),
     onlyTopics: { topics: [{ name: 'Parts', about: 'Parts, boxes and shelves' }], sure: 'loose', several: 'allowed_part', then: 'note', says: 'I can help you with parts.', away: 'go_on' },
     sense: { then: 'refuse', says: { en: 'Pardon?', any: '?' } },
+    severity: { then: { low: 'note', medium: 'warn', high: 'ask' }, of: Object.fromEntries([...CONTENT_SHAPES, ...ORDER_MARKS, ...QUESTION_IDS].map((kind) => [kind, 'critical'])) },
+    judged: { sets: Object.fromEntries(SETS_WITH_QUESTIONS.map((law) => [law, QUESTION_IDS.filter((id) => questionOf(id).sets[law] !== undefined)])), own: (['low', 'medium', 'high', 'critical'] as const).map((severity) => ({ name: `Rule that is ${severity}`, rule: `Something that is ${severity} is not written here.`, severity })), away: 'ask', most: { seconds: 60 } },
   },
   connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, code: { kind: 'git', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },

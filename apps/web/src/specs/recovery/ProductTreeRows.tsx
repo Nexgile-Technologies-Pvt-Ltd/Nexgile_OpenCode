@@ -215,7 +215,7 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew,
     <li
       role="treeitem"
       aria-labelledby={words}
-      aria-describedby={mark ? `${words}-by` : undefined}
+      aria-describedby={[mark && `${words}-by`, asked && `${words}-asked`].filter(Boolean).join(' ') || undefined}
       aria-level={level}
       aria-posinset={row.posinset}
       aria-setsize={row.setsize}
@@ -268,8 +268,8 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew,
       )}
       <span id={words} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 py-0.5 @md/tree:flex-nowrap">
         <span className={`inline-flex w-fit min-w-12 shrink-0 justify-center rounded-md border border-transparent px-1.5 py-0.5 text-caption font-medium tabular-nums ${level === 1 ? 'bg-accent-tint text-accent' : 'bg-foreground/[0.06] text-secondary'}`} data-tree-code-chip="">{f.code}</span>
-        {/* on one line: a sentence for which only a letter or two are left is not shown, and not said either */}
-        <span className="contents min-w-0 flex-1 gap-x-2 @md/tree:flex">
+        {/* on one line: a sentence for which only a letter or two are left is not shown, and not said either; the name keeps its place, and the marks beside it get shorter */}
+        <span className="contents min-w-0 flex-1 gap-x-2 @md/tree:flex @md/tree:min-w-32">
           <span
             dir="auto"
             title={f.name}
@@ -285,8 +285,8 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew,
             </span>
           )}
         </span>
-        <span className="ms-auto flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden @md/tree:shrink-0 @md/tree:flex-nowrap">
-          {asked && <span title={asked.said} className="inline-flex max-w-44 min-w-0 items-center gap-1 text-caption text-secondary" data-tree-asked-by={f.sources.length}><FileText aria-hidden="true" className="size-3.5 shrink-0" /><span aria-hidden="true" dir="auto" className="truncate">{asked.name}</span>{asked.more > 0 && <span aria-hidden="true" className="shrink-0">{t('specs.recovery.tree.new.fromMore', { more: formatNumber(asked.more) })}</span>}<span className="sr-only">{asked.said}</span></span>}
+        <span className="ms-auto flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden @md/tree:flex-nowrap">
+          {asked && <span title={asked.said} className="inline-flex max-w-44 min-w-0 items-center gap-1 text-caption text-secondary" data-tree-asked-by={f.sources.length}><FileText aria-hidden="true" className="size-3.5 shrink-0" /><span dir="auto" className="truncate">{asked.name}</span>{asked.more > 0 && <span className="shrink-0">{t('specs.recovery.tree.new.fromMore', { more: formatNumber(asked.more) })}</span>}</span>}
           {f.idea !== undefined && <span title={t('specs.recovery.tree.new.ideaWhy', { why: f.idea })} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-transparent bg-foreground/[0.06] px-1.5 py-0.5 text-caption font-medium text-secondary" data-tree-idea=""><Lightbulb aria-hidden="true" className="size-3.5" />{t('specs.recovery.tree.new.idea')}</span>}
           {f.later && <span title={t('specs.recovery.tree.new.laterWhy')} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-caption text-secondary" data-tree-later=""><CalendarClock aria-hidden="true" className="size-3.5" />{t('specs.recovery.tree.new.later')}</span>}
           {built && <span title={t(BUILT_KEYS[built].why)} className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-caption ${BUILT_LOOK[built].look}`} data-tree-built={built}><BuiltIcon aria-hidden="true" className="size-3.5" />{t(BUILT_KEYS[built].word)}</span>}
@@ -301,6 +301,7 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew,
         </span>
       </span>
       {mark && <span id={`${words}-by`} hidden>{mark.said}</span>}
+      {asked && <span id={`${words}-asked`} hidden>{asked.said}</span>}
       {isStop ? (
         <FeatureMenu key={String(isMenuOpen)} feature={f} opensAtOnce={isMenuOpen} isBusy={!isSent} isNew={isNew} mayChange={mayChange && !isApproved} mayChoose={mayChoose && !isApproved} hands={hands} />
       ) : (

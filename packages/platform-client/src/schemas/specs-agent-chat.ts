@@ -30,6 +30,7 @@
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId    specs.agentChats.attachment  the owner
  * DELETE /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId    specs.agentChats.deleteAttachment  the owner, before a question took it (204)
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/file  specs.agentChats.readAttachment  the owner (302 to the file)
+ * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/pages/:page  specs.agentChats.attachmentPage  the owner (a page of a PDF as a picture)
  *
  * Chats are personal: nobody else, not even an Admin, can list, open, stream or apply another person's chat (404).
  *
@@ -147,6 +148,7 @@ import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUS
 import { ThemeCaseDraft } from './specs-theme-cases.ts'
 import { FindingCounts } from './specs-comments.ts'
 import { RaisedFlags } from './specs-flags.ts'
+import { AgentChatTaken, AgentChatTakenAnswer } from './specs-taken.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { RULE_TEST_LIMITS, TEST_LIMIT_SIDES } from './specs-rule-tests.ts'
 import { TEST_RULE_LIMITS } from './specs-test-rules.ts'
@@ -1113,6 +1115,8 @@ export const AgentChatAnswers = z.strictObject({
     .max(AGENT_CHAT_LIMITS.noteChars * 2)
     .refine((t) => [...t].length <= AGENT_CHAT_LIMITS.noteChars, { message: `must be at most ${AGENT_CHAT_LIMITS.noteChars} characters` })
     .optional(),
+  /** DPH-8: what the person made of the lists of what was taken from pictures and notes: absent for a card without any, and when it was skipped. */
+  taken: AgentChatTakenAnswer.optional(),
 })
 export type AgentChatAnswers = z.infer<typeof AgentChatAnswers>
 
@@ -1172,6 +1176,8 @@ export const AgentChatMessage = z.strictObject({
   references: z.array(AgentChatMessageReference).max(AGENT_CHAT_LIMITS.referencesPerMessage).optional(),
   /** GRN-2: an answer's Questions card (absent when it asked nothing). */
   questions: AgentChatQuestions.optional(),
+  /** DPH-8: what the answer took from pictures and notes, before it writes (absent when it showed no such list). */
+  taken: AgentChatTaken.optional(),
   /** GRN-2: a person's message that answered or skipped a card: the answers as given (absent on any other). */
   answers: AgentChatAnswers.optional(),
   /**
@@ -1724,6 +1730,8 @@ export const AgentModelOption = z.strictObject({
   connection: AiConnectionSlug,
   connectionName: z.string().max(100),
   model: AiModelId,
+  /** DPH-8: whether it can look at a picture; absent when nobody knows. */
+  seesPictures: z.boolean().optional(),
 })
 export type AgentModelOption = z.infer<typeof AgentModelOption>
 
@@ -1734,7 +1742,7 @@ export const AgentModels = z.strictObject({
    * allowed, else its first allowed one; null when none of its models is listed or allowed, and the runner picks).
    * Null when there is no default connection that reaches the project's agent.
    */
-  default: z.strictObject({ connection: AiConnectionSlug, connectionName: z.string().max(100), model: AiModelId.nullable() }).nullable(),
+  default: z.strictObject({ connection: AiConnectionSlug, connectionName: z.string().max(100), model: AiModelId.nullable(), seesPictures: z.boolean().optional() }).nullable(),
   /** Every model a chat may name, by connection name then in the connection's order (at most 50 connections × 100). */
   models: z.array(AgentModelOption).max(5000),
 })
@@ -1746,6 +1754,7 @@ const ChatParams = z.strictObject({ orgId: Id, chatId: Id })
 const ItemShareListParams = z.strictObject({ orgId: Id, key: WorkItemRef })
 const ItemShareParams = z.strictObject({ orgId: Id, key: WorkItemRef, shareId: Id })
 const AttachmentParams = z.strictObject({ orgId: Id, chatId: Id, attachmentId: Id })
+const AttachmentPageParams = AttachmentParams.extend({ page: z.coerce.number().int().min(1).max(99_999) })
 const AttachmentAnswer = z.strictObject({ attachment: AgentChatAttachment })
 
 export const SPECS_AGENT_CHAT_ROUTES = {
@@ -2057,6 +2066,16 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     params: AttachmentParams,
     response: { kind: 'redirect' },
     status: 302,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** DPH-8: a page of an attached PDF as a picture: what a criterion of a page rests on is marked on it. */
+  'specs.agentChats.attachmentPage': defineRoute({
+    id: 'specs.agentChats.attachmentPage',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/pages/:page',
+    params: AttachmentPageParams,
+    response: { kind: 'stream', contentTypes: ['image/png'] },
     auth: 'session',
     scope: 'org',
   }),

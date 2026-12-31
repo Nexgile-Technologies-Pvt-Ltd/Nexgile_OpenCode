@@ -40,6 +40,7 @@ import { workRun, type RecoveryWorkEnv } from '../../src/specs/recovery/work.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../src/specs/store.ts'
 import { shareAiConnection } from './ai-connection.ts'
 import { saidIn, type PageKind, type SaidInPrompt } from './branch-prompt.ts'
+import { designText } from './design-answers.ts'
 import { createFakeRunnerCalls } from './fake-runner-calls.ts'
 import { madeUpRepository, runWithTree, type MadeFeature, type MadeProduct } from './tree-run.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from './two-orgs.ts'
@@ -48,7 +49,7 @@ const MINUTE = 60_000
 const usd = (n: number) => Math.round(n * 1e6) / 1e6
 
 export type Called = { isError?: boolean; structuredContent?: Record<string, unknown>; content?: Array<{ type: string; text?: string }> }
-/** An answer of a branch, as its agent has it. */
+/** An answer of a branch, or the one after all branches that writes the designs of its features (DGN-3), as its agent has it. */
 export interface BranchTurn extends SaidInPrompt {
   req: SpecAgentChatRequest
   usage: SpecAgentChatUsage
@@ -60,7 +61,7 @@ export interface BranchTurn extends SaidInPrompt {
   startedAt: number
   call(tool: string, args: Record<string, unknown>): Promise<Called>
   suggest(documentId: string, text: string): Promise<Called>
-  propose(page: { title: string; type?: PageKind; markdown?: string; name?: string; outline?: string[]; goesOn?: boolean; parent?: string; states?: unknown[]; sources?: unknown[]; flags?: unknown[] }): Promise<Called>
+  propose(page: { title: string; type?: PageKind; markdown?: string; name?: string; outline?: string[]; goesOn?: boolean; parent?: string; states?: unknown[]; sources?: unknown[]; flags?: unknown[]; open?: unknown[] }): Promise<Called>
   /** Works for so long and spends so much. It never comes back when the answer is over by then: its time, its money, or somebody ended it. */
   work(minutes: number, costUsd: number): Promise<void>
   end(how?: 'done' | 'timeout' | 'cost_limit' | 'turn_failed' | 'context_full', o?: { /** False: the runner had no checkout of the code. */ commit?: string | false; text?: string }): void
@@ -78,6 +79,8 @@ export interface JobView {
   startedAt: Date
   finishedAt: Date | null
   area: string | null
+  /** Of a row that is no branch: what it writes, such as `features`, the designs of a branch's features. */
+  page: string | null
   messageId: string
 }
 
@@ -184,7 +187,8 @@ export async function branchWorld(prefix: string) {
       suggest: (documentId, text) => t.call('suggest_spec_change', { document: documentId, kind: 'insert', at: 'end', text, note: 'From what people wrote' }),
       async propose({ type = 'feature', markdown = '## Overview\n\nWhat it does.\n', title, ...more }) {
         const design = type === 'system_design'
-        const input = { type, title: design && !/design/i.test(title) ? `${title} design` : title, summary: 'From the code', markdown, ...(design ? { scope: 'service' } : {}), ...more }
+        const name = t.kind === 'designs' ? t.left.find((p) => p.title === title)?.name : undefined
+        const input = { type, title: design && !/design/i.test(title) ? `${title} design` : title, summary: 'From the code', markdown: t.kind === 'designs' ? designText(markdown) : markdown, ...(design ? { scope: 'service' } : {}), ...(name ? { name } : {}), ...more }
         begins()
         const propose = async () => {
           t.usage.toolCalls++
@@ -308,7 +312,7 @@ export async function branchWorld(prefix: string) {
   }
   const jobs = async (ids: Ids) =>
     (await w.t.admin`
-      select j.kind, j.state, j.error, j.goes_on as "goesOn", j.cost_usd::float8 as cost, j.max_cost_usd::float8 as max, j.started_at as "startedAt", j.finished_at as "finishedAt", a.name as area, j.message_id as "messageId"
+      select j.kind, j.state, j.error, j.goes_on as "goesOn", j.cost_usd::float8 as cost, j.max_cost_usd::float8 as max, j.started_at as "startedAt", j.finished_at as "finishedAt", a.name as area, a.page as page, j.message_id as "messageId"
       from recovery_jobs j left join recovery_areas a on a.id = j.area_id where j.run_id = ${ids.runId} order by j.started_at, j.id`) as JobView[]
   const documents = async (ids: Ids) =>
     (await w.t.admin`

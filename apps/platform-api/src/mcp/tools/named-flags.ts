@@ -134,7 +134,15 @@ export async function askedFlags(deps: McpToolDeps, ctx: McpToolContext, where: 
         return null
       }
       const quote = flagQuoteOf(flag)
-      if (quote !== undefined && !holdsQuote(textUnder(markdown, found), now(quote))) wrong.push({ index, problem: `quote is not in ${found.id}: copy the words from there, or leave quote out for the whole line.` })
+      if (quote === undefined) return found
+      if (!holdsQuote(textUnder(markdown, found), now(quote))) wrong.push({ index, problem: `quote is not in ${found.id}: copy the words from there, or leave quote out for the whole line.` })
+      else if (found.kind === 'heading' && !holdsQuote(found.text, now(quote))) {
+        // words that a rule says are flagged at the rule: over a whole section nobody sees which "50" is meant
+        const last = found.line + textUnder(markdown, found).split('\n').length - 1
+        const own = anchors.filter((a) => a.kind !== 'heading' && a.line > found.line && a.line <= last && holdsQuote(textUnder(markdown, a), now(quote)))
+        const rules = own.some((a) => a.kind === 'criterion') ? own.filter((a) => a.kind === 'criterion') : own
+        if (rules.length > 0) wrong.push({ index, problem: `${found.id} is a heading: name the rule that says these words, ${rules.slice(0, 3).map((a) => a.id).join(' or ')}.` })
+      }
       return found
     })
     const lookedUp = places.flatMap((place, index) => {

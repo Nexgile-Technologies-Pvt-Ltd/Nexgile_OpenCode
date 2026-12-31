@@ -2,7 +2,7 @@
  * WHL-3: the course of a branch of a run with a tree (docs/specs/recovery-runs.md, "Branches"): what it has to write, what comes after an
  * answer, when it gives up, how many work at the same time, and what an answer may cost. Pure.
  *
- * A branch is over when each of its features has its page and its design, not when an answer says so: one that ends before that, because its
+ * A branch is over when each of its features has its page (and its design, where no answer after the branches writes that: DGN-3), not when an answer says so: one that ends before that, because its
  * time, its money or its words were over or because the agent thought it was done, is followed by the next one, from what is left. A try
  * counts only when it brought nothing, so a branch that goes on never gives up, and one that stands still does after three.
  */
@@ -24,11 +24,11 @@ export interface WrittenPage extends BranchPage {
   isWhole: boolean
 }
 
-/** All pages of a branch in the order in which they are written. `byHand`: the features whose page, or whose design, no branch writes: somebody wrote it themselves, or the run has none (a product without code). */
-export function pagesOfBranch(features: readonly string[], byHand: { pages?: ReadonlySet<string>; designs?: ReadonlySet<string> } = {}): BranchPage[] {
+/** All pages of a branch in the order in which they are written. `byHand`: the features whose page, or whose design, somebody wrote themselves: no branch writes a second one. `designsLater`: another answer writes the designs. */
+export function pagesOfBranch(features: readonly string[], byHand: { pages?: ReadonlySet<string>; designs?: ReadonlySet<string> } = {}, designsLater = false): BranchPage[] {
   return features.flatMap((featureId): BranchPage[] => [
     ...(byHand.pages?.has(featureId) ? [] : [{ featureId, kind: 'feature' as const }]),
-    ...(byHand.designs?.has(featureId) ? [] : [{ featureId, kind: 'system_design' as const }]),
+    ...(designsLater || byHand.designs?.has(featureId) ? [] : [{ featureId, kind: 'system_design' as const }]),
   ])
 }
 

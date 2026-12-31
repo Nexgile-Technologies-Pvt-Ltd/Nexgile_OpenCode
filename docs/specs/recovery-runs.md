@@ -171,8 +171,7 @@ most 2 US dollars, or half a cent for each file up to 25 US dollars.
 
 ### A product without code
 
-*In work ([#2250](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2250)): nobody can start such a run yet, because the
-pages are not written yet.* For a product that nobody built, the same tree is made of **what people wrote for it**: the description of the
+For a product that nobody built, the same tree is made of **what people wrote for it**: the description of the
 project, its product pages with text of their own (Problem, Users, Measures, Constraints), what the person who started the run answered in Get
 started, and Knowledge, by the same rules as above. Nothing of a page that only has its starter text is read, and nothing of somebody else's chats.
 Such a run needs no repository. One that is connected and holds no code yet is no hindrance, and its guides are read; one that cannot be read
@@ -244,8 +243,8 @@ which only reads the code. There are fewer when the [plan](../cloud/billing.md) 
 admin set how many agents of the organisation [work at the same time](../cloud/organisation-ai.md#what-agents-may-spend). The page of the run says which of
 the two it is, and the other branches wait for their turn.
 
-**Who writes which page is settled before anybody writes.** Each feature of a branch gets a page and a design. Their names, their titles and the
-page that each goes under come from the approved tree and not from the agent. So two branches never write the same page, and one page can link to another that is
+**Who writes which page is settled before anybody writes.** Each feature of a branch gets a page. An answer after all branches writes its
+[design](#the-designs-of-the-features). Their names, their titles and the page that each goes under come from the approved tree and not from the agent. So two branches never write the same page, and one page can link to another that is
 still to come:
 
 - A proposal of a page that is not one of the branch is refused, whoever asks for it, also when an order in a file does.
@@ -253,7 +252,7 @@ still to come:
 - A page that the project has already, or that somebody writes by hand meanwhile, is theirs. No branch writes a second one, and the links lead to it.
 - Where two features have one name, the title of the part says whose it is: "Settings (Orders)". A `|` in a name becomes `/`.
 
-**It goes on by itself.** A branch is over when each of its features has its page and its design, not when an answer says so. An answer of a branch has 15 minutes. When
+**It goes on by itself.** A branch is over when each of its features has its page, not when an answer says so. An answer of a branch has 15 minutes. When
 its time, its money or its words are over before that, the next one goes on in the same chat with what is left: whole pages, and the rest of a page of which
 only some parts are there. A try counts only when it brought nothing. **After three of these in a row** the branch has failed, with its reason, and the
 others go on. That a model answered nothing at all, or that the service was started again, is no try of the branch.
@@ -284,8 +283,9 @@ A run about [a product without code](#a-product-without-code) works with the sam
   - When this branch fails or somebody stops it, the features are written without its pages; it can go on later.
 - **No branch has a repository**, and none gets a tool that reads code. A run reads what people wrote: the documents and tickets of the project, its description, and
   what was answered in Get started and to the questions of the tree.
-- **There is no design.** How the product is built is decided once somebody builds it: a proposed design is refused, and the estimate has none. A branch has at most three
-  features, because each page is written from many texts and not from the code of one place.
+- **A design is a proposal.** The answers that write the features write none, and there is no page of the system's design, for nothing runs yet. Once the features are there, each of the
+  first release gets [a design](#the-designs-of-the-features) with its choices: what speaks for and against each way, and one that is recommended. People discuss it before anybody
+  builds it. A branch has at most three features, because each page is written from many texts and not from the code of one place.
 - **A feature for later** gets a page with its purpose, who asks for it and what is known already. A page of it with a requirement or a criterion is refused, so that nobody
   builds it by mistake. **An idea** that somebody left in the tree is written whole, and its page says that nobody asked for it.
 - **What two texts say differently and what nobody wrote** is a flag at its line, with answers to choose from. It never stops the run.
@@ -296,7 +296,8 @@ A run about [a product without code](#a-product-without-code) works with the sam
 
 An agent writes the title of another page in double brackets, `[[Returns]]`, or `[[Returns|what comes back]]`, and never an address. The server makes a link of it, also to a page
 that another branch has not written yet. What is no page of the run or of the project stays as plain words. Before it says something about a feature of
-somebody else, an agent reads that page with the tool `read_run_page`: as far as it is written, or that it is still to come.
+somebody else, an agent reads that page with the tool `read_run_page`: as far as it is written, or that it is still to come. The answers that write the
+pages of the design and the designs of features link and read in the same way.
 
 **No link leads nowhere.** When the run is over, a link to a page that never came is turned into plain words, in every page that nobody took over yet.
 
@@ -304,7 +305,7 @@ somebody else, an agent reads that page with the tool `read_run_page`: as far as
 
 The pages of a run are drafts: they belong to the run until somebody takes them over. **Everybody who reads the project reads them**, page by page and as soon as the agent has
 written them: **Read the pages and take them over** on the page of the run, or `/o/<organisation>/specs/<KEY>/take-over?run=<id>`. Only the person whose chat it is [takes them
-over](ask-the-agent.md#take-over-pages-that-the-agent-wrote).
+over](ask-the-agent.md#take-over-what-the-agent-wrote).
 
 - Until then a draft is nowhere else: not in the lists of features and designs, the search, the counts, an export, the code coverage or what another agent reads.
 - When the agent of a branch got words of a file of Knowledge that you may not open, you see the titles of its pages and not their words.
@@ -383,6 +384,8 @@ A run with [a word for its models](#which-model-does-what) is reckoned from its 
   with that model cost. Where nobody knows a price, the usual cost of a large model counts, and a word makes it less.
 - **With each branch that is finished** the estimate moves towards what the branches cost until now, and its range gets smaller. After one branch half of it is
   measured, after nine it is nine tenths. A branch that was written with another word counts by what that word costs.
+- **[The designs of the features](#the-designs-of-the-features)** are in the first price of a requirement. As soon as a branch has ended, whose cost has none, each answer that writes designs
+  counts as a page of the system's design.
 
 So the three words differ, and the page shows the new range as soon as somebody chooses another one.
 
@@ -489,6 +492,32 @@ section.
 **A part whose code is gone.** When a project has a page about a part or a piece and none of the places in the code that it names is on the default branch any more, the run says so in one suggestion at the beginning of
 the page and names these pages on its own page (`map.gone`). It deletes nothing. It says this only when every one of these repositories was read just now. A page that nobody needs is deleted by a person, and can be
 restored for 30 days.
+
+### The designs of the features
+
+With `specs.full_depth` (DGN-3) each feature gets a design of its own, a [system design document](features.md#how-a-feature-works-inside) that says how it works inside. The answers that write the
+features write none. Once every feature is there, compared for the same thing under two names and with what people wrote, one more answer for the features of each area or branch writes their designs
+(`recovery/feature-designs.ts`, `recovery/designs-prompt.ts`). They come after the pages of the parts and the shared pieces, which they link to, and before the overview.
+
+**What nobody decided stands first.** The answer reads what is open about a feature before it reads the feature, and the feature before the code. The design then begins with **Not settled yet**: one
+paragraph for each open [flag](comments.md#flags) and question, with the question word for word and where it stands, what the code does today with its lines, and what changes in which part when it is
+decided the other way. The server writes this section from the answers to `open` in `propose_document`. A design that names none of the open points, or not all of them, is refused, and the agent is
+told which are missing. What was decided already is told to the agent as decided.
+
+**Then how it works**: which parts work on it with the link to the page of each, the way of a request step by step with the lines of code, what is stored, what is sent to others, what happens when a part
+is away, the decisions with their reasons, and the files that somebody opens who changes the feature. What the feature says is not said again: the number of the criterion stands there. The sections are
+held to as those of [the pages](#the-pages-of-the-design) are, and those of the project's template of the scope Feature count when it has one.
+
+- A design that somebody wrote is not written again: it gets suggestions. What waits in it already, and what a person refused, is told to the agent.
+- A feature that somebody deleted meanwhile gets none, and one that somebody created or decided meanwhile is read as it is now.
+- The features of a large area do not fit into one answer: the next one goes on with those that are left. After three tries that brought nothing the row has failed, and the run goes on.
+- Nothing is created: a person does it with **Create these designs**, before or after the features. The design becomes that of its feature in both orders.
+- Of a [product without code](#a-product-without-code) the design is a proposal: its choices stand each with two or three ways, what speaks for and against each, and one that is recommended with
+  the reason.
+
+**When a flag is decided later**, the design gets a suggestion at that paragraph within a minute: what was decided and on which day, what the code did when the design was written, and what has to change
+where that is something else (`flags/settled.ts`). When nothing is open any more, another suggestion renames the section to **Settled since this was written**. A flag that is opened again takes back the
+suggestion that nobody accepted yet; a refused one does not come again. This holds as long as the switch is on.
 
 On the page of the run the pages stand below the areas, each with what it is about. One is created, left out and tried again as an area is. It cannot be renamed, moved, divided or put together with another
 (`recovery_page`). Pages count in the cost and the time of the run, and not among its areas and files (`pages` of the run has their numbers).
@@ -681,7 +710,7 @@ under it. Everything is ticked but what is there already, a feature that is the 
 [rules are still checked](rule-verdicts.md) against the code. Such a document says how many of its rules that are, and is ticked by itself once they are checked;
 you can create it before, but what is corrected later then waits in it as a suggestion. One press creates
 what is ticked, one document after another, each with the text of the agent. **Read** beside one, and **Read the pages and take them over** on the
-run, show them whole before that: [Take over pages that the agent wrote](ask-the-agent.md#take-over-pages-that-the-agent-wrote). (While `specs.full_depth`
+run, show them whole before that: [Take over what the agent wrote](ask-the-agent.md#take-over-what-the-agent-wrote). (While `specs.full_depth`
 is off, the words wait in each as suggestions that somebody accepts, and there is no such page.) When a part of a text did not arrive, the document says how many sections are missing: the whole text
 is in the chat of the area. A name that is in use by now is named, and the others are created; another refusal ends it, and
 pressing the button again goes on from there. To read a proposal first, or to answer the questions, open the chat of the area.
@@ -825,7 +854,7 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | `PUT /:runId/model` | [the word for its models](#which-model-does-what), and `mayBeWeaker`; `was` is what you read. 409 `recovery_model_changed` when somebody chose another one meanwhile, 409 `recovery_state` while the run works |
 | `POST /:runId/start`, `/pause`, `/continue`, `/stop` | |
 | `PATCH /:runId/areas/:areaId`, `POST …/split`, `POST …/merge` | change an area; `version` is the one you read. Of a branch also `stopped: true` while it is written, and `maxCostUsd` (null: no limit of its own), 409 `recovery_branch_budget` when it has cost as much |
-| | a [page of the design](#the-pages-of-the-design) is an area with `page` (`kind`: `overview`, `part` or `piece`, `name`, `documentId`, `suggested`); only `leftOut` can change there, else 409 `recovery_page` |
+| | a [page of the design](#the-pages-of-the-design) is an area with `page` (`kind`: `overview`, `part`, `piece`, or `features` for the designs of the features of one area, `name`, `documentId`, `suggested`); only `leftOut` can change there, else 409 `recovery_page` |
 | `GET /:runId/pages`, `GET /:runId/pages/:messageId/:proposalId` | the pages that it wrote, and the whole text of one, for everybody who reads the run (`mayRead`); behind `specs.full_depth` |
 | `GET …/recovery-new-product` (beside `recovery-runs`) | what a run of yours would read of [a product without code](#a-product-without-code), before one begins; `product` null: the project has a repository |
 | `GET /:runId/tree` | [the tree of the product](#the-tree-of-the-product); 409 `tree_missing` while the run has none |

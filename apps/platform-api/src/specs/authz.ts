@@ -60,7 +60,7 @@
  * `spec_comment_thread` and `spec_comment` SPC-05, `spec_document_version` SPC-06, `work_item` SPC-10, …).
  */
 import type { OrgTx, SpecProjectKind, Tx } from '@nexgile/db'
-import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, SPECS_SHARE_ROLES, type GuestRole, type OrgRole, type SpecsAction, type SpecsRole, type SpecsShareRole } from '@nexgile/platform-client'
+import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, SPECS_SHARE_ROLES, standingOf, type GuestRole, type OrgRole, type SpecsAction, type SpecsRole, type SpecsShareRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
 import { callerOf, decide, decideGuest, defaultResourceGrants, deniedError, ResourceGrantRegistry, type Caller, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
 import { guestDocument, guestProjectRole, guestStay } from '../authz/guest.ts'
@@ -349,7 +349,7 @@ export async function heldActionsOn(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>
 export async function effectiveAccess(tx: OrgTx, actor: Caller, project: SpecsProjectRef): Promise<ProjectAccess> {
   if (tx.orgId !== project.orgId) throw new Error('effectiveRole: the transaction is for another organisation')
   if (project.kind === 'private') return privateAccess(tx, actor, project)
-  if (actor.serviceRole) return accessOf({ orgRole: actor.serviceRole, projectRole: null, readOnly: await isReadOnly(tx, project.id) }, project)
+  if (actor.serviceRole) return accessOf({ orgRole: standingOf(actor.serviceRole).role, projectRole: null, readOnly: await isReadOnly(tx, project.id) }, project)
   const rows = await tx.named('specs.authz.role')<{ orgRole: OrgRole; projectRole: SpecsRole | null; readOnly: boolean }>`
     select m.role as "orgRole", pm.role as "projectRole", ${READ_ONLY(tx, project.id)}
     from memberships m

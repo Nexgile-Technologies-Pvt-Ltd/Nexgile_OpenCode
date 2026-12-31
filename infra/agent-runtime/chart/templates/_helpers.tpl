@@ -79,6 +79,17 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{ .Values.serviceAccount.name | default (.Values.serviceAccount.create | ternary (include "agents.name" .) "default") }}
 {{- end }}
 
+{{- /* The port of the gRPC interface, as the settings say it. Nothing when they have no part "grpc" */ -}}
+{{- define "agents.grpcPort" -}}
+{{- with (include "agents.settings" . | fromYaml).grpc }}
+{{- $listen := .listen | default "127.0.0.1:4443" }}
+{{- if regexMatch "^(127\\.|localhost:|\\[::1\\])" $listen }}
+{{- fail (printf "grpc.listen in the settings is %s, and nobody outside of the pod could reach it. Write \"listen: 0.0.0.0:4443\"." $listen) }}
+{{- end }}
+{{- regexFind "[0-9]+$" $listen }}
+{{- end }}
+{{- end }}
+
 {{- define "agents.settings" -}}
 {{ required "settings are missing: --set-file settings=runtime.yaml. docs/agents/runtime.md explains them." .Values.settings }}
 {{- end }}

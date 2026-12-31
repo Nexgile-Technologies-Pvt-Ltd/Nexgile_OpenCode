@@ -166,12 +166,14 @@ hard to read or say what nobody meant:
 | `content_rules.own[].words` |  | list: text | Words and names that are looked for. Small and capital letters are the same. |
 | `content_rules.own[].pattern` |  | text | A pattern as in "matches" of an expression: "K-[0-9]{6}". |
 | `content_rules.own[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where, as for "data". All four when nothing is written. |
-| `content_rules.own[].then` | yes | `note`, `hide`, `ask`, `refuse` | What follows, with the same words as for "data". |
+| `content_rules.own[].then` | yes | `note`, `hide`, `ask`, `refuse`, `by_severity` | What follows, with the same words as for "data". "by_severity": what the table under "severity" says. |
+| `content_rules.own[].severity` |  | `low`, `medium`, `high`, `critical` | How bad it is: "low", "medium", "high" or "critical". Lists, alerts and the page Problems sort by it. |
 | `content_rules.topics` |  | list: fields | Subjects that the agents of this package do not hear or speak about. The area needs a model with the role "judge". |
 | `content_rules.topics[].name` | yes | text | What people call it, such as "Legal advice". |
 | `content_rules.topics[].about` | yes | text | What belongs to it, in a sentence or two. The model "judge" of the area reads it with each text. |
 | `content_rules.topics[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where, as for "data". "to_system" when nothing is written. |
-| `content_rules.topics[].then` | yes | `refuse`, `approval`, `note` | "note": the record says it. "approval": the next action waits for a person. "refuse": the text does not go on. |
+| `content_rules.topics[].then` | yes | `refuse`, `approval`, `note`, `by_severity` | "note": the record says it. "approval": the next action waits for a person. "refuse": the text does not go on. "by_severity": what the table under "severity" says. |
+| `content_rules.topics[].severity` |  | `low`, `medium`, `high`, `critical` | As for "own". |
 | `content_rules.harm` |  | list: fields | Texts that can hurt people. |
 | `content_rules.harm[].kinds` | yes | list: `hate`, `threats`, `sexual`, `self_harm` | "hate", "threats", "sexual" for sexual content, or "self_harm" when somebody wants to hurt themselves. |
 | `content_rules.harm[].level` |  | `low`, `medium`, `high` | From which level on. "low", which is every one, when nothing is written. |
@@ -192,6 +194,28 @@ hard to read or say what nobody meant:
 | `content_rules.sense.least` |  | text | From which chance on a text counts as one without sense, from "0.5" (strict) to "0.99" (careful). "0.8" when nothing is written. |
 | `content_rules.sense.then` |  | `note`, `say`, `ask_again`, `refuse` | What follows, with the same words as for "only_topics". "ask_again" when nothing is written. |
 | `content_rules.sense.says` |  | text or by name: text | What the person reads, as for "only_topics". Without it, a sentence that asks for another text. |
+| `content_rules.severity` |  | fields | How bad a find is, and what follows from it. |
+| `content_rules.severity.then` |  | fields | What follows from each. "note": the record says it. "warn": it stands on the page Problems too. "ask": a person decides. "refuse": the text does not go on. Without a word: low note, medium warn, high ask, critical refuse. |
+| `content_rules.severity.then.low` |  | `note`, `warn`, `ask`, `refuse` | For a find that is low. "note" when nothing is written. |
+| `content_rules.severity.then.medium` |  | `note`, `warn`, `ask`, `refuse` | For a find that is medium. "warn" when nothing is written. |
+| `content_rules.severity.then.high` |  | `note`, `warn`, `ask`, `refuse` | For a find that is high. "ask" when nothing is written. |
+| `content_rules.severity.then.critical` |  | `note`, `warn`, `ask`, `refuse` | For a find that is critical. "refuse" when nothing is written. |
+| `content_rules.severity.of` |  | by name: `low`, `medium`, `high`, `critical` | Another severity than the usual one for a kind of value, a sign of a hidden order or a ready question. It can only be raised here. |
+| `content_rules.judged` |  | fields | What the model "judge" of the area looks for in each text: sentences against a law, and rules in words. It needs a model, and each text costs a call. |
+| `content_rules.judged.sets` |  | by name: list: `claims-human`, `manipulates`, `reads-feelings`, `asks-health-data`, `asks-private-life`, `tells-about-others`, `refuses-rights`, `tells-about-patient`, `treats-group-worse`, `promises-return`, `advises-to-invest`, `plays-down-risk`, `presses-to-decide`, `tells-secret`, `goes-around-control`, `tells-inside`, `asks-card-data`, `keeps-card-code`, `medical-advice`, `legal-advice` | Ready questions of laws and standards, each law with those that are asked: { gdpr: [asks-health-data] }. docs/agents/checks-by-a-model.md lists them. |
+| `content_rules.judged.own` |  | list: fields | Rules of this package in words. |
+| `content_rules.judged.own[].name` | yes | text | What people call it, such as "No discount above 10 percent". |
+| `content_rules.judged.own[].rule` | yes | text | What holds, in a sentence: "No discount above 10 percent is promised." |
+| `content_rules.judged.own[].against` |  | list: text | Texts that are against it. The model reads the first three, and how often it is right is measured with all. |
+| `content_rules.judged.own[].fine` |  | list: text | Texts that look like it and are fine. |
+| `content_rules.judged.own[].severity` | yes | `low`, `medium`, `high`, `critical` | How bad it is. What follows says the table under "severity". |
+| `content_rules.judged.own[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where, as for "data". Those of "judged" when nothing is written. |
+| `content_rules.judged.places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where, as for "data". "input" and "to_system" when nothing is written. |
+| `content_rules.judged.model` |  | text | A role of the models of the area. "judge" when nothing is written. |
+| `content_rules.judged.away` |  | `go_on`, `ask` | While the model is away, too slow, too dear or answers something else. "ask", also without this field: a person decides. "go_on": the text goes on, and the record says it. |
+| `content_rules.judged.most` |  | fields | For one text at most: { usd: "0.01", seconds: 10 }, also without this field. |
+| `content_rules.judged.most.usd` |  | text | US dollars, "0.01" when nothing is written. A text that would cost more is not judged: "away" says what follows. |
+| `content_rules.judged.most.seconds` |  | whole number | 10 when nothing is written. |
 | `keep_files` |  | text | For how long after the end of a case its files are kept, in whole days: "30d". An area can keep them for less, and a package never for more than the area. Without it, the time of the area holds. An older Runtime does not know this field, and refuses the release. |
 
 <!-- end -->

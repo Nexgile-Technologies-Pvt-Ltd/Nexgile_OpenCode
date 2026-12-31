@@ -24,9 +24,9 @@ export interface WaitsFor {
 }
 
 /** The light kinds are made first, so that a list in the order of its age is wrong. */
-export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'old_system', 'page_alert', 'chat_question', 'reworded_item', 'difference', 'wrong_code', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'late_items', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
+export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'old_system', 'page_alert', 'chat_question', 'reworded_item', 'difference', 'wrong_code', 'contract_clause', 'restricted_text', 'expert_question', 'sent_page', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'late_items', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
 /** Their places in the list. */
-export const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'wrong_code', 'difference', 'reworded_item', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point'] as const satisfies readonly ProjectWaitKind[]
+export const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'sent_page', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'wrong_code', 'difference', 'reworded_item', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point'] as const satisfies readonly ProjectWaitKind[]
 
 export const dayAt = (now: number, days: number): string => new Date(now + days * DAY).toISOString().slice(0, 10)
 
@@ -171,6 +171,17 @@ export async function aChatQuestion(sql: Admin, o: WaitsFor, of: { at?: Date; ti
     (${id()}, ${o.orgId}, ${chat}, 'person', 'A basket on every device', null, ${new Date(at.getTime() - 2000)}, ${new Date(at.getTime() - 2000)}),
     (${id()}, ${o.orgId}, ${chat}, 'agent', 'Before I write it, I need to know something.', ${questions}::jsonb, ${new Date(at.getTime() - 1000)}, ${at})`
   return chat
+}
+
+/** Pages of an answer to somebody else, who sent them to this person. Returns the answer. */
+export async function aSentPage(sql: Admin, o: WaitsFor, of: { at?: Date; pages?: number } = {}): Promise<string> {
+  const [chat, answer] = [id(), id()]
+  const at = of.at ?? new Date(o.now - MINUTE)
+  const pages = Array.from({ length: of.pages ?? 1 }, (_, i) => ({ id: `p${i + 1}`, kind: 'document', summary: 'A new page', documentType: 'feature', title: `Basket ${i + 1}`, name: `sent-basket-${i + 1}`, specType: null, flow: null, scope: null, markdown: '## Overview\n\nWhat it is.\n', applied: null }))
+  await sql`insert into spec_agent_chats (id, org_id, project_id, user_id, title, created_at, updated_at) values (${chat}, ${o.orgId}, ${o.projectId}, ${o.other}, 'A basket', ${at}, ${at})`
+  await sql`insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, proposals, created_at, finished_at) values (${answer}, ${o.orgId}, ${chat}, 'agent', 'Here are the pages.', ${pages}::jsonb, ${at}, ${at})`
+  for (const page of pages) await sql`insert into page_sends (id, org_id, project_id, message_id, proposal_id, sent_by, sent_to, sent_at) values (${id()}, ${o.orgId}, ${o.projectId}, ${answer}, ${page.id}, ${o.other}, ${o.person}, ${at})`
+  return answer
 }
 
 /** Between a requirement and its design, or (`code`) between a requirement and the code. */
@@ -319,6 +330,8 @@ export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string
   await sql`insert into rule_checks (id, org_id, project_id, document_id, rule_id, expert_user_id, wording, wording_key, evidence_key, sent_by, sent_at)
     values (${id()}, ${orgId}, ${projectId}, ${feature}, ${rule}, ${person}, ${text}, ${wordingKey(text)}, ${'0'.repeat(32)}, ${other}, ${at.rule_check})`
 
+  out.sent_page = projectId
+  await aSentPage(sql, o, { at: at.sent_page })
   out.rule_sample = await aSample(sql, o, out.old_system, { at: at.rule_sample })
 
   const [question, asked] = [id(), id()]

@@ -37,6 +37,7 @@ import { isOrgConnectionSlug } from '@nexgile/shared/config/org-ai-connections'
 import { getCatalogProvider } from '@nexgile/shared/config/provider-catalog'
 import { API_KEY_PRESETS, OPENAI_COMPAT_CUSTOM_URL_PRESETS } from '@nexgile/shared/config/provider-presets'
 import type { LlmConnection } from '@nexgile/shared/config'
+import { ANY_DICTATION_PLACE, type DictationPlace } from '@nexgile/shared/dictation'
 import type { ModelDefinition } from '@nexgile/shared/config/models'
 import type { CloudProviderPolicy } from '@nexgile/shared/config/provider-availability'
 import { atomicWriteJson } from '../atomic-json.ts'
@@ -120,6 +121,8 @@ export interface OrgAiSettings {
   readonly version: number | null
   /** RUN-11's policy answer's WEB-17 fields. */
   providerPolicy(): Pick<CloudProviderPolicy, 'allowWorkspaceConnections' | 'orgConnectionSlugs' | 'aiSettingsVersion'>
+  /** EVR-3: where the organisation lets speech be turned into text. */
+  dictationPlace(): DictationPlace
   /** Writes the policy file from what the last run applied (start, before the first fetch). */
   restore(): void
   /** Fetches and applies once; throws on a failure (what was applied stays). */
@@ -458,6 +461,7 @@ export function createOrgAiSettings(opts: OrgAiSettingsOptions): OrgAiSettings {
       orgConnectionSlugs: opts.store.list().map(c => c.slug).filter(isOrgConnectionSlug).sort(),
       aiSettingsVersion: applied?.version ?? 0,
     }),
+    dictationPlace: () => applied?.policy.dictation ?? ANY_DICTATION_PLACE,
     restore() {
       const kept = readApplied(opts.stateFile)
       if (kept) {

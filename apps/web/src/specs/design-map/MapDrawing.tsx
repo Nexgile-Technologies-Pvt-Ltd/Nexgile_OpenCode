@@ -99,13 +99,15 @@ export interface ChipButtonProps {
   label: string
   /** Null for the number of the others, which only opens their list. */
   isPressed: boolean | null
+  /** That somebody looks at a feature which does not live on its box. */
+  isBack: boolean
   /** Null for the number of the others. */
   onPress(feature: string | null, box: string, from: Element): void
   /** A mouse takes hold of it, to put it on another box; null for somebody who may not. */
   onGrab: ((event: PointerEvent<Element>, feature: string, box: string) => void) | null
 }
 /** A chip that can be pressed: a button of its own beside the box. */
-export const ChipButton = memo(function ChipButton({ box, chip, label, isPressed, onPress, onGrab }: ChipButtonProps) {
+export const ChipButton = memo(function ChipButton({ box, chip, label, isPressed, isBack, onPress, onGrab }: ChipButtonProps) {
   return (
     <g
       className="map-feature"
@@ -124,6 +126,7 @@ export const ChipButton = memo(function ChipButton({ box, chip, label, isPressed
       }}
       data-map-feature={chip.id ?? 'more'}
       data-map-feature-of={box.id}
+      data-strong={isBack ? false : undefined}
       {...chipData(chip)}
     >
       <title>{label}</title>

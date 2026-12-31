@@ -4,7 +4,7 @@
  * (docs/agents/expressions.md): it cannot point back or look around, and its time is limited. Neither begins or ends inside a word.
  */
 
-import { LONGEST_OWN, whyNoPattern } from '@nexgile/agent-spec/content-rules'
+import { LONGEST_OWN, type Severity, whyNoPattern } from '@nexgile/agent-spec/content-rules'
 import { Pattern } from '@nexgile/agent-spec/expr'
 import type { ContentPlace, ContentRule } from '../contracts/index.ts'
 import { atOnce } from '../clock/index.ts'
@@ -17,6 +17,10 @@ export interface OwnRule {
   words: readonly string[]
   pattern: string | null
   places: Readonly<Record<ContentPlace, ContentRule>>
+  /** Left out: nobody has said how bad it is. */
+  severity?: Severity
+  /** In these places the table of severities says what follows (`follows.ts`), so a stricter table of another level counts for it too. */
+  bySeverity?: readonly ContentPlace[]
 }
 
 /** One place where a rule of the area fits, in the text as it is written. */

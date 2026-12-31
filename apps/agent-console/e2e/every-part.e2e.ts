@@ -24,6 +24,7 @@ const isThere = async (page: Page) => {
 }
 async function open(bench: Bench, context: BrowserContext, roles: string[], path = 'overview', name = 'Adam Admin') {
   await bench.signInAs(context, name, { [AREA]: roles, [WITHOUT]: roles })
+  await bench.asWritten(WITHOUT)
   const page = await context.newPage()
   await page.goto(`${bench.address}/areas/${AREA}/${path}`)
   await isThere(page)

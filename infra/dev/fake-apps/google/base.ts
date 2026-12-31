@@ -85,6 +85,8 @@ export interface Base {
   pay(api: string, c: GoogleCall, units: number, most: { project: number; person: number }): 'project' | 'person' | null
   /** One page of a list, with `pageToken` and the size of a page. */
   page<T>(c: GoogleCall, items: readonly T[], size: { usual: number; most: number; name?: string }): { items: T[]; next: { nextPageToken?: string } }
+  /** What goes wrong with a resumable upload: Google forgets those that were begun, or only so many bytes of a part arrive (null: all of them). */
+  uploads: { forget(): void; take(bytes: number | null): void }
 }
 
 /** Names that every method knows: https://cloud.google.com/apis/docs/system-parameters */
@@ -151,9 +153,12 @@ export const unauthenticated = (message: string) => new GoogleError(401, 'authEr
 
 export function createBase(around: Around, identity: Identity, create: readonly ((base: Base) => Api)[]): Google {
   let sessions = new Map<string, Session>()
+  /** How many bytes of a part arrive. Null: all of them, as usual. */
+  let arrives: number | null = null
   const base: Base = {
     around,
     identity,
+    uploads: { forget: () => sessions.clear(), take: bytes => void (arrives = bytes) },
     pay(api, c, units, most) {
       if (around.limits.take(`google/${api}`, most.project, most.project / 60, units) !== null) return 'project'
       return around.limits.take(`google/${api}/${c.query.get('quotaUser') ?? c.account.mail}`, most.person, most.person / 60, units) === null ? null : 'person'
@@ -328,10 +333,10 @@ export function createBase(around: Around, identity: Identity, create: readonly 
       if (last - first + 1 !== call.body.byteLength) throw wrong(`Content-Range names ${last - first + 1} bytes, and ${call.body.byteLength} came.`)
       // What was sent before a lost answer is there already: it goes on after the last byte that arrived
       if (first > session.size) return more()
-      const fresh = call.body.subarray(session.size - first)
+      const fresh = call.body.subarray(session.size - first, arrives === null || last + 1 - session.size <= arrives ? undefined : session.size - first + arrives)
       if (session.size + fresh.byteLength > session.route.upload!) throw tooLarge(session.route.upload!)
-      const ends = session.total !== null && last + 1 === session.total
-      if (!ends && call.body.byteLength % KB256 !== 0) throw wrong('Each part but the last has a multiple of 256 KB.')
+      const ends = session.total !== null && session.size + fresh.byteLength === session.total
+      if (last + 1 !== session.total && call.body.byteLength % KB256 !== 0) throw wrong('Each part but the last has a multiple of 256 KB.')
       session.got.push(Uint8Array.from(fresh))
       session.size += fresh.byteLength
       if (!ends) return more()
@@ -378,6 +383,7 @@ export function createBase(around: Around, identity: Identity, create: readonly 
     tooMany: call => (apiOf(call)?.errors === 'state' ? quotaGone('requests per minute per user') : rateLimit('person')),
     reset() {
       sessions = new Map()
+      arrives = null
       for (const api of apis) api.reset()
     },
   }

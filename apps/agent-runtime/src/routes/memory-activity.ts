@@ -10,7 +10,7 @@ import { Cursor, cursorOf, Id, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { memoryRules } from '../memory-part.ts'
 import type { Runtime } from '../runtime.ts'
-import { About, aboutOf, FEATURE, FromProgram, READERS, viewerOf, WeightNow, zoneOf } from './memory-shared.ts'
+import { About, aboutOf, FEATURE, FoundBy, FromProgram, OnlyWords, READERS, viewerOf, WeightNow, zoneOf } from './memory-shared.ts'
 import { namesIn } from './people.ts'
 
 const LIMIT = 50
@@ -91,6 +91,8 @@ export const memoryActivityRoutes = [
         entries: z.array(z.object({
           is: z.enum(['there', 'gone', 'not_yours']),
           memory: z.string().nullable(), number: z.number().nullable(), version: z.number().nullable(), about: About.nullable(), text: z.string().nullable(), kind: z.string().nullable(),
+          /** Whose memory it stands in. Empty: programs have written it, and the agent has read it beside its own. */
+          agent: z.string().nullable(),
         })),
       })),
       next: z.string().nullable(),
@@ -106,8 +108,8 @@ export const memoryActivityRoutes = [
         calls: page.map(({ id, at, by, who, keyName, package: name, agent, runId, caseKey, did, why, count, entries }) => ({
           id, at, by, who: who === null ? null : { id: who, name: by === 'person' ? (names.get(who) ?? null) : keyName }, package: name, agent, run: runId, case: caseKey, did, why, count,
           entries: entries.map((one) => (one.is === 'there'
-            ? { is: one.is, memory: one.memory.id, number: one.number, version: one.version, about: aboutOf(one.memory.about), text: one.text, kind: one.kind }
-            : { is: one.is, memory: null, number: null, version: null, about: null, text: null, kind: null })),
+            ? { is: one.is, memory: one.memory.id, number: one.number, version: one.version, about: aboutOf(one.memory.about), text: one.text, kind: one.kind, agent: one.memory.agent }
+            : { is: one.is, memory: null, number: null, version: null, about: null, text: null, kind: null, agent: null })),
         })),
         next: last && found.length > limit ? cursorOf(last.at, last.id) : null, timeZone: zoneOf(runtime, area),
       }
@@ -120,9 +122,13 @@ export const memoryActivityRoutes = [
     who: READERS,
     feature: FEATURE,
     summary: 'The agents of the active packages that have a memory, for a try: `field` is the field of the input that says whose memory it is.',
-    answer: z.object({ agents: z.array(z.object({ package: z.string(), agent: z.string(), title: z.string(), /** Null: one memory for all cases. */ field: z.string().nullable() })) }),
+    answer: z.object({
+      agents: z.array(z.object({ package: z.string(), agent: z.string(), title: z.string(), /** Null: one memory for all cases. */ field: z.string().nullable() })),
+      /** Of the area. All times of the page stand in it. */
+      timeZone: z.string(),
+    }),
     async handle({ runtime, area }) {
-      return { agents: (await agentsWithMemory(runtime, area)).map(({ release: _, ...agent }) => agent) }
+      return { agents: (await agentsWithMemory(runtime, area)).map(({ release: _, ...agent }) => agent), timeZone: zoneOf(runtime, area) }
     },
   }),
   route({
@@ -149,16 +155,16 @@ export const memoryActivityRoutes = [
           /** A program has sent it. Null: the agent remembers it by itself. */
           program: FromProgram.pick({ source: true }).nullable(),
         }).nullable(),
-        /** How it was found: by both, the words or the meaning. `rest`: it does not say what was asked, and there was room for it. Null: nobody has asked for words. */
-        by: z.string().nullable(),
+        /** By what it was found. Null: nobody has asked for words, or it does not say what was asked, and there was room for it. */
+        by: FoundBy.nullable(),
         /** The larger, the earlier: `fits` × `worth` × `age`. */
         score: z.object({ score: z.number(), /** How much it says the same as the words, up to 1. Null: only the weight counts. */ fits: z.number().nullable(), worth: z.number(), age: z.number() }),
         weight: WeightNow.omit({ set: true }).nullable(),
       })),
       /** So many entries this agent may read here. */
       all: z.number(),
-      /** Why only words were compared, such as `no_model`: the area has no model that compares meanings. Null: the meaning was compared, too, or there were no words. */
-      without: z.string().nullable(),
+      /** Why only words were compared. Null: the meaning was compared, too, or there were no words. */
+      without: OnlyWords.nullable(),
       /** What it does not get: it may not have entries of this kind. `kind` is null for those that whoever asks does not see either. */
       leftOut: z.array(z.object({ kind: z.string().nullable(), entries: z.number() })),
     }),
@@ -176,7 +182,7 @@ export const memoryActivityRoutes = [
         all, without: how?.without ?? null,
         entries: entries.map(({ memory, number, version, text, at, kind, program, by, score, weight }) => ({
           entry: isHidden(kind) ? null : { memory, number, version, text, at: new Date(at), kind, program: program ? { source: program.source } : null },
-          by: words === undefined ? null : by, score, weight: isHidden(kind) ? null : weight,
+          by, score, weight: isHidden(kind) ? null : weight,
         })),
         leftOut: [...leftOut.filter(({ kind }) => !isHidden(kind)), ...(others > 0 ? [{ kind: null, entries: others }] : [])],
       }

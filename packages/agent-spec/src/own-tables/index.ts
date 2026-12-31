@@ -8,7 +8,7 @@ export { areRows, cellFields, fileOfRows, isWanted, madeUpRows, problemsOfRows, 
 export { fieldNames, tableId } from './names.ts'
 export { textOfRows, typedMadeUp, typedRowsBack, type TypedRows } from './typed.ts'
 export { noteWords, problemWords } from './words.ts'
-export { isJsonName, linkUp, readJsonTable, tablesOfJson, type JsonProblem, type JsonRead, type JsonTable } from './json.ts'
+export { isJsonName, linkUp, readJsonTable, tablesOfJson, type JsonProblem, type JsonRead, type JsonTable, withoutLists } from './json.ts'
 export type { DayOrder } from './days.ts'
 export type { Point } from './numbers.ts'
 export { LONGEST_TEXT, tableIn, type FoundColumn, type FoundTable, type OddCell, type TableNote, type TableProblem, type TableRead, type TableReading } from './read.ts'

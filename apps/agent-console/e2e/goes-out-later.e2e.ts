@@ -203,3 +203,34 @@ test('a text of an agent that a person writes anew: the agent gets it with a no,
   const { state, decisions } = await (await page.request.get(`${bench.address}/api/v1/areas/finance/approvals/${id}`)).json()
   expect({ state, wanted: decisions[0].wanted, reason: decisions[0].reason }).toEqual({ state: 'refused', wanted: { text: 'Our reading lamp is back. 30 days to try it at home.', answerTo: '' }, reason: 'Please take my text.' })
 })
+
+test('a thousand posts that go out later: the list is there within a second, and the later ones page by page', async ({ page, context, bench }) => {
+  test.setTimeout(40_000)
+  const role = `lead-${Math.random().toString(36).slice(2, 10)}`
+  const text = 'One of a thousand'
+  const { id } = await bench.tell('ask', { area: 'finance', role, hours: 48, title: 'Write a post on X', actionId: 'tell', amount: null, limits: [], asksFirst: ['public'], waitsUntil: null, input: { text }, shows: { as: { name: 'Fabrikam', handle: '@fabrikam' }, parts: [{ to: null, title: null, text }] } })
+  await bench.signInAs(context, 'Mia', { finance: [role, 'approver'] })
+  await page.goto(`${bench.address}/areas/finance/inbox/${id}`)
+  await settled(page)
+  await when(page).selectOption('tomorrow')
+  await button(page, YES).click()
+  await expect(main(page)).toContainText('Goes out later')
+  await bench.tell('manyApprovals', { like: id, count: 1_000 })
+  const took: number[] = []
+  for (let i = 0; i < 20; i += 1) {
+    await page.goto(`${bench.address}/areas/finance/inbox?later=yes`)
+    await expect(main(page).getByRole('listitem').filter({ has: page.locator('time') })).toHaveCount(50)
+    took.push(await page.evaluate(() => performance.now()))
+  }
+  const p95 = took.sort((a, b) => a - b)[18]!
+  console.log(`1,000 that go out later: p50 ${Math.round(took[9]!)} ms, p95 ${Math.round(p95)} ms`)
+  expect(p95).toBeLessThan(1_000)
+  const entries = main(page).getByRole('listitem').filter({ has: page.locator('time') })
+  const links = (): Promise<string[]> => entries.getByRole('link').evaluateAll((all) => all.map((one) => one.getAttribute('href')!))
+  const before = await links()
+  await button(page, 'Later ones').click()
+  await expect(entries.first().getByRole('link')).not.toHaveAttribute('href', before[0]!)
+  const after = await links()
+  expect(after.length).toBeGreaterThanOrEqual(50)
+  expect(after.filter((one) => before.includes(one))).toEqual([])
+})

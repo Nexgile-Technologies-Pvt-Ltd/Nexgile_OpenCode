@@ -58,6 +58,8 @@ interface Line {
   rows: number
   /** How each column of the answer is written, when it is not as PostgreSQL does. */
   forms: Array<((value: Buffer) => Buffer) | null> | null
+  /** For a plan: how large each of its tables is said to be, by its name without a schema. */
+  explains: Map<string, number> | null
 }
 
 export interface AwsKey extends AwsIdentity {
@@ -75,8 +77,8 @@ export interface FakeRedshift extends Pick<HttpFake, 'calls'> {
   /** As an administrator. Several statements stand one after the other with ";" between them. */
   run(text: string, values?: ReadonlyArray<string | number | null>): Promise<Array<Record<string, unknown>>>
   questions(): AskedQuestion[]
-  /** What a question about this table (`shop.orders`) reads. Nobody says it before. */
-  sizes: Map<string, { read: number }>
+  /** What a question about this table (`shop.orders`) reads, and what a plan says of it. Without the second one it is what the database behind it guesses. */
+  sizes: Map<string, { read: number; stated?: number }>
   order(order: FaultOrder): void
   settle(): void
   called(): number
@@ -317,8 +319,14 @@ export async function startRedshift({ url, database = 'world', port = 0, apiPort
   const TRANSACTION = /^(?:(?:begin|start\s+transaction)(?:\s+(?:work|transaction))?(?:\s+isolation\s+level\s+(?:serializable|read\s+committed|repeatable\s+read|read\s+uncommitted))?(?:\s+read\s+(?:only|write))?|(?:commit|end|rollback|abort)(?:\s+(?:work|transaction))?)$/i
   const SETTING = /^set\s+(?:(?:session|local)\s+)?(\w+)\s*(?:to|=)\s*(?:'([^']*)'|([\w.-]+))$/i
   /** What goes to the PostgreSQL behind, and what of it is a question. A mistake is a statement that fails there with it, so that the transaction ends as it does here. */
-  function rewritten(text: string, keeps: boolean): { text: string; asked: (Translated & { isWork: boolean }) | null; sets: boolean } {
+  function rewritten(text: string, keeps: boolean): { text: string; asked: (Translated & { isWork: boolean }) | null; sets: boolean; explains?: Translated['tables'] } {
     const line = text.trim().replace(/\s*;$/, '')
+    // https://docs.aws.amazon.com/redshift/latest/dg/r_EXPLAIN.html: the leader node plans it, and nothing is read
+    const explained = /^explain\s+(?!analyze\b)(?:verbose\s+)?/i.exec(line)
+    if (explained) {
+      const { asked, text: question } = rewritten(line.slice(explained[0].length), keeps)
+      return { text: asked ? `explain ${question}` : question, asked: null, sets: false, ...(asked && { explains: asked.tables }) }
+    }
     if (line === '' || TRANSACTION.test(line)) return { text: line.replace(/\s+isolation\s+level\s+\w+(?:\s+(?:committed|uncommitted|read))?(?=\s+read\s+(?:only|write)|$)/i, ''), asked: null, sets: false }
     const [, name, inQuotes, bare] = SETTING.exec(line) ?? []
     if (name) return { text: `select wh_redshift.set_config(${textLiteral(name)}, ${textLiteral(inQuotes ?? bare!)}, ${/^set\s+local/i.test(line)})`, asked: null, sets: true }
@@ -392,6 +400,8 @@ export async function startRedshift({ url, database = 'world', port = 0, apiPort
         const isGrant = line.account.isSuper && /^\s*grant\b/i.test(text)
         const parts = isGrant ? [{ text: await run(text).then(() => 'select 1 where false', (error: unknown) => failing(error)), asked: null, sets: false }] : (kind === 'Q' ? statementsOf(text) : [text]).map((one) => rewritten(one, keepsCapitals(line)))
         const asked = parts.find((part) => part.asked !== null)?.asked ?? null
+        const plan = parts.find((part) => part.explains)?.explains
+        line.explains = plan ? new Map(plan.flatMap(({ schema, name: table }) => { const stated = [...sizes].find(([one]) => one === `${schema}.${table}` || (schema === '' && one.endsWith(`.${table}`)))?.[1].stated; return stated === undefined ? [] : [[table, stated]] })) : null
         if (parts.some(({ sets }) => sets)) line.setting.set(name, text)
         else line.setting.delete(name)
         const [, setting, inQuotes, bare] = SETTING.exec(text.trim()) ?? []
@@ -479,6 +489,7 @@ export async function startRedshift({ url, database = 'world', port = 0, apiPort
           gone(line)
           return null
         }
+        if (line.explains !== null) return rowOf(valuesAt(body, 0).map((value) => value && Buffer.from(stepOf(value.toString(), line.explains!))))
         if (line.forms === null) break
         return rowOf(valuesAt(body, 0).map((value, at) => (value === null ? null : (line.forms![at]?.(value) ?? value))))
       }
@@ -510,6 +521,13 @@ export async function startRedshift({ url, database = 'world', port = 0, apiPort
     return messageOf(kind, body)
   }
 
+  /** A line of a plan in its own form: `XN Seq Scan on orders  (cost=0.00..87.98 rows=8798 width=17)`. */
+  const stepOf = (text: string, stated: ReadonlyMap<string, number>): string =>
+    text.replace(/^(\s*(?:->\s+)?)(.*?\(cost=\S+ rows=)(\d+)( width=)(\d+)/, (_, before: string, step: string, rows: string, between: string, width: string) => {
+      const bytes = stated.get(/ on "?([^" ]+)/.exec(step)?.[1] ?? '')
+      return `${before}XN ${step}${bytes === undefined ? rows : Math.ceil(bytes / Math.max(1, Number(width)))}${between}${width}`
+    })
+
   /** The client is away. A question goes on until it is over. */
   function gone(line: Line): void {
     line.isGone = true
@@ -530,7 +548,7 @@ export async function startRedshift({ url, database = 'world', port = 0, apiPort
     await client.query(`set session authorization ${quotedName(store.roleOf(account.name))}; select ${Object.entries(settings).map(([name, value]) => `set_config(${textLiteral(name)}, ${textLiteral(value)}, false)`).join(', ')}`)
     const far = connection.stream
     for (const event of ['data', 'end', 'error', 'close', 'drain']) far.removeAllListeners(event)
-    const line: Line = { account, pid: processID, near, far, isGone: false, set: new Map(), always: new Map(), question: null, setting: new Map(), fault: null, rows: 0, forms: null }
+    const line: Line = { account, pid: processID, near, far, isGone: false, set: new Map(), always: new Map(), question: null, setting: new Map(), fault: null, rows: 0, forms: null, explains: null }
     lines.add(line)
     const messages = new Messages()
     far.on('data', (data: Uint8Array) => {

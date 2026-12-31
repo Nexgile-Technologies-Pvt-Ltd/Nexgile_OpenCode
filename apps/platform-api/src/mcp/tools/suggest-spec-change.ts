@@ -62,8 +62,9 @@ import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { authorizeAction, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf } from './lookup.ts'
 import { documentText } from './answer-markers.ts'
-import { checkedEvidence, checkedNamedSources, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedItems, namedSourcesOn, reasonWithoutSource, refusingSources, SOURCES_OFF_NOTE, sourcesNote, STATES_OFF_NOTE, uncheckedNote } from './named-sources.ts'
-import { linesNote, onlyInProduct, onlyOnPage, pageWorkOf } from './design-page.ts'
+import { checkedEvidence, checkedNamedSources, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedItems, namedSourcesOn, reasonWithoutSource, noteLinesWritten, refusingSources, SOURCES_OFF_NOTE, sourcesNote, STATES_OFF_NOTE, uncheckedNote } from './named-sources.ts'
+import { isSystemPage, linesNote, onlyInProduct, onlyOnPage, pageWorkOf } from './design-page.ts'
+import { onlyInDesigns } from './feature-design.ts'
 import { newLinesAt, NOT_PLACED } from './new-lines.ts'
 import { firstFoundForm, insertedAfter, quoteForms } from './quote-forms.ts'
 import { refusingRuleIds, suggestedRuleIds, type SuggestedRuleIds } from './rule-ids.ts'
@@ -83,7 +84,7 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   const kind: string = found.hit.kind
   // DGN-2: an answer that writes a page of the system's design suggests in that page alone
   const page = pageWorkOf(agentTurnOf(ctx))
-  if (page) await onlyOnPage(deps, found.org.id, page, found.hit.id)
+  if (page) await (isSystemPage(page) ? onlyOnPage(deps, found.org.id, page, found.hit.id) : onlyInDesigns(deps, found.org.id, ctx.principal.userId, page, found.hit.id))
   // WHL-7: and one that writes the pages of a new product, in those pages
   const product = agentTurnOf(ctx)?.recovery?.area?.branch?.product
   if (product) await onlyInProduct(deps, ctx, found.org.id, product, found.hit.id)
@@ -201,6 +202,9 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   const url = urlOf(s.id)
   const what = input.quote === undefined ? 'an addition at the end' : ownLines && input.kind === 'insert' ? 'new lines after the quoted passage' : `a change (${input.kind})`
   const resolves = s.answersThreadId ? `; accepting it resolves the comment thread ${s.answersThreadId}` : ''
+  // DPH-8: the lines of pictures and notes that this text rests on
+  const onLines = sourcesKept ? named.flatMap((source) => (source.taken ? [{ line: source.taken, anchor: source.anchor }] : [])) : []
+  const linesSaid = onLines.length > 0 ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', (tx) => noteLinesWritten(tx, turn?.chatId, onLines, { title: pageTitle, documentId: found.hit.id })) : ''
   const said = [
     supersededNote(made.superseded.length + gone.length),
     sources ? sourcesNote(made.sources, kept) : '',
@@ -208,6 +212,7 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
     named.length > 0 && !sourcesKept ? SOURCES_OFF_NOTE : '',
     evidence.length > 0 && !evidenceKept ? EVIDENCE_OFF_NOTE : '',
     states.kept ? '' : STATES_OFF_NOTE,
+    linesSaid,
     markers,
     left,
   ].join('')

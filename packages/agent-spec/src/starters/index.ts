@@ -34,7 +34,7 @@ const PAGE = `<!DOCTYPE html>
 <meta charset="utf-8">
 <title>Write here what the page is about</title>
 <style>
-  body { font-family: sans-serif; max-width: 45rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+  body { font-family: sans-serif; max-width: 45rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>

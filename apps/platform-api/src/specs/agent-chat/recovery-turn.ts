@@ -7,9 +7,9 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, RECOVERY_LIMITS } from '@nexgile/platform-client'
-import { agentChatFeatureTemplateLines, agentChatLanguageLines, agentChatRulesLines, renderAgentChatQuestions, type AgentChatPromptRuleSkill, type AgentChatPromptChosenSkill, type AgentChatTurnMessage, type AgentChatWriteLimits } from '@nexgile/shared/specs/agent-chat-prompt'
+import { agentChatFeatureTemplateLines, agentChatLanguageLines, agentChatRulesLines, type AgentChatPromptRuleSkill, type AgentChatPromptChosenSkill, type AgentChatTurnMessage, type AgentChatWriteLimits } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
-import { designPageScope, designPageTemplateLines } from '@nexgile/spec-model/design-pages'
+import { designPageScope, designPageTemplateLines, type SystemPageKind } from '@nexgile/spec-model/design-pages'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { featureTemplateLines } from '@nexgile/spec-model/feature-template'
 import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
@@ -22,15 +22,17 @@ import { projectRepositories } from '../design-docs/coverage.ts'
 import { buildMap } from '../design-map/build.ts'
 import { answersOf, boxesOfParts } from '../design-map/from-code/propose.ts'
 import { readMap } from '../design-map/read.ts'
-import { FULL_DEPTH_FLAG } from '../full-depth.ts'
+import { FULL_DEPTH_FLAG, fullDepthOf } from '../full-depth.ts'
 import { promptPages } from '../recovery/branch-pages.ts'
 import { branchLines, branchPrompt } from '../recovery/branch-prompt.ts'
 import { keptFeatures } from '../recovery/cut.ts'
 import { decidedLines, decidedSince } from '../recovery/decided.ts'
-import { decidedIn, featureAddress, isUnwritten, liveDesign, pagesOfDesign, proposedPage } from '../recovery/page-docs.ts'
+import { designsPromptLines, type DesignsPrompt } from '../recovery/designs-prompt.ts'
+import { areaOfDesigns, featuresToDesign, headingsOfDesign, isDesigned } from '../recovery/feature-designs.ts'
+import { decidedIn, featureAddress, isOfSystem, isUnwritten, liveDesign, pagesOfDesign, proposedPage } from '../recovery/page-docs.ts'
 import { pagePromptLines, type PagePrompt } from '../recovery/page-prompt.ts'
 import { newProductLines } from '../recovery/new-product-lines.ts'
-import { AREA_WITHOUT_TOOLS, areaPromptLines, mergePromptLines, type AreaPrompt, type ListedDocument, type MergeCandidate } from '../recovery/prompt.ts'
+import { AREA_WITHOUT_TOOLS, areaPromptLines, fitting, mergePromptLines, TECHNICAL_CHARS, technicalLine, type AreaPrompt, type ListedDocument, type MergeCandidate } from '../recovery/prompt.ts'
 import { areaFinder } from '../recovery/plan.ts'
 import { mapFor, mapPromptLines, systemLines } from '../recovery/run-map.ts'
 import { sourcesPromptLines, type SourcesPrompt } from '../recovery/source-lines.ts'
@@ -38,11 +40,13 @@ import { leftToRead } from '../recovery/source-state.ts'
 import { noteRunRead } from '../recovery/source-store.ts'
 import { pagesToCompare, textsToCompare } from '../recovery/compare.ts'
 import { sourcesOfArea } from '../recovery/sources.ts'
-import { readAreas, readRunMap } from '../recovery/store.ts'
+import { readArea, readAreas, readRunMap, type AreaPage, type AreaRow } from '../recovery/store.ts'
 import { readFeatures } from '../recovery/tree-store.ts'
-import { readDocuments, type RecoveryTurn } from '../recovery/work-store.ts'
+import { readDocuments, readJobs, type RecoveryTurn } from '../recovery/work-store.ts'
 import { featureTemplateOf, projectTemplateText, projectWritingStandard } from '../templates.ts'
 import { UNUSED_CODE_FLAG, unusedFiles } from '../unused-code/service.ts'
+import { uuidArray } from '../work-items/rules.ts'
+import { askedText } from './asked.ts'
 import type { AgentChatEnv } from './service.ts'
 import { ruleForPrompt, rulesWithText } from './rules-with-text.ts'
 import { ruleSkillsOf, type SkillRead } from './skill-rules.ts'
@@ -102,8 +106,7 @@ async function unusedOf(env: Pick<AgentChatEnv, 'flagEnabled'>, tx: OrgTx, work:
 }
 
 /** What of an area's code only serves the machine, by what is known now; not of the files that the run leaves out anyway. */
-async function technicalOf(env: Pick<AgentChatEnv, 'flagEnabled'>, tx: OrgTx, work: RecoveryTurn, userId: string, unused: readonly string[]): Promise<TechnicalFile[]> {
-  const { area } = work
+async function technicalOf(env: Pick<AgentChatEnv, 'flagEnabled'>, tx: OrgTx, area: Pick<AreaRow, 'id' | 'repositoryId' | 'repositoryName' | 'name' | 'paths' | 'files'> | null, userId: string, unused: readonly string[]): Promise<TechnicalFile[]> {
   if (!area?.repositoryId || !env.flagEnabled(CODE_SORTS_FLAG, { orgId: tx.orgId, userId })) return []
   const [isHere, leftOut] = [areaFinder([area]), new Set(unused)]
   return technicalCode(tx, area.repositoryId, (path) => isHere(path) !== null && !leftOut.has(path))
@@ -244,23 +247,94 @@ async function featuresFor(tx: OrgTx, work: RecoveryTurn, places: readonly strin
   return [...proposed.filter((d) => d.isHere), ...proposed.filter((d) => !d.isHere), ...there.filter((d) => !names.has(d.name)).map((d) => ({ ...d, isHere: false }))].map((d) => ({ title: d.title, address: featureAddress(d.name), isHere: d.isHere }))
 }
 
+/** DGN-2, DGN-3: what an answer about how the system is built may read: every repository of the project that its person may open, the one of its row first. A fork of another one has the same parts (RPO-15). */
+async function repositoriesToRead(tx: OrgTx, { work, repositoryNames, readingNames }: RecoveryPromptInput): Promise<{ repositories: string[]; onDemand: string[]; isOwn: (name: string) => boolean }> {
+  const own = work.area!.repositoryName.toLowerCase()
+  const isOwn = (name: string) => name.toLowerCase() === own
+  const isRead = new Set((await projectRepositories(tx, work.projectId)).filter((r) => !r.forkOf || isOwn(r.fullName)).map((r) => r.fullName.toLowerCase()))
+  const of = (names: readonly string[]) => names.filter((n) => isRead.has(n.toLowerCase())).toSorted((a, b) => Number(isOwn(b)) - Number(isOwn(a)))
+  return { repositories: of(repositoryNames), onDemand: of(readingNames), isOwn }
+}
+
+/** The places of a row, `owner/name//path`, as far as the person may read them. */
+const placesOfRow = (area: { repositoryName: string; paths: ReadonlyArray<{ path: string }> }, readable: readonly string[]): string[] => {
+  const mayRead = new Set(readable.map((n) => n.toLowerCase()))
+  return area.paths.map((x) => (x.path.includes('//') ? x.path : `${area.repositoryName}//${x.path === '/' ? '' : x.path}`)).filter((x) => mayRead.has(x.split('//')[0]!.toLowerCase()))
+}
+
+/** What the answers of an area asked, as far as nobody answered. */
+async function askedOfArea(tx: OrgTx, runId: string, areaId: string): Promise<string[]> {
+  const ids = (await readJobs(tx, runId, { areaId, state: 'done' })).map((j) => j.messageId)
+  const rows = await tx.named('specs.recovery.area_questions')<{ questions: { questions?: Array<{ text?: string }> } | Array<{ text?: string }> | null }>`
+    select m.questions from spec_agent_chat_messages m
+    where m.org_id = ${tx.orgId} and m.id = any(${uuidArray(ids)}::uuid[]) and m.questions is not null
+      and not exists (select 1 from spec_agent_chat_messages a where a.org_id = m.org_id and a.chat_id = m.chat_id and a.role = 'user' and a.seq > m.seq)
+    order by m.created_at, m.id`
+  return rows.flatMap(({ questions }) => (Array.isArray(questions) ? questions : (questions?.questions ?? [])).flatMap((q) => (typeof q.text === 'string' ? [q.text] : [])))
+}
+
+/** DGN-3: the answer that writes the designs of an area's features: what is open of each first, then what it says; null when the code of its area is not among what its person may open, or nothing is left to write. */
+async function designsPrompt(env: AgentChatEnv, tx: OrgTx, input: RecoveryPromptInput, language: SpecLanguage, prompts: PromptsOf): Promise<RecoveryPrompt | null> {
+  const { work } = input
+  const row = work.area!
+  const { repositories, onDemand, isOwn } = work.isNew ? { repositories: [], onDemand: [], isOwn: () => false } : await repositoriesToRead(tx, input)
+  const readable = [...repositories, ...onDemand]
+  const from = await readArea(tx, work.runId, areaOfDesigns(row.page!.key)!)
+  if (!from || !(work.isNew || readable.some(isOwn))) return null
+  const all = await featuresToDesign(tx, { runId: work.runId, projectId: work.projectId, userId: input.userId, isNew: work.isNew }, { id: row.id, key: row.page!.key })
+  const headings = await headingsOfDesign(tx, work.projectId, work.isNew)
+  // a design that people wrote is compared with the code; one that this run proposed whole is done
+  const own = all.filter((f) => (f.design.doc && !isUnwritten(f.design.doc.markdown)) || !isDesigned(f, headings))
+  const found = await readRunMap(tx, work.runId)
+  const template = await projectTemplateText(tx, work.projectId, 'system-design-feature')
+  const documents = await readDocuments(tx, work.runId)
+  const isHere = new Set(own.map((f) => f.address))
+  const p: DesignsPrompt = {
+    isNew: work.isNew,
+    area: from.name,
+    places: placesOfRow(row, readable),
+    features: await Promise.all(own.map(async (f) => ({
+      title: f.title,
+      address: f.address,
+      markdown: f.markdown,
+      flags: f.flags,
+      design: { name: f.design.name },
+      existing: f.design.doc && { id: f.design.doc.id, markdown: f.design.doc.markdown, ...(await decidedIn(tx, f.design.doc.id)) },
+      proposed: f.design.doc ? null : (f.design.proposed?.markdown ?? null),
+    }))),
+    repositories,
+    onDemand,
+    template: designPageTemplateLines('feature', language, template, work.isNew),
+    system: found ? systemLines(mapFor(found, readable), { repository: row.repositoryName, places: row.paths.map((x) => x.path) }) : [],
+    pages: (await pagesOfDesign(tx, work.runId, work.projectId, { texts: false })).filter((x) => x.isThere),
+    others: (await featuresFor(tx, work, [])).filter((f) => !isHere.has(f.address)).map(({ title, address }) => ({ title, address, hasDesign: documents.some((d) => d.kind === 'system_design' && featureAddress(d.name.replace(/-design$/, '')) === address) })),
+    asked: await askedOfArea(tx, work.runId, from.id),
+    technical: work.isNew ? [] : fitting((await technicalOf(env, tx, from, input.userId, [])).map(technicalLine), TECHNICAL_CHARS).kept,
+    questions: input.questions,
+    ...(work.withSources ? { sources: { ...input.sources, ...(await sourcesOfArea(tx, env.retriever, { userId: input.userId, projectId: work.projectId, knowledge: input.sources.knowledge, tickets: input.sources.tickets }, row.words)) } } : {}),
+  }
+  // the words of these files are in its prompt, so they were read as if a tool had given them (TRC-9)
+  await noteFiles(tx, { messageId: input.messageId }, { given: [...new Set(own.flatMap((f) => f.flags.flatMap((x) => x.fileIds)))] })
+  const lines = designsPromptLines(p)
+  return {
+    ...prompts({ writes: input.writes, questions: input.questions, repositories: { repositories, ...(onDemand.length > 0 ? { repositoriesOnDemand: onDemand } : {}) }, lines: () => lines }),
+    promptWithoutTools: AREA_WITHOUT_TOOLS,
+    ...(work.isNew ? {} : { workingDirectory: REPOSITORY_MOUNT_ROOT, repositories: [...repositories, ...onDemand.filter(isOwn)] }),
+  }
+}
+
 /** DGN-2: the answer that writes a page of the design reads all of the project's code that its person may open; null when its own is not among it. */
-async function designPagePrompt(env: AgentChatEnv, tx: OrgTx, input: RecoveryPromptInput, language: SpecLanguage, prompts: PromptsOf): Promise<RecoveryPrompt | null> {
+async function designPagePrompt(env: AgentChatEnv, tx: OrgTx, input: RecoveryPromptInput, page: AreaPage & { kind: SystemPageKind }, language: SpecLanguage, prompts: PromptsOf): Promise<RecoveryPrompt | null> {
   const { work, repositoryNames, readingNames } = input
   const area = work.area!
-  const page = area.page!
   const found = await readRunMap(tx, work.runId)
   if (!found) return null
-  const all = await projectRepositories(tx, work.projectId)
-  const isRead = new Set(all.filter((r) => !r.forkOf || r.fullName.toLowerCase() === area.repositoryName.toLowerCase()).map((r) => r.fullName.toLowerCase()))
-  const isOwn = (name: string) => name.toLowerCase() === area.repositoryName.toLowerCase()
   // the one that its code is in first
-  const [repositories, onDemand] = [repositoryNames, readingNames].map((names) => names.filter((n) => isRead.has(n.toLowerCase())).toSorted((a, b) => Number(isOwn(b)) - Number(isOwn(a)))) as [string[], string[]]
+  const { repositories, onDemand, isOwn } = await repositoriesToRead(tx, input)
   const readable = [...repositories, ...onDemand]
   if (readable.length === 0 || (page.kind !== 'overview' && !readable.some(isOwn))) return null
   const map = mapFor(found, readable)
-  const mayRead = new Set(readable.map((n) => n.toLowerCase()))
-  const places = page.kind === 'overview' ? [] : area.paths.map((x) => (x.path.includes('//') ? x.path : `${area.repositoryName}//${x.path === '/' ? '' : x.path}`)).filter((x) => mayRead.has(x.split('//')[0]!.toLowerCase()))
+  const places = page.kind === 'overview' ? [] : placesOfRow(area, readable)
   const doc = await liveDesign(tx, work.projectId, page.name)
   const template = await projectTemplateText(tx, work.projectId, `system-design-${designPageScope(page.kind)}`)
   const pages = (await pagesOfDesign(tx, work.runId, work.projectId, { texts: page.kind === 'overview' })).filter((x) => x.id !== area.id)
@@ -294,7 +368,7 @@ async function designPagePrompt(env: AgentChatEnv, tx: OrgTx, input: RecoveryPro
 /** The prompts of the answer and what its runner lets it read; null: the area or its repository is gone, or the person may not read it. */
 export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: RecoveryPromptInput): Promise<RecoveryPrompt | null> {
   const { work, messages } = input
-  const said: AgentChatTurnMessage[] = messages.map((m) => ({ role: m.role, text: m.questions ? [m.text.trim(), renderAgentChatQuestions(m.questions)].filter(Boolean).join('\n\n') : m.text }))
+  const said: AgentChatTurnMessage[] = messages.map((m) => ({ role: m.role, text: askedText(m, messages) }))
   const { language } = await projectWritingStandard(tx, work.projectId)
   const writeLimits = { suggestions: env.config.chatSuggestionsPerTurn, documents: env.config.chatDocumentsPerTurn, comments: env.config.chatCommentsPerTurn, proposals: AGENT_CHAT_LIMITS.proposalsPerMessage, mentions: AGENT_CHAT_LIMITS.mentionsPerComment }
   const prompts = (o: { writes: boolean; questions: boolean; repositories: Pick<AgentChatTurnBase, 'repositories' | 'repositoriesOnDemand'>; featureTemplate?: readonly string[]; rules?: readonly AgentChatPromptRuleSkill[]; lines: (continued: boolean) => string[] }) =>
@@ -332,7 +406,7 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
   }
   const { area } = work
   if (!area) return null
-  if (area.page) return designPagePrompt(env, tx, input, language, prompts)
+  if (area.page) return isOfSystem(area.page) ? designPagePrompt(env, tx, input, area.page, language, prompts) : designsPrompt(env, tx, input, language, prompts)
   // the page of a feature has rules in full depth only (`skillRuleActionOfKind`)
   const rulesOfFeatures = async () => (input.fullDepth && input.rules ? rulesWithText(tx, { userId: input.userId, projectId: work.projectId }, await ruleSkillsOf(tx, work.projectId, true), skillRuleActionOfKind('feature', true), true) : [])
   const readsOf = (rules: Awaited<ReturnType<typeof rulesOfFeatures>>): SkillRead[] => {
@@ -358,13 +432,13 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
   const name = kept ?? onDemand
   if (!name) return null
   const unused = await unusedOf(env, tx, work, input.userId)
-  const technical = await technicalOf(env, tx, work, input.userId, unused)
+  const technical = await technicalOf(env, tx, area, input.userId, unused)
   const sources = work.withSources ? { ...on, ...(await sourcesOfArea(tx, env.retriever, who, area.words)) } : undefined
   const map = env.flagEnabled(FULL_DEPTH_FLAG, { orgId: tx.orgId, userId: input.userId }) ? await readRunMap(tx, work.runId) : null
   const system = map ? systemLines(mapFor(map, [...input.repositoryNames, ...input.readingNames]), { repository: area.repositoryName, places: area.paths.map((x) => x.path) }) : []
   const branch = await linesOfBranch(tx, work)
   const decided = branch ? decidedLines(await decidedSince(tx, work, input.userId, null), false) : []
-  const p: AreaPrompt = { system, area, severalRepositories: input.several, onDemand: kept === undefined, questions: input.questions, unused, technical, list: branch ? [] : await commonList(tx, work), ...(sources ? { sources } : {}), ...(branch ? { branch, decided } : {}) }
+  const p: AreaPrompt = { system, area, severalRepositories: input.several, onDemand: kept === undefined, questions: input.questions, unused, technical, list: branch ? [] : await commonList(tx, work), designsLater: branch ? fullDepthOf(tx.orgId) : input.fullDepth, ...(sources ? { sources } : {}), ...(branch ? { branch, decided } : {}) }
   const skill = await recoverySkill(tx, work.projectId, input.fullDepth)
   const rules = await rulesOfFeatures()
   return {

@@ -18,6 +18,7 @@ import type { OrgRole, WorkItemPriority, WorkItemStatus, WorkItemType } from '@n
 import { decodeCursor, encodeCursor } from '../modules/orgs/store.ts'
 import { viewableProjectCondition } from '../specs/authz.ts'
 import { inTreeOrder, type TreeFeatureRow } from '../specs/feature-tree.ts'
+import { ofToday } from '../specs/past-work/today.ts'
 
 export interface McpItemRow {
   id: string
@@ -269,7 +270,7 @@ export async function doneItemsOf(tx: OrgTx, f: McpDoneItemFilter): Promise<McpD
       left join users ua on ua.id = w.assignee_user_id
       left join specs s on s.id = w.spec_id and s.org_id = w.org_id
       left join spec_work_item_statuses st on st.id = w.status_id and st.org_id = w.org_id
-      where w.org_id = ${tx.orgId} and w.project_id = ${f.projectId} and w.status = 'done' and not w.from_past and w.updated_at >= ${f.from}
+      where w.org_id = ${tx.orgId} and w.project_id = ${f.projectId} and w.status = 'done' and ${ofToday(tx)} and w.updated_at >= ${f.from}
         and s.deleted_at is null
         and (${f.spec ?? null}::text is null or s.slug = ${f.spec ?? null} or s.id::text = ${f.spec ?? null})
     ) d

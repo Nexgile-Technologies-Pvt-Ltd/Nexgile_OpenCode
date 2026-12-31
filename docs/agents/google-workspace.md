@@ -1,8 +1,8 @@
 # Google Workspace
 
-This page says how an administrator connects Gmail, Google Calendar, Contacts, Drive, Docs, Slides and Sheets, what the actions of agents and workflows do there, and what one has to know about Google before. It is one [ready connection](ready-connections.md), `google-workspace`, so what holds for all of them stands there: choosing an action in Studio, the pages in the Console, the test, and what happens after a lost answer.
+This page says how an administrator connects Gmail, Google Calendar, Contacts, Drive, Docs, Slides, Sheets and Tasks, what the actions of agents and workflows do there, and what one has to know about Google before. It is one [ready connection](ready-connections.md), `google-workspace`, so what holds for all of them stands there: choosing an action in Studio, the pages in the Console, the test, and what happens after a lost answer.
 
-Its description lies in `packages/agent-connectors/apps/google-workspace`, its functions in `packages/agent-connectors/src/run/google`. It was tried with the [made-up Google](made-up-apps.md#google-workspace-sign-in-gmail-pubsub-calendar-contacts-drive-sheets-docs-slides-and-youtube) and not yet with a real account.
+Its description lies in `packages/agent-connectors/apps/google-workspace`, its functions in `packages/agent-connectors/src/run/google`. It was tried with the [made-up Google](made-up-apps.md#google-workspace-sign-in-gmail-pubsub-calendar-contacts-drive-sheets-docs-slides-tasks-and-youtube) and not yet with a real account.
 
 ## Whose account
 
@@ -21,7 +21,7 @@ A company can have both, as two connections with two names.
 
 In a project of the [Google Cloud console](https://console.cloud.google.com):
 
-1. Switch on the APIs that the actions of your packages need: Gmail, Calendar, People, Drive, Docs, Slides, Sheets.
+1. Switch on the APIs that the actions of your packages need: Gmail, Calendar, People, Drive, Docs, Slides, Sheets, Tasks.
 2. On the consent screen, choose **Internal** as the audience. Then only people of your company can agree, and Google wants no review of the program. With **External** in the state "Testing", every access ends after 7 days.
 3. Make an OAuth client of the kind **Web application**. Its redirect address is `https://<address of the Runtime>/connect/callback`.
 
@@ -103,6 +103,8 @@ check:
   expect: contains(flatten(${output}, "values"), join(pick(first(flatten(${input.rows}, "cells"), 1), "text"), ""))
 ```
 
+**Documents and tasks.** Agents read and change the text of a document of Google, write comments, propose changes, and keep lists of tasks. [Google Docs and Google Tasks](google-docs.md) has all of it.
+
 **Templates.** A template is a document or a presentation of Google with places such as `{{customer}}`. `find-places` lists them. `fill-template` copies it and fills every place. When a value is missing or a place is not there, nothing is made.
 
 ## The limits of Google
@@ -123,6 +125,6 @@ For Sheets this is soon reached. A row that is added and then checked takes four
 ## What it does not do
 
 - It deletes nothing for good, except a draft. A file goes to the bin, from which a person can take it out for 30 days.
-- It does not change the text of an existing document or presentation. It makes a new one from a template.
+- It does not change the text of an existing presentation. It makes a new one from a template.
 - It changes no settings of Google: no filters, no forwarding, no members of a shared drive.
 - It does not record or join a video meeting. `make-event` with `isMeeting: true` makes one, with its link.

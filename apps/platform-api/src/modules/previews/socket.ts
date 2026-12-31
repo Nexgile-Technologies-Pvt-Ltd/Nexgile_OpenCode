@@ -31,7 +31,7 @@ class Link {
   private readonly early: Array<string | Buffer> = []
   private earlyBytes = 0
   private isOver = false
-  private readonly timers: Array<ReturnType<typeof setInterval>> = []
+  private readonly stops: Array<() => void> = []
   /** Closed by the app before the visitor's side was open. */
   private ended: { code: number; reason: string } | null = null
 
@@ -49,11 +49,13 @@ class Link {
       this.closeVisitor(this.ended.code, this.ended.reason)
       return
     }
-    this.timers.push(
-      setInterval(() => { if (this.app.readyState === WebSocket.OPEN) (this.app as WebSocket & { ping(): void }).ping() }, PING_MS),
-      setInterval(() => {
-        this.door.visitor(this.who.visitor.preview.name, this.who.pass).then((still) => { if (!still) this.stop(CLOSE.policy, 'This preview is not open for you any more') }, () => {})
-      }, this.door.recheckMs),
+    const pings = setInterval(() => { if (this.app.readyState === WebSocket.OPEN) (this.app as WebSocket & { ping(): void }).ping() }, PING_MS)
+    const { preview } = this.who.visitor
+    this.stops.push(
+      () => clearInterval(pings),
+      this.door.watch(preview.id, () => {
+        this.door.visitor(preview.name, this.who.pass).then((still) => { if (!still) this.stop(CLOSE.policy, 'This preview is not open for you any more') }, () => {})
+      }),
     )
   }
 
@@ -118,7 +120,7 @@ class Link {
   over(): void {
     if (this.isOver) return
     this.isOver = true
-    for (const timer of this.timers) clearInterval(timer)
+    for (const stop of this.stops) stop()
     this.giveBack()
   }
 }

@@ -60,13 +60,16 @@ export function parsePreviews({ env, nexgileEnv, publicOrigin }: { env: Record<s
 /** The address of one preview, without a slash at the end: also its origin. */
 export const previewOrigin = ({ address }: Pick<PreviewsConfig, 'address'>, name: string): string => `${address.protocol}//${name}.${address.host}`
 
+/** The host of the frame in which visitors write (`comments.ts`). No preview can have this name. */
+export const COMMENT_HOST = 'comment'
+
 /**
  * Whether a host is one of a preview, and of which: its name. Null: it is another host. An empty text: it is below the
- * previews' address, and no preview can have it.
+ * previews' address, and no preview can have it. `COMMENT_HOST`: the one of the frame for comments.
  */
 export function previewNameOf({ address }: Pick<PreviewsConfig, 'address'>, host: string | null): string | null {
   const name = host?.toLowerCase() ?? ''
   if (!name.endsWith(`.${address.host}`)) return null
   const label = name.slice(0, -address.host.length - 1)
-  return PREVIEW_NAME.test(label) ? label : ''
+  return PREVIEW_NAME.test(label) || label === COMMENT_HOST ? label : ''
 }

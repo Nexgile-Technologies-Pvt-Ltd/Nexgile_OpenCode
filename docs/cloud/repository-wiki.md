@@ -177,4 +177,19 @@ Everything is in `apps/platform-api/src/wiki`; the routes and their shapes are i
 | `for-agents.ts`, `runner-routes.ts` | what a chat of a workspace gets; the words around it are in `packages/shared/src/repository-wiki`, the chat's side in `packages/server-core/src/sessions/session-manager/repository-wiki.ts` |
 | `markdown.ts`, `pull-request.ts` | the files for the repository |
 
+### How right it is
+
+Measured on 31 December 2026 with a made-up repository of 300 files (eight products in seven languages of programs) and a small model (`deepseek-flash`).
+A larger one (`deepseek-v4-pro`) judged 200 sentences taken by chance, each three times beside nothing but its lines:
+
+| | |
+| --- | --- |
+| Sentences whose lines show what they say | 193 of 200 in English, 78 of 80 in German |
+| Places in the code that a page names and that are not there | 0 of 628 |
+| The first run | 16 pages in 83 seconds, 76 questions, 0.16 US dollars |
+| 20 pushes to one to three files each | 10 pages written again, 12 pushes without a question; 0.31 US dollars for 200 of them |
+
+`bun apps/platform-api/src/wiki/__tests__/real-model.ts` measures it again; it needs a key and costs about 0.50 US dollars. Run it after a change to
+the questions in `prompts.ts`: no other test sees what a model makes of them.
+
 The code of a repository is never kept: beside a sentence stands the path, the numbers of the lines and a fingerprint of their words.

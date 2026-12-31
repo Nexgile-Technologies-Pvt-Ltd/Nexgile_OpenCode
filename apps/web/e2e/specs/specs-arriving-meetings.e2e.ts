@@ -7,7 +7,9 @@
  *   what, an agent reads it, its cards wait at home; and the meeting that nobody chose is nowhere.
  * - Zoom, asked after each: who from outside was in it, yes and no, only for oneself; the notification; an Editor, a Viewer, somebody else.
  * - Google Meet, by words: a sign-in that ended there, a stop, and an end with everything that came.
- * - What goes wrong: slow answers, two presses, a lost answer, a series that is gone, the switch turned off.
+ * - A place that says no (SWI-3): a company that keeps programs away from transcripts and allows it later, a transcript that is closed to the
+ *   reader, a private meeting, an account without a calendar: the page says each time what to do, and goes on by itself.
+ * - What goes wrong here: slow answers, two presses, a lost answer, a series that is gone, the switch turned off.
  * - axe on each step, light and dark, 1280, 390 and 320 px, 200 %, and by keyboard alone.
  * The people of the made-up places are the same for every test, so they run one by one.
  */
@@ -20,7 +22,7 @@ import { connectModel } from './support/connect-model.ts'
 import { DESK, dialogOf, fileOf, noWiderThanScreen, rowOf } from './support/knowledge-shop.ts'
 import { cardLines, cards, meetingShop, putFound } from './support/meeting.ts'
 import {
-  appAt, arrivalsOf, arrivalsPage, changeMeeting, connectPlace, endSignIn, holdMeeting, letMeetingsArrive, lookNow, placeOf, recentOf, SIGN_IN_PAGE, signInAtPlace, untilLooked, waitingOf,
+  appAt, arrivalsOf, arrivalsPage, askAgain, changeMeeting, changePlace, connectPlace, endSignIn, holdMeeting, letMeetingsArrive, lookNow, placeOf, recentOf, SIGN_IN_PAGE, signInAtPlace, untilLooked, waitingOf,
 } from './support/own-meetings.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -100,7 +102,7 @@ test('Microsoft Teams from the connection to the cards: the series that was chos
     await expect(place).toContainText(a('place.signInNeeded'))
     await expect(place.locator('[data-arrivals-choose-at]')).toHaveCount(0)
     await signInAtPlace(page, 'teams_meetings', null)
-    await expect(place.getByRole('alert')).toHaveText(en('web.systemSignIn.done.denied'))
+    await expect(place.getByRole('alert')).toHaveText(a('place.denied', { place: 'Microsoft Teams' }))
     await signInAtPlace(page, 'teams_meetings', 'Olivia Owner')
     await expect(place).toContainText(a('place.nothingChosen'))
     await expectNoSeriousViolations(page)
@@ -337,6 +339,64 @@ test('Google Meet, by words: a sign-in that ended there, a stop, and an end that
     expect(await names()).toEqual([])
     expect((await now()).recent.every((m) => m.fileId === null)).toBe(true)
   })
+})
+
+test('Microsoft Teams says no: the company, whoever made the meeting, and a private one; each says what to do, and comes once it may', async ({ page, browser, specsTeam, requestGuard }) => {
+  test.setTimeout(420_000)
+  requestGuard.allow(SIGN_IN_PAGE)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Shop', key: 'SHP' })
+  await letMeetingsArrive(team)
+  await connectPlace(team, 'teams_meetings')
+  const word = `rules${tag()}`
+  const [first, closed, alone] = [`${word}, refunds`, `${word}, of others`, `${word}, private`]
+  const now = () => arrivalsOf(team, project.id)
+  const stateOf = async (name: string) => (await now()).recent.find((m) => m.name === name)?.state
+  await page.setViewportSize(DESK)
+  await openShown(page, team, pathOf(team, 'SHP'), placeOf(page, 'teams_meetings'))
+  await signInAtPlace(page, 'teams_meetings', 'Olivia Owner')
+  await choose(page, 'teams_meetings', { words: word })
+
+  try {
+    await test.step('the company there keeps programs away from transcripts: the page names who can change it', async () => {
+      await changePlace('teams_meetings', { rule: 'GraphAccessToTranscriptsDisabled' })
+      await holdMeeting('teams_meetings', { name: first, with: [EDITOR], lines: LINES })
+      await untilLooked(team, async () => (await stateOf(first)) === 'refused', 'the transcript is refused')
+      await expect(recentOf(page, first)).toContainText(a('refused.notAllowedThere'), { timeout: 40_000 })
+      await expectNoSeriousViolations(page)
+    })
+
+    await test.step('its administrator allows it, and the same meeting comes without a press', async () => {
+      await changePlace('teams_meetings', { rule: null })
+      await askAgain(team)
+      await untilLooked(team, async () => (await stateOf(first)) === 'taken', 'it came after all')
+      await expect(recentOf(page, first)).toContainText(a('state.here'), { timeout: 40_000 })
+    })
+
+    await test.step('a transcript that is closed to the reader says whom to ask; a private meeting is not taken for its words alone', async () => {
+      await holdMeeting('teams_meetings', { name: closed, by: EDITOR, with: ['owner@acme.test'], lines: LINES, closedTo: ['owner@acme.test'] })
+      await holdMeeting('teams_meetings', { name: alone, with: [EDITOR], lines: LINES, isPrivate: true })
+      await untilLooked(team, async () => (await stateOf(closed)) === 'refused' && (await now()).waiting.length === 1, 'one is closed and one waits')
+      await expect(recentOf(page, closed)).toContainText(a('refused.closedThere'), { timeout: 40_000 })
+      await expect(waitingOf(page, alone)).toBeVisible()
+      expect(await stateOf(alone)).toBeUndefined()
+      await expectNoSeriousViolations(page)
+    })
+
+    await test.step('the account has no calendar there: the page says which one to sign in with, and offers it', async () => {
+      await changePlace('teams_meetings', { without: ['owner@acme.test'] })
+      await untilLooked(team, async () => (await now()).places[0]!.problem === 'account_lacks', 'the account lacks something')
+      await reloadShown(page, team, placeOf(page, 'teams_meetings'))
+      await expect(placeOf(page, 'teams_meetings')).toContainText(a('place.accountLacks', { place: 'Microsoft Teams' }))
+      await expectNoSeriousViolations(page)
+      await changePlace('teams_meetings', { without: [] })
+      await signInAtPlace(page, 'teams_meetings', 'Olivia Owner')
+      await untilLooked(team, async () => (await now()).places[0]!.problem === undefined, 'it looks again')
+      await expect(placeOf(page, 'teams_meetings')).not.toContainText(a('place.accountLacks', { place: 'Microsoft Teams' }), { timeout: 40_000 })
+    })
+  } finally {
+    await changePlace('teams_meetings', { rule: null, without: [] })
+  }
 })
 
 test('slow and lost answers, two presses, a series that is gone, a second tab, and the switch turned off again', async ({ page, browser, specsTeam, requestGuard, consoleGuard }) => {

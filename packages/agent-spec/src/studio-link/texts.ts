@@ -9,6 +9,7 @@
  * nobody can put one text in the place of another.
  */
 import { z } from 'zod'
+import { RuleToMeasureSchema } from '../content-rules/judged/measured.ts'
 import { TRIED_LIMITS, TriedBeforeSchema } from '../content-rules/tried.ts'
 import { TRIED_SENTENCES_LIMITS } from '../content-rules/tried-sentences.ts'
 import { CONTENT_PLACES } from '../content-rules/words.ts'
@@ -34,6 +35,8 @@ export const TextToTry = z.object({
   before: TriedBeforeSchema.optional(),
   /** What the agent has read: then each sentence of the text is held against it (`TriedText.sentences`). */
   read: z.string().max(TRIED_SENTENCES_LIMITS.readChars).optional(),
+  /** No text is looked at: how often is the model of the area right about the rules in words (GRD-4)? An older Runtime looks at the text, which is empty then. */
+  measure: RuleToMeasureSchema.optional(),
 })
 export type TextToTry = z.infer<typeof TextToTry>
 

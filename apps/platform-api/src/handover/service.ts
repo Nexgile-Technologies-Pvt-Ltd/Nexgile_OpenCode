@@ -9,9 +9,10 @@
  *   after. `tellLeft` then tells the project's Owners and Admins, once it committed.
  */
 import { createJobQueue, type OrgTx } from '@nexgile/db'
-import { HANDOVER_KINDS, HANDOVER_LIMITS, type HandoverGroup, type HandoverKind, type HandoverPeople, type HandoverRefusal, type HandoverRequest, type HandoverThings, type OrgRole, type PassOnResult } from '@nexgile/platform-client'
+import { HANDOVER_KINDS, HANDOVER_LIMITS, isOwner, mayChangeMember, type HandoverGroup, type HandoverKind, type HandoverPeople, type HandoverRefusal, type HandoverRequest, type HandoverThings, type OrgRole, type PassOnResult } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
+import type { Who } from '../authz/own-roles.ts'
 import { ApiError } from '../http/errors.ts'
 import { hasAccount } from '../modules/identity/has-account.ts'
 import type { Logger } from '../observability/logger.ts'
@@ -204,10 +205,10 @@ export interface PassOnGroup {
 export interface PassOnInput extends Of {
   groups: readonly PassOnGroup[]
   /**
-   * Over the whole organisation: the caller's role in it. `remove` ends the membership too, and the groups given to
+   * Over the whole organisation: who the caller is in it. `remove` ends the membership too, and the groups given to
    * nobody then wait for somebody on the home page.
    */
-  org?: { callerRole: OrgRole; remove: OrgStore | null }
+  org?: { caller: Who; remove: OrgStore | null }
   /** In one project: takes them out of it in the same action. */
   takeOut?: ((userId: string) => Promise<void>) | null
 }
@@ -252,8 +253,10 @@ export async function passOn(tx: OrgTx, c: HandoverContext, actor: SpecsChangeAc
   const { of, member, role } = await whose(tx, input.from, input.left, scope)
   if (remove && !member && !(input.from && (await isLeaving(tx, input.from)))) throw new ApiError('not_found')
   // as they cannot remove an owner or change their role
-  if (role === 'owner' && !of.left && org && org.callerRole !== 'owner')
-    throw new AuthzRefusal('member.remove', 'owner_protected', 'forbidden', { message: 'Only an owner can pass on what an owner looks after.', details: { reason: 'owner_protected' }, target: { user_id: of.from! } })
+  if (role && !of.left && org && !mayChangeMember(org.caller, role))
+    throw isOwner(role)
+      ? new AuthzRefusal('member.remove', 'owner_protected', 'forbidden', { message: 'Only an owner can pass on what an owner looks after.', details: { reason: 'owner_protected' }, target: { user_id: of.from! } })
+      : new AuthzRefusal('member.remove', 'member_protected', 'forbidden', { message: 'Only somebody with the same role or a higher one can do this.', details: { reason: 'member_protected' }, target: { user_id: of.from! } })
   const from: Of = { ...of, scope }
   // of somebody who left, before the rows that name them go with what is given on
   const fromName = !from.from ? null : member ? ((await peopleNames(tx, [from.from])).get(from.from)?.name ?? null) : await leftName(tx, from.from)
@@ -273,7 +276,7 @@ export async function passOn(tx: OrgTx, c: HandoverContext, actor: SpecsChangeAc
   const later = (g: PassOnGroup) => remove && (g.kind === 'workspace' || g.to === null)
   for (const g of wanted) if (!later(g)) await give(g, from, member)
   if (remove && from.from) {
-    if (org?.remove) await org.remove.removeMember(tx, { userId: actor.userId, requestId: actor.meta?.requestId ?? null, ip: actor.meta?.ip ?? null, userAgent: actor.meta?.userAgent ?? null }, org.callerRole, from.from)
+    if (org?.remove) await org.remove.removeMember(tx, { userId: actor.userId, requestId: actor.meta?.requestId ?? null, ip: actor.meta?.ip ?? null, userAgent: actor.meta?.userAgent ?? null }, org.caller, from.from)
     else await input.takeOut!(from.from)
     for (const g of wanted) if (later(g)) await give(g, { ...from, left: true, undecided: true }, false)
   }

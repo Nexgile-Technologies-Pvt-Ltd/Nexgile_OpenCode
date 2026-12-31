@@ -22,6 +22,8 @@ secrets.test POST /api/v1/areas/{area}/secrets/{secret}/test
 secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
 secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
 secrets.end_old POST /api/v1/areas/{area}/secrets/{secret}/end-old
+connections.questions GET /api/v1/areas/{area}/connections/{connection}/questions
+connections.questions.table GET /api/v1/areas/{area}/connections/{connection}/questions/table
 mcp_servers.list GET /api/v1/areas/{area}/mcp-servers
 other_agents.list GET /api/v1/areas/{area}/other-agents
 other_agents.get GET /api/v1/areas/{area}/other-agents/{connection}
@@ -82,6 +84,9 @@ releases.changes GET /api/v1/areas/{area}/releases/{release}/changes
 releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
 releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
 releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
+rule_finds.list GET /api/v1/areas/{area}/rule-finds
+rule_measures.list GET /api/v1/areas/{area}/rule-measures
+rule_measures.go POST /api/v1/areas/{area}/rule-measures
 runs.in_trouble GET /api/v1/areas/{area}/runs/in-trouble
 runs.failed GET /api/v1/areas/{area}/runs/failed
 runs.computers GET /api/v1/areas/{area}/runs/{run}/computers
@@ -201,6 +206,7 @@ memory.agents GET /api/v1/areas/{area}/memory-try
 memory.try POST /api/v1/areas/{area}/memory-try
 memory.health GET /api/v1/areas/{area}/memory-health
 memory.findings GET /api/v1/areas/{area}/memory-findings
+memory.old_kinds GET /api/v1/areas/{area}/memory-old-kinds
 memory_entries.put POST /api/v1/areas/{area}/memory-entries
 memory_entries.list GET /api/v1/areas/{area}/memory-entries
 memory_entries.find GET /api/v1/areas/{area}/memory-entries-found
@@ -299,6 +305,7 @@ mail_designs.shown GET /api/v1/areas/{area}/mail-designs/{design}/shown
 webhooks.list GET /api/v1/areas/{area}/webhooks
 webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
 libraries.get GET /api/v1/areas/{area}/libraries
+grpc.look GET /api/v1/areas/{area}/grpc
 telemetry.content GET /api/v1/areas/{area}/telemetry/content
 worker.next POST /api/v1/worker/next
 worker.alive POST /api/v1/worker/calls/{ticket}/alive
@@ -325,7 +332,7 @@ export interface MeAreas {
   name: string
   roles: Array<string>
   sees: MeAreasSees
-  features?: Array<'a2a' | 'alerts' | 'answer_sources' | 'budgets' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
+  features?: Array<'a2a' | 'alerts' | 'answer_sources' | 'budgets' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
   isCheck?: unknown
 }
 
@@ -391,7 +398,7 @@ export interface GuardAnswerTool {
 
 /** Of `guard.ask`. */
 export interface GuardFind {
-  what: 'value' | 'order' | 'topic' | 'harm' | 'server' | 'off_topic' | 'no_sense' | 'tool' | 'sign' | 'depth' | 'stop' | (string & {})
+  what: 'value' | 'order' | 'topic' | 'harm' | 'rule' | 'server' | 'off_topic' | 'no_sense' | 'tool' | 'sign' | 'depth' | 'stop' | (string & {})
   kind: string
   name: string | null
   rule: 'note' | 'hide' | 'ask' | 'refuse' | (string & {})

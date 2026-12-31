@@ -9,9 +9,10 @@
  *   once, an option of the question or text where the question takes it, nothing with a skip. They are stored as given
  *   (trimmed), and `renderAgentChatAnswers` writes them as the person's message.
  */
-import type { AgentChatAnswers, AgentChatQuestion } from '@nexgile/platform-client'
+import type { AgentChatAnswers, AgentChatQuestion, TakenList } from '@nexgile/platform-client'
 import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
 import { ApiError } from '../../http/errors.ts'
+import { checkedTaken } from '../taken/lists.ts'
 
 const OPTION_IDS = ['a', 'b', 'c', 'd', 'e', 'f'] as const
 
@@ -22,7 +23,7 @@ const oneLine = (s: string): string => s.replace(CONTROL, ' ').replace(/\s+/g, '
 /** The card, or the first problem in words the agent can act on. */
 export function questionsCardOf(input: SpecsMcpToolInput<'ask_questions'>): { card: AgentChatQuestion[] } | { problem: string } {
   const card: AgentChatQuestion[] = []
-  for (const [i, q] of input.questions.entries()) {
+  for (const [i, q] of (input.questions ?? []).entries()) {
     const id = `q${i + 1}`
     const where = `questions[${i}]`
     const text = oneLine(q.question)
@@ -57,13 +58,17 @@ const clean = (s: string): string => s.replace(/\r\n?/g, '\n').trim()
  * The person's answers to `card`, as they are stored: trimmed, in the card's order, an empty note left out. Throws 422
  * `validation_failed` (with the path in `body.answers`) for answers the card does not take.
  */
-export function checkedAnswers(card: readonly AgentChatQuestion[], given: AgentChatAnswers): AgentChatAnswers {
+export function checkedAnswers(card: readonly AgentChatQuestion[], given: AgentChatAnswers, lists: readonly TakenList[] | null = null): AgentChatAnswers {
   const note = given.note === undefined ? '' : clean(given.note)
   const withNote = note ? { note } : {}
   if (given.skipped) {
     if (given.answers.length > 0) throw invalid('body.answers.answers', 'must be empty when the questions are skipped')
+    if (given.taken && given.taken.struck.length + given.taken.added.length > 0) throw invalid('body.answers.taken', 'must be empty when the questions are skipped')
     return { messageId: given.messageId, skipped: true, answers: [], ...withNote }
   }
+  if (!lists && given.taken) throw invalid('body.answers.taken', 'this card has no lists')
+  // DPH-8: a card with lists is agreed to as it is, whatever its questions got
+  const taken = lists ? { taken: checkedTaken(lists, given.taken) } : {}
   const byId = new Map(card.map((q) => [q.id, q]))
   const seen = new Set<string>()
   const answers: AgentChatAnswers['answers'] = []
@@ -90,8 +95,8 @@ export function checkedAnswers(card: readonly AgentChatQuestion[], given: AgentC
     if (!text) throw invalid(`${path}.text`, 'must not be empty')
     answers.push({ questionId: q.id, text })
   }
-  if (answers.length === 0 && !note) throw invalid('body.answers.answers', 'answer at least one question, write a note, or skip the questions')
+  if (answers.length === 0 && !note && !lists) throw invalid('body.answers.answers', 'answer at least one question, write a note, or skip the questions')
   const order = new Map(card.map((q, i) => [q.id, i]))
   answers.sort((x, y) => order.get(x.questionId)! - order.get(y.questionId)!)
-  return { messageId: given.messageId, skipped: false, answers, ...withNote }
+  return { messageId: given.messageId, skipped: false, answers, ...withNote, ...taken }
 }

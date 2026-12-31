@@ -25,6 +25,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, type AgentChatCitation, type AgentChatMessageReference, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { sanitizeFileName } from '../../modules/storage/object-store.ts'
+import { struckOf, takenMarkdown } from './asked.ts'
 import { summaryAnswer } from './conversation.ts'
 import { referenceJson } from './references.ts'
 import { refuseUnofferedModel, refuseWord } from './models.ts'
@@ -360,6 +361,7 @@ export function chatMarkdown(chat: AgentChatRow, all: readonly AgentChatMessageR
       for (const p of m.proposals) out.push(`- ${linkText(p.summary)}${p.applied ? ' (applied)' : 'takenBack' in p && p.takenBack ? ' (taken back)' : ''}`)
       out.push('')
     }
+    if (m.taken) out.push(takenMarkdown(m.taken, struckOf(m.id, messages)), '')
     if (m.questions && m.questions.length > 0) {
       out.push('Questions:', '')
       m.questions.forEach((q, i) => {

@@ -1529,6 +1529,8 @@ export type KnowledgeScanBody = z.infer<typeof KnowledgeScanBody>
 
 const FileParams = z.strictObject({ orgId: Id, fileId: Id })
 const ScanParams = z.strictObject({ orgId: Id, fileId: Id, page: z.coerce.number().int().min(1).max(1_000_000) })
+/** DPH-8: a picture inside the file by its key, or by its number in the file's text; or a whole page of a PDF. */
+const ViewParams = z.strictObject({ orgId: Id, fileId: Id, key: z.union([KnowledgePictureKey, z.string().regex(/^(?:page-[1-9]\d{0,4}|number-[1-9]\d{0,2})$/)]) })
 const PictureParams = z.strictObject({ orgId: Id, fileId: Id, key: KnowledgePictureKey })
 const CopyParams = z.strictObject({ orgId: Id, fileId: Id, otherId: Id })
 const ItemLinkParams = z.strictObject({ orgId: Id, key: WorkItemRef })
@@ -1776,7 +1778,7 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     id: 'specs.knowledge.pictures.view',
     method: 'GET',
     path: '/api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key',
-    params: PictureParams,
+    params: ViewParams,
     response: { kind: 'stream', contentTypes: [...KNOWLEDGE_IMAGE_CONTENT_TYPES] },
     auth: 'session',
     scope: 'org',

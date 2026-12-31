@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Slug, Timestamp } from './common.ts'
 import { Org } from './orgs.ts'
+import { GivenRights } from './own-roles.ts'
 import { OrgRoleSchema } from './roles.ts'
 
 export const MembershipItem = z.strictObject({
@@ -21,6 +22,8 @@ export const MembershipItem = z.strictObject({
   studioApprover: z.literal(true).optional(),
   /** Present when an administrator lets the person read the audit log, whatever their role (`AUDITOR_ACTIONS`). */
   auditor: z.literal(true).optional(),
+  /** The rights that own roles of the organisation give the person on top of their role (CTL-3), by themselves or through a group. Absent: none. */
+  rights: GivenRights.optional(),
 })
 
 /** What a person mostly does. It decides what their home page shows first, and gives no rights. */

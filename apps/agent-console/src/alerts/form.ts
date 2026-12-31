@@ -58,6 +58,8 @@ export interface AlertDraft {
   budgetPercent: string
   under: string
   from: Severity
+  /** Of the rules for texts. Empty: any of them. */
+  rule: string
   /** Empty: of all of its work, or of runs and answers together. */
   work: WorkKind | ''
   connection: string
@@ -99,20 +101,16 @@ const identityOf = ({ kind, chat, name, address }: Pick<DraftWay, 'kind' | 'chat
 /** Its secret is there, and nobody has to give it again. */
 export const isKept = (way: DraftWay): boolean => way.was?.isKept === true && way.was.way === identityOf(way)
 
-/** `whsec_` and 32 random bytes, as Standard Webhooks have it. */
-export function newSecret(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32))
-  return `whsec_${btoa(String.fromCharCode(...bytes))}`
-}
-
 export const emptyDraft = (kind: Kind, sendsMail: boolean): AlertDraft => ({
-  kind, of: '', percent: String(NUMBERS.failed.percent), within: spanOfMinutes(NUMBERS.failed.withinMinutes), atLeast: String(NUMBERS.failed.atLeast), slow: { count: String(NUMBERS.slowSeconds), unit: 'seconds' }, usd: '', per: 'day', budget: '',
-  budgetPercent: String(NUMBERS.budgetPercent), under: String(NUMBERS.scoreUnder), from: 'low', work: '', connection: '', role: '', runs: String(NUMBERS.queue.runs), days: String(NUMBERS.endsInDays), lasts: spanOfMinutes(LASTS[kind] ?? 0),
-  ways: WAY_KINDS.map((one) => newWay(one, { isOn: one === 'email' && sendsMail })), again: '240', quietFrom: '', quietTo: '', weekends: false, on: true,
+  kind, of: '', percent: String(NUMBERS.failed.percent), within: spanOfMinutes(NUMBERS.failed.withinMinutes), atLeast: kind === 'rule_found' ? '1' : String(NUMBERS.failed.atLeast), slow: { count: String(NUMBERS.slowSeconds), unit: 'seconds' }, usd: '', per: 'day', budget: '',
+  budgetPercent: String(NUMBERS.budgetPercent), under: String(NUMBERS.scoreUnder), from: kind === 'rule_found' ? 'high' : 'low', rule: '', work: '', connection: '', role: '', runs: String(NUMBERS.queue.runs), days: String(NUMBERS.endsInDays), lasts: spanOfMinutes(LASTS[kind] ?? 0),
+  ways: WAY_KINDS.map((one) => newWay(one, { isOn: one === 'email' && sendsMail })), again: kind === 'rule_found' ? '' : '240', quietFrom: '', quietTo: '', weekends: false, on: true,
 })
+/** What stands for another number, where the rules for texts are asked about. */
+const pickOf = ({ atLeast, from, again }: AlertDraft): Pick<AlertDraft, 'atLeast' | 'from' | 'again'> => ({ atLeast, from, again })
 /** Another question: its time is the one that is proposed for it. What stands there for the other questions stays. */
 export const withKind = (draft: AlertDraft, kind: Kind): AlertDraft => ({
-  ...draft, kind, lasts: spanOfMinutes(LASTS[kind] ?? 0), ...(kind === 'tries_over' && { again: '' }), ways: kind === 'approval_waits' ? draft.ways : draft.ways.map((way) => ({ ...way, group: false })),
+  ...draft, kind, lasts: spanOfMinutes(LASTS[kind] ?? 0), ...(kind === 'tries_over' && { again: '' }), ...(kind === 'rule_found' || draft.kind === 'rule_found' ? pickOf(emptyDraft(kind, false)) : {}), ways: kind === 'approval_waits' ? draft.ways : draft.ways.map((way) => ({ ...way, group: false })),
 })
 
 const wayOf = (way: Way, place: number, secret: Alert['secrets'][number]): DraftWay => {
@@ -137,7 +135,7 @@ export function draftOf(language: Texts['language'], { alert, rule, secrets }: P
     ...empty, of: when.package === undefined ? '' : when.agent === undefined ? when.package : `${when.package}/${when.agent}`,
     percent: when.kind === 'runs_failed' ? number(when.percent, '') : empty.percent, budgetPercent: when.kind === 'budget' ? number(when.percent, '') : empty.budgetPercent,
     within: when.withinMinutes === undefined ? empty.within : spanOfMinutes(when.withinMinutes), atLeast: number(when.atLeast, empty.atLeast), slow: when.seconds === undefined ? empty.slow : spanOf(when.seconds, 'seconds'),
-    usd: when.usd === undefined ? '' : decimalIn(language, /\.\d{3}$/.test(when.usd) ? `${when.usd}0` : when.usd), per: when.per ?? 'day', budget: when.budget ?? '', under: number(when.under, empty.under), from: when.from ?? empty.from, work: when.work ?? '', connection: when.connection ?? '', role: when.role ?? '',
+    usd: when.usd === undefined ? '' : decimalIn(language, /\.\d{3}$/.test(when.usd) ? `${when.usd}0` : when.usd), per: when.per ?? 'day', budget: when.budget ?? '', under: number(when.under, empty.under), from: when.from ?? empty.from, rule: when.rule ?? '', work: when.work ?? '', connection: when.connection ?? '', role: when.role ?? '',
     runs: number(when.runs, empty.runs), days: number(when.days, empty.days), lasts: spanOfMinutes(forMinutes),
     ways: inOrder([...has, ...WAY_KINDS.filter((kind) => !has.some((way) => way.kind === kind)).map((kind) => newWay(kind))]),
     again: againMinutes === null ? '' : String(againMinutes), quietFrom: quiet?.from ?? '', quietTo: quiet?.to ?? '', weekends: quiet?.weekends ?? false, on,
@@ -218,6 +216,9 @@ function whenOf(draft: AlertDraft, problems: Map<string, TextKey>): When {
     case 'budget': return { kind, ...(draft.budget && { budget: draft.budget }), percent: read('budgetPercent', draft.budgetPercent, { from: 1, to: 100, isWhole: false }) }
     case 'score': return { kind, ...whose, ...(draft.work && { work: draft.work }), under: read('under', draft.under, { from: 1, to: 5, isWhole: false }) }
     case 'finding': return { kind, ...whose, ...(draft.work && { work: draft.work }), from: draft.from }
+    case 'rule_found': return {
+      kind, ...whose, from: draft.from, ...(draft.rule && { rule: draft.rule }), withinMinutes: span('within', draft.within, { from: 300, to: 86_400 }) / 60, atLeast: read('atLeast', draft.atLeast, { from: 1, to: 100_000, isWhole: true }),
+    }
     case 'connection_away': return { kind, ...(draft.connection && { connection: draft.connection }) }
     case 'approval_waits': return { kind, ...(draft.role.trim() && { role: draft.role.trim() }) }
     case 'queue_long': return { kind, runs: read('runs', draft.runs, { from: 1, to: 1_000_000, isWhole: true }) }
@@ -234,7 +235,7 @@ export function valueOf(draft: AlertDraft): { value: AlertValue } | { problems: 
   const when = whenOf(draft, problems)
   const count = draft.lasts.count.trim()
   let forMinutes = 0
-  if (draft.kind === 'finding') forMinutes = 0
+  if (draft.kind === 'finding' || draft.kind === 'rule_found') forMinutes = 0
   else if (count === '' || count === '0') {
     if (TIMED.has(draft.kind)) problems.set('lasts', 'alerts.form.number.missing')
   } else {
@@ -275,7 +276,7 @@ export function isSame(a: AlertDraft, b: AlertDraft): boolean {
 }
 
 const NAMES: Readonly<Record<Kind, string>> = {
-  runs_failed: 'runs-fail', run_slow: 'run-slow', cost: 'cost', budget: 'budget-nearly-used', score: 'score-falls', finding: 'bad-finding', connection_away: 'connection-away', model_away: 'model-away', approval_waits: 'approval-waits', schedule_late: 'schedule-late', queue_long: 'queue-long', ends_soon: 'ends-soon',
+  runs_failed: 'runs-fail', run_slow: 'run-slow', cost: 'cost', budget: 'budget-nearly-used', score: 'score-falls', finding: 'bad-finding', rule_found: 'rule-found', connection_away: 'connection-away', model_away: 'model-away', approval_waits: 'approval-waits', schedule_late: 'schedule-late', queue_long: 'queue-long', ends_soon: 'ends-soon',
   action_unknown: 'action-unknown', tries_over: 'tries-over',
 }
 /** The name of a new alert says what it is, because the settings file, the record and a message have it. `taken`: names that an alert has or had. */

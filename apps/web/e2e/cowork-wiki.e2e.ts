@@ -208,6 +208,8 @@ test('what a person wrote stays, and they answer when the code beside it changes
   await expect(dialog(page)).toHaveCount(0)
   await expect(look).toHaveCount(0)
   await expect(said(page)).toHaveText(words('look.doneRight'))
+  // the button is gone with its question, and the focus is not
+  await expect.poll(() => page.evaluate(() => document.activeElement !== null && document.activeElement !== document.body)).toBe(true)
   await expect(part(page, 'what-i-know')).toHaveAttribute('data-by-hand', '')
 
   const second = page.locator('[data-look="what-nobody-knows"]')

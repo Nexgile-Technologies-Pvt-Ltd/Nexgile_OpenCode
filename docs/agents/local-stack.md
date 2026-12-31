@@ -68,7 +68,7 @@ At each start the command writes the Runtime's settings to `infra/.data/agents-r
 
 | Area | administrator | operator | builder | approver | auditor | Other roles |
 | --- | --- | --- | --- | --- | --- | --- |
-| `finance` | `owner@acme.test`, `admin@acme.test` | `admin@acme.test` | `editor@acme.test` | `owner@acme.test`, `admin@acme.test` | `viewer@acme.test` | `finance-lead`: `owner@acme.test`. `finance-head`: `admin@acme.test`. `shipping-lead`: `owner@acme.test`. `shipping-head`: `admin@acme.test`. `buyer`: `owner@acme.test`. `employee`: everybody except `admin@acme.test`. `member@acme.test` has only this one |
+| `finance` | `owner@acme.test`, `admin@acme.test` | `admin@acme.test`, `owner@acme.test` | `editor@acme.test` | `owner@acme.test`, `admin@acme.test` | `viewer@acme.test` | `finance-lead`: `owner@acme.test`. `finance-head`: `admin@acme.test`. `shipping-lead`: `owner@acme.test`. `shipping-head`: `admin@acme.test`. `buyer`: `owner@acme.test`. `employee`: everybody except `admin@acme.test`. `member@acme.test` has only this one |
 | `support` | `owner@globex.test` | `owner@globex.test` | `member@globex.test` | `owner@globex.test` | `viewer@globex.test` | none |
 
 With `--studio`, Olivia Owner and Adam Admin administer `support` too: what the page **Studio** decides holds in every area, so only whoever administers all of them decides it.
@@ -111,12 +111,12 @@ Activate it as the help desk above, and ask as Mia Member: "Make me a chart of t
 `packages/agent-spec/fixtures/v1/product-pages` writes [pages of HTML, files of JSON and XML](written-files.md). It needs no made-up system, and the scripted model plays its writer and its bookkeeper.
 
 ```sh
-bun run agents:dev --detach --features=chat,files
+bun run agents:dev --detach --features=chat,files,memory
 bun packages/adk/src/cli/main.ts sign packages/agent-spec/fixtures/v1/product-pages --released-by person:mia@acme.test \
   --key-file infra/.data/agents-releases.pem --out infra/.data/agents-releases/finance/product-pages.tar.gz
 ```
 
-Activate it as the help desk above. As Eddie Editor, start **Page of a product** under **Starts** with a number, a name, a price, three pictures and some sizes. Under **Files** of the run stand the page, the same as JSON, a line for each size, and the feed. Start it once more with the same number and another price, and compare the two versions. For **Turnover of a month**, write under "What was sold" a line for each sale, as "S-0815 3 pieces 269.70 EUR". With a comma in a number, the bookkeeper's first file does not fit its shape: the run shows the draft with the place, and the file that was repaired after it.
+Activate it as the help desk above. As Eddie Editor, start **Page of a product** under **Starts** with a number, a name, a price, three pictures and some sizes. The run waits for the shop lead: as Olivia Owner, open the question in the **Inbox**, look at the page and give another price. Then the page is there in version 2, and **Compare with 1** shows what is different. After a yes, the same stands under **Files** of the run as JSON, with a line for each size and as a feed. For **Turnover of a month**, write under "What was sold" a line for each sale, as "S-0815 3 pieces 269.70 EUR". With a comma in a number, the bookkeeper's first file does not fit its shape: the run shows the draft with the place, and the file that was repaired after it.
 
 ## With Studio on the same machine
 

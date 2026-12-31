@@ -23,7 +23,7 @@ import { LeftOutFiles } from './plan.ts'
 import { codeParts, sortFiles, type CodeFileToRead, type DocumentToRead, type UnreadKind } from './read-parts.ts'
 import { guidesOf, knowledgeToRead } from './reading-documents.ts'
 import type { NewReading } from './reading-store.ts'
-import { newProducts, writtenForProduct } from './new-product.ts'
+import { writtenForProduct } from './new-product.ts'
 import type { RunRow } from './store.ts'
 import { unreadRows, type PlacedLeftOut } from './tree-places.ts'
 import { documentsToRead } from './whole-product.ts'
@@ -117,7 +117,7 @@ export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunR
   }
   read.sort((a, b) => order.get(a.id!)! - order.get(b.id!)!)
   const leftOut = unreadRows(listed.map((l) => ({ repositoryId: l.repo.id, code: l.code.map((f) => f.path), unread: l.unread })))
-  const isNew = newProducts.isOn && parts.length === 0 && repositories.every((r) => r.error === null)
+  const isNew = parts.length === 0 && repositories.every((r) => r.error === null)
   if (parts.length === 0 && !isNew) return { repositories, readings: [], read, leftOut, isNew, error: 'no_code' }
 
   const written = isNew ? await env.db.withOrg(orgId, (tx) => writtenForProduct(tx, { userId, projectId: run.projectId }), { name: 'specs.recovery.new_product', userId }) : []

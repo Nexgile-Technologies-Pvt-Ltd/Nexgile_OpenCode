@@ -35,8 +35,10 @@ import {
   type AiProviderType,
   type AiWorkspaceScope,
   type CreateAiConnectionBody,
+  type OrgDictation,
   type OrgModelWords,
   type PutAiPolicyBody,
+  type PutOrgDictationBody,
   type PutOrgModelWordsBody,
   type UpdateAiConnectionBody,
 } from '@nexgile/platform-client'
@@ -51,6 +53,7 @@ import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.t
 import { bytes } from '../keys/crypto.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { textArray } from '../oauth/clients.ts'
+import { dictationConnections, dictationPlaceOf, getDictation } from '../dictation/place.ts'
 import { hostedModelAnswer, hostedModelState, hostedRunnerConnection, isSpecsAgentWorkspace, type HostedModelGate } from './hosted-model.ts'
 import { chosenWords, gone, isSame, offerOf, standing, suggestWords } from './model-words.ts'
 import { connectionIssues, last4, modelDetailsFor, refuseIssues, scopeIssues, uniqueList } from './validate.ts'
@@ -587,6 +590,31 @@ export class AiSettingsService {
   }
 
   /**
+   * EVR-3: an admin says where speech is turned into text. A connection must be one that can listen now: 400 at `body.place.connection` otherwise.
+   * The workspaces hear of it as of every change of these settings. Audited `ai_dictation.updated` when it changed.
+   */
+  async putDictation(tx: OrgTx, actor: AiSettingsActor, body: PutOrgDictationBody): Promise<OrgDictation> {
+    await this.lock(tx)
+    const current = await dictationPlaceOf(tx)
+    if (current.version !== body.expectedVersion) throw versionConflict(current.version)
+    const { place } = body
+    const named = (one: PutOrgDictationBody['place']) => (one.kind === 'connection' ? one.connection : null)
+    if (place.kind !== current.place.kind || named(place) !== named(current.place)) {
+      if (place.kind === 'connection' && !(await dictationConnections(tx)).some((one) => one.connection === place.connection)) {
+        refuseIssues([{ path: 'body.place.connection', message: 'web.settings.ai.dictation.notOffered' }])
+      }
+      const now = new Date(this.o.now())
+      await tx.named('ai_settings.dictation.put')`
+        insert into org_ai_policies (org_id, dictation, dictation_version, dictation_at, updated_by, updated_at)
+        values (${tx.orgId}, ${place.kind === 'any' ? null : place}::jsonb, 1, ${now}, ${actor.userId}, ${now})
+        on conflict (org_id) do update set dictation = excluded.dictation, dictation_version = org_ai_policies.dictation_version + 1, dictation_at = excluded.dictation_at`
+      await this.bump(tx, now)
+      await this.audit(tx, actor, 'ai_dictation.updated', { type: 'organization', id: tx.orgId }, { place: place.kind, ...(place.kind === 'connection' ? { connection: place.connection } : {}) })
+    }
+    return getDictation(tx, { send: true, change: true })
+  }
+
+  /**
    * PLT-15's `ai-settings` answer for one workspace's runner, in the caller's transaction: the connections whose scope
    * includes the workspace with their keys decrypted, the policy's managed keys, and the version of that moment. A key
    * that fails to decrypt fails the whole answer (`KeyUnavailableError`, 503): never a partial list.
@@ -630,6 +658,7 @@ export class AiSettingsService {
     const hostedModel = hosted.inUse && !!this.o.hostedModel?.config && !rows.some((r) => r.slug === HOSTED_CONNECTION_SLUG) && (await isSpecsAgentWorkspace(tx, workspaceId))
     if (hostedModel && this.o.hostedModel?.config) connections.push(hostedRunnerConnection(this.o.hostedModel.config, hosted.models))
     const listed = new Set(rows.map((r) => r.slug))
+    const { place } = await dictationPlaceOf(tx)
     const policy: RunnerAiPolicy = {
       ...(p.allowedModels !== null ? { allowedModels: p.allowedModels } : {}),
       ...(p.allowedMcpServers !== null ? { allowedMcpServers: p.allowedMcpServers } : {}),
@@ -637,6 +666,7 @@ export class AiSettingsService {
       ...(p.allowBypassPermissions ? {} : { allowBypassPermissions: false }),
       allowWorkspaceConnections: p.allowWorkspaceConnections,
       ...(p.defaultConnectionSlug !== null && listed.has(p.defaultConnectionSlug) ? { defaultConnectionSlug: `${ORG_CONNECTION_SLUG_PREFIX}${p.defaultConnectionSlug}` } : {}),
+      ...(place.kind === 'connection' ? { dictation: { kind: place.kind, connection: `${ORG_CONNECTION_SLUG_PREFIX}${place.connection}` } } : place.kind === 'browser' ? { dictation: place } : {}),
     }
     return { answer: { version, connections, policy }, connectionIds: rows.map((r) => r.id), hostedModel }
   }

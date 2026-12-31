@@ -17,6 +17,8 @@ export const PLACE_WAIT_MS = 20_000
 export const MOST_WAITING = 2_048
 /** From one network address: requests with a pass that this copy has not seen in the last seconds, or with none. */
 export const PREVIEW_LOOK_UPS = { limit: 3_000, windowSeconds: 60 }
+/** Passwords for one address, from everywhere: whoever guesses from many places comes no further (SHW-2). */
+export const UNLOCKS_OF_ONE = { limit: 200, windowSeconds: 3_600 }
 
 /**
  * Of all previews together on this copy. Bun answers no more than BUN_CONFIG_MAX_HTTP_REQUESTS requests of `fetch` at once (256 when it is not set), and

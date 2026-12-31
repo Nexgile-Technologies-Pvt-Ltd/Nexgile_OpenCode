@@ -4,6 +4,8 @@
  * the two goes over its one connection. With real containers: own-machine/test.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { TunnelFailed } from '@nexgile/tunnel'
+import { openSystemTunnel } from '../../../../../cloud-runner/src/inner-systems/tunnel.ts'
 import { startTestRunner, claimsOf, type TestRunner } from '../../../../test/helpers/test-runner.ts'
 import type { Answer, Person } from '../../../../test/helpers/two-orgs.ts'
 import { MetricsRegistry } from '../../../observability/metrics.ts'
@@ -88,8 +90,12 @@ async function create(who: Person, body: Record<string, unknown> = {}, orgId = A
 
 /** The runner of the workspace says hello, as the real one does when it starts. */
 async function register(id: string, provider = there, by = program): Promise<{ status: number; body: any }> {
-  return by.ask(id, 'POST', '/internal/v1/runner/register', { headers: { authorization: `Bearer ${provider.bootstrapTokenOf(id)}` }, body: { protocolVersion: 1, runnerVersion: '1.0.0' } })
+  const hello = await by.ask(id, 'POST', '/internal/v1/runner/register', { headers: { authorization: `Bearer ${provider.bootstrapTokenOf(id)}` }, body: { protocolVersion: 1, runnerVersion: '1.0.0' } })
+  if (hello.status === 200) sessions.set(id, hello.body.sessionToken)
+  return hello
 }
+/** With what each runner speaks since it said hello. */
+const sessions = new Map<string, string>()
 
 /** Until the workspace settles, or `rounds` are over. A second goes by between two. */
 async function settle(id: string, { rounds = 20, registers = true, orgId = A() } = {}): Promise<string> {
@@ -403,6 +409,28 @@ describe('the machine is away', () => {
 })
 
 describe('what a machine may not', () => {
+  test('what its administrator does not list is not reached through us either: the way to the systems of a relay is closed there, also for a runner with a good token', async () => {
+    const id = await running()
+    let token = sessions.get(id)!
+    const asked = async (base: string) => {
+      try {
+        const line = await openSystemTunnel({ baseUrl: base, token: () => token, retryMs: [] }, { host: 'packages.acme.internal', port: 8081, person: null })
+        line.destroy()
+        return 'open'
+      } catch (err) {
+        return err instanceof TunnelFailed ? err.code : String(err)
+      }
+    }
+    const inside = await program.gatewayOf(id)
+    // the token is good on this way, and the address is there for the runners of our cloud: a platform that let the request in would answer in words (`turned_off`)
+    const fresh = await program.ask(id, 'POST', '/internal/v1/runner/refresh', { headers: { authorization: `Bearer ${token}` }, body: {} })
+    expect(fresh.status).toBe(200)
+    token = fresh.body.sessionToken
+    expect(await asked(inside)).toBe('cut')
+    // and from outside that token opens nothing
+    expect(await asked(`http://127.0.0.1:${first.servers.internal!.port}`)).toBe('cut')
+  })
+
   test('a token of a runner opens nothing from another machine, nor from outside, and one of the cloud nothing from a machine', async () => {
     const id = await running()
     const other = await m.program({ name: 'office', runners: new FakeRunnerProvider() })

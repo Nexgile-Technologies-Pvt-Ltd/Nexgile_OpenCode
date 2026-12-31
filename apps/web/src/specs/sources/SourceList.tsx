@@ -26,6 +26,7 @@ import { fileAt, OpenAtSource } from '../knowledge/OpenAtSource'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { configTablesPath, differencePath, knowledgeFileHref, lostProgramPath, meetingQuestionHref, openPointPath, projectOfPath, workItemPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
+import { PartOfSource } from '../taken/PartOfSource'
 import { suggestionAuthorLabel } from '../suggestions/marks-view'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { CodeLines } from './CodeLines'
@@ -163,6 +164,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
           {name}
         </p>
       ) : null}
+      {source.part && <PartOfSource orgId={orgId} projectId={projectId} source={source} name={name} />}
       {version !== null && (
         <p data-source-version={version}>
           {t('specs.sources.version', { version })}

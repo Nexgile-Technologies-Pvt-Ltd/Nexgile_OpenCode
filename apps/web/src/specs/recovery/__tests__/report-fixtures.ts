@@ -104,6 +104,16 @@ export function report(over: Partial<RecoveryReport> = {}): RecoveryReport {
   }
 }
 
+/** WHL-7: of a product that nobody had built: only the documents can differ, and what was left out are wishes and no files. */
+export const newReport = (): RecoveryReport => report({
+  newProduct: true,
+  lines: LINES.map((l) => ({ ...l, sides: l.sides.filter((s) => s.who !== 'code') })),
+  written: { features: 23, designs: 0, requirements: 161, criteria: 1284, edges: 402, parts: null, taken: 0, waiting: 27, gone: 0 },
+  checked: null,
+  leftOut: [{ why: 'not_wanted', text: 'Paying invoices is not part of the product.', files: 0, names: [] }, { why: 'person', text: null, files: 0, names: ['Export as a table'] }],
+  models: [{ step: 'compare', model: 'large-model', insteadOf: null, count: 5 }],
+})
+
 export const bigReport = (n: number): RecoveryReport =>
   report({ lines: Array.from({ length: n }, (_, i) => line({ n: i, kind: i % 3 === 2 ? 'missing' : 'contradicts', title: `Difference number ${i + 1}`, ...(i % 3 === 2 ? { mayKnow: KIM } : { paper: `The handbook says ${i}`, code: `The code does ${i + 1}` }) })) })
 
@@ -121,13 +131,13 @@ export const partReport = (): RecoveryReport =>
     lines: LINES.filter((l) => l.page?.documentId === ORDERS.documentId).map((l) => ({ ...l, sides: l.sides.filter((s) => s.who !== 'code'), mayKnow: null, pages: [], isNew: false })),
   })
 
-export const pageToTake = (n: number, over: Partial<PageToTake> = {}): PageToTake => ({ chatId: treeId(0x700), messageId: treeId(0x710), proposalId: `p${n}`, documentType: 'feature', title: `Page ${n}`, summary: '', under: null, state: 'waits', of: null, created: null, suggestionIds: [], requirements: 4, criteria: 20, sources: 2, code: 3, checking: 0, isLookedAt: false, flag: null, flags: 0, ...over })
+export const pageToTake = (n: number, over: Partial<PageToTake> = {}): PageToTake => ({ chatId: treeId(0x700), messageId: treeId(0x710), proposalId: `p${n}`, documentType: 'feature', title: `Page ${n}`, summary: '', change: null, under: null, state: 'waits', of: null, sent: null, oneByOne: false, created: null, suggestionIds: [], requirements: 4, criteria: 20, sources: 2, code: 3, checking: 0, isLookedAt: false, flag: null, flags: 0, ...over })
 export const runSummary = (id: string, over: Partial<RecoveryRunSummary> = {}): RecoveryRunSummary => ({ id, kind: 'write', state: 'done', createdAt: AT, startedAt: AT, endedAt: AT, ...over }) as RecoveryRunSummary
 
 let next = 0
 export class ReportService {
   now: RecoveryReport
-  pages: PagesToTake = { projectId: treeId(0xa2), title: null, items: [pageToTake(1), pageToTake(2), pageToTake(3, { flag: { kind: 'contradicts', reason: 'said', anchor: null, text: 'x' } as PageToTake['flag'], flags: 1 })], more: 0, mayTake: true, whoMay: [] }
+  pages: PagesToTake = { projectId: treeId(0xa2), title: null, items: [pageToTake(1), pageToTake(2), pageToTake(3, { flag: { kind: 'contradicts', reason: 'said', anchor: null, text: 'x' } as PageToTake['flag'], flags: 1 })], more: 0, mayTake: true, whoMay: [], take: null }
   runs: RecoveryReportRun[] = [{ runId: RUN, createdAt: AT, endedAt: AT }, { runId: EARLIER, createdAt: '2026-12-12T09:00:00.000Z', endedAt: '2026-12-12T10:00:00.000Z' }]
   /** The finished work of the past (PAS-2): never read, and whether this person may let it be read. */
   past: { reading: object | null; allowed: string[] } = { reading: null, allowed: ['start'] }

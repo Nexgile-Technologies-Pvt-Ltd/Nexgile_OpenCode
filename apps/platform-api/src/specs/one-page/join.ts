@@ -40,7 +40,7 @@ import { createProjectDoc, deleteProjectDoc, lockProject } from '../project-docs
 import { projectWritingStandard } from '../templates.ts'
 import { allocateRuleIds } from '../rule-ids.ts'
 import { SPECS_RETENTION_DAYS, touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
-import { freeDesignName } from '../feature-designs/updates.ts'
+import { namesForDesign } from '../feature-designs/places.ts'
 import { enqueueReconcile } from '../work-items/queue.ts'
 import { headingsThere, moveBack, moveDocument, moveOn, moveSpec, moveTalk, moveTests, searchFollows } from './join-moves.ts'
 import { whyNot } from './join-reasons.ts'
@@ -302,7 +302,7 @@ async function move(env: JoinEnv, orgId: string, actor: SpecsChangeActor, joinId
         if (d.kind === 'requirements') await moveDocument(tx, { ...moving, from: d.id, to: now.featureId, ids: now.ids, headings: headingsThere(written, (await textOf(tx, now.featureId))!.markdown, now.ids) })
         else if (d.kind === 'design' && d.isWritten) {
           const [feature] = await tx.named('specs.one_page.join.feature')<{ name: string; title: string }>`select name, title from spec_documents where org_id = ${tx.orgId} and id = ${now.featureId}`
-          const [{ markdown }, name] = [(await textOf(tx, d.id))!, await freeDesignName(tx, now.projectId, feature!.name)]
+          const [{ markdown }, name] = [(await textOf(tx, d.id))!, (await namesForDesign(tx, now.projectId, { id: now.featureId, name: feature!.name }))[0] ?? feature!.name]
           const text = await designThere(tx, now, { spec: written, design: markdown, name })
           const design = await createProjectDoc(tx, env.specs, actor, now.projectId, { kind: 'system_design', scope: 'feature', featureId: now.featureId, name, title: feature!.title, compose: () => text })
           designId = design.id

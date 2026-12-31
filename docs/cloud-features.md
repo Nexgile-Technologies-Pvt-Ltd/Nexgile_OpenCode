@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-986 channels.
+994 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 777 | 0 |
+| Served by runner | 785 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 144 | |
@@ -1302,7 +1302,7 @@ Works in the cloud:
 
 ### chatContext
 
-4 channels: 4 work.
+5 channels: 5 work.
 
 Works in the cloud:
 
@@ -1312,6 +1312,7 @@ Works in the cloud:
 | `chatContext:status` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `chatContext:suggest` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `chatContext:checkFiles` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `chatContext:names` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 
 ### codebaseIndex
 
@@ -1392,7 +1393,7 @@ Works in the cloud:
 
 ### machine
 
-3 channels: 3 work.
+5 channels: 5 work.
 
 Works in the cloud:
 
@@ -1401,16 +1402,22 @@ Works in the cloud:
 | `machine:hold` | Served by runner | platform services only | MCH-1: stops the programs of the workspace for the moment in which its volume is copied for a thread, from platform-api's thread-machines service (runner only). |
 | `machine:release` | Served by runner | platform services only | MCH-1: lets the programs of the workspace go on, from platform-api's thread-machines service (runner only). |
 | `machine:load` | Served by runner | platform services only | MCH-1: how much of the processors, the memory and the disk of a thread's machine is in use, for its card, from platform-api's thread-machines service (runner only). |
+| `machine:thread` | Served by runner | platform services only | MCH-2: what a workspace asks of the machine of one of its threads (its chat, its files, its terminal), with the person and their role as the platform read them, from platform-api's thread-machines service (runner only). |
+| `machine:home` | Served by runner | platform services only | MCH-2: what the machine of a thread tells its workspace (its steps, its questions, its report), from platform-api's thread-machines service (runner only). |
 
 ### previews
 
-1 channels: 1 work.
+5 channels: 5 work.
 
 Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `previews:describe` | Served by runner | platform services only | SHW-1: which app of the workspace answers on a port, and whose it is, from platform-api's previews service (runner only). |
+| `previews:apps` | Served by runner | platform services only | SHW-2: every app that answers in the workspace, for the list to share one from, from platform-api's previews service (runner only). |
+| `previews:start` | Served by runner | platform services only | SHW-2: starts a shared app again as it was started before, when a visitor came and it does not run, from platform-api's previews service (runner only). |
+| `previews:comment` | Served by runner | platform services only | SHW-2: gives what a visitor of a shared app wrote to the chat of the app, as a message from outside, from platform-api's previews service (runner only). |
+| `previews:link` | Served by runner | platform services only | SHW-2: puts the address of a shared app into the text of its thread's pull request and into its report, or takes it out, from platform-api's previews service (runner only). |
 
 ### workbench
 
@@ -1783,7 +1790,7 @@ Works in the cloud:
 
 ### threads
 
-70 channels: 68 work, 2 not offered.
+71 channels: 69 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1830,6 +1837,7 @@ Works in the cloud:
 | `threads:prAction` | Served by runner | editor and up | As on the desktop. |
 | `threads:setPrSwitch` | Served by runner | editor and up | As on the desktop. |
 | `threads:getPrJobLog` | Served by runner | viewer and up | The lines around the failure of a failed job that a pull request card names, read from the Git host with the workspace's connection, secrets hidden (PRQ-8). |
+| `threads:getPrText` | Served by runner | viewer and up | The description of a pull request on a card, read from the Git host with the workspace's connection, and the template that it follows (PRQ-11). |
 | `threads:answerBudget` | Served by runner | editor and up | As on the desktop. |
 | `threads:answerAsk` | Served by runner | editor and up | As on the desktop. |
 | `threads:answerFolderRequest` | Served by runner | editor and up | As on the desktop. |

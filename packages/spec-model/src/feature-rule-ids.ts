@@ -11,7 +11,8 @@
  * This module writes ids into text, and settles the ids and numbers of a text an agent wrote. Pure and browser-safe.
  */
 import type { SpecLanguage } from './ears-languages.ts';
-import { isTouchUp, matchFeatureRules, parseFeatureRules, ruleKey, ruleSimilarity, splitRuleRef, type FeatureRule } from './feature-rules.ts';
+import { featureRuleSectionOf, isTouchUp, matchFeatureRules, parseFeatureRules, plainRuleText, ruleKey, ruleSimilarity, splitRuleRef, type FeatureRule } from './feature-rules.ts';
+import { headingOf, specLines } from './grammar/spec/lines.ts';
 import { requirementHeadingOf } from './requirement-form.ts';
 import { criterionIdFor, documentIdPrefix, ID_PREFIX_REGEX, idPrefixFromName, isStableRequirementId, parseStableCriterionId, parseStableRequirementId } from './requirement-ids.ts';
 
@@ -103,6 +104,29 @@ export function idsOfPassage(text: string): string[] {
     if (ref) out.add(ref);
   }
   return [...out];
+}
+
+/**
+ * DPH-7: the headings of requirements (`REQ-BSK-001: Find the basket again`, `Requirement 1: …`) of `after` that stand in none of the two
+ * sections of rules, and that `before` did not have there: they look like requirements, and nothing counts, tests or builds them.
+ */
+export function misplacedRequirements(before: string, after: string): string[] {
+  const had = new Set(requirementHeadingsOutside(before));
+  return requirementHeadingsOutside(after).filter((heading) => !had.has(heading));
+}
+
+function requirementHeadingsOutside(markdown: string): string[] {
+  const out: string[] = [];
+  let isIn = false;
+  for (const line of specLines(markdown)) {
+    const heading = headingOf(line);
+    if (!heading) continue;
+    if (heading.level <= 2) isIn = featureRuleSectionOf(line.text) !== null;
+    if (isIn) continue;
+    const { ref } = splitRuleRef(heading.text);
+    if ((ref && isStableRequirementId(ref)) || requirementHeadingOf(plainRuleText(heading.text))) out.push(plainRuleText(heading.text));
+  }
+  return out;
 }
 
 /** The ids of rules that a new text of a document left out, although the rule itself is still there. */

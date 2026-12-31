@@ -111,11 +111,11 @@ export function Differences({ before, after }: { before: readonly PartOfText[]; 
         kind === 'same' ? (
           shortened(text, at === 0, at === pieces.length - 1).toWellFormed()
         ) : kind === 'removed' ? (
-          <del key={at} className="bg-destructive-tint">
+          <del key={at} className="bg-destructive-tint px-0.5">
             {text}
           </del>
         ) : (
-          <ins key={at} className="bg-success-tint font-semibold">
+          <ins key={at} className="bg-success-tint px-0.5 font-semibold">
             {text}
           </ins>
         ),

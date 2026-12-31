@@ -52,6 +52,35 @@ export function tablesOfJson(text: string, name: string): JsonRead {
   }
 }
 
+/**
+ * The same file without the lists at these places, for somebody who has looked at its tables and wants some of them. What stays is as it was written, digit for digit, and a list
+ * goes with everything inside of it. The text is one that `tablesOfJson` has read.
+ */
+export function withoutLists(text: string, places: ReadonlySet<string>): string {
+  if (places.size === 0) return text
+  const copy = (from: JsonText, path: string): string => {
+    const [sign, start] = [from.next(), from.at]
+    const parts: string[] = []
+    if (sign === '{') {
+      from.object((name) => {
+        const place = path === '' ? name : `${path}.${name}`
+        from.next()
+        const value = copy(from, place)
+        if (!places.has(place)) parts.push(`${JSON.stringify(name)}:${value}`)
+      })
+      return `{${parts.join(',')}}`
+    }
+    // the items of a list lie at the place of the list. A list in a list is a cell, so nothing of it is a table
+    if (sign !== '[') { from.scalar(); return from.text.slice(start, from.at) }
+    from.list(() => void parts.push(copy(from, path)))
+    return `[${parts.join(',')}]`
+  }
+  const whole = new JsonText(text)
+  const made: string[] = []
+  while (whole.next() !== '') made.push(copy(whole, ''))
+  return made.join('\n')
+}
+
 /** The columns by which the rows of such a table belong to those of the one around it, by the names that both got. */
 export function linkUp({ within }: JsonTable, own: FoundTable, above: FoundTable): { column: string; of: string } | null {
   if (!within) return null

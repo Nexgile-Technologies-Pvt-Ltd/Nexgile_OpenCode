@@ -2,16 +2,18 @@
  * What an alert asks about, looked at now (OBS-4). Each question has an answer from the tables that the pages of the Console show too, so an alert never
  * says something that nobody finds there. docs/agents/alerts.md has a table of them.
  */
+import { fromSeverity } from '@nexgile/agent-spec/content-rules'
 import { rankOf } from '@nexgile/agent-spec/judges'
 import { SEVERITIES } from '@nexgile/agent-spec/schema'
 import type { BudgetToSee } from '../budgets/index.ts'
 import type { ConnectionTest, JsonObject } from '../contracts/index.ts'
 import { dayAfter, dayOf, hourOfDay } from '../ledger/index.ts'
 import { ASKED_WITHIN_MS } from '../models/states.ts'
+import { nameOfFind } from '../people/rules.ts'
 import { type DayOfAgent, finishedDays, isUnder } from '../quality/numbers.ts'
 import { RENEW_TROUBLE } from '../secrets/index.ts'
 import {
-  type AreaTx, countFailedRuns, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listKindDays, listLateSchedules, listModelTroubles, listQualityDays, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
+  type AreaTx, countFailedRuns, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listFoundByRules, listKindDays, listLateSchedules, listModelTroubles, listQualityDays, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
   type TriesToTell,
 } from '../store/index.ts'
 import type { AlertWhen } from './rule.ts'
@@ -100,6 +102,13 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
       if (percent <= when.percent * FINE_BELOW) return nothing
       const found = { percent: round1(percent), failed, ended, ...(most && { most: `${most.package}.${most.workflow}` }) }
       return known([{ about: named(when), found, since: null, ...(percent <= when.percent && { isNear: true as const }) }])
+    }
+    case 'rule_found': {
+      const found = await listFoundByRules(tx, { from: ago(when.withinMinutes * MINUTE), to: now, severities: fromSeverity(when.from), package: when.package, agent: when.agent })
+      return known(found.filter((one) => (when.rule === undefined || nameOfFind(one) === when.rule || one.rule === when.rule) && one.runs + one.notLetIn >= when.atLeast).map((one): Cause => ({
+        about: { ...named(when), what: one.what, rule: one.rule }, since: one.firstAt,
+        found: { name: nameOfFind(one), severity: one.severity, follows: one.follows, runs: one.runs, notLetIn: one.notLetIn, last: one.lastAt.toISOString(), ...(one.lastRun !== null && { run: one.lastRun }) },
+      })))
     }
     case 'run_slow': {
       const slow = await listSlowRuns(tx, when, { from: ago(SLOW_WITHIN_MS), now, limitMs: when.seconds * 1000 })

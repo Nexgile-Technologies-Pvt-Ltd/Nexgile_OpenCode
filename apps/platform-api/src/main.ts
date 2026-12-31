@@ -48,6 +48,8 @@ import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
 import { registerCommitsSink } from './modules/git/person/commits.ts'
 import { registerPersonGitHooks, registerPersonGitJobs } from './modules/git/person/jobs.ts'
+import { registerPersonSourceHooks } from './modules/person-sources/hooks.ts'
+import { registerSourceSignInsExportPart } from './modules/person-sources/privacy.ts'
 import { registerTokenJobs } from './modules/git/token-jobs.ts'
 import { registerTokenValidateJobs } from './modules/git/token-validate.ts'
 import { registerFlagJobs } from './flags/jobs.ts'
@@ -120,6 +122,9 @@ import { registerRecoveryJobs } from './specs/recovery/jobs.ts'
 import { recoveryPlanEnv, recoveryWorkEnv } from './specs/recovery/routes.ts'
 import { registerRecoveryWork } from './specs/recovery/work.ts'
 import { registerFlagsJob } from './specs/flags/job.ts'
+import { registerSettledJob, startSettled } from './specs/flags/settled.ts'
+import { pageTakesEnv } from './specs/page-takes/env.ts'
+import { registerPageTakesJob } from './specs/page-takes/job.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
 import { prSyncEnv, registerPrSyncJobs, repositoryIsBack, startPrSync } from './specs/github/pr-sync.ts'
@@ -670,6 +675,12 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     removePersonGit()
     await deps.personGit.settled()
   })
+  // CTL-7: and so are the sign-ins that they had at sources with their own account
+  const removePersonSources = once(() => registerPersonSourceHooks(deps.personSources))
+  deps.lifecycle.onShutdown('person_sources.hooks', async () => {
+    removePersonSources()
+    await deps.personSources.told()
+  })
   const studioRegistryOn = (orgId: string): boolean => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.lib', { orgId })
   // LIB-1: nobody answers any more for the agents of somebody who is no member, and the Owners and Admins hear so
   const removeLeavers = once(() => registerStudioRegistryLeavers({ notifier: deps.notifier, enabled: studioRegistryOn }))
@@ -740,7 +751,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     webSockets.register(deps.ownMachines.doors.route)
     // SHW-1: the WebSockets of the apps that run in workspaces
     const previews = previewsDoor(deps)
-    if (previews) webSockets.register(previewSocketRoute(previews))
+    if (previews) {
+      webSockets.register(previewSocketRoute(previews))
+      void previews.listen()
+      deps.lifecycle.onShutdown('previews.listener', () => previews.close())
+    }
     await gw.start()
     // Closes every browser connection with 4108 and its runner connection with 1001, then marks the rows closed.
     deps.lifecycle.onShutdown('gateway.connections', () => gw.shutdown())
@@ -768,6 +783,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-04: after each new revision, suggestions whose marks are gone become outdated (where the rooms are)
     const stopSuggestions = startSuggestions(suggestionsEnv(deps))
     deps.lifecycle.onShutdown('specs.suggestions', async () => stopSuggestions())
+    // DGN-3: a design that says of a decided flag that it is open hears of the decision, also when its text came in later
+    const stopSettled = startSettled(deps)
+    deps.lifecycle.onShutdown('specs.flags.settled', async () => stopSettled())
     // SAG-01: agent jobs (created by the API; dispatched and waited for by the worker, which writes their suggestions)
     registerDocumentJobKinds()
     configureAgentJobs(agentJobsEnvOf(deps))
@@ -1399,6 +1417,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // AUT-1: the addresses that a person made for tasks
     registerTaskAddressesExportPart()
     registerInnerSystemsExportPart()
+    // CTL-7: where a person signed in with their own account
+    registerSourceSignInsExportPart()
     // MCH-1: the machines of threads that a person started or asked to keep
     registerThreadMachinesExportPart()
     registerTestsExportPart()
@@ -1495,6 +1515,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerReportJobs(registry, () => weighEnv(deps))
     // SOU-2: the flags of a page that Create could not finish
     registerFlagsJob(registry, () => configuredAgentChatEnv() ?? agentChatEnvOf(deps))
+    // DGN-3: a flag that was decided is suggested in the design that calls it open
+    registerSettledJob(registry, () => configuredAgentChatEnv() ?? agentChatEnvOf(deps))
+    // BIG-3: many pages that one press took over, or takes back
+    registerPageTakesJob(registry, () => pageTakesEnv(deps))
     registerRuleVerdictJobs(registry, () => ruleVerdictsEnv(deps))
     registerDepthCheckJobs(registry, () => depthCheckEnv(deps))
     // RUL-7: what changed in the code since the rules of the features were read, and the agent's reading of it

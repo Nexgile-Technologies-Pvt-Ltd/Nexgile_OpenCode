@@ -103,10 +103,9 @@ docker run -d --name nexgile-machine --restart unless-stopped --network host \
   --group-add "$(stat -c %g /var/run/docker.sock)" -v /var/run/docker.sock:/var/run/docker.sock \
   -v /var/lib/nexgile-machine:/var/lib/nexgile-machine -v /etc/nexgile-machine:/etc/nexgile-machine:ro nexgile/machine:1.0.0
 docker exec nexgile-machine nexgile-machine pair NXM-…
-docker restart nexgile-machine
 ```
 
-The state folder has the same path inside and outside, because Docker is told of files in it. `--network host` is how the program reaches the workspaces on this machine's own
+It waits until it is paired, and then works. The state folder has the same path inside and outside, because Docker is told of files in it. `--network host` is how the program reaches the workspaces on this machine's own
 address (127.0.0.1); it opens no port. On a machine with AppArmor (Debian, Ubuntu, SUSE) the container cannot load the profile of the workspaces, so do it once, and after each
 start of the machine: `sudo bash /var/lib/nexgile-machine/security/load-apparmor.sh`. The service does it by itself.
 
@@ -270,7 +269,7 @@ keys, tokens or anything that a workspace wrote.
 | --- | --- |
 | The machine sleeps, or its network is away | Workspaces go on. It is connected again within seconds of the network being back, also from another address. |
 | Its clock is wrong | More than a minute off it gets no new workspace, because tokens end by the clock. `status` says by how much. Set up the time service of the system. |
-| Its disk is full | It gets no new workspace. Delete workspaces that nobody needs, or give Docker's folder a larger disk. |
+| Its disk is full | It gets no new workspace. Give Docker's folder a larger disk, or delete workspaces that nobody needs: the disk of a deleted one goes seven days later, as in our cloud. |
 | It was cloned | The copy is refused. Take `/var/lib/nexgile-machine` off the copy and pair it with a key of its own. |
 | Its certificate ended, after 30 days away | Make a key for this machine again. It keeps its name and its workspaces. |
 | It is gone for good | Remove it on the page. Its workspaces say so and can be deleted. What was pushed is on your Git server. |
@@ -295,8 +294,8 @@ disks until somebody types `remove`.
 - Snapshots lie on the machine, and a disk that breaks takes them along. Nothing is copied to another region.
 - We see no figures and no logs of its runner beyond its state.
 - A person's own workspace of Cowork and the workspaces of agents of a project run in our cloud.
-- Systems inside your network that the relay names ([inner-systems.md](inner-systems.md)) are reached as from every workspace, through the relay. From a machine that stands in the same network the
-  direct way of `network.reach` is shorter.
+- Systems inside your network that a relay names ([inner-systems.md](inner-systems.md)) are not reached through us: `network.reach` and `network.only` of the machine say what is, and nothing goes around
+  them.
 
 ## Releasing a version
 

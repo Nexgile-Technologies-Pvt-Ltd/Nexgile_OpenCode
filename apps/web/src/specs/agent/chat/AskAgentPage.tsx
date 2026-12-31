@@ -23,6 +23,7 @@ import { ProjectFrame } from '../../components/ProjectFrame'
 import { SPECS_PANEL } from '../../components/SpecsScreen'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/ProjectHomePage'
+import { canManageKnowledge } from '../../knowledge/model'
 import { seesLess } from '../../permissions'
 import { AskAgent } from './AskAgentPanel'
 import { chatStoreFor, type ChatClient } from './store'
@@ -85,7 +86,7 @@ function ProjectChats({ org, project, client }: { org: CurrentOrg; project: Spec
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="ask" own={{ fact: t('specs.agent.chat.fact') }}>
       <div className={`${SPECS_PANEL} min-w-0`} data-project-ask="">
-        <AskAgent store={store} place={place} readiness={readiness} layout="split" changes={changes} pick={pick} skills={skills} share={share} part={part} models={pick} canDownload={typeof client.download === 'function'} />
+        <AskAgent store={store} place={place} readiness={readiness} layout="split" changes={changes} pick={pick} skills={skills} share={share} part={part} mayKeep={canManageKnowledge({ projectRole: project.myRole }) && !part} models={pick} canDownload={typeof client.download === 'function'} />
       </div>
     </ProjectFrame>
   )

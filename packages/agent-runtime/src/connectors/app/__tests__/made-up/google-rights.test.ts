@@ -3,9 +3,11 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import { rightsOf } from '@nexgile/agent-connectors/schema'
 import { describe, expect, test } from 'bun:test'
 import type { JsonObject } from '../../../../contracts/index.ts'
-import { ADAM, APP, EDDIE, googleWorld, MIA } from './google-world.ts'
+import { docsInputs } from './google-docs-inputs.ts'
+import { docsWorld } from './google-docs-world.ts'
+import { ADAM, APP, EDDIE, MIA } from './google-world.ts'
 
-const w = googleWorld()
+const w = docsWorld()
 const app = APPS[APP]!
 const mail = async (): Promise<any> => w.tell('mail', { to: 'mia', from: 'otto', subject: 'Invoice', text: 'Please pay.' })
 const file = async (more: JsonObject = {}): Promise<string> => (await w.tell('file', { in: 'mia', name: 'Offer', ...(more.type === undefined && { text: 'x' }), ...more })).id
@@ -33,6 +35,7 @@ const INPUT: Record<string, () => Promise<JsonObject>> = {
   'trash-file': async () => ({ file: await file() }), 'restore-file': async () => ({ file: await file() }),
   'list-tabs': async () => ({ file: await sheet() }), 'read-rows': async () => ({ file: await sheet() }), 'add-rows': async () => ({ file: await sheet(), rows: [{ cells: [{ column: 'Name', text: 'x' }] }] }), 'change-cells': async () => ({ file: await sheet(), cells: [{ row: 2, column: 'Name', text: 'x' }] }),
   'put-cells-back': async () => ({ file: await sheet(), cells: [{ row: 2, column: 'A', text: 'x' }] }), 'find-places': async () => ({ template: await file({ type: 'document', text: '{{a}}' }) }), 'fill-template': async () => ({ template: await file({ type: 'document', text: '{{a}}' }), name: 'New', values: [{ place: 'a', value: 'b' }] }),
+  ...docsInputs(w),
 }
 const draft = async (): Promise<string> => (await w.google.call(await w.google.asPerson('mia', 'gmail.modify'), 'POST', 'gmail.googleapis.com/gmail/v1/users/me/drafts', { message: { raw: Buffer.from('Subject: x\r\n\r\nx').toString('base64url') } })).body.id
 const shorts = (rights: readonly string[]): string[] => rights.map((one) => one.replace('https://www.googleapis.com/auth/', ''))
@@ -93,4 +96,29 @@ test('a person who signs in for themselves cannot work as somebody else', async 
   await w.signIn('mia', 'gmail.modify')
   expect(await w.ask('find-mails', { person: MIA })).toMatchObject({ kind: 'done' })
   expect(await w.ask('find-mails', { person: EDDIE })).toMatchObject({ kind: 'not_sent' })
+})
+
+describe('who else has written into a document', () => {
+  const text = 'The price is 5 EUR.\n\nThe end.'
+  /** A paragraph that stands elsewhere by now, because Eddie has written above it. */
+  const changed = async (): Promise<any> => {
+    const document = await w.shared(text)
+    const block = await w.mark(document, 'The price')
+    return { document, change: async () => { await w.tell('type_in_document', { document, text: 'New.\n', at: 'start', by: 'eddie' }); return (await w.ask('replace-text', { document, block, find: '5 EUR', text: '6 EUR' })) as any } }
+  }
+  test('is said by name where the connection reads files anyway', async () => {
+    Object.assign(w.settings, { actions: ['read-document', 'replace-text', 'read-file'], starts: [] })
+    expect((await (await changed()).change()).output).toMatchObject({ count: 1, changedBy: 'Eddie Editor', changedAt: expect.any(String) })
+  })
+  test('is left out where it does not, and nobody hears of a right that is missing: the change is the same', async () => {
+    Object.assign(w.settings, { actions: ['read-document', 'replace-text'], starts: [] })
+    const { kind, output, notes } = await (await changed()).change()
+    expect([kind, output.count, output.moved.length, output.changedBy, output.changedAt]).toEqual(['done', 1, 1, undefined, undefined])
+    expect(JSON.stringify(notes ?? [])).not.toContain('right')
+  })
+  test.each([[['documents', 'drive.readonly'], 'Eddie Editor'], [['documents'], undefined]] as Array<[string[], string | undefined]>)('and with the account of a person who gave %p', async (scopes, name) => {
+    const one = await changed()
+    await w.signIn('mia', ...scopes)
+    expect((await one.change()).output.changedBy).toBe(name)
+  })
 })

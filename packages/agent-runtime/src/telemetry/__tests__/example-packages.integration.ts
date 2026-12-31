@@ -182,7 +182,8 @@ describe('the example packages', () => {
     // `judged-desk` and `severe-desk` are desks with ready judges, which only the tests ask, and what they do is in `helpdesk` and `letters`
     // what `closed-tickets` keeps in a base and what `turnover` draws beside a chat stand in the record only: spans.ts makes nothing of `knowledge.kept` and `sheet.made`
     // what the shell of `data-delivery`, `many-repositories` and `small-repair` does stands in the record only too: spans.ts makes nothing of the events of a workbench. `service-answers` searches its knowledge as `knowledge` does
-    const others = ['bulk-order', 'claims', 'closed-tickets', 'contract-changes', 'credit-check', 'data-delivery', 'delays', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judged-desk', 'judges', 'knowledge', 'lending', 'many-repositories', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'price-check', 'region', 'sales', 'servers', 'service-answers', 'severe-desk', 'signed-contract', 'small-repair', 'supplier-claims', 'supplier-portal', 'talks', 'targets', 'tasks', 'turnover', 'waiting-orders']
+    // what `product-pages` writes is told as the files of `everything` are: with the kind of the step, and no word of the file
+    const others = ['bulk-order', 'claims', 'closed-tickets', 'contract-changes', 'credit-check', 'data-delivery', 'delays', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judged-desk', 'judges', 'knowledge', 'lending', 'many-repositories', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'price-check', 'product-pages', 'region', 'sales', 'servers', 'service-answers', 'severe-desk', 'signed-contract', 'small-repair', 'supplier-claims', 'supplier-portal', 'talks', 'targets', 'tasks', 'turnover', 'waiting-orders']
     expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'letters', 'refund', 'smallest', ...others].sort())
   })
 
@@ -192,8 +193,8 @@ describe('the example packages', () => {
     expect(known.size).toBe(2)
     logs = new LogSender({ target: { url: collector.url, headers: {}, tls: {} }, service: { version: '1', instance: 'one' }, clock: w.clock })
 
-    // This one is written to be read. Two of its steps cannot run without an amount, and one keeps nothing of what it hears
-    const runnable = [['with: { country: DE }', 'with: { country: DE, amount: "40.00" }'], ['action: close-order\n    with: { orderId: a }', 'action: close-order\n    with: { orderId: a, amount: "40.00" }'], ['output: { type: object, properties: {} }', 'output: { type: object, properties: { from: { type: string } } }']]
+    // This one is written to be read. Two of its steps cannot run without an amount, one keeps nothing of what it hears, and one takes a letter for a picture
+    const runnable = [['with: { country: DE }', 'with: { country: DE, amount: "40.00" }'], ['action: close-order\n    with: { orderId: a }', 'action: close-order\n    with: { orderId: a, amount: "40.00" }'], ['output: { type: object, properties: {} }', 'output: { type: object, properties: { from: { type: string } } }'], ['photo: "${steps.letter.output.file}"', 'photo: null']]
       .reduce((text, [from, to]) => { expect(text).toContain(from!); return text.replace(from!, to!) }, readFileSync(join(FIXTURES, 'everything/workflows/everything.yaml'), 'utf8'))
     const packages = {
       refund: example('refund'),

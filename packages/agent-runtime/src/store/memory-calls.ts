@@ -49,6 +49,15 @@ export async function noteMemoryCalls(tx: AreaTx, calls: readonly NewMemoryCall[
     on conflict do nothing`
 }
 
+/** A word or a model has said what these entries are. It is one line for each agent, however long the work of this number takes, and it counts along. */
+export async function noteKindsGiven(tx: AreaTx, { job, package: name, agent, entries }: { job: number; package: string; agent: string; entries: readonly MemoryEntryVersion[] }, at: Date): Promise<void> {
+  const named = JSON.stringify(entries.slice(0, MOST_NAMED).map((one) => [one.memory, one.number, one.version]))
+  await sqlOf(tx)`
+    insert into agent_memory_calls as c (area_id, id, at, by, package, agent, did, why, count, entries)
+    values (${tx.area}, ${`memory-kinds-${job}-${name}/${agent}`}, ${at}, 'runtime', ${name}, ${agent}, 'changed', 'kinds', ${entries.length}, ${named}::text::jsonb)
+    on conflict (area_id, id) do update set at = excluded.at, count = c.count + excluded.count`
+}
+
 /** What people have just begun to delete together, for each agent by itself. */
 export async function noteMemoryDeletion(tx: AreaTx, { id, what, person, at }: { id: string; what: string; person: string; at: Date }): Promise<void> {
   await sqlOf(tx)`

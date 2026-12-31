@@ -6,7 +6,7 @@ import { describe, expect, it } from 'bun:test'
 import { LogReader } from '@nexgile/shared/threads/check-logs'
 import type { HostJob, JobLog, LogLines, RequestJobs } from '@nexgile/shared/threads/failed-jobs'
 import { readJobLog } from '@nexgile/shared/threads/read-job-log'
-import { cardJobLog, failedChecksAnswer, failedLogs, readCardJob, type OwnRequest } from './failed-checks'
+import { cardJobLog, failedChecksAnswer, failedLogs, readCardJob, readCardPr, type OwnRequest } from './failed-checks'
 import { ThreadGitHub, type CommandRunner, type PrAddress } from './github'
 
 const MR: PrAddress = { number: 12, url: 'https://gitlab.com/acme/shop/-/merge_requests/12', repo: 'acme/shop' }
@@ -68,6 +68,12 @@ describe('the tool failed_checks', () => {
     const long = await failedChecksAnswer(host([job(1)], { logs: { 1: Array.from({ length: 5_000 }, (_, i) => `Error: number ${i} ${'x'.repeat(400)}`).join('\n') } }), [OWN], { job: '1' })
     expect(long.length).toBeLessThanOrEqual(12_000)
     expect(long.length).toBeGreaterThan(8_000)
+    // the failed tests of the host's report beside a log that is as long as it may be
+    const full = { prJobs: async () => ({ jobs: [job(1)] }), prJobLog: async (): Promise<JobLog> => ({ part: { text: `${'y'.repeat(12_000)}\nthe last line`, lines: 2, isWhole: false, hasSign: true }, tests: Array.from({ length: 30 }, (_, i) => ({ name: `test ${i}`, message: 'z'.repeat(900) })) }) }
+    const both = await failedChecksAnswer(full, [OWN], { job: '1' })
+    expect(both.length).toBeLessThanOrEqual(12_000)
+    expect(both).toContain('- test 0')
+    expect(both).toContain('the last line')
   })
 
   it('gives the lines that are asked for, at most 400 of them, with their secrets hidden too', async () => {
@@ -159,6 +165,8 @@ describe('what the card of a request shows', () => {
     for (const [wrong, field] of [[undefined, 'number'], [{ number: '12', name: 'u' }, 'number'], [{ number: 1.5, name: 'u' }, 'number'], [{ number: 1 }, 'name'], [{ number: 1, name: ' ' }, 'name'], [{ number: 1, name: 'u'.repeat(1_001) }, 'name'], [{ number: 1, name: 'u', url: 5 }, 'url'], [{ number: 1, name: 'u', folder: [] }, 'folder']] as const) {
       expect(() => readCardJob(wrong)).toThrow(`"${field}"`)
     }
+    expect(readCardPr({ number: 12, folder: '/f', name: 'x' })).toEqual({ number: 12, folder: '/f' })
+    for (const wrong of [null, {}, { number: 0 }, { number: -1 }, { number: Number.NaN }, { number: 1, folder: ' ' }, { number: 1, folder: 'f'.repeat(4_097) }]) expect(() => readCardPr(wrong)).toThrow(/"(number|folder)"/)
   })
 })
 

@@ -115,6 +115,8 @@ export interface RunnerCallOptions {
   startingMs?: number
   /** Ends that wait: the call rejects with `disconnected` (`stopped`). */
   signal?: AbortSignal
+  /** Such calls come several times in a second: one that succeeded is counted, and gets no line in the log (MCH-2). */
+  isOften?: boolean
 }
 
 export interface SubscribeRunnerOptions extends Omit<RunnerCallOptions, 'timeoutMs' | 'startingMs'> {
@@ -269,8 +271,9 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
     return { service: entry ? service : 'unknown', channel: known ? channel : 'other', outcome }
   }
 
-  function record(target: RunnerCallTarget, service: string, channel: string, actSub: string | null, runnerInstanceId: string | null, started: number, outcome: string, detail: string | null, count = true): void {
+  function record(target: RunnerCallTarget, service: string, channel: string, actSub: string | null, runnerInstanceId: string | null, started: number, outcome: string, detail: string | null, count = true, isLogged = true): void {
     if (count) o.metrics.runnerPlatformCalls.inc(metricLabels(service, channel, outcome))
+    if (!isLogged) return
     const fields = {
       event: 'runner.platform_call',
       platform_service: service.slice(0, 64),
@@ -515,7 +518,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
           release(conn)
         }
       })
-      record(target, service, channel, actSub, runnerInstanceId, started, 'ok', null)
+      record(target, service, channel, actSub, runnerInstanceId, started, 'ok', null, true, !opts.isOften)
       return result
     } catch (err) {
       const failed = runnerCallErrorOf(err, channel)

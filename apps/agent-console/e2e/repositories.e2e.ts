@@ -185,17 +185,32 @@ test('nobody says yes before the text and the lines stand there, neither beside 
   const page = await at.as(others, 'Tom Team', ['operator', 'shop-team'])
   const [asked] = await at.events('approval.asked')
   const yes = page.getByRole('button', { name: 'Open a pull request' })
-  // the lines wait for as long as the test wants, as on a slow line
-  let goOn = () => {}
-  const isSlow = new Promise<void>((resolve) => { goOn = resolve })
-  await page.route(/\/approvals\/[^/]+\/change$/, async (route) => { await isSlow; await route.continue() })
+  const no = page.getByRole('button', { name: /^No/ })
+  // the lines come late as on a slow line, then the Runtime makes a mistake, and then it is well again
+  let line: 'slow' | 'broken' | 'well' = 'slow'
+  let isLate = Promise.withResolvers<void>()
+  await page.route(/\/approvals\/[^/]+\/change$/, async (route) => {
+    if (line === 'slow') await isLate.promise
+    if (line === 'broken') return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'It broke' } }) })
+    return route.continue()
+  })
   for (const address of [`${bench.address}/areas/repairs-slow/inbox/${asked.approvalId}`, at.bench]) {
+    line = 'slow'
+    isLate = Promise.withResolvers()
     await page.goto(address)
     await expect(page.locator('main')).toContainText('Written by the agent "Repairer" in the run')
-    await expect(yes).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'No', exact: true })).toHaveCount(0)
+    await expect(page.locator('main')).toContainText('The changed lines come…')
+    expect([await yes.count(), await no.count()]).toEqual([0, 0])
+    // the mistake is said in their place, still nobody can say yes, and a press asks again
+    line = 'broken'
+    isLate.resolve()
+    await expect(page.getByRole('alert').filter({ hasText: 'Something went wrong in the Runtime.' })).toBeVisible()
+    expect([await yes.count(), await no.count()]).toEqual([0, 0])
+    await expectAccessible(page)
+    line = 'well'
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await expect(no).toBeVisible()
   }
-  goOn()
   // it comes under everything that is to be read, and a press in the same moment is still the second click of the page before
   await expect(yes).toBeVisible()
   await page.waitForTimeout(800)

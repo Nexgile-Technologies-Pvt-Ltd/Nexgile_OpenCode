@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_FINDING_LIMITS as L, type StudioAgentFinding } from '@nexgile/platform-client'
 import { browserTimeZone, formatDay } from '../../format'
@@ -49,7 +50,7 @@ export function GiveForm({ client, orgId, finding, mayEdit, onChanged }: GiveFor
   const form = useRef<HTMLFormElement>(null)
   // the button that was pressed goes with what was changed
   useEffect(() => {
-    if (isSaved && (document.activeElement === null || document.activeElement === document.body)) form.current?.querySelector<HTMLElement>('[data-give-to]')?.focus()
+    if (isSaved && isFocusLost()) form.current?.querySelector<HTMLElement>('[data-give-to]')?.focus()
   }, [isSaved])
   const today = localDay(serverNow())
   const givenTo = finding.givenTo?.id ?? null

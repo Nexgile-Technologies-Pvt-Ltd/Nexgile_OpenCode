@@ -12,6 +12,8 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 
 ## Roles and the permission matrix
 
+These are the built-in roles. Roles that an organisation puts together itself, from a list of rights, are in [roles.md](roles.md).
+
 | Action | owner | admin | editor | viewer |
 |---|---|---|---|---|
 | `org.read`, `member.list`, `repo.list`, `workspace.list` | ✓ | ✓ | ✓ | ✓ |
@@ -22,6 +24,7 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `member.invite`, `member.remove`, `member.role.update` | ✓ | ✓ (not to or from owner) | | |
 | `guest.manage` (see every guest, end their access, set the rules for them; SGN-2, [../specs/guests.md](../specs/guests.md)) | ✓ | ✓ | | |
 | `git.installation.manage`, `secret.org.manage`, `usage.read`, `api_token.service.manage` | ✓ | ✓ | | |
+| `role.manage` (make, change, give and take the organisation's own roles; CTL-3, [roles.md](roles.md)) | ✓ | ✓ | | |
 | `audit.read` (read and export the audit log, [audit-log.md](audit-log.md)) | ✓ | ✓ | auditor | auditor |
 | `knowledge.connect` (connect the organisation's document systems, and check, pause and remove a connection; SRC-2) | ✓ | ✓ | | |
 | `org.export` (download the organisation's data; OPS-07) | ✓ | ✓ | | |
@@ -123,6 +126,8 @@ Rules that depend on the person acted on are checked by the handlers after `auth
   `owner_protected`);
 - owners and admins set a deputy for a member who is away (SGN-8, [../specs/deputies.md](../specs/deputies.md)). The deputy
   gets no role by it: they approve where their own role lets them.
+- nobody gives more than they have: whoever changes people, invites them or makes a token through an [own role](roles.md) gives only a built-in role whose rights they have
+  themselves (403 `forbidden`, `details.reason: 'right_missing'`), and changes nobody who is an Owner or an Admin (`member_protected`).
 
 ## How `authorize()` decides
 
@@ -198,6 +203,7 @@ memberships (`apps/platform-api/test/authorize.integration.ts`, which prints it;
 | `orgs.coworkSpecs.get` / `orgs.coworkSpecs.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/cowork-specs` `{ enabled }` | `org.read` / `org.update` | CWK-1: whether Cowork workspaces know the spec projects of their repositories by themselves (on in a new organisation; [cowork-specs-access.md](../security/cowork-specs-access.md)); audited `org.cowork_specs_changed` `{ enabled }` when it changes |
 | `orgs.describePictures.get` / `orgs.describePictures.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/describe-pictures` `{ enabled }` | `org.read` / `org.update` | DRD-8: whether the Specs agent may look at the pictures inside knowledge files (off until an owner or admin turns it on, since they go to the organisation's AI provider); audited `org.describe_pictures_changed` `{ enabled }` when it changes |
 | `orgs.refuseSecretFiles.get` / `orgs.refuseSecretFiles.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/refuse-secret-files` `{ enabled }` | `org.read` / `org.update` | DRD-9: whether a knowledge file with a line that looks like a secret is refused as a whole (off in a new organisation: the line is hidden and the rest is read, [knowledge.md](../specs/knowledge.md#lines-that-look-like-a-secret)); audited `org.refuse_secret_files_changed` `{ enabled }` when it changes |
+| `orgs.acceptOneByOne.get` / `orgs.acceptOneByOne.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/accept-one-by-one` `{ enabled }` | `org.read` / `org.update` | BIG-3: whether the pages of a spec that the agent wrote are accepted one by one, and left out of **Accept all without a flag** (off in a new organisation, [ask-the-agent.md](../specs/ask-the-agent.md#take-over-what-the-agent-wrote)); audited `org.accept_one_by_one_changed` `{ enabled }` when it changes |
 | `orgs.keepRecordings.get` / `orgs.keepRecordings.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/keep-recordings` `{ enabled }` | `org.read` / `org.update` | DRD-14: whether the recording of a meeting is kept beside its transcript (off in a new organisation: it is deleted once the transcript is there, [knowledge.md](../specs/knowledge.md#recorded-meetings)); audited `org.keep_recordings_changed` `{ enabled }` when it changes |
 | `orgs.realTestData.get` / `orgs.realTestData.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/real-test-data` `{ enabled }` | `org.read` / `test_data.real` | OLD-8: whether owners may bring the data of real people into the tests of a project (off in a new organisation; what is there already stays until its last day, [test-data.md](../specs/test-data.md#real-data)); audited `org.real_test_data_changed` `{ enabled }` when it changes |
 | `orgs.domainJoin.get` / `orgs.domainJoin.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/domain-join` `{ role, onlyHere }` | `org.sso.manage` | the role people get who join by the domain of their address (`editor` or `viewer`), or null: nobody joins so, which is the start; and whether people of the domains are [kept in the organisation](#keeping-the-people-of-a-domain-in-the-organisation) (`onlyHere`, left as it is when it is not sent). Needs `features.sso`; sign-in within 5 minutes to change it |

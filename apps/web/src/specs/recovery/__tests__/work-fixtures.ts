@@ -47,7 +47,7 @@ export const newWork = (over: Partial<RecoveryWork> = {}): RecoveryWork =>
       helper(2, 'Invoices', { state: 'waiting', doing: null, startedAt: null, done: 0 }),
       helper(9, null, { kind: 'check', areaId: null, version: null, doing: { what: 'check', name: null, since: minute(12) }, wanted: null, done: 0 }),
     ],
-    features: { written: 0, all: 6 }, product: { written: 3, all: 4 }, rules: { checked: 0, all: 12 }, ...over,
+    features: { written: 0, all: 6 }, product: { written: 3, all: 4 }, rules: null, ...over,
   })
 export const NEW_PAGES: RecoveryWrittenPage[] = [
   written(1, 'Invoices', { requirements: 6, criteria: 51, edges: 20 }),

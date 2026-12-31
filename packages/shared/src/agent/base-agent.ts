@@ -28,7 +28,7 @@ import type { FileAttachment } from '../utils/files.ts';
 import { expandPath } from '../utils/paths.ts';
 import { buildTransferredSessionContext } from './conversation-summary.ts';
 import { createdPrUrl } from '../pr-watch/rules.ts';
-import { getSessionReadScope, getSessionScopedToolCallbacks, isSessionKeptApart, isSpecsAgentSession, isVerbatimSession, noteDelegatedModelTurn } from './session-scoped-tool-callback-registry.ts';
+import { getSessionReadScope, getSessionScopedToolCallbacks, isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isVerbatimSession, noteDelegatedModelTurn } from './session-scoped-tool-callback-registry.ts';
 import type { ThinkingLevel } from './thinking-levels.ts';
 import type { AgentProfile } from '@nexgile/session-tools-core';
 import { DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from './thinking-levels.ts';
@@ -2623,6 +2623,8 @@ ${formattedMessages}
   protected buildSkillListTurnContext(message: string, attachments?: FileAttachment[]): string | null {
     if (this.isMiniAgent()) return null;
     if (/^\/compact(\s|$)/i.test(message.trim())) return null;
+    // it has no tool to read a skill with, and all it needs is in its prompt
+    if (isPromptOnlySession(this.config.session?.id)) return null;
     try {
       const workspaceRoot = this.config.workspace?.rootPath;
       if (!workspaceRoot) return null;

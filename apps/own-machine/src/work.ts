@@ -5,11 +5,15 @@
  * - Everything may come twice: the platform asks again when the connection broke before the answer. So what concerns one workspace is done one after the other, and
  *   a `delete` that comes while its `wake` still works finds what that makes.
  * - Which image a runner starts from is this machine's to say (`mayUse`): the platform names the one that this machine reported.
- * - A WebSocket goes to the runner's own port on this machine, with the token that the platform signed. The runner checks it as everywhere.
+ * - A WebSocket goes to the runner's own port on this machine, with the token that the platform signed, and so does a visitor of an app in the workspace. The
+ *   runner checks both as everywhere.
  */
+import { PREVIEW_CALL_PREFIX } from '@nexgile/platform-client/internal'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { CallAnswer, HealthAnswer, MachineCall, readAs, WS_HEADERS, WS_OPENED, type CallFailure, type CallResult, type MachineSpec, type MachineWork } from '../../platform-api/src/modules/own-machines/wire/messages.ts'
+import { answerThrough } from '../../platform-api/src/modules/own-machines/wire/http.ts'
+import { CallAnswer, HealthAnswer, headersToPassOn, MachineCall, openedWith, PreviewAsk, readAs, WS_HEADERS, WS_OPENED, type CallFailure, type CallResult, type MachineSpec, type MachineWork, type PreviewAnswer } from '../../platform-api/src/modules/own-machines/wire/messages.ts'
 import { CLOSED, type MuxStream } from '../../platform-api/src/modules/own-machines/wire/mux.ts'
+import { firstOf, tieClient } from '../../platform-api/src/modules/own-machines/wire/sockets.ts'
 import type { RunnerEndpoint, RunnerProvider, RunnerSpec } from '../../platform-api/src/modules/runners/provider.ts'
 import { snapshotTags, SnapshotError, type VolumeSnapshots } from '../../platform-api/src/modules/runners/volume-snapshots.ts'
 import type { Asked } from './line.ts'
@@ -27,10 +31,8 @@ export interface Machine {
 
 const OPEN_MS = 10_000
 const HEALTH_MS = 5_000
-/** So much may wait on its way to a browser that does not take it. */
-const WAITING_BYTES = 32 * 1024 * 1024
-/** As much may wait on its way to a runner before the next message is taken. */
-const TO_RUNNER_BYTES = 4 * 1024 * 1024
+/** An app hears that a visitor is still there, as from the platform's own runners (`modules/previews/socket.ts`). */
+const PING_MS = 30_000
 
 export class Refusal extends Error {
   constructor(
@@ -63,6 +65,8 @@ export class Work {
         return void this.call(stream)
       case 'ws':
         return void this.webSocket(stream, header.ref, header.headers)
+      case 'preview':
+        return void this.preview(stream, header.ref)
       case 'health':
         return void this.health(stream, header.ref)
     }
@@ -213,51 +217,63 @@ export class Work {
     return /^(?:wss|https):/.test(url) ? { tls: { ...(this.machine.ca ? { ca: this.machine.ca } : {}), rejectUnauthorized: true } } : {}
   }
 
-  private async webSocket(stream: MuxStream, ref: string, given: Record<string, string>): Promise<void> {
+  /** The runner's port, or null when the stream has nobody to talk to; then it is closed. */
+  private async portOf(stream: MuxStream, ref: string): Promise<string | null> {
     const endpoint = await this.endpointOf(ref).catch(() => null)
-    if (stream.closed) return
-    if (!endpoint) return stream.close(CLOSED.gone, 'the runner is not there')
-    const headers: Record<string, string> = {}
-    for (const name of WS_HEADERS) if (given[name] !== undefined && name !== 'sec-websocket-protocol') headers[name] = given[name]
-    const protocols = given['sec-websocket-protocol']?.split(',').map((p) => p.trim()).filter(Boolean)
+    if (stream.closed) return null
+    if (!endpoint) stream.close(CLOSED.gone, 'the runner is not there')
+    return endpoint?.rpcUrl ?? null
+  }
+
+  private async webSocket(stream: MuxStream, ref: string, given: Record<string, string>): Promise<void> {
+    const url = await this.portOf(stream, ref)
+    if (url === null) return
+    const headers = Object.fromEntries(WS_HEADERS.flatMap((name) => (given[name] === undefined ? [] : [[name, given[name]]])))
+    this.open(stream, ref, url, headers, () => WS_OPENED)
+  }
+
+  private open(stream: MuxStream, ref: string, url: string, { 'sec-websocket-protocol': asked, ...headers }: Record<string, string>, opened: (socket: WebSocket) => string, pingMs?: number): void {
+    const protocols = asked?.split(',').map((p) => p.trim()).filter(Boolean)
     let socket: WebSocket
     try {
-      socket = new (WebSocket as unknown as new (url: string, init: object) => WebSocket)(endpoint.rpcUrl, { headers, ...(protocols?.length ? { protocols } : {}), ...this.tls(endpoint.rpcUrl) })
+      socket = new (WebSocket as unknown as new (url: string, init: object) => WebSocket)(url, { headers, ...(protocols?.length ? { protocols } : {}), ...this.tls(url) })
     } catch (err) {
       this.log.warn('runner.unreachable', { ref, ...errorWords(err) })
       return stream.close(CLOSED.failed, 'the runner could not be reached')
     }
-    socket.binaryType = 'arraybuffer'
-    const opened = new Promise<void>((resolve) => {
-      const late = setTimeout(() => socket.close(), OPEN_MS)
-      socket.addEventListener('open', () => {
-        clearTimeout(late)
-        stream.send(WS_OPENED)
-        resolve()
-      })
-      socket.addEventListener('close', () => (clearTimeout(late), resolve()))
+    tieClient(socket, stream, { openMs: OPEN_MS, opened, ...(pingMs && { pingMs }) })
+  }
+
+  /** A visitor of an app in the workspace, on the runner's own port. The runner checks for which app the platform signed this, and an address elsewhere cannot be named. */
+  private async preview(stream: MuxStream, ref: string): Promise<void> {
+    const first = await firstOf(stream)
+    if (!first) return
+    const ask = readAs(PreviewAsk, first.message)
+    if (!ask) return stream.close(CLOSED.protocol, 'not in its shape')
+    const port = await this.portOf(stream, ref)
+    if (port === null) return
+    const own = new URL(port).origin
+    const { href: url, pathname } = new URL(PREVIEW_CALL_PREFIX + ask.path, ask.isSocket ? own : own.replace(/^ws/, 'http'))
+    if (!pathname.startsWith(`${PREVIEW_CALL_PREFIX}/`)) return stream.close(CLOSED.protocol, 'not a path of an app')
+    const headers = new Headers(ask.headers)
+    if (ask.isSocket) {
+      this.open(stream, ref, url, Object.fromEntries(headers), (socket) => openedWith(socket.protocol), PING_MS)
+      return first.go()
+    }
+    const answered = answerThrough(stream, {
+      hasBody: ask.method !== 'GET' && ask.method !== 'HEAD',
+      ask: (body, signal) => fetch(url, { method: ask.method, headers, signal, redirect: 'manual', decompress: false, ...(body ? { body, duplex: 'half', keepalive: false } : {}), ...this.tls(url) } as RequestInit),
+      headOf: (response) => JSON.stringify({ status: response.status, headers: headersToPassOn(response.headers) } satisfies PreviewAnswer),
     })
-    stream.handle({
-      async onMessage(message) {
-        await opened
-        if (socket.readyState !== WebSocket.OPEN) return
-        socket.send(message)
-        // the browser's client does not say when there is room again
-        while (socket.bufferedAmount > TO_RUNNER_BYTES && socket.readyState === WebSocket.OPEN) await Bun.sleep(5)
-      },
-      onClose: (code, reason) => socket.close(isSendable(code) ? code : 1000, reason),
+    first.go()
+    await answered.catch((err: unknown) => {
+      if (!stream.closed) this.log.info('preview.failed', { ref, ...errorWords(err) })
+      stream.close(CLOSED.failed, 'the runner does not answer')
     })
-    socket.addEventListener('message', ({ data }) => {
-      stream.send(typeof data === 'string' ? data : new Uint8Array(data as ArrayBuffer))
-      if (stream.queuedBytes > WAITING_BYTES) stream.close(1013, 'too slow', { now: true })
-    })
-    socket.addEventListener('close', ({ code, reason }) => stream.close(code === 1005 || code === 1006 ? CLOSED.gone : code, reason))
   }
 }
 
 const nothing = () => null
-/** What a WebSocket client may close with. */
-const isSendable = (code: number): boolean => code === 1000 || (code >= 3000 && code <= 4999)
 const short = (text: string): string => redactSecretsInText(text).replace(/\s+/g, ' ').trim().slice(0, 300)
 const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/
 /** The disk of a workspace is named after it. */

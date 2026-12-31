@@ -189,6 +189,7 @@ export const PAGE_KIND_KEYS = {
   overview: 'specs.recovery.pages.overview',
   part: 'specs.recovery.pages.part',
   piece: 'specs.recovery.pages.piece',
+  features: 'specs.recovery.pages.features',
 } as const satisfies Record<RecoveryPageKind, string>
 
 /** WHL-3: what a branch writes now, or writes next. */

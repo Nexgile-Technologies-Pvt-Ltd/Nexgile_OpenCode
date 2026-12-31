@@ -69,11 +69,15 @@ export interface FindingWords {
   suggestion: string | null
   /** The lines that it is about. */
   code: string
+  /** PRQ-2: the line of the team's rules that it breaks, and the file that it stands in. */
+  rule: string | null
+  rulePath: string | null
 }
 
 const withEnd = (sentence: string): string => (/[.!?…:。！？]$/.test(sentence) ? sentence : `${sentence}.`)
+const code = (text: string): string => `\`${text.replaceAll('`', "'").replace(/[\r\n]/g, ' ')}\``
 const head = (f: FindingWords): string => `**${SEVERITY_WORDS[f.severity]}** · ${CERTAINTY_WORDS[f.certainty]}`
-const paragraphs = (f: FindingWords): string[] => [`**${plainText(withEnd(f.title))}** ${plainText(f.reason)}`, ...(f.failure ? [`How it goes wrong: ${plainText(f.failure)}`] : [])]
+const paragraphs = (f: FindingWords): string[] => [`**${plainText(withEnd(f.title))}** ${plainText(f.reason)}`, ...(f.failure ? [`How it goes wrong: ${plainText(f.failure)}`] : []), ...(f.rule && f.rulePath ? [`Breaks a rule of this team, in ${code(f.rulePath)}: “${plainText(f.rule)}”`] : [])]
 const FOOT = 'Written by the automatic review of Nexgile. Close this conversation if it is no problem: it is not written again.'
 
 /** The comment beside the line, with the change in GitHub's own form, which a person takes over with one press. */
@@ -122,8 +126,11 @@ export function countWords(c: Pick<FindingCounts, 'must' | 'should' | 'note'>): 
 
 const NOT_READ_WORDS: Readonly<Record<NotReadWhy, string>> = {
   lock: 'a lock file', generated: 'written by a program', binary: 'not text', renamed: 'only renamed', moved: 'only moved', removed: 'deleted', none_new: 'read before',
-  no_patch: 'the code host shows no difference of it', room: 'there was no room for it',
+  no_patch: 'the code host shows no difference of it', room: 'there was no room for it', left_out: 'left out by the settings',
 }
+
+/** Who can change it, and where. */
+const RAISE_LIMIT = 'when an Owner or Admin raises the limit in Nexgile (Settings, Git, Automatic review).'
 
 /** Why a review did not come to its end, in words for everybody who reads the pull request. */
 const REASON_WORDS: Readonly<Record<string, string>> = {
@@ -146,8 +153,22 @@ const REASON_WORDS: Readonly<Record<string, string>> = {
   newer_commit: 'A newer commit is reviewed instead.',
   closed: 'The pull request was closed.',
   draft: 'The pull request became a draft.',
+  author_left_out: 'The settings of this repository leave out the pull requests of this account. Whoever can write to the repository can run this check again to have it reviewed all the same.',
+  fork_left_out: 'It comes from a fork, and an Owner or Admin has not allowed reviews of those (Nexgile, Settings, Git, Automatic review).',
+  pr_cost_limit: `It reached what the reviews of this pull request may cost. They begin again ${RAISE_LIMIT}`,
 }
-export const reasonWords = (reason: string | null): string => (reason !== null && Object.hasOwn(REASON_WORDS, reason) && REASON_WORDS[reason]) || 'Something went wrong.'
+/** The day on which the limit of the day, or of the month, of `at` begins anew. */
+function beginsAnew(at: Date, of: 'day' | 'month'): string {
+  const next = of === 'day' ? Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate() + 1) : Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1)
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(next)
+}
+
+/** `at`: when the review ended. */
+export function reasonWords(reason: string | null, at: Date | null = null): string {
+  if (reason === 'repository_day_limit') return `The reviews of this repository have used up what they may cost in one day. They begin again${at ? ` on ${beginsAnew(at, 'day')} (UTC)` : ' tomorrow'}, or ${RAISE_LIMIT}`
+  if (reason === 'repository_month_limit') return `The reviews of this repository have used up what they may cost in one month. They begin again${at ? ` on ${beginsAnew(at, 'month')} (UTC)` : ' next month'}, or ${RAISE_LIMIT}`
+  return (reason !== null && Object.hasOwn(REASON_WORDS, reason) && REASON_WORDS[reason]) || 'Something went wrong.'
+}
 
 export interface SummaryFinding extends FindingWords {
   /** Its comment on the host, or null: it stands only here. */
@@ -165,13 +186,14 @@ export interface SummaryInput {
   notRead: ReadonlyArray<{ path: string; why: NotReadWhy }>
   /** The host listed no more files. */
   moreFiles: boolean
-  /** The second look did not come to its end: these findings are not confirmed, and not shown. */
+  /** Why it did not come to its end, or did not begin (`isLeftOut`); null: it did. */
   missing: string | null
+  isLeftOut?: boolean
+  /** PRQ-2: the files with the team's rules that it was given, from the branch that the pull request goes into. */
+  rules?: { branch: string; files: ReadonlyArray<{ path: string; state: string }> } | null
   /** The page of the review in Nexgile, or null. */
   url: string | null
 }
-
-const code = (text: string): string => `\`${text.replaceAll('`', "'").replace(/[\r\n]/g, ' ')}\``
 
 function notReadPart(o: Pick<SummaryInput, 'notRead' | 'moreFiles'>): string[] {
   const left = o.notRead.filter((f) => !NOTHING_TO_READ.has(f.why))
@@ -190,10 +212,25 @@ function notReadPart(o: Pick<SummaryInput, 'notRead' | 'moreFiles'>): string[] {
   return out
 }
 
+const RULES_SHOWN = 10
+/** Which rules of the team it followed, and which it did not get whole. */
+function rulesPart(rules: NonNullable<SummaryInput['rules']> | null): string[] {
+  const all = rules?.files ?? []
+  const read = all.filter((f) => f.state === 'read' || f.state === 'cut')
+  const names = (list: typeof all): string => `${list.slice(0, RULES_SHOWN).map((f) => code(f.path)).join(', ')}${list.length > RULES_SHOWN ? ` and ${list.length - RULES_SHOWN} more` : ''}`
+  const of = (...states: string[]) => all.filter((f) => states.includes(f.state))
+  const out: string[] = []
+  if (read.length > 0) out.push(`Follows ${names(read)} of ${code(rules!.branch)}.`)
+  if (of('cut').length > 0) out.push(`Too long, so the end was not read: ${names(of('cut'))}.`)
+  if (of('too_large', 'no_room').length > 0) out.push(`Too long, so it was not read: ${names(of('too_large', 'no_room'))}.`)
+  if (of('link', 'not_text').length > 0) out.push(`Not a text file, so it was not read: ${names(of('link', 'not_text'))}.`)
+  return out.length > 0 ? [out.join(' ')] : []
+}
+
 /** The one comment of the pull request that is changed at each run. */
 export function summaryComment(o: SummaryInput): string {
   const lines: string[] = [SUMMARY_MARK, '### Nexgile review']
-  if (o.missing !== null) lines.push(`**This review did not come to its end.** ${o.missing} What is open from before still counts.`)
+  if (o.missing !== null) lines.push(`**${o.isLeftOut ? `The commit ${short(o.headSha)} was not reviewed.` : 'This review did not come to its end.'}** ${o.missing} What is open from before still counts.`)
   if (o.says) lines.push(plainText(o.says))
   const counts = countWords(o.counts)
   lines.push(counts ? `**${counts}**` : o.missing !== null ? '' : o.counts.filesRead === 0 && o.counts.solved === 0 ? 'There was nothing to review in this commit.' : '**No mistakes found.**')
@@ -201,7 +238,7 @@ export function summaryComment(o: SummaryInput): string {
   // what could not stand beside its line is written out here
   for (const f of o.open.filter((x) => x.url === null)) lines.push([`<details><summary>${plainText(f.title)} (${plainText(f.path)}, line ${f.line})</summary>`, ...paragraphs(f), ...(f.suggestion !== null ? ['Proposed instead:', fenced(f.suggestion)] : []), '</details>'].join('\n\n'))
   if (o.solved.length > 0) lines.push(`Solved in ${short(o.headSha)}: ${o.solved.map((t) => plainText(t.replace(/[.\s]+$/, ''))).join('; ')}.`)
-  lines.push(...notReadPart(o))
+  lines.push(...notReadPart(o), ...rulesPart(o.rules ?? null))
   lines.push(`<sub>${o.counts.files > 0 ? `Read ${o.counts.filesRead} of ${many(o.counts.files, 'file', 'files')} at ${short(o.headSha)}. ` : ''}This text is changed at each new commit.${o.url ? ` [Open in Nexgile](${o.url})` : ''}</sub>`)
   const text = lines.filter((l) => l !== '').join('\n\n')
   return text.length <= COMMENT_MAX_CHARS ? text : `${text.slice(0, COMMENT_MAX_CHARS).replace(/<details>(?![\s\S]*<\/details>)[\s\S]*$/, '')}\n\n…`
@@ -210,14 +247,15 @@ export function summaryComment(o: SummaryInput): string {
 /** The review's own words, above its comments: the summary has the rest. */
 export const reviewWords = (headSha: string, written: number): string => `Nexgile read this change at ${short(headSha)} and wrote ${many(written, 'comment', 'comments')}. The summary stands in the conversation of the pull request.`
 
-/** What the check of a commit says. */
-export function checkState(row: { status: string; reason: string | null; counts: FindingCounts | null }, summary: string | null): CheckState {
+/** What the check of a commit says. `holdsMerge` false: also a mistake that must be fixed does not let it fail, because the team wants no merge held back. */
+export function checkState(row: { status: string; reason: string | null; counts: FindingCounts | null; finishedAt?: Date | null }, summary: string | null, holdsMerge = true): CheckState {
+  const reasonOf = () => reasonWords(row.reason, row.finishedAt ?? null)
   if (row.status === 'queued') return { status: 'queued' }
   if (row.status === 'running') return { status: 'in_progress' }
-  if (row.status === 'canceled') return { status: 'completed', conclusion: 'cancelled', title: 'Cancelled', summary: reasonWords(row.reason) }
-  if (row.status === 'skipped') return { status: 'completed', conclusion: 'skipped', title: 'Not reviewed', summary: reasonWords(row.reason) }
-  if (row.status === 'failed') return { status: 'completed', conclusion: 'neutral', title: 'The review did not come to its end', summary: reasonWords(row.reason) }
+  if (row.status === 'canceled') return { status: 'completed', conclusion: 'cancelled', title: 'Cancelled', summary: reasonOf() }
+  if (row.status === 'skipped') return { status: 'completed', conclusion: 'skipped', title: 'Not reviewed', summary: reasonOf() }
+  if (row.status === 'failed') return { status: 'completed', conclusion: 'neutral', title: 'The review did not come to its end', summary: reasonOf() }
   const c = row.counts
   const must = c?.must ?? 0
-  return { status: 'completed', conclusion: must > 0 ? 'failure' : 'success', title: (c && countWords(c)) ?? 'No mistakes found', summary: summary ?? '' }
+  return { status: 'completed', conclusion: must === 0 ? 'success' : holdsMerge ? 'failure' : 'neutral', title: (c && countWords(c)) ?? 'No mistakes found', summary: summary ?? '' }
 }

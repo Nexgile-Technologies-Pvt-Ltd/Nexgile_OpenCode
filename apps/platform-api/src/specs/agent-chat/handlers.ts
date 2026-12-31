@@ -50,6 +50,7 @@ import { applyProposal, cancelTurn, deleteChat, sendMessage, startChat, takeBack
 import { chatShares, itemShare, itemShares, shareChat, shareTarget, unshareChat } from './shares.ts'
 import { exportChat, markChatRead, updateChat } from './history.ts'
 import { chatWordsOn, modelsToChoose, pricedWords } from './models.ts'
+import { keepTakenPictures } from '../taken/keep.ts'
 import { changeWaiting } from './in-line.ts'
 import { removeQueued } from './queue.ts'
 import { answerForGuest, helperForGuest } from './guest-limit.ts'
@@ -188,6 +189,7 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       rateLimit: AGENT_CHAT_SENDS,
       audit: { none: CHAT_AUDIT },
       async handle(ctx, { params, body }) {
+        if (body.answers) await keepTakenPictures(deps, params.orgId, actorOf(ctx), params.chatId, body.answers, ctx.log)
         const sent = await sendMessage(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId, body.text ?? '', {
           context: body.context,
           references: body.references,

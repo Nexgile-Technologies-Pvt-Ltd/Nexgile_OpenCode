@@ -60,8 +60,8 @@
   flex-direction: column;
   align-items: center;
   gap: .25rem;
-  /* The middle of the first button is the middle of the title: .875rem to the text, and half of its line */
-  padding-block: calc(1.9375rem - var(--press) / 2) .1875rem;
+  /* The middle of the first button is the middle of the title: .8125rem to the text, and half of its line */
+  padding-block: calc(1.875rem - var(--press) / 2) .1875rem;
   border-inline-start: 1px solid var(--border);
   background: var(--surface-raised);
 
@@ -97,12 +97,33 @@
 
 /* Its name and its buttons come from the tree itself (TreeHead.tsx) */
 .frame-tree-head {
+  container: tree-head / inline-size;
   display: flex;
   min-width: 0;
   flex: 1;
   align-items: center;
 
   & > .frame-button[data-on] { background: var(--accent-tint); color: var(--accent-text); }
+}
+
+/* How much a long tree has: the words in a wide tree, the number in one that is less wide. In a narrow one only a screen reader
+   and the hint of the tree's name say it, so that the name is read whole. */
+.frame-tree-count {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-label-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  & > [aria-hidden] { display: none; }
+}
+@container tree-head (min-width: 12rem) {
+  .frame-tree-count { margin-inline-end: .25rem; }
+  .frame-tree-count > [aria-hidden] { display: inline; }
+}
+@container tree-head (min-width: 15rem) {
+  .frame-tree-count > [aria-hidden] { display: none; }
+  .frame-tree-count > .sr-only { position: static; width: auto; height: auto; overflow: visible; clip: auto; clip-path: none; margin: 0; }
 }
 
 .frame-tree > .frame-head {
@@ -665,7 +686,7 @@
     box-sizing: border-box;
     max-width: 100%;
     margin-inline: 0;
-    padding: .875rem 1.125rem 4rem;
+    padding: .8125rem 1.125rem 4rem;
   }
   &[data-has-margin] > .frame-column { margin-inline-start: var(--frame-pair); }
 }
@@ -1051,8 +1072,8 @@
       &:not(:first-child) { margin-block-start: .5rem; }
       & > .tree-arrow { inset-inline: auto .25rem; }
     }
-    /* found only for what is below it */
-    &[data-on-the-way] > .tree-name { color: var(--text-tertiary); }
+    /* found only for what is below it, or not written yet */
+    &[data-on-the-way] > .tree-name, &[data-empty]:not([aria-current=page]) > .tree-name { color: var(--text-tertiary); }
     &[aria-current=location] { color: var(--foreground); font-weight: 600; }
     &[aria-current=page] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
     &[data-drop=inside] { background: var(--accent-tint); outline: 2px solid var(--accent-solid); outline-offset: -2px; }
