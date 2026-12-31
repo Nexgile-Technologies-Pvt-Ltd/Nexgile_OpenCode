@@ -52,6 +52,8 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   commands: 'shared',
   common: 'shared',
   crash: 'shared',
+  // The card of an answer to a question about data, in a chat and on a page that was kept.
+  dataAnswer: 'shared',
   datatable: 'shared',
   debug: 'shared',
   deliverables: 'shared',
