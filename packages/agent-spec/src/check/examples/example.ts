@@ -17,7 +17,7 @@ export interface Example {
   code: string
   /** What somebody did, as a short name. */
   name: string
-  base: 'refund' | 'turnover' | 'claims' | 'closed-tickets' | 'complaints' | 'credit' | 'deliveries' | 'helpdesk' | 'letters' | 'offer' | 'price-check' | 'service-answers' | 'orders' | 'sales' | 'figures' | 'targets' | 'supplier-claims' | 'knowledge' | 'credit-check' | 'new-offer' | 'servers' | 'tasks' | 'freight' | 'parts-offer' | 'product-pages' | 'supplier-portal' | 'data-delivery' | 'small-repair' | 'many-repositories' | 'signed-contract' | 'opening-hours' | 'contract-changes' | 'countries' | 'delays' | 'lending' | 'waiting-orders'
+  base: 'refund' | 'turnover' | 'claims' | 'closed-tickets' | 'salaries' | 'complaints' | 'credit' | 'deliveries' | 'helpdesk' | 'letters' | 'offer' | 'price-check' | 'service-answers' | 'orders' | 'sales' | 'figures' | 'targets' | 'supplier-claims' | 'knowledge' | 'credit-check' | 'new-offer' | 'servers' | 'tasks' | 'freight' | 'parts-offer' | 'product-pages' | 'supplier-portal' | 'data-delivery' | 'small-repair' | 'many-repositories' | 'signed-contract' | 'opening-hours' | 'contract-changes' | 'countries' | 'delays' | 'lending' | 'waiting-orders'
   /** The first change shows the mistake. The others make sure that it is the only one. */
   changes: readonly [Change, ...Change[]]
   /** What repairs it, for the page. Without this, the page shows the good package. */

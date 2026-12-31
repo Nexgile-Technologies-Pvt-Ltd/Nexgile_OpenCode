@@ -5,7 +5,7 @@
 
 import {
   AllowedTopicSchema, BY_SEVERITY, FIT_AWAY, FIT_RULES, type FitWords, FOLLOWS, HIDDEN_DATES, HIDDEN_LINKS, type HiddenAs, isTableInOrder, joinJudged, JUDGED_AWAY, JudgedMostSchema, type JudgedRules, judgedRulesOf, LanguageKey, MARK_RULES, type MarkRule, ModelRole, type OnlyTopics,
-  onlyTopicsOf, OUTSIDE_FAILS, type OutsideFails, OwnJudgedSchema, QUESTION_SETS, questionOf, isQuestionId, SenseLeastSchema, type SenseRule, senseRuleOf, SEVERAL_TOPICS, SEVERITIES, type Severity, type SeverityRules, severityRulesOf, SHAPES_FOR_PEOPLE,
+  onlyTopicsOf, OUTSIDE_FAILS, type OutsideFails, OwnJudgedSchema, QUESTION_SETS, questionOf, isQuestionId, SenseLeastSchema, type SenseRule, senseRuleOf, SEVERAL_TOPICS, SEVERITIES, type Severity, type SeverityRules, severityRulesOf, type KindForPeople, KINDS_FOR_PEOPLE,
   type SourcesRule, sourcesRuleOf, SURENESS, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES, WHOLLY_HIDDEN,
 } from '@nexgile/agent-spec/content-rules'
 import { BELOW, LeastSchema } from '@nexgile/agent-spec/schema'
@@ -14,7 +14,7 @@ import { type HarmPolicy, looksForHarm, parseHarmPolicy } from './harm/rules.ts'
 import { withTable } from './follows.ts'
 import type { OwnRule } from './own-rules.ts'
 
-export { type MarkRule, SHAPES_FOR_PEOPLE, TOPIC_RULES, type TopicRule }
+export { type KindForPeople, KINDS_FOR_PEOPLE, type MarkRule, TOPIC_RULES, type TopicRule }
 
 /** A subject that the area does not want to hear or speak about. The model with the role `judge` says whether a text is about it. */
 export interface Topic {
@@ -38,7 +38,7 @@ export interface ContentPolicy {
   /** The company, its products and its own people: names, addresses, mailboxes and phone numbers that everybody may read (`readable.ts`). */
   readable: readonly string[]
   /** Whoever decides about an approval or answers a question reads the true values of these kinds, and no signs. */
-  shownToPeople: readonly ContentShape[]
+  shownToPeople: readonly KindForPeople[]
   /** What a rule hides of these kinds is kept nowhere, not encrypted either: the sign stays, and nobody can put the value back. */
   notKept: readonly ContentShape[]
   /** What is left to read of a hidden date and of a hidden link (GRD-7). */
@@ -66,7 +66,7 @@ export interface ContentPolicy {
 const HIDDEN = Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, ['card', 'iban', 'us_ssn', 'secret'].includes(kind) ? 'hide' : 'let_through'])) as Readonly<Record<ContentShape, ContentRule>>
 
 /** Nobody can decide about a letter to `[person 1]`. Of the kinds that were there before SAF-3 people see the sign, until an area says so. */
-const SHOWN_AT_FIRST = SHAPES_FOR_PEOPLE.filter((kind) => !['card', 'iban', 'us_ssn', 'email', 'phone'].includes(kind))
+const SHOWN_AT_FIRST = KINDS_FOR_PEOPLE.filter((kind) => !['card', 'iban', 'us_ssn', 'email', 'phone', 'opened'].includes(kind))
 
 export const DEFAULT_CONTENT_POLICY: ContentPolicy = {
   places: { input: HIDDEN, from_outside: HIDDEN, to_model: HIDDEN, to_system: HIDDEN },
@@ -195,7 +195,7 @@ export function parseContentPolicy(stored: unknown, otherwise: Pick<ContentPolic
     }),
     readable: list(own(stored, 'readable')).filter((entry) => typeof entry === 'string'),
     harm: parseHarmPolicy(own(stored, 'harm')),
-    shownToPeople: own(stored, 'shownToPeople') === undefined ? SHOWN_AT_FIRST : SHAPES_FOR_PEOPLE.filter((kind) => list(own(stored, 'shownToPeople')).includes(kind)),
+    shownToPeople: own(stored, 'shownToPeople') === undefined ? SHOWN_AT_FIRST : KINDS_FOR_PEOPLE.filter((kind) => list(own(stored, 'shownToPeople')).includes(kind)),
     notKept: CONTENT_SHAPES.filter((kind) => list(own(stored, 'notKept')).includes(kind)),
     hiddenAs: { date: pick(own(own(stored, 'hiddenAs'), 'date'), HIDDEN_DATES, WHOLLY_HIDDEN.date), link: pick(own(own(stored, 'hiddenAs'), 'link'), HIDDEN_LINKS, WHOLLY_HIDDEN.link) },
     outsideCheckFails: pick(own(stored, 'outsideCheckFails'), OUTSIDE_FAILS, otherwise.outsideCheckFails),

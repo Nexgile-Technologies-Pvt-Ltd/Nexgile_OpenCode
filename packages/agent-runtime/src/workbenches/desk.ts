@@ -13,9 +13,10 @@ import { type Made, MadeFiles, ON_WORKBENCH } from '../calculations/index.ts'
 import { idFrom } from '../calculations/ids.ts'
 import { checkOut, hidden } from '../code/content.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
+import { markOf } from '../content-checks/opened.ts'
 import { signsIn } from '../content-checks/signs.ts'
-import type {
-  Actor, Approvals, AskedPeople, Benches, BenchAnswer, BenchCall, BenchLook, BenchNet, ContentChecks, ContentShape, DurableEngine, Json, JsonObject, Observations, PackageSource, Problem, RunEvent, RunScope, Stop, StopPlace, Stops, WorkbenchDoes, WorkbenchEnd,
+import {
+  type Actor, type Approvals, type AskedPeople, type BenchAnswer, type BenchCall, type Benches, type BenchLook, type BenchNet, type ContentChecks, type ContentShape, type DurableEngine, isHiddenFromAgents, type Json, type JsonObject, KINDS_FOR_AGENTS, type Observations, type PackageSource, type Problem, type RunEvent, type RunScope, type Stop, type StopPlace, type Stops, type WorkbenchDoes, type WorkbenchEnd,
 } from '../contracts/index.ts'
 import { fileName, type Files, MOST_OF_A_FILE } from '../files/index.ts'
 import { startersOf } from '../gateway/facts.ts'
@@ -638,6 +639,10 @@ export class StoredWorkbenches {
         left.push(`There is no file with the number ${id.slice(0, 100)} in this case.`)
         continue
       }
+      if (isHiddenFromAgents(file)) {
+        left.push(`"${file.name}" was opened with a key of the area, and the package lets no agent read it. So it is not here.`)
+        continue
+      }
       if (sends(rules)) {
         const checked = await checkedFile({ content, filesToSend }, scope, { field: 'file', file, isOpened: true, rules: await filesToSend.rulesFor(scope) }, { run: scope.runId, workflow: work.workflowId, agent: work.agentId }, signal)
         notes.push(checked)
@@ -707,7 +712,8 @@ export class StoredWorkbenches {
         left.push(`"${path}" was not handed out: it holds something that the rules of the area do not let in.`)
         continue
       }
-      const made: Made = await this.made.add({ scope, agentId: work.agentId, step: at.step, requestKey: key }, shown.files[0]!, { isAsked: true, most: 50 })
+      const opened = markOf(doing.told.signs.filter((sign) => sign.startsWith('[readable ')))
+      const made: Made = await this.made.add({ scope, agentId: work.agentId, step: at.step, requestKey: key, ...(opened && { opened }) }, shown.files[0]!, { isAsked: true, most: 50 })
       if (made.kind !== 'made') {
         left.push(`"${path}" was not handed out: it ${made.kind === 'not_made' ? made.why : 'has a name that no file can have'}.`)
         continue
@@ -786,14 +792,14 @@ export class StoredWorkbenches {
   /** With the true values in place of the signs. What comes out of the workbench gets the signs again, also those of earlier acts. */
   private async known(doing: Doing, texts: string[]): Promise<Known<Json[]>> {
     for (const { sign } of signsIn(JSON.stringify(texts))) if (!doing.told.signs.includes(sign)) doing.told.signs.push(sign)
-    const known = await knownValues(this.options.content, doing.call.scope, [...texts, doing.told.signs] as Json[])
+    const known = await knownValues(this.options.content, doing.call.scope, [...texts, doing.told.signs] as Json[], KINDS_FOR_AGENTS)
     return known as Known<Json[]>
   }
 
   /** A text of the workbench, as the rules of the area let it in. Null: they do not. */
   private async in({ call: { scope }, work, told, signal }: Pick<Doing, 'work' | 'told' | 'signal'> & { call: Pick<BenchCallOf, 'scope'> }, texts: Readonly<Record<string, string>>): Promise<{ texts: Record<string, string> | null; note: ContentNote }> {
     const { content } = this.options
-    const known = await knownValues(content, scope, told.signs as Json)
+    const known = await knownValues(content, scope, told.signs as Json, KINDS_FOR_AGENTS)
     const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: known.hide({ ...texts } as JsonObject), about: { run: scope.runId, workflow: work.workflowId, agent: work.agentId } }, signal)
     return { texts: note.verdict === 'pass' ? (value as Record<string, string>) : null, note }
   }
@@ -1399,7 +1405,7 @@ export class StoredWorkbenches {
       if (entry.size > MOST_OPENED) return no('no_file', `This file has ${sizeWords(entry.size)}, and only smaller ones can be opened here. The agent can hand out a part of it.`)
       const pieces: Uint8Array[] = []
       for await (const piece of open.folder.bytesOf(open.parts, entry)) pieces.push(piece)
-      const known = await knownValues(this.options.content, open.scope, open.signs as Json)
+      const known = await knownValues(this.options.content, open.scope, open.signs as Json, KINDS_FOR_AGENTS)
       const files = hidden(known, { output: '', errors: '', files: [{ name: at.path, bytes: Buffer.concat(pieces) }] }).files
       const { shown } = await checkOut(this.options.content, open.scope, { output: '', errors: '', files }, signal)
       if (shown === null) return no('refused', 'This file holds something that the rules of the area do not let anybody open.')

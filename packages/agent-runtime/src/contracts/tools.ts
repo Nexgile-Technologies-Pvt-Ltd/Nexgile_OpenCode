@@ -229,6 +229,16 @@ export interface Turn {
   end(isSettled: boolean): Promise<void>
 }
 
+/**
+ * Of a file that a step has opened with a key, or has written with opened values (STP-1): only the work itself gets what is in it. `agents`: what they
+ * may read of it all the same: everything, or these columns of its rows.
+ */
+export interface OpenedMark {
+  agents: boolean | string[]
+}
+/** Of one whose columns only agents may read in part, they get what a step `data` takes out of it, and not the file. */
+export const isHiddenFromAgents = ({ opened }: { opened?: OpenedMark | null }): boolean => opened != null && opened.agents !== true
+
 /** A file of the case that goes to a system with a call. */
 export interface SentFile {
   id: string
@@ -240,6 +250,8 @@ export interface SentFile {
   digest: string
   /** Made up for a test: its bytes are the words that a test has written, whatever its name says. */
   isTold?: true
+  /** A step has opened it with a key of the area, or has written it with what was opened. A system gets it, and whatever works like an agent only when agents may read it. */
+  opened?: OpenedMark
   /** An address at which the system gets the bytes by itself for some minutes. Whoever has it has the file, so it goes nowhere else. Only for the files that `ToolConnector.linksTo` names. */
   link?: string
   /**

@@ -1,0 +1,12 @@
+id: not-signed
+title: A file that the provider has not signed is not opened
+workflow: take-salaries
+input:
+  month: 2027-01
+  file: { name: salaries.csv, text: "Personnel number;Name;IBAN;Gross;Net\n1001;Jo Vale;;1,00;1,00\n" }
+protect:
+  - { at: file, do: encrypt, way: openpgp, key: salary-pgp }
+expect:
+  result: not-opened
+  actions:
+    - { action: confirm-salaries, times: 0 }
