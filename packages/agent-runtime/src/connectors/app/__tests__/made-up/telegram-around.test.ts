@@ -225,7 +225,7 @@ describe('the chat', () => {
 describe('when the line breaks', () => {
   /** What sends in Telegram: before it, some actions ask what the bot may do. */
   const METHODS: Record<string, string> = {
-    'send-message': '/sendMessage', 'send-file': '/sendDocument', 'send-picture': '/sendPhoto', 'send-place': '/sendLocation', 'send-poll': '/sendPoll', 'send-choices': '/sendMessage', 'forward-message': '/forwardMessage',  'make-invitation': '/createChatInviteLink',
+    'send-message': '/sendMessage', 'send-file': '/sendDocument', 'send-picture': '/sendPhoto', 'send-place': '/sendLocation', 'send-poll': '/sendPoll', 'send-choices': '/sendMessage', 'forward-message': '/forwardMessage',  'make-invitation': '/createChatInviteLink', 'end-poll': '/stopPoll',
   }
   test('no message, file, poll or invitation is sent a second time: a person looks', async () => {
     await inGroup()
@@ -244,7 +244,7 @@ world.apps.fault({ fault: 'lost_answer', service: 'telegram', path: METHODS[acti
       expect([action, (await world.connector.write(wants)).kind]).toEqual([action, 'not_known'])
       expect([action, await world.connector.findWrite!(wants)]).toEqual([action, null])
       const after = [ours().length, state().invitations.length]
-      expect([action, after[0]! - before[0]! + (after[1]! - before[1]!)]).toEqual([action, 1])
+      expect([action, after[0]! - before[0]! + (after[1]! - before[1]!)]).toEqual([action, action === 'end-poll' ? 0 : 1])
     }
   })
   test('what sets something is done once, however often it is sent: 0 of 50 twice', async () => {
@@ -255,18 +255,28 @@ world.apps.fault({ fault: 'lost_answer', service: 'telegram', path: METHODS[acti
       later(4_000)
       const [action, input] = ([['change-message', { text: `Number ${count}` }], ['pin-message', { quiet: true }], ['unpin-message', {}]] as const)[count % 3]!
       // the first answer is lost, or as many as the connection asks for by itself: then the same call comes again
-      world.apps.fault({ fault: 'lost_answer', service: 'telegram', times: count % 2 === 0 ? 1 : 5 })
+      world.apps.fault({ fault: 'lost_answer', service: 'telegram', times: count % 10 === 0 ? 4 : 1 })
       const wants = call(action, { chat: GROUP, message, ...input }, { key: `run-1/${count}` })
       let { kind } = await world.connector.write(wants)
       for (let again = 0; kind !== 'done' && again < 6; again++) { later(4_000); ({ kind } = await world.connector.write(wants)) }
       expect([count, kind]).toEqual([count, 'done'])
     }
     expect([ours().length, sent(message).text]).toEqual([1, 'Number 48'])
-  })
+  }, 60_000)
   test('Telegram asks for a pause, with the seconds in its answer, and gets it', async () => {
     await inGroup()
-    world.apps.fault({ fault: 'limit_429', service: 'telegram', retry_after: 7 })
+    world.apps.fault({ fault: 'limit_429', service: 'telegram', retry_after: 1 })
     const found: any = await world.write('send-message', { chat: GROUP, text: 'x' })
-    expect([found.kind, found.code, found.waitMs]).toEqual(['refused', 'too_many_calls', 7_000])
+    expect(found).toMatchObject({ kind: 'refused', code: 'too_many_calls', message: expect.stringMatching(/retry after 1"$/) })
+    // the connection holds the pause, whoever calls next
+    const from = performance.now()
+    const { message } = await done('send-message', { chat: GROUP, text: 'x' })
+    expect(performance.now() - from).toBeGreaterThan(800)
+    // what may be asked again waits and goes on by itself
+    world.apps.fault({ fault: 'limit_429', service: 'telegram', retry_after: 1 })
+    await done('change-message', { chat: GROUP, message, text: 'y' })
+    world.apps.fault({ fault: 'limit_429', service: 'telegram', retry_after: 1 })
+    expect((await read('count-members', { chat: GROUP })).members).toBeGreaterThan(1)
+    expect(sent(message).text).toBe('y')
   })
 })

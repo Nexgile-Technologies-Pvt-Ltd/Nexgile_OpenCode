@@ -88,7 +88,13 @@ export function madeUpWorld({ app: id, service, signIn, secretOf, person, fields
       return write(action, input, { memory: memory as unknown as JsonObject })
     }
   }
+  /** What one action of a run writes down, for the next try of the same call. */
+  const remembers = (): JsonObject => {
+    const memory = { known: null as JsonObject | null, write: async (value: JsonObject) => void (memory.known = JSON.parse(JSON.stringify(value))), inRun: async () => ({ turn: { isOurs: () => true, end: async () => {} }, written: [] }) }
+    return { memory } as unknown as JsonObject
+  }
   return {
+    remembers,
     get apps() { return apps },
     get connector() { return connector },
     get time() { return time },
@@ -121,7 +127,9 @@ export function madeUpWorld({ app: id, service, signIn, secretOf, person, fields
         if (outcome.kind !== 'not_known') throw new Error(JSON.stringify(outcome))
         for (;;) {
           const found: any = await connector.findWrite!(wants).catch((error: Error) => ({ kind: error.constructor.name }))
-          looks.push(found.kind)
+          looks.push(found?.kind ?? 'no look')
+          // nothing to look for: the same call can be sent again
+          if (found === null) break
           if (found.kind === 'found' || found.kind === 'done') return { outcome: { ...found, kind: 'done' }, sent, looks }
           if (found.kind === 'not_found' || looks.length > 60) break
           time = new Date(time.getTime() + step)

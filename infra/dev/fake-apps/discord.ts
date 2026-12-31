@@ -213,9 +213,11 @@ export function createDiscord({ now, limits }: Around): AppService {
     if (to !== null && !messages.some(m => m.id === to && m.channel === channel)) throw badForm('message_reference', 'REPLIES_UNKNOWN_MESSAGE', 'Unknown message')
     // whom the text names is called, unless "allowed_mentions" says otherwise
     const parse = isRecord(allowed) && Array.isArray(allowed.parse) ? allowed.parse : ['users', 'roles', 'everyone']
+    // "replied_user: For replies, whether to mention the author of the message being replied to (default false)". Without "allowed_mentions", an answer calls them.
+    const asked = to !== null && (isRecord(allowed) ? allowed.replied_user === true : true) ? [messages.find(m => m.id === to)!.author] : []
     return add({
       channel, files, author: DEV_DISCORD_BOT.id, text: content.trim(), nonce: nonce === undefined ? null : String(nonce), answers: to, flags: Number(flags),
-      calls: parse.includes('users') ? [...content.matchAll(/<@!?(\d+)>/g)].map(([, id]) => id!) : [], everyone: parse.includes('everyone') && /@(everyone|here)\b/.test(content),
+      calls: [...new Set([...asked, ...(parse.includes('users') ? [...content.matchAll(/<@!?(\d+)>/g)].map(([, id]) => id!) : [])])], everyone: parse.includes('everyone') && /@(everyone|here)\b/.test(content),
     })
   }
   /** https://docs.discord.com/developers/resources/message#delete-message: one of somebody else needs the right "Manage Messages" */

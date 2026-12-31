@@ -41,7 +41,7 @@ refusals:
   details:
     - { at: [description] }
     # https://core.telegram.org/bots/api#responseparameters
-    - { at: [parameters, migrate_to_chat_id], says: "The group has another number now. An administrator writes the new one into the settings of the connection and into what names the group." }
+    - { at: [parameters], says: "The group has another number now: {migrate_to_chat_id}. An administrator writes it into the settings of the connection and into what names the group." }
   resets: [{ at: [parameters, retry_after], in: seconds_from_now }]
 
 parts:
