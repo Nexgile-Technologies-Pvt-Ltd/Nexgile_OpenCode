@@ -20,7 +20,7 @@ const [KILLS, FILES] = [Number(process.env.KILLS ?? 5), Number(process.env.FILES
 const AREA = '/api/v1/areas/finance'
 /** What a page and the four libraries send at once. */
 const PIECE = MB
-/** What the guide says: 350 MB for the program and 1 GB for three that read (docs/agents/files.md, docs/agents/sizing.md). */
+/** What the guide says: 350 MB for the program and 1 GB for those that read (docs/agents/files.md, docs/agents/sizing.md). */
 const [MOST_OF_READER, MOST_OF_ALL] = [400, 350 + 1024]
 
 /** Each kind with its size, what the record says about it, and a word that stands far behind in it. */
@@ -251,8 +251,10 @@ test(`${FILES} at once: no more memory than the guide says, and somebody else ge
   await somebodyElse
   console.log(`[memory] ${FILES} files at once: ${most.all.toFixed(0)} MB at most, the program ${most.program.toFixed(0)} of it (${atRest.toFixed(0)} before) and one reader ${most.reader.toFixed(0)}`)
   expect(heard).toHaveLength(before + FILES)
-  expect(most.at).toBeLessThanOrEqual(3)
+  // all of them have more than 25 MB, and of those two are read at the same time
+  expect(most.at).toBeLessThanOrEqual(2)
   expect(most.all).toBeLessThan(MOST_OF_ALL)
+  expect(most.all - atRest).toBeLessThan(700)
   expect(Math.max(...slow)).toBeLessThan(3_000)
 })
 

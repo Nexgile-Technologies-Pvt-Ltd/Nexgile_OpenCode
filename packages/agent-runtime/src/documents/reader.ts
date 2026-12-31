@@ -20,6 +20,8 @@ import type { TablesOfFile, TablesOrder } from './whole/tables.ts'
 
 /** So many files are read at the same time by one program. The others wait. */
 const AT_ONCE = 3
+/** Of files that are larger than what an area takes for a field that says nothing, so many: each takes up to 280 MB, and one place is always there for the others. */
+const LARGE = { from: 25 * 1024 * 1024, atOnce: 2 }
 /** A PDF stops by itself before that and gives what it has. */
 const MOST_MS = 15_000
 const MOST_MEMORY = 768 * 1024 * 1024
@@ -69,8 +71,8 @@ export const officeProcess = (atOnce: number, { mostMs, mostMemory, child = CHIL
   ownProcess({ child, atOnce, mostMs: mostMs ?? WHOLE.mostMs, mostMemory: mostMemory ?? WHOLE.mostMemory })
 
 export function createDocumentReader({ mostMs, mostMemory, child = CHILD, office = null }: DocumentReaderOptions = {}): DocumentReader {
-  const readers = ownProcess({ child, atOnce: AT_ONCE, mostMs: mostMs ?? MOST_MS, mostMemory: mostMemory ?? MOST_MEMORY })
-  const here = ownProcess({ child, atOnce: AT_ONCE, mostMs: mostMs ?? WHOLE.mostMs, mostMemory: mostMemory ?? WHOLE.mostMemory })
+  const readers = ownProcess({ child, atOnce: AT_ONCE, largeOnes: LARGE, mostMs: mostMs ?? MOST_MS, mostMemory: mostMemory ?? MOST_MEMORY })
+  const here = ownProcess({ child, atOnce: AT_ONCE, largeOnes: LARGE, mostMs: mostMs ?? WHOLE.mostMs, mostMemory: mostMemory ?? WHOLE.mostMemory })
   /** Everything but the simple kinds. Another program is started only for what an old Office program has written. */
   const ofAll: OwnProcess = { run: async (bytes, options) => (options?.startsOthers && office ? office.run(await allOf(bytes), options) : here.run(bytes, options)) }
   return {

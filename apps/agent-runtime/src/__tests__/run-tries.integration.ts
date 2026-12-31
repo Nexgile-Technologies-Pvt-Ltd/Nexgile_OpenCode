@@ -297,7 +297,7 @@ test('the limit is used up: no try begins, and one entry says why', async () => 
   await due(runId)
   const { why, tries } = await reaches(runId, 'over')
   expect([why, tries.length]).toEqual(['budget_over', 1])
-  expect((await get('troubles')).troubles.filter(({ code, about }: any) => code === 'tries.over' && about.run === runId)).toMatchObject([{ message: expect.stringContaining('A limit of the area is used up.') }])
+  expect((await get('troubles')).troubles.filter(({ code, about }: any) => code === 'tries.over' && about.run === runId)).toMatchObject([{ message: expect.stringMatching(/^"Answer a letter" did not go well: .*A limit of the area is used up\.$/) }])
   await budget({ for: 'package', package: 'repairs', per: 'month', runs: 9_000, atEnd: 'refuse' }, number)
 })
 
